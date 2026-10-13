@@ -11,8 +11,8 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  *
  *  - a `missing_fact` gap names the ledger fact's KIND at the start of its detail
  *    (`allergy fact is not stated …`), the harness's own wording;
- *  - an `ungrounded` gap names the check that raised it (an allergy agent, a dosed drug, a BP or
- *    pulse reading);
+ *  - an `ungrounded` gap names the check that raised it (an allergy agent, a dosed drug, an
+ *    earlier dose stated as current, a BP or pulse reading);
  *  - a `number_mismatch` gap names the value's unit; a vital-sign unit is a vital, a dose unit a
  *    medication; otherwise, like an `unresolved_citation`, the section it sits in decides;
  *  - an `unresolved_citation` that names no source label at all (a block's name, "[Pre-Summary of
@@ -61,6 +61,8 @@ const MISSING_FACT_KIND = /^([a-z_]+) fact is not stated/;
 const UNGROUNDED_ALLERGY = /\bstates an allergy to\b/;
 const UNGROUNDED_VITAL = /\bstates (?:BP|pulse) /;
 const UNGROUNDED_DOSE = /\bwith a dose\b/;
+/** `<Title> states metformin 500 mg as current; this visit changed it to 1000 mg [S56 E3].` */
+const UNGROUNDED_STALE_DOSE = /\bas current; this visit changed it to\b/;
 /** `<value> <unit> in <Title> is not supported …` */
 const NUMBER_UNIT = /^\S+ (\S+) in /;
 const VITAL_UNITS: ReadonlySet<string> = new Set(['mmhg', 'bpm', '°c', '°f']);
@@ -88,6 +90,7 @@ export function categorizeCoverageGap(gap: Pick<StoredGap, 'kind' | 'detail' | '
     }
     case 'ungrounded':
       if (UNGROUNDED_ALLERGY.test(gap.detail)) return 'allergy';
+      if (UNGROUNDED_STALE_DOSE.test(gap.detail)) return 'medication';
       if (UNGROUNDED_VITAL.test(gap.detail)) return 'vital';
       if (UNGROUNDED_DOSE.test(gap.detail)) return 'medication';
       return categoryOfSection(gap.sectionKey);
