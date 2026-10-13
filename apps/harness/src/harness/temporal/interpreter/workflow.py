@@ -317,7 +317,14 @@ _LIVE_HANDOFF_POLL_INTERVAL = timedelta(seconds=15)
 #: a workflow that can park forever is one nobody can reason about.
 _LIVE_HANDOFF_MAX_WAIT = timedelta(seconds=caps.LIVE_HANDOFF_MAX_WAIT_SECONDS)
 
-_LIVE_OUTPUTS_TIMEOUT = timedelta(seconds=30)
+#: The handoff read's start-to-close: above the harness read timeout (``LIVE_HANDOFF_READ_TIMEOUT_S``,
+#: 70 s), which is above the gateway's largest settable note-plan wait (60 s), each by 10 s.
+_LIVE_OUTPUTS_TIMEOUT = timedelta(seconds=80)
+#: The schedule an execution recorded before ``_LIVE_OUTPUTS_TIMEOUT_PATCH`` keeps on replay.
+_LIVE_OUTPUTS_TIMEOUT_LEGACY = timedelta(seconds=30)
+#: Gates the widened handoff-read timeout. Decided once per poll loop, so one wait never mixes the
+#: two schedules; an in-flight execution replays without the marker and keeps the legacy 30 s.
+_LIVE_OUTPUTS_TIMEOUT_PATCH = "live-handoff-read-timeout-80s"
 #: One retry. The poll loop IS the retry policy — a read that fails is asked again in 15s — so
 #: spending a second attempt inside the activity buys only latency.
 _LIVE_OUTPUTS_RETRY = RetryPolicy(maximum_attempts=1)
@@ -1293,12 +1300,17 @@ class WorkflowInterpreter:
     async def _poll_live_outputs(self, request: LiveOutputsRequest) -> None:
         """The handoff poll loop itself (see `_await_live_outputs`)."""
         deadline = workflow.now() + _LIVE_HANDOFF_MAX_WAIT
+        read_timeout = (
+            _LIVE_OUTPUTS_TIMEOUT
+            if workflow.patched(_LIVE_OUTPUTS_TIMEOUT_PATCH)
+            else _LIVE_OUTPUTS_TIMEOUT_LEGACY
+        )
         while not self._cancelled:
             try:
                 answer: LiveOutputsResult = await workflow.execute_activity(
                     load_live_outputs,
                     request,
-                    start_to_close_timeout=_LIVE_OUTPUTS_TIMEOUT,
+                    start_to_close_timeout=read_timeout,
                     retry_policy=_LIVE_OUTPUTS_RETRY,
                 )
             except ActivityError:

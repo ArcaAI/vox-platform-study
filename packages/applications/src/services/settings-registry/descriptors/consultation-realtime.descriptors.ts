@@ -90,6 +90,24 @@ export const CONSULTATION_REALTIME_GROUNDEDNESS_MAX_RETRIES_KEY = 'consultation.
 export const CONSULTATION_REALTIME_GROUNDEDNESS_RETRY_BACKOFF_MS_KEY = 'consultation.realtime.groundedness.retryBackoffMs';
 
 /**
+ * How long a live-handoff read waits for an in-flight note-plan composition before answering
+ * `ended: false` (`pendingReason: NOTE_PLAN_COMPOSING`).
+ *
+ * Composition waits for each encounter's fact ledger, which completes 10–27 s after the stop, so
+ * the former 10 s constant sent almost every stop through a second harness poll 15 s later. 30 s
+ * covers the measured tail in one read. Bounded 5–60 s because the harness sizes its handoff read
+ * timeout (bound + 10 s) and the `load_live_outputs` activity's start-to-close (bound + 20 s) on
+ * the UPPER bound: a wait above it would turn a slow answer into a harness read timeout.
+ *
+ * Deliberately NOT in {@link CONSULTATION_REALTIME_DEFAULTS}: that table is the per-flush budget
+ * batch; this value is read per handoff read.
+ */
+export const CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_KEY = 'consultation.realtime.handoff.notePlanWaitMs';
+export const CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_DEFAULT = 30_000;
+export const CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MIN = 5_000;
+export const CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX = 60_000;
+
+/**
  * Code defaults for the `consultation.realtime.*` runtime budgets — the single source
  * of truth shared by the descriptors below and the live-documentation consumer.
  */
@@ -239,4 +257,30 @@ export const CONSULTATION_REALTIME_SETTINGS: SettingDescriptor[] = [
     default: CONSULTATION_REALTIME_DEFAULTS[budget.key],
     ...(budget.envOverride ? { envOverride: budget.envOverride } : {}),
   })),
+  {
+    key: CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_KEY,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    // PLATFORM-owned: a budget on the platform's own gateway↔harness handoff, not a clinical
+    // preference — and the harness timeouts are sized on its upper bound, platform-wide.
+    maxScope: 'system',
+    editableBy: 'GlobalSetting',
+    globalOnly: true,
+    failMode: 'open-to-default',
+    category: 'Agentic Context',
+    label: 'Live handoff note-plan wait (ms)',
+    description: `How long the harness's live-handoff read waits for the note plan to finish composing before answering "not ended yet" (the harness then polls again 15 s later). Composition waits for each encounter's fact ledger, which completes 10–27 s after the stop. Too short and most stops pay an extra poll interval before the note starts; it is bounded to ${CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MIN}–${CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX} ms because the harness read and activity timeouts are sized on the upper bound.`,
+    default: CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_DEFAULT,
+    validate: (value: unknown): string | void => {
+      if (
+        typeof value !== 'number' ||
+        !Number.isInteger(value) ||
+        value < CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MIN ||
+        value > CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX
+      ) {
+        return `${CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_KEY} must be a whole number of milliseconds between ${CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MIN} and ${CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX}.`;
+      }
+    },
+  },
 ];
