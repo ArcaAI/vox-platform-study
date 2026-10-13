@@ -9,7 +9,8 @@ Four checks, no model call:
   fact line of a ledger block the plan rendered);
 * every safety statement a checked section makes is grounded (``ungrounded`` gaps): an allergy's
   agent and a dosed drug are stated by the source the sentence cites (any input when it cites
-  none), and a blood pressure or pulse is the one the visit's transcript states (the most recent
+  none), a blood pressure or pulse a clause cites a source for is stated by that source, and a
+  blood pressure or pulse is the one the visit's transcript states (the most recent
   encounter that states it) unless the note dates it — and an earlier one is never stated in its
   place; and a drug is never stated with an earlier dose as if it were the current one
   (:func:`_stale_dose_gaps`).
@@ -215,6 +216,9 @@ _PART_SPLIT = re.compile(r"\s*[,;]\s*")
 #: A redaction placeholder the note is told to write ("[NAME]", "[ID]") is not a citation: one
 #: upper-case token. "[PERSONAL HISTORY]" in a citation's place is an invented source name.
 _PLACEHOLDER = re.compile(r"^[A-Z0-9][A-Z0-9_-]*$")
+#: A date in a citation's place ("[2025-07-08]") is a record's date the model cited as if it were a
+#: source: no input carries it, and it is no placeholder either.
+_DATE_SHAPED = re.compile(r"^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}$")
 #: A bracket in a citation's position: at the end of a clause, or before another bracket.
 _CITATION_POSITION = re.compile(r"[ \t]*(?:$|[\n.,;:!?)\]]|\[)")
 #: A bracket part built only of label-like tokens ("E1 E1", "S E1", "E3") — the shape of a segment
@@ -894,6 +898,8 @@ def _grounding_gaps(
       cites — or, when the sentence cites no source label, by some input of the plan. A note that
       pins an earlier visit's allergy on today's "allergic to penicillin" line passes the number and
       citation checks; this is the check that catches it.
+    * A blood pressure or pulse a clause cites a source for must be stated by that source: "HR 88
+      bpm [S7]" citing the allergy line is ungrounded even though 88 is this visit's pulse.
     * A blood pressure or pulse stated without a date, when the most recent encounter of this
       consultation that states that vital states a different one, is an earlier reading (the
       clinic's open-time vitals, a previous visit) passed off as this visit's. A sentence that dates or qualifies its reading, or
@@ -996,6 +1002,20 @@ def _grounding_gaps(
                             else f"{title} states {drug} with a dose, which no source names."
                         ),
                     )
+                # A vital reading the clause cites a source for: that source states it.
+                if own_cited := _cited(own):
+                    own_support = _support(own_cited)
+                    own_named = ", ".join(_shown(label) for label in own_cited)
+                    for vital, values in _readings(text).items():
+                        for value in values:
+                            if contains(own_support, value):
+                                continue
+                            _gap(
+                                key,
+                                f"{vital}:{value}",
+                                f"{title} states {vital} {value}, but {own_named} does not state "
+                                "it.",
+                            )
             if not current or _EARLIER_READING.search(body):
                 continue
             spoken = _normalise(
@@ -1319,6 +1339,42 @@ def _stale_dose_gaps(
     return gaps
 
 
+_WORD_BEFORE = re.compile(r"(?P<word>[a-z][a-z0-9]*)[^a-z0-9\n]{0,3}$")
+
+
+def _stated_instead(
+    section: str, number: NumberKey, labels: Collection[str], texts: Mapping[str, list[str]]
+) -> str | None:
+    """What a cited source states for the measure an unsupported value is a value of: the note's
+    "SpO2 97 %" against a cited "SpO2 98 %" → ``R1 states SpO2 98 %`` (the measure is the word
+    before the value, the same unit). None when no cited source states that measure."""
+    note = _normalise(_without_citations(section))
+    measures = [
+        m.group("word")
+        for match in _NUMBER_UNIT.finditer(note)
+        if (canonical_number(match.group("value")), canonical_unit(match.group("unit"))) == number
+        and (m := _WORD_BEFORE.search(note[: match.start()]))
+    ]
+    if not measures:
+        return None
+    value, unit = number
+    for label in sorted(labels):
+        for line in texts.get(label, ()):
+            raw = _strip_lead_label(line)
+            source = _normalise(raw)
+            for match in _NUMBER_UNIT.finditer(source):
+                found = canonical_number(match.group("value"))
+                if canonical_unit(match.group("unit")) != unit or found == value:
+                    continue
+                before = _WORD_BEFORE.search(source[: match.start()])
+                if before is None or before.group("word") not in measures:
+                    continue
+                written = re.search(re.escape(before.group("word")), raw, re.IGNORECASE)
+                measure = written.group(0) if written else before.group("word")
+                return f"{_shown(label)} states {measure} {found} {unit}"
+    return None
+
+
 def check_coverage(
     plan: NotePlanV1,
     sections: Mapping[str, str],
@@ -1442,13 +1498,18 @@ def check_coverage(
             if (value, unit) in supported:
                 number_matched += 1
                 continue
+            instead = (
+                _stated_instead(sections.get(key, ""), (value, unit), labels, texts)
+                if cited_by[key]
+                else None
+            )
             gaps.append(
                 CoverageGap(
                     kind="number_mismatch",
                     section_key=key,
                     detail=(
                         f"{value} {unit} in {plan.heading_title(key)} is not supported by the "
-                        "sources it cites."
+                        "sources it cites" + (f"; {instead}." if instead else ".")
                     ),
                 )
             )
@@ -1531,8 +1592,9 @@ def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]
     made up), and those labels. A citation naming a known label keeps it; so does one naming an
     input block. A bracketed name in a citation's place (closing a clause) that names no input
     block is invented too and is taken out; a redaction placeholder ("[NAME]"), a link, or a
-    bracket inside the prose is left as written. A citation with another inside it (a ledger line
-    quoted as the citation) becomes one bracket of the labels it names (:func:`_flatten_nested`)."""
+    bracket inside the prose is left as written; a date in a citation's place is taken out. A
+    citation with another inside it (a ledger line quoted as the citation) becomes one bracket of
+    the labels it names (:func:`_flatten_nested`)."""
     texts, ledger_facts = _source_texts(plan)
     known = _known_labels(plan, ledger_facts)
     names = _block_names(plan)
@@ -1543,7 +1605,7 @@ def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]
         return (
             cited_here
             and len(_name_key(part)) >= 3
-            and not _PLACEHOLDER.match(part)
+            and (_DATE_SHAPED.match(part) is not None or not _PLACEHOLDER.match(part))
             and not _resolve_name(part, names)
         )
 
@@ -1833,7 +1895,8 @@ def directive_leak_gap(plan: NotePlanV1, section_key: str) -> CoverageGap:
 
 _UNRESOLVED_CITATION = re.compile(r"^Citation (?P<label>.+?) in (?P<title>.+) does not resolve\.$")
 _UNSUPPORTED_NUMBER = re.compile(
-    r"^(?P<value>.+?) in (?P<title>.+) is not supported by the sources it cites\.$"
+    r"^(?P<value>.+?) in (?P<title>.+?) is not supported by the sources it cites"
+    r"(?:; (?P<instead>.+))?\.$"
 )
 
 
@@ -1866,7 +1929,8 @@ def _repair_items(
 
     Missing facts that quote the same source line share one quote (``- order, plan [S18]: "…"``);
     a citation that does not resolve is one Fix line naming every section it was used in; the
-    unsupported numbers of one section are one Fix line; any other Fix is listed once.
+    unsupported numbers of one section are one Fix line, naming what a cited source states
+    instead where the check found it; any other Fix is listed once.
     """
     items: list[str] = []
     quotes: dict[str, int] = {}
@@ -1875,6 +1939,7 @@ def _repair_items(
     citation_at: dict[str, int] = {}
     numbers: dict[str, list[str]] = {}
     number_at: dict[str, int] = {}
+    instead: dict[str, list[str]] = {}
     seen_fixes: set[str] = set()
     for gap in result.gaps:
         if gap.section_key not in wanted:
@@ -1907,10 +1972,13 @@ def _repair_items(
             value, title = m.group("value"), m.group("title")
             if title not in numbers:
                 numbers[title] = []
+                instead[title] = []
                 number_at[title] = len(items)
                 items.append("")
             if value not in numbers[title]:
                 numbers[title].append(value)
+            if m.group("instead") and m.group("instead") not in instead[title]:
+                instead[title].append(m.group("instead"))
         elif gap.kind in ("number_mismatch", "unresolved_citation", "ungrounded"):
             if gap.detail not in seen_fixes:
                 seen_fixes.add(gap.detail)
@@ -1923,7 +1991,9 @@ def _repair_items(
     for title, index in number_at.items():
         values = numbers[title]
         verb = "is" if len(values) == 1 else "are"
+        stated = "".join(f"; {said}" for said in instead[title])
         items[index] = (
-            f"- Fix: {', '.join(values)} in {title} {verb} not supported by the sources it cites."
+            f"- Fix: {', '.join(values)} in {title} {verb} not supported by the sources it "
+            f"cites{stated}."
         )
     return items

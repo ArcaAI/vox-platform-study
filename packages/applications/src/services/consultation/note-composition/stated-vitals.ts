@@ -100,10 +100,15 @@ export function readingsStatedIn(lines: ReadonlyArray<{ label: string; text: str
  * read out in encounter 1 is still the visit's when encounter 2 (a results review) states none.
  */
 export function visitReadings(encounters: ReadonlyArray<{ seq: number; lines: ReadonlyArray<{ label: string; text: string }> }>): StatedReading[] {
+  return latestReadings(encounters.map((encounter) => ({ seq: encounter.seq, readings: readingsStatedIn(encounter.lines) })));
+}
+
+/** {@link visitReadings} over readings already read, per encounter. */
+export function latestReadings(encounters: ReadonlyArray<{ seq: number; readings: readonly StatedReading[] }>): StatedReading[] {
   const readings: StatedReading[] = [];
   const taken = new Set<StatedVital>();
   for (const encounter of [...encounters].sort((a, b) => b.seq - a.seq)) {
-    const stated = readingsStatedIn(encounter.lines).filter((reading) => !taken.has(reading.vital));
+    const stated = encounter.readings.filter((reading) => !taken.has(reading.vital));
     for (const reading of stated) {
       readings.push({ ...reading, encounterSeq: encounter.seq });
       taken.add(reading.vital);

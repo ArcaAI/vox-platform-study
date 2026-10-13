@@ -157,6 +157,8 @@ def test_encounter_1_keeps_the_true_gaps_and_drops_the_false_ones() -> None:
         ),
     ]
     assert all(gap in LIVE_ENC1 for gap in kept)
+    # The number gap now also names what the cited R1 states.
+    kept[1] = (*kept[1][:2], kept[1][2].removesuffix(".") + "; R1 states SpO2 98 %.")
     assert sorted(ENC1) == sorted(
         [
             *kept,
@@ -190,7 +192,8 @@ def test_lab_values_cited_to_the_pre_summary_are_read_against_the_earlier_record
         (
             "number_mismatch",
             "physical_examination",
-            "97 % in Physical Examination is not supported by the sources it cites.",
+            "97 % in Physical Examination is not supported by the sources it cites; "
+            "R1 states SpO2 98 %.",
         )
     ]
 
