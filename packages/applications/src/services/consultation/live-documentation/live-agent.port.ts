@@ -86,6 +86,8 @@ export interface FrozenLiveAgentSnapshot {
   systemPrompt: string;
   toolPlan: ResolvedToolPlan;
   frozenAt: string;
+  /** The encounter the snapshot was frozen for (stamped on the Redis mirror); absent on older mirrors. */
+  encounterSeq?: number | null;
 }
 
 /**

@@ -692,6 +692,21 @@ function liveSystemGovernance(
  * its `promptTokenBudget` has its history trimmed, oldest record first (`fitLiveHistory`). The
  * returned `parts` are the ones composed — the governance hint must be built from them.
  */
+/** A reading's stated date (`recorded 2025-06-20`, `recorded 2026-09-11T08:40:00Z`). */
+const VITALS_RECORDED_DATE = /\brecorded (\d{4}-\d{2}-\d{2})/g;
+
+/**
+ * True when every reading in the client's vitals states a date before yesterday (UTC — one day of
+ * slack for the clinic's own time zone): those readings are not this consultation's. No stated
+ * date, or any recent one, is not history.
+ */
+export function vitalsAreHistory(vitals: string, now: Date = new Date()): boolean {
+  const dates = [...vitals.matchAll(VITALS_RECORDED_DATE)].map((match) => match[1]!);
+  if (dates.length === 0) return false;
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return dates.every((date) => date < yesterday);
+}
+
 export function composeLivePromptParts(
   resolvedPrompt: ComposableResolvedPrompt,
   scope: Readonly<Record<string, unknown>>,
@@ -2375,7 +2390,9 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     // here. Kicked off fire-and-forget (same shape as `claimOwnership`) so
     // `start()` stays synchronous for the recording controller; `flush()` awaits
     // the memoized promise, which is already settled by the second flush.
-    session.agentPromise = this.ensureAgentResolved(session);
+    //
+    // Kicked off AFTER the substrate read below: the snapshot is frozen for the session's
+    // encounter, which that read freezes, so the agent waits for it rather than reading the row twice.
     // task 13 — the lane the flush will walk, and the SUBSTRATE GATE.
     // Same fire-and-forget shape as the two above so `start()` stays synchronous
     // for the recording controller; `flush()` awaits the memoized promises, and
@@ -2388,6 +2405,7 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     // chaining them keeps the lane resolving concurrently with the gate's own consultation read.
     session.lanePromise = this.ensureLaneResolved(session);
     session.substratePromise = this.ensureSubstrateResolved(session);
+    session.agentPromise = this.ensureAgentResolved(session);
     // Same fire-and-forget shape, same reason: freeze the document
     // shape at session start so a mid-consultation publish cannot change the
     // note being produced. `flush()` awaits the memoized promise.
@@ -2691,8 +2709,11 @@ return 0`;
     }
 
     try {
+      // The snapshot is frozen for ONE encounter: a revisit's department body is not the first
+      // visit's, so a later encounter never adopts or re-pins an earlier encounter's agent.
+      const encounterSeq = await this.agentEncounterSeq(session);
       // (1) adopt a mirrored snapshot
-      const stored = await this.readStoredAgentSnapshot(session.consultationId);
+      const stored = await this.readStoredAgentSnapshot(session.consultationId, encounterSeq);
       if (stored) {
         session.agentSnapshot = stored;
         this.logger.log({
@@ -2706,12 +2727,12 @@ return 0`;
       }
 
       // (2) re-pin from the durable snapshot's lineage block
-      const lineage = await this.readDurableAgentLineage(session.consultationId);
+      const lineage = await this.readDurableAgentLineage(session.consultationId, encounterSeq);
       if (lineage) {
         const rehydrated = await this.liveAgentResolver.rehydrateFromLineage({ tenantId: session.tenantId, lineage });
         if (rehydrated) {
           session.agentSnapshot = rehydrated;
-          await this.storeAgentSnapshot(session.consultationId, rehydrated);
+          await this.storeAgentSnapshot(session.consultationId, rehydrated, encounterSeq);
           this.logger.log({
             message: 'Re-pinned frozen live-agent snapshot from the durable LIVE_SOAP_SNAPSHOT lineage',
             consultationId: session.consultationId,
@@ -2728,7 +2749,7 @@ return 0`;
         tenantId: session.tenantId,
       });
       session.agentSnapshot = resolved;
-      await this.storeAgentSnapshot(session.consultationId, resolved);
+      await this.storeAgentSnapshot(session.consultationId, resolved, encounterSeq);
       return resolved;
     } catch (error) {
       // The port's own contract is never-throws; this is the belt-and-braces
@@ -3280,8 +3301,20 @@ return 0`;
     return this.sectionStore;
   }
 
-  /** The frozen snapshot as mirrored in Redis, or null (absent / unusable / outage). */
-  private async readStoredAgentSnapshot(consultationId: string): Promise<FrozenLiveAgentSnapshot | null> {
+  /**
+   * The encounter the session's agent is frozen for: the substrate read's, so resolving the agent
+   * costs no extra row read when the gate is running.
+   */
+  private async agentEncounterSeq(session: LiveSession): Promise<number | null> {
+    if (session.substratePromise) await session.substratePromise;
+    return this.sessionEncounterSeq(session);
+  }
+
+  /**
+   * The frozen snapshot as mirrored in Redis, or null (absent / unusable / outage / frozen for
+   * another encounter). A mirror without an encounter stamp predates the stamp and is adopted.
+   */
+  private async readStoredAgentSnapshot(consultationId: string, encounterSeq: number | null = null): Promise<FrozenLiveAgentSnapshot | null> {
     try {
       const raw = await this.cacheService.get(this.agentKey(consultationId));
       if (!raw) return null;
@@ -3290,6 +3323,7 @@ return 0`;
       // whole freeze exists to preserve, so anything without them is discarded
       // and we resolve fresh rather than serving an empty prompt.
       if (!parsed || typeof parsed.stableUserPrefix !== 'string' || typeof parsed.systemPrompt !== 'string') return null;
+      if (encounterSeq !== null && typeof parsed.encounterSeq === 'number' && parsed.encounterSeq !== encounterSeq) return null;
       return { ...parsed, toolPlan: parsed.toolPlan ?? DEFAULT_LIVE_TOOL_PLAN };
     } catch (error) {
       this.logger.warn({
@@ -3306,9 +3340,10 @@ return 0`;
    * the same fenced renewal loop — so a live session's pin can never expire
    * mid-session while the session itself is still owned.
    */
-  private async storeAgentSnapshot(consultationId: string, snapshot: FrozenLiveAgentSnapshot): Promise<void> {
+  private async storeAgentSnapshot(consultationId: string, snapshot: FrozenLiveAgentSnapshot, encounterSeq: number | null = null): Promise<void> {
     try {
-      await this.cacheService.setex(this.agentKey(consultationId), this.LOCK_TTL, JSON.stringify(snapshot));
+      const stamped = encounterSeq === null ? snapshot : { ...snapshot, encounterSeq };
+      await this.cacheService.setex(this.agentKey(consultationId), this.LOCK_TTL, JSON.stringify(stamped));
     } catch (error) {
       // Non-fatal: the session keeps its in-memory freeze; only cross-instance
       // adoption degrades to a fresh (identical, because version-pinned) resolve.
@@ -3320,10 +3355,14 @@ return 0`;
     }
   }
 
-  /** The lineage block previously stamped onto the durable LIVE_SOAP_SNAPSHOT row, or null. */
-  private async readDurableAgentLineage(consultationId: string): Promise<PersistedLiveAgentLineage | null> {
+  /**
+   * The lineage block previously stamped onto the durable LIVE_SOAP_SNAPSHOT row, or null — also
+   * when that row belongs to another encounter (an unstamped row is encounter 1).
+   */
+  private async readDurableAgentLineage(consultationId: string, encounterSeq: number | null = null): Promise<PersistedLiveAgentLineage | null> {
     try {
       const row = await this.findLiveSnapshotRow(consultationId);
+      if (row && encounterSeq !== null && (row.encounterSeq ?? 1) !== encounterSeq) return null;
       const agent = (row?.metaData as { agent?: PersistedLiveAgentLineage } | undefined)?.agent;
       if (!agent || !agent.promptTemplateId || agent.promptVersionNumber === null || agent.promptVersionNumber === undefined) return null;
       return agent;
@@ -7591,7 +7630,12 @@ return 0`;
       // engine's prefix cache reuses it), then what grows: the clinician's notes, the note so far,
       // and the transcript LAST.
       blocks: [
-        { key: 'recent_vitals', label: 'Recent Vitals', content: clientVitals?.trim() || null },
+        // A reading recorded on an earlier day says so too, under the name the templates give the tier.
+        {
+          key: 'recent_vitals',
+          label: vitalsAreHistory(clientVitals ?? '') ? historyLabel('Recent Vitals') : 'Recent Vitals',
+          content: clientVitals?.trim() || null,
+        },
         // Earlier records say so in their label; the name the department templates use stays in it.
         { key: 'previous_case_notes_summary', label: historyLabel('PREVIOUS CASE NOTES SUMMARY'), content: previousVisits || null },
         { key: 'test_results', label: 'TEST RESULTS', content: testResults || null },

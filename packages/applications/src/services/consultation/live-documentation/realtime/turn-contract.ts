@@ -269,11 +269,84 @@ function asText(value: unknown): string | undefined {
  * "nothing stated" placeholder sentence (see `withoutPlaceholderSentences`). `contradiction` is a
  * reason, not content, and keeps plain `asText`.
  */
-function asContent(value: unknown): string | undefined {
+function asContent(value: unknown, guidance: TemplateGuidance = NO_GUIDANCE): string | undefined {
   const text = asText(value);
   if (text === undefined) return undefined;
-  const kept = withoutPlaceholderSentences(text);
+  const kept = withoutPlaceholderSentences(withoutTemplateEchoes(text, guidance));
   return kept.length > 0 ? kept : undefined;
+}
+
+// =================================================================================================
+// The template's own guidance is not content
+// =================================================================================================
+
+/**
+ * What a template's section guidance looks like once echoed into a turn: every guidance line in its
+ * comparison form, and every bracketed placeholder it declares (`[Clinician Name & Role]`).
+ *
+ * A live revisit draft read "Imaging: new vs. prior mammogram/US/MRI/PET-CT; neck US (nodule/bed,
+ * nodes) with trend" and "Prepared By: [Clinician Name & Role], Signatories: [Co-signers & Dates]:
+ * Not supplied." — the section's own guidance, copied as the patient's record. Matched against the
+ * template's declared text only, so clinical text that merely shares words with it survives, and a
+ * citation label (`[S3 E2]`) is never a declared placeholder.
+ */
+interface TemplateGuidance {
+  lines: ReadonlySet<string>;
+  placeholders: ReadonlySet<string>;
+}
+
+const NO_GUIDANCE: TemplateGuidance = { lines: new Set(), placeholders: new Set() };
+
+/** A guidance line shorter than this is a label ("Breast:"), not an echoable sentence. */
+const MIN_GUIDANCE_LINE_CHARS = 12;
+const BRACKET_PLACEHOLDER = /\[([^\]\d\n]{2,60})\]/g;
+/** "…: Not supplied." — the tail a model hangs on an echoed guidance line. */
+const NOT_SUPPLIED_TAIL =
+  /\s*[:\-–—]\s*(?:not (?:yet )?(?:supplied|stated|mentioned|discussed|documented|recorded|provided|available|reported|specified)|n\/a|none)$/;
+
+function guidanceForm(line: string): string {
+  return line
+    .toLowerCase()
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(?:[-*•–—]+|\d+[.)])\s*/, '')
+    .replace(/[.;:,]+$/, '')
+    .trim();
+}
+
+function templateGuidance(compiled: CompiledDocumentTemplate): TemplateGuidance {
+  const lines = new Set<string>();
+  const placeholders = new Set<string>();
+  for (const entry of compiled.checklist) {
+    const instruction = entry.instruction ?? '';
+    for (const line of instruction.split('\n')) {
+      const form = guidanceForm(line);
+      if (form.length >= MIN_GUIDANCE_LINE_CHARS) lines.add(form);
+    }
+    for (const match of instruction.matchAll(BRACKET_PLACEHOLDER)) {
+      if (/[a-z]{2}/i.test(match[1]!)) placeholders.add(match[1]!.trim().toLowerCase());
+    }
+  }
+  return { lines, placeholders };
+}
+
+function isTemplateEcho(line: string, guidance: TemplateGuidance): boolean {
+  for (const match of line.matchAll(BRACKET_PLACEHOLDER)) {
+    if (guidance.placeholders.has(match[1]!.trim().toLowerCase())) return true;
+  }
+  const form = guidanceForm(line);
+  if (form.length === 0) return false;
+  return guidance.lines.has(form) || guidance.lines.has(guidanceForm(form.replace(NOT_SUPPLIED_TAIL, '')));
+}
+
+/** `text` without the lines that echo the template's guidance; `text` itself when there are none. */
+function withoutTemplateEchoes(text: string, guidance: TemplateGuidance): string {
+  if (guidance.lines.size === 0 && guidance.placeholders.size === 0) return text;
+  const lines = text.split('\n');
+  const kept = lines.filter((line) => !isTemplateEcho(line, guidance));
+  if (kept.length === lines.length) return text;
+  return kept.join('\n').trim();
 }
 
 /**
@@ -297,6 +370,7 @@ export function parseTurnJson(raw: string, compiled: CompiledDocumentTemplate): 
 
   const record = decoded as Record<string, unknown>;
   const turn: Record<string, TurnSection> = {};
+  const guidance = templateGuidance(compiled);
   let sawDeclaredKey = false;
 
   for (const key of compiled.sectionKeys) {
@@ -314,8 +388,8 @@ export function parseTurnJson(raw: string, compiled: CompiledDocumentTemplate): 
 
     const entry = value as Record<string, unknown>;
     const section: TurnSection = {
-      ...(asContent(entry.addition) ? { addition: asContent(entry.addition)! } : {}),
-      ...(asContent(entry.revision) ? { revision: asContent(entry.revision)! } : {}),
+      ...(asContent(entry.addition, guidance) ? { addition: asContent(entry.addition, guidance)! } : {}),
+      ...(asContent(entry.revision, guidance) ? { revision: asContent(entry.revision, guidance)! } : {}),
       ...(asText(entry.contradiction) ? { contradiction: asText(entry.contradiction)! } : {}),
     };
     if (Object.keys(section).length > 0) turn[key] = section;
