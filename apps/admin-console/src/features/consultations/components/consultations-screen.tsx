@@ -259,6 +259,7 @@ function ConsultationsScreenBody() {
             processing={row.original.processing}
             processingReason={row.original.processingReason}
             governingRun={row.original.governingRun}
+            encounterSeq={row.original.currentEncounterSeq ?? row.original.encounters?.at(-1)?.seq}
           />
         ),
       },
