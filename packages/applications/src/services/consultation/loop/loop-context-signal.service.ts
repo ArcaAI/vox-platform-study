@@ -413,6 +413,14 @@ export class LoopContextSignalService {
     try {
       await this.harnessGatewayService.signalLoopCancel(consultationId, payload);
     } catch (error) {
+      // The loop is not running: 409 = already closed (an earlier stop of this visit cancelled it, so
+      // every later encounter's stop meets a closed workflow), 404 = never started. Both are the
+      // outcome a cancel wants, so they are not failures.
+      const status = (error as { response?: { status?: unknown } } | null)?.response?.status;
+      if (status === 409 || status === 404) {
+        this.logger.debug({ message: 'Loop-cancel found no running loop — nothing to cancel', consultationId, status });
+        return;
+      }
       this.logger.warn({
         message: 'Failed to signal loop-cancel (best-effort)',
         consultationId,

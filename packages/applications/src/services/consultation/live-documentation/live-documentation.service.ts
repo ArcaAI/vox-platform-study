@@ -3561,19 +3561,24 @@ return 0`;
     }
 
     session.inFlight = true;
+    // Only a flush that CLAIMED a generation stamps the floor below. One the min-interval throttle
+    // deferred (or one with nothing to send) did no work: stamping it pushed the window forward, so
+    // the deferred re-run found it closed again when it fired, re-deferred and re-stamped — a timer
+    // loop that never reached the model and froze the live draft on its first note.
+    const generationBefore = session.generation;
     try {
       return await this.runFlush(consultationId, opts);
     } finally {
       session.inFlight = false;
       // TASK-1000 — the min-interval floor is stamped HERE, on completion, which is what makes
       // it an END-to-start floor (see the long note at the gate in `runFlush`). In the `finally`
-      // so every exit stamps: a thrown generation, a stale drop and a published note all cost the
+      // so every exit that claimed a generation stamps: a thrown generation, a stale drop and a published note all cost the
       // model the same time, and only one of them used to reset the window.
       //
       // BEFORE `scheduleThrottledFlush` below, which reads `lastFlushAt` to compute its delay —
       // stamping after it would schedule the coalesced re-run against the previous window and
       // fire it immediately, reinstating exactly the back-to-back cadence this fixes.
-      session.lastFlushAt = Date.now();
+      if (session.generation !== generationBefore) session.lastFlushAt = Date.now();
       if (session.coalescedFlush) {
         session.coalescedFlush = false;
         // TASK-1022 (D-FLUSH) — never schedule the trailing re-run into a stopping session: no
