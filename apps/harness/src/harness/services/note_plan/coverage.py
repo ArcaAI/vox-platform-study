@@ -401,6 +401,8 @@ def _anchor_present(
     if not source_text or any(contains(source_text, anchor) for anchor in anchors):
         if any(contains(note, anchor) for anchor in anchors):
             return True
+        if fact.kind in _MEDICATION_KINDS and any(_drug_named(note, anchor) for anchor in anchors):
+            return True
         return any(
             contains(note, word)
             for anchor in anchors
@@ -419,6 +421,52 @@ def _anchor_present(
     elif not cited:
         return False
     return _numbers_present(_source_numbers(source), note, note_numbers)
+
+
+#: A drug's name as the ASR heard it can carry a merged article or a misspelling ("a statin" →
+#: "vastatin"): a name word this long or longer is matched loosely, a shorter one never.
+_DRUG_WORD_MIN = 5
+_DRUG_MERGED_PREFIX_MAX = 3
+_NOTE_WORD = re.compile(r"[a-z]+")
+
+
+def _edit_distance(a: str, b: str, limit: int) -> int:
+    """Levenshtein distance of ``a`` and ``b``, cut short at ``limit + 1``."""
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i]
+        for j, cb in enumerate(b, 1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb)))
+        if min(current) > limit:
+            return limit + 1
+        previous = current
+    return previous[-1]
+
+
+def _drug_word_matches(heard: str, written: str) -> bool:
+    """The ledger's drug word ``heard`` names the note's ``written`` one: the heard word is the
+    written one behind a short merged prefix ("vastatin" ~ "statin"), or the same word misspelled
+    (same first letter, at most two edits — one for a word under eight letters)."""
+    if len(written) < _DRUG_WORD_MIN or len(heard) < _DRUG_WORD_MIN:
+        return False
+    if heard.endswith(written) and len(heard) - len(written) <= _DRUG_MERGED_PREFIX_MAX:
+        return True
+    if heard[0] != written[0]:
+        return False
+    limit = 2 if min(len(heard), len(written)) >= 8 else 1
+    return _edit_distance(heard, written, limit) <= limit
+
+
+def _drug_named(note: str, anchor: str) -> bool:
+    """Every name word of a medication anchor is in the note, read loosely
+    (:func:`_drug_word_matches`); an anchor with no word long enough is never matched so."""
+    words = [w for w in _ANCHOR_WORD.findall(_normalise(anchor)) if len(w) >= _DRUG_WORD_MIN]
+    if not words:
+        return False
+    written = set(_NOTE_WORD.findall(note))
+    return all(any(_drug_word_matches(word, other) for other in written) for word in words)
 
 
 def _term_words(anchor: str) -> list[str]:
@@ -1673,8 +1721,9 @@ def cite_segment_labels_only(plan: NotePlanV1, text: str) -> str:
 
     Coverage resolves a citation of an input block ("[Today]", "[PRE-SUMMARY]", "[Encounter 1]")
     and of a ledger fact ("[E1-F6]") for checking; the clinician needs neither. A fact id becomes
-    the labels of the lines that fact cites, a block or encounter name is taken out, and a name no
-    input carries in a citation's place is taken out too. ``[S.. E..]`` labels are kept as written;
+    the labels of the lines that fact cites, a block or encounter name is taken out wherever it
+    stands (a link's text excepted), and a name no input carries in a citation's place is taken out
+    too. ``[S.. E..]`` labels are kept as written;
     a redaction placeholder ("[NAME]"), a link or a bracket inside the prose is left alone. A
     ledger annotation copied into the prose ("(superseded by E2-F7)") keeps its meaning without
     the id, and a bare fact id in parentheses is taken out."""
@@ -1688,6 +1737,9 @@ def cite_segment_labels_only(plan: NotePlanV1, text: str) -> str:
         nonlocal changed
         parts = _PART_SPLIT.split(match.group("body"))
         cited_here = _CITATION_POSITION.match(match.string, match.end()) is not None
+        # A block's name is a citation wherever it stands ("(2025-07-08) [previous_visits] and"),
+        # never a link's text ("[Previous visits](notes)").
+        linked = match.string.startswith("(", match.end())
         kept: list[str] = []
         seen: set[str] = set()
 
@@ -1712,10 +1764,12 @@ def cite_segment_labels_only(plan: NotePlanV1, text: str) -> str:
                         _keep(label)
                 continue
             name = part.strip()
+            if name and not linked and _resolve_name(name, names):
+                continue
             if not cited_here or not name:
                 kept.append(part)
                 continue
-            if _resolve_name(name, names) or _label_shaped(name):
+            if _label_shaped(name):
                 continue
             if _PLACEHOLDER.match(name) or len(_name_key(name)) < 3:
                 kept.append(part)

@@ -444,3 +444,84 @@ describe('a start or STT re-bind that lands on an instance that does not own the
     expect(redis.kv.get(LOCK_KEY)).toBe(internals(owner.service).instanceId);
   });
 });
+
+describe('the note plan of one encounter, read on two instances at once', () => {
+  const RECORD = { endedAt: '2026-10-13T15:31:30.000Z', tenantId: TENANT, outputs: {}, noteNodeIds: ['n_summary'], encounterSeq: 1 };
+  const settle = () => {
+    let resolve!: () => void;
+    const gate = new Promise<void>((r) => (resolve = r));
+    return { gate, resolve };
+  };
+
+  it('is composed once: the second instance waits for the first one’s plan instead of composing its own', async () => {
+    const redis = new SharedRedis();
+    redis.kv.set(HANDOFF_KEY, JSON.stringify(RECORD));
+    const row: Row = { status: 'STOPPED', currentEncounterSeq: 1, segmentSeqHead: 30, metadata: GOVERNED };
+    const first = buildInstance(redis, row);
+    const second = buildInstance(redis, row);
+    (internals(second.service) as unknown as { NOTE_PLAN_CLAIM_POLL_MS: number }).NOTE_PLAN_CLAIM_POLL_MS = 5;
+    const composing = settle();
+    first.composeNotePlan.mockImplementation(async () => {
+      await composing.gate;
+      return { notePlanRef: { planId: 'plan-first', consultationId: CID }, strategy: 'single', callCount: 1 };
+    });
+    second.composeNotePlan.mockImplementation(async () => ({
+      notePlanRef: { planId: 'plan-second', consultationId: CID },
+      strategy: 'single',
+      callCount: 1,
+    }));
+
+    const firstRead = first.service.readLiveHandoff(CID, ['n_summary']);
+    await vi.waitFor(() => expect(first.composeNotePlan).toHaveBeenCalledTimes(1));
+    const secondRead = second.service.readLiveHandoff(CID, ['n_summary']);
+    await flush();
+    composing.resolve();
+
+    const [a, b] = await Promise.all([firstRead, secondRead]);
+    expect(second.composeNotePlan).not.toHaveBeenCalled();
+    expect(a.outputs.n_summary).toMatchObject({ note_plan_ref: { planId: 'plan-first' } });
+    expect(b.outputs.n_summary).toMatchObject({ note_plan_ref: { planId: 'plan-first' } });
+    expect(JSON.parse(redis.kv.get(HANDOFF_KEY) ?? '{}')).toMatchObject({ notePlanRef: { planId: 'plan-first' } });
+  });
+
+  it('composes on the waiting instance when the first one’s composition fails without a plan', async () => {
+    const redis = new SharedRedis();
+    redis.kv.set(HANDOFF_KEY, JSON.stringify(RECORD));
+    const row: Row = { status: 'STOPPED', currentEncounterSeq: 1, segmentSeqHead: 30, metadata: GOVERNED };
+    const first = buildInstance(redis, row);
+    const second = buildInstance(redis, row);
+    (internals(second.service) as unknown as { NOTE_PLAN_CLAIM_POLL_MS: number }).NOTE_PLAN_CLAIM_POLL_MS = 5;
+    const composing = settle();
+    first.composeNotePlan.mockImplementation(async () => {
+      await composing.gate;
+      throw new Error('harness unavailable');
+    });
+    second.composeNotePlan.mockImplementation(async () => ({
+      notePlanRef: { planId: 'plan-second', consultationId: CID },
+      strategy: 'single',
+      callCount: 1,
+    }));
+
+    const firstRead = first.service.readLiveHandoff(CID, ['n_summary']).catch((error: unknown) => error);
+    await vi.waitFor(() => expect(first.composeNotePlan).toHaveBeenCalledTimes(1));
+    const secondRead = second.service.readLiveHandoff(CID, ['n_summary']);
+    await flush();
+    composing.resolve();
+
+    expect(await firstRead).toBeInstanceOf(Error);
+    const b = await secondRead;
+    expect(second.composeNotePlan).toHaveBeenCalledTimes(1);
+    expect(b.outputs.n_summary).toMatchObject({ note_plan_ref: { planId: 'plan-second' } });
+  });
+
+  it('leaves no claim behind once the composition settles', async () => {
+    const redis = new SharedRedis();
+    redis.kv.set(HANDOFF_KEY, JSON.stringify(RECORD));
+    const row: Row = { status: 'STOPPED', currentEncounterSeq: 1, segmentSeqHead: 30, metadata: GOVERNED };
+    const reader = buildInstance(redis, row);
+    await reader.service.readLiveHandoff(CID, ['n_summary']);
+    expect(reader.composeNotePlan).toHaveBeenCalledTimes(1);
+    // No claim outlives its composition.
+    expect([...redis.kv.keys()].filter((key) => key.includes('note-plan'))).toEqual([]);
+  });
+});

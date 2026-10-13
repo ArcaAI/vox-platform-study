@@ -1826,6 +1826,17 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
    */
   private readonly notePlanCompositions = new Map<string, Promise<LiveHandoffRecordWithPlan>>();
   /**
+   * `+ consultationId:encounterSeq:segmentHead` → the instance composing that transcript's note
+   * plan. With several gateway instances each one's handoff read would compose (and record) a plan
+   * of its own for the same encounter; the claim makes the composition single-flight ACROSS
+   * instances — the others wait for the claimant's plan on the shared handoff record. The TTL bounds
+   * a claimant whose process died mid-composition: past it, a waiter composes.
+   */
+  private readonly NOTE_PLAN_CLAIM_PREFIX = 'live-doc:note-plan-claim:';
+  private readonly NOTE_PLAN_CLAIM_TTL = 300; // 5 min — past any observed composition (≈ 60 s)
+  /** How often a waiting instance re-reads the shared handoff record for the claimant's plan. */
+  private NOTE_PLAN_CLAIM_POLL_MS = 500;
+  /**
    * `+ consultationId`: the handoff is still being produced by a stop that is draining
    * in the background, so a DRAINING consultation without a record is "not yet", not "nothing".
    * The TTL bounds a drain whose process died: past it, the read reports the honest empty.
@@ -9728,7 +9739,10 @@ return 0`;
     }
   }
 
-  /** Compose (single-flight per consultation) and remember the outcome on the handoff record. */
+  /**
+   * Compose (single-flight per consultation on this instance, and per transcript across instances —
+   * {@link composeHandoffNotePlanOnce}) and remember the outcome on the handoff record.
+   */
   private composeHandoffNotePlan(
     consultationId: string,
     consultation: ConsultationEntity | null,
@@ -9736,48 +9750,103 @@ return 0`;
   ): Promise<LiveHandoffRecordWithPlan> {
     const inFlight = this.notePlanCompositions.get(consultationId);
     if (inFlight) return inFlight;
-    const tenantId = record.tenantId || consultation?.tenantId || '';
-    const composition = (async (): Promise<LiveHandoffRecordWithPlan> => {
-      // Stale outcomes from an earlier transcript are dropped, the head this one is for is kept.
-      const { notePlanRef: _staleRef, notePlanError: _staleError, ...fresh } = record;
-      const composedFor = typeof consultation?.segmentSeqHead === 'number' ? { notePlanSegmentHead: consultation.segmentSeqHead } : {};
-      let planned: LiveHandoffRecordWithPlan;
-      try {
-        // The department's frozen note shape decides the plan's sections — the headings the
-        // finalizer's own prompt lists (`document_headings`); the tenant default would disagree.
-        const summary = await this.notePlanComposer!.composeNotePlan(
-          consultationId,
-          { tenantId, mode: 'final' },
-          { documentTemplateSlug: record.documentTemplateSlug ?? null },
-        );
-        planned = { ...fresh, ...composedFor, notePlanRef: summary.notePlanRef };
-        this.logger.log({
-          message: 'Note plan composed for the live handoff',
-          consultationId,
-          planId: summary.notePlanRef.planId,
-          strategy: summary.strategy,
-          callCount: summary.callCount,
-        });
-      } catch (error) {
-        const code = refusalCode(error);
-        if (!code || !NOTE_PLAN_FAIL_CLOSED_CODES.has(code)) throw error;
-        planned = { ...fresh, ...composedFor, notePlanError: code };
-        await this.failNotePath(consultationId, consultation, code);
-      }
-      try {
-        await this.cacheService.setex(this.handoffKey(consultationId), this.HANDOFF_TTL, JSON.stringify(planned));
-      } catch (error) {
-        // The next read composes again; the outcome is the same, only the work is repeated.
-        this.logger.warn({
-          message: 'Live handoff note-plan outcome could not be remembered on the record',
-          consultationId,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
-      return planned;
-    })();
+    const composition = this.composeHandoffNotePlanOnce(consultationId, consultation, record);
     this.notePlanCompositions.set(consultationId, composition);
     return composition.finally(() => this.notePlanCompositions.delete(consultationId));
+  }
+
+  /** Where the cross-instance claim on one transcript's note-plan composition lives. */
+  private notePlanClaimKey(consultationId: string, consultation: ConsultationEntity | null, record: LiveHandoffRecordWithPlan): string {
+    const encounter = record.encounterSeq ?? consultation?.currentEncounterSeq ?? '-';
+    const head = consultation?.segmentSeqHead ?? '-';
+    return `${this.NOTE_PLAN_CLAIM_PREFIX}${consultationId}:${encounter}:${head}`;
+  }
+
+  /**
+   * Claim the composition across instances, then compose — or, while another instance holds the
+   * claim, wait for the plan it remembers on the shared handoff record. A claim that disappears
+   * without a current plan (the claimant failed, or died and the claim expired) is claimed again.
+   * A Redis outage (`eval` → `null`) fails open: this instance composes, as a single instance would.
+   */
+  private async composeHandoffNotePlanOnce(
+    consultationId: string,
+    consultation: ConsultationEntity | null,
+    record: LiveHandoffRecordWithPlan,
+  ): Promise<LiveHandoffRecordWithPlan> {
+    const claimKey = this.notePlanClaimKey(consultationId, consultation, record);
+    let logged = false;
+    for (;;) {
+      const claimed = await this.notePlanClaimScript(LOCK_ACQUIRE_SCRIPT, claimKey, String(this.NOTE_PLAN_CLAIM_TTL));
+      if (!(claimed === 0 || claimed === '0')) {
+        try {
+          return await this.composeAndRememberNotePlan(consultationId, consultation, record);
+        } finally {
+          await this.notePlanClaimScript(LOCK_RELEASE_SCRIPT, claimKey);
+        }
+      }
+      if (!logged) {
+        logged = true;
+        this.logger.log({ message: 'Note plan is being composed by another instance — waiting for its plan', consultationId });
+      }
+      await new Promise((resolve) => setTimeout(resolve, this.NOTE_PLAN_CLAIM_POLL_MS));
+      const shared = (await this.readLiveHandoffRecord(consultationId)) as LiveHandoffRecordWithPlan | null;
+      if (shared && rememberedPlanIsCurrent(shared, consultation)) return shared;
+    }
+  }
+
+  /** One claim script; any Redis failure reads as "no answer" (`null`), which fails open. */
+  private async notePlanClaimScript(script: string, claimKey: string, ...args: string[]): Promise<unknown> {
+    try {
+      return await this.cacheService.eval(script, 1, claimKey, this.instanceId, ...args);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Compose this transcript's note plan and remember the outcome on the handoff record. */
+  private async composeAndRememberNotePlan(
+    consultationId: string,
+    consultation: ConsultationEntity | null,
+    record: LiveHandoffRecordWithPlan,
+  ): Promise<LiveHandoffRecordWithPlan> {
+    const tenantId = record.tenantId || consultation?.tenantId || '';
+    // Stale outcomes from an earlier transcript are dropped, the head this one is for is kept.
+    const { notePlanRef: _staleRef, notePlanError: _staleError, ...fresh } = record;
+    const composedFor = typeof consultation?.segmentSeqHead === 'number' ? { notePlanSegmentHead: consultation.segmentSeqHead } : {};
+    let planned: LiveHandoffRecordWithPlan;
+    try {
+      // The department's frozen note shape decides the plan's sections — the headings the
+      // finalizer's own prompt lists (`document_headings`); the tenant default would disagree.
+      const summary = await this.notePlanComposer!.composeNotePlan(
+        consultationId,
+        { tenantId, mode: 'final' },
+        { documentTemplateSlug: record.documentTemplateSlug ?? null },
+      );
+      planned = { ...fresh, ...composedFor, notePlanRef: summary.notePlanRef };
+      this.logger.log({
+        message: 'Note plan composed for the live handoff',
+        consultationId,
+        planId: summary.notePlanRef.planId,
+        strategy: summary.strategy,
+        callCount: summary.callCount,
+      });
+    } catch (error) {
+      const code = refusalCode(error);
+      if (!code || !NOTE_PLAN_FAIL_CLOSED_CODES.has(code)) throw error;
+      planned = { ...fresh, ...composedFor, notePlanError: code };
+      await this.failNotePath(consultationId, consultation, code);
+    }
+    try {
+      await this.cacheService.setex(this.handoffKey(consultationId), this.HANDOFF_TTL, JSON.stringify(planned));
+    } catch (error) {
+      // The next read composes again; the outcome is the same, only the work is repeated.
+      this.logger.warn({
+        message: 'Live handoff note-plan outcome could not be remembered on the record',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return planned;
   }
 
   /** Processing FAILED with the composer's reason — only for a stopped consultation the note path owns. */
