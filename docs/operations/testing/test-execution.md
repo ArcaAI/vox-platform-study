@@ -31,7 +31,7 @@ scripts/gate.sh --keep-going    # don't stop after a red fast phase
 
 | Phase | Steps (parallel within a phase) | Stops the gate when red |
 |---|---|---|
-| 1. fast (~1 min) | `pnpm lint` (turbo, every package) · `ruff` (harness/guardrail/text) · `apps/api` `tsc --noEmit` (includes the test files), after an incremental build of `domains` + `applications` — `apps/api` reads their types from `dist/` | yes, unless `--keep-going` |
+| 1. fast (~1 min) | `pnpm lint` (turbo, every package) · `ruff` (harness/guardrail/text) · `apps/api` `tsc --noEmit` (includes the test files), after an incremental build of `@arcaai/applications` and every workspace package it depends on — `apps/api` reads their types from `dist/` | yes, unless `--keep-going` |
 | 2. build | `pnpm api:build` (turbo builds domains + applications) → route manifest → OpenAPI → portal → vox-node admin, then their three `:check`s | — |
 | 3. tests | TS unit (= `pnpm test:unit`: root Vitest + vox + admin-console) · database · harness · guardrail · text | — |
 
@@ -61,11 +61,10 @@ is 0 only when every step is green. A partial `--changed` run is a fast signal, 
 | `pnpm exec dotenv -e .env.test -- npx vitest run <file>` | one file through the root config |
 | `pnpm exec dotenv -e .env.test -- npx vitest run --changed origin/dev-2.2` | only tests affected by your diff |
 
-Root projects (`vitest.config.ts`): **`workspace`** runs on `threads` (fast); **`workspace-native`**
-runs on `forks` and holds `NATIVE_ADDON_SUITES` — suites that load a native addon unsafe under
-worker_threads (today: the real-`sharp` thumbnail test). A new test that uses a real native addon
-goes in that list, or it will segfault intermittently. Transforms are cached on disk
-(`fsModuleCache`), so the second run is faster than the first.
+The root `workspace` project (`vitest.config.ts`) runs on **`forks`** — one OS process per file.
+`threads` was tried (≈60 s faster) and reverted: the main Vitest process died under it with a V8
+fatal and SIGSEGVs at a different file each time, while `forks` never crashed. Transforms are cached
+on disk (`fsModuleCache`), so the second run is faster than the first.
 
 Per-target aliases: `api:test`, `admin:test`, `ui:test` (+ `ui:test:ct` Playwright component),
 `sdk:test`, each with `:watch` / `:cov`.
@@ -175,7 +174,7 @@ cd apps/harness && ~/miniconda3/envs/arcaenv/bin/python -m pytest -q -n 4 src/ha
 | A test passes alone but fails in `test:unit` | reproduce with `pnpm exec dotenv -e .env.test -- npx vitest run <file>` first — `.env.test` is loaded ambiently |
 | Gate step `FAIL` with rc 124 | it ran past `GATE_STEP_TIMEOUT`; the log's last lines (and the faulthandler dump, for pytest) show where it hung |
 | Harness Temporal test hangs only under load | a workflow **query racing `continue_as_new`** corrupts the time-skipping server's history; wait with `await_continued_as_new()` (`_temporal_sync.py`) before querying |
-| Segfault / SIGBUS in Vitest | a native addon on `threads` (add it to `NATIVE_ADDON_SUITES`), or V8 coverage on `threads` (use `--pool=forks`) |
+| Segfault / SIGBUS / V8 `Check failed` in Vitest | something ran on `threads` — keep the workspace project and coverage runs on `forks` |
 | Turbo task exit 130 | a sibling task failed and turbo cancelled the rest — find the real failure by re-running that package alone |
 | Integration/E2E fail on boot | infra down or unseeded → `pnpm setup:test` or a `*:managed` runner |
 | E2E hits the wrong server | the test gateway is **:8968**; run one test API at a time (concurrent `nest --watch` trees rimraf each other's `dist`) |

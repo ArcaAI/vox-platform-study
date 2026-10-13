@@ -12,8 +12,9 @@
 #
 # Phases (each step's log lands in $GATE_LOG_DIR/<step>.log):
 #   1. fast     lint · ruff · api typecheck          (parallel, ~1 min, stops the gate on red)
-#               The typecheck builds domains + applications first (incremental, a few seconds):
-#               apps/api reads their types from dist/, so a stale dist fails it on a new export.
+#               The typecheck first builds applications AND every workspace package it depends on
+#               (`@arcaai/applications...`, incremental, ~9 s): apps/api reads their types from dist/,
+#               so any stale dist up that chain (e.g. workflow-contract) fails it on a new export.
 #   2. build    api build (turbo builds domains/applications) + the five API artifacts + checks,
 #               FAILING if regeneration changed a committed artifact (they were stale)
 #   3. test     TS unit · database · harness · guardrail · text (parallel)
@@ -117,7 +118,7 @@ echo "gate: base=$BASE changed=$CHANGED coverage=$COVERAGE logs=$LOG_DIR"
 echo "[1/3] fast checks"
 par "lint=pnpm lint" \
     "ruff=$CONDA_BIN/ruff check apps/harness/src apps/guardrail/src apps/text/src" \
-    "api-typecheck=pnpm --filter @arcaai/domains build && pnpm --filter @arcaai/applications build && pnpm --filter @arcaai/api exec tsc --noEmit"
+    "api-typecheck=pnpm --filter '@arcaai/applications...' build && pnpm --filter @arcaai/api exec tsc --noEmit"
 FAST=$?
 if [ $FAST -ne 0 ] && [ $KEEP_GOING -eq 0 ]; then
   echo "fast phase red — stopping (use --keep-going to continue)"
