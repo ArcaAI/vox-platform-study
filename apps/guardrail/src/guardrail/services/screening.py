@@ -215,9 +215,23 @@ _NOTE_LABELS: Final = re.compile(
 )
 
 
+#: The fact ledger's ``key`` field: a slug the extractor MINTS as ``<fact kind>:<snake_case>``
+#: (``allergy:penicillin``) — structure absent from any transcript by construction, and shaped
+#: like a credential to a zero-shot span model. Only the JSON ``key`` field, only the ledger's
+#: kinds (``FACT_KINDS`` in `packages/applications/.../fact-ledger/fact-ledger.schema.ts`), only
+#: lower-case slug characters; every other field (statement, aliases) is screened as written.
+_FACT_LEDGER_KEY: Final = re.compile(
+    r'(?P<field>"key"[ \t]*:[ \t]*")'
+    r"(?:complaint|history|medication|dose_change|allergy|vital|exam|result|diagnosis|plan"
+    r"|order|follow_up|red_flag|negation|other):[a-z0-9_]+"
+    r'(?=")'
+)
+
+
 def strip_note_labels(text: str) -> str:
-    """``text`` with every citation label / bracketed region key replaced by one space."""
-    return _NOTE_LABELS.sub(" ", text)
+    """``text`` with every citation label / bracketed region key replaced by one space, and
+    every fact-ledger ``key`` slug emptied to one space."""
+    return _FACT_LEDGER_KEY.sub(r"\g<field> ", _NOTE_LABELS.sub(" ", text))
 
 
 def action_taken_for(verdict: str, action: str) -> str:
