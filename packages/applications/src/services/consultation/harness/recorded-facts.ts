@@ -19,8 +19,8 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  * its cited transcript line by the same deterministic parser the note composer uses, each vital
  * from the latest encounter of the visit that states it; when the line states no readable reading of
  * a vital the ledger records there (the ASR garbled it), the ledger's statement of it is read
- * instead, cited to that line. A ledger "vital" whose line and statement state no reading (an ECG,
- * "BP fine") is not one.
+ * instead, cited to that line — only when every number of that reading is on the line. A ledger
+ * "vital" whose line states no reading (an ECG, "BP fine") is not one.
  *
  * One line per medication and per allergen (`medication-currency`): the visit's latest statement of
  * a drug is current, and any earlier statement of it stays on that line as "previously: … [cite]",
@@ -212,10 +212,15 @@ function visitVitals(encounters: readonly RecordedFactsEncounter[]): Reading[] {
     const sources = sourceVersions(encounter.ledger);
     const seen = new Set<string>();
     const encounterLines: Array<{ label: string; text: string }> = [];
-    const statements: Array<{ label: string; text: string }> = [];
+    const statements: StatedReading[] = [];
     for (const fact of encounter.ledger.facts) {
       if (fact.kind !== 'vital' || !isCurrent(fact, encounter)) continue;
-      statements.push({ label: citationLabels(fact, encounter.ledger).join(', '), text: fact.statement });
+      const cited = fact.citations.map((id) => encounter.current.get(id)?.text ?? '').join('\n');
+      statements.push(
+        ...readingsStatedIn([{ label: citationLabels(fact, encounter.ledger).join(', '), text: fact.statement }]).filter((reading) =>
+          garbledIn(reading, cited),
+        ),
+      );
       for (const id of fact.citations) {
         const text = encounter.current.get(id)?.text;
         if (!text || seen.has(id)) continue;
@@ -224,10 +229,11 @@ function visitVitals(encounters: readonly RecordedFactsEncounter[]): Reading[] {
       }
     }
     // A vital the cited line states no readable reading of (the ASR garbled it) is read off the
-    // ledger's statement of it, cited to the same line; a reading the line states wins.
+    // ledger's statement of it, cited to the same line — only when every number of that reading is
+    // on the line ({@link garbledIn}); a reading the line states wins.
     const read = readingsStatedIn(encounterLines);
     const readVitals = new Set(read.map((reading) => reading.vital));
-    const fromStatements = readingsStatedIn(statements).filter((reading) => !readVitals.has(reading.vital));
+    const fromStatements = statements.filter((reading) => !readVitals.has(reading.vital));
     return { seq: encounter.ledger.encounterSeq, lines: encounterLines, readings: [...read, ...fromStatements] };
   });
 
@@ -239,6 +245,17 @@ function visitVitals(encounters: readonly RecordedFactsEncounter[]): Reading[] {
   const weight = latestWeight(lines);
   if (weight) readings.push(weight);
   return readings.sort((a, b) => VITAL_ORDER.indexOf(a.vital) - VITAL_ORDER.indexOf(b.vital));
+}
+
+/**
+ * The cited line states the reading, garbled: each number of the reading is a digit run of the line
+ * ("BP 150/94" on "…today is 150. 52/94…"). A line that states none of it ("your blood pressure is
+ * fine") never lends a ledger reading the transcript's authority.
+ */
+function garbledIn(reading: StatedReading, line: string): boolean {
+  const runs = new Set(line.match(/\d+(?:\.\d+)?/g) ?? []);
+  const numbers = reading.text.match(/\d+(?:\.\d+)?/g) ?? [];
+  return numbers.length > 0 && numbers.every((number) => runs.has(number));
 }
 
 function latestWeight(encounters: ReadonlyArray<{ seq: number; lines: ReadonlyArray<{ label: string; text: string }> }>): Reading | null {

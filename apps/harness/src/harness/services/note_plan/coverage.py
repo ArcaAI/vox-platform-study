@@ -898,8 +898,9 @@ def _grounding_gaps(
       cites — or, when the sentence cites no source label, by some input of the plan. A note that
       pins an earlier visit's allergy on today's "allergic to penicillin" line passes the number and
       citation checks; this is the check that catches it.
-    * A blood pressure or pulse a clause cites a source for must be stated by that source: "HR 88
-      bpm [S7]" citing the allergy line is ungrounded even though 88 is this visit's pulse.
+    * A blood pressure or pulse a clause cites a source for, in a sentence that does not date it or
+      call it an earlier reading, must be stated by that source: "HR 88 bpm [S7]" citing the
+      allergy line is ungrounded even though 88 is this visit's pulse.
     * A blood pressure or pulse stated without a date, when the most recent encounter of this
       consultation that states that vital states a different one, is an earlier reading (the
       clinic's open-time vitals, a previous visit) passed off as this visit's. A sentence that dates or qualifies its reading, or
@@ -1002,8 +1003,9 @@ def _grounding_gaps(
                             else f"{title} states {drug} with a dose, which no source names."
                         ),
                     )
-                # A vital reading the clause cites a source for: that source states it.
-                if own_cited := _cited(own):
+                # A vital reading the clause cites a source for, stated as this visit's (not dated
+                # or called an earlier one): that source states it.
+                if (own_cited := _cited(own)) and not _EARLIER_READING.search(body):
                     own_support = _support(own_cited)
                     own_named = ", ".join(_shown(label) for label in own_cited)
                     for vital, values in _readings(text).items():
