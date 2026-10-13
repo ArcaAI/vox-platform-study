@@ -273,6 +273,54 @@ export function groupMedications<E extends SubstanceFactEntry>(entries: readonly
   return groupBySubstance(entries, medicationName);
 }
 
+/** A dose: a number with a dose unit ("500mg", "5 milligrams"). */
+const DOSE = /\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|iu|units?|milligrams?|micrograms?|grams?)(?![a-z])/i;
+/** Where one drug's statement may end and the next one's begin: "and", ";", ", ", ". ". */
+const CLAUSE_BREAK = /\s*[.;,]?\s+and\s+|\s*;\s*|,\s+|\.\s+/i;
+
+/**
+ * The drugs one medication / dose-change statement names, each with its own part of the statement:
+ * "Amlodipine increased to 10mg once daily and Metformin continued at 500mg twice daily" → the
+ * amlodipine part and the metformin part. A part with no dose of its own stays with the part
+ * before it ("Metformin 500mg in the morning and 1000mg at night" is one drug). `null` unless the
+ * statement names two or more different drugs, each with a dose.
+ */
+export function drugStatements(statement: string): Array<{ name: string; statement: string }> | null {
+  const parts: string[] = [];
+  for (const part of statement.split(CLAUSE_BREAK)) {
+    const text = part.trim().replace(/[.,;\s]+$/, '');
+    if (!text) continue;
+    if (parts.length > 0 && !DOSE.test(text)) parts[parts.length - 1] += ` and ${text}`;
+    else parts.push(text);
+  }
+  if (parts.length < 2 || !parts.every((part) => DOSE.test(part))) return null;
+  const named = parts.map((part) => ({ name: medicationName({ key: '', statement: part, aliases: [] }), part }));
+  const names = named.map((entry) => entry.name);
+  if (names.some((name) => !name) || new Set(names).size !== names.length) return null;
+  return named.map(({ name, part }) => ({ name: name!, statement: `${part.charAt(0).toUpperCase()}${part.slice(1)}.` }));
+}
+
+/**
+ * One entry per drug: an entry whose statement names several drugs ({@link drugStatements}) becomes
+ * one entry per drug, each with that drug's part of the statement, keyed by the drug, with the
+ * fact's id and citations. The ledger's aliases stay with the drug the fact's own key names.
+ */
+function perDrugEntries<E extends SubstanceFactEntry>(entries: readonly E[]): E[] {
+  return entries.flatMap((entry) => {
+    const drugs = drugStatements(entry.fact.statement);
+    if (!drugs) return [entry];
+    const own = medicationName(entry.fact);
+    const prefix = entry.fact.key.includes(':') ? entry.fact.key.slice(0, entry.fact.key.indexOf(':')) : 'medication';
+    return drugs.map(
+      ({ name, statement }) =>
+        ({
+          ...entry,
+          fact: { ...entry.fact, key: `${prefix}:${name}`, statement, aliases: name === own ? entry.fact.aliases : [] },
+        }) as E,
+    );
+  });
+}
+
 /**
  * One drug's line: its {@link SubstanceGroup}, plus `notes` — statements about the drug that carry
  * no dose (an adherence remark such as "forgets the evening dose"), newest first, each with its
@@ -283,13 +331,15 @@ export interface MedicationLine<E> extends SubstanceGroup<E> {
 }
 
 /**
- * {@link groupMedications}, with each drug listed once. Within a drug that has a dosed statement, a
+ * {@link groupMedications}, with each drug listed once — a statement naming several drugs counted
+ * once per drug, by its own part ({@link drugStatements}). Within a drug that has a dosed statement, a
  * `medication` statement with no dose is a note on its line rather than its current (or earlier)
  * statement. A group of only such statements that names exactly one drug with a dosed line (its
  * own key named something else — "Patient sometimes forgets the evening Metformin dose") joins that
  * line as a note too; one naming no such drug, or several, stays a line of its own.
  */
 export function groupMedicationLines<E extends SubstanceFactEntry>(entries: readonly E[]): Array<MedicationLine<E>> {
+  entries = perDrugEntries(entries);
   const isNote = (statements: readonly E[]) => statements[0]!.fact.kind === 'medication' && !/\d/.test(statements[0]!.fact.statement);
   const lines: Array<MedicationLine<E>> = groupMedications(entries).map((group) => {
     const statements = [group.current, ...group.earlier];
