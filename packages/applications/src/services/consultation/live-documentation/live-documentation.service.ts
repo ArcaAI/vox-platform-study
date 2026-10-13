@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { hostname } from 'node:os';
 import {
   ConflictException,
   forwardRef,
@@ -874,6 +875,70 @@ end
 return 0`;
 
 /**
+ * Take the owner lock over from a holder that is GONE (its registration expired, or it did not answer
+ * a forwarded start). Compare-and-set against the holder that was observed, so two instances taking
+ * over at once cannot both win, and a lock that moved to a live owner meanwhile is left alone.
+ * KEYS[1]=lockKey, ARGV[1]=observed holder ('' = none), ARGV[2]=instanceId, ARGV[3]=ttlSeconds.
+ */
+const LOCK_TAKEOVER_SCRIPT = `-- live-doc:lock:takeover
+local cur = redis.call('GET', KEYS[1])
+if cur == false or cur == ARGV[1] or cur == ARGV[2] then
+  redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+  return 1
+end
+return 0`;
+
+/**
+ * The owner REGISTRY (which instance holds a consultation's live session, for routing). Fenced the
+ * same way as the lock: an instance writes or clears the registration only while it is absent or
+ * already its own. The value is a JSON record that carries the instance id, so the fence is a plain
+ * substring match. KEYS[1]=ownerKey, ARGV[1]=instanceId, ARGV[2]=record JSON, ARGV[3]=ttlSeconds,
+ * ARGV[4]=the instance id of a GONE owner this instance just took the lock over from ('' = none),
+ * whose registration may be replaced.
+ */
+const OWNER_PUT_SCRIPT = `-- live-session:owner:put
+local cur = redis.call('GET', KEYS[1])
+if cur == false or string.find(cur, ARGV[1], 1, true) or (ARGV[4] ~= '' and string.find(cur, ARGV[4], 1, true)) then
+  redis.call('SET', KEYS[1], ARGV[2], 'EX', tonumber(ARGV[3]))
+  return 1
+end
+return 0`;
+
+const OWNER_CLEAR_SCRIPT = `-- live-session:owner:clear
+local cur = redis.call('GET', KEYS[1])
+if cur and string.find(cur, ARGV[1], 1, true) then
+  return redis.call('DEL', KEYS[1])
+end
+return 0`;
+
+/** Who holds a consultation's live session — `live-session:owner:<consultationId>`. */
+interface LiveSessionOwnerRecord {
+  instanceId: string;
+  /** The host (pod) name, for operators reading Redis; routing uses `instanceId`. */
+  podId: string;
+  sessionId: string | null;
+  encounterSeq: number | null;
+  at: string;
+}
+
+/**
+ * A request forwarded to the owning instance over the consultation's control channel, answered with
+ * `{ type: 'owner.reply', requestId, ok }` on `replyChannel`:
+ *  - `stop.request` — perform the whole stop (snapshot, handoff, `closed`) there;
+ *  - `start.request` — a start / STT re-bind reached another instance: re-bind the owner's session
+ *    to `sessionId` (the lifecycle already superseded the previous STT session by its durable
+ *    binding, so the owner does not announce it a second time).
+ */
+interface ForwardedOwnerRequest {
+  type: 'stop.request' | 'start.request';
+  requestId: string;
+  replyChannel: string;
+  targetInstanceId: string;
+  persistSnapshot?: boolean;
+  sessionId?: string;
+}
+
+/**
  * A5 — the client's declared `speaker_label`, when it declared one and it is usable.
  *
  * Defensive by necessity: `metadata` is an arbitrary object an integration declared, validated
@@ -1073,6 +1138,14 @@ interface LiveSession {
   controlSubscription?: Subscription;
   /** Periodic fenced owner-lock renewal handle. */
   lockRenewalTimer?: ReturnType<typeof setInterval>;
+  /** Periodic refresh of this instance's owner registration ({@link LiveDocumentationService.registerOwner}). */
+  ownerHeartbeatTimer?: ReturnType<typeof setInterval>;
+  /**
+   * A session object built only to re-derive what a live session would have frozen (lane, note
+   * shape, encounter) so a handoff can be rebuilt from durable state. Never in the session map,
+   * never subscribed, never published from — and never stopped.
+   */
+  shadow?: boolean;
   /** Monotonic flush id; only the latest generation may publish. */
   generation: number;
   /**
@@ -1401,6 +1474,20 @@ type LiveHandoffRecordWithPlan = LiveHandoffRecord & { notePlanRef?: NotePlanRef
  * outlives its recording (2h), so after a later encounter it would hand the superseding run a plan
  * of the earlier transcript.
  */
+/**
+ * Whether a capture-is-over read must rebuild the handoff from durable state: only for a
+ * consultation that captured a transcript (one that never recorded keeps the honest empty), and only
+ * when there is no record, or the record names an EARLIER encounter than the consultation's current
+ * one (the record is keyed by consultation and outlives its recording).
+ */
+function handoffNeedsRebuild(record: LiveHandoffRecord | null, consultation: ConsultationEntity): boolean {
+  const head = consultation.segmentSeqHead;
+  if (typeof head !== 'number' || head <= 0) return false;
+  if (!record) return true;
+  const current = consultation.currentEncounterSeq;
+  return typeof record.encounterSeq === 'number' && typeof current === 'number' && record.encounterSeq < current;
+}
+
 function rememberedPlanIsCurrent(record: LiveHandoffRecordWithPlan, consultation: ConsultationEntity | null): boolean {
   if (!record.notePlanRef && !record.notePlanError) return false;
   const head = consultation?.segmentSeqHead;
@@ -1742,6 +1829,37 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
 
   /** The one running stop per consultation; a second stop joins it. */
   private readonly stopsInFlight = new Map<string, Promise<LiveSummaryEventDto | null>>();
+
+  /**
+   * The owner REGISTRY: `+ consultationId` → JSON {@link LiveSessionOwnerRecord}. A live session is
+   * in-memory on ONE gateway instance; once the gateway runs more than one replica, a Stop, the
+   * durable run's handoff read or a "generate now" retry can land on another. The registry says
+   * which instance to ask. Short-lived and refreshed by a heartbeat while the session lives, so a
+   * pod that died stops being named within {@link OWNER_TTL} — unlike the 1 h owner LOCK, which
+   * exists to keep a second watcher out and must not lapse during a quiet stretch.
+   */
+  private readonly OWNER_PREFIX = 'live-session:owner:';
+  private readonly OWNER_TTL = 30; // seconds
+  private readonly ownerHeartbeatMs = 10_000;
+  /** Reply channel prefix for a forwarded stop (`+ requestId`). */
+  private readonly OWNER_REPLY_PREFIX = 'live-session:reply:';
+  /**
+   * How long a non-owner waits for the owner to finish a forwarded stop. It covers the owner's whole
+   * stop — the tail NER pass ({@link STOP_NER_TIMEOUT_MS}) and the warm-start settle bound
+   * ({@link ON_START_SETTLE_MS}) included — so it only expires when the owner is really gone. It
+   * runs off the request path (the Stop answers first). Not `readonly` only so a test can shorten it.
+   */
+  private FORWARD_STOP_TIMEOUT_MS = 45_000;
+  /** How long a non-owner waits for the owner to re-bind a forwarded start (a local re-bind; no I/O). Not `readonly` for tests. */
+  private FORWARD_START_TIMEOUT_MS = 5_000;
+  /**
+   * A lock with NO registration may belong to an owner that won the lock a moment ago and has not
+   * registered yet (two starts racing); it registers right after the acquire. Wait this long before
+   * reading an unregistered lock as an owner that is gone. Not `readonly` for tests.
+   */
+  private OWNER_REGISTRATION_GRACE_MS = 1_000;
+  /** One durable handoff rebuild per consultation on this instance; a concurrent read joins it. */
+  private readonly handoffRebuilds = new Map<string, Promise<LiveHandoffRecord | null>>();
 
   // Admin live console: cross-instance per-session stats in Redis.
   private readonly STATS_PREFIX = 'live-doc:stats:'; // + consultationId → JSON LiveDocSessionStatsResponse
@@ -2236,32 +2354,7 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     // recording controller answers — ahead of any subscribe that answer prompts.
     void this.clearStaleTerminalSnapshot(params.consultationId);
 
-    const startedAt = Date.now();
-    const session: LiveSession = {
-      consultationId: params.consultationId,
-      tenantId: params.tenantId,
-      userId: params.userId,
-      sessionId: params.sessionId,
-      transcriptParts: [],
-      transcriptSegments: [],
-      transcriptPartsWarned: false,
-      transcriptPartsCapLogged: false,
-      contextNotes: [],
-      pendingSegments: 0,
-      segmentCounter: 0,
-      generation: 0,
-      flushedTranscriptCount: 0,
-      lastFlushAt: 0,
-      lastDurableAt: startedAt,
-      flushCount: 0,
-      staleDropCount: 0,
-      truncatedDeltaCount: 0,
-      deltaShrinkFactor: 1,
-      startedAt,
-      trajectorySessionId: params.sessionId ?? `${params.consultationId}:${startedAt}`,
-      trajectorySeq: 0,
-      persistedEntityKeys: new Set<string>(),
-    };
+    const session = this.newSessionState(params);
     this.sessions.set(params.consultationId, session);
 
     if (params.sessionId) {
@@ -2315,6 +2408,36 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     session.onStartPromise = this.runOnStartNodes(session);
 
     this.logger.log({ message: 'Live documentation session started', consultationId: params.consultationId, sessionId: params.sessionId });
+  }
+
+  /** A fresh session's state — the one shape `start()` registers and a durable rebuild shadows. */
+  private newSessionState(params: { consultationId: string; tenantId: string; userId?: string; sessionId?: string }): LiveSession {
+    const startedAt = Date.now();
+    return {
+      consultationId: params.consultationId,
+      tenantId: params.tenantId,
+      userId: params.userId,
+      sessionId: params.sessionId,
+      transcriptParts: [],
+      transcriptSegments: [],
+      transcriptPartsWarned: false,
+      transcriptPartsCapLogged: false,
+      contextNotes: [],
+      pendingSegments: 0,
+      segmentCounter: 0,
+      generation: 0,
+      flushedTranscriptCount: 0,
+      lastFlushAt: 0,
+      lastDurableAt: startedAt,
+      flushCount: 0,
+      staleDropCount: 0,
+      truncatedDeltaCount: 0,
+      deltaShrinkFactor: 1,
+      startedAt,
+      trajectorySessionId: params.sessionId ?? `${params.consultationId}:${startedAt}`,
+      trajectorySeq: 0,
+      persistedEntityKeys: new Set<string>(),
+    };
   }
 
   /**
@@ -2816,7 +2939,7 @@ return 0`;
     });
     // Release the timers, the STT subscription and the owner lock. Leaving them
     // would keep a session alive that must never publish again.
-    void this.stop(session.consultationId, { persistSnapshot: false }).catch(() => undefined);
+    if (!session.shadow) void this.stop(session.consultationId, { persistSnapshot: false }).catch(() => undefined);
     return false;
   }
 
@@ -3257,7 +3380,8 @@ return 0`;
     // Only a stop that owns the session writes the handoff, so only it clears the pending marker;
     // cleared on failure too, so the durable run reads the honest empty instead of waiting.
     const owned = this.sessions.has(consultationId);
-    const run: Promise<LiveSummaryEventDto | null> = this.runStop(consultationId, opts).finally(async () => {
+    const work = owned ? this.runStop(consultationId, opts) : this.runUnownedStop(consultationId, opts);
+    const run: Promise<LiveSummaryEventDto | null> = work.finally(async () => {
       if (owned) await this.clearHandoffPending(consultationId);
       if (this.stopsInFlight.get(consultationId) === run) this.stopsInFlight.delete(consultationId);
     });
@@ -3286,12 +3410,17 @@ return 0`;
    * bound. The marker makes that window read "not yet" instead. `stop()` clears it once the handoff
    * is written, or once the drain fails, and its TTL bounds a drain whose process died.
    *
-   * Written only when THIS instance holds the live session: only then will this instance's stop
-   * write the record. A stop routed elsewhere keeps today's behaviour. Best-effort — a failed write
+   * Written when THIS instance holds the live session, or when ANOTHER live instance is registered
+   * as its owner — that owner performs the forwarded stop and writes the record
+   * ({@link runUnownedStop}); if it never answers, the forwarding instance clears the marker. With
+   * no owner anywhere nothing will write a record, so nothing is marked. Best-effort — a failed write
    * costs exactly the old race, never the stop.
    */
   async markHandoffPending(consultationId: string): Promise<void> {
-    if (!this.sessions.has(consultationId)) return;
+    if (!this.sessions.has(consultationId)) {
+      const owner = await this.readOwner(consultationId);
+      if (!owner || owner.instanceId === this.instanceId) return;
+    }
     try {
       await this.cacheService.setex(this.handoffPendingKey(consultationId), this.HANDOFF_PENDING_TTL, new Date().toISOString());
     } catch (error) {
@@ -3301,6 +3430,184 @@ return 0`;
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /**
+   * A stop on an instance that holds no session for the consultation.
+   *
+   * The session — and with it everything the handoff is made of — lives in the memory of the
+   * instance that started it. When another live instance is registered as its owner, the stop is
+   * FORWARDED there and performed in full by the owner (snapshot, handoff record, `closed`), and
+   * this instance adds nothing of its own: an empty terminal frame from here would overtake the
+   * owner's last good note. When the owner never answers (its pod is gone) this instance stops as
+   * before and clears the pending marker it set, so the durable read rebuilds the handoff from
+   * durable state ({@link readLiveHandoff}) instead of waiting for a record nobody will write.
+   */
+  private async runUnownedStop(consultationId: string, opts?: { persistSnapshot?: boolean }): Promise<LiveSummaryEventDto | null> {
+    const owner = await this.readOwner(consultationId);
+    if (!owner || owner.instanceId === this.instanceId) return this.runStop(consultationId, opts);
+
+    if (await this.forwardStopToOwner(consultationId, owner, opts)) {
+      this.logger.log({ message: 'Live documentation stop performed by the owning instance', consultationId, ownerPodId: owner.podId });
+      return null;
+    }
+    this.logger.warn({
+      message:
+        'The owning instance did not perform a forwarded live-documentation stop — stopping here; the handoff is rebuilt from durable state when read',
+      consultationId,
+      ownerPodId: owner.podId,
+    });
+    try {
+      return await this.runStop(consultationId, opts);
+    } finally {
+      await this.clearHandoffPending(consultationId);
+    }
+  }
+
+  /**
+   * Ask the owning instance to stop, and wait (bounded) for its answer. `true` only when the owner
+   * reports it performed the stop; every other outcome — no reply channel, no answer in
+   * {@link FORWARD_STOP_TIMEOUT_MS}, an owner that no longer holds the session or whose stop failed —
+   * is `false`, and the caller stops here instead.
+   */
+  private forwardStopToOwner(consultationId: string, owner: LiveSessionOwnerRecord, opts?: { persistSnapshot?: boolean }): Promise<boolean> {
+    return this.requestOwner(
+      consultationId,
+      owner,
+      { type: 'stop.request', ...(opts?.persistSnapshot !== undefined ? { persistSnapshot: opts.persistSnapshot } : {}) },
+      this.FORWARD_STOP_TIMEOUT_MS,
+    );
+  }
+
+  /**
+   * Send one request to the owning instance over the consultation's control channel and wait, at
+   * most `timeoutMs`, for its answer on a per-request reply channel. `true` only when the owner
+   * answers `ok`; no reply channel, no answer, or `ok: false` is `false`.
+   */
+  private async requestOwner(
+    consultationId: string,
+    owner: LiveSessionOwnerRecord,
+    body: Pick<ForwardedOwnerRequest, 'type' | 'persistSnapshot' | 'sessionId'>,
+    timeoutMs: number,
+  ): Promise<boolean> {
+    const requestId = randomUUID();
+    const replyChannel = `${this.OWNER_REPLY_PREFIX}${requestId}`;
+    let reply$: Observable<string> | null = null;
+    try {
+      reply$ = await this.redisSubscriber.subscribeToChannel(replyChannel);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Could not subscribe for a reply from the owning live-documentation instance',
+        consultationId,
+        requestType: body.type,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    if (!reply$) return false;
+    const replies = reply$;
+
+    return new Promise<boolean>((resolve) => {
+      let settled = false;
+      const holder: { subscription?: Subscription } = {};
+      const done = (performed: boolean): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        holder.subscription?.unsubscribe();
+        resolve(performed);
+      };
+      const timer = setTimeout(() => done(false), timeoutMs);
+      holder.subscription = replies.subscribe({
+        next: (raw: string) => {
+          try {
+            const message = JSON.parse(raw) as { type?: string; requestId?: string; ok?: boolean };
+            if (message?.type === 'owner.reply' && message.requestId === requestId) done(message.ok === true);
+          } catch {
+            // swallow-ok: an unparseable frame on a per-request reply channel is not an answer; the timeout still bounds the wait
+          }
+        },
+        error: () => done(false),
+        // A subscriber that is not connected completes at once: nobody can answer us.
+        complete: () => done(false),
+      });
+      if (settled) return;
+      const request: ForwardedOwnerRequest = { ...body, requestId, replyChannel, targetInstanceId: owner.instanceId };
+      void this.safeChannelPublish(this.controlChannel(consultationId), JSON.stringify(request));
+    });
+  }
+
+  /** A request addressed to THIS instance, with a reply channel it may answer on — or `null`. */
+  private acceptOwnerRequest(request: Partial<ForwardedOwnerRequest>): { requestId: string; replyChannel: string } | null {
+    if (typeof request.requestId !== 'string' || typeof request.replyChannel !== 'string') return null;
+    if (!request.replyChannel.startsWith(this.OWNER_REPLY_PREFIX)) return null;
+    if (request.targetInstanceId && request.targetInstanceId !== this.instanceId) return null;
+    return { requestId: request.requestId, replyChannel: request.replyChannel };
+  }
+
+  private async replyToOwnerRequest(accepted: { requestId: string; replyChannel: string }, ok: boolean): Promise<void> {
+    await this.safeChannelPublish(accepted.replyChannel, JSON.stringify({ type: 'owner.reply', requestId: accepted.requestId, ok }));
+  }
+
+  /**
+   * The owner's half of a forwarded stop: perform the whole stop locally, in the session's tenant,
+   * then answer on the requester's reply channel. Always answers — `ok: false` when this instance no
+   * longer holds the session or the stop failed, so the requester falls back at once rather than at
+   * its timeout.
+   */
+  private async serveForwardedStop(consultationId: string, request: Partial<ForwardedOwnerRequest>): Promise<void> {
+    const accepted = this.acceptOwnerRequest(request);
+    if (!accepted) return;
+    const session = this.sessions.get(consultationId);
+    let ok = false;
+    if (session) {
+      try {
+        const opts = typeof request.persistSnapshot === 'boolean' ? { persistSnapshot: request.persistSnapshot } : undefined;
+        await this.inTenantContext(session.tenantId, () => this.stop(consultationId, opts));
+        ok = true;
+      } catch (error) {
+        this.logger.warn({
+          message: 'Forwarded live-documentation stop failed on the owning instance',
+          consultationId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    await this.replyToOwnerRequest(accepted, ok);
+  }
+
+  /**
+   * The owner's half of a forwarded start: re-bind this instance's session to the STT session the
+   * start named, keeping everything the session accumulated. No supersede announcement — the instance
+   * that received the start had no session, so the lifecycle already superseded the previous STT
+   * session by its durable binding (one announcement, never two). `ok: false` when this instance no
+   * longer holds the session (or is stopping it), so the requester takes ownership at once.
+   */
+  private async serveForwardedStart(consultationId: string, request: Partial<ForwardedOwnerRequest>): Promise<void> {
+    const accepted = this.acceptOwnerRequest(request);
+    if (!accepted) return;
+    const session = this.sessions.get(consultationId);
+    const ok = !!session && !session.stopping && !this.stopsInFlight.has(consultationId);
+    if (ok && typeof request.sessionId === 'string' && request.sessionId.length > 0 && request.sessionId !== session.sessionId) {
+      this.logger.log({
+        message: 'Re-binding the live session to the STT session a start on another instance named',
+        consultationId,
+        previousSttSessionId: session.sessionId ?? null,
+        sttSessionId: request.sessionId,
+      });
+      this.attachSttStream(session, request.sessionId);
+      await this.registerOwner(session);
+    }
+    await this.replyToOwnerRequest(accepted, ok);
+  }
+
+  /** Run `work` with `tenantId` in CLS when a CLS service is wired (a pub/sub callback has no request context). */
+  private inTenantContext<T>(tenantId: string, work: () => Promise<T>): Promise<T> {
+    const cls = this.cls;
+    if (!cls || typeof cls.run !== 'function') return work();
+    return cls.run(() => {
+      cls.set('tenantId', tenantId);
+      return work();
+    });
   }
 
   private async runStop(consultationId: string, opts?: { persistSnapshot?: boolean }): Promise<LiveSummaryEventDto | null> {
@@ -6360,15 +6667,29 @@ return 0`;
     const denied = result === 0 || result === '0';
 
     if (denied) {
-      this.logger.warn({
-        message: 'Live-doc owner lock held by another instance — skipping duplicate watcher',
-        consultationId: session.consultationId,
-      });
-      this.teardownLocal(session); // fenced release is a no-op here (foreign lock left intact)
-      return;
+      // Out of the session map while ownership is decided: this instance must neither flush (a
+      // duplicate TEXT call beside the owner's) nor report the session active. Back in only if it
+      // takes ownership and no newer session for the consultation started here meanwhile.
+      if (this.sessions.get(session.consultationId) === session) this.sessions.delete(session.consultationId);
+      const outcome = await this.resolveForeignOwnership(session);
+      const taken = outcome === 'taken-over' && !this.sessions.has(session.consultationId);
+      if (taken) this.sessions.set(session.consultationId, session);
+      if (!taken) {
+        this.logger.warn({
+          message:
+            outcome === 'forwarded'
+              ? 'Live-doc owner lock held by a live instance — the start was forwarded to it; no duplicate watcher here'
+              : 'Live-doc owner lock held by another instance — skipping duplicate watcher',
+          consultationId: session.consultationId,
+        });
+        this.teardownLocal(session); // fenced release is a no-op here (foreign lock left intact)
+        return;
+      }
     }
 
     this.startLockRenewal(session);
+    await this.registerOwner(session);
+    this.startOwnerHeartbeat(session);
 
     try {
       const control$ = await this.redisSubscriber.subscribeToChannel(this.controlChannel(session.consultationId));
@@ -6382,6 +6703,172 @@ return 0`;
     } catch (error) {
       this.logger.warn({
         message: 'Failed to subscribe to live-doc control channel',
+        consultationId: session.consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * Name this instance as the session's owner in the registry (fenced: never over another live
+   * owner's registration). Refreshed by {@link startOwnerHeartbeat}; best-effort — an unregistered
+   * owner only means a stop routed elsewhere cannot reach it, which is the behaviour before the
+   * registry existed.
+   */
+  private async registerOwner(session: LiveSession, replacing = ''): Promise<void> {
+    if (session.shadow) return;
+    const record: LiveSessionOwnerRecord = {
+      instanceId: this.instanceId,
+      podId: hostname(),
+      sessionId: session.sessionId ?? null,
+      encounterSeq: typeof session.snapshotEncounterSeq === 'number' ? session.snapshotEncounterSeq : null,
+      at: new Date().toISOString(),
+    };
+    try {
+      await this.cacheService.eval(
+        OWNER_PUT_SCRIPT,
+        1,
+        this.ownerKey(session.consultationId),
+        this.instanceId,
+        JSON.stringify(record),
+        String(this.OWNER_TTL),
+        replacing,
+      );
+    } catch (error) {
+      this.logger.warn({
+        message: 'Live-session owner registration failed — a stop routed to another instance cannot be forwarded here',
+        consultationId: session.consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  private startOwnerHeartbeat(session: LiveSession): void {
+    if (session.ownerHeartbeatTimer || session.shadow) return;
+    const timer = setInterval(() => {
+      if (this.sessions.get(session.consultationId) === session) void this.registerOwner(session);
+    }, this.ownerHeartbeatMs);
+    (timer as unknown as { unref?: () => void }).unref?.();
+    session.ownerHeartbeatTimer = timer;
+  }
+
+  /** Clear this instance's registration (fenced — another owner's is left intact). */
+  private async clearOwner(consultationId: string): Promise<void> {
+    try {
+      await this.cacheService.eval(OWNER_CLEAR_SCRIPT, 1, this.ownerKey(consultationId), this.instanceId);
+    } catch {
+      // swallow-ok: the registration expires with its short TTL; a stale one costs one bounded forward wait
+    }
+  }
+
+  /** The registered owner, or `null` (none, expired, unreadable or malformed). */
+  private async readOwner(consultationId: string): Promise<LiveSessionOwnerRecord | null> {
+    try {
+      const raw = await this.cacheService.get(this.ownerKey(consultationId));
+      if (!raw) return null;
+      const parsed = JSON.parse(typeof raw === 'string' ? raw : String(raw)) as Partial<LiveSessionOwnerRecord>;
+      if (!parsed || typeof parsed.instanceId !== 'string' || parsed.instanceId.length === 0) return null;
+      return {
+        instanceId: parsed.instanceId,
+        podId: typeof parsed.podId === 'string' ? parsed.podId : '',
+        sessionId: typeof parsed.sessionId === 'string' ? parsed.sessionId : null,
+        encounterSeq: typeof parsed.encounterSeq === 'number' ? parsed.encounterSeq : null,
+        at: typeof parsed.at === 'string' ? parsed.at : '',
+      };
+    } catch {
+      // swallow-ok: an unreadable registration is "no owner known", the behaviour before the registry existed
+      return null;
+    }
+  }
+
+  /**
+   * A start found the owner lock held by another instance. Decide whose session this is:
+   *
+   *  - a LIVE owner (registered, and it answers) keeps it: the start is forwarded and the owner
+   *    re-binds its session to the new STT session — `forwarded`;
+   *  - an owner that is GONE — registered but silent within {@link FORWARD_START_TIMEOUT_MS}, or a
+   *    lock with no registration even after {@link OWNER_REGISTRATION_GRACE_MS} — loses it: this
+   *    instance takes the lock over (compare-and-set against the holder it saw), tells a previous
+   *    owner that might still be alive to stand down, and seeds the session's note from the last
+   *    live snapshot — `taken-over`;
+   *  - anything else (the lock moved to a live owner meanwhile) — `denied`, as before.
+   */
+  private async resolveForeignOwnership(session: LiveSession): Promise<'forwarded' | 'taken-over' | 'denied'> {
+    const consultationId = session.consultationId;
+    const holder = await this.readLockHolder(consultationId);
+    let owner = await this.readOwner(consultationId);
+    if (!owner && holder && holder !== this.instanceId) {
+      await new Promise((resolve) => setTimeout(resolve, this.OWNER_REGISTRATION_GRACE_MS));
+      owner = await this.readOwner(consultationId);
+    }
+    if (owner && owner.instanceId !== this.instanceId) {
+      const forwarded = await this.requestOwner(
+        consultationId,
+        owner,
+        { type: 'start.request', ...(session.sessionId ? { sessionId: session.sessionId } : {}) },
+        this.FORWARD_START_TIMEOUT_MS,
+      );
+      if (forwarded) return 'forwarded';
+    }
+    // The owner is gone. Take over only from the holder observed above — never from a lock that a
+    // live owner acquired since.
+    const expected = owner?.instanceId ?? holder ?? '';
+    const result = await this.cacheService.eval(
+      LOCK_TAKEOVER_SCRIPT,
+      1,
+      this.lockKey(consultationId),
+      expected,
+      this.instanceId,
+      String(this.LOCK_TTL),
+    );
+    if (!(result === 1 || result === '1')) return 'denied';
+    this.logger.warn({
+      message: 'Live-doc owner did not answer — this instance took the live session over',
+      consultationId,
+      previousOwnerPodId: owner?.podId ?? null,
+    });
+    // Replace the gone owner's registration now, so a stop or start routed elsewhere finds this one.
+    await this.registerOwner(session, expected);
+    await this.safeChannelPublish(this.controlChannel(consultationId), JSON.stringify({ type: 'owner.superseded', instanceId: this.instanceId }));
+    await this.seedFromLastSnapshot(session);
+    return 'taken-over';
+  }
+
+  /** The instance id holding the owner lock, or `null` (free or unreadable). */
+  private async readLockHolder(consultationId: string): Promise<string | null> {
+    try {
+      const raw = await this.cacheService.get(this.lockKey(consultationId));
+      return typeof raw === 'string' && raw.length > 0 ? raw : null;
+    } catch {
+      // swallow-ok: an unreadable lock is treated as free; the takeover is still a compare-and-set
+      return null;
+    }
+  }
+
+  /**
+   * Seed a taken-over session's note from the last LIVE snapshot the previous owner published
+   * (`…:last`), so the next flush continues that note and a stop right away closes on it rather than
+   * on nothing. A terminal (`closed`) snapshot belongs to a finished recording and is not seeded; a
+   * session that already has a note keeps it. The persisted sections remain the flush's own resume.
+   */
+  private async seedFromLastSnapshot(session: LiveSession): Promise<void> {
+    if (session.lastPayload) return;
+    try {
+      const raw = await this.cacheService.get(this.snapshotKey(session.consultationId));
+      if (!raw) return;
+      const payload = JSON.parse(typeof raw === 'string' ? raw : String(raw)) as LiveSummaryEventDto;
+      if (!payload || payload.closed === true || payload.consultationId !== session.consultationId) return;
+      if (session.lastPayload) return;
+      session.lastPayload = payload;
+      this.logger.log({
+        message: 'Seeded the taken-over live session from the last live snapshot',
+        consultationId: session.consultationId,
+        // PHI-safe: a size, never the note.
+        summaryChars: (payload.runningSummary ?? '').length,
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Last live snapshot could not be read for a taken-over session — it resumes from the persisted note instead',
         consultationId: session.consultationId,
         error: error instanceof Error ? error.message : String(error),
       });
@@ -6447,15 +6934,37 @@ return 0`;
     }
   }
 
-  /** React to a cross-instance control message — currently just `stop` → local teardown (P1-A). */
+  /**
+   * React to a cross-instance control message: `stop.request` → perform the forwarded stop here and
+   * answer ({@link serveForwardedStop}); `stop` → local teardown (P1-A), unless a stop is already
+   * running here — that stop owns the teardown and writes the handoff, and must not be cut short.
+   */
   private handleControlMessage(consultationId: string, raw: string): void {
-    let message: { type?: string };
+    let message: { type?: string; instanceId?: string } & Partial<Omit<ForwardedOwnerRequest, 'type'>>;
     try {
       message = JSON.parse(raw);
     } catch {
       return;
     }
+    if (message?.type === 'stop.request') {
+      void this.serveForwardedStop(consultationId, message as Partial<ForwardedOwnerRequest>);
+      return;
+    }
+    if (message?.type === 'start.request') {
+      void this.serveForwardedStart(consultationId, message as Partial<ForwardedOwnerRequest>);
+      return;
+    }
+    if (message?.type === 'owner.superseded') {
+      // Another instance took this session over after this one failed to answer it: the recording
+      // continues there, so stand down without a handoff (there is no stop to hand off).
+      if (typeof message.instanceId === 'string' && message.instanceId !== this.instanceId) {
+        this.logger.warn({ message: 'Live session taken over by another instance — standing down', consultationId });
+        this.teardownLocal(this.sessions.get(consultationId));
+      }
+      return;
+    }
     if (message?.type === 'stop') {
+      if (this.stopsInFlight.has(consultationId)) return;
       this.teardownLocal(this.sessions.get(consultationId));
     }
   }
@@ -6477,9 +6986,19 @@ return 0`;
       clearInterval(session.lockRenewalTimer);
       session.lockRenewalTimer = undefined;
     }
+    if (session.ownerHeartbeatTimer) {
+      clearInterval(session.ownerHeartbeatTimer);
+      session.ownerHeartbeatTimer = undefined;
+    }
     session.abortController?.abort();
     session.sttSubscription?.unsubscribe();
     session.controlSubscription?.unsubscribe();
+    // A session object that is no longer the one this instance serves for the consultation (a newer
+    // start replaced it while its ownership was being decided) must not release what the CURRENT one
+    // holds: the lock and the registration are per instance, not per session object.
+    const current = this.sessions.get(session.consultationId);
+    if (current !== undefined && current !== session) return;
+    void this.clearOwner(session.consultationId);
     // Give up ownership on the way out (fenced — frees only OUR lock; a foreign
     // lock, e.g. on the acquire-denied bail-out path, is left untouched). C5-06.
     void this.releaseOwnership(session.consultationId);
@@ -8855,6 +9374,11 @@ return 0`;
     return `${this.CHANNEL_PREFIX}${consultationId}:control`;
   }
 
+  /** The owner registry key ({@link OWNER_PREFIX}). */
+  private ownerKey(consultationId: string): string {
+    return `${this.OWNER_PREFIX}${consultationId}`;
+  }
+
   /** Single-owner lock key (P1-A). */
   private lockKey(consultationId: string): string {
     return `${this.CHANNEL_PREFIX}${consultationId}:lock`;
@@ -8967,6 +9491,8 @@ return 0`;
     // even when the stop came before the live lane produced anything for them.
     const lane = session.laneSnapshot ?? (await session.lanePromise?.catch(() => null)) ?? null;
     const noteNodeIds = [...(lane?.handoffNoteNodeIds ?? [])];
+    // The encounter this record is for, so a later encounter's read never takes it for its own.
+    const encounterSeq = await this.sessionEncounterSeq(session);
     const record: LiveHandoffRecord = {
       endedAt: new Date().toISOString(),
       tenantId: session.tenantId,
@@ -8975,6 +9501,7 @@ return 0`;
       ...(documentHeadings.length > 0 ? { documentHeadings } : {}),
       ...(documentTemplateSlug ? { documentTemplateSlug } : {}),
       ...(noteNodeIds.length > 0 ? { noteNodeIds } : {}),
+      ...(typeof encounterSeq === 'number' ? { encounterSeq } : {}),
     };
     try {
       await this.cacheService.setex(this.handoffKey(session.consultationId), this.HANDOFF_TTL, JSON.stringify(record));
@@ -9011,7 +9538,7 @@ return 0`;
    * dispatch is deliberate — it means the style cannot be supplied, or spoofed, by a caller.
    */
   async readLiveHandoff(consultationId: string, nodeIds: readonly string[] = []): Promise<LiveHandoffResponse> {
-    const record = await this.readLiveHandoffRecord(consultationId);
+    let record = await this.readLiveHandoffRecord(consultationId);
     const consultation = await this.loadConsultationForHandoff(consultationId);
     // Capture is over the moment the consultation leaves the states that can still produce it.
     // `STOPPED` counts as ended on purpose: it means capture stopped, so nothing more is
@@ -9027,6 +9554,13 @@ return 0`;
     // first recording's note on the spot.
     const stillLive = consultation !== null && LIVE_CAPTURE_STATUSES.has(String(consultation.status ?? ''));
     if (stillLive || (await this.isHandoffPending(consultationId))) return { ended: false, outputs: {}, context: {} };
+
+    // Capture is over and no usable record exists — the owner's pod went away, or the stop reached
+    // an instance that never held the session, or the only record is an earlier encounter's. Rebuild
+    // it from durable state so the note (and a "generate now" retry) still has something to bind.
+    if (consultation && handoffNeedsRebuild(record, consultation)) {
+      record = (await this.rebuildHandoffFromDurableState(consultationId, consultation)) ?? record;
+    }
 
     const requested = new Set(nodeIds);
     const isRequested = (nodeId: string): boolean => requested.size === 0 || requested.has(nodeId);
@@ -9189,6 +9723,49 @@ return 0`;
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  /**
+   * Rebuild a consultation's handoff record from DURABLE state, when the live session that should
+   * have written it is gone.
+   *
+   * What a live session contributes to the record beyond its running outputs is what it FROZE at
+   * start: the lane (its note nodes), the note shape (its headings and template) and the encounter.
+   * Each is re-derived here through the very resolutions `start()` runs, over a shadow session that
+   * is never registered, subscribed or published from. The running outputs are not recoverable and
+   * are not needed for the note: the note nodes are handed the note plan composed over the stored
+   * transcript ({@link withNotePlan}). Single-flight per consultation on this instance; `null` when
+   * the rebuild fails, which leaves the read exactly where it was.
+   */
+  private rebuildHandoffFromDurableState(consultationId: string, consultation: ConsultationEntity): Promise<LiveHandoffRecord | null> {
+    const inFlight = this.handoffRebuilds.get(consultationId);
+    if (inFlight) return inFlight;
+    const rebuild = (async (): Promise<LiveHandoffRecord | null> => {
+      const shadow = this.newSessionState({ consultationId, tenantId: consultation.tenantId, userId: consultation.doctorId || undefined });
+      shadow.shadow = true;
+      shadow.snapshotEncounterSeq = typeof consultation.currentEncounterSeq === 'number' ? consultation.currentEncounterSeq : null;
+      shadow.lanePromise = this.ensureLaneResolved(shadow);
+      shadow.substratePromise = this.ensureSubstrateResolved(shadow);
+      shadow.templatePromise = this.ensureTemplateResolved(shadow);
+      await shadow.templatePromise;
+      await this.persistLiveHandoff(shadow);
+      this.logger.warn({
+        message: 'Live handoff rebuilt from durable state — the live session that should have written it is gone',
+        consultationId,
+        encounterSeq: shadow.snapshotEncounterSeq,
+        noteNodeIds: [...(shadow.laneSnapshot?.handoffNoteNodeIds ?? [])],
+      });
+      return this.readLiveHandoffRecord(consultationId);
+    })().catch((error: unknown) => {
+      this.logger.error({
+        message: 'Live handoff could not be rebuilt from durable state — the read answers what it has',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    });
+    this.handoffRebuilds.set(consultationId, rebuild);
+    return rebuild.finally(() => this.handoffRebuilds.delete(consultationId));
   }
 
   /** The stored record, or `null` (absent, evicted, or unparseable — all "no handoff yet"). */

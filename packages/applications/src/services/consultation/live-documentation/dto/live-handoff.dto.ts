@@ -86,4 +86,11 @@ export interface LiveHandoffRecord {
    * Absent when the lane has none (and on every record written before).
    */
   noteNodeIds?: string[];
+  /**
+   * The consultation encounter the record was written for. The record is keyed by consultation
+   * and outlives its recording, so a read for a LATER encounter must not take an earlier one's
+   * record for its own. Absent on records written before it existed (and when the encounter could
+   * not be read).
+   */
+  encounterSeq?: number;
 }
