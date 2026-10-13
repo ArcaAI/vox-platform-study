@@ -77,8 +77,9 @@ _UNITS = (
     "g", "l", "%",
 )  # fmt: skip
 _UNIT_PATTERN = "|".join(re.escape(unit) for unit in sorted(_UNITS, key=len, reverse=True))
+#: A value glued to a word by a comma ("2hr,200ml") is read; "1,000" is never read as "000".
 _NUMBER_UNIT = re.compile(
-    rf"(?<![\w.,/])(?P<value>\d+(?:[.,]\d+)?)\s*(?P<unit>{_UNIT_PATTERN})(?![a-z0-9/])",
+    rf"(?:(?<![\w.,/])|(?<=[a-z],))(?P<value>\d+(?:[.,]\d+)?)\s*(?P<unit>{_UNIT_PATTERN})(?![a-z0-9/])",
     re.IGNORECASE,
 )
 
@@ -284,6 +285,17 @@ def _label_shaped_citations(text: str) -> list[str]:
             if _label_shaped(part)
         )
     )
+
+
+def _prose_ref(ref: str, names: BlockNames, text: str) -> bool:
+    """A ``sources`` entry that is not a citation: no label, no label's shape, no input block's
+    name, and never written as a bracket — in the entry or in the section ("Not discussed")."""
+    name = ref.strip()
+    if not name or name.startswith("[") or _labels_in(name) or _label_shaped(name):
+        return False
+    if _resolve_name(name, names):
+        return False
+    return _name_key(name) not in {_name_key(m.group("body")) for m in _BRACKET.finditer(text)}
 
 
 def _shown(label: str) -> str:
@@ -843,6 +855,20 @@ def _grounding_gaps(
         _ANY_BRACKET.sub(" ", "\n\n".join(sections.get(h.key, "") for h in plan.headings))
     )
 
+    # This visit's own recorded allergies (the ledger's current allergy facts): an allergen the
+    # visit records is grounded even where the sentence cites the wrong line for it.
+    recorded = {
+        name
+        for fact in plan.coverage.critical_facts or ()
+        if fact.kind == "allergy"
+        for name in (
+            _substance_name(
+                fact.key, _ledger_statement(fact.fact_id, texts) or " ".join(fact.anchors), True
+            ),
+            *(_substance_name(alias, alias, True) for alias in fact.anchors[1:]),
+        )
+        if name
+    }
     gaps: list[CoverageGap] = []
     seen: set[tuple[str, str]] = set()
 
@@ -877,7 +903,7 @@ def _grounding_gaps(
                 named = ", ".join(_shown(label) for label in cited_here)
                 text = _normalise(_ANY_BRACKET.sub(" ", clause))
                 for agent in _allergy_agents(text):
-                    if contains(support, agent):
+                    if contains(support, agent) or agent in recorded:
                         continue
                     _gap(
                         key,
@@ -992,40 +1018,83 @@ def _dose_numbers(text: str) -> list[NumberKey]:
     return [(value, unit) for value, unit in extract_numbers(text) if unit in _DOSE_UNITS]
 
 
+#: A dose in a statement ("500mg", "5 milligrams"), and where one drug's part of a statement may
+#: end and the next one's begin ("and", ";", ", ", ". ").
+_STATED_DOSE = re.compile(
+    r"\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|iu|units?|milligrams?|micrograms?|grams?)(?![a-z])",
+    re.IGNORECASE,
+)
+_CLAUSE_BREAK = re.compile(r"\s*[.;,]?\s+and\s+|\s*;\s*|,\s+|\.\s+", re.IGNORECASE)
+
+
+def _drug_parts(key: str, statement: str) -> list[tuple[str | None, str]]:
+    """Each drug a medication statement names, with its own part of the statement: "Amlodipine
+    increased to 10mg once daily and Metformin continued at 500mg twice daily" → the amlodipine
+    part and the metformin part. A part with no dose of its own stays with the part before it; a
+    statement naming one drug (or several drugs not each with a dose) is one part, named as
+    :func:`_substance_name` names it. The gateway's ``drugStatements`` splits the same way."""
+    parts: list[str] = []
+    for piece in _CLAUSE_BREAK.split(statement):
+        text = piece.strip().rstrip(".,; ")
+        if not text:
+            continue
+        if parts and not _STATED_DOSE.search(text):
+            parts[-1] += f" and {text}"
+        else:
+            parts.append(text)
+    if len(parts) >= 2 and all(_STATED_DOSE.search(part) for part in parts):
+        names = [_substance_name("", part, False) for part in parts]
+        if all(names) and len(set(names)) == len(names):
+            return list(zip(names, parts, strict=True))
+    return [(_substance_name(key, statement, False), statement)]
+
+
 def _current_doses(
     plan: NotePlanV1, superseded: Mapping[str, str], texts: Mapping[str, list[str]]
 ) -> dict[str, _CurrentDose]:
-    current: dict[str, _CurrentDose] = {}
+    """Per drug, the doses of its latest statement (by encounter, then the transcript line it was
+    first stated on, a dose change before a plain statement at the same line), and its labels.
+
+    A statement naming several drugs counts once per drug, with only its own part's doses: a
+    ledger fact "Amlodipine increased to 10mg … and Metformin continued at 500mg …" gives
+    amlodipine 10 mg and metformin 500 mg, never 10 mg / 500 mg to both."""
+    statements: list[tuple[str, tuple[int, int, int], list[NumberKey], list[str], str]] = []
 
     def _add(
-        names: Iterable[str | None], doses: Iterable[NumberKey], labels: Iterable[str]
+        key: str,
+        statement: str,
+        rank: tuple[int, int, int],
+        numbers: Iterable[NumberKey],
+        labels: Iterable[str],
+        aliases: Iterable[str] = (),
     ) -> None:
-        doses = list(doses)
-        if not doses:
-            return
-        for name in names:
-            if not name:
+        parts = _drug_parts(key, statement)
+        labels = list(labels)
+        for name, part in parts:
+            doses = _dose_numbers(part)
+            if len(parts) == 1 and not doses:
+                doses = list(numbers)
+            if not name or not doses:
                 continue
-            entry = current.setdefault(name, _CurrentDose({}, []))
-            entry.doses.update(dict.fromkeys(doses))
-            entry.labels.extend(label for label in labels if label not in entry.labels)
+            for drug in (name, *(aliases if len(parts) == 1 else ())):
+                if drug:
+                    statements.append((drug, rank, doses, labels, " ".join(_words(part))))
 
     for fact in plan.coverage.critical_facts or ():
         if fact.kind not in _MEDICATION_KINDS or fact.fact_id in superseded:
             continue
         statement = _ledger_statement(fact.fact_id, texts) or " ".join(fact.anchors)
-        stated = [
-            (canonical_number(n.value), canonical_unit(n.unit))
-            for n in fact.numbers
-            if n.unit and canonical_unit(n.unit) in _DOSE_UNITS
-        ]
         _add(
+            fact.key,
+            statement,
+            (fact.encounter_seq, _first_line(fact), 1 if fact.kind == "dose_change" else 0),
             [
-                _substance_name(fact.key, statement, False),
-                *(_substance_name(alias, alias, False) for alias in fact.anchors[1:]),
+                (canonical_number(n.value), canonical_unit(n.unit))
+                for n in fact.numbers
+                if n.unit and canonical_unit(n.unit) in _DOSE_UNITS
             ],
-            [*stated, *_dose_numbers(statement)],
             fact.citations,
+            [_substance_name(alias, alias, False) or "" for alias in fact.anchors[1:]],
         )
     for block in plan.blocks:
         if block.role != "encounter_ledger":
@@ -1034,12 +1103,31 @@ def _current_doses(
             head = line.split(" — ")[0]
             if "(superseded by" in line or not (m := _LEDGER_MEDICATION.match(head)):
                 continue
-            statement = m.group("statement").strip()
+            labels = _inline_labels(head)
+            lines = [int(label[1:]) for label in labels if re.fullmatch(r"S\d+", label)]
             _add(
-                [_substance_name("", statement, False)],
-                _dose_numbers(statement),
-                _inline_labels(head),
+                "",
+                m.group("statement").strip(),
+                (
+                    int(re.match(r"E(\d+)", m.group("id")).group(1)),  # type: ignore[union-attr]
+                    min(lines) if lines else 2**31,
+                    1 if "dose_change:" in head else 0,
+                ),
+                (),
+                labels,
             )
+
+    latest: dict[str, tuple[int, int, int]] = {}
+    for drug, rank, _, _, _ in statements:
+        latest[drug] = max(latest.get(drug, rank), rank)
+    current_text = {(drug, text) for drug, rank, _, _, text in statements if rank == latest[drug]}
+    current: dict[str, _CurrentDose] = {}
+    for drug, _, doses, labels, text in statements:
+        if (drug, text) not in current_text:
+            continue
+        entry = current.setdefault(drug, _CurrentDose({}, []))
+        entry.doses.update(dict.fromkeys(doses))
+        entry.labels.extend(label for label in labels if label not in entry.labels)
     return current
 
 
@@ -1056,6 +1144,16 @@ def _earlier_doses(
                 if entry and dose not in entry.doses:
                     earlier.setdefault(m.group("drug"), set()).add(dose)
     return earlier
+
+
+def _history_labels(plan: NotePlanV1) -> set[str]:
+    """The ``block:<key>`` labels of the history blocks: the pre-summary and the earlier records."""
+    return {
+        f"{_BLOCK}{block.key}"
+        for block in plan.blocks
+        if block.role == "pre_summary"
+        and (block.key == "pre_summary" or _HISTORY_LABEL.match(block.label))
+    }
 
 
 def _with_encounter(label: str, texts: Mapping[str, list[str]]) -> str:
@@ -1080,12 +1178,7 @@ def _stale_dose_gaps(
     earlier = _earlier_doses(plan, current)
     if not earlier:
         return []
-    history = {
-        f"{_BLOCK}{block.key}"
-        for block in plan.blocks
-        if block.role == "pre_summary"
-        and (block.key == "pre_summary" or _HISTORY_LABEL.match(block.label))
-    }
+    history = _history_labels(plan)
     gaps: list[CoverageGap] = []
     seen: set[tuple[str, str, NumberKey]] = set()
     for key in checked:
@@ -1222,6 +1315,7 @@ def check_coverage(
         )
 
     # Numbers — every value+unit a checked section states, against what that section cites.
+    history = _history_labels(plan)
     number_total = number_matched = 0
     for key in checked:
         stated = extract_numbers(sections.get(key, ""))
@@ -1234,6 +1328,10 @@ def check_coverage(
             for label in _expand(cited_by[key], plan, texts)
             if label in texts or label in known_labels
         } or set(texts)
+        # A citation of one history block reads the earlier records as a whole: the pre-summary
+        # summarises the clinic's previous-visit records, and a value it left out is still in them.
+        if labels & history:
+            labels |= history
         support_text = "\n".join(line for label in labels for line in texts.get(label, ()))
         supported = set(extract_numbers(support_text))
         for fact in facts:
@@ -1265,6 +1363,8 @@ def check_coverage(
         # section's text cites that no ref names and no input carries.
         cites: list[tuple[str, str]] = []
         for ref in dict.fromkeys(sources.get(key, ())):
+            if _prose_ref(ref, names, sections.get(key, "")):
+                continue
             ref_labels = _ref_citations(ref, names)
             cites.extend((label, ref if len(ref_labels) == 1 else label) for label in ref_labels)
         named = {label for label, _ in cites}
@@ -1316,12 +1416,25 @@ def check_coverage(
     )
 
 
+#: A citation with another inside it — the model quoting a ledger line as its citation:
+#: ``[E1-F4 allergy: Patient is allergic to penicillin. [S7, S33]]``.
+_NESTED_CITATION = re.compile(r"\[(?P<outer>[^\[\]\n]*)\[(?P<inner>[^\[\]\n]*)\]\s*\]")
+
+
+def _flatten_nested(match: re.Match[str]) -> str:
+    """A nested citation as one bracket of the labels it names: the inner citation's (the lines the
+    quoted fact cites), else the outer one's; a bracket naming none is left as written."""
+    labels = _labels_in(match.group("inner")) or _labels_in(match.group("outer"))
+    return f"[{', '.join(labels)}]" if labels else match.group(0)
+
+
 def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]]:
     """The text without the citations to a label no input carries (a fact id or segment the model
     made up), and those labels. A citation naming a known label keeps it; so does one naming an
     input block. A bracketed name in a citation's place (closing a clause) that names no input
     block is invented too and is taken out; a redaction placeholder ("[NAME]"), a link, or a
-    bracket inside the prose is left as written."""
+    bracket inside the prose is left as written. A citation with another inside it (a ledger line
+    quoted as the citation) becomes one bracket of the labels it names (:func:`_flatten_nested`)."""
     texts, ledger_facts = _source_texts(plan)
     known = _known_labels(plan, ledger_facts)
     names = _block_names(plan)
@@ -1358,7 +1471,7 @@ def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]
             return match.group(0)
         return f"[{', '.join(kept)}]" if kept else ""
 
-    cleaned = _BRACKET.sub(_clean, text)
+    cleaned = _BRACKET.sub(_clean, _NESTED_CITATION.sub(_flatten_nested, text))
     if removed:
         cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
         cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
