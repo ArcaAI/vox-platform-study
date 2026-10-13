@@ -196,6 +196,12 @@ describe('AppSidebar — scoped to the active domain', () => {
     expect(await screen.findByRole('link', { name: 'HOPE Admin' })).toBeDefined();
   });
 
+  it('places the brand inside a navigation landmark, not loose in the page', async () => {
+    renderInShell(<AppSidebar />);
+    const brand = await screen.findByRole('link', { name: 'HOPE Admin' });
+    expect(brand.closest('nav, [role="navigation"]')).not.toBeNull();
+  });
+
   it('has no axe violations in light theme', async () => {
     const { container } = renderInShell(<AppSidebar />);
     await screen.findByRole('link', { name: 'Dashboard' });
