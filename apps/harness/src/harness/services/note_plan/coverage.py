@@ -80,6 +80,11 @@ _NUMBER_UNIT = re.compile(
 )
 
 _LEAD_LABEL = re.compile(r"^\s*\[(?P<label>[SAR]\d+)(?:\s[^\]]*)?\]")
+#: The rendered citation-label grammar shared with every port (``tests/contracts/
+#: citation-labels.fixture.json``): one source label opening a bracket. Coverage reads a superset
+#: through :func:`_inline_labels` — every label in a bracket (``[S9, S34]``) and ledger fact ids
+#: (``[E1-F4 dose_change]``), which the shared grammar deliberately leaves to the note text.
+_BRACKETED_LABEL = re.compile(r"\[(?P<label>[SAR]\d+)(?:\s[^\]]*)?\]")
 #: One source label wherever it stands: a segment, result or upload (``S4``, ``R1``, ``A2``) or a
 #: ledger fact (``E1-F4``). An encounter tag (``E1`` in ``[S4 E1]``) is not a label.
 _LABEL_TOKEN = re.compile(r"(?<![\w-])(?P<label>[SAR]\d+|E\d+-F\d+)(?![\w-])")
@@ -300,8 +305,8 @@ def _ordered(plan: NotePlanV1, keys: Iterable[str]) -> list[str]:
 #: The heading words a fact of each kind is filed under, most fitting first (matched at a word
 #: start of the heading's title). A lexicon of the checker, not a setting.
 _KIND_HEADINGS: dict[str, tuple[str, ...]] = {
-    "allergy": ("allerg",),
-    "medication": ("medication", "treatment", "drug", "prescri"),
+    "allergy": ("allerg", "medication", "subjective"),
+    "medication": ("medication", "treatment", "drug", "prescri", "subjective"),
     "dose_change": ("plan", "medication", "treatment"),
     "vital": ("vital", "examination", "exam", "objective"),
     "exam": ("examination", "exam", "objective"),
