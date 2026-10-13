@@ -167,7 +167,7 @@ describe('the live-lane prompt carries the two client data blocks', () => {
 
     const prompt = liveUserOf(buildPrompt(service, undefined, '2026-03-02 · Lipid panel follow-up\nPRIOR-NOTE-BRAVO: LDL 3.9 mmol/L.'));
 
-    expect(prompt).toContain('--- PREVIOUS CASE NOTES SUMMARY ---\n2026-03-02 · Lipid panel follow-up');
+    expect(prompt).toContain('--- History (not this consultation) — PREVIOUS CASE NOTES SUMMARY ---\n2026-03-02 · Lipid panel follow-up');
   });
 
   it('appends neither block when the client sent nothing — the prompt is byte-identical to before', async () => {

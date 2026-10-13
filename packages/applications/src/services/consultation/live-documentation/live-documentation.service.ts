@@ -313,6 +313,8 @@ import { TextRequestEnrichmentService } from '../../text-request/text-request-en
 import { HarnessInternalService } from '../harness/harness-internal.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
 import { NOTE_INPUT_EXCEEDS_CONTEXT, type NotePlanRef } from '../note-composition/note-plan.types';
+import { clinicReadingTexts, dedupeHistoryTexts, estimatePromptTokens, historyLabel } from '../note-composition/prompt-hygiene';
+import { fitLiveHistory, withoutRepeatedInstruction } from './live-prompt-fit';
 
 // F-28: defensive caps on the append-only `LiveSession.transcriptParts` buffer.
 // A pathological/runaway session (mic left open past `stop()`) would otherwise
@@ -581,7 +583,7 @@ function composeLiveMessages(
   corrective?: string,
   trigger?: Readonly<Record<string, unknown>> | null,
   contextSchema?: ResolvedTextCandidate['contextSchema'],
-): ComposedMessages {
+): LiveComposedMessages {
   try {
     // Scope construction is INSIDE the try: a `{ path }` binding is resolved through the same
     // grammar, so an unresolvable binding raises here and must degrade the node with the path
@@ -642,7 +644,15 @@ export interface LivePromptParts {
    */
   readonly instructionParts: readonly OutputContractPart[];
   readonly blocks: readonly ComposeDataBlock[];
+  /**
+   * The per-call prompt budget (estimated tokens, `agentic.context.realtimePrompt.maxTokens`) this
+   * turn must fit; absent or 0 = unbounded. Enforced at composition, where the whole prompt is known.
+   */
+  readonly promptTokenBudget?: number;
 }
+
+/** One composed live turn, with the turn parts it was ACTUALLY composed from (governance digests read these). */
+export type LiveComposedMessages = ComposedMessages & { readonly parts: LivePromptParts };
 
 /** TASK-1047 — the contract parts one live call composes: the turn's parts, then the corrective. */
 function liveContractParts(parts: LivePromptParts, corrective?: string): OutputContractPart[] {
@@ -671,26 +681,45 @@ function liveSystemGovernance(
  * The ONE composition of a live turn: platform rules → the agent's instruction → the turn's
  * instructions (+ the bounded corrective, last, so the stable layers stay byte-identical between
  * an original call and its repair) in the SYSTEM message; the turn's data in the USER message.
+ *
+ * Two fits, both deterministic for a session (so the prefix cache still hits): the stable lead-in
+ * drops what the rendered instruction already says (`withoutRepeatedInstruction`), and a turn over
+ * its `promptTokenBudget` has its history trimmed, oldest record first (`fitLiveHistory`). The
+ * returned `parts` are the ones composed — the governance hint must be built from them.
  */
-function composeLivePromptParts(
+export function composeLivePromptParts(
   resolvedPrompt: ComposableResolvedPrompt,
   scope: Readonly<Record<string, unknown>>,
   templateRef: string,
   parts: LivePromptParts,
   corrective?: string,
-): ComposedMessages {
-  return composeMessages({
-    platformRules: platformRules(),
-    resolvedPrompt,
-    scope,
-    // TASK-1047 FC-2 — static keyed parts; the corrective last, so the stable layers stay
-    // byte-identical between an original call and its repair.
-    outputContractParts: liveContractParts(parts, corrective),
-    dataBlocks: parts.blocks,
-    templateRef,
-    // TASK-1036 OD-10 — a whitespace-only block is dropped, not sent as an empty section.
-    dropEmptyBlocks: true,
-  });
+): LiveComposedMessages {
+  const compose = (turn: LivePromptParts): ComposedMessages =>
+    composeMessages({
+      platformRules: platformRules(),
+      resolvedPrompt,
+      scope,
+      // TASK-1047 FC-2 — static keyed parts; the corrective last, so the stable layers stay
+      // byte-identical between an original call and its repair.
+      outputContractParts: liveContractParts(turn, corrective),
+      dataBlocks: turn.blocks,
+      templateRef,
+      // TASK-1036 OD-10 — a whitespace-only block is dropped, not sent as an empty section.
+      dropEmptyBlocks: true,
+    });
+  const renderedInstruction = composeMessages({ platformRules: '', resolvedPrompt, scope, templateRef }).system;
+  let turn = withoutRepeatedInstruction(parts, renderedInstruction);
+  let composed = compose(turn);
+  const budget = parts.promptTokenBudget ?? 0;
+  if (budget > 0) {
+    const excess = estimatePromptTokens(composed.system) + estimatePromptTokens(composed.user) - budget;
+    const fitted = fitLiveHistory(turn, excess);
+    if (fitted !== turn) {
+      turn = fitted;
+      composed = compose(turn);
+    }
+  }
+  return { ...composed, parts: turn };
 }
 
 /**
@@ -1472,6 +1501,8 @@ export interface AgenticContextKnobs {
   minIntervalMs: number;
   transcriptMode: AgenticTranscriptMode;
   tokenBudgetPerRun: number;
+  /** Per-call prompt budget (estimated tokens) for every live flush; 0 = unbounded. */
+  realtimePromptMaxTokens: number;
 }
 
 /**
@@ -4090,6 +4121,7 @@ return 0`;
       clientContext.vitals,
       previousVisitsForPrompt,
       carryBlocks,
+      agenticContext.realtimePromptMaxTokens,
     );
     // TASK-943 — the run's expression/prompt context, built ONCE per flush. The lane evaluates its
     // guards against it and every `core.agent` renders its instruction from its `trigger` root, so
@@ -4196,6 +4228,7 @@ return 0`;
               clientContext.vitals,
               previousVisitsForPrompt,
               carryBlocks,
+              agenticContext.realtimePromptMaxTokens,
             ),
           agent,
           template,
@@ -6981,6 +7014,8 @@ return 0`;
     clientPreviousVisits?: string,
     // TASK-1020 — the same-day prequel and the client's lab results.
     carry?: { sameDayPrequel?: string; testResults?: string },
+    // `agentic.context.realtimePrompt.maxTokens` — enforced at composition (`composeLivePromptParts`).
+    promptTokenBudget?: number,
   ): LivePromptParts {
     const hasPriorNote = priorNote.trim().length > 0;
     // TASK-939 — under the turn contract the directive is about the CONTRIBUTION, not about the
@@ -6998,9 +7033,13 @@ return 0`;
     const elisionNote = elided
       ? `NOTE: earlier transcript from this update was elided to fit the context window; the ${documentTitle} in the data sections already reflects it. Do not treat its absence as new information.`
       : '';
-    const previousVisits = clientPreviousVisits?.trim() ?? '';
+    // History hygiene, as on the finalizer: a passage the history blocks repeat is carried once, and a
+    // line that only restates the clinic vitals `Recent Vitals` dates is dropped.
+    const [previousVisits, sameDayPrequel] = dedupeHistoryTexts(
+      [clientPreviousVisits?.trim() ?? '', carry?.sameDayPrequel?.trim() ?? ''],
+      clinicReadingTexts(clientVitals?.trim() ? [clientVitals.trim()] : []),
+    );
     const testResults = carry?.testResults?.trim() ?? '';
-    const sameDayPrequel = carry?.sameDayPrequel?.trim() ?? '';
     // TASK-1022 — the three reference blocks are REFERENCE, not dictation. One rule line, absent
     // when none is present. `Recent Vitals` stays outside it: the templates' VITALS rule governs it.
     const referenceRule =
@@ -7029,13 +7068,15 @@ return 0`;
       // and the transcript LAST.
       blocks: [
         { key: 'recent_vitals', label: 'Recent Vitals', content: clientVitals?.trim() || null },
-        { key: 'previous_case_notes_summary', label: 'PREVIOUS CASE NOTES SUMMARY', content: previousVisits || null },
+        // Earlier records say so in their label; the name the department templates use stays in it.
+        { key: 'previous_case_notes_summary', label: historyLabel('PREVIOUS CASE NOTES SUMMARY'), content: previousVisits || null },
         { key: 'test_results', label: 'TEST RESULTS', content: testResults || null },
-        { key: 'same_day_prequel_summary', label: 'SAME-DAY EARLIER VISIT(S)', content: sameDayPrequel || null },
+        { key: 'same_day_prequel_summary', label: historyLabel('SAME-DAY EARLIER VISIT(S)'), content: sameDayPrequel || null },
         { key: 'clinician_notes', label: 'Clinician notes / labs', content: notes || null },
         { key: 'current_note', label: `Current ${documentTitle} so far`, content: hasPriorNote ? priorNote : null },
         { key: 'transcript', label: hasPriorNote ? 'New transcript since last update' : 'Transcript so far', content: delta },
       ],
+      ...(promptTokenBudget && promptTokenBudget > 0 ? { promptTokenBudget } : {}),
     };
   }
 
@@ -7071,13 +7112,14 @@ return 0`;
 
     try {
       const ctx = { tenantId };
-      const [delta, threshold, idle, mode, budget, minInterval] = await Promise.all([
+      const [delta, threshold, idle, mode, budget, minInterval, promptBudget] = await Promise.all([
         this.effectiveSettings.resolveEffective(`${AGENTIC_CONTEXT_KEY_PREFIX}liveDelta.maxChars`, ctx),
         this.effectiveSettings.resolveEffective(`${AGENTIC_CONTEXT_KEY_PREFIX}liveFlush.segmentThreshold`, ctx),
         this.effectiveSettings.resolveEffective(`${AGENTIC_CONTEXT_KEY_PREFIX}liveFlush.idleMs`, ctx),
         this.effectiveSettings.resolveEffective(`${AGENTIC_CONTEXT_KEY_PREFIX}transcript.mode`, ctx),
         this.effectiveSettings.resolveEffective(`${AGENTIC_CONTEXT_KEY_PREFIX}tokenBudget.perRun`, ctx),
         this.effectiveSettings.resolveEffective(`${AGENTIC_CONTEXT_KEY_PREFIX}liveFlush.minIntervalMs`, ctx),
+        this.effectiveSettings.resolveEffective(`${AGENTIC_CONTEXT_KEY_PREFIX}realtimePrompt.maxTokens`, ctx),
       ]);
       const resolved: AgenticContextKnobs = {
         liveDeltaMaxChars: storedNumber(delta) ?? fallback.liveDeltaMaxChars,
@@ -7086,6 +7128,7 @@ return 0`;
         transcriptMode: storedMode(mode) ?? fallback.transcriptMode,
         tokenBudgetPerRun: storedNumber(budget) ?? fallback.tokenBudgetPerRun,
         minIntervalMs: storedNumber(minInterval) ?? fallback.minIntervalMs,
+        realtimePromptMaxTokens: storedNumber(promptBudget) ?? fallback.realtimePromptMaxTokens,
       };
       this.lastAgenticContext = resolved;
       return resolved;
@@ -7255,6 +7298,7 @@ return 0`;
       minIntervalMs: this.envMinIntervalMs ?? AGENTIC_CONTEXT_DEFAULTS['liveFlush.minIntervalMs'],
       transcriptMode: this.envTranscriptMode ?? AGENTIC_CONTEXT_DEFAULTS['transcript.mode'],
       tokenBudgetPerRun: this.envTokenBudgetPerRun ?? AGENTIC_CONTEXT_DEFAULTS['tokenBudget.perRun'],
+      realtimePromptMaxTokens: AGENTIC_CONTEXT_DEFAULTS['realtimePrompt.maxTokens'],
     };
   }
 
@@ -7577,7 +7621,7 @@ return 0`;
       consultationId,
       {
         deploymentKind: deploymentKind ?? null,
-        systemGovernance: liveSystemGovernance(composed, promptParts, corrective, tenantId),
+        systemGovernance: liveSystemGovernance(composed, composed.parts, corrective, tenantId),
         agentSlug: agentSlug ?? null,
       },
       generation,
@@ -7700,7 +7744,7 @@ return 0`;
         deploymentKind: candidate.deploymentKind ?? null,
         context: triggerContext,
         agentNode: true,
-        systemGovernance: liveSystemGovernance(composed, promptParts, corrective, tenantId),
+        systemGovernance: liveSystemGovernance(composed, composed.parts, corrective, tenantId),
         agentSlug: candidate.agent.slug,
       },
       generation,

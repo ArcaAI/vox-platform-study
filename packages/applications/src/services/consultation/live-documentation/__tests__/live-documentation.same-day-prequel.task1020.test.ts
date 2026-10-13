@@ -237,8 +237,8 @@ describe('TASK-1020 — the per-turn prompt appends the prequel the way it appen
 
     const text = prompt(service, { sameDayPrequel: PREQUEL });
 
-    expect(text).toContain(dataBlock('same_day_prequel_summary', 'SAME-DAY EARLIER VISIT(S)', PREQUEL));
-    expect(text.indexOf('--- PREVIOUS CASE NOTES SUMMARY ---')).toBeLessThan(text.indexOf('--- SAME-DAY EARLIER VISIT(S) ---'));
+    expect(text).toContain(dataBlock('same_day_prequel_summary', 'History (not this consultation) — SAME-DAY EARLIER VISIT(S)', PREQUEL));
+    expect(text.indexOf('--- History (not this consultation) — PREVIOUS CASE NOTES SUMMARY ---')).toBeLessThan(text.indexOf('--- History (not this consultation) — SAME-DAY EARLIER VISIT(S) ---'));
   });
 
   it('appends the `TEST RESULTS` data section when the client sent investigations', async () => {
