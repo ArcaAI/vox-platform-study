@@ -58,7 +58,9 @@ def test_facts_citing_the_same_line_quote_it_once_from_the_transcript_line() -> 
     ]
     lines = repair_directive(plan, _result(gaps), ["plan"]).splitlines()
 
-    assert lines[-1] == f'- dose change, follow up [S5]: "{S5_LINE}"'
+    # The fact lines sit inside the repair_review EXTERNAL_DATA block, last before its end marker.
+    assert lines[-1] == "<<<END_EXTERNAL_DATA>>>"
+    assert lines[-2] == f'- dose change, follow up [S5]: "{S5_LINE}"'
     assert sum(S5_LINE in line for line in lines) == 1
     # The Today block's restatement is not quoted as the source line.
     assert not any("Metformin increased" in line for line in lines)

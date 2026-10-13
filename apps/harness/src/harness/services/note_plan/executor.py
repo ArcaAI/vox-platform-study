@@ -35,6 +35,7 @@ from typing import Any, Literal
 
 from harness.services.note_plan.coverage import (
     check_coverage,
+    cite_segment_labels_only,
     directive_leak_gap,
     gap_section_keys,
     mark_stripped_citations,
@@ -552,6 +553,9 @@ async def execute_plan(
         if key in generated:
             generated[key], removed = strip_unknown_citations(plan, generated[key])
             stripped.extend(label for label in removed if label not in stripped)
+            # Block, encounter and fact-id citations were resolved for checking; the stored note
+            # cites transcript, result and upload labels only.
+            generated[key] = cite_segment_labels_only(plan, generated[key])
     coverage = mark_stripped_citations(coverage, stripped)
 
     document = {

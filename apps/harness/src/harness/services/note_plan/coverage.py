@@ -107,6 +107,13 @@ _DOSE_PER_DAY = re.compile(
     r"(?![a-z])",
     re.IGNORECASE,
 )
+#: A dose with a stray slash after its unit ("1000mg/ -twice daily", "500mg/bd"): the slash is
+#: dropped. A unit per volume, weight, area or time ("mg/dl", "mg/kg", "ml/min") is left alone.
+_DOSE_TRAILING_SLASH = re.compile(
+    r"(?<=\d)(?P<unit>\s*(?:mg|mcg|µg|μg|ug|g|ml|iu|milligrams?|micrograms?|grams?))\s*/+"
+    r"(?!\s*(?:d?l|ml|kg|m2|min|hrs?|hours?|h)(?![a-z]))",
+    re.IGNORECASE,
+)
 #: A value as the source states it (after normalisation): "1000", "0.5", "150/95".
 _SOURCE_VALUE = re.compile(r"(?<![\w.,/])\d+(?:\.\d+)?(?:/\d+)?(?![\w.,/])")
 #: An anchor word worth grounding: letters only, three or more of them.
@@ -131,8 +138,10 @@ NumberKey = tuple[str, str]
 
 
 def _normalise(text: str) -> str:
-    """:func:`normalise_text`, with a dose written per day ("1000mg/d") read as the dose."""
-    return normalise_text(_DOSE_PER_DAY.sub(r"\g<unit> daily", text))
+    """:func:`normalise_text`, with a dose written per day ("1000mg/d") read as the dose, and a
+    stray slash after a dose's unit ("1000mg/ -twice") dropped."""
+    per_day = _DOSE_PER_DAY.sub(r"\g<unit> daily", text)
+    return normalise_text(_DOSE_TRAILING_SLASH.sub(r"\g<unit> ", per_day))
 
 
 def extract_numbers(text: str) -> list[NumberKey]:
@@ -203,8 +212,9 @@ def citation_labels(ref: str) -> list[str]:
 
 _BLOCK = "block:"
 _PART_SPLIT = re.compile(r"\s*[,;]\s*")
-#: A redaction placeholder the note is told to write ("[NAME]", "[ID]") is not a citation.
-_PLACEHOLDER = re.compile(r"^[A-Z0-9][A-Z0-9_ -]*$")
+#: A redaction placeholder the note is told to write ("[NAME]", "[ID]") is not a citation: one
+#: upper-case token. "[PERSONAL HISTORY]" in a citation's place is an invented source name.
+_PLACEHOLDER = re.compile(r"^[A-Z0-9][A-Z0-9_-]*$")
 #: A bracket in a citation's position: at the end of a clause, or before another bracket.
 _CITATION_POSITION = re.compile(r"[ \t]*(?:$|[\n.,;:!?)\]]|\[)")
 #: A bracket part built only of label-like tokens ("E1 E1", "S E1", "E3") — the shape of a segment
@@ -315,19 +325,35 @@ def _known_labels(plan: NotePlanV1, ledger_facts: Collection[str]) -> set[str]:
     )
 
 
+#: A ledger line's note that a later fact replaces it: ``E1-F2 medication: … (superseded by E3-F2)``.
+_SUPERSEDED_BY = re.compile(r"\(superseded by (?P<id>E\d+-F\d+)\)")
+
+
 def _expand(labels: Iterable[str], plan: NotePlanV1, texts: Mapping[str, list[str]]) -> list[str]:
     """The labels plus, for each ledger fact id among them, the sources that fact cites: citing a
-    fact cites the transcript line it was taken from."""
+    fact cites the transcript line it was taken from. A fact its ledger line marks "(superseded by
+    E3-F2)" also cites the fact that replaced it — the line the model read names it — and that
+    fact's sources in turn."""
     facts = {fact.fact_id: fact for fact in plan.coverage.critical_facts or ()}
     out = list(dict.fromkeys(labels))
-    for label in list(out):
+    index = 0
+    while index < len(out):
+        label = out[index]
+        index += 1
         if not _FACT_TOKEN.fullmatch(label):
             continue
+        lines = texts.get(label, ())
         if label in facts:
-            cited = facts[label].citations
+            cited = list(facts[label].citations)
         else:
-            cited = [inner for line in texts.get(label, ()) for inner in _inline_labels(line)]
-        out.extend(inner for inner in cited if inner not in out)
+            cited = [inner for line in lines for inner in _inline_labels(line)]
+        cited.extend(
+            m.group("id")
+            for line in lines
+            if line.lstrip().startswith(f"{label} ")
+            for m in _SUPERSEDED_BY.finditer(line)
+        )
+        out.extend(inner for inner in dict.fromkeys(cited) if inner not in out)
     return out
 
 
@@ -415,6 +441,46 @@ def _fact_present(
         elif not contains_value(note, number.value):
             return False
     return True
+
+
+#: Words that name nothing a note could state: a fact whose every anchor is built only of them
+#: ("will", "perform" — the ledger's key term for "I will order …") is read from its ledger
+#: statement instead. A lexicon of the checker, not a setting.
+_EMPTY_TERM_WORDS = frozenset(
+    {
+        "a", "an", "the", "to", "of", "and", "or", "i", "we", "you", "he", "she", "it", "they",
+        "is", "am", "are", "was", "were", "be", "been", "will", "shall", "would", "should", "can",
+        "could", "may", "might", "must", "going", "go", "goes", "do", "does", "did", "done",
+        "doing", "perform", "performs", "performed", "performing", "get", "gets", "got", "need",
+        "needs", "needed", "want", "wants", "make", "makes", "made", "let", "lets", "have", "has",
+        "had", "patient", "order", "orders", "ordered", "ordering", "plan", "planned", "planning",
+    }
+)  # fmt: skip
+_STATEMENT_WORD = re.compile(r"[A-Za-z][A-Za-z0-9'-]*")
+
+
+def _names_nothing(anchor: str) -> bool:
+    return all(word in _EMPTY_TERM_WORDS for word in _words(anchor))
+
+
+def _checked_fact(fact: CriticalFact, texts: Mapping[str, list[str]]) -> CriticalFact | None:
+    """The fact as coverage checks it. A fact whose anchors all name nothing is anchored on the
+    content words of its ledger statement ("I will order a lipid profile and an HbA1c" → "lipid
+    profile HbA1c"); with no such statement it says nothing a note could be checked for: none."""
+    anchors = [anchor for anchor in fact.anchors if anchor.strip()]
+    if not anchors or not all(_names_nothing(anchor) for anchor in anchors):
+        return fact
+    statement = _ledger_statement(fact.fact_id, texts) or ""
+    content = [
+        word
+        for word in _STATEMENT_WORD.findall(statement)
+        if len(word) >= 3
+        and word.lower() not in _EMPTY_TERM_WORDS
+        and word.lower() not in _NAME_FILLER
+    ]
+    if not content:
+        return None
+    return fact.model_copy(update={"anchors": [" ".join(dict.fromkeys(content))]})
 
 
 def _fact_terms(fact: CriticalFact) -> list[str]:
@@ -997,7 +1063,7 @@ _DOSE_UNITS = frozenset({"mg", "mcg", "g", "ml", "iu"})
 #: Words that place a dose in the past. A lexicon of the checker, not a setting.
 _EARLIER_DOSE = re.compile(
     r"\b(?:previous(?:ly)?|prior|earlier|formerly|initially|originally|histor(?:y|ical)|past|"
-    r"used to|was on|were on|had been|last visit|first visit)\b"
+    r"used to|was on|were on|had been|last visit|first visit|supersed\w*|replaced by|no longer)\b"
     r"|\d{4}-\d{2}-\d{2}|(?<![\d/])\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b"
 )
 #: Words that state a change of dose ("increased from 500 mg to 1000 mg").
@@ -1008,6 +1074,8 @@ _LEDGER_MEDICATION = re.compile(
     r"^\s*(?P<id>E\d+-F\d+)\s+(?:medication|dose_change):\s*(?P<statement>[^\[]*)"
 )
 _HISTORY_LABEL = re.compile(r"^\s*history\b", re.IGNORECASE)
+_CALLED_CURRENT = re.compile(r"\bcurrent(?:ly)?\b")
+_LEAD_PARENTHESIS = re.compile(r"^\s*\((?P<body>[^)]*)\)")
 
 
 @dataclass(slots=True)
@@ -1190,17 +1258,34 @@ def _stale_dose_gaps(
         # A model that repeats the heading as the section's first words ("Treatment History &
         # Response: …") has not framed the section as history.
         text = re.sub(rf"^\s*{re.escape(title)}\s*:\s*", "", sections.get(key, ""), flags=re.I)
-        for sentence in _sentences(text):
+        # The section's sentences that state a change of dose ("Amlodipine was increased to
+        # 10mg"): a medication list the section FOLLOWS with that drug's change is not stale; a
+        # stale dose stated after the change still is, and so is one the list calls current
+        # ("Current medications: amlodipine 5 mg").
+        changes = [
+            (at, set(_words(body)), set(extract_numbers(body)))
+            for at, sentence in enumerate(_sentences(text))
+            if _DOSE_CHANGE.search(body := _normalise(_ANY_BRACKET.sub(" ", sentence)))
+        ]
+        for position, sentence in enumerate(_sentences(text)):
             whole = _normalise(_ANY_BRACKET.sub(" ", sentence))
             stated = set(extract_numbers(whole))
             sentence_labels = _inline_citations(sentence, names)
+            clauses = _cited_clauses(sentence, names)
             before = ""
-            for clause, own in _cited_clauses(sentence, names):
+            for at, (clause, own) in enumerate(clauses):
                 before += " " + clause
                 cited = own or sentence_labels
                 if cited and all(label in history for label in cited):
                     continue
                 if _EARLIER_DOSE.search(_normalise(_ANY_BRACKET.sub(" ", before))):
+                    continue
+                # "… 500 milligrams twice daily [S9] (superseded by E2-F7)": the parenthesis right
+                # after the clause's citation frames its dose as an earlier one.
+                after = (
+                    _LEAD_PARENTHESIS.match(clauses[at + 1][0]) if at + 1 < len(clauses) else None
+                )
+                if after and _EARLIER_DOSE.search(_normalise(after.group("body"))):
                     continue
                 for m in _DRUG_DOSE.finditer(_normalise(_ANY_BRACKET.sub(" ", clause))):
                     drug = m.group("drug")
@@ -1209,6 +1294,14 @@ def _stale_dose_gaps(
                     if not entry or dose not in earlier.get(drug, ()) or (key, drug, dose) in seen:
                         continue
                     if _DOSE_CHANGE.search(whole) and stated & set(entry.doses):
+                        continue
+                    if any(
+                        at > position
+                        and not _CALLED_CURRENT.search(whole)
+                        and drug in said
+                        and numbers & set(entry.doses)
+                        for at, said, numbers in changes
+                    ):
                         continue
                     seen.add((key, drug, dose))
                     doses = " / ".join(f"{value} {unit}" for value, unit in entry.doses)
@@ -1289,8 +1382,9 @@ def check_coverage(
     # current one. A note stating only the replaced one has the current one missing, and says so.
     superseded = superseded_facts(facts, texts)
     missing: list[str] = []
-    for fact in facts:
-        if fact.fact_id in superseded or _present(fact):
+    for ledger_fact in facts:
+        fact = _checked_fact(ledger_fact, texts)
+        if fact is None or fact.fact_id in superseded or _present(fact):
             continue
         missing.append(fact.fact_id)
         stated_instead = [
@@ -1480,6 +1574,97 @@ def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]
         cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
         cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
     return cleaned, removed
+
+
+#: A ledger annotation or a bare fact id copied into the prose: "(superseded by E2-F7)", "(E1-F6)",
+#: "(E1-F7 medication)".
+_PROSE_SUPERSEDED = re.compile(r"\(\s*superseded by\s+E\d+-F\d+\s*\)", re.IGNORECASE)
+_PROSE_FACT_IDS = re.compile(
+    r"[ \t]*\(\s*E\d+-F\d+(?:\s+[a-z_]+)?(?:\s*[,;]\s*E\d+-F\d+(?:\s+[a-z_]+)?)*\s*\)"
+)
+_SEGMENT_LABEL = re.compile(r"[SAR]\d+")
+
+
+def _fact_segment_labels(
+    fact_id: str, plan: NotePlanV1, texts: Mapping[str, list[str]]
+) -> list[str]:
+    """The transcript / result / upload labels a ledger fact cites (never another fact id)."""
+    for fact in plan.coverage.critical_facts or ():
+        if fact.fact_id == fact_id:
+            return [label for label in fact.citations if _SEGMENT_LABEL.fullmatch(label)]
+    labels: list[str] = []
+    for line in texts.get(fact_id, ()):
+        part = line[line.find(fact_id) + len(fact_id) :].split(" — ")[0]
+        part = _FACT_TOKEN.split(part)[0]
+        labels.extend(
+            label
+            for label in _inline_labels(part)
+            if _SEGMENT_LABEL.fullmatch(label) and label not in labels
+        )
+    return labels
+
+
+def cite_segment_labels_only(plan: NotePlanV1, text: str) -> str:
+    """The text as it is stored: its citations name transcript, result and upload lines only.
+
+    Coverage resolves a citation of an input block ("[Today]", "[PRE-SUMMARY]", "[Encounter 1]")
+    and of a ledger fact ("[E1-F6]") for checking; the clinician needs neither. A fact id becomes
+    the labels of the lines that fact cites, a block or encounter name is taken out, and a name no
+    input carries in a citation's place is taken out too. ``[S.. E..]`` labels are kept as written;
+    a redaction placeholder ("[NAME]"), a link or a bracket inside the prose is left alone. A
+    ledger annotation copied into the prose ("(superseded by E2-F7)") keeps its meaning without
+    the id, and a bare fact id in parentheses is taken out."""
+    texts, _ = _source_texts(plan)
+    names = _block_names(plan)
+    text = _PROSE_SUPERSEDED.sub("(superseded)", text)
+    cleaned = _PROSE_FACT_IDS.sub("", text)
+    changed = cleaned != text
+
+    def _rewrite(match: re.Match[str]) -> str:
+        nonlocal changed
+        parts = _PART_SPLIT.split(match.group("body"))
+        cited_here = _CITATION_POSITION.match(match.string, match.end()) is not None
+        kept: list[str] = []
+        seen: set[str] = set()
+
+        def _keep(part: str) -> None:
+            ids = tuple(_labels_in(part)) or (part,)
+            if any(label in seen for label in ids):
+                return
+            seen.update(ids)
+            kept.append(part)
+
+        for part in parts:
+            labels = _labels_in(part)
+            if labels:
+                if not any(_FACT_TOKEN.fullmatch(label) for label in labels):
+                    _keep(part.strip())
+                    continue
+                for label in labels:
+                    if _FACT_TOKEN.fullmatch(label):
+                        for inner in _fact_segment_labels(label, plan, texts):
+                            _keep(inner)
+                    else:
+                        _keep(label)
+                continue
+            name = part.strip()
+            if not cited_here or not name:
+                kept.append(part)
+                continue
+            if _resolve_name(name, names) or _label_shaped(name):
+                continue
+            if _PLACEHOLDER.match(name) or len(_name_key(name)) < 3:
+                kept.append(part)
+        if len(kept) == len(parts) and all(k == p for k, p in zip(kept, parts, strict=True)):
+            return match.group(0)
+        changed = True
+        return f"[{', '.join(k.strip() for k in kept)}]" if kept else ""
+
+    cleaned = _BRACKET.sub(_rewrite, cleaned)
+    if changed:
+        cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
+        cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    return cleaned
 
 
 def mark_stripped_citations(result: CoverageResultV1, removed: Collection[str]) -> CoverageResultV1:
