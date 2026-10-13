@@ -14,4 +14,5 @@ export const consultationKeys = {
   itemVersion: (id: string, itemId: string, n: number) => [...consultationKeys.root, 'item-version', id, itemId, n] as const,
   itemDiff: (id: string, itemId: string, n: number, against: number) => [...consultationKeys.root, 'item-diff', id, itemId, n, against] as const,
   itemRuns: (id: string, itemId: string, version?: number) => [...consultationKeys.root, 'item-runs', id, itemId, version ?? null] as const,
+  noteCoverageGaps: (id: string, noteId: string) => [...consultationKeys.root, 'note-coverage-gaps', id, noteId] as const,
 };
