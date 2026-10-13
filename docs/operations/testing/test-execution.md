@@ -31,7 +31,7 @@ scripts/gate.sh --keep-going    # don't stop after a red fast phase
 
 | Phase | Steps (parallel within a phase) | Stops the gate when red |
 |---|---|---|
-| 1. fast (~1 min) | `pnpm lint` (turbo, every package) · `ruff` (harness/guardrail/text) · `apps/api` `tsc --noEmit` (includes the test files) | yes, unless `--keep-going` |
+| 1. fast (~1 min) | `pnpm lint` (turbo, every package) · `ruff` (harness/guardrail/text) · `apps/api` `tsc --noEmit` (includes the test files), after an incremental build of `domains` + `applications` — `apps/api` reads their types from `dist/` | yes, unless `--keep-going` |
 | 2. build | `pnpm api:build` (turbo builds domains + applications) → route manifest → OpenAPI → portal → vox-node admin, then their three `:check`s | — |
 | 3. tests | TS unit (= `pnpm test:unit`: root Vitest + vox + admin-console) · database · harness · guardrail · text | — |
 
