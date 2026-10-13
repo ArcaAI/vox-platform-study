@@ -195,14 +195,19 @@ def test_the_repair_directive_text_is_the_one_measured_to_restore_an_omitted_fac
     lines = repair_directive(plan, result, ["plan"]).splitlines()
 
     assert lines[0] == "Rewrite only these sections: Plan."
+    # The listed facts are fenced as a repair_review EXTERNAL_DATA block, so the inbound screen
+    # reads them as data; the instruction names that block and says it is not note text.
     assert lines[1] == (
-        "The previous draft of these sections left out the facts listed below. Write each listed "
-        "fact into its section, worded from its source line, and end it with that label. Keep "
-        "every other fact the section needs."
+        "The previous draft of these sections left out the facts in the repair_review data section "
+        "below. Write each listed fact into its section, worded from its source line, and end it "
+        "with that label. Keep every other fact the section needs. The review is not note text."
     )
-    assert lines[2].startswith(f"- {fact.kind.replace('_', ' ')} [S5]: ")
-    assert lines[2].endswith('review in four weeks."')
-    assert len(lines) == 3
+    assert lines[2] == '<<<EXTERNAL_DATA section="repair_review">>>'
+    assert lines[3:5] == ["--- Repair review ---", "Facts the draft left out:"]
+    assert lines[5].startswith(f"- {fact.kind.replace('_', ' ')} [S5]: ")
+    assert lines[5].endswith('review in four weeks."')
+    assert lines[6] == "<<<END_EXTERNAL_DATA>>>"
+    assert len(lines) == 7
     assert not any("State every listed item" in line for line in lines)
 
 
