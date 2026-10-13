@@ -47,12 +47,14 @@ import { HARNESS_DRAFT_SUBTYPE } from '../harness/harness-draft.constants';
 import { noteSections, renderDraftSections, splitDraft } from './draft-split';
 import {
   attachmentTranscriptLabel,
+  oneLine,
   renderLabelledLine,
   renderLedgerFact,
   renderSegmentLine,
   resultLabel,
   segmentLabel,
 } from './labelled-transcript.renderer';
+import { groupAllergies, groupMedications, isMeasuredVital, type SubstanceGroup } from './medication-currency';
 import { visitReadings, withSupersedingReadings } from './stated-vitals';
 import {
   HISTORY_LABEL_PREFIX,
@@ -313,27 +315,65 @@ const HISTORY_BACKGROUND_KEYS: ReadonlySet<string> = new Set(['prior_visit_summa
 
 const TODAY_FACT_KINDS: ReadonlySet<string> = new Set(['allergy', 'medication', 'dose_change', 'vital']);
 
+interface TodayFact {
+  fact: LedgerFact;
+  ledgerItemId: string;
+  ledgerVersion: number;
+  encounterSeq: number;
+  /** `segmentSeq` of the first transcript line the fact cites. */
+  position: number;
+}
+
+/**
+ * One Today line per drug / allergen: the current statement, with any earlier statement of the same
+ * drug on that line as "previously: …", each cited (`medication-currency`).
+ */
+function renderTodayGroup(group: SubstanceGroup<TodayFact>, earlierLabel: string, labelsFor: (citations: readonly string[]) => string[]): string {
+  const labelsOf = (restatements: readonly TodayFact[]) => [
+    ...new Set([...restatements].reverse().flatMap((entry) => labelsFor(entry.fact.citations))),
+  ];
+  const head = renderLedgerFact(group.current[0]!.fact, labelsOf(group.current), null);
+  if (group.earlier.length === 0) return head;
+  const earlier = group.earlier.map((restatements) => {
+    const labels = labelsOf(restatements);
+    return `${restatements[0]!.fact.factId} ${oneLine(restatements[0]!.fact.statement)}${labels.length > 0 ? ` [${labels.join(', ')}]` : ''}`;
+  });
+  return `${head} — ${earlierLabel}: ${earlier.join('; ')}`;
+}
+
 /**
  * The facts the Today block restates: every current (not superseded) allergy, medication and dose
- * change of the consultation's ledgers, and a ledger vital only when none of its values is one the
+ * change of the consultation's ledgers, and a ledger vital only when it is a reading (an ECG filed
+ * as a vital is not) and none of its values — in `numbers` or in its statement — is one the
  * transcript's stated readings already carry.
  */
 function currentSafetyFacts(
   encounters: readonly NoteSnapshotEncounter[],
   superseded: ReadonlyMap<string, string>,
   readings: ReadonlyArray<{ text: string }>,
-): Array<{ fact: LedgerFact; ledgerItemId: string; ledgerVersion: number }> {
+): TodayFact[] {
   // `BP 152/94 mmHg` → 152/94, 152, 94: a ledger vital naming any of them restates a stated reading.
   const statedValues = new Set(
     readings.flatMap((reading) => (reading.text.match(/\d+(?:\.\d+)?(?:\/\d+)?/g) ?? []).flatMap((v) => [v, ...v.split('/')])),
   );
-  const out: Array<{ fact: LedgerFact; ledgerItemId: string; ledgerVersion: number }> = [];
+  const out: TodayFact[] = [];
   for (const encounter of encounters) {
     if (!encounter.ledger || encounter.segments.length === 0) continue;
     for (const fact of encounter.ledger.ledger.facts) {
       if (!TODAY_FACT_KINDS.has(fact.kind) || superseded.has(fact.factId)) continue;
-      if (fact.kind === 'vital' && fact.numbers.some((n) => statedValues.has(n.value))) continue;
-      out.push({ fact, ledgerItemId: encounter.ledger.itemId, ledgerVersion: encounter.ledger.versionNumber });
+      if (fact.kind === 'vital') {
+        if (!isMeasuredVital(fact)) continue;
+        const values = [...fact.numbers.map((n) => n.value), ...(fact.statement.match(/\d+(?:\.\d+)?/g) ?? [])];
+        if (values.some((value) => statedValues.has(value))) continue;
+      }
+      const positions = fact.citations.map((id) => encounter.segments.find((segment) => segment.id === id)?.segmentSeq ?? Number.MAX_SAFE_INTEGER);
+      out.push({
+        fact,
+        ledgerItemId: encounter.ledger.itemId,
+        ledgerVersion: encounter.ledger.versionNumber,
+        encounterSeq: encounter.seq,
+        position: Math.min(Number.MAX_SAFE_INTEGER, ...positions),
+      });
     }
   }
   return out;
@@ -562,14 +602,16 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   }
 
   // TODAY — last, beside the directive: allergies, current medications and dose changes from the
-  // ledgers (superseded ones left out), and the vitals the transcript states. Each cited.
+  // ledgers (superseded ones left out, an earlier statement of a drug folded onto its current line),
+  // and the vitals the transcript states. Each cited.
+  // One line per drug (the latest statement current, earlier ones as "previously") and per allergen.
   const todayLines = [
-    ...todayFacts
-      .filter((entry) => entry.fact.kind === 'allergy')
-      .map((entry) => renderLedgerFact(entry.fact, labelsFor(entry.fact.citations), null)),
-    ...todayFacts
-      .filter((entry) => entry.fact.kind === 'medication' || entry.fact.kind === 'dose_change')
-      .map((entry) => renderLedgerFact(entry.fact, labelsFor(entry.fact.citations), null)),
+    ...groupAllergies(todayFacts.filter((entry) => entry.fact.kind === 'allergy')).map((group) =>
+      renderTodayGroup(group, 'also recorded', labelsFor),
+    ),
+    ...groupMedications(todayFacts.filter((entry) => entry.fact.kind === 'medication' || entry.fact.kind === 'dose_change')).map((group) =>
+      renderTodayGroup(group, 'previously', labelsFor),
+    ),
     ...(renderTodayVitals(statedReadings) ? [renderTodayVitals(statedReadings)!] : []),
     ...todayFacts.filter((entry) => entry.fact.kind === 'vital').map((entry) => renderLedgerFact(entry.fact, labelsFor(entry.fact.citations), null)),
   ];
@@ -1028,14 +1070,16 @@ export function noteContextJudgeItems(
   const add = (id: string, kind: ContextJudgeItem['kind'], text: string) => {
     if (text.trim()) items.push({ id, kind, text });
   };
-  for (const encounter of snapshot.encounters) add(encounterJudgeId(encounter.seq), 'transcript', encounter.segments.map((segment) => segment.text).join('\n'));
+  for (const encounter of snapshot.encounters)
+    add(encounterJudgeId(encounter.seq), 'transcript', encounter.segments.map((segment) => segment.text).join('\n'));
   for (const entry of snapshot.legacyTranscripts) add(entry.itemId, 'transcript', entry.text);
   for (const entry of snapshot.attachmentTranscripts) add(entry.itemId, 'attachment_text', entry.text);
   for (const entry of snapshot.results) {
     if (options.typedReadingIds.has(entry.itemId)) continue;
     add(entry.itemId, options.callerResultIds.has(entry.itemId) ? 'case_note' : 'attachment_text', entry.text);
   }
-  for (const entry of snapshot.background) if (PRIOR_VISIT_BACKGROUND_KEYS.has(entry.key)) add(backgroundJudgeId(entry.key), 'prior_visit', entry.text);
+  for (const entry of snapshot.background)
+    if (PRIOR_VISIT_BACKGROUND_KEYS.has(entry.key)) add(backgroundJudgeId(entry.key), 'prior_visit', entry.text);
   return items;
 }
 
@@ -1190,7 +1234,11 @@ export class NoteInputComposerService {
       });
     } catch (error) {
       if (error instanceof ContextJudgeUnavailableError) {
-        throw new ServiceUnavailableException({ code: error.code, message: 'The safety guardrail is temporarily unavailable. Please retry shortly.', retryable: true });
+        throw new ServiceUnavailableException({
+          code: error.code,
+          message: 'The safety guardrail is temporarily unavailable. Please retry shortly.',
+          retryable: true,
+        });
       }
       throw error;
     }
