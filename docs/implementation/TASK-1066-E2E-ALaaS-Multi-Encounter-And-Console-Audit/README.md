@@ -152,3 +152,24 @@ Evidence: `.e2e-tools/t1066/verify/{V1,V2,V3}/` (screenshots, polls, broker/web_
 - 2026-10-12 — run executed (lanes B, C on cluster; lane A cancelled), report written.
 - 2026-10-12 — RCA (3 lanes), owner decisions, 7 fix lanes merged into dev-2.2 / ALaaS / deployment; post-merge gates.
 - 2026-10-13 — deployed (pipeline #1464), Temporal attribute registered, workflows republished (600 s), ArcaAI limit raised; browser e2e V1/V2/V3 verified.
+
+## Change History — waves 3–14 and final verification (2026-10-14)
+
+Deployed: hope-v2 dev-2.2 @ `754e25486` (health `0.0.0-dev-2-2.754e2548`); ALaaS refactor-hope-integaration @ `5cdc8cf`.
+Gate: `scripts/gate.sh --no-coverage --keep-going` 10/10 ok (500 s). ALaaS: web_ui 940/940, broker 1474/1477 (3 known logger-spec flakes).
+
+Waves 3–14 delivered: multi-pod owner registry + stop/start forwarding and single-flight note plan; per-encounter NOTE/PRE_SUMMARY stamping; NER early snapshot + at stop; deterministic "Today's Recorded Facts" block; coverage-gap API + reviewer UI (ALaaS + console); citation strip to [S.. E..] only; stale-dose / named-vital / dated-R-vital gaps; dated clinic results labelled history; guardrail false positives on repair prompt and fact ledger; Start gated on open; return-visit template fix; 30 s handoff wait with close-window notify (in-app, Notification, Web Push) and reopen; bell pending count, UTC times, sortBy=date; reopen snapshot; console a11y.
+
+Final verification (verify10, consultation `01a1365f-62a1-7f0c-8f6d-11770af145e9`, 2 encounters, 2 hope-api pods): W9-1, W9-3, W9-4, W9-6, W9-7 PASS; each encounter its own NOTE, facts block, no guardrail hold, clean EMR export PASS. Evidence `.e2e-tools/t1066/verify10/V1/`.
+
+Open / not code-fixable:
+- W9-5 note quality (model wrote clinic vitals as current — now flagged as safety-critical gaps, not prevented).
+- Web Push not testable in the browser pane (permission denied); broker send verified earlier.
+- Live draft cadence ~45 s is by design.
+- ALaaS `notifications-timestamptz.sql` must be applied to every non-fresh broker DB.
+- Deployment repo `5ad1024` (HPA back to min 1) awaits push.
+- V10-1 (cosmetic): own-department snapshot card missing on enc2 first load until recording starts.
+- V10-2 (minor): ~11 s between UI "Stopped" and HOPE STOPPED.
+- Review: AA2 changed 3 assertions in `test_coverage_grounding_task1066.py` / `test_coverage_false_positives_task1066.py` (undated clinic vitals now raise a gap).
+
+Status: Review.
