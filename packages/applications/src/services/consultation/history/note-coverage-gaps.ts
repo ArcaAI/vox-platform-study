@@ -1,0 +1,171 @@
+import { coverageResultV1Schema, type CoverageResultV1 } from '../note-composition/note-plan.types';
+import { splitHeadedNote } from '../summary/final-note-sections';
+
+/**
+ * A generated note's coverage gaps, shaped for the clinician or administrator reviewing it.
+ *
+ * The harness stores the gaps as `hope.note_coverage.v1` (encrypted on `SummaryMeta`). A reviewer
+ * needs two things the stored shape does not say directly: which gaps touch patient safety, and
+ * where in the note each one sits. Both are derived here, deterministically, from what the gap
+ * already carries — never from a model:
+ *
+ *  - a `missing_fact` gap names the ledger fact's KIND at the start of its detail
+ *    (`allergy fact is not stated …`), the harness's own wording;
+ *  - an `ungrounded` gap names the check that raised it (an allergy agent, a dosed drug, a BP or
+ *    pulse reading);
+ *  - a `number_mismatch` gap names the value's unit; a vital-sign unit is a vital, a dose unit a
+ *    medication; otherwise, like an `unresolved_citation`, the section it sits in decides.
+ *
+ * Allergy, medication and vital gaps are safety-critical: a wrong one is the error a reviewer must
+ * not sign past.
+ */
+
+export const COVERAGE_GAP_CATEGORIES = ['allergy', 'medication', 'vital', 'other'] as const;
+export type CoverageGapCategory = (typeof COVERAGE_GAP_CATEGORIES)[number];
+
+type StoredGap = CoverageResultV1['gaps'][number];
+
+export interface NoteCoverageGap {
+  kind: string;
+  category: CoverageGapCategory;
+  safetyCritical: boolean;
+  sectionKey: string | null;
+  sectionTitle: string | null;
+  /** The harness's own sentence, verbatim. PHI. */
+  detail: string;
+  /** The source label the gap names (`S7`, `S7 E1`), when it names one. */
+  source: string | null;
+}
+
+export interface NoteCoverageGaps {
+  noteId: string;
+  consultationId: string;
+  encounterSeq: number | null;
+  available: boolean;
+  reviewRequired: boolean;
+  counts: { total: number; safetyCritical: number };
+  gaps: NoteCoverageGap[];
+}
+
+const FACT_KIND_CATEGORY: Readonly<Record<string, CoverageGapCategory>> = {
+  allergy: 'allergy',
+  medication: 'medication',
+  dose_change: 'medication',
+  vital: 'vital',
+};
+
+/** The fact kind a `missing_fact` detail opens with. */
+const MISSING_FACT_KIND = /^([a-z_]+) fact is not stated/;
+const UNGROUNDED_ALLERGY = /\bstates an allergy to\b/;
+const UNGROUNDED_VITAL = /\bstates (?:BP|pulse) /;
+const UNGROUNDED_DOSE = /\bwith a dose\b/;
+/** `<value> <unit> in <Title> is not supported …` */
+const NUMBER_UNIT = /^\S+ (\S+) in /;
+const VITAL_UNITS: ReadonlySet<string> = new Set(['mmhg', 'bpm', '°c', '°f']);
+const DOSE_UNITS: ReadonlySet<string> = new Set(['mcg', 'µg', 'μg', 'ug', 'mg', 'g', 'ml', 'iu']);
+const CITATION_SOURCE = /^Citation (.+?) in /;
+const UNGROUNDED_SOURCE = /, but ([SAR]\d+(?: E\d+)?)/;
+
+function categoryOfSection(sectionKey: string | undefined): CoverageGapCategory {
+  const key = (sectionKey ?? '').toLowerCase();
+  if (/vital/.test(key)) return 'vital';
+  if (/medic|drug|prescri/.test(key)) return 'medication';
+  if (/allerg/.test(key)) return 'allergy';
+  return 'other';
+}
+
+/** Which safety category a stored gap touches; `other` when none. */
+export function categorizeCoverageGap(gap: Pick<StoredGap, 'kind' | 'detail' | 'sectionKey'>): CoverageGapCategory {
+  switch (gap.kind) {
+    case 'missing_fact': {
+      const kind = MISSING_FACT_KIND.exec(gap.detail)?.[1];
+      return (kind && FACT_KIND_CATEGORY[kind]) || 'other';
+    }
+    case 'ungrounded':
+      if (UNGROUNDED_ALLERGY.test(gap.detail)) return 'allergy';
+      if (UNGROUNDED_VITAL.test(gap.detail)) return 'vital';
+      if (UNGROUNDED_DOSE.test(gap.detail)) return 'medication';
+      return categoryOfSection(gap.sectionKey);
+    case 'number_mismatch': {
+      const unit = NUMBER_UNIT.exec(gap.detail)?.[1]?.toLowerCase();
+      if (unit && VITAL_UNITS.has(unit)) return 'vital';
+      if (unit && DOSE_UNITS.has(unit)) return 'medication';
+      const bySection = categoryOfSection(gap.sectionKey);
+      // A lab value (mmol/l, g/dl) in a medications section is not a dose.
+      return bySection === 'vital' || !unit || unit === '%' ? bySection : 'other';
+    }
+    case 'unresolved_citation':
+      return categoryOfSection(gap.sectionKey);
+    default:
+      return 'other';
+  }
+}
+
+function sourceOf(gap: StoredGap): string | null {
+  if (gap.kind === 'unresolved_citation') return CITATION_SOURCE.exec(gap.detail)?.[1] ?? null;
+  if (gap.kind === 'ungrounded') return UNGROUNDED_SOURCE.exec(gap.detail)?.[1] ?? null;
+  return null;
+}
+
+function squash(key: string): string {
+  return key.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+}
+
+/** `follow_up` → `Follow up`. */
+function titleFromKey(key: string): string {
+  const spaced = key.replace(/[_-]+/g, ' ').trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : key;
+}
+
+/** The note's headings in order, keyed by their squashed title. */
+function noteHeadings(content: string | null): Map<string, { title: string; index: number }> {
+  const out = new Map<string, { title: string; index: number }>();
+  if (!content) return out;
+  splitHeadedNote(content).forEach((span, index) => {
+    const key = squash(span.title);
+    if (!out.has(key)) out.set(key, { title: span.title, index });
+  });
+  return out;
+}
+
+export function buildNoteCoverageGaps(input: {
+  noteId: string;
+  consultationId: string;
+  encounterSeq: number | null;
+  report: unknown;
+  noteContent: string | null;
+}): NoteCoverageGaps {
+  const head = { noteId: input.noteId, consultationId: input.consultationId, encounterSeq: input.encounterSeq };
+  const parsed = input.report == null ? null : coverageResultV1Schema.safeParse(input.report);
+  if (!parsed?.success) {
+    return { ...head, available: false, reviewRequired: false, counts: { total: 0, safetyCritical: 0 }, gaps: [] };
+  }
+
+  const headings = noteHeadings(input.noteContent);
+  const unplaced = Number.MAX_SAFE_INTEGER;
+  const ranked = parsed.data.gaps.map((gap, position) => {
+    const category = categorizeCoverageGap(gap);
+    const heading = gap.sectionKey ? headings.get(squash(gap.sectionKey)) : undefined;
+    const mapped: NoteCoverageGap = {
+      kind: gap.kind,
+      category,
+      safetyCritical: category !== 'other',
+      sectionKey: gap.sectionKey ?? null,
+      sectionTitle: gap.sectionKey ? (heading?.title ?? titleFromKey(gap.sectionKey)) : null,
+      detail: gap.detail,
+      source: sourceOf(gap),
+    };
+    // A section the note does not carry sorts after the note's own, a gap with no section last.
+    const order = heading ? heading.index : gap.sectionKey ? unplaced - 1 : unplaced;
+    return { mapped, order, position };
+  });
+  ranked.sort((a, b) => Number(b.mapped.safetyCritical) - Number(a.mapped.safetyCritical) || a.order - b.order || a.position - b.position);
+  const gaps = ranked.map((entry) => entry.mapped);
+  return {
+    ...head,
+    available: true,
+    reviewRequired: parsed.data.status === 'gaps',
+    counts: { total: gaps.length, safetyCritical: gaps.filter((gap) => gap.safetyCritical).length },
+    gaps,
+  };
+}

@@ -367,6 +367,7 @@ export class SttInternalService extends BaseService implements ISttInternalServi
       content: dto.transcriptText,
       createdBy: job.createdBy || undefined,
     });
+    await this.stampCurrentEncounter(contextItem, consultationId);
 
     // Mark this row as THE aggregate transcript, so a per-segment client write
     // can never be mistaken for it (see `transcript-provenance.ts`). `sttRunKey` resolves the
@@ -478,6 +479,7 @@ export class SttInternalService extends BaseService implements ISttInternalServi
       source: ContextItemSource.TRANSCRIPTION,
       content: dto.transcriptText,
     });
+    await this.stampCurrentEncounter(contextItem, consultationId);
 
     contextItem.metaData = sttSessionId === null ? { subType: STT_AGGREGATE_SUBTYPE } : { subType: STT_AGGREGATE_SUBTYPE, sttSessionId };
 
@@ -572,6 +574,15 @@ export class SttInternalService extends BaseService implements ISttInternalServi
       // swallow-ok: bookkeeping only — the run record is written without the encounter.
       return null;
     }
+  }
+
+  /**
+   * The transcript belongs to the encounter it was recorded in: the consultation's current one, the
+   * same rule every encounter-scoped context write follows. Unset when the encounter cannot be read.
+   */
+  private async stampCurrentEncounter(contextItem: ContextItemEntity, consultationId: string): Promise<void> {
+    const encounterSeq = await this.currentEncounterSeq(consultationId);
+    if (typeof encounterSeq === 'number') contextItem.encounterSeq = encounterSeq;
   }
 
   /** Write one STT run record. Ids, enums and numbers only; a failure is logged, never thrown. */

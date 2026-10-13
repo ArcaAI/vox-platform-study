@@ -1,6 +1,7 @@
 import type { ActivityKind, ActivityRunRecord, ConsultationActivityPage, EncounterRecap, ItemVersionDetail, ItemVersionSummary } from '@arcaai/types';
 import type { VersionDiffResponse } from '../context/dto/version-diff.response';
 import type { FeedbackResponse } from '../feedback/dto/feedback.response';
+import type { NoteCoverageGaps } from './note-coverage-gaps';
 
 export type { HistoryItemHeader, HistoryItemRow, HistoryPageInput, HistoryVersionMetaRow } from '@arcaai/domains';
 
@@ -52,6 +53,8 @@ export abstract class IConsultationHistoryService {
   ): Promise<ActivityRunRecord[]>;
   /** The live recap of one encounter (display-only). */
   abstract getRecap(consultationId: string, encounterSeq: number, options: HistoryReadOptions): Promise<EncounterRecap>;
+  /** A NOTE's coverage gaps, decrypted and ranked for review; `available: false` when none was stored. */
+  abstract getNoteCoverageGaps(consultationId: string, noteId: string, options: HistoryReadOptions): Promise<NoteCoverageGaps>;
 }
 
 export const IConsultationHistoryServiceToken = Symbol('IConsultationHistoryService');

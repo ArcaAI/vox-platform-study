@@ -9,6 +9,7 @@ import {
   ItemVersionDetailResponse,
   ItemVersionDiffQuery,
   ItemVersionSummaryResponse,
+  NoteCoverageGapsResponse,
   VersionDiffResponse,
   type IConsultationHistoryService,
 } from '@arcaai/applications';
@@ -125,5 +126,24 @@ export class AdminConsultationHistoryController {
   @ApiResponse({ status: 404, description: 'No such consultation or item in this tenant.' })
   async listRuns(@Param('id') id: string, @Param('itemId') itemId: string, @Query() query: ItemRunsQuery): Promise<ActivityRunRecordResponse[]> {
     return (await this.history.listItemRuns(id, itemId, query.version, ADMIN)) as ActivityRunRecordResponse[];
+  }
+
+  // AUTH-NOTE: see getActivity — the service gate is the real one. The gaps quote the note's clinical
+  // content, so they sit behind the same audience as the decrypted versions above.
+  @Get(':id/notes/:noteId/coverage-gaps')
+  @ApiOperation({
+    summary: 'Read a note`s coverage gaps',
+    description:
+      'The gaps the coverage check left in a generated note (`:noteId` = the NOTE context item), decrypted and ranked for review: allergy, ' +
+      'medication and vital gaps are `safetyCritical` and come first, then the rest in the note`s section order. A note with no stored ' +
+      'coverage report answers `available: false` with no gaps. Audited with counts only.',
+  })
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @ApiParam({ name: 'noteId', description: 'NOTE (RAW_SUMMARY) context item ID' })
+  @ApiResponse({ status: 200, type: NoteCoverageGapsResponse })
+  @ApiResponse({ status: 403, description: 'Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`).' })
+  @ApiResponse({ status: 404, description: 'No such consultation, or no such note in it, in this tenant.' })
+  async getNoteCoverageGaps(@Param('id') id: string, @Param('noteId') noteId: string): Promise<NoteCoverageGapsResponse> {
+    return (await this.history.getNoteCoverageGaps(id, noteId, ADMIN)) as NoteCoverageGapsResponse;
   }
 }

@@ -57,6 +57,7 @@ describe('route metadata', () => {
         ':id/items/:itemId/versions',
         ':id/items/:itemId/versions/:n',
         ':id/items/:itemId/versions/:n/diff',
+        ':id/notes/:noteId/coverage-gaps',
       ].sort(),
     );
   });
