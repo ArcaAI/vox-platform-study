@@ -3,6 +3,7 @@ import { ContextItemType, type ContextItemRepository } from '@arcaai/domains';
 import { isGuardrailExcludedItem } from '../../guardrail-notice/guardrail-item-exclusion';
 import type { ContextItemDecrypt } from '../context/client-clinical-context';
 import { parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
+import { groupAllergies, groupMedications, type SubstanceGroup } from '../note-composition/medication-currency';
 import { visitReadings, type StatedReading } from '../note-composition/stated-vitals';
 import { splitHeadedNote } from '../summary/final-note-sections';
 
@@ -18,6 +19,10 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  * its cited transcript line by the same deterministic parser the note composer uses, each vital
  * from the latest encounter of the visit that states it; a ledger "vital" whose line states no
  * reading (an ECG, "BP fine") is not one.
+ *
+ * One line per medication and per allergen (`medication-currency`): the visit's latest statement of
+ * a drug is current, and any earlier statement of it stays on that line as "previously: … [cite]",
+ * so a superseded dose is never listed beside the current one as its equal.
  */
 
 export const RECORDED_FACTS_HEADING = "Today's Recorded Facts";
@@ -49,16 +54,24 @@ export function renderRecordedFacts(encounters: readonly RecordedFactsEncounter[
   const superseded = supersededFactIds(ordered);
 
   const vitals = visitVitals(ordered);
-  const allergies: string[] = [];
-  const medications: string[] = [];
+  const allergyFacts: BlockFact[] = [];
+  const medicationFacts: BlockFact[] = [];
   for (const encounter of ordered) {
+    const positions = sourcePositions(encounter.ledger);
     for (const fact of encounter.ledger.facts) {
       if (superseded.has(fact.factId) || !isCurrent(fact, encounter)) continue;
-      const line = `- ${fact.statement.trim()} [${citationLabels(fact, encounter.ledger).join(', ')}]`;
-      if (fact.kind === 'allergy' || (fact.kind === 'negation' && fact.key.toLowerCase().startsWith('allerg'))) allergies.push(line);
-      else if (MEDICATION_KINDS.has(fact.kind)) medications.push(line);
+      const entry: BlockFact = {
+        fact,
+        encounterSeq: encounter.ledger.encounterSeq,
+        position: Math.min(...fact.citations.map((id) => positions.get(id) ?? Number.MAX_SAFE_INTEGER)),
+        labels: citationLabels(fact, encounter.ledger),
+      };
+      if (fact.kind === 'allergy' || (fact.kind === 'negation' && fact.key.toLowerCase().startsWith('allerg'))) allergyFacts.push(entry);
+      else if (MEDICATION_KINDS.has(fact.kind)) medicationFacts.push(entry);
     }
   }
+  const allergies = groupAllergies(allergyFacts).map((group) => groupLine(group, 'also recorded'));
+  const medications = groupMedications(medicationFacts).map((group) => groupLine(group, 'previously'));
 
   if (vitals.length === 0 && allergies.length === 0 && medications.length === 0) return null;
   const lines = [`## ${RECORDED_FACTS_HEADING}`, SUBTITLE];
@@ -122,6 +135,29 @@ export async function loadRecordedFactsEncounters(
     encounters.push({ ledger, current });
   }
   return encounters;
+}
+
+interface BlockFact {
+  fact: LedgerFact;
+  encounterSeq: number;
+  position: number;
+  labels: string[];
+}
+
+/** One line per drug / allergen: the current statement, then the earlier ones, each cited. */
+function groupLine(group: SubstanceGroup<BlockFact>, earlierLabel: string): string {
+  const stated = (restatements: readonly BlockFact[]) => {
+    // Citations oldest first across the restatements of one statement.
+    const labels = [...new Set([...restatements].reverse().flatMap((entry) => entry.labels))];
+    return `${restatements[0]!.fact.statement.trim()} [${labels.join(', ')}]`;
+  };
+  const earlier = group.earlier.length > 0 ? ` — ${earlierLabel}: ${group.earlier.map(stated).join('; ')}` : '';
+  return `- ${stated(group.current)}${earlier}`;
+}
+
+/** Transcript order of each cited source of a ledger (segments, then attachments). */
+function sourcePositions(ledger: FactLedgerV1): Map<string, number> {
+  return new Map([...sourceVersions(ledger).keys()].map((id, index) => [id, index] as const));
 }
 
 function isBlockFact(fact: LedgerFact): boolean {
