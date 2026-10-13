@@ -97,7 +97,8 @@ describe('Today’s Recorded Facts — one line per drug, a remark about it kept
         'Medications:',
         '- increasing Metformin to 1000mg/d/ -twice daily [S63 E3, S67 E3] — note: Patient sometimes forgets the evening Metformin dose. [S14 E1, S38 E1] — previously: Continue Metformin 500mg twice daily. [S20 E1, S43 E1]',
         '- Continue Amlodipine 10mg. [S64 E3, S68 E3] — previously: Amlodipine increased to 10mg once daily. [S20 E1, S43 E1]',
-        '- Patient is starting Aspirin 75mg once daily and a statin at 40mg at night. [S21 E1, S44 E1]',
+        '- Patient is starting Aspirin 75mg once daily. [S21 E1, S44 E1]',
+        '- A statin at 40mg at night. [S21 E1, S44 E1]',
       ].join('\n'),
     );
     expect(block!.split('\n').filter((line) => /metformin/i.test(line))).toHaveLength(1);
