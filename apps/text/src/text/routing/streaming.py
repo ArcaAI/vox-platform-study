@@ -62,6 +62,7 @@ from text.services.retry_handler import (
     INVALID_REQUEST_ERROR_TYPE,
     RATE_LIMITED_CODE,
     RATE_LIMITED_ERROR_TYPE,
+    counts_against_provider_health,
     is_provider_invalid_request,
     is_provider_rate_limited,
     provider_error_code_from,
@@ -673,7 +674,7 @@ async def run_generation_producer(
             provider=resolved_provider, model=resolved_model, status="failed"
         ).inc()
         cb = (circuit_breakers or {}).get(resolved_provider)
-        if cb:
+        if cb and counts_against_provider_health(exc):
             cb.record_failure(is_rate_limit=is_rate_limited)
             _update_cb_metric(resolved_provider, cb)
     finally:

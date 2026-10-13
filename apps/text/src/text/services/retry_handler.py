@@ -233,6 +233,23 @@ def provider_error_code_from(exc: BaseException) -> str:
     return PROVIDER_INVALID_REQUEST_CODE
 
 
+def counts_against_provider_health(exc: BaseException) -> bool:
+    """Whether a failed call is evidence about the PROVIDER's health — the breaker's input.
+
+    A context-window overflow is not: the provider answered correctly that THIS request does
+    not fit the context it has free right now (a prompt too long, or a shared KV cache held by
+    other requests). Counting it opened the lm-studio breaker under concurrent long prompts and
+    then refused every following call, short ones that would have fit included, with 503
+    CIRCUIT_OPEN. Any other deterministic 4xx keeps its old count.
+    """
+    if (
+        is_provider_invalid_request(exc)
+        and provider_error_code_from(exc) == CONTEXT_WINDOW_EXCEEDED_CODE
+    ):
+        return False
+    return True
+
+
 def should_retry(
     error_type: str,
     retry_on: list[str],

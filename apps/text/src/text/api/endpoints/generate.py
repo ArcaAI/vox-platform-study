@@ -122,6 +122,7 @@ from text.services.retry_handler import (
     PROVIDER_UNAVAILABLE_ERROR_TYPE,
     RATE_LIMITED_ERROR_TYPE,
     calculate_backoff,
+    counts_against_provider_health,
     is_provider_invalid_request,
     is_provider_rate_limited,
     provider_error_code_from,
@@ -1123,7 +1124,10 @@ async def generate(
         error_type = _classify_provider_failure(exc)
         is_rate_limited = error_type == RATE_LIMITED_ERROR_TYPE
         is_invalid_request = error_type == INVALID_REQUEST_ERROR_TYPE
-        if cb:
+        # A context-window overflow is a per-request refusal, not provider ill-health
+        # (`counts_against_provider_health`): counted, it opened the breaker under
+        # concurrent long prompts and refused the short calls that would have fit.
+        if cb and counts_against_provider_health(exc):
             # D-5 (TASK-993): the breaker measures provider HEALTH, and a 429 is
             # the provider answering correctly — it is evidence about OUR rate,
             # not its health. `count_rate_limits` (control plane, via
