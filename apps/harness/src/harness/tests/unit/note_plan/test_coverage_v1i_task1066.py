@@ -133,7 +133,9 @@ def test_the_same_pulse_cited_to_the_line_that_reads_it_out_is_grounded() -> Non
     assert [g for g in gaps if "pulse 88" in g.detail] == []
 
 
-def test_a_dated_earlier_reading_cited_to_another_record_is_left_to_the_dated_reading_rules() -> None:
+def test_a_dated_earlier_reading_cited_to_another_record_is_left_to_the_dated_reading_rules() -> (
+    None
+):
     sections = _sections("noteEnc2")
     sections["clinical_examination_updates"] = (
         "Vitals stated in this consultation: HR 88 bpm [S16]. Readings from a different visit "
