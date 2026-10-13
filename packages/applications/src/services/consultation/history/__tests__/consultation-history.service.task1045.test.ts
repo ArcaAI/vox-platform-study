@@ -400,7 +400,10 @@ describe('ConsultationHistoryService — activity page', () => {
     expect(reads.readContents.mock.calls.length).toBeGreaterThan(1);
     const items = page.items as ActivityItemEntry[];
     expect(items[0].latestVersion.content).toBe(`text of ${items[0].id}`);
-    expect(items[n - 1].latestVersion.content).toBeUndefined();
+    // The page ends where the decrypt budget ends: nothing is listed without its body.
+    expect(items).toHaveLength(HISTORY_DECRYPT_CAP_PER_PAGE);
+    expect(items[items.length - 1].latestVersion.content).toBe(`text of ${items[items.length - 1].id}`);
+    expect(page.hasMore).toBe(true);
   });
 
   it('admin: attaches the producing run and first-page aggregates; business: neither', async () => {

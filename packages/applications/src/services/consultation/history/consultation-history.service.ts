@@ -59,7 +59,7 @@ import {
 export const HISTORY_DEFAULT_LIMIT = 50;
 /** Most transcript segments one `segment_run` entry stands for. */
 export const HISTORY_SEGMENT_RUN_CAP = 200;
-/** Most item bodies one page decrypts (latest versions + run previews); the rest are listed without content. */
+/** Most item bodies one page decrypts (latest versions + run previews); the page ends where this budget ends. */
 export const HISTORY_DECRYPT_CAP_PER_PAGE = 50;
 const DECRYPT_BATCH = 20;
 type GuardrailItemMarker = NonNullable<ActivityItemEntry['guardrailStatus']>;
@@ -72,6 +72,17 @@ const SCAN_BATCH = 200;
 /** Rows one page may scan before it stops and hands back a cursor (long segment runs). */
 const MAX_ROWS_SCANNED = 5000;
 const FEEDBACK_PAGE = 100;
+
+/**
+ * The most bodies one stream element can cost the page: a run decrypts up to `PREVIEW_SEGMENTS`
+ * (its length is unknown until it is read, so the worst case is reserved), an item one, an audio
+ * recording or a synthetic entry none.
+ */
+function decryptCostOf(element: { source: 'synthetic' } | { source: 'row'; row: HistoryItemRow }, grouping: 'runs' | 'none'): number {
+  if (element.source !== 'row') return 0;
+  if (element.row.type === ContextItemType.TRANSCRIPT_SEGMENT && grouping === 'runs') return PREVIEW_SEGMENTS;
+  return element.row.type === ContextItemType.AUDIO_RECORDING ? 0 : 1;
+}
 /** Feedback entries read per consultation; feedback is sparse, and the cap only bounds a pathological one. */
 const FEEDBACK_SCAN_CAP = 500;
 
@@ -273,10 +284,16 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
 
   private async assemble(stream: ActivityStream, limit: number, grouping: 'runs' | 'none'): Promise<{ pending: PendingEntry[]; hasMore: boolean }> {
     const pending: PendingEntry[] = [];
+    // Bodies this page will decrypt. The page ends where the budget would be exceeded, so an entry
+    // is never listed without the body it carries; the cursor picks up from there.
+    let decrypts = 0;
     while (pending.length < limit) {
       if (stream.scanned >= MAX_ROWS_SCANNED) return { pending, hasMore: true };
       const element = await stream.peek();
       if (!element) return { pending, hasMore: false };
+      const cost = decryptCostOf(element, grouping);
+      if (pending.length > 0 && decrypts + cost > HISTORY_DECRYPT_CAP_PER_PAGE) return { pending, hasMore: true };
+      decrypts += cost;
       stream.consume(element);
 
       if (element.source === 'synthetic') {
