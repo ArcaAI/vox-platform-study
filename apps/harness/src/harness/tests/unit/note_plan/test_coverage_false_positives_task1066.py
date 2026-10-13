@@ -155,7 +155,11 @@ def _details(gaps: Any, kind: str) -> list[str]:
 def test_a_drug_cited_by_its_own_multi_label_citation_is_grounded() -> None:
     gaps = _gaps(ENC1_PLAN, ENC1, ENC1_SOURCES)
 
-    assert _details(gaps, "ungrounded") == []
+    # The only ungrounded statement is the undated SpO2 of the 2025-06-20 clinic set — no drug.
+    assert _details(gaps, "ungrounded") == [
+        "Physical Examination states SpO2 98 as current; R1 records it on 2025-06-20. State that "
+        "date, or say it is the clinic's earlier record."
+    ]
 
 
 def test_a_drug_is_checked_against_the_citation_that_follows_it_not_the_sentences_others() -> None:
