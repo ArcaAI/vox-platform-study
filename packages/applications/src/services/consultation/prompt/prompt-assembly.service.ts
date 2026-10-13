@@ -51,6 +51,15 @@ import { IGateEditExemplarRetriever } from '../../gate-edit-mining/IGateEditExem
 import { parseLanguageTag, summaryLanguageName } from '../consultation/summary-language';
 import { IActiveUserContext } from '../../../interfaces';
 import { DATA_SECTIONS, DATA_SECTION_ALIASES, PLACEHOLDER_PREFIXES, PROMPT_ASSEMBLY_BLOCK_ALIASES } from './prompt-assembly-blocks';
+import {
+  clinicReadingTexts,
+  dedupeHistoryTexts,
+  estimatePromptTokens,
+  historyLabel,
+  trimHistoryOldestFirst,
+} from '../note-composition/prompt-hygiene';
+import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
+import { AGENTIC_CONTEXT_DEFAULTS, AGENTIC_CONTEXT_KEY_PREFIX } from '../../settings-registry/descriptors/agentic-context.descriptors';
 export { PROMPT_ASSEMBLY_BLOCK_ALIASES } from './prompt-assembly-blocks';
 
 /** The department-scoped DNA style slots a governed body may name (one style per doctor fills them all). */
@@ -73,6 +82,9 @@ const DNA_STYLE_VARIABLE_KEYS: readonly string[] = [
  * without a `default("…")` when this encounter has no value renders it EMPTY; a body reading any
  * OTHER name that nothing supplies is refused by name (`PROMPT_VARIABLE_UNRESOLVED`).
  */
+/** The data sections that carry EARLIER records — labelled as history, never as this consultation. */
+const HISTORY_SECTION_KEYS: ReadonlySet<string> = new Set(['previous_case_notes_summary', 'same_day_prequel_summary', 'prior_visit_summary']);
+
 const OWNED_NAMES: ReadonlySet<string> = new Set([
   'conversation_language',
   'case_notes',
@@ -496,6 +508,10 @@ export class PromptAssemblyService {
     @Optional()
     @Inject(ConsultationContextSchemaVersionRepository)
     private readonly contextSchemaVersionRepository?: ConsultationContextSchemaVersionRepository,
+    // `agentic.context.realtimePrompt.maxTokens` — the per-call budget the PRE-SUMMARY shares with
+    // every live flush. @Optional + trailing so every positional fixture keeps its arity; absent ⇒
+    // the descriptor's code default.
+    @Optional() @Inject(EffectiveSettingsService) private readonly effectiveSettings?: EffectiveSettingsService,
   ) {}
 
   async assemble(params: PromptAssemblyParams): Promise<AssembledPrompt> {
@@ -561,19 +577,38 @@ export class PromptAssemblyService {
     // composed note plan) never carried them. The doctor's OWN style and redaction rules stay: they
     // are preferences, not patient data.
     const noteInputs = params.noteInputBlocks;
+    // History hygiene, as on the finalizer (whose note plan does its own): a passage the history
+    // blocks repeat is carried once, and a line that only restates the clinic vitals the RECENT
+    // VITALS block dates is dropped.
+    if (!noteInputs) {
+      const [previousVisits, sameDayPrequel, priorVisitSummary] = dedupeHistoryTexts(
+        [values.previous_case_notes_summary ?? '', values.same_day_prequel_summary ?? '', values.prior_visit_summary ?? ''],
+        clinicReadingTexts(values.recent_vitals ? [values.recent_vitals] : []),
+      );
+      values.previous_case_notes_summary = previousVisits;
+      values.same_day_prequel_summary = sameDayPrequel;
+      if (values.prior_visit_summary) values.prior_visit_summary = priorVisitSummary;
+    }
     const styleReference = noteInputs
       ? null
       : styleReferenceContent({
           style: dnaPlacedByBody ? null : values.dna_style_text,
           rules: rulesPlacedByBody ? null : values.dna_redaction_rules_text,
         });
-    const dataBlocks: ComposeDataBlock[] = noteInputs
-      ? noteInputs.map((block) => ({ key: block.key, label: block.label, content: block.content }))
-      : [
-          // Placed first, so the engine's prefix cache still hits across flushes for one doctor.
-          ...(styleReference ? [{ key: STYLE_REFERENCE_BLOCK.key, label: STYLE_REFERENCE_BLOCK.label, content: styleReference }] : []),
-          ...DATA_SECTIONS.map((section) => ({ key: section.key, label: section.label, content: values[section.variable] ?? null })),
-        ];
+    const buildDataBlocks = (): ComposeDataBlock[] =>
+      noteInputs
+        ? noteInputs.map((block) => ({ key: block.key, label: block.label, content: block.content }))
+        : [
+            // Placed first, so the engine's prefix cache still hits across flushes for one doctor.
+            ...(styleReference ? [{ key: STYLE_REFERENCE_BLOCK.key, label: STYLE_REFERENCE_BLOCK.label, content: styleReference }] : []),
+            // Earlier records say so in their label; the section's own name stays in it.
+            ...DATA_SECTIONS.map((section) => ({
+              key: section.key,
+              label: HISTORY_SECTION_KEYS.has(section.key) ? historyLabel(section.label) : section.label,
+              content: values[section.variable] ?? null,
+            })),
+          ];
+    const dataBlocks = buildDataBlocks();
 
     // TASK-1047 FC-1 — the instruction renders a POINTER for every placeholder (the composer's job);
     // the STATIC `PROMPT_ASSEMBLY_BLOCK_ALIASES` keep each data section's established block name, so
@@ -602,7 +637,7 @@ export class PromptAssemblyService {
     // The note's OUTPUT language — the platform default every caller passes — stated once, as the
     // composer's fixed sentence.
     const languageName = summaryLanguageName(parseLanguageTag(params.conversationLanguage));
-    const composed = await this.composeOrRefuse(params, resolved.promptId ?? null, {
+    const composeInput = {
       instruction,
       rendered,
       agentVariables,
@@ -611,7 +646,31 @@ export class PromptAssemblyService {
       blockAliases: PROMPT_ASSEMBLY_BLOCK_ALIASES,
       outputLanguage: languageName ? { name: languageName } : null,
       dataBlocks,
-    });
+    };
+    let composed = await this.composeOrRefuse(params, resolved.promptId ?? null, composeInput);
+    // The pre-summary shares the live flush's per-call budget: over it, history is trimmed — whole
+    // records, oldest first — and nothing else.
+    if (params.promptType === 'pre-summary' && !noteInputs) {
+      const budget = await this.realtimePromptBudget(params.tenantId ?? this.cls?.get('tenantId'));
+      const excess = budget > 0 ? estimatePromptTokens(composed.system) + estimatePromptTokens(composed.user) - budget : 0;
+      if (excess > 0) {
+        const trimmed = trimHistoryOldestFirst(
+          { previousVisits: values.previous_case_notes_summary ?? '', sameDayPrequel: values.same_day_prequel_summary ?? '' },
+          excess,
+        );
+        if (trimmed.omittedRecords > 0) {
+          values.previous_case_notes_summary = trimmed.previousVisits;
+          values.same_day_prequel_summary = trimmed.sameDayPrequel;
+          composed = await this.composeOrRefuse(params, resolved.promptId ?? null, { ...composeInput, dataBlocks: buildDataBlocks() });
+          this.logger.warn({
+            message: 'Pre-summary history trimmed to the realtime prompt budget',
+            promptId: resolved.promptId ?? null,
+            budget,
+            omittedRecords: trimmed.omittedRecords,
+          });
+        }
+      }
+    }
 
     const promptConfig = this.extractPromptConfig(template);
     const hyperparameters = promptConfig?.hyperparameters ?? {};
@@ -645,6 +704,26 @@ export class PromptAssemblyService {
       ...(composed.governance ? { governance: composed.governance } : {}),
       platformPieces: platformPiecesOf({ platformRules: platformRules(), outputLanguageName: languageName, contractParts }),
     };
+  }
+
+  /**
+   * `agentic.context.realtimePrompt.maxTokens` for `tenantId` (0 = unbounded). Never throws: a
+   * settings failure degrades to the descriptor's code default rather than costing the pre-summary.
+   */
+  private async realtimePromptBudget(tenantId: string | undefined): Promise<number> {
+    const fallback = AGENTIC_CONTEXT_DEFAULTS['realtimePrompt.maxTokens'];
+    if (!this.effectiveSettings || !tenantId) return fallback;
+    try {
+      const resolved = await this.effectiveSettings.resolveEffective(`${AGENTIC_CONTEXT_KEY_PREFIX}realtimePrompt.maxTokens`, { tenantId });
+      const value = Number(resolved.value);
+      return Number.isFinite(value) && value >= 0 ? value : fallback;
+    } catch (error) {
+      this.logger.warn({
+        message: 'agentic.context.realtimePrompt.maxTokens resolution failed — using the code default',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return fallback;
+    }
   }
 
   /**

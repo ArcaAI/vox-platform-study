@@ -81,7 +81,9 @@ describe('TASK-1020 — same_day_prequel_summary', () => {
 
     const { userPrompt } = await service.assemble({ ...base, sameDayPrequelSummary: PREQUEL });
 
-    expect(userPrompt).toContain(`<<<EXTERNAL_DATA section="same_day_prequel_summary">>>\n--- SAME-DAY EARLIER VISIT(S) ---\n${PREQUEL}`);
+    expect(userPrompt).toContain(
+      `<<<EXTERNAL_DATA section="same_day_prequel_summary">>>\n--- History (not this consultation) — SAME-DAY EARLIER VISIT(S) ---\n${PREQUEL}`,
+    );
   });
 
   it('renders an empty value (never a literal placeholder, never a failure) when there is no prequel', async () => {
