@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { temperatureUnitOf } from './temperature-unit';
 
 const MAX_DEPTH = 3;
 
@@ -24,6 +25,15 @@ function humanizeKey(key: string): string {
 
 function isPrimitive(value: unknown): value is string | number | boolean | null {
   return value === null || ['string', 'number', 'boolean'].includes(typeof value);
+}
+
+/** A vitals temperature with the unit its value implies (`97.8` → `97.8 °F`); bare when implausible. */
+function renderField(key: string, value: unknown, depth: number): ReactNode {
+  if (key === 'temperature' && typeof value === 'number') {
+    const unit = temperatureUnitOf(value);
+    return unit ? `${value} ${unit}` : String(value);
+  }
+  return renderValue(value, depth);
 }
 
 function renderValue(value: unknown, depth: number): ReactNode {
@@ -53,7 +63,7 @@ export function StructuredList({ data, depth = 0 }: { data: Record<string, unkno
       {entries.map(([key, value]) => (
         <div key={key} className="contents">
           <dt className="text-muted-foreground">{humanizeKey(key)}</dt>
-          <dd className="break-words">{renderValue(value, depth)}</dd>
+          <dd className="break-words">{renderField(key, value, depth)}</dd>
         </div>
       ))}
     </dl>

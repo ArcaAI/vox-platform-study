@@ -1,0 +1,48 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { COVERAGE_GAP_CATEGORIES, type CoverageGapCategory, type NoteCoverageGap, type NoteCoverageGaps } from '../note-coverage-gaps';
+
+export class NoteCoverageGapResponse implements NoteCoverageGap {
+  @ApiProperty({
+    description:
+      'The coverage check that raised the gap, verbatim from the stored report (`missing_fact`, `number_mismatch`, `unresolved_citation`, `ungrounded`, `ledger_unavailable`).',
+    example: 'ungrounded',
+  })
+  kind!: string;
+
+  @ApiProperty({
+    enum: COVERAGE_GAP_CATEGORIES,
+    description: 'The safety category the gap touches, derived from the fact kind or the check that raised it.',
+  })
+  category!: CoverageGapCategory;
+
+  @ApiProperty({ description: '`true` for an allergy, medication or vital gap.' })
+  safetyCritical!: boolean;
+
+  @ApiProperty({ type: String, nullable: true, description: 'The note section the gap sits in.', example: 'medications_allergies' })
+  sectionKey!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, description: 'That section`s heading as the note states it.', example: 'Medications & Allergies' })
+  sectionTitle!: string | null;
+
+  @ApiProperty({ description: 'The coverage report`s own sentence, verbatim. Patient data.' })
+  detail!: string;
+
+  @ApiProperty({ type: String, nullable: true, description: 'The source label the gap names, when it names one.', example: 'S7 E1' })
+  source!: string | null;
+}
+
+export class NoteCoverageCountsResponse {
+  @ApiProperty() total!: number;
+  @ApiProperty() safetyCritical!: number;
+}
+
+export class NoteCoverageGapsResponse implements NoteCoverageGaps {
+  @ApiProperty({ description: 'The NOTE (RAW_SUMMARY) context item id.' }) noteId!: string;
+  @ApiProperty() consultationId!: string;
+  @ApiProperty({ type: Number, nullable: true, description: 'The encounter the note was written in.' }) encounterSeq!: number | null;
+  @ApiProperty({ description: '`false` when no coverage report was stored for the note (it then carries no gaps).' }) available!: boolean;
+  @ApiProperty({ description: '`true` when the coverage check left gaps a reviewer must resolve.' }) reviewRequired!: boolean;
+  @ApiProperty({ type: NoteCoverageCountsResponse }) counts!: NoteCoverageCountsResponse;
+  @ApiProperty({ type: NoteCoverageGapResponse, isArray: true, description: 'Safety-critical gaps first, then in the note`s section order.' })
+  gaps!: NoteCoverageGapResponse[];
+}

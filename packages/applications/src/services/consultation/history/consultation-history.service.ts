@@ -14,6 +14,7 @@ import {
   GuardrailEvaluationRepository,
   GuardrailNoticeRepository,
   ResourceType,
+  SummaryMetaRepository,
   SysEventType,
   UserRoleAssignmentRepository,
 } from '@arcaai/domains';
@@ -36,12 +37,14 @@ import { BaseService } from '../../../common';
 import { clampCursorLimit, decodeCursor, encodeCursor } from '../../../common/cursorPagination';
 import { IActiveUserContext } from '../../../interfaces';
 import { IActivityRunRecordReader, IActivityRunRecordReaderToken } from '../../ai-activity-run/IAiActivityRunService';
+import { SecretsService } from '../../baseServices/_meta/secrets';
 import { assertPromptInspectorAccess } from '../../composed-prompt/prompt-inspector-access';
 import { countGuardrailAggregates, type GuardrailAggregates } from '../../guardrail-evaluation/guardrail-aggregates';
 import { ContextDtoMapper } from '../context/context.dto.mapper';
 import type { VersionDiffResponse } from '../context/dto/version-diff.response';
 import type { FeedbackResponse } from '../feedback/dto/feedback.response';
 import { ConsultationHistoryDtoMapper as Mapper, ACTIVITY_KIND_ITEM_TYPES } from './consultation-history.dto.mapper';
+import { buildNoteCoverageGaps, type NoteCoverageGaps } from './note-coverage-gaps';
 import {
   ConsultationActivityFeedbackSource,
   ConsultationActivityFeedbackSourceToken,
@@ -183,6 +186,11 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     // TASK-1050 — the guardrail counts on the admin aggregates. Unwired ⇒ the aggregates carry none.
     @Optional() @Inject(GuardrailEvaluationRepository) private readonly guardrailEvaluations?: Pick<GuardrailEvaluationRepository, 'count'>,
     @Optional() @Inject(GuardrailNoticeRepository) private readonly guardrailNotices?: Pick<GuardrailNoticeRepository, 'count'>,
+    // The note coverage report (encrypted on SummaryMeta). Unwired ⇒ every note reads as unavailable.
+    @Optional()
+    @Inject(SummaryMetaRepository)
+    private readonly summaryMetas?: SummaryMetaRepository,
+    @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
   ) {
     super(eventEmitter, clsService, ResourceType.Consultation);
   }
@@ -589,6 +597,43 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       generatedAt: recap.updatedAt.toISOString(),
       ledgerContextItemId,
     };
+  }
+
+  // ── Note coverage gaps ────────────────────────────────────────────────────────────────────
+
+  async getNoteCoverageGaps(consultationId: string, noteId: string, options: HistoryReadOptions): Promise<NoteCoverageGaps> {
+    await this.assertReadable(options);
+    const tenantId = this.requireTenant();
+    await this.loadConsultation(consultationId, tenantId);
+    const item = await this.loadItem(tenantId, consultationId, noteId);
+    if (item.type !== ContextItemType.RAW_SUMMARY) throw new NotFoundException(`Note ${noteId} not found`);
+
+    const meta = this.summaryMetas ? await this.summaryMetas.findByContextItem(noteId) : null;
+    let report: unknown = null;
+    let noteContent: string | null = null;
+    if (meta?.encryptedCoverageReport) {
+      if (!this.secretsService) throw new Error('SecretsService is not wired; the coverage report cannot be decrypted');
+      const [plaintext, contents] = await Promise.all([
+        this.summaryMetas!.decryptFieldsFromEntity(meta, this.secretsService),
+        this.historyReads.readContents(tenantId, [noteId]),
+      ]);
+      report = plaintext.coverageReport;
+      noteContent = contents.get(noteId) ?? null;
+    }
+    const note = await this.contextItemRepository.findByIdOrNull(noteId);
+    const result = buildNoteCoverageGaps({ noteId, consultationId, encounterSeq: note?.encounterSeq ?? null, report, noteContent });
+    if (report !== null && !result.available) {
+      // Shape only: the gap wording is clinical.
+      this.logger.warn({ message: 'Stored note coverage report did not match hope.note_coverage.v1; served as unavailable', consultationId, noteId });
+    }
+    this.audit(consultationId, options, {
+      view: 'note_coverage_gaps',
+      contextItemId: noteId,
+      available: result.available,
+      gapCount: result.counts.total,
+      safetyCriticalCount: result.counts.safetyCritical,
+    });
+    return result;
   }
 
   // ── Gate, existence, parsing, audit ───────────────────────────────────────────────────────

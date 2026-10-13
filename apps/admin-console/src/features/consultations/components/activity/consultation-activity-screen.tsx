@@ -26,6 +26,7 @@ import { countHumanEdits, formatRunCost, kindLabel } from './activity-format';
 import { ItemBody } from './activity-item-row';
 import { buildActivityRows, isItemEntry, segmentRunRowId } from './activity-model';
 import { GuardrailStatCard, type GuardrailAggregates } from './guardrail-stat-card';
+import { NoteCoverageGapsSection } from './note-coverage-gaps-section';
 import { SegmentRunPanel } from './segment-run-panel';
 import { VersionHistoryPanel } from './version-history-panel';
 
@@ -172,9 +173,12 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
   const built = useMemo(
     () =>
       buildActivityRows({ items: pages.flatMap((page) => page.items), encounters }, (entry) => (
-        <ItemBody entry={entry} guardrail={entry.entryType === 'item' ? guardrailByItem.get(entry.id) : undefined} />
+        <>
+          <ItemBody entry={entry} guardrail={entry.entryType === 'item' ? guardrailByItem.get(entry.id) : undefined} />
+          {entry.entryType === 'item' && entry.kind === 'NOTE' ? <NoteCoverageGapsSection consultationId={consultationId} noteId={entry.id} /> : null}
+        </>
       )),
-    [feed.data, encounters, guardrailByItem], // eslint-disable-line react-hooks/exhaustive-deps -- `pages` derives from `feed.data` (see above)
+    [feed.data, encounters, guardrailByItem, consultationId], // eslint-disable-line react-hooks/exhaustive-deps -- `pages` derives from `feed.data` (see above)
   );
 
   const presentKinds = useMemo(() => {

@@ -5,6 +5,7 @@ import {
   ConsultationActivityQuery,
   EncounterRecapResponse,
   IConsultationHistoryServiceToken,
+  NoteCoverageGapsResponse,
   type IConsultationHistoryService,
 } from '@arcaai/applications';
 import { Authorize, RequiredScopes, RequiredSvcScopes } from '../../decorators';
@@ -66,5 +67,25 @@ export class ConsultationHistoryController {
     if (!Number.isInteger(seq) || seq < 1) throw new BadRequestException('seq must be a positive integer');
     await this.access.assertRead(id);
     return (await this.history.getRecap(id, seq, BUSINESS)) as EncounterRecapResponse;
+  }
+
+  @Get(':id/notes/:noteId/coverage-gaps')
+  @RequiredScopes('consultation:report:read')
+  @RequiredSvcScopes('svc:consultation:report:read')
+  @ApiOperation({
+    summary: 'Read a note`s coverage gaps',
+    description:
+      'The gaps the coverage check left in a generated note (`:noteId` = the NOTE context item), decrypted and ranked for the reviewer: allergy, ' +
+      'medication and vital gaps are `safetyCritical` and come first, then the rest in the note`s section order. A note with no stored ' +
+      'coverage report answers `available: false` with no gaps. The content is patient data. Audited with counts only.',
+  })
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @ApiParam({ name: 'noteId', description: 'NOTE (RAW_SUMMARY) context item ID' })
+  @ApiResponse({ status: 200, type: NoteCoverageGapsResponse })
+  @ApiResponse({ status: 403, description: 'The caller may not read this consultation.' })
+  @ApiResponse({ status: 404, description: 'Unknown or cross-tenant consultation, or no such note in it.' })
+  async getNoteCoverageGaps(@Param('id') id: string, @Param('noteId') noteId: string): Promise<NoteCoverageGapsResponse> {
+    await this.access.assertRead(id);
+    return (await this.history.getNoteCoverageGaps(id, noteId, BUSINESS)) as NoteCoverageGapsResponse;
   }
 }
