@@ -3,7 +3,7 @@ import { ContextItemType, type ContextItemRepository } from '@arcaai/domains';
 import { isGuardrailExcludedItem } from '../../guardrail-notice/guardrail-item-exclusion';
 import type { ContextItemDecrypt } from '../context/client-clinical-context';
 import { parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
-import { groupAllergies, groupMedications, type SubstanceGroup } from '../note-composition/medication-currency';
+import { groupAllergies, groupMedicationLines, type MedicationLine, type SubstanceGroup } from '../note-composition/medication-currency';
 import { visitReadings, type StatedReading } from '../note-composition/stated-vitals';
 import { splitHeadedNote } from '../summary/final-note-sections';
 
@@ -22,7 +22,9 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  *
  * One line per medication and per allergen (`medication-currency`): the visit's latest statement of
  * a drug is current, and any earlier statement of it stays on that line as "previously: … [cite]",
- * so a superseded dose is never listed beside the current one as its equal.
+ * so a superseded dose is never listed beside the current one as its equal. A statement about a drug
+ * that carries no dose (an adherence remark) is kept on that drug's line as "note: … [cite]", so
+ * each drug is listed once.
  */
 
 export const RECORDED_FACTS_HEADING = "Today's Recorded Facts";
@@ -71,7 +73,7 @@ export function renderRecordedFacts(encounters: readonly RecordedFactsEncounter[
     }
   }
   const allergies = groupAllergies(allergyFacts).map((group) => groupLine(group, 'also recorded'));
-  const medications = groupMedications(medicationFacts).map((group) => groupLine(group, 'previously'));
+  const medications = groupMedicationLines(medicationFacts).map((group) => groupLine(group, 'previously'));
 
   if (vitals.length === 0 && allergies.length === 0 && medications.length === 0) return null;
   const lines = [`## ${RECORDED_FACTS_HEADING}`, SUBTITLE];
@@ -144,15 +146,16 @@ interface BlockFact {
   labels: string[];
 }
 
-/** One line per drug / allergen: the current statement, then the earlier ones, each cited. */
-function groupLine(group: SubstanceGroup<BlockFact>, earlierLabel: string): string {
+/** One line per drug / allergen: the current statement, its notes, then the earlier ones, each cited. */
+function groupLine(group: SubstanceGroup<BlockFact> | MedicationLine<BlockFact>, earlierLabel: string): string {
   const stated = (restatements: readonly BlockFact[]) => {
     // Citations oldest first across the restatements of one statement.
     const labels = [...new Set([...restatements].reverse().flatMap((entry) => entry.labels))];
     return `${restatements[0]!.fact.statement.trim()} [${labels.join(', ')}]`;
   };
+  const notes = 'notes' in group && group.notes.length > 0 ? ` — note: ${group.notes.map(stated).join('; ')}` : '';
   const earlier = group.earlier.length > 0 ? ` — ${earlierLabel}: ${group.earlier.map(stated).join('; ')}` : '';
-  return `- ${stated(group.current)}${earlier}`;
+  return `- ${stated(group.current)}${notes}${earlier}`;
 }
 
 /** Transcript order of each cited source of a ledger (segments, then attachments). */
