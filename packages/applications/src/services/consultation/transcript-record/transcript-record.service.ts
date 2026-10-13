@@ -27,6 +27,12 @@ import { IActiveUserContext } from '../../../interfaces';
 import { SecretsService, parseKeyVersionFromCiphertext } from '../../baseServices/_meta/secrets';
 import { IRedisCacheService } from '../../baseServices/redis';
 import { countTranscriptWords } from '../../stt/transcript-size';
+import {
+  declaredSpeakerLabel,
+  parseMetadataMarks,
+  STREAM_SESSION_MARKS_KEY_PREFIX,
+  type MetadataSpan,
+} from '../../stt/streaming/stream-metadata-timeline';
 import { stampContentCounters } from '../shared/contentCounters';
 import {
   ConsultationPipelineEvent,
@@ -144,6 +150,7 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
     }
 
     const offsetMs = await this.recordingOffsetFor(consultation, input.sttSessionId);
+    const declaredSpans = fresh.some((s) => !s.speaker) ? await this.declaredMicSpans(input.sttSessionId) : [];
     const ciphertexts = await this.encryptTexts(fresh.map((s) => s.text));
     const runKey = sttStreamRunKey(input.sttSessionId);
 
@@ -159,7 +166,7 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
           content: segment.text,
           t0Ms: offsetMs + Math.max(0, Math.round(segment.startMs)),
           t1Ms: offsetMs + Math.max(0, Math.round(segment.endMs)),
-          speaker: segment.speaker ?? null,
+          speaker: segment.speaker || declaredSpeakerLabel(declaredSpans, segment.startMs / 1000, segment.endMs / 1000) || null,
           capturedAt: this.parseDate(segment.capturedAt),
           metaData: {
             sttRunKey: runKey,
@@ -206,6 +213,26 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
     }
 
     return { accepted: inserted.length, duplicates: segments.length - inserted.length, lastSegmentSeq: last };
+  }
+
+  /**
+   * The session's declared microphones (`setMetadata({ mic_id, speaker_label })`), as the gateway
+   * persisted them. A segment the diarizer did not attribute takes the label in force over its
+   * audio. Empty — never a failure — when nothing was declared or the record cannot be read.
+   */
+  private async declaredMicSpans(sttSessionId: string): Promise<MetadataSpan[]> {
+    if (!this.redisCache) return [];
+    try {
+      const raw = await this.redisCache.get(`${STREAM_SESSION_MARKS_KEY_PREFIX}${sttSessionId}`);
+      return typeof raw === 'string' && raw.length > 0 ? parseMetadataMarks(JSON.parse(raw)).spans : [];
+    } catch (error) {
+      this.logger.warn({
+        message: 'transcript_record.declared_mic_spans_unreadable',
+        sttSessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    }
   }
 
   // ===========================================================================
@@ -419,7 +446,8 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       }
 
       const encounterSeq = segments[segments.length - 1].encounterSeq;
-      const encounter = this.encounterRepository && encounterSeq != null ? await this.encounterRepository.findBySeq(consultation.id, encounterSeq) : null;
+      const encounter =
+        this.encounterRepository && encounterSeq != null ? await this.encounterRepository.findBySeq(consultation.id, encounterSeq) : null;
       if (encounter && this.encounterRepository) {
         const startMs = encounter.recordingStartMs ?? offsetMs;
         const endMs = Math.max(encounter.recordingEndMs ?? 0, cursorMs);

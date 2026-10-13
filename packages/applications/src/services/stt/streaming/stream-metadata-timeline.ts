@@ -262,3 +262,19 @@ export function parseMetadataMarks(raw: unknown): StreamMetadataMarks {
   const audioSec = typeof raw.audioSec === 'number' && Number.isFinite(raw.audioSec) && raw.audioSec > 0 ? raw.audioSec : 0;
   return { spans, audioSec: Math.max(audioSec, cursor) };
 }
+
+/**
+ * Redis key prefix of a session's persisted {@link StreamMetadataMarks}. The gateway writes it
+ * (`bindMetadataMarks`); the transcript record reads it to attribute ingested segments.
+ */
+export const STREAM_SESSION_MARKS_KEY_PREFIX = 'stream-session-marks:';
+
+/**
+ * The `speaker_label` the client declared for the microphone in force over the larger share of
+ * `[startSec, endSec]` (session-relative audio seconds), or `undefined` when nothing was declared
+ * then, or the declaration carries no label. Never invents one.
+ */
+export function declaredSpeakerLabel(spans: readonly MetadataSpan[], startSec: number, endSec: number): string | undefined {
+  const label = metadataInForce(clipSpansToWindow(spans, startSec, endSec, endSec))?.speaker_label;
+  return typeof label === 'string' && label.trim() ? label.trim() : undefined;
+}

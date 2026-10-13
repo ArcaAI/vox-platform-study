@@ -53,6 +53,7 @@ import {
   IRedisCacheService,
   languageResolutionFromWire,
   parseMetadataMarks,
+  STREAM_SESSION_MARKS_KEY_PREFIX,
   type LanguageResolution,
   type StreamMetadataMarks,
 } from '@arcaai/applications';
@@ -83,7 +84,8 @@ export const STREAM_SESSION_META_KEY_PREFIX = 'stream-session-meta:';
  * Same TTL and the same fail-soft posture as its siblings: a missing or corrupt record rebuilds
  * as an EMPTY timeline, never an error.
  */
-export const STREAM_SESSION_MARKS_KEY_PREFIX = 'stream-session-marks:';
+// Declared once in `@arcaai/applications`: the transcript record reads the same key.
+export { STREAM_SESSION_MARKS_KEY_PREFIX };
 
 /**
  * BUG-036 — what `clear()` leaves behind: the finalized session's `{ tenantId, userId }`, for long

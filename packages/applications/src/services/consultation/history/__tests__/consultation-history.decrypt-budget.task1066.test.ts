@@ -113,7 +113,14 @@ beforeEach(() => {
   clsStore.tenantId = TENANT;
   clsStore.user = { id: 'sadmin-1', roles: ['SUPER_ADMIN'] };
   rows = [];
-  consultations.findByIdOrNull.mockResolvedValue({ id: CID, tenantId: TENANT, status: 'STOPPED', processing: 'IDLE', processingReason: null, closedAt: null });
+  consultations.findByIdOrNull.mockResolvedValue({
+    id: CID,
+    tenantId: TENANT,
+    status: 'STOPPED',
+    processing: 'IDLE',
+    processingReason: null,
+    closedAt: null,
+  });
   encounters.findByConsultation.mockResolvedValue([]);
   approvals.findByConsultation.mockResolvedValue([]);
   reads.pageItems.mockImplementation(async (input: Parameters<typeof pageFake>[0]) => pageFake(input));
