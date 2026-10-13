@@ -73,7 +73,9 @@ import {
   CLIENT_VITALS_KIND_KEY,
   clientCaseNoteRenderings,
   clientClinicalContextReaderFor,
+  contextItemDecryptor,
 } from '../context/client-clinical-context';
+import { loadRecordedFactsEncounters, renderRecordedFacts, withRecordedFacts } from './recorded-facts';
 import {
   NoteCompositionRequestError,
   NoteInputComposerService,
@@ -2128,7 +2130,13 @@ export class HarnessInternalService extends BaseService {
         // clinician-facing text. `citedSegmentIds` is validated against the
         // consultation's own persisted transcript segments, so a hallucinated id is
         // stripped from the note but never recorded as evidence.
-        const { content: strippedContent, citedSegmentIds } = await this.stripSegmentCitationMarkers(consultationId, tenantId, dto.content);
+        const { content: markerFreeContent, citedSegmentIds } = await this.stripSegmentCitationMarkers(consultationId, tenantId, dto.content);
+        // Every delivery of the note — first draft, repaired draft, re-delivery — passes here, so the
+        // recorded-facts block is added in exactly one place, after the model has finished with it.
+        const strippedContent = withRecordedFacts(
+          markerFreeContent,
+          await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq),
+        );
         const coverage = this.readDraftCoverage(consultationId, dto.coverage);
 
         // 1. RAW_SUMMARY context item for the generated note.
@@ -2945,6 +2953,29 @@ export class HarnessInternalService extends BaseService {
    * draft for a new encounter must never adopt (and re-version) the previous encounter's note. A
    * row written before notes were stamped with an encounter belongs to encounter 1.
    */
+  /**
+   * The note's "Today's Recorded Facts" block, built from the visit's fact ledgers up to the
+   * current encounter. Best-effort: a ledger that cannot be read leaves the note as generated.
+   */
+  private async recordedFactsBlock(consultationId: string, currentEncounterSeq?: number | null): Promise<string | null> {
+    try {
+      const encounters = await loadRecordedFactsEncounters(
+        this.contextItemRepository,
+        contextItemDecryptor(this.contextItemRepository, this.secretsService),
+        consultationId,
+        typeof currentEncounterSeq === 'number' && currentEncounterSeq > 0 ? currentEncounterSeq : 1,
+      );
+      return renderRecordedFacts(encounters);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Recorded-facts block skipped — the fact ledger could not be read; the note is stored as generated',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
   private async findOwnHarnessDraft(consultationId: string, encounterSeq?: number | null): Promise<ContextItemEntity | null> {
     const rows = (await this.contextItemRepository.findByType(consultationId, ContextItemType.RAW_SUMMARY)) ?? [];
     const owned = rows.filter(
