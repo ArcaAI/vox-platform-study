@@ -16,6 +16,9 @@ import { useItemRuns } from '../../api';
 import { useRunGuardrailEvaluations } from '../../api/guardrail';
 import { formatDuration, formatRunCost, formatTokenPair } from './activity-format';
 
+/** A table wrapper wider than the drawer scrolls, so it is a focusable, named region (keyboard scrolling). */
+const SCROLL_REGION = 'overflow-x-auto rounded-md border focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none';
+
 /** The AI runs that produced the viewed version, one row per workflow step. */
 export function RunDetail({ consultationId, itemId, version }: { consultationId: string; itemId: string; version: number }) {
   const runs = useItemRuns(consultationId, itemId, version);
@@ -26,7 +29,7 @@ export function RunDetail({ consultationId, itemId, version }: { consultationId:
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">Run</h3>
-      <div className="overflow-x-auto rounded-md border">
+      <div tabIndex={0} role="region" aria-label={`AI runs that produced version ${version}`} className={SCROLL_REGION}>
         <table className="w-full min-w-[26rem] text-xs">
           <caption className="sr-only">AI runs that produced version {version}</caption>
           <thead className="bg-muted/50 text-muted-foreground text-left">
@@ -91,7 +94,7 @@ export function RunGuardrailChecks({ consultationId, runIds }: { consultationId:
   return (
     <section aria-label="Guardrail checks of this run" className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">Guardrail checks</h3>
-      <div className="overflow-x-auto rounded-md border">
+      <div tabIndex={0} role="region" aria-label="Guardrail check results" className={SCROLL_REGION}>
         <table className="w-full min-w-[26rem] text-xs">
           <caption className="sr-only">Guardrail checks of the runs that produced this version</caption>
           <thead className="bg-muted/50 text-muted-foreground text-left">
