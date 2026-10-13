@@ -105,7 +105,7 @@ from text.services.egress import (
 from text.services.external_guardrail import ExternalGuardrailClient
 from text.services.generation_audit import GenerationAuditEvent, GenerationAuditLogger
 from text.services.guardrail_notices import bind_guardrail_correlation
-from text.services.lane_admission import acquire_live_permit
+from text.services.lane_admission import acquire_live_permit, estimated_prompt_tokens
 from text.services.output_gate import (
     OutputRejectedError,
     assemble_completion,
@@ -131,6 +131,7 @@ from text.services.retry_handler import (
 )
 from text.services.runtime_limits import (
     lane_budget,
+    live_lane_context,
     live_lane_queue_timeout_s,
     live_lane_semaphore,
 )
@@ -649,6 +650,15 @@ async def generate(
     #: The semaphore the CURRENT permit came from — a live generation may hold a borrowed
     #: user-lane permit, and a retry re-admits it from the live lane first.
     semaphore: ResizableSemaphore | None = live_semaphore or user_semaphore
+    # A permit is a decode slot, not context: LM Studio's slots share one KV cache, so a live
+    # generation borrows a user-lane permit only while the live prompts in flight, this one
+    # included, fit `lmStudio.serving.liveLaneContextTokens`. Held for as long as the permit.
+    live_context = live_lane_context(app_state) if live_semaphore is not None else None
+    live_prompt_tokens = (
+        estimated_prompt_tokens(request_body.prompt, request_body.system_prompt)
+        if live_context is not None
+        else 0
+    )
 
     async def _take_permit() -> None:
         """Acquire the provider's concurrency permit, or refuse with a typed 503."""
@@ -656,10 +666,14 @@ async def generate(
         if semaphore is None:
             return
         try:
-            if live_semaphore is not None:
+            if live_semaphore is not None and live_context is not None:
                 semaphore = await acquire_live_permit(
-                    live_semaphore, user_semaphore, timeout=live_lane_queue_timeout_s(app_state)
+                    live_semaphore,
+                    user_semaphore,
+                    timeout=live_lane_queue_timeout_s(app_state),
+                    may_borrow=live_context.fits(live_prompt_tokens),
                 )
+                live_context.hold(live_prompt_tokens)
             else:
                 await asyncio.wait_for(semaphore.acquire(), timeout=_SEMAPHORE_ACQUIRE_TIMEOUT)
         except TimeoutError:
@@ -673,6 +687,8 @@ async def generate(
         if semaphore is None:
             return
         CONCURRENT_REQUESTS.labels(provider=request_body.provider).dec()
+        if live_context is not None:
+            live_context.release(live_prompt_tokens)
         semaphore.release()
 
     await _take_permit()

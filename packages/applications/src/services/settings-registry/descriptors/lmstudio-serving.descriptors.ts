@@ -108,6 +108,20 @@ export const LM_STUDIO_LIVE_LANE_QUEUE_TIMEOUT_KEY = 'lmStudio.serving.liveLaneQ
 export const LM_STUDIO_LIVE_LANE_QUEUE_TIMEOUT_DEFAULT = 90;
 
 /**
+ * The estimated prompt tokens (UTF-8 bytes / 2 — the unit of `agentic.context.realtimePrompt.maxTokens`)
+ * the live generations in flight may hold before apps/text stops lending a live generation an idle
+ * user-lane permit. A permit is a decode slot, not context: LM Studio serves a model's slots from ONE
+ * KV cache, so slots alone admitted more long live prompts than the cache holds. Served to text as
+ * `lmStudioServing.liveLaneContextTokens`; like the slots, not part of the pod's boot plan.
+ *
+ * Default: three full-budget live prompts (3 x 24000). That estimate over-counts gemma's tokenizer
+ * about 1.9x on clinical English, so it is ~38k real tokens of the 65,536-token cache, leaving the
+ * rest to the pre-summary and finalize work on the user lane.
+ */
+export const LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_KEY = 'lmStudio.serving.liveLaneContextTokens';
+export const LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT = 72000;
+
+/**
  * The write-lane gate for one closed-vocabulary key. The vocabularies live in
  * `@arcaai/types` so the descriptor, the row parser and the admin UI share ONE
  * table; they are inlined as a `readonly string[]` here rather than imported so
@@ -305,6 +319,22 @@ export const LM_STUDIO_SERVING_SETTINGS: SettingDescriptor[] = [
       'How long apps/text lets a live-documentation generation wait for an LM Studio permit before refusing it with 503 CONCURRENCY_LIMIT (default 90). A live generation takes its reserved live-lane permit first; when every live permit is held it borrows an idle user-lane permit, ahead of queued finalize or pre-summary work, and otherwise waits this long for either. Keep it above one live generation`s duration and below the gateway`s live TEXT timeout. Applies live, with no restart.',
     default: LM_STUDIO_LIVE_LANE_QUEUE_TIMEOUT_DEFAULT,
     validate: wholeNumberBetween(1, 290, 'Live-lane queue wait'),
+  },
+  {
+    key: LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_KEY,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    maxScope: 'system',
+    editableBy: 'all',
+    globalOnly: true,
+    failMode: 'open-to-default',
+    category: CATEGORY,
+    label: 'Live documentation context budget (estimated tokens)',
+    description:
+      'How much of the LM Studio context the live-documentation generations in flight may hold, in estimated prompt tokens (UTF-8 bytes / 2, the unit of agentic.context.realtimePrompt.maxTokens). A live generation always gets its reserved live-lane permit; it borrows an idle user-lane permit only while the live prompts in flight, its own included, stay within this budget, and otherwise waits for a live permit. LM Studio serves all of a model`s parallel slots from one KV cache, so this keeps concurrent long live prompts from overflowing it. Default 72000 (three full-budget live prompts). Applies live, with no restart.',
+    default: LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT,
+    validate: wholeNumberBetween(1000, 1048576, 'Live-lane context budget'),
   },
 
   // ── JIT defaults (owner decision D-4) ────────────────────────────────────

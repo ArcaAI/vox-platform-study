@@ -33,6 +33,7 @@ from text.core.runtime_defaults import (
     split_lm_studio_slots,
 )
 from text.providers.pool import apply_pool_policy
+from text.services.lane_admission import LiveContextLedger
 from text.services.resizable_semaphore import ResizableSemaphore
 
 logger = structlog.get_logger(__name__)
@@ -99,6 +100,19 @@ def live_lane_semaphore(state: Any) -> ResizableSemaphore:
     return semaphore
 
 
+def live_lane_context(state: Any) -> LiveContextLedger:
+    """The live lane's context ledger, materialised onto ``state`` once (no limit until served).
+
+    Stable for the process's lifetime, like `live_lane_semaphore`: a refresh moves its limit
+    and never forgets what the generations in flight hold.
+    """
+    ledger = getattr(state, "live_lane_context", None)
+    if not isinstance(ledger, LiveContextLedger):
+        ledger = LiveContextLedger()
+        state.live_lane_context = ledger
+    return ledger
+
+
 def apply_live_lane(snapshot: EffectiveConfigSnapshot, state: Any) -> None:
     """Size the live lane from ``lmStudioServing.liveLaneSlots``, clamped to ``parallel``.
 
@@ -111,6 +125,9 @@ def apply_live_lane(snapshot: EffectiveConfigSnapshot, state: Any) -> None:
     queue_timeout = snapshot.lm_studio_live_lane_queue_timeout_s()
     if queue_timeout is not None:
         state.live_lane_queue_timeout_s = queue_timeout
+    context_tokens = snapshot.lm_studio_live_lane_context_tokens()
+    if context_tokens is not None:
+        live_lane_context(state).limit = context_tokens
     parallel = snapshot.lm_studio_parallel()
     served = snapshot.lm_studio_live_lane_slots()
     if parallel is None and served is None:
