@@ -14,7 +14,17 @@ Four checks, no model call:
   place.
 
 A citation is matched by its LABEL whatever its spelling: ``S8``, ``[S8]``, and the rendered
-``[S8 E2]`` / ``[S8 E2 Doctor 00:00]`` all name ``S8``.
+``[S8 E2]`` / ``[S8 E2 Doctor 00:00]`` all name ``S8``; ``[S9, S34]`` and
+``[E1-F4 dose_change, E1-F5 medication]`` name every label in them. Citing a ledger fact cites the
+sources that fact cites. In a sentence citing several sources, an allergen or a dosed drug is
+checked against the citation that follows it. A label the section's text cites that no input
+carries is unresolved even when ``sources[].refs`` omits it, and the executor strips it from the
+stored note (:func:`strip_unknown_citations`).
+
+A medication or allergy statement a later statement of the same drug or allergen replaces
+(:func:`superseded_facts`, the gateway's Today-block rule) is not required; a note stating only
+the replaced one has the current one missing, and the gap says so. A missing fact is filed under
+the heading its kind belongs in, never merely the first one.
 
 An anchor is the fact's key term or one of its aliases — alternatives, so one present is enough.
 A multi-word term the note words differently is present when one of its distinctive words that
@@ -70,11 +80,20 @@ _NUMBER_UNIT = re.compile(
 )
 
 _LEAD_LABEL = re.compile(r"^\s*\[(?P<label>[SAR]\d+)(?:\s[^\]]*)?\]")
-#: A bracketed citation anywhere in a line: ``[S4]``, or the rendered ``[S4 E1]`` / ``[S4 E1 …]``.
-_BRACKETED_LABEL = re.compile(r"\[(?P<label>[SAR]\d+)(?:\s[^\]]*)?\]")
-_LEDGER_FACT_LINE = re.compile(r"^\s*(?P<fact>E\d+-F\d+)\b")
-#: The label a ``sources[].refs`` entry names, in any of its spellings.
-_REF_LABEL = re.compile(r"^\[?\s*(?P<label>[SAR]\d+|E\d+-F\d+)(?![\w-])")
+#: One source label wherever it stands: a segment, result or upload (``S4``, ``R1``, ``A2``) or a
+#: ledger fact (``E1-F4``). An encounter tag (``E1`` in ``[S4 E1]``) is not a label.
+_LABEL_TOKEN = re.compile(r"(?<![\w-])(?P<label>[SAR]\d+|E\d+-F\d+)(?![\w-])")
+_FACT_TOKEN = re.compile(r"(?<![\w-])E\d+-F\d+(?![\w-])")
+#: Any bracket; a citation is a bracket that names at least one label, in any spelling: ``[S4]``,
+#: ``[S4 E1 Doctor 00:00]``, ``[S9, S34]``, ``[E1-F4 dose_change, E1-F5 medication]``.
+_BRACKET = re.compile(r"\[(?P<body>[^\]]*)\]")
+#: A dose per day written as a rate ("1000mg/d", "5 mg/day"): the dose is the number and unit.
+#: "mg/dl" is a concentration and is left alone.
+_DOSE_PER_DAY = re.compile(
+    r"(?<=\d)(?P<unit>\s*(?:mg|mcg|µg|μg|ug|g|ml|iu|milligrams?|micrograms?|grams?))\s*/\s*(?:d|day)"
+    r"(?![a-z])",
+    re.IGNORECASE,
+)
 #: A value as the source states it (after normalisation): "1000", "0.5", "150/95".
 _SOURCE_VALUE = re.compile(r"(?<![\w.,/])\d+(?:\.\d+)?(?:/\d+)?(?![\w.,/])")
 #: An anchor word worth grounding: letters only, three or more of them.
@@ -98,17 +117,32 @@ _KIND_ALTERNATIVES: dict[str, tuple[str, ...]] = {
 NumberKey = tuple[str, str]
 
 
+def _normalise(text: str) -> str:
+    """:func:`normalise_text`, with a dose written per day ("1000mg/d") read as the dose."""
+    return normalise_text(_DOSE_PER_DAY.sub(r"\g<unit> daily", text))
+
+
 def extract_numbers(text: str) -> list[NumberKey]:
     """Every ``(value, unit)`` with a recognised unit, normalised, in order, de-duplicated."""
     found = (
         (canonical_number(m.group("value")), canonical_unit(m.group("unit")))
-        for m in _NUMBER_UNIT.finditer(normalise_text(text))
+        for m in _NUMBER_UNIT.finditer(_normalise(text))
     )
     return list(dict.fromkeys(found))
 
 
+def _labels_in(text: str) -> list[str]:
+    return list(dict.fromkeys(m.group("label") for m in _LABEL_TOKEN.finditer(text)))
+
+
+def _without_citations(text: str) -> str:
+    """The text with every citation bracket blanked: "[S4 E1]" must not read as the value 4."""
+    return _BRACKET.sub(lambda m: " " if _LABEL_TOKEN.search(m.group("body")) else m.group(0), text)
+
+
 def _source_texts(plan: NotePlanV1) -> tuple[dict[str, list[str]], set[str]]:
-    """Each citation label → the rendered lines that carry it; plus the ledger fact ids."""
+    """Each citation label → the rendered lines that carry it; plus the ledger fact ids (every fact
+    id a ledger line names — the current statement's and any earlier one folded onto it)."""
     texts: dict[str, list[str]] = {}
     ledger_facts: set[str] = set()
     for block in plan.blocks:
@@ -117,30 +151,59 @@ def _source_texts(plan: NotePlanV1) -> tuple[dict[str, list[str]], set[str]]:
             lead = _LEAD_LABEL.match(line)
             if lead:
                 labels.append(lead.group("label"))
-            labels.extend(m.group("label") for m in _BRACKETED_LABEL.finditer(line))
-            fact = _LEDGER_FACT_LINE.match(line) if block.role == "encounter_ledger" else None
-            if fact:
-                labels.append(fact.group("fact"))
-                ledger_facts.add(fact.group("fact"))
+            labels.extend(_inline_labels(line))
+            if block.role == "encounter_ledger":
+                facts = _FACT_TOKEN.findall(line)
+                labels.extend(facts)
+                ledger_facts.update(facts)
             for label in dict.fromkeys(labels):
                 texts.setdefault(label, []).append(line)
     return texts, ledger_facts
 
 
 def _inline_labels(text: str) -> list[str]:
-    return [m.group("label") for m in _BRACKETED_LABEL.finditer(text)]
+    """Every label the citation brackets of ``text`` name, in order."""
+    return list(
+        dict.fromkeys(
+            label for m in _BRACKET.finditer(text) for label in _labels_in(m.group("body"))
+        )
+    )
 
 
-def citation_label(ref: str) -> str:
-    """The source label a citation names (``[S8 E2]`` → ``S8``); an unknown shape is kept as is."""
-    match = _REF_LABEL.match(ref.strip())
-    return match.group("label") if match else ref.strip()
+def citation_labels(ref: str) -> list[str]:
+    """Every source label one ``refs`` entry names (``"E1-F4 dose_change, E1-F5"`` → both); an
+    entry naming none (a block's name) is kept as is."""
+    return _labels_in(ref) or [ref.strip()]
+
+
+def _known_labels(plan: NotePlanV1, ledger_facts: Collection[str]) -> set[str]:
+    return (
+        set(plan.coverage.source_ids)
+        | set(ledger_facts)
+        | {fact.fact_id for fact in plan.coverage.critical_facts or ()}
+    )
+
+
+def _expand(labels: Iterable[str], plan: NotePlanV1, texts: Mapping[str, list[str]]) -> list[str]:
+    """The labels plus, for each ledger fact id among them, the sources that fact cites: citing a
+    fact cites the transcript line it was taken from."""
+    facts = {fact.fact_id: fact for fact in plan.coverage.critical_facts or ()}
+    out = list(dict.fromkeys(labels))
+    for label in list(out):
+        if not _FACT_TOKEN.fullmatch(label):
+            continue
+        if label in facts:
+            cited = facts[label].citations
+        else:
+            cited = [inner for line in texts.get(label, ()) for inner in _inline_labels(line)]
+        out.extend(inner for inner in cited if inner not in out)
+    return out
 
 
 def _strip_lead_label(line: str) -> str:
     """A source line without its citation labels (the lead one carries a timestamp)."""
     lead = _LEAD_LABEL.match(line)
-    return _BRACKETED_LABEL.sub(" ", line[lead.end() :] if lead else line)
+    return _without_citations(line[lead.end() :] if lead else line)
 
 
 def _numbers_present(
@@ -158,7 +221,7 @@ def _numbers_present(
 def _source_numbers(source: str) -> list[tuple[str, str | None]]:
     """Every value the source states — with its unit when it has one, bare otherwise."""
     with_unit = extract_numbers(source)
-    bare = [(m.group(0), None) for m in _SOURCE_VALUE.finditer(normalise_text(source))]
+    bare = [(m.group(0), None) for m in _SOURCE_VALUE.finditer(_normalise(source))]
     return [*with_unit, *bare]
 
 
@@ -173,7 +236,7 @@ def _anchor_present(
     alternatives = _KIND_ALTERNATIVES.get(fact.kind, ())
     if any(contains(note, alternative) for alternative in alternatives):
         return True
-    source_text = normalise_text(source)
+    source_text = _normalise(source)
     if not source_text or any(contains(source_text, anchor) for anchor in anchors):
         if any(contains(note, anchor) for anchor in anchors):
             return True
@@ -186,7 +249,7 @@ def _anchor_present(
     grounded = [
         word
         for anchor in anchors
-        for word in _ANCHOR_WORD.findall(normalise_text(anchor))
+        for word in _ANCHOR_WORD.findall(_normalise(anchor))
         if contains(source_text, word)
     ]
     if grounded:
@@ -199,7 +262,7 @@ def _anchor_present(
 
 def _term_words(anchor: str) -> list[str]:
     """The distinctive words of a MULTI-word anchor; a one-word anchor stands only for itself."""
-    words = _ANCHOR_WORD.findall(normalise_text(anchor))
+    words = _ANCHOR_WORD.findall(_normalise(anchor))
     if len(words) < 2:
         return []
     return [word for word in words if word not in _GENERIC_TERM_WORDS]
@@ -234,21 +297,195 @@ def _ordered(plan: NotePlanV1, keys: Iterable[str]) -> list[str]:
     return [h.key for h in plan.headings if h.key in wanted]
 
 
+#: The heading words a fact of each kind is filed under, most fitting first (matched at a word
+#: start of the heading's title). A lexicon of the checker, not a setting.
+_KIND_HEADINGS: dict[str, tuple[str, ...]] = {
+    "allergy": ("allerg",),
+    "medication": ("medication", "treatment", "drug", "prescri"),
+    "dose_change": ("plan", "medication", "treatment"),
+    "vital": ("vital", "examination", "exam", "objective"),
+    "exam": ("examination", "exam", "objective"),
+    "result": ("investigation", "result", "objective"),
+    "order": ("investigation", "plan"),
+    "plan": ("plan",),
+    "follow_up": ("follow", "plan"),
+    "diagnosis": ("diagnos", "assessment", "impression"),
+    "complaint": ("complaint", "presenting", "subjective"),
+}
+
+
 def _gap_section(
     plan: NotePlanV1,
     fact: CriticalFact,
     checked: list[str],
     cited_by: Mapping[str, set[str]],
 ) -> str | None:
+    """The section a missing fact belongs in: its ledger hint, else the heading its kind is filed
+    under, else a section citing its source; none when nothing fits (never just the first)."""
     if not checked:
         return None
     if fact.section_hint in checked:
         return fact.section_hint
-    citations = set(fact.citations)
+    # A heading that opens with the word ("Plan of Care") before one that only names it ("Review
+    # of Previous Plan").
+    for word in _KIND_HEADINGS.get(fact.kind, ()):
+        pattern = re.compile(rf"\b{re.escape(word)}")
+        titles = [(key, plan.heading_title(key).lower()) for key in checked]
+        for key, title in titles:
+            if title.startswith(word):
+                return key
+        for key, title in titles:
+            if pattern.search(title):
+                return key
+    citations = set(fact.citations) | {fact.fact_id}
     for key in checked:
         if cited_by.get(key, set()) & citations:
             return key
-    return checked[0]
+    return None
+
+
+# --- Which statement of a drug / allergen is current -------------------------------------------
+# The same rule as the gateway's Today block (``medication-currency.ts``), which the harness cannot
+# import: the name is the first word of the fact's key that is neither an instruction verb, a
+# filler nor a dose and that the statement also says, else the first such word of the statement;
+# a brand joins its generic only through the ledger's own aliases. "Latest" is (encounter, the
+# first transcript line the fact cites); at the same line a dose change wins over a plain
+# medication statement. An earlier statement with other text is superseded.
+
+_NAME_FILLER = frozenset(
+    {
+        "a", "an", "the", "to", "from", "of", "and", "or", "with", "at", "in", "on", "for", "by",
+        "per", "as", "then", "now", "also", "all", "i", "am", "we", "will", "you", "your", "he",
+        "she", "his", "her", "is", "are", "was", "be", "patient", "pt", "has", "have", "had",
+        "continue", "continued", "continues", "continuing", "start", "started", "starts",
+        "starting", "begin", "began", "begun", "increase", "increased", "increases", "increasing",
+        "decrease", "decreased", "decreasing", "reduce", "reduced", "reducing", "raise", "raised",
+        "lower", "lowered", "up", "down", "titrate", "titrated", "adjust", "adjusted", "take",
+        "takes", "taking", "took", "taken", "stop", "stopped", "stopping", "discontinue",
+        "discontinued", "hold", "held", "omit", "resume", "resumed", "restart", "restarted",
+        "switch", "switched", "change", "changed", "add", "added", "adding", "prescribe",
+        "prescribed", "give", "given", "use", "using", "new", "same", "current", "currently",
+        "regular", "regularly", "usual", "medication", "medications", "medicine", "medicines",
+        "drug", "drugs", "dose", "doses", "dosage", "t", "tab", "tabs", "tablet", "tablets", "cap",
+        "caps", "capsule", "capsules", "inj", "injection", "syp", "syrup", "oral", "po", "mg",
+        "mcg", "g", "ml", "iu", "units", "unit", "milligram", "milligrams", "microgram",
+        "micrograms", "gram", "grams", "once", "twice", "thrice", "daily", "day", "days", "od",
+        "bd", "bid", "tid", "qid", "hs", "nightly", "night", "morning", "evening",
+    }
+)  # fmt: skip
+_ALLERGY_FILLER = frozenset(
+    {
+        "allergy", "allergies", "allergic", "allergen", "reaction", "reactions", "intolerance",
+        "sensitivity", "history", "known", "no", "none", "nkda", "nka", "nil", "any", "denies",
+        "drug", "drugs", "food", "medicine", "medicines",
+    }
+)  # fmt: skip
+_ALLERGIC_TO = re.compile(r"\ballerg(?:ic|y|ies)\s+(?:to\s+)?([a-z][a-z-]{2,})")
+_MEDICATION_KINDS = frozenset({"medication", "dose_change"})
+_LEDGER_STATEMENT = re.compile(r"^\s*(?:[a-z_]+:)?\s*(?P<statement>[^\[]*)")
+
+
+def _words(text: str) -> list[str]:
+    return [word for word in re.split(r"[^a-z0-9]+", text.lower()) if word]
+
+
+def _name_words(text: str, filler: Collection[str]) -> list[str]:
+    return [
+        word
+        for word in _words(text)
+        if len(word) >= 3
+        and word[0].isalpha()
+        and not any(c.isdigit() for c in word)
+        and word not in _NAME_FILLER
+        and word not in filler
+    ]
+
+
+def _substance_name(key: str, statement: str, allergy: bool) -> str | None:
+    filler = _ALLERGY_FILLER if allergy else frozenset()
+    term = key.split(":", 1)[1] if ":" in key else key
+    key_words = _name_words(re.sub(r"[_-]+", " ", term), filler)
+    said = set(_words(statement))
+    found = next((word for word in key_words if word in said), None)
+    if found:
+        return found
+    if allergy:
+        named = _ALLERGIC_TO.search(statement.lower())
+        if named and named.group(1) not in _ALLERGY_FILLER and named.group(1) not in _NAME_FILLER:
+            return named.group(1)
+    from_statement = _name_words(statement, filler)
+    if from_statement:
+        return from_statement[0]
+    return key_words[0] if key_words else None
+
+
+def _ledger_statement(fact_id: str, texts: Mapping[str, list[str]]) -> str | None:
+    """The statement a ledger line renders for a fact (``E1-F5 medication: Continue …``)."""
+    for line in texts.get(fact_id, ()):
+        at = line.find(fact_id)
+        match = _LEDGER_STATEMENT.match(line[at + len(fact_id) :])
+        if match and match.group("statement").strip():
+            return match.group("statement").split(" — ")[0].strip()
+    return None
+
+
+def _first_line(fact: CriticalFact) -> int:
+    seqs = [int(label[1:]) for label in fact.citations if re.fullmatch(r"S\d+", label)]
+    return min(seqs) if seqs else 2**31
+
+
+def _root(parent: list[int], index: int) -> int:
+    while parent[index] != index:
+        parent[index] = parent[parent[index]]
+        index = parent[index]
+    return index
+
+
+def superseded_facts(
+    facts: Sequence[CriticalFact], texts: Mapping[str, list[str]]
+) -> dict[str, str]:
+    """Each medication / allergy fact a later statement of the same drug or allergen replaces →
+    the fact id of the current statement."""
+    out: dict[str, str] = {}
+    for allergy, kinds in ((False, _MEDICATION_KINDS), (True, frozenset({"allergy"}))):
+        entries = [fact for fact in facts if fact.kind in kinds]
+        statements = {
+            fact.fact_id: _ledger_statement(fact.fact_id, texts) or " ".join(fact.anchors)
+            for fact in entries
+        }
+        parent = list(range(len(entries)))
+        owner: dict[str, int] = {}
+        for index, fact in enumerate(entries):
+            primary = _substance_name(fact.key, statements[fact.fact_id], allergy)
+            if not primary:
+                continue
+            aliases = [_substance_name(alias, alias, allergy) for alias in fact.anchors[1:]]
+            for name in (primary, *aliases):
+                if not name:
+                    continue
+                if name in owner:
+                    parent[_root(parent, index)] = _root(parent, owner[name])
+                else:
+                    owner[name] = index
+
+        groups: dict[int, list[int]] = {}
+        for index in range(len(entries)):
+            groups.setdefault(_root(parent, index), []).append(index)
+        for members in groups.values():
+            latest = max(
+                members,
+                key=lambda i: (
+                    entries[i].encounter_seq,
+                    _first_line(entries[i]),
+                    1 if entries[i].kind == "dose_change" else 0,
+                    i,
+                ),
+            )
+            current = " ".join(_words(statements[entries[latest].fact_id]))
+            for index in members:
+                if " ".join(_words(statements[entries[index].fact_id])) != current:
+                    out[entries[index].fact_id] = entries[latest].fact_id
+    return out
 
 
 #: An allergy statement and the agent it names: "allergic to X", "allergy to X", "allergies: X",
@@ -362,7 +599,7 @@ def _encounter_readings(content: str, encounter: str) -> dict[str, _StatedReadin
             if label
             else ""
         )
-        for vital, values in _readings(normalise_text(_strip_lead_label(line))).items():
+        for vital, values in _readings(_normalise(_strip_lead_label(line))).items():
             reading = stated.setdefault(vital, _StatedReading([], encounter, []))
             reading.values.extend(v for v in values if v not in reading.values)
             if cite and cite not in reading.lines:
@@ -418,6 +655,32 @@ def _dosed_drugs(text: str) -> list[str]:
     return list(dict.fromkeys(d for d in drugs if d not in _NOT_A_DRUG))
 
 
+_CITATION_JOIN = re.compile(r"[\s,;]*")
+
+
+def _cited_clauses(sentence: str) -> list[tuple[str, list[str]]]:
+    """The sentence cut after each citation: every clause with the labels of the citation(s) that
+    directly follow it. Text after the last citation is a clause citing nothing of its own."""
+    citations = [m for m in _BRACKET.finditer(sentence) if _LABEL_TOKEN.search(m.group("body"))]
+    clauses: list[tuple[str, list[str]]] = []
+    start = index = 0
+    while index < len(citations):
+        first = citations[index]
+        labels = _labels_in(first.group("body"))
+        end = first.end()
+        index += 1
+        while index < len(citations) and _CITATION_JOIN.fullmatch(
+            sentence[end : citations[index].start()]
+        ):
+            labels.extend(_labels_in(citations[index].group("body")))
+            end = citations[index].end()
+            index += 1
+        clauses.append((sentence[start : first.start()], list(dict.fromkeys(labels))))
+        start = end
+    clauses.append((sentence[start:], []))
+    return clauses
+
+
 def _grounding_gaps(
     plan: NotePlanV1,
     sections: Mapping[str, str],
@@ -438,7 +701,7 @@ def _grounding_gaps(
       this visit's has dropped it: a gap in the section stating the earlier one. A note that states no reading of that vital at all is not
       checked here.
     """
-    corpus = normalise_text(
+    corpus = _normalise(
         "\n".join(
             [
                 _strip_lead_label(line)
@@ -453,10 +716,10 @@ def _grounding_gaps(
         for block in plan.blocks
         if block.role in ("encounter_transcript", "encounter_ledger", "attachment_transcript")
         for line in block.content.splitlines()
-        for label in [m.group("label") for m in _BRACKETED_LABEL.finditer(line)]
+        for label in _inline_labels(line)
     }
     current = _current_readings(plan)
-    whole_note = normalise_text(
+    whole_note = _normalise(
         _ANY_BRACKET.sub(" ", "\n\n".join(sections.get(h.key, "") for h in plan.headings))
     )
 
@@ -469,43 +732,57 @@ def _grounding_gaps(
         seen.add((key, term))
         gaps.append(CoverageGap(kind="ungrounded", section_key=key, detail=detail))
 
+    def _cited(labels: Iterable[str]) -> list[str]:
+        return [label for label in labels if label in texts]
+
+    def _support(labels: Sequence[str]) -> str:
+        return _normalise(
+            "\n".join(
+                _strip_lead_label(line)
+                for label in _cited(_expand(labels, plan, texts))
+                for line in texts[label]
+            )
+        )
+
     for key in checked:
         title = plan.heading_title(key)
         for sentence in _sentences(sections.get(key, "")):
-            labels = [label for label in dict.fromkeys(_inline_labels(sentence)) if label in texts]
-            body = normalise_text(_ANY_BRACKET.sub(" ", sentence))
-            cited = normalise_text(
-                "\n".join(_strip_lead_label(line) for label in labels for line in texts[label])
-            )
-            support = cited if labels else corpus
-            named = ", ".join(labels)
-            for agent in _allergy_agents(body):
-                if contains(support, agent):
-                    continue
-                _gap(
-                    key,
-                    f"allergy:{agent}",
-                    (
-                        f"{title} states an allergy to {agent}, but {named} does not state it."
-                        if labels
-                        else f"{title} states an allergy to {agent}, which no source states."
-                    ),
-                )
-            for drug in _dosed_drugs(body):
-                if contains(support, drug):
-                    continue
-                _gap(
-                    key,
-                    f"drug:{drug}",
-                    (
-                        f"{title} states {drug} with a dose, but {named} does not name it."
-                        if labels
-                        else f"{title} states {drug} with a dose, which no source names."
-                    ),
-                )
+            labels = _cited(_inline_labels(sentence))
+            body = _normalise(_ANY_BRACKET.sub(" ", sentence))
+            # An allergen or a dosed drug is checked against the citation that follows it; a
+            # clause with no citation of its own, against the sentence's (any input when none).
+            for clause, own in _cited_clauses(sentence):
+                cited_here = _cited(own) or labels
+                support = _support(cited_here) if cited_here else corpus
+                named = ", ".join(cited_here)
+                text = _normalise(_ANY_BRACKET.sub(" ", clause))
+                for agent in _allergy_agents(text):
+                    if contains(support, agent):
+                        continue
+                    _gap(
+                        key,
+                        f"allergy:{agent}",
+                        (
+                            f"{title} states an allergy to {agent}, but {named} does not state it."
+                            if cited_here
+                            else f"{title} states an allergy to {agent}, which no source states."
+                        ),
+                    )
+                for drug in _dosed_drugs(text):
+                    if contains(support, drug):
+                        continue
+                    _gap(
+                        key,
+                        f"drug:{drug}",
+                        (
+                            f"{title} states {drug} with a dose, but {named} does not name it."
+                            if cited_here
+                            else f"{title} states {drug} with a dose, which no source names."
+                        ),
+                    )
             if not current or _EARLIER_READING.search(body):
                 continue
-            spoken = normalise_text(
+            spoken = _normalise(
                 "\n".join(
                     _strip_lead_label(line)
                     for label in labels
@@ -533,7 +810,7 @@ def _grounding_gaps(
         if any(_states_reading(whole_note, vital, value) for value in reading.values):
             continue
         for key in checked:
-            section = normalise_text(_ANY_BRACKET.sub(" ", sections.get(key, "")))
+            section = _normalise(_ANY_BRACKET.sub(" ", sections.get(key, "")))
             earlier = [v for v in _readings(section).get(vital, ()) if v not in reading.values]
             if not earlier or any((key, f"{vital}:{value}") in seen for value in earlier):
                 continue
@@ -577,34 +854,52 @@ def check_coverage(
 
     checked = _ordered(plan, checked_keys if checked_keys is not None else sections.keys())
     texts, ledger_facts = _source_texts(plan)
-    known_labels = set(plan.coverage.source_ids) | ledger_facts
+    known_labels = _known_labels(plan, ledger_facts)
     gaps: list[CoverageGap] = []
 
     cited_by: dict[str, set[str]] = {
-        key: {citation_label(ref) for ref in sources.get(key, ())}
+        key: {label for ref in sources.get(key, ()) for label in citation_labels(ref)}
         | set(_inline_labels(sections.get(key, "")))
         for key in checked
     }
     # Every label the note cites anywhere — preserved sections included, like the facts.
-    note_cites = {citation_label(ref) for refs in sources.values() for ref in refs} | {
+    note_cites = {
+        label for refs in sources.values() for ref in refs for label in citation_labels(ref)
+    }
+    note_cites |= {
         label for h in plan.headings for label in _inline_labels(sections.get(h.key, ""))
     }
 
     # Critical facts — present anywhere in the note.
     # Citation labels are not note text: "[S4 E1]" must not read as the value 4.
-    note = normalise_text(
-        _BRACKETED_LABEL.sub(" ", "\n\n".join(sections.get(h.key, "") for h in plan.headings))
+    note = _normalise(
+        _without_citations("\n\n".join(sections.get(h.key, "") for h in plan.headings))
     )
     note_numbers = set(extract_numbers(note))
     facts = plan.coverage.critical_facts
-    missing: list[str] = []
-    for fact in facts:
+    by_id = {fact.fact_id: fact for fact in facts}
+
+    def _present(fact: CriticalFact) -> bool:
         source = "\n".join(
             _strip_lead_label(line) for label in fact.citations for line in texts.get(label, ())
         )
-        if _fact_present(fact, note, note_numbers, source, bool(note_cites & set(fact.citations))):
+        return _fact_present(
+            fact, note, note_numbers, source, bool(note_cites & set(fact.citations))
+        )
+
+    # A medication or allergy statement a later one replaces is not required: the note states the
+    # current one. A note stating only the replaced one has the current one missing, and says so.
+    superseded = superseded_facts(facts, texts)
+    missing: list[str] = []
+    for fact in facts:
+        if fact.fact_id in superseded or _present(fact):
             continue
         missing.append(fact.fact_id)
+        stated_instead = [
+            by_id[old]
+            for old, current in superseded.items()
+            if current == fact.fact_id and _present(by_id[old])
+        ]
         segment_ids = [
             plan.coverage.source_ids[label].id
             for label in fact.citations
@@ -616,7 +911,12 @@ def check_coverage(
                 fact_id=fact.fact_id,
                 section_key=_gap_section(plan, fact, checked, cited_by),
                 segment_ids=segment_ids or None,
-                detail=f"{fact.kind} fact is not stated in the note: {'; '.join(_fact_terms(fact))}.",
+                detail=f"{fact.kind} fact is not stated in the note: {'; '.join(_fact_terms(fact))}."
+                + "".join(
+                    f" The note states only the earlier {'; '.join(_fact_terms(old))}, which it"
+                    " replaces."
+                    for old in stated_instead
+                ),
             )
         )
 
@@ -626,7 +926,7 @@ def check_coverage(
         stated = extract_numbers(sections.get(key, ""))
         if not stated:
             continue
-        labels = cited_by[key] or set(texts)
+        labels = set(_expand(cited_by[key], plan, texts)) or set(texts)
         support_text = "\n".join(line for label in labels for line in texts.get(label, ()))
         supported = set(extract_numbers(support_text))
         for fact in facts:
@@ -654,18 +954,30 @@ def check_coverage(
     citation_total = citation_resolved = 0
     unresolved: list[str] = []
     for key in checked:
-        for label in dict.fromkeys(sources.get(key, ())):
+        # Each label a ref names (a one-label ref is reported as written), then any label the
+        # section's text cites that no ref names and no input carries.
+        cites: list[tuple[str, str]] = []
+        for ref in dict.fromkeys(sources.get(key, ())):
+            ref_labels = citation_labels(ref)
+            cites.extend((label, ref if len(ref_labels) == 1 else label) for label in ref_labels)
+        named = {label for label, _ in cites}
+        cites.extend(
+            (label, label)
+            for label in _inline_labels(sections.get(key, ""))
+            if label not in named and label not in known_labels
+        )
+        for label, written in dict.fromkeys(cites):
             citation_total += 1
-            if citation_label(label) in known_labels:
+            if label in known_labels:
                 citation_resolved += 1
                 continue
-            if label not in unresolved:
-                unresolved.append(label)
+            if written not in unresolved:
+                unresolved.append(written)
             gaps.append(
                 CoverageGap(
                     kind="unresolved_citation",
                     section_key=key,
-                    detail=f"Citation {label} in {plan.heading_title(key)} does not resolve.",
+                    detail=f"Citation {written} in {plan.heading_title(key)} does not resolve.",
                 )
             )
 
@@ -687,6 +999,53 @@ def check_coverage(
         ),
         gaps=gaps,
     )
+
+
+def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]]:
+    """The text without the citations to a label no input carries (a fact id or segment the model
+    made up), and those labels. A citation naming a known label keeps it; a bracket naming no label
+    at all (a block's name) is left as written — it cites nothing that could mislead."""
+    texts, ledger_facts = _source_texts(plan)
+    known = _known_labels(plan, ledger_facts)
+    removed: list[str] = []
+
+    def _clean(match: re.Match[str]) -> str:
+        parts = re.split(r"\s*[,;]\s*", match.group("body"))
+        kept = []
+        for part in parts:
+            labels = _labels_in(part)
+            if labels and not any(label in known for label in labels):
+                removed.extend(label for label in labels if label not in removed)
+                continue
+            kept.append(part)
+        if len(kept) == len(parts):
+            return match.group(0)
+        return f"[{', '.join(kept)}]" if kept else ""
+
+    cleaned = _BRACKET.sub(_clean, text)
+    if removed:
+        cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
+        cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+    return cleaned, removed
+
+
+def mark_stripped_citations(result: CoverageResultV1, removed: Collection[str]) -> CoverageResultV1:
+    """The coverage, saying of each unresolved citation that was taken out of the note."""
+    if not removed:
+        return result
+    gaps = [
+        (
+            gap.model_copy(
+                update={"detail": gap.detail.removesuffix(".") + "; it was removed from the note."}
+            )
+            if gap.kind == "unresolved_citation"
+            and (m := _UNRESOLVED_CITATION.match(gap.detail))
+            and set(_labels_in(m.group("label"))) & set(removed)
+            else gap
+        )
+        for gap in result.gaps
+    ]
+    return result.model_copy(update={"gaps": gaps})
 
 
 def gap_section_keys(plan: NotePlanV1, result: CoverageResultV1) -> list[str]:

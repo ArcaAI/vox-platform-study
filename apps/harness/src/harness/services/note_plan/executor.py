@@ -36,7 +36,9 @@ from typing import Any, Literal
 from harness.services.note_plan.coverage import (
     check_coverage,
     gap_section_keys,
+    mark_stripped_citations,
     repair_directive,
+    strip_unknown_citations,
 )
 from harness.services.note_plan.merge import (
     NOT_DISCUSSED_MARKER,
@@ -521,6 +523,15 @@ async def execute_plan(
 
     if not any(_written(generated.get(key)) for key in regenerated):
         raise NotePlanEmptyNote(records)
+
+    # A citation to a label no input carries never reaches the stored note; the coverage it was
+    # checked with still reports it, and says it was removed.
+    stripped: list[str] = []
+    for key in regenerated:
+        if key in generated:
+            generated[key], removed = strip_unknown_citations(plan, generated[key])
+            stripped.extend(label for label in removed if label not in stripped)
+    coverage = mark_stripped_citations(coverage, stripped)
 
     document = {
         "case_note": merge_sections(plan, generated, preserved),

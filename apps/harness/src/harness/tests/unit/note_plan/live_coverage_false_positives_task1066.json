@@ -1,0 +1,368 @@
+{
+  "preSummary": {
+    "label": "History (not this consultation) — summary of earlier records",
+    "content": "Pre-Summary of Medical History\n\n- Allergies & Contraindications:\n    - Allergic to allopurinol, with symptoms including swelling of lips and skin peeling.\n\n- Confirmed & Provisional Diagnoses:\n    - Chronic kidney disease Stage 2 (from 2026-03-03 visit).\n    - Hypertension (mentioned in 2026-03-03 visit).\n    - Angina/Coronary Artery Disease (CAD) with history of PCI to LAD, OM, and PRECRUX RCA (in 2015).\n    - Papillary thyroid carcinoma, Classic subtype (s/p Total Thyroidectomy).\n    - Thyroid Follicular Nodular Disease with degenerative changes (Right lobe, left lobe and isthmus).\n\n- Family History:\n    - No family history of asthma was documented.\n\n- Plan of Care (Latest Note):\n    - Nuclear medicine opinion for radioiodine scan and need for radio iodine therapy (from 2025-07-17 visit).\n    - To do TG, ATB review with reports (from 2025-07-17 visit).\n\n- Investigations (Latest Note):\n    - Thyroglobulin Antibodies (Anti Tg) was 488.2 IU/mL (Reference Range: 0.00000-4.00000) on 17/07/2025.\n    - Thyroglobulin (Tg) Serum was 1.05 ng/mL (Reference Range: 1.59000-50.04000) on 17/07/2025.\n\n- Medications Prescribed (Latest Note):\n    - T. NEBICARD 5MG 1-0-1\n    - T. CLOPILET A 75MG 0-1-0 (Note: This medication was to be omitted and replaced with amlodipine 10mg on the day of sx).\n    - T. PRAZOPRESS XL 5MG 1-0-1\n    - T. OLSERTAIN H 20 0-0-1 (OLMERSATAN + HYDROCHLOROTHIAZIDE)\n    - T. OLSERTAIN AM 20 1-0-0 (OLMERSATAN + AMLODIPINE)\n    - T. ROSUVASTATIN 20MG 0-0-1\n    - T. MOXILONG 0.3MG 0-0-1\n\n- Diagnostics & Trends:\n    - Creatinine was stable at 0.81 mg/dL (as of 18/06/2025).\n    - HbA1c was 6.2% on 18/06/2025.\n    - Thyroid Hormone Panel showed FT4 of 0.64 ng/dL and TSH of 2.85 IU/mL (on 18/06/2025)."
+  },
+  "results": {
+    "label": "Results",
+    "content": "[R1] Measured vitals: BP 110/60 mmHg · HR 74 bpm · RR 18 /min · Temp 97.8 °F · SpO2 98 % · Wt 77.5 kg · Ht 163 cm · Pain 0/10 · recorded 2025-06-20 — clinic record, not this visit's reading: the BP, HR stated in this consultation (Today block) supersede it."
+  },
+  "encounter1": {
+    "label": "Encounter 1 transcript (new-visit)",
+    "content": "[S1 E1 Unknown 00:00] Good Morning. I am Dr. Menon. What brings you in today?\n[S2 E1 Unknown 00:04] Good Morning, Dr. I have had chest tightness for about two weeks. Mostly when I climb stairs or walk fast\n[S3 E1 Unknown 00:13] Does the pain spread to your arm?\n[S4 E1 Unknown 00:15] jaw or back, any sweating or breathlessness\n[S5 E1 Unknown 00:19] Sometimes it goes to my left arm, I get a little breathless, but no sweating\n[S6 E1 Unknown 00:25] Do you have any allergies to medicines?\n[S7 E1 Unknown 00:29] Yes, I am allergic to penicillin. It gave me a bad rash and swelling of the lips\n[S8 E1 Unknown 00:36] Thank you. I will note a penicillin allergy. What medicines do you take regularly?\n[S9 E1 Unknown 00:42] I take Metformin 500 milligrams twice daily for diabetes\n[S10 E1 Unknown 00:47] and amlodipine 5 milligrams once daily for blood pressure\n[S11 E1 Unknown 00:52] Are you taking the Metformin and amlodipine regularly?\n[S12 E1 Unknown 00:56] without missing doses\n[S13 E1 Unknown 00:58] Mostly yes\n[S14 E1 Unknown 00:59] Sometimes I forget the evening Metformin\n[S15 E1 Unknown 01:03] Any history of heart disease in the family, do you smoke?\n[S16 E1 Unknown 01:08] My father had a heart attack at 60. I stopped smoking five years ago\n[S17 E1 Unknown 01:14] Your blood pressure today is 152/94 and your pulse is 88\n[S18 E1 Unknown 01:20] I am going to order an ECG, a troponin test\n[S19 E1 Unknown 01:24] a lipid profile, and an HbA1c\n[S20 E1 Unknown 01:28] I will increase amlodipine to 10mg once daily. and continue metformin 500mg twice daily\n[S21 E1 Unknown 01:37] I am all starting Aspirin 75 milligrams once daily. and at a vastatin 40mg at night\n[S22 E1 Unknown 01:45] Is aspirin safe with my penicillin allergy?\n[S23 E1 Unknown 01:49] Yes\n[S24 E1 Unknown 01:50] Aspirin is not related to penicillin\n[S25 E1 Unknown 01:53] please come back with the test results, and go to the emergency department if the pain lasts more than 15 minutes\n[S26 E1 Unknown 02:01] Good Morning. I am Dr. Menon. What brings you in today?\n[S27 E1 Unknown 02:06] Good Morning, Dr. I have had chest tightness for about two weeks. Mostly when I climb stairs or walk fast\n[S28 E1 Unknown 02:14] Does the pain spread to your arm?\n[S29 E1 Unknown 02:17] jaw or back, any sweating or breathlessness\n[S30 E1 Unknown 02:21] Sometimes it goes to my left arm, I get a little breathless, but no sweating\n[S31 E1 Unknown 02:27] Do you have any allergies to medicines?\n[S32 E1 Unknown 02:31] Yes, I am allergic to penicillin. It gave me a bad rash and swelling of the lips\n[S33 E1 Unknown 02:37] Thank you. I will note a penicillin allergy. What medicines do you take regularly?\n[S34 E1 Unknown 02:44] I take Metformin 500 milligrams twice daily for diabetes\n[S35 E1 Unknown 02:49] and amlodipine 5 milligrams once daily for blood pressure\n[S36 E1 Unknown 02:54] Are you taking the Metformin and Amethon?"
+  },
+  "encounter2": {
+    "label": "Encounter 2 transcript (revisit)",
+    "content": "[S37 E2 Unknown 02:56] Welcome back\n[S38 E2 Unknown 02:57] Your ECG is normal and the troponin is negative\n[S39 E2 Unknown 03:01] That is good news\n[S40 E2 Unknown 03:03] The chest tightness is better. , okay\n[S41 E2 Unknown 03:05] Your HbA1c is 8.2, so I am increasing Metformin to 1000mg/d/ -twice daily\n[S42 E2 Unknown 03:13] Continue Amlodipine 10mg. review in 4 weeks\n[S43 E2 Unknown 03:18] Welcome back. Your ECG is normal and the troponin is negative\n[S44 E2 Unknown 03:24] That is good news. The chest tightness is better\n[S45 E2 Unknown 03:28] Your HbA1c is 8.2. So I am increasing Metformin to 1000mg. Twice there"
+  },
+  "todayEnc1": {
+    "label": "Today — authoritative: this consultation's own allergies, medications and vitals (they supersede the history above)",
+    "content": "E1-F12 allergy: Allergic to penicillin, gave a bad rash and swelling of the lips. [S7, S32]\nE1-F4 dose_change: Increase amlodipine to 10mg once daily. [S20]\nE1-F5 medication: Continue metformin 500mg twice daily. [S20]\nE1-F6 medication: Starting Aspirin 75 milligrams once daily. [S21]\nE1-F7 medication: Starting a vastatin 40mg at night. [S21]\nE1-F13 medication: Take Metformin 500 milligrams twice daily for diabetes. [S9, S34]\nE1-F14 medication: Take amlodipine 5 milligrams once daily for blood pressure. [S9, S34]\nVitals stated in this consultation: BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1]\nE1-F2 vital: Pulse is 88. [S17]"
+  },
+  "todayEnc2": {
+    "label": "Today — authoritative: this consultation's own allergies, medications and vitals (they supersede the history above)",
+    "content": "E1-F12 allergy: Allergic to penicillin, gave a bad rash and swelling of the lips. [S7, S32]\nE1-F4 dose_change: Increase amlodipine to 10mg once daily. [S20]\nE1-F5 medication: Continue metformin 500mg twice daily. [S20]\nE1-F6 medication: Starting Aspirin 75 milligrams once daily. [S21]\nE1-F7 medication: Starting a vastatin 40mg at night. [S21]\nE1-F13 medication: Take Metformin 500 milligrams twice daily for diabetes. [S9, S34]\nE1-F14 medication: Take amlodipine 5 milligrams once daily for blood pressure. [S9, S34]\nE2-F4 dose_change: Continue Amlodipine 10mg. [S42]\nE2-F7 dose_change: Metformin increased to 1000mg/d twice daily. [S41, S45]\nVitals stated in this consultation: BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1]\nE1-F2 vital: Pulse is 88. [S17]\nE2-F1 vital: Your ECG is normal. [S38]"
+  },
+  "noteEnc1": {
+    "Patient Demographics": "Not discussed",
+    "Risk Factors & Exposures": "History of smoking: stopped five years ago [S16]. Occupation: Automobile store incharge.",
+    "Personal & Reproductive History": "Not discussed",
+    "Family History": "Father had a heart attack at 60 [S15]. No family history of asthma was documented [Pre-Summary of Medical History].",
+    "Presenting Complaints": "Chest tightness for about two weeks, mostly when climbing stairs or walking fast. Pain sometimes goes to the left arm, with some breathlessness but no sweating [S2, S5, S27, S30].",
+    "History of Illness": "History of chest tightness for about two weeks [S2, S27]. History of heart disease in the family (father had a heart attack at 60) [S15].",
+    "Past Medical & Surgical History": "Angina/Coronary Artery Disease (CAD) with history of PCI to LAD, OM, and PRECRUX RCA (in 2015) [Pre-Summary of Medical History]. S/p Total Thyroidectomy (Right lobe, size 2.4x1.8x1.7cm; Papillary thyroid carcinoma, Classic subtype; pT2N0a). Had surgery for thyeoid recently - Pappillary carcinoma thyroid [Pre-Summary of Medical History]. S/P rotator cuff repair RT - under GA - UE - 2024 [Pre-Summary of Medical History]. S/P clavicle plating - under GA [Pre-Summary of Medical History].",
+    "Treatment History": "Medications include Metformin 500 milligrams twice daily for diabetes [S9, S34], amlodipine 5 milligrams once daily for blood pressure [S9, S34], Aspirin 75 milligrams once daily [S21], and a vastatin 40mg at night [S21]. Amlodipine was increased to 10mg once daily [E1-F4 dose_change].",
+    "Medications & Allergies": "Allergic to penicillin, which caused a bad rash and swelling of the lips [S7, S32]. Current medications include Metformin 500 milligrams twice daily for diabetes [S9, S34], amlodipine 10mg once daily for blood pressure [E1-F4 dose_change], Aspirin 75 milligrams once daily [S21], and a vastatin 40mg at night [S21].",
+    "Physical Examination": "Blood pressure: 152/94 mmHg [S17 E1]. Pulse: 88 bpm [S17 E1]. SpO2: 98 % [R1].",
+    "Investigations": "Order placed for ECG, troponin test, lipid profile, and HbA1c [E1-F19]. Vitals recorded in this consultation: BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1].",
+    "Diagnosis": "Chest tightness for about two weeks, mostly when climbing stairs or walking fast. Pain sometimes goes to the left arm, with some breathlessness but no sweating [S2, S5, S27, S30].",
+    "Plan of Care": "Order ECG, troponin test, lipid profile, and HbA1c [E1-F19]. Will increase amlodipine to 10mg once daily and continue metformin 500mg twice daily [E1-F4 dose_change, E1-F5 medication]. Starting Aspirin 75 milligrams once daily and a vastatin 40mg at night [E1-F6 medication, E1-F7 medication].",
+    "Patient Education & Consent": "Patient advised to come back with test results and go to the emergency department if chest pain lasts more than 15 minutes [S25]."
+  },
+  "noteEnc2": {
+    "Patient Identifiers": "Not discussed",
+    "Interval Since Last Visit": "Interval Since Last Visit: Not discussed",
+    "Review of Previous Plan & Adherence": "Review of Previous Plan & Adherence: Metformin was increased to 1000mg/d twice daily due to HbA1c being 8.2 [S41, S45]. Amlodipine was continued at 10mg once daily [E2-F4]. Aspirin 75 milligrams once daily and a statin 40mg at night were started [E1-F6, E1-F7].",
+    "Presenting Complaints & Updates": "Presenting Complaints & Updates: Patient reported chest tightness for about two weeks, mostly when climbing stairs or walking fast. The pain sometimes goes to the left arm, and they get a little breathless but no sweating [S2, S5, S30].",
+    "Clinical Examination Updates": "Clinical Examination Updates: Vitals recorded during this consultation were BP 152/94 mmHg and Pulse 88 bpm [S17 E1]. ECG was normal [S38, E2-F2]. Medication changes include increasing amlodipine to 10mg once daily and continuing metformin 500mg twice daily [E1-F4, E1-F5], starting Aspirin 75 milligrams once daily and a vastatin 40mg at night [E1-F6, E1-F7]. The plan is to come back with test results and go to the emergency department if the pain lasts more than 15 minutes [S25]. Metformin dosage was increased to 1000mg/d twice daily due to HbA1c being 8.2 [E2-F7, S41, S45].",
+    "Investigations Compared": "Investigations Compared: HbA1c was noted as 8.2 in the follow-up visit [E2-F4, S45]. The troponin test was negative [S38, E2-F2].",
+    "Treatment History & Response": "Treatment History & Response: Metformin was increased to 1000mg/d twice daily [E2-F7] and Amlodipine was continued at 10mg once daily [E2-F4]. Aspirin 75 milligrams once daily and a statin 40mg at night were started [E1-F6, E1-F7].",
+    "New Findings & Complications": "New Findings & Complications: No new findings or complications mentioned in this consultation.",
+    "Plan of Care – Current": "Plan of Care – Current: Continue Amlodipine 10mg. Review in 4 weeks [E2-F4].",
+    "Follow-Up & Monitoring Strategy": "Follow-Up & Monitoring Strategy: Review scheduled in 4 weeks for blood pressure and other parameters.",
+    "Patient Education & Consent": "Patient Education & Consent: Patient confirmed allergy to penicillin, which caused a bad rash and swelling of the lips [S7, S32]. Aspirin is not related to penicillin [S24].",
+    "Prepared By & Signatories": "Prepared By & Signatories: Prepared by Dr. Menon."
+  },
+  "liveGaps": {
+    "enc1": [
+      {
+        "kind": "unresolved_citation",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "past_medical_surgical_history",
+        "sectionTitle": "Past Medical & Surgical History",
+        "detail": "Citation [Pre-Summary of Medical History] in Past Medical & Surgical History does not resolve.",
+        "source": "[Pre-Summary of Medical History]"
+      },
+      {
+        "kind": "missing_fact",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "treatment_history",
+        "sectionTitle": "Treatment History",
+        "detail": "medication fact is not stated in the note: take amlodipine; 5 mg.",
+        "source": null
+      },
+      {
+        "kind": "number_mismatch",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "treatment_history",
+        "sectionTitle": "Treatment History",
+        "detail": "10 mg in Treatment History is not supported by the sources it cites.",
+        "source": null
+      },
+      {
+        "kind": "ungrounded",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "treatment_history",
+        "sectionTitle": "Treatment History",
+        "detail": "Treatment History states metformin with a dose, but S21 does not name it.",
+        "source": "S21"
+      },
+      {
+        "kind": "ungrounded",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "treatment_history",
+        "sectionTitle": "Treatment History",
+        "detail": "Treatment History states amlodipine with a dose, but S21 does not name it.",
+        "source": "S21"
+      },
+      {
+        "kind": "ungrounded",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "medications_allergies",
+        "sectionTitle": "Medications & Allergies",
+        "detail": "Medications & Allergies states metformin with a dose, but S21 does not name it.",
+        "source": "S21"
+      },
+      {
+        "kind": "ungrounded",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "medications_allergies",
+        "sectionTitle": "Medications & Allergies",
+        "detail": "Medications & Allergies states amlodipine with a dose, but S21 does not name it.",
+        "source": "S21"
+      },
+      {
+        "kind": "number_mismatch",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "plan_of_care",
+        "sectionTitle": "Plan of Care",
+        "detail": "500 mg in Plan of Care is not supported by the sources it cites.",
+        "source": null
+      },
+      {
+        "kind": "number_mismatch",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "plan_of_care",
+        "sectionTitle": "Plan of Care",
+        "detail": "40 mg in Plan of Care is not supported by the sources it cites.",
+        "source": null
+      },
+      {
+        "kind": "unresolved_citation",
+        "category": "other",
+        "safetyCritical": false,
+        "sectionKey": "family_history",
+        "sectionTitle": "Family History",
+        "detail": "Citation Pre-Summary of Medical History in Family History does not resolve.",
+        "source": "Pre-Summary of Medical History"
+      },
+      {
+        "kind": "unresolved_citation",
+        "category": "other",
+        "safetyCritical": false,
+        "sectionKey": "investigations",
+        "sectionTitle": "Investigations",
+        "detail": "Citation [E1-F19] in Investigations does not resolve.",
+        "source": "[E1-F19]"
+      },
+      {
+        "kind": "unresolved_citation",
+        "category": "other",
+        "safetyCritical": false,
+        "sectionKey": "plan_of_care",
+        "sectionTitle": "Plan of Care",
+        "detail": "Citation [E1-F19] in Plan of Care does not resolve.",
+        "source": "[E1-F19]"
+      }
+    ],
+    "enc2": [
+      {
+        "kind": "missing_fact",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "patient_identifiers",
+        "sectionTitle": "Patient Identifiers",
+        "detail": "dose_change fact is not stated in the note: metformin; 1000 mg.",
+        "source": null
+      },
+      {
+        "kind": "missing_fact",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "clinical_examination_updates",
+        "sectionTitle": "Clinical Examination Updates",
+        "detail": "medication fact is not stated in the note: take amlodipine; 5 mg.",
+        "source": null
+      },
+      {
+        "kind": "number_mismatch",
+        "category": "medication",
+        "safetyCritical": true,
+        "sectionKey": "clinical_examination_updates",
+        "sectionTitle": "Clinical Examination Updates",
+        "detail": "40 mg in Clinical Examination Updates is not supported by the sources it cites.",
+        "source": null
+      }
+    ]
+  },
+  "repairDirectiveEnc1": "Rewrite only these sections: Family History, History of Illness, Past Medical & Surgical History, Treatment History, Medications & Allergies, Investigations, Plan of Care.\nYour previous draft of these sections is below. Keep every sentence of it, except what a Fix line asks you to correct, and add each fact listed after it that the draft left out: one sentence per fact, written in English from its quoted source line and ending with that label.\nPrevious draft:\n## Family History\nFather had a heart attack at 60 [S15]. No family history of asthma was documented [Pre-Summary of Medical History].\n## History of Illness\nHistory of chest tightness for about two weeks [S2, S27]. History of heart disease in the family (father had a heart attack at 60) [S15].\n## Past Medical & Surgical History\nAngina/Coronary Artery Disease (CAD) with history of PCI to LAD, OM, and PRECRUX RCA (in 2015) [Pre-Summary of Medical History]. S/p Total Thyroidectomy (Right lobe, size 2.4x1.8x1.7cm; Papillary thyroid carcinoma, Classic subtype; pT2N0a). Had surgery for thyeoid recently - Pappillary carcinoma thyroid [Pre-Summary of Medical History]. S/P rotator cuff repair RT - under GA - UE - 2024 [Pre-Summary of Medical History]. S/P clavicle plating - under GA [Pre-Summary of Medical History].\n## Treatment History\nMedications include Metformin 500 milligrams twice daily for diabetes [S9, S34], amlodipine 5 milligrams once daily for blood pressure [S9, S34], Aspirin 75 milligrams once daily [S21], and a vastatin 40mg at night [S21]. Amlodipine was increased to 10mg once daily [E1-F4 dose_change].\n## Medications & Allergies\nAllergic to penicillin, which caused a bad rash and swelling of the lips [S7, S32]. Current medications include Metformin 500 milligrams twice daily for diabetes [S9, S34], amlodipine 10mg once daily for blood pressure [E1-F4 dose_change], Aspirin 75 milligrams once daily [S21], and a vastatin 40mg at night [S21].\n## Investigations\nOrder placed for ECG, troponin test, lipid profile, and HbA1c [E1-F19]. Vitals recorded in this consultation: BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1].\n## Plan of Care\nOrder ECG, troponin test, lipid profile, and HbA1c [E1-F19]. Will increase amlodipine to 10mg once daily and continue metformin 500mg twice daily [E1-F4 dose_change, E1-F5 medication]. Starting Aspirin 75 milligrams once daily and a vastatin 40mg at night [E1-F6 medication, E1-F7 medication].\nAdd these facts:\n- medication [S9] [S34]: \"I take Metformin 500 milligrams twice daily for diabetes\"\n- Fix: Citation [Pre-Summary of Medical History] in Family History, History of Illness, Past Medical & Surgical History does not resolve.\n- Fix: Citation [E1-F19] in Investigations, Plan of Care does not resolve.\n- Fix: Treatment History states metformin with a dose, but S21 does not name it.\n- Fix: Treatment History states amlodipine with a dose, but S21 does not name it.\n- Fix: Medications & Allergies states metformin with a dose, but S21 does not name it.\n- Fix: Medications & Allergies states amlodipine with a dose, but S21 does not name it.",
+  "ledgerFacts": [
+    {
+      "factId": "E1-F1",
+      "key": "vital:blood_pressure",
+      "kind": "vital",
+      "statement": "Blood pressure is 152/94.",
+      "numbers": [
+        {
+          "value": "152"
+        }
+      ],
+      "citations": [
+        "S17"
+      ]
+    },
+    {
+      "factId": "E1-F2",
+      "key": "vital:pulse",
+      "kind": "vital",
+      "statement": "Pulse is 88.",
+      "numbers": [],
+      "citations": [
+        "S17"
+      ]
+    },
+    {
+      "factId": "E1-F4",
+      "key": "medication:increase_amlodipine",
+      "kind": "dose_change",
+      "statement": "Increase amlodipine to 10mg once daily.",
+      "numbers": [
+        {
+          "value": "10",
+          "unit": "mg"
+        }
+      ],
+      "citations": [
+        "S20"
+      ]
+    },
+    {
+      "factId": "E1-F5",
+      "key": "medication:continue_metformin",
+      "kind": "medication",
+      "statement": "Continue metformin 500mg twice daily.",
+      "numbers": [
+        {
+          "value": "500",
+          "unit": "mg"
+        }
+      ],
+      "citations": [
+        "S20"
+      ]
+    },
+    {
+      "factId": "E1-F6",
+      "key": "medication:aspirin",
+      "kind": "medication",
+      "statement": "Starting Aspirin 75 milligrams once daily.",
+      "numbers": [
+        {
+          "value": "75",
+          "unit": "mg"
+        }
+      ],
+      "citations": [
+        "S21"
+      ]
+    },
+    {
+      "factId": "E1-F7",
+      "key": "medication:vastatin",
+      "kind": "medication",
+      "statement": "Starting a vastatin 40mg at night.",
+      "numbers": [
+        {
+          "value": "40",
+          "unit": "mg"
+        }
+      ],
+      "citations": [
+        "S21"
+      ]
+    },
+    {
+      "factId": "E1-F12",
+      "key": "allergy:penicillin",
+      "kind": "allergy",
+      "statement": "Allergic to penicillin, gave a bad rash and swelling of the lips.",
+      "numbers": [],
+      "citations": [
+        "S7",
+        "S32"
+      ]
+    },
+    {
+      "factId": "E1-F13",
+      "key": "medication:take_metformin",
+      "kind": "medication",
+      "statement": "Take Metformin 500 milligrams twice daily for diabetes.",
+      "numbers": [
+        {
+          "value": "500",
+          "unit": "mg"
+        }
+      ],
+      "citations": [
+        "S9",
+        "S34"
+      ]
+    },
+    {
+      "factId": "E1-F14",
+      "key": "medication:take_amlodipine",
+      "kind": "medication",
+      "statement": "Take amlodipine 5 milligrams once daily for blood pressure.",
+      "numbers": [
+        {
+          "value": "5",
+          "unit": "mg"
+        }
+      ],
+      "citations": [
+        "S9",
+        "S34"
+      ]
+    },
+    {
+      "factId": "E2-F1",
+      "key": "vital:ecg",
+      "kind": "vital",
+      "statement": "Your ECG is normal.",
+      "numbers": [],
+      "citations": [
+        "S38"
+      ]
+    },
+    {
+      "factId": "E2-F4",
+      "key": "medication:amlodipine",
+      "kind": "dose_change",
+      "statement": "Continue Amlodipine 10mg.",
+      "numbers": [
+        {
+          "value": "10",
+          "unit": "mg"
+        }
+      ],
+      "citations": [
+        "S42"
+      ]
+    },
+    {
+      "factId": "E2-F7",
+      "key": "medication:metformin",
+      "kind": "dose_change",
+      "statement": "Metformin increased to 1000mg/d twice daily.",
+      "numbers": [
+        {
+          "value": "1000",
+          "unit": "mg"
+        }
+      ],
+      "citations": [
+        "S41",
+        "S45"
+      ]
+    }
+  ]
+}

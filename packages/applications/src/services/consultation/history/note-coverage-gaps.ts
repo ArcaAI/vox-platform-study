@@ -14,7 +14,9 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  *  - an `ungrounded` gap names the check that raised it (an allergy agent, a dosed drug, a BP or
  *    pulse reading);
  *  - a `number_mismatch` gap names the value's unit; a vital-sign unit is a vital, a dose unit a
- *    medication; otherwise, like an `unresolved_citation`, the section it sits in decides.
+ *    medication; otherwise, like an `unresolved_citation`, the section it sits in decides;
+ *  - an `unresolved_citation` that names no source label at all (a block's name, "[Pre-Summary of
+ *    Medical History]") cites nothing that could mislead about a drug, an allergy or a vital: `other`.
  *
  * Allergy, medication and vital gaps are safety-critical: a wrong one is the error a reviewer must
  * not sign past.
@@ -64,12 +66,15 @@ const NUMBER_UNIT = /^\S+ (\S+) in /;
 const VITAL_UNITS: ReadonlySet<string> = new Set(['mmhg', 'bpm', '°c', '°f']);
 const DOSE_UNITS: ReadonlySet<string> = new Set(['mcg', 'µg', 'μg', 'ug', 'mg', 'g', 'ml', 'iu']);
 const CITATION_SOURCE = /^Citation (.+?) in /;
+/** A source label as the harness writes one: a segment, result or upload (`S7`, `R1`, `A2`) or a ledger fact (`E1-F4`). */
+const SOURCE_LABEL = /(?<![\w-])(?:[SAR]\d+|E\d+-F\d+)(?![\w-])/;
 const UNGROUNDED_SOURCE = /, but ([SAR]\d+(?: E\d+)?)/;
 
 function categoryOfSection(sectionKey: string | undefined): CoverageGapCategory {
   const key = (sectionKey ?? '').toLowerCase();
   if (/vital/.test(key)) return 'vital';
-  if (/medic|drug|prescri/.test(key)) return 'medication';
+  // "medication", never "medical" (past_medical_history is not a medication section).
+  if (/medication|medicine|drug|prescri/.test(key)) return 'medication';
   if (/allerg/.test(key)) return 'allergy';
   return 'other';
 }
@@ -94,8 +99,10 @@ export function categorizeCoverageGap(gap: Pick<StoredGap, 'kind' | 'detail' | '
       // A lab value (mmol/l, g/dl) in a medications section is not a dose.
       return bySection === 'vital' || !unit || unit === '%' ? bySection : 'other';
     }
-    case 'unresolved_citation':
-      return categoryOfSection(gap.sectionKey);
+    case 'unresolved_citation': {
+      const cited = CITATION_SOURCE.exec(gap.detail)?.[1];
+      return cited && SOURCE_LABEL.test(cited) ? categoryOfSection(gap.sectionKey) : 'other';
+    }
     default:
       return 'other';
   }
