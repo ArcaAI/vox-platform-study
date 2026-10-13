@@ -124,8 +124,15 @@ class SharedRedis {
       return 0;
     }
     if (tag.includes('live-doc:lock:renew')) return current === args[0] ? 1 : 0;
+    if (tag.includes('live-doc:lock:takeover')) {
+      if (current === undefined || current === args[0] || current === args[1]) {
+        this.kv.set(key, args[1]!);
+        return 1;
+      }
+      return 0;
+    }
     if (tag.includes('live-session:owner:put')) {
-      if (current === undefined || current.includes(args[0]!)) {
+      if (current === undefined || current.includes(args[0]!) || (!!args[3] && current.includes(args[3]))) {
         this.kv.set(key, args[1]!);
         return 1;
       }
@@ -162,8 +169,11 @@ function buildInstance(redis: SharedRedis, row: Row) {
     findById: vi.fn(async () => ({ id: CID, tenantId: TENANT, doctorId: 'doctor-1', departmentId: null, parentConsultationId: null, ...row })),
   };
   args[32] = { composeNotePlan };
+  // The STT result stream: which STT session a live session listens to.
+  const audioBridge = { subscribeToResults: vi.fn(() => new Observable<never>(() => undefined)), unsubscribeFromResults: vi.fn() };
+  args[4] = audioBridge;
   const service = new (LiveDocumentationService as unknown as new (...a: unknown[]) => LiveDocumentationService)(...args);
-  return { service, cache, subscriber, composeNotePlan };
+  return { service, cache, subscriber, composeNotePlan, audioBridge };
 }
 
 type Internals = {
@@ -171,6 +181,9 @@ type Internals = {
   claimOwnership(session: Record<string, unknown>): Promise<void>;
   teardownLocal(session?: Record<string, unknown>): void;
   FORWARD_STOP_TIMEOUT_MS: number;
+  FORWARD_START_TIMEOUT_MS: number;
+  OWNER_REGISTRATION_GRACE_MS: number;
+  instanceId: string;
 };
 const internals = (service: LiveDocumentationService): Internals => service as unknown as Internals;
 
@@ -337,5 +350,97 @@ describe('the durable read when no usable handoff record exists', () => {
     expect(read.outputs).toEqual({});
     expect(resolveTenantLane).not.toHaveBeenCalled();
     expect(redis.kv.has(HANDOFF_KEY)).toBe(false);
+  });
+});
+
+const LOCK_KEY = `consultation:live-summary:${CID}:lock`;
+const SNAPSHOT_KEY = `consultation:live-summary:${CID}:last`;
+
+const ownerOf = (redis: SharedRedis): string | undefined =>
+  (JSON.parse(redis.kv.get(OWNER_KEY) ?? 'null') as { instanceId?: string } | null)?.instanceId;
+
+describe('a start or STT re-bind that lands on an instance that does not own the session', () => {
+  it('is forwarded to the live owner, which re-binds its session to the new STT session; the receiving instance keeps nothing', async () => {
+    const redis = new SharedRedis();
+    const row: Row = { status: 'RECORDING', currentEncounterSeq: 2, segmentSeqHead: 4, metadata: GOVERNED };
+    const owner = buildInstance(redis, row);
+    const other = buildInstance(redis, row);
+    const session = await ownSession(owner.service);
+    const ownerId = internals(owner.service).instanceId;
+
+    other.service.start({ consultationId: CID, tenantId: TENANT, userId: 'doctor-1', sessionId: 'stt-session-2' });
+
+    await vi.waitFor(() => expect(session.sessionId).toBe('stt-session-2'));
+    // While the start was being forwarded the receiving instance never served it as its own.
+    expect(other.service.isActive(CID)).toBe(false);
+    expect(owner.audioBridge.subscribeToResults).toHaveBeenCalledWith('stt-session-2');
+    // The owner keeps its accumulated state — the same session object, re-bound, not a new one.
+    expect(internals(owner.service).sessions.get(CID)).toBe(session);
+    await vi.waitFor(() => expect(internals(other.service).sessions.has(CID)).toBe(false));
+    expect(redis.kv.get(LOCK_KEY)).toBe(ownerId);
+    expect(ownerOf(redis)).toBe(ownerId);
+  });
+
+  it('takes ownership when the registered owner does not answer, and seeds the session from the last live snapshot', async () => {
+    const redis = new SharedRedis();
+    const row: Row = { status: 'RECORDING', currentEncounterSeq: 2, segmentSeqHead: 4, metadata: GOVERNED };
+    const owner = buildInstance(redis, row);
+    const other = buildInstance(redis, row);
+    await ownSession(owner.service);
+    owner.subscriber.kill(); // the pod is gone; its registration has not expired yet
+    redis.kv.set(
+      SNAPSHOT_KEY,
+      JSON.stringify({ consultationId: CID, runningSummary: 'S: cough for three days', updatedAt: '2026-10-13T11:23:00.000Z', entities: [] }),
+    );
+    internals(other.service).FORWARD_START_TIMEOUT_MS = 30;
+    const otherId = internals(other.service).instanceId;
+
+    other.service.start({ consultationId: CID, tenantId: TENANT, userId: 'doctor-1', sessionId: 'stt-session-2' });
+
+    await vi.waitFor(() => expect(redis.kv.get(LOCK_KEY)).toBe(otherId));
+    await vi.waitFor(() => expect(ownerOf(redis)).toBe(otherId));
+    await vi.waitFor(() => expect(internals(other.service).sessions.has(CID)).toBe(true));
+    const taken = internals(other.service).sessions.get(CID);
+    expect(taken?.sessionId).toBe('stt-session-2');
+    expect(other.audioBridge.subscribeToResults).toHaveBeenCalledWith('stt-session-2');
+    await vi.waitFor(() => expect((taken?.lastPayload as { runningSummary?: string } | undefined)?.runningSummary).toBe('S: cough for three days'));
+    // The previous owner, should it still be alive, is told to stand down.
+    expect(redis.published.some(({ message }) => message.includes('"owner.superseded"') && message.includes(otherId))).toBe(true);
+
+    // ...and a Stop now lands on a real owner: the handoff is written and `closed` carries the seeded note.
+    row.status = 'STOPPED';
+    await other.service.stop(CID);
+    expect(JSON.parse(redis.kv.get(HANDOFF_KEY) ?? 'null')).toMatchObject({ tenantId: TENANT, encounterSeq: 2 });
+    expect(redis.closedFrames().at(-1)?.runningSummary).toBe('S: cough for three days');
+  });
+
+  it('takes ownership when the lock outlived an owner whose registration already expired', async () => {
+    const redis = new SharedRedis();
+    redis.kv.set(LOCK_KEY, 'a-pod-that-died');
+    const row: Row = { status: 'RECORDING', currentEncounterSeq: 2, segmentSeqHead: 4, metadata: GOVERNED };
+    const other = buildInstance(redis, row);
+    internals(other.service).OWNER_REGISTRATION_GRACE_MS = 10;
+    const otherId = internals(other.service).instanceId;
+
+    other.service.start({ consultationId: CID, tenantId: TENANT, userId: 'doctor-1', sessionId: 'stt-session-3' });
+
+    await vi.waitFor(() => expect(redis.kv.get(LOCK_KEY)).toBe(otherId));
+    await vi.waitFor(() => expect(ownerOf(redis)).toBe(otherId));
+    await vi.waitFor(() => expect(internals(other.service).sessions.get(CID)?.sessionId).toBe('stt-session-3'));
+  });
+
+  it('a re-bind naming the STT session the owner already listens to changes nothing on the owner', async () => {
+    const redis = new SharedRedis();
+    const row: Row = { status: 'RECORDING', currentEncounterSeq: 2, segmentSeqHead: 4, metadata: GOVERNED };
+    const owner = buildInstance(redis, row);
+    const other = buildInstance(redis, row);
+    const session = await ownSession(owner.service);
+
+    other.service.start({ consultationId: CID, tenantId: TENANT, userId: 'doctor-1', sessionId: 'stt-session-1' });
+
+    await vi.waitFor(() => expect(internals(other.service).sessions.has(CID)).toBe(false));
+    expect(owner.audioBridge.subscribeToResults).not.toHaveBeenCalled();
+    expect(session.sessionId).toBe('stt-session-1');
+    expect(redis.kv.get(LOCK_KEY)).toBe(internals(owner.service).instanceId);
   });
 });
