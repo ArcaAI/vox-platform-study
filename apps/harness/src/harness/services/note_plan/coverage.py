@@ -740,6 +740,55 @@ def repair_directive(
             "listed fact into its section, worded from its source line, and end it with that "
             "label. Keep every other fact the section needs."
         )
+    lines.extend(_repair_items(plan, result, wanted, facts, texts))
+    return "\n".join(lines)
+
+
+_UNRESOLVED_CITATION = re.compile(r"^Citation (?P<label>.+?) in (?P<title>.+) does not resolve\.$")
+_UNSUPPORTED_NUMBER = re.compile(
+    r"^(?P<value>.+?) in (?P<title>.+) is not supported by the sources it cites\.$"
+)
+
+
+def _quoted_source(fact: CriticalFact, texts: Mapping[str, list[str]]) -> str:
+    """The fact's source lines, each once: the line its label LEADS (the transcript, result or
+    upload line itself), never a restatement elsewhere that only cites it (the Today block)."""
+    quoted: list[str] = []
+    for label in fact.citations:
+        candidates = texts.get(label, ())
+        lead = [
+            line
+            for line in candidates
+            if (m := _LEAD_LABEL.match(line)) and m.group("label") == label
+        ]
+        for line in lead or candidates:
+            text = " ".join(_strip_lead_label(line).split())
+            if text and text not in quoted:
+                quoted.append(text)
+    return " ".join(quoted).strip()
+
+
+def _repair_items(
+    plan: NotePlanV1,
+    result: CoverageResultV1,
+    wanted: Collection[str],
+    facts: Mapping[str, CriticalFact],
+    texts: Mapping[str, list[str]],
+) -> list[str]:
+    """The repair's fact and Fix lines, each said once.
+
+    Missing facts that quote the same source line share one quote (``- order, plan [S18]: "…"``);
+    a citation that does not resolve is one Fix line naming every section it was used in; the
+    unsupported numbers of one section are one Fix line; any other Fix is listed once.
+    """
+    items: list[str] = []
+    quotes: dict[str, int] = {}
+    kinds: dict[str, list[str]] = {}
+    citations: dict[str, list[str]] = {}
+    citation_at: dict[str, int] = {}
+    numbers: dict[str, list[str]] = {}
+    number_at: dict[str, int] = {}
+    seen_fixes: set[str] = set()
     for gap in result.gaps:
         if gap.section_key not in wanted:
             continue
@@ -747,15 +796,47 @@ def repair_directive(
             fact = facts[gap.fact_id]
             kind = fact.kind.replace("_", " ")
             labels = " ".join(f"[{label}]" for label in fact.citations)
-            quoted = " ".join(
-                " ".join(_strip_lead_label(line).split())
-                for label in fact.citations
-                for line in texts.get(label, ())
-            ).strip()
-            if quoted:
-                lines.append(f'- {kind} {labels}: "{quoted}"')
-            else:
-                lines.append(f"- {kind}: {'; '.join(_fact_terms(fact))} {labels}".rstrip())
+            quoted = _quoted_source(fact, texts)
+            if not quoted:
+                items.append(f"- {kind}: {'; '.join(_fact_terms(fact))} {labels}".rstrip())
+                continue
+            key = f"{labels}\u0000{quoted}"
+            if key in quotes:
+                if kind not in kinds[key]:
+                    kinds[key].append(kind)
+                continue
+            quotes[key] = len(items)
+            kinds[key] = [kind]
+            items.append(key)
+        elif gap.kind == "unresolved_citation" and (m := _UNRESOLVED_CITATION.match(gap.detail)):
+            label, title = m.group("label"), m.group("title")
+            if label not in citations:
+                citations[label] = []
+                citation_at[label] = len(items)
+                items.append("")
+            if title not in citations[label]:
+                citations[label].append(title)
+        elif gap.kind == "number_mismatch" and (m := _UNSUPPORTED_NUMBER.match(gap.detail)):
+            value, title = m.group("value"), m.group("title")
+            if title not in numbers:
+                numbers[title] = []
+                number_at[title] = len(items)
+                items.append("")
+            if value not in numbers[title]:
+                numbers[title].append(value)
         elif gap.kind in ("number_mismatch", "unresolved_citation", "ungrounded"):
-            lines.append(f"- Fix: {gap.detail}")
-    return "\n".join(lines)
+            if gap.detail not in seen_fixes:
+                seen_fixes.add(gap.detail)
+                items.append(f"- Fix: {gap.detail}")
+    for key, index in quotes.items():
+        labels, quoted = key.split("\u0000", 1)
+        items[index] = f'- {", ".join(kinds[key])} {labels}: "{quoted}"'
+    for label, index in citation_at.items():
+        items[index] = f"- Fix: Citation {label} in {', '.join(citations[label])} does not resolve."
+    for title, index in number_at.items():
+        values = numbers[title]
+        verb = "is" if len(values) == 1 else "are"
+        items[index] = (
+            f"- Fix: {', '.join(values)} in {title} {verb} not supported by the sources it cites."
+        )
+    return items

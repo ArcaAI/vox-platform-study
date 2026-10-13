@@ -5,10 +5,11 @@
  * (`BP 110/60 · HR 74 … recorded 2025-06-20`), the note plan carried it as `[R1] Measured vitals: …`,
  * and the note's Physical Examination copied it — although the doctor said "Your blood pressure
  * today is 152/94 and your pulse is 88" in the same encounter. Nothing in the plan said which of the
- * two was today's. The R line now names the readings the LATEST encounter's transcript states, with
- * the line that states them, so both are carried with their provenance and the spoken one is marked
- * as the one for this encounter. An earlier encounter of the same consultation is the same visit:
- * a vital the latest encounter does not state is taken from the most recent one that does.
+ * two was today's. The R line now keeps its date and says which vitals the consultation's transcript
+ * supersedes it with; the spoken readings themselves, each with the line that states it, are stated
+ * ONCE — in the plan's Today block, beside the directive. An earlier encounter of the same
+ * consultation is the same visit: a vital the latest encounter does not state is taken from the most
+ * recent one that does.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -60,14 +61,18 @@ function snapshot(segments: Array<{ seq: number; text: string; encounterSeq?: nu
   };
 }
 
-async function resultsBlock(snap: NoteSourceSnapshot): Promise<string> {
+async function blocks(snap: NoteSourceSnapshot): Promise<{ results: string; today: string }> {
   const plan = await composeFromSnapshot(snap, { mode: 'final', system: 'SYSTEM', settings: SETTINGS, counter: exact, planId: 'plan-1' });
-  return plan.blocks.find((block) => block.role === 'results')?.content ?? '';
+  return {
+    results: plan.blocks.find((block) => block.role === 'results')?.content ?? '',
+    today: plan.blocks.find((block) => block.key === 'today')?.content ?? '',
+  };
 }
+const resultsBlock = async (snap: NoteSourceSnapshot) => (await blocks(snap)).results;
 
 describe('clinic vitals vs the readings spoken in the encounter', () => {
-  it('marks the readings the latest encounter states as the ones for this encounter, citing their line', async () => {
-    const content = await resultsBlock(
+  it('marks the clinic line superseded by the vitals the encounter states; the readings are in Today, citing their line', async () => {
+    const { results: content, today } = await blocks(
       snapshot([
         { seq: 1, text: 'Good morning, what brings you in?' },
         { seq: 2, text: 'Your blood pressure today is 152/94 and your pulse is 88. Temperature 98.6.' },
@@ -75,22 +80,23 @@ describe('clinic vitals vs the readings spoken in the encounter', () => {
     );
     const line = content.split('\n').find((l) => l.startsWith('[R2]')) ?? '';
 
-    // The clinic reading is still there, with its date…
+    // The clinic reading is still there, with its date, marked superseded for the vitals spoken…
     expect(line).toContain('BP 110/60 mmHg');
     expect(line).toContain('recorded 2025-06-20');
-    // …and today's readings, each with the transcript line that states it.
-    expect(line).toContain('BP 152/94 mmHg [S2 E1]');
-    expect(line).toContain('HR 88 bpm [S2 E1]');
-    expect(line).toContain('Temp 98.6 °F [S2 E1]');
-    expect(line).toMatch(/supersede/i);
+    expect(line).toMatch(/not this visit's reading: the BP, HR, Temp stated in this consultation \(Today block\) supersede it/);
+    expect(line).not.toContain('152/94');
+    // …and today's readings, each with the transcript line that states it, once, in Today.
+    expect(today).toContain('BP 152/94 mmHg [S2 E1]');
+    expect(today).toContain('HR 88 bpm [S2 E1]');
+    expect(today).toContain('Temp 98.6 °F [S2 E1]');
     // A reading the encounter does not state stays the clinic's alone.
-    expect(line).not.toMatch(/SpO2 \d+ % \[S/);
+    expect(today).not.toMatch(/SpO2/);
     // Only the clinic's vitals line is annotated.
     expect(content).toContain('[R1] Case note: BP 140/90 last week.');
   });
 
   it('an earlier encounter’s reading still supersedes the clinic set when the latest states none', async () => {
-    const content = await resultsBlock(
+    const { results: content, today } = await blocks(
       snapshot([
         { seq: 1, text: 'Your blood pressure is 150 over 95.', encounterSeq: 1 },
         { seq: 2, text: 'Your sugars are high.', encounterSeq: 2 },
@@ -98,8 +104,8 @@ describe('clinic vitals vs the readings spoken in the encounter', () => {
     );
     const line = content.split('\n').find((l) => l.startsWith('[R2]')) ?? '';
     expect(line).toContain(CLINIC_VITALS);
-    expect(line).toContain("encounter 1's transcript states BP 150/95 mmHg [S1 E1]");
-    expect(line).toMatch(/supersede/i);
+    expect(line).toMatch(/the BP stated in this consultation \(Today block\) supersede it/);
+    expect(today).toContain('BP 150/95 mmHg [S1 E1]');
   });
 
   it('leaves the line untouched when the encounter states no reading', async () => {
@@ -179,16 +185,16 @@ describe('NoteInputComposerService — the clinic vitals result is recognised by
 
   it('by the latest vitals item id', async () => {
     const { plan } = await compose(service('vitals-item'), 'vitals-item');
-    expect(JSON.stringify(plan.blocks)).toContain('BP 152/94 mmHg [S1 E1]');
+    expect(plan.blocks.find((block) => block.role === 'results')!.content).toMatch(/supersede/i);
   });
 
   it('by the fallback id the harness uses when the item is unreadable', async () => {
     const { plan } = await compose(service(null), 'c1:vitals');
-    expect(JSON.stringify(plan.blocks)).toContain('BP 152/94 mmHg [S1 E1]');
+    expect(plan.blocks.find((block) => block.role === 'results')!.content).toMatch(/supersede/i);
   });
 
   it('not by any other result', async () => {
     const { plan } = await compose(service('vitals-item'), 'case-note-1');
-    expect(JSON.stringify(plan.blocks)).not.toMatch(/supersede/i);
+    expect(plan.blocks.find((block) => block.role === 'results')!.content).not.toMatch(/supersede/i);
   });
 });
