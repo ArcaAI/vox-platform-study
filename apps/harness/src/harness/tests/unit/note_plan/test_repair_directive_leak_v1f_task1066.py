@@ -165,13 +165,13 @@ def _directive() -> list[str]:
 def test_the_repair_fences_the_draft_and_the_instructions_in_separate_blocks() -> None:
     lines = _directive()
 
-    draft_open = lines.index("<<<PREVIOUS_DRAFT>>>")
-    draft_close = lines.index("<<<END_PREVIOUS_DRAFT>>>")
-    instructions_open = lines.index("<<<REPAIR_INSTRUCTIONS>>>")
+    draft_open = lines.index('<<<EXTERNAL_DATA section="previous_draft">>>')
+    draft_close = lines.index("<<<END_EXTERNAL_DATA>>>")
+    instructions_open = lines.index('<<<EXTERNAL_DATA section="repair_review">>>')
     assert draft_open < draft_close < instructions_open
-    assert lines[-1] == "<<<END_REPAIR_INSTRUCTIONS>>>"
+    assert lines[-1] == "<<<END_EXTERNAL_DATA>>>"
 
-    draft = lines[draft_open + 1 : draft_close]
+    draft = lines[draft_open + 2 : draft_close]
     assert "## Prepared By & Signatories" in draft
     assert draft[-1] == DRAFTS["prepared_by_signatories"]
     assert not any(line.startswith(("- ", "Add these facts")) for line in draft)
@@ -183,10 +183,12 @@ def test_the_repair_fences_the_draft_and_the_instructions_in_separate_blocks() -
 
 
 def test_the_repair_says_the_instructions_are_never_note_text() -> None:
-    preamble = " ".join(_directive()[: _directive().index("<<<PREVIOUS_DRAFT>>>")])
+    preamble = " ".join(
+        _directive()[: _directive().index('<<<EXTERNAL_DATA section="previous_draft">>>')]
+    )
 
-    assert "never note text" in preamble
-    assert "do not copy" in preamble
+    assert "not note text" in preamble
+    assert "belongs in any section" in preamble
 
 
 # --- W6-6: the guard ------------------------------------------------------------------------------

@@ -57,21 +57,24 @@ def test_the_repair_hands_back_the_gap_section_and_asks_to_keep_every_sentence()
 
     assert lines[0] == "Rewrite only these sections: Plan."
     assert lines[1].startswith(
-        "Your previous draft of these sections is between the <<<PREVIOUS_DRAFT>>> and "
-        "<<<END_PREVIOUS_DRAFT>>> markers below"
+        "Your previous draft of these sections is the previous_draft data section below"
     )
     assert (
         "Keep every sentence of the draft, except what a Fix line asks you to correct" in lines[1]
     )
-    assert lines[2] == "<<<PREVIOUS_DRAFT>>>"
-    assert lines[3] == "## Plan"
-    assert lines[4] == SECTIONS["plan"]
-    assert lines[5:8] == [
-        "<<<END_PREVIOUS_DRAFT>>>",
-        "<<<REPAIR_INSTRUCTIONS>>>",
-        "Add these facts:",
+    assert lines[2:6] == [
+        '<<<EXTERNAL_DATA section="previous_draft">>>',
+        "--- Previous draft ---",
+        "## Plan",
+        SECTIONS["plan"],
     ]
-    assert lines[-1] == "<<<END_REPAIR_INSTRUCTIONS>>>"
+    assert lines[6:10] == [
+        "<<<END_EXTERNAL_DATA>>>",
+        '<<<EXTERNAL_DATA section="repair_review">>>',
+        "--- Repair review ---",
+        "Facts the draft left out:",
+    ]
+    assert lines[-1] == "<<<END_EXTERNAL_DATA>>>"
     # Only the gap section comes back; a section the repair does not rewrite stays out.
     assert SECTIONS["subjective"] not in "\n".join(lines)
 
@@ -87,7 +90,7 @@ def test_without_a_draft_the_repair_still_quotes_the_source_line() -> None:
 
     assert lines[0] == "Rewrite only these sections: Plan."
     assert "Previous draft:" not in lines
-    assert lines[-1] == f'- follow up [S5]: "{S5_LINE}"'
+    assert lines[-2] == f'- follow up [S5]: "{S5_LINE}"'
 
 
 def test_a_fact_whose_citation_names_no_rendered_line_falls_back_to_its_terms() -> None:
@@ -135,7 +138,9 @@ async def test_the_executor_hands_the_first_pass_text_of_the_gap_section_to_the_
     repair = requests[1]
     assert repair.kind == "repair"
     assert (
-        f"<<<PREVIOUS_DRAFT>>>\n## Plan\n{SECTIONS['plan']}\n<<<END_PREVIOUS_DRAFT>>>\n"
-        "<<<REPAIR_INSTRUCTIONS>>>\nAdd these facts:"
+        f'<<<EXTERNAL_DATA section="previous_draft">>>\n--- Previous draft ---\n## Plan\n'
+        f"{SECTIONS['plan']}\n<<<END_EXTERNAL_DATA>>>\n"
+        '<<<EXTERNAL_DATA section="repair_review">>>\n--- Repair review ---\n'
+        "Facts the draft left out:"
     ) in repair.user
     assert execution.coverage.status == "complete"

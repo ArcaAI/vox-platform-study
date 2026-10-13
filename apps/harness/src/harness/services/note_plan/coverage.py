@@ -67,6 +67,10 @@ from harness.services.note_plan.normalise import (
     contains_value,
     normalise_text,
 )
+from harness.temporal.interpreter.compose_messages import (
+    _neutralise_markers,
+    _wrap_external_data,
+)
 
 #: The measurement units the number check recognises. A lexicon of the checker, not a setting:
 #: a number with any other trailing word ("4 weeks", "2 tablets") is not checked at all, which
@@ -1425,32 +1429,37 @@ def repair_directive(
     previous = [(key, text) for key, text in previous if text]
     lines = [f"Rewrite only these sections: {titles}."]
     items = _repair_items(plan, result, wanted, facts, texts)
+    # The draft (model output) and the review (quoted source lines, Fix lines) are DATA: each is an
+    # EXTERNAL_DATA block, so the egress screen judges them as data like the transcript they came
+    # from. Outside the blocks the repair carries only this fixed wording. Fenced apart, the review
+    # also no longer reads as the rest of the draft's last section.
+    review = _external_block(REVIEW_KEY, REVIEW_LABEL, [REVIEW_HEADING, *items])
     if previous:
-        # The draft and the instructions are each fenced: unfenced, the instruction list read as
-        # the rest of the draft's last section and was copied into the note verbatim.
         lines.append(
-            f"Your previous draft of these sections is between the {DRAFT_OPEN} and "
-            f"{DRAFT_CLOSE} markers below, and what to change in it is between the "
-            f"{INSTRUCTIONS_OPEN} and {INSTRUCTIONS_CLOSE} markers after it. Keep every sentence "
-            "of the draft, except what a Fix line asks you to correct, and add each fact the "
-            "instructions list that the draft left out: one sentence per fact, written in English "
-            "from its quoted source line and ending with that label. The instructions are never "
-            "note text: do not copy them, their Fix lines, their quoted lines or the markers into "
-            "any section."
+            f"Your previous draft of these sections is the {DRAFT_KEY} data section below, and the "
+            f"review of it is the {REVIEW_KEY} data section after it. Keep every sentence of the "
+            "draft, except what a Fix line asks you to correct, and add each fact the review lists "
+            "that the draft left out: one sentence per fact, written in English from its quoted "
+            "source line and ending with that label. The review is not note text: none of its "
+            "lines, quotes or headings belongs in any section."
         )
-        lines.append(DRAFT_OPEN)
+        draft: list[str] = []
         for key, text in previous:
-            lines.extend([f"## {plan.heading_title(key)}", text])
-        lines.extend([DRAFT_CLOSE, INSTRUCTIONS_OPEN, "Add these facts:", *items])
-        lines.append(INSTRUCTIONS_CLOSE)
+            draft.extend([f"## {plan.heading_title(key)}", text])
+        lines.extend([_external_block(DRAFT_KEY, DRAFT_LABEL, draft), review])
         return "\n".join(lines)
     lines.append(
-        "The previous draft of these sections left out the facts listed below. Write each "
-        "listed fact into its section, worded from its source line, and end it with that "
-        "label. Keep every other fact the section needs."
+        f"The previous draft of these sections left out the facts in the {REVIEW_KEY} data section "
+        "below. Write each listed fact into its section, worded from its source line, and end it "
+        "with that label. Keep every other fact the section needs. The review is not note text."
     )
-    lines.extend(items)
+    lines.append(review)
     return "\n".join(lines)
+
+
+def _external_block(key: str, label: str, lines: Sequence[str]) -> str:
+    """One composer-shaped ``EXTERNAL_DATA`` block, any marker inside its lines neutralised."""
+    return _wrap_external_data(key, label, _neutralise_markers("\n".join(lines)))
 
 
 # --- Repair instructions copied into the note ---------------------------------------------------
@@ -1460,10 +1469,11 @@ def repair_directive(
 # first one on a line to the end of that line is instruction text (a line the model ran together
 # — "… Signatories: Not specified. Add these facts: - plan [S24]: "…"" — keeps what precedes it).
 
-DRAFT_OPEN = "<<<PREVIOUS_DRAFT>>>"
-DRAFT_CLOSE = "<<<END_PREVIOUS_DRAFT>>>"
-INSTRUCTIONS_OPEN = "<<<REPAIR_INSTRUCTIONS>>>"
-INSTRUCTIONS_CLOSE = "<<<END_REPAIR_INSTRUCTIONS>>>"
+DRAFT_KEY = "previous_draft"
+DRAFT_LABEL = "Previous draft"
+REVIEW_KEY = "repair_review"
+REVIEW_LABEL = "Repair review"
+REVIEW_HEADING = "Facts the draft left out:"
 
 #: From the start of the sentence a match is in (a line start, or after ". ").
 _SENTENCE_LEAD = r"(?:^|(?<=[.!?]\s))(?:(?![.!?]\s).)*?"
@@ -1471,7 +1481,10 @@ _DIRECTIVE_TEXT = re.compile(
     "|".join(
         (
             r"<<<\s*(?:END_)?(?:PREVIOUS_DRAFT|REPAIR_INSTRUCTIONS)\s*>>>",
+            r"<<<\s*(?:END_)?EXTERNAL_DATA\b[^>\n]*>>>",
+            r"---\s*(?:Previous draft|Repair review)\s*---",
             r"\bAdd these facts\s*:",
+            r"\bFacts the draft left out\s*:",
             r"(?<![\w-])Fix\s*:",
             r"\bRewrite only these sections\b",
             r"\bPrevious draft\s*:",
