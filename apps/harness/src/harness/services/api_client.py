@@ -425,11 +425,13 @@ class SpeechSynthesisResponse(BaseModel):
     characters: int = 0
 
 
-#: The live-handoff read's own timeout. The gateway answers that route within a bound well below
-#: it (``ended: false`` + ``pendingReason: NOTE_PLAN_COMPOSING`` while the note plan composes), and
-#: it stays below the ``interpreter.load_live_outputs`` activity's 30 s start-to-close, so a slow read
-#: surfaces as the activity's logged "not ready yet" rather than racing Temporal's timeout.
-LIVE_HANDOFF_READ_TIMEOUT_S = 20.0
+#: The live-handoff read's own timeout. The gateway answers that route within its note-plan wait
+#: (``ended: false`` + ``pendingReason: NOTE_PLAN_COMPOSING`` while the note plan composes) — the
+#: platform setting ``consultation.realtime.handoff.notePlanWaitMs``, at most 60 s — so the read
+#: allows the LARGEST settable wait plus 10 s, independent of the client's shared timeout. It stays
+#: below the ``interpreter.load_live_outputs`` activity's start-to-close, so a slow read surfaces as
+#: the activity's logged "not ready yet" rather than racing Temporal's timeout.
+LIVE_HANDOFF_READ_TIMEOUT_S = 70.0
 
 
 class ApiClient:
@@ -1363,7 +1365,7 @@ class ApiClient:
         return await self._get(
             f"/consultations/{consultation_id}/live-handoff",
             params,
-            timeout=min(self._timeout, LIVE_HANDOFF_READ_TIMEOUT_S),
+            timeout=LIVE_HANDOFF_READ_TIMEOUT_S,
         )
 
     async def verify_governed_prompts(

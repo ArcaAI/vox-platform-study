@@ -9,12 +9,13 @@
  * finalizer started ~45 s late.
  *
  * Contract: the read waits for an in-flight composition only for a bounded time, well below the
- * harness client timeout; past that it answers `ended: false` with a declared `pendingReason`, the
+ * harness read timeout; past that it answers `ended: false` with a declared `pendingReason`, the
  * composition keeps running and remembers its plan on the handoff record, and the next poll is
  * answered from the record without composing again.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX } from '../../../settings-registry/descriptors/consultation-realtime.descriptors';
 import { LIVE_HANDOFF_NOTE_PLAN_WAIT_MS, LiveDocumentationService } from '../live-documentation.service';
 
 const TENANT = 'tenant-handoff-bound';
@@ -65,9 +66,9 @@ describe('readLiveHandoff — bounded wait for the note plan', () => {
     vi.useRealTimers();
   });
 
-  it('bounds the wait well below the harness client timeout (30 s)', () => {
+  it('bounds the default wait by the setting ceiling the harness read timeout is sized on', () => {
     expect(LIVE_HANDOFF_NOTE_PLAN_WAIT_MS).toBeGreaterThan(0);
-    expect(LIVE_HANDOFF_NOTE_PLAN_WAIT_MS).toBeLessThanOrEqual(15_000);
+    expect(LIVE_HANDOFF_NOTE_PLAN_WAIT_MS).toBeLessThanOrEqual(CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX);
   });
 
   it('answers ended:false with a declared reason when composition outlasts the bound, then serves the remembered plan', async () => {

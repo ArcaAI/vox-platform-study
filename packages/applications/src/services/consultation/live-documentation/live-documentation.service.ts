@@ -302,6 +302,10 @@ import {
   CONSULTATION_REALTIME_GROUNDEDNESS_MAX_RETRIES_KEY,
   CONSULTATION_REALTIME_GROUNDEDNESS_RETRY_BACKOFF_MS_KEY,
   CONSULTATION_REALTIME_GROUNDEDNESS_TIMEOUT_MS_KEY,
+  CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_DEFAULT,
+  CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_KEY,
+  CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX,
+  CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MIN,
   CONSULTATION_REALTIME_HEARTBEAT_MS_KEY,
   CONSULTATION_REALTIME_STATS_TTL_SEC_KEY,
   CONSULTATION_REALTIME_TEXT_MAX_TOKENS_KEY,
@@ -1452,13 +1456,14 @@ const LIVE_CAPTURE_STATUSES: ReadonlySet<string> = new Set(['OPEN', 'RECORDING',
 const NOTE_PLAN_FAIL_CLOSED_CODES: ReadonlySet<string> = new Set([NOTE_INPUT_EXCEEDS_CONTEXT, 'NOTE_MODEL_CONTEXT_UNDECLARED']);
 
 /**
- * How long a live-handoff read waits for an in-flight note-plan composition before answering
- * `ended: false` (`pendingReason: NOTE_PLAN_COMPOSING`). Composition waits for each encounter's fact
- * ledger — an LLM job that can land a minute after the stop under load — so an unbounded read held
- * the request past the harness client's 30 s timeout. This bound sits well below it; the composition
- * keeps running and remembers its plan on the record, which the harness's next poll reads.
+ * The DEFAULT of how long a live-handoff read waits for an in-flight note-plan composition before
+ * answering `ended: false` (`pendingReason: NOTE_PLAN_COMPOSING`). The governing value is the
+ * platform setting `consultation.realtime.handoff.notePlanWaitMs` (bounded 5–60 s; the harness read
+ * and activity timeouts are sized on the upper bound). Composition waits for each encounter's fact
+ * ledger, so an unbounded read held the request past the harness client's timeout; past the bound
+ * the composition keeps running and remembers its plan on the record, which the next poll reads.
  */
-export const LIVE_HANDOFF_NOTE_PLAN_WAIT_MS = 10_000;
+export const LIVE_HANDOFF_NOTE_PLAN_WAIT_MS = CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_DEFAULT;
 
 /** The declared `pendingReason` of a handoff that has ended but whose note plan is still composing. */
 export const LIVE_HANDOFF_PENDING_NOTE_PLAN = 'NOTE_PLAN_COMPOSING';
@@ -9635,9 +9640,10 @@ return 0`;
     record: LiveHandoffRecordWithPlan,
   ): Promise<LiveHandoffRecordWithPlan | null> {
     const composition = this.composeHandoffNotePlan(consultationId, consultation, record);
+    const waitMs = await this.resolveHandoffNotePlanWaitMs(consultation?.tenantId ?? record.tenantId);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const bound = new Promise<null>((resolve) => {
-      timer = setTimeout(() => resolve(null), LIVE_HANDOFF_NOTE_PLAN_WAIT_MS);
+      timer = setTimeout(() => resolve(null), waitMs);
     });
     try {
       const planned = await Promise.race([composition, bound]);
@@ -9654,6 +9660,27 @@ return 0`;
       return planned;
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /**
+   * The governed note-plan wait for a handoff read, clamped into the descriptor's bounds (the harness
+   * timeouts assume the upper one). Never throws: an unwired facade, an absent row or a backend
+   * failure all mean the default — a settings outage must not cost the clinician the note.
+   */
+  private async resolveHandoffNotePlanWaitMs(tenantId: string | undefined): Promise<number> {
+    if (!this.effectiveSettings || !tenantId) return LIVE_HANDOFF_NOTE_PLAN_WAIT_MS;
+    try {
+      const resolved = await this.effectiveSettings.resolveEffective(CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_KEY, { tenantId });
+      const stored = storedNumber(resolved);
+      if (stored === undefined) return LIVE_HANDOFF_NOTE_PLAN_WAIT_MS;
+      return Math.min(CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX, Math.max(CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MIN, stored));
+    } catch (error) {
+      this.logger.warn({
+        message: 'Live handoff note-plan wait resolution failed — using the default',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return LIVE_HANDOFF_NOTE_PLAN_WAIT_MS;
     }
   }
 
