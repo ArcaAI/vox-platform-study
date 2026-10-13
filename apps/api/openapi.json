@@ -22256,6 +22256,120 @@
         },
         "type": "object"
       },
+      "NoteCoverageCountsResponse": {
+        "properties": {
+          "safetyCritical": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "safetyCritical"
+        ],
+        "type": "object"
+      },
+      "NoteCoverageGapResponse": {
+        "properties": {
+          "category": {
+            "description": "The safety category the gap touches, derived from the fact kind or the check that raised it.",
+            "enum": [
+              "allergy",
+              "medication",
+              "vital",
+              "other"
+            ],
+            "type": "string"
+          },
+          "detail": {
+            "description": "The coverage report`s own sentence, verbatim. Patient data.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "The coverage check that raised the gap, verbatim from the stored report (`missing_fact`, `number_mismatch`, `unresolved_citation`, `ungrounded`, `ledger_unavailable`).",
+            "example": "ungrounded",
+            "type": "string"
+          },
+          "safetyCritical": {
+            "description": "`true` for an allergy, medication or vital gap.",
+            "type": "boolean"
+          },
+          "sectionKey": {
+            "description": "The note section the gap sits in.",
+            "example": "medications_allergies",
+            "nullable": true,
+            "type": "string"
+          },
+          "sectionTitle": {
+            "description": "That section`s heading as the note states it.",
+            "example": "Medications & Allergies",
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "description": "The source label the gap names, when it names one.",
+            "example": "S7 E1",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "category",
+          "safetyCritical",
+          "sectionKey",
+          "sectionTitle",
+          "detail",
+          "source"
+        ],
+        "type": "object"
+      },
+      "NoteCoverageGapsResponse": {
+        "properties": {
+          "available": {
+            "description": "`false` when no coverage report was stored for the note (it then carries no gaps).",
+            "type": "boolean"
+          },
+          "consultationId": {
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/NoteCoverageCountsResponse"
+          },
+          "encounterSeq": {
+            "description": "The encounter the note was written in.",
+            "nullable": true,
+            "type": "number"
+          },
+          "gaps": {
+            "description": "Safety-critical gaps first, then in the note`s section order.",
+            "items": {
+              "$ref": "#/components/schemas/NoteCoverageGapResponse"
+            },
+            "type": "array"
+          },
+          "noteId": {
+            "description": "The NOTE (RAW_SUMMARY) context item id.",
+            "type": "string"
+          },
+          "reviewRequired": {
+            "description": "`true` when the coverage check left gaps a reviewer must resolve.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "noteId",
+          "consultationId",
+          "encounterSeq",
+          "available",
+          "reviewRequired",
+          "counts",
+          "gaps"
+        ],
+        "type": "object"
+      },
       "NotificationResponse": {
         "properties": {
           "createdAt": {
@@ -45615,6 +45729,62 @@
           }
         ],
         "summary": "Diff two versions of an item",
+        "tags": [
+          "admin-consultations"
+        ]
+      }
+    },
+    "/api/v1/admin/consultations/{id}/notes/{noteId}/coverage-gaps": {
+      "get": {
+        "description": "The gaps the coverage check left in a generated note (`:noteId` = the NOTE context item), decrypted and ranked for review: allergy, medication and vital gaps are `safetyCritical` and come first, then the rest in the note`s section order. A note with no stored coverage report answers `available: false` with no gaps. Audited with counts only.",
+        "operationId": "AdminConsultationHistoryController_getNoteCoverageGaps",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "NOTE (RAW_SUMMARY) context item ID",
+            "in": "path",
+            "name": "noteId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteCoverageGapsResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`)."
+          },
+          "404": {
+            "description": "No such consultation, or no such note in it, in this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Read a note`s coverage gaps",
         "tags": [
           "admin-consultations"
         ]
@@ -73241,6 +73411,65 @@
           }
         ],
         "summary": "Retrieving a single AggregateNerResponse by id",
+        "tags": [
+          "consultations"
+        ]
+      }
+    },
+    "/api/v1/consultations/{id}/notes/{noteId}/coverage-gaps": {
+      "get": {
+        "description": "The gaps the coverage check left in a generated note (`:noteId` = the NOTE context item), decrypted and ranked for the reviewer: allergy, medication and vital gaps are `safetyCritical` and come first, then the rest in the note`s section order. A note with no stored coverage report answers `available: false` with no gaps. The content is patient data. Audited with counts only.",
+        "operationId": "ConsultationHistoryController_getNoteCoverageGaps",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "NOTE (RAW_SUMMARY) context item ID",
+            "in": "path",
+            "name": "noteId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteCoverageGapsResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "The caller may not read this consultation."
+          },
+          "404": {
+            "description": "Unknown or cross-tenant consultation, or no such note in it."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Read a note`s coverage gaps",
         "tags": [
           "consultations"
         ]

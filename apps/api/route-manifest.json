@@ -3016,6 +3016,29 @@
       "apiExcluded": false
     },
     {
+      "controller": "AdminConsultationHistoryController",
+      "handler": "getNoteCoverageGaps",
+      "method": "GET",
+      "path": "/api/v1/admin/consultations/{id}/notes/{noteId}/coverage-gaps",
+      "routePath": "/admin/consultations/:id/notes/:noteId/coverage-gaps",
+      "svcScopes": [
+        "svc:admin:consultation-admin:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "Consultation"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "ConsultationTelemetryController",
       "handler": "getTelemetry",
       "method": "GET",
@@ -14335,6 +14358,26 @@
       "apiKeyForbidden": false,
       "apiKeyScopes": [
         "consultation:session:write"
+      ],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ConsultationHistoryController",
+      "handler": "getNoteCoverageGaps",
+      "method": "GET",
+      "path": "/api/v1/consultations/{id}/notes/{noteId}/coverage-gaps",
+      "routePath": "/consultations/:id/notes/:noteId/coverage-gaps",
+      "svcScopes": [
+        "svc:consultation:report:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "consultation:report:read"
       ],
       "requiredPermissions": [],
       "isPublic": false,

@@ -25,6 +25,7 @@ import type {
   GuardrailWithheldContentResponse,
   ItemVersionDetailResponse,
   ItemVersionSummaryResponse,
+  NoteCoverageGapsResponse,
   PaginatedResponse,
   PromptPreviewRequest,
   PromptPreviewResponse,
@@ -39,7 +40,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controllers AdminConsultationController, AdminConsultationHistoryController, AdminFeedbackRollupController, AdminGuardrailEvaluationController, ComposedPromptAdminController, ConsultationTelemetryController, PromptPreviewController
- * (16 routes). Several controllers sharing one scope share one
+ * (17 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -333,6 +334,22 @@ export class AdminConsultationAdminResource extends AdminResource {
       method: 'GET',
       path: `admin/consultations/${encodePathSegment(String(id))}/items/${encodePathSegment(String(itemId))}/versions/${encodePathSegment(String(n))}/diff`,
       query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Read a note`s coverage gaps
+   *
+   * The gaps the coverage check left in a generated note (`:noteId` = the NOTE context item), decrypted and ranked for review: allergy, medication and vital gaps are `safetyCritical` and come first, then the rest in the note`s section order. A note with no stored coverage report answers `available: false` with no gaps. Audited with counts only.
+   *
+   * `GET /api/v1/admin/consultations/{id}/notes/{noteId}/coverage-gaps` — `AdminConsultationHistoryController.getNoteCoverageGaps`.
+   */
+  getNoteCoverageGaps(id: string, noteId: string, options: AdminRequestOptions = {}): Promise<NoteCoverageGapsResponse> {
+    return this.request<NoteCoverageGapsResponse>({
+      method: 'GET',
+      path: `admin/consultations/${encodePathSegment(String(id))}/notes/${encodePathSegment(String(noteId))}/coverage-gaps`,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

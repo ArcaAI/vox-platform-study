@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 633 component schemas the generated surface transitively
+ * Only the 636 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -5814,6 +5814,43 @@ export interface NodePromptUpdateResponse {
   versionNumber: number;
   /** TASK-1004 — advisory: spoken-language modes the SPEECH_TO_TEXT agent’s primary engine serves only partially (`degraded`) or not at all. Never blocks; nothing is re-routed. Absent when there is nothing to report. */
   warnings?: LanguageCapabilityWarningResponse[];
+}
+
+export interface NoteCoverageCountsResponse {
+  safetyCritical: number;
+  total: number;
+}
+
+export interface NoteCoverageGapResponse {
+  /** The safety category the gap touches, derived from the fact kind or the check that raised it. */
+  category: 'allergy' | 'medication' | 'vital' | 'other';
+  /** The coverage report`s own sentence, verbatim. Patient data. */
+  detail: string;
+  /** The coverage check that raised the gap, verbatim from the stored report (`missing_fact`, `number_mismatch`, `unresolved_citation`, `ungrounded`, `ledger_unavailable`). */
+  kind: string;
+  /** `true` for an allergy, medication or vital gap. */
+  safetyCritical: boolean;
+  /** The note section the gap sits in. */
+  sectionKey: string | null;
+  /** That section`s heading as the note states it. */
+  sectionTitle: string | null;
+  /** The source label the gap names, when it names one. */
+  source: string | null;
+}
+
+export interface NoteCoverageGapsResponse {
+  /** `false` when no coverage report was stored for the note (it then carries no gaps). */
+  available: boolean;
+  consultationId: string;
+  counts: NoteCoverageCountsResponse;
+  /** The encounter the note was written in. */
+  encounterSeq: number | null;
+  /** Safety-critical gaps first, then in the note`s section order. */
+  gaps: NoteCoverageGapResponse[];
+  /** The NOTE (RAW_SUMMARY) context item id. */
+  noteId: string;
+  /** `true` when the coverage check left gaps a reviewer must resolve. */
+  reviewRequired: boolean;
 }
 
 export interface NotificationResponse {
