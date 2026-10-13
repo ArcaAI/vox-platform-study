@@ -137,6 +137,7 @@ function DetailBody({ id }: { id: string }) {
             processing={consultation.processing}
             processingReason={consultation.processingReason}
             governingRun={consultation.governingRun}
+            encounterSeq={consultation.currentEncounterSeq ?? consultation.encounters?.at(-1)?.seq}
           />
         </MetaItem>
         {/* Directly after Status, full width: which workflow governed this, and whether it worked. */}

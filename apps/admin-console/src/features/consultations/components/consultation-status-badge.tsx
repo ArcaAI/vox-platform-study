@@ -42,24 +42,26 @@ const REASON_LABEL: Record<string, { label: string; role: StatusColorRole }> = {
 /**
  * The human words for a `processingReason` (an open string column; some carry a `:n` count, e.g.
  * `NOTE_COVERAGE_GAPS:3`). Known reasons get a role; an unknown one is humanised, never hidden.
- * `NOTE_READY` is not a reason chip — it is the "Note ready" status chip.
+ * `NOTE_READY` is not a reason chip — it is the "Note ready" status chip. The reason is written for the
+ * latest encounter's note, so on a later encounter (`encounterSeq` > 1) a count names that encounter.
  */
-export function processingReasonMeta(reason: string | null | undefined): { label: string; role: StatusColorRole } | null {
+export function processingReasonMeta(reason: string | null | undefined, encounterSeq?: number | null): { label: string; role: StatusColorRole } | null {
   if (!reason || reason === NOTE_READY_REASON) return null;
   const [code, count] = reason.split(':', 2);
   const known = REASON_LABEL[code ?? ''];
   const words = known?.label ?? (code ?? reason).toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
-  return { label: count ? `${words} (${count})` : words, role: known?.role ?? 'neutral' };
+  const scope = count && encounterSeq && encounterSeq > 1 ? `, encounter ${encounterSeq}` : '';
+  return { label: count ? `${words} (${count}${scope})` : words, role: known?.role ?? 'neutral' };
 }
 
-export function consultationStatusMeta(status: string | undefined, processing?: string, processingReason?: string | null) {
+export function consultationStatusMeta(status: string | undefined, processing?: string, processingReason?: string | null, encounterSeq?: number | null) {
   const explicit = (CONSULTATION_PROCESSING as readonly string[]).includes(processing ?? '') ? (processing as ConsultationProcessing) : undefined;
   const normalized = normalizeConsultationStatus(status, explicit);
-  if (!normalized) return { status: { label: status || 'Unknown', role: 'neutral' as StatusColorRole }, processing: null, reason: processingReasonMeta(processingReason) };
+  if (!normalized) return { status: { label: status || 'Unknown', role: 'neutral' as StatusColorRole }, processing: null, reason: processingReasonMeta(processingReason, encounterSeq) };
   const reason = processingReason ?? normalized.processingReason;
   const noteReady = normalized.status === 'STOPPED' && normalized.processing === 'IDLE' && reason === NOTE_READY_REASON;
   const chip = noteReady ? NOTE_READY_META : normalized.processing === 'IDLE' ? null : PROCESSING_META[normalized.processing];
-  return { status: STATUS_META[normalized.status], processing: chip, reason: processingReasonMeta(reason) };
+  return { status: STATUS_META[normalized.status], processing: chip, reason: processingReasonMeta(reason, encounterSeq) };
 }
 
 /**
@@ -77,16 +79,19 @@ export function ConsultationStatusBadge({
   processing,
   processingReason,
   governingRun,
+  encounterSeq,
   compact = false,
 }: {
   status: string | undefined;
   processing?: string;
   processingReason?: string | null;
   governingRun?: GoverningRun | null;
+  /** The consultation's current encounter — the one `processingReason` describes. */
+  encounterSeq?: number | null;
   /** Grid-cell form: one badge plus a single truncated muted line, so the row height never grows. */
   compact?: boolean;
 }) {
-  const meta = consultationStatusMeta(status, processing, processingReason);
+  const meta = consultationStatusMeta(status, processing, processingReason, encounterSeq);
   const runChip = processing === 'FAILED' || !governingRun ? undefined : GOVERNING_RUN_CHIP[governingRun.status];
   if (compact) {
     const secondary = [meta.processing?.label, meta.reason?.label, runChip?.label].filter(Boolean).join(' \u00b7 ');

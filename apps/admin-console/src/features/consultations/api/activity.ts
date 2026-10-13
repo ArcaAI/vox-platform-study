@@ -32,9 +32,17 @@ export interface VersionDiff {
 const base = (id: string) => `admin/consultations/${encodeURIComponent(id)}`;
 const itemBase = (id: string, itemId: string) => `${base(id)}/items/${encodeURIComponent(itemId)}`;
 
+/** The gateway's page-size ceiling for the activity feed (a larger `limit` is a 400). */
+export const ACTIVITY_MAX_LIMIT = 100;
+
 export function buildActivityParams(filters: ActivityFilters = {}, cursor?: string): QueryParams {
-  const { kinds, ...rest } = filters;
-  return { ...rest, kinds: kinds && kinds.length > 0 ? kinds.join(',') : undefined, cursor };
+  const { kinds, limit, ...rest } = filters;
+  return {
+    ...rest,
+    limit: limit === undefined ? undefined : Math.min(limit, ACTIVITY_MAX_LIMIT),
+    kinds: kinds && kinds.length > 0 ? kinds.join(',') : undefined,
+    cursor,
+  };
 }
 
 export function getConsultationActivity(id: string, filters?: ActivityFilters, cursor?: string): Promise<ConsultationActivityPage> {
