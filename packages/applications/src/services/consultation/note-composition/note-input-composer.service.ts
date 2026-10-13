@@ -54,7 +54,7 @@ import {
   resultLabel,
   segmentLabel,
 } from './labelled-transcript.renderer';
-import { groupAllergies, groupMedications, isMeasuredVital, type SubstanceGroup } from './medication-currency';
+import { groupAllergies, groupMedicationLines, isMeasuredVital, type MedicationLine, type SubstanceGroup } from './medication-currency';
 import { visitReadings, withSupersedingReadings } from './stated-vitals';
 import {
   HISTORY_LABEL_PREFIX,
@@ -325,20 +325,25 @@ interface TodayFact {
 }
 
 /**
- * One Today line per drug / allergen: the current statement, with any earlier statement of the same
- * drug on that line as "previously: …", each cited (`medication-currency`).
+ * One Today line per drug / allergen: the current statement, then any undosed remark about the drug
+ * as "note: …", then any earlier statement of it as "previously: …", each cited (`medication-currency`).
  */
-function renderTodayGroup(group: SubstanceGroup<TodayFact>, earlierLabel: string, labelsFor: (citations: readonly string[]) => string[]): string {
+function renderTodayGroup(
+  group: SubstanceGroup<TodayFact> | MedicationLine<TodayFact>,
+  earlierLabel: string,
+  labelsFor: (citations: readonly string[]) => string[],
+): string {
   const labelsOf = (restatements: readonly TodayFact[]) => [
     ...new Set([...restatements].reverse().flatMap((entry) => labelsFor(entry.fact.citations))),
   ];
-  const head = renderLedgerFact(group.current[0]!.fact, labelsOf(group.current), null);
-  if (group.earlier.length === 0) return head;
-  const earlier = group.earlier.map((restatements) => {
+  const stated = (restatements: readonly TodayFact[]) => {
     const labels = labelsOf(restatements);
     return `${restatements[0]!.fact.factId} ${oneLine(restatements[0]!.fact.statement)}${labels.length > 0 ? ` [${labels.join(', ')}]` : ''}`;
-  });
-  return `${head} — ${earlierLabel}: ${earlier.join('; ')}`;
+  };
+  const head = renderLedgerFact(group.current[0]!.fact, labelsOf(group.current), null);
+  const notes = 'notes' in group && group.notes.length > 0 ? ` — note: ${group.notes.map(stated).join('; ')}` : '';
+  const earlier = group.earlier.length > 0 ? ` — ${earlierLabel}: ${group.earlier.map(stated).join('; ')}` : '';
+  return `${head}${notes}${earlier}`;
 }
 
 /**
@@ -604,12 +609,13 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   // TODAY — last, beside the directive: allergies, current medications and dose changes from the
   // ledgers (superseded ones left out, an earlier statement of a drug folded onto its current line),
   // and the vitals the transcript states. Each cited.
-  // One line per drug (the latest statement current, earlier ones as "previously") and per allergen.
+  // One line per drug (the latest statement current, an undosed remark as "note", earlier ones as
+  // "previously") and per allergen.
   const todayLines = [
     ...groupAllergies(todayFacts.filter((entry) => entry.fact.kind === 'allergy')).map((group) =>
       renderTodayGroup(group, 'also recorded', labelsFor),
     ),
-    ...groupMedications(todayFacts.filter((entry) => entry.fact.kind === 'medication' || entry.fact.kind === 'dose_change')).map((group) =>
+    ...groupMedicationLines(todayFacts.filter((entry) => entry.fact.kind === 'medication' || entry.fact.kind === 'dose_change')).map((group) =>
       renderTodayGroup(group, 'previously', labelsFor),
     ),
     ...(renderTodayVitals(statedReadings) ? [renderTodayVitals(statedReadings)!] : []),

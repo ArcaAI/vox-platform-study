@@ -273,6 +273,57 @@ export function groupMedications<E extends SubstanceFactEntry>(entries: readonly
   return groupBySubstance(entries, medicationName);
 }
 
+/**
+ * One drug's line: its {@link SubstanceGroup}, plus `notes` — statements about the drug that carry
+ * no dose (an adherence remark such as "forgets the evening dose"), newest first, each with its
+ * restatements. A note is never the drug's current statement and never a line of its own.
+ */
+export interface MedicationLine<E> extends SubstanceGroup<E> {
+  notes: E[][];
+}
+
+/**
+ * {@link groupMedications}, with each drug listed once. Within a drug that has a dosed statement, a
+ * `medication` statement with no dose is a note on its line rather than its current (or earlier)
+ * statement. A group of only such statements that names exactly one drug with a dosed line (its
+ * own key named something else — "Patient sometimes forgets the evening Metformin dose") joins that
+ * line as a note too; one naming no such drug, or several, stays a line of its own.
+ */
+export function groupMedicationLines<E extends SubstanceFactEntry>(entries: readonly E[]): Array<MedicationLine<E>> {
+  const isNote = (statements: readonly E[]) => statements[0]!.fact.kind === 'medication' && !/\d/.test(statements[0]!.fact.statement);
+  const lines: Array<MedicationLine<E>> = groupMedications(entries).map((group) => {
+    const statements = [group.current, ...group.earlier];
+    const dosed = statements.filter((restatements) => !isNote(restatements));
+    if (dosed.length === 0) return { ...group, notes: [] };
+    return { current: dosed[0]!, earlier: dosed.slice(1), notes: statements.filter(isNote) };
+  });
+
+  const names = lines.map((line) => {
+    const all = [line.current, ...line.earlier, ...line.notes].flat();
+    return new Set(
+      all
+        .flatMap((entry) => [medicationName(entry.fact), ...entry.fact.aliases.flatMap((alias) => words(alias))])
+        .filter((name): name is string => !!name),
+    );
+  });
+  const merged = new Set<number>();
+  lines.forEach((line, index) => {
+    const statements = [line.current, ...line.earlier];
+    if (line.notes.length > 0 || !statements.every(isNote)) return;
+    const said = new Set(statements.flat().flatMap((entry) => words(entry.fact.statement)));
+    const named = lines
+      .map((_, other) => other)
+      .filter(
+        (other) => other !== index && !merged.has(other) && !isNote(lines[other]!.current) && [...names[other]!].some((name) => said.has(name)),
+      );
+    if (named.length !== 1) return;
+    lines[named[0]!]!.notes.push(...statements);
+    merged.add(index);
+  });
+  const newestFirst = (a: readonly E[], b: readonly E[]) => b[0]!.encounterSeq - a[0]!.encounterSeq || b[0]!.position - a[0]!.position;
+  return lines.filter((_, index) => !merged.has(index)).map((line) => ({ ...line, notes: [...line.notes].sort(newestFirst) }));
+}
+
 export function groupAllergies<E extends SubstanceFactEntry>(entries: readonly E[]): Array<SubstanceGroup<E>> {
   return groupBySubstance(entries, allergenName);
 }
