@@ -321,6 +321,9 @@ function perDrugEntries<E extends SubstanceFactEntry>(entries: readonly E[]): E[
   });
 }
 
+/** A statement that stops or holds a drug: never a note, whatever dose it lacks. */
+const STOPS = /\b(?:stop(?:ped|ping|s)?|discontinu\w*|hold|held|withh[eo]ld\w*|omit\w*|cease[ds]?|ceasing)\b/i;
+
 /**
  * One drug's line: its {@link SubstanceGroup}, plus `notes` — statements about the drug that carry
  * no dose (an adherence remark such as "forgets the evening dose"), newest first, each with its
@@ -333,14 +336,15 @@ export interface MedicationLine<E> extends SubstanceGroup<E> {
 /**
  * {@link groupMedications}, with each drug listed once — a statement naming several drugs counted
  * once per drug, by its own part ({@link drugStatements}). Within a drug that has a dosed statement, a
- * `medication` statement with no dose is a note on its line rather than its current (or earlier)
- * statement. A group of only such statements that names exactly one drug with a dosed line (its
- * own key named something else — "Patient sometimes forgets the evening Metformin dose") joins that
- * line as a note too; one naming no such drug, or several, stays a line of its own.
+ * medication or dose-change statement with no dose is a note on its line rather than its current (or
+ * earlier) statement; one that stops or holds the drug never is. A group of only such statements that
+ * names exactly one drug with a dosed line (its own key named something else — "Patient sometimes
+ * forgets the evening Metformin dose", which the extractor may type `dose_change`) joins that line as
+ * a note too; one naming no such drug, or several, stays a line of its own.
  */
 export function groupMedicationLines<E extends SubstanceFactEntry>(entries: readonly E[]): Array<MedicationLine<E>> {
   entries = perDrugEntries(entries);
-  const isNote = (statements: readonly E[]) => statements[0]!.fact.kind === 'medication' && !/\d/.test(statements[0]!.fact.statement);
+  const isNote = (statements: readonly E[]) => !/\d/.test(statements[0]!.fact.statement) && !STOPS.test(statements[0]!.fact.statement);
   const lines: Array<MedicationLine<E>> = groupMedications(entries).map((group) => {
     const statements = [group.current, ...group.earlier];
     const dosed = statements.filter((restatements) => !isNote(restatements));

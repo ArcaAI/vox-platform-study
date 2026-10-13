@@ -4,7 +4,7 @@ import { isGuardrailExcludedItem } from '../../guardrail-notice/guardrail-item-e
 import type { ContextItemDecrypt } from '../context/client-clinical-context';
 import { parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
 import { groupAllergies, groupMedicationLines, type MedicationLine, type SubstanceGroup } from '../note-composition/medication-currency';
-import { visitReadings, type StatedReading } from '../note-composition/stated-vitals';
+import { latestReadings, readingsStatedIn, type StatedReading } from '../note-composition/stated-vitals';
 import { splitHeadedNote } from '../summary/final-note-sections';
 
 /**
@@ -17,8 +17,10 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  * Nothing enters the block that is not in a ledger, and a fact whose cited line has been edited
  * or removed since the ledger was built is left out rather than shown stale. A vital is read off
  * its cited transcript line by the same deterministic parser the note composer uses, each vital
- * from the latest encounter of the visit that states it; a ledger "vital" whose line states no
- * reading (an ECG, "BP fine") is not one.
+ * from the latest encounter of the visit that states it; when the line states no readable reading of
+ * a vital the ledger records there (the ASR garbled it), the ledger's statement of it is read
+ * instead, cited to that line. A ledger "vital" whose line and statement state no reading (an ECG,
+ * "BP fine") is not one.
  *
  * One line per medication and per allergen (`medication-currency`): the visit's latest statement of
  * a drug is current, and any earlier statement of it stays on that line as "previously: … [cite]",
@@ -210,8 +212,10 @@ function visitVitals(encounters: readonly RecordedFactsEncounter[]): Reading[] {
     const sources = sourceVersions(encounter.ledger);
     const seen = new Set<string>();
     const encounterLines: Array<{ label: string; text: string }> = [];
+    const statements: Array<{ label: string; text: string }> = [];
     for (const fact of encounter.ledger.facts) {
       if (fact.kind !== 'vital' || !isCurrent(fact, encounter)) continue;
+      statements.push({ label: citationLabels(fact, encounter.ledger).join(', '), text: fact.statement });
       for (const id of fact.citations) {
         const text = encounter.current.get(id)?.text;
         if (!text || seen.has(id)) continue;
@@ -219,10 +223,15 @@ function visitVitals(encounters: readonly RecordedFactsEncounter[]): Reading[] {
         encounterLines.push({ label: sources.get(id)!.label, text });
       }
     }
-    return { seq: encounter.ledger.encounterSeq, lines: encounterLines };
+    // A vital the cited line states no readable reading of (the ASR garbled it) is read off the
+    // ledger's statement of it, cited to the same line; a reading the line states wins.
+    const read = readingsStatedIn(encounterLines);
+    const readVitals = new Set(read.map((reading) => reading.vital));
+    const fromStatements = readingsStatedIn(statements).filter((reading) => !readVitals.has(reading.vital));
+    return { seq: encounter.ledger.encounterSeq, lines: encounterLines, readings: [...read, ...fromStatements] };
   });
 
-  const readings: Reading[] = visitReadings(lines).map((reading: StatedReading) => ({
+  const readings: Reading[] = latestReadings(lines).map((reading: StatedReading) => ({
     vital: reading.vital,
     text: reading.text,
     label: reading.label,
