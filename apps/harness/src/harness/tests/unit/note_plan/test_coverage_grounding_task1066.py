@@ -192,7 +192,12 @@ def test_an_earlier_encounters_reading_is_the_visits_when_the_latest_states_none
     # Encounter 2 states no reading; encounter 1's "150 over 95" is still this visit's BP.
     plan = _without_spoken_readings("Your blood pressure today is 152/94 and your pulse is 88.")
     result = check_coverage(plan, {**SECTIONS, "objective": "BP 110/60 mmHg, HR 74 bpm [R1]."}, {})
-    gaps = [(g.section_key, g.detail) for g in result.gaps if g.kind == "ungrounded"]
+    # The pulse no encounter states is the dated clinic reading's own gap ("records it on …").
+    gaps = [
+        (g.section_key, g.detail)
+        for g in result.gaps
+        if g.kind == "ungrounded" and "records it on" not in g.detail
+    ]
 
     assert len(gaps) == 1
     section, detail = gaps[0]
@@ -207,7 +212,9 @@ def test_no_reading_check_when_no_encounter_states_one() -> None:
     )
     result = check_coverage(plan, {**SECTIONS, "objective": "BP 110/60 mmHg, HR 74 bpm [R1]."}, {})
 
-    assert [g for g in result.gaps if g.kind == "ungrounded"] == []
+    # No transcript reading to compare with; the undated clinic set is still the dated R1's gap.
+    details = [g.detail for g in result.gaps if g.kind == "ungrounded"]
+    assert details and all("as current; R1 records it on 2025-06-20" in d for d in details)
 
 
 # --- repair ------------------------------------------------------------------------------------

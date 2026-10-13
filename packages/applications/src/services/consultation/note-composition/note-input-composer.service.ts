@@ -168,6 +168,11 @@ export interface NoteSourceSnapshot {
   attachmentTranscripts: Array<NoteSnapshotText & { encounterSeq: number | null }>;
   /** The latest note and its latest AI version, for the clinician / AI split. */
   draft: { itemId: string; versionNumber: number; latestText: string; aiText: string | null } | null;
+  /**
+   * The consultation day (`YYYY-MM-DD`, UTC) — the latest encounter's start. A results block whose
+   * every line is dated before it is labelled as history. Absent ⇒ never relabelled.
+   */
+  consultationDay?: string | null;
 }
 
 export interface NoteCompositionSettings extends NoteBudgetSettings {
@@ -277,6 +282,23 @@ interface InputModel {
   sourceIds: Record<string, NoteSourceId>;
   /** `null` when any spoken encounter has no current ledger — coverage cannot be checked. */
   criticalFacts: NoteCriticalFact[] | null;
+}
+
+const ISO_DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
+const DAY_MS = 86_400_000;
+
+/**
+ * True when every result line carries an ISO date and each line's latest date is more than a day
+ * before the consultation day (one day of slack: the day is the encounter's UTC start, a reading's
+ * date is the clinic's local one). An undated line may be today's, so it keeps the block current.
+ */
+function resultLinesAllBefore(lines: readonly string[], consultationDay: string | null | undefined): boolean {
+  const day = consultationDay ? Date.parse(`${consultationDay}T00:00:00Z`) : Number.NaN;
+  if (Number.isNaN(day) || lines.length === 0) return false;
+  return lines.every((line) => {
+    const dates = [...line.matchAll(ISO_DATE)].map((m) => Date.parse(`${m[1]}-${m[2]}-${m[3]}T00:00:00Z`)).filter((t) => !Number.isNaN(t));
+    return dates.length > 0 && Math.max(...dates) < day - DAY_MS;
+  });
 }
 
 const ATTACHMENT_BLOCK = { key: 'attachment_audio', label: 'Uploaded audio transcripts' } as const;
@@ -567,8 +589,9 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
       : [],
   );
   const resultItems = snapshot.results.filter((result) => result.text.trim()).map((result) => ref(result.itemId, result.versionNumber));
+  const resultsLabel = resultLinesAllBefore(resultLines, snapshot.consultationDay) ? `${HISTORY_LABEL_PREFIX}Results` : 'Results';
   const results: BlockDraft | null =
-    resultLines.length > 0 ? { key: 'results', role: 'results', label: 'Results', lines: resultLines, items: resultItems } : null;
+    resultLines.length > 0 ? { key: 'results', role: 'results', label: resultsLabel, lines: resultLines, items: resultItems } : null;
 
   const attachments = {
     label: ATTACHMENT_BLOCK.label,
@@ -1481,9 +1504,18 @@ export class NoteInputComposerService {
     }
 
     const visitTypes = new Map<number, string | null>();
+    let consultationDay: string | null = null;
     if (this.encounterRepository) {
       try {
-        for (const row of await this.encounterRepository.findByConsultation(consultationId)) visitTypes.set(row.seq, row.visitType ?? null);
+        let latestSeq = Number.NEGATIVE_INFINITY;
+        for (const row of await this.encounterRepository.findByConsultation(consultationId)) {
+          visitTypes.set(row.seq, row.visitType ?? null);
+          const started = row.startedAt instanceof Date ? row.startedAt : row.startedAt ? new Date(row.startedAt) : null;
+          if (row.seq > latestSeq && started && !Number.isNaN(started.getTime())) {
+            latestSeq = row.seq;
+            consultationDay = started.toISOString().slice(0, 10);
+          }
+        }
       } catch (error) {
         this.logger.warn({
           message: 'Encounter rows unreadable — visit types unknown',
@@ -1566,6 +1598,7 @@ export class NoteInputComposerService {
       results,
       attachmentTranscripts,
       draft,
+      consultationDay,
     };
   }
 

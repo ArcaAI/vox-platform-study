@@ -807,6 +807,40 @@ _EARLIER_READING = re.compile(
 )
 _ANY_BRACKET = re.compile(r"\[[^\]]*\]")
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|\n+")
+#: The vitals a note must date when it cites them to a dated result line ("recorded 2025-06-20"):
+#: blood pressure and pulse (:data:`_VITAL_READINGS`), oxygen saturation and temperature.
+_DATED_VITAL_READINGS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    *_VITAL_READINGS,
+    (
+        "SpO2",
+        re.compile(
+            r"(?<![a-z])(?:spo2|sp02|o2 sat(?:uration)?s?|oxygen saturation|saturation|sats?)"
+            r"(?![a-z])[^.;!?\d]{0,20}?(?P<value>\d{2,3})(?!\d|\.\d|/\d)"
+        ),
+    ),
+    (
+        "Temp",
+        re.compile(
+            r"(?<![a-z])(?:temp|temperature)(?![a-z])[^.;!?\d]{0,20}?"
+            r"(?P<value>\d{2,3}(?:\.\d+)?)(?![\d/])"
+        ),
+    ),
+)
+#: The date a result line was recorded on.
+_LINE_DATE = re.compile(r"\d{4}-\d{2}-\d{2}|(?<![\d/])\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b")
+#: A sentence that says its reading is the clinic's record, not this visit's.
+_CLINIC_RECORD = re.compile(r"\b(?:clinic|records?)\b")
+
+
+def _dated_vital_readings(text: str) -> dict[str, list[str]]:
+    """Every BP / pulse / SpO2 / temperature reading the (normalised) text states, by vital."""
+    found: dict[str, list[str]] = {}
+    for vital, pattern in _DATED_VITAL_READINGS:
+        for match in pattern.finditer(text):
+            value = _reading_value(match)
+            if value not in found.setdefault(vital, []):
+                found[vital].append(value)
+    return {vital: values for vital, values in found.items() if values}
 
 
 def _sentences(text: str) -> list[str]:
@@ -1066,6 +1100,33 @@ def _grounding_gaps(
                                 f"{title} states {vital} {value}, but {own_named} does not state "
                                 "it.",
                             )
+                # A vital cited to a DATED result line ("recorded 2025-06-20") is that date's
+                # reading: a sentence that neither dates it nor calls it an earlier / clinic record
+                # passes an old reading off as this visit's.
+                dated_own = [label for label in _cited(own) if label.startswith("R")]
+                if dated_own and not (_EARLIER_READING.search(body) or _CLINIC_RECORD.search(body)):
+                    stated = _dated_vital_readings(text)
+                    for label in dated_own:
+                        for line in texts[label]:
+                            date = _LINE_DATE.search(line)
+                            if not date:
+                                continue
+                            line_support = _normalise(_strip_lead_label(line))
+                            for vital, values in stated.items():
+                                # A vital the visit's transcript states is checked against
+                                # that reading below; the date check is for the rest.
+                                if vital in current:
+                                    continue
+                                for value in values:
+                                    if not contains(line_support, value):
+                                        continue
+                                    _gap(
+                                        key,
+                                        f"dated:{vital}:{value}",
+                                        f"{title} states {vital} {value} as current; "
+                                        f"{_shown(label)} records it on {date.group(0)}. State "
+                                        "that date, or say it is the clinic's earlier record.",
+                                    )
             if not current or _EARLIER_READING.search(body):
                 continue
             spoken = _normalise(
@@ -1637,6 +1698,43 @@ def _flatten_nested(match: re.Match[str]) -> str:
     return f"[{', '.join(labels)}]" if labels else match.group(0)
 
 
+#: A citation the model never closed: ``[S27`` at the end of a line, nothing after it.
+_UNCLOSED_CITATION = re.compile(r"\[(?P<body>[^\[\]\n]*)(?=\n|$)", re.MULTILINE)
+#: One part of a citation that names a label ("S27", "S8 E2 Doctor 00:00", "E1-F4 allergy").
+_LABEL_PART = re.compile(r"(?:[SAR]\d+|E\d+-F\d+)(?:\s+[^,;]*)?")
+#: Two citations separated only by a comma / semicolon: ``[S2], [S5]``.
+_CITATION_RUN = re.compile(r"\[(?P<a>[^\[\]\n]*)\][ \t]*[,;][ \t]*\[(?P<b>[^\[\]\n]*)\]")
+_COMMA_RUN = re.compile(r",(?:[ \t]*,)+")
+
+
+def _citation_body(body: str) -> bool:
+    parts = [part.strip() for part in _PART_SPLIT.split(body.strip())]
+    return bool(parts) and all(_LABEL_PART.fullmatch(part) for part in parts)
+
+
+def _close_unclosed(match: re.Match[str]) -> str:
+    """An unterminated citation, closed — whether its labels resolve is decided by the strip."""
+    body = match.group("body").strip()
+    return f"[{body}]" if _citation_body(body) else match.group(0)
+
+
+def _join_run(match: re.Match[str]) -> str:
+    a, b = match.group("a").strip(), match.group("b").strip()
+    if _citation_body(a) and _citation_body(b):
+        return f"[{a}, {b}]"
+    return match.group(0)
+
+
+def _join_citation_runs(text: str) -> str:
+    """``[S2], [S5], [S27]`` as one citation, ``[S2, S5, S27]``: a comma between citations is
+    not prose, and a reader that strips the brackets would leave ``,,`` behind."""
+    while True:
+        joined = _CITATION_RUN.sub(_join_run, text)
+        if joined == text:
+            return text
+        text = joined
+
+
 def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]]:
     """The text without the citations to a label no input carries (a fact id or segment the model
     made up), and those labels. A citation naming a known label keeps it; so does one naming an
@@ -1681,10 +1779,16 @@ def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]
             return match.group(0)
         return f"[{', '.join(kept)}]" if kept else ""
 
-    cleaned = _BRACKET.sub(_clean, _NESTED_CITATION.sub(_flatten_nested, text))
+    # An unterminated citation is closed, and a comma-separated run of citations is one, before
+    # the unknown labels are taken out — so neither a raw "[S27" nor a ",," is left behind.
+    text = _NESTED_CITATION.sub(_flatten_nested, text)
+    text = _join_citation_runs(_UNCLOSED_CITATION.sub(_close_unclosed, text))
+    cleaned = _BRACKET.sub(_clean, text)
     if removed:
         cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
         cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+        cleaned = _COMMA_RUN.sub(",", cleaned)
+        cleaned = re.sub(r"[ \t]+$", "", cleaned, flags=re.MULTILINE)
     return cleaned, removed
 
 
@@ -1782,6 +1886,7 @@ def cite_segment_labels_only(plan: NotePlanV1, text: str) -> str:
     if changed:
         cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)
         cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+        cleaned = _COMMA_RUN.sub(",", cleaned)
     return cleaned
 
 
