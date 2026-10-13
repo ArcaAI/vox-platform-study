@@ -69,6 +69,7 @@ const UNGROUNDED_DIRECTIVE_LEAK = /\brepeated the repair instructions as note te
 /** `<value> <unit> in <Title> is not supported …` */
 const NUMBER_UNIT = /^\S+ (\S+) in /;
 const VITAL_UNITS: ReadonlySet<string> = new Set(['mmhg', 'bpm', '°c', '°f']);
+const NAMED_VITAL_SOURCE = /;\s*\S+ states (?:SpO2|SPO2|HR|BP|RR|Temp|pulse|blood pressure)\b/i;
 const DOSE_UNITS: ReadonlySet<string> = new Set(['mcg', 'µg', 'μg', 'ug', 'mg', 'g', 'ml', 'iu']);
 const CITATION_SOURCE = /^Citation (.+?) in /;
 /** A source label as the harness writes one: a segment, result or upload (`S7`, `R1`, `A2`) or a ledger fact (`E1-F4`). */
@@ -100,6 +101,8 @@ export function categorizeCoverageGap(gap: Pick<StoredGap, 'kind' | 'detail' | '
     case 'number_mismatch': {
       const unit = NUMBER_UNIT.exec(gap.detail)?.[1]?.toLowerCase();
       if (unit && VITAL_UNITS.has(unit)) return 'vital';
+      // The harness names what the cited source states ("…; R1 states SpO2 98 %.").
+      if (NAMED_VITAL_SOURCE.test(gap.detail)) return 'vital';
       if (unit && DOSE_UNITS.has(unit)) return 'medication';
       const bySection = categoryOfSection(gap.sectionKey);
       // A lab value (mmol/l, g/dl) in a medications section is not a dose.
