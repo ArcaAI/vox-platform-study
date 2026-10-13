@@ -282,7 +282,7 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
               <>
                 <span className="font-mono text-xs break-all">{consultationId}</span>
                 {first ? (
-                  <ConsultationStatusBadge status={first.status} processing={first.processing} processingReason={first.processingReason} />
+                  <ConsultationStatusBadge status={first.status} processing={first.processing} processingReason={first.processingReason} encounterSeq={encounters.at(-1)?.seq} />
                 ) : null}
                 <ConsultationHeaderMeta consultationId={consultationId} />
               </>
