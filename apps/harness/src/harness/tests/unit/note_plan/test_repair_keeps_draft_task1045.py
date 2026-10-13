@@ -56,16 +56,22 @@ def test_the_repair_hands_back_the_gap_section_and_asks_to_keep_every_sentence()
     lines = _directive({"plan": SECTIONS["plan"], "subjective": SECTIONS["subjective"]})
 
     assert lines[0] == "Rewrite only these sections: Plan."
-    assert lines[1] == (
-        "Your previous draft of these sections is below. Keep every sentence of it, except what a "
-        "Fix line asks you to correct, and add each fact listed after it that the draft left out: "
-        "one sentence per fact, written in English from its quoted source line and ending with "
-        "that label."
+    assert lines[1].startswith(
+        "Your previous draft of these sections is between the <<<PREVIOUS_DRAFT>>> and "
+        "<<<END_PREVIOUS_DRAFT>>> markers below"
     )
-    assert lines[2] == "Previous draft:"
+    assert (
+        "Keep every sentence of the draft, except what a Fix line asks you to correct" in lines[1]
+    )
+    assert lines[2] == "<<<PREVIOUS_DRAFT>>>"
     assert lines[3] == "## Plan"
     assert lines[4] == SECTIONS["plan"]
-    assert lines[5] == "Add these facts:"
+    assert lines[5:8] == [
+        "<<<END_PREVIOUS_DRAFT>>>",
+        "<<<REPAIR_INSTRUCTIONS>>>",
+        "Add these facts:",
+    ]
+    assert lines[-1] == "<<<END_REPAIR_INSTRUCTIONS>>>"
     # Only the gap section comes back; a section the repair does not rewrite stays out.
     assert SECTIONS["subjective"] not in "\n".join(lines)
 
@@ -73,7 +79,7 @@ def test_the_repair_hands_back_the_gap_section_and_asks_to_keep_every_sentence()
 def test_a_missing_fact_is_quoted_from_its_source_line_with_its_label() -> None:
     lines = _directive({"plan": SECTIONS["plan"]})
 
-    assert lines[-1] == f'- follow up [S5]: "{S5_LINE}"'
+    assert lines[-2] == f'- follow up [S5]: "{S5_LINE}"'
 
 
 def test_without_a_draft_the_repair_still_quotes_the_source_line() -> None:
@@ -99,7 +105,7 @@ def test_a_fact_whose_citation_names_no_rendered_line_falls_back_to_its_terms() 
 
     lines = repair_directive(plan, result, keys, {k: SECTIONS[k] for k in keys}).splitlines()
 
-    assert lines[-1] == "- follow up: review; four weeks [S99]"
+    assert lines[-2] == "- follow up: review; four weeks [S99]"
 
 
 def _answer(sections: dict[str, str], refs: dict[str, list[str]]) -> str:
@@ -128,5 +134,8 @@ async def test_the_executor_hands_the_first_pass_text_of_the_gap_section_to_the_
 
     repair = requests[1]
     assert repair.kind == "repair"
-    assert f"Previous draft:\n## Plan\n{SECTIONS['plan']}\nAdd these facts:" in repair.user
+    assert (
+        f"<<<PREVIOUS_DRAFT>>>\n## Plan\n{SECTIONS['plan']}\n<<<END_PREVIOUS_DRAFT>>>\n"
+        "<<<REPAIR_INSTRUCTIONS>>>\nAdd these facts:"
+    ) in repair.user
     assert execution.coverage.status == "complete"

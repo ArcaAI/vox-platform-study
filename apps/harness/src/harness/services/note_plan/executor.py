@@ -35,9 +35,11 @@ from typing import Any, Literal
 
 from harness.services.note_plan.coverage import (
     check_coverage,
+    directive_leak_gap,
     gap_section_keys,
     mark_stripped_citations,
     repair_directive,
+    strip_repair_directives,
     strip_unknown_citations,
 )
 from harness.services.note_plan.merge import (
@@ -520,6 +522,25 @@ async def execute_plan(
         else:
             # The repair itself failed: the note keeps the gaps it had, and says one was tried.
             coverage = coverage.model_copy(update={"repair_passes": 1})
+
+    # Repair instructions a section copied as its own text never reach the stored note. The note is
+    # checked again without them: a fact they quoted with its label was never written, and is
+    # reported missing; a gap says what was taken out.
+    leaked = []
+    for key in regenerated:
+        if key in generated:
+            generated[key], copied = strip_repair_directives(generated[key])
+            if copied:
+                leaked.append(key)
+    if leaked:
+        rechecked = _check(coverage.repair_passes)
+        coverage = rechecked.model_copy(
+            update={
+                "status": "gaps",
+                "repair_skipped": coverage.repair_skipped,
+                "gaps": [*rechecked.gaps, *(directive_leak_gap(plan, key) for key in leaked)],
+            }
+        )
 
     if not any(_written(generated.get(key)) for key in regenerated):
         raise NotePlanEmptyNote(records)

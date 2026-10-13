@@ -202,6 +202,10 @@ _PART_SPLIT = re.compile(r"\s*[,;]\s*")
 _PLACEHOLDER = re.compile(r"^[A-Z0-9][A-Z0-9_ -]*$")
 #: A bracket in a citation's position: at the end of a clause, or before another bracket.
 _CITATION_POSITION = re.compile(r"[ \t]*(?:$|[\n.,;:!?)\]]|\[)")
+#: A bracket part built only of label-like tokens ("E1 E1", "S E1", "E3") — the shape of a segment
+#: or fact label — that names no label: an invented citation, never a redaction placeholder.
+_LABEL_LIKE_TOKEN = r"(?:[SAR]\d*|E\d+(?:-F\d+)?)"
+_LABEL_SHAPED = re.compile(rf"^{_LABEL_LIKE_TOKEN}(?:\s+{_LABEL_LIKE_TOKEN})*$")
 
 BlockNames = Sequence[tuple[str, str]]
 
@@ -260,6 +264,26 @@ def _inline_citations(text: str, names: BlockNames) -> list[str]:
 def _ref_citations(ref: str, names: BlockNames) -> list[str]:
     """:func:`citation_labels`, with a ref naming a block read as that block."""
     return _labels_in(ref) or _resolve_name(ref.strip().strip("[]"), names) or [ref.strip()]
+
+
+def _label_shaped(part: str) -> bool:
+    """A citation part shaped like a label (and naming none, :func:`_labels_in` being empty)."""
+    part = part.strip()
+    return (
+        bool(_LABEL_SHAPED.match(part)) and any(c.isdigit() for c in part) and not _labels_in(part)
+    )
+
+
+def _label_shaped_citations(text: str) -> list[str]:
+    """Every label-shaped citation part the brackets of ``text`` carry, as ``[part]``, in order."""
+    return list(
+        dict.fromkeys(
+            f"[{part.strip()}]"
+            for m in _BRACKET.finditer(text)
+            for part in _PART_SPLIT.split(m.group("body"))
+            if _label_shaped(part)
+        )
+    )
 
 
 def _shown(label: str) -> str:
@@ -1249,6 +1273,13 @@ def check_coverage(
             for label in _inline_labels(sections.get(key, ""))
             if label not in named and label not in known_labels
         )
+        # A label-shaped citation that names nothing ("[E1 E1]"), once, however it was written.
+        named_keys = {_name_key(label) for label, _ in cites}
+        cites.extend(
+            (shaped, shaped)
+            for shaped in _label_shaped_citations(sections.get(key, ""))
+            if _name_key(shaped) not in named_keys
+        )
         for label, written in dict.fromkeys(cites):
             citation_total += 1
             if label in known_labels:
@@ -1313,6 +1344,10 @@ def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]
             labels = _labels_in(part)
             if labels and not any(label in known for label in labels):
                 removed.extend(label for label in labels if label not in removed)
+                continue
+            if not labels and _label_shaped(part):
+                if part.strip() not in removed:
+                    removed.append(part.strip())
                 continue
             if not labels and _invented_name(part, cited_here):
                 if part.strip() not in removed:
@@ -1389,25 +1424,100 @@ def repair_directive(
     ]
     previous = [(key, text) for key, text in previous if text]
     lines = [f"Rewrite only these sections: {titles}."]
+    items = _repair_items(plan, result, wanted, facts, texts)
     if previous:
+        # The draft and the instructions are each fenced: unfenced, the instruction list read as
+        # the rest of the draft's last section and was copied into the note verbatim.
         lines.append(
-            "Your previous draft of these sections is below. Keep every sentence of it, except what "
-            "a Fix line asks you to correct, and add each fact listed after it that the draft left "
-            "out: one sentence per fact, written in English from its quoted source line and ending "
-            "with that label."
+            f"Your previous draft of these sections is between the {DRAFT_OPEN} and "
+            f"{DRAFT_CLOSE} markers below, and what to change in it is between the "
+            f"{INSTRUCTIONS_OPEN} and {INSTRUCTIONS_CLOSE} markers after it. Keep every sentence "
+            "of the draft, except what a Fix line asks you to correct, and add each fact the "
+            "instructions list that the draft left out: one sentence per fact, written in English "
+            "from its quoted source line and ending with that label. The instructions are never "
+            "note text: do not copy them, their Fix lines, their quoted lines or the markers into "
+            "any section."
         )
-        lines.append("Previous draft:")
+        lines.append(DRAFT_OPEN)
         for key, text in previous:
             lines.extend([f"## {plan.heading_title(key)}", text])
-        lines.append("Add these facts:")
-    else:
-        lines.append(
-            "The previous draft of these sections left out the facts listed below. Write each "
-            "listed fact into its section, worded from its source line, and end it with that "
-            "label. Keep every other fact the section needs."
-        )
-    lines.extend(_repair_items(plan, result, wanted, facts, texts))
+        lines.extend([DRAFT_CLOSE, INSTRUCTIONS_OPEN, "Add these facts:", *items])
+        lines.append(INSTRUCTIONS_CLOSE)
+        return "\n".join(lines)
+    lines.append(
+        "The previous draft of these sections left out the facts listed below. Write each "
+        "listed fact into its section, worded from its source line, and end it with that "
+        "label. Keep every other fact the section needs."
+    )
+    lines.extend(items)
     return "\n".join(lines)
+
+
+# --- Repair instructions copied into the note ---------------------------------------------------
+# A model may still copy the repair's own instructions into a section. Code takes them out of the
+# stored note before the coverage is checked, so a fact they quoted (with its label) is not counted
+# as written. Each pattern is wording only a repair directive or a coverage gap uses; from the
+# first one on a line to the end of that line is instruction text (a line the model ran together
+# — "… Signatories: Not specified. Add these facts: - plan [S24]: "…"" — keeps what precedes it).
+
+DRAFT_OPEN = "<<<PREVIOUS_DRAFT>>>"
+DRAFT_CLOSE = "<<<END_PREVIOUS_DRAFT>>>"
+INSTRUCTIONS_OPEN = "<<<REPAIR_INSTRUCTIONS>>>"
+INSTRUCTIONS_CLOSE = "<<<END_REPAIR_INSTRUCTIONS>>>"
+
+#: From the start of the sentence a match is in (a line start, or after ". ").
+_SENTENCE_LEAD = r"(?:^|(?<=[.!?]\s))(?:(?![.!?]\s).)*?"
+_DIRECTIVE_TEXT = re.compile(
+    "|".join(
+        (
+            r"<<<\s*(?:END_)?(?:PREVIOUS_DRAFT|REPAIR_INSTRUCTIONS)\s*>>>",
+            r"\bAdd these facts\s*:",
+            r"(?<![\w-])Fix\s*:",
+            r"\bRewrite only these sections\b",
+            r"\bPrevious draft\s*:",
+            r"\bYour previous draft of these sections\b",
+            r"\bCitation\s+\[[^\]\n]*\]\s+in\s+.{1,120}?\s+does not resolve\b",
+            # A gap's own detail sentence, from the start of that sentence.
+            _SENTENCE_LEAD + r"\b(?:is|are) not supported by the sources it cites\b",
+            _SENTENCE_LEAD + r"\bas this visit's reading, but encounter \d+'s transcript states\b",
+            _SENTENCE_LEAD + r"\bas current; this visit changed it to\b",
+            # A fact line: `- plan [S24]: "…"` / `- order, plan [S18] [S42]: "…"`.
+            r'(?:^|(?<=\s))-\s+[a-z][a-z_ ,]*(?:\s*\[[^\]\n]+\])+\s*:\s*"',
+        )
+    )
+)
+
+
+def strip_repair_directives(text: str) -> tuple[str, bool]:
+    """The section without any repair instruction copied into it, and whether one was.
+
+    Each line is cut at the first instruction pattern; a line left empty is dropped."""
+    kept: list[str] = []
+    removed = False
+    for line in text.splitlines():
+        match = _DIRECTIVE_TEXT.search(line)
+        if match is None:
+            kept.append(line)
+            continue
+        removed = True
+        head = line[: match.start()].rstrip(" \t-")
+        if head.strip():
+            kept.append(head)
+    if not removed:
+        return text, False
+    return "\n".join(kept).strip(), True
+
+
+def directive_leak_gap(plan: NotePlanV1, section_key: str) -> CoverageGap:
+    """The gap that says a section's copied repair instructions were taken out of the note."""
+    return CoverageGap(
+        kind="ungrounded",
+        section_key=section_key,
+        detail=(
+            f"{plan.heading_title(section_key)} repeated the repair instructions as note text; "
+            "they were removed from the note."
+        ),
+    )
 
 
 _UNRESOLVED_CITATION = re.compile(r"^Citation (?P<label>.+?) in (?P<title>.+) does not resolve\.$")
