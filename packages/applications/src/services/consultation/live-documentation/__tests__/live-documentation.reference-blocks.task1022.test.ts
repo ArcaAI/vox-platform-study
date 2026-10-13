@@ -66,7 +66,7 @@ describe('TASK-1022 — reference blocks are framed as reference', () => {
     expect(parts.instructions.split(REFERENCE_RULE)).toHaveLength(2);
     expect(parts.instructions).toContain(`\n\n${REFERENCE_RULE}\n\nFRAME\n\nCONTRACT`);
     expect(liveUserOf(parts)).toContain(
-      `${dataBlock('previous_case_notes_summary', 'PREVIOUS CASE NOTES SUMMARY', 'PRIOR')}\n\n${dataBlock('test_results', 'TEST RESULTS', TEST_RESULTS)}\n\n${dataBlock('same_day_prequel_summary', 'SAME-DAY EARLIER VISIT(S)', PREQUEL)}`,
+      `${dataBlock('previous_case_notes_summary', 'History (not this consultation) — PREVIOUS CASE NOTES SUMMARY', 'PRIOR')}\n\n${dataBlock('test_results', 'TEST RESULTS', TEST_RESULTS)}\n\n${dataBlock('same_day_prequel_summary', 'History (not this consultation) — SAME-DAY EARLIER VISIT(S)', PREQUEL)}`,
     );
     // The rule is never inside the data the model is told to treat as data.
     expect(liveUserOf(parts)).not.toContain('REFERENCE ONLY');
@@ -83,14 +83,18 @@ describe('TASK-1022 — reference blocks are framed as reference', () => {
   it('frames the prior case notes alone', () => {
     const parts = build('PRIOR');
     expect(parts.instructions).toContain(REFERENCE_RULE);
-    expect(liveUserOf(parts)).toContain(dataBlock('previous_case_notes_summary', 'PREVIOUS CASE NOTES SUMMARY', 'PRIOR'));
+    expect(liveUserOf(parts)).toContain(
+      dataBlock('previous_case_notes_summary', 'History (not this consultation) — PREVIOUS CASE NOTES SUMMARY', 'PRIOR'),
+    );
   });
 
   it('leaves Recent Vitals OUTSIDE the reference frame (the VITALS rule governs it) and ahead of the reference blocks', () => {
     const parts = build('PRIOR', undefined, 'BP 128/82 mmHg');
 
     expect(REFERENCE_RULE).not.toContain('Recent Vitals');
-    expect(liveUserOf(parts).indexOf('--- Recent Vitals ---')).toBeLessThan(liveUserOf(parts).indexOf('--- PREVIOUS CASE NOTES SUMMARY ---'));
+    expect(liveUserOf(parts).indexOf('--- Recent Vitals ---')).toBeLessThan(
+      liveUserOf(parts).indexOf('--- History (not this consultation) — PREVIOUS CASE NOTES SUMMARY ---'),
+    );
   });
 
   it('carries no reference rule when no reference block is present', () => {

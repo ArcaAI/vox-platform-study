@@ -16,6 +16,20 @@ export const TODAY_BLOCK_KEY = 'today';
 export const TODAY_BLOCK_LABEL =
   "Today — authoritative: this consultation's own allergies, medications and vitals (they supersede the history above)";
 
+/**
+ * The platform's conservative token estimate, `ceil(utf8Bytes / 2)` (only ever over-counts) — the
+ * same rule as `estimateTokens` in `text-token-count.client`, restated here so this pure module
+ * imports nothing that reaches the HTTP client (that import closes a module cycle).
+ */
+export function estimatePromptTokens(text: string): number {
+  return Math.ceil(Buffer.byteLength(text, 'utf8') / 2);
+}
+
+/** The label of an earlier-record block: the block's own name, marked as not this consultation. */
+export function historyLabel(label: string): string {
+  return `${HISTORY_LABEL_PREFIX}${label}`;
+}
+
 /** Left where a repeated passage of history was removed. */
 export const REPEATED_HISTORY_MARKER = '(repeats history text given above — omitted)';
 
@@ -226,4 +240,71 @@ export function withoutRecordedFactsSection(text: string): string {
     if (!skipping) out.push(line);
   }
   return out.length === lines.length ? text : out.join('\n').trim();
+}
+
+/**
+ * The client's previous visits as records, in their rendered order (newest first). A record starts
+ * at its heading line (`<date> · <department> · <doctor> · <title>`, the shared reader's rendering)
+ * after a blank line; a text with no such heading is one record.
+ */
+export function previousVisitRecords(text: string): string[] {
+  const lines = text.split('\n');
+  const records: string[][] = [];
+  lines.forEach((line, index) => {
+    const startsRecord = records.length === 0 || (line.includes(' · ') && index > 0 && !lines[index - 1].trim());
+    if (startsRecord) records.push([line]);
+    else records[records.length - 1].push(line);
+  });
+  return records.map((record) => record.join('\n').trim()).filter((record) => record.length > 0);
+}
+
+/** The same-day earlier visits as records, in their rendered order (oldest first): one per `### Earlier visit today` block. */
+export function sameDayPrequelRecords(text: string): string[] {
+  const records: string[][] = [];
+  for (const line of text.split('\n')) {
+    if (records.length === 0 || /^###\s+Earlier visit today\b/i.test(line)) records.push([line]);
+    else records[records.length - 1].push(line);
+  }
+  return records.map((record) => record.join('\n').trim()).filter((record) => record.length > 0);
+}
+
+/** Left in a history block that lost records to the prompt budget. */
+export function historyOmittedMarker(count: number): string {
+  return `(${count} older history record${count === 1 ? '' : 's'} omitted to fit the prompt budget)`;
+}
+
+export interface HistoryForBudget {
+  previousVisits: string;
+  sameDayPrequel: string;
+}
+
+/**
+ * Remove whole history records, OLDEST first, until at least `excessTokens` (the platform estimate,
+ * {@link estimatePromptTokens}) are gone: the previous visits from the oldest (rendered newest first, so
+ * from the end), then the same-day earlier visits from the oldest (rendered oldest first, so from
+ * the start). A block that lost records says how many in one marker line. Nothing but these two
+ * history blocks is ever cut, and a record is never cut in half.
+ */
+export function trimHistoryOldestFirst(history: HistoryForBudget, excessTokens: number): HistoryForBudget & { omittedRecords: number } {
+  const previous = previousVisitRecords(history.previousVisits);
+  const prequel = sameDayPrequelRecords(history.sameDayPrequel);
+  const size = (block: HistoryForBudget) => estimatePromptTokens(block.previousVisits) + estimatePromptTokens(block.sameDayPrequel);
+  const before = size(history);
+  let current: HistoryForBudget = { ...history };
+  let droppedPrevious = 0;
+  let droppedPrequel = 0;
+  const render = (records: string[], dropped: number, keep: (records: string[]) => string[], original: string) => {
+    if (dropped === 0) return original;
+    return [...keep(records), historyOmittedMarker(dropped)].join('\n\n');
+  };
+  while (excessTokens > 0 && before - size(current) < excessTokens) {
+    if (droppedPrevious < previous.length) droppedPrevious += 1;
+    else if (droppedPrequel < prequel.length) droppedPrequel += 1;
+    else break;
+    current = {
+      previousVisits: render(previous, droppedPrevious, (records) => records.slice(0, records.length - droppedPrevious), history.previousVisits),
+      sameDayPrequel: render(prequel, droppedPrequel, (records) => records.slice(droppedPrequel), history.sameDayPrequel),
+    };
+  }
+  return { ...current, omittedRecords: droppedPrevious + droppedPrequel };
 }

@@ -180,7 +180,8 @@ describe('the client-supplied previous visits reach the prompt', () => {
     });
 
     expect(userPrompt).toContain(
-      '<<<EXTERNAL_DATA section="previous_case_notes_summary">>>\n--- PREVIOUS CASE NOTES SUMMARY ---\n' + PREVIOUS_VISITS,
+      '<<<EXTERNAL_DATA section="previous_case_notes_summary">>>\n--- History (not this consultation) — PREVIOUS CASE NOTES SUMMARY ---\n' +
+        PREVIOUS_VISITS,
     );
   });
 

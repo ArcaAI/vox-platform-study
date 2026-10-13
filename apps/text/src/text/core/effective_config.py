@@ -232,6 +232,18 @@ class EffectiveConfigSnapshot:
             return None
         return _positive_int(group.get("liveLaneQueueTimeoutS"))
 
+    def lm_studio_live_lane_context_tokens(self) -> int | None:
+        """The live lane's context budget, ``lmStudioServing.liveLaneContextTokens``.
+
+        `lmStudio.serving.liveLaneContextTokens` (platform admin): the estimated prompt tokens
+        the live generations in flight may hold before a live generation stops borrowing
+        user-lane permits. Absent / null / invalid is "no opinion" -> None.
+        """
+        group = self.raw.get("lmStudioServing")
+        if not isinstance(group, dict):
+            return None
+        return _positive_int(group.get("liveLaneContextTokens"))
+
     def lm_studio_agent_url(self) -> str | None:
         """The LM Studio residency agent, ``lmStudioServing.agentUrl`` (TASK-1055 wave 3).
 

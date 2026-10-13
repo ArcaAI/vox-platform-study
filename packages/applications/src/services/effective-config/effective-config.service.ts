@@ -40,6 +40,8 @@ import type { AiModelService } from '../ai-model/aiModel.service';
 import { derivedLocalPath } from '../ai-model/constants';
 import { declaredContextLengthOf, platformServingProfileFrom, resolveServingProfile, servingProfileOf } from '../ai-model/serving-profile.util';
 import {
+  LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT,
+  LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_KEY,
   LM_STUDIO_LIVE_LANE_QUEUE_TIMEOUT_DEFAULT,
   LM_STUDIO_LIVE_LANE_QUEUE_TIMEOUT_KEY,
   LM_STUDIO_LIVE_LANE_SLOTS_DEFAULT,
@@ -488,8 +490,13 @@ export class EffectiveConfigService implements IEffectiveConfigService {
       // How long a live generation may wait for a permit before text refuses it.
       const wait = (await this.resolveKey(HOPE_SETTINGS_REGISTRY.getOrThrow(LM_STUDIO_LIVE_LANE_QUEUE_TIMEOUT_KEY))).value;
       const liveLaneQueueTimeoutS = typeof wait === 'number' && wait > 0 ? wait : LM_STUDIO_LIVE_LANE_QUEUE_TIMEOUT_DEFAULT;
+      // How much of the shared KV cache the live generations in flight may hold before a live
+      // generation stops borrowing user-lane permits.
+      const context = (await this.resolveKey(HOPE_SETTINGS_REGISTRY.getOrThrow(LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_KEY))).value;
+      const liveLaneContextTokens = typeof context === 'number' && context > 0 ? context : LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT;
       const agentUrl = this.lmStudioAgentUrl();
-      return agentUrl ? { parallel, liveLaneSlots, liveLaneQueueTimeoutS, agentUrl } : { parallel, liveLaneSlots, liveLaneQueueTimeoutS };
+      const concurrency = { parallel, liveLaneSlots, liveLaneQueueTimeoutS, liveLaneContextTokens };
+      return agentUrl ? { ...concurrency, agentUrl } : concurrency;
     }
     if (service !== 'lmstudio') return undefined;
 

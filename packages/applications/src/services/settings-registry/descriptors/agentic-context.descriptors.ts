@@ -67,6 +67,15 @@ export const AGENTIC_CONTEXT_DEFAULTS = {
   'transcript.mode': 'whole' as AgenticTranscriptMode,
   // Per-run token budget. 0 ⇒ unbounded.
   'tokenBudget.perRun': 0,
+  // Per-CALL prompt budget for the realtime-tier prompts (every live flush and the pre-summary), in
+  // the platform's conservative estimate (UTF-8 bytes / 2, which only over-counts). Over it, history
+  // is trimmed — whole records, oldest first — and nothing else. 0 ⇒ unbounded.
+  //
+  // TASK-1066 — 24000 (≈ 48 KB ≈ 12.8k gemma tokens). Measured on the cluster 2026-10-13: a live
+  // flush was 18.1–18.9k tokens and three of them beside three pre-summaries overflowed LM Studio's
+  // 65,536-token context shared by its 8 parallel slots. At this budget three live flushes, three
+  // pre-summaries and their output fit in that context with room for the user lane.
+  'realtimePrompt.maxTokens': 24000,
 } as const;
 
 export type AgenticContextKnobKey = keyof typeof AGENTIC_CONTEXT_DEFAULTS;
@@ -78,7 +87,7 @@ export type AgenticContextKnobKey = keyof typeof AGENTIC_CONTEXT_DEFAULTS;
 // see `SettingDescriptor.envOverride` (TASK-940).
 const META: Record<
   AgenticContextKnobKey,
-  { dataType: SettingDescriptor['dataType']; label: string; description: string; envOverride: readonly string[] }
+  { dataType: SettingDescriptor['dataType']; label: string; description: string; envOverride?: readonly string[] }
 > = {
   'liveDelta.maxChars': {
     dataType: 'number',
@@ -117,6 +126,13 @@ const META: Record<
     description: 'Per-run token budget. 0 = unbounded.',
     envOverride: ['AGENTIC_CONTEXT_TOKEN_BUDGET_PER_RUN'],
   },
+  // No env override: a new knob is control-plane only.
+  'realtimePrompt.maxTokens': {
+    dataType: 'number',
+    label: 'Realtime prompt budget (estimated tokens)',
+    description:
+      "Per-call prompt budget for every live flush and the pre-summary, in estimated tokens (UTF-8 bytes / 2, which only over-counts). Over it, the prior-visit and same-day history are trimmed, whole records, oldest first; the transcript, the note so far and the clinician notes are never cut. Size it so the live lane's concurrent prompts fit the serving engine's context. 0 = unbounded.",
+  },
 };
 
 export const AGENTIC_CONTEXT_KEY_PREFIX = 'agentic.context.';
@@ -139,5 +155,5 @@ export const AGENTIC_CONTEXT_SETTINGS: SettingDescriptor[] = (
   label: META[knob].label,
   description: META[knob].description,
   default: AGENTIC_CONTEXT_DEFAULTS[knob],
-  envOverride: META[knob].envOverride,
+  ...(META[knob].envOverride ? { envOverride: META[knob].envOverride } : {}),
 }));

@@ -136,7 +136,7 @@ describe('LiveDocumentationService — agentic.context.* live lane', () => {
     expect(bothSet.minIntervalMs).toBe(9_000);
   });
 
-  it('resolves ALL SIX live knobs through the facade', async () => {
+  it('resolves ALL SEVEN live knobs through the facade', async () => {
     // claimCheck.minBytes was removed (F-21): the claim-check offload is a
     // Temporal-history concern owned entirely by the harness
     // (HARNESS_CLAIM_CHECK_MIN_BYTES); it never governed anything in the live
@@ -153,6 +153,8 @@ describe('LiveDocumentationService — agentic.context.* live lane', () => {
         // TASK-939 R7 — the cadence floor joined the governed set.
         'agentic.context.liveFlush.minIntervalMs',
         'agentic.context.liveFlush.segmentThreshold',
+        // The per-call prompt budget the live turn is fitted to.
+        'agentic.context.realtimePrompt.maxTokens',
         'agentic.context.tokenBudget.perRun',
         'agentic.context.transcript.mode',
       ].sort(),

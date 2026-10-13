@@ -246,6 +246,11 @@ export interface EffectiveLmStudioServingConcurrency {
    */
   liveLaneQueueTimeoutS: number;
   /**
+   * `lmStudio.serving.liveLaneContextTokens`: the estimated prompt tokens the live generations in
+   * flight may hold before a live generation stops borrowing idle user-lane permits.
+   */
+  liveLaneContextTokens: number;
+  /**
    * TASK-1055 wave 3 — the LM Studio residency agent (the gateway's `LMSTUDIO_AGENT_URL`). Text asks
    * it to ensure a model is loaded, with the model's serving profile, before each request. Omitted
    * when the gateway has none.
