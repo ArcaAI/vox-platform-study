@@ -38,7 +38,7 @@ function paragraphsOf(text: string): string[] {
  * and anything else the instruction does not say, stays where it was.
  */
 export function withoutRepeatedInstruction(parts: LivePromptParts, renderedInstruction: string): LivePromptParts {
-  const prefix = parts.instructionParts.find((part) => part.key === LIVE_STABLE_PREFIX_PART_KEY);
+  const prefix = parts.instructionParts?.find((part) => part.key === LIVE_STABLE_PREFIX_PART_KEY);
   if (!prefix || renderedInstruction.trim().length === 0) return parts;
 
   const instruction = paragraphsOf(renderedInstruction);
