@@ -1286,6 +1286,37 @@ function withoutReferenceOnly(
 }
 
 /**
+ * A `revision` without a `contradiction` set aside when the same section also carries an `addition`.
+ *
+ * `revision` wins over `addition` only because a contradiction is the stronger claim — and without
+ * one there is no claim: on a section with content the rewrite is refused anyway, and on an empty
+ * section a bare revision ("None") would become the first content. Either way the addition, the
+ * ordinary contribution, was discarded with it (live run: ~1.2k completion tokens stored as 94
+ * characters, then every later flush refused). The addition is kept; a rewrite of a section that has
+ * content is reported in `refusedKeys` so the fold still counts it. A revision with no addition
+ * beside it is left alone — the fold's existing rules decide it.
+ */
+function withoutUnjustifiedRevisions(
+  turn: ParsedTurn,
+  existing: ReadonlyMap<string, string>,
+): { readonly turn: ParsedTurn; readonly refusedKeys: ReadonlySet<string> } {
+  const refusedKeys = new Set<string>();
+  let changed = false;
+  const next: Record<string, TurnSection> = {};
+  for (const [key, section] of Object.entries(turn)) {
+    if (section.revision === undefined || section.contradiction || section.addition === undefined) {
+      next[key] = section;
+      continue;
+    }
+    changed = true;
+    next[key] = { addition: section.addition };
+    const before = existing.get(key) ?? '';
+    if (before.trim().length > 0 && !isNothingStatedPlaceholder(before)) refusedKeys.add(key);
+  }
+  return { turn: changed ? next : turn, refusedKeys };
+}
+
+/**
  * Fold a turn onto the prior note.
  *
  * Returns the note after the turn, the per-section writes it implies, and anything refused. The
@@ -1303,7 +1334,8 @@ export function applyTurn(
   // TASK-1022 — placeholders out first (a caller may build a turn without `parseTurnJson`), then
   // same-turn repeats routed to one section. Both are pure rewrites of the TURN; the fold below is
   // unchanged apart from the placeholder-only cleanup.
-  const routed = routeSameTurnRepeats(withoutPlaceholders(rawTurn), compiled, existing);
+  const justified = withoutUnjustifiedRevisions(withoutPlaceholders(rawTurn), existing);
+  const routed = routeSameTurnRepeats(justified.turn, compiled, existing);
   // TASK-1022 (D-GROUND) — then the grounding guard, AFTER routing, because it judges the section a
   // sentence finally lands in. Only when the caller supplied what the turn may be grounded in.
   const grounded = grounding ? withoutReferenceOnly(routed, compiled, grounding) : undefined;
@@ -1355,6 +1387,9 @@ export function applyTurn(
     // the store refuses a machine `replace` on it.
     const placeholderOnly = isNothingStatedPlaceholder(before);
     const base = placeholderOnly ? '' : before;
+    // A revision set aside before the fold (no contradiction, an addition beside it) is still a
+    // refusal of the rewrite it asked for; the addition then folds below as the ordinary case.
+    if (justified.refusedKeys.has(sectionKey)) refusals.push({ sectionKey, reason: 'revision-without-contradiction' });
 
     // `revision` wins over `addition` when a turn supplies both: a contradiction is the stronger
     // claim about the same text, and applying the append too would re-add content the revision has
