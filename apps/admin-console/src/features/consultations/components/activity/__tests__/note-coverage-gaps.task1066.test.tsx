@@ -80,6 +80,14 @@ describe('NoteCoverageGapsSection', () => {
     expect(within(items[1]).queryByText('Safety-critical')).toBeNull();
   });
 
+  it('names its region by the encounter and carries no heading of its own', async () => {
+    stubFetch(() => Response.json(RESULT));
+    renderWithProviders(<NoteCoverageGapsSection consultationId="c-1" noteId="n-1" />);
+    const section = await screen.findByRole('region', { name: 'Review gaps — encounter 2' });
+    expect(within(section).queryByRole('heading')).toBeNull();
+    expect(within(section).getByText('Review gaps')).toBeDefined();
+  });
+
   it('shows a skeleton while loading', () => {
     stubFetch(() => new Promise<Response>(() => undefined));
     renderWithProviders(<NoteCoverageGapsSection consultationId="c-1" noteId="n-1" />);

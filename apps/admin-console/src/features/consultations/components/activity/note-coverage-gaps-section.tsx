@@ -67,6 +67,8 @@ export function NoteCoverageGapsSection({ consultationId, noteId }: { consultati
   const query = useNoteCoverageGaps(consultationId, noteId);
   if (query.error instanceof GatewayError && query.error.status === 404) return null;
 
+  // Each note's section is its own landmark, so its name says which encounter it belongs to.
+  const label = query.data?.encounterSeq ? `Review gaps — encounter ${query.data.encounterSeq}` : 'Review gaps';
   let body: React.ReactNode;
   if (query.isPending) {
     body = <SectionSkeleton />;
@@ -94,10 +96,8 @@ export function NoteCoverageGapsSection({ consultationId, noteId }: { consultati
   }
 
   return (
-    <section aria-labelledby={`review-gaps-${noteId}`} className="mt-3 flex flex-col gap-2 border-t pt-2">
-      <h3 id={`review-gaps-${noteId}`} className="text-sm font-semibold">
-        Review gaps
-      </h3>
+    <section aria-label={label} className="mt-3 flex flex-col gap-2 border-t pt-2">
+      <p className="text-sm font-semibold">Review gaps</p>
       {body}
     </section>
   );

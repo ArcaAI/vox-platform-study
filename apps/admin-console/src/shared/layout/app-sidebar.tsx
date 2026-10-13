@@ -76,7 +76,7 @@ export function AppSidebar() {
     // than a `left` override because the primitive's own collapse rule is a
     // `left` calc — a second `left` utility would race it in the cascade.
     <Sidebar collapsible="offcanvas" className="md:translate-x-14">
-      <SidebarHeader>
+      <SidebarHeader role="navigation" aria-label="Home">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
