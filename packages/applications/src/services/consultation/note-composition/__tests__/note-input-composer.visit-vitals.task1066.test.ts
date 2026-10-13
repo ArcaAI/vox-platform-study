@@ -5,7 +5,8 @@
  * Live failure (cluster, ArcaAI, encounter 2 of consultation 01a13368…): the doctor said "Your
  * blood pressure today is 152/94 and your pulse is 88" in encounter 1 (S17); encounter 2 (a results
  * review minutes later) stated no vital, so the encounter-2 note prompt carried the clinic's
- * 2025-06-20 set with no supersession at all, and the note stated only that set.
+ * 2025-06-20 set with no supersession at all, and the note stated only that set. The clinic line
+ * now says it is superseded; the visit's readings, each cited, are stated once in the Today block.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -51,10 +52,13 @@ function snapshot(segments: Array<{ seq: number; encounterSeq: number; text: str
   };
 }
 
-async function vitalsLine(snap: NoteSourceSnapshot): Promise<string> {
+async function vitals(snap: NoteSourceSnapshot): Promise<{ line: string; today: string }> {
   const plan = await composeFromSnapshot(snap, { mode: 'final', system: 'SYSTEM', settings: SETTINGS, counter: exact, planId: 'plan-1' });
   const results = plan.blocks.find((block) => block.role === 'results')?.content ?? '';
-  return results.split('\n').find((line) => line.startsWith('[R1]')) ?? '';
+  return {
+    line: results.split('\n').find((line) => line.startsWith('[R1]')) ?? '',
+    today: plan.blocks.find((block) => block.key === 'today')?.content ?? '',
+  };
 }
 
 /** The live encounter 1 (S16–S18) and encounter 2 (S31–S36) lines. */
@@ -72,32 +76,32 @@ const ENCOUNTER_2 = [
 
 describe('the clinic vitals line is superseded by the visit’s spoken readings', () => {
   it('encounter 2 states none: encounter 1’s reading supersedes, named as encounter 1’s', async () => {
-    const line = await vitalsLine(snapshot([...ENCOUNTER_1, ...ENCOUNTER_2]));
+    const { line, today } = await vitals(snapshot([...ENCOUNTER_1, ...ENCOUNTER_2]));
 
     expect(line).toContain(CLINIC_VITALS);
-    expect(line).toContain("encounter 1's transcript states BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1]");
-    expect(line).toMatch(/supersede/i);
-    expect(line).not.toContain("this encounter's transcript");
+    expect(line).toMatch(/the BP, HR stated in this consultation \(Today block\) supersede it/);
+    expect(today).toContain('BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1]');
   });
 
   it('each vital from the most recent encounter that states it', async () => {
-    const line = await vitalsLine(snapshot([...ENCOUNTER_1, ...ENCOUNTER_2, { seq: 37, encounterSeq: 2, text: 'Your BP now is 138/86' }]));
+    const { today } = await vitals(snapshot([...ENCOUNTER_1, ...ENCOUNTER_2, { seq: 37, encounterSeq: 2, text: 'Your BP now is 138/86' }]));
 
-    expect(line).toContain("this encounter's transcript states BP 138/86 mmHg [S37 E2]");
-    expect(line).toContain("encounter 1's transcript states HR 88 bpm [S17 E1]");
-    expect(line).not.toContain('152/94');
+    expect(today).toContain('BP 138/86 mmHg [S37 E2]');
+    expect(today).toContain('HR 88 bpm [S17 E1]');
+    expect(today).not.toContain('152/94');
   });
 
   it('a reading of the latest encounter is still "this encounter’s"', async () => {
-    const line = await vitalsLine(snapshot(ENCOUNTER_1));
+    const { line, today } = await vitals(snapshot(ENCOUNTER_1));
 
-    expect(line).toContain("this encounter's transcript states BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1], which supersede it");
-    expect(line).not.toContain("encounter 1's transcript");
+    expect(line).toMatch(/supersede it/);
+    expect(today).toBe('Vitals stated in this consultation: BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1]');
   });
 
   it('no encounter states a reading: the clinic line is unchanged', async () => {
-    const line = await vitalsLine(snapshot(ENCOUNTER_2));
+    const { line, today } = await vitals(snapshot(ENCOUNTER_2));
 
     expect(line).toBe(`[R1] ${CLINIC_VITALS}`);
+    expect(today).toBe('');
   });
 });

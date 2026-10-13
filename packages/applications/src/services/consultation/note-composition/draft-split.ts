@@ -1,5 +1,6 @@
 import { splitHeadedNote } from '../summary/final-note-sections';
 import type { NoteHeading } from './note-plan.types';
+import { isRecordedFactsTitle } from './prompt-hygiene';
 
 /**
  * Split the consultation's latest note into what the clinician changed and what is still the AI's
@@ -12,7 +13,9 @@ import type { NoteHeading } from './note-plan.types';
  * A section the clinician deleted is reported as removed rather than silently disappearing.
  *
  * Sections are cut with the reference client's own heading rule (`splitHeadedNote`); a note with no
- * headings is one section keyed `note`.
+ * headings is one section keyed `note`. The platform's own "Today's Recorded Facts" section, which
+ * every stored note ends with, is never a section of the draft: it restates the transcript and the
+ * plan carries those facts once, in its Today block.
  */
 
 export interface DraftSection {
@@ -55,6 +58,7 @@ export function noteSections(content: string, headings: readonly NoteHeading[]):
     return sections;
   }
   for (const span of spans) {
+    if (isRecordedFactsTitle(span.title)) continue;
     const heading = byTitle.get(titleKey(span.title));
     const key = heading?.key ?? derivedKey(span.title);
     const text = content.slice(span.start, span.end).trim();

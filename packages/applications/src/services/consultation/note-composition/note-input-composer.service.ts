@@ -54,6 +54,17 @@ import {
   segmentLabel,
 } from './labelled-transcript.renderer';
 import { visitReadings, withSupersedingReadings } from './stated-vitals';
+import {
+  HISTORY_LABEL_PREFIX,
+  PRE_SUMMARY_HISTORY_LABEL,
+  TODAY_BLOCK_KEY,
+  TODAY_BLOCK_LABEL,
+  clinicReadingTexts,
+  collapseRepeatedSegments,
+  dedupeHistoryTexts,
+  renderTodayVitals,
+  withoutRecordedFactsSection,
+} from './prompt-hygiene';
 import { planNoteBudget, planSectionGroups, type BudgetPlan, type NoteBudgetSettings, type PlannerPriorEncounter } from './note-budget-planner';
 import {
   NOTE_INPUT_EXCEEDS_CONTEXT,
@@ -84,12 +95,18 @@ import { NoteTokenCounterToken, estimateTokens, type NoteTokenCounter, type Toke
  * Prompt Inspector go through.
  *
  * Inputs, in their fixed block order (stable prefix first, for KV-cache reuse across calls):
- *   pre-summary of earlier case notes and the other background history → every encounter before
- *   the last (verbatim, or its fact ledger + the segments the ledger cites) → results → uploaded
- *   audio transcripts → the last encounter, always verbatim → the latest note split into the
- *   clinician's edited sections and the AI's untouched draft. The clinician's sections are always
- *   carried; the AI draft only while warm start (`HarnessPolicy.warmStartEnabled`) is not off — a
- *   withheld AI draft shows as `sources.draft.aiSections` with no `draft_ai` block.
+ *   HISTORY — the pre-summary of earlier case notes and the other earlier-visit background, each
+ *   labelled `History (not this consultation) — …`, with every passage that repeats one already
+ *   given (and any restatement of the dated clinic vitals line) carried once → every encounter
+ *   before the last (verbatim, or its fact ledger + the segments the ledger cites) → results →
+ *   uploaded audio transcripts → the last encounter, always verbatim → the latest note split into
+ *   the clinician's edited sections and the AI's untouched draft → TODAY, last, beside the
+ *   directive: the consultation's current allergies, medications and dose changes from its fact
+ *   ledgers and the vitals its transcript states, each cited — the one place those are restated.
+ *   The clinician's sections are always carried; the AI draft only while warm start
+ *   (`HarnessPolicy.warmStartEnabled`) is not off — a withheld AI draft shows as
+ *   `sources.draft.aiSections` with no `draft_ai` block. A run of transcript lines that repeats an
+ *   earlier run of its encounter word for word (an ingest duplicate) is carried once.
  *
  * Never an input: the encounter recap (display-only) and the live SOAP snapshot (retired as a
  * source). Every transcript line carries its label (`[S12 E1 Doctor 03:10]`), results `[R1]`, audio
@@ -251,6 +268,8 @@ interface InputModel {
   /** Encounters with no speech at all — listed in `sources`, never a block. */
   silent: EncounterModel[];
   results: BlockDraft | null;
+  /** The consultation's own authoritative facts, placed last (beside the directive); `null` when there are none. */
+  today: BlockDraft | null;
   attachments: { label: string; lines: Array<{ itemId: string; versionNumber: number; line: string }> };
   drafts: BlockDraft[];
   sourceIds: Record<string, NoteSourceId>;
@@ -289,6 +308,37 @@ function anchorsOf(fact: LedgerFact): string[] {
   return anchors;
 }
 
+/** Earlier-visit background keys: history, labelled and de-duplicated with the pre-summary. */
+const HISTORY_BACKGROUND_KEYS: ReadonlySet<string> = new Set(['prior_visit_summary', 'previous_visits', 'same_day_prequel']);
+
+const TODAY_FACT_KINDS: ReadonlySet<string> = new Set(['allergy', 'medication', 'dose_change', 'vital']);
+
+/**
+ * The facts the Today block restates: every current (not superseded) allergy, medication and dose
+ * change of the consultation's ledgers, and a ledger vital only when none of its values is one the
+ * transcript's stated readings already carry.
+ */
+function currentSafetyFacts(
+  encounters: readonly NoteSnapshotEncounter[],
+  superseded: ReadonlyMap<string, string>,
+  readings: ReadonlyArray<{ text: string }>,
+): Array<{ fact: LedgerFact; ledgerItemId: string; ledgerVersion: number }> {
+  // `BP 152/94 mmHg` → 152/94, 152, 94: a ledger vital naming any of them restates a stated reading.
+  const statedValues = new Set(
+    readings.flatMap((reading) => (reading.text.match(/\d+(?:\.\d+)?(?:\/\d+)?/g) ?? []).flatMap((v) => [v, ...v.split('/')])),
+  );
+  const out: Array<{ fact: LedgerFact; ledgerItemId: string; ledgerVersion: number }> = [];
+  for (const encounter of encounters) {
+    if (!encounter.ledger || encounter.segments.length === 0) continue;
+    for (const fact of encounter.ledger.ledger.facts) {
+      if (!TODAY_FACT_KINDS.has(fact.kind) || superseded.has(fact.factId)) continue;
+      if (fact.kind === 'vital' && fact.numbers.some((n) => statedValues.has(n.value))) continue;
+      out.push({ fact, ledgerItemId: encounter.ledger.itemId, ledgerVersion: encounter.ledger.versionNumber });
+    }
+  }
+  return out;
+}
+
 function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): InputModel {
   const sourceIds: Record<string, NoteSourceId> = {};
   const labelOf = new Map<string, string>();
@@ -315,6 +365,20 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   const labelsFor = (citations: readonly string[]) => [
     ...new Set(citations.map((id) => labelOf.get(id)).filter((label): label is string => !!label)),
   ];
+  const citedSegmentIds = new Set(ledgers.flatMap((ledger) => ledger.facts.flatMap((fact) => fact.citations)));
+
+  // The visit's spoken readings (each vital from the most recent encounter that states it).
+  const spokenSeqsAll = new Set(encounters.filter((encounter) => encounter.segments.length > 0).map((encounter) => encounter.seq));
+  const statedReadings = visitReadings(
+    encounters
+      .filter((encounter) => spokenSeqsAll.has(encounter.seq))
+      .map((encounter) => ({
+        seq: encounter.seq,
+        lines: encounter.segments.map((segment) => ({ label: `${segmentLabel(segment.segmentSeq)} E${encounter.seq}`, text: segment.text })),
+      })),
+  );
+  const todayFacts = currentSafetyFacts(encounters, superseded, statedReadings);
+  const todayFactIds = new Set(todayFacts.map((entry) => entry.fact.factId));
 
   const encounterModels: EncounterModel[] = encounters.map((encounter) => {
     const visitType = visitTypeOf(encounter.visitType);
@@ -327,14 +391,19 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
         text: segment.text,
       }),
     );
+    const collapsed = collapseRepeatedSegments(encounter.segments, encounter.seq, (index) => citedSegmentIds.has(encounter.segments[index].id));
+    const verbatimLines = encounter.segments.flatMap((_, index) => [
+      ...(collapsed.markers.has(index) ? [collapsed.markers.get(index)!] : []),
+      ...(collapsed.kept.has(index) ? [lines[index]] : []),
+    ]);
     const verbatim: BlockDraft | null =
       lines.length > 0
         ? {
             key: `encounter_${encounter.seq}`,
             role: 'encounter_transcript',
             label: `Encounter ${encounter.seq} transcript (${visitType})`,
-            lines,
-            items: encounter.segments.map((segment) => ref(segment.id, segment.versionNumber)),
+            lines: verbatimLines,
+            items: encounter.segments.filter((_, index) => collapsed.kept.has(index)).map((segment) => ref(segment.id, segment.versionNumber)),
           }
         : null;
 
@@ -345,7 +414,10 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
       const cited = new Set(ledger.ledger.facts.flatMap((fact) => fact.citations));
       const citedLines = encounter.segments.flatMap((segment, index) => (cited.has(segment.id) ? [lines[index]] : []));
       const citedItems = encounter.segments.filter((segment) => cited.has(segment.id)).map((segment) => ref(segment.id, segment.versionNumber));
-      const ledgerLines = ledger.ledger.facts.map((fact) => renderLedgerFact(fact, labelsFor(fact.citations), superseded.get(fact.factId) ?? null));
+      // A fact the Today block carries is stated there, not here as well.
+      const ledgerLines = ledger.ledger.facts
+        .filter((fact) => !todayFactIds.has(fact.factId))
+        .map((fact) => renderLedgerFact(fact, labelsFor(fact.citations), superseded.get(fact.factId) ?? null));
       reduced = {
         cited:
           citedLines.length > 0
@@ -361,7 +433,7 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
           key: `ledger_${encounter.seq}`,
           role: 'encounter_ledger',
           label: `Encounter ${encounter.seq} fact ledger`,
-          lines: ledgerLines,
+          lines: ledgerLines.length > 0 ? ledgerLines : ["(this encounter's allergies, medications and vitals are in the Today block)"],
           items: [ref(ledger.itemId, ledger.versionNumber)],
         },
         itemId: ledger.itemId,
@@ -405,37 +477,48 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   }
   const silent = encounterModels.filter((encounter) => encounter.verbatim === null);
 
+  // HISTORY — earlier records, labelled as such, each passage carried once. The clinic vitals set
+  // is carried once too: as its dated, cited result line, never again inside the history.
   const head: BlockDraft[] = [];
+  const history: Array<{ key: string; label: string; text: string; items?: NoteBlockItem[] }> = [];
   const preSummary = snapshot.preSummary?.text.trim();
   if (preSummary && snapshot.preSummary)
-    head.push({
+    history.push({
       key: 'pre_summary',
-      role: 'pre_summary',
-      label: 'Pre-summary',
-      lines: [preSummary],
+      label: PRE_SUMMARY_HISTORY_LABEL,
+      text: preSummary,
       items: [ref(snapshot.preSummary.itemId, snapshot.preSummary.versionNumber)],
     });
+  const others: BlockDraft[] = [];
   for (const entry of snapshot.background) {
     const text = entry.text.trim();
-    if (text) head.push({ key: entry.key, role: 'pre_summary', label: entry.label, lines: [text] });
+    if (!text) continue;
+    if (HISTORY_BACKGROUND_KEYS.has(entry.key)) history.push({ key: entry.key, label: `${HISTORY_LABEL_PREFIX}${entry.label}`, text });
+    else others.push({ key: entry.key, role: 'pre_summary', label: entry.label, lines: [text] });
   }
+  const clinicReadings = clinicReadingTexts(snapshot.results.filter((result) => result.clinicVitals).map((result) => result.text));
+  const historyTexts = dedupeHistoryTexts(
+    history.map((entry) => withoutRecordedFactsSection(entry.text)),
+    clinicReadings,
+  );
+  history.forEach((entry, index) => {
+    if (historyTexts[index])
+      head.push({
+        key: entry.key,
+        role: 'pre_summary',
+        label: entry.label,
+        lines: [historyTexts[index]],
+        ...(entry.items ? { items: entry.items } : {}),
+      });
+  });
+  head.push(...others);
 
   // The clinic's typed vitals may be days or months old; a reading this visit's transcript states
-  // (each vital from the most recent encounter that states it) is today's. Both stay in the plan,
-  // each with its provenance, and the spoken one is marked as the one for this encounter.
-  const spokenSeqs = new Set(spoken.map((encounter) => encounter.seq));
-  const currentSeq = spoken.length > 0 ? Math.max(...spokenSeqs) : undefined;
-  const statedReadings = visitReadings(
-    encounters
-      .filter((encounter) => spokenSeqs.has(encounter.seq))
-      .map((encounter) => ({
-        seq: encounter.seq,
-        lines: encounter.segments.map((segment) => ({ label: `${segmentLabel(segment.segmentSeq)} E${encounter.seq}`, text: segment.text })),
-      })),
-  );
+  // is today's. The clinic line keeps its date and says it is superseded; the spoken readings are
+  // stated once, cited, in the Today block.
   const resultLines = snapshot.results.flatMap((result, index) =>
     result.text.trim()
-      ? [renderLabelledLine(resultLabel(index), result.clinicVitals ? withSupersedingReadings(result.text, statedReadings, currentSeq) : result.text)]
+      ? [renderLabelledLine(resultLabel(index), result.clinicVitals ? withSupersedingReadings(result.text, statedReadings) : result.text)]
       : [],
   );
   const resultItems = snapshot.results.filter((result) => result.text.trim()).map((result) => ref(result.itemId, result.versionNumber));
@@ -478,6 +561,30 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
       });
   }
 
+  // TODAY — last, beside the directive: allergies, current medications and dose changes from the
+  // ledgers (superseded ones left out), and the vitals the transcript states. Each cited.
+  const todayLines = [
+    ...todayFacts
+      .filter((entry) => entry.fact.kind === 'allergy')
+      .map((entry) => renderLedgerFact(entry.fact, labelsFor(entry.fact.citations), null)),
+    ...todayFacts
+      .filter((entry) => entry.fact.kind === 'medication' || entry.fact.kind === 'dose_change')
+      .map((entry) => renderLedgerFact(entry.fact, labelsFor(entry.fact.citations), null)),
+    ...(renderTodayVitals(statedReadings) ? [renderTodayVitals(statedReadings)!] : []),
+    ...todayFacts.filter((entry) => entry.fact.kind === 'vital').map((entry) => renderLedgerFact(entry.fact, labelsFor(entry.fact.citations), null)),
+  ];
+  const todayItems = [...new Map(todayFacts.map((entry) => [entry.ledgerItemId, ref(entry.ledgerItemId, entry.ledgerVersion)])).values()];
+  const today: BlockDraft | null =
+    todayLines.length > 0
+      ? {
+          key: TODAY_BLOCK_KEY,
+          role: 'encounter_ledger',
+          label: TODAY_BLOCK_LABEL,
+          lines: todayLines,
+          ...(todayItems.length > 0 ? { items: todayItems } : {}),
+        }
+      : null;
+
   const criticalFacts: NoteCriticalFact[] = [];
   for (const encounter of encounters) {
     for (const fact of encounter.ledger?.ledger.facts ?? []) {
@@ -505,6 +612,7 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     last: ordered.length > 0 ? ordered[ordered.length - 1] : null,
     silent,
     results,
+    today,
     attachments,
     drafts,
     sourceIds,
@@ -634,6 +742,7 @@ function orderedBlocks(model: InputModel, reduced: ReadonlySet<number>): BlockDr
     });
   if (model.last?.verbatim) blocks.push(model.last.verbatim);
   blocks.push(...model.drafts);
+  if (model.today) blocks.push(model.today);
   return blocks;
 }
 
@@ -666,6 +775,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     ]),
     ...(model.results ? [model.results] : []),
     ...model.drafts,
+    ...(model.today ? [model.today] : []),
   ];
   // Each block is counted exactly as it is sent — in its data-block wrapping — plus one for the join.
   // The uploaded-audio block is counted whole and each of its lines alone, so a reduced variant
@@ -699,6 +809,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     ...(model.results ? [model.results] : []),
     ...(model.last?.verbatim ? [model.last.verbatim] : []),
     ...model.drafts,
+    ...(model.today ? [model.today] : []),
   ];
   const attachmentsPresent = model.attachments.lines.length > 0;
   const fixed = {
@@ -898,7 +1009,7 @@ function byCreated(a: ContextItemEntity, b: ContextItemEntity): number {
 export const CONTENT_BLOCKED_NOT_MEDICAL = 'CONTENT_BLOCKED_NOT_MEDICAL';
 
 /** Background keys that are earlier-visit history; every other background entry (the style reference) is not context. */
-const PRIOR_VISIT_BACKGROUND_KEYS: ReadonlySet<string> = new Set(['prior_visit_summary', 'previous_visits', 'same_day_prequel']);
+const PRIOR_VISIT_BACKGROUND_KEYS: ReadonlySet<string> = HISTORY_BACKGROUND_KEYS;
 
 const encounterJudgeId = (seq: number) => `encounter:${seq}`;
 const backgroundJudgeId = (key: string) => `background:${key}`;

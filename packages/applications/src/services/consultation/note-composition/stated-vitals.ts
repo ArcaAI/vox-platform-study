@@ -122,25 +122,13 @@ function vitalsCarriedBy(clinicLine: string): Set<StatedVital> {
 }
 
 /**
- * The clinic's vitals line with the visit's readings appended, each cited, grouped by the
- * encounter that states them (`this encounter's` for `currentEncounterSeq`, `encounter 1's` for an
- * earlier one) and marked as the ones for this encounter. Unchanged when no reading is one the
- * line carries.
+ * The clinic's vitals line, marked as superseded for this visit by the readings this
+ * consultation's transcript states. The readings themselves (each cited) are carried ONCE, in the
+ * note plan's Today block — not repeated here. Unchanged when no reading is one the line carries.
  */
-export function withSupersedingReadings(clinicLine: string, readings: readonly StatedReading[], currentEncounterSeq?: number): string {
+export function withSupersedingReadings(clinicLine: string, readings: readonly StatedReading[]): string {
   const carried = vitalsCarriedBy(clinicLine);
-  const superseding = readings.filter((reading) => carried.has(reading.vital));
-  if (superseding.length === 0) return clinicLine;
-  const groups = new Map<number | undefined, StatedReading[]>();
-  for (const reading of superseding) {
-    const seq = reading.encounterSeq === currentEncounterSeq ? undefined : reading.encounterSeq;
-    groups.set(seq, [...(groups.get(seq) ?? []), reading]);
-  }
-  const stated = [...groups]
-    .map(([seq, group]) => {
-      const source = seq === undefined ? "this encounter's" : `encounter ${seq}'s`;
-      return `${source} transcript states ${group.map((reading) => `${reading.text} [${reading.label}]`).join(', ')}`;
-    })
-    .join('; ');
-  return `${clinicLine} — clinic record; ${stated}, which supersede it for this encounter.`;
+  const vitals = [...new Set(readings.filter((reading) => carried.has(reading.vital)).map((reading) => reading.vital))];
+  if (vitals.length === 0) return clinicLine;
+  return `${clinicLine} — clinic record, not this visit's reading: the ${vitals.join(', ')} stated in this consultation (Today block) supersede it.`;
 }

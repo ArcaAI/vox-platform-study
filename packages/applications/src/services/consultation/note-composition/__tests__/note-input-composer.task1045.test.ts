@@ -206,7 +206,8 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
     const plan = await compose(snapshot());
 
     expect(notePlanV1Schema.safeParse(plan).success).toBe(true);
-    expect(keys(plan)).toEqual(['pre_summary', 'prior_visit_summary', 'encounter_1', 'results', 'attachment_audio', 'encounter_2']);
+    // The consultation's current allergies / medications close the prefix (`today`), beside the directive.
+    expect(keys(plan)).toEqual(['pre_summary', 'prior_visit_summary', 'encounter_1', 'results', 'attachment_audio', 'encounter_2', 'today']);
     expect(plan.blocks.map((block) => block.role)).toEqual([
       'pre_summary',
       'pre_summary',
@@ -214,6 +215,7 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
       'results',
       'attachment_transcript',
       'encounter_transcript',
+      'encounter_ledger',
     ]);
 
     const e1 = plan.blocks.find((block) => block.key === 'encounter_1')!;
@@ -307,7 +309,7 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
     const plan = await compose(snap);
 
     expect(plan.budget.strategy).toBe('ledger_prior');
-    expect(keys(plan)).toEqual(['pre_summary', 'prior_visit_summary', 'encounter_1', 'ledger_1', 'results', 'encounter_2']);
+    expect(keys(plan)).toEqual(['pre_summary', 'prior_visit_summary', 'encounter_1', 'ledger_1', 'results', 'encounter_2', 'today']);
     const e1 = plan.blocks.find((block) => block.key === 'encounter_1')!;
     expect(e1.label).toBe('Encounter 1 — cited segments');
     // only the segments the ledger cites, in transcript order, never a cut line
@@ -316,12 +318,16 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
     expect(plan.blocks.find((block) => block.key === 'ledger_1')).toMatchObject({
       role: 'encounter_ledger',
       label: 'Encounter 1 fact ledger',
+      // The current allergy is stated once, in the Today block; the superseded dose stays here.
       content: [
-        'E1-F1 allergy: Allergic to penicillin. [S2]',
         'E1-F2 medication: Takes metformin 500 mg. [S3] (superseded by E2-F1)',
         'E1-F3 complaint: Chest tightness for two days. [S2, A1]',
       ].join('\n'),
     });
+    expect(plan.blocks.find((block) => block.key === 'today')!.content.split('\n')).toEqual([
+      'E1-F1 allergy: Allergic to penicillin. [S2]',
+      'E2-F1 dose_change: Metformin increased to 1000 mg twice daily. [S5]',
+    ]);
     // the uploaded audio the E1 ledger covers moved into the ledger; its label still resolves
     expect(keys(plan)).not.toContain('attachment_audio');
     expect(plan.coverage.sourceIds.A1).toEqual({ id: 'att-1', v: 1, kind: 'attachment_transcript' });
@@ -380,7 +386,7 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
     const snap = snapshot();
     snap.encounters = [snap.encounters[0]];
     const plan = await compose(snap);
-    expect(keys(plan)).toEqual(['pre_summary', 'prior_visit_summary', 'results', 'attachment_audio', 'encounter_1']);
+    expect(keys(plan)).toEqual(['pre_summary', 'prior_visit_summary', 'results', 'attachment_audio', 'encounter_1', 'today']);
   });
 
   it('marks coverage unchecked (criticalFacts = null) when any spoken encounter has no current ledger', async () => {
@@ -403,7 +409,7 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
     const prefix = renderNotePlanUserPrefix(plan);
     expect(
       prefix.startsWith(
-        '<<<EXTERNAL_DATA section="pre_summary">>>\n--- Pre-summary ---\nKnown type 2 diabetes on metformin.\n<<<END_EXTERNAL_DATA>>>\n\n',
+        '<<<EXTERNAL_DATA section="pre_summary">>>\n--- History (not this consultation) — summary of earlier records ---\nKnown type 2 diabetes on metformin.\n<<<END_EXTERNAL_DATA>>>\n\n',
       ),
     ).toBe(true);
     for (const block of plan.blocks) {
@@ -448,7 +454,7 @@ describe('composeFromSnapshot — the earlier draft and section regenerate', () 
 
   it('splits the latest note against its AI version: edited headings are the clinician’s, unchanged ones the AI draft', async () => {
     const plan = await compose(snapshot({ draft }));
-    expect(keys(plan).slice(-2)).toEqual(['draft_clinician', 'draft_ai']);
+    expect(keys(plan).slice(-3)).toEqual(['draft_clinician', 'draft_ai', 'today']);
     expect(plan.blocks.find((block) => block.key === 'draft_clinician')).toMatchObject({
       label: 'Clinician-edited sections (keep their meaning)',
       content: 'Plan: Metformin 1000 mg twice daily; repeat HbA1c.',
