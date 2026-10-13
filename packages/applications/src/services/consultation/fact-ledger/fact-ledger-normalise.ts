@@ -137,6 +137,7 @@ const NON_TERM_WORDS = new Set([
   ...['reports', 'reported', 'says', 'said', 'states', 'stated', 'takes', 'taking', 'on', 'uses'],
   ...['allergic', 'allergy', 'allergies', 'complains', 'complaint', 'history', 'known', 'reaction'],
   ...['sending', 'send', 'sent', 'ordered', 'ordering', 'order', 'starting', 'start', 'started'],
+  ...['will', 'shall', 'would', 'going', 'gonna', 'perform', 'performing', 'performed', 'do', 'get', 'check'],
 ]);
 
 const DURATION_OR_NUMBER =

@@ -206,3 +206,10 @@ describe('encounter recap — a stored drifted ledger renders under the D-30/D-3
     expect(lines.still_open).toEqual([]);
   });
 });
+
+describe('termFromStatement skips auxiliary verbs (TASK-1066 W7L-3)', () => {
+  it('names the ordered test, not the verb', () => {
+    expect(normaliseFactKey('order', 'plan', 'I will order a lipid profile and HbA1c.')).toBe('order:lipid_profile');
+    expect(normaliseFactKey('order', 'plan', 'We are going to perform an ECG.')).toBe('order:ecg');
+  });
+});
