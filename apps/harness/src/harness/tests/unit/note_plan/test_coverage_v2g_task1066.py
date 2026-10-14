@@ -331,5 +331,5 @@ async def test_the_executor_stores_segment_labels_only() -> None:
     )
 
     note = execution.document["case_note"]
-    assert "Continue Metformin 1000mg/d/ -twice daily [S63, S67]. Review." in note
+    assert "Continue Metformin 1000mg/d/ -twice daily [S63 E3, S67 E3]. Review." in note
     assert "E3-F2" not in note and "Today]" not in note
