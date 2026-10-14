@@ -37,6 +37,7 @@ export * from './loop';
 // the SUBSTRATE EXCLUSIVITY marker — which agentic-loop engine governs a
 // consultation. Written by `workflow-dispatch` at open, read by `loop` before every signal.
 export * from './governing-engine';
+export * from './governing-run-watch';
 
 // consultation-open dispatch of a tenant-authored `consultation`-palette workflow.
 // The first production caller of the WorkflowAssignment cascade, and the only thing that stamps

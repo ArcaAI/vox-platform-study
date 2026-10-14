@@ -1,5 +1,8 @@
-import { Inject, Injectable, Logger, OnModuleDestroy, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
+import { ConsultationRepository, WorkflowRunRepository } from '@arcaai/domains';
 import {
+  GOVERNING_RUN_WATCH_BACKSTOP_MS,
+  GOVERNING_RUN_WATCH_SETTING_KEYS,
   HarnessGatewayService,
   HarnessInternalService,
   IGuardrailHoldService,
@@ -7,11 +10,20 @@ import {
   TenantSettingsService,
   createWorkerSession,
   deliveredRunResultFrom,
+  governingRunWatchDeadline,
   interpreterSessionId,
   isDeliveredRunResult,
   terminalStatusOf,
 } from '@arcaai/applications';
-import type { DeliveredRunResult, GuardrailHoldService, IActiveUserContext } from '@arcaai/applications';
+import type {
+  DeliveredRunResult,
+  GoverningRunReconcileOutcome,
+  GuardrailHoldService,
+  IActiveUserContext,
+  IWorkflowRunCompletionPort,
+  OrphanedRunReconcileResult,
+  RecordGovernedRunWaitingInput,
+} from '@arcaai/applications';
 import { RESUME_FROM_BEGINNING, parseStoredRunEvent, type RunEventV2 } from '@arcaai/async-contract';
 import { ClsService } from 'nestjs-cls';
 import { runCompletedCountsFromPayload, runCompletedCountsFromStages } from './run-completed-counts';
@@ -20,6 +32,9 @@ import { RunEventStreamHub } from './run-event-stream-hub';
 import { RunEventFold, terminalOutcomeOf } from './run-protocol-delivery';
 import { terminalCheckIntervalMs } from './run-stream-delivery';
 import { runEventStreamKey } from './workflow-run-event';
+
+/** TASK-1068 — what a governing run is parked on (read through applications, like `GuardrailNotice` below). */
+type GoverningRunWaitingOn = NonNullable<RecordGovernedRunWaitingInput['waitingOn']>;
 
 /** The `GuardrailNotice` v1 the hold entry takes (apps/api reads the type through applications, not `@arcaai/types`). */
 type GuardrailNotice = Parameters<GuardrailHoldService['enterGuardrailHold']>[2];
@@ -36,6 +51,15 @@ export const RUN_COMPLETION_RETRY_FLOOR_MS = 250;
 export const RUN_COMPLETION_RETRY_CAP_MS = 30_000;
 /** Watchers per process. A run past the cap is reconciled by the next status read, as before. */
 export const RUN_COMPLETION_MAX_WATCHERS = 256;
+/**
+ * TASK-1068 — the `WorkflowRun.trigger` values a consultation's governing run is stamped with
+ * (`ConsultationWorkflowDispatchService`: started at open, or superseding on a resumed recording).
+ */
+export const CONSULTATION_RUN_TRIGGERS: readonly string[] = Object.freeze(['consultation open', 'consultation resume']);
+/** TASK-1068 — how far back the reconcile pass looks: one watcher's backstop plus a day. Older RUNNING rows are left to a status read. */
+export const RUN_RECONCILE_LOOKBACK_MS = GOVERNING_RUN_WATCH_BACKSTOP_MS + 24 * 60 * 60 * 1000;
+/** TASK-1068 — rows one reconcile pass checks; the rest wait for the next sweep tick. */
+export const RUN_RECONCILE_BATCH_LIMIT = 200;
 
 /** Status words a terminal path reports in place of a reason — never a run's error code. */
 const RUN_STATUS_WORDS: ReadonlySet<string> = new Set([
@@ -85,10 +109,11 @@ function runErrorCodeOf(status: string, reason: string): string | undefined {
  * output, inline or as a claim-check ref — is persisted as `WorkflowRun.resultRef` (D-I).
  */
 @Injectable()
-export class WorkflowRunCompletionService implements OnModuleDestroy {
+export class WorkflowRunCompletionService implements OnModuleDestroy, OnApplicationBootstrap, IWorkflowRunCompletionPort {
   private readonly logger = new Logger(WorkflowRunCompletionService.name);
   private readonly watching = new Map<string, Promise<void>>();
   private readonly shutdown = new AbortController();
+  private reconciling = false;
 
   constructor(
     @Inject(IWorkflowRunService) private readonly workflowRunService: IWorkflowRunService,
@@ -109,10 +134,24 @@ export class WorkflowRunCompletionService implements OnModuleDestroy {
     // pauses on a block before its evaluation drained must still hold its consultation. Absent ⇒
     // the drained evaluation enters the hold instead, later.
     @Optional() @Inject(IGuardrailHoldService) private readonly guardrailHolds?: Pick<GuardrailHoldService, 'enterGuardrailHold'>,
+    // TASK-1068 — a consultation run's watcher follows the consultation's auto-close, so it reads
+    // the consultation (last activity, closed at). Absent ⇒ the watcher holds to the backstop.
+    @Optional() private readonly consultations?: ConsultationRepository,
+    // TASK-1068 — the reconcile pass finds RUNNING consultation runs on the read model. Absent ⇒
+    // no reconcile (the pre-existing "next status read" behaviour).
+    @Optional() private readonly workflowRuns?: WorkflowRunRepository,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
     this.shutdown.abort();
+  }
+
+  /**
+   * TASK-1068 — a restart drops every in-memory watcher. Re-check the consultation runs the read
+   * model still holds as RUNNING once the app is up; fire-and-forget, it never delays boot.
+   */
+  onApplicationBootstrap(): void {
+    void this.reconcileOrphanedRuns();
   }
 
   /** Attach a watcher for `runId`. Idempotent; never throws; returns whether one is attached. */
@@ -135,7 +174,12 @@ export class WorkflowRunCompletionService implements OnModuleDestroy {
 
   private async consume(hub: RunEventStreamHub, tenantId: string, runId: string, consultationId: string | null): Promise<void> {
     const streamKey = runEventStreamKey(runId);
-    const deadline = Date.now() + RUN_COMPLETION_WATCH_CEILING_MS;
+    const startedAt = Date.now();
+    // TASK-1068 — a consultation's governing run follows the consultation's auto-close (plus
+    // grace), recomputed while it waits; a standalone run keeps the fixed ceiling.
+    let deadline = consultationId
+      ? await this.consultationWatchDeadline(tenantId, consultationId, startedAt, startedAt + GOVERNING_RUN_WATCH_BACKSTOP_MS)
+      : startedAt + RUN_COMPLETION_WATCH_CEILING_MS;
     const checkEveryMs = terminalCheckIntervalMs(this.settings);
     const signal = this.shutdown.signal;
     let lastCheck = Date.now();
@@ -144,8 +188,20 @@ export class WorkflowRunCompletionService implements OnModuleDestroy {
     const fold = new RunEventFold();
     // TASK-1050 — the `guardrail.notice` frames seen so far, by id: a `run.paused` names its notice.
     const notices = new Map<string, GuardrailNotice>();
+    // TASK-1068 — what this run is parked on, as last written to the marker.
+    const waiting: { on: GoverningRunWaitingOn | null } = { on: null };
 
-    while (!signal.aborted && Date.now() < deadline) {
+    while (!signal.aborted) {
+      if (Date.now() >= deadline) {
+        if (!consultationId) break;
+        deadline = await this.consultationWatchDeadline(tenantId, consultationId, startedAt, deadline);
+        if (Date.now() >= deadline) {
+          // One last look before letting go: a run that ended in the gap is still recorded. One
+          // that is still going is picked up again by the reconcile pass.
+          await this.reconcileFromHarness(hub, tenantId, runId, consultationId, fold);
+          return;
+        }
+      }
       let entries;
       try {
         entries = await hub.read(streamKey, cursor, {
@@ -176,6 +232,7 @@ export class WorkflowRunCompletionService implements OnModuleDestroy {
         if (parsed.kind === 'event') {
           fold.apply(parsed.event);
           this.observeGuardrailHold(tenantId, runId, consultationId, parsed.event, notices);
+          await this.observeWaiting(tenantId, runId, consultationId, parsed.event, waiting);
         }
         const outcome = terminalOutcomeOf(runId, entry.fields);
         if (outcome === null) continue;
@@ -199,8 +256,122 @@ export class WorkflowRunCompletionService implements OnModuleDestroy {
       if (entries.length === 0 && !signal.aborted && Date.now() - lastCheck >= checkEveryMs) {
         lastCheck = Date.now();
         if (await this.reconcileFromHarness(hub, tenantId, runId, consultationId, fold)) return;
+        // TASK-1068 — activity on the consultation pushes its auto-close (and so this deadline) out.
+        if (consultationId) deadline = await this.consultationWatchDeadline(tenantId, consultationId, startedAt, deadline);
       }
     }
+  }
+
+  /**
+   * TASK-1068 — when this consultation's governing-run watcher stops listening: the moment the
+   * tenant's `consultation.autoClose` would close it, plus grace; for a closed consultation, the
+   * close plus grace; never past the backstop measured from `startedAt`. A consultation that no
+   * longer resolves (deleted, another tenant's) ends the watch now. A read failure keeps `fallback`
+   * — a database hiccup neither ends the watch nor extends it.
+   */
+  private async consultationWatchDeadline(tenantId: string, consultationId: string, startedAt: number, fallback: number): Promise<number> {
+    const backstop = startedAt + GOVERNING_RUN_WATCH_BACKSTOP_MS;
+    if (!this.consultations) return backstop;
+    try {
+      const consultation = await this.cls.run(async () => {
+        this.cls.set('tenantId', tenantId);
+        this.cls.set('user', createWorkerSession({ tenantId, kind: 'workflow-run-completion' }));
+        return this.consultations!.findByIdOrNull(consultationId);
+      });
+      if (!consultation || consultation.tenantId !== tenantId) return Date.now();
+      const setting = (key: string): unknown => {
+        try {
+          return this.settings?.resolve<unknown>(key, tenantId).value;
+        } catch {
+          return undefined;
+        }
+      };
+      return governingRunWatchDeadline({
+        autoClose: setting(GOVERNING_RUN_WATCH_SETTING_KEYS.autoClose),
+        timeZone: setting(GOVERNING_RUN_WATCH_SETTING_KEYS.timeZone),
+        lastActivityAt: consultation.lastActivityAt,
+        closedAt: consultation.closedAt ?? null,
+        now: new Date(),
+        watchStartedAt: new Date(startedAt),
+      }).getTime();
+    } catch (err) {
+      this.logger.warn({
+        message: 'run completion watcher could not read its consultation — keeping the current deadline',
+        consultationId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return Math.min(fallback, backstop);
+    }
+  }
+
+  /**
+   * TASK-1068 (c) — ONE run, now: ask the harness and, when it reports a terminal state, record it
+   * exactly as the watcher would. The auto-close sweep calls this before it closes a consultation
+   * whose governing run still reads RUNNING. Idempotent (every write is); never throws.
+   */
+  async reconcileGoverningRun(tenantId: string, runId: string, consultationId: string | null): Promise<GoverningRunReconcileOutcome> {
+    if (!this.harnessGateway) return 'unknown';
+    try {
+      const upstream = await this.harnessGateway.getWorkflowRun(runId);
+      if (!upstream) return 'unknown';
+      const status = terminalStatusOf(upstream.status);
+      if (status === null) return 'running';
+      void this.hub?.expireAfterTerminal(runId);
+      await this.recordTerminal(
+        tenantId,
+        runId,
+        status,
+        String(upstream.status),
+        upstream.endedAt ?? new Date().toISOString(),
+        consultationId,
+        runCompletedCountsFromStages(upstream.stages),
+      );
+      return 'terminal';
+    } catch (err) {
+      this.logger.warn({
+        message: 'governing run could not be reconciled with the harness',
+        runId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return 'unknown';
+    }
+  }
+
+  /**
+   * TASK-1068 (b) — the restart-safe pass. Consultation runs the read model still holds as RUNNING
+   * (bounded look-back, oldest first) with no watcher in THIS process are checked with the harness:
+   * a terminal one is recorded, a running one gets a watcher again. Every write is idempotent, so
+   * several API replicas may run it at once (each may attach its own watcher to the same run — the
+   * per-process cap still bounds them). One pass per process at a time; never throws.
+   */
+  async reconcileOrphanedRuns(): Promise<OrphanedRunReconcileResult> {
+    const result: OrphanedRunReconcileResult = { checked: 0, recorded: 0, reattached: 0 };
+    if (!this.workflowRuns || this.shutdown.signal.aborted || this.reconciling) return result;
+    this.reconciling = true;
+    try {
+      const rows = await this.workflowRuns.findRunningConsultationRuns({
+        startedAfter: new Date(Date.now() - RUN_RECONCILE_LOOKBACK_MS),
+        triggers: CONSULTATION_RUN_TRIGGERS,
+        limit: RUN_RECONCILE_BATCH_LIMIT,
+      });
+      for (const row of rows) {
+        if (this.shutdown.signal.aborted) break;
+        if (!row.runId || this.watching.has(row.runId)) continue;
+        result.checked++;
+        const consultationId = consultationIdOf(row.metaData);
+        const outcome = await this.reconcileGoverningRun(row.tenantId, row.runId, consultationId);
+        if (outcome === 'terminal') result.recorded++;
+        else if (outcome === 'running' && this.watch(row.tenantId, row.runId, consultationId)) result.reattached++;
+      }
+    } catch (err) {
+      this.logger.warn({
+        message: 'governing-run reconcile pass failed — the next sweep tick retries',
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      this.reconciling = false;
+    }
+    return result;
   }
 
   /**
@@ -251,6 +422,41 @@ export class WorkflowRunCompletionService implements OnModuleDestroy {
   }
 
   /**
+   * TASK-1068 — `governingRun.waitingOn`, from the run's own events. A `run.paused` at a guardrail
+   * block sets GUARDRAIL_HOLD (since the pause); the next step event (`node.*`) means the run moved
+   * on and clears it; a terminal stamp drops it with the rest of the wait. Awaited, so a set and
+   * its clear land in order; the writer never throws and skips a write that changes nothing. A
+   * standalone run has no marker and writes nothing. (A clinician review wait emits no run event —
+   * it is derived from the consultation's processing at read time, in `governingRunOf`.)
+   */
+  private async observeWaiting(
+    tenantId: string,
+    runId: string,
+    consultationId: string | null,
+    event: RunEventV2,
+    waiting: { on: GoverningRunWaitingOn | null },
+  ): Promise<void> {
+    if (!consultationId || !this.harnessInternal?.recordGovernedRunWaiting) return;
+    let next: GoverningRunWaitingOn | null = waiting.on;
+    if (event.type === 'run.paused' && (event.data as { reason?: string }).reason === 'guardrail_hold') next = 'GUARDRAIL_HOLD';
+    else if (waiting.on !== null && (event.type === 'node.started' || event.type === 'node.completed' || event.type === 'node.failed')) next = null;
+    if (next === waiting.on) return;
+    waiting.on = next;
+    try {
+      await this.harnessInternal.recordGovernedRunWaiting(
+        consultationId,
+        next ? { tenantId, runId, waitingOn: next, at: new Date(event.ts) } : { tenantId, runId, waitingOn: null },
+      );
+    } catch (err) {
+      this.logger.warn({
+        message: 'governing run wait could not be recorded (ignored)',
+        runId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  /**
    * R-2 — the terminal fallback. The run's completion event never reached its stream (or was
    * trimmed away); ask the harness. A terminal answer is recorded with what the harness knows —
    * no result, which stays as it is rather than being invented.
@@ -260,7 +466,7 @@ export class WorkflowRunCompletionService implements OnModuleDestroy {
    * the harness state query's settled `stages` are. Neither ⇒ the columns stay untouched.
    */
   private async reconcileFromHarness(
-    hub: RunEventStreamHub,
+    hub: RunEventStreamHub | undefined,
     tenantId: string,
     runId: string,
     consultationId: string | null,
@@ -276,7 +482,7 @@ export class WorkflowRunCompletionService implements OnModuleDestroy {
       runId,
       status,
     });
-    void hub.expireAfterTerminal(runId);
+    void hub?.expireAfterTerminal(runId);
     const folded = fold?.counts();
     const counts = folded && (folded.nodeCount ?? 0) > 0 ? folded : runCompletedCountsFromStages(upstream.stages);
     await this.recordTerminal(tenantId, runId, status, String(upstream.status), upstream.endedAt ?? new Date().toISOString(), consultationId, counts);
@@ -363,6 +569,29 @@ export class WorkflowRunCompletionService implements OnModuleDestroy {
         }
       }
 
+      // TASK-1068 — the outcome as a FACT on the marker, whatever the consultation's status.
+      // `failGovernedRun` deliberately leaves an APPROVED or closed consultation alone, and nothing
+      // stamped CANCELED, so such a consultation kept reporting a finished run as RUNNING. This
+      // marker-only stamp is idempotent (an outcome already recorded is not rewritten).
+      if (consultationId && (status === 'FAILED' || status === 'TIMED_OUT' || status === 'CANCELED')) {
+        try {
+          await this.harnessInternal?.recordGovernedRunEnded?.(consultationId, {
+            tenantId,
+            runId,
+            status,
+            reason: RUN_STATUS_WORDS.has(reason) ? null : reason,
+            at: new Date(endedAt),
+          });
+        } catch (err) {
+          this.logger.warn({
+            message: 'governed run ended but its outcome could not be stamped on the consultation — the run row still carries it',
+            runId,
+            consultationId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+
       // The SUCCESSFUL half of the same marker. `persistDraft` / `finalizeAssurance` already own
       // what a completed run MEANS for the consultation's lifecycle; what they do not carry is
       // that the RUN reached a terminal state at all, so the marker read back by every
@@ -393,6 +622,13 @@ export class WorkflowRunCompletionService implements OnModuleDestroy {
       }
     });
   }
+}
+
+/** The consultation a consultation-dispatched run row names (`metaData.consultationId`), or `null`. */
+function consultationIdOf(metaData: unknown): string | null {
+  if (typeof metaData !== 'object' || metaData === null || Array.isArray(metaData)) return null;
+  const id = (metaData as Record<string, unknown>).consultationId;
+  return typeof id === 'string' && id.length > 0 ? id : null;
 }
 
 function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {

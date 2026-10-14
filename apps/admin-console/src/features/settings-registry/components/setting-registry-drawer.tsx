@@ -35,7 +35,8 @@ import {
 } from './governance';
 import type { PairTarget } from './governance';
 import { RegistryValueEditor } from './registry-value-editor';
-import { formatValue, fromDraft, toDraft } from './registry-value';
+import { formatValue, fromDraft, toDraft, type ParseResult } from './registry-value';
+import { AUTO_CLOSE_SETTING_KEY, autoClosePolicyProblem } from './auto-close-policy';
 
 const SCOPE_LABEL: Record<SettingScope, string> = {
   system: 'Platform default (SYSTEM)',
@@ -229,7 +230,18 @@ export function SettingRegistryDrawer({
   const draft = edited ?? serverDraft;
   const dirty = edited !== null && edited !== serverDraft;
 
-  const parsed = useMemo(() => (item ? fromDraft(item.dataType, draft) : { ok: false }), [item, draft]);
+  // TASK-1068 — `consultation.autoClose` has a dedicated editor that states its own field-level
+  // problem; the same rule keeps Save disabled here.
+  const autoCloseKey = item?.key === AUTO_CLOSE_SETTING_KEY;
+  const parsed = useMemo<ParseResult>(() => {
+    if (!item) return { ok: false };
+    const result = fromDraft(item.dataType, draft);
+    if (result.ok && item.key === AUTO_CLOSE_SETTING_KEY) {
+      const problem = autoClosePolicyProblem(result.value);
+      if (problem) return { ok: false, error: problem };
+    }
+    return result;
+  }, [item, draft]);
   const killWarning = item && parsed.ok ? killSwitchWarning(item, parsed.value) : null;
   const floor = item ? floorHint(item) : null;
   const failClosedUnset = item ? isUnsetAndFailClosed(item, stored?.sourceScope) : false;
@@ -586,6 +598,8 @@ export function SettingRegistryDrawer({
                     ariaLabel={item.label ?? item.key}
                     describedBy={`${uid}-source`}
                     invalid={!parsed.ok}
+                    settingKey={item.key}
+                    scope={activeScope}
                   />
                   <p id={`${uid}-source`} className="text-muted-foreground text-xs">
                     {item.dedicatedRow ? (
@@ -601,7 +615,7 @@ export function SettingRegistryDrawer({
                       </>
                     )}
                   </p>
-                  {!parsed.ok && parsed.error ? <p className="text-destructive text-sm">{parsed.error}</p> : null}
+                  {!parsed.ok && parsed.error && !autoCloseKey ? <p className="text-destructive text-sm">{parsed.error}</p> : null}
                 </div>
 
                 {killWarning ? (

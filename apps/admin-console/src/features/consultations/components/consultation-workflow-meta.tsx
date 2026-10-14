@@ -54,7 +54,11 @@ function failureSentence(reason: string | null): string {
 function chipFor(run: GoverningRun, awaitingReview: boolean): { label: string; role: StatusColorRole } {
   // A run parked at the clinician review gate is RUNNING by status; beside an "Awaiting review"
   // consultation a bare "Running" reads as a contradiction, so say what it is waiting for.
-  if (run.status === 'RUNNING' && awaitingReview) return { label: 'Awaiting review gate', role: 'warning' };
+  // TASK-1068 — the run's own `waitingOn` first; the processing inference is the fallback for a
+  // gateway that predates the field.
+  if (run.status === 'RUNNING' && run.waitingOn === 'GUARDRAIL_HOLD') return { label: 'Held by safety check', role: 'warning' };
+  if (run.status === 'RUNNING' && run.waitingOn === 'HUMAN_REVIEW') return { label: 'Awaiting review gate', role: 'warning' };
+  if (run.status === 'RUNNING' && run.waitingOn === undefined && awaitingReview) return { label: 'Awaiting review gate', role: 'warning' };
   if (run.status === 'COMPLETED' && run.degraded) return { label: 'Completed with warnings', role: 'warning' };
   return RUN_STATUS_META[run.status] ?? { label: run.status, role: 'neutral' as StatusColorRole };
 }

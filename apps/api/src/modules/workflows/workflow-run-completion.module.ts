@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { CoreDatabaseModule } from '@arcaai/domains';
 import {
   CommonServiceModule,
   HarnessGatewayServiceModule,
@@ -33,10 +34,15 @@ import { WorkflowRunCompletionService } from './workflow-run-completion.service'
  * WebSocket gateway (`StreamingModule`) share the very instance the watcher reads through — one
  * blocking connection per process, not one per consumer. `HarnessGatewayServiceModule` supplies
  * the watcher's idle re-check (R-2); `TenantSettingsService` the delivery-plane knobs.
+ *
+ * TASK-1068 — `CoreDatabaseModule` supplies the two repositories the watcher now reads: the
+ * consultation (its governing-run watcher follows the consultation's auto-close) and the run read
+ * model (the boot / sweep-tick reconcile of runs that lost their watcher). The consultation sweep
+ * reaches the reconcile through the same `IWorkflowRunCompletionPort`.
  */
 @Global()
 @Module({
-  imports: [CommonServiceModule, WorkflowRunServiceModule, HarnessInternalServiceModule, HarnessGatewayServiceModule],
+  imports: [CommonServiceModule, CoreDatabaseModule, WorkflowRunServiceModule, HarnessInternalServiceModule, HarnessGatewayServiceModule],
   providers: [
     TenantSettingsService,
     RunEventStreamHub,

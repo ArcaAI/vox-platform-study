@@ -196,6 +196,29 @@ export interface FailGovernedRunResult {
 }
 
 /** What the gateway's run-completion watcher reports about a run that ended WITHOUT failing. */
+/**
+ * TASK-1068 — a governed run's non-COMPLETED terminal outcome, for the marker-only stamp
+ * (`HarnessInternalService.recordGovernedRunEnded`).
+ */
+export interface RecordGovernedRunEndedInput {
+  tenantId: string;
+  runId: string;
+  status: 'FAILED' | 'TIMED_OUT' | 'CANCELED';
+  /** The interpreter's own terminal reason. PHI-free; absent when the envelope carried none. */
+  reason?: string | null;
+  /** When the run ended. Defaults to now. */
+  at?: Date;
+}
+
+/** TASK-1068 — what a governed RUNNING run is parked on, or `null` once it moved on. */
+export interface RecordGovernedRunWaitingInput {
+  tenantId: string;
+  runId: string;
+  waitingOn: 'HUMAN_REVIEW' | 'GUARDRAIL_HOLD' | null;
+  /** When the wait began (from the run event). Defaults to now. Ignored when clearing. */
+  at?: Date;
+}
+
 export interface RecordGovernedRunCompletedInput {
   tenantId: string;
   runId: string;
@@ -1401,6 +1424,96 @@ export class HarnessInternalService extends BaseService {
         message: 'Governed run completed but its outcome could not be stamped on the consultation — the run row still carries it',
         consultationId,
         runId: input.runId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * TASK-1068 — stamp a governed run's FAILED / TIMED_OUT / CANCELED outcome on the marker, and
+   * nothing else, whatever the consultation's status.
+   *
+   * `failGovernedRun` owns what a failed run MEANS for the consultation (processing, the live
+   * frame, the sys-event) and deliberately leaves an APPROVED or closed consultation alone. That
+   * left the marker of such a consultation without an outcome, so `governingRunOf` kept reporting a
+   * finished run as RUNNING on a closed consultation forever; a CANCELED run was never stamped at
+   * all. This is the outcome as a FACT on the marker: no status, no processing, no event.
+   *
+   * Same guards as `recordGovernedRunCompleted`: the marker must name THIS run (a superseded run
+   * never stamps its replacement), an outcome already recorded is not rewritten (so a reconcile
+   * pass costs no version bump), and it never throws.
+   */
+  async recordGovernedRunEnded(consultationId: string, input: RecordGovernedRunEndedInput): Promise<void> {
+    try {
+      await this.cls.run(async () => {
+        this.cls.set('tenantId', input.tenantId);
+        this.cls.set('user', createWorkerSession({ tenantId: input.tenantId, kind: 'harness-internal' }));
+
+        const consultation = await this.consultationRepository.findById(consultationId);
+        if (!consultation || consultation.tenantId !== input.tenantId) return;
+
+        const marker = readGoverningEngineMarker(consultation.metadata);
+        if (!marker || marker.workflowRunId !== input.runId) return;
+        if (marker.runStatus === input.status) return;
+
+        const reason = input.reason ?? null;
+        const expectedVersion = consultation.version;
+        consultation.metadata = withGoverningEngineMarker(consultation.metadata, {
+          ...marker,
+          runStatus: input.status,
+          ...(reason ? { terminalReason: reason } : {}),
+          endedAt: (input.at ?? new Date()).toISOString(),
+        }) as ConsultationEntity['metadata'];
+
+        await this.consultationRepository.updateWithVersion(consultationId, consultation, expectedVersion);
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Governed run ended but its outcome could not be stamped on the consultation — the run row still carries it',
+        consultationId,
+        runId: input.runId,
+        runStatus: input.status,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * TASK-1068 — record (or clear) what the governing RUNNING run is parked on, on the marker only.
+   * Written by the gateway's completion watcher from the run's own events; read back as
+   * `governingRun.waitingOn`. Same guards as the terminal stamps — the marker must name THIS run,
+   * and a run with a terminal outcome waits on nothing — plus a no-op when nothing changes, so a
+   * re-read stream costs no version bump. Never throws.
+   */
+  async recordGovernedRunWaiting(consultationId: string, input: RecordGovernedRunWaitingInput): Promise<void> {
+    try {
+      await this.cls.run(async () => {
+        this.cls.set('tenantId', input.tenantId);
+        this.cls.set('user', createWorkerSession({ tenantId: input.tenantId, kind: 'harness-internal' }));
+
+        const consultation = await this.consultationRepository.findById(consultationId);
+        if (!consultation || consultation.tenantId !== input.tenantId) return;
+
+        const marker = readGoverningEngineMarker(consultation.metadata);
+        if (!marker || marker.workflowRunId !== input.runId) return;
+        if (marker.runStatus && marker.runStatus !== 'RUNNING') return;
+        if ((marker.waitingOn ?? null) === input.waitingOn) return;
+
+        const { waitingOn: _previous, waitingSince: _previousSince, ...rest } = marker;
+        const expectedVersion = consultation.version;
+        consultation.metadata = withGoverningEngineMarker(
+          consultation.metadata,
+          input.waitingOn ? { ...rest, waitingOn: input.waitingOn, waitingSince: (input.at ?? new Date()).toISOString() } : rest,
+        ) as ConsultationEntity['metadata'];
+
+        await this.consultationRepository.updateWithVersion(consultationId, consultation, expectedVersion);
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Governed run wait could not be stamped on the consultation (best-effort)',
+        consultationId,
+        runId: input.runId,
+        waitingOn: input.waitingOn,
         error: error instanceof Error ? error.message : String(error),
       });
     }

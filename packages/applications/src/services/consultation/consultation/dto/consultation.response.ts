@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ConsultationClosedReason, ConsultationProcessing, ConsultationStatus } from '@arcaai/domains';
 import { ContextItemResponse } from '../../context/dto';
 import type { GoverningRunSummary } from '../../governing-engine';
+import type { GoverningRunWaitingOn } from '@arcaai/types';
 import { EncounterResponse } from './encounter.response';
 
 /**
@@ -78,6 +79,44 @@ export class ConsultationLifecycleState {
 
   @ApiProperty({ enum: ConsultationProcessing, example: ConsultationProcessing.IDLE })
   processing: ConsultationProcessing;
+}
+
+/**
+ * The governing workflow run of a consultation (`GoverningRunSummary` in `@arcaai/types`), as
+ * `ConsultationResponse.governingRun` and `GET consultations/:id/workflow`'s `run` carry it.
+ */
+export class GoverningRunSummaryResponse implements GoverningRunSummary {
+  @ApiProperty({ example: 'general-consultation' })
+  workflowDefinitionSlug: string;
+
+  @ApiProperty({ example: '01a08a8d-65fb-742b-824e-1c94af99e898' })
+  workflowRunId: string;
+
+  @ApiProperty({
+    enum: ['RUNNING', 'COMPLETED', 'FAILED', 'CANCELED', 'TIMED_OUT'],
+    description: "The PERSISTED vocabulary — never the interpreter's SUCCEEDED/DEGRADED.",
+  })
+  status: GoverningRunSummary['status'];
+
+  @ApiProperty({ description: 'True when a COMPLETED run finished with at least one degraded or skipped-for-cause step.' })
+  degraded: boolean;
+
+  @ApiProperty({ description: 'When the governing workflow was decided, ISO-8601.' })
+  decidedAt: string;
+
+  @ApiProperty({ nullable: true, type: String, description: "The run's own terminal reason (a fixed code when it gave one), or null." })
+  failureReason: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['HUMAN_REVIEW', 'GUARDRAIL_HOLD'],
+    description:
+      'What a RUNNING run is parked on, beside its status (never a status of its own): GUARDRAIL_HOLD — paused at a guardrail-blocked step or the consultation holds on one; HUMAN_REVIEW — waiting for a clinician review. Absent when the run is not waiting and once it has ended.',
+  })
+  waitingOn?: GoverningRunWaitingOn | null;
+
+  @ApiPropertyOptional({ description: 'When the current wait began, ISO-8601. Present only with `waitingOn`.' })
+  waitingSince?: string;
 }
 
 /**
@@ -299,10 +338,9 @@ export class ConsultationResponse {
    */
   @ApiPropertyOptional({
     nullable: true,
-    type: 'object',
-    additionalProperties: true,
+    type: () => GoverningRunSummaryResponse,
     description:
-      "The tenant-authored workflow run governing this consultation, or null when the default loop does. Always present. `status` is the PERSISTED vocabulary (RUNNING | COMPLETED | FAILED | CANCELED | TIMED_OUT) — never the interpreter's SUCCEEDED/DEGRADED; `degraded` is a flag on a COMPLETED run.",
+      "The tenant-authored workflow run governing this consultation, or null when the default loop does. Always present. `status` is the PERSISTED vocabulary (RUNNING | COMPLETED | FAILED | CANCELED | TIMED_OUT) — never the interpreter's SUCCEEDED/DEGRADED; `degraded` is a flag on a COMPLETED run; `waitingOn` says what a RUNNING run is parked on.",
   })
   governingRun: GoverningRunSummary | null;
 }

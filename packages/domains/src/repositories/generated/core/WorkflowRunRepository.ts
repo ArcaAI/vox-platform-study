@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { Repository } from '../../../common';
 import { WorkflowRunEntityMapper } from '../../../mappers';
 import { WorkflowRunEntity } from '../../../entities';
-import { WorkflowRunKind } from '../../../enums';
+import { WorkflowRunKind, WorkflowRunStatus } from '../../../enums';
 import { agentRunSessionId } from '../../../factories/generated/core/WorkflowRunFactory';
 import { WorkflowRun } from '../../../models';
 import { CoreUnitOfWorkService } from '../../../common/unitsOfWork/core';
@@ -57,5 +57,26 @@ export class WorkflowRunRepository extends Repository<WorkflowRunEntity, Workflo
       filters: { tenantId, sessionId: agentRunSessionId(runId), runId, kind: WorkflowRunKind.AGENT },
     });
     return rows[0] ?? null;
+  }
+
+  /**
+   * TASK-1068 — consultation-dispatched runs the read model still holds as RUNNING, started at or
+   * after `startedAfter`, oldest first. Deliberately CROSS-TENANT (no `tenantId` filter): it backs
+   * the gateway's reconcile pass, which runs at boot and on the consultation sweep tick with no
+   * tenant bound, and records each row under that row's own tenant. Sandbox runs are excluded.
+   */
+  async findRunningConsultationRuns(options: { startedAfter: Date; triggers: readonly string[]; limit: number }): Promise<WorkflowRunEntity[]> {
+    return this.findAll({
+      filters: {
+        kind: WorkflowRunKind.WORKFLOW,
+        status: WorkflowRunStatus.RUNNING,
+        isSandbox: false,
+        trigger: { in: [...options.triggers] },
+        startedAt: { gte: options.startedAfter },
+      },
+      sort: [{ startedAt: 'asc' }],
+      page: 1,
+      limit: options.limit,
+    });
   }
 }
