@@ -1046,7 +1046,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -1060,7 +1060,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "f6484376493a5ee5327ffbfc84a18850904b58c8e507a2c46d4d14260a43f010"
+      "checksum": "6b4af0d0aeb9910adaee0394f8e842121fd3f545464cc7c880766579e8426828"
     }
   },
   "ARCAAI:arcaai-surg-consultation": {
@@ -2096,7 +2096,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -2110,7 +2110,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "5f47e51bbe812bbb60c8ea26863cbfb4fc7c9208f5ce2d2bd68a9091c08925ea"
+      "checksum": "c7d13c376ebe5175d16a9d2302a905a43e573df20d95622189cf19361884dab9"
     }
   },
   "ARCAAI:arcaai-rheum-consultation": {
@@ -3146,7 +3146,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -3160,7 +3160,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "37c47349be4357cec8b44c35ec8c4466aef8123e4938840189bb3726c6af7370"
+      "checksum": "d66338dd052fb4271d65eb60b838ae22efc5dbaefd97132117a88617643e19e6"
     }
   },
   "ARCAAI:arcaai-neur-consultation": {
@@ -4196,7 +4196,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -4210,7 +4210,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "e4d48914193615cc8e98be373077096d6f397ea0bc3783afb7afac245fac9cf0"
+      "checksum": "b78952f97a904c72a87662aea4f44dd83bc8ab97c4a9476d9d9d30f28e2d72f0"
     }
   },
   "ARCAAI:arcaai-orth-consultation": {
@@ -5246,7 +5246,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -5260,7 +5260,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "136c159090c45e6e659a8c2ae98d8a2afbe091f9edcdec60c7495b6b5b2b8495"
+      "checksum": "19924cac13842ed6d499d90d28d19f609df650f33a0d7ea135e2066e39682b66"
     }
   },
   "ARCAAI:arcaai-heme-consultation": {
@@ -6296,7 +6296,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -6310,7 +6310,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "1121ea868e917113e0ec414beb652cce0056a1d2fc99f1768df0711b398b1cee"
+      "checksum": "b49007a76dad24b83014c2567b11a23cd27564f109beedd8a48c5dafbe1f6ebc"
     }
   },
   "ARCAAI:arcaai-bren-consultation": {
@@ -7346,7 +7346,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -7360,7 +7360,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "ec7cb1cf5cfe5d1870c16e49aaa93a7c3c3bfb81c22f5f5bc6034458aa1752c0"
+      "checksum": "7b8b0dffd37f8e9e134aa6362ba7abf391b986e73cb08676173e1f12c77853c7"
     }
   },
   "ARCAAI:arcaai-derm-consultation": {
@@ -8396,7 +8396,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -8410,7 +8410,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "ddb536c497e24430cdb494cd2fcab900bd5111bb4ccca5816e2572809b93c33f"
+      "checksum": "569d693ba502191812a5679431959c39c4186df2e028b457aca2e879662a64a7"
     }
   },
   "ARCAAI:arcaai-diet-consultation": {
@@ -9446,7 +9446,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -9460,7 +9460,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "c04a6259ed42bafcbb0e131a229e6a8a889929798b9dd21cdaed3ffab42b17fa"
+      "checksum": "572fb4bea31cb39e204c3e7bcbb9727e0072c893f66f0f2d6f55afe25392f19e"
     }
   },
   "ARCAAI:arcaai-neph-consultation": {
@@ -10496,7 +10496,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -10510,7 +10510,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "c75bac87625f8f8f83c703009d9b7707195518663114517245b78a1fb0ffc777"
+      "checksum": "391b4760e8610603cd47950fe1bdbc4680703129ec6215778384b83f3b34cca7"
     }
   },
   "ARCAAI:arcaai-sonc-consultation": {
@@ -11546,7 +11546,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -11560,7 +11560,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "6a7e092038533762eeedf4175487f1ed3536493f37048c805dbec8afcf8f3c33"
+      "checksum": "d35dc512b243ea804ccf4ced4ab9c109f0753aec5a97454f618c902d784a11d1"
     }
   }
 };
