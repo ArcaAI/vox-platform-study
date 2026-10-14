@@ -18,7 +18,7 @@ from __future__ import annotations
 from typing import Any
 
 # Per-node ceilings.
-MAX_NODE_TIMEOUT_SECONDS = 900
+MAX_NODE_TIMEOUT_SECONDS = 3600
 MAX_NODE_ATTEMPTS = 5
 
 # Whole-run / whole-config ceilings.

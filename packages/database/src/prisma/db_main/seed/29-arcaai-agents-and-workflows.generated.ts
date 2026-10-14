@@ -14,7 +14,7 @@ export const REGISTRY_CHECKSUM: string = "52a0cfd5613bd1b9f708908a5ac6d62c819367
 
 export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> = {
   "ARCAAI:arcaai-gen-consultation": {
-    "graphChecksum": "6eafa0a502c665f761c519a74647bbc494ed79d8cdf75f8ea8173af324b45812",
+    "graphChecksum": "818d23dc7caace020cffccdef2ac857db7d809f4299bc40079630b9e27681d75",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -839,9 +839,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -891,7 +891,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -1047,7 +1047,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -1060,11 +1060,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "f7fc452b430fa2f490c8e4b9f916b8efc2287f527264f386e42699fee274b028"
+      "checksum": "f6484376493a5ee5327ffbfc84a18850904b58c8e507a2c46d4d14260a43f010"
     }
   },
   "ARCAAI:arcaai-surg-consultation": {
-    "graphChecksum": "eb3c473a50a8b5f2b16d5dcb2c51db35a777dd65ddcb523bb461b038455e7922",
+    "graphChecksum": "01d9857a012bd297b5c9c6eea8cf3abba82a36511cf58c79beeb7d1ff1954fbf",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -1889,9 +1889,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -1941,7 +1941,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -2097,7 +2097,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -2110,11 +2110,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "98d807fb82920fbb4c66fe008a6106272b030952afded41c33a20a509986879b"
+      "checksum": "5f47e51bbe812bbb60c8ea26863cbfb4fc7c9208f5ce2d2bd68a9091c08925ea"
     }
   },
   "ARCAAI:arcaai-rheum-consultation": {
-    "graphChecksum": "aa393f2ff9ab71573b2194e311fe8ce012840bd422fca6247758b32ea698fb49",
+    "graphChecksum": "deb34f010f19bd861838011cf279108b26bd6c14f7562d89d06a0533f2eb7ad1",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -2939,9 +2939,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -2991,7 +2991,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -3147,7 +3147,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -3160,11 +3160,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "e11174aef6bf9918b1be2a5af6aab4496234fecfc7e209f3ffadda8c37df1338"
+      "checksum": "37c47349be4357cec8b44c35ec8c4466aef8123e4938840189bb3726c6af7370"
     }
   },
   "ARCAAI:arcaai-neur-consultation": {
-    "graphChecksum": "3098ebc15e82895c2772aed640067bf27da62697943eb61d59f8d1f3378b0b81",
+    "graphChecksum": "b966b75dfc4ff53f75c8bce9334b9094a84b016764e1ded325df23e80218e911",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -3989,9 +3989,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -4041,7 +4041,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -4197,7 +4197,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -4210,11 +4210,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "1289cf5d6caa5cb12a25da3783c508a6aac72edc528cde901ce41037a49c4dba"
+      "checksum": "e4d48914193615cc8e98be373077096d6f397ea0bc3783afb7afac245fac9cf0"
     }
   },
   "ARCAAI:arcaai-orth-consultation": {
-    "graphChecksum": "940f94c109ddc5a70314c1e1b44e8ad54fcbe3d5356d1ae0883c17c9cba6ff73",
+    "graphChecksum": "46d6c846ba8141b82cdef13a0f3d6c92d1904ad81b386a4b80440a2d0ef0dc3a",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -5039,9 +5039,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -5091,7 +5091,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -5247,7 +5247,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -5260,11 +5260,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "3fc0f090bcd9efd999ab53633948df522320f10181c8e86f5ead773a95fe215a"
+      "checksum": "136c159090c45e6e659a8c2ae98d8a2afbe091f9edcdec60c7495b6b5b2b8495"
     }
   },
   "ARCAAI:arcaai-heme-consultation": {
-    "graphChecksum": "bcaf69b6c99124fbb253a1be7c0837643dfbe58d2a25f05d5cd2e63c176ceb8b",
+    "graphChecksum": "45f4b774908ee7318a2404fa5f6f087b9a92a5742884b86fade7332452bcb9d3",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -6089,9 +6089,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -6141,7 +6141,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -6297,7 +6297,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -6310,11 +6310,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "e66ebe22ba6959da2b1de8a58c45a82e6d6959e0e01c58b9b56b8cfee4176c88"
+      "checksum": "1121ea868e917113e0ec414beb652cce0056a1d2fc99f1768df0711b398b1cee"
     }
   },
   "ARCAAI:arcaai-bren-consultation": {
-    "graphChecksum": "231ab3f5fad3a70994f564b361279bbe8874fd0afefa963a5d10b974dbb0f694",
+    "graphChecksum": "44788ecb5e932caa724d3a25e08b515f86577bd8b9096ed4c5e629b214e80625",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -7139,9 +7139,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -7191,7 +7191,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -7347,7 +7347,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -7360,11 +7360,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "e10da5ff577d7773729c6ed6f51387b11e956fbb5480c039b938a8e0ee5c61d2"
+      "checksum": "ec7cb1cf5cfe5d1870c16e49aaa93a7c3c3bfb81c22f5f5bc6034458aa1752c0"
     }
   },
   "ARCAAI:arcaai-derm-consultation": {
-    "graphChecksum": "54f9ffb7bc359c6015857a25970e9caf54ece5e33bdc982e88f32e34f4edfb2f",
+    "graphChecksum": "79e140fc8d8ef38168b0aeeea56d372dcccf95f78ddab3c3e74fab52f275ff44",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -8189,9 +8189,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -8241,7 +8241,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -8397,7 +8397,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -8410,11 +8410,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "5066c79b49e83e6db87c5298647e8fcc0fef7328311a50b23ac779a93e42217c"
+      "checksum": "ddb536c497e24430cdb494cd2fcab900bd5111bb4ccca5816e2572809b93c33f"
     }
   },
   "ARCAAI:arcaai-diet-consultation": {
-    "graphChecksum": "af2dbe5769121af384a2521d51cce367f06d09e48bf8e82afedcbea41adf047f",
+    "graphChecksum": "0230dc31ea13baad88727d83afe4624369430d4c064264eafe7859f8b90c0886",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -9239,9 +9239,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -9291,7 +9291,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -9447,7 +9447,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -9460,11 +9460,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "49b56e9e9ac54f60872ed7924fd8756a92feae2986b9635130eb662f8b7619af"
+      "checksum": "c04a6259ed42bafcbb0e131a229e6a8a889929798b9dd21cdaed3ffab42b17fa"
     }
   },
   "ARCAAI:arcaai-neph-consultation": {
-    "graphChecksum": "42b47c8ec38ad5c7b945ba72fdcc13799f46a84230c06d87db5583691c6f2b31",
+    "graphChecksum": "25c96a775a05f22b8646ab28f2d890d2f79f9c6cd6011aeb3c181b6538670271",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -10289,9 +10289,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -10341,7 +10341,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -10497,7 +10497,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -10510,11 +10510,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "93c9304534fa6ce27e17d720e35759cfb445e2a52c73deafeb664f7a42e7a867"
+      "checksum": "c75bac87625f8f8f83c703009d9b7707195518663114517245b78a1fb0ffc777"
     }
   },
   "ARCAAI:arcaai-sonc-consultation": {
-    "graphChecksum": "06f1b95c2756a7a8fe1b48578a40efe4fe43ad782e2d88f70e474f38f9784bd9",
+    "graphChecksum": "cdf5501c31be6c8499a3f99897ee33a5c2cd2ce8313e06206709c5c82b1f35d6",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -11339,9 +11339,9 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -11391,7 +11391,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -11547,7 +11547,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -11560,7 +11560,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "89eac1c556fedc43d76aea81ab68d554981d2694dc66b046c07cd328de1dbfbe"
+      "checksum": "6a7e092038533762eeedf4175487f1ed3536493f37048c805dbec8afcf8f3c33"
     }
   }
 };

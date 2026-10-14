@@ -102,9 +102,9 @@ const REALTIME_ON_START = { lane: 'realtime', cadence: 'onStart' };
  * activity that runs it. It must outlast one governed model call (the harness LLM governor allows
  * `HARNESS_LLM_REQUEST_TIMEOUT_S`, 300 s by default, per call) plus the wait for the endpoint slot,
  * or the activity is cancelled mid-call and its work is lost. The compile-time ceiling
- * (`caps.maxNodeSeconds`) is 600 s.
+ * (`caps.maxNodeSeconds`) is 3600 s (TASK-1068: room for the note-plan retry-once).
  */
-const DURABLE_AGENT_TIMEOUT_SECONDS = 600;
+const DURABLE_AGENT_TIMEOUT_SECONDS = 3600;
 
 /** The §8.4 consultation graph. Node ids are stable across variants so the tests can address them. */
 export function buildConsultationGraph(options: ConsultationGraphOptions): SeedGraph {

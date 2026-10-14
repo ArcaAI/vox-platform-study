@@ -74,7 +74,7 @@ const { jsonSchemaValueProblems } = jsonSchemaSubset as any;
 /** MUST mirror `WorkflowDefinitionService`'s own constants — this is what a real publish stamps. */
 export const COMPILER_VERSION = '0.1.0';
 export const RULE_SET_VERSION = 1;
-export const DEFAULT_CAPS = { maxTotalSeconds: 3600, maxNodeSeconds: 600, maxAttempts: 5 };
+export const DEFAULT_CAPS = { maxTotalSeconds: 3600, maxNodeSeconds: 3600, maxAttempts: 5 };
 /** The two `policyBindings` fields a real publish cannot derive from the graph (`NON_DERIVABLE_POLICY_BINDINGS`). */
 export const NON_DERIVABLE_POLICY_BINDINGS = { guardrailProfile: 'STANDARD', redactionRuleSetId: null };
 
