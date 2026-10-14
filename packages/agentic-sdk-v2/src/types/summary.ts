@@ -92,7 +92,22 @@ export interface SummaryResponse {
    * `updateSummary` / `approveSummary`.
    */
   version?: number;
+  /** `…/summary/latest` only (TASK-1068) — the NOTE context item id. Absent on an older gateway. */
+  noteId?: string;
+  /** `…/summary/latest` only (TASK-1068) — the note's CONTENT version (not the OCC `version`). */
+  noteVersion?: number;
+  /** `…/summary/latest` only (TASK-1068) — the encounter the note belongs to. */
+  encounterSeq?: number;
+  /** `…/summary/latest` only (TASK-1068) — why this note version exists. */
+  reason?: NoteVersionReason;
 }
+
+/**
+ * Why a stored note version exists (TASK-1068): `initial`, `retry` (after a failed governing run),
+ * `resumed` (after a resumed recording), `regenerated` (an explicit regenerate, or a clinician/section
+ * edit), `review_resolved` (the version written under a review, once the review is over).
+ */
+export type NoteVersionReason = 'initial' | 'retry' | 'resumed' | 'regenerated' | 'review_resolved';
 
 // =============================================================================
 // DNA Writing Style

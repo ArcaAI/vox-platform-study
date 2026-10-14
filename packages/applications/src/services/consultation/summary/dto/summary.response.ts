@@ -118,4 +118,28 @@ export class SummaryResponse {
     type: [SummaryNoteSectionDto],
   })
   sections?: SummaryNoteSectionDto[];
+
+  // TASK-1068 (note-version contract) — `GET :id/summary/latest` only, all optional and additive.
+
+  @ApiPropertyOptional({ description: '`GET :id/summary/latest` only — the NOTE context item id (equals `id`).' })
+  noteId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      "`GET :id/summary/latest` only — the note's content version (`ContextItem.currentVersionNumber`): 1 for the first draft, advancing with each re-draft or edit of this encounter's note. Not the OCC counter `version`.",
+    example: 2,
+  })
+  noteVersion?: number;
+
+  @ApiPropertyOptional({
+    description: '`GET :id/summary/latest` only — the encounter the note belongs to. Absent on a note written before encounters existed.',
+  })
+  encounterSeq?: number;
+
+  @ApiPropertyOptional({
+    description:
+      '`GET :id/summary/latest` only — why this version exists: `initial` (first version), `retry` (re-drafted after a failed governing run), `resumed` (re-drafted after a resumed recording), `regenerated` (an explicit regenerate, or a clinician/section edit), `review_resolved` (the version written under a review, once the review is over).',
+    enum: ['initial', 'retry', 'resumed', 'regenerated', 'review_resolved'],
+  })
+  reason?: 'initial' | 'retry' | 'resumed' | 'regenerated' | 'review_resolved';
 }

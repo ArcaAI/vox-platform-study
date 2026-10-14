@@ -201,6 +201,7 @@ export type {
   SummaryMeta,
   SummaryOptions,
   SummaryResponse,
+  NoteVersionReason,
   SummaryState,
   // Summary tag
   SummaryTag,
