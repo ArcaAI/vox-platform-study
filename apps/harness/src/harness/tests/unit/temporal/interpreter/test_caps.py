@@ -36,6 +36,13 @@ class TestGovernedNodeBudget:
     def test_node_ceiling_does_not_exceed_the_run_budget(self):
         assert caps.MAX_NODE_TIMEOUT_SECONDS <= caps.MAX_TOTAL_SECONDS
 
+    def test_run_budget_is_5400s_and_tighten_only(self):
+        # TASK-1068: node(3600) < run(5400); the backstop adds the grace on top of the run budget.
+        assert caps.MAX_TOTAL_SECONDS == 5400
+        assert caps.run_budget_seconds(5400) == 5400
+        assert caps.run_budget_seconds(99_999) == 5400
+        assert caps.run_budget_seconds(3600) == 3600
+
 
 class TestClampAttempts:
     def test_below_cap_passes_through(self):

@@ -750,7 +750,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -764,7 +764,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           "consultation"
         ]
       },
-      "checksum": "94bb9bf45f9733764efb0c2952fcf772d4258b4158de3695684b478188b595c4"
+      "checksum": "042dbb3ac6489a66fdfc46fff88b4ef72a9893982f728ddad700c1c17cdacfc2"
     }
   },
   "GLOBAL:platform-default-summarization": {
@@ -1201,7 +1201,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -1212,7 +1212,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         ],
         "sources": []
       },
-      "checksum": "1e60ee760f79653cad500827eb1d59b4c291486d8696700fab17ddc0b11ed003"
+      "checksum": "fb1e598d6d6652bd68fe63042ba00c6dad4a308e76494515b3faacb99a4dcba7"
     }
   },
   "SYSTEM:general-medicine-consultation": {
@@ -1948,7 +1948,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -1962,7 +1962,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           "consultation"
         ]
       },
-      "checksum": "25a42024736ea1aa8fb3b150b895bfcdd3282ca121f6742f732e7f2cd1a87281"
+      "checksum": "ef0dc3ad8428a73fd3cc804be3cbf00286705caee5476ea093e7ae65efa49cec"
     }
   },
   "SYSTEM:platform-default-summarization": {
@@ -2399,7 +2399,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         ]
       },
       "caps": {
-        "maxTotalSeconds": 3600,
+        "maxTotalSeconds": 5400,
         "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
@@ -2410,7 +2410,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         ],
         "sources": []
       },
-      "checksum": "22d5e1f27aed1c057a8cb8775c2b1d562fa9769fa73a742b5fd150360e945ee5"
+      "checksum": "9143663c87202f2b7d4834c1065491719ce07770614d7d0d5af9823e1317dcf5"
     }
   }
 };

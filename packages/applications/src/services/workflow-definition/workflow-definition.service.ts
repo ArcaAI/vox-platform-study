@@ -199,7 +199,7 @@ const COMPILER_VERSION = '0.1.0';
 const TAG_SUGGESTION_DEFAULT_LIMIT = 20;
 const TAG_SUGGESTION_MAX_LIMIT = 100;
 const RULE_SET_VERSION = 1;
-const DEFAULT_CAPS = { maxTotalSeconds: 3600, maxNodeSeconds: 3600, maxAttempts: 5 };
+const DEFAULT_CAPS = { maxTotalSeconds: 5400, maxNodeSeconds: 3600, maxAttempts: 5 };
 
 /**
  * The two `policyBindings` fields that are NOT derivable from the graph.

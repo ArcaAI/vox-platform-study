@@ -22,7 +22,7 @@ MAX_NODE_TIMEOUT_SECONDS = 3600
 MAX_NODE_ATTEMPTS = 5
 
 # Whole-run / whole-config ceilings.
-MAX_TOTAL_SECONDS = 3600
+MAX_TOTAL_SECONDS = 5400
 MAX_STAGES = 50
 MAX_NODES_PER_STAGE = 32
 # Deliberately tighter than MAX_STAGES * MAX_NODES_PER_STAGE (1,600) so this is an
