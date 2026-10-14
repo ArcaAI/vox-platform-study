@@ -52,6 +52,7 @@ from harness.services.note_plan.executor import (
     NotePlanEmptyNote,
     call_step_offset,
     execute_plan,
+    failed_call_log_fields,
     note_run_stats,
     stop_reason_of,
     summed_usage,
@@ -2063,6 +2064,19 @@ async def _run_note_plan_finalizer(
             if isinstance(exc, NotePlanEmptyNote)
             else "note_output_truncated" if exc.truncated_only else "note_plan_call_failed"
         )
+        # TASK-1068 — the cause of each failed call, which the degraded reason (call ids only)
+        # and the run record do not carry to the logs.
+        for fields in failed_call_log_fields(exc.records):
+            _LOGGER.warning(
+                "harness.note_plan.call_failed",
+                code=code,
+                run_id=payload.run_id,
+                node_id=payload.node_id,
+                tenant_id=payload.tenant_id,
+                consultation_id=consultation_id,
+                plan_id=plan.plan_id,
+                **fields,
+            )
         batch.record(
             step_type=STEP_NODE,
             name=payload.node_type,

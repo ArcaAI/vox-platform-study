@@ -54,7 +54,7 @@ from harness.services.note_plan.models import (
     CoverageResultV1,
     NotePlanV1,
 )
-from harness.services.text_client import TextGuardrailBlocked
+from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import compose_messages
 
 #: At most this many calls in flight at once — the plan's own cap.
@@ -269,6 +269,49 @@ class NotePlanEmptyNote(NotePlanCallFailed):
     def __init__(self, records: list[NoteCallRecord]) -> None:
         RuntimeError.__init__(self, "the note plan wrote no section")
         self.records = records
+
+
+#: Errors whose message this package wrote (PHI-free by construction) and may therefore be
+#: logged verbatim. Any other exception is logged by TYPE only: its text is not ours to vouch for.
+_OWN_MESSAGE_ERRORS: tuple[type[BaseException], ...] = (TextServiceError, NoteOutputTruncated)
+_LOGGED_ERROR_MAX_CHARS = 300
+
+
+def failed_call_log_fields(records: Sequence[NoteCallRecord]) -> list[dict[str, Any]]:
+    """One structured-log field set per FAILED call — the cause a degraded note is logged with.
+
+    TASK-1068 — a ``note_plan_call_failed`` used to leave no log line at all: the cause lived
+    only on the in-memory record. ``after_send`` is the line's key fact: True means the prompt
+    reached Text and the response was lost (a read timeout, or the per-call governor timeout),
+    which is exactly the case nothing re-issues.
+    """
+    described: list[dict[str, Any]] = []
+    for record in records:
+        error = record.error
+        if error is None:
+            continue
+        fields: dict[str, Any] = {
+            "call_id": record.call_id,
+            "call_kind": record.request.kind,
+            "error_type": type(error).__name__,
+            "after_send": bool(getattr(error, "after_send", False)),
+            "max_tokens": record.request.max_tokens,
+            "lost_legs": len(record.failed_legs),
+            "truncated_answers": len(record.truncated),
+        }
+        if isinstance(error, _OWN_MESSAGE_ERRORS):
+            fields["error"] = str(error)[:_LOGGED_ERROR_MAX_CHARS]
+        provider = getattr(record.attempt, "provider", None)
+        model = getattr(record.attempt, "model", None)
+        if provider:
+            fields["provider"] = provider
+        if model:
+            fields["model"] = model
+        if record.ended_at is not None:
+            elapsed = record.ended_at - record.started_at
+            fields["duration_ms"] = int(elapsed.total_seconds() * 1000)
+        described.append(fields)
+    return described
 
 
 GenerateFn = Callable[[NoteCallRequest], Awaitable[NoteCallResult]]
