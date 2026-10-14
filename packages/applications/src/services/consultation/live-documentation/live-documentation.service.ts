@@ -204,7 +204,13 @@ import { readRecordedVisitType } from '../consultation/open-markers';
 // TASK-951 D-7 — the SAME cap the carried prior-visit summary is bounded by, applied here so a
 // client-supplied history is a bounded prompt input rather than an unbounded one.
 import { clientClinicalContextReaderFor, type ClientClinicalContext } from '../context/client-clinical-context';
-import { resolveSameDayPrequel, resolveSameDayPrequelTimeZone, type SameDayPrequel, type SameDayPrequelSubject } from '../harness/same-day-prequel';
+import {
+  resolveEarlierEncounters,
+  resolveSameDayPrequel,
+  resolveSameDayPrequelTimeZone,
+  type SameDayPrequel,
+  type SameDayPrequelSubject,
+} from '../harness/same-day-prequel';
 // TASK-932 — the visit type the realtime lane's `core.condition` guards branch on. The SHARED
 // instance rather than an injected one: since TASK-882 `VisitTypeService` holds no state, takes
 // no dependency and derives the answer from the consultation's own parent link, so the facade
@@ -2933,7 +2939,10 @@ return 0`;
       session.departmentId = consultation?.departmentId ?? null;
       // TASK-1020 — the prequel and lab results, off this same row. Fire-and-forget like the other
       // start-time resolutions: the flush awaits the memoised promise, which never rejects.
-      session.carryContextPromise = this.loadCarryContext(session.consultationId, consultation);
+      // TASK-1068 D-1 — and THIS consultation's earlier encounters, so encounter 2's "previous visit"
+      // is encounter 1 rather than the client's older record. Live only: the finalizer's plan
+      // already carries every encounter of the consultation as its own blocks.
+      session.carryContextPromise = this.loadCarryContext(session.consultationId, consultation, { withEarlierEncounters: true });
     } catch (error) {
       this.logger.warn({
         message: 'Governing-engine marker could not be read — this engine keeps the consultation so it is still documented',
@@ -5893,17 +5902,27 @@ return 0`;
    * by the realtime lane (resolved once at start) and the handoff (resolved from the row after
    * `stop()`), so both lanes read one fact the same way. Never rejects.
    */
-  private async loadCarryContext(consultationId: string, consultation: SameDayPrequelSubject | null | undefined): Promise<LiveCarryContext> {
+  private async loadCarryContext(
+    consultationId: string,
+    consultation: SameDayPrequelSubject | null | undefined,
+    options: { withEarlierEncounters?: boolean } = {},
+  ): Promise<LiveCarryContext> {
     try {
-      const [sameDayPrequel, testResults] = await Promise.all([
+      // The block's time in the tenant's day zone (`consultation.appointmentDay.timeZone`), not UTC.
+      const timeZone = await resolveSameDayPrequelTimeZone(this.effectiveSettings, consultation?.tenantId);
+      const [prequel, earlierEncounters, testResults] = await Promise.all([
         resolveSameDayPrequel(
           { consultationRepository: this.consultationRepository, contextItemRepository: this.contextItemRepository },
           consultation,
-          // The block's time in the tenant's day zone (`consultation.appointmentDay.timeZone`), not UTC.
-          { timeZone: await resolveSameDayPrequelTimeZone(this.effectiveSettings, consultation?.tenantId) },
+          { timeZone },
         ),
+        options.withEarlierEncounters ? resolveEarlierEncounters(this.contextItemRepository, consultation, { timeZone }) : Promise.resolve(''),
         clientClinicalContextReaderFor(this.contextItemRepository, this.secretsService).readTestResults(consultationId),
       ]);
+      // The earlier visits today read in order: the chained same-day consultations, then this
+      // consultation's own earlier encounters (TASK-1068 D-1).
+      const summary = [prequel.summary, earlierEncounters].filter((part) => part.trim().length > 0).join('\n\n');
+      const sameDayPrequel: SameDayPrequel = summary === prequel.summary ? prequel : { summary, hasSameDayPrequel: summary.trim().length > 0 };
       return { sameDayPrequel, testResults };
     } catch {
       return NO_CARRY_CONTEXT;

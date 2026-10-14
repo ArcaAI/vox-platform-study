@@ -141,6 +141,13 @@ export async function loadRecordedFactsEncounters(
   return encounters;
 }
 
+/**
+ * The most labels one citation names (TASK-1068). A clinic that repeats an exchange has a fact cite
+ * every repetition — eight labels for one sentence; the reader needs the first few. Mirrors the
+ * harness's stored-note cap (`_MAX_STORED_CITATION_LABELS`). A rendering rule, not a setting.
+ */
+const MAX_CITATION_LABELS = 3;
+
 interface BlockFact {
   fact: LedgerFact;
   encounterSeq: number;
@@ -152,7 +159,7 @@ interface BlockFact {
 function groupLine(group: SubstanceGroup<BlockFact> | MedicationLine<BlockFact>, earlierLabel: string): string {
   const stated = (restatements: readonly BlockFact[]) => {
     // Citations oldest first across the restatements of one statement.
-    const labels = [...new Set([...restatements].reverse().flatMap((entry) => entry.labels))];
+    const labels = [...new Set([...restatements].reverse().flatMap((entry) => entry.labels))].slice(0, MAX_CITATION_LABELS);
     return `${restatements[0]!.fact.statement.trim()} [${labels.join(', ')}]`;
   };
   const notes = 'notes' in group && group.notes.length > 0 ? ` — note: ${group.notes.map(stated).join('; ')}` : '';

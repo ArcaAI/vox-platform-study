@@ -258,11 +258,15 @@ export function previousVisitRecords(text: string): string[] {
   return records.map((record) => record.join('\n').trim()).filter((record) => record.length > 0);
 }
 
-/** The same-day earlier visits as records, in their rendered order (oldest first): one per `### Earlier visit today` block. */
+/**
+ * The same-day earlier visits as records, in their rendered order (oldest first): one per `### Earlier
+ * visit today` block, and one per `### Encounter <n> of this consultation` block the live lane adds
+ * for the consultation's own earlier encounters (TASK-1068).
+ */
 export function sameDayPrequelRecords(text: string): string[] {
   const records: string[][] = [];
   for (const line of text.split('\n')) {
-    if (records.length === 0 || /^###\s+Earlier visit today\b/i.test(line)) records.push([line]);
+    if (records.length === 0 || /^###\s+(?:Earlier visit today|Encounter \d+ of this consultation)\b/i.test(line)) records.push([line]);
     else records[records.length - 1].push(line);
   }
   return records.map((record) => record.join('\n').trim()).filter((record) => record.length > 0);

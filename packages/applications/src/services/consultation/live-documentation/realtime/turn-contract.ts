@@ -340,12 +340,30 @@ function isTemplateEcho(line: string, guidance: TemplateGuidance): boolean {
   return guidance.lines.has(form) || guidance.lines.has(guidanceForm(form.replace(NOT_SUPPLIED_TAIL, '')));
 }
 
-/** `text` without the lines that echo the template's guidance; `text` itself when there are none. */
+/** A list marker a line opens with (kept when an echoed lead-in is taken off it). */
+const LIST_MARKER = /^\s*(?:[-*•]|\d+[.)])\s+/;
+
+/**
+ * `line` without a guidance line used as its lead-in — "Time elapsed and interim events (…): The
+ * previous visit was …" → "The previous visit was …" (TASK-1068 D-2) — or `line` itself. Only a lead-in
+ * that IS a guidance line of the template, closed by a colon, is taken off; the list marker stays.
+ */
+function withoutEchoedLeadIn(line: string, guidance: TemplateGuidance): string {
+  const marker = LIST_MARKER.exec(line)?.[0] ?? '';
+  const body = line.slice(marker.length);
+  for (let colon = body.indexOf(':'); colon !== -1; colon = body.indexOf(':', colon + 1)) {
+    const rest = body.slice(colon + 1).trim();
+    if (rest.length > 0 && guidance.lines.has(guidanceForm(body.slice(0, colon)))) return `${marker.trimStart()}${rest}`;
+  }
+  return line;
+}
+
+/** `text` without the lines (and lead-ins) that echo the template's guidance; `text` itself when there are none. */
 function withoutTemplateEchoes(text: string, guidance: TemplateGuidance): string {
   if (guidance.lines.size === 0 && guidance.placeholders.size === 0) return text;
   const lines = text.split('\n');
-  const kept = lines.filter((line) => !isTemplateEcho(line, guidance));
-  if (kept.length === lines.length) return text;
+  const kept = lines.filter((line) => !isTemplateEcho(line, guidance)).map((line) => withoutEchoedLeadIn(line, guidance));
+  if (kept.length === lines.length && kept.every((line, index) => line === lines[index])) return text;
   return kept.join('\n').trim();
 }
 

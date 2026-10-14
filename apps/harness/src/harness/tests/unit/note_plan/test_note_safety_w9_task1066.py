@@ -159,8 +159,8 @@ def _stored(text: str) -> str:
 def test_an_unclosed_known_citation_is_closed_and_the_run_is_one_citation() -> None:
     stored = _stored(LIVE_ENC1)
 
-    assert stored.endswith("but no sweating [S2, S5, S27]")
-    assert "[S27" not in stored.replace("[S2, S5, S27]", "")
+    assert stored.endswith("but no sweating [S2 E1, S5 E1, S27 E1]")
+    assert "[S27" not in stored.replace("[S2 E1, S5 E1, S27 E1]", "")
 
 
 def test_an_unclosed_unknown_citation_is_dropped() -> None:

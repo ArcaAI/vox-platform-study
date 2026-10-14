@@ -131,7 +131,7 @@ def test_a_block_name_written_by_its_label_mid_sentence_is_taken_out_too() -> No
         PLAN, "Thyroidectomy [Previous visits, S20] and rotator cuff repair."
     )
 
-    assert text == "Thyroidectomy [S20] and rotator cuff repair."
+    assert text == "Thyroidectomy [S20 E1] and rotator cuff repair."
 
 
 def test_a_bracket_in_the_prose_that_names_no_block_and_a_link_are_left_alone() -> None:
