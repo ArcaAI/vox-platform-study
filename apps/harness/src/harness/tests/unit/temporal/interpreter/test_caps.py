@@ -23,6 +23,20 @@ class TestClampTimeout:
         assert caps.clamp_timeout(caps.MAX_NODE_TIMEOUT_SECONDS) == caps.MAX_NODE_TIMEOUT_SECONDS
 
 
+class TestGovernedNodeBudget:
+    """TASK-1068 C1 — the governed finalizer node budget is 3600 s so the note-plan retry-once
+    on a call timeout can always run; the platform ceiling must accept it without clipping."""
+
+    def test_platform_ceiling_accepts_the_seeded_3600s_node_budget(self):
+        assert caps.clamp_timeout(3600) == 3600
+
+    def test_ceiling_is_tighten_only_above_3600(self):
+        assert caps.clamp_timeout(10_000) == caps.MAX_NODE_TIMEOUT_SECONDS == 3600
+
+    def test_node_ceiling_does_not_exceed_the_run_budget(self):
+        assert caps.MAX_NODE_TIMEOUT_SECONDS <= caps.MAX_TOTAL_SECONDS
+
+
 class TestClampAttempts:
     def test_below_cap_passes_through(self):
         assert caps.clamp_attempts(2) == 2

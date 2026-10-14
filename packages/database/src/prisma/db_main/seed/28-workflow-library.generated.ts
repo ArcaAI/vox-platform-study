@@ -18,7 +18,7 @@ export const REGISTRY_CHECKSUM: string = "52a0cfd5613bd1b9f708908a5ac6d62c819367
 
 export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> = {
   "GLOBAL:general-medicine-consultation": {
-    "graphChecksum": "84ce5e90ecd43fcfdccc97ea8d44f7359ca4bdd717feb8779b85d74bc930c0eb",
+    "graphChecksum": "bc19ac3e20f5903f004d65d7c4a3e7f064ef69b00e06be0f9dcaf7c5b3f6bcc4",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -571,9 +571,9 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -615,7 +615,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -751,7 +751,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -764,11 +764,11 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           "consultation"
         ]
       },
-      "checksum": "4ebff11469176083e8c062d5ba955bef8c2ba0bca314692b432ff22b486a4ce1"
+      "checksum": "94bb9bf45f9733764efb0c2952fcf772d4258b4158de3695684b478188b595c4"
     }
   },
   "GLOBAL:platform-default-summarization": {
-    "graphChecksum": "5da61a6451654f0c7b1e0588c640f1817aba2b0d25fe9466db09ee862f11a8f3",
+    "graphChecksum": "bae0c2d7f33a2a82b44f18a01e9664405ce3a1d9518c8adc8c1e34083597b389",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -1109,9 +1109,9 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
                   "cadence": "once"
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -1202,7 +1202,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -1212,11 +1212,11 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         ],
         "sources": []
       },
-      "checksum": "a29bcf0d6704bc27b49bbbd1a2f2a99dc1716696813163b381af8ca6d2dd760b"
+      "checksum": "1e60ee760f79653cad500827eb1d59b4c291486d8696700fab17ddc0b11ed003"
     }
   },
   "SYSTEM:general-medicine-consultation": {
-    "graphChecksum": "51a8709a194df0b29230af554f293eaf7cc63e2c1b278b79384a51d7634f3f1d",
+    "graphChecksum": "c520a0f7b89d782cf22ffa82688066b488092f2731e6b3236577881243c13d74",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -1769,9 +1769,9 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
                   "enabled": true
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -1813,7 +1813,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
                 "timeoutSeconds": 3600,
                 "allowEdit": true
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -1949,7 +1949,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -1962,11 +1962,11 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           "consultation"
         ]
       },
-      "checksum": "cbbd5d0b58dd851ded6cc0696f61364ba8ebf8b8547b4aa4aa80eef4d3a996af"
+      "checksum": "25a42024736ea1aa8fb3b150b895bfcdd3282ca121f6742f732e7f2cd1a87281"
     }
   },
   "SYSTEM:platform-default-summarization": {
-    "graphChecksum": "f29388d429af220451d0fe69acfdee269846a7f362e1d207f388e06a6c574019",
+    "graphChecksum": "195f71f9e624c4eb0771d0cdb5109b6a8dba45ec9cdc4ab95c5e2a55cc637efe",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -2307,9 +2307,9 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
                   "cadence": "once"
                 },
                 "onError": "fail",
-                "timeoutSeconds": 600
+                "timeoutSeconds": 3600
               },
-              "timeoutSeconds": 600,
+              "timeoutSeconds": 3600,
               "retry": {
                 "maximumAttempts": 1,
                 "initialIntervalSeconds": 1,
@@ -2400,7 +2400,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
       },
       "caps": {
         "maxTotalSeconds": 3600,
-        "maxNodeSeconds": 600,
+        "maxNodeSeconds": 3600,
         "maxAttempts": 5
       },
       "settings": {
@@ -2410,7 +2410,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
         ],
         "sources": []
       },
-      "checksum": "4c71df56b9397f6a6d0dcd8fd58d35928d655cc11445ce2dfe4413950bf5b9cd"
+      "checksum": "22d5e1f27aed1c057a8cb8775c2b1d562fa9769fa73a742b5fd150360e945ee5"
     }
   }
 };
