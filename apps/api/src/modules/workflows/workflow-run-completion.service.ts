@@ -22,6 +22,7 @@ import type {
   IActiveUserContext,
   IWorkflowRunCompletionPort,
   OrphanedRunReconcileResult,
+  RecordGovernedRunWaitingInput,
 } from '@arcaai/applications';
 import { RESUME_FROM_BEGINNING, parseStoredRunEvent, type RunEventV2 } from '@arcaai/async-contract';
 import { ClsService } from 'nestjs-cls';
@@ -31,6 +32,9 @@ import { RunEventStreamHub } from './run-event-stream-hub';
 import { RunEventFold, terminalOutcomeOf } from './run-protocol-delivery';
 import { terminalCheckIntervalMs } from './run-stream-delivery';
 import { runEventStreamKey } from './workflow-run-event';
+
+/** TASK-1068 — what a governing run is parked on (read through applications, like `GuardrailNotice` below). */
+type GoverningRunWaitingOn = NonNullable<RecordGovernedRunWaitingInput['waitingOn']>;
 
 /** The `GuardrailNotice` v1 the hold entry takes (apps/api reads the type through applications, not `@arcaai/types`). */
 type GuardrailNotice = Parameters<GuardrailHoldService['enterGuardrailHold']>[2];
@@ -184,6 +188,8 @@ export class WorkflowRunCompletionService implements OnModuleDestroy, OnApplicat
     const fold = new RunEventFold();
     // TASK-1050 — the `guardrail.notice` frames seen so far, by id: a `run.paused` names its notice.
     const notices = new Map<string, GuardrailNotice>();
+    // TASK-1068 — what this run is parked on, as last written to the marker.
+    const waiting: { on: GoverningRunWaitingOn | null } = { on: null };
 
     while (!signal.aborted) {
       if (Date.now() >= deadline) {
@@ -226,6 +232,7 @@ export class WorkflowRunCompletionService implements OnModuleDestroy, OnApplicat
         if (parsed.kind === 'event') {
           fold.apply(parsed.event);
           this.observeGuardrailHold(tenantId, runId, consultationId, parsed.event, notices);
+          await this.observeWaiting(tenantId, runId, consultationId, parsed.event, waiting);
         }
         const outcome = terminalOutcomeOf(runId, entry.fields);
         if (outcome === null) continue;
@@ -411,6 +418,41 @@ export class WorkflowRunCompletionService implements OnModuleDestroy, OnApplicat
       );
     } catch (err) {
       this.logger.warn({ message: 'guardrail hold observer failed (ignored)', runId, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+
+  /**
+   * TASK-1068 — `governingRun.waitingOn`, from the run's own events. A `run.paused` at a guardrail
+   * block sets GUARDRAIL_HOLD (since the pause); the next step event (`node.*`) means the run moved
+   * on and clears it; a terminal stamp drops it with the rest of the wait. Awaited, so a set and
+   * its clear land in order; the writer never throws and skips a write that changes nothing. A
+   * standalone run has no marker and writes nothing. (A clinician review wait emits no run event —
+   * it is derived from the consultation's processing at read time, in `governingRunOf`.)
+   */
+  private async observeWaiting(
+    tenantId: string,
+    runId: string,
+    consultationId: string | null,
+    event: RunEventV2,
+    waiting: { on: GoverningRunWaitingOn | null },
+  ): Promise<void> {
+    if (!consultationId || !this.harnessInternal?.recordGovernedRunWaiting) return;
+    let next: GoverningRunWaitingOn | null = waiting.on;
+    if (event.type === 'run.paused' && (event.data as { reason?: string }).reason === 'guardrail_hold') next = 'GUARDRAIL_HOLD';
+    else if (waiting.on !== null && (event.type === 'node.started' || event.type === 'node.completed' || event.type === 'node.failed')) next = null;
+    if (next === waiting.on) return;
+    waiting.on = next;
+    try {
+      await this.harnessInternal.recordGovernedRunWaiting(
+        consultationId,
+        next ? { tenantId, runId, waitingOn: next, at: new Date(event.ts) } : { tenantId, runId, waitingOn: null },
+      );
+    } catch (err) {
+      this.logger.warn({
+        message: 'governing run wait could not be recorded (ignored)',
+        runId,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 

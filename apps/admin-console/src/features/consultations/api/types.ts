@@ -68,6 +68,12 @@ export interface GoverningRun {
   degraded: boolean;
   decidedAt: string;
   failureReason: string | null;
+  /**
+   * TASK-1068 — what a RUNNING run is parked on (`GUARDRAIL_HOLD` / `HUMAN_REVIEW`), beside its
+   * status. Absent from a gateway that predates it, and once the run has ended.
+   */
+  waitingOn?: 'HUMAN_REVIEW' | 'GUARDRAIL_HOLD' | null;
+  waitingSince?: string;
 }
 
 /** GET /admin/consultations rows and :id detail (ConsultationResponse). */

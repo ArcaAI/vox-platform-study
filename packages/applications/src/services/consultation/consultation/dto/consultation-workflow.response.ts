@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import type { GoverningRunSummary } from '../../governing-engine';
+import { GoverningRunSummaryResponse } from './consultation.response';
 
 /**
  * `GET /api/v1/consultations/:id/workflow` — WHICH engine governs a
@@ -92,8 +93,7 @@ export class ConsultationWorkflowResponse {
    */
   @ApiPropertyOptional({
     nullable: true,
-    type: 'object',
-    additionalProperties: true,
+    type: () => GoverningRunSummaryResponse,
     description:
       'The governing run and its status, or null when the default loop governs. Identical to `ConsultationResponse.governingRun` — one derivation, so the two routes can never disagree.',
   })

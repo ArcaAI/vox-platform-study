@@ -1,4 +1,4 @@
-import type { GoverningRunSummary } from '@arcaai/types';
+import { isGuardrailHoldReason, type GoverningRunSummary, type GoverningRunWaitingOn } from '@arcaai/types';
 /**
  * which agentic-loop engine GOVERNS a consultation.
  *
@@ -91,6 +91,25 @@ export interface GoverningEngineMarker {
    * The idempotence key: a second delivery of the same resumed stop finds it here and starts nothing.
    */
   readonly supersedeTriggerId?: string;
+  /**
+   * TASK-1068 — what the RUNNING run is parked on, written by the gateway's completion watcher from
+   * the run's own events (`run.paused` reason `guardrail_hold`) and cleared when the run moves on.
+   * Never persisted once the run has a terminal `runStatus`.
+   */
+  readonly waitingOn?: GoverningRunWaitingOn;
+  /** TASK-1068 — when the current wait began, ISO-8601. */
+  readonly waitingSince?: string;
+}
+
+/**
+ * TASK-1068 — the consultation facts `governingRunOf` reads beside the marker. The review gate
+ * emits no run event, so a clinician wait is inferred from the consultation's processing; a
+ * consultation-level guardrail hold is told apart by its reason.
+ */
+export interface GoverningRunLiveFacts {
+  readonly processing?: string | null;
+  readonly processingReason?: string | null;
+  readonly processingUpdatedAt?: Date | string | null;
 }
 
 /** The persisted run vocabulary. Never `SUCCEEDED`/`DEGRADED` — those are interpreter words. */
@@ -149,7 +168,15 @@ export function readGoverningEngineMarker(metadata: unknown): GoverningEngineMar
     ...(typeof marker.endedAt === 'string' ? { endedAt: marker.endedAt } : {}),
     ...(typeof marker.supersededRunId === 'string' ? { supersededRunId: marker.supersededRunId } : {}),
     ...(typeof marker.supersedeTriggerId === 'string' ? { supersedeTriggerId: marker.supersedeTriggerId } : {}),
+    ...(isWaitingOn(marker.waitingOn) ? { waitingOn: marker.waitingOn } : {}),
+    ...(isWaitingOn(marker.waitingOn) && typeof marker.waitingSince === 'string' ? { waitingSince: marker.waitingSince } : {}),
   };
+}
+
+const GOVERNING_RUN_WAITING_ON: readonly GoverningRunWaitingOn[] = ['HUMAN_REVIEW', 'GUARDRAIL_HOLD'];
+
+function isWaitingOn(value: unknown): value is GoverningRunWaitingOn {
+  return typeof value === 'string' && (GOVERNING_RUN_WAITING_ON as readonly string[]).includes(value);
 }
 
 function isGoverningRunStatus(value: unknown): value is GoverningRunStatus {
@@ -171,18 +198,34 @@ function isGoverningRunStatus(value: unknown): value is GoverningRunStatus {
  *   * `failureReason` is `terminalReason ?? null`, NEVER a fabricated sentence. A failed run with
  *     no reason on its envelope says nothing rather than something invented.
  */
-export function governingRunOf(metadata: unknown): GoverningRunSummary | null {
+export function governingRunOf(metadata: unknown, live?: GoverningRunLiveFacts): GoverningRunSummary | null {
   const marker = readGoverningEngineMarker(metadata);
   if (marker === null) return null;
 
+  const status = marker.runStatus ?? 'RUNNING';
+  const waiting = status === 'RUNNING' ? waitingOf(marker, live) : null;
   return {
     workflowDefinitionSlug: marker.workflowDefinitionSlug,
     workflowRunId: marker.workflowRunId,
-    status: marker.runStatus ?? 'RUNNING',
+    status,
     degraded: marker.degraded === true,
     decidedAt: marker.decidedAt ?? '',
     failureReason: marker.terminalReason ?? null,
+    // TASK-1068 — present only while the run is parked, so every other read keeps its shape.
+    ...(waiting ? { waitingOn: waiting.on, ...(waiting.since ? { waitingSince: waiting.since } : {}) } : {}),
   };
+}
+
+/**
+ * TASK-1068 — what a RUNNING run waits on: the marker's own word first (the watcher saw the run
+ * pause), else the consultation's processing — `AWAITING_REVIEW` with a hold reason is a guardrail
+ * hold, any other `AWAITING_REVIEW` is a clinician review.
+ */
+function waitingOf(marker: GoverningEngineMarker, live: GoverningRunLiveFacts | undefined): { on: GoverningRunWaitingOn; since?: string } | null {
+  if (marker.waitingOn) return { on: marker.waitingOn, since: marker.waitingSince };
+  if (live?.processing !== 'AWAITING_REVIEW') return null;
+  const since = live.processingUpdatedAt instanceof Date ? live.processingUpdatedAt.toISOString() : (live.processingUpdatedAt ?? undefined);
+  return { on: isGuardrailHoldReason(live.processingReason) ? 'GUARDRAIL_HOLD' : 'HUMAN_REVIEW', since };
 }
 
 /**
@@ -209,6 +252,10 @@ export function withGoverningEngineMarker(metadata: unknown, marker: GoverningEn
       ...(marker.endedAt ? { endedAt: marker.endedAt } : {}),
       ...(marker.supersededRunId ? { supersededRunId: marker.supersededRunId } : {}),
       ...(marker.supersedeTriggerId ? { supersedeTriggerId: marker.supersedeTriggerId } : {}),
+      // TASK-1068 — a wait belongs to a RUNNING run; any terminal stamp drops it.
+      ...(marker.waitingOn && (!marker.runStatus || marker.runStatus === 'RUNNING')
+        ? { waitingOn: marker.waitingOn, ...(marker.waitingSince ? { waitingSince: marker.waitingSince } : {}) }
+        : {}),
     },
   };
 }

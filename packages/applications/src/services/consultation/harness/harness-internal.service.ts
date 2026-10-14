@@ -210,6 +210,15 @@ export interface RecordGovernedRunEndedInput {
   at?: Date;
 }
 
+/** TASK-1068 — what a governed RUNNING run is parked on, or `null` once it moved on. */
+export interface RecordGovernedRunWaitingInput {
+  tenantId: string;
+  runId: string;
+  waitingOn: 'HUMAN_REVIEW' | 'GUARDRAIL_HOLD' | null;
+  /** When the wait began (from the run event). Defaults to now. Ignored when clearing. */
+  at?: Date;
+}
+
 export interface RecordGovernedRunCompletedInput {
   tenantId: string;
   runId: string;
@@ -1464,6 +1473,47 @@ export class HarnessInternalService extends BaseService {
         consultationId,
         runId: input.runId,
         runStatus: input.status,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * TASK-1068 — record (or clear) what the governing RUNNING run is parked on, on the marker only.
+   * Written by the gateway's completion watcher from the run's own events; read back as
+   * `governingRun.waitingOn`. Same guards as the terminal stamps — the marker must name THIS run,
+   * and a run with a terminal outcome waits on nothing — plus a no-op when nothing changes, so a
+   * re-read stream costs no version bump. Never throws.
+   */
+  async recordGovernedRunWaiting(consultationId: string, input: RecordGovernedRunWaitingInput): Promise<void> {
+    try {
+      await this.cls.run(async () => {
+        this.cls.set('tenantId', input.tenantId);
+        this.cls.set('user', createWorkerSession({ tenantId: input.tenantId, kind: 'harness-internal' }));
+
+        const consultation = await this.consultationRepository.findById(consultationId);
+        if (!consultation || consultation.tenantId !== input.tenantId) return;
+
+        const marker = readGoverningEngineMarker(consultation.metadata);
+        if (!marker || marker.workflowRunId !== input.runId) return;
+        if (marker.runStatus && marker.runStatus !== 'RUNNING') return;
+        if ((marker.waitingOn ?? null) === input.waitingOn) return;
+
+        const { waitingOn: _previous, waitingSince: _previousSince, ...rest } = marker;
+        const expectedVersion = consultation.version;
+        consultation.metadata = withGoverningEngineMarker(
+          consultation.metadata,
+          input.waitingOn ? { ...rest, waitingOn: input.waitingOn, waitingSince: (input.at ?? new Date()).toISOString() } : rest,
+        ) as ConsultationEntity['metadata'];
+
+        await this.consultationRepository.updateWithVersion(consultationId, consultation, expectedVersion);
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Governed run wait could not be stamped on the consultation (best-effort)',
+        consultationId,
+        runId: input.runId,
+        waitingOn: input.waitingOn,
         error: error instanceof Error ? error.message : String(error),
       });
     }

@@ -501,7 +501,11 @@ export class ConsultationService extends BaseService implements IConsultationSer
       inputSchema: null,
       // The same object `ConsultationResponse.governingRun` carries, from the same derivation —
       // this route and a consultation read must never report different statuses for one run.
-      run: governingRunOf(consultation.metadata),
+      run: governingRunOf(consultation.metadata, {
+        processing: consultation.processing,
+        processingReason: consultation.processingReason,
+        processingUpdatedAt: consultation.processingUpdatedAt,
+      }),
     };
 
     if (!base.workflowDefinitionSlug || !this.workflowDefinitionRepository) return base;

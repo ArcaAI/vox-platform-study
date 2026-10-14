@@ -37,4 +37,16 @@ export interface GoverningRunSummary {
   degraded: boolean;
   decidedAt: string;
   failureReason: string | null;
+  /**
+   * What a RUNNING run is parked on, beside its status (never a status of its own):
+   * `GUARDRAIL_HOLD` — paused at a guardrail-blocked step (or the consultation holds on one);
+   * `HUMAN_REVIEW` — waiting for a clinician's review. Absent (or `null`) when the run is not
+   * waiting, and always absent once it has ended.
+   */
+  waitingOn?: GoverningRunWaitingOn | null;
+  /** When the current wait began, ISO-8601. Present only with `waitingOn`. */
+  waitingSince?: string;
 }
+
+/** What a RUNNING governing run is parked on. */
+export type GoverningRunWaitingOn = 'HUMAN_REVIEW' | 'GUARDRAIL_HOLD';

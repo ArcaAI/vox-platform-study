@@ -83,7 +83,11 @@ export class ConsultationDtoMapper {
       // Read through the ONE derivation, so `open`, `GET :id`, the list and
       // `GET :id/workflow` cannot disagree about a run's status — and so a malformed marker
       // reads as "the default loop governs" here exactly as it does at the substrate gate.
-      governingRun: governingRunOf(entity.metadata),
+      governingRun: governingRunOf(entity.metadata, {
+        processing: entity.processing,
+        processingReason: entity.processingReason,
+        processingUpdatedAt: entity.processingUpdatedAt,
+      }),
     };
     if (extras?.encounterAppended !== undefined) {
       response.encounterAppended = extras.encounterAppended;
