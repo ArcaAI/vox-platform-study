@@ -142,7 +142,8 @@ describe('GET summary/latest — the FINAL note carries the cross-section duplic
     expect(response.content).toBe(REPEATED_NOTE);
     // Both copies of the paragraph are still there — flagged, never dropped.
     expect(response.content.split(PARAGRAPH)).toHaveLength(3);
-    const { sections, ...rest } = response;
+    // TASK-1068: the note-version fields (noteId, noteVersion, encounterSeq, reason) are additive on summary/latest.
+    const { sections, noteId, noteVersion, encounterSeq, reason, ...rest } = response as typeof response & Record<string, unknown>;
     expect(sections).toBeDefined();
     expect(rest).toEqual(SummaryDtoMapper.toResponse(entity as never));
   });
