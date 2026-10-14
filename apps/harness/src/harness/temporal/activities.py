@@ -113,6 +113,7 @@ from harness.services.note_plan.executor import (
     call_run_stats,
     call_step_offset,
     execute_plan,
+    failed_call_log_fields,
     failed_step_offset,
     note_run_stats,
     render_user_prefix,
@@ -2263,6 +2264,15 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
             prime_shared_prefix=True,
         )
     except NotePlanCallFailed as exc:
+        # TASK-1068 — the cause of each failed call; the raised ApplicationError names ids only.
+        for fields in failed_call_log_fields(exc.records):
+            logger.warning(
+                "harness.note_plan.call_failed",
+                tenant_id=payload.tenant_id,
+                consultation_id=ref.consultation_id,
+                plan_id=plan.plan_id,
+                **fields,
+            )
         record_note_plan_steps(batch, plan, exc.records, provider=provider, model=model)
         await batch.flush()
         errors = [r.error for r in exc.records if r.error is not None]
