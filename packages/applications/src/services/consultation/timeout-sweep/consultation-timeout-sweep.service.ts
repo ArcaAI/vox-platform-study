@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleInit, OnModuleDestroy, Optional } from '@nestjs/common';
 import { SchedulerRegistry } from '@nestjs/schedule';
 import { OnEvent } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
@@ -25,6 +25,8 @@ import {
   ConsultationAutoClosePolicy,
   resolveAutoClosePolicy,
 } from '../../settings-registry/descriptors/consultation-lifecycle.descriptors';
+import { IWorkflowRunCompletionPort } from '../../workflow-run/IWorkflowRunCompletionPort';
+import { readGoverningEngineMarker } from '../governing-engine';
 
 const JOB_NAME = 'consultation-timeout-sweep';
 const MS_PER_MINUTE = 60_000;
@@ -121,6 +123,10 @@ export class ConsultationTimeoutSweepService implements OnModuleInit, OnModuleDe
     private readonly schedulerRegistry: SchedulerRegistry,
     @Inject(IConsultationLifecycleServiceToken) private readonly lifecycle: IConsultationLifecycleService,
     @Inject(EffectiveSettingsService) private readonly effectiveSettings: EffectiveSettingsService,
+    // TASK-1068 — the gateway's run-completion watcher (a `@Global()` binding in `apps/api`).
+    // `@Optional()`: absent, consultations still close; a governing run that ended unobserved then
+    // keeps reading RUNNING until something reads its status.
+    @Optional() @Inject(IWorkflowRunCompletionPort) private readonly runCompletion?: IWorkflowRunCompletionPort,
   ) {}
 
   onModuleInit(): void {
@@ -176,6 +182,17 @@ export class ConsultationTimeoutSweepService implements OnModuleInit, OnModuleDe
       this.logger.log({ message: 'Auto-close sweep completed', ...closed });
     } catch (error) {
       this.logger.error(`Auto-close sweep failed: ${error}`);
+    }
+
+    // TASK-1068 — consultation runs that lost their watcher (an API restart, a watcher past its
+    // deadline) are re-checked on the same cadence.
+    if (this.runCompletion?.reconcileOrphanedRuns) {
+      try {
+        const reconciled = await this.runCompletion.reconcileOrphanedRuns();
+        this.logger.log({ message: 'Governing-run reconcile completed', ...reconciled });
+      } catch (error) {
+        this.logger.error(`Governing-run reconcile failed: ${error}`);
+      }
     }
   }
 
@@ -244,6 +261,7 @@ export class ConsultationTimeoutSweepService implements OnModuleInit, OnModuleDe
         for (const consultation of rows) {
           if (tenantClosed >= CONSULTATION_SWEEP_BATCH_LIMIT) break;
           result.eligible++;
+          await this.reconcileGoverningRun(consultation);
           try {
             await this.inTenant(consultation.tenantId, () => this.lifecycle.close(consultation.id, { auto: true }));
             result.closed++;
@@ -259,6 +277,22 @@ export class ConsultationTimeoutSweepService implements OnModuleInit, OnModuleDe
       }
     }
     return result;
+  }
+
+  /**
+   * TASK-1068 — before an auto close, record the governing run's outcome if it ended while nothing
+   * was watching it, so the closed consultation does not keep reporting a finished run as RUNNING.
+   * Only a marker with no stamped outcome is asked about. Best-effort: never blocks the close.
+   */
+  private async reconcileGoverningRun(consultation: { id: string; tenantId: string; metadata?: unknown }): Promise<void> {
+    if (!this.runCompletion?.reconcileGoverningRun) return;
+    const marker = readGoverningEngineMarker(consultation.metadata);
+    if (!marker || (marker.runStatus && marker.runStatus !== 'RUNNING')) return;
+    try {
+      await this.runCompletion.reconcileGoverningRun(consultation.tenantId, marker.workflowRunId, consultation.id);
+    } catch (error) {
+      this.logSkipped('governing-run reconcile', consultation.id, consultation.tenantId, error);
+    }
   }
 
   /**

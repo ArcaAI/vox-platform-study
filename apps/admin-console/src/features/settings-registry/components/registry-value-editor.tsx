@@ -5,7 +5,9 @@ import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Switch } from '@arcaai/ui/components/shadcn/switch';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
-import type { SettingDataType } from '../api/types';
+import type { SettingDataType, SettingScope } from '../api/types';
+import { AutoClosePolicyEditor } from './auto-close-policy-editor';
+import { AUTO_CLOSE_SETTING_KEY } from './auto-close-policy';
 
 /**
  * The control for one descriptor's declared `dataType`.
@@ -19,6 +21,10 @@ import type { SettingDataType } from '../api/types';
  * read surface and never accepted by the write lane, so rendering an input
  * would promise something the platform refuses to do. The drawer blocks that
  * case before reaching this component; the branch here is the backstop.
+ *
+ * A few keys get a dedicated control instead of their data type's generic one
+ * (TASK-1068: `consultation.autoClose` is edited in hours or as a time of day,
+ * not as raw JSON). The draft they emit is the same JSON the drawer saves.
  */
 export function RegistryValueEditor({
   id,
@@ -29,6 +35,8 @@ export function RegistryValueEditor({
   ariaLabel,
   describedBy,
   invalid,
+  settingKey,
+  scope,
 }: {
   id: string;
   dataType: SettingDataType;
@@ -38,7 +46,15 @@ export function RegistryValueEditor({
   ariaLabel: string;
   describedBy?: string;
   invalid?: boolean;
+  /** The key being edited; selects a dedicated control where one exists. */
+  settingKey?: string;
+  /** The scope the drawer reads and writes; a dedicated control reads related keys at it. */
+  scope?: SettingScope;
 }) {
+  if (settingKey === AUTO_CLOSE_SETTING_KEY && dataType === 'json') {
+    return <AutoClosePolicyEditor id={id} draft={draft} onChange={onChange} disabled={disabled} scope={scope ?? 'tenant'} />;
+  }
+
   if (dataType === 'secret') {
     return (
       <p id={id} className="text-muted-foreground rounded-md border border-dashed p-3 text-sm">

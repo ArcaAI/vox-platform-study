@@ -27,4 +27,31 @@ export interface IWorkflowRunCompletionPort {
    * both non-fatal, both reconciled by the next status read).
    */
   watch(tenantId: string, runId: string, consultationId?: string | null): boolean;
+
+  /**
+   * TASK-1068 — ask the harness for ONE run's status now and, when it is terminal, record it
+   * exactly as the watcher would (run row + the consultation's governing marker). Idempotent;
+   * NEVER throws. `'terminal'` when the outcome was recorded, `'running'` when the harness says the
+   * run is still going, `'unknown'` when the harness could not answer (or is not wired).
+   *
+   * The auto-close sweep calls it before closing a consultation whose governing run still reads
+   * RUNNING, so a run that ended while no watcher was attached is recorded before the close.
+   */
+  reconcileGoverningRun?(tenantId: string, runId: string, consultationId: string | null): Promise<GoverningRunReconcileOutcome>;
+
+  /**
+   * TASK-1068 — the restart-safe half: find consultation runs still RUNNING on the read model with
+   * no live watcher in this process, record the ones the harness reports terminal, and re-attach a
+   * watcher to the rest. Idempotent (every write is), so several API replicas may run it at once;
+   * NEVER throws. Called at boot and on every consultation sweep tick.
+   */
+  reconcileOrphanedRuns?(): Promise<OrphanedRunReconcileResult>;
+}
+
+export type GoverningRunReconcileOutcome = 'terminal' | 'running' | 'unknown';
+
+export interface OrphanedRunReconcileResult {
+  checked: number;
+  recorded: number;
+  reattached: number;
 }
