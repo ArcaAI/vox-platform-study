@@ -30,6 +30,9 @@
  * foreign row, or a store error degrades to "no prequel", because context is supplementary and a
  * clinical note must still be produced.
  */
+import { ContextItemType } from '@arcaai/domains';
+
+import { ENCOUNTER_RECAP_SCHEMA } from '../fact-ledger/encounter-recap.renderer';
 import {
   CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_DEFAULT,
   CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_KEY,
@@ -49,6 +52,8 @@ export interface SameDayPrequelSubject {
   parentConsultationId?: string | null;
   status?: string | null;
   createdAt?: Date | string | null;
+  /** The consultation's current encounter — read by {@link resolveEarlierEncounters}. */
+  currentEncounterSeq?: number | null;
 }
 
 /** The two repository reads the producer needs. Both optional so an unwired caller degrades. */
@@ -198,4 +203,87 @@ export async function resolveSameDayPrequel(
     // a prequel, which is exactly the state of every consultation that has no same-day ancestor.
     return NO_PREQUEL;
   }
+}
+
+// =================================================================================================
+// TASK-1068 D-1 — the consultation's OWN earlier encounters
+// =================================================================================================
+
+/** The one read {@link resolveEarlierEncounters} makes: an encounter's ENCOUNTER_RECAP item. */
+export interface EarlierEncounterReader {
+  findEncounterArtifact(
+    consultationId: string,
+    type: ContextItemType.ENCOUNTER_RECAP,
+    encounterSeq: number,
+  ): Promise<{ content?: string | null; createdAt?: Date | string | null } | null | undefined>;
+}
+
+/** `YYYY-MM-DD HH:MM <zone>` of a timestamp in `timeZone`, or `null`. */
+function localDateTimeOf(value: Date | string | null | undefined, timeZone: string): string | null {
+  const time = localTimeOf(value, timeZone);
+  if (!time) return null;
+  const date = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(
+    value instanceof Date ? value : new Date(value as string),
+  );
+  return `${date} ${time}`;
+}
+
+/** A recap's sections as `Label:` + `- line` text, without its citation labels; `''` when unreadable. */
+function recapLines(content: string | null | undefined): string {
+  if (!content) return '';
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return '';
+  }
+  const body = parsed as { schema?: unknown; sections?: unknown };
+  if (!body || body.schema !== ENCOUNTER_RECAP_SCHEMA || !Array.isArray(body.sections)) return '';
+  const lines: string[] = [];
+  for (const section of body.sections as Array<{ label?: unknown; lines?: unknown }>) {
+    const texts = (Array.isArray(section?.lines) ? section.lines : [])
+      .map((line: { text?: unknown }) => (typeof line?.text === 'string' ? line.text.trim() : ''))
+      .filter((text: string) => text.length > 0);
+    if (texts.length === 0 || typeof section.label !== 'string') continue;
+    lines.push(`${section.label}:`, ...texts.map((text: string) => `- ${text}`));
+  }
+  return lines.join('\n');
+}
+
+/**
+ * The consultation's OWN earlier encounters, oldest first — one block per encounter before
+ * `subject.currentEncounterSeq` whose recap is readable: `### Encounter <n> of this consultation
+ * (<YYYY-MM-DD HH:MM zone>)` (the recap's time, in `options.timeZone`), then its sections. The last
+ * one is named the patient's most recent previous visit, so an "interval since last visit" reads
+ * it rather than the client's older record (TASK-1068 D-1). The recap's citation labels are left
+ * out: an earlier encounter's `S7` names another line in this encounter's transcript.
+ *
+ * `''` for a first encounter. Never throws — the block is supplementary prompt context.
+ */
+export async function resolveEarlierEncounters(
+  reader: EarlierEncounterReader | null | undefined,
+  subject: Pick<SameDayPrequelSubject, 'id' | 'currentEncounterSeq'> | null | undefined,
+  options: SameDayPrequelOptions = {},
+): Promise<string> {
+  const current = subject?.currentEncounterSeq;
+  if (!reader || !subject?.id || typeof current !== 'number' || current < 2) return '';
+  const timeZone = isValidTimeZone(options.timeZone) ? options.timeZone : CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_DEFAULT;
+  const blocks: Array<{ head: string; body: string }> = [];
+  for (let seq = 1; seq < current; seq += 1) {
+    try {
+      const recap = await reader.findEncounterArtifact(subject.id, ContextItemType.ENCOUNTER_RECAP, seq);
+      const body = recapLines(recap?.content);
+      if (!body) continue;
+      const when = localDateTimeOf(recap?.createdAt, timeZone);
+      blocks.push({ head: `### Encounter ${seq} of this consultation${when ? ` (${when})` : ''}`, body });
+    } catch {
+      // swallow-ok: an unreadable recap leaves that encounter out; the prompt proceeds without it
+      continue;
+    }
+  }
+  return blocks
+    .map((block, index) =>
+      [index === blocks.length - 1 ? `${block.head} — the patient's most recent previous visit` : block.head, block.body].join('\n'),
+    )
+    .join('\n\n');
 }
