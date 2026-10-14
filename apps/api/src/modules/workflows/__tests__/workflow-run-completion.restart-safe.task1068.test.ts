@@ -220,7 +220,7 @@ describe('(b) reconcileOrphanedRuns — boot and sweep tick', () => {
     expect(result).toEqual({ checked: 2, recorded: 1, reattached: 1 });
     expect(runs.recordRunFinished).toHaveBeenCalledWith(expect.objectContaining({ runId: ended, status: 'FAILED', consultationId: CONSULTATION }));
     expect(service.activeWatchers).toBe(2);
-    const query = workflowRuns.findRunningConsultationRuns.mock.calls[0][0] as { triggers: string[]; startedAfter: Date };
+    const query = (workflowRuns.findRunningConsultationRuns.mock.calls as unknown as unknown[][])[0][0] as { triggers: string[]; startedAfter: Date };
     expect(query.triggers).toEqual(['consultation open', 'consultation resume']);
     expect(Date.now() - query.startedAfter.getTime()).toBeGreaterThanOrEqual(7 * 24 * 60 * MIN);
     await service.onModuleDestroy();

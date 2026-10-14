@@ -39,7 +39,7 @@ const PUBLISH_PINS = path.resolve(__dirname, '../../../applications/src/services
 const PROMPT_BINDINGS = path.resolve(__dirname, '../../../applications/src/services/workflow-definition/node-prompt-binding.ts');
 
 /** MUST mirror the regen script (`COMPILER_VERSION`, `RULE_SET_VERSION`, `DEFAULT_CAPS`, `NON_DERIVABLE_POLICY_BINDINGS`). */
-const REGEN_CAPS = { maxTotalSeconds: 3600, maxNodeSeconds: 600, maxAttempts: 5 };
+const REGEN_CAPS = { maxTotalSeconds: 3600, maxNodeSeconds: 3600, maxAttempts: 5 };
 /** Every seeded agent row is version 1 (the regen script's `SEEDED_AGENT_VERSION`). */
 const SEEDED_AGENT_VERSION = 1;
 
