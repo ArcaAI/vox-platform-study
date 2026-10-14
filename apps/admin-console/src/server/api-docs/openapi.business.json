@@ -6156,8 +6156,12 @@
             "type": "string"
           },
           "governingRun": {
-            "additionalProperties": true,
-            "description": "The tenant-authored workflow run governing this consultation, or null when the default loop does. Always present. `status` is the PERSISTED vocabulary (RUNNING | COMPLETED | FAILED | CANCELED | TIMED_OUT) — never the interpreter's SUCCEEDED/DEGRADED; `degraded` is a flag on a COMPLETED run.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoverningRunSummaryResponse"
+              }
+            ],
+            "description": "The tenant-authored workflow run governing this consultation, or null when the default loop does. Always present. `status` is the PERSISTED vocabulary (RUNNING | COMPLETED | FAILED | CANCELED | TIMED_OUT) — never the interpreter's SUCCEEDED/DEGRADED; `degraded` is a flag on a COMPLETED run; `waitingOn` says what a RUNNING run is parked on.",
             "nullable": true,
             "type": "object"
           },
@@ -6473,7 +6477,11 @@
             "type": "string"
           },
           "run": {
-            "additionalProperties": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoverningRunSummaryResponse"
+              }
+            ],
             "description": "The governing run and its status, or null when the default loop governs. Identical to `ConsultationResponse.governingRun` — one derivation, so the two routes can never disagree.",
             "nullable": true,
             "type": "object"
@@ -13274,6 +13282,64 @@
         ],
         "type": "object"
       },
+      "GoverningRunSummaryResponse": {
+        "properties": {
+          "decidedAt": {
+            "description": "When the governing workflow was decided, ISO-8601.",
+            "type": "string"
+          },
+          "degraded": {
+            "description": "True when a COMPLETED run finished with at least one degraded or skipped-for-cause step.",
+            "type": "boolean"
+          },
+          "failureReason": {
+            "description": "The run's own terminal reason (a fixed code when it gave one), or null.",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "The PERSISTED vocabulary — never the interpreter's SUCCEEDED/DEGRADED.",
+            "enum": [
+              "RUNNING",
+              "COMPLETED",
+              "FAILED",
+              "CANCELED",
+              "TIMED_OUT"
+            ],
+            "type": "string"
+          },
+          "waitingOn": {
+            "description": "What a RUNNING run is parked on, beside its status (never a status of its own): GUARDRAIL_HOLD — paused at a guardrail-blocked step or the consultation holds on one; HUMAN_REVIEW — waiting for a clinician review. Absent when the run is not waiting and once it has ended.",
+            "enum": [
+              "HUMAN_REVIEW",
+              "GUARDRAIL_HOLD"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "waitingSince": {
+            "description": "When the current wait began, ISO-8601. Present only with `waitingOn`.",
+            "type": "string"
+          },
+          "workflowDefinitionSlug": {
+            "example": "general-consultation",
+            "type": "string"
+          },
+          "workflowRunId": {
+            "example": "01a08a8d-65fb-742b-824e-1c94af99e898",
+            "type": "string"
+          }
+        },
+        "required": [
+          "workflowDefinitionSlug",
+          "workflowRunId",
+          "status",
+          "degraded",
+          "decidedAt",
+          "failureReason"
+        ],
+        "type": "object"
+      },
       "GuardrailActivityCategoryCount": {
         "properties": {
           "category": {
@@ -14461,8 +14527,12 @@
             "type": "string"
           },
           "governingRun": {
-            "additionalProperties": true,
-            "description": "The tenant-authored workflow run governing this consultation, or null when the default loop does. Always present. `status` is the PERSISTED vocabulary (RUNNING | COMPLETED | FAILED | CANCELED | TIMED_OUT) — never the interpreter's SUCCEEDED/DEGRADED; `degraded` is a flag on a COMPLETED run.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GoverningRunSummaryResponse"
+              }
+            ],
+            "description": "The tenant-authored workflow run governing this consultation, or null when the default loop does. Always present. `status` is the PERSISTED vocabulary (RUNNING | COMPLETED | FAILED | CANCELED | TIMED_OUT) — never the interpreter's SUCCEEDED/DEGRADED; `degraded` is a flag on a COMPLETED run; `waitingOn` says what a RUNNING run is parked on.",
             "nullable": true,
             "type": "object"
           },

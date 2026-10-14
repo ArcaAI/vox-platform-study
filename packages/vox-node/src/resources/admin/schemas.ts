@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 636 component schemas the generated surface transitively
+ * Only the 637 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -1440,8 +1440,8 @@ export interface ConsultationResponse {
   encounters: EncounterResponse[];
   /** The caller's own id of the current encounter, or null. A later `open` with the same id (same patient and clinician) returns this consultation; a new id appends a new encounter to the open consultation of the same patient, clinician and department. */
   externalRef: string | null;
-  /** The tenant-authored workflow run governing this consultation, or null when the default loop does. Always present. `status` is the PERSISTED vocabulary (RUNNING | COMPLETED | FAILED | CANCELED | TIMED_OUT) — never the interpreter's SUCCEEDED/DEGRADED; `degraded` is a flag on a COMPLETED run. */
-  governingRun?: Record<string, unknown> | null;
+  /** The tenant-authored workflow run governing this consultation, or null when the default loop does. Always present. `status` is the PERSISTED vocabulary (RUNNING | COMPLETED | FAILED | CANCELED | TIMED_OUT) — never the interpreter's SUCCEEDED/DEGRADED; `degraded` is a flag on a COMPLETED run; `waitingOn` says what a RUNNING run is parked on. */
+  governingRun?: GoverningRunSummaryResponse;
   /** Consultation ID */
   id: string;
   /** Whether this consultation was just created (true) or already existed (false) */
@@ -3298,6 +3298,23 @@ export interface GoldenSetResponse {
   tenantId: string;
   /** Last update timestamp (ISO-8601). */
   updatedAt: string;
+}
+
+export interface GoverningRunSummaryResponse {
+  /** When the governing workflow was decided, ISO-8601. */
+  decidedAt: string;
+  /** True when a COMPLETED run finished with at least one degraded or skipped-for-cause step. */
+  degraded: boolean;
+  /** The run's own terminal reason (a fixed code when it gave one), or null. */
+  failureReason: string | null;
+  /** The PERSISTED vocabulary — never the interpreter's SUCCEEDED/DEGRADED. */
+  status: 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELED' | 'TIMED_OUT';
+  /** What a RUNNING run is parked on, beside its status (never a status of its own): GUARDRAIL_HOLD — paused at a guardrail-blocked step or the consultation holds on one; HUMAN_REVIEW — waiting for a clinician review. Absent when the run is not waiting and once it has ended. */
+  waitingOn?: 'HUMAN_REVIEW' | 'GUARDRAIL_HOLD' | null;
+  /** When the current wait began, ISO-8601. Present only with `waitingOn`. */
+  waitingSince?: string;
+  workflowDefinitionSlug: string;
+  workflowRunId: string;
 }
 
 export interface GuardrailActivityCategoryCount {
