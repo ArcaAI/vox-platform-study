@@ -196,6 +196,19 @@ _INFERENTIAL_TIMEOUT = timedelta(seconds=900)
 # recorded sequence — identical to `_INFERENTIAL_HEARTBEAT_TIMEOUT` above, so
 # this needs NO `workflow.patched()` gate and no drain (test_replay_compat.py).
 _GENERATE_TIMEOUT = timedelta(seconds=330)
+# TASK-1068 H3 — `execute_note_plan` gets its OWN start-to-close. A plan call that TIMES OUT
+# (the Text client's read timeout or the governor's `LlmCallTimeout`, both at 300 s on the
+# cluster) is re-issued ONCE inside the activity (owner decision 2026-10-14;
+# `services/note_plan/fallback.py`). The activity's `ActivityBudget` only STARTS that retry
+# when a whole per-call bound still fits, so the bound here must hold two of them:
+#
+#     2 x HARNESS_LLM_REQUEST_TIMEOUT_S (300s)  +  60s headroom (slot wait, plan fetch, steps)
+#
+# At 330s the budget refused every retry and the call degraded exactly as before. Raise this
+# with the per-call bound: it is not derived from settings because a workflow must not read the
+# environment. REPLAY SAFETY: an activity OPTION, not a recorded command — no
+# `workflow.patched()` gate and no drain needed (same reasoning as `_GENERATE_TIMEOUT` above).
+_NOTE_PLAN_TIMEOUT = timedelta(seconds=660)
 # The activity heartbeats (~every 15s) for the whole pass, so a
 # dead worker / hung attempt is detected within this window instead of waiting out the
 # full 900s start_to_close. start_to_close is KEPT at 900s (a healthy pass is ~344s).
@@ -910,7 +923,7 @@ class HarnessDocWorkflow:
                         # Data only: a lost call may switch to the plan's model elsewhere.
                         text_fallback=text_fallback,
                     ),
-                    start_to_close_timeout=_GENERATE_TIMEOUT,
+                    start_to_close_timeout=_NOTE_PLAN_TIMEOUT,
                     retry_policy=_GENERATE_RETRY,
                 )
                 generated = executed.generation
@@ -1347,7 +1360,7 @@ class HarnessDocWorkflow:
                             trajectory=self._traj(inp, is_regen=True),
                             text_fallback=text_fallback,
                         ),
-                        start_to_close_timeout=_GENERATE_TIMEOUT,
+                        start_to_close_timeout=_NOTE_PLAN_TIMEOUT,
                         retry_policy=_GENERATE_RETRY,
                     )
                     gen_ = executed_.generation

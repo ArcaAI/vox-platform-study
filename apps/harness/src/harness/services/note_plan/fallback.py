@@ -10,6 +10,13 @@ tenant's own key, a second engine) fits the plan exactly, and is walked like any
 Same rules as the other two walkers: switch only on a ``TextServiceError``, never START a
 candidate the activity budget cannot fit, and report every leg that lost so its step is
 recorded. The walk is per call: each section group switches on its own.
+
+TASK-1068 (owner decision 2026-10-14, reverses the TASK-995 no-reissue rule for THIS case): a
+call that TIMED OUT after dispatch — the Text client's read timeout or the governor's per-call
+``LlmCallTimeout`` — is re-issued ONCE on the same candidate before the walk moves on. Same
+candidate and index means the same idempotency key, so a generation Text finished after the
+client gave up is answered from Text's cache rather than written twice. One retry per call,
+never per candidate, and only when the activity budget can still fit it.
 """
 
 from __future__ import annotations
@@ -18,6 +25,9 @@ from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
+
+import httpx
+import structlog
 
 from harness.services.note_plan.executor import (
     GenerateFn,
@@ -31,6 +41,20 @@ from harness.temporal.interpreter.nodes._text_fallback import (
     TextFallbackCandidate,
     wire_provider,
 )
+
+_LOGGER = structlog.get_logger(__name__)
+
+
+def is_call_timeout(exc: BaseException) -> bool:
+    """A call lost to a TIMEOUT after its prompt was dispatched — the one failure re-issued once.
+
+    ``TextClient`` raises ``TextServiceError(after_send=True)`` chained from the transport's
+    ``httpx.TimeoutException`` (the client read timeout) or the governor's ``LlmCallTimeout``.
+    A dropped connection, a 4xx/5xx or a stream that ended early is NOT a timeout.
+    """
+    if not isinstance(exc, TextServiceError) or not exc.after_send:
+        return False
+    return isinstance(exc.__cause__, httpx.TimeoutException | TimeoutError)
 
 
 @dataclass(frozen=True)
@@ -97,7 +121,9 @@ def walk_attempts(
     """The executor's ``generate``: each call tries ``attempts`` in order.
 
     The first candidate always runs; a later one only while ``allows_another()`` (the activity
-    budget). When every allowed candidate lost, :class:`NoteCallAttemptsLost` carries the last
+    budget). A call that timed out after dispatch (:func:`is_call_timeout`) is re-issued once on
+    the same candidate first — once per call, budget permitting, and logged either way
+    (``harness.note_plan.call_retry`` / ``…call_retry_skipped``). When every allowed candidate lost, :class:`NoteCallAttemptsLost` carries the last
     error — the one retry-safety is judged on — and the legs lost before it.
     """
     if not attempts:
@@ -105,24 +131,62 @@ def walk_attempts(
 
     async def generate(request: NoteCallRequest) -> NoteCallResult:
         lost: list[FailedLeg] = []
+        retried = False
         for index, attempt in enumerate(attempts):
             if index > 0 and not allows_another():
                 break
-            if on_attempt is not None:
-                await on_attempt(attempt, index)
-            started = datetime.now(UTC)
-            try:
-                result = await call(request, attempt, index)
-            except TextGuardrailBlocked:
-                # TASK-1050 — a guardrail refusal is a policy verdict (or a privacy outage), not a
-                # provider outage: every candidate is screened against the same policy, so the call
-                # stops here and the caller holds it.
-                raise
-            except TextServiceError as exc:
-                lost.append(FailedLeg(attempt, index, started, datetime.now(UTC), exc))
-                continue
-            return replace(result, attempt=attempt, failed_legs=tuple(lost))
+            while True:
+                if on_attempt is not None:
+                    await on_attempt(attempt, index)
+                started = datetime.now(UTC)
+                try:
+                    result = await call(request, attempt, index)
+                except TextGuardrailBlocked:
+                    # TASK-1050 — a guardrail refusal is a policy verdict (or a privacy outage),
+                    # not a provider outage: every candidate is screened against the same policy,
+                    # so the call stops here and the caller holds it.
+                    raise
+                except TextServiceError as exc:
+                    lost.append(FailedLeg(attempt, index, started, datetime.now(UTC), exc))
+                    if retried or not is_call_timeout(exc):
+                        break
+                    retried = True
+                    if not allows_another():
+                        _log_retry(
+                            "harness.note_plan.call_retry_skipped",
+                            request,
+                            attempt,
+                            exc,
+                            reason="budget",
+                        )
+                        break
+                    _log_retry("harness.note_plan.call_retry", request, attempt, exc)
+                    continue
+                return replace(result, attempt=attempt, failed_legs=tuple(lost))
         last = lost[-1]
         raise NoteCallAttemptsLost(last.error, last.attempt, tuple(lost[:-1]))
 
     return generate
+
+
+def _log_retry(
+    event: str,
+    request: NoteCallRequest,
+    attempt: PlanAttempt,
+    error: TextServiceError,
+    **extra: Any,
+) -> None:
+    """One line per timed-out call: the retry it gets, or why it gets none. PHI-free: ids,
+    candidate and our own error type only (the message is ours, but the cause is not logged)."""
+    _LOGGER.warning(
+        event,
+        call_id=request.call_id,
+        call_kind=request.kind,
+        attempt=2,
+        cause="timeout",
+        error_type=type(error).__name__,
+        timeout_type=type(error.__cause__).__name__,
+        provider=attempt.provider,
+        model=attempt.model,
+        **extra,
+    )
