@@ -92,6 +92,12 @@ export interface GoverningEngineMarker {
    */
   readonly supersedeTriggerId?: string;
   /**
+   * TASK-1068 (note-version contract) — the terminal status the superseded run's marker carried when
+   * it was replaced (absent while it was still RUNNING). A `FAILED` / `TIMED_OUT` predecessor makes
+   * the new run's note a `retry`, not a `resumed` re-draft.
+   */
+  readonly supersededRunStatus?: GoverningRunStatus;
+  /**
    * TASK-1068 — what the RUNNING run is parked on, written by the gateway's completion watcher from
    * the run's own events (`run.paused` reason `guardrail_hold`) and cleared when the run moves on.
    * Never persisted once the run has a terminal `runStatus`.
@@ -168,6 +174,7 @@ export function readGoverningEngineMarker(metadata: unknown): GoverningEngineMar
     ...(typeof marker.endedAt === 'string' ? { endedAt: marker.endedAt } : {}),
     ...(typeof marker.supersededRunId === 'string' ? { supersededRunId: marker.supersededRunId } : {}),
     ...(typeof marker.supersedeTriggerId === 'string' ? { supersedeTriggerId: marker.supersedeTriggerId } : {}),
+    ...(isGoverningRunStatus(marker.supersededRunStatus) ? { supersededRunStatus: marker.supersededRunStatus } : {}),
     ...(isWaitingOn(marker.waitingOn) ? { waitingOn: marker.waitingOn } : {}),
     ...(isWaitingOn(marker.waitingOn) && typeof marker.waitingSince === 'string' ? { waitingSince: marker.waitingSince } : {}),
   };
@@ -252,6 +259,7 @@ export function withGoverningEngineMarker(metadata: unknown, marker: GoverningEn
       ...(marker.endedAt ? { endedAt: marker.endedAt } : {}),
       ...(marker.supersededRunId ? { supersededRunId: marker.supersededRunId } : {}),
       ...(marker.supersedeTriggerId ? { supersedeTriggerId: marker.supersedeTriggerId } : {}),
+      ...(marker.supersededRunStatus ? { supersededRunStatus: marker.supersededRunStatus } : {}),
       // TASK-1068 — a wait belongs to a RUNNING run; any terminal stamp drops it.
       ...(marker.waitingOn && (!marker.runStatus || marker.runStatus === 'RUNNING')
         ? { waitingOn: marker.waitingOn, ...(marker.waitingSince ? { waitingSince: marker.waitingSince } : {}) }

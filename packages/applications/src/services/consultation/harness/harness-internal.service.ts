@@ -107,6 +107,7 @@ import { HARNESS_DRAFT_PHASE, HARNESS_PROGRESS_FAILED_STAGE, HARNESS_PROGRESS_TE
 import { DEFAULT_VISIT_TYPE_SERVICE, VisitTypeService } from '../visit-type/visit-type.service';
 import { readRecordedVisitType } from '../consultation/open-markers';
 import { readGoverningEngineMarker, withGoverningEngineMarker } from '../governing-engine';
+import { draftVersionReason, withNoteVersionStamp } from '../summary/note-version-reason';
 import type {
   HarnessAssembleRequest,
   HarnessAssembleResponse,
@@ -2251,6 +2252,15 @@ export class HarnessInternalService extends BaseService {
           await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq),
         );
         const coverage = this.readDraftCoverage(consultationId, dto.coverage);
+        // TASK-1068 (note-version contract) — why a version written here exists, stamped on the note
+        // row with the version it explains (`GET summary/latest` reads it back as `reason`).
+        const governingMarker = readGoverningEngineMarker(consultation?.metadata);
+        const reviewHeld = coverage?.status === 'gaps' || consultation?.processing === ConsultationProcessing.AWAITING_REVIEW;
+        const versionStamp = (version: number) => ({
+          version,
+          reason: draftVersionReason(version, governingMarker),
+          ...(reviewHeld ? { reviewHeld: true as const } : {}),
+        });
 
         // 1. RAW_SUMMARY context item for the generated note.
         //
@@ -2330,7 +2340,10 @@ export class HarnessInternalService extends BaseService {
             existingDraft.content = strippedContent;
             existingDraft.dnaWritingStyleId = dto.dnaStyleId ?? existingDraft.dnaWritingStyleId;
             existingDraft.updatedBy = userId;
-            if (redraftVersionNumber !== null) existingDraft.currentVersionNumber = redraftVersionNumber;
+            if (redraftVersionNumber !== null) {
+              existingDraft.currentVersionNumber = redraftVersionNumber;
+              existingDraft.metaData = withNoteVersionStamp(existingDraft.metaData, versionStamp(redraftVersionNumber)) as never;
+            }
             await this.encryptBestEffort('ContextItem content', () =>
               this.contextItemRepository.encryptContentIntoEntity(existingDraft, this.secretsService!),
             );
@@ -2378,10 +2391,13 @@ export class HarnessInternalService extends BaseService {
           contextItem.currentVersionNumber = 1;
           // Ownership marker — see HARNESS_DRAFT_SUBTYPE. Written on create so the
           // NEXT execution can find this row; rows without it are never adopted.
-          contextItem.metaData = {
-            ...((contextItem.metaData as Record<string, unknown> | undefined) ?? {}),
-            subType: this.HARNESS_DRAFT_SUBTYPE,
-          } as never;
+          contextItem.metaData = withNoteVersionStamp(
+            {
+              ...((contextItem.metaData as Record<string, unknown> | undefined) ?? {}),
+              subType: this.HARNESS_DRAFT_SUBTYPE,
+            },
+            versionStamp(1),
+          ) as never;
           // Encrypt the generated note into `encryptedContent` before
           // persistence — the plaintext `content` column was dropped by the PHI
           // field-encryption migration, so an unencrypted create silently loses

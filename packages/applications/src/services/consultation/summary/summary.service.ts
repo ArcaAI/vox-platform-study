@@ -51,6 +51,7 @@ import {
   generateId,
 } from '@arcaai/domains';
 import { latestShownRawSummary } from './latest-shown-raw-summary';
+import { noteVersionFieldsOf } from './note-version-reason';
 import { IAgentTrajectoryService } from '../../agent-trajectory/IAgentTrajectoryService';
 import type { CreateAgentTrajectoryStepInput } from '../../agent-trajectory/dto';
 import { HarnessAuditService } from '../../harness-audit';
@@ -1430,7 +1431,16 @@ export class SummaryService extends BaseService implements ISummaryService {
       summary = await latestShownRawSummary(this.contextItemRepository, consultationId);
     }
     if (!summary) return null;
-    const response = SummaryDtoMapper.toResponse(summary);
+    // TASK-1068 (note-version contract) — which note, which content version, which encounter, and why
+    // that version exists. A review the version was written under is over once the consultation no
+    // longer waits for one; the consultation is read only when the note's stamp says there was one.
+    const response = {
+      ...SummaryDtoMapper.toResponse(summary),
+      ...(await noteVersionFieldsOf(summary, async () => {
+        const consultation = await this.consultationRepository.findById(consultationId);
+        return !!consultation && consultation.processing !== ConsultationProcessing.AWAITING_REVIEW;
+      })),
+    };
 
     // Fewer than two headed sections has nothing to compare across — and no reason to read rows.
     if (splitHeadedNote(response.content).length < 2) return response;

@@ -285,7 +285,26 @@ export interface ConsultationSummaryResponse extends GuardrailResultFields {
    * (`packages/applications/.../summary.response.ts`).
    */
   sections?: ConsultationSummarySection[];
+  /** `summaries.latest` only (TASK-1068) — the NOTE context item id (equals `id`). Absent on an older gateway. */
+  noteId?: string;
+  /**
+   * `summaries.latest` only (TASK-1068) — the note's CONTENT version: 1 for the first draft, advancing
+   * with each re-draft or edit of this encounter's note. Not the OCC counter {@link version}.
+   */
+  noteVersion?: number;
+  /** `summaries.latest` only (TASK-1068) — the encounter the note belongs to. */
+  encounterSeq?: number;
+  /** `summaries.latest` only (TASK-1068) — why this note version exists. */
+  reason?: NoteVersionReason;
 }
+
+/**
+ * Why a stored note version exists (TASK-1068): `initial` (first version), `retry` (re-drafted after a
+ * failed governing run), `resumed` (re-drafted after a resumed recording), `regenerated` (an explicit
+ * regenerate, or a clinician/section edit), `review_resolved` (the version written under a review, once
+ * the review is over). Mirrors `SummaryResponse.reason`.
+ */
+export type NoteVersionReason = 'initial' | 'retry' | 'resumed' | 'regenerated' | 'review_resolved';
 
 /**
  * One headed section of a final note ({@link ConsultationSummaryResponse.sections}). Its body is

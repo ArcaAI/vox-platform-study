@@ -317,6 +317,7 @@ export type {
   ConsultationSummaryResponse,
   ConsultationSummaryStructuredData,
   ConsultationSummarySection,
+  NoteVersionReason,
   ConsultationSummaryDuplicateAnnotation,
   ContextItemResponse,
   ContextItemSource,

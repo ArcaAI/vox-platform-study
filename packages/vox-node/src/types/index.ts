@@ -49,6 +49,7 @@ export type {
   ConsultationSummaryStructuredData,
   ConsultationSummaryResponse,
   ConsultationSummarySection,
+  NoteVersionReason,
   ConsultationSummaryDuplicateAnnotation,
   JobStatusType,
   JobType,
