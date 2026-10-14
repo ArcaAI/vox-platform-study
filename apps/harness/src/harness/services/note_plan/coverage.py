@@ -1820,6 +1820,43 @@ def _fact_segment_labels(
     return labels
 
 
+#: The most labels one stored citation names (TASK-1068). A line the clinic repeats (the e2e
+#: script read the same exchange eight times) is cited eight times over by the model; the reader
+#: needs the first few, and the coverage was checked against all of them before the cut. A
+#: rendering rule of the stored note, not a setting.
+_MAX_STORED_CITATION_LABELS = 3
+#: A label and the encounter tag written right after it: ``S42 E1`` in ``S42 E1 Doctor 03:08``.
+_LABEL_WITH_ENCOUNTER = re.compile(
+    r"(?<![\w-])(?P<label>[SAR]\d+|E\d+-F\d+)(?![\w-])(?:\s+(?P<encounter>E\d+)(?![\w-]))?"
+)
+#: A transcript line's lead label with its encounter: ``[S42 E1 Doctor 03:08] …``.
+_LEAD_SEGMENT_ENCOUNTER = re.compile(r"^\s*\[(?P<label>S\d+)\s+(?P<encounter>E\d+)(?![\w-])")
+#: Two citations side by side, apart only by spaces or a comma / semicolon: ``[S5] [S13]``.
+_CITATION_ADJACENT = re.compile(
+    r"\[(?P<a>[^\[\]\n]*)\][ \t]*(?:[,;][ \t]*)?\[(?P<b>[^\[\]\n]*)\](?!\()"
+)
+
+
+def _segment_encounters(plan: NotePlanV1) -> dict[str, str]:
+    """Each segment label → the encounter its transcript line names; a label two encounters both
+    open (never, while labels run on across encounters) names none."""
+    found: dict[str, set[str]] = {}
+    for block in plan.blocks:
+        for line in block.content.splitlines():
+            if m := _LEAD_SEGMENT_ENCOUNTER.match(line):
+                found.setdefault(m.group("label"), set()).add(m.group("encounter"))
+    return {label: next(iter(tags)) for label, tags in found.items() if len(tags) == 1}
+
+
+def _join_adjacent_citations(text: str) -> str:
+    """``[S5] [S13]`` (and ``[S5], [S13]``) as one citation, ``[S5, S13]``."""
+    while True:
+        joined = _CITATION_ADJACENT.sub(_join_run, text)
+        if joined == text:
+            return text
+        text = joined
+
+
 def cite_segment_labels_only(plan: NotePlanV1, text: str) -> str:
     """The text as it is stored: its citations name transcript, result and upload lines only.
 
@@ -1827,15 +1864,26 @@ def cite_segment_labels_only(plan: NotePlanV1, text: str) -> str:
     and of a ledger fact ("[E1-F6]") for checking; the clinician needs neither. A fact id becomes
     the labels of the lines that fact cites, a block or encounter name is taken out wherever it
     stands (a link's text excepted), and a name no input carries in a citation's place is taken out
-    too. ``[S.. E..]`` labels are kept as written;
+    too, and a segment label is stored as ``S<n> E<k>`` (see below);
     a redaction placeholder ("[NAME]"), a link or a bracket inside the prose is left alone. A
     ledger annotation copied into the prose ("(superseded by E2-F7)") keeps its meaning without
-    the id, and a bare fact id in parentheses is taken out."""
+    the id, and a bare fact id in parentheses is taken out.
+
+    Every label is stored in one form, ``S<n> E<k>`` (TASK-1068): the speaker and time a
+    transcript line opens with never reach the note, a bare segment label gains the encounter of
+    the transcript line it names, a run of citations (``[S5] [S13]``) is one bracket, a label is
+    cited once, and one citation names at most :data:`_MAX_STORED_CITATION_LABELS` labels."""
     texts, _ = _source_texts(plan)
     names = _block_names(plan)
+    encounters = _segment_encounters(plan)
     text = _PROSE_SUPERSEDED.sub("(superseded)", text)
-    cleaned = _PROSE_FACT_IDS.sub("", text)
+    cleaned = _join_adjacent_citations(_PROSE_FACT_IDS.sub("", text))
     changed = cleaned != text
+
+    def _stored_label(label: str, encounter: str | None) -> str:
+        if label.startswith("S"):
+            encounter = encounters.get(label) or encounter
+        return f"{label} {encounter}" if encounter else label
 
     def _rewrite(match: re.Match[str]) -> str:
         nonlocal changed
@@ -1846,26 +1894,26 @@ def cite_segment_labels_only(plan: NotePlanV1, text: str) -> str:
         linked = match.string.startswith("(", match.end())
         kept: list[str] = []
         seen: set[str] = set()
+        cited = 0
 
-        def _keep(part: str) -> None:
-            ids = tuple(_labels_in(part)) or (part,)
-            if any(label in seen for label in ids):
+        def _keep(label: str) -> None:
+            nonlocal cited
+            if label in seen or cited >= _MAX_STORED_CITATION_LABELS:
                 return
-            seen.update(ids)
-            kept.append(part)
+            seen.add(label)
+            cited += 1
+            kept.append(label)
 
         for part in parts:
-            labels = _labels_in(part)
-            if labels:
-                if not any(_FACT_TOKEN.fullmatch(label) for label in labels):
-                    _keep(part.strip())
-                    continue
-                for label in labels:
+            if _labels_in(part):
+                for m in _LABEL_WITH_ENCOUNTER.finditer(part):
+                    label = m.group("label")
                     if _FACT_TOKEN.fullmatch(label):
+                        fact_encounter = label.split("-")[0]
                         for inner in _fact_segment_labels(label, plan, texts):
-                            _keep(inner)
+                            _keep(_stored_label(inner, fact_encounter))
                     else:
-                        _keep(label)
+                        _keep(_stored_label(label, m.group("encounter")))
                 continue
             name = part.strip()
             if name and not linked and _resolve_name(name, names):
@@ -1879,8 +1927,10 @@ def cite_segment_labels_only(plan: NotePlanV1, text: str) -> str:
                 kept.append(part)
         if len(kept) == len(parts) and all(k == p for k, p in zip(kept, parts, strict=True)):
             return match.group(0)
-        changed = True
-        return f"[{', '.join(k.strip() for k in kept)}]" if kept else ""
+        stored = f"[{', '.join(k.strip() for k in kept)}]" if kept else ""
+        if stored != match.group(0):
+            changed = True
+        return stored
 
     cleaned = _BRACKET.sub(_rewrite, cleaned)
     if changed:

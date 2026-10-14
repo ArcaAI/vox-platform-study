@@ -246,7 +246,7 @@ def test_a_superseded_annotation_never_reaches_the_stored_note() -> None:
     )
 
     assert text == (
-        "Patient takes Metformin 500 milligrams twice daily [S9] (superseded). "
+        "Patient takes Metformin 500 milligrams twice daily [S9 E1] (superseded). "
         "Aspirin 75mg once daily. Statin 40mg at night."
     )
 
@@ -293,8 +293,8 @@ def test_the_stored_note_cites_segment_labels_only() -> None:
         "Chest tightness better. BP 152/94 mmHg. "
         "Penicillin allergy. Rosuvastatin 20mg. "
         "Rosuvastatin 20mg. Rosuvastatin. "
-        "Ex-smoker. Aspirin and a statin started [S21]. "
-        "Metformin 1000 mg [S63, S67]. Pulse 88 [S17 E1]. Prepared by [NAME] [ID]. "
+        "Ex-smoker. Aspirin and a statin started [S21 E1]. "
+        "Metformin 1000 mg [S63 E3, S67 E3]. Pulse 88 [S17 E1]. Prepared by [NAME] [ID]. "
         "Mild pain [sic] today. See [Personal History](notes)."
     )
 

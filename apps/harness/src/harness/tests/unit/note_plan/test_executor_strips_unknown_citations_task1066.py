@@ -44,7 +44,7 @@ async def test_an_invented_citation_is_stripped_from_the_note_and_reported_remov
     assert "Citation E9-F19 in" in generate.requests[-1].user
     note = execution.document["case_note"]
     assert "E9-F19" not in note
-    assert "review in four weeks [S5]." in note
+    assert "review in four weeks [S5 E2]." in note
     [gap] = [g for g in execution.coverage.gaps if g.kind == "unresolved_citation"]
     assert gap.detail.endswith("does not resolve; it was removed from the note.")
     assert execution.coverage.citations.unresolved == ["E9-F19"]
