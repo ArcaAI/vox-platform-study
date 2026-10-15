@@ -63,15 +63,16 @@ describe('NAV_ENTRIES (TASK-932 §3.1 — Platform Ops regrouped, feature gates 
   // (the prose above predates the later additions; the asserts below are current).
   // The tier-30-49 Quick start was added after that: 61 total, 22/13/21/5. TASK-1050 added
   // /guardrails (30-49, W3a) and /guardrails/control (10-19, W3c): 63 total, 23/13/22/5.
+  // TASK-1070 added /service-accounts (10-19): 65 total, 25/13/22/5.
   it('covers the full rail map across the four tiers', () => {
-    expect(NAV_ENTRIES).toHaveLength(64);
-    expect(NAV_ENTRIES.filter((entry) => entry.tier === '10-19')).toHaveLength(24);
+    expect(NAV_ENTRIES).toHaveLength(65);
+    expect(NAV_ENTRIES.filter((entry) => entry.tier === '10-19')).toHaveLength(25);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '20-29')).toHaveLength(13);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '30-49')).toHaveLength(22);
     expect(NAV_ENTRIES.filter((entry) => entry.tier === '50-59')).toHaveLength(5);
     // The two routes moved to the user menu, plus the new /developer/invoke
     // entry (TASK-971 lane E), are accounted for, not lost.
-    expect(NAV_ENTRIES.length + USER_MENU_ENTRIES.length).toBe(67);
+    expect(NAV_ENTRIES.length + USER_MENU_ENTRIES.length).toBe(68);
   });
 
   it('gates the credential policy on manage:all — every backing key is a globalOnly descriptor', () => {
@@ -609,6 +610,7 @@ const EXPECTED_NAV_ENTRIES: readonly PinnedEntry[] = [
   ['/workflow-runs', 'workflow-harness', '30-49', 4, [['read', 'WorkflowRun']], 'console.workflowHarness.enabled'],
   // Identity & Access
   ['/security-policy', 'identity-access', '10-19', 1, [['manage', 'all']]],
+  ['/service-accounts', 'identity-access', '10-19', 2, [['manage', 'all']]],
   ['/users', 'identity-access', '20-29', 1, [['manage', 'User']]],
   [
     '/rbac/roles',
@@ -1007,7 +1009,7 @@ describe('nav inventory (TASK-932 §3.1) — rendered per domain, per tier', () 
       clinical: { '30-49': ['Patient consent', 'Transcription jobs', 'Consultations'] },
       'workflow-harness': { '30-49': ['Harness policy', 'Harness observability', 'Harness workflows', 'Workflow Runs'] },
       'identity-access': {
-        '10-19': ['Security policy'],
+        '10-19': ['Security policy', 'Service accounts'],
         '20-29': ['Users', 'Roles', 'Policies', 'API keys'],
         '30-49': ['Identity providers', 'Allowed origins', 'Guardrail rules'],
       },

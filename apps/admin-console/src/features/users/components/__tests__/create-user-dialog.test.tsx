@@ -113,7 +113,7 @@ describe('CreateUserDialog — mandatory tenant membership', () => {
 
     fillIdentity();
     await pick(/role/i, 'SERVICE_ACCOUNT');
-    fireEvent.click(screen.getByLabelText(/service account/i));
+    fireEvent.click(screen.getByLabelText(/non-human user/i));
 
     await waitFor(() => expect((screen.getByRole('button', { name: /create user/i }) as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(screen.getByRole('button', { name: /create user/i }));

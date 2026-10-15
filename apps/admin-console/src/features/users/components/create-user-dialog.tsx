@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -243,8 +244,15 @@ export function CreateUserDialog({ open, onOpenChange }: { open: boolean; onOpen
           </div>
           <div className="flex items-center justify-between gap-4">
             <div className="flex flex-col gap-0.5">
-              <Label htmlFor="create-user-service-account">Service account</Label>
-              <p className="text-muted-foreground text-xs">Machine identity for API keys and integrations.</p>
+              <Label htmlFor="create-user-service-account">Non-human user</Label>
+              <p className="text-muted-foreground text-xs">
+                Flags this password user as a non-human account; it gets no client ID or secret. For{' '}
+                <code className="font-mono">X-Service-Account-Token</code> credentials, use{' '}
+                <Link href="/service-accounts" className="text-foreground underline underline-offset-2">
+                  Service accounts
+                </Link>
+                .
+              </p>
             </div>
             <Switch id="create-user-service-account" checked={serviceAccount} onCheckedChange={setServiceAccount} />
           </div>

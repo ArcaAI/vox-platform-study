@@ -1,6 +1,7 @@
 import {
   IconActivity,
   IconApi,
+  IconApiApp,
   IconArchive,
   IconAtom,
   IconBinaryTree,
@@ -902,6 +903,18 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     required: [['manage', 'all']],
     implemented: true,
     order: 1,
+  },
+  // TASK-1070 — platform-issued machine identities (client id + secret →
+  // X-Service-Account-Token). Every write is SUPER_ADMIN-only in the service.
+  {
+    route: '/service-accounts',
+    domain: 'identity-access',
+    label: 'Service accounts',
+    tier: '10-19',
+    icon: IconApiApp,
+    required: [['manage', 'all']],
+    implemented: true,
+    order: 2,
   },
   {
     route: '/users',
