@@ -38,16 +38,23 @@ export function ClientSecretDialog({ result, onClose }: { result: ClientSecretRe
   const checkboxId = useId();
   const [stored, setStored] = useState(false);
 
-  function handleOpenChange(open: boolean) {
-    if (!open) {
-      setStored(false);
-      onClose();
-    }
+  function finish() {
+    setStored(false);
+    onClose();
   }
 
+  // Every dismiss path Radix knows (Esc, outside press, focus leaving) is ignored:
+  // the secret is unrecoverable, so only the explicit "Done" may close this.
   return (
-    <Dialog open={result !== null} onOpenChange={handleOpenChange}>
-      <DialogContent className={DIALOG_SIZE_CLASS.md}>
+    <Dialog open={result !== null} onOpenChange={() => undefined}>
+      {/* Only "Done" closes it: a stray outside click, focus shift (the create
+          dialog closing hands focus back) or Esc must never forfeit the secret. */}
+      <DialogContent
+        className={DIALOG_SIZE_CLASS.md}
+        showCloseButton={false}
+        onInteractOutside={(event) => event.preventDefault()}
+        onEscapeKeyDown={(event) => event.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle>{result?.mode === 'rotated' ? 'Client secret rotated' : 'Service account created'}</DialogTitle>
           <DialogDescription>
@@ -72,7 +79,7 @@ export function ClientSecretDialog({ result, onClose }: { result: ClientSecretRe
           </Label>
         </div>
         <DialogFooter>
-          <Button disabled={!stored} onClick={() => handleOpenChange(false)}>
+          <Button disabled={!stored} onClick={finish}>
             Done
           </Button>
         </DialogFooter>

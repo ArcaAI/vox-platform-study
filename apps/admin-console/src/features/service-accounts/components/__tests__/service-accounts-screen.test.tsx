@@ -123,6 +123,11 @@ describe('ServiceAccountsScreen', () => {
     const post = calls.find((call) => call.method === 'POST' && call.url.endsWith('/service-accounts'));
     expect(post?.body).toEqual({ displayName: 'New bot', scopes: ['svc:admin:department:manage'], allowedIps: ['10.0.0.1', '10.0.0.2'], tokenTtlSeconds: 900 });
 
+    // Esc must never forfeit the unrecoverable secret — only "Done" closes it.
+    fireEvent.keyDown(secretDialog, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: 'Service account created' })).toBeDefined();
+    expect(within(secretDialog).queryByRole('button', { name: 'Close' })).toBeNull();
+
     const done = within(secretDialog).getByRole('button', { name: 'Done' });
     expect((done as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(secretDialog).getByLabelText(/I stored the client secret/));

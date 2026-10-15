@@ -1,6 +1,6 @@
 # TASK-1070 — Service Accounts console screen
 
-**Status:** Review — code + unit/a11y tests green; runtime browser pass pending (see Verification)
+**Status:** Review — code, unit/a11y tests and a local runtime pass all green
 **Type:** feature · **Area:** `apps/admin-console`
 
 ## Requirement Analysis
@@ -60,9 +60,20 @@ No API, schema or SDK change.
 - `pnpm --filter @arcaai/admin-console test` — 569 files / 5113 tests; the one failure
   (`emphasis-canon`: `text-primary` on the new link) was fixed and re-run green.
 - `pnpm --filter @arcaai/admin-console build` — succeeds.
-- Runtime browser pass: **pending** — no local stack running, and the owner rule forbids starting it
-  unasked; needs an owner decision on where to run it.
+- Runtime pass (2026-10-15, owner-approved local stack: `pnpm setup:dev` after explicit consent to the
+  fresh-DB force reset, then `api` + `admin-console` only — no LM Studio model touched), signed in as the
+  seeded `super_admin`:
+  - list + empty state render; create → 201 and the one-time dialog shows `hope_svc_…` (33 chars) and a
+    64-char secret with both copy buttons;
+  - **the shown secret exchanges**: `POST /api/v1/auth/service-token` → 200, `Bearer`, `expiresIn` 900,
+    `scopes: ["svc:admin:department:manage"]`;
+  - edit → `PATCH` 200 (If-Match sent; a missing one is 428); rotate → 200 + new secret, "Rotation
+    overlap" badge; revoke ×2 → 204, list back to empty.
+- **Defect found and fixed by the runtime pass:** Esc / an outside press closed the one-time secret
+  dialog, forfeiting the secret. `ClientSecretDialog` now ignores every Radix dismiss path and closes
+  only via "Done" (no close X); regression assertion added to the screen test. Also "1 accounts" → "1 account".
 
 ## Change History
 
 - 2026-10-15 — Ticket opened, plan approved (with Edit), implemented, unit/a11y gates green.
+- 2026-10-15 — Local runtime pass; fixed the dismissible secret dialog and the count plural.

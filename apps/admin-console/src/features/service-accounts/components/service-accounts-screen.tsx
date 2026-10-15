@@ -149,7 +149,7 @@ export function ServiceAccountsScreen() {
             title="Service accounts"
             meta={
               <>
-                {data ? <span>{formatNumber(rows.length)} accounts</span> : <Skeleton className="h-4 w-20" />}
+                {data ? <span>{formatNumber(rows.length)} {rows.length === 1 ? 'account' : 'accounts'}</span> : <Skeleton className="h-4 w-20" />}
                 <span aria-hidden>&middot;</span>
                 <span>machine identities for X-Service-Account-Token &middot; secret shown once</span>
               </>
