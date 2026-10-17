@@ -258,7 +258,9 @@ describe('OTelTransport', () => {
       expect(logRecord.spanId).toHaveLength(16);
     });
 
-    it('should build OTLP attributes', async () => {
+    // TASK-1071: attributes are the frozen contract's ALLOW-LIST — user/patient/consultation ids,
+    // correlation/session ids, component names, tags and free-form `attributes` are not shipped.
+    it('should build OTLP attributes from the allow-list only', async () => {
       await transport.initialize();
 
       transport.log(
@@ -308,8 +310,17 @@ describe('OTelTransport', () => {
       const body = JSON.parse(mockFetch.mock.calls[0][1].body);
       const attrs = body.resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
 
-      expect(attrs).toContainEqual({ key: 'log.context', value: { stringValue: 'TestContext' } });
-      expect(attrs).toContainEqual({ key: 'correlation.id', value: { stringValue: 'corr-123' } });
+      expect(attrs).toEqual([
+        { key: 'hope.operation', value: { stringValue: 'testOp' } },
+        { key: 'hope.request_id', value: { stringValue: 'req-456' } },
+        { key: 'http.request.method', value: { stringValue: 'GET' } },
+        { key: 'http.response.status_code', value: { intValue: '200' } },
+        { key: 'url.template', value: { stringValue: '/api/test' } },
+      ]);
+      const raw = mockFetch.mock.calls[0][1].body as string;
+      for (const leaked of ['user-1', 'tenant-1', 'doc-1', 'patient-1', 'cons-1', 'corr-123', 'sess-789', 'stringAttr', 'tag1']) {
+        expect(raw).not.toContain(leaked);
+      }
     });
 
     it('should include error attributes', async () => {
@@ -332,73 +343,23 @@ describe('OTelTransport', () => {
       const attrs = body.resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
 
       expect(attrs).toContainEqual({ key: 'exception.type', value: { stringValue: 'TestError' } });
-      expect(attrs).toContainEqual({ key: 'error.code', value: { stringValue: 'ERR_TEST' } });
+      expect(attrs).toContainEqual({ key: 'hope.error.code', value: { stringValue: 'ERR_TEST' } });
+      expect(attrs).toContainEqual({ key: 'error.type', value: { stringValue: 'TestError' } });
+      // Stacks are not on the allow-list.
+      expect(JSON.stringify(attrs)).not.toContain('test.ts:1:1');
     });
   });
 
-  describe('OTLP value conversion', () => {
-    it('should convert string values', async () => {
+  describe('free-form attributes (TASK-1071)', () => {
+    it('are never shipped — an error body or a full URL is exactly where PHI hides', async () => {
       await transport.initialize();
 
-      transport.log(
-        createLogEntry({
-          attributes: { str: 'test' },
-        }),
-      );
+      transport.log(createLogEntry({ attributes: { str: 'test', num: 42, float: 3.14, bool: true } }));
 
       await transport.flush();
 
       const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const attrs = body.resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
-      expect(attrs).toContainEqual({ key: 'str', value: { stringValue: 'test' } });
-    });
-
-    it('should convert integer values', async () => {
-      await transport.initialize();
-
-      transport.log(
-        createLogEntry({
-          attributes: { num: 42 },
-        }),
-      );
-
-      await transport.flush();
-
-      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const attrs = body.resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
-      expect(attrs).toContainEqual({ key: 'num', value: { intValue: '42' } });
-    });
-
-    it('should convert float values', async () => {
-      await transport.initialize();
-
-      transport.log(
-        createLogEntry({
-          attributes: { float: 3.14 },
-        }),
-      );
-
-      await transport.flush();
-
-      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const attrs = body.resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
-      expect(attrs).toContainEqual({ key: 'float', value: { doubleValue: 3.14 } });
-    });
-
-    it('should convert boolean values', async () => {
-      await transport.initialize();
-
-      transport.log(
-        createLogEntry({
-          attributes: { bool: true },
-        }),
-      );
-
-      await transport.flush();
-
-      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-      const attrs = body.resourceLogs[0].scopeLogs[0].logRecords[0].attributes;
-      expect(attrs).toContainEqual({ key: 'bool', value: { boolValue: true } });
+      expect(body.resourceLogs[0].scopeLogs[0].logRecords[0].attributes).toEqual([]);
     });
   });
 

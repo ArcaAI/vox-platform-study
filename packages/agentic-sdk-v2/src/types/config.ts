@@ -5,6 +5,8 @@
  * Provides configuration-driven plugin architecture.
  */
 
+import type { HostLogger, ISDKLogger } from '../core/logger/types';
+
 // =============================================================================
 // Logging Configuration (imported separately for type safety)
 // =============================================================================
@@ -25,6 +27,10 @@ export interface LoggingConsoleConfig {
 
 /**
  * Highlight.io configuration
+ *
+ * @deprecated TASK-1071 (OD-4) — third-party SaaS egress from a PHI application. Use
+ * `logging.otel` (the gateway's first-party OTLP ingest) instead. Still works for one release;
+ * removal is tracked in `docs/operations/deprecation-register.md`.
  */
 export interface LoggingHighlightConfig {
   /** Enable Highlight.io */
@@ -48,6 +54,11 @@ export interface LoggingHighlightConfig {
  * activate when `NODE_ENV === 'production'`. Set the Clarity project to
  * "Mask All" and mark PHI-bearing elements `data-clarity-mask="true"` before
  * enabling anywhere.
+ */
+/**
+ * @deprecated TASK-1071 (OD-4) — DOM session replay sent to a third party with no HIPAA BAA. No
+ * replacement inside the SDK; a host that wants RUM chooses it itself (Grafana Faro is the
+ * documented option). Still works for one release.
  */
 export interface LoggingClarityConfig {
   /**
@@ -82,6 +93,10 @@ export interface LoggingClarityConfig {
 
 /**
  * Grafana Loki configuration
+ *
+ * @deprecated TASK-1071 (OD-4) — Loki has no public, CORS-enabled, authenticated ingest; a
+ * browser pushing to it directly needs a credential in the page. Use `logging.otel` (gateway
+ * ingest) instead. Still works for one release.
  */
 export interface LoggingLokiConfig {
   /** Enable Loki transport */
@@ -100,10 +115,19 @@ export interface LoggingLokiConfig {
  * OpenTelemetry configuration
  */
 export interface LoggingOTelConfig {
-  /** Enable OpenTelemetry */
+  /** Enable OpenTelemetry log export (opt-in). */
   enabled: boolean;
-  /** OTLP endpoint URL */
-  endpoint: string;
+  /**
+   * OTLP logs endpoint. **Omit it** (TASK-1071) to ship to the gateway's first-party ingest,
+   * `{api.baseUrl}/telemetry/v1/logs`, with the SAME credentials as every other SDK call — the
+   * supported path, and the only one allowed in production. An explicit URL (a collector you
+   * run) keeps the old non-production-only gate.
+   */
+  endpoint?: string;
+  /**
+   * Head-sampling ratio (0–1) for NON-error logs; `error`/`fatal` always ship. Default `0.1`.
+   */
+  sampleRatio?: number;
   /** Protocol type */
   protocol?: 'http/json' | 'http/protobuf' | 'grpc';
   /** Custom headers (e.g., for authentication) */
@@ -124,7 +148,11 @@ export interface LoggingCaptureConfig {
   console?: boolean;
   /** Which console methods to capture. Defaults to `['warn', 'error']`. */
   consoleMethods?: Array<'log' | 'info' | 'debug' | 'warn' | 'error'>;
-  /** Capture uncaught errors and unhandled promise rejections. Defaults to true. */
+  /**
+   * Capture uncaught errors and unhandled promise rejections — the HOST page's, not just the
+   * SDK's. Defaults to **false** since TASK-1071 (OD-5): a library must not capture its host's
+   * errors unless asked to.
+   */
   globalErrors?: boolean;
   /** Truncate each stringified argument to this length. Defaults to 2000. */
   maxArgLength?: number;
@@ -157,7 +185,7 @@ export interface LoggingConfig {
    *
    * `console` capture defaults to **off** because it forwards arbitrary
    * free-text strings that the PHI redactor cannot scrub. Enable it only where
-   * the data is synthetic (development, staging). `globalErrors` defaults to on.
+   * the data is synthetic (development, staging). `globalErrors` defaults to off (TASK-1071).
    */
   capture?: LoggingCaptureConfig;
   /** Fields to redact from logs */
@@ -192,6 +220,14 @@ export interface AgenticConfig {
   personalization?: PersonalizationConfig;
   /** Logging configuration for observability */
   logging?: LoggingConfig;
+  /**
+   * A host logger for the SDK's own diagnostics (TASK-1071 OD-6). Anything shaped
+   * `{ debug, info, warn, error }(msg, fields?)` — pino, `console`, an app logger — or a full
+   * `ISDKLogger`. When given, the provider uses it INSTEAD of building its own `SDKLogger`, so
+   * `logging.console` / `logging.otel` / the deprecated transports are not constructed; fields
+   * are PHI-redacted before they reach it. `logging.capture` still applies.
+   */
+  logger?: HostLogger | ISDKLogger;
   /** Debug mode - enables verbose logging */
   debug?: boolean;
   /**
@@ -232,6 +268,17 @@ export interface ApiConfig {
   wsUrl?: string;
   /** Client-side rate limiting (sliding window). Omit to disable. */
   rateLimit?: { maxRequests: number; windowMs: number };
+  /**
+   * Tracing knobs (TASK-1071). Spans are emitted only when the host has installed
+   * `@opentelemetry/api` and registered a tracer provider; otherwise nothing is.
+   */
+  telemetry?: {
+    /**
+     * Emit a CLIENT span per HTTP attempt under the logical `hope.<resource>.<op>` span. Default
+     * `true`; set `false` when the host already auto-instruments `fetch`, to avoid two HTTP spans.
+     */
+    instrumentHttp?: boolean;
+  };
 }
 
 // =============================================================================

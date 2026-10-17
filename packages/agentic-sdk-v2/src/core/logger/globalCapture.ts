@@ -72,8 +72,8 @@ export interface GlobalCaptureOptions {
   consoleMethods?: CapturedConsoleMethod[];
   /**
    * Capture uncaught errors and unhandled promise rejections.
-   * Defaults to true — these are pure signal and carry no free-text PHI risk
-   * beyond what the app already threw.
+   * Defaults to **false** (TASK-1071 OD-5): these are the HOST page's errors, and a library
+   * must not hijack a host's globals unless the host opts in.
    */
   globalErrors?: boolean;
   /** Truncate each stringified argument to this length. Defaults to 2000. */
@@ -112,7 +112,7 @@ export function installGlobalCapture(logger: ISDKLogger, options: GlobalCaptureO
   const {
     console: captureConsole = false,
     consoleMethods = DEFAULT_CONSOLE_METHODS,
-    globalErrors = true,
+    globalErrors = false,
     maxArgLength = DEFAULT_MAX_ARG_LENGTH,
     maxEventsPerMinute = DEFAULT_MAX_EVENTS_PER_MINUTE,
   } = options;

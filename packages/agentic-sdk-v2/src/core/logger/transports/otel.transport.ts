@@ -13,6 +13,7 @@
 import type { ILogTransport, LogEntry, OTelTransportConfig, LogLevel } from '../types';
 import { LOG_LEVEL_VALUES } from '../types';
 import { safeStringify } from '../utils';
+import { SDK_NAME, SDK_VERSION, templatePathsInText, toRouteTemplate } from '../../telemetry';
 
 /**
  * OpenTelemetry severity numbers
@@ -86,7 +87,21 @@ interface OTLPLogsRequest {
 /**
  * OpenTelemetry transport implementation.
  *
- * **Gated activation.**
+ * **Gateway mode (TASK-1071, the supported path).** Given `config.send`, every payload goes
+ * through it — the provider binds it to `AgenticClient.sendTelemetry('logs', …)`, i.e. the
+ * gateway's first-party, authenticated `POST /api/v1/telemetry/v1/logs`, which stamps the tenant
+ * from the credential and forwards to the in-cluster collector (whose `redaction/phi` processor is
+ * the second PHI layer). Only that mode may run in production; it still needs `enabled: true`.
+ *
+ * **Attributes are an allow-list** (frozen contract, TASK-1071 §5): operation, request id, error
+ * code/type, HTTP method, status and ROUTE TEMPLATE — never user / patient / consultation ids,
+ * never id-bearing URL paths, never free-form `attributes` (an error body, a full URL). Path
+ * tokens in the message body are templated too.
+ *
+ * **Sampling.** Non-error entries are head-sampled by `sampleRatio`; `error` and `fatal` always
+ * ship.
+ *
+ * **Gated activation (explicit `endpoint`).**
  * Mirrors the `HighlightTransport` defence-in-depth pattern.
  * Shipping consultation telemetry to an OTLP collector is a HIPAA exposure
  * unless the operator has explicitly opted in to a vetted endpoint. This
@@ -126,7 +141,6 @@ export class OTelTransport implements ILogTransport {
     this.config = {
       protocol: 'http/json',
       propagateTraceContext: true,
-      samplingRatio: 1.0,
       ...config,
     };
     // `config.level` is a pre-existing untyped extension carried over from the
@@ -146,6 +160,8 @@ export class OTelTransport implements ILogTransport {
    */
   static isAllowedToActivate(config: OTelTransportConfig): boolean {
     if (!config.enabled) return false;
+    // Gateway mode: a first-party, authenticated ingest — allowed in every environment.
+    if (typeof config.send === 'function') return true;
     if (!config.endpoint || config.endpoint.trim().length === 0) return false;
     // `process` may be undefined in some browser bundles — treat as non-prod.
     const env = typeof process !== 'undefined' ? process.env?.NODE_ENV : undefined;
@@ -173,8 +189,10 @@ export class OTelTransport implements ILogTransport {
   private buildResourceAttributes(): OTLPAttribute[] {
     const attrs: OTLPAttribute[] = [
       { key: 'service.name', value: { stringValue: this.config.resourceAttributes?.['service.name'] || 'agentic-sdk' } },
-      { key: 'telemetry.sdk.name', value: { stringValue: '@arcaai/vox' } },
+      { key: 'telemetry.sdk.name', value: { stringValue: SDK_NAME } },
       { key: 'telemetry.sdk.language', value: { stringValue: 'javascript' } },
+      { key: 'hope.sdk.name', value: { stringValue: SDK_NAME } },
+      { key: 'hope.sdk.version', value: { stringValue: SDK_VERSION } },
     ];
 
     // Add configured resource attributes
@@ -208,11 +226,11 @@ export class OTelTransport implements ILogTransport {
     if (this.permanentlyDisabled) return;
     if (!this.shouldLog(entry.level)) return;
 
-    // Apply sampling
-    if (this.config.samplingRatio && this.config.samplingRatio < 1) {
-      if (Math.random() > this.config.samplingRatio) {
-        return;
-      }
+    // Head-sample non-error entries; errors always ship.
+    const isError = entry.level === 'error' || entry.level === 'fatal';
+    const ratio = this.config.sampleRatio ?? this.config.samplingRatio ?? 1;
+    if (!isError && ratio < 1 && Math.random() >= ratio) {
+      return;
     }
 
     this.buffer.push(entry);
@@ -226,135 +244,28 @@ export class OTelTransport implements ILogTransport {
   }
 
   /**
-   * Convert value to OTLP value format
-   */
-  private toOTLPValue(value: unknown): OTLPValue {
-    if (typeof value === 'string') {
-      return { stringValue: value };
-    }
-    if (typeof value === 'number') {
-      if (Number.isInteger(value)) {
-        return { intValue: value.toString() };
-      }
-      return { doubleValue: value };
-    }
-    if (typeof value === 'boolean') {
-      return { boolValue: value };
-    }
-    if (Array.isArray(value)) {
-      return { arrayValue: { values: value.map((v) => this.toOTLPValue(v)) } };
-    }
-    if (typeof value === 'object' && value !== null) {
-      const kvlist: OTLPAttribute[] = [];
-      for (const [k, v] of Object.entries(value)) {
-        kvlist.push({ key: k, value: this.toOTLPValue(v) });
-      }
-      return { kvlistValue: { values: kvlist } };
-    }
-    return { stringValue: String(value) };
-  }
-
-  /**
-   * Build OTLP attributes from log entry
+   * Build OTLP attributes from a log entry — the contract allow-list ONLY (see class doc).
    */
   private buildAttributes(entry: LogEntry): OTLPAttribute[] {
     const attrs: OTLPAttribute[] = [];
+    const str = (key: string, value: string | undefined) => {
+      if (value) attrs.push({ key, value: { stringValue: value } });
+    };
 
-    // Context
-    if (entry.context) {
-      attrs.push({ key: 'log.context', value: { stringValue: entry.context } });
+    str('hope.operation', entry.operation?.operation);
+    str('hope.request_id', entry.correlation?.requestId);
+    str('hope.error.code', entry.error?.code);
+    str('http.request.method', entry.http?.method);
+    const status = entry.http?.statusCode ?? entry.error?.httpStatus;
+    if (status !== undefined) {
+      attrs.push({ key: 'http.response.status_code', value: { intValue: String(status) } });
     }
-
-    // Correlation context
-    if (entry.correlation?.correlationId) {
-      attrs.push({ key: 'correlation.id', value: { stringValue: entry.correlation.correlationId } });
+    if (entry.http?.url) str('url.template', toRouteTemplate(entry.http.url));
+    const isFailure = entry.error !== undefined || entry.level === 'error' || entry.level === 'fatal';
+    if (isFailure) {
+      str('error.type', status !== undefined && status >= 400 ? String(status) : entry.error?.name);
     }
-    if (entry.correlation?.requestId) {
-      attrs.push({ key: 'http.request_id', value: { stringValue: entry.correlation.requestId } });
-    }
-    if (entry.correlation?.sessionId) {
-      attrs.push({ key: 'session.id', value: { stringValue: entry.correlation.sessionId } });
-    }
-
-    // User context
-    if (entry.user?.userId) {
-      attrs.push({ key: 'user.id', value: { stringValue: entry.user.userId } });
-    }
-    if (entry.user?.tenantId) {
-      attrs.push({ key: 'tenant.id', value: { stringValue: entry.user.tenantId } });
-    }
-    if (entry.user?.doctorId) {
-      attrs.push({ key: 'user.doctor_id', value: { stringValue: entry.user.doctorId } });
-    }
-    if (entry.user?.patientId) {
-      attrs.push({ key: 'user.patient_id', value: { stringValue: entry.user.patientId } });
-    }
-
-    // Operation context
-    if (entry.operation?.operation) {
-      attrs.push({ key: 'operation.name', value: { stringValue: entry.operation.operation } });
-    }
-    if (entry.operation?.component) {
-      attrs.push({ key: 'code.namespace', value: { stringValue: entry.operation.component } });
-    }
-    if (entry.operation?.durationMs !== undefined) {
-      attrs.push({ key: 'operation.duration_ms', value: { doubleValue: entry.operation.durationMs } });
-    }
-    if (entry.operation?.success !== undefined) {
-      attrs.push({ key: 'operation.success', value: { boolValue: entry.operation.success } });
-    }
-
-    // HTTP context (using OpenTelemetry semantic conventions)
-    if (entry.http) {
-      if (entry.http.method) {
-        attrs.push({ key: 'http.method', value: { stringValue: entry.http.method } });
-      }
-      if (entry.http.url) {
-        attrs.push({ key: 'http.url', value: { stringValue: entry.http.url } });
-      }
-      if (entry.http.statusCode) {
-        attrs.push({ key: 'http.status_code', value: { intValue: entry.http.statusCode.toString() } });
-      }
-      if (entry.http.responseTimeMs !== undefined) {
-        attrs.push({ key: 'http.response_time_ms', value: { doubleValue: entry.http.responseTimeMs } });
-      }
-      if (entry.http.userAgent) {
-        attrs.push({ key: 'http.user_agent', value: { stringValue: entry.http.userAgent } });
-      }
-    }
-
-    // Error context (using OpenTelemetry semantic conventions)
-    if (entry.error) {
-      if (entry.error.name) {
-        attrs.push({ key: 'exception.type', value: { stringValue: entry.error.name } });
-      }
-      if (entry.error.code) {
-        attrs.push({ key: 'error.code', value: { stringValue: entry.error.code } });
-      }
-      if (entry.error.stack) {
-        attrs.push({ key: 'exception.stacktrace', value: { stringValue: entry.error.stack } });
-      }
-    }
-
-    // SDK context
-    if (entry.sdk?.consultationId) {
-      attrs.push({ key: 'arcaai.consultation_id', value: { stringValue: entry.sdk.consultationId } });
-    }
-    if (entry.sdk?.modelId) {
-      attrs.push({ key: 'arcaai.model_id', value: { stringValue: entry.sdk.modelId } });
-    }
-
-    // Additional attributes
-    if (entry.attributes) {
-      for (const [key, value] of Object.entries(entry.attributes)) {
-        attrs.push({ key, value: this.toOTLPValue(value) });
-      }
-    }
-
-    // Tags
-    if (entry.tags?.length) {
-      attrs.push({ key: 'tags', value: { arrayValue: { values: entry.tags.map((t) => ({ stringValue: t })) } } });
-    }
+    str('exception.type', entry.error?.name);
 
     return attrs;
   }
@@ -371,7 +282,7 @@ export class OTelTransport implements ILogTransport {
       observedTimeUnixNano: timeUnixNano,
       severityNumber: OTEL_SEVERITY[entry.level],
       severityText: OTEL_SEVERITY_TEXT[entry.level],
-      body: { stringValue: entry.message },
+      body: { stringValue: templatePathsInText(entry.message) },
       attributes: this.buildAttributes(entry),
     };
 
@@ -428,8 +339,8 @@ export class OTelTransport implements ILogTransport {
           scopeLogs: [
             {
               scope: {
-                name: '@arcaai/vox',
-                version: '2.0.0',
+                name: SDK_NAME,
+                version: SDK_VERSION,
               },
               logRecords,
             },
@@ -467,8 +378,13 @@ export class OTelTransport implements ILogTransport {
    * Send logs to OTLP endpoint
    */
   private async sendToOTLP(request: OTLPLogsRequest): Promise<void> {
+    if (this.config.send) {
+      await this.config.send(safeStringify(request));
+      return;
+    }
+
     // Determine endpoint
-    let url = this.config.endpoint;
+    let url = this.config.endpoint ?? '';
     if (!url.endsWith('/v1/logs')) {
       url = url.replace(/\/$/, '') + '/v1/logs';
     }
