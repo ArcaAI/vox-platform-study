@@ -9,7 +9,7 @@
  */
 
 import type { ConsultationStatus } from '../types/consultation';
-import { redactHeaders } from './redact';
+import { redactHeaders, redactText } from './redact';
 import { type RunGuardrailNotice, isRunGuardrailNotice } from './run-protocol';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -156,13 +156,16 @@ export class HopeAPIError extends Error {
   readonly headers?: Headers;
 
   constructor(init: HopeAPIErrorInit) {
-    super(init.message ?? defaultMessageForStatus(init.status), {
+    // `message` and `problems` are scrubbed on the way in (TASK-1071): they are the strings every
+    // host logger and error tracker records verbatim, and a validation message can echo a
+    // submitted value. See core/redact.ts#redactText.
+    super(redactText(init.message ?? defaultMessageForStatus(init.status)), {
       cause: init.cause,
     });
     this.name = new.target.name;
     this.status = init.status;
     this.code = init.code;
-    this.problems = init.problems;
+    this.problems = init.problems?.map(redactText);
     this.requestId = init.requestId;
     // Redact on the way IN, not just on the way out — a caller who forgot
     // to pre-redact (or a debugging proxy that echoes a request header back
@@ -668,6 +671,12 @@ export class APITimeoutError extends APIConnectionError {
 export interface FromResponseExtra {
   /** Overrides the request id otherwise read from the `x-request-id` header or the body's `correlationId`. */
   requestId?: string;
+  /**
+   * Used only when neither the `x-request-id` header nor the body names one — the id the SDK minted
+   * and sent for this call (TASK-1071), so every error is correlatable even through a proxy that
+   * strips the echo.
+   */
+  fallbackRequestId?: string;
   cause?: unknown;
 }
 
@@ -744,7 +753,7 @@ export class RunResultIntegrityError extends Error {
  */
 export function fromResponse(response: Response, body: unknown, extra: FromResponseExtra = {}): HopeAPIError {
   const status = response.status;
-  const requestId = extra.requestId ?? response.headers.get('x-request-id') ?? readCorrelationId(body) ?? undefined;
+  const requestId = extra.requestId ?? response.headers.get('x-request-id') ?? readCorrelationId(body) ?? extra.fallbackRequestId;
   // A guardrail 422 keeps the legacy `CONTENT_BLOCKED*` identifier in `error_code`; `code` is the house field.
   const code = readCode(body) ?? readString(body, 'error_code');
   const message = readMessage(body) ?? readString(body, 'title');
