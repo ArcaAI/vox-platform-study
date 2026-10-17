@@ -54,6 +54,7 @@ from harness.services.note_plan.merge import (
 )
 from harness.services.note_plan.models import (
     MAX_NOTE_PLAN_CALLS,
+    CoverageGap,
     CoverageResultV1,
     NotePlanV1,
 )
@@ -76,6 +77,14 @@ ACTIVITY_NOTE_GENERATE = "NOTE_GENERATE"
 ACTIVITY_NOTE_SECTION_REGEN = "NOTE_SECTION_REGEN"
 ACTIVITY_NOTE_SECTION_GROUP = "NOTE_SECTION_GROUP"
 ACTIVITY_NOTE_REPAIR = "NOTE_REPAIR"
+
+#: TASK-1069 P-5 — the stored text of a section whose group failed (after its retry and the repair).
+#: Deterministic, bracket-free (a ``[...]`` would read as a redaction placeholder), and paired with
+#: an ``ungrounded`` coverage gap per section so review shows it and offers the section regenerate.
+SECTION_NOT_GENERATED_MARKER = (
+    "Not generated — this section could not be written automatically. "
+    "Regenerate this section before signing."
+)
 
 #: The normalised stop reason of an answer the output budget cut off (``apps/text`` stats).
 STOP_LENGTH = "length"
@@ -224,10 +233,15 @@ class NotePlanExecution:
     #: ``"disabled"`` (the plan allows no repair). ``None`` when no repair was needed or it ran.
     #: The coverage stays ``gaps`` either way, so the note goes to review.
     repair_skipped: Literal["budget", "disabled"] | None = None
+    #: TASK-1069 P-5 — sections whose group failed and that the repair did not write either: each
+    #: is stored as :data:`SECTION_NOT_GENERATED_MARKER` with a coverage gap. Empty on a whole note.
+    failed_section_keys: tuple[str, ...] = ()
 
 
 class NotePlanCallFailed(RuntimeError):
-    """A plan call raised. A note missing a section group is never assembled."""
+    """A plan call raised and no note was assembled: the only call of a single-pass plan, every
+    group of a multi-group plan, any call of a ``section_regen``, or a guardrail refusal (the
+    node holds). TASK-1069 P-5: one failed group of a final note no longer raises this."""
 
     def __init__(self, records: list[NoteCallRecord]) -> None:
         failed = [r.call_id for r in records if r.error is not None]
@@ -500,14 +514,24 @@ async def execute_plan(
         if isinstance(lead.error, TextGuardrailBlocked):
             raise NotePlanCallFailed(records)
     records.extend(await asyncio.gather(*(_start(index) for index in pending)))
-    if any(record.error is not None for record in records):
-        raise NotePlanCallFailed(records)
+    failed_records = [record for record in records if record.error is not None]
+    if failed_records:
+        # TASK-1069 P-5 — a final note with several groups is assembled from the groups that
+        # answered; only a note with nothing to assemble, a regenerate (the stored note is kept)
+        # or a guardrail refusal (the node holds) fails the plan.
+        partial_ok = plan.mode == "final" and len(records) > 1
+        refused = any(isinstance(r.error, TextGuardrailBlocked) for r in failed_records)
+        if not partial_ok or refused or len(failed_records) == len(records):
+            raise NotePlanCallFailed(records)
+    failed_keys = tuple(key for record in failed_records for key in record.request.section_keys)
 
     # TASK-1069 S1 — only the sections are read off an answer. A model that still lists its own
     # `sources` / `redactions` is not failed, and is not believed either: both are derived from the
     # text below, so they always agree with the note and never carry the identifier redacted.
     generated: dict[str, str] = {}
     for record in records:
+        if record.error is not None:
+            continue
         assert record.result is not None  # noqa: S101 — every errorless record has a result
         answer = parse_answer(record.result.content, plan, record.request.section_keys)
         generated.update(answer.sections)
@@ -518,9 +542,23 @@ async def execute_plan(
         whole = {**preserved, **generated}
         # Each section's sources are the citations its own text writes.
         sources = {key: cited_labels(generated[key]) for key in regenerated if key in generated}
-        return check_coverage(
+        result = check_coverage(
             plan, whole, sources, repair_passes=repair_passes, checked_keys=regenerated
         )
+        # TASK-1069 P-5 — a failed group's sections are gaps (the one repair call may still write
+        # them); only the ones nothing wrote stay gaps.
+        unwritten = [key for key in failed_keys if not _written(generated.get(key))]
+        if unwritten:
+            result = result.model_copy(
+                update={
+                    "status": "gaps",
+                    "gaps": [
+                        *result.gaps,
+                        *(section_not_generated_gap(plan, k) for k in unwritten),
+                    ],
+                }
+            )
+        return result
 
     coverage = _check(0)
     repair_keys = gap_section_keys(plan, coverage)
@@ -600,6 +638,11 @@ async def execute_plan(
             generated[key] = cite_segment_labels_only(plan, generated[key])
     coverage = mark_stripped_citations(coverage, stripped)
 
+    # TASK-1069 P-5 — what still has no text after the repair is stored as the placeholder line.
+    unwritten = tuple(key for key in failed_keys if not _written(generated.get(key)))
+    for key in unwritten:
+        generated[key] = SECTION_NOT_GENERATED_MARKER
+
     # The finalizer output keeps its `{case_note, redactions, sources}` shape: `sources` are the
     # labels each regenerated section's STORED text cites, `redactions` one `{text: "", label}` per
     # placeholder the merged note carries — the label only, never the value it replaced.
@@ -618,6 +661,19 @@ async def execute_plan(
         records=records,
         regenerated_keys=regenerated,
         repair_skipped=repair_skipped,
+        failed_section_keys=unwritten,
+    )
+
+
+def section_not_generated_gap(plan: NotePlanV1, section_key: str) -> CoverageGap:
+    """TASK-1069 P-5 — the gap that says a section's group failed and nothing wrote it."""
+    return CoverageGap(
+        kind="ungrounded",
+        section_key=section_key,
+        detail=(
+            f"{plan.heading_title(section_key)} could not be generated: its section group failed "
+            "after a retry. Regenerate this section before signing."
+        ),
     )
 
 
@@ -664,6 +720,11 @@ def note_run_stats(plan: NotePlanV1, execution: NotePlanExecution) -> dict[str, 
     }
     if execution.repair_skipped is not None:
         stats["repair_skipped"] = execution.repair_skipped
+    if execution.failed_section_keys:
+        stats["failed_group_count"] = sum(
+            1 for r in execution.records if r.error is not None and r.request.kind == "call"
+        )
+        stats["failed_section_count"] = len(execution.failed_section_keys)
     seq = last_encounter_seq(plan)
     if seq is not None:
         stats["encounter_seq"] = seq

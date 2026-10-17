@@ -2296,6 +2296,17 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
         raise ApplicationError(str(exc), type="NotePlanInvalid", non_retryable=True) from exc
 
     record_note_plan_steps(batch, plan, execution.records, provider=provider, model=model)
+    if execution.failed_section_keys:
+        # TASK-1069 P-5 — a partial note: the failed groups' sections went to review as gaps.
+        for fields in failed_call_log_fields(execution.records):
+            logger.warning(
+                "harness.note_plan.partial_note",
+                tenant_id=payload.tenant_id,
+                consultation_id=ref.consultation_id,
+                plan_id=plan.plan_id,
+                failed_section_count=len(execution.failed_section_keys),
+                **fields,
+            )
     if execution.repair_skipped is not None:
         # Never silent: the gaps go to review, and the run record says the repair did not run.
         activity.logger.warning(

@@ -44,6 +44,7 @@ from harness.services import composed_prompt_recorder
 from harness.services.api_client import ApiClientError, ApiServiceError
 from harness.services.guardrail_client import GuardrailClient
 from harness.services.nlp_client import NlpServiceError
+from harness.services.note_plan.coverage import redaction_placeholders
 from harness.services.note_plan.executor import (
     REPAIR_STEP_OFFSET,
     NoteCallRequest,
@@ -1333,16 +1334,27 @@ def _redaction_audit(output: dict[str, Any]) -> tuple[bool | None, dict[str, Any
 
     ``(None, None)`` when the agent declared no redaction contract at all — absent is not
     ``redactionApplied: false``, which would assert that a transform ran and changed nothing.
+
+    TASK-1069 S1 — a sections-only answer lists no ``redactions``: the placeholders its
+    ``case_note`` carries (``[NAME]``) ARE the redactions, counted by label exactly as the
+    NotePlan executor derives them, so the marker stays correct without the model's own list.
     """
     data = output.get("data")
-    if not isinstance(data, dict) or not isinstance(data.get("redactions"), list):
+    if not isinstance(data, dict):
         return None, None
     counts: dict[str, int] = {}
-    for entry in data["redactions"]:
-        if not isinstance(entry, dict):
-            continue
-        label = entry.get("label")
-        key = label if isinstance(label, str) and label else "UNLABELLED"
+    if isinstance(data.get("redactions"), list):
+        labels = [
+            entry.get("label") if isinstance(entry.get("label"), str) else None
+            for entry in data["redactions"]
+            if isinstance(entry, dict)
+        ]
+    elif isinstance(data.get("case_note"), str):
+        labels = list(redaction_placeholders(data["case_note"]))
+    else:
+        return None, None
+    for label in labels:
+        key = label if label else "UNLABELLED"
         counts[key] = counts.get(key, 0) + 1
     total = sum(counts.values())
     return bool(total), {"source": "core.agent", "labelCounts": counts, "total": total}
@@ -2098,6 +2110,19 @@ async def _run_note_plan_finalizer(
     except ValueError as exc:
         return await _degrade_note_plan(payload, started, "note_plan_invalid", str(exc))
 
+    if execution.failed_section_keys:
+        # TASK-1069 P-5 — a partial note: the failed groups' sections went to review as gaps.
+        for fields in failed_call_log_fields(execution.records):
+            _LOGGER.warning(
+                "harness.note_plan.partial_note",
+                run_id=payload.run_id,
+                node_id=payload.node_id,
+                tenant_id=payload.tenant_id,
+                consultation_id=consultation_id,
+                plan_id=plan.plan_id,
+                failed_section_count=len(execution.failed_section_keys),
+                **fields,
+            )
     usage = summed_usage(execution.records)
     coverage = execution.coverage.to_wire()
     # The candidate that served the first call answered (each call switches on its own).

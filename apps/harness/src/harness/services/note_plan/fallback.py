@@ -17,6 +17,12 @@ call that TIMED OUT after dispatch — the Text client's read timeout or the gov
 candidate and index means the same idempotency key, so a generation Text finished after the
 client gave up is answered from Text's cache rather than written twice. One retry per call,
 never per candidate, and only when the activity budget can still fit it.
+
+TASK-1069 P-5 (owner decision 2026-10-17, high error tolerance) widens that ONE retry to every
+TRANSIENT failure (:func:`is_transient_call_failure`): a dropped connection, a 5xx / 429 / 408, a
+stream that ended early. Both callers now key every call on the plan, so a re-issue is answered
+from Text's cache when the first generation finished. A 4xx is never re-issued — it would come back
+the same (text's 422 ``REASONING_BUDGET_EXHAUSTED`` included: it already retried inside text).
 """
 
 from __future__ import annotations
@@ -55,6 +61,31 @@ def is_call_timeout(exc: BaseException) -> bool:
     if not isinstance(exc, TextServiceError) or not exc.after_send:
         return False
     return isinstance(exc.__cause__, httpx.TimeoutException | TimeoutError)
+
+
+#: Status codes a re-issue can fix (the rest of 4xx comes back the same).
+_RETRYABLE_STATUS = frozenset({408, 429})
+
+
+def is_transient_call_failure(exc: BaseException) -> bool:
+    """A call failure the one per-call retry may fix (TASK-1069 P-5).
+
+    A timeout after dispatch (:func:`is_call_timeout`); a 5xx, 429 or 408 answer; a transport
+    failure (a dropped connection, before or after dispatch); a stream that ended without its
+    terminal frame. NOT a 4xx (``REASONING_BUDGET_EXHAUSTED`` is a 422), and not an error with no
+    cause that never reached Text (a refusal flattened into a message).
+    """
+    if not isinstance(exc, TextServiceError):
+        return False
+    if is_call_timeout(exc):
+        return True
+    cause = exc.__cause__
+    if isinstance(cause, httpx.HTTPStatusError):
+        status = cause.response.status_code
+        return status >= 500 or status in _RETRYABLE_STATUS
+    if isinstance(cause, httpx.TransportError):
+        return True
+    return exc.after_send
 
 
 @dataclass(frozen=True)
@@ -121,8 +152,8 @@ def walk_attempts(
     """The executor's ``generate``: each call tries ``attempts`` in order.
 
     The first candidate always runs; a later one only while ``allows_another()`` (the activity
-    budget). A call that timed out after dispatch (:func:`is_call_timeout`) is re-issued once on
-    the same candidate first — once per call, budget permitting, and logged either way
+    budget). A call that failed transiently (:func:`is_transient_call_failure`) is re-issued once
+    on the same candidate first — once per call, budget permitting, and logged either way
     (``harness.note_plan.call_retry`` / ``…call_retry_skipped``). When every allowed candidate lost, :class:`NoteCallAttemptsLost` carries the last
     error — the one retry-safety is judged on — and the legs lost before it.
     """
@@ -148,7 +179,7 @@ def walk_attempts(
                     raise
                 except TextServiceError as exc:
                     lost.append(FailedLeg(attempt, index, started, datetime.now(UTC), exc))
-                    if retried or not is_call_timeout(exc):
+                    if retried or not is_transient_call_failure(exc):
                         break
                     retried = True
                     if not allows_another():
@@ -176,14 +207,14 @@ def _log_retry(
     error: TextServiceError,
     **extra: Any,
 ) -> None:
-    """One line per timed-out call: the retry it gets, or why it gets none. PHI-free: ids,
+    """One line per retried call: the retry it gets, or why it gets none. PHI-free: ids,
     candidate and our own error type only (the message is ours, but the cause is not logged)."""
     _LOGGER.warning(
         event,
         call_id=request.call_id,
         call_kind=request.kind,
         attempt=2,
-        cause="timeout",
+        cause="timeout" if is_call_timeout(error) else "transient",
         error_type=type(error).__name__,
         timeout_type=type(error.__cause__).__name__,
         provider=attempt.provider,

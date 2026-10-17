@@ -170,18 +170,18 @@ async def test_parallelism_is_bounded() -> None:
     assert peak == MAX_PARALLEL_CALLS == MAX_NOTE_PLAN_CALLS
 
 
-async def test_one_failed_group_fails_the_note_and_reports_every_failure() -> None:
+async def test_every_failed_group_fails_the_note_and_reports_every_failure() -> None:
+    # TASK-1069 P-5 — ONE failed group no longer fails the note (`test_partial_notes_task1069`);
+    # a note none of whose groups answered still does.
     plan = _plan(GROUPS)
 
     async def generate(request: NoteCallRequest) -> NoteCallResult:
-        if request.call_id == "g2":
-            raise RuntimeError("engine down")
-        return NoteCallResult(content=_answer(_call_keys(request)), stats={})
+        raise RuntimeError("engine down")
 
     with pytest.raises(NotePlanCallFailed) as excinfo:
         await execute_plan(plan, system=None, user_prefix="P", generate=generate)
     failed = [record for record in excinfo.value.records if record.error is not None]
-    assert [record.call_id for record in failed] == ["g2"]
+    assert sorted(record.call_id for record in failed) == ["g1", "g2"]
 
 
 # ---------------------------------------------------------------------------------------------
