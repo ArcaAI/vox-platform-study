@@ -162,7 +162,7 @@ hope-v2-deployment: kubectl kustomize overlays/dev rc=0 · promtool test rules S
 - Reseed needed for seeded consultation-app keys to gain `telemetry:write`.
 - `telemetry.browser.sampleRatio` global-kv descriptor + delivery to the browser not built (SDK uses `logging.otel.sampleRatio`).
 - `ConsultationHandle` verbs and WS/SSE opens carry no logical span / `traceparent` (browser WebSocket cannot set headers).
-- SDK family minor release (OD-5 behaviour change) not published yet.
+- SDK family **5.1.0 published locally** 2026-10-17 (seven packages, GitHub Packages); tag `SDK-5.1.0` not pushed.
 - Deployment CI gates other than render/promtool (kubeconform, envfrom-coverage, …) run on push.
 
 ## 7. Change History
