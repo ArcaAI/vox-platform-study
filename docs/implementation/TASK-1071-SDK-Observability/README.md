@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Pending** — plan awaiting owner decisions (OD table §4) |
+| Status | **Review** — implemented and merged locally (not pushed); live proof pending |
 | Type | feature (SDK + deployment repo) |
 | Branch | `dev-2.2` |
 | Packages | `packages/agentic-sdk-v2`, `packages/vox-node`, `apps/api` (CORS/ingest only), `hope-v2-deployment` (collector, ingress, dashboards, alerts) |
@@ -135,10 +135,39 @@ Minor bump of the SDK family (behaviour change on OD-5), published locally per
 
 ## 6. Implementation Summary
 
-_Not started._
+ODs 1–10 approved as recommended (owner, 2026-10-17). Merged locally into `dev-2.2` and
+`hope-v2-deployment@main`; **nothing pushed**.
+
+| Lane | Commit | What shipped |
+|---|---|---|
+| L1 vox-node | `ad5052620` | `core/telemetry.ts` (lazy optional `@opentelemetry/api`, INTERNAL `hope.<resource>.<op>` + CLIENT `{METHOD} {urlTemplate}` spans, `traceparent` inject); UUIDv7 `X-Request-Id` reused across retries, gateway id on every error; `logger` (silent default, `HOPE_LOG`), `hooks`, `instrumentHttp`; `redactText` on `HopeAPIError.message/problems` |
+| L2 vox | `3180c8e3f` | real OTel API spans on the `AgenticClient` request path, `traceparent` only via propagation; UUIDv7 ids; gateway `X-Request-Id` → `AgenticError.context.requestId`; injectable `logger`; `globalErrors` default OFF; Highlight/Clarity/Loki transports deprecated (register rows); OTLP log transport → gateway ingest, allow-listed attrs, `sampleRatio` 0.1 (errors always) |
+| L3 gateway | `b2d4d8f30` | `POST telemetry/v1/{traces,logs}` (OTLP JSON, 256 KiB, 415/413/400, 202 always on accept), tenant + credential-class stamped from CLS, forward to `OTEL_COLLECTOR_HTTP_URL` (unset → drop); scopes `telemetry:write` (in consultation-app preset) / `svc:telemetry:write`; artifacts regenerated |
+| L4 deployment | `fcda690` | `redaction/phi` allow-list + Tempo span-metrics dimensions (`hope.sdk.name/version`, `error.type`); `OTEL_COLLECTOR_HTTP_URL` (dev `http://otel-collector:4318`); dashboard **SDK clients**; alert `HopeSdkErrorRateHigh` + promtool test |
+| L5 docs | `ccc724d72` | `docs/operations/observability/sdk-telemetry.md` |
+| Orchestrator | fixups commit | vox devDep `@opentelemetry/api`, tsup `__VOX_VERSION__` define, store logger typed `ISDKLogger`, vox-node exports `HopeHooks`/`HopeRequestHookContext` |
+
+### Evidence (post-merge, orchestrator)
+
+```
+scripts/gate.sh --changed (base 04116a680): ruff ok · api-typecheck ok · lint ok · api-artifacts ok
+  · api-checks ok · db-test ok · text-py ok · ts-unit ok (573 files / 5140 tests passed) — total 603s
+pnpm --filter @arcaai/vox-node typecheck/build ok · @arcaai/vox typecheck/build ok (dist carries "5.0.1")
+hope-v2-deployment: kubectl kustomize overlays/dev rc=0 · promtool test rules SUCCESS
+```
+
+### Open items
+
+- Live proof (§5) not run: needs push → promote → Argo sync (owner pushes); then one Tempo trace ALaaS→api→services, dashboard + Loki PHI grep.
+- Reseed needed for seeded consultation-app keys to gain `telemetry:write`.
+- `telemetry.browser.sampleRatio` global-kv descriptor + delivery to the browser not built (SDK uses `logging.otel.sampleRatio`).
+- `ConsultationHandle` verbs and WS/SSE opens carry no logical span / `traceparent` (browser WebSocket cannot set headers).
+- SDK family minor release (OD-5 behaviour change) not published yet.
+- Deployment CI gates other than render/promtool (kubeconform, envfrom-coverage, …) run on push.
 
 ## 7. Change History
 
 | Date | Change |
 |---|---|
 | 2026-10-17 | Ticket created: current-state review, research, OD table, plan |
+| 2026-10-17 | ODs approved; lanes L1–L5 implemented, merged locally, changed-suite gate green; status Review |
