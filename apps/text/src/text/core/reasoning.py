@@ -55,7 +55,7 @@ from typing import Any
 import structlog
 from opentelemetry import trace
 
-from text.core.metrics import REASONING_UNENFORCEABLE_TOTAL
+from text.core.metrics import REASONING_BUDGET_EXHAUSTED_TOTAL, REASONING_UNENFORCEABLE_TOTAL
 from text.models.requests import GenerateRequest, ReasoningPosture
 
 logger = structlog.get_logger(__name__)
@@ -207,3 +207,107 @@ def apply_openai_wire_reasoning(
         posture=posture,
         reason=REASON_OFF_NOT_EXPRESSIBLE,
     )
+
+
+# ---------------------------------------------------------------------------
+# TASK-1069 R-1 — the reasoning-OFF budget guard
+# ---------------------------------------------------------------------------
+#
+# Measured on gemma-4-e2b-it-qat behind LM Studio (2026-10-14): ``reasoning_effort:
+# "none"`` stopped thinking on 7 of 12 production-shaped finalize calls. One of the other
+# five spent 5,235 of 5,248 completion tokens reasoning, ended ``finish_reason: length``
+# and returned EMPTY content — an empty note with no error anywhere. The off-switch is
+# therefore not trusted blindly: an adapter whose posture was OFF checks the result, and a
+# budget that went to reasoning is retried once with a raised cap (temperature 0 replays
+# the same trajectory, so room is what it needs) before it fails BY NAME.
+
+#: structlog event name for every budget-exhausted observation (retry and final failure).
+BUDGET_EXHAUSTED_EVENT = "text.reasoning.budget_exhausted"
+
+#: Content shorter than this (stripped) is "near-empty": no section of a note fits in it.
+NEAR_EMPTY_CONTENT_CHARS = 16
+
+#: Reasoning this many times the content is "the budget went to reasoning".
+REASONING_DOMINANCE_RATIO = 4
+
+#: The retry's cap is the original cap times this.
+RETRY_CAP_MULTIPLIER = 2
+
+
+def reasoning_requested_off(request: GenerateRequest) -> bool:
+    """Was this request told NOT to reason — by its posture, or by a caller's ``none`` pin?"""
+    if request.extra and request.extra.get("reasoning_effort") is not None:
+        return request.extra.get("reasoning_effort") == "none"
+    return request.reasoning is not None and not request.reasoning.enabled
+
+
+def reasoning_tokens_of(usage: dict[str, Any] | None) -> int | None:
+    """The reasoning share of the completion, when the engine reported the split."""
+    details = (usage or {}).get("completion_tokens_details")
+    value = details.get("reasoning_tokens") if isinstance(details, dict) else None
+    return value if isinstance(value, int) else None
+
+
+def reasoning_consumed_budget(
+    *,
+    content: str,
+    reasoning: str,
+    finish_reason: str | None,
+    usage: dict[str, Any] | None,
+) -> bool:
+    """Did the output budget go to reasoning rather than to the answer?
+
+    All three must hold: the engine stopped on the LENGTH cap; it reasoned at all; and the
+    answer is near-empty or dwarfed by the reasoning. A plain truncation of a long answer
+    with no reasoning is not this defect, and neither is an empty answer that ended
+    normally.
+    """
+    if finish_reason != "length":
+        return False
+    reasoning_tokens = reasoning_tokens_of(usage)
+    completion_tokens = (usage or {}).get("completion_tokens") or 0
+    stripped = content.strip()
+    if reasoning_tokens is not None:
+        if reasoning_tokens <= 0:
+            return False
+        content_tokens = max(completion_tokens - reasoning_tokens, 0)
+        dominated = reasoning_tokens >= REASONING_DOMINANCE_RATIO * max(content_tokens, 1)
+    else:
+        if not reasoning:
+            return False
+        dominated = len(reasoning) >= REASONING_DOMINANCE_RATIO * max(len(stripped), 1)
+    return len(stripped) < NEAR_EMPTY_CONTENT_CHARS or dominated
+
+
+def record_budget_exhausted(
+    *,
+    provider: str,
+    model: str,
+    outcome: str,
+    max_tokens: int,
+    retry_max_tokens: int | None,
+    reasoning_tokens: int | None,
+    completion_tokens: int,
+) -> None:
+    """Record one budget-exhausted observation. NEVER raises; counts only, never text.
+
+    ``outcome``: ``retrying`` (first observation, a raised-cap retry follows), ``recovered``
+    (the retry produced content) or ``failed`` (it did not — the typed error follows).
+    """
+    log = logger.error if outcome == "failed" else logger.warning
+    log(
+        BUDGET_EXHAUSTED_EVENT,
+        provider=provider,
+        model=model,
+        outcome=outcome,
+        max_tokens=max_tokens,
+        retry_max_tokens=retry_max_tokens,
+        reasoning_tokens=reasoning_tokens,
+        completion_tokens=completion_tokens,
+    )
+    span = trace.get_current_span()
+    span.set_attribute("gen_ai.reasoning.budget_exhausted", outcome)
+    if outcome != "retrying":
+        REASONING_BUDGET_EXHAUSTED_TOTAL.labels(
+            provider=provider, model=model, outcome=outcome
+        ).inc()

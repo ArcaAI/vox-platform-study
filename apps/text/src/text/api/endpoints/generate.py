@@ -41,6 +41,7 @@ from text.core.exceptions import (
     ProviderUnavailableError,
     QueueTimeoutError,
     RateLimitError,
+    ReasoningBudgetExhaustedError,
     ShutdownError,
 )
 from text.core.exceptions import (
@@ -295,6 +296,11 @@ def _is_live_lane(marker: str | None) -> bool:
     return isinstance(marker, str) and marker.strip().lower() == LIVE_LANE
 
 
+#: `error_type` of a reasoning-off call whose budget went to reasoning (TASK-1069 R-1).
+#: Not in any `retry_on`, so `should_retry` refuses it.
+REASONING_BUDGET_EXHAUSTED_ERROR_TYPE = "reasoning_budget_exhausted"
+
+
 def _classify_provider_failure(exc: BaseException) -> str:
     """The ``error_type`` for a provider exception: one verdict, two readers.
 
@@ -305,6 +311,10 @@ def _classify_provider_failure(exc: BaseException) -> str:
     """
     if isinstance(exc, ProviderUnavailableError):
         return PROVIDER_UNAVAILABLE_ERROR_TYPE
+    if isinstance(exc, ReasoningBudgetExhaustedError):
+        # TASK-1069 R-1 — the adapter already made its one raised-cap retry; a re-POST
+        # here would be a third full generation of a model behaviour, not a transient.
+        return REASONING_BUDGET_EXHAUSTED_ERROR_TYPE
     if is_provider_rate_limited(exc):
         return RATE_LIMITED_ERROR_TYPE
     if is_provider_invalid_request(exc):
@@ -1139,6 +1149,21 @@ async def generate(
         )
         GENERATION_ERRORS.labels(
             provider=request_body.provider, model=model, error_type="provider_unavailable"
+        ).inc()
+        GENERATION_TOTAL.labels(provider=request_body.provider, model=model, status="failed").inc()
+        raise
+    except ReasoningBudgetExhaustedError:
+        # TASK-1069 R-1 — reasoning was off and the model still spent its budget reasoning,
+        # twice (the adapter's raised-cap retry included). A MODEL behaviour, not provider
+        # ill-health: no breaker failure, and no generic 502 — re-raise so the shared handler
+        # answers with `REASONING_BUDGET_EXHAUSTED` (`_STATUS_MAP`: ProviderError → 502).
+        await task_manager.update_task(
+            task.task_id, status=TaskStatus.FAILED, error="Reasoning consumed the output budget"
+        )
+        GENERATION_ERRORS.labels(
+            provider=request_body.provider,
+            model=model,
+            error_type=REASONING_BUDGET_EXHAUSTED_ERROR_TYPE,
         ).inc()
         GENERATION_TOTAL.labels(provider=request_body.provider, model=model, status="failed").inc()
         raise

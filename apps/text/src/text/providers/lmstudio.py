@@ -53,8 +53,17 @@ from typing import Any
 import httpx
 import structlog
 
-from text.core.exceptions import ProviderUnavailableError
-from text.core.reasoning import ReasoningSupport
+from text.core.defaults import resolve_request_defaults
+from text.core.exceptions import ProviderUnavailableError, ReasoningBudgetExhaustedError
+from text.core.reasoning import (
+    RETRY_CAP_MULTIPLIER,
+    ReasoningSupport,
+    posture_to_render,
+    reasoning_consumed_budget,
+    reasoning_requested_off,
+    reasoning_tokens_of,
+    record_budget_exhausted,
+)
 from text.models.provider import ModelInfo
 from text.models.requests import GenerateRequest
 from text.models.stats import GenerationStats
@@ -109,6 +118,12 @@ def _unwrapped_envelope(request: GenerateRequest) -> dict[str, Any] | None:
             "strict": strict if isinstance(strict, bool) else rf.strict,
         },
     }
+
+
+def _usage_of(stats: GenerationStats) -> dict[str, Any]:
+    """The OpenAI usage object the base adapter keeps on ``engine_native`` (counts only)."""
+    usage = (stats.engine_native or {}).get("usage")
+    return usage if isinstance(usage, dict) else {}
 
 
 class LMStudioProvider(OpenAICompatProvider):
@@ -209,7 +224,73 @@ class LMStudioProvider(OpenAICompatProvider):
 
     async def generate(self, request: GenerateRequest) -> tuple[str, str, GenerationStats]:
         await self._ensure_resident(request)
-        return await super().generate(request)
+        content, reasoning, stats = await super().generate(request)
+        if not reasoning_requested_off(request):
+            return content, reasoning, stats
+        usage = _usage_of(stats)
+        if not reasoning_consumed_budget(
+            content=content, reasoning=reasoning, finish_reason=stats.stop_reason_raw, usage=usage
+        ):
+            return content, reasoning, stats
+        return await self._retry_exhausted_budget(request, usage)
+
+    async def _retry_exhausted_budget(
+        self, request: GenerateRequest, first_usage: dict[str, Any]
+    ) -> tuple[str, str, GenerationStats]:
+        """TASK-1069 R-1 — reasoning was OFF and the budget still went to reasoning.
+
+        One retry, with the cap raised (temperature-0 calls replay the same trajectory, so
+        what they need is room to finish thinking AND answer) and both off-switches still
+        sent. A second exhaustion fails by name rather than handing back an empty note.
+        """
+        model = self._resolve_model(request) or ""
+        cap = int(resolve_request_defaults(request)["max_tokens"])
+        raised = cap * RETRY_CAP_MULTIPLIER
+        first_reasoning_tokens = reasoning_tokens_of(first_usage)
+        observed = {
+            "provider": self._provider_name,
+            "model": model,
+            "max_tokens": cap,
+            "retry_max_tokens": raised,
+            "reasoning_tokens": first_reasoning_tokens,
+            "completion_tokens": int(first_usage.get("completion_tokens") or 0),
+        }
+        record_budget_exhausted(outcome="retrying", **observed)
+        retry = request.model_copy(update={"max_tokens": raised})
+        content, reasoning, stats = await super().generate(retry)
+        usage = _usage_of(stats)
+        if reasoning_consumed_budget(
+            content=content, reasoning=reasoning, finish_reason=stats.stop_reason_raw, usage=usage
+        ):
+            record_budget_exhausted(
+                outcome="failed",
+                **{**observed, "reasoning_tokens": reasoning_tokens_of(usage)},
+            )
+            raise ReasoningBudgetExhaustedError(
+                provider=self._provider_name,
+                model=model,
+                reasoning_tokens=reasoning_tokens_of(usage),
+            )
+        record_budget_exhausted(outcome="recovered", **observed)
+        return content, reasoning, stats
+
+    def _apply_reasoning(self, kwargs: dict[str, Any], request: GenerateRequest) -> None:
+        """``reasoning_effort`` as the base renders it, plus the model-native switch for OFF.
+
+        TASK-1069 R-1: ``'none'`` alone did not reliably stop gemma-4-e2b thinking under the
+        production finalize directive (5 of 12 calls reasoned). The chat-template switch
+        ``enable_thinking: false`` is what a thinking model's own template reads; the
+        TASK-970 measurement found this LM Studio build ignoring it, so it is sent IN
+        ADDITION, never instead — a build or template that honours it gets the stronger
+        stop, one that ignores it loses nothing. The budget guard in ``generate`` is what
+        actually prevents an empty answer.
+        """
+        super()._apply_reasoning(kwargs, request)
+        posture = posture_to_render(request)
+        if posture is None or posture.enabled:
+            return
+        extra_body = kwargs.setdefault("extra_body", {})
+        extra_body.setdefault("chat_template_kwargs", {})["enable_thinking"] = False
 
     async def generate_stream(self, request: GenerateRequest) -> AsyncIterator[StreamChunk]:
         await self._ensure_resident(request)
