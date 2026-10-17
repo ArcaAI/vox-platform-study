@@ -5,7 +5,14 @@
 
 import { deleteJson, getJson, getWithEtag, putWithEtag, request, versionFromEtag } from '@/shared/api';
 import type { WithEtag } from '@/shared/api';
-import type { EffectiveSetting, ResetRegistrySettingResult, SettingCatalog, SettingScope, WriteRegistrySettingResult } from './types';
+import type {
+  EffectiveSetting,
+  NoteParallelSuggestion,
+  ResetRegistrySettingResult,
+  SettingCatalog,
+  SettingScope,
+  WriteRegistrySettingResult,
+} from './types';
 
 const BASE = 'admin/settings';
 
@@ -64,4 +71,13 @@ export function putRegistrySetting(
  */
 export function resetRegistrySetting(key: string): Promise<ResetRegistrySettingResult> {
   return deleteJson(`${BASE}/registry/${encodeURIComponent(key)}`, undefined, { scope: 'tenant' });
+}
+
+/**
+ * TASK-1069 P-11 — the capacity-based suggestion for the `notePlan.parallel.*` keys, per serving
+ * node, with its arithmetic. Super admin only (403 otherwise); read-only — Apply writes through
+ * `putRegistrySetting` like any other value.
+ */
+export function getNoteParallelSuggestion(): Promise<NoteParallelSuggestion> {
+  return getJson(`${BASE}/note-plan/parallel/suggestion`);
 }
