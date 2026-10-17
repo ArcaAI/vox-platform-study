@@ -131,8 +131,8 @@ from text.services.retry_handler import (
     should_retry,
 )
 from text.services.runtime_limits import (
-    lane_budget,
     finalize_kv_ledger,
+    lane_budget,
     live_lane_context,
     live_lane_queue_timeout_s,
     live_lane_semaphore,
