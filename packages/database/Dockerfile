@@ -1,11 +1,15 @@
 ARG NODE_VERSION=24
+# Pinned like apps/api: an unpinned `npm install -g pnpm` pulled a pnpm that
+# segfaulted (exit 139) at `pnpm install` in pipeline 1503.
+ARG PNPM_VERSION=10.34.5
 
 FROM node:${NODE_VERSION}-bookworm-slim AS builder
+ARG PNPM_VERSION
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends dumb-init openssl && \
     rm -rf /var/lib/apt/lists/* && \
-    npm install -g pnpm && \
+    npm install -g pnpm@${PNPM_VERSION} && \
     npm cache clean --force
 
 WORKDIR /app
@@ -55,6 +59,7 @@ RUN DATABASE_URL="postgresql://build:build@localhost/build" \
     pnpm --filter @arcaai/database build
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+ARG PNPM_VERSION
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends dumb-init postgresql-client openssl && \
@@ -72,7 +77,7 @@ COPY packages/config-ts/package.json ./packages/config-ts/
 COPY packages/types/package.json ./packages/types/
 COPY packages/database/package.json ./packages/database/
 
-RUN npm install -g pnpm && \
+RUN npm install -g pnpm@${PNPM_VERSION} && \
     pnpm install --prod --frozen-lockfile && \
     npm cache clean --force
 
