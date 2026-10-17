@@ -9,6 +9,7 @@
  * @see https://learn.microsoft.com/en-us/clarity/
  */
 
+import { warnDeprecatedOnce } from '../deprecation';
 import type { ILogTransport, LogEntry, ClarityTransportConfig, LogLevel } from '../types';
 import { LOG_LEVEL_VALUES } from '../types';
 import { REDACTED_VALUE } from '../redactor';
@@ -87,6 +88,8 @@ const MAX_TAG_VALUE_LENGTH = 255;
  * from every log entry before transports see it, so this transport
  * additionally skips any value that arrives as `[REDACTED]` rather than
  * forwarding the marker to Clarity as a tag.
+ *
+ * @deprecated TASK-1071 (OD-4) — Session replay to a third party has no in-SDK replacement; choose RUM in the host (e.g. Grafana Faro). Clarity is removed in the next major release.
  */
 export class ClarityTransport implements ILogTransport {
   readonly name = 'clarity';
@@ -106,6 +109,10 @@ export class ClarityTransport implements ILogTransport {
   private identified = false;
 
   constructor(config: ClarityTransportConfig) {
+    warnDeprecatedOnce(
+      'ClarityTransport',
+      'Session replay to a third party has no in-SDK replacement; choose RUM in the host (e.g. Grafana Faro). Clarity is removed in the next major release.',
+    );
     this.config = config;
     // Clarity is not a log sink (no message API), so the default floor is
     // `error` rather than the `info` used by the log-shipping transports.

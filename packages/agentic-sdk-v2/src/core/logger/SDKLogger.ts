@@ -38,10 +38,9 @@ import { LokiTransport } from './transports/loki.transport';
 import { OTelTransport } from './transports/otel.transport';
 import { generateId } from './utils';
 import { redactPHI } from './redactor';
-
-// SDK Version (should match package.json)
-const SDK_VERSION = '3.0.0';
-const SDK_NAME = '@arcaai/vox';
+// One version for logs, spans and the OTLP resource (TASK-1071) — the old literal here read
+// `3.0.0` while the package shipped 5.x.
+import { SDK_NAME, SDK_VERSION } from '../telemetry';
 
 const DEFAULT_PHI_REDACT_FIELDS = [
   'patientId',
@@ -213,8 +212,8 @@ export class SDKLogger implements ISDKLogger {
       );
     }
 
-    // OpenTelemetry transport
-    if (this.config.otel?.enabled && this.config.otel.endpoint) {
+    // OpenTelemetry transport — an explicit collector `endpoint`, or gateway mode (`send`).
+    if (this.config.otel?.enabled && (this.config.otel.endpoint || typeof this.config.otel.send === 'function')) {
       this.transports.push(
         new OTelTransport({
           ...this.config.otel,

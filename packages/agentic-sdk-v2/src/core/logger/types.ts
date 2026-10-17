@@ -247,6 +247,8 @@ export interface ConsoleTransportConfig {
 
 /**
  * Highlight.io transport configuration
+ *
+ * @deprecated TASK-1071 (OD-4) — use the OTLP transport against the gateway ingest.
  */
 export interface HighlightTransportConfig {
   /** Enable Highlight.io */
@@ -276,6 +278,8 @@ export interface HighlightTransportConfig {
  * Clarity is a session-replay/heatmap product and Microsoft does not offer a
  * HIPAA BAA for it. The transport is fail-closed and refuses to activate in
  * production — see `ClarityTransport` for the full activation contract.
+ *
+ * @deprecated TASK-1071 (OD-4) — no in-SDK replacement; RUM is the host's choice.
  */
 export interface ClarityTransportConfig {
   /**
@@ -318,6 +322,8 @@ export interface ClarityTransportConfig {
 
 /**
  * Grafana/Loki transport configuration
+ *
+ * @deprecated TASK-1071 (OD-4) — use the OTLP transport against the gateway ingest.
  */
 export interface LokiTransportConfig {
   /** Enable Loki transport */
@@ -342,8 +348,20 @@ export interface LokiTransportConfig {
 export interface OTelTransportConfig {
   /** Enable OpenTelemetry */
   enabled: boolean;
-  /** OTLP endpoint URL */
-  endpoint: string;
+  /** OTLP endpoint URL. Not needed in gateway mode (`send` given). */
+  endpoint?: string;
+  /**
+   * GATEWAY MODE (TASK-1071): ship each OTLP JSON payload through this function instead of a
+   * `fetch` to `endpoint`. The provider binds it to `AgenticClient.sendTelemetry('logs', body)`,
+   * so the payload travels with the client's own credentials to the first-party ingest — which is
+   * why this mode, unlike an arbitrary endpoint, may run in production. Must reject on failure.
+   */
+  send?: (body: string) => Promise<void>;
+  /**
+   * Head-sampling ratio (0–1) for NON-error entries; `error` and `fatal` always ship.
+   * Defaults to `samplingRatio`, else 1. (The provider defaults it to 0.1.)
+   */
+  sampleRatio?: number;
   /** Protocol type */
   protocol?: 'http/json' | 'http/protobuf' | 'grpc';
   /** Custom headers (e.g., for authentication) */
@@ -352,7 +370,7 @@ export interface OTelTransportConfig {
   resourceAttributes?: Record<string, string>;
   /** Enable trace context propagation */
   propagateTraceContext?: boolean;
-  /** Sampling ratio (0-1) */
+  /** @deprecated TASK-1071 — use `sampleRatio` (which never drops errors). */
   samplingRatio?: number;
 }
 
@@ -411,6 +429,17 @@ export interface LoggerConfig {
 // =============================================================================
 // Logger Interface
 // =============================================================================
+
+/**
+ * The minimal logger a HOST may inject (TASK-1071 OD-6) — what pino, `console` and most app
+ * loggers already are. `toSDKLogger` lifts it to {@link ISDKLogger}.
+ */
+export interface HostLogger {
+  debug(message: string, fields?: Record<string, unknown>): void;
+  info(message: string, fields?: Record<string, unknown>): void;
+  warn(message: string, fields?: Record<string, unknown>): void;
+  error(message: string, fields?: Record<string, unknown>): void;
+}
 
 /**
  * SDK Logger interface

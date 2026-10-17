@@ -8,7 +8,8 @@ import type { ApiConfig } from '../types';
 import { AgenticError } from '../types';
 import { AdminPlaneRefusedError, DEFAULT_TIMEOUT, isAdminPlanePath } from './constants';
 import type { ISDKLogger } from './logger';
-import { createTraceparent, generateSpanId, toW3CTraceId } from './logger';
+import { generateSpanId } from './logger';
+import { injectActiveContext, loadOtelApi, loadedOtelApi, startCall, uuidv7, type CallTrace } from './telemetry';
 import { classifyHttpError } from '../utils/errorUtils';
 import { buildHttpError } from './guardrail';
 import { SPEECH_ENDPOINTS } from './constants';
@@ -46,6 +47,15 @@ const impersonationTokens = new WeakMap<AgenticClient, string>();
 const refreshTokens = new WeakMap<AgenticClient, string>();
 
 /**
+ * The request id the gateway actually used, from its `X-Request-Id` response header (CORS-exposed);
+ * the id this client minted when the header is absent. Tolerates response doubles without headers.
+ */
+function echoedRequestId(response: Response, minted: string): string {
+  const echoed = typeof response.headers?.get === 'function' ? response.headers.get('x-request-id') : null;
+  return echoed || minted;
+}
+
+/**
  * HTTP client for ARCAAI API communication.
  */
 export class AgenticClient {
@@ -56,7 +66,8 @@ export class AgenticClient {
   private tenantId?: string;
   private timeout: number;
   private logger?: ISDKLogger;
-  private requestCount = 0;
+  /** `false` when the host already instruments `fetch` — only the logical span is emitted. */
+  private instrumentHttp: boolean;
 
   private rateLimitConfig?: { maxRequests: number; windowMs: number };
   private requestTimestamps: number[] = [];
@@ -79,6 +90,9 @@ export class AgenticClient {
     this.timeout = config.timeout ?? DEFAULT_TIMEOUT;
     this.logger = logger;
     this.rateLimitConfig = config.rateLimit;
+    this.instrumentHttp = config.telemetry?.instrumentHttp !== false;
+    // Start the lazy optional-peer import now, so the first request rarely has to wait for it.
+    void loadOtelApi();
 
     this.logger?.debug('AgenticClient initialized', {
       operation: 'constructor',
@@ -172,10 +186,41 @@ export class AgenticClient {
     externalSignal?: AbortSignal,
     isRetry = false,
   ): Promise<{ body: T; headers: Headers; status: number }> {
+    // One logical call = one UUIDv7 request id and one logical span, shared by every retry
+    // (TASK-1071). The API is awaited only while its lazy import is still pending.
+    const requestId = uuidv7();
+    const resolved = loadedOtelApi();
+    const api = resolved === undefined ? await loadOtelApi() : resolved;
+    const call = startCall(api, { method, endpoint, baseUrl: this.baseUrl, requestId, instrumentHttp: this.instrumentHttp });
+    try {
+      const result = await this.attemptRequest<T>(method, endpoint, body, options, externalSignal, isRetry, requestId, call);
+      call.end({ status: result.status });
+      return result;
+    } catch (error) {
+      const context = (error as AgenticError | undefined)?.context;
+      call.end({
+        status: typeof context?.status === 'number' ? context.status : undefined,
+        code: typeof context?.code === 'string' ? context.code : (error as AgenticError | undefined)?.code,
+        error,
+      });
+      throw error;
+    }
+  }
+
+  /** One HTTP attempt of {@link requestWithMeta}; the 401 → refresh retry re-enters here. */
+  private async attemptRequest<T>(
+    method: string,
+    endpoint: string,
+    body: unknown,
+    options: RequestInit | undefined,
+    externalSignal: AbortSignal | undefined,
+    isRetry: boolean,
+    requestId: string,
+    call: CallTrace,
+  ): Promise<{ body: T; headers: Headers; status: number }> {
     this.checkRateLimit();
     AgenticClient.validateBody(body);
 
-    const requestId = `req_${++this.requestCount}_${Date.now()}`;
     const spanId = generateSpanId();
     const startTime = performance.now();
     const url = `${this.baseUrl}${endpoint}`;
@@ -211,15 +256,12 @@ export class AgenticClient {
       headers['X-Tenant-ID'] = this.tenantId;
     }
 
-    // Add trace context for distributed tracing
+    // Correlation id (logger-scoped) and W3C trace context (OTel propagator). TASK-1071: the
+    // `traceparent` comes ONLY from `propagation.inject` on this attempt's span — without a
+    // host-registered API none is sent, rather than one for a trace nobody started.
     const correlationId = this.logger?.getCorrelationId();
     if (correlationId) {
       headers['X-Correlation-ID'] = correlationId;
-      // Add W3C traceparent header for OpenTelemetry compatibility
-      // A correlation id that is not 32 hex chars would make the traceparent
-      // INVALID, and a W3C propagator silently starts a new trace. `toW3CTraceId` derives when it can and generates when it cannot.
-      const traceId = toW3CTraceId(correlationId);
-      headers['traceparent'] = createTraceparent(traceId, spanId);
     }
 
     let serializedBody: string | undefined;
@@ -234,6 +276,11 @@ export class AgenticClient {
         });
       }
     }
+
+    // The attempt span starts only once the request is certain to go out (a body that cannot be
+    // serialised above never leaves an un-ended span behind).
+    const attempt = call.attempt();
+    attempt.inject(headers);
 
     // Log request start
     this.logger?.debug(`HTTP ${method} ${endpoint}`, {
@@ -255,16 +302,26 @@ export class AgenticClient {
     try {
       // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Strip fetch overrides; method/headers/body/signal come from outer scope.
       const { signal: _s, headers: _h, body: _b, method: _m, ...safeOptions } = options ?? {};
-      const response = await fetch(url, {
-        method,
-        headers,
-        body: serializedBody,
-        signal: controller.signal,
-        ...safeOptions,
-      });
+      let response: Response;
+      try {
+        response = await attempt.run(() =>
+          fetch(url, {
+            method,
+            headers,
+            body: serializedBody,
+            signal: controller.signal,
+            ...safeOptions,
+          }),
+        );
+      } catch (fetchError) {
+        attempt.end({ error: fetchError });
+        throw fetchError;
+      }
 
       clearTimeout(timeoutId);
       const durationMs = Math.round(performance.now() - startTime);
+      // The gateway echoes the id it actually used (it adopts ours when well-formed).
+      const gatewayRequestId = echoedRequestId(response, requestId);
 
       // Log response
       this.logger?.http(`HTTP ${method} ${endpoint} ${response.status}`, {
@@ -289,6 +346,7 @@ export class AgenticClient {
         const errorData = await response.json().catch(() => ({}));
         const errorCode = classifyHttpError(response.status);
         const errorMessage = errorData.message || `HTTP ${response.status}: ${response.statusText}`;
+        attempt.end({ status: response.status, code: typeof errorData?.code === 'string' ? errorData.code : errorCode });
 
         this.logger?.error(`API request failed: ${errorMessage}`, {
           operation: 'httpRequest',
@@ -320,7 +378,7 @@ export class AgenticClient {
           try {
             const refreshed = await this.deduplicatedRefresh();
             if (refreshed) {
-              return this.requestWithMeta<T>(method, endpoint, body, options, externalSignal, true);
+              return this.attemptRequest<T>(method, endpoint, body, options, externalSignal, true, requestId, call);
             }
           } catch {
             // Refresh failed — fall through to throw the original 401
@@ -333,7 +391,7 @@ export class AgenticClient {
         // currentVersion } }`; we lift `currentVersion` into the error
         // context so `useGlobalSettings.update` can build a
         // `ConfigConflictError` without re-parsing the JSON.
-        const errorContext: Record<string, unknown> = { status: response.status, endpoint, requestId };
+        const errorContext: Record<string, unknown> = { status: response.status, endpoint, requestId: gatewayRequestId };
         if (response.status === 412 && errorData?.metadata?.currentVersion !== undefined) {
           errorContext.currentVersion = errorData.metadata.currentVersion;
         }
@@ -355,6 +413,8 @@ export class AgenticClient {
         if (retryAfter) errorContext.retryAfter = retryAfter;
         throw buildHttpError(response.status, errorCode, errorMessage, errorContext, errorData);
       }
+
+      attempt.end({ status: response.status });
 
       // Handle 204 No Content
       if (response.status === 204) {
@@ -505,16 +565,19 @@ export class AgenticClient {
     endpoint: string,
     options: { method?: string; headers?: Record<string, string>; signal?: AbortSignal } = {},
     isRetry = false,
+    /** The retry reuses the logical call's request id (TASK-1071). */
+    retryRequestId?: string,
   ): Promise<Response> {
     this.checkRateLimit();
     const method = options.method ?? 'GET';
-    const requestId = `req_${++this.requestCount}_${Date.now()}`;
+    const requestId = retryRequestId ?? uuidv7();
     const headers: Record<string, string> = { 'X-Request-ID': requestId, ...(options.headers ?? {}) };
 
     const authToken = this.resolveAuthToken(endpoint);
     if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
     if (this.apiKey) headers['X-API-Key'] = this.apiKey;
     if (this.tenantId) headers['X-Tenant-ID'] = this.tenantId;
+    injectActiveContext(headers);
 
     let response: Response;
     try {
@@ -531,7 +594,7 @@ export class AgenticClient {
 
     if (response.status === 401 && !isRetry && this.onUnauthorizedHandler && !AgenticClient.shouldSkipRefresh(endpoint)) {
       try {
-        if (await this.deduplicatedRefresh()) return this.requestRaw(endpoint, options, true);
+        if (await this.deduplicatedRefresh()) return this.requestRaw(endpoint, options, true, requestId);
       } catch {
         // Refresh failed — fall through to throw the original 401.
       }
@@ -542,9 +605,38 @@ export class AgenticClient {
       response.status,
       classifyHttpError(response.status),
       errorData?.message || `HTTP ${response.status}: ${response.statusText}`,
-      { status: response.status, endpoint, requestId, ...(typeof errorData?.code === 'string' ? { code: errorData.code } : {}) },
+      {
+        status: response.status,
+        endpoint,
+        requestId: echoedRequestId(response, requestId),
+        ...(typeof errorData?.code === 'string' ? { code: errorData.code } : {}),
+      },
       errorData,
     );
+  }
+
+  /**
+   * Ship one OTLP/HTTP JSON payload to the gateway's telemetry ingest
+   * (`POST {baseUrl}/telemetry/v1/{logs|traces}`, TASK-1071 OD-2c) with this client's credentials.
+   *
+   * Deliberately bare: no logging (a log flush that logs would feed itself), no spans, no rate
+   * limit, no 401 refresh — telemetry is best-effort and must never compete with real calls.
+   * `keepalive` lets a flush on page hide survive the unload. Rejects on a non-2xx so the
+   * transport keeps its buffer.
+   */
+  async sendTelemetry(signal: 'logs' | 'traces', body: string): Promise<void> {
+    const endpoint = `/telemetry/v1/${signal}`;
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Request-ID': uuidv7() };
+    const authToken = this.resolveAuthToken(endpoint);
+    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+    if (this.apiKey) headers['X-API-Key'] = this.apiKey;
+    if (this.tenantId) headers['X-Tenant-ID'] = this.tenantId;
+    const response = await fetch(`${this.baseUrl}${endpoint}`, { method: 'POST', headers, body, keepalive: true });
+    if (!response.ok) {
+      throw new AgenticError(classifyHttpError(response.status), `Telemetry ingest refused: HTTP ${response.status}`, {
+        context: { status: response.status, endpoint },
+      });
+    }
   }
 
   /**
@@ -578,7 +670,7 @@ export class AgenticClient {
   async getCsv(endpoint: string, options?: { signal?: AbortSignal }): Promise<string> {
     this.checkRateLimit();
 
-    const requestId = `req_${++this.requestCount}_${Date.now()}`;
+    const requestId = uuidv7();
     const url = `${this.baseUrl}${endpoint}`;
 
     const controller = new AbortController();
@@ -671,7 +763,7 @@ export class AgenticClient {
   ): Promise<Response> {
     this.checkRateLimit();
 
-    const requestId = `req_${++this.requestCount}_${Date.now()}`;
+    const requestId = uuidv7();
     const endpoint = SPEECH_ENDPOINTS.SYNTHESIZE();
     const url = `${this.baseUrl}${endpoint}`;
 
@@ -753,7 +845,7 @@ export class AgenticClient {
   async getBlob(endpoint: string, options?: { signal?: AbortSignal }): Promise<Blob> {
     this.checkRateLimit();
 
-    const requestId = `req_${++this.requestCount}_${Date.now()}`;
+    const requestId = uuidv7();
     const url = `${this.baseUrl}${endpoint}`;
 
     const controller = new AbortController();
@@ -883,8 +975,10 @@ export class AgenticClient {
     // Flag used by the auto-retry path so we
     // don't loop forever when the post-refresh response is still 401.
     isRetry = false,
+    /** The retry reuses the logical call's request id (TASK-1071). */
+    retryRequestId?: string,
   ): Promise<T> {
-    const requestId = `req_${++this.requestCount}_${Date.now()}`;
+    const requestId = retryRequestId ?? uuidv7();
     const spanId = generateSpanId();
     const startTime = performance.now();
     const url = `${this.baseUrl}${endpoint}`;
@@ -920,11 +1014,9 @@ export class AgenticClient {
     const correlationId = this.logger?.getCorrelationId();
     if (correlationId) {
       headers['X-Correlation-ID'] = correlationId;
-      // A correlation id that is not 32 hex chars would make the traceparent
-      // INVALID, and a W3C propagator silently starts a new trace. `toW3CTraceId` derives when it can and generates when it cannot.
-      const traceId = toW3CTraceId(correlationId);
-      headers['traceparent'] = createTraceparent(traceId, spanId);
     }
+    // TASK-1071: the host's active trace context, via the OTel propagator — or nothing.
+    injectActiveContext(headers);
 
     this.logger?.debug(`HTTP POST (FormData) ${endpoint}`, {
       operation: 'httpRequest',
@@ -967,7 +1059,7 @@ export class AgenticClient {
           try {
             const refreshed = await this.deduplicatedRefresh();
             if (refreshed) {
-              return this.postFormData<T>(endpoint, formData, options, true);
+              return this.postFormData<T>(endpoint, formData, options, true, requestId);
             }
           } catch {
             // Fall through to throw the original 401.
@@ -976,7 +1068,12 @@ export class AgenticClient {
 
         throw new AgenticError(errorCode, errorMessage, {
           // Same lift as `request()`: keep the gateway's machine-readable `code`.
-          context: { status: response.status, endpoint, requestId, ...(typeof errorData?.code === 'string' ? { code: errorData.code } : {}) },
+          context: {
+            status: response.status,
+            endpoint,
+            requestId: echoedRequestId(response, requestId),
+            ...(typeof errorData?.code === 'string' ? { code: errorData.code } : {}),
+          },
         });
       }
 
@@ -1033,7 +1130,7 @@ export class AgenticClient {
   ): Promise<T> {
     this.checkRateLimit();
 
-    const requestId = `req_${++this.requestCount}_${Date.now()}`;
+    const requestId = uuidv7();
     const spanId = generateSpanId();
     const startTime = performance.now();
     const url = `${this.baseUrl}${endpoint}`;
@@ -1058,11 +1155,9 @@ export class AgenticClient {
     const correlationId = this.logger?.getCorrelationId();
     if (correlationId) {
       headers['X-Correlation-ID'] = correlationId;
-      // A correlation id that is not 32 hex chars would make the traceparent
-      // INVALID, and a W3C propagator silently starts a new trace. `toW3CTraceId` derives when it can and generates when it cannot.
-      const traceId = toW3CTraceId(correlationId);
-      headers['traceparent'] = createTraceparent(traceId, spanId);
     }
+    // TASK-1071: the host's active trace context, via the OTel propagator — or nothing.
+    injectActiveContext(headers);
 
     this.logger?.debug(`HTTP POST (FormData/XHR) ${endpoint}`, {
       operation: 'httpRequest',

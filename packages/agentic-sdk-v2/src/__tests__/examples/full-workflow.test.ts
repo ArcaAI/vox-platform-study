@@ -336,10 +336,12 @@ describe('full consultation workflow', () => {
 
       const headers = lastFetchInit().headers as Record<string, string>;
       expect(headers['X-Correlation-ID']).toBe('corr-id-abc');
-      expect(headers['traceparent']).toBeDefined();
+      // TASK-1071: `traceparent` comes only from a host-registered OTel propagator — never from
+      // the correlation id (that was a trace nobody started).
+      expect(headers['traceparent']).toBeUndefined();
     });
 
-    it('should include X-Request-ID that increments across calls', async () => {
+    it('should include a fresh UUIDv7 X-Request-ID on every call', async () => {
       mockFetch.mockResolvedValueOnce(createMockResponse({})).mockResolvedValueOnce(createMockResponse({}));
 
       await client.get(CONSULTATION_ENDPOINTS.OPEN);
@@ -348,8 +350,10 @@ describe('full consultation workflow', () => {
       await client.get(CONSULTATION_ENDPOINTS.GET(CONSULTATION_ID));
       const secondRequestId = (nthFetchInit(1).headers as Record<string, string>)['X-Request-ID'];
 
-      expect(firstRequestId).toMatch(/^req_1_/);
-      expect(secondRequestId).toMatch(/^req_2_/);
+      const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+      expect(firstRequestId).toMatch(UUID_V7);
+      expect(secondRequestId).toMatch(UUID_V7);
+      expect(firstRequestId).not.toBe(secondRequestId);
     });
   });
 

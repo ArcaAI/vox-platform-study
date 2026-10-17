@@ -9,6 +9,7 @@
  * @see https://www.highlight.io/docs
  */
 
+import { warnDeprecatedOnce } from '../deprecation';
 import type { ILogTransport, LogEntry, HighlightTransportConfig, LogLevel } from '../types';
 import { LOG_LEVEL_VALUES } from '../types';
 import { isProductionEnvironment } from '../environment';
@@ -71,6 +72,8 @@ interface HighlightOptions {
  * The PHI redactor (`redactPHI`) in `SDKLogger.dispatch()` already strips
  * PHI from every log entry before transports see it; this gate is the
  * second, "fail-closed" layer of defence in depth.
+ *
+ * @deprecated TASK-1071 (OD-4) — Use `logging.otel` (the first-party gateway OTLP ingest, POST /api/v1/telemetry/v1/logs) instead; Highlight.io is removed in the next major release.
  */
 export class HighlightTransport implements ILogTransport {
   readonly name = 'highlight';
@@ -87,6 +90,10 @@ export class HighlightTransport implements ILogTransport {
   private level: LogLevel;
 
   constructor(config: HighlightTransportConfig) {
+    warnDeprecatedOnce(
+      'HighlightTransport',
+      'Use `logging.otel` (the first-party gateway OTLP ingest, POST /api/v1/telemetry/v1/logs) instead; Highlight.io is removed in the next major release.',
+    );
     this.config = config;
     // `config.level` is a pre-existing untyped extension carried over from the
     // SDK's original transport contract. Keeping the runtime behaviour intact.

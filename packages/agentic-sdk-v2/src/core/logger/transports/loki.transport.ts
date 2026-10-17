@@ -10,6 +10,7 @@
  * @see https://grafana.com/docs/loki/latest/api/
  */
 
+import { warnDeprecatedOnce } from '../deprecation';
 import type { ILogTransport, LogEntry, LokiTransportConfig, LogLevel } from '../types';
 import { LOG_LEVEL_VALUES } from '../types';
 import { safeStringify } from '../utils';
@@ -50,6 +51,8 @@ interface LokiPushRequest {
  * `SDKLogger.dispatch()` already pre-redacts every entry via `redactPHI` so
  * the primary in-process PHI safety boundary is upstream of this transport;
  * this activation gate is the second, fail-closed layer.
+ *
+ * @deprecated TASK-1071 (OD-4) — Use `logging.otel` (the first-party gateway OTLP ingest, POST /api/v1/telemetry/v1/logs) instead; direct Loki push is removed in the next major release.
  */
 export class LokiTransport implements ILogTransport {
   readonly name = 'loki';
@@ -66,6 +69,10 @@ export class LokiTransport implements ILogTransport {
   private permanentlyDisabled = false;
 
   constructor(config: LokiTransportConfig) {
+    warnDeprecatedOnce(
+      'LokiTransport',
+      'Use `logging.otel` (the first-party gateway OTLP ingest, POST /api/v1/telemetry/v1/logs) instead; direct Loki push is removed in the next major release.',
+    );
     this.config = {
       batchIntervalMs: 5000,
       maxBatchSize: 100,

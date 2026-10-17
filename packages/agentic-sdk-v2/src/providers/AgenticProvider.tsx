@@ -28,7 +28,7 @@ import { PersonalizationManager } from '../core/PersonalizationManager';
 import { ModelRegistry } from '../core/ModelRegistry';
 import { ConfigManager } from '../core/ConfigManager';
 import type { AppConfig, DeepPartial } from '../core/ConfigSchema';
-import { createSDKLogger, installGlobalCapture, type SDKLogger, type ISDKLogger } from '../core/logger';
+import { createSDKLogger, installGlobalCapture, toSDKLogger, SDKLogger, type ISDKLogger, type LoggerConfig } from '../core/logger';
 import { useStore } from 'zustand';
 import { createAgenticStore, AgenticStoreContext, type AgenticStoreApi } from '../store';
 import { DEFAULT_AUDIO_CONFIG, DEFAULT_PERSONALIZATION_CONFIG } from '../types';
@@ -120,6 +120,20 @@ const SDK_SETTINGS_NAMESPACE = 'arcaai-sdk';
  * latest values.
  */
 const SERVER_PREF_SYNC_DEBOUNCE_MS = 500;
+
+/**
+ * Default head-sampling ratio for NON-error logs on the OTLP transport (TASK-1071 OD-10, the
+ * contract's `telemetry.browser.sampleRatio` default). Errors always ship.
+ */
+const DEFAULT_LOG_SAMPLE_RATIO = 0.1;
+
+/**
+ * The logger handed out before the mount effect has built the real one — the host's own when
+ * one was injected (never a second SDK logger behind its back), else a bare SDK logger.
+ */
+function fallbackLogger(config: AgenticConfig): ISDKLogger {
+  return config.logger ? toSDKLogger(config.logger) : createSDKLogger({ level: 'info' });
+}
 
 /**
  * `dataType` sent on `PATCH /users/me/settings/:ns/:key`. These are the
@@ -259,7 +273,7 @@ export function AgenticProvider({ config, children }: AgenticProviderProps) {
   }
   const storeApi = storeRef.current;
   const store = useStore(storeApi);
-  const loggerRef = useRef<SDKLogger | null>(null);
+  const loggerRef = useRef<ISDKLogger | null>(null);
   const configManagerRef = useRef<ConfigManager | null>(null);
   const namespaceRef = useRef<string>('pre-login');
   const tenantConfigPromiseRef = useRef<Promise<unknown> | null>(null);
@@ -276,23 +290,48 @@ export function AgenticProvider({ config, children }: AgenticProviderProps) {
   useEffect(() => {
     const cfg = configRef.current;
 
-    const logger = createSDKLogger({
-      level: cfg.logging?.level || (cfg.debug ? 'debug' : 'info'),
-      debug: cfg.debug,
-      serviceName: 'agentic-sdk',
-      console: cfg.logging?.console ?? {
-        enabled: true,
-        colorize: cfg.debug,
-        prettyPrint: cfg.debug,
-      },
-      highlight: cfg.logging?.highlight,
-      clarity: cfg.logging?.clarity,
-      loki: cfg.logging?.loki,
-      otel: cfg.logging?.otel,
-      redactFields: cfg.logging?.redactFields ?? ['apiKey', 'password', 'token', 'secret'],
-      autoCorrelationId: cfg.logging?.autoCorrelationId ?? true,
-    });
+    // The OTLP log transport ships through THIS provider's AgenticClient (gateway ingest, same
+    // credentials) — bound late, because the logger exists before the client does. Entries logged
+    // before the client is up stay buffered: a rejected `send` keeps the transport's buffer.
+    let telemetryClient: AgenticClient | null = null;
+    const otelCfg = cfg.logging?.otel;
+    const otel: LoggerConfig['otel'] = otelCfg
+      ? {
+          ...otelCfg,
+          sampleRatio: otelCfg.sampleRatio ?? DEFAULT_LOG_SAMPLE_RATIO,
+          // No explicit collector URL → the gateway's first-party ingest (TASK-1071 OD-2c).
+          ...(otelCfg.endpoint
+            ? {}
+            : {
+                endpoint: `${cfg.api.baseUrl.replace(/\/$/, '')}/telemetry/v1/logs`,
+                send: (body: string) =>
+                  telemetryClient ? telemetryClient.sendTelemetry('logs', body) : Promise.reject(new Error('AgenticClient not ready')),
+              }),
+        }
+      : undefined;
+
+    // A host-injected logger (TASK-1071 OD-6) REPLACES the SDK's own: none of the transports
+    // below are built, and the host's logger owns where the lines go.
+    const logger: ISDKLogger = cfg.logger
+      ? toSDKLogger(cfg.logger)
+      : createSDKLogger({
+          level: cfg.logging?.level || (cfg.debug ? 'debug' : 'info'),
+          debug: cfg.debug,
+          serviceName: 'agentic-sdk',
+          console: cfg.logging?.console ?? {
+            enabled: true,
+            colorize: cfg.debug,
+            prettyPrint: cfg.debug,
+          },
+          highlight: cfg.logging?.highlight,
+          clarity: cfg.logging?.clarity,
+          loki: cfg.logging?.loki,
+          otel,
+          redactFields: cfg.logging?.redactFields ?? ['apiKey', 'password', 'token', 'secret'],
+          autoCorrelationId: cfg.logging?.autoCorrelationId ?? true,
+        });
     loggerRef.current = logger;
+    const sdkLogger = logger instanceof SDKLogger ? logger : null;
 
     // The `console` path here is the
     // INTENDED fail-safe base case, not an incidental error handler.
@@ -310,14 +349,15 @@ export function AgenticProvider({ config, children }: AgenticProviderProps) {
     // degrades to console rather than throwing. A separate fallback transport
     // is therefore deliberately NOT wired — the console transport already
     // serves as the base sink.
-    logger.initialize().catch((err) => {
+    sdkLogger?.initialize().catch((err) => {
       console.error('[AgenticProvider] Logger initialization failed:', err);
     });
 
     // Bridge browser-wide telemetry (console.*, uncaught errors, unhandled
     // rejections) into the transport pipeline. Installed synchronously so
     // failures during the rest of provider setup are already captured.
-    // `console` capture is opt-in; global error capture is on by default.
+    // Both are opt-in: `console` (free-text PHI risk) and, since TASK-1071 OD-5,
+    // `globalErrors` too — they are the HOST page's errors, not the SDK's.
     const uninstallGlobalCapture = installGlobalCapture(logger, {
       console: cfg.logging?.capture?.console,
       consoleMethods: cfg.logging?.capture?.consoleMethods,
@@ -339,6 +379,7 @@ export function AgenticProvider({ config, children }: AgenticProviderProps) {
     });
 
     const apiClient = new AgenticClient(cfg.api, logger.child('AgenticClient'));
+    telemetryClient = apiClient;
 
     const audioConfig = cfg.audio ?? DEFAULT_AUDIO_CONFIG;
     const pluginManager = new PluginManager(audioConfig, logger.child('PluginManager'), apiClient, cfg.debug);
@@ -380,7 +421,9 @@ export function AgenticProvider({ config, children }: AgenticProviderProps) {
     // same live `${tenantId}::${userId}` accessor; re-keyed after /auth/me.
     const modelRegistry = new ModelRegistry(cfg.models ?? {}, apiClient, logger.child('ModelRegistry'), nsAccessor);
 
-    store.initialize(cfg, apiClient, pluginManager, personalizationManager, modelRegistry, logger);
+    // The store only calls `ISDKLogger` methods on it (`child`, `setLevel`); its field is still
+    // typed `SDKLogger` — a host-injected adapter satisfies every method it uses.
+    store.initialize(cfg, apiClient, pluginManager, personalizationManager, modelRegistry, logger as SDKLogger);
 
     // Initialize knowledge pipeline if NER is configured (NER-L-03 fix)
     const nerConfig = cfg.plugins?.ner;
@@ -720,7 +763,7 @@ export function AgenticProvider({ config, children }: AgenticProviderProps) {
       success: true,
       attributes: {
         correlationId: logger.getCorrelationId(),
-        transports: logger.getTransportNames(),
+        transports: sdkLogger ? sdkLogger.getTransportNames() : ['host'],
       },
     });
 
@@ -737,8 +780,9 @@ export function AgenticProvider({ config, children }: AgenticProviderProps) {
       tenantConfigPromiseRef.current = null;
       consultationSchemaPromiseRef.current = null;
       configManagerRef.current = null;
+      telemetryClient = null;
       logger.flush().then(() => {
-        logger.shutdown();
+        sdkLogger?.shutdown();
       });
     };
     // Deps intentionally narrowed: Run once on mount; cleanup recreates managers in Strict Mode.
@@ -781,7 +825,7 @@ export function AgenticProvider({ config, children }: AgenticProviderProps) {
     // `useArcaConfig` surfaces so consumers stop rendering tenant A's data.
     store.clearTenantSessionData();
 
-    const providerLogger = (loggerRef.current ?? createSDKLogger({ level: 'info' })).child('AgenticProvider');
+    const providerLogger = (loggerRef.current ?? fallbackLogger(configRef.current)).child('AgenticProvider');
     providerLogger.info('Rehydrating ConfigManager for new user namespace', {
       operation: 'rehydrateUserNamespace',
       component: 'AgenticProvider',
@@ -1038,7 +1082,7 @@ export function AgenticProvider({ config, children }: AgenticProviderProps) {
     () => ({
       initialized: store.initialized,
       config,
-      logger: loggerRef.current || createSDKLogger({ level: 'info' }),
+      logger: loggerRef.current || fallbackLogger(config),
     }),
     [store.initialized, config],
   );

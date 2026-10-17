@@ -68,12 +68,16 @@
   },
   "peerDependencies": {
     "@microsoft/clarity": "^1.0.0",
+    "@opentelemetry/api": "^1.9.0",
     "highlight.run": "^9.0.0",
     "react": "^18.3.0 || ^19.0.4",
     "react-dom": "^18.3.0 || ^19.0.4"
   },
   "peerDependenciesMeta": {
     "@microsoft/clarity": {
+      "optional": true
+    },
+    "@opentelemetry/api": {
       "optional": true
     },
     "highlight.run": {

@@ -52,6 +52,9 @@
 // Core logger
 export { SDKLogger, createSDKLogger, getGlobalLogger, setGlobalLogger } from './SDKLogger';
 
+// Host-injected loggers (TASK-1071 OD-6)
+export { toSDKLogger, isFullSDKLogger } from './hostLogger';
+
 // Browser-wide capture (console.*, uncaught errors, unhandled rejections)
 export { installGlobalCapture } from './globalCapture';
 export type { GlobalCaptureOptions, UninstallGlobalCapture } from './globalCapture';
@@ -84,6 +87,7 @@ export type {
   ILogTransport,
   // Interface types
   ISDKLogger,
+  HostLogger,
   OperationTimer,
   LogHandler,
   LogFilter,

@@ -172,9 +172,22 @@ describe('installGlobalCapture', () => {
   });
 
   describe('global error capture', () => {
-    it('captures uncaught errors by default', () => {
+    // TASK-1071 OD-5: a library must not capture its HOST's errors unless asked to.
+    it('does NOT capture uncaught errors or rejections by default', () => {
       const logger = makeLogger();
       uninstall = installGlobalCapture(logger);
+
+      window.dispatchEvent(new ErrorEvent('error', { message: 'host error' }));
+      const event = new Event('unhandledrejection') as PromiseRejectionEvent;
+      Object.defineProperty(event, 'reason', { value: new Error('host rejection') });
+      window.dispatchEvent(event);
+
+      expect(logger.calls).toHaveLength(0);
+    });
+
+    it('captures uncaught errors when opted in', () => {
+      const logger = makeLogger();
+      uninstall = installGlobalCapture(logger, { globalErrors: true });
 
       window.dispatchEvent(
         new ErrorEvent('error', { message: 'kaboom', filename: 'app.js', lineno: 12, colno: 3, error: new Error('kaboom') }),
@@ -190,7 +203,7 @@ describe('installGlobalCapture', () => {
 
     it('captures unhandled promise rejections', () => {
       const logger = makeLogger();
-      uninstall = installGlobalCapture(logger);
+      uninstall = installGlobalCapture(logger, { globalErrors: true });
 
       const event = new Event('unhandledrejection') as PromiseRejectionEvent;
       Object.defineProperty(event, 'reason', { value: new Error('rejected!') });
@@ -202,7 +215,7 @@ describe('installGlobalCapture', () => {
 
     it('captures non-Error rejection reasons', () => {
       const logger = makeLogger();
-      uninstall = installGlobalCapture(logger);
+      uninstall = installGlobalCapture(logger, { globalErrors: true });
 
       const event = new Event('unhandledrejection') as PromiseRejectionEvent;
       Object.defineProperty(event, 'reason', { value: { code: 503 } });
@@ -221,7 +234,7 @@ describe('installGlobalCapture', () => {
 
     it('removes listeners on uninstall', () => {
       const logger = makeLogger();
-      const stop = installGlobalCapture(logger);
+      const stop = installGlobalCapture(logger, { globalErrors: true });
       stop();
       window.dispatchEvent(new ErrorEvent('error', { message: 'after' }));
       expect(logger.calls).toHaveLength(0);
