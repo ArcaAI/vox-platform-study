@@ -1,6 +1,6 @@
 {
   "name": "@arcaai/types",
-  "version": "5.0.1",
+  "version": "5.1.0",
   "description": "Shared TypeScript types for ArcaAI/HOPE",
   "type": "module",
   "main": "./dist/index.js",

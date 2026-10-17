@@ -31,7 +31,7 @@ export const SDK_NAME = '@arcaai/vox';
 declare const __VOX_VERSION__: string | undefined;
 
 /** This package's version — `hope.sdk.version` and the tracer version. */
-export const SDK_VERSION: string = typeof __VOX_VERSION__ === 'string' ? __VOX_VERSION__ : '5.0.1';
+export const SDK_VERSION: string = typeof __VOX_VERSION__ === 'string' ? __VOX_VERSION__ : '5.1.0';
 
 // =============================================================================
 // Ids and route templates

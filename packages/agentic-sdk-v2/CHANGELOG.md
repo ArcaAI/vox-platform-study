@@ -1,5 +1,26 @@
 # @arcaai/vox — Changelog
 
+## 5.1.0
+
+### Minor Changes
+
+- TASK-1071 — SDK observability. Both SDKs instrument against the optional `@opentelemetry/api` peer
+  (no-op without a host SDK): logical `hope.<resource>.<op>` spans parenting `{METHOD} {urlTemplate}`
+  HTTP spans, W3C `traceparent` propagation, a UUIDv7 `X-Request-Id` per call reused across retries,
+  and the gateway-echoed request id on every error. vox-node gains `logger` (silent by default,
+  `HOPE_LOG` opt-in), `hooks` (`onRequest`/`onResponse`/`onRetry`/`onError`) and `instrumentHttp`, and
+  redacts `HopeAPIError.message`/`problems`. vox gains an injectable `logger`; its OTLP log transport
+  now ships to the gateway ingest `POST /api/v1/telemetry/v1/logs` with allow-listed attributes and a
+  `sampleRatio` (errors always shipped). Behaviour change: `installGlobalCapture` no longer captures
+  window errors by default (opt in). Deprecated: Highlight.io, Microsoft Clarity and direct-Loki
+  transports.
+
+### Patch Changes
+
+- @arcaai/room@5.1.0
+  - @arcaai/stt@5.1.0
+  - @arcaai/types@5.1.0
+
 ## 5.0.1
 
 ### Patch Changes
