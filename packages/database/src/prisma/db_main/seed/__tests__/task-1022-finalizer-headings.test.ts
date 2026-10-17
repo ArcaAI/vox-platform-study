@@ -69,7 +69,8 @@ describe('TASK-1022 — the finalization prompt names the template headings', ()
     expect(prompt).toContain('=== WRITING STYLE ===');
     expect(prompt).toContain('{{context.dna_style_text | default("")}}');
     expect(prompt).toContain(
-      'Return a JSON object with `case_note` (the finalized Markdown note), `redactions` (an array of `{ text, label }`) and `sources`',
+      // TASK-1069 S1 — the note only; the harness derives sources and redactions from it.
+      'Return a JSON object with `case_note` (the finalized Markdown note)',
     );
   });
 
