@@ -127,6 +127,7 @@ from harness.services.note_plan.fallback import (
     walk_attempts,
 )
 from harness.services.note_plan.models import NotePlanRef, NotePlanV1
+from harness.services.reasoning_default import effective_reasoning
 from harness.services.reranker_client import RerankerClient
 from harness.services.sensor_runner import SensorRunOutput, run_computational_sensors
 from harness.services.text_client import (
@@ -2201,6 +2202,8 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
         chain_candidates(read_text_fallback({"textFallback": payload.text_fallback})),
     )
 
+    reasoning = await effective_reasoning(hp.get("reasoning"))
+
     async def _generate(
         request: NoteCallRequest, attempt: PlanAttempt, index: int
     ) -> NoteCallResult:
@@ -2229,8 +2232,9 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
             # A same-model candidate on another account carries its own credential; the plan's
             # own attempt carries none (`TextClient` then resolves by provider name, as before).
             provider_override=attempt.provider_override,
-            # A posture the assembled hyperparameters carry; absent ⇒ nothing is sent.
-            reasoning=hp.get("reasoning"),
+            # A posture the assembled hyperparameters carry; absent ⇒ the platform default
+            # (TASK-1069: reasoning OFF unless the platform raised it).
+            reasoning=reasoning,
         )
         composed_prompt_recorder.record_composed_prompt(
             tenant_id=tenant_id,

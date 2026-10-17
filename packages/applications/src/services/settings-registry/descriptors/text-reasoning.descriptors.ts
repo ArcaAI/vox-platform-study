@@ -79,10 +79,13 @@ export const TEXT_REASONING_DEFAULT_EFFORT: SettingDescriptor = {
   // D-2: `global-kv` is the tier with a complete read + write + cascade + invalidate loop, and
   // one scalar does not earn a table of its own.
   tier: 'global-kv',
-  // NO `consumedBy`. This key is read by the GATEWAY (`TextRequestEnrichmentService`), which
-  // owns the agent cascade and is therefore the only place that knows an agent authored
-  // nothing. Putting it on `apps/text`'s pull snapshot would move the decision to a service
-  // that cannot see the agent, and `extra_body` is forwarded verbatim there by design.
+  // Read by the GATEWAY (`TextRequestEnrichmentService`), which owns the agent cascade. NOT served
+  // to `apps/text`: that would move the decision to a service that cannot see the agent, and
+  // `extra_body` is forwarded verbatim there by design. TASK-1069 — served to `harness`, the one
+  // other caller that resolves agents and calls Text itself (the note-plan finalizer, `core.agent`,
+  // `harness-doc`); it applies the same agent-wins-else-platform rule
+  // (`apps/harness/src/harness/services/reasoning_default.py`).
+  consumedBy: ['harness'],
   dataType: 'enum',
   sensitivity: 'internal',
   maxScope: 'system',

@@ -327,12 +327,20 @@ async def test_the_governed_finalizer_sends_the_agents_reasoning_posture(monkeyp
     assert len(persisted) == 1
 
 
-async def test_an_agent_without_a_posture_sends_none(monkeypatch) -> None:
+async def test_an_agent_without_a_posture_sends_the_platform_default(monkeypatch) -> None:
+    # TASK-1069 — was "sends none": an unprofiled agent now gets the platform default, which is
+    # reasoning OFF unless raised (`test_reasoning_default_task1069`).
+    from harness.services import reasoning_default
+
+    async def _unset(_key: str) -> None:
+        return None
+
+    monkeypatch.setattr(reasoning_default, "_platform_setting", _unset)
     text = _GovText((_FULL, "stop"), (_FULL, "stop"))
 
     await _run_governed(monkeypatch, text, _governed(None))
 
-    assert text.calls[0]["reasoning"] is None
+    assert text.calls[0]["reasoning"] == {"enabled": False}
 
 
 async def test_e2e30_a_note_cut_off_by_the_output_budget_is_never_stored(monkeypatch) -> None:

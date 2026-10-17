@@ -61,6 +61,7 @@ from harness.services.note_plan.executor import (
 )
 from harness.services.note_plan.fallback import PlanAttempt, plan_attempts, walk_attempts
 from harness.services.note_plan.models import NotePlanRef
+from harness.services.reasoning_default import effective_reasoning
 from harness.services.system_governance import (
     GovernanceVerifier,
     PolicyVersionProbe,
@@ -1961,6 +1962,9 @@ async def _run_note_plan_finalizer(
         GovernanceVerifier(_api_client(settings), payload.tenant_id),
     )
 
+    # TASK-1069 — the agent's posture, else the platform default (reasoning OFF unless raised).
+    reasoning = await effective_reasoning(generation.get("reasoning"))
+
     async def _generate(
         request: NoteCallRequest, attempt: PlanAttempt, index: int
     ) -> NoteCallResult:
@@ -1983,9 +1987,9 @@ async def _run_note_plan_finalizer(
             # Each candidate spends its own connection; the plan's own attempt carries the
             # agent's only when the plan names the agent's model.
             provider_override=attempt.provider_override,
-            # The agent's reasoning posture: a model that reasons unasked spends the section
-            # budget on thinking and the answer is cut off.
-            reasoning=generation.get("reasoning"),
+            # The agent's reasoning posture (else the platform default): a model that reasons
+            # unasked spends the section budget on thinking and the answer is cut off.
+            reasoning=reasoning,
             # TASK-1069 S4 — stable across a retry of this activity and distinct per call, so a
             # re-run is answered from Text's cache. A cut-off call's retry and a fallback
             # candidate are different generations and take their own suffix.
@@ -2442,8 +2446,9 @@ async def _run_text_generation(
                 # candidate of the chain carries its own, so a fallback does not inherit the
                 # primary's.
                 provider_override=candidate.provider_override,
-                # THIS candidate's reasoning posture (`parameters.generation.reasoning`).
-                reasoning=generation.get("reasoning"),
+                # THIS candidate's reasoning posture (`parameters.generation.reasoning`), else the
+                # platform default (TASK-1069: reasoning OFF unless the platform raised it).
+                reasoning=await effective_reasoning(generation.get("reasoning")),
                 # TASK-1050 — the evaluation record's correlation, and a resolved hold's one-shot
                 # override (set by the walk only on the node's re-run).
                 correlation=_guardrail_correlation(payload, step_offset=_LLM_CALL_STEP_OFFSET),
