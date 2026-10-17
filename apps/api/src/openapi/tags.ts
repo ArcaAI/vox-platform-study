@@ -151,6 +151,12 @@ export const API_TAGS: readonly ApiTagDefinition[] = [
     plane: 'business',
     description: 'Ask whether the caller may perform an action — single, bulk, or "list everything I can do".',
   },
+  {
+    name: 'telemetry',
+    displayName: 'SDK Telemetry',
+    plane: 'business',
+    description: "OTLP/HTTP JSON ingest for an SDK's own traces and logs, relayed to the platform collector under the caller's tenant.",
+  },
   // ── Administration plane — /api/v1/admin/**, never reachable by an API key ──
   {
     name: 'admin-agent-promotions',

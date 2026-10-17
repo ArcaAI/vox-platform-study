@@ -64,6 +64,7 @@ import {
   ADMIN_PLANE_PRE_CONVENTION_SVC_SCOPES,
   CONSULTATION_REALTIME_SVC_SCOPES,
   DNA_WRITING_STYLE_SVC_SCOPES,
+  TELEMETRY_SVC_SCOPES,
   STANDALONE_FEATURE_SVC_SCOPES,
   resolveServiceAccountImpliedPermissions,
   serviceAccountPolicyRules,
@@ -251,12 +252,15 @@ export function auditSvcScopeCoverage(): void {
   const missingConsultationRealtime = CONSULTATION_REALTIME_SVC_SCOPES.filter((s) => !SERVICE_ACCOUNT_SCOPE_REGISTRY[s]);
   // TASK-974 §4.2 — the sixth family (the DNA writing-sample ingest plane), same closure.
   const missingDnaWritingStyle = DNA_WRITING_STYLE_SVC_SCOPES.filter((s) => !SERVICE_ACCOUNT_SCOPE_REGISTRY[s]);
+  // TASK-1071 — the seventh family (the SDK telemetry ingest plane), same closure.
+  const missingTelemetry = TELEMETRY_SVC_SCOPES.filter((s) => !SERVICE_ACCOUNT_SCOPE_REGISTRY[s]);
   const declaredNonAdmin = new Set([
     ...STANDALONE_FEATURE_SVC_SCOPES,
     ...ADMIN_PLANE_PRE_CONVENTION_SVC_SCOPES,
     ...AGENT_WORKFLOW_BUSINESS_PLANE_SVC_SCOPES,
     ...CONSULTATION_REALTIME_SVC_SCOPES,
     ...DNA_WRITING_STYLE_SVC_SCOPES,
+    ...TELEMETRY_SVC_SCOPES,
   ]);
   const unexpectedNonAdmin = svcNonAdminScopes.filter((s) => !declaredNonAdmin.has(s));
   const abilityless = Object.keys(SERVICE_ACCOUNT_SCOPE_REGISTRY).filter((s) => resolveServiceAccountImpliedPermissions(s).length === 0);
@@ -273,14 +277,15 @@ export function auditSvcScopeCoverage(): void {
     problems.push(`declared realtime-consultation scopes missing from the registry: ${missingConsultationRealtime.join(', ')}`);
   if (missingDnaWritingStyle.length > 0)
     problems.push(`declared DNA writing-style scopes missing from the registry: ${missingDnaWritingStyle.join(', ')}`);
+  if (missingTelemetry.length > 0) problems.push(`declared telemetry scopes missing from the registry: ${missingTelemetry.join(', ')}`);
   if (unexpectedNonAdmin.length > 0)
     problems.push(
       `non-admin svc:* scopes declared in none of STANDALONE_FEATURE_SCOPE_SOURCES, ADMIN_PLANE_PRE_CONVENTION_SCOPE_SOURCES, ` +
-        `AGENT_WORKFLOW_BUSINESS_PLANE_SCOPE_SOURCES, CONSULTATION_REALTIME_SCOPE_SOURCES or DNA_WRITING_STYLE_SCOPE_SOURCES: ` +
+        `AGENT_WORKFLOW_BUSINESS_PLANE_SCOPE_SOURCES, CONSULTATION_REALTIME_SCOPE_SOURCES, DNA_WRITING_STYLE_SCOPE_SOURCES or TELEMETRY_SCOPE_SOURCES: ` +
         `${unexpectedNonAdmin.join(', ')}. ` +
         `Add the source scope to the family it actually belongs to — standalone BUSINESS-plane features, an ADMIN-plane area whose gating scope ` +
-        `predates the admin:<area> convention, the agent/workflow composition plane, the realtime consultation plane, or the DNA writing-sample ` +
-        `ingest plane — so the ability mapping is derived, never hand-written.`,
+        `predates the admin:<area> convention, the agent/workflow composition plane, the realtime consultation plane, the DNA writing-sample ` +
+        `ingest plane, or the SDK telemetry ingest plane — so the ability mapping is derived, never hand-written.`,
     );
   if (abilityless.length > 0)
     problems.push(

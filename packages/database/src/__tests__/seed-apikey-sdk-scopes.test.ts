@@ -129,6 +129,7 @@ const SDK_BUSINESS_PLANE_SCOPES: ReadonlyArray<readonly [scope: string, why: str
   ['tts:speech:write', 'POST /speech/synthesize'],
   ['tts:voice:read', 'GET /speech/voices'],
   ['dna-writing-style:ingest', 'POST /dna-writing-styles/ingest — hope.dnaWritingStyle.ingest / useDnaWritingStyle()'],
+  ['telemetry:write', 'POST /telemetry/v1/{traces,logs} — the browser SDK`s OTLP exporter (TASK-1071)'],
   ['agent:definition:read', 'hope.agents.list / vox-codegen --api-key --agents — the types-codegen preset (D-6)'],
   ['workflow:definition:read', 'hope.workflows.list / vox-codegen --api-key --workflows — the types-codegen preset (D-6)'],
 ];

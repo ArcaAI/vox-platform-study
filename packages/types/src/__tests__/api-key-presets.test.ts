@@ -40,6 +40,7 @@ describe('API_KEY_SCOPE_PRESETS', () => {
       'user:settings:write',
       'prompt:template:read',
       'dna-writing-style:ingest',
+      'telemetry:write',
     ]);
   });
 

@@ -107,6 +107,14 @@ const TOPOLOGY: SettingDescriptor[] = [
     'Gateway pod namespace',
     'The Kubernetes namespace the gateway runs in, from the downward API (`fieldRef: metadata.namespace`). Scopes the model-residency CPU panel`s per-pod Prometheus series (`ModelResidencyService`, read through `IConfigService`). Unset (off-cluster): the panel shows the residency agents` own host readings instead (no cores, no limits).',
   ),
+  // TASK-1071 — no default on purpose: unset means "no collector", and the ingest drops rather than guessing an address.
+  envKnob(
+    'otel.collectorHttpUrl',
+    'string',
+    'Topology',
+    'OTLP/HTTP collector URL (SDK telemetry ingest)',
+    'Base URL of the OpenTelemetry Collector`s OTLP/HTTP receiver (k8s dev: `http://otel-collector:4318`) that `POST /telemetry/v1/{traces,logs}` relays SDK exports to, appending `/v1/traces` or `/v1/logs` (`TelemetryIngestService`, read through `IConfigService`). Unset: the ingest still authenticates, validates and answers 202, and drops the batch.',
+  ),
   envKnob(
     'adminConsole.url',
     'string',

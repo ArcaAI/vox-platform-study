@@ -13,15 +13,15 @@ disagree with those declarations.
 
 | Metric | Value |
 |---|---:|
-| Declared keys (distinct) | 146 |
+| Declared keys (distinct) | 147 |
 | … of which required (`failMode: closed`) | 28 |
 | … of which secret | 27 |
-| … tier `env` | 114 |
+| … tier `env` | 115 |
 | … tier `global-kv` | 9 |
 | … tier `vault-kv` | 23 |
 | Python declared fields | 314 |
 | … distinct Python names (incl. aliases + `os.environ` reads) | 369 |
-| `turbo.json#globalEnv` entries | 526 |
+| `turbo.json#globalEnv` entries | 527 |
 
 ## Variables — the TypeScript platform surface
 
@@ -102,6 +102,7 @@ disagree with those declarations.
 | `NLP_PORT` | `env` | no | `8864` | `apps/nlp` | Port apps/nlp binds. |
 | `NLP_URL` | `env` | no | `http://localhost:8864` | `apps/api` | Medical-NLP base URL (apps/nlp, port 8864). |
 | `NODE_ENV` | `env` | no | `development` | `apps/api` | Selects the env file `loadEnv()` reads (`.env.dev` / `.env.test` / `.env.production`); CI and production load NO file and use host env only. |
+| `OTEL_COLLECTOR_HTTP_URL` | `env` | no | — | `apps/api` | Base URL of the OpenTelemetry Collector`s OTLP/HTTP receiver (k8s dev: `http://otel-collector:4318`) that `POST /telemetry/v1/{traces,logs}` relays SDK exports to, appending `/v1/traces` or `/v1/logs` (`TelemetryIngestService`, read through `IConfigService`). Unset: the ingest still authenticates, validates and answers 202, and drops the batch. |
 | `OTEL_DEBUG` | `env` | no | `false` | `apps/api` | Enables the OpenTelemetry diagnostic logger. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `env` | no | — | `apps/api` | gRPC OTLP collector endpoint. Unset disables the exporters. |
 | `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT` | `env` | no | — | `apps/api` | Signal-specific OTLP endpoint for LOGS. Read only when `OTEL_EXPORTER_OTLP_ENDPOINT` is unset; the signal-specific name wins per the OTel spec. |

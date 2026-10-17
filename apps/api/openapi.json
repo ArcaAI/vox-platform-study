@@ -77146,6 +77146,120 @@
         ]
       }
     },
+    "/api/v1/telemetry/v1/logs": {
+      "post": {
+        "description": "Accepts an OTLP/HTTP **JSON** export of logs from a HOPE SDK and relays it to the platform collector. The gateway sets `hope.tenant_id` (the caller's tenant) and `hope.credential_class` on every `resourceLogs` resource, replacing any value the client supplied. The body is limited to 256 KiB.\n\nThe answer is `202 {}` whether the batch was forwarded or dropped: telemetry never fails the client, so an unconfigured, failing or slow collector drops the batch rather than returning an error.",
+        "operationId": "TelemetryController_logs",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "description": "An OTLP/HTTP JSON export request (`ExportTraceServiceRequest` / `ExportLogsServiceRequest`).",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted — forwarded to the collector, or dropped when none is configured or it failed."
+          },
+          "400": {
+            "description": "The body is not an OTLP export request (`resourceLogs` is not an array of objects)."
+          },
+          "401": {
+            "description": "Not authenticated."
+          },
+          "403": {
+            "description": "An API key without `telemetry:write`, or a service account without `svc:telemetry:write`."
+          },
+          "413": {
+            "description": "The body exceeds 256 KiB."
+          },
+          "415": {
+            "description": "Not `application/json` — OTLP protobuf is not accepted."
+          },
+          "429": {
+            "description": "Rate limited."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Export SDK logs (OTLP/HTTP JSON)",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
+    "/api/v1/telemetry/v1/traces": {
+      "post": {
+        "description": "Accepts an OTLP/HTTP **JSON** export of traces from a HOPE SDK and relays it to the platform collector. The gateway sets `hope.tenant_id` (the caller's tenant) and `hope.credential_class` on every `resourceSpans` resource, replacing any value the client supplied. The body is limited to 256 KiB.\n\nThe answer is `202 {}` whether the batch was forwarded or dropped: telemetry never fails the client, so an unconfigured, failing or slow collector drops the batch rather than returning an error.",
+        "operationId": "TelemetryController_traces",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "description": "An OTLP/HTTP JSON export request (`ExportTraceServiceRequest` / `ExportLogsServiceRequest`).",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted — forwarded to the collector, or dropped when none is configured or it failed."
+          },
+          "400": {
+            "description": "The body is not an OTLP export request (`resourceSpans` is not an array of objects)."
+          },
+          "401": {
+            "description": "Not authenticated."
+          },
+          "403": {
+            "description": "An API key without `telemetry:write`, or a service account without `svc:telemetry:write`."
+          },
+          "413": {
+            "description": "The body exceeds 256 KiB."
+          },
+          "415": {
+            "description": "Not `application/json` — OTLP protobuf is not accepted."
+          },
+          "429": {
+            "description": "Rate limited."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Export SDK traces (OTLP/HTTP JSON)",
+        "tags": [
+          "telemetry"
+        ]
+      }
+    },
     "/api/v1/tenants/me": {
       "get": {
         "description": "Under API-key authentication this resolves to the key's **tenant**.",
@@ -79556,6 +79670,10 @@
     {
       "description": "Ask whether the caller may perform an action — single, bulk, or \"list everything I can do\".",
       "name": "rbac-permission-check"
+    },
+    {
+      "description": "OTLP/HTTP JSON ingest for an SDK's own traces and logs, relayed to the platform collector under the caller's tenant.",
+      "name": "telemetry"
     },
     {
       "description": "Promote an agent configuration between environments.",

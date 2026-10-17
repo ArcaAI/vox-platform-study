@@ -322,6 +322,19 @@ export const DNA_WRITING_STYLE_SCOPE_SOURCES = ['dna-writing-style:ingest'] as c
 export const DNA_WRITING_STYLE_SVC_SCOPES: readonly string[] = DNA_WRITING_STYLE_SCOPE_SOURCES.map(toServiceAccountScope);
 
 /**
+ * TASK-1071 — the SEVENTH family: the SDK telemetry ingest plane (`POST /telemetry/v1/{traces,logs}`).
+ *
+ * Its own constant because it is none of the six above: not a clinical feature, not an admin
+ * area, not composition — it carries an SDK's own traces and logs to the collector. A machine
+ * identity that runs a browser-style SDK host may ship them; the gateway stamps the tenant from
+ * the credential either way.
+ */
+export const TELEMETRY_SCOPE_SOURCES = ['telemetry:write'] as const;
+
+/** The renamespaced form of {@link TELEMETRY_SCOPE_SOURCES}. */
+export const TELEMETRY_SVC_SCOPES: readonly string[] = TELEMETRY_SCOPE_SOURCES.map(toServiceAccountScope);
+
+/**
  * Renamespace one declared source family into the registry. Shared by both
  * source-list families so they cannot drift in how a `svc:` row is built: the
  * description, the category and — the load-bearing part — the `implies` all
@@ -371,6 +384,7 @@ function buildRegistry(): Record<string, ScopeDefinition> {
   deriveFamilyInto(registry, AGENT_WORKFLOW_BUSINESS_PLANE_SCOPE_SOURCES, 'AGENT_WORKFLOW_BUSINESS_PLANE_SCOPE_SOURCES');
   deriveFamilyInto(registry, CONSULTATION_REALTIME_SCOPE_SOURCES, 'CONSULTATION_REALTIME_SCOPE_SOURCES');
   deriveFamilyInto(registry, DNA_WRITING_STYLE_SCOPE_SOURCES, 'DNA_WRITING_STYLE_SCOPE_SOURCES');
+  deriveFamilyInto(registry, TELEMETRY_SCOPE_SOURCES, 'TELEMETRY_SCOPE_SOURCES');
 
   // Wildcards carry `[]` and are resolved by EXPANSION in
   // `resolveServiceAccountImpliedPermissions`, never by a literal of their own —

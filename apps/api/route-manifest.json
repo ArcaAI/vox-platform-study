@@ -16822,6 +16822,46 @@
       "apiExcluded": false
     },
     {
+      "controller": "TelemetryController",
+      "handler": "logs",
+      "method": "POST",
+      "path": "/api/v1/telemetry/v1/logs",
+      "routePath": "/telemetry/v1/logs",
+      "svcScopes": [
+        "svc:telemetry:write"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "telemetry:write"
+      ],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "TelemetryController",
+      "handler": "traces",
+      "method": "POST",
+      "path": "/api/v1/telemetry/v1/traces",
+      "routePath": "/telemetry/v1/traces",
+      "svcScopes": [
+        "svc:telemetry:write"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "telemetry:write"
+      ],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "MyTenantController",
       "handler": "me",
       "method": "GET",

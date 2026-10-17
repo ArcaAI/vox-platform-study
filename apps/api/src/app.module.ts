@@ -137,6 +137,7 @@ import { GuardrailAvailabilityModule } from './modules/guardrail-availability/gu
 import { TenantStorageConfigModule } from './modules/tenant-storage-config/tenant-storage-config.module';
 import { TenantModule } from './modules/tenant/tenant.module';
 import { UserModule } from './modules/user/user.module';
+import { TelemetryModule } from './modules/telemetry/telemetry.module';
 import { VoiceProfileModule } from './modules/voice-profile/voice-profile.module';
 // /admin/webhooks (CRUD + delivery-log reads).
 import { WebhookModule } from './modules/webhook/webhook.module';
@@ -564,6 +565,8 @@ const featureModules: any[] = [
   StorageAccessKeyModule,
   StreamingModule,
   SpeechModule,
+  // TASK-1071 — /telemetry/v1/{traces,logs}: SDK OTLP/HTTP JSON ingest, relayed to the collector.
+  TelemetryModule,
   AiModelModule,
   TenantModule,
   TenantBucketModule,

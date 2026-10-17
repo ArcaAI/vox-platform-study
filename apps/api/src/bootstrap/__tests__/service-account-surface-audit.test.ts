@@ -23,6 +23,7 @@ import {
   AGENT_WORKFLOW_BUSINESS_PLANE_SVC_SCOPES,
   CONSULTATION_REALTIME_SVC_SCOPES,
   DNA_WRITING_STYLE_SVC_SCOPES,
+  TELEMETRY_SVC_SCOPES,
   STANDALONE_FEATURE_SVC_SCOPES,
   resolveServiceAccountImpliedPermissions,
   toServiceAccountScope,
@@ -156,6 +157,7 @@ describe('D — svc:* scope coverage', () => {
   // TASK-930 §3 added a THIRD non-admin family — the agent/workflow business plane.
   // TASK-933 §3.1 added a FOURTH — the realtime consultation plane.
   // TASK-974 §4.2 added a FIFTH — the DNA writing-sample ingest plane.
+  // TASK-1071 added a SIXTH — the SDK telemetry ingest plane.
   it('the non-admin svc: scopes are exactly the declared source families', () => {
     const nonAdmin = Object.keys(SERVICE_ACCOUNT_SCOPE_REGISTRY)
       .filter((s) => !s.endsWith(':*') && !s.startsWith('svc:admin:'))
@@ -167,6 +169,7 @@ describe('D — svc:* scope coverage', () => {
         ...AGENT_WORKFLOW_BUSINESS_PLANE_SVC_SCOPES,
         ...CONSULTATION_REALTIME_SVC_SCOPES,
         ...DNA_WRITING_STYLE_SVC_SCOPES,
+        ...TELEMETRY_SVC_SCOPES,
       ].sort(),
     );
   });
@@ -189,6 +192,13 @@ describe('D — svc:* scope coverage', () => {
       expect(ADMIN_PLANE_PRE_CONVENTION_SVC_SCOPES).not.toContain(scope);
       expect(AGENT_WORKFLOW_BUSINESS_PLANE_SVC_SCOPES).not.toContain(scope);
       expect(CONSULTATION_REALTIME_SVC_SCOPES).not.toContain(scope);
+    }
+    for (const scope of TELEMETRY_SVC_SCOPES) {
+      expect(STANDALONE_FEATURE_SVC_SCOPES).not.toContain(scope);
+      expect(ADMIN_PLANE_PRE_CONVENTION_SVC_SCOPES).not.toContain(scope);
+      expect(AGENT_WORKFLOW_BUSINESS_PLANE_SVC_SCOPES).not.toContain(scope);
+      expect(CONSULTATION_REALTIME_SVC_SCOPES).not.toContain(scope);
+      expect(DNA_WRITING_STYLE_SVC_SCOPES).not.toContain(scope);
     }
   });
 
