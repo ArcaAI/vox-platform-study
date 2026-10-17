@@ -23,6 +23,7 @@ import type {
   FeatureMatrixWriteBatchRequest,
   FeatureMatrixWriteResponse,
   GlobalSettingResponse,
+  NoteParallelSuggestionResponse,
   PaginatedResponse,
   ResetRegistrySettingResponse,
   SecurityPolicyResponse,
@@ -40,8 +41,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controllers GlobalSettingController, SecurityPolicyController, SettingsActionConfirmationsController, SettingsCatalogController, SettingsFeaturesController, SettingsRegistryWriteController
- * (19 routes). Several controllers sharing one scope share one
+ * Backed by controllers GlobalSettingController, SecurityPolicyController, SettingsActionConfirmationsController, SettingsCatalogController, SettingsFeaturesController, SettingsNoteParallelController, SettingsRegistryWriteController
+ * (20 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -295,6 +296,25 @@ export class AdminSettingsResource extends AdminResource {
       method: 'PUT',
       path: 'admin/settings/features/matrix',
       body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Suggested note-parallelism settings, per serving node, with the arithmetic.
+   *
+   * SUPER_ADMIN only (403 otherwise). For every LM Studio model the platform serves: its decode slots, the KV pool it shares across them (kv_unified), the note lane’s share of it, and the parallel decode gain (measured when `perStreamTokS` + `aggregateTokS` are given, else the L0 measurement) → suggested `maxGroups` and `maxConcurrentNotes`. `recommended` is the most conservative node, because the settings apply to every node. `current` is the platform values in force.
+   *
+   * `GET /api/v1/admin/settings/note-plan/parallel/suggestion` — `SettingsNoteParallelController.getSuggestion`.
+   */
+  getSuggestion(
+    options: AdminRequestOptions & { query?: { aggregateTokS?: number; perStreamTokS?: number } } = {},
+  ): Promise<NoteParallelSuggestionResponse> {
+    return this.request<NoteParallelSuggestionResponse>({
+      method: 'GET',
+      path: 'admin/settings/note-plan/parallel/suggestion',
+      query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

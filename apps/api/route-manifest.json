@@ -9005,6 +9005,29 @@
       "apiExcluded": false
     },
     {
+      "controller": "SettingsNoteParallelController",
+      "handler": "getSuggestion",
+      "method": "GET",
+      "path": "/api/v1/admin/settings/note-plan/parallel/suggestion",
+      "routePath": "/admin/settings/note-plan/parallel/suggestion",
+      "svcScopes": [
+        "svc:admin:settings:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "GlobalSetting"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "SettingsRegistryWriteController",
       "handler": "resetSetting",
       "method": "DELETE",

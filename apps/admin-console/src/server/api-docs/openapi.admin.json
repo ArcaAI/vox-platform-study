@@ -22440,6 +22440,169 @@
         ],
         "type": "object"
       },
+      "NoteParallelGainResponse": {
+        "properties": {
+          "source": {
+            "description": "`heuristic` = the L0 measurement on the dev GPU.",
+            "enum": [
+              "measured",
+              "heuristic"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "Aggregate ÷ one-stream decode speed.",
+            "example": 1.8,
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "source"
+        ],
+        "type": "object"
+      },
+      "NoteParallelNodeResponse": {
+        "properties": {
+          "arithmetic": {
+            "description": "The working, one step per line.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "example": true,
+            "type": "boolean"
+          },
+          "finalizeKvBudgetTokens": {
+            "description": "What the note lane may hold in flight.",
+            "example": 32768,
+            "type": "number"
+          },
+          "gain": {
+            "$ref": "#/components/schemas/NoteParallelGainResponse"
+          },
+          "gpu": {
+            "description": "The GPU index the plan pins it to, when it pins one.",
+            "nullable": true,
+            "type": "number"
+          },
+          "kvPoolTokens": {
+            "description": "The KV pool (the served context window).",
+            "example": 65536,
+            "type": "number"
+          },
+          "kvUnified": {
+            "description": "LM Studio shares one pool across every slot.",
+            "example": true,
+            "type": "boolean"
+          },
+          "liveLaneSlots": {
+            "description": "Slots the live-documentation lane reserves.",
+            "example": 2,
+            "type": "number"
+          },
+          "maxConcurrentNotes": {
+            "example": 1,
+            "type": "number"
+          },
+          "maxGroups": {
+            "example": 3,
+            "type": "number"
+          },
+          "slots": {
+            "description": "Decode slots (`parallel`).",
+            "example": 8,
+            "type": "number"
+          },
+          "slug": {
+            "description": "The LM Studio model key the node serves.",
+            "example": "gemma-4-e2b-it-qat",
+            "type": "string"
+          },
+          "userLaneSlots": {
+            "description": "Slots left for note generation.",
+            "example": 6,
+            "type": "number"
+          }
+        },
+        "required": [
+          "slug",
+          "gpu",
+          "slots",
+          "liveLaneSlots",
+          "userLaneSlots",
+          "kvPoolTokens",
+          "kvUnified",
+          "finalizeKvBudgetTokens",
+          "gain",
+          "enabled",
+          "maxGroups",
+          "maxConcurrentNotes",
+          "arithmetic"
+        ],
+        "type": "object"
+      },
+      "NoteParallelSuggestionResponse": {
+        "properties": {
+          "current": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NoteParallelValuesResponse"
+              }
+            ],
+            "description": "The platform values in force now."
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NoteParallelNodeResponse"
+            },
+            "type": "array"
+          },
+          "recommended": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NoteParallelValuesResponse"
+              }
+            ],
+            "description": "The most conservative node’s suggestion (the settings apply to every node); null when no LM Studio node is served.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "current",
+          "recommended",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "NoteParallelValuesResponse": {
+        "properties": {
+          "enabled": {
+            "description": "`notePlan.parallel.enabled`.",
+            "example": false,
+            "type": "boolean"
+          },
+          "maxConcurrentNotes": {
+            "description": "`notePlan.parallel.maxConcurrentNotes` (0 = no limit).",
+            "example": 1,
+            "type": "number"
+          },
+          "maxGroups": {
+            "description": "`notePlan.parallel.maxGroups`.",
+            "example": 3,
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "maxGroups",
+          "maxConcurrentNotes"
+        ],
+        "type": "object"
+      },
       "NotificationResponse": {
         "properties": {
           "createdAt": {
@@ -64637,6 +64800,82 @@
         ],
         "x-hope-abilities": [
           "manage:GlobalSetting"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:settings:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/note-plan/parallel/suggestion": {
+      "get": {
+        "description": "SUPER_ADMIN only (403 otherwise). For every LM Studio model the platform serves: its decode slots, the KV pool it shares across them (kv_unified), the note lane’s share of it, and the parallel decode gain (measured when `perStreamTokS` + `aggregateTokS` are given, else the L0 measurement) → suggested `maxGroups` and `maxConcurrentNotes`. `recommended` is the most conservative node, because the settings apply to every node. `current` is the platform values in force.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:settings:manage`).\n\n**Abilities** — `read:GlobalSetting`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "SettingsNoteParallelController_getSuggestion",
+        "parameters": [
+          {
+            "description": "Measured decode speed of ONE stream alone (tokens/s).",
+            "in": "query",
+            "name": "perStreamTokS",
+            "required": false,
+            "schema": {
+              "example": 55,
+              "maximum": 100000,
+              "minimum": 0.1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Measured aggregate decode speed with the slots busy (tokens/s).",
+            "in": "query",
+            "name": "aggregateTokS",
+            "required": false,
+            "schema": {
+              "example": 100,
+              "maximum": 100000,
+              "minimum": 0.1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteParallelSuggestionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "A measured speed is not a positive number."
+          },
+          "403": {
+            "description": "The caller is not a platform administrator."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Suggested note-parallelism settings, per serving node, with the arithmetic.",
+        "tags": [
+          "admin-settings-registry"
+        ],
+        "x-hope-abilities": [
+          "read:GlobalSetting"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [

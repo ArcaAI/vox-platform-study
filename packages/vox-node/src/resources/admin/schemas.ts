@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 637 component schemas the generated surface transitively
+ * Only the 641 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -5868,6 +5868,55 @@ export interface NoteCoverageGapsResponse {
   noteId: string;
   /** `true` when the coverage check left gaps a reviewer must resolve. */
   reviewRequired: boolean;
+}
+
+export interface NoteParallelGainResponse {
+  /** `heuristic` = the L0 measurement on the dev GPU. */
+  source: 'measured' | 'heuristic';
+  /** Aggregate ÷ one-stream decode speed. */
+  value: number;
+}
+
+export interface NoteParallelNodeResponse {
+  /** The working, one step per line. */
+  arithmetic: string[];
+  enabled: boolean;
+  /** What the note lane may hold in flight. */
+  finalizeKvBudgetTokens: number;
+  gain: NoteParallelGainResponse;
+  /** The GPU index the plan pins it to, when it pins one. */
+  gpu: number | null;
+  /** The KV pool (the served context window). */
+  kvPoolTokens: number;
+  /** LM Studio shares one pool across every slot. */
+  kvUnified: boolean;
+  /** Slots the live-documentation lane reserves. */
+  liveLaneSlots: number;
+  maxConcurrentNotes: number;
+  maxGroups: number;
+  /** Decode slots (`parallel`). */
+  slots: number;
+  /** The LM Studio model key the node serves. */
+  slug: string;
+  /** Slots left for note generation. */
+  userLaneSlots: number;
+}
+
+export interface NoteParallelSuggestionResponse {
+  /** The platform values in force now. */
+  current: NoteParallelValuesResponse;
+  nodes: NoteParallelNodeResponse[];
+  /** The most conservative node’s suggestion (the settings apply to every node); null when no LM Studio node is served. */
+  recommended: NoteParallelValuesResponse;
+}
+
+export interface NoteParallelValuesResponse {
+  /** `notePlan.parallel.enabled`. */
+  enabled: boolean;
+  /** `notePlan.parallel.maxConcurrentNotes` (0 = no limit). */
+  maxConcurrentNotes: number;
+  /** `notePlan.parallel.maxGroups`. */
+  maxGroups: number;
 }
 
 export interface NotificationResponse {

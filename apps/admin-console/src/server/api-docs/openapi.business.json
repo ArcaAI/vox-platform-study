@@ -22440,6 +22440,169 @@
         ],
         "type": "object"
       },
+      "NoteParallelGainResponse": {
+        "properties": {
+          "source": {
+            "description": "`heuristic` = the L0 measurement on the dev GPU.",
+            "enum": [
+              "measured",
+              "heuristic"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "Aggregate ÷ one-stream decode speed.",
+            "example": 1.8,
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "source"
+        ],
+        "type": "object"
+      },
+      "NoteParallelNodeResponse": {
+        "properties": {
+          "arithmetic": {
+            "description": "The working, one step per line.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "example": true,
+            "type": "boolean"
+          },
+          "finalizeKvBudgetTokens": {
+            "description": "What the note lane may hold in flight.",
+            "example": 32768,
+            "type": "number"
+          },
+          "gain": {
+            "$ref": "#/components/schemas/NoteParallelGainResponse"
+          },
+          "gpu": {
+            "description": "The GPU index the plan pins it to, when it pins one.",
+            "nullable": true,
+            "type": "number"
+          },
+          "kvPoolTokens": {
+            "description": "The KV pool (the served context window).",
+            "example": 65536,
+            "type": "number"
+          },
+          "kvUnified": {
+            "description": "LM Studio shares one pool across every slot.",
+            "example": true,
+            "type": "boolean"
+          },
+          "liveLaneSlots": {
+            "description": "Slots the live-documentation lane reserves.",
+            "example": 2,
+            "type": "number"
+          },
+          "maxConcurrentNotes": {
+            "example": 1,
+            "type": "number"
+          },
+          "maxGroups": {
+            "example": 3,
+            "type": "number"
+          },
+          "slots": {
+            "description": "Decode slots (`parallel`).",
+            "example": 8,
+            "type": "number"
+          },
+          "slug": {
+            "description": "The LM Studio model key the node serves.",
+            "example": "gemma-4-e2b-it-qat",
+            "type": "string"
+          },
+          "userLaneSlots": {
+            "description": "Slots left for note generation.",
+            "example": 6,
+            "type": "number"
+          }
+        },
+        "required": [
+          "slug",
+          "gpu",
+          "slots",
+          "liveLaneSlots",
+          "userLaneSlots",
+          "kvPoolTokens",
+          "kvUnified",
+          "finalizeKvBudgetTokens",
+          "gain",
+          "enabled",
+          "maxGroups",
+          "maxConcurrentNotes",
+          "arithmetic"
+        ],
+        "type": "object"
+      },
+      "NoteParallelSuggestionResponse": {
+        "properties": {
+          "current": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NoteParallelValuesResponse"
+              }
+            ],
+            "description": "The platform values in force now."
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NoteParallelNodeResponse"
+            },
+            "type": "array"
+          },
+          "recommended": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NoteParallelValuesResponse"
+              }
+            ],
+            "description": "The most conservative node’s suggestion (the settings apply to every node); null when no LM Studio node is served.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "current",
+          "recommended",
+          "nodes"
+        ],
+        "type": "object"
+      },
+      "NoteParallelValuesResponse": {
+        "properties": {
+          "enabled": {
+            "description": "`notePlan.parallel.enabled`.",
+            "example": false,
+            "type": "boolean"
+          },
+          "maxConcurrentNotes": {
+            "description": "`notePlan.parallel.maxConcurrentNotes` (0 = no limit).",
+            "example": 1,
+            "type": "number"
+          },
+          "maxGroups": {
+            "description": "`notePlan.parallel.maxGroups`.",
+            "example": 3,
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "maxGroups",
+          "maxConcurrentNotes"
+        ],
+        "type": "object"
+      },
       "NotificationResponse": {
         "properties": {
           "createdAt": {
