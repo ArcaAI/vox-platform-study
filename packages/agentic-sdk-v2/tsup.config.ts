@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig, type Options } from 'tsup';
+
+const pkgVersion: string = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 
 /**
  * @arcaai/vox Build Configuration
@@ -95,6 +98,8 @@ const pluginPackages = ['@arcaai/room', '@arcaai/stt'];
 
 // Shared build options
 const sharedOptions: Partial<Options> = {
+  // TASK-1071: the SDK reports its own version on spans and logs.
+  define: { __VOX_VERSION__: JSON.stringify(pkgVersion) },
   // tsup's rollup DTS bundler chokes on the workspace packages' hook types, so
   // declarations are emitted by a chained `tsc --emitDeclarationOnly` step (see
   // the `build`/`build:dts` scripts) — `tsc --noEmit` passes cleanly, so this

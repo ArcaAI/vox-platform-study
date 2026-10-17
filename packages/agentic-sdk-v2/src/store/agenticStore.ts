@@ -31,7 +31,7 @@ import { configDBDelete, PERSONALIZATION_STORE } from '../core/configDB';
 import type { ModelRegistry } from '../core/ModelRegistry';
 import type { ConfigManager } from '../core/ConfigManager';
 import type { AppConfig } from '../core/ConfigSchema';
-import type { SDKLogger } from '../core/logger';
+import type { ISDKLogger } from '../core/logger';
 import type { ConsultationSchemaBundle } from '../types/consultationSchema';
 
 // =============================================================================
@@ -48,7 +48,7 @@ export interface AgenticState {
   pluginManager: PluginManager | null;
   personalizationManager: PersonalizationManager | null;
   modelRegistry: ModelRegistry | null;
-  logger: SDKLogger | null;
+  logger: ISDKLogger | null;
 
   // Consultation state
   consultation: Consultation | null;
@@ -261,7 +261,7 @@ export interface AgenticActions {
     pluginManager: PluginManager,
     personalizationManager: PersonalizationManager,
     modelRegistry: ModelRegistry,
-    logger: SDKLogger,
+    logger: ISDKLogger,
   ) => void;
   reset: () => void;
 

@@ -15,6 +15,7 @@
 
 export { HopeClient } from './client';
 export type { HopeClientOptions, HopeLogger } from './client';
+export type { HopeHooks, HopeRequestHookContext } from './client';
 
 export {
   AGENT_PLANE_ROUTES,
