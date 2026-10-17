@@ -39,6 +39,8 @@ export const API_KEY_SCOPE_PRESETS: readonly ApiKeyScopePreset[] = [
       'user:settings:write',
       'prompt:template:read',
       'dna-writing-style:ingest',
+      // The browser SDK's OTLP exporter (`POST /telemetry/v1/{traces,logs}`).
+      'telemetry:write',
     ],
   },
   {

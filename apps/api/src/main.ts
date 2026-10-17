@@ -5,6 +5,7 @@ import { WsAdapter } from '@nestjs/platform-ws';
 import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { applyInternalBodyLimits } from './bootstrap/internal-body-limit';
+import { applyTelemetryBodyLimit } from './modules/telemetry/telemetry-body-limit';
 import { auditAdminRoutePermissions } from './bootstrap/admin-route-permission-audit';
 import { auditApiKeyRequiredScopes, auditInternalRoutesOffApiKeySurface } from './bootstrap/api-key-scope-audit';
 import { auditAdminScopedControllers, auditAdminControllersDeclareNoApiKeyScopes } from './bootstrap/admin-scope-audit';
@@ -147,6 +148,8 @@ async function bootstrap() {
 
   // 2 MB JSON bodies for the internal guardrail evaluation drain only; everything else keeps the default.
   applyInternalBodyLimits(app);
+  // 256 KiB JSON bodies for the SDK telemetry ingest (OTLP batches) only.
+  applyTelemetryBodyLimit(app);
 
   // Use native WebSocket adapter for WebSocket support
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

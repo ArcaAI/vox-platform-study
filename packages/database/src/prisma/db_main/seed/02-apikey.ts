@@ -130,6 +130,7 @@ function extractPrefix(rawKey: string): string {
  * | `GET /changelog`, `/changelog/unseen` | `ChangelogController` | `platform:changelog:read` |
  * | `hope.agents.list` / `vox-codegen --agents` | `AgentBusinessController` | `agent:definition:read` |
  * | `hope.workflows.list` / `vox-codegen --workflows` | `WorkflowExposureController` | `workflow:definition:read` |
+ * | `@arcaai/vox` OTLP exporter | `TelemetryController` | `telemetry:write` |
  *
  * NOT included, deliberately:
  *   - Any `admin:*` scope. Makes `/api/v1/admin/*` a JWT-only plane

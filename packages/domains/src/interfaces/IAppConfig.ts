@@ -55,6 +55,8 @@ export interface IAppConfig {
   LMSTUDIO_AGENT_URL?: string;
   /** TASK-1060 — the gateway's own k8s namespace (downward API); scopes the residency CPU panel's pod series. Unset off-cluster. */
   POD_NAMESPACE?: string;
+  /** TASK-1071 — the OTLP/HTTP collector base URL the SDK telemetry ingest relays to; unset = ingest accepts and drops. */
+  OTEL_COLLECTOR_HTTP_URL?: string;
 
   //=========== MQTT ============//
   MQTT_HOST: string;

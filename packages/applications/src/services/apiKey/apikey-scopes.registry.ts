@@ -232,6 +232,20 @@ export const API_KEY_SCOPE_REGISTRY: Record<string, ScopeDefinition> = {
     implies: [{ action: 'create', subject: 'DnaWritingStyleReport' }],
   },
 
+  // Telemetry (TASK-1071)
+  //
+  // `POST /telemetry/v1/{traces,logs}` — the browser SDK's OTLP/HTTP JSON export, relayed to the
+  // collector with the gateway's own `hope.tenant_id` stamped over the client's. The route is a
+  // bare `@Authorize()` (any authenticated principal), so `implies` follows the
+  // "authentication-gated runtime plane" rule above: the telemetry an SDK ships describes the
+  // consultation plane it runs, and `read:Consultation` is what every principal permitted to use
+  // that plane already holds.
+  'telemetry:write': {
+    description: 'Export SDK traces and logs (OTLP/HTTP JSON) to the platform collector',
+    category: 'Telemetry',
+    implies: [{ action: 'read', subject: 'Consultation' }],
+  },
+
   // Media
   'media:file:read': { description: 'Read/download media files', category: 'Media', implies: [{ action: 'read', subject: 'Storage' }] },
   'media:file:write': { description: 'Upload media files', category: 'Media', implies: [{ action: 'create', subject: 'Storage' }] },

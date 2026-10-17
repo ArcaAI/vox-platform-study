@@ -154,6 +154,8 @@ export class ConfigService implements IConfigService, OnModuleInit {
       LMSTUDIO_AGENT_URL: process.env.LMSTUDIO_AGENT_URL || undefined,
       // TASK-1060 — the gateway's own namespace (k8s downward API); unset off-cluster = the CPU panel reads the agents.
       POD_NAMESPACE: process.env.POD_NAMESPACE || undefined,
+      // TASK-1071 — deliberately no default: unset = the SDK telemetry ingest accepts and drops (202).
+      OTEL_COLLECTOR_HTTP_URL: process.env.OTEL_COLLECTOR_HTTP_URL || undefined,
 
       // MQTT
       MQTT_HOST: process.env.MQTT_HOST || 'localhost',
