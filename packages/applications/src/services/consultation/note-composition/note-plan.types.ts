@@ -67,6 +67,23 @@ export const noteReductionSchema = z
   })
   .strict();
 
+/**
+ * TASK-1069 S4 — present only on a LATENCY-grouped plan (`notePlan.parallel.enabled`): the calls are
+ * contiguous section groups split to cut wall time, not because one call could not hold the output.
+ * The harness runs them `maxParallel` at once with no priming call, and assembles a partial note when
+ * a group fails. `kvBudgetTokens` is the KV budget the groups were checked against (`null` when no KV
+ * pool applies, e.g. a cloud model); `kvRequiredTokens` is what every group's prompt + output needs at once.
+ */
+export const noteParallelSchema = z
+  .object({
+    mode: z.literal('latency'),
+    groups: z.number().int().min(2),
+    maxParallel: z.number().int().min(1),
+    kvBudgetTokens: z.number().int().nullable(),
+    kvRequiredTokens: z.number().int(),
+  })
+  .strict();
+
 export const noteBudgetSchema = z
   .object({
     contextWindow: z.number().int().positive(),
@@ -76,6 +93,7 @@ export const noteBudgetSchema = z
     tokenizer: z.object({ mode: z.enum(NOTE_TOKENIZER_MODES), id: z.string() }).strict(),
     strategy: z.enum(NOTE_PLAN_STRATEGIES),
     reductions: z.array(noteReductionSchema),
+    parallel: noteParallelSchema.optional(),
   })
   .strict();
 
@@ -247,6 +265,7 @@ export const notePlanRefSchema = z.object({ consultationId: z.string(), mode: z.
 export type NotePlanModel = z.infer<typeof notePlanModelSchema>;
 export type NoteReduction = z.infer<typeof noteReductionSchema>;
 export type NoteBudget = z.infer<typeof noteBudgetSchema>;
+export type NoteParallel = z.infer<typeof noteParallelSchema>;
 export type NoteEncounterSource = z.infer<typeof noteEncounterSourceSchema>;
 export type NoteBlock = z.infer<typeof noteBlockSchema>;
 export type NoteBlockItem = z.infer<typeof noteBlockItemSchema>;

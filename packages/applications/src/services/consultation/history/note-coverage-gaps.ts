@@ -20,7 +20,9 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  *
  * Allergy, medication and vital gaps are safety-critical: a wrong one is the error a reviewer must
  * not sign past. So is an `ungrounded` gap saying a section repeated the repair instructions as note
- * text (category `other`): the facts those instructions asked for were never written.
+ * text (category `other`): the facts those instructions asked for were never written — and, since
+ * TASK-1069 P-5, one saying a section could not be generated (its group failed; the note carries a
+ * placeholder line there and the section is to be regenerated).
  */
 
 export const COVERAGE_GAP_CATEGORIES = ['allergy', 'medication', 'vital', 'other'] as const;
@@ -66,6 +68,8 @@ const UNGROUNDED_DOSE = /\bwith a dose\b/;
 const UNGROUNDED_STALE_DOSE = /\bas current; this visit changed it to\b/;
 /** `<Title> repeated the repair instructions as note text; they were removed from the note.` */
 const UNGROUNDED_DIRECTIVE_LEAK = /\brepeated the repair instructions as note text\b/;
+/** TASK-1069 P-5 — `<Title> could not be generated: its section group failed after a retry. …` */
+const UNGROUNDED_NOT_GENERATED = /\bcould not be generated: its section group failed\b/;
 /** `<value> <unit> in <Title> is not supported …` */
 const NUMBER_UNIT = /^\S+ (\S+) in /;
 const VITAL_UNITS: ReadonlySet<string> = new Set(['mmhg', 'bpm', '°c', '°f']);
@@ -165,7 +169,9 @@ export function buildNoteCoverageGaps(input: {
     const mapped: NoteCoverageGap = {
       kind: gap.kind,
       category,
-      safetyCritical: category !== 'other' || (gap.kind === 'ungrounded' && UNGROUNDED_DIRECTIVE_LEAK.test(gap.detail)),
+      safetyCritical:
+        category !== 'other' ||
+        (gap.kind === 'ungrounded' && (UNGROUNDED_DIRECTIVE_LEAK.test(gap.detail) || UNGROUNDED_NOT_GENERATED.test(gap.detail))),
       sectionKey: gap.sectionKey ?? null,
       sectionTitle: gap.sectionKey ? (heading?.title ?? titleFromKey(gap.sectionKey)) : null,
       detail: gap.detail,

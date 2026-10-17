@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getRegistrySetting, getSettingsCatalog, putRegistrySetting, resetRegistrySetting } from './client';
+import { getNoteParallelSuggestion, getRegistrySetting, getSettingsCatalog, putRegistrySetting, resetRegistrySetting } from './client';
 import { settingsRegistryKeys } from './keys';
 import type { SettingScope } from './types';
 
@@ -50,6 +50,10 @@ export function usePutRegistrySetting() {
       if (variables.twinKey) {
         void queryClient.invalidateQueries({ queryKey: [...settingsRegistryKeys.root, 'setting', variables.twinKey] });
       }
+      // TASK-1069 P-11 — the suggestion carries the platform values in force.
+      if (variables.key.startsWith('notePlan.parallel.')) {
+        void queryClient.invalidateQueries({ queryKey: settingsRegistryKeys.noteParallelSuggestion() });
+      }
     },
   });
 }
@@ -64,5 +68,14 @@ export function useResetRegistrySetting() {
   return useMutation({
     mutationFn: ({ key }: { key: string }) => resetRegistrySetting(key),
     onSuccess: (_result, variables) => queryClient.invalidateQueries({ queryKey: [...settingsRegistryKeys.root, 'setting', variables.key] }),
+  });
+}
+
+/** TASK-1069 P-11 — the note-parallelism suggestion (super admin only; fetched when a parallel key is opened). */
+export function useNoteParallelSuggestion(enabled: boolean) {
+  return useQuery({
+    queryKey: settingsRegistryKeys.noteParallelSuggestion(),
+    queryFn: () => getNoteParallelSuggestion(),
+    enabled,
   });
 }

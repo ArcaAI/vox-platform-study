@@ -37,6 +37,8 @@ import type { PairTarget } from './governance';
 import { RegistryValueEditor } from './registry-value-editor';
 import { formatValue, fromDraft, toDraft, type ParseResult } from './registry-value';
 import { AUTO_CLOSE_SETTING_KEY, autoClosePolicyProblem } from './auto-close-policy';
+import { isNoteParallelKey } from './note-parallel-suggestion';
+import { NoteParallelSuggestionPanel } from './note-parallel-suggestion-panel';
 
 const SCOPE_LABEL: Record<SettingScope, string> = {
   system: 'Platform default (SYSTEM)',
@@ -265,14 +267,17 @@ export function SettingRegistryDrawer({
 
   if (!item) return null;
 
-  const onSave = () => {
-    if (!parsed.ok) return;
+  /**
+   * One write path for Save and for TASK-1069's "Apply suggestion": the same key, scope and If-Match
+   * precondition (the read's ETag), the same 412/428/400 handling.
+   */
+  const saveValue = (value: unknown) => {
     const writeKey = activeKey ?? item.key;
     // The half NOT being written. One read carries both values, so writing
     // either half stales the other's cache entry.
     const otherHalf = twinKey ? (writeKey === twinKey ? item.key : twinKey) : null;
     putSetting.mutate(
-      { key: writeKey, value: parsed.value, scope: activeScope, etag, twinKey: otherHalf },
+      { key: writeKey, value, scope: activeScope, etag, twinKey: otherHalf },
       {
         onSuccess: () => {
           reset();
@@ -302,6 +307,10 @@ export function SettingRegistryDrawer({
         },
       },
     );
+  };
+
+  const onSave = () => {
+    if (parsed.ok) saveValue(parsed.value);
   };
 
   const needsKillSwitchConfirm = killWarning !== null && !confirmedKillSwitch;
@@ -617,6 +626,20 @@ export function SettingRegistryDrawer({
                   </p>
                   {!parsed.ok && parsed.error && !autoCloseKey ? <p className="text-destructive text-sm">{parsed.error}</p> : null}
                 </div>
+
+                {/* TASK-1069 P-11 — the capacity-based suggestion for the platform's note
+                    parallelism, beside its value. Platform admins only (the read is 403 to anyone else). */}
+                {isElevated && isNoteParallelKey(item.key) ? (
+                  <NoteParallelSuggestionPanel
+                    settingKey={item.key}
+                    disabled={block !== null}
+                    applying={putSetting.isPending}
+                    onApply={(value) => {
+                      reset();
+                      saveValue(value);
+                    }}
+                  />
+                ) : null}
 
                 {killWarning ? (
                   <Alert variant="destructive">

@@ -39,11 +39,14 @@ from pydantic import ValidationError
 from temporalio import activity
 
 from harness.core.config import Settings, get_settings
+from harness.core.llm_concurrency import note_admission
 from harness.core.llm_egress import egress_counts, known_phi_from, provider_locality
 from harness.services import composed_prompt_recorder
 from harness.services.api_client import ApiClientError, ApiServiceError
 from harness.services.guardrail_client import GuardrailClient
 from harness.services.nlp_client import NlpServiceError
+from harness.services.note_plan.admission import note_admission_limit
+from harness.services.note_plan.coverage import redaction_placeholders
 from harness.services.note_plan.executor import (
     REPAIR_STEP_OFFSET,
     NoteCallRequest,
@@ -53,12 +56,14 @@ from harness.services.note_plan.executor import (
     call_step_offset,
     execute_plan,
     failed_call_log_fields,
+    note_plan_call_key,
     note_run_stats,
     stop_reason_of,
     summed_usage,
 )
 from harness.services.note_plan.fallback import PlanAttempt, plan_attempts, walk_attempts
 from harness.services.note_plan.models import NotePlanRef
+from harness.services.reasoning_default import effective_reasoning
 from harness.services.system_governance import (
     GovernanceVerifier,
     PolicyVersionProbe,
@@ -1332,16 +1337,27 @@ def _redaction_audit(output: dict[str, Any]) -> tuple[bool | None, dict[str, Any
 
     ``(None, None)`` when the agent declared no redaction contract at all — absent is not
     ``redactionApplied: false``, which would assert that a transform ran and changed nothing.
+
+    TASK-1069 S1 — a sections-only answer lists no ``redactions``: the placeholders its
+    ``case_note`` carries (``[NAME]``) ARE the redactions, counted by label exactly as the
+    NotePlan executor derives them, so the marker stays correct without the model's own list.
     """
     data = output.get("data")
-    if not isinstance(data, dict) or not isinstance(data.get("redactions"), list):
+    if not isinstance(data, dict):
         return None, None
     counts: dict[str, int] = {}
-    for entry in data["redactions"]:
-        if not isinstance(entry, dict):
-            continue
-        label = entry.get("label")
-        key = label if isinstance(label, str) and label else "UNLABELLED"
+    if isinstance(data.get("redactions"), list):
+        labels = [
+            entry.get("label") if isinstance(entry.get("label"), str) else None
+            for entry in data["redactions"]
+            if isinstance(entry, dict)
+        ]
+    elif isinstance(data.get("case_note"), str):
+        labels = list(redaction_placeholders(data["case_note"]))
+    else:
+        return None, None
+    for label in labels:
+        key = label if label else "UNLABELLED"
         counts[key] = counts.get(key, 0) + 1
     total = sum(counts.values())
     return bool(total), {"source": "core.agent", "labelCounts": counts, "total": total}
@@ -1948,6 +1964,9 @@ async def _run_note_plan_finalizer(
         GovernanceVerifier(_api_client(settings), payload.tenant_id),
     )
 
+    # TASK-1069 — the agent's posture, else the platform default (reasoning OFF unless raised).
+    reasoning = await effective_reasoning(generation.get("reasoning"))
+
     async def _generate(
         request: NoteCallRequest, attempt: PlanAttempt, index: int
     ) -> NoteCallResult:
@@ -1970,9 +1989,13 @@ async def _run_note_plan_finalizer(
             # Each candidate spends its own connection; the plan's own attempt carries the
             # agent's only when the plan names the agent's model.
             provider_override=attempt.provider_override,
-            # The agent's reasoning posture: a model that reasons unasked spends the section
-            # budget on thinking and the answer is cut off.
-            reasoning=generation.get("reasoning"),
+            # The agent's reasoning posture (else the platform default): a model that reasons
+            # unasked spends the section budget on thinking and the answer is cut off.
+            reasoning=reasoning,
+            # TASK-1069 S4 — stable across a retry of this activity and distinct per call, so a
+            # re-run is answered from Text's cache. A cut-off call's retry and a fallback
+            # candidate are different generations and take their own suffix.
+            idempotency_key=note_plan_call_key(plan.plan_id, request, index),
             # TASK-1050 — correlated to THIS call's own LLM_CALL step, and the resolved hold's
             # override when the walk re-runs the node.
             correlation=_guardrail_correlation(
@@ -2029,22 +2052,27 @@ async def _run_note_plan_finalizer(
         agent_stats["agent_version"] = candidate.version_number
     batch = TrajectoryBatch(settings, _consultation_trajectory(payload, consultation_id))
     try:
-        execution = await execute_plan(
-            plan,
-            system=composed.system or None,
-            user_prefix=composed.user,
-            generate=walk_attempts(
-                attempts,
-                _generate,
-                allows_another=budget.allows_another,
-                on_attempt=_on_attempt if trace is not None else None,
-            ),
-            preserved_sections=envelope.preserved_sections,
-            allow_repair=budget.allows_another,
-            remaining_seconds=lambda: budget.remaining_seconds,
-            # TASK-1049 F9 — one lead call fills guardrail's window cache for the shared prefix.
-            prime_shared_prefix=True,
-        )
+        # TASK-1069 P-11 — at most `notePlan.parallel.maxConcurrentNotes` notes per worker; the
+        # wait is bounded by what this activity can still afford (then the note starts anyway).
+        async with note_admission(
+            await note_admission_limit(), wait_timeout_s=budget.admission_wait_seconds
+        ):
+            execution = await execute_plan(
+                plan,
+                system=composed.system or None,
+                user_prefix=composed.user,
+                generate=walk_attempts(
+                    attempts,
+                    _generate,
+                    allows_another=budget.allows_another,
+                    on_attempt=_on_attempt if trace is not None else None,
+                ),
+                preserved_sections=envelope.preserved_sections,
+                allow_repair=budget.allows_another,
+                remaining_seconds=lambda: budget.remaining_seconds,
+                # TASK-1049 F9 — one lead call fills guardrail's window cache for the shared prefix.
+                prime_shared_prefix=True,
+            )
     except NotePlanCallFailed as exc:
         refused = next(
             (r.error for r in exc.records if isinstance(r.error, TextGuardrailBlocked)), None
@@ -2093,6 +2121,19 @@ async def _run_note_plan_finalizer(
     except ValueError as exc:
         return await _degrade_note_plan(payload, started, "note_plan_invalid", str(exc))
 
+    if execution.failed_section_keys:
+        # TASK-1069 P-5 — a partial note: the failed groups' sections went to review as gaps.
+        for fields in failed_call_log_fields(execution.records):
+            _LOGGER.warning(
+                "harness.note_plan.partial_note",
+                run_id=payload.run_id,
+                node_id=payload.node_id,
+                tenant_id=payload.tenant_id,
+                consultation_id=consultation_id,
+                plan_id=plan.plan_id,
+                failed_section_count=len(execution.failed_section_keys),
+                **fields,
+            )
     usage = summed_usage(execution.records)
     coverage = execution.coverage.to_wire()
     # The candidate that served the first call answered (each call switches on its own).
@@ -2412,8 +2453,9 @@ async def _run_text_generation(
                 # candidate of the chain carries its own, so a fallback does not inherit the
                 # primary's.
                 provider_override=candidate.provider_override,
-                # THIS candidate's reasoning posture (`parameters.generation.reasoning`).
-                reasoning=generation.get("reasoning"),
+                # THIS candidate's reasoning posture (`parameters.generation.reasoning`), else the
+                # platform default (TASK-1069: reasoning OFF unless the platform raised it).
+                reasoning=await effective_reasoning(generation.get("reasoning")),
                 # TASK-1050 — the evaluation record's correlation, and a resolved hold's one-shot
                 # override (set by the walk only on the node's re-run).
                 correlation=_guardrail_correlation(payload, step_offset=_LLM_CALL_STEP_OFFSET),

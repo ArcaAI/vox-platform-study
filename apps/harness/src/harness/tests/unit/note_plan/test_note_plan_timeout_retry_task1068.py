@@ -76,7 +76,8 @@ def _governor_timeout() -> TextServiceError:
     cause = LlmCallTimeout("llm call exceeded 300s")
     try:
         raise TextServiceError(
-            f"text generate failed (per-call timeout; the client does not re-issue, note-plan callers retry once): {cause}", after_send=True
+            f"text generate failed (per-call timeout; the client does not re-issue, note-plan callers retry once): {cause}",
+            after_send=True,
         ) from cause
     except TextServiceError as exc:
         return exc
@@ -191,12 +192,13 @@ async def test_the_one_retry_is_per_call_not_per_candidate() -> None:
 @pytest.mark.parametrize(
     "error",
     [
-        _dropped_connection,
+        # TASK-1069 P-5 widened the one retry to every TRANSIENT failure — a dropped connection and
+        # a stream that ended early are now retried (`test_partial_notes_task1069`). A 4xx never is.
         lambda: TextServiceError("text generate failed: 422 Unprocessable Entity"),
-        lambda: TextServiceError("text stream ended without a terminal frame", after_send=True),
+        lambda: TextServiceError("text generate failed: 400 Bad Request"),
     ],
 )
-async def test_a_failure_that_is_not_a_timeout_is_never_retried(error) -> None:
+async def test_a_failure_that_is_not_transient_is_never_retried(error) -> None:
     calls = 0
 
     async def call(request: NoteCallRequest, attempt: PlanAttempt, index: int) -> NoteCallResult:

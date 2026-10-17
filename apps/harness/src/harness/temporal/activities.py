@@ -33,6 +33,7 @@ from temporalio.exceptions import ApplicationError
 from harness.core.config import Settings, get_runtime_judge_config, get_settings
 from harness.core.consent_client import ConsentClient, ConsentDecision, build_consent_client
 from harness.core.effective_config import get_effective_config_client
+from harness.core.llm_concurrency import note_admission
 from harness.core.llm_egress import egress_counts, provider_locality
 from harness.core.logging import get_logger
 from harness.core.metrics import inc_gate_decision, inc_regen, observe_step_duration
@@ -101,6 +102,7 @@ from harness.services.api_client import (
 from harness.services.embeddings_client import EmbeddingsClient
 from harness.services.guardrail_client import GuardrailClient
 from harness.services.nlp_client import NlpClient, NlpServiceError
+from harness.services.note_plan.admission import note_admission_limit
 from harness.services.note_plan.executor import (
     ACTIVITY_NOTE_SECTION_GROUP,
     REPAIR_STEP_OFFSET,
@@ -127,6 +129,7 @@ from harness.services.note_plan.fallback import (
     walk_attempts,
 )
 from harness.services.note_plan.models import NotePlanRef, NotePlanV1
+from harness.services.reasoning_default import effective_reasoning
 from harness.services.reranker_client import RerankerClient
 from harness.services.sensor_runner import SensorRunOutput, run_computational_sensors
 from harness.services.text_client import (
@@ -2201,6 +2204,8 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
         chain_candidates(read_text_fallback({"textFallback": payload.text_fallback})),
     )
 
+    reasoning = await effective_reasoning(hp.get("reasoning"))
+
     async def _generate(
         request: NoteCallRequest, attempt: PlanAttempt, index: int
     ) -> NoteCallResult:
@@ -2229,8 +2234,9 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
             # A same-model candidate on another account carries its own credential; the plan's
             # own attempt carries none (`TextClient` then resolves by provider name, as before).
             provider_override=attempt.provider_override,
-            # A posture the assembled hyperparameters carry; absent ⇒ nothing is sent.
-            reasoning=hp.get("reasoning"),
+            # A posture the assembled hyperparameters carry; absent ⇒ the platform default
+            # (TASK-1069: reasoning OFF unless the platform raised it).
+            reasoning=reasoning,
         )
         composed_prompt_recorder.record_composed_prompt(
             tenant_id=tenant_id,
@@ -2252,17 +2258,22 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
 
     batch = _TrajectoryBatch(settings, payload.trajectory)
     try:
-        execution = await execute_plan(
-            plan,
-            system=plan.system,
-            user_prefix=prefix,
-            generate=walk_attempts(attempts, _generate, allows_another=budget.allows_another),
-            preserved_sections=envelope.preserved_sections,
-            allow_repair=budget.allows_another,
-            remaining_seconds=lambda: budget.remaining_seconds,
-            # TASK-1049 F9 — one lead call fills guardrail's window cache for the shared prefix.
-            prime_shared_prefix=True,
-        )
+        # TASK-1069 P-11 — at most `notePlan.parallel.maxConcurrentNotes` notes per worker; the
+        # wait is bounded by what this activity can still afford (then the note starts anyway).
+        async with note_admission(
+            await note_admission_limit(), wait_timeout_s=budget.admission_wait_seconds
+        ):
+            execution = await execute_plan(
+                plan,
+                system=plan.system,
+                user_prefix=prefix,
+                generate=walk_attempts(attempts, _generate, allows_another=budget.allows_another),
+                preserved_sections=envelope.preserved_sections,
+                allow_repair=budget.allows_another,
+                remaining_seconds=lambda: budget.remaining_seconds,
+                # TASK-1049 F9 — one lead call fills guardrail's window cache for the shared prefix.
+                prime_shared_prefix=True,
+            )
     except NotePlanCallFailed as exc:
         # TASK-1068 — the cause of each failed call; the raised ApplicationError names ids only.
         for fields in failed_call_log_fields(exc.records):
@@ -2296,6 +2307,17 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
         raise ApplicationError(str(exc), type="NotePlanInvalid", non_retryable=True) from exc
 
     record_note_plan_steps(batch, plan, execution.records, provider=provider, model=model)
+    if execution.failed_section_keys:
+        # TASK-1069 P-5 — a partial note: the failed groups' sections went to review as gaps.
+        for fields in failed_call_log_fields(execution.records):
+            logger.warning(
+                "harness.note_plan.partial_note",
+                tenant_id=payload.tenant_id,
+                consultation_id=ref.consultation_id,
+                plan_id=plan.plan_id,
+                failed_section_count=len(execution.failed_section_keys),
+                **fields,
+            )
     if execution.repair_skipped is not None:
         # Never silent: the gaps go to review, and the run record says the repair did not run.
         activity.logger.warning(

@@ -186,3 +186,29 @@ export interface ResetRegistrySettingResult {
   /** `false` when there was no override to remove — a no-op, not a failure. */
   removed: boolean;
 }
+
+/** TASK-1069 P-11 — `GET admin/settings/note-plan/parallel/suggestion` (gateway `NoteParallelSuggestionResponse`). */
+export interface NoteParallelValues {
+  enabled: boolean;
+  maxGroups: number;
+  maxConcurrentNotes: number;
+}
+
+export interface NoteParallelNode extends NoteParallelValues {
+  slug: string;
+  gpu: number | null;
+  slots: number;
+  liveLaneSlots: number;
+  userLaneSlots: number;
+  kvPoolTokens: number;
+  kvUnified: boolean;
+  finalizeKvBudgetTokens: number;
+  gain: { value: number; source: 'measured' | 'heuristic' };
+  arithmetic: string[];
+}
+
+export interface NoteParallelSuggestion {
+  current: NoteParallelValues;
+  recommended: NoteParallelValues | null;
+  nodes: NoteParallelNode[];
+}

@@ -166,6 +166,57 @@ async def limit_endpoint(base_url: str, max_concurrency: int | None = None) -> A
         yield
 
 
+# TASK-1069 P-11 — per-worker NOTE admission (``notePlan.parallel.maxConcurrentNotes``). One
+# process-wide semaphore (per event loop), re-created when the platform changes the limit: the notes
+# already holding the old one finish on it, so a change is honoured within one note's duration.
+_NOTE_ADMISSION: tuple[asyncio.AbstractEventLoop, int, asyncio.Semaphore] | None = None
+
+
+def _note_semaphore(limit: int) -> asyncio.Semaphore:
+    global _NOTE_ADMISSION
+    loop = asyncio.get_running_loop()
+    entry = _NOTE_ADMISSION
+    if entry is None or entry[0] is not loop or entry[1] != limit:
+        entry = (loop, limit, asyncio.Semaphore(limit))
+        _NOTE_ADMISSION = entry
+    return entry[2]
+
+
+def reset_note_admission() -> None:
+    """Drop the note-admission semaphore (tests only)."""
+    global _NOTE_ADMISSION
+    _NOTE_ADMISSION = None
+
+
+@asynccontextmanager
+async def note_admission(
+    limit: int | None, *, wait_timeout_s: float | None = None
+) -> AsyncIterator[bool]:
+    """Hold one of the worker's ``limit`` note slots for the duration of one note.
+
+    Yields ``True`` when a slot was taken. ``limit`` ``None`` / ``<= 0`` is no limit (yields
+    ``False`` at once). ``wait_timeout_s`` bounds the wait — what the activity can still afford;
+    past it the note starts WITHOUT a slot (yields ``False``) rather than be cancelled by Temporal
+    and lose its work: admission smooths load, it never fails a note.
+    """
+    if limit is None or limit <= 0:
+        yield False
+        return
+    semaphore = _note_semaphore(limit)
+    try:
+        if wait_timeout_s is None:
+            await semaphore.acquire()
+        else:
+            await asyncio.wait_for(semaphore.acquire(), timeout=max(0.0, wait_timeout_s))
+    except TimeoutError:
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        semaphore.release()
+
+
 class LlmCallTimeout(TimeoutError):
     """A per-call wall-clock timeout raised by :func:`call_with_timeout`.
 
