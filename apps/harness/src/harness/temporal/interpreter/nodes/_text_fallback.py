@@ -285,6 +285,14 @@ class ActivityBudget:
             return None
         return self._total - (_monotonic() - self._start)
 
+    @property
+    def admission_wait_seconds(self) -> float | None:
+        """TASK-1069 P-11 — how long this activity may wait for a note-admission slot and still
+        fit one full call after it: ``remaining - per_call`` (never negative); ``None`` outside an
+        activity (no declared budget, the wait is unbounded)."""
+        remaining = self.remaining_seconds
+        return None if remaining is None else max(0.0, remaining - self._per_call)
+
     def allows_another(self) -> bool:
         remaining = self.remaining_seconds
         return remaining is None or remaining >= self._per_call

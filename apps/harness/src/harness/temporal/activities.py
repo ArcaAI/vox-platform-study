@@ -33,6 +33,7 @@ from temporalio.exceptions import ApplicationError
 from harness.core.config import Settings, get_runtime_judge_config, get_settings
 from harness.core.consent_client import ConsentClient, ConsentDecision, build_consent_client
 from harness.core.effective_config import get_effective_config_client
+from harness.core.llm_concurrency import note_admission
 from harness.core.llm_egress import egress_counts, provider_locality
 from harness.core.logging import get_logger
 from harness.core.metrics import inc_gate_decision, inc_regen, observe_step_duration
@@ -101,6 +102,7 @@ from harness.services.api_client import (
 from harness.services.embeddings_client import EmbeddingsClient
 from harness.services.guardrail_client import GuardrailClient
 from harness.services.nlp_client import NlpClient, NlpServiceError
+from harness.services.note_plan.admission import note_admission_limit
 from harness.services.note_plan.executor import (
     ACTIVITY_NOTE_SECTION_GROUP,
     REPAIR_STEP_OFFSET,
@@ -2256,17 +2258,22 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
 
     batch = _TrajectoryBatch(settings, payload.trajectory)
     try:
-        execution = await execute_plan(
-            plan,
-            system=plan.system,
-            user_prefix=prefix,
-            generate=walk_attempts(attempts, _generate, allows_another=budget.allows_another),
-            preserved_sections=envelope.preserved_sections,
-            allow_repair=budget.allows_another,
-            remaining_seconds=lambda: budget.remaining_seconds,
-            # TASK-1049 F9 — one lead call fills guardrail's window cache for the shared prefix.
-            prime_shared_prefix=True,
-        )
+        # TASK-1069 P-11 — at most `notePlan.parallel.maxConcurrentNotes` notes per worker; the
+        # wait is bounded by what this activity can still afford (then the note starts anyway).
+        async with note_admission(
+            await note_admission_limit(), wait_timeout_s=budget.admission_wait_seconds
+        ):
+            execution = await execute_plan(
+                plan,
+                system=plan.system,
+                user_prefix=prefix,
+                generate=walk_attempts(attempts, _generate, allows_another=budget.allows_another),
+                preserved_sections=envelope.preserved_sections,
+                allow_repair=budget.allows_another,
+                remaining_seconds=lambda: budget.remaining_seconds,
+                # TASK-1049 F9 — one lead call fills guardrail's window cache for the shared prefix.
+                prime_shared_prefix=True,
+            )
     except NotePlanCallFailed as exc:
         # TASK-1068 — the cause of each failed call; the raised ApplicationError names ids only.
         for fields in failed_call_log_fields(exc.records):

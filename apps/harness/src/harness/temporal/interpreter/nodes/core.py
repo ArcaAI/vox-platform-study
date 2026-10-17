@@ -39,11 +39,13 @@ from pydantic import ValidationError
 from temporalio import activity
 
 from harness.core.config import Settings, get_settings
+from harness.core.llm_concurrency import note_admission
 from harness.core.llm_egress import egress_counts, known_phi_from, provider_locality
 from harness.services import composed_prompt_recorder
 from harness.services.api_client import ApiClientError, ApiServiceError
 from harness.services.guardrail_client import GuardrailClient
 from harness.services.nlp_client import NlpServiceError
+from harness.services.note_plan.admission import note_admission_limit
 from harness.services.note_plan.coverage import redaction_placeholders
 from harness.services.note_plan.executor import (
     REPAIR_STEP_OFFSET,
@@ -2050,22 +2052,27 @@ async def _run_note_plan_finalizer(
         agent_stats["agent_version"] = candidate.version_number
     batch = TrajectoryBatch(settings, _consultation_trajectory(payload, consultation_id))
     try:
-        execution = await execute_plan(
-            plan,
-            system=composed.system or None,
-            user_prefix=composed.user,
-            generate=walk_attempts(
-                attempts,
-                _generate,
-                allows_another=budget.allows_another,
-                on_attempt=_on_attempt if trace is not None else None,
-            ),
-            preserved_sections=envelope.preserved_sections,
-            allow_repair=budget.allows_another,
-            remaining_seconds=lambda: budget.remaining_seconds,
-            # TASK-1049 F9 — one lead call fills guardrail's window cache for the shared prefix.
-            prime_shared_prefix=True,
-        )
+        # TASK-1069 P-11 — at most `notePlan.parallel.maxConcurrentNotes` notes per worker; the
+        # wait is bounded by what this activity can still afford (then the note starts anyway).
+        async with note_admission(
+            await note_admission_limit(), wait_timeout_s=budget.admission_wait_seconds
+        ):
+            execution = await execute_plan(
+                plan,
+                system=composed.system or None,
+                user_prefix=composed.user,
+                generate=walk_attempts(
+                    attempts,
+                    _generate,
+                    allows_another=budget.allows_another,
+                    on_attempt=_on_attempt if trace is not None else None,
+                ),
+                preserved_sections=envelope.preserved_sections,
+                allow_repair=budget.allows_another,
+                remaining_seconds=lambda: budget.remaining_seconds,
+                # TASK-1049 F9 — one lead call fills guardrail's window cache for the shared prefix.
+                prime_shared_prefix=True,
+            )
     except NotePlanCallFailed as exc:
         refused = next(
             (r.error for r in exc.records if isinstance(r.error, TextGuardrailBlocked)), None
