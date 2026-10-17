@@ -1,6 +1,6 @@
 # TASK-1069 — Final-note generation performance, parallel notes, and the reasoning-off leak
 
-**Status:** Pending (findings documented; owner decisions open — no code yet)
+**Status:** Pending (owner decisions recorded 2026-10-17; implementation plan awaiting go)
 **Type:** feature / performance + bugfix
 **Opened:** 2026-10-14 · **Origin:** [TASK-1068](../TASK-1068-ALaaS-Redesign-E2E-Fixes/README.md) e2e (first note failed at the 120 s client timeout)
 
@@ -129,6 +129,32 @@ Acceptance thresholds (proposed): critical-fact recall ≥ 0.98 and no regressio
 | P-14 | Eval data: synthetic only vs de-identified real | Synthetic now |
 | P-15 | Order: S1 + S2 → S3 → S4 (flagged) → eval gate each | Recommended |
 
+
+### Owner decisions (2026-10-17)
+
+| # | Decision |
+|---|---|
+| P-1 | Reasoning is managed **per agent by the tenant admin** (dropdown / single choice: off · low · medium · high), so it depends on the agent and workflow. Default for `casenote-finalization` stays off |
+| P-2 | Fix R-1 (recommended) |
+| P-3 | Code derives `sources` / `redactions` (recommended) |
+| P-4 | Single wave (recommended) |
+| P-5 | **High error tolerance — reduce failures.** A failed group must not fail the whole note: retry the group, then degrade gracefully (keep the good groups, mark the failed sections with a gap and offer section regenerate) rather than fail closed |
+| P-6–P-10 | As recommended (checklist eval-only; no prime; directive only; one repair call; duplicates as metrics) |
+| P-11 | **Platform admin controls note-processing parallelism/concurrency** (production may run multiple GPU nodes), with an **intelligent suggestion** derived from measured capacity (slots, KV pool, per-stream vs aggregate decode) |
+| P-12 | KV budget + live-lane resize (recommended) |
+| P-13 | **No draft model** (no speculative decoding) for now |
+| P-14, P-15 | As recommended (synthetic eval; order S1+S2 → S3 → S4 flagged → eval gate) |
+
+### Implementation plan v2 (after decisions — awaiting go)
+
+| Lane | Scope | Notes |
+|---|---|---|
+| L-A S1 | Model writes sections only; harness derives `sources`/`redactions`; finalize schema + prompt contract; coverage `cited_by` from inline citations | harness `note_plan/*`, `nodes/core.py`, `activities.py`, seed `25-agents.ts` (seed edited in place, no version bump), contract fixture |
+| L-B S2 | `liveLaneContextTokens` < KV pool; finalize KV budget setting (global-kv, platform) | `apps/text` runtime defaults + descriptors |
+| L-C S3 + P-1 | Reliable reasoning off (model-native thinking switch; reject-or-retry when the budget went to reasoning); agent-level reasoning choice editable by tenant admin in the console agent editor (off/low/medium/high), resolved per agent | `apps/text/providers/lmstudio.py`, `core/reasoning.py`, `agent-reasoning.ts`, agent DTO/validation, admin-console agent editor |
+| L-D S4 + P-5 + P-11 | Latency-mode grouping (G 2–3, KV-checked, no prime, per-call idempotency keys); per-group retry then partial-degrade with section gaps + regenerate; platform settings `notePlan.parallel.{enabled,maxGroups,maxConcurrentNotes}` with a capacity-based suggestion surfaced in the console (from slots × KV pool ÷ (prompt+output) and measured aggregate/per-stream decode, per serving node) | planner TS, executor Py, settings descriptors, console platform settings screen |
+| L-E S5 | Eval runs per step on 14 golden cases × 3 | `eval/note_completeness` |
+
 ## Implementation Summary
 
 None yet.
@@ -136,3 +162,4 @@ None yet.
 ## Change History
 
 - 2026-10-14 — ticket opened from TASK-1068: slowness RCA, reasoning A/B (36 calls), L0 capacity measurement, parallel-notes design study, decisions table.
+- 2026-10-17 — owner decisions P-1..P-15 recorded; plan v2.

@@ -103,9 +103,15 @@ Republished consultation workflows so compiled caps read 3600/5400 (log: `.e2e-t
 | O-8 | `sarvam-saaras-v4` publish warning: cannot serve `vi` / `vi-en` | Advisory |
 | O-9 | `text_client.py` error messages still say "not re-issued" | Cosmetic follow-up |
 
+### Owner decisions on open items (2026-10-17)
+
+- **O-1, O-2:** finalize in the SEED data instead of republishing on the cluster — the seeded Global `general-medicine-consultation` and `platform-default-summarization` (all tenants) carry the new caps (3600/5400) in place, **without bumping seed versions**. The next deployment **resets the database and reseeds** (`out-of-band/hope-reset.yaml`; a deploy alone never refreshes seed data).
+- **O-3..O-9:** as recommended (O-6 `payload.map` fix, O-9 message wording, O-7 re-verification e2e after the reset).
+
 ## Change History
 
 - 2026-10-14 — e2e run 1 (3 lanes) on cluster `c5b97c2d`; defect register opened.
 - 2026-10-14 — wave 1 fixes (A1–A3, H1–H2) merged, gated, pushed; deployment timeout 300.
 - 2026-10-14 — owner decisions 1–7; lanes H3, C1, W1, B1, V1, V2 merged, gated, pushed (`8fd3a4f9d`), deployed; deployment timeout 310; workflows republished (O-1/O-2 pending).
 - 2026-10-14 — performance and reasoning findings split into TASK-1069.
+- 2026-10-17 — owner decisions on O-1..O-9 recorded.
