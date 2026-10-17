@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Review** — implemented and merged locally (not pushed); live proof pending |
+| Status | **Review** — shipped; live proof passed on `hope-v2-dev` 2026-10-17 |
 | Type | feature (SDK + deployment repo) |
 | Branch | `dev-2.2` |
 | Packages | `packages/agentic-sdk-v2`, `packages/vox-node`, `apps/api` (CORS/ingest only), `hope-v2-deployment` (collector, ingress, dashboards, alerts) |
@@ -156,14 +156,37 @@ pnpm --filter @arcaai/vox-node typecheck/build ok · @arcaai/vox typecheck/build
 hope-v2-deployment: kubectl kustomize overlays/dev rc=0 · promtool test rules SUCCESS
 ```
 
+### Live proof (cluster `hope-v2-dev`, 2026-10-17)
+
+Gateway image `0.0.0-dev-2-2.69f42e7d` (pipeline #1504, promote `928d061`), Argo `Synced/Healthy`.
+Host = scratch Node script: OTel `NodeTracerProvider` exporting OTLP JSON to the gateway ingest with a
+tenant-admin JWT; `HopeClient` (vox-node 5.1.0, seeded API key) calling `agents.list` and a 404
+`consultations.get`.
+
+| Check | Result |
+|---|---|
+| One trace SDK → gateway | trace `c0f8b230…`: root `hope.agents.list` (vox-node) → `GET /api/v1/agents` (CLIENT) → 62 `hope-api` server spans |
+| Request id | hooks + `NotFoundError.requestId` = `01a14aa5-db2d-…` (UUIDv7) = span `hope.request_id` |
+| No ids in signals | CLIENT span `GET /api/v1/consultations/:id`, `url.template` `/api/v1/consultations/:id`; TraceQL for the probe UUID → 0 traces |
+| Tenant / credential stamping | resource `hope.tenant_id=50000000-…` (caller's tenant), `hope.credential_class=jwt` set by the gateway |
+| Ingest contract | empty batch 202 · `text/plain` 415 · anonymous 401 |
+| Span metrics | `traces_spanmetrics_calls_total{hope_sdk_name="@arcaai/vox-node",hope_sdk_version="5.1.0",error_type="404"…}` present |
+| Dashboard / alert | "HOPE — SDK Clients" provisioned; `HopeSdkErrorRateHigh` health ok, inactive |
+
+Defects found live and fixed:
+
+1. **Argo repo-server wedged** (copyutil `ln -s` on a surviving emptyDir after the VM 400 reboot, 91 restarts) — pod recreated via `restartedAt` patch (owner-approved).
+2. **Collector/Tempo ran stale config** — `observability-config` is a plain ConfigMap, so the new allow-list keys were redacted and span-metrics dims missing. Stopgap: `restartedAt` patch on `otel-collector` + `tempo` (owner-approved; the next sync drops the annotation). Durable fix proposed as a follow-up: generate the map so edits roll pods.
+
 ### Open items
 
-- Live proof (§5) not run: needs push → promote → Argo sync (owner pushes); then one Tempo trace ALaaS→api→services, dashboard + Loki PHI grep.
 - Reseed needed for seeded consultation-app keys to gain `telemetry:write`.
 - `telemetry.browser.sampleRatio` global-kv descriptor + delivery to the browser not built (SDK uses `logging.otel.sampleRatio`).
 - `ConsultationHandle` verbs and WS/SSE opens carry no logical span / `traceparent` (browser WebSocket cannot set headers).
 - SDK family **5.1.0 published locally** 2026-10-17 (seven packages, GitHub Packages); tag `SDK-5.1.0` not pushed.
 - Deployment CI gates other than render/promtool (kubeconform, envfrom-coverage, …) run on push.
+- Browser (`@arcaai/vox`) path not exercised live (no browser host in the proof); its logs→Loki panel is unverified.
+- Durable `observability-config` generator fix (follow-up card).
 
 ## 7. Change History
 
@@ -171,3 +194,4 @@ hope-v2-deployment: kubectl kustomize overlays/dev rc=0 · promtool test rules S
 |---|---|
 | 2026-10-17 | Ticket created: current-state review, research, OD table, plan |
 | 2026-10-17 | ODs approved; lanes L1–L5 implemented, merged locally, changed-suite gate green; status Review |
+| 2026-10-17 | SDK 5.1.0 published locally; deployed via #1504; live proof passed after two infra fixes (Argo repo-server wedge, stale observability-config) |
