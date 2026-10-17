@@ -41,7 +41,7 @@ class ReasoningBudgetExhaustedError(ProviderError):
     """Reasoning was OFF, yet the engine spent the token budget reasoning (TASK-1069 R-1).
 
     Raised only after the one guarded retry with a raised cap (`core/reasoning.py`) came back
-    empty too. A MODEL behaviour, not provider ill-health: the generate endpoint neither
+    empty too. A MODEL behaviour, not provider ill-health: the generate endpoint (422) neither
     re-POSTs it nor counts it against the circuit breaker. The message is fixed and carries
     no prompt or reasoning text (PHI).
     """

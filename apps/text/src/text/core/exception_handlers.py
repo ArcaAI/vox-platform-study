@@ -24,6 +24,7 @@ from text.core.exceptions import (
     QueueFullError,
     QueueTimeoutError,
     RateLimitError,
+    ReasoningBudgetExhaustedError,
     ShutdownError,
     TextError,
 )
@@ -32,6 +33,9 @@ from text.core.logging import get_logger
 logger = get_logger(__name__)
 
 _STATUS_MAP: dict[type, int] = {
+    # TASK-1069 R-1 — before `ProviderError` (first isinstance match wins): deterministic at
+    # temperature 0 after the adapter's own raised-cap retry, so a 4xx that peers do not re-POST.
+    ReasoningBudgetExhaustedError: 422,
     InputValidationError: 422,
     ContentBlockedError: 422,
     EgressRedactionUnavailableError: 503,

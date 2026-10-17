@@ -1156,7 +1156,7 @@ async def generate(
         # TASK-1069 R-1 — reasoning was off and the model still spent its budget reasoning,
         # twice (the adapter's raised-cap retry included). A MODEL behaviour, not provider
         # ill-health: no breaker failure, and no generic 502 — re-raise so the shared handler
-        # answers with `REASONING_BUDGET_EXHAUSTED` (`_STATUS_MAP`: ProviderError → 502).
+        # answers 422 `REASONING_BUDGET_EXHAUSTED` (`_STATUS_MAP`).
         await task_manager.update_task(
             task.task_id, status=TaskStatus.FAILED, error="Reasoning consumed the output budget"
         )

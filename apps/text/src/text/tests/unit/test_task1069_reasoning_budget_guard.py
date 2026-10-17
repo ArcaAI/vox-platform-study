@@ -274,12 +274,15 @@ class TestEndpointContract:
         assert error_type == "reasoning_budget_exhausted"
         assert should_retry(error_type, RetryConfig().retry_on, 0, 3) is False
 
-    def test_it_maps_to_502_with_its_own_code(self):
+    def test_it_maps_to_422_with_its_own_code(self):
+        # 422, not 502: the outcome is deterministic at temperature 0 (the raised-cap retry
+        # already happened), and every peer client (`harness` `is_retryable`, vox-node) re-POSTs
+        # a 5xx — a 502 would buy two more full reasoning-bound generations per caller retry.
         from text.core.exception_handlers import _get_status_code
         from text.core.exceptions import ReasoningBudgetExhaustedError
 
         exc = ReasoningBudgetExhaustedError(provider="lm-studio", model="m", reasoning_tokens=1)
-        assert _get_status_code(exc) == 502
+        assert _get_status_code(exc) == 422
         assert exc.error_code == "REASONING_BUDGET_EXHAUSTED"
         # Fixed, non-PHI message: no prompt or reasoning text in it.
         assert "thinking" not in exc.message
