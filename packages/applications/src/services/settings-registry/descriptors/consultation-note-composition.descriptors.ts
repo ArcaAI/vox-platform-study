@@ -19,6 +19,14 @@ export const NOTE_BUDGET_MAX_SECTION_GROUPS_KEY = 'consultation.note.budget.maxS
 export const NOTE_COVERAGE_REPAIR_PASSES_KEY = 'consultation.note.coverage.repairPasses';
 export const NOTE_LEDGER_WAIT_SECONDS_KEY = 'consultation.note.ledger.waitSeconds';
 export const NOTE_TOKENIZER_ALLOW_ESTIMATE_KEY = 'consultation.note.tokenizer.allowEstimate';
+/**
+ * TASK-1069 S4 / P-11 — note-generation parallelism, platform admin only. `enabled` switches latency
+ * grouping on in the composer (default OFF); `maxGroups` caps the groups one note is split into;
+ * `maxConcurrentNotes` is the harness's per-worker admission (notes executing at once; 0 = no limit).
+ */
+export const NOTE_PARALLEL_ENABLED_KEY = 'notePlan.parallel.enabled';
+export const NOTE_PARALLEL_MAX_GROUPS_KEY = 'notePlan.parallel.maxGroups';
+export const NOTE_PARALLEL_MAX_CONCURRENT_NOTES_KEY = 'notePlan.parallel.maxConcurrentNotes';
 /** Read by the fact-ledger producer (`FACT_LEDGER_CHUNK_INPUT_TOKENS_KEY`); declared here with its siblings. */
 export const NOTE_LEDGER_CHUNK_INPUT_TOKENS_KEY = 'consultation.note.ledger.chunkInputTokens';
 
@@ -34,6 +42,9 @@ export const NOTE_COMPOSITION_DEFAULTS = {
   ledgerWaitSeconds: 120,
   allowEstimate: true,
   ledgerChunkInputTokens: 12000,
+  parallelEnabled: false,
+  parallelMaxGroups: 3,
+  parallelMaxConcurrentNotes: 0,
 } as const;
 
 function intBetween(label: string, min: number, max: number) {
@@ -156,5 +167,35 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
       'Estimated transcript tokens one fact-ledger extraction call reads; a longer encounter is extracted in several calls. Lines are never split. Default 12000.',
     default: NOTE_COMPOSITION_DEFAULTS.ledgerChunkInputTokens,
     validate: intBetween('Fact-ledger extractor input per call', 512, 65536),
+  },
+  {
+    ...PLATFORM,
+    key: NOTE_PARALLEL_ENABLED_KEY,
+    dataType: 'boolean',
+    label: 'Write notes as parallel section groups',
+    description:
+      'When on, a final note with many sections is written as 2–3 parallel section-group calls instead of one, when the model’s KV budget holds every group at once. Cuts wall time on many-small-section notes; no gain on short notes. Default off.',
+    default: NOTE_COMPOSITION_DEFAULTS.parallelEnabled,
+  },
+  {
+    ...PLATFORM,
+    key: NOTE_PARALLEL_MAX_GROUPS_KEY,
+    dataType: 'number',
+    label: 'Parallel section groups per note',
+    description:
+      'Most parallel groups one note is split into when parallel notes are on. Measured on the dev GPU: 2–3 help, 5 or more were slower every time. Default 3.',
+    default: NOTE_COMPOSITION_DEFAULTS.parallelMaxGroups,
+    validate: intBetween('Parallel section groups per note', 2, 6),
+  },
+  {
+    ...PLATFORM,
+    key: NOTE_PARALLEL_MAX_CONCURRENT_NOTES_KEY,
+    dataType: 'number',
+    label: 'Notes generated at once per harness worker',
+    description:
+      'How many notes one harness worker generates at the same time; further notes wait their turn. 0 means no limit (each call is still bounded by the per-endpoint LLM concurrency). Default 0.',
+    default: NOTE_COMPOSITION_DEFAULTS.parallelMaxConcurrentNotes,
+    validate: intBetween('Notes generated at once per harness worker', 0, 64),
+    consumedBy: ['harness'],
   },
 ];

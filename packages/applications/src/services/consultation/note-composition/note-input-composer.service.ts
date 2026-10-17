@@ -33,8 +33,15 @@ import {
   NOTE_COMPOSITION_DEFAULTS,
   NOTE_COVERAGE_REPAIR_PASSES_KEY,
   NOTE_LEDGER_WAIT_SECONDS_KEY,
+  NOTE_PARALLEL_ENABLED_KEY,
+  NOTE_PARALLEL_MAX_GROUPS_KEY,
   NOTE_TOKENIZER_ALLOW_ESTIMATE_KEY,
 } from '../../settings-registry/descriptors/consultation-note-composition.descriptors';
+import {
+  LM_STUDIO_FINALIZE_KV_FRACTION_DEFAULT,
+  LM_STUDIO_FINALIZE_KV_FRACTION_KEY,
+  lmStudioKvBudgets,
+} from '../../settings-registry/descriptors/lmstudio-serving.descriptors';
 import { CLIENT_INVESTIGATIONS_KIND_KEY, CLIENT_VITALS_KIND_KEY, contextItemDecryptor } from '../context/client-clinical-context';
 import {
   ContextJudgeUnavailableError,
@@ -67,7 +74,15 @@ import {
   renderTodayVitals,
   withoutRecordedFactsSection,
 } from './prompt-hygiene';
-import { planNoteBudget, planSectionGroups, type BudgetPlan, type NoteBudgetSettings, type PlannerPriorEncounter } from './note-budget-planner';
+import {
+  planNoteBudget,
+  planSectionGroups,
+  type BudgetPlan,
+  type NoteBudgetSettings,
+  type NoteDirectiveKind,
+  type NoteParallelSettings,
+  type PlannerPriorEncounter,
+} from './note-budget-planner';
 import {
   NOTE_INPUT_EXCEEDS_CONTEXT,
   NOTE_PLAN_EXCLUDED_ITEM_TYPES,
@@ -691,6 +706,45 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   };
 }
 
+const ALLERGY_SECTION = /allerg/i;
+const MEDICATION_SECTION = /medication|medicine|drug|prescri/i;
+
+/**
+ * TASK-1069 S4 — the directive of one LATENCY group. Every group shares the same inputs, so each is
+ * told which sections it writes, that the rest are written separately and must not be restated, and —
+ * when the note has one — which section owns allergies and current medications, so the patient-safety
+ * facts are stated once, in their own section, never duplicated across groups.
+ */
+function latencyDirective(group: readonly NoteHeading[], sections: readonly NoteHeading[]): string {
+  const keys = new Set(group.map((section) => section.key));
+  const others = sections.filter((section) => !keys.has(section.key)).map((section) => section.title);
+  const lines = [
+    `Write only these sections: ${group.map((section) => section.title).join(', ')}.`,
+    `The other sections of this note (${others.join(', ')}) are written separately. Do not write or restate them.`,
+  ];
+  const allergy = sections.find((section) => ALLERGY_SECTION.test(section.key) || ALLERGY_SECTION.test(section.title));
+  const medication = sections.find((section) => MEDICATION_SECTION.test(section.key) || MEDICATION_SECTION.test(section.title));
+  const owners = [
+    allergy && !keys.has(allergy.key) ? `Allergies are stated only under ${allergy.title}` : null,
+    medication && !keys.has(medication.key) ? `current medications only under ${medication.title}` : null,
+  ].filter((part): part is string => part !== null);
+  if (owners.length > 0) lines.push(`${owners.join('; ')}, which another call writes; do not repeat them here.`);
+  return lines.join(' ');
+}
+
+/** TASK-1069 S4 — each section's expected output: its length in the earlier draft, else the planner default. */
+function sectionWeightsOf(snapshot: NoteSourceSnapshot, sections: readonly NoteHeading[]): number[] | undefined {
+  if (!snapshot.draft) return undefined;
+  const written = noteSections(snapshot.draft.latestText, snapshot.headings);
+  return sections.map((section) => {
+    const text = written.get(section.key)?.text ?? '';
+    return text.trim() ? estimateTokens(text) : 0;
+  });
+}
+
+/** The provider names an LM Studio model is routed under (the KV-pooled engine). */
+const LM_STUDIO_PROVIDERS: ReadonlySet<string> = new Set(['lm-studio', 'lmstudio']);
+
 function directiveFor(mode: NotePlanMode, grouped: boolean, titles: readonly string[]): string {
   if (titles.length === 0) return 'Write the complete clinical note.';
   if (mode === 'section_regen')
@@ -909,11 +963,20 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     fixed,
     priorEncounters,
     sections,
-    directive: (sectionKeys, titles) => {
+    directive: (sectionKeys, titles, kind?: NoteDirectiveKind) => {
+      if (kind === 'latency') {
+        const text = latencyDirective(
+          sections.filter((section) => sectionKeys.includes(section.key)),
+          sections,
+        );
+        // Not in the counted set (the groups are chosen inside the planner): the conservative estimate.
+        return { text, tokens: tok(text) };
+      }
       const text = directiveByKeys.get(sectionKeys.join('\u0000')) ?? directiveFor(mode, grouped, titles);
       return { text, tokens: tok(text) };
     },
     tokenizer: { mode: counted.mode, id: counted.id },
+    sectionWeights: sectionWeightsOf(snapshot, sections),
     callIdPrefix: mode === 'section_regen' ? 'r' : 'c',
   });
   if (!plan.ok) {
@@ -1217,7 +1280,7 @@ export class NoteInputComposerService {
       carryAiDraft,
       sectionKeys: request.sectionKeys,
       system,
-      settings: settings.budget,
+      settings: { ...settings.budget, parallel: await this.resolveParallel(model.provider, model.contextWindow, request.tenantId) },
       planId,
       counter: (texts) =>
         this.tokenCounter.count(texts, {
@@ -1397,6 +1460,35 @@ export class NoteInputComposerService {
       allowEstimate: await read(NOTE_TOKENIZER_ALLOW_ESTIMATE_KEY, d.allowEstimate as boolean, isBool),
       ledgerWaitSeconds: await read(NOTE_LEDGER_WAIT_SECONDS_KEY, d.ledgerWaitSeconds as number, int(0, 600)),
     };
+  }
+
+  /**
+   * TASK-1069 S4 — the platform's latency-grouping switch and group cap, and the KV budget the groups
+   * are checked against. Only an LM Studio model has a KV pool: its user-lane budget is
+   * `floor(lmStudio.serving.contextLength x finalizeKvBudgetFraction)`, exactly what apps/text admits
+   * calls against; when the pool size is unresolvable, the model's own window stands in for it (the
+   * served window is never smaller than the declared one). Any other provider has no pool (`null`).
+   */
+  private async resolveParallel(provider: string, contextWindow: number, tenantId: string): Promise<NoteParallelSettings> {
+    const value = async (key: string): Promise<unknown> => {
+      if (!this.effectiveSettings) return undefined;
+      try {
+        return (await this.effectiveSettings.resolveEffective(key, { tenantId })).value;
+      } catch {
+        return undefined;
+      }
+    };
+    const enabled = (await value(NOTE_PARALLEL_ENABLED_KEY)) === true;
+    const groups = await value(NOTE_PARALLEL_MAX_GROUPS_KEY);
+    const maxGroups =
+      typeof groups === 'number' && Number.isInteger(groups) && groups >= 2 && groups <= 6 ? groups : NOTE_COMPOSITION_DEFAULTS.parallelMaxGroups;
+    if (!LM_STUDIO_PROVIDERS.has(provider)) return { enabled, maxGroups, kvBudgetTokens: null };
+    const fractionValue = await value(LM_STUDIO_FINALIZE_KV_FRACTION_KEY);
+    const fraction =
+      typeof fractionValue === 'number' && fractionValue >= 0.1 && fractionValue <= 0.9 ? fractionValue : LM_STUDIO_FINALIZE_KV_FRACTION_DEFAULT;
+    const served = await value('lmStudio.serving.contextLength');
+    const pool = typeof served === 'number' && Number.isInteger(served) && served > 1 ? served : contextWindow;
+    return { enabled, maxGroups, kvBudgetTokens: lmStudioKvBudgets(pool, pool, fraction).finalizeKvBudgetTokens };
   }
 
   /**

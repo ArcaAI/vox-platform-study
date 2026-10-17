@@ -78,6 +78,18 @@ class NotePlanReduction(_Wire):
     tokens_after: int
 
 
+class NotePlanParallel(_Wire):
+    """TASK-1069 S4 — present only on a LATENCY-grouped plan: run ``max_parallel`` calls at once,
+    with no priming call, and assemble a partial note when a group fails."""
+
+    mode: Literal["latency"]
+    groups: int = Field(ge=2)
+    max_parallel: int = Field(ge=1)
+    #: ``None`` when no KV pool applies (the wire carries ``null``).
+    kv_budget_tokens: int | None = None
+    kv_required_tokens: int
+
+
 class NotePlanBudget(_Wire):
     context_window: int
     single_pass_ratio: float
@@ -86,6 +98,7 @@ class NotePlanBudget(_Wire):
     tokenizer: NotePlanTokenizer
     strategy: BudgetStrategy
     reductions: list[NotePlanReduction] = Field(default_factory=list)
+    parallel: NotePlanParallel | None = None
 
 
 class NotePlanEncounterSource(_Wire):

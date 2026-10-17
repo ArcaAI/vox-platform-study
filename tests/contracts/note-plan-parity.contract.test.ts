@@ -77,6 +77,13 @@ describe('TASK-1045 — NotePlan v1 parity with the pinned fixture', () => {
     expect(notePlanV1Schema.safeParse({ ...plan, calls }).success).toBe(false);
   });
 
+  it('TASK-1069 S4 — a latency plan carries budget.parallel whose numbers agree with its calls', () => {
+    const plan = notePlanV1Schema.parse(fixture.notePlans.find((entry: { name: string }) => entry.name === 'latency_groups_parallel').plan);
+    expect(plan.budget.parallel?.groups).toBe(plan.calls.length);
+    expect(plan.budget.parallel?.kvRequiredTokens).toBe(plan.calls.reduce((sum, call) => sum + call.promptTokens + call.maxTokens, 0));
+    expect(plan.calls.flatMap((call) => call.sectionKeys)).toEqual(plan.headings.map((heading) => heading.key));
+  });
+
   it('states the same conventions as the fixture', () => {
     const c = fixture.conventions;
     expect([...NOTE_BLOCK_ROLES]).toEqual(c.blockOrder);
