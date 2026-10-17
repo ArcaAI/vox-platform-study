@@ -111,15 +111,39 @@ export const LM_STUDIO_LIVE_LANE_QUEUE_TIMEOUT_DEFAULT = 90;
  * The estimated prompt tokens (UTF-8 bytes / 2 — the unit of `agentic.context.realtimePrompt.maxTokens`)
  * the live generations in flight may hold before apps/text stops lending a live generation an idle
  * user-lane permit. A permit is a decode slot, not context: LM Studio serves a model's slots from ONE
- * KV cache, so slots alone admitted more long live prompts than the cache holds. Served to text as
+ * unified KV pool (`kv_unified`; its size is `lmStudio.serving.contextLength`, NOT per slot), so slots
+ * alone admitted more long live prompts than the pool holds. Served to text as
  * `lmStudioServing.liveLaneContextTokens`; like the slots, not part of the pod's boot plan.
  *
- * Default: three full-budget live prompts (3 x 24000). That estimate over-counts gemma's tokenizer
- * about 1.9x on clinical English, so it is ~38k real tokens of the 65,536-token cache, leaving the
- * rest to the pre-summary and finalize work on the user lane.
+ * TASK-1069 S2: the SERVED value is `min(this setting, pool - finalizeKvBudget)` (`lmStudioKvBudgets`),
+ * so the live and finalize shares always sum within the pool. Default 32768 = half of the 65,536 pool
+ * (one full 24,000-token live prompt plus headroom; the estimate over-counts gemma ~1.9x, so ~17k real
+ * tokens). The old default, 72,000, exceeded the pool itself.
  */
 export const LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_KEY = 'lmStudio.serving.liveLaneContextTokens';
-export const LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT = 72000;
+export const LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT = 32768;
+
+/**
+ * TASK-1069 S2 — the fraction of the KV pool the USER lane (finalize / pre-summary / any non-live
+ * lm-studio generation) may hold in flight, as estimated cost = prompt estimate + `max_tokens`.
+ * apps/text queues (bounded wait) a call that would overflow it instead of letting the engine fail
+ * every in-flight call (8 concurrent note-sized calls did, 2026-10-16). Served to text as
+ * `lmStudioServing.finalizeKvBudgetTokens = floor(contextLength x fraction)`. Default 0.5: the cost
+ * estimate over-counts, so half the pool in estimate units is conservative; raise it as measured.
+ */
+export const LM_STUDIO_FINALIZE_KV_FRACTION_KEY = 'lmStudio.serving.finalizeKvBudgetFraction';
+export const LM_STUDIO_FINALIZE_KV_FRACTION_DEFAULT = 0.5;
+
+/** The pool split served to text: finalize = floor(pool x fraction); live = min(setting, remainder) >= 1. */
+export function lmStudioKvBudgets(
+  pool: number,
+  liveSetting: number,
+  fraction: number,
+): { finalizeKvBudgetTokens: number; liveLaneContextTokens: number } {
+  const finalizeKvBudgetTokens = Math.max(1, Math.min(Math.floor(pool * fraction), pool - 1));
+  const liveLaneContextTokens = Math.max(1, Math.min(liveSetting, pool - finalizeKvBudgetTokens));
+  return { finalizeKvBudgetTokens, liveLaneContextTokens };
+}
 
 /**
  * The write-lane gate for one closed-vocabulary key. The vocabularies live in
@@ -332,9 +356,29 @@ export const LM_STUDIO_SERVING_SETTINGS: SettingDescriptor[] = [
     category: CATEGORY,
     label: 'Live documentation context budget (estimated tokens)',
     description:
-      'How much of the LM Studio context the live-documentation generations in flight may hold, in estimated prompt tokens (UTF-8 bytes / 2, the unit of agentic.context.realtimePrompt.maxTokens). A live generation always gets its reserved live-lane permit; it borrows an idle user-lane permit only while the live prompts in flight, its own included, stay within this budget, and otherwise waits for a live permit. LM Studio serves all of a model`s parallel slots from one KV cache, so this keeps concurrent long live prompts from overflowing it. Default 72000 (three full-budget live prompts). Applies live, with no restart.',
+      'How much of the LM Studio context the live-documentation generations in flight may hold, in estimated prompt tokens (UTF-8 bytes / 2, the unit of agentic.context.realtimePrompt.maxTokens). A live generation always gets its reserved live-lane permit; it borrows an idle user-lane permit only while the live prompts in flight, its own included, stay within this budget, and otherwise waits for a live permit. LM Studio serves all of a model`s parallel slots from one unified KV pool (= lmStudio.serving.contextLength, not per slot), so this keeps concurrent long live prompts from overflowing it. Default 32768; text is served min(this, pool - finalize KV budget) so both always fit the pool. Applies live, with no restart.',
     default: LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT,
     validate: wholeNumberBetween(1000, 1048576, 'Live-lane context budget'),
+  },
+  {
+    key: LM_STUDIO_FINALIZE_KV_FRACTION_KEY,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    maxScope: 'system',
+    editableBy: 'all',
+    globalOnly: true,
+    failMode: 'open-to-default',
+    category: CATEGORY,
+    label: 'Finalize KV budget (fraction of the KV pool)',
+    description:
+      'The share of LM Studio`s unified KV pool (lmStudio.serving.contextLength) that in-flight user-lane generations (finalize, pre-summary) may hold, from 0.1 to 0.9 (default 0.5). apps/text charges each call its estimated prompt tokens plus max_tokens against floor(pool x this); a call that would overflow queues for a permit, up to the 30 s wait, and is then refused with 503 CONCURRENCY_LIMIT, instead of the engine failing every in-flight call. The live-documentation budget gets the remainder at most. Applies live, with no restart.',
+    default: LM_STUDIO_FINALIZE_KV_FRACTION_DEFAULT,
+    validate: (value: unknown) => {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0.1 || value > 0.9) {
+        return 'Finalize KV budget fraction must be a number from 0.1 to 0.9.';
+      }
+    },
   },
 
   // ── JIT defaults (owner decision D-4) ────────────────────────────────────

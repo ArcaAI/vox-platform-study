@@ -3,7 +3,7 @@
 // before a live generation stops borrowing idle user-lane permits. A permit is a decode slot, not
 // context: LM Studio's slots share ONE KV cache (65,536 tokens for gemma on the cluster), and on
 // 2026-10-13 three ~18k-token live flushes on borrowed permits beside three pre-summaries
-// overflowed it. Platform-only `global-kv`, default 72000 (three full-budget live prompts), served
+// overflowed it. Platform-only `global-kv`, default 32768 (TASK-1069: was 72000 > the 65,536 KV pool; served clamped to pool - finalize budget), served
 // to text as `lmStudioServing.liveLaneContextTokens`.
 import { describe, expect, it, vi } from 'vitest';
 import type { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
@@ -51,8 +51,9 @@ describe('the live-lane context descriptor', () => {
     expect(d.description).toMatch(/realtimePrompt\.maxTokens/);
   });
 
-  it('defaults to three full-budget live prompts', () => {
-    expect(LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT).toBe(3 * AGENTIC_CONTEXT_DEFAULTS['realtimePrompt.maxTokens']);
+  it('defaults to half the KV pool, and holds at least one full-budget live prompt', () => {
+    expect(LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT).toBe(LM_STUDIO_SERVING_DEFAULTS['lmStudio.serving.contextLength'] / 2);
+    expect(LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT).toBeGreaterThanOrEqual(AGENTIC_CONTEXT_DEFAULTS['realtimePrompt.maxTokens']);
   });
 
   it('accepts whole token counts from 1000 to 1048576 and refuses anything else', () => {
@@ -74,17 +75,17 @@ describe('the live-lane context descriptor', () => {
 describe('service=text: the live-lane context budget is served', () => {
   it('serves the default beside the other live-lane values', async () => {
     const response = await serviceWith(settingsStub()).resolveForService('text');
-    expect(response.lmStudioServing).toMatchObject({ parallel: 8, liveLaneSlots: 2, liveLaneContextTokens: 72000 });
+    expect(response.lmStudioServing).toMatchObject({ parallel: 8, liveLaneSlots: 2, liveLaneContextTokens: 32768 });
   });
 
   it('serves a platform admin`s stored value', async () => {
-    const response = await serviceWith(settingsStub({ [KEY]: 40000 })).resolveForService('text');
-    expect(response.lmStudioServing).toMatchObject({ liveLaneContextTokens: 40000 });
+    const response = await serviceWith(settingsStub({ [KEY]: 20000 })).resolveForService('text');
+    expect(response.lmStudioServing).toMatchObject({ liveLaneContextTokens: 20000 });
   });
 
   it('falls back to the default when the row is unresolved', async () => {
     const response = await serviceWith(settingsStub({ [KEY]: null })).resolveForService('text');
-    expect(response.lmStudioServing).toMatchObject({ liveLaneContextTokens: 72000 });
+    expect(response.lmStudioServing).toMatchObject({ liveLaneContextTokens: 32768 });
   });
 
   it('is not part of the LM Studio pod`s boot plan', async () => {

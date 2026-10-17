@@ -40,6 +40,8 @@ import type { AiModelService } from '../ai-model/aiModel.service';
 import { derivedLocalPath } from '../ai-model/constants';
 import { declaredContextLengthOf, platformServingProfileFrom, resolveServingProfile, servingProfileOf } from '../ai-model/serving-profile.util';
 import {
+  LM_STUDIO_FINALIZE_KV_FRACTION_DEFAULT,
+  LM_STUDIO_FINALIZE_KV_FRACTION_KEY,
   LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT,
   LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_KEY,
   LM_STUDIO_LIVE_LANE_QUEUE_TIMEOUT_DEFAULT,
@@ -47,6 +49,7 @@ import {
   LM_STUDIO_LIVE_LANE_SLOTS_DEFAULT,
   LM_STUDIO_LIVE_LANE_SLOTS_KEY,
   LM_STUDIO_SERVING_DEFAULTS,
+  lmStudioKvBudgets,
   type LmStudioServingKey,
 } from '../settings-registry/descriptors/lmstudio-serving.descriptors';
 import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
@@ -493,9 +496,18 @@ export class EffectiveConfigService implements IEffectiveConfigService {
       // How much of the shared KV cache the live generations in flight may hold before a live
       // generation stops borrowing user-lane permits.
       const context = (await this.resolveKey(HOPE_SETTINGS_REGISTRY.getOrThrow(LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_KEY))).value;
-      const liveLaneContextTokens = typeof context === 'number' && context > 0 ? context : LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT;
+      const liveSetting = typeof context === 'number' && context > 0 ? context : LM_STUDIO_LIVE_LANE_CONTEXT_TOKENS_DEFAULT;
+      // TASK-1069 S2 — the KV pool is the served context window (kv_unified: one pool, not per slot).
+      // The user-lane (finalize) share and the live share are derived from it and always sum within it.
+      const pool = (await this.lmStudioValue('lmStudio.serving.contextLength')) as number;
+      const fractionValue = (await this.resolveKey(HOPE_SETTINGS_REGISTRY.getOrThrow(LM_STUDIO_FINALIZE_KV_FRACTION_KEY))).value;
+      const fraction =
+        typeof fractionValue === 'number' && fractionValue >= 0.1 && fractionValue <= 0.9
+          ? fractionValue
+          : LM_STUDIO_FINALIZE_KV_FRACTION_DEFAULT;
+      const { finalizeKvBudgetTokens, liveLaneContextTokens } = lmStudioKvBudgets(pool, liveSetting, fraction);
       const agentUrl = this.lmStudioAgentUrl();
-      const concurrency = { parallel, liveLaneSlots, liveLaneQueueTimeoutS, liveLaneContextTokens };
+      const concurrency = { parallel, liveLaneSlots, liveLaneQueueTimeoutS, liveLaneContextTokens, finalizeKvBudgetTokens };
       return agentUrl ? { ...concurrency, agentUrl } : concurrency;
     }
     if (service !== 'lmstudio') return undefined;
