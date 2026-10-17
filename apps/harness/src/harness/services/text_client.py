@@ -468,9 +468,10 @@ class TextClient:
                 ) from exc.cause
             except LlmCallTimeout as exc:
                 # The per-call governor timeout fired mid-request — the model may already
-                # be running, so treat it as a post-send failure (never re-issued).
+                # be running, so treat it as a post-send failure (the client never re-issues it;
+                # note-plan calls are retried ONCE by their caller on a timeout, other callers not).
                 raise TextServiceError(
-                    f"text generate failed (per-call timeout; not re-issued): {exc}",
+                    f"text generate failed (per-call timeout; the client does not re-issue, note-plan callers retry once): {exc}",
                     after_send=True,
                 ) from exc
             except httpx.HTTPError as exc:
@@ -564,7 +565,7 @@ class TextClient:
                 ) from exc.cause
             except LlmCallTimeout as exc:
                 raise TextServiceError(
-                    f"text stream failed (per-call timeout; not re-issued): {exc}",
+                    f"text stream failed (per-call timeout; the client does not re-issue, note-plan callers retry once): {exc}",
                     after_send=True,
                 ) from exc
             except httpx.HTTPError as exc:

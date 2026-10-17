@@ -76,7 +76,7 @@ def _governor_timeout() -> TextServiceError:
     cause = LlmCallTimeout("llm call exceeded 300s")
     try:
         raise TextServiceError(
-            f"text generate failed (per-call timeout; not re-issued): {cause}", after_send=True
+            f"text generate failed (per-call timeout; the client does not re-issue, note-plan callers retry once): {cause}", after_send=True
         ) from cause
     except TextServiceError as exc:
         return exc
