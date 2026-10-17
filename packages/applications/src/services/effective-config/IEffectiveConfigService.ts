@@ -251,6 +251,12 @@ export interface EffectiveLmStudioServingConcurrency {
    */
   liveLaneContextTokens: number;
   /**
+   * TASK-1069 S2 — `floor(contextLength x lmStudio.serving.finalizeKvBudgetFraction)`: the estimated
+   * KV cost (prompt + max_tokens) the user-lane generations in flight may hold. A call that would
+   * overflow queues. `liveLaneContextTokens` above is clamped so the two sum within the KV pool.
+   */
+  finalizeKvBudgetTokens: number;
+  /**
    * TASK-1055 wave 3 — the LM Studio residency agent (the gateway's `LMSTUDIO_AGENT_URL`). Text asks
    * it to ensure a model is loaded, with the model's serving profile, before each request. Omitted
    * when the gateway has none.

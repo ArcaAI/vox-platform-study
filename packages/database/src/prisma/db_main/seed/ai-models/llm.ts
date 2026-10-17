@@ -100,13 +100,19 @@ const LM_STUDIO_GENERATION_PARAMS: GenerationParamName[] = [...TEXT_PLANE_GENERA
  * invariant holding only at equality with no slack to absorb a mistake. That is why it is
  * declared on the PRELOADED row alone — see the E2B/E4B note at the rows themselves.
  *
- * Residency, which is the constraint that actually binds: LM Studio gives each of its
- * `LMS_PARALLEL` slots the FULL context rather than dividing it (measured — a single request
- * was served the whole configured window), so KV-cache memory scales with
- * `context x parallel`, not with context alone. At the 2026-09-18 settings (131072 x 10)
- * that was more than one RTX 2000 Ada holds: `lms ps` reported 3.35 GB of weights while
- * `nvidia-smi` reported the same PID holding 4,996 MiB on GPU0 and 8,908 MiB on GPU1 —
- * 13.9 GiB, ~10.5 GiB of it f16 KV cache, for prompts measured at ~6k tokens.
+ * Residency, which is the constraint that actually binds. CORRECTED (TASK-1069 S2, measured
+ * 2026-10-16 on the dev engine: `n_slots = 8, n_ctx_slot = 65536, kv_unified = true`): the context
+ * is ONE unified KV pool of that many cells SHARED by all `LMS_PARALLEL` slots — it is not granted
+ * per slot. A single request may use the whole pool, and concurrent requests together are bounded
+ * by it: eight note-sized calls (7k prompt + up to 2.4k output) overflowed it and ALL failed
+ * ("failed to find free space in the KV cache"). KV memory therefore scales with the pool, not
+ * with `context x parallel`; the earlier "full context per slot" reading is wrong. hope-text sizes
+ * its admission budgets from this pool (`lmStudio.serving.contextLength`, see
+ * `lmStudioKvBudgets` in the settings registry), never from a literal.
+ * At the 2026-09-18 settings (131072 x 10) the cache was still more than one RTX 2000 Ada holds:
+ * `lms ps` reported 3.35 GB of weights while `nvidia-smi` reported the same PID holding 4,996 MiB
+ * on GPU0 and 8,908 MiB on GPU1 — 13.9 GiB, ~10.5 GiB of it f16 KV cache, for prompts measured at
+ * ~6k tokens.
  *
  * ── TASK-995, owner directive 2026-09-21: 131072 -> 65536 ────────────────────────────────
  * KV-cache quantization to Q4 was investigated first and is NOT reachable on this build.

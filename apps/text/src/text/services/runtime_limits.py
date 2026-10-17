@@ -33,7 +33,7 @@ from text.core.runtime_defaults import (
     split_lm_studio_slots,
 )
 from text.providers.pool import apply_pool_policy
-from text.services.lane_admission import LiveContextLedger
+from text.services.lane_admission import KvBudgetLedger, LiveContextLedger
 from text.services.resizable_semaphore import ResizableSemaphore
 
 logger = structlog.get_logger(__name__)
@@ -113,6 +113,15 @@ def live_lane_context(state: Any) -> LiveContextLedger:
     return ledger
 
 
+def finalize_kv_ledger(state: Any) -> KvBudgetLedger:
+    """The user lane's KV ledger, materialised onto ``state`` once (no limit until served)."""
+    ledger = getattr(state, "finalize_kv_ledger", None)
+    if not isinstance(ledger, KvBudgetLedger):
+        ledger = KvBudgetLedger()
+        state.finalize_kv_ledger = ledger
+    return ledger
+
+
 def apply_live_lane(snapshot: EffectiveConfigSnapshot, state: Any) -> None:
     """Size the live lane from ``lmStudioServing.liveLaneSlots``, clamped to ``parallel``.
 
@@ -128,6 +137,9 @@ def apply_live_lane(snapshot: EffectiveConfigSnapshot, state: Any) -> None:
     context_tokens = snapshot.lm_studio_live_lane_context_tokens()
     if context_tokens is not None:
         live_lane_context(state).limit = context_tokens
+    finalize_tokens = snapshot.lm_studio_finalize_kv_budget_tokens()
+    if finalize_tokens is not None:
+        finalize_kv_ledger(state).limit = finalize_tokens
     parallel = snapshot.lm_studio_parallel()
     served = snapshot.lm_studio_live_lane_slots()
     if parallel is None and served is None:

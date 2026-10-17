@@ -7,11 +7,12 @@ user-lane permit rather than waiting while user capacity sits unused, and when b
 full it waits on both, jumping ahead of queued user-lane work on the user semaphore. The user
 lane never borrows live permits, so the reserve still holds against batch work.
 
-A permit is a decode SLOT, not context. LM Studio serves a model with one KV cache shared by all
-of its slots, so borrowing is also bounded by context: a live generation borrows only while the
+A permit is a decode SLOT, not context. LM Studio serves a model with ONE unified KV pool
+(`kv_unified`, sized `lmStudio.serving.contextLength`) shared by all of its slots, so borrowing is also bounded by context: a live generation borrows only while the
 estimated prompts of the live generations in flight, its own included, stay within
 `lmStudio.serving.liveLaneContextTokens` (`LiveContextLedger`). The reserved live permits are
-never gated — they are the floor the platform admin sized.
+never gated — they are the floor the platform admin sized. The user lane has its own ledger,
+`KvBudgetLedger` (TASK-1069 S2): live + user budgets are served to sum within the pool.
 """
 
 from __future__ import annotations
@@ -52,6 +53,45 @@ class LiveContextLedger:
 
     def release(self, tokens: int) -> None:
         self.held = max(0, self.held - tokens)
+
+
+class KvBudgetLedger:
+    """The estimated KV cost (prompt estimate + ``max_tokens``) the user-lane generations hold.
+
+    TASK-1069 S2. LM Studio's slots share ONE unified KV pool, so the permit count alone let
+    eight note-sized calls start together and overflow it, failing every one of them.
+    ``acquire`` QUEUES a call that would overflow until in-flight calls release, up to a bounded
+    wait. ``limit`` is ``lmStudioServing.finalizeKvBudgetTokens``; ``None`` (control plane not
+    answered) admits anything. A lone call larger than the whole budget still runs: refusing it
+    could never be cured by waiting.
+    """
+
+    def __init__(self, limit: int | None = None) -> None:
+        self.limit = limit
+        self.held = 0
+        self._changed = asyncio.Condition()
+
+    def _admits(self, tokens: int) -> bool:
+        return self.limit is None or self.held == 0 or self.held + tokens <= self.limit
+
+    async def acquire(self, tokens: int, timeout: float) -> None:
+        """Hold ``tokens``; raises ``TimeoutError`` after ``timeout`` with nothing held."""
+        async with self._changed:
+            try:
+                await asyncio.wait_for(
+                    self._changed.wait_for(lambda: self._admits(tokens)), timeout=timeout
+                )
+            except TimeoutError:
+                raise TimeoutError("no KV budget within the queue wait") from None
+            self.held += tokens
+
+    def release(self, tokens: int) -> None:
+        self.held = max(0, self.held - tokens)
+        asyncio.ensure_future(self._notify())
+
+    async def _notify(self) -> None:
+        async with self._changed:
+            self._changed.notify_all()
 
 
 async def acquire_live_permit(

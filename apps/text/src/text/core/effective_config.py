@@ -244,6 +244,17 @@ class EffectiveConfigSnapshot:
             return None
         return _positive_int(group.get("liveLaneContextTokens"))
 
+    def lm_studio_finalize_kv_budget_tokens(self) -> int | None:
+        """The user lane's KV budget, ``lmStudioServing.finalizeKvBudgetTokens`` (TASK-1069 S2).
+
+        Derived by the gateway from the serving KV pool (`lmStudio.serving.contextLength`) and
+        `lmStudio.serving.finalizeKvBudgetFraction`. Absent / null / invalid is "no opinion" -> None.
+        """
+        group = self.raw.get("lmStudioServing")
+        if not isinstance(group, dict):
+            return None
+        return _positive_int(group.get("finalizeKvBudgetTokens"))
+
     def lm_studio_agent_url(self) -> str | None:
         """The LM Studio residency agent, ``lmStudioServing.agentUrl`` (TASK-1055 wave 3).
 

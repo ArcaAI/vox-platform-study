@@ -131,6 +131,7 @@ from text.services.retry_handler import (
 )
 from text.services.runtime_limits import (
     lane_budget,
+    finalize_kv_ledger,
     live_lane_context,
     live_lane_queue_timeout_s,
     live_lane_semaphore,
@@ -660,9 +661,24 @@ async def generate(
         else 0
     )
 
+    # TASK-1069 S2 — the user lane's KV cost (prompt estimate + max_tokens) against the unified
+    # pool's finalize budget: a call that would overflow QUEUES instead of failing every call.
+    kv_ledger = (
+        finalize_kv_ledger(app_state)
+        if request_body.provider == LM_STUDIO_PROVIDER and live_semaphore is None
+        else None
+    )
+    kv_cost = (
+        estimated_prompt_tokens(request_body.prompt, request_body.system_prompt)
+        + (request_body.max_tokens or 0)
+        if kv_ledger is not None
+        else 0
+    )
+    holds_kv = False
+
     async def _take_permit() -> None:
         """Acquire the provider's concurrency permit, or refuse with a typed 503."""
-        nonlocal semaphore
+        nonlocal semaphore, holds_kv
         if semaphore is None:
             return
         try:
@@ -676,6 +692,13 @@ async def generate(
                 live_context.hold(live_prompt_tokens)
             else:
                 await asyncio.wait_for(semaphore.acquire(), timeout=_SEMAPHORE_ACQUIRE_TIMEOUT)
+                if kv_ledger is not None:
+                    try:
+                        await kv_ledger.acquire(kv_cost, timeout=_SEMAPHORE_ACQUIRE_TIMEOUT)
+                        holds_kv = True
+                    except BaseException:
+                        semaphore.release()
+                        raise
         except TimeoutError:
             raise ConcurrencyLimitError(
                 "Too many concurrent requests — try again later",
@@ -687,8 +710,12 @@ async def generate(
         if semaphore is None:
             return
         CONCURRENT_REQUESTS.labels(provider=request_body.provider).dec()
+        nonlocal holds_kv
         if live_context is not None:
             live_context.release(live_prompt_tokens)
+        if holds_kv and kv_ledger is not None:
+            kv_ledger.release(kv_cost)
+            holds_kv = False
         semaphore.release()
 
     await _take_permit()
