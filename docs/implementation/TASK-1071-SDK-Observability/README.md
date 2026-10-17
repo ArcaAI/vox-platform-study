@@ -195,3 +195,4 @@ Defects found live and fixed:
 | 2026-10-17 | Ticket created: current-state review, research, OD table, plan |
 | 2026-10-17 | ODs approved; lanes L1–L5 implemented, merged locally, changed-suite gate green; status Review |
 | 2026-10-17 | SDK 5.1.0 published locally; deployed via #1504; live proof passed after two infra fixes (Argo repo-server wedge, stale observability-config) |
+| 2026-10-17 | Follow-up: observability-config split into per-consumer generated ConfigMaps (otel-collector-config, tempo-config, loki-config, grafana-provisioning) in hope-v2-deployment `51a0ff2` so config edits roll their consumers; data byte-identical; not pushed |
