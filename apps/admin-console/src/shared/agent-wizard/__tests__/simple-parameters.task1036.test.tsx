@@ -59,6 +59,44 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('AgentSimpleParameters — reasoning is the tenant admin\'s choice (TASK-1069 P-1)', () => {
+  it('offers one Reasoning select, Off by default, for a text agent', async () => {
+    stub({ models: [model('m1', 'TEXT_GENERATION', BASE)] });
+    renderWithProviders(<Host task="TEXT_GENERATION" modelId="m1" />);
+    const select = await screen.findByLabelText('Reasoning');
+    expect(select.textContent).toContain('Off');
+    expect(screen.getByText(/adds latency/)).toBeTruthy();
+  });
+
+  it('is offered even before a model is bound — Off is safe on every model', async () => {
+    stub({ models: [] });
+    renderWithProviders(<Host task="TEXT_GENERATION" modelId="" />);
+    expect(await screen.findByLabelText('Reasoning')).toBeTruthy();
+  });
+
+  it('choosing High writes the posture on the agent parameters', async () => {
+    stub({ models: [model('m1', 'TEXT_GENERATION', BASE)] });
+    const onChange = vi.fn();
+    renderWithProviders(<Host task="TEXT_GENERATION" modelId="m1" onChange={onChange} initial={{ generation: { maxTokens: 900 } }} />);
+    fireEvent.keyDown(await screen.findByLabelText('Reasoning'), { key: 'ArrowDown' });
+    fireEvent.click(screen.getByRole('option', { name: 'High' }));
+    expect(onChange).toHaveBeenLastCalledWith({ generation: { maxTokens: 900, reasoning: { enabled: true, effort: 'high' } } });
+  });
+
+  it('shows the bound provider\'s enforcement note', async () => {
+    stub({ models: [model('m1', 'TEXT_GENERATION', BASE)] });
+    renderWithProviders(<Host task="TEXT_GENERATION" modelId="m1" />);
+    expect(await screen.findByText(/LM Studio has a genuine off-switch/)).toBeTruthy();
+  });
+
+  it('a speech agent has no reasoning choice', async () => {
+    stub({ models: [model('a1', 'AUTOMATIC_SPEECH_RECOGNITION', BASE)] });
+    renderWithProviders(<Host task="SPEECH_TO_TEXT" modelId="a1" />);
+    await screen.findByLabelText('Voice activity detection');
+    expect(screen.queryByLabelText('Reasoning')).toBeNull();
+  });
+});
+
 describe('AgentSimpleParameters — text generation', () => {
   it('offers temperature, max output tokens, DNA and structured output; hides every platform-managed knob', async () => {
     stub({ models: [model('m1', 'TEXT_GENERATION', BASE)] });
@@ -67,7 +105,7 @@ describe('AgentSimpleParameters — text generation', () => {
     expect(screen.getByLabelText('Max output tokens')).toBeTruthy();
     expect(screen.getByLabelText(/DNA writing style/i)).toBeTruthy();
     expect(screen.getByLabelText('Structured output')).toBeTruthy();
-    for (const hidden of ['Top P', 'Top K', 'Frequency Penalty', 'Presence Penalty', 'Seed', 'Reasoning', 'Memory']) {
+    for (const hidden of ['Top P', 'Top K', 'Frequency Penalty', 'Presence Penalty', 'Seed', 'Memory']) {
       expect(screen.queryByLabelText(hidden)).toBeNull();
     }
     expect(screen.queryByText('Platform tuning')).toBeNull();

@@ -140,8 +140,22 @@ function instructionOf(state: WizardState): Record<string, unknown> | undefined 
   return instruction && Object.keys(instruction).length ? instruction : undefined;
 }
 
+/**
+ * TASK-1069 P-1 — a text agent's reasoning defaults to OFF, and the default is WRITTEN: the editor
+ * shows an absent posture as "Off", and a harness `core.agent` call forwards only the agent's own
+ * block (absent there lets a thinking model think). An admin's own choice is never touched.
+ */
+function withReasoningDefault(task: AgentTask, parameters: Record<string, unknown>): Record<string, unknown> {
+  if (task !== 'TEXT_GENERATION') return parameters;
+  const generation = parameters.generation;
+  const block = generation && typeof generation === 'object' && !Array.isArray(generation) ? (generation as Record<string, unknown>) : {};
+  if (block.reasoning !== undefined) return parameters;
+  return { ...parameters, generation: { ...block, reasoning: { enabled: false } } };
+}
+
 export function buildCreateRequest(state: WizardState): CreateAgentRequest {
   const instruction = instructionOf(state);
+  const parameters = withReasoningDefault(state.task, state.parameters);
   return {
     slug: state.slug,
     name: state.name.trim(),
@@ -153,7 +167,7 @@ export function buildCreateRequest(state: WizardState): CreateAgentRequest {
       : {}),
     ...(state.fallbackModelIds.length ? { fallbackModelIds: state.fallbackModelIds } : {}),
     ...(instruction ? { instruction } : {}),
-    ...(Object.keys(state.parameters).length ? { parameters: state.parameters } : {}),
+    ...(Object.keys(parameters).length ? { parameters } : {}),
     ...(state.inputSchema ? { inputSchema: state.inputSchema } : {}),
     ...(state.outputSchema ? { outputSchema: state.outputSchema } : {}),
     ...(state.tags?.length ? { tags: state.tags } : {}),
@@ -203,7 +217,7 @@ export function buildEditPatch(state: WizardState): UpdateAgentRequest {
   return {
     modelId: state.modelId,
     fallbackModelIds: state.fallbackModelIds,
-    parameters: state.parameters,
+    parameters: withReasoningDefault(state.task, state.parameters),
     tags: state.tags ?? [],
     ...(instruction ? { instruction } : {}),
     ...(state.task === 'TEXT_GENERATION' ? { contextSchemaId: state.binding.contextSchemaId, contextSchemaVersionNumber: state.binding.contextSchemaVersionNumber } : {}),

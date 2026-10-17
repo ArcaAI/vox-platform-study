@@ -10,7 +10,10 @@
  *           supports them (a reasoning model takes no temperature).
  *   - TTS:  a voice picker over the model's own `capabilities.voices`, and a speed.
  *
- * Everything else — decoding, thresholds, top-p/k, penalties, seed, the reasoning posture — is
+ *   - Text, TASK-1069 P-1: the agent's reasoning, one choice (Off · Low · Medium · High, default
+ *           Off) — offered for every model, because Off is safe on all of them.
+ *
+ * Everything else — decoding, thresholds, top-p/k, penalties, seed — is
  * platform-managed (OD-11 / W2): hidden here, and the gateway answers a tenant's write with 403
  * `AGENT_PARAMETER_PLATFORM_MANAGED`. A super admin gets it in a collapsed "Platform tuning"
  * section. Guardrails are always on (OD-1), shown as a read-only row, never a switch.
@@ -31,6 +34,8 @@ import { getPath, props, setPath, type Schema, type Value } from '@/shared/agent
 import { useSession } from '@/shared/auth';
 import { isServableDocumentTemplate, useDocumentTemplateCatalog } from '@/shared/catalog';
 import { AsrPrerequisiteNotices, JsonField, ParametersForm, useTaskModelCatalogue } from './agents-feature';
+import { ReasoningChoiceField } from '@/shared/reasoning/reasoning-choice';
+import { reasoningSupportFor } from '@/shared/reasoning/reasoning-support';
 import { capabilitiesOf, hasEditablePath, type WithCapabilities } from './capabilities';
 
 const NO_TEMPLATE = '__none__';
@@ -284,6 +289,15 @@ export function AgentSimpleParameters({ task, modelId, value, onChange, document
               schema={leafSchema(task, 'generation.maxTokens')}
               value={getPath(value, ['generation', 'maxTokens'])}
               onChange={(next) => set('generation.maxTokens', next)}
+              disabled={disabled}
+            />
+          ) : null}
+          {offered('generation.reasoning.enabled') ? (
+            <ReasoningChoiceField
+              id={id('reasoning')}
+              value={getPath(value, ['generation', 'reasoning'])}
+              onChange={(next) => set('generation.reasoning', next)}
+              providerSupport={reasoningSupportFor(model?.provider)}
               disabled={disabled}
             />
           ) : null}

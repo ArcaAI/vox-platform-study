@@ -764,7 +764,18 @@ export const PLATFORM_MANAGED_KEYWORD = 'x-platformManaged';
  */
 export const TENANT_EDITABLE_PARAMETER_PATHS: Readonly<Record<AgentTask, readonly string[]>> = Object.freeze({
   SPEECH_TO_TEXT: Object.freeze(['audioFrontEnd.vad.enabled', 'audioFrontEnd.denoise.enabled', 'audioFrontEnd.diarization.enabled']),
-  TEXT_GENERATION: Object.freeze(['generation.temperature', 'generation.maxTokens', 'responseFormat', 'responseSchema', 'dna.enabled']),
+  // TASK-1069 P-1 (owner decision 2026-10-17) — reasoning is chosen PER AGENT by the tenant admin
+  // (off · low · medium · high). Agents are tenant-owned content, so the choice is the tenant's; it
+  // is not capability-gated, because "off" is safe on every model.
+  TEXT_GENERATION: Object.freeze([
+    'generation.temperature',
+    'generation.maxTokens',
+    'generation.reasoning.enabled',
+    'generation.reasoning.effort',
+    'responseFormat',
+    'responseSchema',
+    'dna.enabled',
+  ]),
   TEXT_TO_SPEECH: Object.freeze(['voice', 'speed']),
   NAMED_ENTITY_RECOGNITION: Object.freeze([] as string[]),
 });

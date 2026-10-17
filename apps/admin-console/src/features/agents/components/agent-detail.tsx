@@ -842,8 +842,9 @@ export function AgentLineageDrawer({
                       }}
                     >
                       {/* TASK-1036 W2 (§8.6) — four plain sections, nothing else: about, model,
-                          prompt, settings. Decoding, thresholds, top-p/k, penalties, seed and the
-                          reasoning budget are platform-managed (the gateway 403s a tenant write);
+                          prompt, settings. Decoding, thresholds, top-p/k, penalties and seed are
+                          platform-managed (the gateway 403s a tenant write; reasoning is the tenant's
+                          choice since TASK-1069 P-1, in the settings section);
                           the I/O contract is a platform-admin surface too. */}
                       <fieldset className="flex flex-col gap-3">
                         <legend className="mb-1 text-sm font-medium">About</legend>

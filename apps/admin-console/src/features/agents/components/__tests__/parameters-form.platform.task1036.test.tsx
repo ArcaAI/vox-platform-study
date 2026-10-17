@@ -15,11 +15,12 @@ afterEach(() => {
 });
 
 describe('ParametersForm scope="platform"', () => {
-  it('TEXT_GENERATION: shows top-p, penalties and the reasoning posture, not temperature or max tokens', () => {
+  it('TEXT_GENERATION: shows top-p and penalties, not temperature, max tokens or reasoning', () => {
     renderWithProviders(<ParametersForm task="TEXT_GENERATION" value={{}} onChange={() => undefined} scope="platform" />);
     expect(screen.getByLabelText('Top P')).toBeTruthy();
     expect(screen.getByLabelText('Frequency Penalty')).toBeTruthy();
-    expect(screen.getByText('Reasoning')).toBeTruthy();
+    // TASK-1069 P-1 — reasoning is the tenant admin's choice now, made in the simple editor.
+    expect(screen.queryByLabelText('Reasoning')).toBeNull();
     expect(screen.queryByLabelText('Temperature')).toBeNull();
     expect(screen.queryByLabelText('Max Tokens')).toBeNull();
   });

@@ -37,6 +37,26 @@ class ProviderUnavailableError(ProviderError):
     """
 
 
+class ReasoningBudgetExhaustedError(ProviderError):
+    """Reasoning was OFF, yet the engine spent the token budget reasoning (TASK-1069 R-1).
+
+    Raised only after the one guarded retry with a raised cap (`core/reasoning.py`) came back
+    empty too. A MODEL behaviour, not provider ill-health: the generate endpoint (422) neither
+    re-POSTs it nor counts it against the circuit breaker. The message is fixed and carries
+    no prompt or reasoning text (PHI).
+    """
+
+    def __init__(self, *, provider: str, model: str, reasoning_tokens: int | None) -> None:
+        super().__init__(
+            "The model spent its output budget on reasoning although reasoning is off; "
+            "no content was produced.",
+            provider=provider,
+        )
+        self.error_code = "REASONING_BUDGET_EXHAUSTED"
+        self.model = model
+        self.reasoning_tokens = reasoning_tokens
+
+
 class ProviderTimeoutError(ProviderError):
     """Provider call timed out."""
 

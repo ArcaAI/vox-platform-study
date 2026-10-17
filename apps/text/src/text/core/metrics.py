@@ -213,3 +213,12 @@ REASONING_UNENFORCEABLE_TOTAL = Counter(
     "Generations whose resolved reasoning posture the engine could not express",
     ["provider", "model", "reason"],
 )
+
+# TASK-1069 R-1 — reasoning was OFF but the engine spent the output budget reasoning
+# (empty/near-empty content, `finish_reason: length`). `outcome` is `recovered` (the one
+# raised-cap retry produced content) or `failed` (it did not; REASONING_BUDGET_EXHAUSTED).
+REASONING_BUDGET_EXHAUSTED_TOTAL = Counter(
+    "text_reasoning_budget_exhausted_total",
+    "Reasoning-off generations whose output budget was consumed by reasoning",
+    ["provider", "model", "outcome"],
+)
