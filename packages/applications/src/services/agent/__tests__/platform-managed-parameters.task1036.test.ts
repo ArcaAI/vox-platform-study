@@ -256,3 +256,28 @@ describe('import', () => {
     expect(mockAgentRepository.create).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * TASK-1069 P-1 (owner decision 2026-10-17) — reasoning is the TENANT ADMIN's choice per agent
+ * (off · low · medium · high). It left the platform-managed set: a tenant write of
+ * `generation.reasoning` is no longer a 403.
+ */
+describe('TASK-1069 P-1 — the reasoning choice is tenant-editable', () => {
+  it('lists neither reasoning leaf as platform-managed', () => {
+    expect(platformManagedParameterPaths(AgentTask.TEXT_GENERATION)).not.toContain('generation.reasoning.enabled');
+    expect(platformManagedParameterPaths(AgentTask.TEXT_GENERATION)).not.toContain('generation.reasoning.effort');
+  });
+
+  it('PASSES a tenant admin turning reasoning on at a named effort on a draft', async () => {
+    mockAgentRepository.findByIdVisible.mockResolvedValue(textAgent());
+    await makeService().update('agent-1', {
+      parameters: { generation: { temperature: 0.2, topP: 0.9, seed: 7, reasoning: { enabled: true, effort: 'high' } } },
+    });
+    expect(persistedUpdate()).toEqual({ generation: { temperature: 0.2, topP: 0.9, seed: 7, reasoning: { enabled: true, effort: 'high' } } });
+  });
+
+  it('PASSES a tenant admin creating an agent with reasoning off', async () => {
+    await makeService().create({ ...CREATE, parameters: { generation: { maxTokens: 500, reasoning: { enabled: false } } } } as never);
+    expect(mockAgentRepository.create).toHaveBeenCalledTimes(1);
+  });
+});

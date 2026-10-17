@@ -67,18 +67,19 @@ describe('x-platformManaged — every parameter except the tenant-editable allow
     for (const path of editable) expect(leafPaths.has(path), path).toBe(true);
   });
 
-  it('TEXT_GENERATION keeps temperature and maxTokens tenant-editable, locks every other generation knob', () => {
+  it('TEXT_GENERATION keeps temperature, maxTokens and the reasoning choice tenant-editable, locks every other generation knob', () => {
     const managed = platformManagedPaths('TEXT_GENERATION');
     expect(managed).not.toContain('generation.temperature');
     expect(managed).not.toContain('generation.maxTokens');
+    // TASK-1069 P-1 — the tenant admin chooses reasoning per agent (off · low · medium · high).
+    expect(managed).not.toContain('generation.reasoning.enabled');
+    expect(managed).not.toContain('generation.reasoning.effort');
     for (const path of [
       'generation.topP',
       'generation.frequencyPenalty',
       'generation.presencePenalty',
       'generation.seed',
       'generation.stopSequences',
-      'generation.reasoning.enabled',
-      'generation.reasoning.effort',
       'memory',
       'guards.input',
       'fallback.autoSwitch',
@@ -126,12 +127,16 @@ describe('tenantEditableParams(task, capabilities)', () => {
     expect(tenantEditableParams('TEXT_GENERATION', CAPS)).toEqual([
       'generation.temperature',
       'generation.maxTokens',
+      'generation.reasoning.enabled',
+      'generation.reasoning.effort',
       'responseFormat',
       'responseSchema',
       'dna.enabled',
     ]);
     expect(tenantEditableParams('TEXT_GENERATION', { ...CAPS, supportedGenerationParams: ['maxTokens'] })).not.toContain('generation.temperature');
     expect(tenantEditableParams('TEXT_GENERATION', { ...CAPS, supportedGenerationParams: [] })).toEqual([
+      'generation.reasoning.enabled',
+      'generation.reasoning.effort',
       'responseFormat',
       'responseSchema',
       'dna.enabled',
@@ -145,7 +150,14 @@ describe('tenantEditableParams(task, capabilities)', () => {
   });
 
   it('unknown capabilities hide the capability-gated params', () => {
-    expect(tenantEditableParams('TEXT_GENERATION', undefined)).toEqual(['responseFormat', 'responseSchema', 'dna.enabled']);
+    // The reasoning choice is not capability-gated (TASK-1069 P-1): "off" is safe on every model.
+    expect(tenantEditableParams('TEXT_GENERATION', undefined)).toEqual([
+      'generation.reasoning.enabled',
+      'generation.reasoning.effort',
+      'responseFormat',
+      'responseSchema',
+      'dna.enabled',
+    ]);
   });
 
   it('TEXT_TO_SPEECH offers the voice picker only when the model declares voices', () => {
