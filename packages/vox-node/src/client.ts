@@ -14,6 +14,8 @@
 
 import { ServiceAccountTokenProvider } from './core/service-account-token';
 import type { ServiceAccountCredentials } from './core/service-account-token';
+import { Telemetry, instrumentResource, loggerFromEnv } from './core/telemetry';
+import type { HopeHooks, HopeLogger } from './core/telemetry';
 import { Transport } from './core/transport';
 import {
   AdminNamespace,
@@ -26,26 +28,7 @@ import {
   WorkflowsResource,
 } from './resources';
 
-/**
- * Structured logger hook for `HopeClient`. Every method is optional so a
- * partial logger (e.g. only `error`) is valid.
- *
- * **PHI safety**: `HopeClient` never passes a request or response BODY to
- * any `HopeLogger` method — transcripts and summaries are PHI
- * (`.claude/rules/00-project-context.md`). `meta`, when present, carries only
- * non-content fields (method, path, status, requestId).
- *
- * Not yet wired to `core/transport.ts#Transport`, which has no logging hook
- * of its own (verified against the already-frozen transport core). Accepted
- * here for forward compatibility with the `HopeClient` constructor shape;
- * currently inert.
- */
-export interface HopeLogger {
-  debug?(message: string, meta?: Record<string, unknown>): void;
-  info?(message: string, meta?: Record<string, unknown>): void;
-  warn?(message: string, meta?: Record<string, unknown>): void;
-  error?(message: string, meta?: Record<string, unknown>): void;
-}
+export type { HopeHooks, HopeLogger, HopeRequestHookContext } from './core/telemetry';
 
 /** Constructor options for {@link HopeClient}. */
 export interface HopeClientOptions {
@@ -80,8 +63,28 @@ export interface HopeClientOptions {
   timeout?: number;
   /** Injectable for tests/proxies; defaults to the global `fetch`. */
   fetch?: typeof fetch;
-  /** See {@link HopeLogger}. */
+  /**
+   * Structured logger (TASK-1071) — `{ debug, info, warn, error }(message, fields)`, pino/console
+   * compatible, every method optional. Receives one line per attempt (`hope.request` /
+   * `hope.response` at debug), per retry and per final failure (`hope.retry` / `hope.error` at warn),
+   * with method, URL TEMPLATE, attempt, request id, status, duration and error class — never a body.
+   * Default: silent, unless `HOPE_LOG=debug|info|warn|error` is set, which logs to `console`.
+   */
   logger?: HopeLogger;
+  /**
+   * Request lifecycle hooks (TASK-1071): `onRequest` / `onResponse` / `onRetry` / `onError`, each
+   * given `{ operation, method, urlTemplate, attempt, requestId, status?, durationMs?, error? }`.
+   * Synchronous; a hook that throws is logged and ignored, never failing the request.
+   */
+  hooks?: HopeHooks;
+  /**
+   * `false` stops the SDK opening its own CLIENT span per HTTP attempt — set it when the host
+   * already auto-instruments `fetch`/`undici`, to avoid duplicate HTTP spans. The logical
+   * `hope.<resource>.<op>` spans and the `traceparent` header are unaffected. Default `true`.
+   * Without `@opentelemetry/api` installed and an SDK registered by the host, no span is created
+   * either way.
+   */
+  instrumentHttp?: boolean;
 }
 
 /**
@@ -192,6 +195,14 @@ export class HopeClient {
       );
     }
 
+    // One telemetry context for the client and its token-exchange transport (TASK-1071).
+    const telemetry = new Telemetry({
+      logger: options.logger ?? loggerFromEnv(),
+      hooks: options.hooks,
+      instrumentHttp: options.instrumentHttp,
+      credentialClass: options.serviceAccount ? 'service_account' : options.apiKey ? 'api_key' : 'none',
+    });
+
     const serviceAccountTokens = options.serviceAccount
       ? new ServiceAccountTokenProvider({
           // A SEPARATE, credential-less transport for the exchange call, given
@@ -203,6 +214,7 @@ export class HopeClient {
             maxRetries: options.maxRetries,
             timeoutMs: options.timeout,
             fetch: options.fetch,
+            telemetry,
           }),
           credentials: options.serviceAccount,
         })
@@ -222,6 +234,7 @@ export class HopeClient {
       // recovery (re-exchange, retry) is gateway-specific. Credentials are never sent either way —
       // they are added by `Transport`, which `fetchExternal` bypasses.
       rawFetch: options.fetch ?? fetch,
+      telemetry,
     });
 
     // Which credential class this client carries is fixed at construction (the
@@ -230,13 +243,17 @@ export class HopeClient {
     // that acts on it — see `resources/workflows.ts#assertApiKeyPlane`.
     const isServiceAccount = options.serviceAccount !== undefined;
 
-    this.consultations = new ConsultationsResource(transport, isServiceAccount, { fetch: options.fetch ?? fetch });
-    this.jobs = new JobsResource(transport);
-    this.stt = new SttResource(transport);
-    this.tenants = new TenantsResource(transport);
-    this.workflows = new WorkflowsResource(transport, isServiceAccount);
-    this.agents = new AgentsResource(transport);
-    this.dnaWritingStyle = new DnaWritingStyleResource(transport);
-    this.admin = new AdminNamespace(transport);
+    // Every resource method runs as the logical operation `hope.<resource>.<method>` — the INTERNAL
+    // span that parents its HTTP spans and the `operation` its hooks report. See
+    // `core/telemetry.ts#instrumentResource`.
+    const instrument = <R extends object>(name: string, resource: R): R => instrumentResource(telemetry, `hope.${name}`, resource);
+    this.consultations = instrument('consultations', new ConsultationsResource(transport, isServiceAccount, { fetch: options.fetch ?? fetch }));
+    this.jobs = instrument('jobs', new JobsResource(transport));
+    this.stt = instrument('stt', new SttResource(transport));
+    this.tenants = instrument('tenants', new TenantsResource(transport));
+    this.workflows = instrument('workflows', new WorkflowsResource(transport, isServiceAccount));
+    this.agents = instrument('agents', new AgentsResource(transport));
+    this.dnaWritingStyle = instrument('dnaWritingStyle', new DnaWritingStyleResource(transport));
+    this.admin = instrument('admin', new AdminNamespace(transport));
   }
 }

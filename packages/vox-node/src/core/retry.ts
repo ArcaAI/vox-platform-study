@@ -127,6 +127,12 @@ export interface ExecuteWithRetryOptions {
   sleep?: (ms: number) => Promise<void>;
   /** See {@link ShouldRetryInput.nonRetryableStatuses}. */
   nonRetryableStatuses?: ReadonlySet<number>;
+  /**
+   * Called once per retry, after the decision to retry and BEFORE the backoff wait, with the
+   * 0-based number of the attempt that failed and its error (TASK-1071 — the transport's
+   * `onRetry` hook and log line). Must not throw; a throw propagates as the call's failure.
+   */
+  onRetry?: (info: { attempt: number; error: unknown; delayMs: number }) => void;
 }
 
 /**
@@ -168,7 +174,9 @@ export async function executeWithRetry<T>(attempt: (attemptNumber: number) => Pr
       });
       if (!canRetry) throw err;
 
-      await sleep(resolveDelayMs(attemptNumber, backoffOptions, retryAfterMs));
+      const delayMs = resolveDelayMs(attemptNumber, backoffOptions, retryAfterMs);
+      options.onRetry?.({ attempt: attemptNumber, error: err, delayMs });
+      await sleep(delayMs);
       attemptNumber += 1;
     }
   }

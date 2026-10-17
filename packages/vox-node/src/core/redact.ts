@@ -106,3 +106,32 @@ export class RedactedValue<T> {
 export function redact<T>(value: T): RedactedValue<T> {
   return new RedactedValue(value);
 }
+
+/** An email address. */
+const EMAIL_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi;
+/** A UUID — every patient, consultation, user and run id on this platform is one. */
+const UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+/** A run of digits and phone/date separators; redacted only when it holds {@link MIN_REDACTED_DIGITS}+ digits. */
+const DIGIT_RUN_PATTERN = /\+?\d[\d\s()./-]*\d/g;
+/**
+ * Seven digits is the floor for a phone number, an MRN or a full date (`1984-03-07` holds eight),
+ * and is above every status code, limit and count a gateway message legitimately carries.
+ */
+const MIN_REDACTED_DIGITS = 7;
+
+/**
+ * Scrub free text — an error message, a validation problem — of the identifier shapes a gateway
+ * message can echo back from a request: email addresses, UUIDs, and digit runs long enough to be a
+ * phone number, an MRN or a date of birth (TASK-1071).
+ *
+ * This is a PATTERN scrubber, not a guarantee: it cannot recognise a name. It exists because an
+ * error's `message` is the one string every host logger and error tracker records verbatim, so it
+ * is applied once, when a `HopeAPIError` is constructed (`core/errors.ts`). Bodies never reach an
+ * error at all — that guarantee stays structural ({@link RedactedValue}).
+ */
+export function redactText(text: string): string {
+  return text
+    .replace(EMAIL_PATTERN, REDACTED_PLACEHOLDER)
+    .replace(UUID_PATTERN, REDACTED_PLACEHOLDER)
+    .replace(DIGIT_RUN_PATTERN, (run) => ((run.match(/\d/g)?.length ?? 0) >= MIN_REDACTED_DIGITS ? REDACTED_PLACEHOLDER : run));
+}

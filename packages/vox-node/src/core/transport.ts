@@ -8,9 +8,12 @@
  */
 
 import { APIConnectionError, APITimeoutError, fromResponse } from './errors';
+import { generateUuidV7 } from './idempotency';
 import type { HeaderInput } from './redact';
 import { executeWithRetry } from './retry';
 import { SERVICE_ACCOUNT_TOKEN_HEADER } from './service-account-token';
+import { Telemetry } from './telemetry';
+import type { HttpCall } from './telemetry';
 import type { QueryValue } from './url';
 import { buildUrl } from './url';
 import { resolveSdkVersion } from './version';
@@ -92,7 +95,18 @@ export interface TransportConfig {
   random?: () => number;
   /** Injectable sleep for `executeWithRetry`'s backoff wait. Defaults to a real `setTimeout`-based sleep. */
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Spans, `traceparent`, logger and hooks for every call (TASK-1071, `core/telemetry.ts`).
+   * `HopeClient` passes one shared instance; omitted → a silent default that still traces when the
+   * host has registered an OpenTelemetry SDK.
+   */
+  telemetry?: Telemetry;
 }
+
+/** The header the gateway reads (and echoes) as the request id — `apps/api/src/request-id.ts`. */
+const REQUEST_ID_HEADER = 'X-Request-Id';
+
+let defaultTelemetry: Telemetry | undefined;
 
 /** Per-call request options. */
 export interface TransportRequestOptions {
@@ -135,9 +149,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-async function buildHeaders(config: TransportConfig, options: TransportRequestOptions): Promise<Headers> {
+async function buildHeaders(config: TransportConfig, options: TransportRequestOptions, requestId: string): Promise<Headers> {
   const headers = new Headers();
   headers.set('User-Agent', config.userAgent ?? SDK_USER_AGENT);
+  headers.set(REQUEST_ID_HEADER, requestId);
   if (options.body !== undefined && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   if (config.apiKey) headers.set('X-API-Key', config.apiKey);
   if (config.getToken) {
@@ -181,10 +196,12 @@ async function parseJsonBody(response: Response): Promise<unknown> {
 export class Transport {
   private readonly config: TransportConfig;
   private readonly fetchImpl: typeof fetch;
+  private readonly telemetry: Telemetry;
 
   constructor(config: TransportConfig) {
     this.config = config;
     this.fetchImpl = config.fetch ?? fetch;
+    this.telemetry = config.telemetry ?? (defaultTelemetry ??= new Telemetry());
   }
 
   /**
@@ -222,30 +239,71 @@ export class Transport {
     return impl(url, { method: 'GET', signal: init.signal });
   }
 
-  /** Perform one HTTP attempt (no retry) and return the raw `Response`. Throws {@link APIConnectionError}/{@link APITimeoutError} on a connect-phase or timeout failure. */
-  private async performAttempt(options: TransportRequestOptions): Promise<Response> {
-    const method = options.method ?? 'GET';
+  /**
+   * Perform one HTTP attempt (no retry) and return the raw `Response` plus the attempt's telemetry
+   * handle, which the caller ENDS once it knows the outcome (an error response is only an error
+   * after its body was read). Throws {@link APIConnectionError}/{@link APITimeoutError} on a
+   * connect-phase or timeout failure, carrying the call's request id.
+   */
+  private async performAttempt(options: TransportRequestOptions, call: HttpCall, attemptNumber: number) {
     const url = buildUrl(this.config.baseUrl, options.path, { query: options.query });
-    const headers = await buildHeaders(this.config, options);
+    const headers = await buildHeaders(this.config, options, call.requestId);
     const signal = composeSignal(options.timeoutMs ?? this.config.timeoutMs ?? DEFAULT_TIMEOUT_MS, options.signal);
 
-    const init: RequestInit = { method, headers, signal };
+    const init: RequestInit = { method: call.method, headers, signal };
     if (options.body !== undefined) init.body = options.body instanceof FormData ? options.body : JSON.stringify(options.body);
 
+    const attempt = this.telemetry.startAttempt(call, attemptNumber);
+    attempt.inject(headers);
+    const startedAt = performance.now();
+    let response: Response;
     try {
-      return await this.fetchImpl(url, init);
+      response = await this.fetchImpl(url, init);
     } catch (err) {
-      const name = isRecord(err) && typeof err.name === 'string' ? err.name : undefined;
-      if (name === 'TimeoutError') {
-        throw new APITimeoutError({ cause: err });
-      }
-      if (name === 'AbortError' && options.signal?.aborted) {
-        // The CALLER's own signal fired — not a connection failure, and not
-        // retryable; let the caller's abort reason propagate as-is.
-        throw err;
-      }
-      const message = err instanceof Error ? err.message : String(err);
-      throw new APIConnectionError({ message, cause: err });
+      const failure = mapFetchError(err, options, call.requestId);
+      attempt.end(failure);
+      throw failure;
+    }
+    attempt.responded(response.status, performance.now() - startedAt);
+    return { response, attempt };
+  }
+
+  /** Mint (or adopt the caller's) request id and describe the call for telemetry. */
+  private describeCall(options: TransportRequestOptions): HttpCall {
+    const callerRequestId = options.headers ? new Headers(options.headers).get(REQUEST_ID_HEADER) : null;
+    return this.telemetry.describeCall({
+      method: (options.method ?? 'GET').toUpperCase(),
+      path: options.path,
+      baseUrl: this.config.baseUrl,
+      requestId: callerRequestId ?? generateUuidV7(),
+    });
+  }
+
+  /**
+   * One logical call: a request id shared by every attempt, `handle` applied to each response,
+   * retries per `core/retry.ts`, and the hooks/spans around all of it.
+   */
+  private async runCall<T>(options: TransportRequestOptions, handle: (response: Response, call: HttpCall) => Promise<T>): Promise<T> {
+    if (!this.telemetry.loaded) await this.telemetry.ready;
+    const call = this.describeCall(options);
+    try {
+      return await executeWithRetry(
+        async (attemptNumber) => {
+          const { response, attempt } = await this.performAttempt(options, call, attemptNumber);
+          try {
+            const result = await handle(response, call);
+            attempt.end();
+            return result;
+          } catch (err) {
+            attempt.end(err);
+            throw err;
+          }
+        },
+        { ...this.retryOptions(options), onRetry: ({ error }) => this.telemetry.retrying(call, error) },
+      );
+    } catch (err) {
+      this.telemetry.failed(call, err);
+      throw err;
     }
   }
 
@@ -268,14 +326,13 @@ export class Transport {
    * for a non-2xx response, after retrying per `core/retry.ts`.
    */
   async request<T = unknown>(options: TransportRequestOptions): Promise<T> {
-    return executeWithRetry(async () => {
-      const response = await this.performAttempt(options);
+    return this.runCall(options, async (response, call) => {
       const body = await parseJsonBody(response);
       if (!response.ok) {
-        throw fromResponse(response, body);
+        throw fromResponse(response, body, { fallbackRequestId: call.requestId });
       }
       return body as T;
-    }, this.retryOptions(options));
+    });
   }
 
   /**
@@ -285,13 +342,27 @@ export class Transport {
    * body is read once, to build the error, only in that failure path).
    */
   async stream(options: TransportRequestOptions): Promise<Response> {
-    return executeWithRetry(async () => {
-      const response = await this.performAttempt(options);
+    return this.runCall(options, async (response, call) => {
       if (!response.ok) {
         const body = await parseJsonBody(response);
-        throw fromResponse(response, body);
+        throw fromResponse(response, body, { fallbackRequestId: call.requestId });
       }
       return response;
-    }, this.retryOptions(options));
+    });
   }
+}
+
+/** Map a `fetch` rejection: a timeout, the caller's own abort (re-thrown as-is), or a connection failure. */
+function mapFetchError(err: unknown, options: TransportRequestOptions, requestId: string): unknown {
+  const name = isRecord(err) && typeof err.name === 'string' ? err.name : undefined;
+  if (name === 'TimeoutError') {
+    return new APITimeoutError({ cause: err, requestId });
+  }
+  if (name === 'AbortError' && options.signal?.aborted) {
+    // The CALLER's own signal fired — not a connection failure, and not
+    // retryable; let the caller's abort reason propagate as-is.
+    return err;
+  }
+  const message = err instanceof Error ? err.message : String(err);
+  return new APIConnectionError({ message, cause: err, requestId });
 }
