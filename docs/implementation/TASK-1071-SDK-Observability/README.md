@@ -92,6 +92,24 @@ gateway `X-Request-Id`, and an alert fires on SDK error-rate spikes — with zer
 
 ## 5. Implementation Plan (after OD sign-off)
 
+### Frozen contract (2026-10-17, all lanes)
+
+| Item | Value |
+|---|---|
+| Tracer / logger name | the package name (`@arcaai/vox`, `@arcaai/vox-node`) + package version |
+| OTel dependency | `@opentelemetry/api` `^1.9.0` OPTIONAL peer (`peerDependenciesMeta.optional`); loaded lazily; absent → no-op, never throws |
+| Logical span name | `hope.<resource>.<op>` (e.g. `hope.consultations.open`, `hope.workflows.run`), kind INTERNAL, parent of the HTTP span |
+| HTTP span name | `{METHOD} {routeTemplate}` (ids replaced by `:id`), kind CLIENT, only when the SDK owns the fetch AND `instrumentHttp !== false` |
+| Attributes (allow-list) | `hope.sdk.name`, `hope.sdk.version`, `hope.operation`, `hope.request_id`, `hope.error.code`, `hope.credential_class`, `http.request.method`, `http.response.status_code`, `url.template`, `server.address`, `error.type`, `exception.type` |
+| Never | patient/consultation/user/run ids, URL paths with ids, bodies, transcripts, headers other than the above |
+| Request id | SDK mints a UUIDv7 `X-Request-Id` per logical call (retries reuse it); errors carry the gateway-echoed `X-Request-Id` (fallback: the minted one) |
+| Propagation | W3C `traceparent`/`tracestate` via `propagation.inject(context.active(), headers)`; WS upgrades carry it as the existing handshake allows |
+| Logger shape | `{ debug, info, warn, error }(msg: string, fields?: Record<string, unknown>)`; vox-node default silent, `HOPE_LOG=debug|info|warn|error` → console |
+| Hooks (vox-node) | `hooks: { onRequest(ctx), onResponse(ctx), onRetry(ctx), onError(ctx) }` — ctx = `{ operation, method, urlTemplate, attempt, requestId, status?, durationMs?, error? }`, no bodies |
+| Browser ingest | `POST /api/v1/telemetry/v1/traces` and `/api/v1/telemetry/v1/logs`, OTLP/HTTP **JSON** only, ≤ 256 KiB (413), authenticated (JWT / API key scope `telemetry:write` / svc `svc:telemetry:write`), throttled; gateway OVERWRITES resource attrs `hope.tenant_id` + `hope.credential_class`, forwards to `OTEL_COLLECTOR_HTTP_URL` (`/v1/traces`, `/v1/logs`); unset → `202` and drop |
+| New env | `OTEL_COLLECTOR_HTTP_URL` (bootstrap transport address; dev overlay `http://otel-collector:4318`) |
+| Browser sampling | `ParentBased(TraceIdRatio)` at the host; SDK reads `telemetry.browser.sampleRatio` (global-kv, default `0.1`) only to decide whether its OWN log transport ships non-error logs; errors always shipped |
+
 ### Lanes (disjoint files)
 
 | Lane | Scope | Files |
