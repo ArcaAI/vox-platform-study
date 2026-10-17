@@ -1,8 +1,9 @@
-import { EffectiveSettingsModule } from '@arcaai/applications';
+import { EffectiveSettingsModule, NoteParallelSuggestionServiceModule } from '@arcaai/applications';
 import { Module } from '@nestjs/common';
 import { SettingsActionConfirmationsController } from './settings-action-confirmations.controller';
 import { SettingsCatalogController } from './settings-catalog.controller';
 import { SettingsFeaturesController } from './settings-features.controller';
+import { SettingsNoteParallelController } from './settings-note-parallel.controller';
 import { SettingsRegistryWriteController } from './settings-registry-write.controller';
 
 /**
@@ -14,7 +15,7 @@ import { SettingsRegistryWriteController } from './settings-registry-write.contr
  * `admin/settings/catalog` route registers ahead of `admin/settings/:id`.
  */
 @Module({
-  imports: [EffectiveSettingsModule],
+  imports: [EffectiveSettingsModule, NoteParallelSuggestionServiceModule],
   // `SettingsRegistryWriteController` adds the static
   // `admin/settings/registry/:key` read/write lane. It rides the same
   // registered-before-GlobalSettingModule mechanism as the catalog routes.
@@ -23,6 +24,14 @@ import { SettingsRegistryWriteController } from './settings-registry-write.contr
   // mechanism as the other two, so the static segment wins over `:id`.
   // `SettingsActionConfirmationsController` adds the TASK-1057 action-confirmation policy
   // (`admin/settings/action-confirmations*`), same mechanism.
-  controllers: [SettingsCatalogController, SettingsRegistryWriteController, SettingsFeaturesController, SettingsActionConfirmationsController],
+  // `SettingsNoteParallelController` adds the TASK-1069 note-parallelism suggestion
+  // (`admin/settings/note-plan/parallel/suggestion`), same mechanism.
+  controllers: [
+    SettingsCatalogController,
+    SettingsRegistryWriteController,
+    SettingsFeaturesController,
+    SettingsActionConfirmationsController,
+    SettingsNoteParallelController,
+  ],
 })
 export class SettingsCatalogModule {}

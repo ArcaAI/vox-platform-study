@@ -49,6 +49,8 @@ export * from './ai-provider-connection';
 export * from './ai-routing-policy';
 // The read side: per-service effective-config for the Python pull clients.
 export * from './effective-config';
+// TASK-1069 P-11 — the capacity-based note-parallelism suggestion (platform settings screen).
+export * from './note-plan-parallel';
 // MCP external-tools registry admin (super-admin CRUD + registry reads).
 export * from './mcp-server';
 // Editable realtime-pipeline policy (cascade admin surface).
