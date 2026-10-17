@@ -88,6 +88,30 @@ def is_transient_call_failure(exc: BaseException) -> bool:
     return exc.after_send
 
 
+#: apps/text's 422 ``error_code`` for a reasoning-off call whose budget went to reasoning (L-C R-1).
+REASONING_BUDGET_EXHAUSTED = "REASONING_BUDGET_EXHAUSTED"
+
+
+def is_reasoning_budget_exhausted(exc: BaseException) -> bool:
+    """Text's 422 ``REASONING_BUDGET_EXHAUSTED``: the model reasoned its budget away although
+    reasoning was off, after text's own raised-cap retry. A MODEL behaviour — the same model on
+    another candidate would do the same — so the call is neither re-issued nor walked on."""
+    cause = getattr(exc, "__cause__", None)
+    if not isinstance(exc, TextServiceError) or not isinstance(cause, httpx.HTTPStatusError):
+        return False
+    if cause.response.status_code != 422:
+        return False
+    try:
+        body = cause.response.json()
+    except ValueError:
+        return False
+    return isinstance(body, dict) and REASONING_BUDGET_EXHAUSTED in (
+        body.get("error_code"),
+        body.get("code"),
+        body.get("errorCode"),
+    )
+
+
 @dataclass(frozen=True)
 class PlanAttempt:
     """One candidate a plan call may run on (credential carried, never logged)."""
@@ -179,6 +203,8 @@ def walk_attempts(
                     raise
                 except TextServiceError as exc:
                     lost.append(FailedLeg(attempt, index, started, datetime.now(UTC), exc))
+                    if is_reasoning_budget_exhausted(exc):
+                        raise NoteCallAttemptsLost(exc, attempt, tuple(lost[:-1])) from exc
                     if retried or not is_transient_call_failure(exc):
                         break
                     retried = True

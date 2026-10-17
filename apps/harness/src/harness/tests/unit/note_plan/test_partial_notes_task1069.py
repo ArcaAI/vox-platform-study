@@ -277,3 +277,50 @@ async def test_the_governed_finalizer_stores_a_partial_note_and_logs_it(monkeypa
     assert SECTION_NOT_GENERATED_MARKER in persisted[0].content
     partial = [e for e in events if e["event"] == "harness.note_plan.partial_note"]
     assert [e["call_id"] for e in partial if e["call_kind"] == "call"] == ["g2"]
+
+
+def _reasoning_exhausted() -> TextServiceError:
+    request = httpx.Request("POST", "http://text/api/v1/generate")
+    response = httpx.Response(
+        422,
+        request=request,
+        json={"error_code": "REASONING_BUDGET_EXHAUSTED", "message": "reasoning ate the budget"},
+    )
+    return _chained(
+        "text generate failed: 422",
+        httpx.HTTPStatusError("422", request=request, response=response),
+    )
+
+
+async def test_reasoning_budget_exhausted_does_not_walk_to_another_candidate() -> None:
+    """Coordinator note (lane L-C): text already retried once with a raised cap; the same model on
+    another candidate would think the same way. The group fails (and degrades the note)."""
+    tried: list[str] = []
+
+    async def call(request: NoteCallRequest, attempt: PlanAttempt, index: int) -> NoteCallResult:
+        tried.append(attempt.provider)
+        raise _reasoning_exhausted()
+
+    generate = walk_attempts(
+        [PRIMARY, PlanAttempt(provider="vllm", model="gemma")], call, allows_another=lambda: True
+    )
+    with pytest.raises(Exception):  # noqa: B017,PT011 — the walk's carrier
+        await generate(
+            NoteCallRequest(
+                call_id="g2",
+                call_index=2,
+                section_keys=("plan",),
+                system=None,
+                user="u",
+                max_tokens=900,
+            )
+        )
+    assert tried == ["lmstudio"]
+
+
+async def test_a_group_whose_reasoning_ate_its_budget_degrades_the_note() -> None:
+    plan = _plan()
+    execution = await execute_plan(
+        plan, system=None, user_prefix="P", generate=_failing("g2", error=_reasoning_exhausted())
+    )
+    assert execution.failed_section_keys == ("assessment", "plan")
