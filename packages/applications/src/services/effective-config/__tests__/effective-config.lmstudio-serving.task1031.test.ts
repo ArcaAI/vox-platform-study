@@ -178,13 +178,15 @@ describe('TASK-1031 — service=text: the lm-studio concurrency', () => {
       parallel: 8,
       liveLaneSlots: 2,
       liveLaneQueueTimeoutS: 90,
-      liveLaneContextTokens: 72000,
+      liveLaneContextTokens: 32768,
+      finalizeKvBudgetTokens: 32768,
     });
     expect((await serviceWith(settingsStub({ 'lmStudio.serving.parallel': 12 })).resolveForService('text')).lmStudioServing).toEqual({
       parallel: 12,
       liveLaneSlots: 2,
       liveLaneQueueTimeoutS: 90,
-      liveLaneContextTokens: 72000,
+      liveLaneContextTokens: 32768,
+      finalizeKvBudgetTokens: 32768,
     });
   });
 

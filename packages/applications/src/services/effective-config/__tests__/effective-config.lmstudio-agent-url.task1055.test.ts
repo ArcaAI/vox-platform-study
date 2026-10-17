@@ -31,7 +31,8 @@ describe('TASK-1055 wave 3 — service=text: the LM Studio residency agent addre
       parallel: PARALLEL,
       liveLaneSlots: 2,
       liveLaneQueueTimeoutS: 90,
-      liveLaneContextTokens: 72000,
+      liveLaneContextTokens: 32768,
+      finalizeKvBudgetTokens: 32768,
       agentUrl: 'http://hope-lmstudio:8869',
     });
   });
@@ -41,13 +42,15 @@ describe('TASK-1055 wave 3 — service=text: the LM Studio residency agent addre
       parallel: PARALLEL,
       liveLaneSlots: 2,
       liveLaneQueueTimeoutS: 90,
-      liveLaneContextTokens: 72000,
+      liveLaneContextTokens: 32768,
+      finalizeKvBudgetTokens: 32768,
     });
     expect((await serviceWith('  ').resolveForService('text')).lmStudioServing).toEqual({
       parallel: PARALLEL,
       liveLaneSlots: 2,
       liveLaneQueueTimeoutS: 90,
-      liveLaneContextTokens: 72000,
+      liveLaneContextTokens: 32768,
+      finalizeKvBudgetTokens: 32768,
     });
   });
 

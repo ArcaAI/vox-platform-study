@@ -32,6 +32,8 @@ ALLOWED_GEN_AI_ATTRIBUTES = frozenset(
         # Included here because the scan below matches every `gen_ai.*`
         # string literal, not attribute-set calls specifically.
         "gen_ai.generate",
+        # TASK-1069 R-1: an outcome enum (retrying|recovered|failed), never content.
+        "gen_ai.reasoning.budget_exhausted",
         "gen_ai.generate_stream",
         # Span attribute keys.
         "gen_ai.system",

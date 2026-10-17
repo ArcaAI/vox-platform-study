@@ -13,9 +13,7 @@ import { HOPE_SETTINGS_REGISTRY } from '../../settings-registry/registry';
 import { EffectiveConfigService } from '../effective-config.service';
 
 const SYSTEM = '00000000-0000-0000-0000-000000000000';
-const contract = JSON.parse(
-  readFileSync(resolve(__dirname, '../../../../../../tests/contracts/model-residency-task1055.fixture.json'), 'utf8'),
-);
+const contract = JSON.parse(readFileSync(resolve(__dirname, '../../../../../../tests/contracts/model-residency-task1055.fixture.json'), 'utf8'));
 const WAVE3_PLAN = contract.wave3.lmStudioOnDemand.effectiveConfig.lmStudioServing;
 
 /** The contract's platform defaults (context 32768, parallel 10, GPU 1, q4_0 KV). */
@@ -121,6 +119,12 @@ describe('TASK-1055 wave 3 — service=lmstudio serves a profile for every enabl
   });
 
   it('does not serve profiles to text', async () => {
-    expect((await serviceWith(repoStub([GEMMA])).resolveForService('text')).lmStudioServing).toEqual({ parallel: 10, liveLaneSlots: 2, liveLaneQueueTimeoutS: 90, liveLaneContextTokens: 72000 });
+    expect((await serviceWith(repoStub([GEMMA])).resolveForService('text')).lmStudioServing).toEqual({
+      parallel: 10,
+      liveLaneSlots: 2,
+      liveLaneQueueTimeoutS: 90,
+      liveLaneContextTokens: 16384,
+      finalizeKvBudgetTokens: 16384 /* TASK-1069: this fixture serves a 32,768 pool, split in half */,
+    });
   });
 });
