@@ -53,6 +53,7 @@ from harness.services.note_plan.executor import (
     call_step_offset,
     execute_plan,
     failed_call_log_fields,
+    note_plan_call_key,
     note_run_stats,
     stop_reason_of,
     summed_usage,
@@ -1973,6 +1974,10 @@ async def _run_note_plan_finalizer(
             # The agent's reasoning posture: a model that reasons unasked spends the section
             # budget on thinking and the answer is cut off.
             reasoning=generation.get("reasoning"),
+            # TASK-1069 S4 — stable across a retry of this activity and distinct per call, so a
+            # re-run is answered from Text's cache. A cut-off call's retry and a fallback
+            # candidate are different generations and take their own suffix.
+            idempotency_key=note_plan_call_key(plan.plan_id, request, index),
             # TASK-1050 — correlated to THIS call's own LLM_CALL step, and the resolved hold's
             # override when the walk re-runs the node.
             correlation=_guardrail_correlation(

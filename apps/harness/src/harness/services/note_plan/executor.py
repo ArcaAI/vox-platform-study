@@ -295,6 +295,22 @@ def failed_call_log_fields(records: Sequence[NoteCallRecord]) -> list[dict[str, 
 GenerateFn = Callable[[NoteCallRequest], Awaitable[NoteCallResult]]
 
 
+def note_plan_call_key(plan_id: str, request: NoteCallRequest, fallback_index: int = 0) -> str:
+    """TASK-1069 S4 — the governed finalizer's Idempotency-Key for one plan call.
+
+    ``note-plan:{plan_id}:{call_id}[:retry:N][:fallback:i]`` — a plan id is unique per composition,
+    so the key is stable across a retry of the activity (a re-run is answered from Text's cache) and
+    distinct per call. A cut-off call's retry (more room) and a fallback candidate are different
+    generations and take their own suffix, or Text's cache would answer them with the first one.
+    """
+    key = f"note-plan:{plan_id}:{request.call_id}"
+    if request.retry:
+        key += f":retry:{request.retry}"
+    if fallback_index:
+        key += f":fallback:{fallback_index}"
+    return key
+
+
 def render_user_prefix(plan: NotePlanV1) -> str:
     """The plan's blocks, in plan order, wrapped as external data — the shared call prefix."""
     return compose_messages(
@@ -444,6 +460,12 @@ async def execute_plan(
         if missing:
             raise ValueError(f"preserved section text missing for: {missing}")
 
+    # TASK-1069 S4 — a LATENCY plan was split to cut wall time: its groups run at the plan's own
+    # parallelism and are never primed (P-7: L0 measured that a prime warms exactly one slot, and
+    # running it alone first adds its whole latency to the note's).
+    if plan.budget.parallel is not None:
+        prime_shared_prefix = False
+        max_parallel = min(max_parallel, plan.budget.parallel.max_parallel)
     gate = asyncio.Semaphore(max(1, min(max_parallel, MAX_PARALLEL_CALLS)))
     requests = [
         NoteCallRequest(
