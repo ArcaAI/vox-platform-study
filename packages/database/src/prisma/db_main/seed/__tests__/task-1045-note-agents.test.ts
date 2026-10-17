@@ -43,7 +43,8 @@ describe('the finalizer is transcript-based', () => {
     expect(prompt).toContain('the LATEST encounter wins');
     expect(prompt).toContain('states the change explicitly');
     expect(prompt).toContain('copied verbatim from its source');
-    expect(prompt).toContain('`sources`');
+    // TASK-1069 S1 — the sources are read off these inline citations, never listed by the model.
+    expect(prompt).toContain('Every statement ends with the label of its source line');
   });
 
   it('keeps the headings, redaction and style bindings', () => {

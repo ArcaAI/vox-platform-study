@@ -1940,6 +1940,64 @@ def cite_segment_labels_only(plan: NotePlanV1, text: str) -> str:
     return cleaned
 
 
+# --- What code derives from the note text (TASK-1069 S1) ---------------------------------------
+# The model writes the sections only; a section's sources and the note's redactions are read off
+# the text it wrote, so they can never disagree with it and never echo an identifier.
+
+#: A redaction placeholder the finalizer writes in a name's place: one upper-case token of two or
+#: more characters ("[NAME]", "[ID]", "[PHONE]") — never a label, a label's shape or a link's text.
+_REDACTION_PLACEHOLDER = re.compile(r"^[A-Z][A-Z0-9_-]+$")
+
+
+def cited_labels(text: str) -> list[str]:
+    """A section's ``sources`` as the coverage check reads them, in order, once each: every label
+    its citation brackets name (fact ids included), and each bracketed NAME in a citation's place
+    as written (``[Today]`` cites that block; ``[Clinic Vitals]``, which no input carries, is then
+    reported unresolved). A redaction placeholder, a name under three letters, a label's shape
+    (the check reads those itself) and a link's text are not citations."""
+    refs: list[str] = []
+    for match in _BRACKET.finditer(text):
+        cited_here = _CITATION_POSITION.match(match.string, match.end()) is not None
+        for part in _PART_SPLIT.split(match.group("body")):
+            labels = _labels_in(part)
+            if labels:
+                refs.extend(labels)
+                continue
+            name = part.strip()
+            if (
+                cited_here
+                and len(_name_key(name)) >= 3
+                and not _label_shaped(name)
+                and (_DATE_SHAPED.match(name) is not None or not _PLACEHOLDER.match(name))
+            ):
+                refs.append(f"[{name}]")
+    return list(dict.fromkeys(refs))
+
+
+def stored_source_labels(text: str) -> list[str]:
+    """The transcript / result / upload labels a STORED section cites, in order, once each — its
+    ``sources`` entry. Run on the text :func:`cite_segment_labels_only` stored, a fact id has
+    already become the labels of the lines it cites."""
+    return [label for label in _inline_labels(text) if _SEGMENT_LABEL.fullmatch(label)]
+
+
+def redaction_placeholders(text: str) -> list[str]:
+    """The label of every redaction placeholder in ``text``, one per occurrence, in order."""
+    found: list[str] = []
+    for match in _BRACKET.finditer(text):
+        if match.string.startswith("(", match.end()):
+            continue
+        for part in _PART_SPLIT.split(match.group("body")):
+            name = part.strip()
+            if (
+                _REDACTION_PLACEHOLDER.match(name)
+                and not _labels_in(name)
+                and not _label_shaped(name)
+            ):
+                found.append(name)
+    return found
+
+
 def mark_stripped_citations(result: CoverageResultV1, removed: Collection[str]) -> CoverageResultV1:
     """The coverage, saying of each unresolved citation that was taken out of the note."""
     if not removed:

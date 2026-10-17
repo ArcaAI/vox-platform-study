@@ -57,16 +57,20 @@ SINGLE = "single_pass_two_encounters"
 GROUPS = "ledger_prior_section_groups_with_audio_and_draft"
 REGEN = "section_regen_plan_only"
 
+# TASK-1069 S1 — each statement cites inline (the stored note's sources are derived from these);
+# the answer still LISTS its own sources / redactions, the old finalizer shape the executor ignores.
 GROUP_SECTIONS = {
-    "subjective": ("Allergic to penicillin.", ["S7"]),
-    "objective": ("Home blood pressure 150/95.", ["A1"]),
-    "assessment": ("Hypertension.", ["S420"]),
-    "plan": ("Start amlodipine 5 mg once daily; repeat BP in 2 weeks.", ["S420"]),
+    "subjective": ("Allergic to penicillin [S7].", ["S7"]),
+    "objective": ("Home blood pressure 150/95 [A1].", ["A1"]),
+    "assessment": ("Hypertension [S420].", ["S420"]),
+    "plan": ("Start amlodipine 5 mg once daily; repeat BP in 2 weeks [S420].", ["S420"]),
 }
 
 
 def _answer(keys: list[str], *, redaction: str | None = None) -> str:
-    note = "\n\n".join(f"## {key.title()}\n{GROUP_SECTIONS[key][0]}" for key in keys)
+    # A redacted answer writes the placeholder in the note and lists the value it replaced.
+    seen = " Seen with [NAME]." if redaction else ""
+    note = "\n\n".join(f"## {key.title()}\n{GROUP_SECTIONS[key][0]}{seen}" for key in keys)
     return json.dumps(
         {
             "case_note": note,
@@ -206,8 +210,9 @@ async def test_sections_merge_in_heading_order_whatever_order_the_groups_finish(
         "plan",
     ]
     assert execution.document["sources"][0]["refs"] == ["S7"]
-    # Redactions are concatenated in CALL order, not completion order.
-    assert [r["text"] for r in execution.document["redactions"]] == ["g1", "g2"]
+    # TASK-1069 S1 — redactions are the placeholders the merged note carries, by label only; the
+    # values the answers listed ("g1", "g2") never reach the document.
+    assert execution.document["redactions"] == [{"text": "", "label": "NAME"}] * 4
 
 
 def test_a_group_cannot_write_a_section_it_was_not_given() -> None:
@@ -268,7 +273,7 @@ async def test_section_regen_carries_the_preserved_sections_unchanged() -> None:
         return NoteCallResult(
             content=json.dumps(
                 {
-                    "case_note": "## Plan\nIncrease metformin to 1000 mg twice daily.",
+                    "case_note": "## Plan\nIncrease metformin to 1000 mg twice daily [S5].",
                     "redactions": [],
                     "sources": [{"sectionKey": "plan", "refs": ["S5"]}],
                 }
@@ -428,8 +433,8 @@ async def test_the_activity_records_one_step_per_group_at_the_pinned_offsets(mon
         tuple(sorted(c["response_format"]["json_schema"]["schema"]["properties"]))
         for c in text.calls
     ) == [
-        ("assessment", "plan", "redactions", "sources"),
-        ("objective", "redactions", "sources", "subjective"),
+        ("assessment", "plan"),
+        ("objective", "subjective"),
     ]
     assert result.coverage is not None and result.coverage["status"] == "complete"
     assert result.generation.content.startswith("## Subjective")
@@ -658,14 +663,14 @@ async def test_the_governed_finalizer_executes_the_handoff_note_plan(monkeypatch
         tuple(sorted(c["response_format"]["json_schema"]["schema"]["properties"]))
         for c in text.calls
     ) == [
-        ("assessment", "plan", "redactions", "sources"),
-        ("objective", "redactions", "sources", "subjective"),
+        ("assessment", "plan"),
+        ("objective", "subjective"),
     ]
 
     # The finalizer output keeps its shape; case_note is the merged note.
     data = result.output["data"]
     assert set(data) == {"case_note", "redactions", "sources"}
-    assert data["case_note"].startswith("## Subjective\nAllergic to penicillin.")
+    assert data["case_note"].startswith("## Subjective\nAllergic to penicillin [S7 E1].")
     assert data["sources"][0] == {"sectionKey": "subjective", "refs": ["S7"]}
 
     [draft] = persisted

@@ -182,14 +182,9 @@ def test_the_section_response_format_names_exactly_the_call_sections() -> None:
     schema = fmt["json_schema"]["schema"]
     assert fmt["json_schema"]["strict"] is True
     assert schema["additionalProperties"] is False
-    section_props = {
-        k: v for k, v in schema["properties"].items() if k not in ("redactions", "sources")
-    }
-    assert section_props == {"assessment": {"type": "string"}, "plan": {"type": "string"}}
+    # TASK-1069 S1 — the sections and nothing else: code derives sources / redactions.
+    assert schema["properties"] == {"assessment": {"type": "string"}, "plan": {"type": "string"}}
     assert set(schema["required"]) == set(schema["properties"])
-    source = schema["properties"]["sources"]["items"]
-    assert source["properties"]["sectionKey"] == {"type": "string", "enum": ["assessment", "plan"]}
-    assert source["properties"]["refs"] == {"type": "array", "items": {"type": "string"}}
 
 
 async def test_every_call_and_the_repair_request_their_own_sections() -> None:

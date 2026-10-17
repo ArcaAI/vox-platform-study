@@ -36,10 +36,13 @@ from typing import Any, Literal
 from harness.services.note_plan.coverage import (
     check_coverage,
     cite_segment_labels_only,
+    cited_labels,
     directive_leak_gap,
     gap_section_keys,
     mark_stripped_citations,
+    redaction_placeholders,
     repair_directive,
+    stored_source_labels,
     strip_repair_directives,
     strip_unknown_citations,
 )
@@ -82,41 +85,16 @@ TRUNCATION_RETRY_GROWTH = 2
 
 def section_response_format(section_keys: Sequence[str]) -> dict[str, Any]:
     """The answer shape ONE call is asked for: one string per section it was given, keyed by
-    section key, beside the finalizer's ``redactions`` and ``sources``.
+    section key, and nothing else.
 
     Constraining each call to its own keys is what keeps a model from inventing its own layout
     (a title-keyed object, a list per section) that the merge would otherwise have to guess at.
-    A section key that collides with ``redactions`` / ``sources`` replaces that property.
+
+    TASK-1069 S1 — the call no longer writes the finalizer's ``sources`` / ``redactions``: they were
+    59 % of a finalize answer's output tokens, and the reasoning-off leak appeared only on calls
+    shaped with them. Code derives both from the stored note (:func:`execute_plan`).
     """
     keys = list(dict.fromkeys(section_keys))
-    # The section keys lead: under constrained decoding a small model fills properties in declared
-    # order, and one that met `redactions` first wrote the whole note there and ran out of tokens.
-    properties: dict[str, Any] = {key: {"type": "string"} for key in keys}
-    finalizer_properties: dict[str, Any] = {
-        "redactions": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["text", "label"],
-                "properties": {"text": {"type": "string"}, "label": {"type": "string"}},
-            },
-        },
-        "sources": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "additionalProperties": False,
-                "required": ["sectionKey", "refs"],
-                "properties": {
-                    "sectionKey": {"type": "string", "enum": keys},
-                    "refs": {"type": "array", "items": {"type": "string"}},
-                },
-            },
-        },
-    }
-    for name, spec in finalizer_properties.items():
-        properties.setdefault(name, spec)
     return {
         "type": "json_schema",
         "json_schema": {
@@ -125,8 +103,8 @@ def section_response_format(section_keys: Sequence[str]) -> dict[str, Any]:
             "schema": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": [*keys, *(k for k in properties if k not in keys)],
-                "properties": properties,
+                "required": keys,
+                "properties": {key: {"type": "string"} for key in keys},
             },
         },
     }
@@ -503,20 +481,21 @@ async def execute_plan(
     if any(record.error is not None for record in records):
         raise NotePlanCallFailed(records)
 
+    # TASK-1069 S1 — only the sections are read off an answer. A model that still lists its own
+    # `sources` / `redactions` is not failed, and is not believed either: both are derived from the
+    # text below, so they always agree with the note and never carry the identifier redacted.
     generated: dict[str, str] = {}
-    sources: dict[str, list[str]] = {}
-    redactions: list[dict[str, Any]] = []
     for record in records:
         assert record.result is not None  # noqa: S101 — every errorless record has a result
         answer = parse_answer(record.result.content, plan, record.request.section_keys)
         generated.update(answer.sections)
-        sources.update(answer.sources)
-        redactions.extend(answer.redactions)
 
     regenerated = tuple(key for call in plan.calls for key in call.section_keys)
 
     def _check(repair_passes: int) -> CoverageResultV1:
         whole = {**preserved, **generated}
+        # Each section's sources are the citations its own text writes.
+        sources = {key: cited_labels(generated[key]) for key in regenerated if key in generated}
         return check_coverage(
             plan, whole, sources, repair_passes=repair_passes, checked_keys=regenerated
         )
@@ -560,8 +539,6 @@ async def execute_plan(
             for key in repair_keys:
                 if key in answer.sections:
                     generated[key] = answer.sections[key]
-                    sources[key] = answer.sources.get(key, [])
-            redactions.extend(answer.redactions)
             coverage = _check(1)
         else:
             # The repair itself failed: the note keeps the gaps it had, and says one was tried.
@@ -601,10 +578,17 @@ async def execute_plan(
             generated[key] = cite_segment_labels_only(plan, generated[key])
     coverage = mark_stripped_citations(coverage, stripped)
 
+    # The finalizer output keeps its `{case_note, redactions, sources}` shape: `sources` are the
+    # labels each regenerated section's STORED text cites, `redactions` one `{text: "", label}` per
+    # placeholder the merged note carries — the label only, never the value it replaced.
+    case_note = merge_sections(plan, generated, preserved)
     document = {
-        "case_note": merge_sections(plan, generated, preserved),
-        "redactions": redactions,
-        "sources": merge_sources(plan, {k: v for k, v in sources.items() if k in regenerated}),
+        "case_note": case_note,
+        "redactions": [{"text": "", "label": label} for label in redaction_placeholders(case_note)],
+        "sources": merge_sources(
+            plan,
+            {key: stored_source_labels(generated[key]) for key in regenerated if key in generated},
+        ),
     }
     return NotePlanExecution(
         document=document,
