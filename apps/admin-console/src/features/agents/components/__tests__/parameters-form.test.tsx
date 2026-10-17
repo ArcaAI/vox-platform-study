@@ -364,47 +364,39 @@ describe('ParametersForm', () => {
   });
 
   /**
-   * TASK-891 C4/OD-4 — per-agent reasoning control, next to temperature/maxTokens inside the
-   * same "Generation" fieldset. Unlike guardrail screening, "off" is a real explicit value
-   * (`enabled: false` — instruct the engine not to reason), never inferred from absence.
+   * TASK-891 C4/OD-4 → TASK-1069 P-1 — per-agent reasoning, inside the same "Generation" fieldset,
+   * as ONE choice (Off · Low · Medium · High, default Off). "Off" is a real explicit value
+   * (`enabled: false`), never inferred from absence.
    */
-  describe('TEXT_GENERATION reasoning control (TASK-891)', () => {
-    it('renders inside the Generation fieldset, off by default, with an effort select', () => {
+  describe('TEXT_GENERATION reasoning control (TASK-891, TASK-1069 P-1)', () => {
+    it('renders inside the Generation fieldset as one select, Off by default — no switch', () => {
       render(<ParametersForm task="TEXT_GENERATION" value={{}} onChange={() => undefined} />);
       const generation = within(screen.getByRole('group', { name: 'Generation' }));
-      const toggle = generation.getByLabelText('Enable reasoning');
-      expect(toggle.getAttribute('aria-checked')).toBe('false');
-      const effort = generation.getByLabelText('Reasoning effort') as HTMLButtonElement;
-      expect(effort.disabled).toBe(true);
+      expect(generation.getByLabelText('Reasoning').textContent).toContain('Off');
+      expect(generation.queryByLabelText('Enable reasoning')).toBeNull();
+      expect(generation.queryByLabelText('Reasoning effort')).toBeNull();
     });
 
-    it('enabling writes an explicit enabled: true; disabling writes an explicit enabled: false', () => {
+    it('choosing an effort writes enabled: true + that effort; Off writes an explicit enabled: false', () => {
       const onChange = vi.fn();
       render(<Host task="TEXT_GENERATION" onChange={onChange} />);
-      fireEvent.click(screen.getByLabelText('Enable reasoning'));
-      expect(onChange).toHaveBeenLastCalledWith({ generation: { reasoning: { enabled: true } } });
-      fireEvent.click(screen.getByLabelText('Enable reasoning'));
+      fireEvent.keyDown(screen.getByLabelText('Reasoning'), { key: 'ArrowDown' });
+      fireEvent.click(screen.getByRole('option', { name: 'Medium' }));
+      expect(onChange).toHaveBeenLastCalledWith({ generation: { reasoning: { enabled: true, effort: 'medium' } } });
+      fireEvent.keyDown(screen.getByLabelText('Reasoning'), { key: 'ArrowDown' });
+      fireEvent.click(screen.getByRole('option', { name: 'Off' }));
       expect(onChange).toHaveBeenLastCalledWith({ generation: { reasoning: { enabled: false } } });
-    });
-
-    it('picking an effort implies enabled: true', () => {
-      const onChange = vi.fn();
-      render(<Host task="TEXT_GENERATION" onChange={onChange} />);
-      fireEvent.click(screen.getByLabelText('Enable reasoning'));
-      fireEvent.keyDown(screen.getByLabelText('Reasoning effort'), { key: 'ArrowDown' });
-      fireEvent.click(screen.getByText('Minimal'));
-      expect(onChange).toHaveBeenLastCalledWith({ generation: { reasoning: { enabled: true, effort: 'minimal' } } });
     });
 
     it('SPEECH_TO_TEXT and TEXT_TO_SPEECH agents get no reasoning control — the property only exists on TEXT_GENERATION', () => {
       render(<ParametersForm task="SPEECH_TO_TEXT" value={{}} onChange={() => undefined} />);
-      expect(screen.queryByLabelText('Enable reasoning')).toBeNull();
+      expect(screen.queryByLabelText('Reasoning')).toBeNull();
       cleanup();
       render(<ParametersForm task="TEXT_TO_SPEECH" value={{}} onChange={() => undefined} />);
-      expect(screen.queryByLabelText('Enable reasoning')).toBeNull();
+      expect(screen.queryByLabelText('Reasoning')).toBeNull();
     });
 
-    it('has no axe violations, off or with the effort select active', async () => {
+    it('has no axe violations, off or with an effort chosen', async () => {
       const { container } = render(<ParametersForm task="TEXT_GENERATION" value={{}} onChange={() => undefined} />);
       expect(await axe(container)).toHaveNoViolations();
       cleanup();
@@ -491,9 +483,10 @@ describe('ParametersForm', () => {
       // A real limitation, not an error — the destructive/red treatment is reserved for actual failures.
       expect(alert.className).not.toContain('destructive');
 
-      // Do not block saving: the toggle still writes normally against an unsupported provider.
-      fireEvent.click(screen.getByLabelText('Enable reasoning'));
-      expect(onChange).toHaveBeenLastCalledWith({ generation: { reasoning: { enabled: true } } });
+      // Do not block saving: the choice still writes normally against an unsupported provider.
+      fireEvent.keyDown(screen.getByLabelText('Reasoning'), { key: 'ArrowDown' });
+      fireEvent.click(screen.getByRole('option', { name: 'Low' }));
+      expect(onChange).toHaveBeenLastCalledWith({ generation: { reasoning: { enabled: true, effort: 'low' } } });
     });
 
     it('has no axe violations with the unsupported-provider Alert showing', async () => {

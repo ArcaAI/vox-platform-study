@@ -3,7 +3,7 @@
 import { useId } from 'react';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { AGENT_PARAMETER_SCHEMAS, platformManagedPaths } from '@arcaai/workflow-contract';
-import { Alert, AlertDescription, AlertTitle, Field, FieldContent, FieldDescription, FieldLabel } from '@arcaai/ui';
+import { Alert, AlertDescription, AlertTitle } from '@arcaai/ui';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
@@ -17,6 +17,7 @@ import type { AgentTask } from '../api';
 import { JsonField } from './json-field';
 import { useTaskModelCatalogue } from './model-picker';
 import { reasoningSupportFor, type ReasoningProviderSupport } from '@/shared/reasoning/reasoning-support';
+import { ReasoningChoiceField } from '@/shared/reasoning/reasoning-choice';
 
 /**
  * TASK-991 (owner decision OD-3, 2026-09-19) — the one line of copy a PLATFORM-MANAGED parameter
@@ -253,61 +254,11 @@ function ScalarField({
   );
 }
 
-/** `parameters.generation.reasoning.effort` — the pinned cross-lane contract (TASK-891 C1/C4). */
-const REASONING_EFFORT_OPTIONS = ['minimal', 'low', 'medium', 'high'] as const;
-
 /**
- * TASK-970 (L3, F-2/F-4) — the bound model's reasoning-enforcement class, rendered next to
- * the toggle it qualifies. `unsupported` is deliberately an `Alert` (visually distinct,
- * `role="status"` rather than the default assertive `role="alert"` — see the precedent in
- * `playground-consultation/scribe/case-note-column.tsx`'s "newer draft" callout): it is a
- * real platform limitation worth noticing, not an error, and the owner's 2026-09-13 fail
- * posture is log-and-proceed, never a block on saving. `native-off`/`effort-only` are quiet,
- * positive notes — the two cases where the platform CAN speak to the engine.
- */
-function ReasoningProviderSupportNote({ support }: { support: ReasoningProviderSupport | null | undefined }) {
-  if (!support) return null;
-  const { class: supportClass, providerLabel } = support;
-  if (supportClass === 'unsupported') {
-    return (
-      <Alert role="status" className="[&>svg]:text-warning">
-        <IconAlertTriangle aria-hidden />
-        <AlertTitle>Not enforceable on {providerLabel}</AlertTitle>
-        <AlertDescription>
-          {providerLabel} has no way to receive this instruction for this model. The posture stays recorded on the agent, but the engine
-          decides on its own — it may still reason, and bill for it, regardless of this switch.
-        </AlertDescription>
-      </Alert>
-    );
-  }
-  return (
-    <p className="text-muted-foreground text-xs">
-      {supportClass === 'native-off'
-        ? `${providerLabel} has a genuine off-switch for this model, so this posture reaches the engine as set.`
-        : `${providerLabel} has no true off-switch for this model — "off" is approximated by asking for the engine's lowest reasoning effort, not a full stop.`}
-    </p>
-  );
-}
-
-/**
- * TASK-891 C4/OD-4 — reasoning/thinking control, authored PER AGENT (not a governed settings
- * descriptor): `parameters.generation.reasoning = { enabled: boolean, effort?: 'minimal' |
- * 'low' | 'medium' | 'high' }` is the pinned cross-lane contract shape (authored in
- * `packages/applications` by the agent-service lane, seeded by the data lane). Hand-rendered
- * here rather than through the generic `AGENT_PARAMETER_SCHEMAS` walker above: the shared JSON
- * Schema package (`@arcaai/workflow-contract`, `GENERATION_PROPERTY`) does not yet declare this
- * property and is outside this lane's boundary (`apps/admin-console/**`) to extend.
- *
- * "Disabled" is a real, explicit value — instructs the engine not to reason — never inferred
- * from absence, so the switch only ever writes `true` or `false`, matching OD-4's "disabled
- * means instruct the engine not to reason", not "unset".
- *
- * TASK-970 F-2 — the toggle's own description used to promise "the engine is instructed not
- * to reason and reasoning tokens are never billed", unconditionally. Measured: that promise
- * reached only 3 of 10 provider adapters; the other seven dropped it silently. The copy below
- * states what is actually true instead — the posture is always recorded on the agent, and
- * whether it reaches the engine depends on the bound model's provider, detailed by
- * `ReasoningProviderSupportNote` just below the toggle.
+ * TASK-891 C4/OD-4 → TASK-1069 P-1 — reasoning, authored PER AGENT inside the "Generation"
+ * fieldset, as the ONE choice the tenant admin makes (Off · Low · Medium · High, default Off).
+ * The control, its copy and the TASK-970 provider-support note live in
+ * `@/shared/reasoning/reasoning-choice` so this form and the simple editor cannot disagree.
  */
 function ReasoningField({
   id,
@@ -321,51 +272,7 @@ function ReasoningField({
   /** The bound model's provider support class (TASK-970), or `null`/absent when unknown. */
   providerSupport?: ReasoningProviderSupport | null;
 }) {
-  const reasoning = value && typeof value === 'object' ? (value as { enabled?: unknown; effort?: unknown }) : {};
-  const enabled = reasoning.enabled === true;
-  const effort = typeof reasoning.effort === 'string' ? reasoning.effort : '';
-
-  return (
-    <fieldset className="flex flex-col gap-3 rounded-md border p-3">
-      <legend className="px-1 text-sm font-medium">Reasoning</legend>
-      <p className="text-muted-foreground text-xs">
-        Extended thinking for this agent&apos;s generations. Off by default — reasoning tokens are billed and add latency.
-      </p>
-      <Field orientation="horizontal">
-        <FieldContent>
-          <FieldLabel htmlFor={`${id}-enabled`}>Enable reasoning</FieldLabel>
-          <FieldDescription>
-            An explicit posture recorded on the agent either way. Whether the bound engine can actually be instructed to honour it depends
-            on the model&apos;s provider.
-          </FieldDescription>
-        </FieldContent>
-        <Switch
-          id={`${id}-enabled`}
-          checked={enabled}
-          onCheckedChange={(checked) => onChange(checked ? { enabled: true, ...(effort ? { effort } : {}) } : { enabled: false })}
-        />
-      </Field>
-      <ReasoningProviderSupportNote support={providerSupport} />
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={`${id}-effort`}>Reasoning effort</Label>
-        <Select value={effort} onValueChange={(next) => onChange({ enabled: true, ...(next ? { effort: next } : {}) })} disabled={!enabled}>
-          <SelectTrigger id={`${id}-effort`} aria-describedby={`${id}-effort-desc`}>
-            <SelectValue placeholder="Engine default" />
-          </SelectTrigger>
-          <SelectContent>
-            {REASONING_EFFORT_OPTIONS.map((option) => (
-              <SelectItem key={option} value={option}>
-                {labelOf(option)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p id={`${id}-effort-desc`} className="text-muted-foreground text-xs">
-          Only applies while reasoning is enabled; leave unset for the engine&apos;s own default.
-        </p>
-      </div>
-    </fieldset>
-  );
+  return <ReasoningChoiceField id={id} value={value} onChange={onChange} providerSupport={providerSupport} />;
 }
 
 function SchemaFields({
@@ -417,7 +324,9 @@ function SchemaFields({
               {/* TASK-891 C4 — reasoning sits inside the SAME "Generation" fieldset as the
                   schema-driven temperature/maxTokens controls, next to them per the brief,
                   rather than as a disconnected section (see ReasoningField's docblock). */}
-              {childPath.join('.') === 'generation' ? (
+              {/* TASK-1069 P-1 — only where the (possibly pruned) schema still carries the
+                  property: the platform scope no longer does, since reasoning is tenant-editable. */}
+              {childPath.join('.') === 'generation' && props(child).reasoning ? (
                 <ReasoningField
                   id={`${id}-reasoning`}
                   value={getPath(value, [...childPath, 'reasoning'])}

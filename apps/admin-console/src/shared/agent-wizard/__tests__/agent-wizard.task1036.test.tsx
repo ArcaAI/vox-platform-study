@@ -86,7 +86,8 @@ describe('request builders', () => {
     });
     expect(request.instruction).toEqual({ systemPrompt: 'hi', documentTemplate: { slug: 'soap' } });
     expect(request.tags).toEqual(['dept:cardiology']);
-    expect(request.parameters).toEqual({ dna: { enabled: true } });
+    // TASK-1069 P-1 — a text agent's reasoning default (Off) is written, not implied.
+    expect(request.parameters).toEqual({ dna: { enabled: true }, generation: { reasoning: { enabled: false } } });
   });
 
   it('stateFromAgent -> buildEditPatch round-trips the document template, tags and untouched parameters', () => {
@@ -94,7 +95,7 @@ describe('request builders', () => {
     expect(patch.instruction).toEqual({ promptTemplateId: 'tpl-1', promptVersionNumber: 3, documentTemplate: { slug: 'soap' } });
     expect(patch.tags).toEqual(['dept:cardiology']);
     // A stored platform-managed value (topP) is carried through unchanged, never dropped by the simple editor.
-    expect(patch.parameters).toEqual({ generation: { temperature: 0.2, topP: 0.9 } });
+    expect(patch.parameters).toEqual({ generation: { temperature: 0.2, topP: 0.9, reasoning: { enabled: false } } });
   });
 });
 
@@ -132,7 +133,7 @@ describe('AgentWizard edit mode', () => {
     const branch = calls.find((call) => call.method === 'POST' && call.url.endsWith('admin/agents/a-v2/versions'));
     expect(branch).toBeTruthy();
     const patch = calls.find((call) => call.method === 'PATCH');
-    expect((patch?.body as { parameters: unknown }).parameters).toEqual({ generation: { temperature: 0.5, topP: 0.9 } });
+    expect((patch?.body as { parameters: unknown }).parameters).toEqual({ generation: { temperature: 0.5, topP: 0.9, reasoning: { enabled: false } } });
     const publishCall = calls.find((call) => call.url.endsWith('admin/agents/a-v3/publish'));
     expect(publishCall?.body).toEqual({ activate: false });
   });

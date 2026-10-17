@@ -62,7 +62,8 @@ describe('platformSchemaFilter', () => {
   it('keeps exactly the platform-managed leaves for a super admin\'s collapsed "Platform tuning" section', () => {
     const keep = platformSchemaFilter('TEXT_GENERATION');
     expect(keep('generation.topP')).toBe(true);
-    expect(keep('generation.reasoning.enabled')).toBe(true);
+    // TASK-1069 P-1 — tenant-editable now, so not in the platform tuning section.
+    expect(keep('generation.reasoning.enabled')).toBe(false);
     expect(keep('generation.temperature')).toBe(false);
     expect(keep('dna.enabled')).toBe(false);
   });
