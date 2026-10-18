@@ -160,6 +160,13 @@ export interface SameDayPrequelOptions {
    * the interval since the most recent previous encounter is measured to it. Absent ⇒ now.
    */
   now?: Date;
+  /**
+   * TASK-1078 (e2e r7 L2) — when an encounter of THIS consultation started. With it the interval since
+   * the last visit runs from the previous encounter's start to the current one's, the measure the final
+   * note uses (`note-input-composer`); without it (or when it is unknown) from the previous encounter's
+   * recap to `now`. Read by {@link resolveEarlierEncounters} only; a throw counts as unknown.
+   */
+  encounterStartedAt?: (seq: number) => Promise<Date | string | null | undefined>;
 }
 
 /**
@@ -282,8 +289,27 @@ export async function resolveEarlierEncounters(
   const current = subject?.currentEncounterSeq;
   if (!reader || !subject?.id || typeof current !== 'number' || current < 2) return '';
   const timeZone = isValidTimeZone(options.timeZone) ? options.timeZone : CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_DEFAULT;
-  const blocks: Array<{ head: string; body: string; when: string | null; plan: string[]; seq: number; elapsedMs: number | null }> = [];
+  const blocks: Array<{
+    head: string;
+    body: string;
+    when: string | null;
+    plan: string[];
+    seq: number;
+    elapsedMs: number | null;
+    fromStart?: boolean;
+  }> = [];
   const now = (options.now ?? new Date()).getTime();
+  const startOf = async (seq: number): Promise<number | null> => {
+    try {
+      const value = await options.encounterStartedAt?.(seq);
+      const at = value ? new Date(value).getTime() : Number.NaN;
+      return Number.isNaN(at) ? null : at;
+    } catch {
+      // swallow-ok: an unreadable start time falls back to the recap's time
+      return null;
+    }
+  };
+  const currentStart = options.encounterStartedAt ? await startOf(current) : null;
   for (let seq = 1; seq < current; seq += 1) {
     try {
       const recap = await reader.findEncounterArtifact(subject.id, ContextItemType.ENCOUNTER_RECAP, seq);
@@ -291,8 +317,11 @@ export async function resolveEarlierEncounters(
       if (!body) continue;
       const when = localDateTimeOf(recap?.createdAt, timeZone);
       const at = recap?.createdAt ? new Date(recap.createdAt).getTime() : Number.NaN;
-      const elapsedMs = Number.isNaN(at) ? null : now - at;
-      blocks.push({ head: `### Encounter ${seq} of this consultation${when ? ` (${when})` : ''}`, body, when, plan, seq, elapsedMs });
+      // TASK-1078 — start to start when both are known (the final note's measure), else recap to now.
+      const previousStart = currentStart !== null ? await startOf(seq) : null;
+      const fromStart = currentStart !== null && previousStart !== null && currentStart >= previousStart;
+      const elapsedMs = fromStart ? currentStart - previousStart : Number.isNaN(at) ? null : now - at;
+      blocks.push({ head: `### Encounter ${seq} of this consultation${when ? ` (${when})` : ''}`, body, when, plan, seq, elapsedMs, fromStart });
     } catch {
       // swallow-ok: an unreadable recap leaves that encounter out; the prompt proceeds without it
       continue;
@@ -314,13 +343,19 @@ export async function resolveEarlierEncounters(
  * previous visit" alone still produced "Interval … is not stated" and a "Review of previous plan"
  * that listed the current visit's own changes.
  */
-function previousVisitLines(block: { when: string | null; plan: readonly string[]; seq: number; elapsedMs: number | null }): string[] {
+function previousVisitLines(block: {
+  when: string | null;
+  plan: readonly string[];
+  seq: number;
+  elapsedMs: number | null;
+  fromStart?: boolean;
+}): string[] {
   // TASK-1075 item 5 — the interval itself, never the clock time: e2e r4 copied "runs from this
   // encounter, 2026-10-18 08:25 UTC" into the note as "runs from 2026-10-18 08:25 UTC".
   const interval = block.elapsedMs !== null && block.elapsedMs >= 0 ? duration(block.elapsedMs) : null;
   const lines = interval
     ? [
-        `Interval since last visit: ${interval} (Encounter ${block.seq} ended ${interval} before this visit began) — write the interval as "${interval}", never as a clock time.`,
+        `Interval since last visit: ${interval} (Encounter ${block.seq} ${block.fromStart ? 'began' : 'ended'} ${interval} before this visit began) — write the interval as "${interval}", never as a clock time.`,
       ]
     : block.when
       ? [`Interval since last visit: runs from this encounter, ${block.when}.`]

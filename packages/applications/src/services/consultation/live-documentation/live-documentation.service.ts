@@ -5969,7 +5969,15 @@ return 0`;
           consultation,
           { timeZone },
         ),
-        options.withEarlierEncounters ? resolveEarlierEncounters(this.contextItemRepository, consultation, { timeZone }) : Promise.resolve(''),
+        options.withEarlierEncounters
+          ? resolveEarlierEncounters(this.contextItemRepository, consultation, {
+              timeZone,
+              // TASK-1078 (e2e r7 L2) — the interval runs start to start, like the final note's.
+              ...(this.encounterRepository
+                ? { encounterStartedAt: async (seq: number) => (await this.encounterRepository?.findBySeq(consultationId, seq))?.startedAt }
+                : {}),
+            })
+          : Promise.resolve(''),
         clientClinicalContextReaderFor(this.contextItemRepository, this.secretsService).readTestResults(consultationId),
       ]);
       // The earlier visits today read in order: the chained same-day consultations, then this
