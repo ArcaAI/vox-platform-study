@@ -697,7 +697,7 @@ export const SEED_USERS = [
     password: null,
     isServiceAccount: true,
     roleNames: ['SERVICE_ACCOUNT'],
-    tenantId: SEED_TENANT_ID,
+    tenantId: SYSTEM_TENANT_ID,
     profile: {
       firstName: 'Integration',
       lastName: 'Service',

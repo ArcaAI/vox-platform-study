@@ -3,7 +3,7 @@ import { API_KEY_SCOPE_PRESETS } from '@arcaai/types';
 import type { CorePrismaClient } from '../../../client';
 import { getNodeEnv, type Environment } from '../../../env';
 import { ApiKeyStatus, ApiKeyType } from '../../../generated/core-prisma-client/client.js';
-import { SEED_TENANT_ID, SEED_CUSTOMER_TENANT_IDS, SEED_API_KEY_IDS, SEED_API_KEY_RAW, SEED_USER_IDS } from './00-constants';
+import { SEED_TENANT_ID, SYSTEM_TENANT_ID, SEED_CUSTOMER_TENANT_IDS, SEED_API_KEY_IDS, SEED_API_KEY_RAW, SEED_USER_IDS } from './00-constants';
 import { resolveApiKeyPepper } from './api-key-pepper';
 import { isPhaseEnabled, type SeedMode } from './seed-mode';
 
@@ -227,7 +227,10 @@ export const DEFAULT_API_KEYS = [
     keyStatus: ApiKeyStatus.ACTIVE,
     description: 'Service account API key for backend integrations',
     environment: 'development',
-    tenantId: SEED_TENANT_ID,
+    // The STT worker's key is a PLATFORM credential, so it lives on the SYSTEM tenant
+    // (owner decision 2026-10-18); Global (`50000000-…`) is a customer tenant.
+    // Its tenant addressing is per call (`X-Internal-Tenant-Id`), never the key's own.
+    tenantId: SYSTEM_TENANT_ID,
     userId: SEED_USER_IDS.SERVICE_ACCOUNT,
     // narrowed from `['*']` to the one scope this credential is
     // actually for.
