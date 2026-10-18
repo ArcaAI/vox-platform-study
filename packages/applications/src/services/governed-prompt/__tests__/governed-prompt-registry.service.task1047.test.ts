@@ -310,7 +310,9 @@ describe('per-tenant policy versions (guardrail resolves the version per tenant 
     expect(client.fetchPolicyVersion).toHaveBeenCalledWith(OTHER);
     expect(client.fetchPolicyVersion).toHaveBeenCalledWith(TENANT);
     await service.areGoverned(OTHER, ['d2']);
-    expect(client.fetchPolicyVersion).toHaveBeenCalledTimes(2);
+    // TASK-1072: the miss above asks the self-heal probe, which reads SYSTEM's version — not a request tenant's.
+    const requestTenantReads = client.fetchPolicyVersion.mock.calls.filter(([tenant]) => tenant !== SYSTEM_TENANT_ID);
+    expect(requestTenantReads).toHaveLength(2);
   });
 
   it('screenAndRegister records the version of the tenant it screened under', async () => {

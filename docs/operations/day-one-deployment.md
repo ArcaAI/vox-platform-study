@@ -237,6 +237,38 @@ that Vault path is populated, the runtime falls back to the legacy `S3_ACCESS_KE
 `S3_SECRET_KEY` secrets, which is what keeps a dev box working with zero extra setup — do not
 treat that fallback as acceptable on a production cluster.
 
+### 3.3 Governed-prompt registry after a fresh seed or a DB reset (TASK-1072)
+
+A published agent's system prompt is only treated as governed (screened at authoring time) when every
+static piece has a `PASS` row in `core."GovernedPromptPiece"` under the tenant's current guardrail
+policy version. The seed writes none of those rows — the gateway's registry screens them in the
+background. Before TASK-1072 it did so only at `hope-api` boot (or on a SYSTEM policy-version change),
+so a reset under a RUNNING gateway (`out-of-band/hope-reset.yaml` + reseed) left every agent
+un-governed: hope-text then screened each system prompt as untrusted instruction and Prompt Guard 2
+blocked every call (`jailbreak_detection` ≈ 0.99).
+
+**The registry now self-heals; no restart is needed.** A periodic staleness probe
+(`governedPrompt.reconcileIntervalMs`, code default 300000 ms, `0` = off) and a debounced probe on any
+call-time miss (`governedPrompt.reconcileOnMissDebounceMs`, default 60000 ms) look for a published
+agent or approved template version with a piece that has NO verdict under its tenant's current policy
+version (a `FAIL` is a verdict and never re-triggers). When one exists, a full backfill runs —
+single-flight per replica, under the Redis lock `governed-prompt:reconcile:lock` across replicas,
+idempotent upserts.
+
+Verify after a reset (allow up to one probe interval, plus the screening time for ~50 sources):
+
+1. `hope-api` logs `governed-prompt.backfill.triggered` (`reason: stale_detected`, `trigger: periodic`
+   or `governance_miss`, `stale: <n>`), then `governed-prompt.backfill.completed` with
+   `passed` ≈ the number of published sources and `unavailable: 0`
+   (`governed-prompt.backfill.retry_scheduled` means guardrail/NLP was not ready; it retries itself).
+2. `select kind, count(*) from core."GovernedPromptPiece" group by 1;` shows `TEMPLATE_BODY` /
+   `FRAGMENT` rows, not just the SYSTEM platform/contract rows.
+3. A consultation run: hope-text's `text_egress_system_prompt_total{governance="governed"}` increases
+   (not `absent` / `mismatch`), and no Prompt Guard block on the system prompt.
+
+To heal at once instead of waiting, restart `hope-api` (the boot pass runs after
+`governedPrompt.backfillInitialDelayMs`).
+
 ---
 
 ## 4. Checklist
