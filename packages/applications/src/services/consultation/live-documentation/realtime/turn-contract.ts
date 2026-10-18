@@ -161,6 +161,10 @@ export interface TurnGrounding {
   readonly sameDayPrequel?: string;
   /** The `TEST RESULTS` block's body. */
   readonly testResults?: string;
+  /** TASK-1074 items 2 + 5 — the client's `Recent Vitals` line (a dated clinic record, never today's exam). */
+  readonly clinicVitals?: string;
+  /** TASK-1074 item 5 — the `PREVIOUS CASE NOTES SUMMARY` block's body (dated clinic notes). */
+  readonly previousVisits?: string;
 }
 
 /**
@@ -299,9 +303,13 @@ interface TemplateGuidance {
    * line, writes another section's guidance, or turns a `;` into a `,`.
    */
   sentences: ReadonlySet<string>;
+  /** TASK-1074 item 3 — every section TITLE, in {@link looseGuidanceForm}: a section repeating a heading is not content. */
+  titles: ReadonlySet<string>;
+  /** TASK-1074 item 3 — every guidance line in {@link looseGuidanceForm}, three words or more, for the fragment match. */
+  looseLines: readonly string[];
 }
 
-const NO_GUIDANCE: TemplateGuidance = { lines: new Set(), placeholders: new Set(), sentences: new Set() };
+const NO_GUIDANCE: TemplateGuidance = { lines: new Set(), placeholders: new Set(), sentences: new Set(), titles: new Set(), looseLines: [] };
 
 /** A guidance line shorter than this is a label ("Breast:"), not an echoable sentence. */
 const MIN_GUIDANCE_LINE_CHARS = 12;
@@ -345,15 +353,21 @@ function templateGuidance(compiled: CompiledDocumentTemplate): TemplateGuidance 
   const lines = new Set<string>();
   const placeholders = new Set<string>();
   const sentences = new Set<string>();
+  const titles = new Set<string>();
+  const looseLines: string[] = [];
   const addSentence = (text: string) => {
     const loose = looseGuidanceForm(text);
     if (loose.length >= MIN_GUIDANCE_LINE_CHARS && loose.split(' ').length >= 3) sentences.add(loose);
   };
   for (const entry of compiled.checklist) {
+    const title = looseGuidanceForm(entry.title ?? '');
+    if (title.length > 0) titles.add(title);
     const instruction = entry.instruction ?? '';
     for (const line of instruction.split('\n')) {
       const form = guidanceForm(line);
       if (form.length >= MIN_GUIDANCE_LINE_CHARS) lines.add(form);
+      const loose = looseGuidanceForm(line);
+      if (loose.split(' ').length >= 3) looseLines.push(loose);
       addSentence(line);
       for (const sentence of splitSentences(line)) addSentence(sentence.text);
     }
@@ -361,7 +375,34 @@ function templateGuidance(compiled: CompiledDocumentTemplate): TemplateGuidance 
       if (/[a-z]{2}/i.test(match[1]!)) placeholders.add(match[1]!.trim().toLowerCase());
     }
   }
-  return { lines, placeholders, sentences };
+  return { lines, placeholders, sentences, titles, looseLines };
+}
+
+/** A guidance FRAGMENT long enough to be one: the shortest run of a guidance line's words that is matched. */
+const MIN_GUIDANCE_FRAGMENT_WORDS = 4;
+
+/** `loose` is a guidance line, or its opening or closing run of words ({@link MIN_GUIDANCE_FRAGMENT_WORDS} or more). */
+function isGuidanceFragment(loose: string, guidance: TemplateGuidance): boolean {
+  if (loose.split(' ').length < MIN_GUIDANCE_FRAGMENT_WORDS) return false;
+  return guidance.looseLines.some((line) => line === loose || line.startsWith(`${loose} `) || line.endsWith(` ${loose}`));
+}
+
+/**
+ * TASK-1074 item 3 — `text` (a whole line, or a colon lead-in) is a section HEADING, alone or run into
+ * a guidance fragment: "Follow-Up & Monitoring Strategy", or "Treatment History & Response
+ * (chemo/hormonal/targeted), RAI doses, …; clinical/lab response and AEs" — the heading put in place of
+ * the guidance line's own opening words ("Ongoing systemic therapy"). With `bareFragment`, a guidance
+ * fragment with no heading in front of it counts too ("Management plan from this encounter:") — for a
+ * LEAD-IN only, which a colon marks as a label rather than a clinical sentence.
+ */
+function isHeadingGuidanceEcho(text: string, guidance: TemplateGuidance, bareFragment: boolean): boolean {
+  const loose = looseGuidanceForm(text);
+  if (loose.length === 0) return false;
+  if (guidance.titles.has(loose)) return true;
+  for (const title of guidance.titles) {
+    if (loose.startsWith(`${title} `) && isGuidanceFragment(loose.slice(title.length + 1), guidance)) return true;
+  }
+  return bareFragment && isGuidanceFragment(loose, guidance);
 }
 
 function isTemplateEcho(line: string, guidance: TemplateGuidance): boolean {
@@ -370,7 +411,9 @@ function isTemplateEcho(line: string, guidance: TemplateGuidance): boolean {
   }
   const form = guidanceForm(line);
   if (form.length === 0) return false;
-  return guidance.lines.has(form) || guidance.lines.has(guidanceForm(form.replace(NOT_SUPPLIED_TAIL, '')));
+  return (
+    guidance.lines.has(form) || guidance.lines.has(guidanceForm(form.replace(NOT_SUPPLIED_TAIL, ''))) || isHeadingGuidanceEcho(line, guidance, false)
+  );
 }
 
 /** A list marker a line opens with (kept when an echoed lead-in is taken off it). */
@@ -386,18 +429,25 @@ function withoutEchoedLeadIn(line: string, guidance: TemplateGuidance): string {
   const body = line.slice(marker.length);
   for (let colon = body.indexOf(':'); colon !== -1; colon = body.indexOf(':', colon + 1)) {
     const rest = body.slice(colon + 1).trim();
-    if (rest.length > 0 && guidance.lines.has(guidanceForm(body.slice(0, colon)))) return `${marker.trimStart()}${rest}`;
+    const lead = body.slice(0, colon);
+    if (rest.length > 0 && (guidance.lines.has(guidanceForm(lead)) || isHeadingGuidanceEcho(lead, guidance, true)))
+      return `${marker.trimStart()}${rest}`;
   }
   return line;
 }
 
 /** `text` without the lines (and lead-ins) that echo the template's guidance; `text` itself when there are none. */
 function withoutTemplateEchoes(text: string, guidance: TemplateGuidance): string {
-  if (guidance.lines.size === 0 && guidance.placeholders.size === 0) return text;
+  if (guidance.lines.size === 0 && guidance.placeholders.size === 0 && guidance.titles.size === 0) return text;
   const lines = text.split('\n');
   const kept = lines
     .filter((line) => !isTemplateEcho(line, guidance))
-    .map((line) => withoutEchoedSentences(withoutEchoedLeadIn(line, guidance), guidance))
+    // TASK-1074 — whole guidance sentences first (a lead-in taken off first would leave the rest of a
+    // guidance line that no longer matches), then a lead-in, then the sentences of what is left.
+    .map((line) => {
+      const sentences = withoutEchoedSentences(line, guidance);
+      return sentences === null ? null : withoutEchoedSentences(withoutEchoedLeadIn(sentences, guidance), guidance);
+    })
     .filter((line): line is string => line !== null);
   if (kept.length === lines.length && kept.every((line, index) => line === lines[index])) return text;
   return kept.join('\n').trim();
@@ -646,10 +696,14 @@ function splitSentences(body: string): Sentence[] {
  * `1000mg` and `100mg` normalise apart and the dose-change case is NEW text, not a duplicate.
  */
 function normaliseForComparison(sentence: string): string {
-  return sentence
-    .toLowerCase()
-    .replace(/\s+/g, '')
-    .replace(/[.!?…]+$/, '');
+  return (
+    sentence
+      // TASK-1074 item 4 — a bulleted restatement ("- X") is the same sentence as "X".
+      .replace(/^\s*(?:[-*•–—]+|\d+[.)])\s+/, '')
+      .toLowerCase()
+      .replace(/\s+/g, '')
+      .replace(/[.!?…]+$/, '')
+  );
 }
 
 /**
@@ -699,6 +753,8 @@ function withoutSentencesAlreadyPresent(before: string, addition: string): Dedup
       continue;
     }
     kept.push(sentence);
+    // TASK-1074 item 4 — and a sentence the addition ITSELF repeats is written once (L3: one sentence ×13).
+    if (isEligibleSentence(sentence.text) && key.length > 0) present.add(key);
   }
 
   return {
@@ -1255,6 +1311,145 @@ function routeSameTurnRepeats(turn: ParsedTurn, compiled: CompiledDocumentTempla
 }
 
 // =================================================================================================
+// TASK-1074 item 4 — repeated content is ROUTED to its home section (owner decision 2026-10-18)
+// =================================================================================================
+
+/**
+ * OWNER DECISION 2026-10-18 (TASK-1074 item 4), amending TASK-1001 "flag, never drop" for this case:
+ * live content that is a REPEAT is routed to its home section, and a same-section verbatim repeat is
+ * collapsed (`withoutSentencesAlreadyPresent`). The e2e r3 drafts showed why a flag was not enough:
+ * one sentence ×13 under Presenting Complaints, the complaint written under Patient Demographics, and
+ * a prescription under Patient Demographics. Two deterministic rules, nothing similarity-based:
+ *
+ * 1. A DEMOGRAPHICS / identifiers section holds identity only. A sentence there with no identity word
+ *    (name, age, sex, hospital number, …) is not written there: when another section already holds it
+ *    (or this turn writes it elsewhere) it is dropped, otherwise it moves to its home — a prescription
+ *    to the plan (else the medications section), a dose to the medications section (else the plan), an
+ *    order to the follow-up (else orders) section, anything else to the complaints (else history of
+ *    illness) section. With no home in the template it stays.
+ * 2. A prescription or order written into a section that is NOT its home, when its home section
+ *    already holds the SAME sentence (the dedup's exact comparison form), is not written again.
+ *    History sections (treatment / drug history, previous plan) are exempt: they legitimately restate
+ *    a drug the plan names.
+ *
+ * Everything else — a cross-section NEAR-duplicate, a repeat with no determinable home — keeps the
+ * TASK-1001 flag. Surviving sentences keep their original text and order.
+ */
+const DEMOGRAPHICS_SECTION = /\b(?:demographics?|identifiers?|identification|particulars)\b/;
+const COMPLAINTS_SECTION = /\bcomplaints?\b/;
+const HPI_SECTION = /\bhistory of (?:the )?(?:present(?:ing)? )?illness\b|\bhpi\b/;
+const MEDICATION_SECTION = /\b(?:medications?|medicines?|drugs?)\b/;
+const HISTORY_WORDS = /\b(?:previous|last|prior|past|history)\b/;
+/** Identity words — what a demographics section legitimately holds. A lexicon of the rule, not a setting. */
+const IDENTITY_TEXT =
+  /\b(?:name[sd]?|age[sd]?|years?|yrs?|y\/o|year-old|sex|gender|male|female|man|woman|boy|girl|uhid|mrn|id|hospital (?:number|no)|registration|reg(?:istration)? no|dob|date of birth|born|address|phone|contact|occupation|employed|retired|marital|married|single|widow(?:ed|er)?|religion|education|language|resid(?:es|ent|ing)|lives|referred|referral|accompanied|informant|not (?:stated|supplied|discussed|mentioned|documented|recorded|provided|available))\b/i;
+
+type HomeKind = 'demographics' | 'complaints' | 'hpi' | 'medication' | RoutableSectionKind;
+
+function sectionWords(key: string, title: string): string {
+  return ` ${`${key} ${title}`.toLowerCase().replace(/[_\-‐‑–]+/g, ' ')} `;
+}
+
+function homeKindOf(key: string, title: string): HomeKind | undefined {
+  const words = sectionWords(key, title);
+  if (DEMOGRAPHICS_SECTION.test(words)) return 'demographics';
+  const routable = routableSectionKind(key, title);
+  if (routable) return routable;
+  if (HISTORY_WORDS.test(words)) return HPI_SECTION.test(words) ? 'hpi' : undefined;
+  if (MEDICATION_SECTION.test(words)) return 'medication';
+  if (COMPLAINTS_SECTION.test(words)) return 'complaints';
+  return undefined;
+}
+
+function routeRepeatsToHome(turn: ParsedTurn, compiled: CompiledDocumentTemplate, existing: ReadonlyMap<string, string>): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const kinds = new Map(compiled.sectionKeys.map((key) => [key, homeKindOf(key, titles.get(key) ?? key)]));
+  const firstOf = (...wanted: HomeKind[]): string | undefined =>
+    wanted.map((kind) => compiled.sectionKeys.find((key) => kinds.get(key) === kind)).find((key) => key !== undefined);
+  const historyKey = (key: string) => HISTORY_WORDS.test(sectionWords(key, titles.get(key) ?? key));
+
+  // The field each section's content arrives in: an addition, or a FIRST write (revision on an empty section).
+  const fieldOf = (key: string): 'addition' | 'revision' | undefined => {
+    const section = turn[key];
+    if (!section) return undefined;
+    if (section.revision !== undefined) {
+      const before = existing.get(key) ?? '';
+      return section.contradiction || (before.trim().length > 0 && !isNothingStatedPlaceholder(before)) ? undefined : 'revision';
+    }
+    return section.addition !== undefined ? 'addition' : undefined;
+  };
+  // Every section's sentence keys: what it already holds, plus what this turn writes there.
+  const keysOf = new Map<string, Set<string>>();
+  for (const key of compiled.sectionKeys) {
+    const field = fieldOf(key);
+    const texts = [existing.get(key) ?? '', field ? (turn[key]![field] ?? '') : ''];
+    keysOf.set(key, new Set(texts.flatMap((text) => splitSentences(text).map((sentence) => normaliseForComparison(sentence.text)))));
+  }
+  const heldElsewhere = (key: string, sentenceKey: string) =>
+    compiled.sectionKeys.some((other) => other !== key && keysOf.get(other)!.has(sentenceKey));
+  const heldBy = (key: string | undefined, sentenceKey: string) =>
+    key !== undefined &&
+    (existing.get(key) ?? '').length > 0 &&
+    splitSentences(existing.get(key) ?? '').some((s2) => normaliseForComparison(s2.text) === sentenceKey);
+
+  const next: Record<string, TurnSection> = { ...turn };
+  const received = new Map<string, string[]>();
+  let changed = false;
+  for (const key of compiled.sectionKeys) {
+    const field = fieldOf(key);
+    if (!field) continue;
+    const text = turn[key]![field] ?? '';
+    const kind = kinds.get(key);
+    const sentences = splitSentences(text);
+    const kept: Sentence[] = [];
+    for (const sentence of sentences) {
+      const sentenceKey = normaliseForComparison(sentence.text);
+      if (!isEligibleSentence(sentence.text) || sentenceKey.length === 0) {
+        kept.push(sentence);
+        continue;
+      }
+      const content = routableContentKind(sentence.text);
+      if (kind === 'demographics' && !IDENTITY_TEXT.test(sentence.text)) {
+        if (heldElsewhere(key, sentenceKey)) continue;
+        const home =
+          content === 'plan'
+            ? firstOf('plan', 'medication')
+            : content === 'orders'
+              ? firstOf('follow-up', 'orders')
+              : ROUTING_DOSE.test(sentence.text)
+                ? firstOf('medication', 'plan')
+                : firstOf('complaints', 'hpi');
+        if (home && home !== key) {
+          const list = received.get(home) ?? [];
+          list.push(sentence.text);
+          received.set(home, list);
+          continue;
+        }
+      } else if (content && !historyKey(key)) {
+        const home = content === 'plan' ? firstOf('plan') : firstOf('follow-up', 'orders');
+        if (home && home !== key && heldBy(home, sentenceKey)) continue;
+      }
+      kept.push(sentence);
+    }
+    if (kept.length === sentences.length) continue;
+    changed = true;
+    const rest = kept
+      .map((sentence) => `${sentence.text}${sentence.separator}`)
+      .join('')
+      .trim();
+    if (rest.length === 0) delete next[key];
+    else next[key] = { ...turn[key], [field]: rest };
+  }
+  for (const [home, list] of received) {
+    const own = next[home]?.addition;
+    const block = list.filter((text) => !heldBy(home, normaliseForComparison(text))).join(' ');
+    if (block.length === 0) continue;
+    next[home] = { ...next[home], addition: own ? `${own}\n\n${block}` : block };
+  }
+  return changed ? next : turn;
+}
+
+// =================================================================================================
 // TASK-1022 (D-GROUND) — a CURRENT-visit section never takes a sentence only the reference supports
 // =================================================================================================
 
@@ -1266,7 +1461,8 @@ function routeSameTurnRepeats(turn: ParsedTurn, compiled: CompiledDocumentTempla
  * conservative by construction.
  */
 const GROUNDING_PRIOR_SECTION = /\b(?:previous|last|prior|past|history)\b/;
-const GROUNDING_CURRENT_SECTION = /\b(?:new complaints?|current|exam|examinations?|vitals?|treatment|plan|follow ?up|instructions?|orders?)\b/;
+const GROUNDING_CURRENT_SECTION =
+  /\b(?:new complaints?|current|exam|examinations?|vitals?|treatment|plan|follow ?up|instructions?|orders?|consent|education|counsell?ing)\b/;
 /** A current section that is ALSO a results section may carry the TEST RESULTS lines unprompted. */
 const GROUNDING_RESULTS_SECTION = /\b(?:investigations?|results?|reports?|labs?|laboratory)\b/;
 
@@ -1320,10 +1516,13 @@ function contentTokens(text: string): string[] {
 interface GroundingSource {
   readonly tokens: ReadonlySet<string>;
   readonly forms: readonly MatchForm[];
+  /** TASK-1074 item 5 — the text itself, for the date rule. */
+  readonly raw: string;
 }
 
 function groundingSource(text: string): GroundingSource {
   return {
+    raw: text,
     tokens: new Set(contentTokens(text)),
     forms: splitSentences(text)
       .filter((sentence) => isEligibleSentence(sentence.text))
@@ -1361,11 +1560,33 @@ interface GroundedText {
  * word with the transcript; and a reference text supports it. Everything else is kept verbatim, in
  * its original order and layout. Returns `text` itself when nothing is dropped.
  */
-function withoutReferenceOnlySentences(text: string, references: readonly GroundingSource[], transcript: ReadonlySet<string>): GroundedText {
+/** A written date (`17/07/2025`, `2025-07-17`, `17.07.25`). */
+const GROUNDING_DATE = /\b\d{4}-\d{2}-\d{2}\b|(?<![\d/.-])\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b/g;
+
+/**
+ * TASK-1074 item 5 — the sentence states a DATE the transcript never says and a reference carries: the
+ * clinic's dated note ("TG, ATG review with reports on 17/07/2025"), however many ordinary words
+ * ("review") it shares with today's talk.
+ */
+function datedByReferenceOnly(sentence: string, references: readonly GroundingSource[], transcriptText: string): boolean {
+  const dates = sentence.match(GROUNDING_DATE) ?? [];
+  return dates.some((date) => !transcriptText.includes(date) && references.some((reference) => reference.raw.includes(date)));
+}
+
+function withoutReferenceOnlySentences(
+  text: string,
+  references: readonly GroundingSource[],
+  transcript: ReadonlySet<string>,
+  transcriptText = '',
+): GroundedText {
   const sentences = splitSentences(text);
   let dropped = 0;
   const kept = sentences.filter((sentence) => {
     if (!isEligibleSentence(sentence.text)) return true;
+    if (datedByReferenceOnly(sentence.text, references, transcriptText)) {
+      dropped += 1;
+      return false;
+    }
     const tokens = contentTokens(sentence.text);
     if (tokens.length === 0 || groundedInTranscript(tokens, transcript)) return true;
     if (!references.some((reference) => supportedBy(sentence.text, tokens, reference))) return true;
@@ -1394,10 +1615,14 @@ function withoutReferenceOnly(
 ): { readonly turn: ParsedTurn; readonly dropped: number } {
   const prequel = grounding.sameDayPrequel?.trim() ?? '';
   const results = grounding.testResults?.trim() ?? '';
-  if (!prequel && !results) return { turn, dropped: 0 };
+  const clinicVitals = grounding.clinicVitals?.trim() ?? '';
+  const previousVisits = grounding.previousVisits?.trim() ?? '';
+  if (!prequel && !results && !clinicVitals && !previousVisits) return { turn, dropped: 0 };
 
   const prequelSource = prequel ? groundingSource(prequel) : undefined;
   const resultsSource = results ? groundingSource(results) : undefined;
+  // TASK-1074 items 2 + 5 — the clinic's dated vitals and notes are reference in a current section too.
+  const clinicSources = [clinicVitals, previousVisits].filter((text) => text.length > 0).map(groundingSource);
   const transcript = new Set(contentTokens(grounding.transcript));
   const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
 
@@ -1410,15 +1635,17 @@ function withoutReferenceOnly(
       continue;
     }
     // A results section may carry the TEST RESULTS lines; only the earlier visit is reference there.
-    const references = [prequelSource, kind === 'current' ? resultsSource : undefined].filter(
+    const references = [prequelSource, ...(kind === 'current' ? [resultsSource, ...clinicSources] : [])].filter(
       (source): source is GroundingSource => source !== undefined,
     );
     if (references.length === 0) {
       next[key] = section;
       continue;
     }
-    const addition = section.addition === undefined ? undefined : withoutReferenceOnlySentences(section.addition, references, transcript);
-    const revision = section.revision === undefined ? undefined : withoutReferenceOnlySentences(section.revision, references, transcript);
+    const addition =
+      section.addition === undefined ? undefined : withoutReferenceOnlySentences(section.addition, references, transcript, grounding.transcript);
+    const revision =
+      section.revision === undefined ? undefined : withoutReferenceOnlySentences(section.revision, references, transcript, grounding.transcript);
     dropped += (addition?.dropped ?? 0) + (revision?.dropped ?? 0);
     const cleaned: TurnSection = {
       ...(addition?.text ? { addition: addition.text } : {}),
@@ -1480,7 +1707,8 @@ export function applyTurn(
   // same-turn repeats routed to one section. Both are pure rewrites of the TURN; the fold below is
   // unchanged apart from the placeholder-only cleanup.
   const justified = withoutUnjustifiedRevisions(withoutPlaceholders(rawTurn), existing);
-  const routed = routeSameTurnRepeats(justified.turn, compiled, existing);
+  // TASK-1074 item 4 — then repeats routed to their home section (owner decision 2026-10-18).
+  const routed = routeRepeatsToHome(routeSameTurnRepeats(justified.turn, compiled, existing), compiled, existing);
   // TASK-1022 (D-GROUND) — then the grounding guard, AFTER routing, because it judges the section a
   // sentence finally lands in. Only when the caller supplied what the turn may be grounded in.
   const grounded = grounding ? withoutReferenceOnly(routed, compiled, grounding) : undefined;
@@ -1543,7 +1771,10 @@ export function applyTurn(
       const hadContent = base.trim().length > 0;
       if (!hadContent) {
         // Nothing to contradict — on an empty section a "revision" is just the first content.
-        after = contribution.revision.trim();
+        // TASK-1074 item 4 — with its own verbatim repeats collapsed, like any addition.
+        const collapsed = withoutSentencesAlreadyPresent('', contribution.revision.trim());
+        droppedSentenceCount += collapsed.dropped;
+        after = collapsed.text;
         writes.push(flagged({ sectionKey, title, idx, mode: 'replace', content: after }));
       } else if (contribution.contradiction) {
         after = contribution.revision.trim();

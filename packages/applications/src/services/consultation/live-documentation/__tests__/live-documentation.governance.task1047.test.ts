@@ -137,6 +137,8 @@ describe('D9 — stable context first, the growing material last', () => {
     });
     expect(parts.blocks.map((block) => block.key)).toEqual([
       'recent_vitals',
+      // TASK-1074 item 2 — the code-compiled vitals stated today sit beside the clinic's.
+      'vitals_stated_today',
       'previous_case_notes_summary',
       'test_results',
       'same_day_prequel_summary',

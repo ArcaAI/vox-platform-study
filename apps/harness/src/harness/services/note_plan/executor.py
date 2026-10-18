@@ -58,6 +58,7 @@ from harness.services.note_plan.models import (
     CoverageResultV1,
     NotePlanV1,
 )
+from harness.services.note_plan.postpass import postprocess_sections
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import compose_messages
 
@@ -637,6 +638,13 @@ async def execute_plan(
             # cites transcript, result and upload labels only.
             generated[key] = cite_segment_labels_only(plan, generated[key])
     coverage = mark_stripped_citations(coverage, stripped)
+
+    # TASK-1074 items 4 + 5 — the deterministic post-pass (owner decision 2026-10-18): same-section
+    # verbatim repeats collapse, a demographics section does not repeat another section's content,
+    # and uncited history text in a current-visit section is labelled as the dated earlier record.
+    generated.update(
+        postprocess_sections(plan, generated, [key for key in regenerated if key in generated])
+    )
 
     # TASK-1069 P-5 — what still has no text after the repair is stored as the placeholder line.
     unwritten = tuple(key for key in failed_keys if not _written(generated.get(key)))

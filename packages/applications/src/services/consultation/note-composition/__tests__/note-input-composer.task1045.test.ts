@@ -201,6 +201,10 @@ async function compose(snap: NoteSourceSnapshot, extra: Partial<Parameters<typeo
 
 const keys = (plan: NotePlanV1) => plan.blocks.map((block) => block.key);
 
+/** TASK-1074 item 5 — the sentence every call carries when the input has a history block. */
+const HISTORY_RULE =
+  ' A statement taken from a History block is the earlier record: write it as history with its date ("Earlier record: …"), never as this visit\'s finding, plan, order or consent.';
+
 describe('composeFromSnapshot — inputs, order, labels', () => {
   it('emits the blocks in the fixed order with labelled transcript lines, and the plan parses against the wire schema', async () => {
     const plan = await compose(snapshot());
@@ -246,7 +250,8 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
       expect.objectContaining({
         callId: 'c1',
         sectionKeys: ['subjective', 'objective', 'assessment', 'plan'],
-        directive: 'Write all sections: Subjective, Objective, Assessment, Plan.',
+        // TASK-1074 item 5 — the snapshot carries a history block, so the directive says history stays history.
+        directive: `Write all sections: Subjective, Objective, Assessment, Plan.${HISTORY_RULE}`,
         maxTokens: 1792,
       }),
     ]);
@@ -505,7 +510,7 @@ describe('composeFromSnapshot — the earlier draft and section regenerate', () 
     const plan = await compose(snapshot({ draft }), { mode: 'section_regen', sectionKeys: ['plan'] });
     expect(plan.mode).toBe('section_regen');
     expect(plan.calls).toEqual([
-      expect.objectContaining({ callId: 'r1', sectionKeys: ['plan'], directive: 'Rewrite only this section: Plan.', maxTokens: 1024 }),
+      expect.objectContaining({ callId: 'r1', sectionKeys: ['plan'], directive: `Rewrite only this section: Plan.${HISTORY_RULE}`, maxTokens: 1024 }),
     ]);
     expect(plan.preserve).toEqual({ contextItemId: 'draft-1', versionNumber: 4, sectionKeys: ['subjective', 'objective', 'assessment'] });
     expect(notePlanV1Schema.safeParse(plan).success).toBe(true);

@@ -102,6 +102,7 @@ describe('the clinic vitals line is superseded by the visit’s spoken readings'
     const { line, today } = await vitals(snapshot(ENCOUNTER_2));
 
     expect(line).toBe(`[R1] ${CLINIC_VITALS}`);
-    expect(today).toBe('');
+    // TASK-1074 item 2 — and the Today block says no vital was stated, so the clinic set is not today's exam.
+    expect(today).toMatch(/^Vitals stated in this consultation: none\. Every vital in the history and results blocks is an earlier record/);
   });
 });
