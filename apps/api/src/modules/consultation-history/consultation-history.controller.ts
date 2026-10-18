@@ -38,7 +38,9 @@ export class ConsultationHistoryController {
   @ApiOperation({
     summary: 'Read a consultation`s history',
     description:
-      'The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series — the activity feed without runs or aggregates. Audited.',
+      'The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series — the activity feed without AI run summaries or aggregates. ' +
+      'Consecutive transcript segments collapse into `segment_run` entries (a preview, no per-segment text) unless `grouping=none`; ' +
+      'to replay a transcript read `kinds=TRANSCRIPT_SEGMENT&grouping=none` and follow `nextCursor` until `hasMore` is false. Audited.',
   })
   @ApiParam({ name: 'id', description: 'Consultation ID' })
   @ApiResponse({ status: 200, type: ConsultationActivityPageResponse })
