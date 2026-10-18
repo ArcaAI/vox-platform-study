@@ -141,6 +141,9 @@ class StartWorkflowRunRequest(BaseModel):
     guardrail_override_notice_ids: list[str] | None = Field(
         default=None, alias="guardrailOverrideNoticeIds"
     )
+    # TASK-1078. The gateway superseded the governing run (regenerate / re-finalise): the run's
+    # note-plan calls vary their sampling so the note can differ. Absent ⇒ a first run.
+    superseding: bool = Field(default=False)
 
 
 async def _execution_timeout(
@@ -224,6 +227,7 @@ async def start_workflow_run(body: StartWorkflowRunRequest, request: Request) ->
         retention_seconds=body.retention_seconds,
         live_audio=live_audio,
         guardrail_override_notice_ids=body.guardrail_override_notice_ids,
+        superseding=body.superseding,
     )
     # TASK-1038 D-B — the Temporal backstop. `None` (no timeout) when it cannot be computed
     # honestly; the in-workflow deadline still bounds the walk either way.

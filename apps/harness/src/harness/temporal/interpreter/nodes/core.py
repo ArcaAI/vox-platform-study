@@ -64,6 +64,7 @@ from harness.services.note_plan.executor import (
 )
 from harness.services.note_plan.fallback import PlanAttempt, plan_attempts, walk_attempts
 from harness.services.note_plan.models import NotePlanRef
+from harness.services.note_plan.regen_sampling import regenerate_temperature
 from harness.services.reasoning_default import effective_reasoning
 from harness.services.system_governance import (
     GovernanceVerifier,
@@ -1967,6 +1968,13 @@ async def _run_note_plan_finalizer(
 
     # TASK-1069 — the agent's posture, else the platform default (reasoning OFF unless raised).
     reasoning = await effective_reasoning(generation.get("reasoning"))
+    # TASK-1078 — a superseding run (regenerate / re-finalise) samples at no less than the platform
+    # floor, so a deterministic model can write a different note; a first run is unchanged.
+    temperature = (
+        await regenerate_temperature(generation.get("temperature"))
+        if payload.superseding
+        else generation.get("temperature")
+    )
 
     async def _generate(
         request: NoteCallRequest, attempt: PlanAttempt, index: int
@@ -1981,7 +1989,7 @@ async def _run_note_plan_finalizer(
             system_governance=with_directive_digest(own_governance, plan, request),
             provider=attempt.provider,
             model=attempt.model,
-            temperature=generation.get("temperature"),
+            temperature=temperature,
             max_tokens=request.max_tokens,
             top_p=generation.get("topP"),
             # Each plan call answers ITS sections, not the agent's whole-note contract.

@@ -114,6 +114,11 @@ class NodeActivityInput(BaseModel):
     #: the notice id the text service receives as `X-Hope-Guardrail-Override` (proceed once, at
     #: warn weight, for exactly that notice — README §9.7.5 / §9.8.1). `None` everywhere else.
     guardrail_override: str | None = None
+    #: TASK-1078 — ``True`` ONLY on a node of a SUPERSEDING run (``InterpreterInput.superseding``):
+    #: the note-plan finalizer then samples at no less than the platform regenerate floor
+    #: (``services/note_plan/regen_sampling.py``). ``None`` everywhere else, so a first run's
+    #: activity input is unchanged.
+    superseding: bool | None = None
 
 
 class GuardrailHold(BaseModel):
@@ -398,6 +403,11 @@ class InterpreterInput(BaseModel):
     # node's re-run would have; guardrail verifies it and downgrades only that notice's finding.
     # `None` on every run started before TASK-1059 and on every other run.
     guardrail_override_notice_ids: list[str] | None = None
+    # TASK-1078, additive-optional. This run SUPERSEDES the consultation's governing run (the
+    # gateway's `supersedeGoverningRun`: a regenerate or a re-finalisation), so its note-plan calls
+    # vary their sampling and the note can differ. Data only, no new command: `False` on every run
+    # started before TASK-1078 and on every first run.
+    superseding: bool = False
 
 
 class InterpreterResult(BaseModel):

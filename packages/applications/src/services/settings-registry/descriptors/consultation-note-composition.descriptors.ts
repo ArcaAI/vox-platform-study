@@ -27,6 +27,13 @@ export const NOTE_TOKENIZER_ALLOW_ESTIMATE_KEY = 'consultation.note.tokenizer.al
 export const NOTE_PARALLEL_ENABLED_KEY = 'notePlan.parallel.enabled';
 export const NOTE_PARALLEL_MAX_GROUPS_KEY = 'notePlan.parallel.maxGroups';
 export const NOTE_PARALLEL_MAX_CONCURRENT_NOTES_KEY = 'notePlan.parallel.maxConcurrentNotes';
+/**
+ * TASK-1078 — the lowest temperature a SUPERSEDING note run (regenerate / re-finalise) samples at,
+ * so a deterministic model can write a different note; a first run is untouched. 0 turns it off.
+ * PARITY: the harness mirrors this key and its default in
+ * `apps/harness/src/harness/services/note_plan/regen_sampling.py` (pinned by the TASK-1078 test).
+ */
+export const NOTE_REGENERATE_TEMPERATURE_FLOOR_KEY = 'notePlan.regenerate.temperatureFloor';
 /** Read by the fact-ledger producer (`FACT_LEDGER_CHUNK_INPUT_TOKENS_KEY`); declared here with its siblings. */
 export const NOTE_LEDGER_CHUNK_INPUT_TOKENS_KEY = 'consultation.note.ledger.chunkInputTokens';
 
@@ -45,6 +52,7 @@ export const NOTE_COMPOSITION_DEFAULTS = {
   parallelEnabled: false,
   parallelMaxGroups: 3,
   parallelMaxConcurrentNotes: 0,
+  regenerateTemperatureFloor: 0.3,
 } as const;
 
 function intBetween(label: string, min: number, max: number) {
@@ -196,6 +204,21 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
       'How many notes one harness worker generates at the same time; further notes wait their turn. 0 means no limit (each call is still bounded by the per-endpoint LLM concurrency). Default 0.',
     default: NOTE_COMPOSITION_DEFAULTS.parallelMaxConcurrentNotes,
     validate: intBetween('Notes generated at once per harness worker', 0, 64),
+    consumedBy: ['harness'],
+  },
+  {
+    ...PLATFORM,
+    key: NOTE_REGENERATE_TEMPERATURE_FLOOR_KEY,
+    dataType: 'number',
+    label: 'Regenerated note temperature floor',
+    description:
+      'Lowest sampling temperature a regenerated or re-finalised note is written at, so the model can produce a different note; a first note keeps the agent’s own temperature, and a higher agent temperature is kept. 0 turns the variation off. Default 0.3.',
+    default: NOTE_COMPOSITION_DEFAULTS.regenerateTemperatureFloor,
+    validate: (value: unknown): string | void => {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 2) {
+        return 'Regenerated note temperature floor must be a number between 0 and 2.';
+      }
+    },
     consumedBy: ['harness'],
   },
 ];
