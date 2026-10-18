@@ -10,6 +10,10 @@
  * TASK-1075 — the row's whole hygiene config (stoplist / minChars / labelPrecedence beside the
  * lexicon), one finding per normalised text (the surface form the note carries wins the tie), and
  * offsets located on word boundaries only.
+ *
+ * TASK-1077 — the note served is the hygiene's CONTEXT: a mention it states as an allergy takes the
+ * row's `allergyLabel`, and a bare ratio is served with the cue the note names before it ("BP 150/95")
+ * or not at all — exactly as `groundEntitiesInNote` reads the same note on the live path.
  */
 import { locateMention, normalizeEntityText, sanitizeLiveEntities, type EntityHygieneConfig } from '../live-documentation/realtime/entity-hygiene';
 import { finalNoteSections } from '../summary/final-note-sections';
@@ -35,7 +39,7 @@ export function buildKeyFindings(
   const { sections: givenSections, ...hygiene } = options;
   const cleaned = sanitizeLiveEntities(
     entities.map((entity) => ({ text: entity.text, type: entity.type })),
-    hygiene,
+    { contextText: note, ...hygiene },
   );
   const sections: readonly KeyFindingSectionSpan[] = givenSections ?? finalNoteSections(note) ?? [];
   return cleaned.map((entity) => {

@@ -269,6 +269,8 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
         ],
         minChars: 3,
         labelPrecedence: [
+          // TASK-1077 — a mention the note states as an allergy (see `allergyLabel`).
+          'ALLERGY',
           'MEDICATION',
           'DOSAGE',
           'SIGN_SYMPTOM',
@@ -284,6 +286,16 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
           'DETAILED_DESCRIPTION',
           'HISTORY',
         ],
+        // TASK-1077 (round-6 evidence: "climb the stairs" as DETAILED_DESCRIPTION, penicillin-the-allergen
+        // as MEDICATION, a bare "150/95" LAB_VALUE). Labels that describe rather than find are no Key
+        // Finding unless the span holds a lexicon term; a drug the note states as an allergy is shown as
+        // ALLERGY (this checkpoint has no allergy label); a bare ratio is served with the cue the note
+        // names before it ("BP 150/95") or dropped.
+        dropLabels: ['DETAILED_DESCRIPTION', 'HISTORY'],
+        allergyLabel: 'ALLERGY',
+        allergyCues: ['allergic to', 'allergy to', 'allergic reaction to', 'allergies', 'allergy'],
+        allergyFrom: ['MEDICATION', 'DISEASE_DISORDER', 'OTHER_ENTITY'],
+        valueContextCues: ['bp', 'blood pressure'],
       },
       clinicalTaxonomy: {
         tokenClassifier: {

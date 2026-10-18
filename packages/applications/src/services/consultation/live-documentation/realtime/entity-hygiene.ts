@@ -41,6 +41,25 @@
  *    order), so "climbing stairs" = "climb the stairs" and "stairs" is a fragment of either.
  *  - ONE FUNCTION, BOTH PATHS — the live grounding ({@link groundEntitiesInNote}) and the served Key
  *    Findings (`buildKeyFindings`) both call {@link sanitizeLiveEntities} and take the same row config.
+ *
+ * TASK-1077 (round-6 evidence: "climb the stairs" served as DETAILED_DESCRIPTION, a bare "1.5"
+ * DOSAGE, "150/95" as a bare LAB_VALUE, "penicillin" stated as an allergy served as MEDICATION):
+ *  - DROP LABELS — config `dropLabels`: a label that describes rather than finds (DETAILED_DESCRIPTION,
+ *    HISTORY) is no finding unless its span holds a lexicon term. The same text under another label survives.
+ *  - BARE VALUES — a bare decimal ("1.5") is a bare number and is dropped. A bare ratio ("150/95") is
+ *    kept only WITH CONTEXT when a context text is given (the note being grounded in / served with)
+ *    and config `valueContextCues` is set: a cue ("BP", "blood pressure") must precede it in the
+ *    context, separated only by spaces / `-` / `=` / filler words; the served text is then the
+ *    context's own span from the cue to the value ("BP 150/95", "blood pressure is 150/95"), so it
+ *    stays locatable. After a colon ("BP: 150/95") the ratio is kept bare — "Label: value" is
+ *    sentence-shaped. No cue ⇒ dropped. Without a context text (the live NER tool, which sees no
+ *    note) a ratio is kept as before, so the stored entity survives to be decided at serve time.
+ *  - ALLERGY — config `allergyLabel` + `allergyCues` (+ optional `allergyFrom`): a mention the
+ *    context states as an allergy is relabelled `allergyLabel`. "Stated as an allergy" = some
+ *    occurrence of the mention is preceded by a cue ("allergic to penicillin", "Allergies: penicillin,
+ *    sulfa") with only spaces / `:` / `-` / filler words / other mentions' words between (a comma
+ *    only inside such a list), or directly followed by one ("penicillin allergy"). A drug merely in
+ *    the same sentence ("No known allergies, takes metformin") is not relabelled.
  */
 import type { LiveSummaryEntityDto } from '../dto';
 
@@ -69,13 +88,28 @@ export interface EntityHygieneOptions {
   minChars?: number;
   /** TASK-1075 — which label a text keeps when it arrives under several; earlier wins, unlisted after listed. */
   labelPrecedence?: readonly string[];
+  /** TASK-1077 — labels that are no finding unless the span holds a lexicon term (DETAILED_DESCRIPTION, HISTORY). */
+  dropLabels?: readonly string[];
+  /** TASK-1077 — the label a mention the context states as an allergy is given; absent ⇒ no allergy relabel. */
+  allergyLabel?: string;
+  /** TASK-1077 — phrases that state an allergy ("allergic to", "allergies", "allergy"). */
+  allergyCues?: readonly string[];
+  /** TASK-1077 — labels the allergy relabel applies to (any label when absent). */
+  allergyFrom?: readonly string[];
+  /** TASK-1077 — words that name a bare ratio's measurement ("bp", "blood pressure"); see BARE VALUES. */
+  valueContextCues?: readonly string[];
+  /** TASK-1077 — per call, never config: the text the mentions are read in (the note). Enables ALLERGY and BARE VALUES context. */
+  contextText?: string;
 }
 
 /**
  * The entity-hygiene settings a NER model row declares on `_metadata.labelTaxonomy`
  * (`lexicon` → `labelRules`, `stoplist`, `fillerWords`, `minChars`, `labelPrecedence`).
  */
-export type EntityHygieneConfig = Pick<EntityHygieneOptions, 'labelRules' | 'stoplist' | 'fillerWords' | 'minChars' | 'labelPrecedence'>;
+export type EntityHygieneConfig = Pick<
+  EntityHygieneOptions,
+  'labelRules' | 'stoplist' | 'fillerWords' | 'minChars' | 'labelPrecedence' | 'dropLabels' | 'allergyLabel' | 'allergyCues' | 'allergyFrom' | 'valueContextCues'
+>;
 
 const NUMBER_UNITS: Record<string, number> = {
   zero: 0,
@@ -242,6 +276,71 @@ export function locateMention(note: string, text: string): { start: number; end:
   return match ? { start: match.index, end: match.index + match[0].length } : null;
 }
 
+/** A phrase as a regex source: escaped, any whitespace run between its words. */
+const phraseSource = (phrase: string): string => phrase.trim().split(/\s+/).map(escapeRegExp).join('\\s+');
+const NOT_WORD_BEFORE = '(?<![\\p{L}\\p{N}])';
+const NOT_WORD_AFTER = '(?![\\p{L}\\p{N}])';
+
+/** Every word-boundary occurrence of `text` in `context` (case-insensitive). */
+function occurrences(context: string, text: string): Array<{ start: number; end: number }> {
+  const needle = text.trim();
+  if (!context || !needle) return [];
+  const re = new RegExp(`${NOT_WORD_BEFORE}${escapeRegExp(needle)}${NOT_WORD_AFTER}`, 'giu');
+  return [...context.matchAll(re)].map((m) => ({ start: m.index!, end: m.index! + m[0].length }));
+}
+
+/** `(?:a|b|c)` of the given words, longest first, or `null` when there are none. */
+function wordAlternation(words: Iterable<string>): string | null {
+  const list = [...new Set([...words].map((w) => w.trim()).filter(Boolean))].sort((a, b) => b.length - a.length);
+  return list.length > 0 ? `(?:${list.map(phraseSource).join('|')})` : null;
+}
+
+/**
+ * TASK-1077 — BARE VALUES: how `value` reads in `context`. `expand` = a cue precedes it with only
+ * spaces / `-` / `=` / filler words between (served text = the context span cue..value); `bare` = the
+ * gap holds a colon; `null` = no occurrence is preceded by a cue.
+ */
+function valueInContext(context: string, value: string, cues: readonly string[], filler: ReadonlySet<string>): { text: string } | 'bare' | null {
+  const cueAlt = wordAlternation(cues);
+  if (!cueAlt) return null;
+  const fillerAlt = wordAlternation(filler);
+  const gap = `(?:[\\s:=-]${fillerAlt ? `|${fillerAlt}${NOT_WORD_AFTER}` : ''})*`;
+  const re = new RegExp(`${NOT_WORD_BEFORE}${cueAlt}${NOT_WORD_AFTER}(${gap})$`, 'iu');
+  let bare = false;
+  for (const at of occurrences(context, value)) {
+    const match = re.exec(context.slice(0, at.start));
+    if (!match) continue;
+    if (match[1].includes(':')) {
+      bare = true;
+      continue;
+    }
+    return { text: context.slice(match.index, at.end) };
+  }
+  return bare ? 'bare' : null;
+}
+
+/** TASK-1077 — ALLERGY: some occurrence of `text` in `context` is stated as an allergy (see the module doc). */
+function statedAsAllergy(context: string, text: string, cues: readonly string[], filler: ReadonlySet<string>, mentionWords: ReadonlySet<string>): boolean {
+  const cueAlt = wordAlternation(cues);
+  if (!cueAlt) return false;
+  const own = new Set(normalizeEntityText(text).split(' '));
+  const others = [...mentionWords].filter((word) => !own.has(word));
+  const fillerAlt = wordAlternation(filler);
+  const otherAlt = wordAlternation(others);
+  const word = [fillerAlt, otherAlt].filter(Boolean).join('|');
+  const gap = `(?:[\\s:,-]${word ? `|(?:${word})${NOT_WORD_AFTER}` : ''})*`;
+  const before = new RegExp(`${NOT_WORD_BEFORE}${cueAlt}${NOT_WORD_AFTER}(${gap})$`, 'iu');
+  const after = new RegExp(`^[\\s-]*${cueAlt}${NOT_WORD_AFTER}`, 'iu');
+  const listWord = otherAlt ? new RegExp(`${NOT_WORD_BEFORE}${otherAlt}${NOT_WORD_AFTER}`, 'iu') : null;
+  return occurrences(context, text).some((at) => {
+    if (after.test(context.slice(at.end))) return true;
+    const match = before.exec(context.slice(0, at.start));
+    if (!match) return false;
+    // A comma is a list separator only inside a list of other mentions ("Allergies: penicillin, sulfa").
+    return !match[1].includes(',') || (listWord?.test(match[1]) ?? false);
+  });
+}
+
 interface Candidate<T> {
   entity: T;
   index: number;
@@ -271,6 +370,17 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
     from: rule.from ? new Set(rule.from.map((label) => label.trim().toLowerCase())) : null,
     to: rule.to,
   }));
+  const lower = (label: string): string => label.trim().toLowerCase();
+  // TASK-1077 — config: description labels, the allergy relabel, the bare-ratio cues; context per call.
+  const dropLabels = new Set((options.dropLabels ?? []).map(lower));
+  const lexiconTerms = rules.flatMap((rule) => [...rule.terms]);
+  const holdsLexiconTerm = (norm: string): boolean => lexiconTerms.some((term) => ` ${norm} `.includes(` ${term} `));
+  const context = options.contextText ?? '';
+  const allergyLabel = options.allergyLabel?.trim();
+  const allergyCues = options.allergyCues ?? [];
+  const allergyFrom = options.allergyFrom ? new Set(options.allergyFrom.map(lower)) : null;
+  const mentionWords = new Set(entities.flatMap((entity) => normalizeEntityText(entity.text ?? '').split(' ').filter(Boolean)));
+  const valueCues = options.valueContextCues ?? [];
 
   // 1. per entry: span cap, sentence shape, label rules, stoplist / min length.
   const candidates: Candidate<T>[] = [];
@@ -280,14 +390,36 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
     if (text.length > maxChars || text.split(/\s+/).length > maxWords) return;
     if (isSentenceShaped(text)) return;
 
-    const norm = normalizeEntityText(text);
+    let norm = normalizeEntityText(text);
     if (!norm) return;
     const rule = rules.find((r) => r.terms.has(norm) && (!r.from || r.from.has(entity.type.trim().toLowerCase())));
-    const next = rule && rule.to !== entity.type ? { ...entity, type: rule.to } : entity;
+    let next = rule && rule.to !== entity.type ? { ...entity, type: rule.to } : entity;
     const lexicon = rules.some((r) => r.terms.has(norm) && r.to === next.type);
-    const allFiller = filler.size > 0 && norm.split(' ').every((word) => filler.has(word));
+    // TASK-1077 — ALLERGY: a mention the context states as an allergy takes the configured label.
+    if (
+      context &&
+      allergyLabel &&
+      next.type !== allergyLabel &&
+      (!allergyFrom || allergyFrom.has(lower(next.type))) &&
+      statedAsAllergy(context, text, allergyCues, filler, mentionWords)
+    ) {
+      next = { ...next, type: allergyLabel };
+    }
+    // TASK-1077 — DROP LABELS: a description label is no finding unless it holds a lexicon term.
+    if (dropLabels.has(lower(next.type)) && !holdsLexiconTerm(norm)) return;
     // TASK-1076 — a bare number ("12") carries no unit or ratio: it cannot be read as a finding.
-    const bareNumber = /^\d+$/.test(norm);
+    // TASK-1077 — a bare decimal ("1.5") neither.
+    const bareNumber = /^\d+(?:\.\d+)?$/.test(norm);
+    // TASK-1077 — BARE VALUES: with a context and cues, a bare ratio is kept only with its cue.
+    if (!lexicon && context && valueCues.length > 0 && /^\d+\/\d+$/.test(norm)) {
+      const read = valueInContext(context, text, valueCues, filler);
+      if (!read) return;
+      if (read !== 'bare') {
+        next = { ...next, text: read.text };
+        norm = normalizeEntityText(read.text);
+      }
+    }
+    const allFiller = filler.size > 0 && norm.split(' ').every((word) => filler.has(word));
     if (!lexicon && (stop.has(norm) || allFiller || bareNumber || (norm.length < minChars && !/\d/.test(norm)))) return;
     const words = norm.split(' ');
     const content = words.filter((word) => !filler.has(word)).map(stem);
@@ -345,5 +477,10 @@ export function groundEntitiesInNote<T extends Pick<LiveSummaryEntityDto, 'text'
     const at = locateMention(note, entity.text ?? '');
     if (at) located.push({ ...entity, start: at.start, end: at.end });
   }
-  return sanitizeLiveEntities(located, options);
+  // TASK-1077 — the note is the context (allergy, bare values); a served text the context expanded
+  // ("BP 150/95") is re-located so its offsets cover what is shown.
+  return sanitizeLiveEntities(located, { contextText: note, ...options }).map((entity) => {
+    const at = locateMention(note, entity.text ?? '');
+    return at ? { ...entity, start: at.start, end: at.end } : entity;
+  });
 }
