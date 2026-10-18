@@ -140,7 +140,7 @@ export function withTodaysReadingsOnly(text: string, grounding: ExamVitalsGround
   const spoken = numbersOf(grounding.transcript);
   const earlierToday = readingsStatedIn([{ label: 'earlier visit today', text: grounding.sameDayPrequel ?? '' }]).map((reading) => ({
     vital: reading.vital as Vital,
-    numbers: reading.text.match(NUMBER) ?? [],
+    numbers: [...(reading.text.match(NUMBER) ?? [])] as string[],
   }));
   const isEarlierToday = (reading: Reading) =>
     earlierToday.some((stated) => stated.vital === reading.vital && reading.numbers.every((number) => stated.numbers.includes(number)));
