@@ -247,6 +247,40 @@ describe('ConsultationHistoryService — activity page', () => {
     );
   });
 
+  // TASK-1073 — the reload replay contract. A broker restoring a live transcript reads the BUSINESS
+  // plane with `kinds=TRANSCRIPT_SEGMENT&grouping=none` and follows `nextCursor`; it gets every
+  // segment as an `item` (content + `segment.seq`), oldest first, across pages. Without
+  // `grouping=none` the same read answers `segment_run` entries (preview only), which a probe
+  // counting `entryType === 'item'` reads as "0 segments".
+  it('business replay: kinds=TRANSCRIPT_SEGMENT&grouping=none pages every segment oldest-first with its text', async () => {
+    clsStore.user = DOCTOR;
+    const total = HISTORY_DECRYPT_CAP_PER_PAGE * 2 + 7;
+    rows = Array.from({ length: total }, (_, i) => seg(`s-${String(i).padStart(4, '0')}`, i, i + 1));
+    const service = makeService();
+    const seen: number[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    do {
+      const page = await service.getActivity(
+        CID,
+        { kinds: ['TRANSCRIPT_SEGMENT'], grouping: 'none', limit: 100, ...(cursor ? { cursor } : {}) },
+        { admin: false },
+      );
+      pages += 1;
+      for (const entry of page.items) {
+        expect(entry.entryType).toBe('item');
+        const item = entry as ActivityItemEntry;
+        expect(item.kind).toBe('TRANSCRIPT_SEGMENT');
+        expect(item.latestVersion.content).toBe(`text of ${item.id}`);
+        seen.push(item.segment!.seq);
+      }
+      cursor = page.nextCursor ?? undefined;
+      expect(page.hasMore).toBe(!!cursor);
+    } while (cursor && pages < 10);
+    expect(seen).toEqual(Array.from({ length: total }, (_, i) => i + 1));
+    expect(pages).toBe(3);
+  });
+
   it('maps filters onto the read and drops synthetic entries when an item filter is set', async () => {
     encounters.findByConsultation.mockResolvedValue([{ seq: 1, visitType: 'NEW', externalRef: null, startedAt: t(0), endedAt: null }]);
     rows = [row('n-1', 1, ContextItemType.RAW_SUMMARY, { source: ContextItemSource.AI, currentVersionNumber: 2 })];
