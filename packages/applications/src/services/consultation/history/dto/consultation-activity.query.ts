@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
-import { ACTIVITY_KINDS } from '@arcaai/types';
+import { IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { ACTIVITY_GUARDRAIL_FILTERS, ACTIVITY_KINDS, RUN_OUTCOMES, type ActivityGuardrailFilter, type RunOutcome } from '@arcaai/types';
 
 const csv = ({ value }: { value: unknown }) =>
   typeof value === 'string'
@@ -81,6 +81,48 @@ export class ConsultationActivityQuery {
   @IsArray()
   @IsIn(ACTIVITY_INCLUDES, { each: true })
   include?: string[];
+}
+
+/**
+ * TASK-1078 — `GET admin/consultations/:id/activity` only: the run and guardrail filters. The business
+ * plane (`GET consultations/:id/history`) sees neither runs nor notices, so it does not filter by them.
+ */
+export class AdminConsultationActivityQuery extends ConsultationActivityQuery {
+  @ApiPropertyOptional({ maxLength: 200, description: 'TASK-1078 — only items an AI run of this agent (slug) produced.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  agent?: string;
+
+  @ApiPropertyOptional({ maxLength: 200, description: 'TASK-1078 — only items an AI run of this workflow node produced.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  node?: string;
+
+  @ApiPropertyOptional({
+    enum: RUN_OUTCOMES,
+    description:
+      'TASK-1078 — only items an AI run with this outcome produced (OK = succeeded, DEGRADED = degraded, ERROR / TIMEOUT = failed, SKIPPED = skipped).',
+  })
+  @IsOptional()
+  @IsIn(RUN_OUTCOMES)
+  outcome?: RunOutcome;
+
+  @ApiPropertyOptional({ maxLength: 100, description: 'TASK-1078 — only items an AI run with this stop reason produced (e.g. `stop`, `length`).' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  stopReason?: string;
+
+  @ApiPropertyOptional({
+    enum: ACTIVITY_GUARDRAIL_FILTERS,
+    description:
+      'TASK-1078 — `warned` / `blocked` (blocked or withheld) by the item`s guardrail marker; `open` = an OPEN guardrail notice marks the item.',
+  })
+  @IsOptional()
+  @IsIn(ACTIVITY_GUARDRAIL_FILTERS)
+  guardrail?: ActivityGuardrailFilter;
 }
 
 /** `GET …/items/:itemId/versions/:n/diff?against=m`. */

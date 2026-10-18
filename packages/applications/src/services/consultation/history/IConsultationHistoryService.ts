@@ -1,4 +1,13 @@
-import type { ActivityKind, ActivityRunRecord, ConsultationActivityPage, EncounterRecap, ItemVersionDetail, ItemVersionSummary } from '@arcaai/types';
+import type {
+  ActivityGuardrailFilter,
+  ActivityKind,
+  ActivityRunRecord,
+  ConsultationActivityPage,
+  EncounterRecap,
+  ItemVersionDetail,
+  ItemVersionSummary,
+  RunOutcome,
+} from '@arcaai/types';
 import type { VersionDiffResponse } from '../context/dto/version-diff.response';
 import type { FeedbackResponse } from '../feedback/dto/feedback.response';
 import type { NoteCoverageGaps } from './note-coverage-gaps';
@@ -22,6 +31,13 @@ export interface ConsultationActivityQueryInput {
   segmentSeqFrom?: number;
   segmentSeqTo?: number;
   include?: ReadonlyArray<string>;
+  /** TASK-1078 — items an AI run with this agent / node / outcome / stop reason produced. */
+  agent?: string;
+  node?: string;
+  outcome?: RunOutcome;
+  stopReason?: string;
+  /** TASK-1078 — items with this guardrail outcome. */
+  guardrail?: ActivityGuardrailFilter;
 }
 
 export abstract class IConsultationHistoryService {

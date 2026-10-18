@@ -345,6 +345,35 @@ export interface RunSummary {
   costBasis: string | null;
   stopReason: string | null;
   startedAt: string;
+  /** TASK-1078 — the workflow node that ran (absent on an older gateway). */
+  nodeId?: string;
+  nodeLabel?: string;
+  /** TASK-1078 — the run's outcome, derived from its recorded status. */
+  outcome?: RunOutcome;
+  /** TASK-1078 — the recorded run status (`OK` | `ERROR` | `DEGRADED` | `TIMEOUT` | `SKIPPED`). */
+  status?: string;
+  endedAt?: string | null;
+}
+
+/** TASK-1078 — a run's outcome: OK = succeeded, DEGRADED = degraded, ERROR / TIMEOUT = failed, SKIPPED = skipped. */
+export const RUN_OUTCOMES = ['succeeded', 'degraded', 'failed', 'skipped'] as const;
+export type RunOutcome = (typeof RUN_OUTCOMES)[number];
+
+/** TASK-1078 — the guardrail-outcome feed filter. `open` = an OPEN (unacknowledged, unresolved) notice marks the item. */
+export const ACTIVITY_GUARDRAIL_FILTERS = ['warned', 'blocked', 'open'] as const;
+export type ActivityGuardrailFilter = (typeof ACTIVITY_GUARDRAIL_FILTERS)[number];
+
+/** TASK-1078 — one guardrail notice marking a feed item, with its acknowledgement (no content). */
+export interface ActivityItemGuardrailNotice {
+  noticeId: string;
+  type: string;
+  /** `OPEN` | `ACKNOWLEDGED` | `RESOLVED`. */
+  status: string;
+  requiresAcknowledgement: boolean;
+  acknowledgedAt: string | null;
+  acknowledgedBy: string | null;
+  resolution: string | null;
+  resolvedAt: string | null;
 }
 
 export interface ActivityRunRecord extends RunSummary {
@@ -411,6 +440,8 @@ export interface ActivityItemEntry {
   media?: { mediaId: string; url?: string; durationMs?: number };
   /** TASK-1050 — the item's guardrail marker (`ContextItem.guardrailStatus`); absent on an older gateway. */
   guardrailStatus?: 'CLEAN' | 'WARNED' | 'BLOCKED' | 'WITHHELD';
+  /** TASK-1078 — the guardrail notices that mark this item, with their acknowledgement; absent = none or unavailable. */
+  guardrailNotices?: ActivityItemGuardrailNotice[];
   /**
    * TASK-1074 — NOTE items only: this note's own encounter's Key Findings, located in
    * `latestVersion.content`. `[]` = none; absent = unavailable (an older gateway — keep any cache).

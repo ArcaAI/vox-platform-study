@@ -399,6 +399,56 @@
         ],
         "type": "object"
       },
+      "ActivityItemGuardrailNoticeResponse": {
+        "properties": {
+          "acknowledgedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "acknowledgedBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "noticeId": {
+            "type": "string"
+          },
+          "requiresAcknowledgement": {
+            "type": "boolean"
+          },
+          "resolution": {
+            "description": "`item_excluded` | `item_edited` | `acknowledged`.",
+            "nullable": true,
+            "type": "string"
+          },
+          "resolvedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "ACKNOWLEDGED",
+              "RESOLVED"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "description": "e.g. `guardrail.warned`, `guardrail.blocked`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "noticeId",
+          "type",
+          "status",
+          "requiresAcknowledgement",
+          "acknowledgedAt",
+          "acknowledgedBy",
+          "resolution",
+          "resolvedAt"
+        ],
+        "type": "object"
+      },
       "ActivityRunRecordResponse": {
         "properties": {
           "activityKind": {
@@ -439,6 +489,8 @@
             "type": "number"
           },
           "endedAt": {
+            "description": "When the run ended (its start when unrecorded).",
+            "nullable": false,
             "type": "string"
           },
           "id": {
@@ -448,9 +500,21 @@
             "type": "string"
           },
           "nodeId": {
+            "description": "The workflow node that ran (empty when unrecorded).",
             "type": "string"
           },
           "nodeLabel": {
+            "description": "TASK-1078 — the node`s display label, when known.",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "TASK-1078 — OK = succeeded, DEGRADED = degraded, ERROR / TIMEOUT = failed, SKIPPED = skipped.",
+            "enum": [
+              "succeeded",
+              "degraded",
+              "failed",
+              "skipped"
+            ],
             "type": "string"
           },
           "outputCap": {
@@ -464,6 +528,10 @@
             "type": "string"
           },
           "startedAt": {
+            "type": "string"
+          },
+          "status": {
+            "description": "TASK-1078 — the recorded run status (`OK` | `ERROR` | `DEGRADED` | `TIMEOUT` | `SKIPPED`).",
             "type": "string"
           },
           "stopReason": {
@@ -510,12 +578,12 @@
           "costBasis",
           "stopReason",
           "startedAt",
-          "id",
           "nodeId",
+          "endedAt",
+          "id",
           "activityKind",
           "outputCap",
           "deployment",
-          "endedAt",
           "versionNumber"
         ],
         "type": "object"
@@ -5605,7 +5673,7 @@
             "type": "boolean"
           },
           "items": {
-            "description": "Oldest first. Each entry is discriminated by `entryType`: `item` (a context item with its latest version), `segment_run` (consecutive transcript segments of one encounter), `feedback`, or `lifecycle`. An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050). A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable.",
+            "description": "Oldest first. Each entry is discriminated by `entryType`: `item` (a context item with its latest version), `segment_run` (consecutive transcript segments of one encounter), `feedback`, or `lifecycle`. An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050), and on the admin plane `guardrailNotices` (`ActivityItemGuardrailNoticeResponse[]`, the notices marking it with their acknowledgement, TASK-1078) and `run` (`RunSummaryResponse`). A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable.",
             "items": {
               "type": "object"
             },
@@ -28246,6 +28314,121 @@
         ],
         "type": "object"
       },
+      "RunSummaryResponse": {
+        "properties": {
+          "agentSlug": {
+            "type": "string"
+          },
+          "agentVersion": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "contextUsed": {
+            "type": "number"
+          },
+          "contextWindow": {
+            "type": "number"
+          },
+          "costBasis": {
+            "nullable": true,
+            "type": "string"
+          },
+          "costMicros": {
+            "nullable": true,
+            "type": "number"
+          },
+          "durationMs": {
+            "type": "number"
+          },
+          "endedAt": {
+            "description": "TASK-1078 — when the run ended.",
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "nodeId": {
+            "description": "TASK-1078 — the workflow node that ran.",
+            "type": "string"
+          },
+          "nodeLabel": {
+            "description": "TASK-1078 — the node`s display label, when known.",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "TASK-1078 — OK = succeeded, DEGRADED = degraded, ERROR / TIMEOUT = failed, SKIPPED = skipped.",
+            "enum": [
+              "succeeded",
+              "degraded",
+              "failed",
+              "skipped"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string"
+          },
+          "status": {
+            "description": "TASK-1078 — the recorded run status (`OK` | `ERROR` | `DEGRADED` | `TIMEOUT` | `SKIPPED`).",
+            "type": "string"
+          },
+          "stopReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tokensIn": {
+            "type": "number"
+          },
+          "tokensOut": {
+            "type": "number"
+          },
+          "workflowSlug": {
+            "type": "string"
+          },
+          "workflowVersion": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "required": [
+          "runId",
+          "workflowSlug",
+          "workflowVersion",
+          "agentSlug",
+          "agentVersion",
+          "model",
+          "provider",
+          "durationMs",
+          "tokensIn",
+          "tokensOut",
+          "contextUsed",
+          "contextWindow",
+          "costMicros",
+          "costBasis",
+          "stopReason",
+          "startedAt"
+        ],
+        "type": "object"
+      },
       "RunTraceResponse": {
         "properties": {
           "nodes": {
@@ -47266,7 +47449,7 @@
     },
     "/api/v1/admin/consultations/{id}/activity": {
       "get": {
-        "description": "The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series, with run summaries and first-page aggregates. Consecutive transcript segments collapse into runs unless `grouping=none`. Audited.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:consultation-admin:manage`).\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series, with run summaries and first-page aggregates. Consecutive transcript segments collapse into runs unless `grouping=none`. Admin filters: `agent` / `node` / `outcome` / `stopReason` keep the items an AI run with those properties produced; `guardrail` keeps `warned` / `blocked` items by their guardrail marker, or `open` items an OPEN notice marks. Audited.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:consultation-admin:manage`).\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AdminConsultationHistoryController_getActivity",
         "parameters": [
           {
@@ -47399,6 +47582,65 @@
                 "type": "string"
               },
               "type": "array"
+            }
+          },
+          {
+            "description": "TASK-1078 — only items an AI run of this agent (slug) produced.",
+            "in": "query",
+            "name": "agent",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "TASK-1078 — only items an AI run of this workflow node produced.",
+            "in": "query",
+            "name": "node",
+            "required": false,
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "TASK-1078 — only items an AI run with this outcome produced (OK = succeeded, DEGRADED = degraded, ERROR / TIMEOUT = failed, SKIPPED = skipped).",
+            "in": "query",
+            "name": "outcome",
+            "required": false,
+            "schema": {
+              "enum": [
+                "succeeded",
+                "degraded",
+                "failed",
+                "skipped"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "TASK-1078 — only items an AI run with this stop reason produced (e.g. `stop`, `length`).",
+            "in": "query",
+            "name": "stopReason",
+            "required": false,
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "TASK-1078 — `warned` / `blocked` (blocked or withheld) by the item`s guardrail marker; `open` = an OPEN guardrail notice marks the item.",
+            "in": "query",
+            "name": "guardrail",
+            "required": false,
+            "schema": {
+              "enum": [
+                "warned",
+                "blocked",
+                "open"
+              ],
+              "type": "string"
             }
           }
         ],

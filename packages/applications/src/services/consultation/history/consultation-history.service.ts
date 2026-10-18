@@ -44,7 +44,7 @@ import { ContextDtoMapper } from '../context/context.dto.mapper';
 import { EncounterKeyFindingsService } from '../key-findings/encounter-key-findings.service';
 import type { VersionDiffResponse } from '../context/dto/version-diff.response';
 import type { FeedbackResponse } from '../feedback/dto/feedback.response';
-import { ConsultationHistoryDtoMapper as Mapper, ACTIVITY_KIND_ITEM_TYPES } from './consultation-history.dto.mapper';
+import { ConsultationHistoryDtoMapper as Mapper, ACTIVITY_KIND_ITEM_TYPES, runOutcomeOf } from './consultation-history.dto.mapper';
 import { buildNoteCoverageGaps, type NoteCoverageGaps } from './note-coverage-gaps';
 import {
   ConsultationActivityFeedbackSource,
@@ -197,7 +197,11 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     @Optional() @Inject(IActivityRunRecordReaderToken) private readonly runReader?: IActivityRunRecordReader,
     // TASK-1050 — the guardrail counts on the admin aggregates. Unwired ⇒ the aggregates carry none.
     @Optional() @Inject(GuardrailEvaluationRepository) private readonly guardrailEvaluations?: Pick<GuardrailEvaluationRepository, 'count'>,
-    @Optional() @Inject(GuardrailNoticeRepository) private readonly guardrailNotices?: Pick<GuardrailNoticeRepository, 'count'>,
+    // TASK-1078 — `findAll` for the notices on a page's items, `findOpenByConsultation` for `guardrail=open` (reads only).
+    @Optional()
+    @Inject(GuardrailNoticeRepository)
+    private readonly guardrailNotices?: Pick<GuardrailNoticeRepository, 'count'> &
+      Partial<Pick<GuardrailNoticeRepository, 'findAll' | 'findOpenByConsultation'>>,
     // The note coverage report (encrypted on SummaryMeta). Unwired ⇒ every note reads as unavailable.
     @Optional()
     @Inject(SummaryMetaRepository)
@@ -221,8 +225,17 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     const kinds = this.parseKinds(query.kinds);
     const grouping = query.grouping ?? 'runs';
     const includeVersions = (query.include ?? []).includes('versions');
+    const runFiltered = !!query.agent || !!query.node || !!query.outcome || !!query.stopReason;
     const itemFiltered =
-      query.encounterSeq !== undefined || !!query.edited || !!query.aiRuns || query.segmentSeqFrom !== undefined || query.segmentSeqTo !== undefined;
+      query.encounterSeq !== undefined ||
+      !!query.edited ||
+      !!query.aiRuns ||
+      query.segmentSeqFrom !== undefined ||
+      query.segmentSeqTo !== undefined ||
+      runFiltered ||
+      !!query.guardrail;
+    // TASK-1078 — run and open-notice filters resolve to item ids first (intersected when both are set).
+    const ids = await this.filterItemIds(tenantId, consultationId, query);
     const wants = (kind: ActivityKind) => !kinds || kinds.has(kind);
 
     const itemTypes = (kinds ? [...kinds] : [...ACTIVITY_KINDS]).flatMap((kind) => ACTIVITY_KIND_ITEM_TYPES[kind] ?? []);
@@ -258,11 +271,17 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
           ...(query.edited ? { editedOnly: true } : {}),
           ...(query.segmentSeqFrom !== undefined ? { segmentSeqFrom: query.segmentSeqFrom } : {}),
           ...(query.segmentSeqTo !== undefined ? { segmentSeqTo: query.segmentSeqTo } : {}),
+          ...(ids ? { ids } : {}),
+          ...(query.guardrail === 'warned'
+            ? { guardrailStatuses: ['WARNED'] }
+            : query.guardrail === 'blocked'
+              ? { guardrailStatuses: ['BLOCKED', 'WITHHELD'] }
+              : {}),
         }),
       pendingSynthetic,
       after,
       Math.min(Math.max(limit + 1, 50), SCAN_BATCH),
-      itemTypes.length > 0,
+      itemTypes.length > 0 && (!ids || ids.length > 0),
     );
 
     const { pending, hasMore } = await this.assemble(stream, limit, grouping);
@@ -365,6 +384,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       return item;
     });
 
+    if (context.admin) await this.attachGuardrailNotices(entries, context);
     if (this.keyFindings) await this.attachKeyFindings(entries, context.consultationId);
     if (context.admin && this.runReader) await this.attachRuns(entries, context);
     return entries;
@@ -481,6 +501,50 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     for (let index = 0; index < ids.length; index += DECRYPT_BATCH) batches.push(ids.slice(index, index + DECRYPT_BATCH));
     const maps = await mapBounded(batches, DECRYPT_CONCURRENCY, (batch) => this.historyReads.readContents(tenantId, batch));
     return new Map(maps.flatMap((map) => [...map]));
+  }
+
+  /**
+   * TASK-1078 — the item ids the run filters (agent / node / outcome / stop reason) and the open-notice
+   * filter admit, intersected; `null` when neither is set. A run counts for the item it produced.
+   */
+  private async filterItemIds(tenantId: string, consultationId: string, query: ConsultationActivityQueryInput): Promise<string[] | null> {
+    let ids: string[] | null = null;
+    if (query.agent || query.node || query.outcome || query.stopReason) {
+      const runs = this.runReader ? await this.runReader.listForConsultation({ tenantId, consultationId }) : [];
+      const matched = runs.filter(
+        (run) =>
+          !!run.contextItemId &&
+          (!query.agent || run.agentSlug === query.agent) &&
+          (!query.node || run.nodeId === query.node) &&
+          (!query.outcome || (!!run.status && runOutcomeOf(run.status) === query.outcome)) &&
+          (!query.stopReason || run.stopReason === query.stopReason),
+      );
+      ids = [...new Set(matched.map((run) => run.contextItemId as string))];
+    }
+    if (query.guardrail === 'open') {
+      const open = this.guardrailNotices?.findOpenByConsultation ? await this.guardrailNotices.findOpenByConsultation(tenantId, consultationId) : [];
+      const marked = [...new Set(open.flatMap((notice) => [...(notice.itemIds ?? [])]))];
+      ids = ids ? ids.filter((id) => marked.includes(id)) : marked;
+    }
+    return ids;
+  }
+
+  /** TASK-1078 — each item's guardrail notices with their acknowledgement (admin plane; no content). */
+  private async attachGuardrailNotices(entries: ActivityEntry[], context: { tenantId: string; consultationId: string }): Promise<void> {
+    const items = entries.filter((entry): entry is ActivityItemEntry => entry.entryType === 'item');
+    if (items.length === 0 || !this.guardrailNotices?.findAll) return;
+    try {
+      const notices = await this.guardrailNotices.findAll({
+        where: { tenantId: context.tenantId, consultationId: context.consultationId, itemIds: { hasSome: items.map((item) => item.id) } },
+        sort: [{ createdAt: 'asc' }, { id: 'asc' }],
+      } as never);
+      for (const item of items) {
+        const marking = notices.filter((notice) => (notice.itemIds ?? []).includes(item.id));
+        if (marking.length > 0) item.guardrailNotices = marking.map((notice) => Mapper.toItemGuardrailNotice(notice));
+      }
+    } catch (error) {
+      this.logger.warn(`Guardrail notice lookup failed for the activity feed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async attachRuns(entries: ActivityEntry[], context: { tenantId: string; consultationId: string }): Promise<void> {

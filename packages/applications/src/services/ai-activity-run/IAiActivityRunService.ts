@@ -74,6 +74,11 @@ export interface ActivityRunProducer {
   costMicros: bigint | null;
   costBasis: string | null;
   durationMs: number | null;
+  /** TASK-1078 — the recorded run status (`AiActivityRunStatus`). */
+  status?: string | null;
+  /** TASK-1078 — the item version the run produced (the feed's run filters). */
+  contextItemId?: string | null;
+  outputVersionNumber?: number | null;
 }
 
 export abstract class IActivityRunRecordReader {

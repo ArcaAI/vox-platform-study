@@ -1,12 +1,14 @@
 import { ContextItemType } from '@arcaai/domains';
 import type {
   ActivityFeedbackEntry,
+  ActivityItemGuardrailNotice,
   ActivityKind,
   ActivityLifecycleEntry,
   ActivityRunRecord,
   EncounterBlock,
   ItemVersionDetail,
   ItemVersionSummary,
+  RunOutcome,
   RunSummary,
 } from '@arcaai/types';
 import type { ActivityRunProducer } from '../../ai-activity-run/IAiActivityRunService';
@@ -19,6 +21,19 @@ import type { RecapCitation, RecapLine } from '../fact-ledger/encounter-recap.re
  * is the transcript of an uploaded audio attachment (the consultation's own transcript is
  * FULL_TRANSCRIPT), so it lists under ATTACHMENT.
  */
+const RUN_OUTCOME_BY_STATUS: Readonly<Record<string, RunOutcome>> = {
+  OK: 'succeeded',
+  DEGRADED: 'degraded',
+  ERROR: 'failed',
+  TIMEOUT: 'failed',
+  SKIPPED: 'skipped',
+};
+
+/** TASK-1078 — `AiActivityRunStatus` → the console's run outcome; an unknown status reads as failed. */
+export function runOutcomeOf(status: string): RunOutcome {
+  return RUN_OUTCOME_BY_STATUS[String(status).toUpperCase()] ?? 'failed';
+}
+
 export const ACTIVITY_KIND_ITEM_TYPES: Readonly<Partial<Record<ActivityKind, readonly ContextItemType[]>>> = {
   TRANSCRIPT_SEGMENT: [ContextItemType.TRANSCRIPT_SEGMENT],
   FULL_TRANSCRIPT: [ContextItemType.FULL_TRANSCRIPT],
@@ -212,6 +227,29 @@ export class ConsultationHistoryDtoMapper {
     };
   }
 
+  /** TASK-1078 — a guardrail notice as the feed shows it on an item: status and acknowledgement, no content. */
+  static toItemGuardrailNotice(notice: {
+    id: string;
+    type: unknown;
+    status: unknown;
+    requiresAcknowledgement?: boolean | null;
+    acknowledgedAt?: Date | null;
+    acknowledgedBy?: string | null;
+    resolution?: string | null;
+    resolvedAt?: Date | null;
+  }): ActivityItemGuardrailNotice {
+    return {
+      noticeId: notice.id,
+      type: String(notice.type),
+      status: String(notice.status),
+      requiresAcknowledgement: !!notice.requiresAcknowledgement,
+      acknowledgedAt: notice.acknowledgedAt ? notice.acknowledgedAt.toISOString() : null,
+      acknowledgedBy: notice.acknowledgedBy ?? null,
+      resolution: notice.resolution ?? null,
+      resolvedAt: notice.resolvedAt ? notice.resolvedAt.toISOString() : null,
+    };
+  }
+
   static toRunSummary(producer: ActivityRunProducer): RunSummary {
     return {
       runId: producer.activityRunId,
@@ -230,6 +268,10 @@ export class ConsultationHistoryDtoMapper {
       costBasis: producer.costBasis ?? null,
       stopReason: producer.stopReason ?? null,
       startedAt: producer.startedAt.toISOString(),
+      // TASK-1078 — the node, the outcome and the end time, for the console's detail column and filters.
+      ...(producer.nodeId ? { nodeId: producer.nodeId } : {}),
+      ...(producer.status ? { status: String(producer.status), outcome: runOutcomeOf(producer.status) } : {}),
+      endedAt: producer.endedAt ? producer.endedAt.toISOString() : null,
     };
   }
 

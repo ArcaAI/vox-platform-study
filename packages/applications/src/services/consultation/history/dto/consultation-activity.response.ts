@@ -13,6 +13,9 @@ import {
   type ItemVersionDetail,
   type ItemVersionSummary,
   type RunSummary,
+  RUN_OUTCOMES,
+  type ActivityItemGuardrailNotice,
+  type RunOutcome,
 } from '@arcaai/types';
 
 export class EncounterGapResponse {
@@ -50,16 +53,37 @@ export class RunSummaryResponse implements RunSummary {
   @ApiProperty({ type: String, nullable: true }) costBasis!: string | null;
   @ApiProperty({ type: String, nullable: true }) stopReason!: string | null;
   @ApiProperty() startedAt!: string;
+  @ApiPropertyOptional({ description: 'TASK-1078 — the workflow node that ran.' }) nodeId?: string;
+  @ApiPropertyOptional({ description: 'TASK-1078 — the node`s display label, when known.' }) nodeLabel?: string;
+  @ApiPropertyOptional({
+    enum: RUN_OUTCOMES,
+    description: 'TASK-1078 — OK = succeeded, DEGRADED = degraded, ERROR / TIMEOUT = failed, SKIPPED = skipped.',
+  })
+  outcome?: RunOutcome;
+  @ApiPropertyOptional({ description: 'TASK-1078 — the recorded run status (`OK` | `ERROR` | `DEGRADED` | `TIMEOUT` | `SKIPPED`).' }) status?: string;
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'TASK-1078 — when the run ended.' }) endedAt?: string | null;
+}
+
+/** TASK-1078 — a guardrail notice marking a feed item (`items[].guardrailNotices`), with its acknowledgement. */
+export class ActivityItemGuardrailNoticeResponse implements ActivityItemGuardrailNotice {
+  @ApiProperty() noticeId!: string;
+  @ApiProperty({ description: 'e.g. `guardrail.warned`, `guardrail.blocked`.' }) type!: string;
+  @ApiProperty({ enum: ['OPEN', 'ACKNOWLEDGED', 'RESOLVED'] }) status!: string;
+  @ApiProperty() requiresAcknowledgement!: boolean;
+  @ApiProperty({ type: String, nullable: true }) acknowledgedAt!: string | null;
+  @ApiProperty({ type: String, nullable: true }) acknowledgedBy!: string | null;
+  @ApiProperty({ type: String, nullable: true, description: '`item_excluded` | `item_edited` | `acknowledged`.' }) resolution!: string | null;
+  @ApiProperty({ type: String, nullable: true }) resolvedAt!: string | null;
 }
 
 export class ActivityRunRecordResponse extends RunSummaryResponse implements ActivityRunRecord {
   @ApiProperty() id!: string;
-  @ApiProperty() nodeId!: string;
-  @ApiPropertyOptional() nodeLabel?: string;
+  @ApiProperty({ required: true, description: 'The workflow node that ran (empty when unrecorded).' }) override nodeId!: string;
   @ApiProperty() activityKind!: string;
   @ApiProperty({ type: Number, nullable: true }) outputCap!: number | null;
   @ApiProperty({ type: String, nullable: true }) deployment!: string | null;
-  @ApiProperty() endedAt!: string;
+  @ApiProperty({ required: true, type: String, nullable: false, description: 'When the run ended (its start when unrecorded).' })
+  override endedAt!: string;
   @ApiProperty() versionNumber!: number;
 }
 
@@ -110,7 +134,7 @@ export class ConsultationActivityPageResponse implements ConsultationActivityPag
     items: { type: 'object' },
     description:
       'Oldest first. Each entry is discriminated by `entryType`: `item` (a context item with its latest version), `segment_run` (consecutive transcript segments of one encounter), `feedback`, or `lifecycle`. ' +
-      'An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050). ' +
+      'An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050), and on the admin plane `guardrailNotices` (`ActivityItemGuardrailNoticeResponse[]`, the notices marking it with their acknowledgement, TASK-1078) and `run` (`RunSummaryResponse`). ' +
       'A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable.',
   })
   items!: ActivityEntry[];
