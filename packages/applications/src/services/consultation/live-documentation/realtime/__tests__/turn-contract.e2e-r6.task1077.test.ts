@@ -78,7 +78,9 @@ describe('1. verbatim transcript copies', () => {
     expect(bodyOf(applied.sections, 'history_of_illness')).toBe('ECG was normal and the troponin was 12, which is normal.');
   });
 
-  it('two utterances run together, one renormalised ("1000 milligrams") — still a copy', () => {
+  // TASK-1078 V-1 — the copy is still found, but an ORDER in it is restated in note voice rather than
+  // dropped: dropping it lost the medication changes from every live note of e2e r7.
+  it('two utterances run together, one renormalised ("1000 milligrams") — still a copy, its orders restated', () => {
     const applied = applyTurn(
       note(),
       turn({
@@ -88,7 +90,9 @@ describe('1. verbatim transcript copies', () => {
       compiled,
       grounding,
     );
-    expect(bodyOf(applied.sections, 'plan_of_care')).toBe('');
+    expect(bodyOf(applied.sections, 'plan_of_care')).toBe(
+      'Sugars are high, increasing Metformin to 1000 milligrams twice daily. Starting amlodipine 5mg once daily for the blood pressure',
+    );
   });
 
   it('"Yes, review in four weeks, …" — the interjection lead-in goes, the plan stays', () => {
