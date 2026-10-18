@@ -133,9 +133,11 @@ def test_an_uncited_clinic_medication_list_is_labelled_as_the_earlier_record() -
         "Metformin five hundred milligrams twice daily for diabetes [S7 E1]. T. NEBICARD 5MG 1-0-1, "
         "T. CLOPILET A 75MG 0-1-0, T. MOXILONG 0.3MG 0-0-1.",
     )
+    # TASK-1078 V-2 — the superseded dose (E2 increased metformin to 1000 mg) is no current dose.
     assert out == (
-        "Metformin five hundred milligrams twice daily for diabetes [S7 E1]. Earlier record: "
-        "T. NEBICARD 5MG 1-0-1, T. CLOPILET A 75MG 0-1-0, T. MOXILONG 0.3MG 0-0-1."
+        "Metformin five hundred milligrams twice daily for diabetes (since increased to 1000 mg) "
+        "[S7 E1]. Earlier record: T. NEBICARD 5MG 1-0-1, T. CLOPILET A 75MG 0-1-0, "
+        "T. MOXILONG 0.3MG 0-0-1."
     )
 
 

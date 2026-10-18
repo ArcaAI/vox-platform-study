@@ -32,7 +32,7 @@ describe('nlp.ner seed — labelTaxonomy.lexicon', () => {
 
   it('the lexicon declares no classifier keys and gets no threshold-reset copy', () => {
     // TASK-1075 added the hygiene keys beside the lexicon; TASK-1077 added the drop / allergy /
-    // value-context keys. Still no classifier key.
+    // value-context keys; TASK-1078 the vital-chip keys. Still no classifier key.
     expect(Object.keys(ner.metaData?.labelTaxonomy ?? {})).toEqual([
       'lexicon',
       'stoplist',
@@ -44,6 +44,8 @@ describe('nlp.ner seed — labelTaxonomy.lexicon', () => {
       'allergyCues',
       'allergyFrom',
       'valueContextCues',
+      'vitalLabel',
+      'vitalPrefix',
     ]);
     expect(ner.metaData?.labelTaxonomyDefaults).toBeUndefined();
   });
