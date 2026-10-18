@@ -322,6 +322,11 @@ class SystemGovernance(BaseModel):
     composed_digest: str = Field(default="", max_length=128)
     pieces: list[GovernedPieceRef] = Field(default_factory=list, max_length=1024)
     policy_version: str = Field(default="", max_length=256)
+    # TASK-1078 — ``sha256`` of the per-call DIRECTIVE the composer appended after the user
+    # message's data blocks (the note plan's "Write all sections: …"). Honoured only while
+    # ``composed_digest`` verifies, and only for the LAST outside-block stretch of the prompt
+    # (``services/egress.governed_directive_digest``); absent ⇒ that text is screened as before.
+    directive_digest: str | None = Field(default=None, max_length=128)
 
     @classmethod
     def unverifiable(cls) -> SystemGovernance:

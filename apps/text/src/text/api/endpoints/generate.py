@@ -98,6 +98,7 @@ from text.models.usage import (
 from text.providers.base import ProviderNotFoundError, ProviderRegistry
 from text.services.circuit_breaker import CircuitBreaker
 from text.services.egress import (
+    governed_directive_digest,
     prepare_egress,
     request_segments,
     run_inbound_gate,
@@ -472,6 +473,8 @@ async def generate(
         region_items=region_items,
         caller="text.generate",
         agent_slug=request_body.agent_slug,
+        # TASK-1078: the composer's trailing directive is governed text, not caller instruction.
+        governed_directive=governed_directive_digest(request_body) if system_governed else None,
     )
     guardrail_usage: UsageDetail | None = inbound.guardrail_usage
     # On cloud the provider receives tokens.
