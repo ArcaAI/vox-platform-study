@@ -251,6 +251,7 @@ async def gate_completion(
     response_items: list[dict[str, Any]] | None = None,
     prompt_context: str | None = None,
     provider_overrides: dict[str, ProviderOverride] | None = None,
+    response_use: str | None = None,
 ) -> UsageDetail | None:
     """Screen ``completion``; return guardrail's own usage, or raise.
 
@@ -289,6 +290,7 @@ async def gate_completion(
             response_items=response_items,
             prompt_context=prompt_context,
             provider_overrides=serialize_provider_overrides(provider_overrides),
+            response_use=response_use,
         )
         collected = outcome if outcome is not None else GuardrailOutcome()
         collected.add_verdict(verdict)

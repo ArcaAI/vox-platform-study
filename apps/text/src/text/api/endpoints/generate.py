@@ -879,6 +879,7 @@ async def generate(
             # What the provider was asked (tokens on cloud, like the response screened).
             prompt_context=provider_request.prompt,
             provider_overrides=request_body.provider_overrides,
+            response_use=request_body.response_use,
         )
         # Re-identify BEFORE the task is completed, returned or cached: nothing
         # downstream of this line ever sees a token.

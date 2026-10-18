@@ -375,6 +375,7 @@ class ExternalGuardrailClient:
         response_items: list[dict[str, Any]] | None = None,
         prompt_context: str | None = None,
         provider_overrides: dict[str, Any] | None = None,
+        response_use: str | None = None,
     ) -> dict[str, Any]:
         """Screen a model RESPONSE under the resolved posture (TASK-871).
 
@@ -448,6 +449,8 @@ class ExternalGuardrailClient:
             response_items=response_items,
             prompt_context=prompt_context,
             provider_overrides=provider_overrides,
+            # TASK-1078: the caller's declared use (`extraction` ⇒ classifier warnings recorded only).
+            response_use=response_use,
         )
         verdict, last_error = await self._post_verdict(
             "/api/v1/guardrail/screen/outbound",

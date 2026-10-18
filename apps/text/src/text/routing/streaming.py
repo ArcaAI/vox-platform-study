@@ -175,6 +175,7 @@ async def run_generation_producer(
             response_items=item_refs_wire(request_body.response_items),
             prompt_context=request_body.prompt,
             provider_overrides=request_body.provider_overrides,
+            response_use=getattr(request_body, "response_use", None),
         )
 
     gate: StreamGate | None = (

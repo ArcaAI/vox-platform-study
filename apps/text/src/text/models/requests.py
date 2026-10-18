@@ -423,6 +423,10 @@ class GenerateRequest(BaseModel):
     # response becomes; both ride to guardrail's evaluation record. Absent ⇒ not sent.
     agent_slug: str | None = Field(default=None, max_length=200)
     response_items: list[RegionItemRef] | None = Field(default=None, max_length=64)
+    # TASK-1078 — what the response becomes, as the gateway caller declares it: `extraction` is an
+    # internal artifact (the fact ledger), whose outbound classifier warnings guardrail records
+    # without a clinician notice. Absent ⇒ a clinical response. Forwarded, never inferred.
+    response_use: Literal["clinical", "extraction"] | None = None
 
     @field_validator("system_governance", mode="wrap")
     @classmethod
