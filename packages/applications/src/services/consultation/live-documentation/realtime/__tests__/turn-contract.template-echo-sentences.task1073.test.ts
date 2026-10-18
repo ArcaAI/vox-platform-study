@@ -41,7 +41,7 @@ const SECTIONS = [
     key: 'plan_of_care_current',
     title: 'Plan of Care – Current',
     instruction:
-      "- SOURCE: today's transcript only. If no plan was made today, omit this heading — never restate the previous plan here.\n- Management plan from **this** encounter: further surgery/procedures, systemic therapy changes, RAI plans, thyroid hormone adjustments, calcium/vit D changes, **investigations ordered today**\n- Record a dose change only where the new dose was spoken. \"Continue same dose\" is recorded only where the clinician said it, and names only the drugs the clinician named.",
+      '- SOURCE: today\'s transcript only. If no plan was made today, omit this heading — never restate the previous plan here.\n- Management plan from **this** encounter: further surgery/procedures, systemic therapy changes, RAI plans, thyroid hormone adjustments, calcium/vit D changes, **investigations ordered today**\n- Record a dose change only where the new dose was spoken. "Continue same dose" is recorded only where the clinician said it, and names only the drugs the clinician named.',
   },
   {
     key: 'follow_up_monitoring_strategy',
@@ -98,7 +98,10 @@ describe('a guidance sentence is not content, wherever it stands in a line (live
 
   it('a guidance line with an "is not stated" tail goes', () => {
     expect(
-      addition('interval_since_last_visit', 'Time elapsed and interim events (surgery performed, RAI/chemo cycles, complications, admissions) is not stated.'),
+      addition(
+        'interval_since_last_visit',
+        'Time elapsed and interim events (surgery performed, RAI/chemo cycles, complications, admissions) is not stated.',
+      ),
     ).toBeUndefined();
   });
 
@@ -109,9 +112,9 @@ describe('a guidance sentence is not content, wherever it stands in a line (live
         '**General Exam:** updated vitals/systemic exam. BP 150/95 mmHg. Record a dose change only where the new dose was spoken. Chest clear.',
       ),
     ).toBe('BP 150/95 mmHg. Chest clear.');
-    expect(addition('plan_of_care_current', '- Increase metformin to 1000 mg twice daily.\n- Record a dose change only where the new dose was spoken.')).toBe(
-      '- Increase metformin to 1000 mg twice daily.',
-    );
+    expect(
+      addition('plan_of_care_current', '- Increase metformin to 1000 mg twice daily.\n- Record a dose change only where the new dose was spoken.'),
+    ).toBe('- Increase metformin to 1000 mg twice daily.');
   });
 
   it('a clinical sentence that only shares words with the guidance stays', () => {

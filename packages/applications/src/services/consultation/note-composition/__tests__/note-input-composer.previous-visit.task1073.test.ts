@@ -68,7 +68,14 @@ function snapshot(overrides: Partial<NoteSourceSnapshot> = {}, encounterCount = 
       segments: [
         { id: 'seg-5', versionNumber: 1, segmentSeq: 5, speaker: 'Patient', t0Ms: 11000, text: 'I am allergic to penicillin. It gives me a rash' },
         { id: 'seg-8', versionNumber: 1, segmentSeq: 8, speaker: 'Doctor', t0Ms: 21000, text: 'Your blood pressure today is 150/95, which is high' },
-        { id: 'seg-9', versionNumber: 1, segmentSeq: 9, speaker: 'Doctor', t0Ms: 26000, text: 'I am sending you for an ECG and a troponin blood test now' },
+        {
+          id: 'seg-9',
+          versionNumber: 1,
+          segmentSeq: 9,
+          speaker: 'Doctor',
+          t0Ms: 26000,
+          text: 'I am sending you for an ECG and a troponin blood test now',
+        },
       ],
       ledger: {
         itemId: 'ledger-1',
@@ -92,7 +99,14 @@ function snapshot(overrides: Partial<NoteSourceSnapshot> = {}, encounterCount = 
       visitType: 'revisit',
       startedAt: '2026-10-18T03:50:55.741Z',
       segments: [
-        { id: 'seg-44', versionNumber: 1, segmentSeq: 44, speaker: 'Doctor', t0Ms: 126000, text: 'Your ECG is normal and the troponin is 12, which is normal' },
+        {
+          id: 'seg-44',
+          versionNumber: 1,
+          segmentSeq: 44,
+          speaker: 'Doctor',
+          t0Ms: 126000,
+          text: 'Your ECG is normal and the troponin is 12, which is normal',
+        },
       ],
       ledger: { itemId: 'ledger-2', versionNumber: 1, ledger: ledger(2, []) },
     },
@@ -113,7 +127,8 @@ function snapshot(overrides: Partial<NoteSourceSnapshot> = {}, encounterCount = 
   };
 }
 
-const compose = (snap: NoteSourceSnapshot) => composeFromSnapshot(snap, { mode: 'final', system: 'SYSTEM', settings: SETTINGS, counter: exact, planId: 'plan-1' });
+const compose = (snap: NoteSourceSnapshot) =>
+  composeFromSnapshot(snap, { mode: 'final', system: 'SYSTEM', settings: SETTINGS, counter: exact, planId: 'plan-1' });
 
 describe('D-1 — the earlier encounter of the consultation is the previous visit', () => {
   it('names each encounter block’s time and role', async () => {
