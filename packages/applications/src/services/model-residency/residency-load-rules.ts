@@ -72,6 +72,16 @@ export function availabilityBlockedReason(row: AvailabilityFacts): string | null
  */
 export type StaticNlpSlot = { cache: string } | { refusal: string; underivable?: true } | { electionDecides: true };
 
+/**
+ * TASK-1074 — a `labelTaxonomy` that DECLARES classification (`labels` / `tasks` / `threshold` /
+ * `benignLabels`) marks a guardrail classifier. A NER row's label-correction `lexicon` alone does not.
+ */
+function declaresClassifierTaxonomy(taxonomy: unknown): boolean {
+  if (taxonomy === undefined) return false;
+  if (!isRec(taxonomy)) return true;
+  return ['labels', 'tasks', 'threshold', 'benignLabels'].some((key) => taxonomy[key] !== undefined);
+}
+
 export function staticNlpSlot(row: LoadSpecRow): StaticNlpSlot {
   const ref = row.sourceUri ?? row.slug ?? 'this model';
   const meta = isRec(row.metaData) ? row.metaData : {};
@@ -96,7 +106,7 @@ export function staticNlpSlot(row: LoadSpecRow): StaticNlpSlot {
       refusal: `'${ref}' is a guard judge (AiModel _metadata.judge) with protocol '${String(protocol)}', and nlp's /guard/judge runs only '${NLP_JUDGE_PROTOCOL}'; serve it from LM Studio (servedBy lmstudio) or change its protocol.`,
     };
   }
-  if (meta.labelTaxonomy !== undefined) {
+  if (declaresClassifierTaxonomy(meta.labelTaxonomy)) {
     const cache = row.libraryName ? GUARD_CLASSIFY_LIBRARIES[row.libraryName] : undefined;
     if (cache) return { cache };
     return {

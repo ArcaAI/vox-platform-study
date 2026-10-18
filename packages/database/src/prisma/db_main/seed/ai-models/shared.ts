@@ -361,6 +361,13 @@ export type LabelTaxonomy = {
   labels?: string[];
   benignLabels?: string[];
   tasks?: Record<string, LabelTaxonomyTask>;
+  /**
+   * TASK-1074 — NER label correction: `{ <TARGET_LABEL>: { terms, from? } }` — a mention whose
+   * normalised text is one of `terms`, labelled one of `from` (any label when absent), is shown as
+   * `<TARGET_LABEL>` (`readNerLabelRules` → `sanitizeLiveEntities`). Declares no classification, so a
+   * lexicon-only taxonomy keeps a NER row a token classifier and carries no `labelTaxonomyDefaults`.
+   */
+  lexicon?: Record<string, { terms: string[]; from?: string[] }>;
 };
 
 /**
