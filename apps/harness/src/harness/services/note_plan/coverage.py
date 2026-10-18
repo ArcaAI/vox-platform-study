@@ -812,9 +812,17 @@ _EARLIER_READING = re.compile(
 _ANY_BRACKET = re.compile(r"\[[^\]]*\]")
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|\n+")
 #: The vitals a note must date when it cites them to a dated result line ("recorded 2025-06-20"):
-#: blood pressure and pulse (:data:`_VITAL_READINGS`), oxygen saturation and temperature.
+#: blood pressure and pulse (:data:`_VITAL_READINGS`), oxygen saturation, temperature and (TASK-1073)
+#: respiratory rate.
 _DATED_VITAL_READINGS: tuple[tuple[str, re.Pattern[str]], ...] = (
     *_VITAL_READINGS,
+    (
+        "RR",
+        re.compile(
+            r"(?<![a-z])(?:rr|resp(?:iratory|iration)? rate|breathing rate)(?![a-z])"
+            r"[^.;!?\d]{0,20}?(?P<value>\d{1,2})(?!\d|\.\d|/\d)"
+        ),
+    ),
     (
         "SpO2",
         re.compile(
