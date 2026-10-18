@@ -163,7 +163,13 @@ function groupLine(group: SubstanceGroup<BlockFact> | MedicationLine<BlockFact>,
     return `${restatements[0]!.fact.statement.trim()} [${labels.join(', ')}]`;
   };
   const notes = 'notes' in group && group.notes.length > 0 ? ` — note: ${group.notes.map(stated).join('; ')}` : '';
-  const earlier = group.earlier.length > 0 ? ` — ${earlierLabel}: ${group.earlier.map(stated).join('; ')}` : '';
+  // TASK-1075 item 5 — a statement citing only lines the current one cites is the SAME statement (the
+  // ledger recorded one sentence twice, as a dose change and as a medication), never its earlier one.
+  const currentLabels = new Set(group.current.flatMap((entry) => entry.labels));
+  const shownEarlier = group.earlier.filter(
+    (restatements) => !restatements.flatMap((entry) => entry.labels).every((label) => currentLabels.has(label)),
+  );
+  const earlier = shownEarlier.length > 0 ? ` — ${earlierLabel}: ${shownEarlier.map(stated).join('; ')}` : '';
   return `- ${stated(group.current)}${notes}${earlier}`;
 }
 

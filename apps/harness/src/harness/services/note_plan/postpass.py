@@ -17,6 +17,18 @@ are merged into the stored note:
    else the date the line itself carries, else none. e2e r3 L3 stored "To perform TG, ATG review with
    reports on 17/07/2025." under Plan of Care and "High Risk consent required, ICU." under Patient
    Education & Consent, both copied from 2025 clinic case sheets.
+4. **An earlier examination stays an earlier record** (TASK-1075 item 2): in an examination / vitals
+   section, a sentence that cites no transcript line and states a reading no encounter states that a
+   ``History`` entry (a dated clinic sheet, the results) carries — or whose words one entry carries —
+   is labelled ``Earlier record (<dates>): …``, most recent first. e2e r4 stored "Pulse rate (PR) 84
+   B/M, Blood Pressure (B/M) 100/80 MMHG, SpO2 97 %." (two sheets) and "Respiratory System: NVBS, NO
+   ADDED SOUNDS." (one value per line of the sheet) as today's examination.
+5. **A citation names a line that supports it** (TASK-1075 item 3): a clause naming a dosed drug none
+   of its cited lines names loses that citation; when every such drug is in an earlier record, the
+   clause is its own sentence, ``From the clinic record (<date>): …``. e2e r4 stored the clinic's
+   medication list as "Current medications … [S6 E1, S7 E1, S18 E1]".
+6. **An input block's title is not note text** (TASK-1075 item 5): a line that is only the title of a
+   history block ("Pre-Summary of Medical History") is removed.
 """
 
 from __future__ import annotations
@@ -25,7 +37,18 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from harness.services.note_plan.coverage import (
+    _ANY_BRACKET,
+    _dated_vital_readings,
+    _dosed_drugs,
+    _expand,
+    _labels_in,
+    _normalise,
+    _source_texts,
+    _strip_lead_label,
+)
 from harness.services.note_plan.models import NotePlanV1
+from harness.services.note_plan.normalise import contains
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])(\s+)")
 _CITATION = re.compile(r"\[(?P<body>[^\]]*)\]")
@@ -277,16 +300,219 @@ def _without_repeated_non_identity(body: str, others: set[str]) -> str:
     return body if len(kept) == len(sentences) else _render(kept, line_count)
 
 
+# --- TASK-1075 ------------------------------------------------------------------------------------
+
+_EXAM_TITLE = re.compile(r"\b(?:exam\w*|vitals?)\b", re.IGNORECASE)
+_TRANSCRIPT_LABEL = re.compile(r"(?<![\w-])[SA]\d+(?![\w-])")
+
+
+@dataclass(frozen=True)
+class _Entry:
+    """One earlier record: a dated clinic entry of a history block, or a history results block."""
+
+    date: str | None
+    text: str  # normalised, labels stripped
+    tokens: frozenset[str]
+
+
+def _history_entries(plan: NotePlanV1) -> list[_Entry]:
+    entries: list[_Entry] = []
+    for block in plan.blocks:
+        if not block.label.lower().startswith("history") or block.role not in (
+            "pre_summary",
+            "results",
+        ):
+            continue
+        groups: list[tuple[str | None, list[str]]] = [(None, [])]
+        for line in block.content.splitlines():
+            if match := _ENTRY_HEADER.match(line):
+                groups.append((match.group("date"), []))
+                continue
+            groups[-1][1].append(_strip_lead_label(line))
+        for date, lines in groups:
+            text = "\n".join(lines)
+            if not text.strip():
+                continue
+            if date is None and block.role == "results":
+                found = _LINE_DATE.search(text)
+                date = found.group(0) if found else None
+            entries.append(_Entry(date, _normalise(text), frozenset(_tokens(text))))
+    return entries
+
+
+def _transcript_corpus(plan: NotePlanV1) -> tuple[str, frozenset[str]]:
+    lines = [
+        _strip_lead_label(line)
+        for block in plan.blocks
+        if block.role in ("encounter_transcript", "attachment_transcript")
+        for line in block.content.splitlines()
+    ]
+    text = "\n".join(lines)
+    return _normalise(text), frozenset(_tokens(text))
+
+
+def _value_in(text: str, value: str) -> bool:
+    return re.search(rf"(?<![\d./]){re.escape(value)}(?![\d/]|\.\d)", text) is not None
+
+
+def _covers(tokens: Sequence[str], carried: frozenset[str]) -> bool:
+    numbers = [token for token in tokens if _NUMBER.match(token)]
+    return all(number in carried for number in numbers) and (
+        sum(token in carried for token in tokens) / len(tokens) >= _HISTORY_COVERAGE
+    )
+
+
+def _earlier_exam_dates(
+    sentence: str, entries: Sequence[_Entry], spoken: tuple[str, frozenset[str]]
+) -> list[str | None] | None:
+    """The dates of the earlier records the sentence restates, or ``None`` when it is not one."""
+    text = _normalise(_ANY_BRACKET.sub(" ", sentence))
+    matched: list[_Entry] = []
+    for values in _dated_vital_readings(text).values():
+        for value in values:
+            if _value_in(spoken[0], value):
+                continue
+            holder = next((entry for entry in entries if _value_in(entry.text, value)), None)
+            if holder is not None and holder not in matched:
+                matched.append(holder)
+    if not matched:
+        tokens = _tokens(sentence)
+        if len(tokens) < _HISTORY_MIN_WORDS or _covers(tokens, spoken[1]):
+            return None
+        holder = next((entry for entry in entries if _covers(tokens, entry.tokens)), None)
+        if holder is None:
+            return None
+        matched.append(holder)
+    return [entry.date for entry in matched]
+
+
+def _label_earlier_exam(
+    body: str, entries: Sequence[_Entry], spoken: tuple[str, frozenset[str]]
+) -> str:
+    if not entries or not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        cites = " ".join(m.group("body") for m in _CITATION.finditer(sentence.text))
+        if _TRANSCRIPT_LABEL.search(cites) or _ALREADY_HISTORY.search(sentence.text):
+            continue
+        dates = _earlier_exam_dates(sentence.text, entries, spoken)
+        if dates is None:
+            continue
+        known = sorted({date for date in dates if date}, reverse=True)
+        marker = _LIST_MARKER.match(sentence.text)
+        lead = marker.group(0) if marker else ""
+        rest = sentence.text[len(lead) :]
+        dated = f" ({', '.join(known)})" if known else ""
+        sentence.text = f"{lead}Earlier record{dated}: {rest}"
+        changed = True
+    return _render(sentences, line_count) if changed else body
+
+
+#: A run of citation brackets (``[S5] [S13]`` / ``[S5], [S13]``), each naming a source label.
+_CITATION_RUN = re.compile(r"(?:\[[^\]]*\][\s,;]*)*\[[^\]]*\]")
+#: Where a sentence ends inside a clause: not after a lone capital ("T. NEBICARD").
+_CLAUSE_SENTENCE_END = re.compile(r"(?<=[a-z0-9)%\]])[.!?]\s+")
+_CLAUSE_LEAD = re.compile(r"^[\s,;]*(?:and\s+)?", re.IGNORECASE)
+
+
+def _clauses(line: str) -> list[tuple[str, str, list[str]]]:
+    """``line`` cut after each citation run: ``(text, run, labels)``; the last has no run."""
+    out: list[tuple[str, str, list[str]]] = []
+    start = 0
+    for match in _CITATION_RUN.finditer(line):
+        labels = [label for body in _CITATION.findall(match.group(0)) for label in _labels_in(body)]
+        if not labels:
+            continue
+        out.append((line[start : match.start()], match.group(0), labels))
+        start = match.end()
+    out.append((line[start:], "", []))
+    return out
+
+
+def _cited_drugs_only(
+    body: str, plan: NotePlanV1, entries: Sequence[_Entry], texts: Mapping[str, list[str]]
+) -> str:
+    if not body.strip():
+        return body
+    rendered: list[str] = []
+    changed = False
+    for line in body.split("\n"):
+        current = ""
+        for text, run, labels in _clauses(line):
+            if not run:
+                current += text
+                continue
+            drugs = _dosed_drugs(_normalise(_ANY_BRACKET.sub(" ", text)))
+            cited = [label for label in _expand(labels, plan, texts) if label in texts]
+            support = _normalise(
+                "\n".join(_strip_lead_label(row) for label in cited for row in texts[label])
+            )
+            missing = [drug for drug in drugs if not contains(support, drug)]
+            if not drugs or len(missing) < len(drugs):
+                current += text + run
+                continue
+            changed = True
+            holders = [
+                entry for entry in entries if all(contains(entry.text, drug) for drug in missing)
+            ]
+            if not holders:
+                current += text.rstrip()
+                continue
+            ends = list(_CLAUSE_SENTENCE_END.finditer(text))
+            keep, moved = (text[: ends[-1].start()], text[ends[-1].end() :]) if ends else ("", text)
+            head = (current + keep).rstrip(" ,;")
+            if head.strip():
+                rendered_head = head if head.endswith((".", "!", "?")) else f"{head}."
+                current = f"{rendered_head} "
+            else:
+                current = ""
+            date = next((entry.date for entry in holders if entry.date), None)
+            current += "From the clinic record" + (f" ({date})" if date else "") + ": "
+            current += _CLAUSE_LEAD.sub("", moved).rstrip()
+        rendered.append(current)
+    return "\n".join(rendered) if changed else body
+
+
+def _block_titles(plan: NotePlanV1) -> set[str]:
+    titles: set[str] = set()
+    for block in plan.blocks:
+        if block.role != "pre_summary":
+            continue
+        first = next((line for line in block.content.splitlines() if line.strip()), "")
+        if first and "·" not in first and not re.search(r"\d", first) and len(first.split()) <= 8:
+            titles.add(_title_key(first))
+    return titles
+
+
+def _title_key(line: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[#*_:]+", " ", line)).strip().lower()
+
+
+def _without_block_titles(body: str, titles: set[str]) -> str:
+    lines = body.split("\n")
+    kept = [line for line in lines if not (line.strip() and _title_key(line) in titles)]
+    return body if len(kept) == len(lines) else "\n".join(kept).strip()
+
+
 def postprocess_sections(
     plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
 ) -> dict[str, str]:
     """``sections`` with the rules of the module docstring applied to ``keys``; the rest unchanged."""
     out = dict(sections)
+    titles = _block_titles(plan)
+    entries = _history_entries(plan)
+    texts, _ = _source_texts(plan)
     for key in keys:
         if key in out:
-            out[key] = collapse_repeats(out[key])
+            # TASK-1075 items 5 + 3 — a block's title out, and a citation only where it supports.
+            text = _without_block_titles(out[key], titles) if titles else out[key]
+            out[key] = collapse_repeats(_cited_drugs_only(text, plan, entries, texts))
     keys_of = {key: {_key(s.text) for s in _sentences(text)} for key, text in out.items()}
     history = _history_lines(plan)
+    spoken = _transcript_corpus(plan)
     for key in keys:
         if key not in out:
             continue
@@ -296,4 +522,6 @@ def postprocess_sections(
             out[key] = _without_repeated_non_identity(out[key], others)
         elif _CURRENT_TITLE.search(title) and not _HISTORY_TITLE.search(title):
             out[key] = _label_history(out[key], history)
+            if _EXAM_TITLE.search(title):
+                out[key] = _label_earlier_exam(out[key], entries, spoken)
     return out

@@ -81,6 +81,8 @@ import type { CompiledDocumentTemplate, CompiledResponseFormat } from '../../../
 import { RUNNING_SUMMARY_TITLE } from '../document-shape-parser';
 import type { LiveSummarySectionDto } from '../dto';
 import type { SectionAnnotationDto } from './dto/section-patch.dto';
+import { isExamSection, withTodaysReadingsOnly } from './exam-vitals-guard';
+import { allergySectionKey, missingAllergyLine } from './stated-allergies';
 
 /** One section's contribution to a turn. Every field is optional — a quiet section says nothing. */
 export interface TurnSection {
@@ -1658,6 +1660,68 @@ function withoutReferenceOnly(
 }
 
 /**
+ * TASK-1075 item 1 — an examination section keeps only the readings this encounter's transcript states
+ * (`exam-vitals-guard.ts`); a reading only the same day's earlier visit states is written as that
+ * visit's. Runs after the D-GROUND guard, on what is left of the turn.
+ */
+function withTodaysExamReadings(
+  turn: ParsedTurn,
+  compiled: CompiledDocumentTemplate,
+  grounding: TurnGrounding,
+): { readonly turn: ParsedTurn; readonly dropped: number } {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const input = { transcript: grounding.transcript, ...(grounding.sameDayPrequel ? { sameDayPrequel: grounding.sameDayPrequel } : {}) };
+  let dropped = 0;
+  let changed = false;
+  const next: Record<string, TurnSection> = {};
+  for (const [key, section] of Object.entries(turn)) {
+    if (!isExamSection(key, titles.get(key) ?? key)) {
+      next[key] = section;
+      continue;
+    }
+    const addition = section.addition === undefined ? undefined : withTodaysReadingsOnly(section.addition, input);
+    const revision = section.revision === undefined ? undefined : withTodaysReadingsOnly(section.revision, input);
+    if (!addition?.changed && !revision?.changed) {
+      next[key] = section;
+      continue;
+    }
+    changed = true;
+    dropped += (addition?.dropped ?? 0) + (revision?.dropped ?? 0);
+    const cleaned: TurnSection = {
+      ...(addition?.text ? { addition: addition.text } : {}),
+      ...(revision?.text ? { revision: revision.text } : {}),
+      ...(section.contradiction && revision?.text ? { contradiction: section.contradiction } : {}),
+    };
+    if (cleaned.addition !== undefined || cleaned.revision !== undefined) next[key] = cleaned;
+  }
+  return { turn: changed ? next : turn, dropped };
+}
+
+/**
+ * TASK-1075 item 4 — the allergy section owns the allergies the transcript states
+ * (`stated-allergies.ts`): one it does not name — in its stored text or in this turn's — is added to
+ * this turn's contribution there.
+ */
+function withStatedAllergies(
+  turn: ParsedTurn,
+  compiled: CompiledDocumentTemplate,
+  existing: ReadonlyMap<string, string>,
+  transcript: string,
+): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const home = allergySectionKey(compiled.sectionKeys, titles);
+  if (!home) return turn;
+  const section = turn[home] ?? {};
+  const line = missingAllergyLine([existing.get(home) ?? '', section.addition ?? '', section.revision ?? ''].join('\n'), transcript);
+  if (!line) return turn;
+  const contribution: TurnSection =
+    section.revision !== undefined
+      ? { ...section, revision: `${section.revision.trim()} ${line}`.trim() }
+      : { ...section, addition: section.addition?.trim() ? `${section.addition.trim()} ${line}` : line };
+  return { ...turn, [home]: contribution };
+}
+
+/**
  * A `revision` without a `contradiction` set aside when the same section also carries an `addition`.
  *
  * `revision` wins over `addition` only because a contradiction is the stronger claim — and without
@@ -1711,7 +1775,17 @@ export function applyTurn(
   const routed = routeRepeatsToHome(routeSameTurnRepeats(justified.turn, compiled, existing), compiled, existing);
   // TASK-1022 (D-GROUND) — then the grounding guard, AFTER routing, because it judges the section a
   // sentence finally lands in. Only when the caller supplied what the turn may be grounded in.
-  const grounded = grounding ? withoutReferenceOnly(routed, compiled, grounding) : undefined;
+  const referenceGrounded = grounding ? withoutReferenceOnly(routed, compiled, grounding) : undefined;
+  // TASK-1075 items 1 + 4 — then today's readings only in an examination section, and the spoken
+  // allergies in the allergy section. Both need what the encounter said, so both need grounding.
+  const examGrounded = grounding && referenceGrounded ? withTodaysExamReadings(referenceGrounded.turn, compiled, grounding) : undefined;
+  const grounded =
+    grounding && referenceGrounded && examGrounded
+      ? {
+          turn: withStatedAllergies(examGrounded.turn, compiled, existing, grounding.transcript),
+          dropped: referenceGrounded.dropped + examGrounded.dropped,
+        }
+      : undefined;
   const turn = grounded?.turn ?? routed;
 
   const sections: LiveSummarySectionDto[] = [];

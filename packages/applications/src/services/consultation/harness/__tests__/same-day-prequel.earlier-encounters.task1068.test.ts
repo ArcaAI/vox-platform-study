@@ -42,7 +42,7 @@ describe('resolveEarlierEncounters', () => {
       2: { content: RECAP_1, createdAt: new Date('2026-10-14T09:10:00Z') },
     });
 
-    const text = await resolveEarlierEncounters(r, { id: 'c-1', currentEncounterSeq: 3 }, { timeZone: 'UTC' });
+    const text = await resolveEarlierEncounters(r, { id: 'c-1', currentEncounterSeq: 3 }, { timeZone: 'UTC', now: new Date('2026-10-14T09:40:00Z') });
 
     expect(r.calls).toEqual([
       ['c-1', ContextItemType.ENCOUNTER_RECAP, 1],
@@ -62,7 +62,8 @@ describe('resolveEarlierEncounters', () => {
         'Still open:',
         '- ECG and troponin today.',
         // TASK-1073 D-1 — the most recent previous encounter states the interval and the plan to review.
-        'Interval since last visit: runs from this encounter, 2026-10-14 09:10 UTC.',
+        // TASK-1075 item 5 — as a duration, never a clock time.
+        'Interval since last visit: 30 minutes (Encounter 2 ended 30 minutes before this visit began) — write the interval as "30 minutes", never as a clock time.',
         'Previous plan to review at this visit (from this encounter):',
         '- ECG and troponin today.',
       ].join('\n'),
