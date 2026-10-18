@@ -10,10 +10,12 @@ import { formatDateTime } from '@/shared/format';
 import { ErrorState } from '@/shared/state/error-state';
 import { diffLines } from '@/shared/versioning/line-diff';
 import { useItemDiff, useItemVersion, useItemVersions } from '../../api';
+import { ItemOverview, RawJson, RunOverview, jsonText } from './activity-detail';
 import { kindLabel } from './activity-format';
 import { parseRecap } from './recap-model';
 import { RecapPanel } from './recap-panel';
 import { RunDetail } from './run-detail';
+import { StructuredList, parseStructured } from './structured-list';
 
 function contentOf(value: unknown): string {
   if (typeof value === 'string') return value;
@@ -63,6 +65,25 @@ function VersionDiff({ consultationId, itemId, version, against }: { consultatio
   );
 }
 
+/** The viewed version's content: key / value when it is a JSON object (raw JSON collapsible), text otherwise. */
+function VersionContent({ version, content }: { version: number; content: string | null }) {
+  const structured = content ? parseStructured(content) : null;
+  const raw = content ? jsonText(content) : null;
+  return (
+    <section role="region" aria-label={`Content of v${version}`} className="flex flex-col gap-2">
+      <h3 className="text-sm font-semibold">Content</h3>
+      {structured ? (
+        <div className="bg-muted/40 rounded-md border p-2.5">
+          <StructuredList data={structured} />
+        </div>
+      ) : (
+        <div className="bg-muted/40 rounded-md border p-2.5 text-sm wrap-anywhere whitespace-pre-wrap">{content ?? 'No text content'}</div>
+      )}
+      {raw ? <RawJson label="Raw JSON" json={raw} /> : null}
+    </section>
+  );
+}
+
 function VersionBody({
   consultationId,
   itemId,
@@ -80,9 +101,21 @@ function VersionBody({
   if (detail.isPending) return <Skeleton className="h-24 w-full" />;
   if (detail.isError) return <ErrorState title={'Couldn’t load this version'} error={detail.error} onRetry={() => void detail.refetch()} />;
   const recap = parseRecap(detail.data.content);
-  if (recap) return <RecapPanel sections={recap} onCitation={onCitation} />;
-  if (previous !== null) return <VersionDiff consultationId={consultationId} itemId={itemId} version={version} against={previous} />;
-  return <div className="bg-muted/40 rounded-md border p-2.5 text-sm whitespace-pre-wrap">{detail.data.content ?? 'No text content'}</div>;
+  if (recap) {
+    const raw = jsonText(detail.data.content);
+    return (
+      <>
+        <RecapPanel sections={recap} onCitation={onCitation} />
+        {raw ? <RawJson label="Raw JSON" json={raw} /> : null}
+      </>
+    );
+  }
+  return (
+    <>
+      <VersionContent version={version} content={detail.data.content} />
+      {previous !== null ? <VersionDiff consultationId={consultationId} itemId={itemId} version={version} against={previous} /> : null}
+    </>
+  );
 }
 
 function VersionMeta({ version }: { version: ItemVersionSummary }) {
@@ -106,10 +139,13 @@ export function VersionHistoryPanel({
   onVersionChange,
   onClose,
   onSelectItem,
+  embedded = false,
 }: {
   consultationId: string;
   itemId: string;
   entry?: ActivityItemEntry;
+  /** Inside the mobile sheet: the sheet owns the title, the close control and the scroll. */
+  embedded?: boolean;
   version: number | null;
   onVersionChange: (version: number) => void;
   onClose: () => void;
@@ -128,19 +164,23 @@ export function VersionHistoryPanel({
       onKeyDown={(event) => {
         if (event.key === 'Escape') onClose();
       }}
-      className="bg-card flex min-h-0 flex-col overflow-y-auto rounded-md border"
+      className={embedded ? 'flex min-w-0 flex-col' : 'bg-card flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-md border'}
     >
-      <div className="flex flex-col gap-1.5 border-b px-4 py-3">
+      <div className={embedded ? 'sr-only' : 'flex flex-col gap-1.5 border-b px-4 py-3'}>
         <div className="flex items-center gap-2">
           <h2 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">{entry ? kindLabel(entry.kind) : 'Item'}</h2>
-          <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label="Close version history" onClick={onClose}>
-            <IconX aria-hidden />
-          </Button>
+          {embedded ? null : (
+            <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label="Close version history" onClick={onClose}>
+              <IconX aria-hidden />
+            </Button>
+          )}
         </div>
         <p className="text-muted-foreground font-mono text-xs break-all">{itemId}</p>
       </div>
 
-      <div className="flex flex-col gap-4 px-4 py-3">
+      <div className={embedded ? 'flex flex-col gap-4' : 'flex flex-col gap-4 px-4 py-3'}>
+        {entry ? <ItemOverview entry={entry} /> : null}
+        {entry?.run ? <RunOverview run={entry.run} /> : null}
         {viewed === null ? (
           versions.isError ? (
             <ErrorState title={'Couldn’t load version history'} error={versions.error} onRetry={() => void versions.refetch()} />
@@ -154,7 +194,13 @@ export function VersionHistoryPanel({
               {viewed === latest ? <Badge variant="outline">Current</Badge> : null}
             </div>
             {viewedSummary ? <VersionMeta version={viewedSummary} /> : null}
-            {viewedSummary?.changeReason ? <p className="text-sm">Reason: {'“'}{viewedSummary.changeReason}{'”'}</p> : null}
+            {viewedSummary?.changeReason ? (
+              <p className="text-sm">
+                Reason: {'“'}
+                {viewedSummary.changeReason}
+                {'”'}
+              </p>
+            ) : null}
             <VersionBody consultationId={consultationId} itemId={itemId} version={viewed} previous={previous} onCitation={onSelectItem} />
             <RunDetail consultationId={consultationId} itemId={itemId} version={viewed} />
           </div>

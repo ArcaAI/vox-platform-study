@@ -14,6 +14,7 @@ import {
 } from '@/shared/guardrail/labels';
 import { useItemRuns } from '../../api';
 import { useRunGuardrailEvaluations } from '../../api/guardrail';
+import { RawJson } from './activity-detail';
 import { formatDuration, formatRunCost, formatTokenPair } from './activity-format';
 
 /** A table wrapper wider than the drawer scrolls, so it is a focusable, named region (keyboard scrolling). */
@@ -30,7 +31,7 @@ export function RunDetail({ consultationId, itemId, version }: { consultationId:
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">Run</h3>
       <div tabIndex={0} role="region" aria-label={`AI runs that produced version ${version}`} className={SCROLL_REGION}>
-        <table className="w-full min-w-[26rem] text-xs">
+        <table className="w-full min-w-[40rem] text-xs">
           <caption className="sr-only">AI runs that produced version {version}</caption>
           <thead className="bg-muted/50 text-muted-foreground text-left">
             <tr>
@@ -39,6 +40,12 @@ export function RunDetail({ consultationId, itemId, version }: { consultationId:
               </th>
               <th scope="col" className="px-2.5 py-1.5 font-semibold">
                 Agent
+              </th>
+              <th scope="col" className="px-2.5 py-1.5 font-semibold">
+                Model
+              </th>
+              <th scope="col" className="px-2.5 py-1.5 font-semibold">
+                Status
               </th>
               <th scope="col" className="px-2.5 py-1.5 text-right font-semibold">
                 Time
@@ -65,17 +72,26 @@ export function RunDetail({ consultationId, itemId, version }: { consultationId:
                   ) : (
                     (run.nodeLabel ?? run.nodeId)
                   )}
+                  {run.nodeLabel && run.nodeLabel !== run.nodeId ? <span className="text-muted-foreground block font-mono">{run.nodeId}</span> : null}
                 </td>
                 <td className="px-2.5 py-1.5 font-mono">{run.agentSlug || '\u2014'}</td>
+                <td className="px-2.5 py-1.5 font-mono">
+                  {run.model || '\u2014'}
+                  {run.provider ? <span className="text-muted-foreground block">{run.provider}</span> : null}
+                </td>
+                <td className="px-2.5 py-1.5 font-mono">{run.stopReason ?? '\u2014'}</td>
                 <td className="px-2.5 py-1.5 text-right tabular-nums">{formatDuration(run.durationMs)}</td>
                 <td className="px-2.5 py-1.5 text-right tabular-nums">{formatTokenPair(run.tokensIn, run.tokensOut)}</td>
-                <td className="px-2.5 py-1.5 tabular-nums">{run.contextWindow > 0 ? `${formatNumber(run.contextUsed)} / ${formatNumber(run.contextWindow)}` : '\u2014'}</td>
+                <td className="px-2.5 py-1.5 tabular-nums">
+                  {run.contextWindow > 0 ? `${formatNumber(run.contextUsed)} / ${formatNumber(run.contextWindow)}` : '\u2014'}
+                </td>
                 <td className="px-2.5 py-1.5 text-right tabular-nums">{formatRunCost(run.costMicros)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <RawJson label="Raw run records (JSON)" json={JSON.stringify(runs.data, null, 2)} />
       <RunGuardrailChecks consultationId={consultationId} runIds={runs.data.map((run) => run.runId)} />
     </div>
   );
