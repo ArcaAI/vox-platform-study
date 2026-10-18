@@ -4748,7 +4748,7 @@ return 0`;
             const asJson = parseDocumentJson(call.text, template.compiled);
             const parsed = asJson && asJson.length > 0 ? asJson : parseDocumentSections(call.text, template.compiled);
             turnDegraded = true;
-            return wholeDocumentAsTurn(parsed, template.compiled);
+            return wholeDocumentAsTurn(parsed, template.compiled, turnGrounding);
           },
           // TASK-1000 — a cut-off STRUCTURED generation never reaches `parseTolerant`; it raises,
           // and the catch below turns it into a failed flush that keeps the prior note. The
@@ -5403,7 +5403,7 @@ return 0`;
               const asJson = parseDocumentJson(call.text, ctx.template.compiled);
               const parsed = asJson && asJson.length > 0 ? asJson : parseDocumentSections(call.text, ctx.template.compiled);
               turnDegraded = true;
-              return wholeDocumentAsTurn(parsed, ctx.template.compiled);
+              return wholeDocumentAsTurn(parsed, ctx.template.compiled, ctx.grounding);
             },
             // TASK-939 — see the legacy branch: a well-formed whole-document response is usable via
             // the degrade path, so it must not trigger a second model call.
