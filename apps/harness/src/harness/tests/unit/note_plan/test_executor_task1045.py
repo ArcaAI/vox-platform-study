@@ -251,8 +251,15 @@ async def test_a_non_json_answer_is_the_case_note_itself() -> None:
     execution = await execute_plan(plan, system=None, user_prefix="P", generate=generate)
     assert execution.document["case_note"].startswith("## Subjective\nChest tightness.")
     # TASK-1077 — the post-pass cites an uncited current-encounter sentence with the segment it
-    # states (the plan line, S5); the answer itself carried no sources.
-    assert execution.document["sources"] == [{"sectionKey": "plan", "refs": ["S5"]}]
+    # states (the plan line, S5); the answer itself carried no sources. TASK-1078 — the spoken ECG
+    # result (S4) the note left out is restored, cited, into the results section.
+    assert (
+        "\nThe patient's ECG and troponin are normal [S4 E2].\n" in execution.document["case_note"]
+    )
+    assert execution.document["sources"] == [
+        {"sectionKey": "objective", "refs": ["S4"]},
+        {"sectionKey": "plan", "refs": ["S5"]},
+    ]
     assert execution.coverage.status == "complete"
 
 

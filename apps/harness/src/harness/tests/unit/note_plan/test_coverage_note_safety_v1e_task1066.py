@@ -330,8 +330,17 @@ async def test_the_executor_stores_the_note_without_an_invented_name() -> None:
     # TASK-1077 — the post-pass now cites the uncited reading with the source it was read off
     # ([S17 E1]) and labels it as the earlier encounter's; the invented name is still gone.
     assert "Vitals recorded today: HR 88 bpm [S17 E1].\n" in note
-    [gap] = execution.coverage.gaps
-    assert gap.detail == (
-        "Citation [Clinic Vitals] in Presenting Complaints & Updates does not resolve; it was "
-        "removed from the note."
-    )
+    # TASK-1078 — the post-pass now strips the echoed "<Title>:" lead, so the section's unstated
+    # negative ("No new complications were explicitly documented …") is seen and removed too.
+    assert [(gap.kind, gap.detail) for gap in execution.coverage.gaps] == [
+        (
+            "unresolved_citation",
+            "Citation [Clinic Vitals] in Presenting Complaints & Updates does not resolve; it was "
+            "removed from the note.",
+        ),
+        (
+            "ungrounded",
+            'New Findings & Complications: "No new complications were explicitly documented in '
+            'this consultation." is stated by no transcript line or earlier record; it was removed.',
+        ),
+    ]

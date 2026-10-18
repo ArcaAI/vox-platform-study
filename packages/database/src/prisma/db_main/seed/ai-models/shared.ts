@@ -386,6 +386,9 @@ export type LabelTaxonomy = {
   allergyFrom?: string[];
   /** TASK-1077: a ratio (e.g. 150/95) is served only when one of these cues names it. */
   valueContextCues?: string[];
+  /** TASK-1078: label of the one vital chip a blood pressure becomes, and the prefix it is shown with ("BP 150/95"). */
+  vitalLabel?: string;
+  vitalPrefix?: string;
 };
 
 /**
