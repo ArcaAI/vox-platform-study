@@ -101,6 +101,8 @@ describe('the Today block — current medications, vitals once', () => {
         'E1-F6 medication: Starting Aspirin 75 milligrams once daily. [S21]',
         'E1-F7 medication: Starting a vastatin 40mg at night. [S21]',
         'Vitals stated in this consultation: BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1]',
+        // TASK-1076 item 1 — encounter 2 states no vital: the readings are encounter 1's.
+        'A reading cited to an earlier encounter is that encounter\'s, not the current visit\'s: an examination heading writes it as "Encounter 1: BP 152/94 mmHg".',
       ].join('\n'),
     );
   });
