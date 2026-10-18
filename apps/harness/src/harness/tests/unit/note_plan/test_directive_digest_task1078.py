@@ -16,11 +16,11 @@ from harness.services.note_plan.executor import (
     execute_plan,
     render_user_prefix,
 )
+from harness.tests.unit.note_plan.test_executor_task1045 import _answer, _call_keys
 from harness.tests.unit.note_plan.test_system_governance_task1047 import (
     _GOV,
     _plan_with_governance,
 )
-from harness.tests.unit.note_plan.test_executor_task1045 import _answer, _call_keys
 
 
 async def test_a_governed_call_sends_the_digest_of_its_own_directive() -> None:

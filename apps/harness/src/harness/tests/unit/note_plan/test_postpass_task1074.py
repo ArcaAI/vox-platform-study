@@ -115,8 +115,9 @@ def test_undated_history_text_is_labelled_without_a_date() -> None:
 
 def test_a_history_section_and_a_labelled_sentence_are_left_alone() -> None:
     text = "High Risk consent required, ICU."
-    assert (
-        _run({"Past Medical & Surgical History": text})["Past Medical & Surgical History"] == text
+    # TASK-1078 item 2 — past history copied from a clinic sheet carries the record's date too.
+    assert _run({"Past Medical & Surgical History": text})["Past Medical & Surgical History"] == (
+        f"Earlier record (2025-06-20): {text}"
     )
     dated = "Earlier record (2025-06-20): High Risk consent required, ICU."
     assert _run({"Patient Education & Consent": dated})["Patient Education & Consent"] == dated

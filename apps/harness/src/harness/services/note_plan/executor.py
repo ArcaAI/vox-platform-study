@@ -436,7 +436,8 @@ def _user(prefix: str, directive: str) -> str:
 def _call_governance(call: Any) -> dict[str, Any] | None:
     """TASK-1078 — a governed plan call's ``systemGovernance`` plus ``directive_digest``, the
     sha256 of its stripped directive: apps/text skips screening that per-call directive (the
-    "Write all sections: …" user stretch) only when the digest matches it. ``None`` stays ``None``."""
+    "Write all sections: …" user stretch) only when the digest matches it. ``None`` stays ``None``.
+    """
     if not call.system_governance:
         return None
     digest = hashlib.sha256(call.directive.strip().encode()).hexdigest()

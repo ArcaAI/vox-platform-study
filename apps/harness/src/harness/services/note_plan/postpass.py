@@ -53,8 +53,19 @@ line Stop cut off out; an allergy or clinic record under consent, and a result u
 or the illness, moved to their own section; a transcript line copied as a diagnosis written as the
 finding; short and undated clinic items labelled and dated.
 
+TASK-1078 (e2e r7) adds, the template still untouched: a clinic label lands on the clause's own
+sentence, never the next one or on nothing; a dose a change replaced is not stated as current; a
+composed directive row ("Vitals stated in this consultation: none. Every vital …") out; raw clinic
+entry headers out; a clinic reading cited to the results block, and past history, carry the
+record's date; repeats differing only in person / inflection / a conjunction collapse, a merged
+citation keeps the stored cap, a heading repeated as its body's lead goes; an education or
+treatment-history copy of its home section's sentence goes; a history of illness with nothing of
+this visit opens with today's complaint; a result moved to its home is read against that home's
+statements of THIS visit only.
+
 :func:`restore_missing_facts` then writes a critical fact (or a Today-block statement) the note leaves
-out into its home section from the ledger, and :func:`settle_coverage` drops the gaps that closed.
+out into its home section from the ledger (TASK-1078: and today's spoken result and "come back with
+the results" from the transcript), and :func:`settle_coverage` drops the gaps that closed.
 """
 
 from __future__ import annotations
@@ -149,6 +160,23 @@ def _key(sentence: str) -> str:
     return re.sub(r"\s+", " ", text).strip().strip(".,;:!? ").strip()
 
 
+#: TASK-1078 item 6 — words a restatement of the same clause varies in: person ("the patient
+#: climbs" for "I climb"), a conjunction, an article. A lexicon of the post-pass, not a setting.
+_REPEAT_FILLER = frozenset(
+    "a an the and patient patients he she they his her their reports reported states stated "
+    "says said".split()
+)
+
+
+def _repeat_key(sentence: str) -> str:
+    """What makes two clauses the same statement: their words, inflection, person, articles and a
+    conjunction aside ("climbing the stairs" = "the patient climbs the stairs"). Every other word
+    and every number still counts — one that differs is a different statement."""
+    return " ".join(
+        _stem(word) for word in _WORD.findall(_key(sentence)) if word not in _REPEAT_FILLER
+    )
+
+
 def _labels(cites: str) -> list[str]:
     return [
         part.strip()
@@ -159,7 +187,8 @@ def _labels(cites: str) -> list[str]:
 
 
 def _with_labels(text: str, labels: Sequence[str], tail: str) -> str:
-    merged = list(dict.fromkeys(labels))
+    # TASK-1078 item 6 — a merged citation keeps the stored cap (e2e r7 L3 B: eight labels).
+    merged = list(dict.fromkeys(labels))[:_MAX_STORED_CITATION_LABELS]
     return f"{text} [{', '.join(merged)}]{tail}" if merged else f"{text}{tail}"
 
 
@@ -176,7 +205,7 @@ def _collapse_clauses(sentence: str) -> str:
     labels: dict[str, list[str]] = {}
     for match in parsed:
         assert match is not None
-        key = _key(match.group("text"))
+        key = _repeat_key(match.group("text"))
         if key not in texts:
             order.append(key)
             texts[key] = match.group("text")
@@ -247,7 +276,7 @@ def collapse_repeats(body: str) -> str:
     kept: list[_Sentence] = []
     first: dict[str, int] = {}
     for sentence in sentences:
-        key = _key(sentence.text)
+        key = _repeat_key(sentence.text)
         if not _eligible(sentence.text) or key not in first:
             if _eligible(sentence.text):
                 first[key] = len(kept)
@@ -520,11 +549,72 @@ def _label_earlier_exam(
     return _render(sentences, line_count) if changed else body
 
 
+def _history_result_dates(plan: NotePlanV1) -> dict[str, str | None]:
+    """TASK-1078 item 2 — each label of a history results block, with the date its row carries."""
+    dates: dict[str, str | None] = {}
+    for block in plan.blocks:
+        if block.role != "results" or not block.label.lower().startswith("history"):
+            continue
+        for row in block.content.splitlines():
+            if m := re.match(r"^\s*\[(?P<label>R\d+)\]", row):
+                found = _LINE_DATE.search(row)
+                dates[m.group("label")] = found.group(0) if found else None
+    return dates
+
+
+def _split_earlier_results(
+    body: str, results: Mapping[str, str | None], spoken: tuple[str, frozenset[str]]
+) -> str:
+    """TASK-1078 item 2 — in this visit's examination, a sentence that cites the transcript AND
+    clinic readings of the history results block ("BP 150/95 mmHg [S8 E1], HR 74 bpm [R1], …", e2e
+    r7 L1) keeps today's readings and writes the clinic's as their own sentence, ``Earlier record
+    (<date>): HR 74 bpm [R1], …`` — a reading the transcript also states stays today's."""
+    if not results or not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        if EARLIER_RECORD_LEAD.match(sentence.text) or _ALREADY_HISTORY.search(sentence.text):
+            continue
+        today: list[str] = []
+        earlier: list[str] = []
+        dates: list[str] = []
+        tail = ""
+        for text, run, labels in _clauses(sentence.text):
+            part = _CLAUSE_LEAD.sub("", text).strip()
+            if not run:
+                tail = part
+                continue
+            values = re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?:/\d+)?", part)
+            if (
+                labels
+                and all(label in results for label in labels)
+                and values
+                and not any(_value_in(spoken[0], value) for value in values)
+            ):
+                earlier.append(f"{part} {run}")
+                dates.extend(d for label in labels if (d := results[label]) and d not in dates)
+            else:
+                today.append(f"{part} {run}" if part else run)
+        if not earlier or not today or (tail and re.search(r"\w", tail)):
+            continue
+        dated = f" ({', '.join(sorted(dates, reverse=True))})" if dates else ""
+        stop = tail if tail else "."
+        sentence.text = (
+            f"{', '.join(today)}{stop} Earlier record{dated}: {', '.join(earlier)}{stop}"
+        )
+        changed = True
+    return _render(sentences, line_count) if changed else body
+
+
 #: A run of citation brackets (``[S5] [S13]`` / ``[S5], [S13]``), each naming a source label.
 _CITATION_RUN = re.compile(r"(?:\[[^\]]*\][\s,;]*)*\[[^\]]*\]")
 #: Where a sentence ends inside a clause: not after a lone capital ("T. NEBICARD").
 _CLAUSE_SENTENCE_END = re.compile(r"(?<=[a-z0-9)%\]])[.!?]\s+")
 _CLAUSE_LEAD = re.compile(r"^[\s,;]*(?:and\s+)?", re.IGNORECASE)
+#: TASK-1078 V-2 — the full stop a clause opens with: the end of the sentence before it.
+_CLAUSE_OPEN_STOP = re.compile(r"^\s*[.!?]+")
 
 
 def _clauses(line: str) -> list[tuple[str, str, list[str]]]:
@@ -626,9 +716,24 @@ def _supported_citations(
                         f"{', '.join(labels)}, which do not state it; the citation was removed."
                     )
                 continue
-            ends = list(_CLAUSE_SENTENCE_END.finditer(text))
-            keep, moved = (text[: ends[-1].start()], text[ends[-1].end() :]) if ends else ("", text)
-            head = (current + keep).rstrip(" ,;")
+            # TASK-1078 V-2 — the clause's own sentence is labelled: a full stop the clause opens
+            # with ends the sentence before it, and one it closes with (its citation written after
+            # the stop, "… 0-0-1. [S6 E1]") ends this one. Labelling the text after that stop wrote
+            # "From the clinic record (2025-06-20):." with nothing after it, or glued the label onto
+            # the NEXT sentence — today's metformin change.
+            opening = _CLAUSE_OPEN_STOP.match(text)
+            lead_stop = opening.group(0) if opening else ""
+            core = text[len(lead_stop) :].rstrip()
+            closing = re.search(r"(?<![A-Z])[.!?]+$", core)
+            stop = closing.group(0) if closing else ""
+            core = core[: len(core) - len(stop)]
+            ends = list(_CLAUSE_SENTENCE_END.finditer(core))
+            keep, moved = (core[: ends[-1].start()], core[ends[-1].end() :]) if ends else ("", core)
+            moved = _CLAUSE_LEAD.sub("", moved).rstrip()
+            if not re.search(r"\w", moved):
+                current += text.rstrip()
+                continue
+            head = (current + lead_stop + keep).rstrip(" ,;")
             if head.strip():
                 rendered_head = head if head.endswith((".", "!", "?")) else f"{head}."
                 current = f"{rendered_head} "
@@ -636,7 +741,7 @@ def _supported_citations(
                 current = ""
             date = next((entry.date for entry in holders if entry.date), None)
             current += "From the clinic record" + (f" ({date})" if date else "") + ": "
-            current += _CLAUSE_LEAD.sub("", moved).rstrip()
+            current += moved + stop
         rendered.append(current)
     return "\n".join(rendered) if changed else body
 
@@ -1051,6 +1156,68 @@ def _with_dose_origin(body: str, changes: Mapping[str, _DoseChange]) -> str:
     return "\n".join(rendered) if changed else body
 
 
+#: TASK-1078 V-2 — a drug and its dose, a colon allowed between ("Metformin: 500 mg").
+_DRUG_DOSE_LOOSE = re.compile(
+    r"(?<![\w-])(?P<drug>[a-z][a-z-]{2,})[:\s]+(?P<value>\d+(?:\.\d+)?)\s*"
+    r"(?P<unit>mg|mcg|g|ml|iu)(?![a-z0-9/])"
+)
+_CURRENT_WORD = re.compile(r"\b(?:current(?:ly)?|presently|now)\s+", re.IGNORECASE)
+
+
+def _superseded_dose_as_earlier(body: str, changes: Mapping[str, _DoseChange]) -> str:
+    """TASK-1078 V-2 — a clause stating a changed drug at the dose the change REPLACED, with no
+    word of the change or of the past, is never this visit's current dose: "Current medications
+    include metformin five hundred milligrams … [S7 E1]" (e2e r7 L2 enc 2, metformin increased to
+    1000 mg the same visit) → "Medications include metformin five hundred milligrams … (since
+    increased to 1000 mg) [S7 E1]"."""
+    if not changes or not body.strip():
+        return body
+    rendered: list[str] = []
+    changed = False
+    for line in body.split("\n"):
+        current = ""
+        for text, run, _ in _clauses(line):
+            clause = _normalise(_ANY_BRACKET.sub(" ", text))
+            found = next(
+                (
+                    changes[m.group("drug")]
+                    for m in _DRUG_DOSE_LOOSE.finditer(clause)
+                    if m.group("drug") in changes
+                    and (canonical_number(m.group("value")), canonical_unit(m.group("unit")))
+                    == changes[m.group("drug")].earlier
+                ),
+                None,
+            )
+            if (
+                found is None
+                or _DOSE_CHANGE.search(clause)
+                or _EARLIER_DOSE.search(clause)
+                or _ALREADY_HISTORY.search(text)
+                or "since" in clause.split()
+                or any(_value_in(clause, value) for value, _ in found.current)
+            ):
+                current += text + run
+                continue
+            same = sorted(dose for dose in found.current if dose[1] == found.earlier[1])
+            new = same[0] if same else sorted(found.current)[0]
+            body_text = text.rstrip()
+            punct = re.search(r"[.;,!?]+$", body_text)
+            stop = punct.group(0) if punct else ""
+            body_text = body_text[: len(body_text) - len(stop)]
+            starts = _CURRENT_WORD.match(body_text.lstrip()) is not None
+            body_text = _CURRENT_WORD.sub("", body_text, count=1)
+            at = len(body_text) - len(body_text.lstrip())
+            if starts and at < len(body_text):
+                body_text = body_text[:at] + body_text[at].upper() + body_text[at + 1 :]
+            origin = f" (since {found.verb} to {_dose_text(new)})"
+            current += f"{body_text}{origin}{stop} {run}" if run else f"{body_text}{origin}{stop}"
+            if not run and text != text.rstrip():
+                current += text[len(text.rstrip()) :]
+            changed = True
+        rendered.append(current)
+    return "\n".join(rendered) if changed else body
+
+
 # Earlier encounter, interval, negatives (items 1, 4, 5) ------------------------------------------
 
 _ENCOUNTER_BLOCK = re.compile(r"^Encounter (?P<seq>\d+) transcript\b")
@@ -1245,8 +1412,15 @@ def _directive_grams(plan: NotePlanV1) -> set[tuple[str, ...]]:
         if block.role != "encounter_ledger":
             continue
         for line in [block.label, *block.content.splitlines()]:
-            if _FACT_ROW.match(line) or _DATA_ROW.match(line):
+            if _FACT_ROW.match(line):
                 continue
+            if _DATA_ROW.match(line):
+                # TASK-1078 V-3 — the row's data is its first sentence; what follows it ("Every
+                # vital in the history and results blocks is an earlier record: …") is a directive.
+                parts = _SENTENCE_SPLIT.split(line, maxsplit=1)
+                if len(parts) < 3:
+                    continue
+                line = parts[2]
             words = _plain_words(_QUOTED.sub(" ", line))
             grams.update(zip(*(words[at:] for at in range(_ECHO_GRAM)), strict=False))
     return grams
@@ -1261,6 +1435,89 @@ def _echoes(text: str, grams: set[tuple[str, ...]]) -> bool:
         if tuple(words[at : at + _ECHO_GRAM]) in grams:
             covered.update(range(at, at + _ECHO_GRAM))
     return len(covered) / len(words) >= _ECHO_SHARE
+
+
+#: TASK-1078 item 2 — a record's or an encounter's label with nothing after it ("From the clinic
+#: record (2025-06-20):.") is not note text.
+_EMPTY_LABEL = re.compile(
+    r"^\s*(?:[-*•–—]+\s*)?(?:earlier record|from the clinic record|clinic record|encounter \d+)"
+    r"\s*(?:\([^)]*\))?\s*:?\s*[.!?]*\s*$",
+    re.IGNORECASE,
+)
+
+#: TASK-1078 V-3 — the composed "no vitals" row's data sentence, copied as note text.
+_NO_VITALS_ROW = re.compile(
+    r"^\s*vitals stated in this consultation:\s*(?:none|not stated|nil)\s*[.!]?\s*$", re.IGNORECASE
+)
+
+
+#: TASK-1078 item 2 — a clinic entry's header copied as note text ("2026-03-03 · NEPHROLOGY ·
+#: Dr. … · PATIENT CASE SHEET"): date, department and author, never a clinical statement.
+_RAW_ENTRY_HEADER = re.compile(
+    r"(?P<date>\d{4}-\d{2}-\d{2})\s+·\s+[^·\n]+?\s+·\s+[^·\n]+?\s+·\s+[A-Z][A-Z /&-]*[A-Z]:?"
+)
+_HEADER_MARK = re.compile(r"⟦(?P<date>[\d-]+)⟧")
+_VISITS_LEAD = re.compile(
+    r"^(?P<marker>\s*(?:[-*•–—]+\s*)?)(?:earlier record(?:\s*\([^)]*\))?:\s*)?"
+    r"(?:the\s+)?(?:previous|prior|earlier|past)\s+(?:visits?|records?|notes?)\s+"
+    r"(?:include[sd]?|were|are|was|listed)\s*:?\s*",
+    re.IGNORECASE,
+)
+
+
+def _without_entry_headers(body: str) -> str:
+    """TASK-1078 item 2 — "Previous visits include: 2026-03-03 · NEPHROLOGY · Dr. … · PATIENT CASE
+    SHEET, …" (e2e r7 L3 B): the raw headers are taken out; a sentence that said nothing else goes,
+    one with clinical text left is that record's, labelled with the first header's date."""
+    if not body.strip() or not _RAW_ENTRY_HEADER.search(body):
+        return body
+    marked = _RAW_ENTRY_HEADER.sub(lambda m: f"⟦{m.group('date')}⟧", body)
+    line_count = len(marked.split("\n"))
+    kept: list[_Sentence] = []
+    for sentence in _sentences(marked):
+        dates = [m.group("date") for m in _HEADER_MARK.finditer(sentence.text)]
+        if not dates:
+            kept.append(sentence)
+            continue
+        rest = re.sub(r"\s+", " ", _HEADER_MARK.sub(" ", sentence.text))
+        rest = _VISITS_LEAD.sub(lambda m: m.group("marker"), rest.strip())
+        rest = re.sub(r"(?:\s*[,;:])+\s*(?=[.!?]?$)", "", rest).strip(" ,;:")
+        rest = re.sub(r"^[,;:.\s]+", "", rest)
+        if len([w for w in _PLAIN_WORD.findall(rest.lower()) if len(w) >= 3]) < 2:
+            continue
+        if not _ALREADY_HISTORY.search(rest):
+            rest = f"Earlier record ({dates[0]}): {rest[0].upper()}{rest[1:]}"
+        sentence.text = rest if rest.endswith((".", "!", "?")) else f"{rest}."
+        kept.append(sentence)
+    return _render(kept, line_count) or _NOT_DISCUSSED
+
+
+def _without_heading_lead(body: str, title: str) -> str:
+    """TASK-1078 item 6 — a section's own heading written as the lead of its body ("Review of
+    Previous Plan & Adherence: Encounter 1 …", e2e r7 L2 enc 2) is not note text."""
+    if not title.strip() or not body.strip():
+        return body
+    lead = re.compile(
+        rf"^(?P<marker>\s*(?:[-*•–—]+\s*)?)[*_#\s]*{re.escape(title)}[*_\s]*:\s*", re.I
+    )
+    lines = [lead.sub(lambda m: m.group("marker"), line, count=1) for line in body.split("\n")]
+    out = "\n".join(lines)
+    if out == body:
+        return body
+    return out.strip() or _NOT_DISCUSSED
+
+
+def _without_empty_labels(body: str) -> str:
+    if not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    kept = [
+        s for s in sentences if not (_EMPTY_LABEL.match(s.text) or _NO_VITALS_ROW.match(s.text))
+    ]
+    if len(kept) == len(sentences):
+        return body
+    return _render(kept, line_count) or _NOT_DISCUSSED
 
 
 def _without_directive_echo(body: str, grams: set[tuple[str, ...]]) -> str:
@@ -1555,7 +1812,10 @@ def _rehome(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
         line_count = len(out[source].split("\n"))
         kept = [s for s in _sentences(out[source]) if s.text != text]
         out[source] = _render(kept, line_count) or _NOT_DISCUSSED
-        if _states(out[target], text):
+        # TASK-1078 item 4 — read on what the target states of THIS visit: a clinic record naming
+        # the same test ("Earlier record (2026-03-03): ECG normal, troponin 12") never stands in
+        # for today's result, which was otherwise dropped from the whole note (e2e r7 L3 B).
+        if _states(_current_only(out[target]), text):
             continue
         body = out[target]
         if not body.strip() or _PLACEHOLDER_TEXT.match(body):
@@ -1722,6 +1982,94 @@ def _dated_records(body: str, entries: Sequence[_Entry]) -> str:
     return _render(sentences, line_count) if changed else body
 
 
+#: TASK-1078 item 6 — sections whose copy of another section's sentence is the one to drop, and
+#: where the sentence's home is: the follow-up / plan for an education copy, the medications for a
+#: treatment-history copy (e2e r7 L3 B: the dose changes in both, the follow-up in three).
+_COPY_HOMES: tuple[tuple[re.Pattern[str], tuple[str, ...]], ...] = (
+    (_CONSENT_TITLE, (r"\bfollow", r"\bplan\b(?!.*\bprevious)")),
+    (
+        re.compile(r"\btreatment\b.*\bhistory\b|\bhistory\b.*\btreatment\b", re.I),
+        (r"\bmedications?\b",),
+    ),
+)
+
+
+def _without_copies(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
+    """TASK-1078 item 6 — a sentence an education / consent or treatment-history section copies
+    from its home section (the same statement, per :func:`_repeat_key`) is written once, there."""
+    for key in keys:
+        title = plan.heading_title(key)
+        for section, patterns in _COPY_HOMES:
+            if not section.search(title):
+                continue
+            homes = [
+                other
+                for pattern in patterns
+                for other in keys
+                if other != key
+                and re.search(pattern, plan.heading_title(other), re.IGNORECASE)
+                and not section.search(plan.heading_title(other))
+            ]
+            stated = {_repeat_key(s.text) for home in homes for s in _sentences(out.get(home, ""))}
+            if not stated or not out.get(key, "").strip():
+                continue
+            line_count = len(out[key].split("\n"))
+            sentences = _sentences(out[key])
+            kept = [
+                s for s in sentences if not (_eligible(s.text) and _repeat_key(s.text) in stated)
+            ]
+            if len(kept) != len(sentences):
+                out[key] = _render(kept, line_count) or _NOT_DISCUSSED
+
+
+_HPI_TITLE = re.compile(r"\bhistory of (?:the )?(?:present(?:ing)? )?illness\b|\bhpi\b", re.I)
+_COMPLAINT_TITLE = re.compile(r"\bcomplaints?\b", re.IGNORECASE)
+
+
+def _lead_illness_with_today(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
+    """TASK-1078 item 3 — a history of illness that states nothing of this visit (e2e r7: only
+    earlier records, today's story under the complaint alone) opens with the complaint section's
+    sentences that cite this visit's transcript."""
+    times, _ = _encounters(plan)
+    last = max(times) if times else None
+    illness = next((k for k in keys if _HPI_TITLE.search(plan.heading_title(k))), None)
+    complaint = next(
+        (
+            k
+            for k in keys
+            if _COMPLAINT_TITLE.search(plan.heading_title(k))
+            and not _PAST_TITLE.search(plan.heading_title(k))
+        ),
+        None,
+    )
+    if illness is None or complaint is None:
+        return
+
+    def _today(text: str) -> bool:
+        seqs = {
+            int(m.group("encounter")[1:]) if m.group("encounter") else None
+            for body in _CITATION.findall(text)
+            for m in _LABEL_WITH_ENCOUNTER.finditer(body)
+            if m.group("label").startswith(("S", "A"))
+        }
+        return bool(seqs) and (last is None or last in seqs or None in seqs)
+
+    if any(_today(s.text) for s in _sentences(out.get(illness, ""))):
+        return
+    story = [
+        s.text
+        for s in _sentences(out.get(complaint, ""))
+        if _today(s.text) and not EARLIER_RECORD_LEAD.match(s.text)
+    ]
+    if not story:
+        return
+    body = out.get(illness, "")
+    lead = " ".join(story)
+    out[illness] = (
+        lead if not body.strip() or _PLACEHOLDER_TEXT.match(body) else f"{lead}\n{body.strip()}"
+    )
+
+
 @dataclass
 class PostPassResult:
     sections: dict[str, str]
@@ -1760,7 +2108,9 @@ def postprocess_note(
         if key in out:
             # TASK-1077 items 1, 2, 3, 5 — internal tags and LaTeX out, a copied directive out,
             # "(Encounter N)" as the citation it stands for, a cut-off line's number out.
-            text = _without_directive_echo(_without_internal_tags(out[key]), grams)
+            text = _without_heading_lead(out[key], plan.heading_title(key))
+            text = _without_entry_headers(text)
+            text = _without_directive_echo(_without_internal_tags(text), grams)
             text = _cite_named_encounters(text, spoken_lines, times)
             if _FINDINGS_TITLE.search(plan.heading_title(key)):
                 text = _label_uncited_earlier_readings(text, spoken_lines, times)
@@ -1778,13 +2128,16 @@ def postprocess_note(
                 _flagger(key),
                 inference=bool(_INFERENCE_TITLE.search(plan.heading_title(key))),
             )
-            out[key] = collapse_repeats(_with_dose_origin(text, changes))
+            text = _superseded_dose_as_earlier(_with_dose_origin(text, changes), changes)
+            out[key] = collapse_repeats(text)
+            out[key] = _without_empty_labels(out[key])
     keys_of = {key: {_key(s.text) for s in _sentences(text)} for key, text in out.items()}
     history = _history_lines(plan)
     spoken = _transcript_corpus(plan)
     spoken_vocab = _Vocab(spoken[1])
     segment_encounters = _segment_encounters(plan)
     phrases = _short_history(plan)
+    results = _history_result_dates(plan)
     for key in keys:
         if key not in out:
             continue
@@ -1799,8 +2152,13 @@ def postprocess_note(
             out[key] = _state_interval(out[key], interval)
             continue
         if _PAST_TITLE.search(title):
+            # TASK-1078 item 2 — past history copied from a clinic sheet carries that record's label
+            # and date too (e2e r7: the allopurinol allergy, surgeries, thyroid histology).
+            out[key] = _label_history(out[key], history, entries, spoken_vocab)
+            out[key] = _label_short_history(out[key], phrases, spoken_vocab)
             continue
         if _EXAM_TITLE.search(title):
+            out[key] = _split_earlier_results(out[key], results, spoken)
             out[key] = _label_earlier_exam(out[key], entries, spoken)
         # TASK-1076 item 1 — every section but a past-history one: an uncited sentence an earlier
         # record carries is that record's.
@@ -1815,6 +2173,9 @@ def postprocess_note(
         )
     # TASK-1077 item 6 — what sits under the wrong existing section moves to its own.
     _rehome(plan, out, [key for key in keys if key in out])
+    # TASK-1078 items 6 + 3 — a copy out of its home's shadow; today's story leads the illness.
+    _without_copies(plan, out, [key for key in keys if key in out])
+    _lead_illness_with_today(plan, out, [key for key in keys if key in out])
     return PostPassResult(out, gaps)
 
 
@@ -1984,6 +2345,92 @@ def _restore_follow_up(
     out[home] = _insert(out[home], f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
 
 
+#: TASK-1078 item 4 — a transcript line that states a test's RESULT (not an order of it).
+_RESULT_STATED = re.compile(
+    r"\b(?:normal|abnormal|negative|positive|raised|elevated|clear|unremarkable|shows?|showed|"
+    r"came back)\b|\b(?:is|was|are|were)\s+\d",
+    re.IGNORECASE,
+)
+
+
+def _restore_spoken_results(
+    plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
+) -> None:
+    """A result the current encounter's transcript states ("Your ECG is normal and the troponin is
+    12", e2e r7 L3 B — no ledger fact, absent from the whole note) that no section states of this
+    consultation is written into the template's results section from its line, cited — once,
+    however many times the audio repeats it."""
+    times, _ = _encounters(plan)
+    last = max(times) if times else None
+    home = _kind_home(plan, "result", wanted)
+    if home is None:
+        return
+    note = _Vocab(
+        _tokens(_normalise(_ANY_BRACKET.sub(" ", "\n".join(_current_only(out[k]) for k in wanted))))
+    )
+    found: dict[str, list[str]] = {}
+    for line in _spoken_lines(plan, texts):
+        if last is not None and line.seq not in (None, last):
+            continue
+        if not _RESULT_TEXT.search(line.text) or not _RESULT_STATED.search(line.text):
+            continue
+        tokens = _tokens(line.text)
+        tests = [t.lower() for t in _RESULT_TEXT.findall(line.text)]
+        numbers = [t for t in tokens if _NUMBER.match(t)]
+        if all(note.has(test) for test in tests) and all(n in note.words for n in numbers):
+            continue
+        raw = next(
+            (_strip_lead_label(row) for row in texts.get(line.label.split()[0], ()) if row), ""
+        )
+        raw = _INTERJECTION.sub("", raw.strip()).rstrip(" .")
+        if raw:
+            found.setdefault(_repeat_key(raw), [raw]).append(line.label)
+    for raw, *labels in found.values():
+        sentence = _third_person_sentence(raw)
+        run = ", ".join(list(dict.fromkeys(labels))[:_MAX_STORED_CITATION_LABELS])
+        out[home] = _insert(out[home], f"{sentence[0].upper()}{sentence[1:]} [{run}].")
+
+
+#: TASK-1078 item 6 — "come back with the results" (no interval): the plan's return instruction.
+_RETURN_WITH = re.compile(
+    r"\b(?:come back|return|bring|see (?:you|me))\b[^.;?]*?\bwith\b[^.;?]*?\b(?:results?|reports?)\b"
+)
+_RETURN_STATED = re.compile(
+    r"\b(?:come back|comes back|return\w*|bring\w*|review\w*)\b[^.\n]*\b(?:results?|reports?)\b",
+    re.IGNORECASE,
+)
+
+
+def _restore_return_with_results(
+    plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
+) -> None:
+    """The current encounter's "come back with the results" (e2e r7 L3 A, absent from the plan),
+    when no section states a return with results, is written into the plan from its line, cited."""
+    times, _ = _encounters(plan)
+    last = max(times) if times else None
+    lines = [
+        line
+        for line in _spoken_lines(plan, texts)
+        if (last is None or line.seq in (None, last)) and _RETURN_WITH.search(line.text)
+    ]
+    if not lines:
+        return
+    if any(_RETURN_STATED.search(_ANY_BRACKET.sub(" ", out[key])) for key in wanted):
+        return
+    home = _home(plan, wanted, (r"^plan\b", r"\bplan\b(?!.*\bprevious)", r"\bfollow"))
+    if home is None:
+        return
+    raw = next(
+        (_strip_lead_label(row) for row in texts.get(lines[0].label.split()[0], ()) if row), ""
+    )
+    raw = _INTERJECTION.sub("", raw.strip()).rstrip(" .")
+    if not raw:
+        return
+    labels = list(dict.fromkeys(line.label for line in lines))[:_MAX_STORED_CITATION_LABELS]
+    sentence = _third_person_sentence(raw)
+    out[home] = _insert(out[home], f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
+
+
 def restore_missing_facts(
     plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
 ) -> tuple[dict[str, str], list[str]]:
@@ -2021,6 +2468,9 @@ def restore_missing_facts(
             restored.append(gap.fact_id)
     _restore_today_lines(plan, out, view, wanted, texts, restored, cut)
     _restore_follow_up(plan, out, wanted, texts)
+    # TASK-1078 items 4 + 6 — today's spoken result, and "come back with the results".
+    _restore_spoken_results(plan, out, wanted, texts)
+    _restore_return_with_results(plan, out, wanted, texts)
     times, _ = _encounters(plan)
     last = max(times) if times else None
     exam = next(
