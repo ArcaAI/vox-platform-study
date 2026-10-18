@@ -33,7 +33,7 @@
  * clinical claim the tenant's instruction never made.
  */
 import type { LiveSummaryEntityDto } from '../dto';
-import { sanitizeLiveEntities } from './entity-hygiene';
+import { sanitizeLiveEntities, type EntityHygieneOptions } from './entity-hygiene';
 
 /** Default cap when the node authors no `maxFindings`. See the module docstring. */
 export const DEFAULT_MAX_FINDINGS = 25;
@@ -62,7 +62,12 @@ function parseJsonObject(content: string): Record<string, unknown> | null {
  * path already built (`groundEntitiesToNote` → `reanchorAnnotations`) with no second
  * anchoring mechanism to keep in step.
  */
-export function parseImportantFindings(content: string, limit: number = DEFAULT_MAX_FINDINGS): LiveSummaryEntityDto[] {
+export function parseImportantFindings(
+  content: string,
+  limit: number = DEFAULT_MAX_FINDINGS,
+  // TASK-1076 — the selected NER row's hygiene (stoplist, fillerWords, minChars …).
+  hygiene: EntityHygieneOptions = {},
+): LiveSummaryEntityDto[] {
   const parsed = parseJsonObject(content);
   const raw = parsed?.findings;
   if (!Array.isArray(raw)) return [];
@@ -81,5 +86,5 @@ export function parseImportantFindings(content: string, limit: number = DEFAULT_
     findings.push({ text, type, ...(confidence === undefined ? {} : { confidence }) });
   }
   // TASK-1073 — sentence-length spans dropped, repeats collapsed, THEN the cap, so duplicates never eat the budget.
-  return sanitizeLiveEntities(findings).slice(0, limit);
+  return sanitizeLiveEntities(findings, hygiene).slice(0, limit);
 }
