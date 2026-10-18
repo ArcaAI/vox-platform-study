@@ -293,9 +293,15 @@ function asContent(value: unknown, guidance: TemplateGuidance = NO_GUIDANCE): st
 interface TemplateGuidance {
   lines: ReadonlySet<string>;
   placeholders: ReadonlySet<string>;
+  /**
+   * TASK-1073 — every guidance line AND every sentence of one, in {@link looseGuidanceForm}, across
+   * ALL sections: a model runs two guidance lines into one paragraph, quotes one sentence of a longer
+   * line, writes another section's guidance, or turns a `;` into a `,`.
+   */
+  sentences: ReadonlySet<string>;
 }
 
-const NO_GUIDANCE: TemplateGuidance = { lines: new Set(), placeholders: new Set() };
+const NO_GUIDANCE: TemplateGuidance = { lines: new Set(), placeholders: new Set(), sentences: new Set() };
 
 /** A guidance line shorter than this is a label ("Breast:"), not an echoable sentence. */
 const MIN_GUIDANCE_LINE_CHARS = 12;
@@ -303,6 +309,9 @@ const BRACKET_PLACEHOLDER = /\[([^\]\d\n]{2,60})\]/g;
 /** "…: Not supplied." — the tail a model hangs on an echoed guidance line. */
 const NOT_SUPPLIED_TAIL =
   /\s*[:\-–—]\s*(?:not (?:yet )?(?:supplied|stated|mentioned|discussed|documented|recorded|provided|available|reported|specified)|n\/a|none)$/;
+/** TASK-1073 — "… is not stated." — the same tail hung on with a verb instead of a colon. */
+const IS_NOT_STATED_TAIL =
+  /\s+(?:is|are|was|were|has not been|have not been)\s+(?:not\s+)?(?:yet\s+)?(?:supplied|stated|mentioned|discussed|documented|recorded|provided|available|reported|specified)$/;
 
 function guidanceForm(line: string): string {
   return line
@@ -315,20 +324,44 @@ function guidanceForm(line: string): string {
     .trim();
 }
 
+/**
+ * TASK-1073 — the comparison form for a guidance SENTENCE: {@link guidanceForm} with every run of
+ * punctuation and symbols read as one space, so "today; do not" and "today, do not" compare equal.
+ * Letters and digits are untouched, so a sentence differing in a word or a number never matches.
+ */
+function looseGuidanceForm(text: string): string {
+  return guidanceForm(text)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** A sentence's loose form with a "not stated" tail taken off (`: Not supplied`, `is not stated`). */
+function looseSentenceForm(text: string): string {
+  const form = guidanceForm(text);
+  return looseGuidanceForm(form.replace(NOT_SUPPLIED_TAIL, '').replace(IS_NOT_STATED_TAIL, ''));
+}
+
 function templateGuidance(compiled: CompiledDocumentTemplate): TemplateGuidance {
   const lines = new Set<string>();
   const placeholders = new Set<string>();
+  const sentences = new Set<string>();
+  const addSentence = (text: string) => {
+    const loose = looseGuidanceForm(text);
+    if (loose.length >= MIN_GUIDANCE_LINE_CHARS && loose.split(' ').length >= 3) sentences.add(loose);
+  };
   for (const entry of compiled.checklist) {
     const instruction = entry.instruction ?? '';
     for (const line of instruction.split('\n')) {
       const form = guidanceForm(line);
       if (form.length >= MIN_GUIDANCE_LINE_CHARS) lines.add(form);
+      addSentence(line);
+      for (const sentence of splitSentences(line)) addSentence(sentence.text);
     }
     for (const match of instruction.matchAll(BRACKET_PLACEHOLDER)) {
       if (/[a-z]{2}/i.test(match[1]!)) placeholders.add(match[1]!.trim().toLowerCase());
     }
   }
-  return { lines, placeholders };
+  return { lines, placeholders, sentences };
 }
 
 function isTemplateEcho(line: string, guidance: TemplateGuidance): boolean {
@@ -362,9 +395,29 @@ function withoutEchoedLeadIn(line: string, guidance: TemplateGuidance): string {
 function withoutTemplateEchoes(text: string, guidance: TemplateGuidance): string {
   if (guidance.lines.size === 0 && guidance.placeholders.size === 0) return text;
   const lines = text.split('\n');
-  const kept = lines.filter((line) => !isTemplateEcho(line, guidance)).map((line) => withoutEchoedLeadIn(line, guidance));
+  const kept = lines
+    .filter((line) => !isTemplateEcho(line, guidance))
+    .map((line) => withoutEchoedSentences(withoutEchoedLeadIn(line, guidance), guidance))
+    .filter((line): line is string => line !== null);
   if (kept.length === lines.length && kept.every((line, index) => line === lines[index])) return text;
   return kept.join('\n').trim();
+}
+
+/**
+ * TASK-1073 — `line` without the SENTENCES that echo a guidance sentence of any section (see
+ * {@link TemplateGuidance.sentences}); `line` itself when there are none, `null` when nothing else
+ * is left. The other sentences stay verbatim, in order, and a list marker the line opened with stays
+ * on what is left of it.
+ */
+function withoutEchoedSentences(line: string, guidance: TemplateGuidance): string | null {
+  if (guidance.sentences.size === 0) return line;
+  const sentences = splitSentences(line);
+  const echoed = sentences.map((sentence) => guidance.sentences.has(looseSentenceForm(sentence.text)));
+  if (!echoed.includes(true)) return line;
+  const rest = sentences.filter((_, index) => !echoed[index]);
+  if (rest.length === 0) return null;
+  const marker = echoed[0] ? (LIST_MARKER.exec(line)?.[0].trimStart() ?? '') : '';
+  return `${marker}${rest.map((sentence) => `${sentence.text}${sentence.separator}`).join('')}`.trimEnd();
 }
 
 /**

@@ -135,5 +135,11 @@ export function withSupersedingReadings(clinicLine: string, readings: readonly S
   const carried = vitalsCarriedBy(clinicLine);
   const vitals = [...new Set(readings.filter((reading) => carried.has(reading.vital)).map((reading) => reading.vital))];
   if (vitals.length === 0) return clinicLine;
-  return `${clinicLine} — clinic record, not this visit's reading: the ${vitals.join(', ')} stated in this consultation (Today block) supersede it.`;
+  const head = `${clinicLine} — clinic record, not this visit's reading: the ${vitals.join(', ')} stated in this consultation (Today block) supersede it.`;
+  // TASK-1073 — and the values it carries that the transcript does NOT state are still the clinic's
+  // older record: "the BP … supersede it" alone left "HR 74 bpm [R1]" reading as this visit's pulse.
+  const others = [...carried].filter((vital) => !vitals.includes(vital));
+  if (others.length === 0) return head;
+  const recorded = /recorded (\d{4}-\d{2}-\d{2})/.exec(clinicLine)?.[1];
+  return `${head} Its ${others.join(', ')} are the clinic's earlier record${recorded ? ` (${recorded})` : ''}, never this visit's vitals.`;
 }

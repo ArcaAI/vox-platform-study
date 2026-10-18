@@ -548,8 +548,12 @@ def _ordered(plan: NotePlanV1, keys: Iterable[str]) -> list[str]:
 
 #: The heading words a fact of each kind is filed under, most fitting first (matched at a word
 #: start of the heading's title). A lexicon of the checker, not a setting.
+#: An allergy falls back to the heading that holds the treatment history, then the history
+#: (TASK-1073): a follow-up template with no allergy, medication or subjective heading otherwise
+#: filed a missing allergy under no section, so the repair was never asked for it. The gateway's
+#: directive names the same section (``fallbackAllergyOwner`` in the note-input composer).
 _KIND_HEADINGS: dict[str, tuple[str, ...]] = {
-    "allergy": ("allerg", "medication", "subjective"),
+    "allergy": ("allerg", "medication", "subjective", "treatment", "history"),
     "medication": ("medication", "treatment", "drug", "prescri", "subjective"),
     "dose_change": ("plan", "medication", "treatment"),
     "vital": ("vital", "examination", "exam", "objective"),
@@ -808,9 +812,17 @@ _EARLIER_READING = re.compile(
 _ANY_BRACKET = re.compile(r"\[[^\]]*\]")
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|\n+")
 #: The vitals a note must date when it cites them to a dated result line ("recorded 2025-06-20"):
-#: blood pressure and pulse (:data:`_VITAL_READINGS`), oxygen saturation and temperature.
+#: blood pressure and pulse (:data:`_VITAL_READINGS`), oxygen saturation, temperature and (TASK-1073)
+#: respiratory rate.
 _DATED_VITAL_READINGS: tuple[tuple[str, re.Pattern[str]], ...] = (
     *_VITAL_READINGS,
+    (
+        "RR",
+        re.compile(
+            r"(?<![a-z])(?:rr|resp(?:iratory|iration)? rate|breathing rate)(?![a-z])"
+            r"[^.;!?\d]{0,20}?(?P<value>\d{1,2})(?!\d|\.\d|/\d)"
+        ),
+    ),
     (
         "SpO2",
         re.compile(

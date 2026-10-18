@@ -228,26 +228,35 @@ function localDateTimeOf(value: Date | string | null | undefined, timeZone: stri
   return `${date} ${time}`;
 }
 
-/** A recap's sections as `Label:` + `- line` text, without its citation labels; `''` when unreadable. */
-function recapLines(content: string | null | undefined): string {
-  if (!content) return '';
+/** The recap sections whose lines are the encounter's PLAN — what a later visit reviews (TASK-1073). */
+const RECAP_PLAN_SECTION_KEYS: ReadonlySet<string> = new Set(['sent_for', 'still_open']);
+
+/**
+ * A recap's sections as `Label:` + `- line` text, without its citation labels, and the lines of its
+ * plan sections (`sent_for`, `still_open`); `body` is `''` when unreadable.
+ */
+function recapLines(content: string | null | undefined): { body: string; plan: string[] } {
+  const none = { body: '', plan: [] };
+  if (!content) return none;
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
-    return '';
+    return none;
   }
   const body = parsed as { schema?: unknown; sections?: unknown };
-  if (!body || body.schema !== ENCOUNTER_RECAP_SCHEMA || !Array.isArray(body.sections)) return '';
+  if (!body || body.schema !== ENCOUNTER_RECAP_SCHEMA || !Array.isArray(body.sections)) return none;
   const lines: string[] = [];
-  for (const section of body.sections as Array<{ label?: unknown; lines?: unknown }>) {
+  const plan: string[] = [];
+  for (const section of body.sections as Array<{ key?: unknown; label?: unknown; lines?: unknown }>) {
     const texts = (Array.isArray(section?.lines) ? section.lines : [])
       .map((line: { text?: unknown }) => (typeof line?.text === 'string' ? line.text.trim() : ''))
       .filter((text: string) => text.length > 0);
     if (texts.length === 0 || typeof section.label !== 'string') continue;
     lines.push(`${section.label}:`, ...texts.map((text: string) => `- ${text}`));
+    if (typeof section.key === 'string' && RECAP_PLAN_SECTION_KEYS.has(section.key)) plan.push(...texts);
   }
-  return lines.join('\n');
+  return { body: lines.join('\n'), plan };
 }
 
 /**
@@ -268,14 +277,14 @@ export async function resolveEarlierEncounters(
   const current = subject?.currentEncounterSeq;
   if (!reader || !subject?.id || typeof current !== 'number' || current < 2) return '';
   const timeZone = isValidTimeZone(options.timeZone) ? options.timeZone : CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_DEFAULT;
-  const blocks: Array<{ head: string; body: string }> = [];
+  const blocks: Array<{ head: string; body: string; when: string | null; plan: string[] }> = [];
   for (let seq = 1; seq < current; seq += 1) {
     try {
       const recap = await reader.findEncounterArtifact(subject.id, ContextItemType.ENCOUNTER_RECAP, seq);
-      const body = recapLines(recap?.content);
+      const { body, plan } = recapLines(recap?.content);
       if (!body) continue;
       const when = localDateTimeOf(recap?.createdAt, timeZone);
-      blocks.push({ head: `### Encounter ${seq} of this consultation${when ? ` (${when})` : ''}`, body });
+      blocks.push({ head: `### Encounter ${seq} of this consultation${when ? ` (${when})` : ''}`, body, when, plan });
     } catch {
       // swallow-ok: an unreadable recap leaves that encounter out; the prompt proceeds without it
       continue;
@@ -283,7 +292,22 @@ export async function resolveEarlierEncounters(
   }
   return blocks
     .map((block, index) =>
-      [index === blocks.length - 1 ? `${block.head} — the patient's most recent previous visit` : block.head, block.body].join('\n'),
+      index === blocks.length - 1
+        ? [`${block.head} — the patient's most recent previous visit`, block.body, ...previousVisitLines(block)].join('\n')
+        : [block.head, block.body].join('\n'),
     )
     .join('\n\n');
+}
+
+/**
+ * TASK-1073 D-1 — what the most recent previous encounter grounds, stated rather than left to the
+ * model: "Interval since last visit" runs from its time, and its plan (what it sent the patient for
+ * and left open) is the previous plan the current visit reviews. Naming the block "the most recent
+ * previous visit" alone still produced "Interval … is not stated" and a "Review of previous plan"
+ * that listed the current visit's own changes.
+ */
+function previousVisitLines(block: { when: string | null; plan: readonly string[] }): string[] {
+  const lines = block.when ? [`Interval since last visit: runs from this encounter, ${block.when}.`] : [];
+  if (block.plan.length > 0) lines.push('Previous plan to review at this visit (from this encounter):', ...block.plan.map((text) => `- ${text}`));
+  return lines;
 }
