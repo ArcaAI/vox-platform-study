@@ -98,6 +98,13 @@ export interface EntityHygieneOptions {
   allergyFrom?: readonly string[];
   /** TASK-1077 — words that name a bare ratio's measurement ("bp", "blood pressure"); see BARE VALUES. */
   valueContextCues?: readonly string[];
+  /**
+   * TASK-1078 — a blood pressure (a span holding a `valueContextCues` cue and one ratio, or a bare
+   * ratio the context names with a cue) is served as `"<vitalPrefix> N/M"` under `vitalLabel`.
+   * Both must be set; absent ⇒ the span is left as it was.
+   */
+  vitalLabel?: string;
+  vitalPrefix?: string;
   /** TASK-1077 — per call, never config: the text the mentions are read in (the note). Enables ALLERGY and BARE VALUES context. */
   contextText?: string;
 }
@@ -108,7 +115,7 @@ export interface EntityHygieneOptions {
  */
 export type EntityHygieneConfig = Pick<
   EntityHygieneOptions,
-  'labelRules' | 'stoplist' | 'fillerWords' | 'minChars' | 'labelPrecedence' | 'dropLabels' | 'allergyLabel' | 'allergyCues' | 'allergyFrom' | 'valueContextCues'
+  'labelRules' | 'stoplist' | 'fillerWords' | 'minChars' | 'labelPrecedence' | 'dropLabels' | 'allergyLabel' | 'allergyCues' | 'allergyFrom' | 'valueContextCues' | 'vitalLabel' | 'vitalPrefix'
 >;
 
 const NUMBER_UNITS: Record<string, number> = {
@@ -328,17 +335,39 @@ function statedAsAllergy(context: string, text: string, cues: readonly string[],
   const fillerAlt = wordAlternation(filler);
   const otherAlt = wordAlternation(others);
   const word = [fillerAlt, otherAlt].filter(Boolean).join('|');
-  const gap = `(?:[\\s:,-]${word ? `|(?:${word})${NOT_WORD_AFTER}` : ''})*`;
-  const before = new RegExp(`${NOT_WORD_BEFORE}${cueAlt}${NOT_WORD_AFTER}(${gap})$`, 'iu');
-  const after = new RegExp(`^[\\s-]*${cueAlt}${NOT_WORD_AFTER}`, 'iu');
+  // TASK-1078 — a cue binds only across its OWN line: "takes metformin\n\nALLERGY\n..." is a drug
+  // above an allergy heading, not an allergy. The one cross-line reading is a heading list
+  // ("Allergies:\npenicillin"): the cue's colon, then a line break.
+  const gap = `(?:[ \\t:,-]${word ? `|(?:${word})${NOT_WORD_AFTER}` : ''})*`;
+  const before = new RegExp(`(?:${NOT_WORD_BEFORE}${cueAlt}${NOT_WORD_AFTER}(${gap})|${NOT_WORD_BEFORE}${cueAlt}:[ \\t]*\\r?\\n\\s*)$`, 'iu');
+  const after = new RegExp(`^[ \\t-]*${cueAlt}(?![\\p{L}\\p{N}:])`, 'iu');
   const listWord = otherAlt ? new RegExp(`${NOT_WORD_BEFORE}${otherAlt}${NOT_WORD_AFTER}`, 'iu') : null;
   return occurrences(context, text).some((at) => {
     if (after.test(context.slice(at.end))) return true;
     const match = before.exec(context.slice(0, at.start));
     if (!match) return false;
     // A comma is a list separator only inside a list of other mentions ("Allergies: penicillin, sulfa").
-    return !match[1].includes(',') || (listWord?.test(match[1]) ?? false);
+    const between = match[1] ?? '';
+    return !between.includes(',') || (listWord?.test(between) ?? false);
   });
+}
+
+/** Dose-unit spellings (after {@link normalizeEntityText}) a drug span may carry beside its number. */
+const DOSE_UNITS: ReadonlySet<string> = new Set(['mg', 'mcg', 'g', 'kg', 'ml', 'mmol', 'units', 'iu', '%']);
+
+/**
+ * TASK-1078 — the ratio of a blood-pressure span: exactly one `N/M` plus, beside it, only the config
+ * cue words, filler and the unit `mmhg` (at least one cue word unless `bareOk`: the context already
+ * named the cue). `null` otherwise.
+ */
+function vitalRatio(norm: string, cueWords: ReadonlySet<string>, filler: ReadonlySet<string>, bareOk: boolean): string | null {
+  const words = norm.split(' ');
+  const ratios = words.filter((word) => /^\d+\/\d+$/.test(word));
+  if (ratios.length !== 1) return null;
+  const rest = words.filter((word) => word !== ratios[0]);
+  if (!rest.every((word) => cueWords.has(word) || filler.has(word) || word === 'mmhg')) return null;
+  if (!bareOk && !rest.some((word) => cueWords.has(word))) return null;
+  return ratios[0];
 }
 
 interface Candidate<T> {
@@ -349,6 +378,10 @@ interface Candidate<T> {
   /** TASK-1076 — the span's non-filler words, stemmed: what it says, for near-duplicate collapse. */
   content: string[];
   lexicon: boolean;
+  /** TASK-1078 — relabelled to the allergy label because the context states it: beats every other label of its text. */
+  allergy: boolean;
+  /** TASK-1078 — the lexicon term (of a rule whose label this entry carries) the span is built on, with its dose words alone beside it. */
+  drug?: { term: string; dosed: boolean };
 }
 
 export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text' | 'type'>>(
@@ -381,6 +414,9 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
   const allergyFrom = options.allergyFrom ? new Set(options.allergyFrom.map(lower)) : null;
   const mentionWords = new Set(entities.flatMap((entity) => normalizeEntityText(entity.text ?? '').split(' ').filter(Boolean)));
   const valueCues = options.valueContextCues ?? [];
+  const vitalLabel = options.vitalLabel?.trim();
+  const vitalPrefix = options.vitalPrefix?.trim();
+  const vitalCueWords = new Set(valueCues.flatMap((cue) => normalizeEntityText(cue).split(' ')).filter(Boolean));
 
   // 1. per entry: span cap, sentence shape, label rules, stoplist / min length.
   const candidates: Candidate<T>[] = [];
@@ -394,6 +430,7 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
     if (!norm) return;
     const rule = rules.find((r) => r.terms.has(norm) && (!r.from || r.from.has(entity.type.trim().toLowerCase())));
     let next = rule && rule.to !== entity.type ? { ...entity, type: rule.to } : entity;
+    let allergy = false;
     const lexicon = rules.some((r) => r.terms.has(norm) && r.to === next.type);
     // TASK-1077 — ALLERGY: a mention the context states as an allergy takes the configured label.
     if (
@@ -404,26 +441,50 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
       statedAsAllergy(context, text, allergyCues, filler, mentionWords)
     ) {
       next = { ...next, type: allergyLabel };
+      allergy = true;
     }
     // TASK-1077 — DROP LABELS: a description label is no finding unless it holds a lexicon term.
     if (dropLabels.has(lower(next.type)) && !holdsLexiconTerm(norm)) return;
     // TASK-1076 — a bare number ("12") carries no unit or ratio: it cannot be read as a finding.
     // TASK-1077 — a bare decimal ("1.5") neither.
     const bareNumber = /^\d+(?:\.\d+)?$/.test(norm);
+    let expanded = false;
     // TASK-1077 — BARE VALUES: with a context and cues, a bare ratio is kept only with its cue.
     if (!lexicon && context && valueCues.length > 0 && /^\d+\/\d+$/.test(norm)) {
       const read = valueInContext(context, text, valueCues, filler);
       if (!read) return;
       if (read !== 'bare') {
+        expanded = true;
         next = { ...next, text: read.text };
         norm = normalizeEntityText(read.text);
+      }
+    }
+    // TASK-1078 — a blood pressure is one chip, "BP N/M", a vital: the sentence NER lifted
+    // ("Blood pressure today is 150/95") and the bare ratio the context names read the same.
+    if (vitalPrefix && vitalLabel && valueCues.length > 0 && !lexicon) {
+      const ratio = vitalRatio(norm, vitalCueWords, filler, expanded);
+      if (ratio) {
+        next = { ...next, text: `${vitalPrefix} ${ratio}`, type: vitalLabel };
+        norm = normalizeEntityText(next.text);
       }
     }
     const allFiller = filler.size > 0 && norm.split(' ').every((word) => filler.has(word));
     if (!lexicon && (stop.has(norm) || allFiller || bareNumber || (norm.length < minChars && !/\d/.test(norm)))) return;
     const words = norm.split(' ');
     const content = words.filter((word) => !filler.has(word)).map(stem);
-    candidates.push({ entity: next, index, norm, words, content: content.length > 0 ? content : words.map(stem), lexicon });
+    // TASK-1078 — a drug span is the drug's lexicon term plus dose words only ("metformin 500 mg").
+    let drug: Candidate<T>['drug'];
+    for (const r of rules) {
+      if (r.to !== next.type) continue;
+      const term = [...r.terms].find((t) => t === norm || norm.startsWith(`${t} `));
+      if (!term) continue;
+      const rest = norm.slice(term.length).trim();
+      if (rest === '' || rest.split(' ').every((w) => /^\d+(?:[./]\d+)?$/.test(w) || DOSE_UNITS.has(w) || filler.has(w))) {
+        drug = { term: `${term}\0${next.type.toLowerCase()}`, dosed: rest !== '' };
+        break;
+      }
+    }
+    candidates.push({ entity: next, index, norm, words, content: content.length > 0 ? content : words.map(stem), lexicon, allergy, drug });
   });
 
   // 2. one entry, one label per normalised text: lexicon, then precedence, then first seen.
@@ -433,10 +494,27 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
     if (!firstSeen.has(candidate.norm)) firstSeen.set(candidate.norm, candidate.index);
     const held = winners.get(candidate.norm);
     const better =
-      !held || (candidate.lexicon && !held.lexicon) || (candidate.lexicon === held.lexicon && rank(candidate.entity.type) < rank(held.entity.type));
+      !held ||
+      (candidate.allergy && !held.allergy) ||
+      (candidate.allergy === held.allergy && candidate.lexicon && !held.lexicon) || (candidate.allergy === held.allergy && candidate.lexicon === held.lexicon && rank(candidate.entity.type) < rank(held.entity.type));
     if (better) winners.set(candidate.norm, candidate);
   }
-  const unique = [...winners.values()].sort((a, b) => firstSeen.get(a.norm)! - firstSeen.get(b.norm)!);
+  let unique = [...winners.values()].sort((a, b) => firstSeen.get(a.norm)! - firstSeen.get(b.norm)!);
+
+  // 2b. TASK-1078 — dose variants of one drug ("metformin 500 mg" / "850 mg" / "1000 mg", or the bare
+  //     name beside a dosed one) are ONE finding: the latest dosed variant stays.
+  const byDrug = new Map<string, Candidate<T>[]>();
+  for (const candidate of unique) {
+    if (candidate.drug) byDrug.set(candidate.drug.term, [...(byDrug.get(candidate.drug.term) ?? []), candidate]);
+  }
+  const doseLosers = new Set<Candidate<T>>();
+  for (const group of byDrug.values()) {
+    const dosed = group.filter((candidate) => candidate.drug!.dosed);
+    if (group.length < 2 || dosed.length === 0) continue;
+    const latest = dosed.reduce((a, b) => (b.index > a.index ? b : a));
+    for (const candidate of group) if (candidate !== latest) doseLosers.add(candidate);
+  }
+  unique = unique.filter((candidate) => !doseLosers.has(candidate));
 
   // 3. containment (TASK-1075) and near-duplicates (TASK-1076), on the spans' CONTENT words (filler
   //    removed, stemmed, any order): a span whose content lies inside a kept span's is a fragment and
