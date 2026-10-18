@@ -155,6 +155,11 @@ function renderBlock(ancestor: SameDayPrequelSubject, note: string, timeZone: st
 export interface SameDayPrequelOptions {
   /** IANA zone each block's time is stated in — see {@link resolveSameDayPrequelTimeZone}. Absent or unresolvable ⇒ `UTC`. */
   timeZone?: string | null;
+  /**
+   * TASK-1075 item 5 — when the current encounter began (the prompt context is resolved at its start);
+   * the interval since the most recent previous encounter is measured to it. Absent ⇒ now.
+   */
+  now?: Date;
 }
 
 /**
@@ -277,14 +282,17 @@ export async function resolveEarlierEncounters(
   const current = subject?.currentEncounterSeq;
   if (!reader || !subject?.id || typeof current !== 'number' || current < 2) return '';
   const timeZone = isValidTimeZone(options.timeZone) ? options.timeZone : CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_DEFAULT;
-  const blocks: Array<{ head: string; body: string; when: string | null; plan: string[] }> = [];
+  const blocks: Array<{ head: string; body: string; when: string | null; plan: string[]; seq: number; elapsedMs: number | null }> = [];
+  const now = (options.now ?? new Date()).getTime();
   for (let seq = 1; seq < current; seq += 1) {
     try {
       const recap = await reader.findEncounterArtifact(subject.id, ContextItemType.ENCOUNTER_RECAP, seq);
       const { body, plan } = recapLines(recap?.content);
       if (!body) continue;
       const when = localDateTimeOf(recap?.createdAt, timeZone);
-      blocks.push({ head: `### Encounter ${seq} of this consultation${when ? ` (${when})` : ''}`, body, when, plan });
+      const at = recap?.createdAt ? new Date(recap.createdAt).getTime() : Number.NaN;
+      const elapsedMs = Number.isNaN(at) ? null : now - at;
+      blocks.push({ head: `### Encounter ${seq} of this consultation${when ? ` (${when})` : ''}`, body, when, plan, seq, elapsedMs });
     } catch {
       // swallow-ok: an unreadable recap leaves that encounter out; the prompt proceeds without it
       continue;
@@ -306,8 +314,29 @@ export async function resolveEarlierEncounters(
  * previous visit" alone still produced "Interval … is not stated" and a "Review of previous plan"
  * that listed the current visit's own changes.
  */
-function previousVisitLines(block: { when: string | null; plan: readonly string[] }): string[] {
-  const lines = block.when ? [`Interval since last visit: runs from this encounter, ${block.when}.`] : [];
+function previousVisitLines(block: { when: string | null; plan: readonly string[]; seq: number; elapsedMs: number | null }): string[] {
+  // TASK-1075 item 5 — the interval itself, never the clock time: e2e r4 copied "runs from this
+  // encounter, 2026-10-18 08:25 UTC" into the note as "runs from 2026-10-18 08:25 UTC".
+  const interval = block.elapsedMs !== null && block.elapsedMs >= 0 ? duration(block.elapsedMs) : null;
+  const lines = interval
+    ? [
+        `Interval since last visit: ${interval} (Encounter ${block.seq} ended ${interval} before this visit began) — write the interval as "${interval}", never as a clock time.`,
+      ]
+    : block.when
+      ? [`Interval since last visit: runs from this encounter, ${block.when}.`]
+      : [];
   if (block.plan.length > 0) lines.push('Previous plan to review at this visit (from this encounter):', ...block.plan.map((text) => `- ${text}`));
   return lines;
+}
+
+const plural = (count: number, unit: string): string => `${count} ${unit}${count === 1 ? '' : 's'}`;
+
+/** `11 minutes`, `1 hour 1 minute`, `2 days`, `less than a minute`. */
+function duration(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return 'less than a minute';
+  if (minutes < 60) return plural(minutes, 'minute');
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return minutes % 60 ? `${plural(hours, 'hour')} ${plural(minutes % 60, 'minute')}` : plural(hours, 'hour');
+  return plural(Math.floor(hours / 24), 'day');
 }

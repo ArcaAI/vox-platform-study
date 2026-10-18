@@ -29,15 +29,16 @@ const RECAP = JSON.stringify({
   ],
 });
 
+const NOW = new Date('2026-10-18T04:00:00Z');
 const reader = (content: string) => ({ findEncounterArtifact: async () => ({ content, createdAt: new Date('2026-10-18T03:48:29Z') }) });
 
 describe('the most recent previous encounter states the interval and the plan to review', () => {
   it('names where the interval runs from and lists its plan', async () => {
-    const text = await resolveEarlierEncounters(reader(RECAP), { id: 'c-1', currentEncounterSeq: 2 }, { timeZone: 'UTC' });
+    const text = await resolveEarlierEncounters(reader(RECAP), { id: 'c-1', currentEncounterSeq: 2 }, { timeZone: 'UTC', now: NOW });
 
     expect(text.split('\n').slice(-6)).toEqual([
       '- Come back with the results.',
-      'Interval since last visit: runs from this encounter, 2026-10-18 03:48 UTC.',
+      'Interval since last visit: 11 minutes (Encounter 1 ended 11 minutes before this visit began) — write the interval as "11 minutes", never as a clock time.',
       'Previous plan to review at this visit (from this encounter):',
       '- Sending for an ECG.',
       '- Sending for a troponin blood test.',
@@ -50,9 +51,9 @@ describe('the most recent previous encounter states the interval and the plan to
       schema: 'hope.encounter_recap.v2',
       sections: [{ key: 'reason', label: 'Reason', lines: [{ text: 'Cough for a week.', citations: [] }] }],
     });
-    const text = await resolveEarlierEncounters(reader(recap), { id: 'c-1', currentEncounterSeq: 2 }, { timeZone: 'UTC' });
+    const text = await resolveEarlierEncounters(reader(recap), { id: 'c-1', currentEncounterSeq: 2 }, { timeZone: 'UTC', now: NOW });
 
-    expect(text).toContain('Interval since last visit: runs from this encounter, 2026-10-18 03:48 UTC.');
+    expect(text).toContain('Interval since last visit: 11 minutes (Encounter 1 ended 11 minutes before this visit began) — write the interval as "11 minutes", never as a clock time.');
     expect(text).not.toContain('Previous plan to review');
   });
 });
