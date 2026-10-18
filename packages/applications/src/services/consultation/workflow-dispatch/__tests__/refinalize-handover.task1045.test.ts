@@ -189,7 +189,7 @@ describe('NoteGenerationService.generate(SUMMARY_REGENERATE) — the encounter r
       expect.objectContaining({ consultationId: CID, tenantId: TENANT, userId: 'doctor-1' }),
     );
     const minted = (w.coordinator.onExplicitRequest.mock.calls[0]![0] as { jobId: string }).jobId;
-    expect(decision).toEqual({ generator: 'harness', harnessJobId: minted });
+    expect(decision).toEqual({ generator: 'harness', harnessJobId: minted, progress: { percent: 10, currentStep: 'Regenerating the note' } });
     expect(minted).toMatch(/^harness-doc-/);
     expect(w.harnessGateway.start).not.toHaveBeenCalled();
     expect([...(w.redis.sets.get(noteJobWatchKey(CID)) ?? [])]).toEqual([minted]);

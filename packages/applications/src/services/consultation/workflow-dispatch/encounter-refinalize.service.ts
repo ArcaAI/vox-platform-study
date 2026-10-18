@@ -8,8 +8,10 @@ import { IActiveUserContext } from '../../../interfaces';
 import { SecretsService } from '../../baseServices/_meta/secrets';
 import { IRedisCacheService } from '../../baseServices/redis';
 import { ConfigResolver } from '../../config-resolver';
+import { isGuardrailHoldReason } from '@arcaai/types';
 import { ConsultationPipelineEvent, type EncounterStoppedPayload, type TranscriptionCreatedPayload } from '../events/consultation.events';
-import { governingRunOf, tenantWorkflowGoverns } from '../governing-engine';
+import { governingRunOf, readGoverningEngineMarker, tenantWorkflowGoverns } from '../governing-engine';
+import { NOTE_READY_REASON } from '../lifecycle/legacy-status-projection';
 import { HarnessGatewayService } from '../harness/harness-gateway.service';
 import { HarnessInternalService } from '../harness/harness-internal.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
@@ -54,6 +56,11 @@ interface RefinalizeInput {
   contextItemId?: string;
   /** `explicit`: the job id the caller already minted and will hand back. */
   jobId?: string;
+  /**
+   * `explicit`: regenerate only these sections (a `section_regen` plan on the harness-doc lane). The
+   * governed lane re-finalises the whole note through its graph, which has no section entry.
+   */
+  sectionKeys?: readonly string[];
 }
 
 /** Composer refusals that fail the note path closed (never a run over truncated input). */
@@ -174,7 +181,13 @@ export class EncounterRefinalizeService {
    * path; otherwise this service started, joined or failed the generation and the caller hands
    * back `jobId` (its own `jobId` when `null`).
    */
-  onExplicitRequest(input: { consultationId: string; tenantId: string; userId?: string; jobId: string }): Promise<RefinalizeOutcome> {
+  onExplicitRequest(input: {
+    consultationId: string;
+    tenantId: string;
+    userId?: string;
+    jobId: string;
+    sectionKeys?: readonly string[];
+  }): Promise<RefinalizeOutcome> {
     return this.refinalize({ ...input, trigger: 'explicit' });
   }
 
@@ -202,9 +215,19 @@ export class EncounterRefinalizeService {
       });
       return { kind: 'coalesced', lane: pendingLane, jobId: null };
     }
-    // An explicit request on encounter 1 of a governed consultation belongs to the governing run
-    // too — the default engine would write a second, ungoverned note beside it.
-    const governedFirst = input.trigger === 'explicit' && kind === 'first' && tenantWorkflowGoverns(consultation.metadata);
+    // An explicit request on encounter 1: a note being written is joined; a note already written
+    // (TASK-1074 — including one parked at its review gate, whose run writes nothing more) is a
+    // real regenerate that SUPERSEDES the parked run. On a governed consultation it always belongs
+    // to the governing run — the default engine would write a second, ungoverned note beside it.
+    let firstRegenerate = false;
+    if (input.trigger === 'explicit' && kind === 'first' && item) {
+      const first = explicitFirstRequest(consultation);
+      if (first.kind === 'join') {
+        this.logger.log({ message: 'Note request joins the first note still being written', consultationId: consultation.id, lane: first.lane });
+        return { kind: 'coalesced', lane: first.lane, jobId: null };
+      }
+      firstRegenerate = first.kind === 'regenerate';
+    }
     if (input.trigger === 'stop') await this.markGovernedFirstSummarizing(consultation, item);
     // A governed session final that re-finalises once stopped, ingested while the consultation is
     // still capturing (the client closed its STT session before the stop): the stop starts it.
@@ -217,16 +240,8 @@ export class EncounterRefinalizeService {
     ) {
       await this.recordEarlyFinal(consultation.id, refinalizeStateKey(item));
     }
-    if ((kind !== 'refinalize' && !governedFirst) || !item) {
+    if ((kind !== 'refinalize' && !firstRegenerate) || !item) {
       return { kind: 'not-refinalize', reason: kind === 'refinalize' ? 'not-full-transcript' : kind };
-    }
-    if (governedFirst) {
-      const finalizing =
-        consultation.processing === ConsultationProcessing.SUMMARIZING || consultation.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT;
-      // The open-time run is still writing the first note: join it rather than supersede it.
-      if (finalizing || governingRunOf(consultation.metadata)?.status === 'RUNNING') {
-        return { kind: 'coalesced', lane: 'governed', jobId: null };
-      }
     }
 
     const stateKey = refinalizeStateKey(item);
@@ -234,7 +249,7 @@ export class EncounterRefinalizeService {
     const lane: RefinalizeLane = tenantWorkflowGoverns(consultation.metadata) ? 'governed' : 'harness-doc';
     const jobId = lane === 'harness-doc' ? (input.jobId ?? `harness-doc-${randomUUID()}`) : null;
 
-    let regenerate = false;
+    let regenerate = firstRegenerate;
     if (!(await this.claim(claimKey, { lane, jobId }, true))) {
       const existing = await this.readClaim(claimKey);
       const inFlight = consultation.processing === ConsultationProcessing.SUMMARIZING;
@@ -250,6 +265,10 @@ export class EncounterRefinalizeService {
       // The note for this state is written: an explicit request is a real regenerate.
       regenerate = true;
       await this.claim(claimKey, { lane, jobId }, false);
+    } else if (input.trigger === 'explicit' && lane === 'governed' && supersededFor(consultation.metadata, stateKey)) {
+      // The claim is gone (TTL, Redis) but the marker says this state was already re-finalised: a
+      // plain trigger id would read as that stop's duplicate and start nothing (TASK-1074).
+      regenerate = true;
     }
 
     const ctx = { consultation, item, stateKey, claimKey, input, regenerate };
@@ -345,12 +364,18 @@ export class EncounterRefinalizeService {
     jobId: string;
   }): Promise<RefinalizeOutcome> {
     const { consultation, item, stateKey, claimKey, input, jobId } = ctx;
+    const sectionKeys = input.sectionKeys?.length ? [...input.sectionKeys] : undefined;
 
     let notePlanRef: NotePlanRef | undefined;
     if (this.composer) {
       try {
-        notePlanRef = (await this.composer.composeNotePlan(consultation.id, { tenantId: consultation.tenantId, userId: input.userId, mode: 'final' }))
-          .notePlanRef;
+        notePlanRef = (
+          await this.composer.composeNotePlan(consultation.id, {
+            tenantId: consultation.tenantId,
+            userId: input.userId,
+            ...(sectionKeys ? { mode: 'section_regen' as const, sectionKeys } : { mode: 'final' as const }),
+          })
+        ).notePlanRef;
       } catch (error) {
         const code = refusalCode(error);
         if (code && PLAN_FAIL_CLOSED_CODES.has(code)) return this.fail(consultation.id, claimKey, 'harness-doc', code, 'note plan refused');
@@ -485,6 +510,47 @@ export class EncounterRefinalizeService {
       return null;
     }
   }
+}
+
+/**
+ * TASK-1074 — what an explicit note request on encounter 1 means:
+ *
+ *  - `join` — the first note is being written (the stop's final / the auto-pipeline, or the
+ *    open-time governing run before it wrote anything): the request settles with it;
+ *  - `regenerate` — the note is written (waiting for review, marked ready, or its path failed), or
+ *    the governing run ended: supersede the run that wrote it;
+ *  - `not-ours` — not governed and no note yet: the seam's usual start applies.
+ *
+ * A guardrail hold is not a written note: the held generation is joined, never superseded around.
+ */
+function explicitFirstRequest(consultation: {
+  processing?: ConsultationProcessing | string | null;
+  processingReason?: string | null;
+  metadata?: unknown;
+}): { kind: 'join'; lane: RefinalizeLane } | { kind: 'regenerate' | 'not-ours' } {
+  const governed = tenantWorkflowGoverns(consultation.metadata);
+  const lane: RefinalizeLane = governed ? 'governed' : 'harness-doc';
+  const processing = consultation.processing;
+  if (processing === ConsultationProcessing.SUMMARIZING || processing === ConsultationProcessing.FINALIZING_TRANSCRIPT) return { kind: 'join', lane };
+  const held = processing === ConsultationProcessing.AWAITING_REVIEW && isGuardrailHoldReason(consultation.processingReason);
+  if (held) return { kind: 'join', lane };
+  const run = governed ? governingRunOf(consultation.metadata, { processing, processingReason: consultation.processingReason }) : null;
+  const written =
+    processing === ConsultationProcessing.AWAITING_REVIEW ||
+    processing === ConsultationProcessing.FAILED ||
+    (processing === ConsultationProcessing.IDLE && consultation.processingReason === NOTE_READY_REASON) ||
+    run?.waitingOn === 'HUMAN_REVIEW';
+  if (written) return { kind: 'regenerate' };
+  if (!governed) return { kind: 'not-ours' };
+  // The open-time run is still writing the first note: join it rather than supersede it.
+  return run?.status === 'RUNNING' ? { kind: 'join', lane } : { kind: 'regenerate' };
+}
+
+/** `true` when the governing marker records a re-finalisation of exactly this transcript state. */
+function supersededFor(metadata: unknown, stateKey: string): boolean {
+  const triggerId = readGoverningEngineMarker(metadata)?.supersedeTriggerId;
+  const base = `refinalize:${stateKey}`;
+  return triggerId === base || (typeof triggerId === 'string' && triggerId.startsWith(`${base}:`));
 }
 
 /** The transcript state a governed session final ingested before its stop left for the stop to re-finalise. */
