@@ -14,6 +14,11 @@
  * Fail-closed throughout (OD-4): a guardrail that cannot answer, a check that could not run, or an
  * unknown policy version yields `PROMPT_SCREENING_UNAVAILABLE` and registers nothing, so a piece is
  * never governed without a verdict. No text is stored or logged — digests, codes and check names.
+ *
+ * TASK-1072 — self-heal: the store can be emptied or go stale under a RUNNING gateway (a DB reset after
+ * boot left every published agent un-governed until the next restart). A periodic staleness probe, and a
+ * debounced probe on a call-time miss, run the backfill whenever a published source has a piece with no
+ * verdict under its tenant's current policy version.
  */
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -32,6 +37,7 @@ import { OUTPUT_LANGUAGE_POLICY_FRAGMENT_KEY } from '@arcaai/types';
 import { BaseService } from '../../common';
 import { IActiveUserContext } from '../../interfaces';
 import { IAppSettingsService } from '../baseServices/_meta/appSettings/IAppSettingsService';
+import { IRedisCacheService } from '../baseServices/redis/redis-cache.service';
 import { pieceDigest, piecesFromResolvedPrompt, templateBodyPieces } from './governed-pieces';
 import { GuardrailPromptScreenClient, PromptScreeningUnavailableError, type PromptScreenOutcome } from './guardrail-prompt-screen.client';
 import type {
@@ -68,6 +74,16 @@ const DEFAULT_BACKFILL_RETRY_MIN_MS = 30_000;
 const DEFAULT_BACKFILL_RETRY_MAX_MS = 900_000;
 /** The boot pass waits this long (`governedPrompt.backfillInitialDelayMs`) so NLP loads its models first. */
 const DEFAULT_BACKFILL_INITIAL_DELAY_MS = 60_000;
+/**
+ * TASK-1072 — the self-heal probe. Code defaults; `governedPrompt.reconcileIntervalMs` (0 = off) and
+ * `governedPrompt.reconcileOnMissDebounceMs` override them. The triggered pass runs under a Redis
+ * `SET NX EX` lock so replicas do not screen the same sources at once (the TTL bounds a lost release).
+ */
+const DEFAULT_RECONCILE_INTERVAL_MS = 300_000;
+const DEFAULT_RECONCILE_ON_MISS_DEBOUNCE_MS = 60_000;
+const RECONCILE_LOCK_KEY = 'governed-prompt:reconcile:lock';
+const RECONCILE_LOCK_TTL_SECONDS = 900;
+type ReconcileTrigger = 'periodic' | 'governance_miss';
 /** The check guardrail names an injection/jailbreak verdict by (`INBOUND_TASKS`). */
 const INJECTION_CHECK = 'jailbreak_detection';
 /** TASK-1063 — true for a piece the tenant authored (the only text the medical-scope judge sees). */
@@ -153,6 +169,13 @@ function toPieceKind(kind: GovernedPieceInput['kind']): GovernedPromptPieceKind 
   return GovernedPromptPieceKind[kind];
 }
 
+interface BackfillSource {
+  readonly tenantId: string;
+  readonly sourceType: GovernedPromptSourceKind;
+  readonly sourceId: string;
+  readonly pieces: GovernedPieceInput[];
+}
+
 function toSourceType(sourceType: GovernedPromptSourceKind): GovernedPromptSourceType {
   return GovernedPromptSourceType[sourceType];
 }
@@ -183,6 +206,10 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
   private readonly rescreenPending = new Set<string>();
   /** The last SYSTEM policy version actually read (a failed read never overwrites it). */
   private lastSystemPolicyVersion: string | null = null;
+  /** TASK-1072 — the periodic staleness probe's timer, the one probe in flight, the last on-miss probe. */
+  private reconcileTimer: ReturnType<typeof setTimeout> | null = null;
+  private reconcileInFlight = false;
+  private lastMissProbeAt = Number.NEGATIVE_INFINITY;
 
   constructor(
     private readonly repository: GovernedPromptPieceRepository,
@@ -190,6 +217,7 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
     protected override readonly eventEmitter: EventEmitter2,
     @Inject(ClsService) protected override readonly clsService: ClsService<IActiveUserContext>,
     @Optional() @Inject(IAppSettingsService) private readonly appSettings?: IAppSettingsService,
+    @Optional() @Inject(IRedisCacheService) private readonly redis?: IRedisCacheService,
   ) {
     super(eventEmitter, clsService, ResourceType.GovernedPromptPiece);
   }
@@ -393,6 +421,7 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
     const unique = [...new Set(digests)];
     if (unique.length === 0) return false;
     const policyVersion = await this.currentPolicyVersion(tenantId);
+    // An unknown policy version is guardrail being down, not a stale store: no probe.
     if (policyVersion === null) return false;
 
     // Only PASS is cached. A miss is re-read every time: the platform pieces of a fresh tenant register in
@@ -409,10 +438,13 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
     const pending = misses.filter((digest) => !passing.has(digest) && !this.platformInFlight.has(`${policyVersion}|${digest}`));
     if (pending.length === 0) return true;
     const verdicts = (await this.repository.findVerdicts?.(tenantId, pending)) ?? [];
-    return pending.every((digest) => {
+    const governed = pending.every((digest) => {
       const rows = verdicts.filter((row) => row.digest === digest);
       return !rows.some((row) => row.policyVersion === policyVersion) && rows.some((row) => String(row.verdict) === 'PASS');
     });
+    // TASK-1072: a miss may mean the store was emptied under us — ask the (debounced, async) probe.
+    if (!governed) this.requestReconcileOnMiss();
+    return governed;
   }
 
   async currentPolicyVersion(tenantId: string = SYSTEM_TENANT_ID): Promise<string | null> {
@@ -454,6 +486,7 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
       this.appSettings?.getValueWithDefault<number>('governedPrompt.backfillInitialDelayMs', DEFAULT_BACKFILL_INITIAL_DELAY_MS) ??
       DEFAULT_BACKFILL_INITIAL_DELAY_MS;
     const delayMs = Number.isFinite(configured) && configured >= 0 ? configured : DEFAULT_BACKFILL_INITIAL_DELAY_MS;
+    this.scheduleReconcileProbe();
     if (delayMs === 0) {
       this.startPass();
       return;
@@ -468,6 +501,110 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
   onModuleDestroy(): void {
     this.destroyed = true;
     this.clearRetryTimer();
+    if (this.reconcileTimer) clearTimeout(this.reconcileTimer);
+    this.reconcileTimer = null;
+  }
+
+  // ============================================================
+  // Self-heal (TASK-1072)
+  // ============================================================
+
+  /** Arms the next periodic probe (`governedPrompt.reconcileIntervalMs`, 0 = off; re-read each tick). */
+  private scheduleReconcileProbe(): void {
+    if (this.destroyed) return;
+    const intervalMs = this.settingMsAllowZero('governedPrompt.reconcileIntervalMs', DEFAULT_RECONCILE_INTERVAL_MS);
+    if (intervalMs === 0) return;
+    this.reconcileTimer = setTimeout(() => {
+      this.reconcileTimer = null;
+      this.reconcile('periodic');
+      this.scheduleReconcileProbe();
+    }, intervalMs);
+    this.reconcileTimer.unref?.();
+  }
+
+  /** A call-time miss: at most one probe per `governedPrompt.reconcileOnMissDebounceMs`; never awaited. */
+  private requestReconcileOnMiss(): void {
+    const now = Date.now();
+    const debounceMs = this.settingMsAllowZero('governedPrompt.reconcileOnMissDebounceMs', DEFAULT_RECONCILE_ON_MISS_DEBOUNCE_MS);
+    if (now - this.lastMissProbeAt < debounceMs) return;
+    this.lastMissProbeAt = now;
+    this.reconcile('governance_miss');
+  }
+
+  /**
+   * Cheap staleness probe; when a published source has a piece with NO verdict under its tenant's current
+   * policy version, run a full (single-flight, idempotent) backfill under the replica lock. A FAIL under the
+   * current version is a verdict, not staleness. Never throws.
+   */
+  private reconcile(trigger: ReconcileTrigger): void {
+    if (this.destroyed || this.reconcileInFlight || this.passInFlight) return;
+    this.reconcileInFlight = true;
+    const work = this.clsService
+      .run(async () => {
+        const { stale, sources } = await this.probeStaleness();
+        if (stale === 0 || this.destroyed) return;
+        if (!(await this.acquireReconcileLock())) {
+          this.logger.debug({ message: 'governed-prompt.reconcile.locked', trigger, stale });
+          return;
+        }
+        try {
+          this.logger.log({ message: 'governed-prompt.backfill.triggered', reason: 'stale_detected', trigger, stale, sources });
+          this.startPass();
+          if (this.passInFlight) await this.passInFlight;
+        } finally {
+          await this.releaseReconcileLock();
+        }
+      })
+      .catch((error: unknown) => {
+        this.logger.warn({ message: 'governed-prompt.reconcile.failed', trigger, error: error instanceof Error ? error.message : 'unknown' });
+      })
+      .finally(() => {
+        this.reconcileInFlight = false;
+      });
+    this.track(work);
+  }
+
+  /** Sources with at least one piece that has no verdict under its tenant's current policy version. */
+  private async probeStaleness(): Promise<{ stale: number; sources: number }> {
+    if ((await this.currentPolicyVersion()) === null) return { stale: 0, sources: 0 };
+    const sources = await this.collectSources();
+    let stale = 0;
+    for (const source of sources) {
+      const sourceVersion = await this.currentPolicyVersion(source.tenantId);
+      if (sourceVersion === null) continue;
+      const digests = [...new Set(source.pieces.map((piece) => pieceDigest(piece.text)))];
+      const judged = new Set(
+        this.repository.findVerdicts
+          ? (await this.repository.findVerdicts(source.tenantId, digests)).filter((row) => row.policyVersion === sourceVersion).map((row) => row.digest)
+          : (await this.repository.findPassing(source.tenantId, digests, sourceVersion)).map((row) => row.digest),
+      );
+      if (digests.some((digest) => !judged.has(digest))) stale += 1;
+    }
+    return { stale, sources: sources.length };
+  }
+
+  private async acquireReconcileLock(): Promise<boolean> {
+    if (!this.redis) return true;
+    try {
+      const reply = await this.redis.eval(
+        "return redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', ARGV[2])",
+        1,
+        RECONCILE_LOCK_KEY,
+        'held',
+        RECONCILE_LOCK_TTL_SECONDS,
+      );
+      return reply === 'OK';
+    } catch (error) {
+      // Every write is an idempotent upsert, so an overlapping pass is wasteful, not harmful.
+      this.logger.warn({ message: 'governed-prompt.reconcile.lock_unavailable', error: error instanceof Error ? error.name : 'unknown' });
+      return true;
+    }
+  }
+
+  private async releaseReconcileLock(): Promise<void> {
+    if (!this.redis) return;
+    // swallow-ok: the TTL bounds a lock that could not be released.
+    await this.redis.del(RECONCILE_LOCK_KEY).catch(() => undefined);
   }
 
   /**
@@ -567,26 +704,8 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
       return { policyVersion, skipped: 'policy_version_unknown', ...empty };
     }
 
-    const [agents, versions] = await Promise.all([this.repository.findPublishedAgentSources(), this.repository.findApprovedVersionSources()]);
-    const sources: Array<{ tenantId: string; sourceType: GovernedPromptSourceKind; sourceId: string; pieces: GovernedPieceInput[] }> = [
-      ...agents.map((agent) => ({
-        tenantId: agent.tenantId,
-        sourceType: 'AGENT' as const,
-        sourceId: agent.id,
-        pieces: piecesFromResolvedPrompt((agent.compiledConfig as { resolvedPrompt?: unknown } | null)?.resolvedPrompt, {
-          sourceType: 'AGENT',
-          sourceId: agent.id,
-        }),
-      })),
-      ...versions.map((version) => ({
-        tenantId: version.tenantId,
-        sourceType: 'PROMPT_VERSION' as const,
-        sourceId: version.promptTemplateId,
-        pieces: version.content ? templateBodyPieces(version.content, version.promptTemplateId) : [],
-      })),
-    ].filter(
+    const sources = (await this.collectSources()).filter(
       (source) =>
-        source.pieces.length > 0 &&
         (!options.tenantId || source.tenantId === options.tenantId) &&
         (!only || only.has(this.sourceKey(source.tenantId, source.sourceType, source.sourceId))),
     );
@@ -627,6 +746,29 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
     if (failures.length > 0) this.logger.warn({ message: 'governed-prompt.backfill.failures', policyVersion, failures });
     this.logger.log({ message: 'governed-prompt.backfill.completed', policyVersion, sources: sources.length, ...counts });
     return summary;
+  }
+
+  /** Every PUBLISHED agent and APPROVED prompt version with at least one static piece. */
+  private async collectSources(): Promise<BackfillSource[]> {
+    const [agents, versions] = await Promise.all([this.repository.findPublishedAgentSources(), this.repository.findApprovedVersionSources()]);
+    const sources: BackfillSource[] = [
+      ...agents.map((agent) => ({
+        tenantId: agent.tenantId,
+        sourceType: 'AGENT' as const,
+        sourceId: agent.id,
+        pieces: piecesFromResolvedPrompt((agent.compiledConfig as { resolvedPrompt?: unknown } | null)?.resolvedPrompt, {
+          sourceType: 'AGENT',
+          sourceId: agent.id,
+        }),
+      })),
+      ...versions.map((version) => ({
+        tenantId: version.tenantId,
+        sourceType: 'PROMPT_VERSION' as const,
+        sourceId: version.promptTemplateId,
+        pieces: version.content ? templateBodyPieces(version.content, version.promptTemplateId) : [],
+      })),
+    ].filter((source) => source.pieces.length > 0);
+    return sources;
   }
 
   /** Test seam: wait for every background screen this instance started. */

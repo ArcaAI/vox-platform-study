@@ -28,7 +28,8 @@ function makeHarness(settings: Record<string, number> = {}) {
     fetchPolicyVersion: vi.fn(async () => 'pv-1' as string | null),
   };
   const cls = { get: vi.fn(), run: vi.fn(async (work: () => unknown) => work()) };
-  const effective: Record<string, number> = { 'governedPrompt.backfillInitialDelayMs': 0, ...settings };
+  // TASK-1072: the periodic self-heal probe is off here — these tests count the retry timers alone.
+  const effective: Record<string, number> = { 'governedPrompt.backfillInitialDelayMs': 0, 'governedPrompt.reconcileIntervalMs': 0, ...settings };
   const appSettings = { getValueWithDefault: vi.fn((key: string, fallback: number) => effective[key] ?? fallback) };
   const service = new GovernedPromptRegistryService(
     repository as never,
