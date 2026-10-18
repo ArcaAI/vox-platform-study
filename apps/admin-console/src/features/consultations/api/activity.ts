@@ -8,9 +8,13 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { parseAsArrayOf, parseAsBoolean, parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import {
+  ACTIVITY_GUARDRAIL_FILTERS,
   ACTIVITY_KINDS,
+  RUN_OUTCOMES,
+  type ActivityGuardrailFilter,
   type ActivityKind,
   type ActivityRunRecord,
+  type RunOutcome,
   type ConsultationActivityPage,
   type ItemVersionDetail,
   type ItemVersionSummary,
@@ -28,6 +32,13 @@ export interface ActivityFilters {
   segmentSeqTo?: number;
   include?: 'versions';
   limit?: number;
+  /** TASK-1078 — admin run filters: items an AI run with this agent / node / outcome / stop reason produced. */
+  agent?: string;
+  node?: string;
+  outcome?: RunOutcome;
+  stopReason?: string;
+  /** TASK-1078 — admin guardrail filter (`open` = an OPEN notice marks the item). */
+  guardrail?: ActivityGuardrailFilter;
 }
 
 export interface VersionDiff {
@@ -147,8 +158,10 @@ export const ACTIVITY_PARAM_PARSERS = {
   /** TASK-1078 — the top-level filter group and its client-side sub-filters (see `activity-filters.tsx`). */
   group: parseAsStringLiteral(['transcript', 'notes', 'ai', 'guardrail', 'other'] as const),
   agent: parseAsString,
+  node: parseAsString,
+  outcome: parseAsStringLiteral(RUN_OUTCOMES),
   stop: parseAsString,
-  gr: parseAsStringLiteral(['warned', 'blocked', 'open'] as const),
+  gr: parseAsStringLiteral(ACTIVITY_GUARDRAIL_FILTERS),
 };
 
 export function useActivityParams() {

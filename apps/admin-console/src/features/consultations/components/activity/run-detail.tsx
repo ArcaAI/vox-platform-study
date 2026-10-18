@@ -45,7 +45,7 @@ export function RunDetail({ consultationId, itemId, version }: { consultationId:
                 Model
               </th>
               <th scope="col" className="px-2.5 py-1.5 font-semibold">
-                Status
+                Outcome
               </th>
               <th scope="col" className="px-2.5 py-1.5 text-right font-semibold">
                 Time
@@ -79,7 +79,10 @@ export function RunDetail({ consultationId, itemId, version }: { consultationId:
                   {run.model || '\u2014'}
                   {run.provider ? <span className="text-muted-foreground block">{run.provider}</span> : null}
                 </td>
-                <td className="px-2.5 py-1.5 font-mono">{run.stopReason ?? '\u2014'}</td>
+                <td className="px-2.5 py-1.5">
+                  {run.outcome ?? '\u2014'}
+                  {run.stopReason ? <span className="text-muted-foreground block font-mono">{run.stopReason}</span> : null}
+                </td>
                 <td className="px-2.5 py-1.5 text-right tabular-nums">{formatDuration(run.durationMs)}</td>
                 <td className="px-2.5 py-1.5 text-right tabular-nums">{formatTokenPair(run.tokensIn, run.tokensOut)}</td>
                 <td className="px-2.5 py-1.5 tabular-nums">

@@ -2,7 +2,7 @@
 
 import { useId, useState, type ReactNode } from 'react';
 import { IconChevronRight } from '@tabler/icons-react';
-import type { ActivityItemEntry, RunSummary } from '@arcaai/types';
+import type { ActivityItemEntry, ActivityItemGuardrailNotice, RunSummary } from '@arcaai/types';
 import { CodeEditor } from '@arcaai/ui';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@arcaai/ui/components/shadcn/collapsible';
@@ -93,7 +93,44 @@ export function ItemOverview({ entry }: { entry: ActivityItemEntry }) {
           ['Feedback', entry.feedback ? `${entry.feedback.up} up / ${entry.feedback.down} down` : null],
         ]}
       />
+      {entry.guardrailNotices && entry.guardrailNotices.length > 0 ? <GuardrailNoticeList notices={entry.guardrailNotices} /> : null}
     </DetailSection>
+  );
+}
+
+/** TASK-1078 — the guardrail notices marking the item, with who acknowledged them and when. */
+function GuardrailNoticeList({ notices }: { notices: ActivityItemGuardrailNotice[] }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <h4 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Guardrail notices ({notices.length})</h4>
+      <ul className="flex flex-col gap-1.5">
+        {notices.map((notice) => (
+          <li key={notice.noticeId} className="rounded-md border px-3 py-2 text-sm">
+            <DetailList
+              rows={[
+                ['Notice', mono(notice.type)],
+                ['Status', `${notice.status.toLowerCase()}${notice.requiresAcknowledgement ? ' · needs acknowledgement' : ''}`],
+                [
+                  'Acknowledged',
+                  notice.acknowledgedAt
+                    ? `${formatDateTime(notice.acknowledgedAt)} · ${notice.acknowledgedBy ?? 'unknown'}`
+                    : notice.requiresAcknowledgement
+                      ? 'Not yet'
+                      : null,
+                ],
+                [
+                  'Resolved',
+                  notice.resolvedAt
+                    ? `${formatDateTime(notice.resolvedAt)}${notice.resolution ? ` · ${notice.resolution.replace(/_/g, ' ')}` : ''}`
+                    : null,
+                ],
+                ['Notice id', mono(notice.noticeId)],
+              ]}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -112,12 +149,15 @@ export function RunOverview({ run }: { run: RunSummary }) {
           ['Provider', mono(run.provider)],
           ['Workflow', withVersion(run.workflowSlug, run.workflowVersion)],
           ['Agent', withVersion(run.agentSlug, run.agentVersion)],
-          ['Status', run.stopReason ? mono(run.stopReason) : null],
+          ['Node', run.nodeLabel ? `${run.nodeLabel} (${run.nodeId ?? ''})` : mono(run.nodeId)],
+          ['Outcome', run.outcome ? `${run.outcome}${run.status ? ` · ${run.status}` : ''}` : null],
+          ['Stop reason', run.stopReason ? mono(run.stopReason) : null],
           ['Duration', tnum(formatDuration(run.durationMs))],
           ['Tokens in/out', tnum(formatTokenPair(run.tokensIn, run.tokensOut))],
           ['Context', share !== null ? contextBar(run, share) : null],
           ['Cost', tnum(`${formatRunCost(run.costMicros)}${run.costBasis ? ` · ${run.costBasis}` : ''}`)],
           ['Started', run.startedAt ? formatDateTime(run.startedAt) : null],
+          ['Ended', run.endedAt ? formatDateTime(run.endedAt) : null],
           ['Run id', mono(run.runId)],
         ]}
       />

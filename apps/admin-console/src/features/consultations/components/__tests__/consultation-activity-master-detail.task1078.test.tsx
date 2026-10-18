@@ -45,6 +45,21 @@ const RUN = {
   costBasis: 'CLOUD',
   stopReason: 'stop',
   startedAt: '2026-10-05T09:16:00.000Z',
+  nodeId: 'finalize',
+  outcome: 'succeeded',
+  status: 'OK',
+  endedAt: '2026-10-05T09:16:03.000Z',
+};
+
+const NOTICE = {
+  noticeId: 'gn-1',
+  type: 'guardrail.warned',
+  status: 'ACKNOWLEDGED',
+  requiresAcknowledgement: true,
+  acknowledgedAt: '2026-10-05T09:30:00.000Z',
+  acknowledgedBy: 'dr-1',
+  resolution: null,
+  resolvedAt: null,
 };
 
 const item = (id: string, kind: string, content: string, extra: Record<string, unknown> = {}) => ({
@@ -68,8 +83,15 @@ const PAGE = {
     { seq: 1, visitType: 'new', externalRef: null, startedAt: '2026-10-05T09:00:00.000Z', endedAt: null, recordingStartMs: 0, recordingEndMs: null },
   ],
   items: [
-    item('note-1', 'NOTE', 'Plan: start statin\nFollow up in two weeks\nRepeat lipids', { run: RUN, guardrailStatus: 'WARNED' }),
-    item('pre-1', 'PRE_SUMMARY', 'Chest tightness on exertion', { run: { ...RUN, runId: 'run-2', agentSlug: 'pre-writer', stopReason: 'length' } }),
+    item('note-1', 'NOTE', 'Plan: start statin\nFollow up in two weeks\nRepeat lipids', {
+      run: RUN,
+      guardrailStatus: 'WARNED',
+      guardrailNotices: [NOTICE],
+    }),
+    item('pre-1', 'PRE_SUMMARY', 'Chest tightness on exertion', {
+      run: { ...RUN, runId: 'run-2', agentSlug: 'pre-writer', nodeId: 'presummary', stopReason: 'length', outcome: 'failed', status: 'TIMEOUT' },
+      guardrailNotices: [{ ...NOTICE, noticeId: 'gn-2', status: 'OPEN', acknowledgedAt: null, acknowledgedBy: null }],
+    }),
     item('st-1', 'STRUCTURED', JSON.stringify({ bloodPressure: '120/80', heart_rate: 72 }), { source: 'user' }),
   ],
   nextCursor: null,
@@ -88,6 +110,30 @@ const PAGE = {
 
 const BASE = '/api/hope/admin/consultations/c-1';
 
+/** The gateway's half of the TASK-1078 filters, as the stub applies them. */
+function serverMatches(entry: (typeof PAGE.items)[number], params: URLSearchParams): boolean {
+  const run = (entry as { run?: typeof RUN }).run;
+  const notices = (entry as { guardrailNotices?: (typeof NOTICE)[] }).guardrailNotices ?? [];
+  const status = (entry as { guardrailStatus?: string }).guardrailStatus;
+  const kinds = params.get('kinds')?.split(',');
+  if (kinds && !kinds.includes(entry.kind)) return false;
+  if (params.get('aiRuns') === 'true' && entry.source !== 'ai') return false;
+  for (const [key, field] of [
+    ['agent', 'agentSlug'],
+    ['node', 'nodeId'],
+    ['outcome', 'outcome'],
+    ['stopReason', 'stopReason'],
+  ] as const) {
+    const wanted = params.get(key);
+    if (wanted && run?.[field] !== wanted) return false;
+  }
+  const guardrail = params.get('guardrail');
+  if (guardrail === 'warned' && status !== 'WARNED') return false;
+  if (guardrail === 'blocked' && status !== 'BLOCKED' && status !== 'WITHHELD') return false;
+  if (guardrail === 'open' && !notices.some((notice) => notice.status === 'OPEN')) return false;
+  return true;
+}
+
 function stub() {
   const activity: URLSearchParams[] = [];
   vi.stubGlobal(
@@ -96,7 +142,7 @@ function stub() {
       const url = new URL(String(input), 'http://test.local');
       if (url.pathname === `${BASE}/activity`) {
         activity.push(url.searchParams);
-        return Response.json(PAGE);
+        return Response.json({ ...PAGE, items: PAGE.items.filter((entry) => serverMatches(entry, url.searchParams)) });
       }
       if (url.pathname === `${BASE}/items/note-1/versions`)
         return Response.json([{ versionNumber: 1, changeSource: 'ai', changedBy: null, createdAt: '2026-10-05T09:16:00.000Z' }]);
@@ -202,30 +248,46 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
     await waitFor(() => expect(activity.at(-1)?.get('kinds')).toBe('PRE_SUMMARY'));
   });
 
-  it('AI runs asks the gateway for AI-produced items and sub-filters by agent and status', async () => {
+  it('AI runs asks the gateway for AI-produced items and narrows by agent, node, outcome and stop reason server-side', async () => {
     const activity = stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
     fireEvent.click(screen.getByRole('button', { name: 'AI runs' }));
     await waitFor(() => expect(activity.at(-1)?.get('aiRuns')).toBe('true'));
-    const agents = await screen.findByRole('group', { name: /agent/i });
+    const agents = await screen.findByRole('group', { name: /^agent$/i });
     fireEvent.click(within(agents).getByRole('button', { name: 'pre-writer' }));
+    await waitFor(() => expect(activity.at(-1)?.get('agent')).toBe('pre-writer'));
     await waitFor(() => expect(titles()).toEqual(['Pre-summary']));
-    fireEvent.click(within(agents).getByRole('button', { name: 'All agents' }));
-    const status = screen.getByRole('group', { name: /status/i });
-    fireEvent.click(within(status).getByRole('button', { name: 'stop' }));
+    // The selected agent stays offered even though the narrowed page carries only its rows.
+    fireEvent.click(within(screen.getByRole('group', { name: /^agent$/i })).getByRole('button', { name: 'All agents' }));
+    fireEvent.click(within(await screen.findByRole('group', { name: /^node$/i })).getByRole('button', { name: 'finalize' }));
+    await waitFor(() => expect(activity.at(-1)?.get('node')).toBe('finalize'));
+    await waitFor(() => expect(titles()).toEqual(['Note']));
+    fireEvent.click(within(screen.getByRole('group', { name: /^node$/i })).getByRole('button', { name: 'All nodes' }));
+    fireEvent.click(within(screen.getByRole('group', { name: /^outcome$/i })).getByRole('button', { name: 'Failed' }));
+    await waitFor(() => expect(activity.at(-1)?.get('outcome')).toBe('failed'));
+    await waitFor(() => expect(titles()).toEqual(['Pre-summary']));
+    fireEvent.click(within(screen.getByRole('group', { name: /^outcome$/i })).getByRole('button', { name: 'Any outcome' }));
+    fireEvent.click(within(screen.getByRole('group', { name: /stop reason/i })).getByRole('button', { name: 'stop' }));
+    await waitFor(() => expect(activity.at(-1)?.get('stopReason')).toBe('stop'));
     await waitFor(() => expect(titles()).toEqual(['Note']));
   });
 
-  it('Guardrail keeps flagged items only, with warned / blocked / open sub-filters', async () => {
-    stub();
+  it('Guardrail keeps flagged items, and warned / blocked / open are gateway filters', async () => {
+    const activity = stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
     fireEvent.click(screen.getByRole('button', { name: 'Guardrail' }));
-    await waitFor(() => expect(titles()).toEqual(['Note']));
+    // Any outcome: the warned note and the pre-summary with an OPEN notice.
+    await waitFor(() => expect(titles()).toEqual(['Note', 'Pre-summary']));
+    expect(activity.at(-1)?.get('guardrail')).toBeNull();
     const sub = screen.getByRole('group', { name: /guardrail outcome/i });
     for (const name of ['Warned', 'Blocked', 'Open']) expect(within(sub).getByRole('button', { name })).toBeTruthy();
+    fireEvent.click(within(sub).getByRole('button', { name: 'Open' }));
+    await waitFor(() => expect(activity.at(-1)?.get('guardrail')).toBe('open'));
+    await waitFor(() => expect(titles()).toEqual(['Pre-summary']));
     fireEvent.click(within(sub).getByRole('button', { name: 'Blocked' }));
+    await waitFor(() => expect(activity.at(-1)?.get('guardrail')).toBe('blocked'));
     await waitFor(() => expect(titles()).toHaveLength(0));
   });
 
@@ -240,6 +302,8 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
     expect(container.querySelector('[data-slot="activity-master-detail"]')?.getAttribute('data-columns')).toBe('2');
     const overview = within(detail).getByRole('region', { name: /^ai run$/i });
     for (const text of [
+      'finalize',
+      'succeeded · OK',
       'gemma-4-e2b',
       'lm-studio',
       'consult-note',
@@ -259,6 +323,13 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
     const runs = await within(detail).findByRole('region', { name: /ai runs that produced version 1/i });
     expect(runs.textContent).toContain('gemma-4-e2b');
     expect(runs.textContent).toContain('finalize');
+    expect(runs.textContent).toContain('succeeded');
+    expect(overview.textContent).toContain('Ended');
+    // TASK-1078 — the item's guardrail notices, with who acknowledged them and when.
+    const item = within(detail).getByRole('heading', { name: /guardrail notices \(1\)/i }).parentElement!;
+    expect(item.textContent).toContain('guardrail.warned');
+    expect(item.textContent).toContain('acknowledged · needs acknowledgement');
+    expect(item.textContent).toContain('dr-1');
     expect(await axe(container)).toHaveNoViolations();
   });
 

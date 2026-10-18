@@ -23,7 +23,7 @@ import { ConsultationGuardrailTab } from '../guardrail/consultation-guardrail-ta
 import { ConsultationHoldBanner } from '../guardrail/consultation-hold-banner';
 import { ConsultationStatusBadge } from '../consultation-status-badge';
 import { ConsultationHeaderMeta } from './consultation-header-meta';
-import { ActivityFilterBar, matchesClientFilters, serverActivityFilters, stopReasonOf, type ActivityFilterState } from './activity-filters';
+import { ActivityFilterBar, matchesClientFilters, runFilterOptions, serverActivityFilters, type ActivityFilterState } from './activity-filters';
 import { countHumanEdits, formatRunCost, kindLabel } from './activity-format';
 import { ItemBody } from './activity-item-row';
 import { buildActivityRows, isItemEntry, segmentRunRowId } from './activity-model';
@@ -115,7 +115,7 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
     () => guardrailCountsByItem(guardrailNotices.data ?? [], guardrailEvaluations.data?.items ?? []),
     [guardrailNotices.data, guardrailEvaluations.data],
   );
-  // TASK-1078 — "open" guardrail items: a notice on them asks for acknowledgement.
+  // TASK-1078 — the fallback for "open" on a gateway whose feed items carry no `guardrailNotices`.
   const openGuardrailItems = useMemo(
     () => new Set((guardrailNotices.data ?? []).filter((notice) => notice.requiresAcknowledgement).flatMap((notice) => notice.itemIds)),
     [guardrailNotices.data],
@@ -128,10 +128,12 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
       kinds: params.kinds ?? [],
       edited: params.edited ?? false,
       agent: params.agent ?? null,
+      node: params.node ?? null,
+      outcome: params.outcome ?? null,
       stop: params.stop ?? null,
       gr: params.gr ?? null,
     }),
-    [params.group, params.kinds, params.edited, params.agent, params.stop, params.gr],
+    [params.group, params.kinds, params.edited, params.agent, params.node, params.outcome, params.stop, params.gr],
   );
   const filters = serverActivityFilters(filterState, { aiRuns: params.aiRuns ?? undefined, encounterSeq: params.encounterSeq ?? undefined });
   const feed = useConsultationActivity(consultationId, filters);
@@ -145,18 +147,8 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `pages` is rebuilt from `feed.data` every render; keying on the query data keeps the memo stable
   }, [feed.data]);
   const loadedItems: ActivityEntry[] = useMemo(() => pages.flatMap((page) => page.items), [feed.data]); // eslint-disable-line react-hooks/exhaustive-deps -- `pages` derives from `feed.data` (see above)
-  // The AI-run sub-filter options come from the loaded rows, before the client-side filters apply.
-  const runOptions = useMemo(() => {
-    const agents = new Set<string>();
-    const stops = new Set<string>();
-    for (const entry of loadedItems) {
-      if (entry.entryType !== 'item' || !entry.run) continue;
-      if (entry.run.agentSlug) agents.add(entry.run.agentSlug);
-      const stop = stopReasonOf(entry);
-      if (stop) stops.add(stop);
-    }
-    return { agents: [...agents].sort(), stops: [...stops].sort() };
-  }, [loadedItems]);
+  // The AI-run sub-filter options come from the loaded rows (plus the selected value).
+  const runOptions = useMemo(() => runFilterOptions(loadedItems, filterState), [loadedItems, filterState]);
   const built = useMemo(
     () =>
       buildActivityRows(
@@ -207,6 +199,8 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
       kinds: merged.kinds.length > 0 ? merged.kinds : null,
       edited: merged.edited || null,
       agent: merged.agent,
+      node: merged.node,
+      outcome: merged.outcome,
       stop: merged.stop,
       gr: merged.gr,
       // The legacy `aiRuns` toggle is folded into the AI-runs group.
@@ -361,7 +355,13 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
         <TabsContent value="activity" className="flex min-h-0 min-w-0 flex-1 flex-col">
           {/* TASK-1078 — the filters sit inside the tab, after the tab list. */}
           {first || loadedItems.length > 0 || filterState.group !== null ? (
-            <ActivityFilterBar state={filterState} onChange={changeFilters} agents={runOptions.agents} stopReasons={runOptions.stops} />
+            <ActivityFilterBar
+              state={filterState}
+              onChange={changeFilters}
+              agents={runOptions.agents}
+              nodes={runOptions.nodes}
+              stopReasons={runOptions.stops}
+            />
           ) : null}
           {body}
         </TabsContent>
