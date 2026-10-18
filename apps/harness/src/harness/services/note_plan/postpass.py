@@ -1225,6 +1225,8 @@ def _without_internal_tags(body: str) -> str:
 #: Item 2 — a quoted example inside a directive is what the note SHOULD write; never an echo.
 _QUOTED = re.compile(r"\"[^\"]*\"|“[^”]*”|`[^`]*`")
 _FACT_ROW = re.compile(r"^\s*E\d+-F\d+\s")
+#: A row that carries this consultation's readings or interval: data, never a directive to echo.
+_DATA_ROW = re.compile(r"^\s*(?:vitals stated|interval since last visit)\b", re.IGNORECASE)
 _PLAIN_WORD = re.compile(r"[a-z0-9]+")
 _ECHO_GRAM = 4
 _ECHO_SHARE = 0.6
@@ -1243,7 +1245,7 @@ def _directive_grams(plan: NotePlanV1) -> set[tuple[str, ...]]:
         if block.role != "encounter_ledger":
             continue
         for line in [block.label, *block.content.splitlines()]:
-            if _FACT_ROW.match(line) or _TODAY_VITALS.match(line.strip()):
+            if _FACT_ROW.match(line) or _DATA_ROW.match(line):
                 continue
             words = _plain_words(_QUOTED.sub(" ", line))
             grams.update(zip(*(words[at:] for at in range(_ECHO_GRAM)), strict=False))

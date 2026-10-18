@@ -132,6 +132,17 @@ def test_a_note_sentence_sharing_a_few_words_with_a_directive_is_kept() -> None:
     assert _one("Review of Previous Plan & Adherence", text) == text
 
 
+def test_a_reading_the_today_block_states_is_data_never_an_echo() -> None:
+    today = {
+        **TODAY,
+        "content": "Vitals stated in Encounter 1 (2026-10-18 11:29 UTC), earlier in this "
+        "consultation — not the current visit's: BP 150/95 mmHg [S8 E1]",
+    }
+    plan = _plan([ENCOUNTER_1, ENCOUNTER_2, today], ["Clinical Examination Updates"])
+    text = "Encounter 1 (2026-10-18 11:29 UTC): BP 150/95 mmHg [S8 E1]."
+    assert _one("Clinical Examination Updates", text, plan) == text
+
+
 # --- item 3 -----------------------------------------------------------------------------------
 
 
