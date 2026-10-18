@@ -36,7 +36,7 @@ import type { SecretsService } from '../../baseServices/_meta/secrets';
 import type { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import type { IActiveUserContext } from '../../../interfaces';
 import { TENANTLESS, internalServiceHeaders, resolveInternalAccessToken } from '../../../common';
-import { resolveNerModelInjection } from '../shared/resolveNerModelSelection';
+import { resolveNerModelSelection } from '../shared/resolveNerModelSelection';
 import { LIVE_TOOL_KEYS, type LiveToolKey } from './live-tool-keys';
 import type { ResolvedToolPlan } from './live-agent.port';
 import { sanitizeLiveEntities, type EntityHygieneOptions } from './realtime/entity-hygiene';
@@ -172,7 +172,10 @@ export interface NlpExtractionToolDeps {
   routingPolicies?: IAiRoutingPolicyService;
   /** Resolves `NLP_SERVICE_TOKEN` for the authenticated gateway→NLP hop (same as the groundedness deps). */
   secretsService?: SecretsService;
-  /** TASK-1073 — span caps and config-supplied label rules (taxonomy/lexicon); absent ⇒ structural caps + dedupe only. */
+  /**
+   * TASK-1073 — span caps and config-supplied label rules; absent ⇒ structural caps + dedupe only.
+   * TASK-1074 — the selected `nlp.ner` row's `labelTaxonomy.lexicon` rules are appended per call.
+   */
   entityHygiene?: EntityHygieneOptions;
 }
 
@@ -195,7 +198,13 @@ export class NlpExtractionTool implements ExtractionToolExecutor {
     // `cls` is one of those refusals — the live-doc service isn't otherwise
     // request-scoped, but without a scope the SYSTEM-only read cannot be pinned
     // and would resolve under the ambient tenant, so the resolver refuses it.
-    const modelSelection = await resolveNerModelInjection(this.deps.routingPolicies, this.deps.cls, this.deps.logger);
+    // TASK-1074 — the SAME read also yields the selected row's label-correction lexicon
+    // (`_metadata.labelTaxonomy.lexicon`), applied below with the caller's hygiene; never sent to NLP.
+    const { injection: modelSelection, labelRules: modelLabelRules } = await resolveNerModelSelection(
+      this.deps.routingPolicies,
+      this.deps.cls,
+      this.deps.logger,
+    );
     // The gateway→NLP hop is shared-secret authenticated the same way the
     // guardrail executor below already does it. This call omitted the header,
     // so wherever NLP enforces a token (`NLP_SERVICE_TOKEN` non-empty) entity
@@ -253,7 +262,11 @@ export class NlpExtractionTool implements ExtractionToolExecutor {
       transcriptEnd: e.position?.end,
     }));
     // TASK-1073 — sentence-length spans dropped, case-insensitive per-label dedupe, config label rules.
-    return { entities: sanitizeLiveEntities(entities, this.deps.entityHygiene), vitals: mapVitals(response.data?.vitals) };
+    const hygiene =
+      modelLabelRules.length > 0
+        ? { ...this.deps.entityHygiene, labelRules: [...(this.deps.entityHygiene?.labelRules ?? []), ...modelLabelRules] }
+        : this.deps.entityHygiene;
+    return { entities: sanitizeLiveEntities(entities, hygiene), vitals: mapVitals(response.data?.vitals) };
   }
 }
 
