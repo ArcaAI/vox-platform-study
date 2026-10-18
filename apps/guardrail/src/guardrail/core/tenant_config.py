@@ -438,6 +438,10 @@ class GuardrailNoticeRead(_Base):
     status: Mapped[str] = mapped_column("status", _GuardrailNoticeStatusType)
     resolution: Mapped[str | None] = mapped_column(String)
     dedupe_key: Mapped[str] = mapped_column("dedupeKey", String)
+    # TASK-1072 — the run step the notice was raised in: a superseding run re-screens under a new
+    # run id and matches the override by THIS scope (`apply_guardrail_override`).
+    run_id: Mapped[str | None] = mapped_column("runId", String)
+    node_id: Mapped[str | None] = mapped_column("nodeId", String)
     created_at: Mapped[Any] = mapped_column("createdAt", DateTime)
     resolved_at: Mapped[Any] = mapped_column("resolvedAt", DateTime)
 
@@ -458,6 +462,9 @@ class GuardrailOverrideVerdict:
     ok: bool
     reason: str = ""
     dedupe_key: str | None = None
+    #: TASK-1072 — the run / node the verified notice was raised in (absent outside a run).
+    run_id: str | None = None
+    node_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1155,6 +1162,8 @@ class TenantConfigResolver:
                         GuardrailNoticeRead.status,
                         GuardrailNoticeRead.resolution,
                         GuardrailNoticeRead.dedupe_key,
+                        GuardrailNoticeRead.run_id,
+                        GuardrailNoticeRead.node_id,
                         GuardrailNoticeRead.created_at,
                         GuardrailNoticeRead.resolved_at,
                     ).where(GuardrailNoticeRead.id == candidate)
@@ -1182,7 +1191,13 @@ class TenantConfigResolver:
         dedupe_key = str(getattr(row, "dedupe_key", "") or "")
         if not dedupe_key:
             return GuardrailOverrideVerdict(False, "no_dedupe_key")
-        return GuardrailOverrideVerdict(True, "", dedupe_key)
+        return GuardrailOverrideVerdict(
+            True,
+            "",
+            dedupe_key,
+            run_id=str(getattr(row, "run_id", None) or "") or None,
+            node_id=str(getattr(row, "node_id", None) or "") or None,
+        )
 
     def clear_cache(self) -> None:
         """Drop all cached entries (test/admin helper)."""

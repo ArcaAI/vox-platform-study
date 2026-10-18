@@ -24,6 +24,12 @@ region keys, else ``request``) and ``noticeId`` is a UUID derived from
 re-screened (a live summary every few seconds) raise the SAME id, so the gateway's idempotent
 write keeps one notice; a NEW item set is a new notice, so a long consultation never folds every
 later violation into one stored — possibly already resolved — notice.
+
+**Run scope (TASK-1072).** A correlation that carries a run appends ``:run:{runId}:{nodeId}``, so
+each blocked run step raises its OWN notice (carrying ``runId``) and enters its own hold. Before, a
+final-note run that blocked the same items a live-summary tick had already blocked hashed to that
+tick's notice — already resolved, with no run — so the gateway entered no hold and the run parked
+on a notice nobody could resume. A correlation without a run keeps the key above byte for byte.
 """
 
 from __future__ import annotations
@@ -88,8 +94,11 @@ def notice_dedupe_key(
     notice_type: str,
     target: str,
     policy_version: str,
+    run_id: str | None = None,
+    node_id: str | None = None,
 ) -> str:
-    return f"{consultation_id or request_id}:{direction}:{notice_type}:{target}:{policy_version}"
+    key = f"{consultation_id or request_id}:{direction}:{notice_type}:{target}:{policy_version}"
+    return f"{key}:run:{run_id}:{node_id or ''}" if run_id else key
 
 
 def notice_target_set(item_ids: Sequence[str], region_keys: Sequence[str]) -> str:
@@ -184,8 +193,15 @@ def _notice_groups(decision: Any) -> list[_NoticeGroup]:
 
 
 def _group_dedupe_key(
-    group: _NoticeGroup, *, direction: str, correlation: GuardrailCorrelation, policy_version: str
+    group: _NoticeGroup,
+    *,
+    direction: str,
+    correlation: GuardrailCorrelation,
+    policy_version: str,
+    run_id: str | None = None,
+    node_id: str | None = None,
 ) -> str:
+    """The group's key under ``correlation`` — its run scope replaced by ``run_id`` / ``node_id``."""
     return notice_dedupe_key(
         consultation_id=correlation.consultation_id,
         request_id=correlation.request_id,
@@ -193,6 +209,8 @@ def _group_dedupe_key(
         notice_type=group.notice_type,
         target=group.target,
         policy_version=policy_version,
+        run_id=run_id,
+        node_id=node_id,
     )
 
 
@@ -219,6 +237,8 @@ def build_notice(
         notice_type=notice_type,
         target=target,
         policy_version=policy_version,
+        run_id=correlation.run_id,
+        node_id=correlation.node_id,
     )
     notice: dict[str, Any] = {
         "schemaVersion": NOTICE_SCHEMA_VERSION,
@@ -296,6 +316,8 @@ def apply_guardrail_override(
     correlation: GuardrailCorrelation,
     dedupe_key: str,
     notice_id: str,
+    notice_run_id: str | None = None,
+    notice_node_id: str | None = None,
 ) -> Any:
     """Downgrade block → warn for EVERY check listed on the VERIFIED notice.
 
@@ -306,6 +328,12 @@ def apply_guardrail_override(
     re-screen that flags a DIFFERENT item set raises a different notice and is not overridden. Nothing else
     moves: a check with a block floor (the locked medical check) keeps its block, as does every
     check of another notice.
+
+    TASK-1072 — a run-scoped notice is matched under three scopes: this screen's own run (the
+    paused run re-executing its node), the verified row's run / node (``notice_run_id`` /
+    ``notice_node_id`` — a SUPERSEDING run re-screens under a new run id, and must still honour
+    the notice its predecessor raised), and no run (a row stored before run scoping existed).
+    Every other key component — consultation, direction, type, item set, policy — must still match.
     """
     from guardrail.services.screening import (
         DECISION_ALLOW,
@@ -320,15 +348,23 @@ def apply_guardrail_override(
     wanted = {value for value in (dedupe_key, notice_id) if value}
     # The checks of the ONE notice (of this decision) the verified row names.
     on_the_notice: set[int] = set()
+    scopes = {
+        (correlation.run_id, correlation.node_id),
+        (notice_run_id or None, notice_node_id or None),
+        (None, None),
+    }
     for group in _notice_groups(decision):
-        key = _group_dedupe_key(
-            group,
-            direction=decision.direction,
-            correlation=correlation,
-            policy_version=policy_version,
-        )
-        if key in wanted or notice_id_for(tenant_id, key) in wanted:
-            on_the_notice.update(id(check) for check in group.checks)
+        for run_id, node_id in scopes:
+            key = _group_dedupe_key(
+                group,
+                direction=decision.direction,
+                correlation=correlation,
+                policy_version=policy_version,
+                run_id=run_id,
+                node_id=node_id,
+            )
+            if key in wanted or notice_id_for(tenant_id, key) in wanted:
+                on_the_notice.update(id(check) for check in group.checks)
 
     changed = False
     checks: list[Any] = []

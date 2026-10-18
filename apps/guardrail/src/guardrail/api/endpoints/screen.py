@@ -339,6 +339,8 @@ async def _apply_override(
         correlation=correlation,
         dedupe_key=str(verdict.dedupe_key),
         notice_id=notice_id,
+        notice_run_id=getattr(verdict, "run_id", None),
+        notice_node_id=getattr(verdict, "node_id", None),
     )
     logger.info(
         "guardrail.override.applied",
