@@ -25,8 +25,8 @@ describe('sanitizeLiveEntities — TASK-1075', () => {
 
   it('normalises number words so "four weeks" and "4 weeks" are one entry', () => {
     expect(normalizeEntityText('Four weeks')).toBe('4 weeks');
-    expect(normalizeEntityText('five hundred milligrams')).toBe('500 milligrams');
-    expect(normalizeEntityText('one thousand milligrams twice daily')).toBe('1000 milligrams twice daily');
+    expect(normalizeEntityText('five hundred milligrams')).toBe('500 mg');
+    expect(normalizeEntityText('one thousand milligrams twice daily')).toBe('1000 mg twice daily');
     expect(normalizeEntityText('ninety-five')).toBe('95');
     expect(normalizeEntityText('twenty one days')).toBe('21 days');
     const out = sanitizeLiveEntities([
@@ -128,7 +128,7 @@ describe('sanitizeLiveEntities — TASK-1075', () => {
       { text: 'hard', type: 'LAB_VALUE' },
       { text: 'Allergies', type: 'SIGN_SYMPTOM' },
       { text: 'GA', type: 'OTHER' },
-      { text: '12', type: 'LAB_VALUE' },
+      { text: '12 mmol', type: 'LAB_VALUE' },
       { text: 'ECG', type: 'DIAGNOSTIC_PROCEDURE' },
       { text: 'sulfa', type: 'DISEASE_DISORDER' },
     ];
@@ -140,7 +140,7 @@ describe('sanitizeLiveEntities — TASK-1075', () => {
       labelRules: [{ terms: ['sulfa'], to: 'MEDICATION' }],
     });
     expect(pairs(out)).toEqual([
-      ['12', 'LAB_VALUE'],
+      ['12 mmol', 'LAB_VALUE'],
       ['ECG', 'DIAGNOSTIC_PROCEDURE'],
       ['sulfa', 'MEDICATION'],
     ]);

@@ -30,6 +30,17 @@
  *    labels it; a span holding a digit is never too short.
  *  - OFFSETS — {@link locateMention} finds a mention on word boundaries only, so a highlight never
  *    starts or ends inside a word.
+ *
+ * TASK-1076 (round-5 evidence: "150/95" beside "one-fifty over ninety-five", "1000mg" beside "one
+ * thousand milligrams", a bare "12", five overlapping "climb" / "stairs" phrases, and more chips on
+ * a reopened encounter than in session):
+ *  - SPOKEN NUMBERS — "one fifty" = 150, "N over M" = "N/M", unit names read as their abbreviation
+ *    ("milligrams" = "mg", "1000mg" = "1000 mg"); comparison keys only, the served text is untouched.
+ *  - BARE NUMBERS — a span that is only a number (no unit, no ratio) is no finding unless lexicon-labelled.
+ *  - NEAR-DUPLICATES — containment compares CONTENT words (filler removed, light stemming, any
+ *    order), so "climbing stairs" = "climb the stairs" and "stairs" is a fragment of either.
+ *  - ONE FUNCTION, BOTH PATHS — the live grounding ({@link groundEntitiesInNote}) and the served Key
+ *    Findings (`buildKeyFindings`) both call {@link sanitizeLiveEntities} and take the same row config.
  */
 import type { LiveSummaryEntityDto } from '../dto';
 
@@ -100,28 +111,42 @@ function numberWordsToDigits(text: string): string {
   let total = 0;
   let current = 0;
   let active = false;
+  // TASK-1076 — the number so far is ONE unit word ("one" of "one-fifty"): a spoken reading such as
+  // "one fifty" (150) or "two twenty" (220), as blood pressures and doses are said aloud.
+  let singleUnit = false;
   const flush = () => {
     if (active) out.push(String(total + current));
     total = 0;
     current = 0;
     active = false;
+    singleUnit = false;
   };
   for (const word of words) {
     if (word in NUMBER_UNITS) {
       const unit = NUMBER_UNITS[word];
       const rest = current % 100;
+      if (active && singleUnit && total === 0 && current > 0 && unit >= 10) {
+        current = current * 100 + unit;
+        singleUnit = false;
+        continue;
+      }
       if (active && !(rest === 0 || (rest >= 20 && rest % 10 === 0 && unit < 10))) flush();
+      singleUnit = !active;
       current += unit;
       active = true;
     } else if (word in NUMBER_TENS) {
-      if (active && current % 100 !== 0) flush();
+      if (active && singleUnit && total === 0 && current > 0) current *= 100;
+      else if (active && current % 100 !== 0) flush();
       current += NUMBER_TENS[word];
+      singleUnit = false;
       active = true;
     } else if (word === 'hundred' && active && current > 0 && current < 100) {
       current *= 100;
+      singleUnit = false;
     } else if (word === 'thousand' && active && total === 0 && current > 0) {
       total = current * 1000;
       current = 0;
+      singleUnit = false;
     } else {
       flush();
       out.push(word);
@@ -131,13 +156,70 @@ function numberWordsToDigits(text: string): string {
   return out.join(' ');
 }
 
+/**
+ * TASK-1076 — spoken unit names read as their abbreviation, for comparison keys only
+ * ("one thousand milligrams" = "1000mg"). Unit spellings, not clinical vocabulary.
+ */
+const UNIT_ALIASES: Record<string, string> = {
+  milligram: 'mg',
+  milligrams: 'mg',
+  mgs: 'mg',
+  microgram: 'mcg',
+  micrograms: 'mcg',
+  gram: 'g',
+  grams: 'g',
+  gm: 'g',
+  gms: 'g',
+  kilogram: 'kg',
+  kilograms: 'kg',
+  kilo: 'kg',
+  kilos: 'kg',
+  kgs: 'kg',
+  millilitre: 'ml',
+  millilitres: 'ml',
+  milliliter: 'ml',
+  milliliters: 'ml',
+  millimole: 'mmol',
+  millimoles: 'mmol',
+  unit: 'units',
+};
+
 /** Lower-case, collapse whitespace, trim surrounding punctuation, read number words as digits. */
 export function normalizeEntityText(text: string): string {
   const plain = (text ?? '')
     .toLowerCase()
     .replace(/\s+/g, ' ')
-    .replace(/^[\s.,;:!?"'()[\]-]+|[\s.,;:!?"'()[\]-]+$/g, '');
-  return numberWordsToDigits(plain);
+    .replace(/^[\s.,;:!?"'()[\]-]+|[\s.,;:!?"'()[\]-]+$/g, '')
+    // TASK-1076 — "1000mg" reads as "1000 mg", "150 / 95" as "150/95".
+    .replace(/(\d)([a-z]+)\b/g, '$1 $2')
+    .replace(/(\d) ?\/ ?(\d)/g, '$1/$2');
+  return numberWordsToDigits(plain)
+    .split(' ')
+    .map((word) => UNIT_ALIASES[word] ?? word)
+    .join(' ')
+    // TASK-1076 — a spoken ratio ("150 over 95", a blood pressure) is the written one.
+    .replace(/(^|\s)(\d+) over (\d+)(?=\s|$)/g, '$1$2/$3');
+}
+
+/** TASK-1076 — a comparison form of a word: "climbing" = "climb", "stairs" = "stair". Never served. */
+function stem(word: string): string {
+  if (word.length > 5 && word.endsWith('ing')) return word.slice(0, -3);
+  if (word.length > 4 && word.endsWith('ed')) return word.slice(0, -2);
+  if (word.length > 3 && word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
+  return word;
+}
+
+/** TASK-1076 — `inner`'s words all occur in `outer` (as a multiset, any order). */
+function isSubBag(inner: readonly string[], outer: readonly string[]): boolean {
+  if (inner.length === 0 || inner.length > outer.length) return false;
+  const pool = new Map<string, number>();
+  for (const word of outer) pool.set(word, (pool.get(word) ?? 0) + 1);
+  for (const word of inner) {
+    const left = pool.get(word) ?? 0;
+    if (left === 0) return false;
+    pool.set(word, left - 1);
+  }
+  return true;
 }
 
 export function entityDedupeKey(entity: { text: string; type: string }): string {
@@ -148,14 +230,6 @@ export function entityDedupeKey(entity: { text: string; type: string }): string 
 function isSentenceShaped(text: string): boolean {
   if (text.split(/\s+/).length < 2) return false;
   return /:\s/.test(text) || /[.!?;]\s+\S/.test(text);
-}
-
-function containsRun(haystack: readonly string[], needle: readonly string[]): number {
-  if (needle.length === 0 || needle.length > haystack.length) return -1;
-  for (let i = 0; i + needle.length <= haystack.length; i += 1) {
-    if (needle.every((word, j) => haystack[i + j] === word)) return i;
-  }
-  return -1;
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -173,6 +247,8 @@ interface Candidate<T> {
   index: number;
   norm: string;
   words: string[];
+  /** TASK-1076 — the span's non-filler words, stemmed: what it says, for near-duplicate collapse. */
+  content: string[];
   lexicon: boolean;
 }
 
@@ -210,8 +286,12 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
     const next = rule && rule.to !== entity.type ? { ...entity, type: rule.to } : entity;
     const lexicon = rules.some((r) => r.terms.has(norm) && r.to === next.type);
     const allFiller = filler.size > 0 && norm.split(' ').every((word) => filler.has(word));
-    if (!lexicon && (stop.has(norm) || allFiller || (norm.length < minChars && !/\d/.test(norm)))) return;
-    candidates.push({ entity: next, index, norm, words: norm.split(' '), lexicon });
+    // TASK-1076 — a bare number ("12") carries no unit or ratio: it cannot be read as a finding.
+    const bareNumber = /^\d+$/.test(norm);
+    if (!lexicon && (stop.has(norm) || allFiller || bareNumber || (norm.length < minChars && !/\d/.test(norm)))) return;
+    const words = norm.split(' ');
+    const content = words.filter((word) => !filler.has(word)).map(stem);
+    candidates.push({ entity: next, index, norm, words, content: content.length > 0 ? content : words.map(stem), lexicon });
   });
 
   // 2. one entry, one label per normalised text: lexicon, then precedence, then first seen.
@@ -226,16 +306,23 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
   }
   const unique = [...winners.values()].sort((a, b) => firstSeen.get(a.norm)! - firstSeen.get(b.norm)!);
 
-  // 3. containment: drop fragments of a kept span; a span that only adds stoplisted words to a kept one collapses to it.
+  // 3. containment (TASK-1075) and near-duplicates (TASK-1076), on the spans' CONTENT words (filler
+  //    removed, stemmed, any order): a span whose content lies inside a kept span's is a fragment and
+  //    is dropped ("stairs" under "climbing up stairs"); spans with the SAME content are one finding
+  //    and the shortest (then the first seen) stays ("climb the stairs" for "when I climb the stairs",
+  //    "climbing stairs"). A lexicon-labelled span is never dropped this way.
   const dropped = new Set<Candidate<T>>();
   for (const outer of unique) {
     for (const inner of unique) {
-      if (inner === outer || inner.words.length >= outer.words.length) continue;
-      const at = containsRun(outer.words, inner.words);
-      if (at < 0) continue;
-      const extras = [...outer.words.slice(0, at), ...outer.words.slice(at + inner.words.length)];
-      if (filler.size > 0 && !outer.lexicon && extras.every((word) => filler.has(word))) dropped.add(outer);
-      else if (!inner.lexicon) dropped.add(inner);
+      if (inner === outer || dropped.has(inner) || dropped.has(outer) || !isSubBag(inner.content, outer.content)) continue;
+      if (inner.content.length < outer.content.length) {
+        if (!inner.lexicon) dropped.add(inner);
+        continue;
+      }
+      // Same content: keep the shorter span, then the earlier one.
+      const innerFirst = inner.words.length < outer.words.length || (inner.words.length === outer.words.length && firstSeen.get(inner.norm)! < firstSeen.get(outer.norm)!);
+      const loser = innerFirst ? outer : inner;
+      if (!loser.lexicon) dropped.add(loser);
     }
   }
   return unique.filter((candidate) => !dropped.has(candidate)).map((candidate) => candidate.entity);
@@ -250,6 +337,7 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
 export function groundEntitiesInNote<T extends Pick<LiveSummaryEntityDto, 'text' | 'type'> & { start?: number; end?: number }>(
   entities: readonly T[],
   note: string,
+  options: EntityHygieneOptions = {},
 ): T[] {
   if (!note) return [];
   const located: T[] = [];
@@ -257,5 +345,5 @@ export function groundEntitiesInNote<T extends Pick<LiveSummaryEntityDto, 'text'
     const at = locateMention(note, entity.text ?? '');
     if (at) located.push({ ...entity, start: at.start, end: at.end });
   }
-  return sanitizeLiveEntities(located);
+  return sanitizeLiveEntities(located, options);
 }
