@@ -31,6 +31,16 @@ export function noteJobWatchKey(consultationId: string): string {
   return `consultation:note-job-watch:${consultationId}`;
 }
 
+/**
+ * TASK-1074 — what a note job no run carries reports while the note is being (re)written. The
+ * percentage is nominal: the governing run publishes no progress of its own.
+ */
+export const NOTE_JOB_PROGRESS = {
+  percent: 10,
+  regenerating: 'Regenerating the note',
+  joined: 'Waiting for the note being written',
+} as const;
+
 const WATCH_ADD_SCRIPT = "redis.call('SADD', KEYS[1], ARGV[1]); return redis.call('EXPIRE', KEYS[1], ARGV[2])";
 const WATCH_TAKE_SCRIPT = "local m = redis.call('SMEMBERS', KEYS[1]); redis.call('DEL', KEYS[1]); return m";
 
@@ -184,6 +194,7 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
       tenantId: params.tenantId,
       userId: params.userId,
       jobId: harnessJobId,
+      ...(params.sectionKeys?.length ? { sectionKeys: params.sectionKeys } : {}),
     });
     if (outcome.kind === 'not-refinalize') return null;
     if (outcome.kind === 'failed') {
@@ -193,7 +204,14 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
       return { generator: 'harness', harnessJobId: outcome.jobId };
     }
     await this.watchNoteJob(params.consultationId, harnessJobId);
-    return { generator: 'harness', harnessJobId };
+    return {
+      generator: 'harness',
+      harnessJobId,
+      progress: {
+        percent: NOTE_JOB_PROGRESS.percent,
+        currentStep: outcome.kind === 'started' ? NOTE_JOB_PROGRESS.regenerating : NOTE_JOB_PROGRESS.joined,
+      },
+    };
   }
 
   /** Remember a note job no run carries, until the consultation's note lands or fails. Best-effort. */

@@ -2403,6 +2403,7 @@ export class ConsultationController {
       tenantId,
       userId,
       contextItemId,
+      ...(request?.sectionKeys?.length ? { sectionKeys: request.sectionKeys } : {}),
     });
 
     if (decision.generator !== 'harness') {
@@ -2427,6 +2428,11 @@ export class ConsultationController {
     // `getJobStatus` for its tenancy check. The legacy queue path deleted in
     // used to create this record.
     await this.consultationJobService.registerHarnessNoteJob(decision.harnessJobId, consultationId, tenantId, userId, initiatorId);
+    // TASK-1074 — no run carries this job (a governed regenerate, or a request that joined a note
+    // being written): report what it is doing, so it never reads PENDING / 0 until the note lands.
+    if (decision.progress) {
+      await this.consultationJobService.notifyProgress(decision.harnessJobId, decision.progress.percent, decision.progress.currentStep);
+    }
 
     return { jobId: decision.harnessJobId, createdAt: new Date().toISOString() };
   }

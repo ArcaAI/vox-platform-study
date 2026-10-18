@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsBoolean, IsObject, IsArray } from 'class-validator';
+import { ArrayMaxSize, IsString, IsOptional, IsBoolean, IsObject, IsArray } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class GenerateSummaryRequest {
@@ -27,6 +27,17 @@ export class GenerateSummaryRequest {
   @IsArray()
   @IsString({ each: true })
   contextItemIds?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Regenerate only these sections of the written note (section keys from the note); the rest is carried over into the new version. Omit for the whole note. A note waiting for review is superseded and returns to review.',
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(64)
+  @IsString({ each: true })
+  sectionKeys?: string[];
 
   @ApiPropertyOptional({ description: 'Additional options for summarization' })
   @IsOptional()

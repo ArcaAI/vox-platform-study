@@ -53,6 +53,12 @@ export interface GenerationDecisionHarness {
   generator: 'harness';
   /** The harness-doc job id minted for this start call (SSE channel key). */
   harnessJobId: string;
+  /**
+   * TASK-1074 — set when no run carries this job (a governing run's finalize is jobId-less, or the
+   * request joined a note already being written): the step the caller reports on the job once it
+   * has registered it, so it never reads PENDING / 0 while the note is being regenerated.
+   */
+  progress?: { percent: number; currentStep: string };
 }
 
 export interface GenerationDecisionLegacy {
@@ -89,4 +95,6 @@ export interface GenerateParams {
    * no-op'ing on it. Set only for a RESUMED recording landing on an unsigned harness draft.
    */
   supersede?: boolean;
+  /** TASK-1074 — `SUMMARY_REGENERATE` only: regenerate just these sections of the written note. */
+  sectionKeys?: readonly string[];
 }
