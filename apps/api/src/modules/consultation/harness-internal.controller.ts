@@ -1088,8 +1088,9 @@ export class HarnessInternalController {
    * succeeded — a signal that went missing while the harness restarted would strand a clinical
    * run holding an unfinalized note.
    *
-   * `tenantId` rides the query exactly like `GET /policy` and `GET .../entities`; `runId` is
-   * carried for correlation and `nodeIds` narrows the answer to the nodes this run actually
+   * `tenantId` rides the query exactly like `GET /policy` and `GET .../entities`; `runId` scopes
+   * the remembered note plan to the run asking (TASK-1075 — a superseding regenerate composes its
+   * own) and `nodeIds` narrows the answer to the nodes this run actually
    * skipped, so a graph is never told about a lane it does not have.
    */
   @Get('consultations/:id/live-handoff')
@@ -1106,7 +1107,12 @@ export class HarnessInternalController {
     required: false,
     description: 'Comma-separated graph node ids the caller skipped as `realtime_lane`. Omitted ⇒ every recorded node.',
   })
-  async liveHandoff(@Param('id') id: string, @Query('tenantId') tenantId?: string, @Query('nodeIds') nodeIds?: string): Promise<LiveHandoffResponse> {
+  async liveHandoff(
+    @Param('id') id: string,
+    @Query('tenantId') tenantId?: string,
+    @Query('nodeIds') nodeIds?: string,
+    @Query('runId') runId?: string,
+  ): Promise<LiveHandoffResponse> {
     if (!tenantId) {
       throw new BadRequestException('tenantId query parameter is required');
     }
@@ -1116,7 +1122,8 @@ export class HarnessInternalController {
         .split(',')
         .map((value) => value.trim())
         .filter((value) => value.length > 0);
-      return this.liveDocumentationService.readLiveHandoff(id, requested);
+      // TASK-1075 — the run asking: a superseding run (a regenerate) gets a note plan of its own.
+      return this.liveDocumentationService.readLiveHandoff(id, requested, runId?.trim() || undefined);
     });
   }
 

@@ -1495,7 +1495,13 @@ export const LIVE_HANDOFF_PENDING_NOTE_PLAN = 'NOTE_PLAN_COMPOSING';
  * The handoff record plus what {@link LiveDocumentationService.readLiveHandoff} learned composing it,
  * and the consultation's segment head it was composed for (`notePlanSegmentHead`).
  */
-type LiveHandoffRecordWithPlan = LiveHandoffRecord & { notePlanRef?: NotePlanRef; notePlanError?: string; notePlanSegmentHead?: number };
+type LiveHandoffRecordWithPlan = LiveHandoffRecord & {
+  notePlanRef?: NotePlanRef;
+  notePlanError?: string;
+  notePlanSegmentHead?: number;
+  /** TASK-1075 — the durable run the plan was composed for; another run composes its own. */
+  notePlanRunId?: string;
+};
 
 /**
  * A remembered plan outcome is reused only while the consultation holds no newer speech: the record
@@ -1516,8 +1522,15 @@ function handoffNeedsRebuild(record: LiveHandoffRecord | null, consultation: Con
   return typeof record.encounterSeq === 'number' && typeof current === 'number' && record.encounterSeq < current;
 }
 
-function rememberedPlanIsCurrent(record: LiveHandoffRecordWithPlan, consultation: ConsultationEntity | null): boolean {
+/**
+ * TASK-1075 — and only for the run it was composed for: a regenerate supersedes the run over the
+ * SAME transcript (same head), and reusing the first run's plan replayed its calls' idempotency keys
+ * (`note-plan:{planId}:{callId}`), so Text answered from its cache and the note never changed. A read
+ * that names no run keeps the head-only rule.
+ */
+function rememberedPlanIsCurrent(record: LiveHandoffRecordWithPlan, consultation: ConsultationEntity | null, runId?: string): boolean {
   if (!record.notePlanRef && !record.notePlanError) return false;
+  if (runId && record.notePlanRunId !== runId) return false;
   const head = consultation?.segmentSeqHead;
   return typeof head !== 'number' || record.notePlanSegmentHead === head;
 }
@@ -9630,7 +9643,7 @@ return 0`;
    * doctor-facing reads use. Resolving it here rather than stamping it into the run payload at
    * dispatch is deliberate — it means the style cannot be supplied, or spoofed, by a caller.
    */
-  async readLiveHandoff(consultationId: string, nodeIds: readonly string[] = []): Promise<LiveHandoffResponse> {
+  async readLiveHandoff(consultationId: string, nodeIds: readonly string[] = [], runId?: string): Promise<LiveHandoffResponse> {
     let record = await this.readLiveHandoffRecord(consultationId);
     const consultation = await this.loadConsultationForHandoff(consultationId);
     // Capture is over the moment the consultation leaves the states that can still produce it.
@@ -9661,7 +9674,7 @@ return 0`;
     // TASK-1045 — a note node the live lane never reached (a stop before its first flush) still
     // gets the plan: the note is written from the transcript record, not from the live text.
     const noteNodeIds = new Set((record?.noteNodeIds ?? []).filter(isRequested));
-    const outputs = record ? await this.withNotePlan(consultationId, consultation, record, filtered, noteNodeIds) : filtered;
+    const outputs = record ? await this.withNotePlan(consultationId, consultation, record, filtered, noteNodeIds, runId) : filtered;
     // The note plan is still composing past the read's bound: "ask again", declared as such.
     if (outputs === null) return { ended: false, outputs: {}, context: {}, pendingReason: LIVE_HANDOFF_PENDING_NOTE_PLAN };
     return {
@@ -9700,12 +9713,15 @@ return 0`;
     record: LiveHandoffRecordWithPlan,
     outputs: Record<string, Record<string, unknown>>,
     noteNodeIds: ReadonlySet<string> = new Set(),
+    runId?: string,
   ): Promise<Record<string, Record<string, unknown>> | null> {
     const withNoteNodes: Record<string, Record<string, unknown>> = { ...outputs };
     for (const nodeId of noteNodeIds) withNoteNodes[nodeId] ??= {};
     const isNote = (nodeId: string, output: Record<string, unknown>): boolean => noteNodeIds.has(nodeId) || isNoteOutput(output);
     if (!this.notePlanComposer || !Object.entries(withNoteNodes).some(([nodeId, output]) => isNote(nodeId, output))) return outputs;
-    const planned = rememberedPlanIsCurrent(record, consultation) ? record : await this.awaitHandoffNotePlan(consultationId, consultation, record);
+    const planned = rememberedPlanIsCurrent(record, consultation, runId)
+      ? record
+      : await this.awaitHandoffNotePlan(consultationId, consultation, record, runId);
     if (!planned) return null;
     return Object.fromEntries(
       Object.entries(withNoteNodes).map(([nodeId, output]) => {
@@ -9726,8 +9742,9 @@ return 0`;
     consultationId: string,
     consultation: ConsultationEntity | null,
     record: LiveHandoffRecordWithPlan,
+    runId?: string,
   ): Promise<LiveHandoffRecordWithPlan | null> {
-    const composition = this.composeHandoffNotePlan(consultationId, consultation, record);
+    const composition = this.composeHandoffNotePlan(consultationId, consultation, record, runId);
     const waitMs = await this.resolveHandoffNotePlanWaitMs(consultation?.tenantId ?? record.tenantId);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const bound = new Promise<null>((resolve) => {
@@ -9780,19 +9797,27 @@ return 0`;
     consultationId: string,
     consultation: ConsultationEntity | null,
     record: LiveHandoffRecordWithPlan,
+    runId?: string,
   ): Promise<LiveHandoffRecordWithPlan> {
-    const inFlight = this.notePlanCompositions.get(consultationId);
+    // Per run (TASK-1075): a superseding run never joins the composition of the run it replaces.
+    const flightKey = runId ? `${consultationId}:${runId}` : consultationId;
+    const inFlight = this.notePlanCompositions.get(flightKey);
     if (inFlight) return inFlight;
-    const composition = this.composeHandoffNotePlanOnce(consultationId, consultation, record);
-    this.notePlanCompositions.set(consultationId, composition);
-    return composition.finally(() => this.notePlanCompositions.delete(consultationId));
+    const composition = this.composeHandoffNotePlanOnce(consultationId, consultation, record, runId);
+    this.notePlanCompositions.set(flightKey, composition);
+    return composition.finally(() => this.notePlanCompositions.delete(flightKey));
   }
 
   /** Where the cross-instance claim on one transcript's note-plan composition lives. */
-  private notePlanClaimKey(consultationId: string, consultation: ConsultationEntity | null, record: LiveHandoffRecordWithPlan): string {
+  private notePlanClaimKey(
+    consultationId: string,
+    consultation: ConsultationEntity | null,
+    record: LiveHandoffRecordWithPlan,
+    runId?: string,
+  ): string {
     const encounter = record.encounterSeq ?? consultation?.currentEncounterSeq ?? '-';
     const head = consultation?.segmentSeqHead ?? '-';
-    return `${this.NOTE_PLAN_CLAIM_PREFIX}${consultationId}:${encounter}:${head}`;
+    return `${this.NOTE_PLAN_CLAIM_PREFIX}${consultationId}:${encounter}:${head}${runId ? `:${runId}` : ''}`;
   }
 
   /**
@@ -9805,14 +9830,15 @@ return 0`;
     consultationId: string,
     consultation: ConsultationEntity | null,
     record: LiveHandoffRecordWithPlan,
+    runId?: string,
   ): Promise<LiveHandoffRecordWithPlan> {
-    const claimKey = this.notePlanClaimKey(consultationId, consultation, record);
+    const claimKey = this.notePlanClaimKey(consultationId, consultation, record, runId);
     let logged = false;
     for (;;) {
       const claimed = await this.notePlanClaimScript(LOCK_ACQUIRE_SCRIPT, claimKey, String(this.NOTE_PLAN_CLAIM_TTL));
       if (!(claimed === 0 || claimed === '0')) {
         try {
-          return await this.composeAndRememberNotePlan(consultationId, consultation, record);
+          return await this.composeAndRememberNotePlan(consultationId, consultation, record, runId);
         } finally {
           await this.notePlanClaimScript(LOCK_RELEASE_SCRIPT, claimKey);
         }
@@ -9823,7 +9849,7 @@ return 0`;
       }
       await new Promise((resolve) => setTimeout(resolve, this.NOTE_PLAN_CLAIM_POLL_MS));
       const shared = (await this.readLiveHandoffRecord(consultationId)) as LiveHandoffRecordWithPlan | null;
-      if (shared && rememberedPlanIsCurrent(shared, consultation)) return shared;
+      if (shared && rememberedPlanIsCurrent(shared, consultation, runId)) return shared;
     }
   }
 
@@ -9841,11 +9867,15 @@ return 0`;
     consultationId: string,
     consultation: ConsultationEntity | null,
     record: LiveHandoffRecordWithPlan,
+    runId?: string,
   ): Promise<LiveHandoffRecordWithPlan> {
     const tenantId = record.tenantId || consultation?.tenantId || '';
-    // Stale outcomes from an earlier transcript are dropped, the head this one is for is kept.
-    const { notePlanRef: _staleRef, notePlanError: _staleError, ...fresh } = record;
-    const composedFor = typeof consultation?.segmentSeqHead === 'number' ? { notePlanSegmentHead: consultation.segmentSeqHead } : {};
+    // Stale outcomes from an earlier transcript (or run) are dropped; the head and run this one is for are kept.
+    const { notePlanRef: _staleRef, notePlanError: _staleError, notePlanRunId: _staleRun, ...fresh } = record;
+    const composedFor = {
+      ...(typeof consultation?.segmentSeqHead === 'number' ? { notePlanSegmentHead: consultation.segmentSeqHead } : {}),
+      ...(runId ? { notePlanRunId: runId } : {}),
+    };
     let planned: LiveHandoffRecordWithPlan;
     try {
       // The department's frozen note shape decides the plan's sections — the headings the
