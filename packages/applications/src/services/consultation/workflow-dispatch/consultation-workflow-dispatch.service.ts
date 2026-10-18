@@ -471,6 +471,9 @@ export class ConsultationWorkflowDispatchService implements IConsultationWorkflo
           },
           ...(input.authoredContext && Object.keys(input.authoredContext).length > 0 ? { payload: input.authoredContext } : {}),
           ...(input.guardrailOverrideNoticeIds?.length ? { guardrailOverrideNoticeIds: input.guardrailOverrideNoticeIds } : {}),
+          // TASK-1078 — every supersede re-writes the note of a visit that already has one (the
+          // regenerate `refinalize:<state>:<jobId>` trigger included): vary its sampling so it can differ.
+          superseding: true,
         });
       } catch (error) {
         await this.restoreMarker(consultationId, runId, previousMarker);

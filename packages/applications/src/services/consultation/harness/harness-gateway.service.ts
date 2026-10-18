@@ -302,6 +302,12 @@ export interface StartWorkflowRunInput {
    * superseding run so a resumed hold does not re-raise them. Omitted when empty.
    */
   guardrailOverrideNoticeIds?: readonly string[];
+  /**
+   * TASK-1078 — this run SUPERSEDES the consultation's governing run (regenerate / re-finalise):
+   * the harness varies its note-plan sampling (`notePlan.regenerate.temperatureFloor`) so the note
+   * can differ. Omitted on a first run.
+   */
+  superseding?: boolean;
 }
 
 /** TASK-1042 (C7) — mirrors the harness `LiveAudioBinding`, which forbids any other key. */
@@ -656,6 +662,7 @@ export class HarnessGatewayService {
           }
         : {}),
       ...(input.guardrailOverrideNoticeIds?.length ? { guardrailOverrideNoticeIds: [...input.guardrailOverrideNoticeIds] } : {}),
+      ...(input.superseding ? { superseding: true } : {}),
       // TASK-1038 B3a — every start carries the event-stream retention (the TTL of the terminal
       // append) and the payload limits, resolved here from the platform settings so no harness
       // knob is a literal or an env var. One resolution site covers every caller (exposure plane,

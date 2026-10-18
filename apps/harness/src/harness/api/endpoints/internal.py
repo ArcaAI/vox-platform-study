@@ -300,6 +300,8 @@ async def start_document(
         # boundary; a malformed rule 422s here rather than failing closed mid-workflow).
         redaction_rules=[RedactionRule.model_validate(r) for r in body.redaction_rules],
         note_plan_ref=body.note_plan_ref,
+        # TASK-1078 — a superseding start (regenerate / re-finalise) varies the note's sampling.
+        superseding=body.supersede,
         gate=HarnessGateConfig(
             max_regen=settings.max_regen,
             gate_sla_seconds=settings.gate_sla_seconds,

@@ -922,6 +922,8 @@ class HarnessDocWorkflow:
                         trajectory=self._traj(inp, is_regen=regens_used > 0),
                         # Data only: a lost call may switch to the plan's model elsewhere.
                         text_fallback=text_fallback,
+                        # TASK-1078 — data only: a superseding run varies its sampling.
+                        vary_sampling=inp.superseding,
                     ),
                     start_to_close_timeout=_NOTE_PLAN_TIMEOUT,
                     retry_policy=_GENERATE_RETRY,
@@ -1359,6 +1361,7 @@ class HarnessDocWorkflow:
                             regen_feedback=regen_feedback,
                             trajectory=self._traj(inp, is_regen=True),
                             text_fallback=text_fallback,
+                            vary_sampling=inp.superseding,
                         ),
                         start_to_close_timeout=_NOTE_PLAN_TIMEOUT,
                         retry_policy=_GENERATE_RETRY,

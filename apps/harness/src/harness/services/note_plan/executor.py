@@ -27,6 +27,7 @@ either: the executor raises instead of assembling one from the not-discussed mar
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -432,6 +433,33 @@ def _user(prefix: str, directive: str) -> str:
     return f"{prefix}\n\n{directive}" if prefix else directive
 
 
+def _call_governance(call: Any) -> dict[str, Any] | None:
+    """TASK-1078 — a governed plan call's ``systemGovernance`` plus ``directive_digest``, the
+    sha256 of its stripped directive: apps/text skips screening that per-call directive (the
+    "Write all sections: …" user stretch) only when the digest matches it. ``None`` stays ``None``.
+    """
+    if not call.system_governance:
+        return None
+    digest = hashlib.sha256(call.directive.strip().encode()).hexdigest()
+    return {**call.system_governance, "directive_digest": digest}
+
+
+def with_directive_digest(
+    governance: Mapping[str, Any] | None, plan: NotePlanV1, request: NoteCallRequest
+) -> dict[str, Any] | None:
+    """TASK-1078 — ``governance`` plus the ``directive_digest`` of the plan call ``request`` sends,
+    for a sender whose governance is not the plan call's own (the governed ``core.agent``
+    finalizer sends the agent's, TASK-1047 V7). A repair (no plan directive) and ``None`` are
+    returned as they are."""
+    if not governance:
+        return None if governance is None else dict(governance)
+    call = next((c for c in plan.calls if c.call_id == request.call_id), None)
+    if request.kind != "call" or call is None:
+        return dict(governance)
+    digest = hashlib.sha256(call.directive.strip().encode()).hexdigest()
+    return {**governance, "directive_digest": digest}
+
+
 def _plan_governance(plan: NotePlanV1, section_keys: Sequence[str]) -> dict[str, Any] | None:
     """The ``systemGovernance`` the repair call sends: a plan call's own claim (every plan call
     sends the one system prompt), preferring a call that wrote one of the repaired sections.
@@ -495,7 +523,7 @@ async def execute_plan(
             user=_user(user_prefix, call.directive),
             max_tokens=call.max_tokens,
             response_format=section_response_format(call.section_keys),
-            system_governance=call.system_governance or None,
+            system_governance=_call_governance(call),
         )
         for index, call in enumerate(plan.calls)
     ]

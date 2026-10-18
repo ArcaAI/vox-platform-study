@@ -1597,6 +1597,11 @@ class WorkflowInterpreter:
         supersede_override = guardrail_hold.supersede_override(inp.guardrail_override_notice_ids)
         if supersede_override is not None:
             v2_fields["guardrail_override"] = supersede_override
+        # TASK-1078 — a superseding run's node calls vary their sampling. Same posture: no new
+        # command, only an activity-input field from the run's own recorded input; unset (and so
+        # excluded, as before) on every first run and every input recorded before the field.
+        if inp.superseding:
+            v2_fields["superseding"] = True
         activity_input = NodeActivityInput(
             node_id=node.node_id,
             node_type=node.type,
