@@ -61,6 +61,10 @@ describe('resolveEarlierEncounters', () => {
         '- Chest tightness for two days.',
         'Still open:',
         '- ECG and troponin today.',
+        // TASK-1073 D-1 — the most recent previous encounter states the interval and the plan to review.
+        'Interval since last visit: runs from this encounter, 2026-10-14 09:10 UTC.',
+        'Previous plan to review at this visit (from this encounter):',
+        '- ECG and troponin today.',
       ].join('\n'),
     );
   });
