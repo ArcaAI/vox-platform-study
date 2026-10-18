@@ -2221,6 +2221,13 @@ export class HarnessInternalService extends BaseService {
       throw new BadRequestException('tenantId is required');
     }
 
+    // TASK-1075 — a replayed delivery still settles what it would have reported (see settleReplayedDraft).
+    const replayed = await this.readHarnessReplay<HarnessDraftResponse>('persistDraft', tenantId, idempotencyKey);
+    if (replayed) {
+      await this.settleReplayedDraft(consultationId, dto, replayed.value);
+      return replayed.value;
+    }
+
     return this.withHarnessIdempotency('persistDraft', tenantId, idempotencyKey, () =>
       this.cls.run(async () => {
         this.cls.set('tenantId', tenantId);
@@ -2679,6 +2686,68 @@ export class HarnessInternalService extends BaseService {
         return { contextItemId, ...(versionNumber !== undefined ? { versionNumber } : {}) };
       }),
     );
+  }
+
+  /**
+   * TASK-1075 — a final draft delivery the idempotency cache REPLAYED still settles.
+   *
+   * The draft key is content-derived (`draft:{consultationId}:{sha256(content)}`), so a regenerate
+   * whose new run writes the SAME note replays the earlier delivery's response and its write never
+   * runs — and with it the processing step: a consultation the regenerate marked SUMMARIZING stayed
+   * there, no lifecycle change fired, and the regenerate's job never completed. The note row is
+   * left exactly as the replayed delivery wrote it (the content is identical, so there is nothing
+   * to write); only what the delivery would have reported is applied: processing (IDLE + NOTE_READY,
+   * or AWAITING_REVIEW on coverage gaps — the same rule as the write) and the delivery's job.
+   *
+   * Only a consultation still SUMMARIZING is moved: a plain activity retry arrives after the first
+   * delivery already settled it, and finds nothing to do. An EARLY delivery never settles here (its
+   * assurance is still pending). Best-effort and never throws: the replayed response stands.
+   */
+  private async settleReplayedDraft(consultationId: string, dto: HarnessDraftRequest, replayed: HarnessDraftResponse): Promise<void> {
+    if (dto.phase === HARNESS_DRAFT_PHASE.EARLY || dto.guardrailWithheld) return;
+    const tenantId = dto.tenantId;
+    try {
+      await this.cls.run(async () => {
+        this.cls.set('tenantId', tenantId);
+        this.cls.set('user', createWorkerSession({ userId: dto.userId, tenantId, kind: 'harness-internal' }));
+        const consultation = await this.consultationRepository.findById(consultationId);
+        if (!consultation || consultation.tenantId !== tenantId) return;
+        if (consultation.processing !== ConsultationProcessing.SUMMARIZING) return;
+        const coverage = this.readDraftCoverage(consultationId, dto.coverage);
+        const settled =
+          coverage?.status === 'gaps'
+            ? await this.setHarnessProcessing(
+                consultation,
+                ConsultationProcessing.AWAITING_REVIEW,
+                'persistDraft (replayed: note unchanged, coverage gaps)',
+                `NOTE_COVERAGE_GAPS:${coverage.gaps.length}`,
+              )
+            : await this.setHarnessProcessing(
+                consultation,
+                ConsultationProcessing.IDLE,
+                'persistDraft (replayed: note unchanged)',
+                NOTE_READY_REASON,
+              );
+        if (dto.jobId) {
+          await this.advanceHarnessJob(dto.jobId, 100, 'Draft ready for review (note unchanged)', {
+            contextItemId: replayed.contextItemId,
+            modelName: dto.modelName,
+          });
+        }
+        this.logger.log({
+          message: 'Replayed harness draft delivery settled the consultation — the regenerated note is unchanged',
+          consultationId,
+          contextItemId: replayed.contextItemId,
+          settled,
+        });
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Replayed harness draft delivery could not settle the consultation (best-effort)',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   /**
@@ -3185,6 +3254,27 @@ export class HarnessInternalService extends BaseService {
    * Best-effort: no key, no Redis, or a Redis throw ⇒ fall through to normal
    * processing (mirrors the consultation-job dedup).
    */
+  /**
+   * The response a prior callback with this key recorded, or `null` (no key, no Redis, a miss, or a
+   * Redis failure — all "process normally"). Wrapped so a replayed `null`/falsy body still reads as a hit.
+   */
+  private async readHarnessReplay<T>(operation: string, tenantId: string, idempotencyKey: string | undefined): Promise<{ value: T } | null> {
+    if (!idempotencyKey || !this.redisCache) return null;
+    try {
+      const cached = await this.redisCache.get(this.buildIdempotencyKey(operation, tenantId, idempotencyKey));
+      if (!cached) return null;
+      this.logger.log({ message: 'Harness callback idempotency hit — replaying prior response', operation, idempotencyKey });
+      return { value: JSON.parse(cached) as T };
+    } catch (error) {
+      this.logger.warn({
+        message: 'Harness callback idempotency lookup failed — processing normally',
+        operation,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
   private async withHarnessIdempotency<T>(
     operation: string,
     tenantId: string,
@@ -3198,19 +3288,8 @@ export class HarnessInternalService extends BaseService {
     const redisKey = this.buildIdempotencyKey(operation, tenantId, idempotencyKey);
 
     // 1. Replay a prior response if this key has already been processed.
-    try {
-      const cached = await this.redisCache.get(redisKey);
-      if (cached) {
-        this.logger.log({ message: 'Harness callback idempotency hit — replaying prior response', operation, idempotencyKey });
-        return JSON.parse(cached) as T;
-      }
-    } catch (error) {
-      this.logger.warn({
-        message: 'Harness callback idempotency lookup failed — processing normally',
-        operation,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
+    const replayed = await this.readHarnessReplay<T>(operation, tenantId, idempotencyKey);
+    if (replayed) return replayed.value;
 
     // 2. Process (the durable write happens here, exactly once per key).
     const result = await work();
