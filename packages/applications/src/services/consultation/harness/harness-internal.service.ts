@@ -3157,13 +3157,15 @@ export class HarnessInternalService extends BaseService {
    */
   private async recordedFactsBlock(consultationId: string, currentEncounterSeq?: number | null): Promise<string | null> {
     try {
+      const current = typeof currentEncounterSeq === 'number' && currentEncounterSeq > 0 ? currentEncounterSeq : 1;
       const encounters = await loadRecordedFactsEncounters(
         this.contextItemRepository,
         contextItemDecryptor(this.contextItemRepository, this.secretsService),
         consultationId,
-        typeof currentEncounterSeq === 'number' && currentEncounterSeq > 0 ? currentEncounterSeq : 1,
+        current,
       );
-      return renderRecordedFacts(encounters);
+      // TASK-1077: name the current encounter, so an earlier encounter's facts go under "Earlier today".
+      return renderRecordedFacts(encounters, current);
     } catch (error) {
       this.logger.warn({
         message: 'Recorded-facts block skipped — the fact ledger could not be read; the note is stored as generated',
