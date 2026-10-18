@@ -1256,11 +1256,14 @@ def _current_only(text: str) -> str:
     return text if len(kept) == len(sentences) else _render(kept, len(text.split("\n")))
 
 
-def _stored_run(labels: Iterable[str], texts: Mapping[str, list[str]]) -> str:
+def _stored_run(
+    labels: Iterable[str], texts: Mapping[str, list[str]], *, keep_last: bool = False
+) -> str:
     stored = list(dict.fromkeys(_with_encounter(label, texts) for label in labels))
     if len(stored) > _MAX_STORED_CITATION_LABELS:
         # The stored-citation cap; a dose change's earlier line (last) is kept with the first two.
-        stored = [*stored[: _MAX_STORED_CITATION_LABELS - 1], stored[-1]]
+        cap = _MAX_STORED_CITATION_LABELS
+        stored = [*stored[: cap - 1], stored[-1]] if keep_last else stored[:cap]
     return f"[{', '.join(stored)}]" if stored else ""
 
 
@@ -1270,24 +1273,13 @@ def _fact_sentence(
     labels = [label for label in fact.citations if label in texts]
     statement = (_ledger_statement(fact.fact_id, texts) or "").strip().rstrip(".")
     if not statement:
-        # A fact no ledger block renders (a plan, a follow-up): its first cited transcript line.
-        statement = next(
-            (
-                _strip_lead_label(row).strip().rstrip(".")
-                for label in labels
-                for row in texts[label]
-                if _LEAD_LABEL.match(row)
-            ),
-            "",
-        )
-    if not statement:
         return None
     if fact.kind == "dose_change":
         name = _substance_name(fact.key, statement, False)
         change = changes.get(name or "")
         new = re.search(r"\bto\s+(?P<new>.+)$", statement)
         if change is not None and new is not None:
-            run = _stored_run([*labels, change.earlier_label.split()[0]], texts)
+            run = _stored_run([*labels, change.earlier_label.split()[0]], texts, keep_last=True)
             return (
                 f"{change.drug.capitalize()} {change.verb} from {_dose_text(change.earlier)} to "
                 f"{new.group('new')} {run}."
