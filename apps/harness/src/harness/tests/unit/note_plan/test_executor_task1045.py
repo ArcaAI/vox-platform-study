@@ -250,7 +250,9 @@ async def test_a_non_json_answer_is_the_case_note_itself() -> None:
 
     execution = await execute_plan(plan, system=None, user_prefix="P", generate=generate)
     assert execution.document["case_note"].startswith("## Subjective\nChest tightness.")
-    assert execution.document["sources"] == []
+    # TASK-1077 — the post-pass cites an uncited current-encounter sentence with the segment it
+    # states (the plan line, S5); the answer itself carried no sources.
+    assert execution.document["sources"] == [{"sectionKey": "plan", "refs": ["S5"]}]
     assert execution.coverage.status == "complete"
 
 
@@ -470,10 +472,12 @@ async def test_the_activity_records_the_repair_and_failed_steps_at_their_offsets
 ) -> None:
     raw = _raw(SINGLE)
     plan = NotePlanV1.model_validate(raw)
+    # TASK-1077 — the gap is a number no source supports (Troponin 99): the post-pass now restores
+    # a dropped plan/follow-up fact, so the missing follow-up alone no longer survives as a gap.
     gappy = json.dumps(
         {
             "case_note": (
-                "## Subjective\nChest tightness.\n\n## Objective\nTroponin 12 ng/L.\n\n"
+                "## Subjective\nChest tightness.\n\n## Objective\nTroponin 99 ng/L [R1].\n\n"
                 "## Assessment\nStable.\n\n## Plan\nIncrease metformin to 1000 mg."
             ),
             "redactions": [],
