@@ -3,8 +3,8 @@ import { ClsService } from 'nestjs-cls';
 import { ContextItemRepository, NamedEntityRepository } from '@arcaai/domains';
 import type { IActiveUserContext } from '../../../interfaces';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
-import type { LabelRule } from '../live-documentation/realtime/entity-hygiene';
-import { NLP_NER_TASK_KEY, readNerLabelRules, resolveSystemTaskModel } from '../shared/resolveNerModelSelection';
+import type { EntityHygieneConfig } from '../live-documentation/realtime/entity-hygiene';
+import { NLP_NER_TASK_KEY, readNerEntityHygiene, resolveSystemTaskModel } from '../shared/resolveNerModelSelection';
 import { buildKeyFindings, type KeyFindingSectionSpan } from './build-key-findings';
 import type { KeyFindingDto } from './dto/key-finding.dto';
 
@@ -75,24 +75,24 @@ export class EncounterKeyFindingsService {
       });
       return null;
     }
-    const labelRules = entities.length > 0 ? await this.labelRules() : [];
+    const hygiene = entities.length > 0 ? await this.hygiene() : {};
     return {
-      keyFindings: buildKeyFindings(entities, note.content ?? '', { labelRules, ...(note.sections ? { sections: note.sections } : {}) }),
+      keyFindings: buildKeyFindings(entities, note.content ?? '', { ...hygiene, ...(note.sections ? { sections: note.sections } : {}) }),
       keyFindingsEncounterSeq: encounterSeq,
     };
   }
 
-  /** The selected `nlp.ner` row's `labelTaxonomy.lexicon` rules; `[]` when the election cannot be read. */
-  private async labelRules(): Promise<LabelRule[]> {
+  /** The selected `nlp.ner` row's `labelTaxonomy` hygiene config (TASK-1075); `{}` when the election cannot be read. */
+  private async hygiene(): Promise<EntityHygieneConfig> {
     try {
       const model = await resolveSystemTaskModel(this.routingPolicies, this.cls, this.logger, NLP_NER_TASK_KEY);
-      return readNerLabelRules(model.metaData);
+      return readNerEntityHygiene(model.metaData);
     } catch (error) {
       this.logger.warn({
         message: 'NER label rules unavailable for the note`s key findings — served without label correction',
         error: error instanceof Error ? error.message : String(error),
       });
-      return [];
+      return {};
     }
   }
 }

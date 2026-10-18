@@ -4,7 +4,7 @@ import { SYSTEM_TENANT_ID, type AiModelEntity } from '@arcaai/domains';
 import { IActiveUserContext } from '../../../interfaces';
 import { derivedLocalPath } from '../../ai-model/constants';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
-import type { LabelRule } from '../live-documentation/realtime/entity-hygiene';
+import type { EntityHygieneConfig, LabelRule } from '../live-documentation/realtime/entity-hygiene';
 
 /** The routing-policy task key clinical NER selects through (SUPER_ADMIN-only, SYSTEM-row resolution only). */
 export const NLP_NER_TASK_KEY = 'nlp.ner';
@@ -74,10 +74,42 @@ export function readNerLabelRules(metadata: unknown): LabelRule[] {
   return rules;
 }
 
+/**
+ * TASK-1075 — every entity-hygiene setting the selected NER row declares on `_metadata.labelTaxonomy`:
+ * the TASK-1074 `lexicon` (→ `labelRules`), `stoplist` (normalised surface forms that are never a
+ * finding on their own unless the lexicon labels them), `fillerWords` (words a span may add without
+ * becoming more specific), `minChars` (a positive integer: shorter
+ * digit-free spans are dropped) and `labelPrecedence` (which label a text keeps when NER gives it
+ * several). Config on the row, never a list in code; an absent or malformed value is simply not set.
+ * Applied by `sanitizeLiveEntities`, never sent to `apps/nlp`.
+ */
+export function readNerEntityHygiene(metadata: unknown): EntityHygieneConfig & { labelRules: LabelRule[] } {
+  const labelRules = readNerLabelRules(metadata);
+  const taxonomy =
+    metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? (metadata as Record<string, unknown>).labelTaxonomy : undefined;
+  if (!taxonomy || typeof taxonomy !== 'object' || Array.isArray(taxonomy)) return { labelRules };
+  const t = taxonomy as Record<string, unknown>;
+  const strings = (value: unknown): string[] | undefined =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0) : undefined;
+  const stoplist = strings(t.stoplist);
+  const fillerWords = strings(t.fillerWords);
+  const labelPrecedence = strings(t.labelPrecedence);
+  const minChars = typeof t.minChars === 'number' && Number.isInteger(t.minChars) && t.minChars > 0 ? t.minChars : undefined;
+  return {
+    labelRules,
+    ...(stoplist && stoplist.length > 0 ? { stoplist } : {}),
+    ...(fillerWords && fillerWords.length > 0 ? { fillerWords } : {}),
+    ...(minChars !== undefined ? { minChars } : {}),
+    ...(labelPrecedence && labelPrecedence.length > 0 ? { labelPrecedence } : {}),
+  };
+}
+
 /** TASK-1074 — one `nlp.ner` read: the wire injection plus the selected row's label-correction rules. */
 export interface NerModelSelection {
   injection: NerModelInjection;
   labelRules: LabelRule[];
+  /** TASK-1075 — the row's full entity-hygiene config ({@link readNerEntityHygiene}); `labelRules` is its lexicon part. */
+  hygiene: EntityHygieneConfig;
 }
 
 /** {@link resolveNerModelInjection} plus {@link readNerLabelRules} of the SAME selected row. Same fail-closed posture. */
@@ -87,7 +119,8 @@ export async function resolveNerModelSelection(
   logger: Logger,
 ): Promise<NerModelSelection> {
   const model = await resolveSystemTaskModel(routingPolicies, cls, logger, NLP_NER_TASK_KEY);
-  return { injection: nerInjectionOf(model), labelRules: readNerLabelRules(model.metaData) };
+  const hygiene = readNerEntityHygiene(model.metaData);
+  return { injection: nerInjectionOf(model), labelRules: hygiene.labelRules, hygiene };
 }
 
 function nerInjectionOf(model: AiModelEntity): NerModelInjection {

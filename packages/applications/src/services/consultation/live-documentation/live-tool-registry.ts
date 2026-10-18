@@ -200,11 +200,11 @@ export class NlpExtractionTool implements ExtractionToolExecutor {
     // and would resolve under the ambient tenant, so the resolver refuses it.
     // TASK-1074 — the SAME read also yields the selected row's label-correction lexicon
     // (`_metadata.labelTaxonomy.lexicon`), applied below with the caller's hygiene; never sent to NLP.
-    const { injection: modelSelection, labelRules: modelLabelRules } = await resolveNerModelSelection(
-      this.deps.routingPolicies,
-      this.deps.cls,
-      this.deps.logger,
-    );
+    const {
+      injection: modelSelection,
+      labelRules: modelLabelRules,
+      hygiene: modelHygiene,
+    } = await resolveNerModelSelection(this.deps.routingPolicies, this.deps.cls, this.deps.logger);
     // The gateway→NLP hop is shared-secret authenticated the same way the
     // guardrail executor below already does it. This call omitted the header,
     // so wherever NLP enforces a token (`NLP_SERVICE_TOKEN` non-empty) entity
@@ -262,10 +262,13 @@ export class NlpExtractionTool implements ExtractionToolExecutor {
       transcriptEnd: e.position?.end,
     }));
     // TASK-1073 — sentence-length spans dropped, case-insensitive per-label dedupe, config label rules.
-    const hygiene =
-      modelLabelRules.length > 0
-        ? { ...this.deps.entityHygiene, labelRules: [...(this.deps.entityHygiene?.labelRules ?? []), ...modelLabelRules] }
-        : this.deps.entityHygiene;
+    // TASK-1075 — plus the row's stoplist / minChars / labelPrecedence (config), and the one-label-per-text collapse.
+    const { labelRules: _rowRules, ...rowHygiene }: EntityHygieneOptions = modelHygiene ?? {};
+    const hygiene = {
+      ...rowHygiene,
+      ...this.deps.entityHygiene,
+      labelRules: [...(this.deps.entityHygiene?.labelRules ?? []), ...modelLabelRules],
+    };
     return { entities: sanitizeLiveEntities(entities, hygiene), vitals: mapVitals(response.data?.vitals) };
   }
 }

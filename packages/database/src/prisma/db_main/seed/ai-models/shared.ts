@@ -368,6 +368,16 @@ export type LabelTaxonomy = {
    * lexicon-only taxonomy keeps a NER row a token classifier and carries no `labelTaxonomyDefaults`.
    */
   lexicon?: Record<string, { terms: string[]; from?: string[] }>;
+  /**
+   * TASK-1075 — NER Key Findings hygiene (`readNerEntityHygiene` → `sanitizeLiveEntities`): generic
+   * single tokens that are no finding unless the lexicon labels them, filler words a span may add
+   * without becoming more specific, the minimum length of a digit-free span, and which label a text
+   * keeps when NER returns it under several (earlier wins). Declares no classification either.
+   */
+  stoplist?: string[];
+  fillerWords?: string[];
+  minChars?: number;
+  labelPrecedence?: string[];
 };
 
 /**

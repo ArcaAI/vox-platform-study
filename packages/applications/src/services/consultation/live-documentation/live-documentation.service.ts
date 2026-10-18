@@ -163,7 +163,7 @@ import type { HarnessLiveAssistProposalDto, HarnessLiveSummaryRequest, HarnessRe
 // re-implementing the two-branch snapshot fold beside it.
 import { HarnessLiveAssistService } from '../harness/harness-live-assist.service';
 import { DEFAULT_MAX_FINDINGS, parseImportantFindings } from './realtime/parse-findings';
-import { entityDedupeKey } from './realtime/entity-hygiene';
+import { groundEntitiesInNote, sanitizeLiveEntities } from './realtime/entity-hygiene';
 import { verifyCorrectionProposals } from './realtime/verify-corrections';
 import {
   buildRunningSummary,
@@ -9348,18 +9348,14 @@ return 0`;
   private publishableEntities(entities: LiveSummaryEntityDto[], note: string, flushFailed: boolean): LiveSummaryEntityDto[] {
     const grounded = this.groundEntitiesToNote(entities, note);
     if (note && !flushFailed) return grounded;
-    const seen = new Set(grounded.map((entity) => `${(entity.text ?? '').toLowerCase()}\0${entity.type}`));
     const anchored: LiveSummaryEntityDto[] = [];
     for (const entity of entities) {
-      const needle = entity.text ?? '';
-      if (!needle.trim()) continue;
-      const key = `${needle.toLowerCase()}\0${entity.type}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      if (!(entity.text ?? '').trim()) continue;
       const { start: _noteStart, end: _noteEnd, ...transcriptAnchored } = entity;
       anchored.push(transcriptAnchored);
     }
-    return [...grounded, ...anchored];
+    // TASK-1075 — one entry / one label per text across both sets; the grounded copy (listed first) wins.
+    return sanitizeLiveEntities([...grounded, ...anchored]);
   }
 
   /**
@@ -9436,22 +9432,13 @@ return 0`;
     }
   }
 
+  /**
+   * TASK-1075 — located on word boundaries (a mention the rendered note does not carry is dropped),
+   * then one entry and one label per normalised text with contained fragments collapsed, so the live
+   * view shows what the served Key Findings will. First seen wins a label tie across flushes.
+   */
   private groundEntitiesToNote(entities: LiveSummaryEntityDto[], note: string): LiveSummaryEntityDto[] {
-    if (!note) return [];
-    const haystack = note.toLowerCase();
-    const seen = new Set<string>();
-    const grounded: LiveSummaryEntityDto[] = [];
-    for (const entity of entities) {
-      const needle = entity.text ?? '';
-      if (!needle.trim()) continue;
-      const key = entityDedupeKey(entity);
-      if (seen.has(key)) continue;
-      const at = haystack.indexOf(needle.toLowerCase());
-      if (at < 0) continue; // no transcript-supported mention survives in the rendered note → drop
-      seen.add(key);
-      grounded.push({ ...entity, start: at, end: at + needle.length });
-    }
-    return grounded;
+    return groundEntitiesInNote(entities, note);
   }
 
   // `checkGroundedness` + `mapGroundednessResponse` were RELOCATED
