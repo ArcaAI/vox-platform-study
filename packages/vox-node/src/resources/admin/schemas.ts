@@ -5763,6 +5763,14 @@ export interface NamedEntityResponse {
 }
 
 export interface NerLabelTaxonomyHygieneRequest {
+  /** TASK-1077 — phrases that state an allergy: a mention preceded by one (only spaces, `:`, filler words or a list of other mentions between) or directly followed by one is relabelled `allergyLabel`. */
+  allergyCues?: string[];
+  /** TASK-1077 — the labels the allergy relabel applies to; any label when absent. Distinct labels. */
+  allergyFrom?: string[];
+  /** TASK-1077 — the label a mention the note states as an allergy is shown with ("allergic to penicillin" → penicillin). Takes effect only together with `allergyCues`. */
+  allergyLabel?: string;
+  /** TASK-1077 — labels that describe rather than find (e.g. `DETAILED_DESCRIPTION`, `HISTORY`): a span under one is no Key Finding unless it holds a lexicon term. Distinct labels; `[]` clears it. */
+  dropLabels?: string[];
   /** Words a span may add without becoming more specific. */
   fillerWords?: string[];
   /** Which label a text keeps when NER returns it under several — earlier wins. Distinct labels. */
@@ -5773,6 +5781,8 @@ export interface NerLabelTaxonomyHygieneRequest {
   minChars?: number;
   /** Generic single tokens that are never a finding on their own unless the lexicon labels them. */
   stoplist?: string[];
+  /** TASK-1077 — words naming a bare ratio's measurement: a bare "150/95" is served as the note's own "BP 150/95" when one precedes it in the note, and dropped when none does. */
+  valueContextCues?: string[];
 }
 
 export interface NewAgentVersionRequest {

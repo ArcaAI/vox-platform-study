@@ -22121,6 +22121,47 @@
       },
       "NerLabelTaxonomyHygieneRequest": {
         "properties": {
+          "allergyCues": {
+            "description": "TASK-1077 — phrases that state an allergy: a mention preceded by one (only spaces, `:`, filler words or a list of other mentions between) or directly followed by one is relabelled `allergyLabel`.",
+            "example": [
+              "allergic to",
+              "allergy to",
+              "allergies",
+              "allergy"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allergyFrom": {
+            "description": "TASK-1077 — the labels the allergy relabel applies to; any label when absent. Distinct labels.",
+            "example": [
+              "MEDICATION",
+              "DISEASE_DISORDER",
+              "OTHER_ENTITY"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "allergyLabel": {
+            "description": "TASK-1077 — the label a mention the note states as an allergy is shown with (\"allergic to penicillin\" → penicillin). Takes effect only together with `allergyCues`.",
+            "example": "ALLERGY",
+            "type": "string"
+          },
+          "dropLabels": {
+            "description": "TASK-1077 — labels that describe rather than find (e.g. `DETAILED_DESCRIPTION`, `HISTORY`): a span under one is no Key Finding unless it holds a lexicon term. Distinct labels; `[]` clears it.",
+            "example": [
+              "DETAILED_DESCRIPTION",
+              "HISTORY"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "fillerWords": {
             "description": "Words a span may add without becoming more specific.",
             "example": [
@@ -22172,6 +22213,17 @@
             "example": [
               "blood",
               "hard"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "valueContextCues": {
+            "description": "TASK-1077 — words naming a bare ratio's measurement: a bare \"150/95\" is served as the note's own \"BP 150/95\" when one precedes it in the note, and dropped when none does.",
+            "example": [
+              "bp",
+              "blood pressure"
             ],
             "items": {
               "type": "string"
