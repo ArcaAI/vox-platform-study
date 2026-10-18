@@ -326,6 +326,7 @@ import { HarnessInternalService } from '../harness/harness-internal.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
 import { NOTE_INPUT_EXCEEDS_CONTEXT, type NotePlanRef } from '../note-composition/note-plan.types';
 import { clinicReadingTexts, dedupeHistoryTexts, estimatePromptTokens, historyLabel } from '../note-composition/prompt-hygiene';
+import { liveVitalsStatedToday } from './live-vitals-stated-today';
 import { fitLiveHistory, withoutRepeatedInstruction } from './live-prompt-fit';
 
 // F-28: defensive caps on the append-only `LiveSession.transcriptParts` buffer.
@@ -4429,7 +4430,7 @@ return 0`;
     const clientContext = await this.resolveClientContext(session);
     // TASK-1020 — the same-day prequel and lab results, resolved once at start (memoised, never rejects).
     const carry = await (session.carryContextPromise ?? NO_CARRY_CONTEXT);
-    const carryBlocks = { sameDayPrequel: carry.sameDayPrequel.summary, testResults: carry.testResults };
+    const carryBlocks = { sameDayPrequel: carry.sameDayPrequel.summary, testResults: carry.testResults, vitalsStatedToday: '' };
     // TASK-1059 C-0 (OD-5) — judge the narrative CONTEXT before it is combined with the prompt, and
     // compose only what is in scope (OD-9). Typed fields (vitals, lab results) are never sent (OD-8);
     // the lane's own previous note is not context. Only when a judge is wired: without one this block
@@ -4472,7 +4473,13 @@ return 0`;
       transcript: notes ? `${transcript}\n${notes}` : transcript,
       sameDayPrequel: carryBlocks.sameDayPrequel,
       testResults: carryBlocks.testResults,
+      // TASK-1074 items 2 + 5 — the clinic's dated vitals and notes are reference in today's sections too.
+      ...(clientContext.vitals ? { clinicVitals: clientContext.vitals } : {}),
+      ...(previousVisitsForPrompt ? { previousVisits: previousVisitsForPrompt } : {}),
     };
+    // TASK-1074 item 2 — what this consultation states today, compiled by code (the WHOLE transcript so far).
+    carryBlocks.vitalsStatedToday =
+      liveVitalsStatedToday({ transcript, sameDayPrequel: carryBlocks.sameDayPrequel, clinicVitals: clientContext.vitals }) ?? '';
     // TASK-1001 (owner decision 2026-09-23) — the platform-default OUTPUT language, frozen on the
     // session. Resolved here, before either prompt is built, so both branches state the same one.
     const platformOutputLanguageTag = await this.sessionPlatformOutputLanguage(session);
@@ -7607,7 +7614,7 @@ return 0`;
     clientVitals?: string,
     clientPreviousVisits?: string,
     // TASK-1020 — the same-day prequel and the client's lab results.
-    carry?: { sameDayPrequel?: string; testResults?: string },
+    carry?: { sameDayPrequel?: string; testResults?: string; vitalsStatedToday?: string },
     // `agentic.context.realtimePrompt.maxTokens` — enforced at composition (`composeLivePromptParts`).
     promptTokenBudget?: number,
   ): LivePromptParts {
@@ -7666,6 +7673,12 @@ return 0`;
           key: 'recent_vitals',
           label: vitalsAreHistory(clientVitals ?? '') ? historyLabel('Recent Vitals') : 'Recent Vitals',
           content: clientVitals?.trim() || null,
+        },
+        // TASK-1074 item 2 — the readings this consultation states today (or that none was), beside the clinic's.
+        {
+          key: 'vitals_stated_today',
+          label: 'Vitals stated today — the only vitals of this visit',
+          content: carry?.vitalsStatedToday?.trim() || null,
         },
         // Earlier records say so in their label; the name the department templates use stays in it.
         { key: 'previous_case_notes_summary', label: historyLabel('PREVIOUS CASE NOTES SUMMARY'), content: previousVisits || null },
