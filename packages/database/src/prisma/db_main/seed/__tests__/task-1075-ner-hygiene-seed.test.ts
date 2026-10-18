@@ -31,7 +31,8 @@ describe('nlp.ner seed — labelTaxonomy hygiene', () => {
     const { fillerWords = [], minChars, labelPrecedence = [] } = taxonomy();
     expect(fillerWords).toEqual(expect.arrayContaining(['mostly', 'when', 'i', 'the']));
     expect(minChars).toBe(3);
-    expect(labelPrecedence[0]).toBe('MEDICATION');
+    // TASK-1077 — ALLERGY (a mention the note states as an allergy) now outranks MEDICATION.
+    expect(labelPrecedence.slice(0, 2)).toEqual(['ALLERGY', 'MEDICATION']);
     expect(labelPrecedence.indexOf('SIGN_SYMPTOM')).toBeLessThan(labelPrecedence.indexOf('DISEASE_DISORDER'));
     expect(labelPrecedence.indexOf('DISEASE_DISORDER')).toBeLessThan(labelPrecedence.indexOf('DETAILED_DESCRIPTION'));
   });

@@ -31,8 +31,20 @@ describe('nlp.ner seed — labelTaxonomy.lexicon', () => {
   });
 
   it('the lexicon declares no classifier keys and gets no threshold-reset copy', () => {
-    // TASK-1075 added the hygiene keys beside the lexicon; still no classifier key.
-    expect(Object.keys(ner.metaData?.labelTaxonomy ?? {})).toEqual(['lexicon', 'stoplist', 'fillerWords', 'minChars', 'labelPrecedence']);
+    // TASK-1075 added the hygiene keys beside the lexicon; TASK-1077 added the drop / allergy /
+    // value-context keys. Still no classifier key.
+    expect(Object.keys(ner.metaData?.labelTaxonomy ?? {})).toEqual([
+      'lexicon',
+      'stoplist',
+      'fillerWords',
+      'minChars',
+      'labelPrecedence',
+      'dropLabels',
+      'allergyLabel',
+      'allergyCues',
+      'allergyFrom',
+      'valueContextCues',
+    ]);
     expect(ner.metaData?.labelTaxonomyDefaults).toBeUndefined();
   });
 });

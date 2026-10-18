@@ -327,7 +327,9 @@ async def test_the_executor_stores_the_note_without_an_invented_name() -> None:
 
     note = execution.document["case_note"]
     assert "Clinic Vitals" not in note
-    assert "Vitals recorded today: HR 88 bpm.\n" in note
+    # TASK-1077 — the post-pass now cites the uncited reading with the source it was read off
+    # ([S17 E1]) and labels it as the earlier encounter's; the invented name is still gone.
+    assert "Vitals recorded today: HR 88 bpm [S17 E1].\n" in note
     [gap] = execution.coverage.gaps
     assert gap.detail == (
         "Citation [Clinic Vitals] in Presenting Complaints & Updates does not resolve; it was "
