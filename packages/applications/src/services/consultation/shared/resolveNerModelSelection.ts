@@ -82,6 +82,11 @@ export function readNerLabelRules(metadata: unknown): LabelRule[] {
  * digit-free spans are dropped) and `labelPrecedence` (which label a text keeps when NER gives it
  * several). Config on the row, never a list in code; an absent or malformed value is simply not set.
  * Applied by `sanitizeLiveEntities`, never sent to `apps/nlp`.
+ *
+ * TASK-1077 — plus `dropLabels` (labels that are no finding unless the span holds a lexicon term),
+ * `allergyLabel` + `allergyCues` (+ optional `allergyFrom`: a mention the note states as an allergy
+ * takes that label — set only when BOTH a label and cues are present) and `valueContextCues` (a bare
+ * ratio is served only with the cue the note names before it, "BP 150/95").
  */
 export function readNerEntityHygiene(metadata: unknown): EntityHygieneConfig & { labelRules: LabelRule[] } {
   const labelRules = readNerLabelRules(metadata);
@@ -95,12 +100,24 @@ export function readNerEntityHygiene(metadata: unknown): EntityHygieneConfig & {
   const fillerWords = strings(t.fillerWords);
   const labelPrecedence = strings(t.labelPrecedence);
   const minChars = typeof t.minChars === 'number' && Number.isInteger(t.minChars) && t.minChars > 0 ? t.minChars : undefined;
+  const dropLabels = strings(t.dropLabels);
+  const allergyLabel = typeof t.allergyLabel === 'string' && t.allergyLabel.trim().length > 0 ? t.allergyLabel.trim() : undefined;
+  const allergyCues = strings(t.allergyCues);
+  const allergyFrom = strings(t.allergyFrom);
+  const valueContextCues = strings(t.valueContextCues);
+  const allergy =
+    allergyLabel && allergyCues && allergyCues.length > 0
+      ? { allergyLabel, allergyCues, ...(allergyFrom && allergyFrom.length > 0 ? { allergyFrom } : {}) }
+      : {};
   return {
     labelRules,
     ...(stoplist && stoplist.length > 0 ? { stoplist } : {}),
     ...(fillerWords && fillerWords.length > 0 ? { fillerWords } : {}),
     ...(minChars !== undefined ? { minChars } : {}),
     ...(labelPrecedence && labelPrecedence.length > 0 ? { labelPrecedence } : {}),
+    ...(dropLabels && dropLabels.length > 0 ? { dropLabels } : {}),
+    ...allergy,
+    ...(valueContextCues && valueContextCues.length > 0 ? { valueContextCues } : {}),
   };
 }
 
