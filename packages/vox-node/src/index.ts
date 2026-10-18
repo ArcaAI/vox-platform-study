@@ -388,6 +388,7 @@ export type {
   FeedbackResponse,
   GenerateSummaryOptions,
   HistoryQuery,
+  KeyFinding,
   LifecycleEvent,
   ReopenOptions,
   SendAttachmentOptions,

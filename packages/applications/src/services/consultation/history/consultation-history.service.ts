@@ -41,6 +41,7 @@ import { SecretsService } from '../../baseServices/_meta/secrets';
 import { assertPromptInspectorAccess } from '../../composed-prompt/prompt-inspector-access';
 import { countGuardrailAggregates, type GuardrailAggregates } from '../../guardrail-evaluation/guardrail-aggregates';
 import { ContextDtoMapper } from '../context/context.dto.mapper';
+import { EncounterKeyFindingsService } from '../key-findings/encounter-key-findings.service';
 import type { VersionDiffResponse } from '../context/dto/version-diff.response';
 import type { FeedbackResponse } from '../feedback/dto/feedback.response';
 import { ConsultationHistoryDtoMapper as Mapper, ACTIVITY_KIND_ITEM_TYPES } from './consultation-history.dto.mapper';
@@ -202,6 +203,8 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     @Inject(SummaryMetaRepository)
     private readonly summaryMetas?: SummaryMetaRepository,
     @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
+    // TASK-1074 — each NOTE item's own encounter's Key Findings. Unwired ⇒ NOTE items carry none.
+    @Optional() private readonly keyFindings?: EncounterKeyFindingsService,
   ) {
     super(eventEmitter, clsService, ResourceType.Consultation);
   }
@@ -362,8 +365,26 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       return item;
     });
 
+    if (this.keyFindings) await this.attachKeyFindings(entries, context.consultationId);
     if (context.admin && this.runReader) await this.attachRuns(entries, context);
     return entries;
+  }
+
+  /**
+   * TASK-1074 (key-findings contract) — `keyFindings` + `keyFindingsEncounterSeq` on every NOTE item
+   * that carries its content, read for THAT note's encounter and located in THAT content (the
+   * broker's per-encounter note read). Enrichment only: a failed read leaves the item without them.
+   */
+  private async attachKeyFindings(entries: ActivityEntry[], consultationId: string): Promise<void> {
+    for (const entry of entries) {
+      if (entry.entryType !== 'item' || entry.kind !== 'NOTE' || typeof entry.latestVersion.content !== 'string') continue;
+      try {
+        const found = await this.keyFindings!.forNote({ consultationId, encounterSeq: entry.encounterSeq, content: entry.latestVersion.content });
+        if (found) Object.assign(entry, found);
+      } catch (error) {
+        this.logger.warn(`Key findings unreadable for a NOTE item: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }
 
   /**
