@@ -184,6 +184,9 @@ export class FactLedgerService {
             consultationId,
             regionItems: { input: chunkItemRefs(chunk) },
             correlation: { runKey: runKeyOf(callIndex) },
+            // TASK-1078 — the ledger is an internal extraction: its outbound classifier warnings are
+            // recorded, not noticed; the note built from it is screened (and warns) on its own.
+            responseUse: 'extraction',
           },
         });
         outcomes.push({ ...parseModelOutput(result.text), result, startedAt, endedAt: new Date() });

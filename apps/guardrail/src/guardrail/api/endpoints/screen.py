@@ -180,6 +180,13 @@ class OutboundScreenRequest(BaseModel):
         "that is the ONLY blocking check is taken at `warn` (detect-only: a "
         "`guardrail.warning` notice, never a hold). `cloud` / absent — unchanged.",
     )
+    response_use: Literal["clinical", "extraction"] | None = Field(
+        default=None,
+        description="TASK-1078: what the response becomes. `extraction` — an internal artifact "
+        "(e.g. the fact ledger), never shown as authored text: an outbound classifier `warn` is "
+        "recorded only (no notice); a configured `block` and every other check are unchanged. "
+        "`clinical` / absent — unchanged.",
+    )
 
 
 class PiiSpanModel(BaseModel):
@@ -589,6 +596,7 @@ async def screen_outbound(request: OutboundScreenRequest, http_request: Request)
                 response_items=_item_refs(request.response_items),
                 prompt_context=request.prompt_context,
                 locality=request.locality,
+                response_use=request.response_use,
             )
     except HTTPException:
         raise

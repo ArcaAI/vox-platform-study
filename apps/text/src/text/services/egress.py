@@ -73,6 +73,7 @@ __all__ = [
     "InboundResult",
     "RegionItems",
     "SystemTrust",
+    "governed_directive_digest",
     "prepare_egress",
     "prepare_text_egress",
     "record_outbound_data_findings",
@@ -163,6 +164,20 @@ def _governance_outcome(request: Any) -> str:
     return "governed" if digest == governance.composed_digest else "mismatch"
 
 
+def governed_directive_digest(request: Any) -> str | None:
+    """TASK-1078 — the claimed digest of the composer's trailing directive, or ``None``.
+
+    Only a request whose system prompt is GOVERNED carries a usable claim: the claim rides inside
+    ``system_governance``, which the gateway strips from every client body, so a verified system
+    digest is what says the composer built this request. The digest itself is matched against the
+    exact stretch in :func:`_screen_regions`.
+    """
+    if _governance_outcome(request) != "governed":
+        return None
+    digest = getattr(getattr(request, "system_governance", None), "directive_digest", None)
+    return digest if isinstance(digest, str) and digest else None
+
+
 def system_prompt_is_governed(request: Any) -> bool:
     """``True`` iff ``sha256(system_prompt)`` equals the claimed ``composed_digest``.
 
@@ -235,8 +250,24 @@ class _ScreenRegion:
         self.text += source[start:end]
 
 
+def _is_governed_directive(
+    ranges: list[tuple[str, int, int]], position: int, text: str, digest: str | None
+) -> bool:
+    """TASK-1078 — the prompt's LAST outside-block stretch, after a block, matching ``digest``."""
+    if digest is None or position != len(ranges) - 1 or position == 0:
+        return False
+    key, start, end = ranges[position]
+    if key != _OUTSIDE:
+        return False
+    return hashlib.sha256(text[start:end].encode("utf-8")).hexdigest() == digest
+
+
 def _screen_regions(
-    segments: list[str], *, system: SystemTrust, outside_trust: str = TRUST_INSTRUCTION
+    segments: list[str],
+    *,
+    system: SystemTrust,
+    outside_trust: str = TRUST_INSTRUCTION,
+    governed_directive: str | None = None,
 ) -> list[_ScreenRegion]:
     """The regions of ``segments`` an ML screen inspects, in first-appearance order.
 
@@ -252,13 +283,21 @@ def _screen_regions(
     ``outside_trust`` overrides the outside-text trust for text THIS service composed
     from clinical input (``/translate``: TASK-1049 F3) — that is data, not an
     instruction anyone authored.
+
+    ``governed_directive`` (TASK-1078) is the verified digest of the composer's trailing
+    directive (:func:`governed_directive_digest`): the prompt's last outside-block stretch, when
+    it follows a block and matches it exactly, is governed text like a governed system prompt —
+    not screened. Any other caller text is screened as before.
     """
     regions: dict[str, _ScreenRegion] = {}
     for index, text in enumerate(segments):
         is_system = index == 0 and system != "absent"
         if is_system and system == "governed":
             continue
-        for key, start, end in keyed_ranges(text, outside=_OUTSIDE):
+        ranges = keyed_ranges(text, outside=_OUTSIDE)
+        for position, (key, start, end) in enumerate(ranges):
+            if index == 1 and _is_governed_directive(ranges, position, text, governed_directive):
+                continue
             trust = TRUST_DATA
             if is_system:
                 key, trust = SYSTEM_REGION, TRUST_INSTRUCTION
@@ -501,6 +540,7 @@ async def run_inbound_gate(
     outside_trust: str = TRUST_INSTRUCTION,
     caller: str | None = None,
     agent_slug: str | None = None,
+    governed_directive: str | None = None,
 ) -> InboundResult:
     """Run the inbound screen and enforce its decision.
 
@@ -546,7 +586,12 @@ async def run_inbound_gate(
         return InboundResult(None, [[] for _ in segments])
     assert_not_in_judge_scope("egress.run_inbound_gate")
 
-    regions = _screen_regions(segments, system=system, outside_trust=outside_trust)
+    regions = _screen_regions(
+        segments,
+        system=system,
+        outside_trust=outside_trust,
+        governed_directive=governed_directive,
+    )
     screen_verdict = await guardrail_client.screen_inbound(
         regions=_screen_wire(regions, region_items),
         tenant_id=tenant_id,

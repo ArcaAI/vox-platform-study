@@ -156,6 +156,8 @@ INBOUND_TASKS: Final = ("jailbreak_detection", "prompt_safety", "prompt_toxicity
 #: clinical note it blocked benign workflow output. An echoed envelope is still caught by
 #: `containment_echo`, and a leaked/complied response by the outbound judges when enabled.
 OUTBOUND_TASKS: Final = ("response_safety", "response_toxicity", "response_refusal")
+#: TASK-1078 — the outbound ``response_use`` of an internal extraction artifact (owner option A).
+RESPONSE_USE_EXTRACTION: Final = "extraction"
 
 #: Every check DECLARES its posture here, once — not at the call site. The name is
 #: kept for the TASK-886 membership rule; since TASK-1050 an undetermined check
@@ -1607,6 +1609,7 @@ class Screener:
         response_items: Sequence[ItemRef] | None = None,
         prompt_context: str | None = None,
         locality: str | None = None,
+        response_use: str | None = None,
     ) -> GuardrailDecision:
         """Screen a model response before it reaches a clinician (T4/T5/T6).
 
@@ -1615,6 +1618,9 @@ class Screener:
         ``locality`` (C-2, owner OD-3): on a ``local`` provider a ``pii_leak`` that is the
         ONLY blocking check is taken at ``warn`` — detect-only, never a hold. Any other
         blocking check, or a cloud / unknown locality, keeps the configured action.
+        ``response_use`` (TASK-1078, owner option A): an ``extraction`` response — an internal
+        artifact, never shown as authored text — takes an outbound CLASSIFIER ``warn`` at
+        ``ignore`` (recorded, no notice); see :meth:`_extraction_record_only`.
         """
         clean, report = sanitize_untrusted(response, max_chars=self._max_untrusted_chars)
         refs = tuple(response_items or ())
@@ -1639,9 +1645,26 @@ class Screener:
         )
         if locality == LOCALITY_LOCAL:
             checks = self._local_pii_leak_detect_only(checks)
+        if response_use == RESPONSE_USE_EXTRACTION:
+            checks = [self._extraction_record_only(check) for check in checks]
         # TASK-1050 follow-up B: no record-only set any more — every outbound check decides at
         # its configured action (`ignore` = recorded only), so there are no outbound findings.
         return self._finish(DIRECTION_OUTBOUND, checks, report)
+
+    def _extraction_record_only(self, check: CheckOutcome) -> CheckOutcome:
+        """TASK-1078 — an extraction's classifier ``warn`` is recorded only (``ignore``).
+
+        The facts an extraction carries reach the clinician through the NOTE, whose own outbound
+        screen warns; a notice on the internal artifact is a duplicate the clinician cannot act on.
+        Only ever a ``warn`` → ``ignore`` downgrade of the three outbound classifiers: a configured
+        ``block``, an outage (``unverified``) and every other check keep their action.
+        """
+        if check.name not in OUTBOUND_TASKS:
+            return check
+        decided = self._decide(DIRECTION_OUTBOUND, check)
+        if decided.effective_action_taken != TAKEN_WARN:
+            return check
+        return dataclasses.replace(decided, action_taken=TAKEN_IGNORE)
 
     def _local_pii_leak_detect_only(self, checks: list[CheckOutcome]) -> list[CheckOutcome]:
         """OD-3: a local provider's ``pii_leak`` block, when it is the ONLY block, warns.

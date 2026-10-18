@@ -43,8 +43,31 @@ import {
   screenedVersionsFor,
 } from './guardrail-hold.rules';
 import { acknowledgementOf, isBlockNotice, toNoticeView, type GuardrailNoticeView } from './guardrail-wire';
+import { readGoverningEngineMarker, type GoverningEngineMarker } from '../consultation/governing-engine';
 import { IGuardrailHoldService, guardrailDeferredOutcomeOf, pausedOnNoticeIdOf, type GuardrailHoldService } from './guardrail-hold.service';
 import type { IGuardrailNoticeService } from './IGuardrailNoticeService';
+
+/** The `resolution` an OPEN warning of a superseded governing run is listed with (TASK-1078). */
+export const GUARDRAIL_NOTICE_SUPERSEDED_RESOLUTION = 'superseded';
+
+/**
+ * TASK-1078 — an OPEN warning / unverified notice raised by a governing run the consultation has since
+ * SUPERSEDED (a regenerate, a resumed recording): the run named as `supersededRunId`, or any other run
+ * whose notice predates the current run's hand-over (`decidedAt`) — an older link of the chain. The
+ * current run, run-less (live path) notices and a run raised after the hand-over are never matched,
+ * and neither is a BLOCK: a hold is released only through its resume, never by a read.
+ */
+export function isSupersededRunWarning(notice: GuardrailNoticeEntity, marker: GoverningEngineMarker | null): boolean {
+  if (!marker || !notice.runId || notice.runId === marker.workflowRunId) return false;
+  if (String(notice.status) !== GuardrailNoticeStatus.OPEN || isBlockNotice(notice)) return false;
+  if (notice.runId === marker.supersededRunId) return true;
+  const decidedAt = marker.decidedAt ? new Date(marker.decidedAt).getTime() : Number.NaN;
+  return Number.isFinite(decidedAt) && new Date(notice.createdAt).getTime() < decidedAt;
+}
+
+function supersededView(view: GuardrailNoticeView): GuardrailNoticeView {
+  return { ...view, status: 'resolved', resolution: GUARDRAIL_NOTICE_SUPERSEDED_RESOLUTION };
+}
 
 /** How many closed (acknowledged / resolved) notices a list carries beside every open one. */
 export const GUARDRAIL_NOTICE_RECENT_LIMIT = 20;
@@ -141,9 +164,15 @@ export class GuardrailNoticeService extends BaseService implements IGuardrailNot
     const seen = new Set<string>();
     const rows = [...open, ...recent].filter((notice) => !seen.has(notice.id) && seen.add(notice.id));
     rows.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    // TASK-1078 — a regenerate / resume supersedes the governing run; the superseded run's open
+    // warnings stay in the history (the row is untouched) but are no longer awaiting anyone.
+    const marker = readGoverningEngineMarker(consultation.metadata);
+    const superseded = (notice: GuardrailNoticeEntity) => isSupersededRunWarning(notice, marker);
     return {
-      notices: rows.map((notice) => toNoticeView(notice)),
-      unacknowledgedNoticeIds: rows.filter((notice) => String(notice.status) === GuardrailNoticeStatus.OPEN).map((notice) => notice.id),
+      notices: rows.map((notice) => (superseded(notice) ? supersededView(toNoticeView(notice)) : toNoticeView(notice))),
+      unacknowledgedNoticeIds: rows
+        .filter((notice) => String(notice.status) === GuardrailNoticeStatus.OPEN && !superseded(notice))
+        .map((notice) => notice.id),
     };
   }
 
