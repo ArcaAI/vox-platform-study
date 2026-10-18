@@ -82,3 +82,52 @@ describe('createAudioRecord — body tenantId is optional (contextItemId path)',
     await expect(c.createAudioRecord(req, { contextItemId: 'c' } as any, TENANT)).resolves.toEqual({ id: 'a' });
   });
 });
+
+describe('recordStreamingUsage — tenant pin', () => {
+  const make = () => {
+    let active: Record<string, unknown> = { tenantId: SYSTEM };
+    let seen: unknown;
+    const cls = {
+      get: vi.fn((k: string) => active[k]),
+      set: vi.fn((k: string, v: unknown) => {
+        active[k] = v;
+      }),
+      run: vi.fn(async (fn: () => unknown) => {
+        const parent = active;
+        active = { ...parent };
+        try {
+          return await fn();
+        } finally {
+          active = parent;
+        }
+      }),
+    };
+    const streaming: any = {
+      recordStreamingUsageFromSummary: vi.fn(async () => {
+        seen = cls.get('tenantId');
+      }),
+    };
+    const c = new SttInternalController({} as any, undefined, cls as any, { getSecretOptional: vi.fn(async () => 'gw') } as any, streaming);
+    const req = { apiKey: { id: 'k' }, headers: { 'x-internal-service-key': 'gw' } } as any;
+    return { c, req, streaming, seen: () => seen };
+  };
+
+  it('runs the job-row close and metering under the pinned tenant', async () => {
+    const { c, req, seen } = make();
+    await expect(c.recordStreamingUsage(req, TENANT, { session_id: 's', tenant_id: TENANT, interrupted: false } as any)).resolves.toEqual({
+      recorded: true,
+    });
+    expect(seen()).toBe(TENANT);
+  });
+
+  it('missing or mismatched header is 400 and nothing is recorded', async () => {
+    const { c, req, streaming } = make();
+    await expect(c.recordStreamingUsage(req, undefined, { session_id: 's', tenant_id: TENANT, interrupted: false } as any)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(c.recordStreamingUsage(req, SYSTEM, { session_id: 's', tenant_id: TENANT, interrupted: false } as any)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(streaming.recordStreamingUsageFromSummary).not.toHaveBeenCalled();
+  });
+});
