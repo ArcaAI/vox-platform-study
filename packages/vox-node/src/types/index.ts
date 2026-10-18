@@ -211,6 +211,7 @@ export type {
   FeedbackTarget,
   FeedbackTargetKind,
   GenerateSummaryOptions,
+  KeyFinding,
   HistoryQuery,
   LifecycleEvent,
   LifecycleEventType,

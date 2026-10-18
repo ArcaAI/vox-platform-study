@@ -4,6 +4,7 @@ import { SYSTEM_TENANT_ID, type AiModelEntity } from '@arcaai/domains';
 import { IActiveUserContext } from '../../../interfaces';
 import { derivedLocalPath } from '../../ai-model/constants';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
+import type { LabelRule } from '../live-documentation/realtime/entity-hygiene';
 
 /** The routing-policy task key clinical NER selects through (SUPER_ADMIN-only, SYSTEM-row resolution only). */
 export const NLP_NER_TASK_KEY = 'nlp.ner';
@@ -39,6 +40,64 @@ export function readClinicalTaxonomy(metadata: unknown): Record<string, unknown>
   const candidate = (metadata as Record<string, unknown>)[CLINICAL_TAXONOMY_METADATA_KEY];
   if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return undefined;
   return candidate as Record<string, unknown>;
+}
+
+/** TASK-1074 — the `_metadata.labelTaxonomy` key whose per-label term lists correct a mislabelled mention. */
+export const NER_LABEL_LEXICON_KEY = 'lexicon';
+
+/**
+ * TASK-1074 (owner decision a) — the NER label-correction rules declared on the selected model's
+ * label taxonomy: `labelTaxonomy.lexicon` is `{ <TARGET_LABEL>: { terms: string[], from?: string[] } }`,
+ * read as "a mention whose normalised text is one of `terms`, labelled one of `from` (any label when
+ * absent), is a `<TARGET_LABEL>`". A property OF THE CHECKPOINT (which surface forms it mislabels),
+ * so it rides on the row like `clinicalTaxonomy`, never in gateway code.
+ *
+ * Absent, non-object or malformed ⇒ `[]` (no correction), never an invented default; a malformed
+ * entry is dropped on its own. Applied by `sanitizeLiveEntities`, never sent to `apps/nlp`.
+ */
+export function readNerLabelRules(metadata: unknown): LabelRule[] {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) return [];
+  const taxonomy = (metadata as Record<string, unknown>).labelTaxonomy;
+  if (!taxonomy || typeof taxonomy !== 'object' || Array.isArray(taxonomy)) return [];
+  const lexicon = (taxonomy as Record<string, unknown>)[NER_LABEL_LEXICON_KEY];
+  if (!lexicon || typeof lexicon !== 'object' || Array.isArray(lexicon)) return [];
+  const strings = (value: unknown): string[] =>
+    Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0) : [];
+  const rules: LabelRule[] = [];
+  for (const [to, entry] of Object.entries(lexicon as Record<string, unknown>)) {
+    if (!to.trim() || !entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const terms = strings((entry as Record<string, unknown>).terms);
+    if (terms.length === 0) continue;
+    const from = strings((entry as Record<string, unknown>).from);
+    rules.push({ terms, ...(from.length > 0 ? { from } : {}), to });
+  }
+  return rules;
+}
+
+/** TASK-1074 — one `nlp.ner` read: the wire injection plus the selected row's label-correction rules. */
+export interface NerModelSelection {
+  injection: NerModelInjection;
+  labelRules: LabelRule[];
+}
+
+/** {@link resolveNerModelInjection} plus {@link readNerLabelRules} of the SAME selected row. Same fail-closed posture. */
+export async function resolveNerModelSelection(
+  routingPolicies: IAiRoutingPolicyService | undefined,
+  cls: ClsService<IActiveUserContext> | undefined,
+  logger: Logger,
+): Promise<NerModelSelection> {
+  const model = await resolveSystemTaskModel(routingPolicies, cls, logger, NLP_NER_TASK_KEY);
+  return { injection: nerInjectionOf(model), labelRules: readNerLabelRules(model.metaData) };
+}
+
+function nerInjectionOf(model: AiModelEntity): NerModelInjection {
+  const clinicalTaxonomy = readClinicalTaxonomy(model.metaData);
+  const modelPath = derivedLocalPath(model);
+  return {
+    model_name: model.sourceUri,
+    ...(modelPath ? { model_path: modelPath } : {}),
+    ...(clinicalTaxonomy ? { clinical_taxonomy: clinicalTaxonomy } : {}),
+  };
 }
 
 /**
@@ -113,14 +172,7 @@ export async function resolveNerModelInjection(
   cls: ClsService<IActiveUserContext> | undefined,
   logger: Logger,
 ): Promise<NerModelInjection> {
-  const model = await resolveSystemTaskModel(routingPolicies, cls, logger, NLP_NER_TASK_KEY);
-  const clinicalTaxonomy = readClinicalTaxonomy(model.metaData);
-  const modelPath = derivedLocalPath(model);
-  return {
-    model_name: model.sourceUri,
-    ...(modelPath ? { model_path: modelPath } : {}),
-    ...(clinicalTaxonomy ? { clinical_taxonomy: clinicalTaxonomy } : {}),
-  };
+  return nerInjectionOf(await resolveSystemTaskModel(routingPolicies, cls, logger, NLP_NER_TASK_KEY));
 }
 
 /**

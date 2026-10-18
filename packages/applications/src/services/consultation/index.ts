@@ -53,6 +53,7 @@ export * from './attachment';
 export * from './feedback';
 export * from './fact-ledger';
 export * from './history';
+export * from './key-findings';
 export * from './encounter';
 export * from './lifecycle';
 export * from './transcript-record';

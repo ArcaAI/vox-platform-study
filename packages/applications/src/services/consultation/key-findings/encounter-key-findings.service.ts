@@ -1,0 +1,98 @@
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
+import { ContextItemRepository, NamedEntityRepository } from '@arcaai/domains';
+import type { IActiveUserContext } from '../../../interfaces';
+import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
+import type { LabelRule } from '../live-documentation/realtime/entity-hygiene';
+import { NLP_NER_TASK_KEY, readNerLabelRules, resolveSystemTaskModel } from '../shared/resolveNerModelSelection';
+import { buildKeyFindings, type KeyFindingSectionSpan } from './build-key-findings';
+import type { KeyFindingDto } from './dto/key-finding.dto';
+
+/** The `metaData.subType` of the live note's durable snapshot — one row per encounter. */
+const LIVE_SNAPSHOT_SUBTYPE = 'LIVE_SOAP_SNAPSHOT';
+
+export interface EncounterKeyFindings {
+  keyFindings: KeyFindingDto[];
+  /** The encounter the findings belong to (= the note's `encounterSeq`). */
+  keyFindingsEncounterSeq: number;
+}
+
+export interface KeyFindingsNote {
+  consultationId: string;
+  encounterSeq?: number | null;
+  content?: string | null;
+  sections?: readonly KeyFindingSectionSpan[];
+}
+
+/**
+ * TASK-1074 (key-findings contract) — the Key Findings HOPE serves WITH an encounter's note.
+ *
+ * Storage is the one the live lane already writes per encounter: the encounter's live-note snapshot
+ * (`PRE_SUMMARY`, `metaData.subType = LIVE_SOAP_SNAPSHOT`, one row per `encounterSeq`) and the
+ * NamedEntity rows hung off it — what the clinician saw as Key Findings while that note was being
+ * written. No second copy is stored: a copy on the note would go stale the moment a clinician edits
+ * it, and every note-writing path (finalize, re-draft, regenerate) would have to keep it in step.
+ *
+ * Read-side, the findings get the SAME hygiene as the live lane (`buildKeyFindings`) with the label
+ * rules of the selected `nlp.ner` model, and are located in the note content being served.
+ *
+ * Enrichment, never a precondition: `null` (field absent — the client keeps its own cache) when the
+ * note has no encounter or the entity read fails; an unresolvable NER election only drops the label
+ * rules. An encounter with no stored live entities answers an EMPTY list — "this note has none".
+ */
+@Injectable()
+export class EncounterKeyFindingsService {
+  private readonly logger = new Logger(EncounterKeyFindingsService.name);
+
+  constructor(
+    private readonly contextItemRepository: ContextItemRepository,
+    private readonly namedEntityRepository: NamedEntityRepository,
+    private readonly cls: ClsService<IActiveUserContext>,
+    @Optional() @Inject(IAiRoutingPolicyService) private readonly routingPolicies?: IAiRoutingPolicyService,
+  ) {}
+
+  async forNote(note: KeyFindingsNote): Promise<EncounterKeyFindings | null> {
+    const encounterSeq = note.encounterSeq;
+    if (typeof encounterSeq !== 'number') return null;
+    let entities: Array<{ text: string; type: string }>;
+    try {
+      const snapshots = (await this.contextItemRepository.findPreSummaries(note.consultationId)).filter(
+        (row) =>
+          (row.metaData as Record<string, unknown> | null | undefined)?.subType === LIVE_SNAPSHOT_SUBTYPE && (row.encounterSeq ?? 1) === encounterSeq,
+      );
+      entities = [];
+      for (const snapshot of snapshots) {
+        for (const row of await this.namedEntityRepository.findByContextItem(snapshot.id)) {
+          entities.push({ text: row.text ?? '', type: row.className ?? '' });
+        }
+      }
+    } catch (error) {
+      this.logger.warn({
+        message: 'Key findings could not be read for the note — served without them',
+        consultationId: note.consultationId,
+        encounterSeq,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+    const labelRules = entities.length > 0 ? await this.labelRules() : [];
+    return {
+      keyFindings: buildKeyFindings(entities, note.content ?? '', { labelRules, ...(note.sections ? { sections: note.sections } : {}) }),
+      keyFindingsEncounterSeq: encounterSeq,
+    };
+  }
+
+  /** The selected `nlp.ner` row's `labelTaxonomy.lexicon` rules; `[]` when the election cannot be read. */
+  private async labelRules(): Promise<LabelRule[]> {
+    try {
+      const model = await resolveSystemTaskModel(this.routingPolicies, this.cls, this.logger, NLP_NER_TASK_KEY);
+      return readNerLabelRules(model.metaData);
+    } catch (error) {
+      this.logger.warn({
+        message: 'NER label rules unavailable for the note`s key findings — served without label correction',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return [];
+    }
+  }
+}

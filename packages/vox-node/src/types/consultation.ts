@@ -7,7 +7,7 @@
  * `/api/v1/consultations/jobs/:jobId*`.
  */
 
-import type { ConsultationProcessing, GoverningRunSummary } from '@arcaai/types';
+import type { ConsultationProcessing, GoverningRunSummary, KeyFinding } from '@arcaai/types';
 import type { ConsultationStatus as ConsultationLifecycleStatus } from '@arcaai/types';
 import type { GuardrailResultFields } from './guardrail';
 
@@ -296,6 +296,13 @@ export interface ConsultationSummaryResponse extends GuardrailResultFields {
   encounterSeq?: number;
   /** `summaries.latest` only (TASK-1068) — why this note version exists. */
   reason?: NoteVersionReason;
+  /**
+   * `summaries.latest` only (TASK-1074) — the Key Findings of the note's encounter, offsets into
+   * {@link ConsultationSummaryResponse.content}. `[]` = none; absent = an older gateway.
+   */
+  keyFindings?: KeyFinding[];
+  /** `summaries.latest` only (TASK-1074) — the encounter `keyFindings` belong to (= {@link encounterSeq}). */
+  keyFindingsEncounterSeq?: number;
 }
 
 /**

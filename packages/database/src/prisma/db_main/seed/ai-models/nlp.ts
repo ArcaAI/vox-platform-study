@@ -10,6 +10,7 @@ import {
   type AiModelJudgeSeed,
   type AiModelSeed,
   type GuardrailPolicySeedValue,
+  type LabelTaxonomy,
 } from './shared';
 
 /**
@@ -145,6 +146,38 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
     metaData: {
       // TASK-1055 owner default alignment (2026-10-09): GPU 0, with GLiGuard and Whisper ML-EN.
       residency: { defaultDevice: 'gpu0' },
+      // TASK-1074 (owner decision a) — label correction for what this checkpoint mislabels: a drug
+      // spoken as an allergy ("allergic to penicillin") can come back as DISEASE_DISORDER. The live NER tool reads this off the SELECTED row and relabels an exact (normalised) match; the
+      // terms are a small seed set a platform admin extends on the row, never a list in code.
+      labelTaxonomy: {
+        lexicon: {
+          MEDICATION: {
+            from: ['DISEASE_DISORDER', 'SIGN_SYMPTOM', 'OTHER_ENTITY'],
+            terms: [
+              'penicillin',
+              'amoxicillin',
+              'ampicillin',
+              'cephalexin',
+              'sulfa',
+              'sulfonamide',
+              'aspirin',
+              'ibuprofen',
+              'paracetamol',
+              'acetaminophen',
+              'codeine',
+              'morphine',
+              'metformin',
+              'insulin',
+              'amlodipine',
+              'lisinopril',
+              'metoprolol',
+              'atorvastatin',
+              'allopurinol',
+              'levothyroxine',
+            ],
+          },
+        },
+      },
       clinicalTaxonomy: {
         tokenClassifier: {
           aggregationStrategy: 'simple',
@@ -1095,9 +1128,14 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
  * `guardrail.injection`, `guardrail.pii`, `guardrail.pii.spans`), pinned by `task-1050-guardrail-seed.test.ts`.
  * Derived rather than written twice per row, so the default cannot drift from the value it defaults.
  */
+function declaresClassifierTaxonomy(taxonomy: LabelTaxonomy | undefined): boolean {
+  // TASK-1074 — a NER row's lexicon-only taxonomy has no classifier threshold to reset.
+  return taxonomy !== undefined && (['threshold', 'labels', 'benignLabels', 'tasks'] as const).some((key) => taxonomy[key] !== undefined);
+}
+
 function withLabelTaxonomyDefaults(rows: AiModelSeed[]): AiModelSeed[] {
   return rows.map((row) =>
-    row.metaData?.labelTaxonomy === undefined
+    !declaresClassifierTaxonomy(row.metaData?.labelTaxonomy)
       ? row
       : { ...row, metaData: { ...row.metaData, labelTaxonomyDefaults: structuredClone(row.metaData.labelTaxonomy) } },
   );

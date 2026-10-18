@@ -110,7 +110,8 @@ export class ConsultationActivityPageResponse implements ConsultationActivityPag
     items: { type: 'object' },
     description:
       'Oldest first. Each entry is discriminated by `entryType`: `item` (a context item with its latest version), `segment_run` (consecutive transcript segments of one encounter), `feedback`, or `lifecycle`. ' +
-      'An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050).',
+      'An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050). ' +
+      'A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable.',
   })
   items!: ActivityEntry[];
   @ApiProperty({ type: String, nullable: true }) nextCursor!: string | null;

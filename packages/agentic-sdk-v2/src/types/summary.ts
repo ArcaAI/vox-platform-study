@@ -4,7 +4,7 @@
  * Types for summary generation and DNA writing style.
  */
 
-import type { GuardrailNotice } from '@arcaai/types';
+import type { GuardrailNotice, KeyFinding } from '@arcaai/types';
 
 // =============================================================================
 // Summary Types
@@ -100,6 +100,10 @@ export interface SummaryResponse {
   encounterSeq?: number;
   /** `…/summary/latest` only (TASK-1068) — why this note version exists. */
   reason?: NoteVersionReason;
+  /** `…/summary/latest` only (TASK-1074) — the note's encounter's Key Findings, offsets into `content`. Absent on an older gateway. */
+  keyFindings?: KeyFinding[];
+  /** `…/summary/latest` only (TASK-1074) — the encounter `keyFindings` belong to. */
+  keyFindingsEncounterSeq?: number;
 }
 
 /**

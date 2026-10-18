@@ -372,6 +372,19 @@ export interface ItemVersionDetail extends ItemVersionSummary {
   mediaId?: string | null;
 }
 
+/**
+ * TASK-1074 (key-findings contract) — one Key Finding of an encounter, served WITH that encounter's
+ * note (`summary/latest`, history NOTE items). `start`/`end` index the note content it is served
+ * with and are absent when that content does not carry the mention; `sectionKey` names the section.
+ */
+export interface KeyFinding {
+  text: string;
+  type: string;
+  start?: number;
+  end?: number;
+  sectionKey?: string;
+}
+
 export interface ActivityItemEntry {
   entryType: 'item';
   id: string;
@@ -398,6 +411,13 @@ export interface ActivityItemEntry {
   media?: { mediaId: string; url?: string; durationMs?: number };
   /** TASK-1050 — the item's guardrail marker (`ContextItem.guardrailStatus`); absent on an older gateway. */
   guardrailStatus?: 'CLEAN' | 'WARNED' | 'BLOCKED' | 'WITHHELD';
+  /**
+   * TASK-1074 — NOTE items only: this note's own encounter's Key Findings, located in
+   * `latestVersion.content`. `[]` = none; absent = unavailable (an older gateway — keep any cache).
+   */
+  keyFindings?: KeyFinding[];
+  /** TASK-1074 — the encounter `keyFindings` belong to (= this item's `encounterSeq`). */
+  keyFindingsEncounterSeq?: number;
 }
 
 export interface ActivitySegmentRunEntry {

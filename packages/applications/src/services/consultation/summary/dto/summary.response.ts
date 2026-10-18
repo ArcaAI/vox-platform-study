@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { KeyFindingDto } from '../../key-findings/dto/key-finding.dto';
 
 /**
  * TASK-1001 (wave 2, final note) — a passage of one section of the note that ANOTHER section of the
@@ -118,6 +119,18 @@ export class SummaryResponse {
     type: [SummaryNoteSectionDto],
   })
   sections?: SummaryNoteSectionDto[];
+
+  // TASK-1074 (key-findings contract) — `GET :id/summary/latest` only, optional and additive.
+
+  @ApiPropertyOptional({
+    description:
+      "`GET :id/summary/latest` only — the Key Findings of the note's encounter (its live entities after the entity hygiene and the NER model's label rules), offsets into THIS `content`. `[]` = the encounter has none; absent = unavailable (keep any cached findings).",
+    type: [KeyFindingDto],
+  })
+  keyFindings?: KeyFindingDto[];
+
+  @ApiPropertyOptional({ description: '`GET :id/summary/latest` only — the encounter `keyFindings` belong to (= the note`s `encounterSeq`).' })
+  keyFindingsEncounterSeq?: number;
 
   // TASK-1068 (note-version contract) — `GET :id/summary/latest` only, all optional and additive.
 

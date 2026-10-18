@@ -6,6 +6,7 @@ import { ConsultationActivityFeedbackSourceToken, IConsultationHistoryServiceTok
 import { IConsultationFeedbackServiceToken } from '../feedback/IConsultationFeedbackService';
 import { ConsultationFeedbackServiceModule } from '../feedback/consultation-feedback.service.module';
 import { AiActivityRunServiceModule } from '../../ai-activity-run/ai-activity-run.service.module';
+import { EncounterKeyFindingsModule } from '../key-findings/encounter-key-findings.module';
 
 /**
  * `ConsultationHistoryService` DI module — a read-only projection over the consultation's items,
@@ -16,7 +17,7 @@ import { AiActivityRunServiceModule } from '../../ai-activity-run/ai-activity-ru
  * bound where the feedback and run-record modules are assembled.
  */
 @Module({
-  imports: [ConsultationFeedbackServiceModule, AiActivityRunServiceModule, CommonServiceModule, CoreDatabaseModule],
+  imports: [ConsultationFeedbackServiceModule, AiActivityRunServiceModule, CommonServiceModule, CoreDatabaseModule, EncounterKeyFindingsModule],
   providers: [
     ConsultationHistoryService,
     { provide: ConsultationActivityFeedbackSourceToken, useExisting: IConsultationFeedbackServiceToken },

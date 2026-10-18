@@ -38,6 +38,7 @@ export type {
   FeedbackReasonCode,
   FeedbackTarget,
   FeedbackTargetKind,
+  KeyFinding,
   LifecycleEvent,
   LifecycleEventType,
   RunSummary,
