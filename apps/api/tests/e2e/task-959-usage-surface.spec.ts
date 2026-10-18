@@ -231,7 +231,13 @@ test.describe('TASK-959 — a billed second reaches the screen', () => {
     const sessionId = `task-959-surface-${randomUUID()}`;
     const since = new Date();
     const post = await request.post('/api/v1/internal/stt/streaming/usage', {
-      headers: { 'X-API-Key': SEEDED_API_KEY_SERVICE_ACCOUNT, 'Content-Type': 'application/json' },
+      headers: {
+        'X-API-Key': SEEDED_API_KEY_SERVICE_ACCOUNT,
+        'Content-Type': 'application/json',
+        // TASK-1074: streaming usage is a tenant-pinned internal call (worker key now on SYSTEM).
+        'X-Internal-Service-Key': SEEDED_API_KEY_SERVICE_ACCOUNT,
+        'X-Internal-Tenant-Id': TENANT_GLOBAL,
+      },
       data: {
         session_id: sessionId,
         tenant_id: TENANT_GLOBAL,

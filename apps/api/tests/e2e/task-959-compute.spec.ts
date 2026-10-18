@@ -339,7 +339,13 @@ test.describe('TASK-959 §10.2 — the STT teardown wire produces the units the 
   const BYOK_SECONDS = 1.5;
 
   /** The reaper authenticates as the platform SERVICE_ACCOUNT — the only principal holding `internal:stt:worker`. */
-  const asStt = { 'X-API-Key': SEEDED_API_KEY_SERVICE_ACCOUNT, 'Content-Type': 'application/json' };
+  const asStt = {
+    'X-API-Key': SEEDED_API_KEY_SERVICE_ACCOUNT,
+    'Content-Type': 'application/json',
+    // TASK-1074: streaming usage is a tenant-pinned internal call (worker key now on SYSTEM).
+    'X-Internal-Service-Key': SEEDED_API_KEY_SERVICE_ACCOUNT,
+    'X-Internal-Tenant-Id': TENANT_GLOBAL,
+  };
 
   let rows: LedgerRow[];
 

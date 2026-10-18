@@ -289,10 +289,21 @@ export class SttInternalController {
       'The STT inactivity reaper POSTs the teardown summary it built for a session whose gateway caller crashed and whose ' +
       'removal retries were exhausted, so the transcribe.stream usage is still metered. Idempotent on the session id.',
   })
-  async recordStreamingUsage(@Req() request: RequestWithAuth, @Body() dto: SttStreamingUsagePushbackRequest): Promise<{ recorded: boolean }> {
+  async recordStreamingUsage(
+    @Req() request: RequestWithAuth,
+    @Headers('x-internal-tenant-id') tenantId: string | undefined,
+    @Body() dto: SttStreamingUsagePushbackRequest,
+  ): Promise<{ recorded: boolean }> {
     this.ensureInternalApiKey(request);
     const { interrupted, ...summary } = dto;
-    await this.streamingSession?.recordStreamingUsageFromSummary(summary as unknown as StreamingSessionTeardownSummary, interrupted);
+    // TASK-1074: the job-row close reads tenant-scoped rows, so the worker key's own tenant
+    // (SYSTEM) must never stand in for the session's tenant.
+    const pinned = this.requireMatchingPin(tenantId, (summary as { tenant_id?: string }).tenant_id, 'streaming usage');
+    await this.runTenantPinned(request, pinned, () =>
+      this.streamingSession
+        ? this.streamingSession.recordStreamingUsageFromSummary(summary as unknown as StreamingSessionTeardownSummary, interrupted)
+        : Promise.resolve(),
+    );
     return { recorded: true };
   }
 
@@ -375,7 +386,11 @@ export class SttInternalController {
 
   @Post('audio-records')
   @ApiOperation({ summary: 'Create audio record linked to context item' })
-  @ApiHeader({ name: 'X-Internal-Tenant-Id', required: true, description: 'The tenant the audio belongs to; must equal the body `tenantId` when one is sent.' })
+  @ApiHeader({
+    name: 'X-Internal-Tenant-Id',
+    required: true,
+    description: 'The tenant the audio belongs to; must equal the body `tenantId` when one is sent.',
+  })
   @ApiResponse({ status: 400, description: 'Missing `X-Internal-Tenant-Id`, or it names a different tenant than the body.' })
   async createAudioRecord(
     @Req() request: RequestWithAuth,
