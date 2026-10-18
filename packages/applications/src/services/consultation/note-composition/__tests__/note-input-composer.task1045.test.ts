@@ -219,7 +219,8 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
     ]);
 
     const e1 = plan.blocks.find((block) => block.key === 'encounter_1')!;
-    expect(e1.label).toBe('Encounter 1 transcript (new-visit)');
+    // TASK-1073 D-1 — of two encounters, the earlier one is named the previous visit.
+    expect(e1.label).toMatch(/^Encounter 1 transcript \(new-visit\) — the PREVIOUS VISIT/);
     expect(e1.content.split('\n')).toEqual([
       '[S1 E1 Doctor 00:04] What brings you in today?',
       '[S2 E1 Patient 00:09] Chest tightness for two days. And I am allergic to penicillin.',
@@ -311,7 +312,7 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
     expect(plan.budget.strategy).toBe('ledger_prior');
     expect(keys(plan)).toEqual(['pre_summary', 'prior_visit_summary', 'encounter_1', 'ledger_1', 'results', 'encounter_2', 'today']);
     const e1 = plan.blocks.find((block) => block.key === 'encounter_1')!;
-    expect(e1.label).toBe('Encounter 1 — cited segments');
+    expect(e1.label).toMatch(/^Encounter 1 — cited segments — the PREVIOUS VISIT/);
     // only the segments the ledger cites, in transcript order, never a cut line
     expect(e1.content.split('\n').map((line) => line.slice(0, 4))).toEqual(['[S2 ', '[S3 ']);
     expect(e1.content).not.toContain('in detail');

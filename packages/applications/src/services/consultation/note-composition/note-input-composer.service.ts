@@ -154,6 +154,8 @@ export interface NoteSnapshotEncounter {
   segments: NoteSnapshotSegment[];
   /** The encounter's fact ledger, only when CURRENT (its input digest matches the segments now). */
   ledger: { itemId: string; versionNumber: number; ledger: FactLedgerV1 } | null;
+  /** TASK-1073 — when the encounter started (ISO), from its encounter row; absent ⇒ no time is named. */
+  startedAt?: string | null;
 }
 
 export interface NoteSnapshotText {
@@ -297,6 +299,8 @@ interface InputModel {
   sourceIds: Record<string, NoteSourceId>;
   /** `null` when any spoken encounter has no current ledger — coverage cannot be checked. */
   criticalFacts: NoteCriticalFact[] | null;
+  /** TASK-1073 — the Today block states at least one allergy. */
+  statesAllergy: boolean;
 }
 
 const ISO_DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
@@ -462,8 +466,10 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   const todayFacts = currentSafetyFacts(encounters, superseded, statedReadings);
   const todayFactIds = new Set(todayFacts.map((entry) => entry.fact.factId));
 
+  const roleOf = encounterRoles(encounters);
   const encounterModels: EncounterModel[] = encounters.map((encounter) => {
     const visitType = visitTypeOf(encounter.visitType);
+    const role = roleOf.get(encounter.seq);
     const lines = encounter.segments.map((segment) =>
       renderSegmentLine({
         segmentSeq: segment.segmentSeq,
@@ -483,7 +489,9 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
         ? {
             key: `encounter_${encounter.seq}`,
             role: 'encounter_transcript',
-            label: `Encounter ${encounter.seq} transcript (${visitType})`,
+            label: role
+              ? `Encounter ${encounter.seq} transcript (${visitType}${role.time ? `, ${role.time}` : ''}) — ${role.text}`
+              : `Encounter ${encounter.seq} transcript (${visitType})`,
             lines: verbatimLines,
             items: encounter.segments.filter((_, index) => collapsed.kept.has(index)).map((segment) => ref(segment.id, segment.versionNumber)),
           }
@@ -506,7 +514,7 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
             ? {
                 key: `encounter_${encounter.seq}`,
                 role: 'encounter_transcript',
-                label: `Encounter ${encounter.seq} — cited segments`,
+                label: role ? `Encounter ${encounter.seq} — cited segments — ${role.text}` : `Encounter ${encounter.seq} — cited segments`,
                 lines: citedLines,
                 items: citedItems,
               }
@@ -703,11 +711,91 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     drafts,
     sourceIds,
     criticalFacts: ledgersComplete ? criticalFacts : null,
+    statesAllergy: todayFacts.some((entry) => entry.fact.kind === 'allergy'),
   };
+}
+
+/** `YYYY-MM-DD HH:MM UTC` of an ISO timestamp, or `null`. */
+function utcMinuteOf(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  return `${at.toISOString().slice(0, 10)} ${at.toISOString().slice(11, 16)} UTC`;
+}
+
+/** `6 minutes` / `3 hours` / `2 days` between two ISO timestamps, or `null`. */
+function elapsedBetween(from: string | null | undefined, to: string | null | undefined): string | null {
+  if (!from || !to) return null;
+  const ms = new Date(to).getTime() - new Date(from).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 120) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} hours`;
+  return `${Math.round(hours / 24)} days`;
+}
+
+/**
+ * TASK-1073 D-1 — what each SPOKEN encounter of a multi-encounter consultation is to the note: the
+ * latest is the current visit; the one before it is the PREVIOUS visit (the interval runs from it,
+ * and its orders and plan are the plan the current visit reviews); any older one is an earlier visit.
+ * Every encounter of a consultation is the same case, so the earlier encounter — minutes or days
+ * before — is the patient's most recent previous visit, not the clinic's older records. Empty for a
+ * single encounter, whose block keeps its plain label.
+ */
+function encounterRoles(encounters: readonly NoteSnapshotEncounter[]): Map<number, { time: string | null; text: string }> {
+  const spoken = encounters.filter((encounter) => encounter.segments.length > 0).sort((a, b) => a.seq - b.seq);
+  const roles = new Map<number, { time: string | null; text: string }>();
+  if (spoken.length < 2) return roles;
+  const last = spoken[spoken.length - 1]!;
+  const previous = spoken[spoken.length - 2]!;
+  for (const encounter of spoken) {
+    const time = utcMinuteOf(encounter.startedAt);
+    if (encounter === last) {
+      const elapsed = elapsedBetween(previous.startedAt, last.startedAt);
+      roles.set(encounter.seq, { time, text: `the CURRENT visit${elapsed ? `, ${elapsed} after Encounter ${previous.seq}` : ''}` });
+    } else if (encounter === previous) {
+      roles.set(encounter.seq, {
+        time,
+        text: `the PREVIOUS VISIT of this patient (an earlier encounter of this consultation): the interval since last visit runs from it, and its orders and plan are the previous plan the current visit reviews`,
+      });
+    } else {
+      roles.set(encounter.seq, { time, text: 'an earlier visit of this consultation' });
+    }
+  }
+  return roles;
 }
 
 const ALLERGY_SECTION = /allerg/i;
 const MEDICATION_SECTION = /medication|medicine|drug|prescri/i;
+/** A heading a model already files an allergy under (the coverage checker's own allergy homes). */
+const ALLERGY_HOME = /allerg|medication|medicine|drug|prescri|subjective/i;
+
+/**
+ * TASK-1073 item 5 — where the allergies go when the template has NO heading that holds them (the
+ * BREN follow-up template: no allergy, medication or subjective heading). The first heading that
+ * opens with, else names, "treatment" and then "history" — the system prompt's "the heading that
+ * holds the history" made concrete, and the same section the coverage checker files a missing
+ * allergy under (`coverage.py` `_KIND_HEADINGS`) — else the first heading. `undefined` when the
+ * template has a home for them, which then needs no instruction.
+ */
+function fallbackAllergyOwner(headings: readonly NoteHeading[]): NoteHeading | undefined {
+  if (headings.length === 0 || headings.some((heading) => ALLERGY_HOME.test(heading.key) || ALLERGY_HOME.test(heading.title))) return undefined;
+  for (const word of ['treatment', 'history']) {
+    const opening = headings.find((heading) => heading.title.toLowerCase().startsWith(word));
+    if (opening) return opening;
+    const naming = headings.find((heading) => new RegExp(`\\b${word}`).test(heading.title.toLowerCase()));
+    if (naming) return naming;
+  }
+  return headings[0];
+}
+
+/** The owner sentence a call writing `owner` carries, or a do-not-repeat one for a call that does not. */
+function allergyOwnerSentence(owner: NoteHeading, writesOwner: boolean): string {
+  return writesOwner
+    ? `Every allergy the input states is written under ${owner.title}, which begins with \`Allergies:\` and each allergen with its reaction.`
+    : `Allergies are stated only under ${owner.title}, which another call writes; do not repeat them here.`;
+}
 
 /**
  * TASK-1069 S4 — the directive of one LATENCY group. Every group shares the same inputs, so each is
@@ -715,7 +803,7 @@ const MEDICATION_SECTION = /medication|medicine|drug|prescri/i;
  * when the note has one — which section owns allergies and current medications, so the patient-safety
  * facts are stated once, in their own section, never duplicated across groups.
  */
-function latencyDirective(group: readonly NoteHeading[], sections: readonly NoteHeading[]): string {
+function latencyDirective(group: readonly NoteHeading[], sections: readonly NoteHeading[], allergyOwner?: NoteHeading): string {
   const keys = new Set(group.map((section) => section.key));
   const others = sections.filter((section) => !keys.has(section.key)).map((section) => section.title);
   const lines = [
@@ -729,6 +817,7 @@ function latencyDirective(group: readonly NoteHeading[], sections: readonly Note
     medication && !keys.has(medication.key) ? `current medications only under ${medication.title}` : null,
   ].filter((part): part is string => part !== null);
   if (owners.length > 0) lines.push(`${owners.join('; ')}, which another call writes; do not repeat them here.`);
+  if (allergyOwner) lines.push(allergyOwnerSentence(allergyOwner, keys.has(allergyOwner.key)));
   return lines.join(' ');
 }
 
@@ -882,11 +971,23 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
 
   const groups = planSectionGroups(sections, settings);
   const grouped = groups.length > 1;
+  // TASK-1073 item 5 — a template with no home for allergies names one, when there is one to state.
+  const allergyOwner = model.statesAllergy ? fallbackAllergyOwner(snapshot.headings) : undefined;
+  const withAllergyOwner = (text: string, keys: readonly string[]) => {
+    if (!allergyOwner) return text;
+    const writesOwner = keys.includes(allergyOwner.key);
+    // Only a call writing beside the owner's call needs the do-not-repeat half.
+    if (!writesOwner && !grouped) return text;
+    return `${text} ${allergyOwnerSentence(allergyOwner, writesOwner)}`;
+  };
   const directives = groups.map((group) =>
-    directiveFor(
-      mode,
-      grouped,
-      group.map((section) => section.title),
+    withAllergyOwner(
+      directiveFor(
+        mode,
+        grouped,
+        group.map((section) => section.title),
+      ),
+      group.map((section) => section.key),
     ),
   );
 
@@ -968,11 +1069,12 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
         const text = latencyDirective(
           sections.filter((section) => sectionKeys.includes(section.key)),
           sections,
+          allergyOwner,
         );
         // Not in the counted set (the groups are chosen inside the planner): the conservative estimate.
         return { text, tokens: tok(text) };
       }
-      const text = directiveByKeys.get(sectionKeys.join('\u0000')) ?? directiveFor(mode, grouped, titles);
+      const text = directiveByKeys.get(sectionKeys.join('\u0000')) ?? withAllergyOwner(directiveFor(mode, grouped, titles), sectionKeys);
       return { text, tokens: tok(text) };
     },
     tokenizer: { mode: counted.mode, id: counted.id },
@@ -1596,6 +1698,7 @@ export class NoteInputComposerService {
     }
 
     const visitTypes = new Map<number, string | null>();
+    const startedAts = new Map<number, string>();
     let consultationDay: string | null = null;
     if (this.encounterRepository) {
       try {
@@ -1603,6 +1706,7 @@ export class NoteInputComposerService {
         for (const row of await this.encounterRepository.findByConsultation(consultationId)) {
           visitTypes.set(row.seq, row.visitType ?? null);
           const started = row.startedAt instanceof Date ? row.startedAt : row.startedAt ? new Date(row.startedAt) : null;
+          if (started && !Number.isNaN(started.getTime())) startedAts.set(row.seq, started.toISOString());
           if (row.seq > latestSeq && started && !Number.isNaN(started.getTime())) {
             latestSeq = row.seq;
             consultationDay = started.toISOString().slice(0, 10);
@@ -1640,7 +1744,7 @@ export class NoteInputComposerService {
           text: body,
         });
       }
-      encounters.push({ seq, visitType: visitTypes.get(seq) ?? null, segments, ledger: null });
+      encounters.push({ seq, visitType: visitTypes.get(seq) ?? null, segments, ledger: null, startedAt: startedAts.get(seq) ?? null });
     }
     await this.attachCurrentLedgers(consultationId, encounters, bySeq, audioItems, request.waitForLedgers === false ? 0 : ledgerWaitSeconds, decrypt);
 
