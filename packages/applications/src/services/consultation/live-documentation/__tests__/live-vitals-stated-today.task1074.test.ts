@@ -30,7 +30,9 @@ describe('liveVitalsStatedToday', () => {
   // reading is now named as that visit's, apart from this encounter's.
   it('a reading of the same day’s earlier visit is that visit’s, never this encounter’s', () => {
     const prequel = '### Encounter 1 of this consultation (2026-10-18 06:07 UTC)\nFindings:\n- Blood pressure is 150/95, which is high.';
-    expect(liveVitalsStatedToday({ transcript: 'Your ECG is normal', sameDayPrequel: prequel, clinicVitals: CLINIC })?.split('\n').slice(0, 2)).toEqual([
+    expect(
+      liveVitalsStatedToday({ transcript: 'Your ECG is normal', sameDayPrequel: prequel, clinicVitals: CLINIC })?.split('\n').slice(0, 2),
+    ).toEqual([
       'No vital has been stated in this encounter yet.',
       'Stated at the earlier visit today, not in this encounter: BP 150/95 mmHg — that visit\'s reading, never this encounter\'s examination; where it is relevant, write it as "Earlier visit today: BP 150/95 mmHg".',
     ]);
@@ -45,7 +47,9 @@ describe('liveVitalsStatedToday', () => {
   });
 
   it('no reading stated: says so', () => {
-    expect(liveVitalsStatedToday({ transcript: 'Welcome back', clinicVitals: CLINIC })?.split('\n')[0]).toBe('No vital has been stated in this encounter yet.');
+    expect(liveVitalsStatedToday({ transcript: 'Welcome back', clinicVitals: CLINIC })?.split('\n')[0]).toBe(
+      'No vital has been stated in this encounter yet.',
+    );
   });
 
   it('no clinic set and nothing stated: no block', () => {

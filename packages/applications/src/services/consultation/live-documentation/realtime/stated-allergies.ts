@@ -18,7 +18,8 @@ const DENIAL = /(?:\bnot|n't|\bnever|\bno)\s+(?:\w+\s+){0,2}$/i;
 const NOT_AN_AGENT: ReadonlySet<string> = new Set(
   'any anything something medicine medicines medication medications drug drugs food foods it them that this these those which what'.split(' '),
 );
-const REACTION = /^[^.?!]{0,40}?\b(?:gives?|gave|causes?|caused|gets?|got|develops?|developed)\s+(?:me|him|her|them)?\s*(?:a |an )?(?<reaction>[a-z]{3,})/i;
+const REACTION =
+  /^[^.?!]{0,40}?\b(?:gives?|gave|causes?|caused|gets?|got|develops?|developed)\s+(?:me|him|her|them)?\s*(?:a |an )?(?<reaction>[a-z]{3,})/i;
 const NOT_A_REACTION: ReadonlySet<string> = new Set('the reaction problem problems trouble'.split(' '));
 
 export interface StatedAllergy {

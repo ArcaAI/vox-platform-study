@@ -1781,7 +1781,10 @@ export function applyTurn(
   const examGrounded = grounding && referenceGrounded ? withTodaysExamReadings(referenceGrounded.turn, compiled, grounding) : undefined;
   const grounded =
     grounding && referenceGrounded && examGrounded
-      ? { turn: withStatedAllergies(examGrounded.turn, compiled, existing, grounding.transcript), dropped: referenceGrounded.dropped + examGrounded.dropped }
+      ? {
+          turn: withStatedAllergies(examGrounded.turn, compiled, existing, grounding.transcript),
+          dropped: referenceGrounded.dropped + examGrounded.dropped,
+        }
       : undefined;
   const turn = grounded?.turn ?? routed;
 

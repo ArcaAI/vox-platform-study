@@ -70,7 +70,9 @@ describe('item 1 — an examination section keeps only the readings this encount
   it("L3 A: the clinic's readings go and a finding beside them stays", () => {
     const applied = applyTurn(
       note(),
-      turn({ physical_examination: 'General Exam: BP 120/70 mmHg, HR 84 bpm, SpO2 97 %, Wt 78.7 KG, Ht 169 CM, PR 89 B/M, Temp 97.8 °F, Chest clear.' }),
+      turn({
+        physical_examination: 'General Exam: BP 120/70 mmHg, HR 84 bpm, SpO2 97 %, Wt 78.7 KG, Ht 169 CM, PR 89 B/M, Temp 97.8 °F, Chest clear.',
+      }),
       compiled,
       grounding,
     );
@@ -80,7 +82,9 @@ describe('item 1 — an examination section keeps only the readings this encount
   it("enc 2: encounter 1's reading is written as the earlier visit's, never as this visit's", () => {
     const applied = applyTurn(
       note(),
-      turn({ physical_examination: 'Vitals recorded for this visit were BP 150/95 mmHg. The ECG was normal and the troponin was 12, which is normal.' }),
+      turn({
+        physical_examination: 'Vitals recorded for this visit were BP 150/95 mmHg. The ECG was normal and the troponin was 12, which is normal.',
+      }),
       compiled,
       { transcript: 'Welcome back Your ECG is normal and the troponin is 12, which is normal', sameDayPrequel: PREQUEL, clinicVitals: RECENT_VITALS },
     );

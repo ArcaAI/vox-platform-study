@@ -53,7 +53,9 @@ describe('the most recent previous encounter states the interval and the plan to
     });
     const text = await resolveEarlierEncounters(reader(recap), { id: 'c-1', currentEncounterSeq: 2 }, { timeZone: 'UTC', now: NOW });
 
-    expect(text).toContain('Interval since last visit: 11 minutes (Encounter 1 ended 11 minutes before this visit began) — write the interval as "11 minutes", never as a clock time.');
+    expect(text).toContain(
+      'Interval since last visit: 11 minutes (Encounter 1 ended 11 minutes before this visit began) — write the interval as "11 minutes", never as a clock time.',
+    );
     expect(text).not.toContain('Previous plan to review');
   });
 });

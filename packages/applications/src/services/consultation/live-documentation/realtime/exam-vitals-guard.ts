@@ -38,7 +38,10 @@ const GAP = '[^.;!?\\d\\n]{0,24}?';
 const READINGS: ReadonlyArray<{ vital: Vital; pattern: RegExp }> = [
   {
     vital: 'BP',
-    pattern: new RegExp(`${BEFORE}(?:bp|b\\.p\\.?|blood pressure)${AFTER}${GAP}(\\d{2,3})\\s*(?:/|over|by)\\s*(\\d{2,3})(?!\\d)(?:\\s*mm\\s*hg${AFTER})?`, 'gi'),
+    pattern: new RegExp(
+      `${BEFORE}(?:bp|b\\.p\\.?|blood pressure)${AFTER}${GAP}(\\d{2,3})\\s*(?:/|over|by)\\s*(\\d{2,3})(?!\\d)(?:\\s*mm\\s*hg${AFTER})?`,
+      'gi',
+    ),
   },
   {
     vital: 'HR',
@@ -57,7 +60,10 @@ const READINGS: ReadonlyArray<{ vital: Vital; pattern: RegExp }> = [
   { vital: 'Temp', pattern: new RegExp(`${BEFORE}(?:temp|temperature)${AFTER}${GAP}(\\d{2,3}(?:\\.\\d+)?)(?!\\d)(?:\\s*°?\\s*[fc]${AFTER})?`, 'gi') },
   {
     vital: 'SpO2',
-    pattern: new RegExp(`${BEFORE}(?:spo2|sp o2|spo₂|oxygen saturation|o2 sat(?:uration)?|saturation|sats?)${AFTER}${GAP}(\\d{2,3})(?!\\d|\\.\\d)(?:\\s*%)?`, 'gi'),
+    pattern: new RegExp(
+      `${BEFORE}(?:spo2|sp o2|spo₂|oxygen saturation|o2 sat(?:uration)?|saturation|sats?)${AFTER}${GAP}(\\d{2,3})(?!\\d|\\.\\d)(?:\\s*%)?`,
+      'gi',
+    ),
   },
   { vital: 'Wt', pattern: new RegExp(`${BEFORE}(?:wt|weight)${AFTER}${GAP}(\\d{2,3}(?:\\.\\d+)?)(?!\\d)(?:\\s*kgs?${AFTER})?`, 'gi') },
   { vital: 'Ht', pattern: new RegExp(`${BEFORE}(?:ht|height)${AFTER}${GAP}(\\d{2,3}(?:\\.\\d+)?)(?!\\d)(?:\\s*cms?${AFTER})?`, 'gi') },
@@ -96,7 +102,9 @@ const LEAD_IN_WORDS: ReadonlySet<string> = new Set(
 );
 
 function saysSomething(residue: string): boolean {
-  const words = (residue.toLowerCase().match(/\d+(?:\.\d+)?|[a-z]+/g) ?? []).filter((word) => /^\d/.test(word) || (word.length >= 3 && !LEAD_IN_WORDS.has(word)));
+  const words = (residue.toLowerCase().match(/\d+(?:\.\d+)?|[a-z]+/g) ?? []).filter(
+    (word) => /^\d/.test(word) || (word.length >= 3 && !LEAD_IN_WORDS.has(word)),
+  );
   return words.length >= 2;
 }
 

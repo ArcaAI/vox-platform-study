@@ -173,7 +173,9 @@ describe('TASK-1022 D-GROUND — reference-only sentences never land in a CURREN
     expect(bodyOf(applyTurn(emptyNote(), turn, revisit).sections, 'examination_and_vitals')).toBe(EXAM);
     // TASK-1075 item 1 — the transcript states the reading: the TASK-1075 exam rule keeps it, and
     // the D-GROUND guard, with no reference text, changes nothing.
-    expect(bodyOf(applyTurn(emptyNote(), turn, revisit, { transcript: `${TURN1} Your heart rate is 88.` }).sections, 'examination_and_vitals')).toBe(EXAM);
+    expect(bodyOf(applyTurn(emptyNote(), turn, revisit, { transcript: `${TURN1} Your heart rate is 88.` }).sections, 'examination_and_vitals')).toBe(
+      EXAM,
+    );
   });
 
   it('TASK-1075 item 1 — without reference text, a reading the transcript never states is still not written', () => {

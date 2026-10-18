@@ -38,8 +38,20 @@ describe("Today's Recorded Facts — a statement is never its own 'previously'",
   it('the same dose change recorded twice on the same lines is one statement', () => {
     const block = renderRecordedFacts([
       encounter([
-        { factId: 'E1-F1', key: 'medication:metformin', kind: 'dose_change', statement: 'increasing Metformin to one thousand milligrams twice daily.', citations: ['s5', 's13'] },
-        { factId: 'E1-F2', key: 'medication:metformin', kind: 'medication', statement: 'metformin to one thousand milligrams twice daily.', citations: ['s5', 's13'] },
+        {
+          factId: 'E1-F1',
+          key: 'medication:metformin',
+          kind: 'dose_change',
+          statement: 'increasing Metformin to one thousand milligrams twice daily.',
+          citations: ['s5', 's13'],
+        },
+        {
+          factId: 'E1-F2',
+          key: 'medication:metformin',
+          kind: 'medication',
+          statement: 'metformin to one thousand milligrams twice daily.',
+          citations: ['s5', 's13'],
+        },
       ]),
     ])!;
     const line = block.split('\n').find((entry) => /metformin/i.test(entry));
@@ -50,8 +62,20 @@ describe("Today's Recorded Facts — a statement is never its own 'previously'",
   it('an earlier statement on other lines is still shown as previously', () => {
     const block = renderRecordedFacts([
       encounter([
-        { factId: 'E1-F1', key: 'medication:metformin', kind: 'medication', statement: 'Metformin five hundred milligrams twice daily.', citations: ['s2'] },
-        { factId: 'E1-F2', key: 'medication:metformin', kind: 'dose_change', statement: 'increasing Metformin to one thousand milligrams twice daily.', citations: ['s5', 's13'] },
+        {
+          factId: 'E1-F1',
+          key: 'medication:metformin',
+          kind: 'medication',
+          statement: 'Metformin five hundred milligrams twice daily.',
+          citations: ['s2'],
+        },
+        {
+          factId: 'E1-F2',
+          key: 'medication:metformin',
+          kind: 'dose_change',
+          statement: 'increasing Metformin to one thousand milligrams twice daily.',
+          citations: ['s5', 's13'],
+        },
       ]),
     ])!;
     expect(block).toContain('— previously: Metformin five hundred milligrams twice daily. [S2 E1]');
