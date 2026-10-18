@@ -63,7 +63,7 @@ import {
   segmentLabel,
 } from './labelled-transcript.renderer';
 import { groupAllergies, groupMedicationLines, isMeasuredVital, type MedicationLine, type SubstanceGroup } from './medication-currency';
-import { readingsStatedIn, visitReadings, withSupersedingReadings } from './stated-vitals';
+import { readingsStatedIn, visitReadings, withSupersedingReadings, type StatedReading } from './stated-vitals';
 import {
   HISTORY_LABEL_PREFIX,
   PRE_SUMMARY_HISTORY_LABEL,
@@ -682,6 +682,14 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
         )
       : null;
   if (noVitalsLine) todayLines.push(noVitalsLine);
+  // TASK-1076 item 1 — the Today vitals line names every reading of the consultation; one an EARLIER
+  // encounter stated was copied under the current visit's examination as today's (e2e r5 L2 enc 2).
+  const earlierReadingLine = earlierEncounterReadingLine(encounters, statedReadings);
+  if (earlierReadingLine) todayLines.push(earlierReadingLine);
+  // TASK-1076 item 4 — the interval since the last visit, as its own line: carried only in a
+  // transcript label, the final note wrote the doctor's follow-up interval ("4 weeks") in its place.
+  const intervalLine = intervalSinceLastVisitLine(encounters, snapshot.headings);
+  if (intervalLine) todayLines.unshift(intervalLine);
   const todayItems = [...new Map(todayFacts.map((entry) => [entry.ledgerItemId, ref(entry.ledgerItemId, entry.ledgerVersion)])).values()];
   const today: BlockDraft | null =
     todayLines.length > 0
@@ -803,6 +811,47 @@ function noVitalsStatedLine(snapshot: NoteSourceSnapshot, historyHasVitals: bool
 function historyStatesVital(text: string): boolean {
   if (readingsStatedIn([{ label: '', text }]).length > 0) return true;
   return /(?<![a-z])(?:pr|p\.r\.?|spo2|sp02)(?![a-z])\s*[:\-]?\s*\d{2,3}(?!\d)/i.test(text);
+}
+
+/** The spoken encounters of a consultation, oldest first. */
+function spokenEncounters(encounters: readonly NoteSnapshotEncounter[]): NoteSnapshotEncounter[] {
+  return encounters.filter((encounter) => encounter.segments.length > 0).sort((a, b) => a.seq - b.seq);
+}
+
+/**
+ * TASK-1076 item 4 — `Interval since last visit: 6 minutes — from Encounter 1 (…) to Encounter 2 (…)`,
+ * the heading to write it under, and that the follow-up interval is a different one. `null` for a
+ * single encounter or an unknown start time.
+ */
+function intervalSinceLastVisitLine(encounters: readonly NoteSnapshotEncounter[], headings: readonly NoteHeading[]): string | null {
+  const spoken = spokenEncounters(encounters);
+  if (spoken.length < 2) return null;
+  const previous = spoken[spoken.length - 2]!;
+  const current = spoken[spoken.length - 1]!;
+  const elapsed = elapsedBetween(previous.startedAt, current.startedAt);
+  if (!elapsed) return null;
+  const at = (encounter: NoteSnapshotEncounter) => {
+    const time = utcMinuteOf(encounter.startedAt);
+    return `Encounter ${encounter.seq}${time ? ` (${time})` : ''}`;
+  };
+  const heading = headings.find((entry) => /\binterval\b/i.test(entry.title));
+  return (
+    `Interval since last visit: ${elapsed} — from ${at(previous)} to ${at(current)} of this consultation. ` +
+    `${heading ? `Under ${heading.title} write` : 'Write the interval as'} "${elapsed}". ` +
+    'A review or follow-up interval the doctor states (for example "review in four weeks") is when the next visit is due: write it under the follow-up or plan heading, never as this interval.'
+  );
+}
+
+/** TASK-1076 item 1 — how to write a stated reading an earlier encounter of the consultation carries. `null` when none. */
+function earlierEncounterReadingLine(encounters: readonly NoteSnapshotEncounter[], readings: readonly StatedReading[]): string | null {
+  const spoken = spokenEncounters(encounters);
+  if (spoken.length < 2) return null;
+  const current = spoken[spoken.length - 1]!.seq;
+  const earlier = readings.filter((reading) => reading.encounterSeq !== undefined && reading.encounterSeq < current);
+  if (earlier.length === 0) return null;
+  const first = earlier[0]!;
+  const time = utcMinuteOf(spoken.find((encounter) => encounter.seq === first.encounterSeq)?.startedAt);
+  return `A reading cited to an earlier encounter is that encounter's, not the current visit's: an examination heading writes it as "Encounter ${first.encounterSeq}${time ? ` (${time})` : ''}: ${first.text}".`;
 }
 
 /** TASK-1074 item 5 — the directive sentence for a plan with history blocks. */
