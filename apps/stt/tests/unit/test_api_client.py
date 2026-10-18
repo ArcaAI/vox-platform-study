@@ -638,3 +638,39 @@ class TestGetAPIClient:
                 return get_api_client()
 
             assert asyncio.run(main()) is not asyncio.run(main())
+
+
+class TestTenantPinOnTenantWorkWrites:
+    """TASK-1074: audio-records and media are tenant work; the key's own tenant is SYSTEM."""
+
+    @pytest.fixture
+    def client(self):
+        return APIGatewayClient(base_url="http://localhost:8868/api/v1", api_key="test-key")
+
+    @pytest.mark.asyncio
+    async def test_create_audio_recording_pins_tenant(self, client):
+        seen = {}
+
+        async def capture(method, path, json=None, params=None, headers=None):
+            seen["headers"] = headers
+            return {"id": "ar-1"}
+
+        with patch.object(client, "_request", side_effect=capture):
+            await client.create_audio_recording(consultation_id="c-1", media_id="m-1", tenant_id="t-9")
+
+        assert seen["headers"] == {"X-Internal-Tenant-Id": "t-9"}
+
+    @pytest.mark.asyncio
+    async def test_create_media_pins_tenant(self, client):
+        seen = {}
+
+        async def capture(method, path, json=None, params=None, headers=None):
+            seen["headers"] = headers
+            return {"id": "m-1"}
+
+        with patch.object(client, "_request", side_effect=capture):
+            await client.create_media(
+                tenant_id="t-9", name="a.wav", uri="s3://b/a.wav", extension="wav", mime_type="audio/wav", size=1, hash="h"
+            )
+
+        assert seen["headers"] == {"X-Internal-Tenant-Id": "t-9"}
