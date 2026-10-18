@@ -1560,6 +1560,41 @@ def _split_earlier_record(text: str) -> tuple[str, str]:
     return "\n".join(earlier), "\n".join(rest)
 
 
+#: TASK-1077 item 5 — the composer marks the last line of an encounter that Stop cut off.
+_CUT_OFF_MARK = "may be cut off"
+_CUT_OFF_MIN_WORDS = 5
+_CUT_OFF_WORD = re.compile(r"\d+(?:\.\d+)?|[a-z]+")
+
+
+def cut_off_labels(plan: NotePlanV1) -> set[str]:
+    """The last transcript line of each encounter when Stop cut it off: marked so by the composer,
+    or an earlier line of the encounter opens with every word of it but its last and goes on
+    ("… increasing Metformin to 1.5" after thirty "… increasing Metformin to 1000 milligrams twice
+    daily")."""
+    labels: set[str] = set()
+    for block in plan.blocks:
+        if block.role != "encounter_transcript":
+            continue
+        rows = [row for row in block.content.splitlines() if _LEAD_LABEL.match(row)]
+        if len(rows) < 2:
+            continue
+        lead = _LEAD_LABEL.match(rows[-1])
+        assert lead is not None  # noqa: S101 — filtered above
+        if _CUT_OFF_MARK in rows[-1]:
+            labels.add(lead.group("label"))
+            continue
+        words = _CUT_OFF_WORD.findall(_strip_lead_label(rows[-1]).lower())
+        if len(words) < _CUT_OFF_MIN_WORDS:
+            continue
+        head = words[:-1]
+        for row in rows[:-1]:
+            other = _CUT_OFF_WORD.findall(_strip_lead_label(row).lower())
+            if len(other) > len(words) and other[: len(head)] == head and other != words:
+                labels.add(lead.group("label"))
+                break
+    return labels
+
+
 def check_coverage(
     plan: NotePlanV1,
     sections: Mapping[str, str],
@@ -1608,7 +1643,14 @@ def check_coverage(
         _without_citations("\n\n".join(sections.get(h.key, "") for h in plan.headings))
     )
     note_numbers = set(extract_numbers(note))
-    facts = plan.coverage.critical_facts
+    # TASK-1077 item 5 — a fact read off only a line Stop cut off ("… Metformin to 1.5") is the
+    # fragment's: not required, so neither the repair nor the restore writes it.
+    cut = cut_off_labels(plan)
+    facts = [
+        fact
+        for fact in plan.coverage.critical_facts
+        if not (cut and fact.citations and set(fact.citations) <= cut)
+    ]
     by_id = {fact.fact_id: fact for fact in facts}
 
     def _present(fact: CriticalFact) -> bool:

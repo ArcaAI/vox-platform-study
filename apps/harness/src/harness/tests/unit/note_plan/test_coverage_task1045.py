@@ -261,11 +261,10 @@ async def test_gaps_trigger_exactly_one_repair_of_only_the_gap_sections() -> Non
 
 
 async def test_gaps_that_survive_the_repair_are_reported_not_repaired_again() -> None:
-    gappy = _answer(
-        {**COMPLETE_SECTIONS, "plan": "Increase metformin to 1000 mg twice daily."},
-        COMPLETE_SOURCES,
-    )
-    still_gappy = _answer({"plan": "Increase metformin to 1000 mg."}, {"plan": ["S5"]})
+    # TASK-1077 item 5 — a follow-up the transcript states is restored from its line after the
+    # repair, so the gap that survives here is the metformin dose (no ledger line to restore from).
+    gappy = _answer({**COMPLETE_SECTIONS, "plan": "Review in four weeks."}, COMPLETE_SOURCES)
+    still_gappy = _answer({"plan": "Review in four weeks."}, {"plan": ["S5"]})
     stub = _Scripted(gappy, still_gappy)
 
     execution = await execute_plan(_plan(SINGLE), system="sys", user_prefix="P", generate=stub)
@@ -273,14 +272,16 @@ async def test_gaps_that_survive_the_repair_are_reported_not_repaired_again() ->
     assert len(stub.requests) == 2
     assert execution.coverage.status == "gaps"
     assert execution.coverage.repair_passes == 1
-    assert execution.coverage.critical_facts.missing == ["E2-F3"]
+    assert execution.coverage.critical_facts.missing == ["E2-F2"]
 
 
 async def test_a_plan_that_allows_no_repair_reports_its_gaps_directly() -> None:
     raw = _plan(SINGLE).to_wire()
     raw["coverage"]["repairPasses"] = 0
     plan = NotePlanV1.model_validate(raw)
-    stub = _Scripted(_answer({**COMPLETE_SECTIONS, "plan": "Metformin 1000 mg."}, COMPLETE_SOURCES))
+    stub = _Scripted(
+        _answer({**COMPLETE_SECTIONS, "plan": "Review in four weeks."}, COMPLETE_SOURCES)
+    )
 
     execution = await execute_plan(plan, system=None, user_prefix="P", generate=stub)
 
@@ -303,7 +304,9 @@ async def test_unchecked_coverage_never_repairs() -> None:
 
 @pytest.mark.parametrize("allowed", [False])
 async def test_no_repair_when_the_budget_cannot_fit_another_call(allowed: bool) -> None:
-    stub = _Scripted(_answer({**COMPLETE_SECTIONS, "plan": "Metformin 1000 mg."}, COMPLETE_SOURCES))
+    stub = _Scripted(
+        _answer({**COMPLETE_SECTIONS, "plan": "Review in four weeks."}, COMPLETE_SOURCES)
+    )
     execution = await execute_plan(
         _plan(SINGLE), system=None, user_prefix="P", generate=stub, allow_repair=lambda: allowed
     )

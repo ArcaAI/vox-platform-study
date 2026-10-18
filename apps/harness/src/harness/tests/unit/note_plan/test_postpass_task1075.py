@@ -102,7 +102,8 @@ def test_clinic_readings_from_two_sheets_are_labelled_with_both_dates() -> None:
 
 
 def test_an_uncited_finding_the_transcript_states_is_left_alone() -> None:
-    assert _run("Physical Examination", "Chest clear.") == "Chest clear."
+    # Not labelled an earlier record; TASK-1077 item 3 cites it to the current encounter's line.
+    assert _run("Physical Examination", "Chest clear.") == "Chest clear [S37 E2]."
 
 
 def test_a_finding_already_called_an_earlier_record_is_left_alone() -> None:
