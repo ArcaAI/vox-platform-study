@@ -34,7 +34,7 @@ export function buildKeyFindings(
   );
   const note = content ?? '';
   const haystack = note.toLowerCase();
-  const sections = options.sections ?? finalNoteSections(note) ?? [];
+  const sections: readonly KeyFindingSectionSpan[] = options.sections ?? finalNoteSections(note) ?? [];
   return cleaned.map((entity) => {
     const text = entity.text.trim();
     const finding: KeyFindingDto = { text, type: entity.type };
