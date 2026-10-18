@@ -5,6 +5,7 @@ Hermetic: the plan is the pinned fixture with one governed call, Text and the ga
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 from harness.services.note_plan.executor import (
@@ -52,7 +53,9 @@ async def test_the_executor_carries_each_calls_governance_and_none_when_absent()
 
     await execute_plan(plan, system="SYS", user_prefix=render_user_prefix(plan), generate=generate)
 
-    assert seen[plan.calls[0].call_id].system_governance == _GOV
+    # TASK-1078 — plus the digest of the call's own directive (apps/text skips screening it).
+    digest = hashlib.sha256(plan.calls[0].directive.strip().encode()).hexdigest()
+    assert seen[plan.calls[0].call_id].system_governance == {**_GOV, "directive_digest": digest}
     assert seen[plan.calls[1].call_id].system_governance is None
 
 
@@ -74,5 +77,9 @@ async def test_the_activity_forwards_it_verbatim_as_system_governance(monkeypatc
     await _env().run(activities.execute_note_plan, _input(raw))
 
     by_directive = {c["prompt"].rsplit("\n\n", 1)[-1]: c for c in text.calls}
-    assert by_directive[plan.calls[0].directive]["system_governance"] == _GOV
+    digest = hashlib.sha256(plan.calls[0].directive.strip().encode()).hexdigest()
+    assert by_directive[plan.calls[0].directive]["system_governance"] == {
+        **_GOV,
+        "directive_digest": digest,
+    }
     assert by_directive[plan.calls[1].directive].get("system_governance") is None
