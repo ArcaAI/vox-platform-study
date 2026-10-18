@@ -49,7 +49,10 @@ def _plan(name: str = SINGLE) -> NotePlanV1:
     return NotePlanV1.model_validate(_raw(name))
 
 
-GAPPY = _answer({**COMPLETE_SECTIONS, "plan": "Metformin 1000 mg."}, COMPLETE_SOURCES)
+# TASK-1077 — the gap is a number no cited source supports. The post-pass now restores a spoken
+# plan/follow-up fact the note dropped (the old gap: "plan": "Metformin 1000 mg."), so that note
+# settles "complete"; an unsupported number is a gap no deterministic restore can close.
+GAPPY = _answer({**COMPLETE_SECTIONS, "objective": "Troponin 99 ng/L, normal."}, COMPLETE_SOURCES)
 COMPLETE = _answer(COMPLETE_SECTIONS, COMPLETE_SOURCES)
 
 
