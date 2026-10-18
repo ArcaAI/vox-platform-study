@@ -146,7 +146,13 @@ export class SttInternalController {
     // Attribute the REQUEST to the pinned tenant too, not only the work: the completion/failure
     // log lines and anything else read after the handler use this outer context, and without it
     // every pinned call was logged under the worker key's own tenant (TASK-1073).
-    this.cls.set('tenantId', pinned);
+    // The request's own context names the tenant the write is for (its log lines
+    // read it). No request context (direct calls) is not an error.
+    try {
+      this.cls.set('tenantId', pinned);
+    } catch {
+      /* no active CLS context */
+    }
     return this.cls.run(async () => {
       this.cls!.set('tenantId', pinned);
       return work();
