@@ -60,6 +60,10 @@ export interface HistoryPageInput {
   /** Inclusive `segmentSeq` bounds; rows without a `segmentSeq` never match a bound. */
   segmentSeqFrom?: number;
   segmentSeqTo?: number;
+  /** TASK-1078 — only these items (the run / open-notice filters resolve to ids first). */
+  ids?: string[];
+  /** TASK-1078 — only items carrying one of these guardrail markers. */
+  guardrailStatuses?: string[];
 }
 
 const ITEM_COLUMNS = {
@@ -109,6 +113,8 @@ export class ConsultationHistoryReadRepository {
     if (input.sources) and.push({ source: { in: input.sources } });
     if (input.encounterSeq !== undefined) and.push({ encounterSeq: input.encounterSeq });
     if (input.editedOnly) and.push({ currentVersionNumber: { gt: 1 } });
+    if (input.ids) and.push({ id: { in: input.ids } });
+    if (input.guardrailStatuses) and.push({ guardrailStatus: { in: input.guardrailStatuses } });
     if (input.segmentSeqFrom !== undefined || input.segmentSeqTo !== undefined) {
       and.push({
         segmentSeq: {

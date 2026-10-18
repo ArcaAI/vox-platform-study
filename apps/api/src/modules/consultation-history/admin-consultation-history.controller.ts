@@ -1,15 +1,17 @@
 import { BadRequestException, Controller, Get, Inject, Param, ParseIntPipe, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiExtraModels, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
+  ActivityItemGuardrailNoticeResponse,
   ActivityRunRecordResponse,
+  AdminConsultationActivityQuery,
   ConsultationActivityPageResponse,
-  ConsultationActivityQuery,
   IConsultationHistoryServiceToken,
   ItemRunsQuery,
   ItemVersionDetailResponse,
   ItemVersionDiffQuery,
   ItemVersionSummaryResponse,
   NoteCoverageGapsResponse,
+  RunSummaryResponse,
   VersionDiffResponse,
   type IConsultationHistoryService,
 } from '@arcaai/applications';
@@ -29,6 +31,8 @@ function assertVersion(value: number, name: string): void {
  * never 403. Reads are audited — the content is PHI.
  */
 @ApiBearerAuth()
+// TASK-1078 — the shapes `items[]` carries (`run`, `guardrailNotices`), named in the document.
+@ApiExtraModels(RunSummaryResponse, ActivityItemGuardrailNoticeResponse)
 @ApiTags('admin-consultations')
 @ForbidApiKey()
 @RequiredSvcScopes('svc:admin:consultation-admin:manage')
@@ -47,14 +51,16 @@ export class AdminConsultationHistoryController {
     summary: 'Read a consultation`s activity feed',
     description:
       'The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series, with run summaries and first-page aggregates. ' +
-      'Consecutive transcript segments collapse into runs unless `grouping=none`. Audited.',
+      'Consecutive transcript segments collapse into runs unless `grouping=none`. ' +
+      'Admin filters: `agent` / `node` / `outcome` / `stopReason` keep the items an AI run with those properties produced; ' +
+      '`guardrail` keeps `warned` / `blocked` items by their guardrail marker, or `open` items an OPEN notice marks. Audited.',
   })
   @ApiParam({ name: 'id', description: 'Consultation ID' })
   @ApiResponse({ status: 200, type: ConsultationActivityPageResponse })
   @ApiResponse({ status: 400, description: 'Invalid query or cursor.' })
   @ApiResponse({ status: 403, description: 'Not a super administrator or a tenant administrator of this tenant (`CONSULTATION_HISTORY_FORBIDDEN`).' })
   @ApiResponse({ status: 404, description: 'No such consultation in this tenant.' })
-  async getActivity(@Param('id') id: string, @Query() query: ConsultationActivityQuery): Promise<ConsultationActivityPageResponse> {
+  async getActivity(@Param('id') id: string, @Query() query: AdminConsultationActivityQuery): Promise<ConsultationActivityPageResponse> {
     return (await this.history.getActivity(id, query, ADMIN)) as ConsultationActivityPageResponse;
   }
 

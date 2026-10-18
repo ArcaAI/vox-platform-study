@@ -115,15 +115,22 @@ export interface ActivityRunRecordResponse {
   costMicros: number | null;
   deployment: string | null;
   durationMs: number;
+  /** When the run ended (its start when unrecorded). */
   endedAt: string;
   id: string;
   model: string;
+  /** The workflow node that ran (empty when unrecorded). */
   nodeId: string;
+  /** TASK-1078 — the node`s display label, when known. */
   nodeLabel?: string;
+  /** TASK-1078 — OK = succeeded, DEGRADED = degraded, ERROR / TIMEOUT = failed, SKIPPED = skipped. */
+  outcome?: 'succeeded' | 'degraded' | 'failed' | 'skipped';
   outputCap: number | null;
   provider: string;
   runId: string;
   startedAt: string;
+  /** TASK-1078 — the recorded run status (`OK` | `ERROR` | `DEGRADED` | `TIMEOUT` | `SKIPPED`). */
+  status?: string;
   stopReason: string | null;
   tokensIn: number;
   tokensOut: number;
@@ -1316,7 +1323,7 @@ export interface ConsultationActivityPageResponse {
   consultationId: string;
   encounters: EncounterBlockResponse[];
   hasMore: boolean;
-  /** Oldest first. Each entry is discriminated by `entryType`: `item` (a context item with its latest version), `segment_run` (consecutive transcript segments of one encounter), `feedback`, or `lifecycle`. An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050). A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable. */
+  /** Oldest first. Each entry is discriminated by `entryType`: `item` (a context item with its latest version), `segment_run` (consecutive transcript segments of one encounter), `feedback`, or `lifecycle`. An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050), and on the admin plane `guardrailNotices` (`ActivityItemGuardrailNoticeResponse[]`, the notices marking it with their acknowledgement, TASK-1078) and `run` (`RunSummaryResponse`). A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable. */
   items: Array<Record<string, unknown>>;
   nextCursor: string | null;
   processing: 'IDLE' | 'FINALIZING_TRANSCRIPT' | 'SUMMARIZING' | 'PROCESSING_ATTACHMENT' | 'AWAITING_REVIEW' | 'FAILED';

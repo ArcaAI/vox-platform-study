@@ -14,11 +14,14 @@ export function SegmentRunPanel({
   run,
   onSelectItem,
   onClose,
+  embedded = false,
 }: {
   consultationId: string;
   run: ActivitySegmentRunEntry;
   onSelectItem: (itemId: string) => void;
   onClose: () => void;
+  /** Inside the mobile sheet: the sheet owns the title, the close control and the scroll. */
+  embedded?: boolean;
 }) {
   const segments = useSegmentRun(consultationId, run);
   const items = (segments.data?.pages.flatMap((page) => page.items) ?? []).filter((entry): entry is ActivityItemEntry => entry.entryType === 'item');
@@ -28,18 +31,20 @@ export function SegmentRunPanel({
       onKeyDown={(event) => {
         if (event.key === 'Escape') onClose();
       }}
-      className="bg-card flex min-h-0 flex-col overflow-y-auto rounded-md border"
+      className={embedded ? 'flex min-w-0 flex-col' : 'bg-card flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-md border'}
     >
-      <div className="flex items-center gap-2 border-b px-4 py-3">
+      <div className={embedded ? 'sr-only' : 'flex items-center gap-2 border-b px-4 py-3'}>
         <h2 className="text-sm font-semibold">
           Segments #{run.firstSeq}
           {'–'}#{run.lastSeq}
         </h2>
-        <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label="Close transcript segments" onClick={onClose}>
-          <IconX aria-hidden />
-        </Button>
+        {embedded ? null : (
+          <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label="Close transcript segments" onClick={onClose}>
+            <IconX aria-hidden />
+          </Button>
+        )}
       </div>
-      <div className="flex flex-col gap-1.5 px-4 py-3">
+      <div className={embedded ? 'flex flex-col gap-1.5' : 'flex flex-col gap-1.5 px-4 py-3'}>
         {segments.isPending ? (
           Array.from({ length: 3 }, (_, index) => <Skeleton key={index} className="h-10 w-full" />)
         ) : segments.isError ? (
@@ -51,13 +56,15 @@ export function SegmentRunPanel({
                 <button
                   type="button"
                   onClick={() => onSelectItem(item.id)}
-                  className="hover:bg-accent focus-visible:ring-ring flex w-full items-start gap-3 rounded-md border px-3 py-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
+                  className="hover:bg-accent focus-visible:ring-ring flex w-full flex-wrap items-start gap-x-3 gap-y-1 sm:flex-nowrap rounded-md border px-3 py-2 text-left text-sm focus-visible:ring-2 focus-visible:outline-none"
                 >
                   <span className="text-muted-foreground w-24 shrink-0 font-mono text-xs tabular-nums">
                     #{item.segment?.seq ?? '?'} {'·'} {formatRecordingOffset(item.segment?.t0Ms ?? 0)}
                   </span>
-                  {item.segment?.speaker ? <span className="text-muted-foreground w-16 shrink-0 text-xs font-semibold">{item.segment.speaker}</span> : null}
-                  <span className="min-w-0 flex-1">{item.latestVersion.content}</span>
+                  {item.segment?.speaker ? (
+                    <span className="text-muted-foreground w-16 shrink-0 text-xs font-semibold">{item.segment.speaker}</span>
+                  ) : null}
+                  <span className="min-w-0 flex-1 wrap-anywhere">{item.latestVersion.content}</span>
                   {item.edited ? <span className="text-xs font-semibold">edited</span> : null}
                 </button>
               </li>

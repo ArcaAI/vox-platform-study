@@ -7,7 +7,18 @@
 
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { parseAsArrayOf, parseAsBoolean, parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
-import { ACTIVITY_KINDS, type ActivityKind, type ActivityRunRecord, type ConsultationActivityPage, type ItemVersionDetail, type ItemVersionSummary } from '@arcaai/types';
+import {
+  ACTIVITY_GUARDRAIL_FILTERS,
+  ACTIVITY_KINDS,
+  RUN_OUTCOMES,
+  type ActivityGuardrailFilter,
+  type ActivityKind,
+  type ActivityRunRecord,
+  type RunOutcome,
+  type ConsultationActivityPage,
+  type ItemVersionDetail,
+  type ItemVersionSummary,
+} from '@arcaai/types';
 import { getJson, type QueryParams } from '@/shared/api';
 import { consultationKeys } from './keys';
 
@@ -21,6 +32,13 @@ export interface ActivityFilters {
   segmentSeqTo?: number;
   include?: 'versions';
   limit?: number;
+  /** TASK-1078 — admin run filters: items an AI run with this agent / node / outcome / stop reason produced. */
+  agent?: string;
+  node?: string;
+  outcome?: RunOutcome;
+  stopReason?: string;
+  /** TASK-1078 — admin guardrail filter (`open` = an OPEN notice marks the item). */
+  guardrail?: ActivityGuardrailFilter;
 }
 
 export interface VersionDiff {
@@ -97,12 +115,20 @@ export function useSegmentRun(id: string, run: { encounterSeq: number; firstSeq:
 }
 
 export function useItemVersions(id: string, itemId: string | null) {
-  return useQuery({ queryKey: consultationKeys.itemVersions(id, itemId ?? ''), queryFn: () => getItemVersions(id, itemId ?? ''), enabled: !!id && itemId !== null });
+  return useQuery({
+    queryKey: consultationKeys.itemVersions(id, itemId ?? ''),
+    queryFn: () => getItemVersions(id, itemId ?? ''),
+    enabled: !!id && itemId !== null,
+  });
 }
 
 /** Decrypting a version is an audited read — fetched only for the version being viewed. */
 export function useItemVersion(id: string, itemId: string | null, n: number | null) {
-  return useQuery({ queryKey: consultationKeys.itemVersion(id, itemId ?? '', n ?? 0), queryFn: () => getItemVersion(id, itemId ?? '', n ?? 0), enabled: !!id && itemId !== null && n !== null });
+  return useQuery({
+    queryKey: consultationKeys.itemVersion(id, itemId ?? '', n ?? 0),
+    queryFn: () => getItemVersion(id, itemId ?? '', n ?? 0),
+    enabled: !!id && itemId !== null && n !== null,
+  });
 }
 
 export function useItemDiff(id: string, itemId: string | null, n: number | null, against: number | null) {
@@ -114,7 +140,11 @@ export function useItemDiff(id: string, itemId: string | null, n: number | null,
 }
 
 export function useItemRuns(id: string, itemId: string | null, version?: number) {
-  return useQuery({ queryKey: consultationKeys.itemRuns(id, itemId ?? '', version), queryFn: () => getItemRuns(id, itemId ?? '', version), enabled: !!id && itemId !== null });
+  return useQuery({
+    queryKey: consultationKeys.itemRuns(id, itemId ?? '', version),
+    queryFn: () => getItemRuns(id, itemId ?? '', version),
+    enabled: !!id && itemId !== null,
+  });
 }
 
 /** Shareable activity view state: filters plus the selected item/version. */
@@ -125,6 +155,13 @@ export const ACTIVITY_PARAM_PARSERS = {
   encounterSeq: parseAsInteger,
   item: parseAsString,
   v: parseAsInteger,
+  /** TASK-1078 — the top-level filter group and its client-side sub-filters (see `activity-filters.tsx`). */
+  group: parseAsStringLiteral(['transcript', 'notes', 'ai', 'guardrail', 'other'] as const),
+  agent: parseAsString,
+  node: parseAsString,
+  outcome: parseAsStringLiteral(RUN_OUTCOMES),
+  stop: parseAsString,
+  gr: parseAsStringLiteral(ACTIVITY_GUARDRAIL_FILTERS),
 };
 
 export function useActivityParams() {

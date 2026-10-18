@@ -155,7 +155,7 @@ export class AdminConsultationAdminResource extends AdminResource {
   /**
    * Read a consultation`s activity feed
    *
-   * The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series, with run summaries and first-page aggregates. Consecutive transcript segments collapse into runs unless `grouping=none`. Audited.
+   * The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series, with run summaries and first-page aggregates. Consecutive transcript segments collapse into runs unless `grouping=none`. Admin filters: `agent` / `node` / `outcome` / `stopReason` keep the items an AI run with those properties produced; `guardrail` keeps `warned` / `blocked` items by their guardrail marker, or `open` items an OPEN notice marks. Audited.
    *
    * `GET /api/v1/admin/consultations/{id}/activity` — `AdminConsultationHistoryController.getActivity`.
    */
@@ -163,11 +163,13 @@ export class AdminConsultationAdminResource extends AdminResource {
     id: string,
     options: AdminRequestOptions & {
       query?: {
+        agent?: string;
         aiRuns?: boolean;
         cursor?: string;
         edited?: boolean;
         encounterSeq?: number;
         grouping?: 'runs' | 'none';
+        guardrail?: 'warned' | 'blocked' | 'open';
         include?: 'versions'[];
         kinds?: Array<
           | 'TRANSCRIPT_SEGMENT'
@@ -184,8 +186,11 @@ export class AdminConsultationAdminResource extends AdminResource {
           | 'LIFECYCLE'
         >;
         limit?: number;
+        node?: string;
+        outcome?: 'succeeded' | 'degraded' | 'failed' | 'skipped';
         segmentSeqFrom?: number;
         segmentSeqTo?: number;
+        stopReason?: string;
       };
     } = {},
   ): Promise<ConsultationActivityPageResponse> {

@@ -125,10 +125,15 @@ function ItemContent({ entry, guardrail }: { entry: ActivityItemEntry; guardrail
           <GuardrailItemBadge status={guardrailStatus} warn={guardrail?.warn ?? 0} block={guardrail?.block ?? 0} />
         </div>
       ) : null}
+      {/* TASK-1078 — rows are a two-line preview; the detail column shows everything. */}
       {structured ? (
-        <StructuredList data={structured} />
+        <div data-slot="activity-preview" className="max-h-11 overflow-hidden">
+          <StructuredList data={structured} />
+        </div>
       ) : text ? (
-        <p className="line-clamp-4 text-sm whitespace-pre-line">{text}</p>
+        <p data-slot="activity-preview" className="line-clamp-2 text-sm wrap-anywhere whitespace-pre-line">
+          {text}
+        </p>
       ) : (
         <p className="text-muted-foreground text-sm">
           {entry.media?.durationMs !== undefined ? `Media · ${formatDuration(entry.media.durationMs)}` : 'No text content'}
@@ -158,7 +163,9 @@ export function ItemBody({ entry, guardrail }: { entry: ActivityEntry; guardrail
     case 'segment_run':
       return (
         <div>
-          <p className="line-clamp-3 text-sm">{entry.preview}</p>
+          <p data-slot="activity-preview" className="line-clamp-2 text-sm wrap-anywhere">
+            {entry.preview}
+          </p>
           <p className="text-muted-foreground mt-1 text-xs tabular-nums">
             {entry.count} segments {'·'} #{entry.firstSeq}
             {'–'}#{entry.lastSeq} {'·'} {formatRecordingOffset(entry.t0Ms)}
@@ -176,7 +183,7 @@ export function ItemBody({ entry, guardrail }: { entry: ActivityEntry; guardrail
             {entry.target ? ` · on ${entry.target.kind.toLowerCase()}` : ''}
           </p>
           {entry.reasonCodes.length > 0 ? <p className="text-muted-foreground text-xs">{entry.reasonCodes.join(', ')}</p> : null}
-          {entry.comment ? <p className="whitespace-pre-line">{entry.comment}</p> : null}
+          {entry.comment ? <p className="line-clamp-2 wrap-anywhere whitespace-pre-line">{entry.comment}</p> : null}
         </div>
       );
     case 'lifecycle':

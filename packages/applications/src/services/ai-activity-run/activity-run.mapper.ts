@@ -235,6 +235,9 @@ export class ActivityRunMapper {
       costMicros: entity.costMicros ?? null,
       costBasis: entity.costBasis ?? null,
       durationMs: entity.durationMs ?? null,
+      status: entity.status ?? null,
+      contextItemId: entity.contextItemId ?? null,
+      outputVersionNumber: entity.outputVersionNumber ?? null,
     };
   }
 
