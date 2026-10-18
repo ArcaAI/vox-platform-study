@@ -129,6 +129,7 @@ from harness.services.note_plan.fallback import (
     walk_attempts,
 )
 from harness.services.note_plan.models import NotePlanRef, NotePlanV1
+from harness.services.note_plan.regen_sampling import regenerate_temperature
 from harness.services.reasoning_default import effective_reasoning
 from harness.services.reranker_client import RerankerClient
 from harness.services.sensor_runner import SensorRunOutput, run_computational_sensors
@@ -2205,6 +2206,13 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
     )
 
     reasoning = await effective_reasoning(hp.get("reasoning"))
+    # TASK-1078 — a superseding run (regenerate / re-finalise) samples at no less than the platform
+    # floor, so a deterministic model can write a different note; a first run is unchanged.
+    temperature = (
+        await regenerate_temperature(hp.get("temperature"))
+        if payload.vary_sampling
+        else hp.get("temperature")
+    )
 
     async def _generate(
         request: NoteCallRequest, attempt: PlanAttempt, index: int
@@ -2216,7 +2224,7 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
             system_governance=request.system_governance,
             provider=attempt.provider,
             model=attempt.model,
-            temperature=hp.get("temperature"),
+            temperature=temperature,
             max_tokens=request.max_tokens,
             top_p=hp.get("top_p"),
             response_format=request.response_format,

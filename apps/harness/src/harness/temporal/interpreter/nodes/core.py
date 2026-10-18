@@ -60,6 +60,7 @@ from harness.services.note_plan.executor import (
     note_run_stats,
     stop_reason_of,
     summed_usage,
+    with_directive_digest,
 )
 from harness.services.note_plan.fallback import PlanAttempt, plan_attempts, walk_attempts
 from harness.services.note_plan.models import NotePlanRef
@@ -1976,7 +1977,8 @@ async def _run_note_plan_finalizer(
             system_prompt=request.system,
             # The finalizer sends the AGENT's composed system, never the plan's: the plan calls'
             # `systemGovernance` describes the plan's system and would never match (TASK-1047 V7).
-            system_governance=own_governance,
+            # TASK-1078 — plus the digest of this call's directive (apps/text skips screening it).
+            system_governance=with_directive_digest(own_governance, plan, request),
             provider=attempt.provider,
             model=attempt.model,
             temperature=generation.get("temperature"),

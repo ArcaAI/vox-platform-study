@@ -127,6 +127,10 @@ class HarnessDocWorkflowInput(BaseModel):
     # legacy start payload, and the workflow consults its patch marker ONLY when it is set, so a
     # run without a plan records no marker and replays byte-identically.
     note_plan_ref: NotePlanRef | None = None
+    # TASK-1078 — this run SUPERSEDES an earlier one (the gateway's ``supersede: true``: a
+    # regenerate or a re-finalisation). Its note-plan calls vary their sampling so the note can
+    # differ. ADDITIVE-OPTIONAL: False on every legacy start payload; data only, no new command.
+    superseding: bool = False
 
 
 class ApprovalSignal(BaseModel):
@@ -1061,6 +1065,9 @@ class ExecuteNotePlanInput(BaseModel):
     # switches only to a candidate serving the PLAN's model (`note_plan/fallback.py`).
     # ADDITIVE-OPTIONAL: `None` ⇒ no switch, exactly the behaviour before it existed.
     text_fallback: dict[str, Any] | None = None
+    # TASK-1078 — a superseding run: sample at no less than the platform regenerate floor
+    # (``services/note_plan/regen_sampling.py``). ADDITIVE-OPTIONAL: False ⇒ unchanged.
+    vary_sampling: bool = False
 
 
 class ExecuteNotePlanResult(BaseModel):

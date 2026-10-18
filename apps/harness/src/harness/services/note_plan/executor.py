@@ -444,6 +444,22 @@ def _call_governance(call: Any) -> dict[str, Any] | None:
     return {**call.system_governance, "directive_digest": digest}
 
 
+def with_directive_digest(
+    governance: Mapping[str, Any] | None, plan: NotePlanV1, request: NoteCallRequest
+) -> dict[str, Any] | None:
+    """TASK-1078 — ``governance`` plus the ``directive_digest`` of the plan call ``request`` sends,
+    for a sender whose governance is not the plan call's own (the governed ``core.agent``
+    finalizer sends the agent's, TASK-1047 V7). A repair (no plan directive) and ``None`` are
+    returned as they are."""
+    if not governance:
+        return None if governance is None else dict(governance)
+    call = next((c for c in plan.calls if c.call_id == request.call_id), None)
+    if request.kind != "call" or call is None:
+        return dict(governance)
+    digest = hashlib.sha256(call.directive.strip().encode()).hexdigest()
+    return {**governance, "directive_digest": digest}
+
+
 def _plan_governance(plan: NotePlanV1, section_keys: Sequence[str]) -> dict[str, Any] | None:
     """The ``systemGovernance`` the repair call sends: a plan call's own claim (every plan call
     sends the one system prompt), preferring a call that wrote one of the repaired sections.

@@ -15,6 +15,7 @@ from harness.services.note_plan.executor import (
     NoteCallResult,
     execute_plan,
     render_user_prefix,
+    with_directive_digest,
 )
 from harness.tests.unit.note_plan.test_executor_task1045 import _answer, _call_keys
 from harness.tests.unit.note_plan.test_system_governance_task1047 import (
@@ -40,3 +41,34 @@ async def test_a_governed_call_sends_the_digest_of_its_own_directive() -> None:
     assert seen[call.call_id].user.endswith(call.directive)
     assert seen[plan.calls[1].call_id].system_governance is None
     assert _GOV.get("directive_digest") is None  # the plan's own claim is not mutated
+
+
+def test_the_finalizer_adds_the_digest_to_its_own_governance_for_plan_calls_only() -> None:
+    """The governed ``core.agent`` finalizer sends the AGENT's governance, not the plan call's
+    (TASK-1047 V7), so the digest is added there too; a repair call (no plan directive) and an
+    ungoverned finalizer are sent as before."""
+    _, plan = _plan_with_governance(first=_GOV)
+    own = {"composed_digest": "agent", "pieces": []}
+    call = plan.calls[1]
+    request = NoteCallRequest(
+        call_id=call.call_id,
+        call_index=2,
+        section_keys=tuple(call.section_keys),
+        system="SYS",
+        user=f"prefix\n\n{call.directive}",
+        max_tokens=call.max_tokens,
+    )
+    digest = hashlib.sha256(call.directive.strip().encode()).hexdigest()
+    assert with_directive_digest(own, plan, request) == {**own, "directive_digest": digest}
+    assert "directive_digest" not in own
+    repair = NoteCallRequest(
+        call_id="repair",
+        call_index=None,
+        section_keys=("plan",),
+        system="SYS",
+        user="u",
+        max_tokens=100,
+        kind="repair",
+    )
+    assert with_directive_digest(own, plan, repair) == own
+    assert with_directive_digest(None, plan, request) is None
