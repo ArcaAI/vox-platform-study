@@ -6,8 +6,12 @@
  * sentence-length span, no case/punctuation repeat, the model's label rules) and are then located
  * in the note they are served with. Offsets computed against the live draft are never carried over:
  * applied to the final note they pointed at unrelated sentences.
+ *
+ * TASK-1075 — the row's whole hygiene config (stoplist / minChars / labelPrecedence beside the
+ * lexicon), one finding per normalised text (the surface form the note carries wins the tie), and
+ * offsets located on word boundaries only.
  */
-import { sanitizeLiveEntities, type LabelRule } from '../live-documentation/realtime/entity-hygiene';
+import { locateMention, normalizeEntityText, sanitizeLiveEntities, type EntityHygieneConfig } from '../live-documentation/realtime/entity-hygiene';
 import { finalNoteSections } from '../summary/final-note-sections';
 import type { KeyFindingDto } from './dto/key-finding.dto';
 
@@ -17,8 +21,7 @@ export interface KeyFindingSectionSpan {
   end: number;
 }
 
-export interface BuildKeyFindingsOptions {
-  labelRules?: readonly LabelRule[];
+export interface BuildKeyFindingsOptions extends EntityHygieneConfig {
   /** The note's located sections; derived from `content`'s headings when absent. */
   sections?: readonly KeyFindingSectionSpan[];
 }
@@ -28,21 +31,26 @@ export function buildKeyFindings(
   content: string,
   options: BuildKeyFindingsOptions = {},
 ): KeyFindingDto[] {
+  const note = content ?? '';
+  const { sections: givenSections, ...hygiene } = options;
   const cleaned = sanitizeLiveEntities(
     entities.map((entity) => ({ text: entity.text, type: entity.type })),
-    { labelRules: options.labelRules },
+    hygiene,
   );
-  const note = content ?? '';
-  const haystack = note.toLowerCase();
-  const sections: readonly KeyFindingSectionSpan[] = options.sections ?? finalNoteSections(note) ?? [];
+  const sections: readonly KeyFindingSectionSpan[] = givenSections ?? finalNoteSections(note) ?? [];
   return cleaned.map((entity) => {
-    const text = entity.text.trim();
+    // A same-text variant the note carries ("4 weeks" for "four weeks") is the surface form served.
+    const norm = normalizeEntityText(entity.text);
+    const carried = locateMention(note, entity.text)
+      ? entity.text
+      : (entities.find((other) => normalizeEntityText(other.text) === norm && locateMention(note, other.text))?.text ?? entity.text);
+    const text = carried.trim();
     const finding: KeyFindingDto = { text, type: entity.type };
-    const at = haystack.indexOf(text.toLowerCase());
-    if (at < 0) return finding;
-    finding.start = at;
-    finding.end = at + text.length;
-    const section = sections.find((span) => at >= span.start && at < span.end);
+    const at = locateMention(note, text);
+    if (!at) return finding;
+    finding.start = at.start;
+    finding.end = at.end;
+    const section = sections.find((span) => at.start >= span.start && at.start < span.end);
     if (section) finding.sectionKey = section.sectionKey;
     return finding;
   });

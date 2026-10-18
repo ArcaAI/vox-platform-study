@@ -24,17 +24,15 @@ describe('sanitizeLiveEntities', () => {
     expect(out).toEqual([]);
   });
 
-  it('dedupes case/space/trailing-punctuation insensitively per label, first wins', () => {
+  // TASK-1075 superseded "per label": one entry per normalised text, first label seen wins with no precedence configured.
+  it('dedupes case/space/trailing-punctuation insensitively, one label per text, first wins', () => {
     const out = sanitizeLiveEntities([
       { text: 'Penicillin', type: 'ALLERGY', confidence: 0.9 },
       { text: 'penicillin ', type: 'ALLERGY' },
       { text: 'PENICILLIN.', type: 'ALLERGY' },
       { text: 'penicillin', type: 'MEDICATION' },
     ]);
-    expect(out.map((e) => [e.text, e.type])).toEqual([
-      ['Penicillin', 'ALLERGY'],
-      ['penicillin', 'MEDICATION'],
-    ]);
+    expect(out.map((e) => [e.text, e.type])).toEqual([['Penicillin', 'ALLERGY']]);
   });
 
   it('keeps distinct transcript mentions of the same text apart only via the same key (one per label)', () => {
