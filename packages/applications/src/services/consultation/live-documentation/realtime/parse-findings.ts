@@ -33,6 +33,7 @@
  * clinical claim the tenant's instruction never made.
  */
 import type { LiveSummaryEntityDto } from '../dto';
+import { sanitizeLiveEntities } from './entity-hygiene';
 
 /** Default cap when the node authors no `maxFindings`. See the module docstring. */
 export const DEFAULT_MAX_FINDINGS = 25;
@@ -78,7 +79,7 @@ export function parseImportantFindings(content: string, limit: number = DEFAULT_
     // No `start`/`end`: the note offsets are re-derived by `groundEntitiesToNote` against the
     // rendered running summary, which is the only string those offsets may index.
     findings.push({ text, type, ...(confidence === undefined ? {} : { confidence }) });
-    if (findings.length >= limit) break;
   }
-  return findings;
+  // TASK-1073 — sentence-length spans dropped, repeats collapsed, THEN the cap, so duplicates never eat the budget.
+  return sanitizeLiveEntities(findings).slice(0, limit);
 }
