@@ -292,3 +292,76 @@ async def test_a_superseding_run_honours_its_predecessors_notice(monkeypatch: An
     assert response.decision == "allow"
     check = next(c for c in response.checks if c["name"] == "prompt_safety")
     assert check["actionTaken"] == "warn"
+
+
+# ── a gateway-derived run-scoped notice (``_metadata.pausedOnNoticeId``) ──────
+#
+# The gateway derives one when a run's block lands on a stored notice that cannot hold it (a guardrail
+# build without the run scope; a paused run re-blocking its own step after a resolution). The run is
+# parked on the ORIGINAL id, so the paused re-run sends that id; a superseding run sends the derived
+# one. Either way the override must reach the checks of the original finding.
+
+PARKED = notice_id_for(TENANT, f"c-1:inbound:guardrail.blocked:item-1:pv-1:run:{RUN}:n_finalize")
+DERIVED = "01927f6e-7777-8000-8000-0000000000dd"
+
+
+def _row(**kw: Any) -> Any:
+    base = {
+        "id": PARKED,
+        "tenant_id": TENANT,
+        "status": "RESOLVED",
+        "resolution": "acknowledged",
+        "dedupe_key": PARKED,
+        "run_id": RUN,
+        "node_id": "n_finalize",
+        "meta_data": None,
+        "created_at": NOW - timedelta(minutes=10),
+        "resolved_at": NOW - timedelta(minutes=1),
+    }
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+def _sequenced(*rows: Any) -> TenantConfigResolver:
+    answers = list(rows)
+
+    class _Session:
+        async def __aenter__(self) -> Any:
+            return self
+
+        async def __aexit__(self, *_: Any) -> None:
+            return None
+
+        async def execute(self, _statement: Any) -> Any:
+            row = answers.pop(0) if answers else None
+            return SimpleNamespace(first=lambda: row)
+
+    return TenantConfigResolver(session_factory=_Session, cache_ttl_s=60)
+
+
+@pytest.mark.asyncio
+async def test_a_derived_notice_verifies_under_the_id_its_run_is_parked_on() -> None:
+    derived = _row(id=DERIVED, dedupe_key=DERIVED, meta_data={"pausedOnNoticeId": PARKED})
+    verdict = await _sequenced(derived).verify_guardrail_override(TENANT, DERIVED, now=NOW)
+    assert verdict.ok
+    assert verdict.dedupe_key == PARKED
+    assert (verdict.run_id, verdict.node_id) == (RUN, "n_finalize")
+
+
+@pytest.mark.asyncio
+async def test_the_parked_id_verifies_through_its_resolved_derived_successor() -> None:
+    # The parked notice itself was resolved otherwise (item_edited) before the run re-blocked; the
+    # clinician then acknowledged the derived notice the gateway raised for the re-block.
+    parked = _row(resolution="item_edited")
+    successor = _row(id=DERIVED, dedupe_key=DERIVED, meta_data={"pausedOnNoticeId": PARKED})
+    verdict = await _sequenced(parked, successor).verify_guardrail_override(TENANT, PARKED, now=NOW)
+    assert verdict.ok
+    assert verdict.dedupe_key == PARKED
+
+
+@pytest.mark.asyncio
+async def test_no_acknowledged_successor_keeps_the_refusal() -> None:
+    parked = _row(status="OPEN", resolution=None)
+    verdict = await _sequenced(parked, None).verify_guardrail_override(TENANT, PARKED, now=NOW)
+    assert not verdict.ok
+    assert verdict.reason == "not_resolved"

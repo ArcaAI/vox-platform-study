@@ -442,6 +442,9 @@ class GuardrailNoticeRead(_Base):
     # run id and matches the override by THIS scope (`apply_guardrail_override`).
     run_id: Mapped[str | None] = mapped_column("runId", String)
     node_id: Mapped[str | None] = mapped_column("nodeId", String)
+    # TASK-1072 — a gateway-derived run-scoped notice names the notice its run is parked on
+    # (``pausedOnNoticeId``); the override matches that notice's finding.
+    meta_data: Mapped[dict[str, Any] | None] = mapped_column("_metadata", JSONB)
     created_at: Mapped[Any] = mapped_column("createdAt", DateTime)
     resolved_at: Mapped[Any] = mapped_column("resolvedAt", DateTime)
 
@@ -465,6 +468,49 @@ class GuardrailOverrideVerdict:
     #: TASK-1072 — the run / node the verified notice was raised in (absent outside a run).
     run_id: str | None = None
     node_id: str | None = None
+
+
+def _paused_on(row: Any) -> str | None:
+    """``_metadata.pausedOnNoticeId`` of a gateway-derived run-scoped notice, else ``None``."""
+    meta = getattr(row, "meta_data", None)
+    value = meta.get("pausedOnNoticeId") if isinstance(meta, dict) else None
+    return value if isinstance(value, str) and value else None
+
+
+def _override_refusal(
+    row: Any, tenant_id: str, *, now: datetime | None, max_age_s: int
+) -> str | None:
+    """Why ``row`` cannot back an override, or ``None`` when it can (tenant checked first)."""
+    if row is None:
+        return "unknown_notice"
+    if str(getattr(row, "tenant_id", "")) != str(tenant_id):
+        return "tenant_mismatch"
+    if str(getattr(row, "status", "")).upper() != "RESOLVED":
+        return "not_resolved"
+    if str(getattr(row, "resolution", "") or "").lower() != "acknowledged":
+        return "not_acknowledged"
+    created = getattr(row, "created_at", None)
+    if not isinstance(created, datetime):
+        return "expired"
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=UTC)
+    if ((now or datetime.now(UTC)) - created).total_seconds() > max_age_s:
+        return "expired"
+    if not str(getattr(row, "dedupe_key", "") or ""):
+        return "no_dedupe_key"
+    return None
+
+
+def _override_verdict(row: Any, *, dedupe_key: str) -> GuardrailOverrideVerdict:
+    if not dedupe_key:
+        return GuardrailOverrideVerdict(False, "no_dedupe_key")
+    return GuardrailOverrideVerdict(
+        True,
+        "",
+        dedupe_key,
+        run_id=str(getattr(row, "run_id", None) or "") or None,
+        node_id=str(getattr(row, "node_id", None) or "") or None,
+    )
 
 
 @dataclass(frozen=True)
@@ -1149,54 +1195,64 @@ class TenantConfigResolver:
         ``tenant_id``, is ``RESOLVED`` with resolution ``acknowledged``, and was raised
         within ``max_age_s``. Every other answer — including a DB outage — is a refusal
         with a reason the caller logs.
+
+        TASK-1072 — the verdict carries the row's ``runId`` / ``nodeId`` (a superseding run
+        matches its predecessor's notice by them). A gateway-derived run-scoped notice
+        (``_metadata.pausedOnNoticeId``) verifies under the id its run is parked on; and that
+        parked id, when not itself acknowledged, verifies through a RESOLVED + acknowledged
+        derived successor of the same tenant.
         """
         candidate = (notice_id or "").strip()
         if not _NOTICE_ID_SHAPE.match(candidate):
             return GuardrailOverrideVerdict(False, "malformed_notice_id")
+        columns = (
+            GuardrailNoticeRead.id,
+            GuardrailNoticeRead.tenant_id,
+            GuardrailNoticeRead.status,
+            GuardrailNoticeRead.resolution,
+            GuardrailNoticeRead.dedupe_key,
+            GuardrailNoticeRead.run_id,
+            GuardrailNoticeRead.node_id,
+            GuardrailNoticeRead.meta_data,
+            GuardrailNoticeRead.created_at,
+            GuardrailNoticeRead.resolved_at,
+        )
+        successor: Any = None
         try:
             async with self._session_factory() as session:
                 result = await session.execute(
-                    select(
-                        GuardrailNoticeRead.id,
-                        GuardrailNoticeRead.tenant_id,
-                        GuardrailNoticeRead.status,
-                        GuardrailNoticeRead.resolution,
-                        GuardrailNoticeRead.dedupe_key,
-                        GuardrailNoticeRead.run_id,
-                        GuardrailNoticeRead.node_id,
-                        GuardrailNoticeRead.created_at,
-                        GuardrailNoticeRead.resolved_at,
-                    ).where(GuardrailNoticeRead.id == candidate)
+                    select(*columns).where(GuardrailNoticeRead.id == candidate)
                 )
                 row = result.first()
+                refusal = _override_refusal(row, tenant_id, now=now, max_age_s=max_age_s)
+                if refusal in ("not_resolved", "not_acknowledged"):
+                    # TASK-1072 — the run is parked on THIS id, but the clinician resolved the
+                    # gateway-derived run-scoped notice raised for its re-block: honour that one.
+                    found = await session.execute(
+                        select(*columns)
+                        .where(
+                            GuardrailNoticeRead.tenant_id == str(tenant_id),
+                            GuardrailNoticeRead.meta_data["pausedOnNoticeId"].astext == candidate,
+                            GuardrailNoticeRead.status == "RESOLVED",
+                        )
+                        .order_by(GuardrailNoticeRead.resolved_at.desc())
+                        .limit(1)
+                    )
+                    successor = found.first()
         except Exception as exc:  # noqa: BLE001 — an outage refuses the override, never the request
             logger.warning("guardrail.override.lookup_failed", error_type=type(exc).__name__)
             return GuardrailOverrideVerdict(False, "db_unavailable")
-        if row is None:
-            return GuardrailOverrideVerdict(False, "unknown_notice")
-        # Tenant first: a foreign notice is refused before anything about it is examined.
-        if str(getattr(row, "tenant_id", "")) != str(tenant_id):
-            return GuardrailOverrideVerdict(False, "tenant_mismatch")
-        if str(getattr(row, "status", "")).upper() != "RESOLVED":
-            return GuardrailOverrideVerdict(False, "not_resolved")
-        if str(getattr(row, "resolution", "") or "").lower() != "acknowledged":
-            return GuardrailOverrideVerdict(False, "not_acknowledged")
-        created = getattr(row, "created_at", None)
-        if not isinstance(created, datetime):
-            return GuardrailOverrideVerdict(False, "expired")
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=UTC)
-        if ((now or datetime.now(UTC)) - created).total_seconds() > max_age_s:
-            return GuardrailOverrideVerdict(False, "expired")
-        dedupe_key = str(getattr(row, "dedupe_key", "") or "")
-        if not dedupe_key:
-            return GuardrailOverrideVerdict(False, "no_dedupe_key")
-        return GuardrailOverrideVerdict(
-            True,
-            "",
-            dedupe_key,
-            run_id=str(getattr(row, "run_id", None) or "") or None,
-            node_id=str(getattr(row, "node_id", None) or "") or None,
+        if refusal is not None:
+            if (
+                successor is not None
+                and _paused_on(successor) == candidate
+                and _override_refusal(successor, tenant_id, now=now, max_age_s=max_age_s) is None
+            ):
+                return _override_verdict(row, dedupe_key=str(getattr(row, "dedupe_key", "") or ""))
+            return GuardrailOverrideVerdict(False, refusal)
+        # A derived notice overrides the finding of the notice its run is parked on.
+        return _override_verdict(
+            row, dedupe_key=_paused_on(row) or str(getattr(row, "dedupe_key", "") or "")
         )
 
     def clear_cache(self) -> None:
