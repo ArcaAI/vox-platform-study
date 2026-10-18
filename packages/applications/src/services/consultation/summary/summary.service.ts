@@ -64,6 +64,7 @@ import { type OutputLanguage } from '../consultation/summary-language';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
 import { resolvePlatformOutputLanguage } from './platform-output-language';
 import { finalNoteSections, sectionKeysByTitle, splitHeadedNote } from './final-note-sections';
+import { EncounterKeyFindingsService } from '../key-findings/encounter-key-findings.service';
 import { ISummaryService } from './ISummaryService';
 import { GeneratePreSummaryRequest, UpdateSummaryRequest, SummaryResponse, SummaryProvenanceResponse, CitedSegmentResponse } from './dto';
 import { SummaryDtoMapper } from './summary.dto.mapper';
@@ -1443,9 +1444,43 @@ export class SummaryService extends BaseService implements ISummaryService {
     };
 
     // Fewer than two headed sections has nothing to compare across — and no reason to read rows.
-    if (splitHeadedNote(response.content).length < 2) return response;
-    const sections = finalNoteSections(response.content, await this.documentSectionKeysByTitle(consultationId));
-    return sections ? { ...response, sections } : response;
+    const sections =
+      splitHeadedNote(response.content).length < 2
+        ? undefined
+        : finalNoteSections(response.content, await this.documentSectionKeysByTitle(consultationId));
+    // TASK-1074 — the note's own encounter's Key Findings, located in this content (absent when unavailable).
+    const keyFindings = await this.encounterKeyFindingsOf(consultationId, summary.encounterSeq, response.content, sections);
+    return { ...response, ...(sections ? { sections } : {}), ...keyFindings };
+  }
+
+  /**
+   * TASK-1074 (key-findings contract) — `keyFindings` + `keyFindingsEncounterSeq` for the note being
+   * served, or `{}`. Resolved lazily (`EncounterKeyFindingsService`, `EncounterKeyFindingsModule`);
+   * enrichment only: unprovided, failing or empty-handed, the note is served without the fields.
+   */
+  private async encounterKeyFindingsOf(
+    consultationId: string,
+    encounterSeq: number | null | undefined,
+    content: string,
+    sections: SummaryResponse['sections'],
+  ): Promise<Pick<SummaryResponse, 'keyFindings' | 'keyFindingsEncounterSeq'>> {
+    let service: EncounterKeyFindingsService | null = null;
+    try {
+      service = this.moduleRef?.get(EncounterKeyFindingsService, { strict: false }) ?? null;
+    } catch {
+      service = null;
+    }
+    if (!service) return {};
+    try {
+      return (await service.forNote({ consultationId, encounterSeq, content, ...(sections ? { sections } : {}) })) ?? {};
+    } catch (error) {
+      this.logger.warn({
+        message: 'Key findings unavailable for the latest note — served without them',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return {};
+    }
   }
 
   /**

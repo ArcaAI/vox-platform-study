@@ -13,6 +13,7 @@ import { HarnessPolicyServiceModule } from '../../harness-policy/harness-policy.
 import { EntitlementsServiceModule } from '../../entitlements/entitlements.service.module';
 import { AgentTrajectoryServiceModule } from '../../agent-trajectory/agent-trajectory.service.module';
 import { AiRoutingPolicyServiceModule } from '../../ai-routing-policy/ai-routing-policy.service.module';
+import { EncounterKeyFindingsModule } from '../key-findings/encounter-key-findings.module';
 import { UsageLedgerServiceModule } from '../../usageLedger/usage-ledger.service.module';
 import { BillingServiceModule } from '../../billing/billing.service.module';
 import { NoteGenerationServiceModule } from '../note-generation/note-generation.service.module';
@@ -60,6 +61,8 @@ import { AiActivityRunServiceModule } from '../../ai-activity-run/ai-activity-ru
     // dep so a summary generation records its LLM_CALL trajectory step.
     AgentTrajectoryServiceModule,
     AiRoutingPolicyServiceModule,
+    // TASK-1074 — the per-encounter Key Findings `getLatestSummary` serves (resolved lazily via ModuleRef).
+    EncounterKeyFindingsModule,
     UsageLedgerServiceModule,
     // BillingServiceModule supplies IBillingService for the optional
     // spend-limit precheck on LLM generation (402).
