@@ -20,6 +20,7 @@ import { ConsultationLifecycleService } from '../consultation-lifecycle.service'
 import { ConsultationLifecycleGate } from '../consultation-lifecycle.gate';
 import { ConsultationLifecycleEventPublisher, LIFECYCLE_REPLAY_SIZE, lifecycleChannel } from '../lifecycle-event.publisher';
 import { NOTE_READY_REASON, projectLegacyConsultationStatus } from '../legacy-status-projection';
+import { GUARDRAIL_HOLD_PAUSED_CAPTURE_KEY, guardrailHoldPausedCapture } from '../capture-state';
 import { DocumentSectionService } from '../../document-section/document-section.service';
 import { encounterStoppedRedisKey } from '../../transcript-record/transcript-record.keys';
 
@@ -338,6 +339,34 @@ describe('ConsultationLifecycleService — pause', () => {
   it('refuses OPEN → PAUSED with 409 CONSULTATION_TRANSITION_ILLEGAL', async () => {
     const h = makeHarness(consultation());
     expect(conflictCode(await rejectionOf(h.service.pause(ID)))).toBe('CONSULTATION_TRANSITION_ILLEGAL');
+  });
+});
+
+describe('ConsultationLifecycleService — a guardrail-hold pause (TASK-1072)', () => {
+  it('records on the row that the HOLD paused capture, and the paused frame carries the notice pointer', async () => {
+    const h = makeHarness(consultation({ status: ConsultationStatus.RECORDING, metadata: { keep: 1 } } as never));
+    await h.service.pause(ID, { reason: 'guardrail_hold', noticeId: 'notice-9' });
+    expect(guardrailHoldPausedCapture(h.current()!.metadata)).toBe(true);
+    expect((h.current()!.metadata as Record<string, unknown>).keep).toBe(1);
+    const [paused] = h.lifecycleEvents() as Array<Record<string, unknown>>;
+    expect(paused).toMatchObject({ type: 'paused', noticeId: 'notice-9' });
+    // ONE persist: the marker rides on the transition's own version bump.
+    expect(h.consultations.updateWithVersion).toHaveBeenCalledTimes(1);
+  });
+
+  it('a clinician pause records nothing', async () => {
+    const h = makeHarness(consultation({ status: ConsultationStatus.RECORDING }));
+    await h.service.pause(ID, { reason: 'user' });
+    expect(guardrailHoldPausedCapture(h.current()!.metadata)).toBe(false);
+  });
+
+  it('start clears the marker (capture is running again, whoever restarted it)', async () => {
+    const h = makeHarness(
+      consultation({ status: ConsultationStatus.PAUSED, metadata: { [GUARDRAIL_HOLD_PAUSED_CAPTURE_KEY]: true, keep: 1 } } as never),
+    );
+    await h.service.start(ID);
+    expect(guardrailHoldPausedCapture(h.current()!.metadata)).toBe(false);
+    expect((h.current()!.metadata as Record<string, unknown>).keep).toBe(1);
   });
 });
 

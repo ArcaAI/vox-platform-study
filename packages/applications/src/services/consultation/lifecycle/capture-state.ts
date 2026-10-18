@@ -15,3 +15,25 @@ export function toCaptureState(entity: ConsultationEntity, sessionId?: string): 
     updatedAt: (entity.updatedAt ?? new Date()).toISOString(),
   };
 }
+
+/**
+ * TASK-1072 — the `Consultation.metadata` key a guardrail hold sets when IT paused a RECORDING
+ * consultation (`pause({ reason: 'guardrail_hold' })`), so the hold's release resumes the capture it
+ * stopped. Any `start` clears it; a clinician's own pause never sets it.
+ */
+export const GUARDRAIL_HOLD_PAUSED_CAPTURE_KEY = 'guardrailHoldPausedCapture';
+
+function metadataObject(metadata: unknown): Record<string, unknown> {
+  return metadata && typeof metadata === 'object' && !Array.isArray(metadata) ? (metadata as Record<string, unknown>) : {};
+}
+
+/** Whether a guardrail hold paused this consultation's capture (and nothing restarted it since). */
+export function guardrailHoldPausedCapture(metadata: unknown): boolean {
+  return metadataObject(metadata)[GUARDRAIL_HOLD_PAUSED_CAPTURE_KEY] === true;
+}
+
+/** `metadata` with the marker set (`true`) or removed (`false`); every other key is kept. */
+export function withGuardrailHoldPausedCapture(metadata: unknown, paused: boolean): Record<string, unknown> {
+  const { [GUARDRAIL_HOLD_PAUSED_CAPTURE_KEY]: _previous, ...rest } = metadataObject(metadata);
+  return paused ? { ...rest, [GUARDRAIL_HOLD_PAUSED_CAPTURE_KEY]: true } : rest;
+}

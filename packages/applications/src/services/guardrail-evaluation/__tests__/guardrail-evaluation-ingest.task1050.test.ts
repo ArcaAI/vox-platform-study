@@ -377,7 +377,7 @@ describe('GuardrailEvaluationIngestService.ingest — guardrail hold', () => {
 
     expect(h.consultations.setProcessing).toHaveBeenCalledWith(CONSULTATION, ConsultationProcessing.AWAITING_REVIEW, { reason: 'GUARDRAIL_HOLD' }, 'tx');
     expect(h.order.indexOf('processing@tx')).toBeLessThan(h.order.indexOf('tx.commit'));
-    expect(h.lifecycle.pause).toHaveBeenCalledWith(CONSULTATION, { reason: 'guardrail_hold' });
+    expect(h.lifecycle.pause).toHaveBeenCalledWith(CONSULTATION, { reason: 'guardrail_hold', noticeId: blockNotice().noticeId });
     expect(h.order.indexOf('pause')).toBeGreaterThan(h.order.indexOf('tx.commit'));
     const [subject, type, extras] = h.events.publish.mock.calls.at(-1) as unknown as [Record<string, unknown>, string, Record<string, unknown>];
     expect(type).toBe('processing_changed');

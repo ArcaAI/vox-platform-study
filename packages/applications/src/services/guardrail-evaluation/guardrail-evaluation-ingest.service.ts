@@ -27,7 +27,7 @@ import { SecretsService } from '../baseServices/_meta/secrets';
 import {
   GuardrailHoldService,
   guardrailHoldReasonOf,
-  guardrailNoticeRow,
+  storeGuardrailNotice,
   type GuardrailHoldApplied,
 } from '../guardrail-notice/guardrail-hold.service';
 import { decisionToRow, directionToRow, itemStatusRank, strongerItemStatus } from '../guardrail-notice/guardrail-wire';
@@ -140,7 +140,10 @@ export class GuardrailEvaluationIngestService extends BaseService {
       for (const record of fresh) {
         for (const notice of record.notices ?? []) {
           if (!record.noticeIds.includes(notice.noticeId) || storedNoticeIds.has(notice.noticeId)) continue;
-          const { notice: row, created } = await this.notices.upsertByDedupeKey(guardrailNoticeRow(tenantId, notice), tx);
+          // TASK-1072 — a run's block over a stored notice that cannot hold it (a resolved / run-less
+          // live notice under the same id) is stored as its own run-scoped notice.
+          const runId = record.runId ?? notice.runId ?? null;
+          const { notice: row, created } = await storeGuardrailNotice(this.notices, tenantId, notice, { runId }, tx);
           storedNoticeIds.set(notice.noticeId, row.id);
           if (!created) continue;
           createdNotices.push(row);
@@ -149,7 +152,7 @@ export class GuardrailEvaluationIngestService extends BaseService {
           const consultationId = record.consultationId ?? notice.consultationId;
           if (record.decision === 'block' && notice.type === 'guardrail.blocked' && consultationId) {
             // The run the block came from: a hold is never entered for a run that is over (TASK-1059).
-            intents.push({ consultationId, noticeId: row.id, reason: guardrailHoldReasonOf(notice), runId: record.runId ?? notice.runId ?? null });
+            intents.push({ consultationId, noticeId: row.id, reason: guardrailHoldReasonOf(notice), runId });
           }
         }
       }

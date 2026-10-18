@@ -16,8 +16,15 @@ export interface ClinicalCaller {
  */
 export abstract class IConsultationLifecycleService {
   abstract start(consultationId: string, options?: { sttSessionId?: string; supersedeByDurableBinding?: boolean }): Promise<CaptureState>;
-  /** `guardrail_hold`: capture stopped by a guardrail block (TASK-1050 §9.7.5) — recorded as the transition reason. */
-  abstract pause(consultationId: string, options?: { reason?: 'user' | 'stale_recording' | 'guardrail_hold' }): Promise<CaptureState>;
+  /**
+   * `guardrail_hold`: capture stopped by a guardrail block (TASK-1050 §9.7.5) — recorded as the transition reason,
+   * and (TASK-1072) on the row, so the hold's release resumes the capture it stopped; `noticeId` rides on the
+   * `paused` frame as the hold's pointer (the ONE frame a hold entry on a RECORDING consultation emits).
+   */
+  abstract pause(
+    consultationId: string,
+    options?: { reason?: 'user' | 'stale_recording' | 'guardrail_hold'; noticeId?: string },
+  ): Promise<CaptureState>;
   /** Idempotent on STOPPED: returns the current `finalTranscript` state. */
   abstract stop(consultationId: string, options?: { waitForFinal?: boolean }): Promise<StopResult>;
   /**

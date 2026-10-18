@@ -408,7 +408,9 @@ export class WorkflowRunCompletionService implements OnModuleDestroy, OnApplicat
       }
       const subject = consultationId ?? notice.consultationId ?? null;
       if (!subject || !this.guardrailHolds) return;
-      void this.guardrailHolds.enterGuardrailHold(tenantId, subject, notice).catch((err: unknown) =>
+      // TASK-1072 — the watcher names its run, so a block whose notice id collides with a run-less
+      // (live-summary) or already-resolved notice is stored as its own run-scoped notice and held.
+      void this.guardrailHolds.enterGuardrailHold(tenantId, subject, notice, { runId }).catch((err: unknown) =>
         this.logger.warn({
           message: 'guardrail hold could not be entered from the run pause',
           runId,

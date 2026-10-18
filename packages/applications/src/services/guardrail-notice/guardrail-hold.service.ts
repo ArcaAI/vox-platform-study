@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
@@ -23,6 +24,7 @@ import { IActiveUserContext } from '../../interfaces';
 import { readGoverningEngineMarker } from '../consultation/governing-engine';
 import { IConsultationLifecycleService, IConsultationLifecycleServiceToken } from '../consultation/lifecycle/IConsultationLifecycleService';
 import { ConsultationLifecycleEventPublisher } from '../consultation/lifecycle/lifecycle-event.publisher';
+import { guardrailHoldPausedCapture } from '../consultation/lifecycle/capture-state';
 import { directionToRow, noticeSeverity, noticeTypeToRow } from './guardrail-wire';
 
 /** DI token of {@link GuardrailHoldService} (a `@Global()` provider, see `GuardrailHoldServiceModule`). */
@@ -141,8 +143,9 @@ export function guardrailHoldReasonOf(notice: Pick<GuardrailNotice, 'messageKey'
  * deterministically (sha256(tenantId|dedupeKey)); TEXT and the harness mint theirs. The id is also
  * the dedupe key, so a re-raise is a no-op and two different ids are never collapsed.
  */
-export function guardrailNoticeRow(tenantId: string, notice: GuardrailNotice): GuardrailNoticeEntity {
+export function guardrailNoticeRow(tenantId: string, notice: GuardrailNotice, metaData?: Record<string, JsonValue>): GuardrailNoticeEntity {
   const draft = GuardrailNoticeFactory.CreateGuardrailNotice({
+    ...(metaData ? { metaData } : {}),
     tenantId,
     consultationId: notice.consultationId ?? null,
     runId: notice.runId ?? null,
@@ -164,6 +167,83 @@ export function guardrailNoticeRow(tenantId: string, notice: GuardrailNotice): G
   // producer's, so the row is re-read through the mapper with it.
   const mapper = GuardrailNoticeEntityMapper.getInstance();
   return mapper.toDomainEntity({ ...(mapper.toPersistence(draft) as object), id: notice.noticeId } as never);
+}
+
+// ── TASK-1072 — a run's block always has a notice that can be resumed ───────────────────────────
+
+/**
+ * The `GuardrailNotice.metaData` key of a gateway-derived run-scoped notice: the notice id the RUN is
+ * parked on (the harness admits a `guardrail_resolution` only for that id), so the resume signals it.
+ */
+export const GUARDRAIL_PAUSED_ON_NOTICE_KEY = 'pausedOnNoticeId';
+
+/** How many derived generations one stored block may chain through (a bounded hold-round count). */
+const MAX_DERIVED_NOTICES = 8;
+
+/** A UUID-formatted (RFC 9562 v8) id: sha256 of the parked notice id, the run step and the row it supersedes. */
+export function runScopedNoticeId(tenantId: string, pausedOnNoticeId: string, runId: string, nodeId: string | null | undefined, after: string): string {
+  const bytes = createHash('sha256')
+    .update(`${tenantId}|${pausedOnNoticeId}|run:${runId}:${nodeId ?? ''}|after:${after}`, 'utf8')
+    .digest()
+    .subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x80;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** The notice id a derived notice's run is parked on, or `null` for a notice guardrail / TEXT / the harness minted. */
+export function pausedOnNoticeIdOf(notice: { metaData?: unknown }): string | null {
+  const meta = notice.metaData;
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return null;
+  const value = (meta as Record<string, unknown>)[GUARDRAIL_PAUSED_ON_NOTICE_KEY];
+  return typeof value === 'string' && value ? value : null;
+}
+
+type StoredNoticeView = { id: string; status?: unknown; runId?: string | null; resolvedAt?: Date | string | null };
+
+/**
+ * Whether a run's block landed on a stored row that cannot hold it: a row of ANOTHER run or of no
+ * run (a live-summary tick — resuming it dispatches nothing), or a row of this run resolved BEFORE
+ * this block happened (the paused run re-blocked its own step). A late duplicate of a block that was
+ * already resolved (occurred before the resolution) is NOT a collision.
+ */
+function cannotHoldRunBlock(row: StoredNoticeView, runId: string, occurredAt: string): boolean {
+  if ((row.runId ?? null) !== runId) return true;
+  if (String(row.status) !== GuardrailNoticeStatus.RESOLVED) return false;
+  const resolvedAt = row.resolvedAt ? new Date(row.resolvedAt).getTime() : Number.NaN;
+  const at = new Date(occurredAt).getTime();
+  return Number.isFinite(resolvedAt) && Number.isFinite(at) && at > resolvedAt;
+}
+
+/**
+ * Store a notice by its id (idempotent) — and, TASK-1072, for a BLOCK raised inside a run whose id is
+ * already stored for something that cannot hold it ({@link cannotHoldRunBlock}), store a run-scoped
+ * notice instead: a deterministic id (so the run watcher and the drained evaluation agree), the run's
+ * `runId`, and `metaData.pausedOnNoticeId` = the id the run is parked on. `created` is `true` only for
+ * the call that inserted the row that now holds the block — that caller enters the hold.
+ *
+ * `scope.runId` supplies the run when the notice itself carries none (the watcher knows its run).
+ */
+export async function storeGuardrailNotice(
+  notices: Pick<GuardrailNoticeRepository, 'upsertByDedupeKey'>,
+  tenantId: string,
+  notice: GuardrailNotice,
+  scope: { runId?: string | null } = {},
+  tx?: unknown,
+): Promise<{ notice: GuardrailNoticeEntity; created: boolean }> {
+  const first = await notices.upsertByDedupeKey(guardrailNoticeRow(tenantId, notice), tx);
+  const runId = notice.runId ?? scope.runId ?? null;
+  if (first.created || !runId || notice.type !== 'guardrail.blocked') return first;
+  let row = first.notice;
+  for (let generation = 0; generation < MAX_DERIVED_NOTICES; generation++) {
+    if (!cannotHoldRunBlock(row, runId, notice.occurredAt)) return { notice: row, created: false };
+    const derived: GuardrailNotice = { ...notice, noticeId: runScopedNoticeId(tenantId, notice.noticeId, runId, notice.nodeId, row.id), runId };
+    const result = await notices.upsertByDedupeKey(guardrailNoticeRow(tenantId, derived, { [GUARDRAIL_PAUSED_ON_NOTICE_KEY]: notice.noticeId }), tx);
+    if (result.created) return result;
+    row = result.notice;
+  }
+  return { notice: row, created: false };
 }
 
 /** A hold written inside a transaction, still to be announced after the commit. */
@@ -223,7 +303,7 @@ export class GuardrailHoldService extends BaseService {
     @Optional() @Inject(CoreUnitOfWorkService) private readonly unitOfWork?: Pick<CoreUnitOfWorkService, 'runInTransaction'>,
     @Optional() @Inject(ConsultationLifecycleEventPublisher) private readonly lifecycleEvents?: Pick<ConsultationLifecycleEventPublisher, 'publish'>,
     // `pause` stops capture on a held RECORDING consultation. Unwired ⇒ processing still holds it.
-    @Optional() @Inject(IConsultationLifecycleServiceToken) private readonly lifecycle?: Pick<IConsultationLifecycleService, 'pause'>,
+    @Optional() @Inject(IConsultationLifecycleServiceToken) private readonly lifecycle?: Pick<IConsultationLifecycleService, 'pause' | 'start'>,
   ) {
     super(eventEmitter, clsService, ResourceType.Consultation);
   }
@@ -233,7 +313,12 @@ export class GuardrailHoldService extends BaseService {
    * announce it. Runs under a CLS context pinned to `tenantId`. Idempotent on the notice id. Never
    * throws: a refusal or a failure is logged and answers `null`.
    */
-  async enterGuardrailHold(tenantId: string, consultationId: string, notice: GuardrailNotice): Promise<GuardrailHoldEntry | null> {
+  async enterGuardrailHold(
+    tenantId: string,
+    consultationId: string,
+    notice: GuardrailNotice,
+    scope: { runId?: string | null } = {},
+  ): Promise<GuardrailHoldEntry | null> {
     if (notice.type !== 'guardrail.blocked') {
       this.logger.warn({
         message: 'Only a blocked notice holds a consultation — ignored',
@@ -248,9 +333,11 @@ export class GuardrailHoldService extends BaseService {
         this.clsService.set('tenantId', tenantId);
         this.clsService.set('user', createWorkerSession({ tenantId, kind: 'guardrail-hold' }));
         const write = async (tx?: unknown): Promise<GuardrailHoldApplied | null> => {
-          const { created } = await this.notices.upsertByDedupeKey(guardrailNoticeRow(tenantId, notice), tx);
+          // TASK-1072 — a run's block that collides with a notice that cannot hold it gets its own.
+          const runId = notice.runId ?? scope.runId ?? null;
+          const { notice: row, created } = await storeGuardrailNotice(this.notices, tenantId, notice, { runId }, tx);
           if (!created) return null;
-          return this.holdInTransaction(tenantId, consultationId, notice.noticeId, guardrailHoldReasonOf(notice), tx, { runId: notice.runId });
+          return this.holdInTransaction(tenantId, consultationId, row.id, guardrailHoldReasonOf(notice), tx, { runId });
         };
         const applied = this.unitOfWork ? await this.unitOfWork.runInTransaction((tx) => write(tx)) : await write();
         if (!applied) return null;
@@ -328,11 +415,16 @@ export class GuardrailHoldService extends BaseService {
     let status = hold.subject.status;
     let version = hold.subject.version;
     let paused = false;
+    // The pause persisted (and so published its `paused` frame) only when it moved the version.
+    let pauseAnnounced = false;
     if (hold.pause && this.lifecycle) {
       try {
-        const state = (await this.lifecycle.pause(hold.consultationId, { reason: 'guardrail_hold' })) as
+        // TASK-1072 — the pause's own `paused` frame carries the notice pointer: ONE frame per hold
+        // entry (two frames 15 ms apart raised two identical client notifications).
+        const state = (await this.lifecycle.pause(hold.consultationId, { reason: 'guardrail_hold', noticeId: hold.noticeId })) as
           { status?: string; version?: number } | undefined;
         status = state?.status ?? ConsultationStatus.PAUSED;
+        pauseAnnounced = typeof state?.version === 'number' && state.version > hold.subject.version;
         version = state?.version ?? version;
         paused = true;
       } catch (error) {
@@ -344,7 +436,7 @@ export class GuardrailHoldService extends BaseService {
       }
     }
     try {
-      await this.lifecycleEvents?.publish({ ...hold.subject, status, version }, 'processing_changed', { noticeId: hold.noticeId });
+      if (!pauseAnnounced) await this.lifecycleEvents?.publish({ ...hold.subject, status, version }, 'processing_changed', { noticeId: hold.noticeId });
     } catch (error) {
       this.logger.warn({
         message: 'Guardrail hold lifecycle event not published (the hold stands)',
@@ -358,5 +450,28 @@ export class GuardrailHoldService extends BaseService {
       data: { action: 'guardrail_hold_entered', noticeId: hold.noticeId, processingReason: hold.reason },
     });
     return { paused };
+  }
+
+  /**
+   * TASK-1072 — after a hold is RELEASED: restart the capture the hold itself paused (the
+   * `guardrail_hold` pause marks the row; any `start` clears it). A clinician's own pause, or a
+   * consultation that moved on (stopped, closed), is left alone. Never throws.
+   */
+  async resumeCaptureAfterRelease(tenantId: string, consultationId: string): Promise<boolean> {
+    if (!this.lifecycle?.start) return false;
+    try {
+      const consultation = await this.consultations.findByIdOrNull(consultationId);
+      if (!consultation || consultation.tenantId !== tenantId) return false;
+      if (String(consultation.status) !== ConsultationStatus.PAUSED || !guardrailHoldPausedCapture(consultation.metadata)) return false;
+      await this.lifecycle.start(consultationId);
+      return true;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Guardrail hold released, but the capture it paused could not be restarted',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
   }
 }
