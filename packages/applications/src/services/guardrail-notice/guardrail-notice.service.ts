@@ -43,7 +43,7 @@ import {
   screenedVersionsFor,
 } from './guardrail-hold.rules';
 import { acknowledgementOf, isBlockNotice, toNoticeView, type GuardrailNoticeView } from './guardrail-wire';
-import { guardrailDeferredOutcomeOf } from './guardrail-hold.service';
+import { IGuardrailHoldService, guardrailDeferredOutcomeOf, pausedOnNoticeIdOf, type GuardrailHoldService } from './guardrail-hold.service';
 import type { IGuardrailNoticeService } from './IGuardrailNoticeService';
 
 /** How many closed (acknowledged / resolved) notices a list carries beside every open one. */
@@ -121,6 +121,8 @@ export class GuardrailNoticeService extends BaseService implements IGuardrailNot
     @Optional()
     @Inject(IConsultationEncounterServiceToken)
     private readonly encounterService?: Pick<IConsultationEncounterService, 'lifecycleView'>,
+    // TASK-1072 — the release restarts the capture a hold paused (`@Global()`). Unwired ⇒ capture stays paused.
+    @Optional() @Inject(IGuardrailHoldService) private readonly holds?: Pick<GuardrailHoldService, 'resumeCaptureAfterRelease'>,
   ) {
     super(eventEmitter, clsService, ResourceType.GuardrailNotice);
   }
@@ -229,7 +231,12 @@ export class GuardrailNoticeService extends BaseService implements IGuardrailNot
     if (this.unitOfWork) await this.unitOfWork.runInTransaction((tx) => write(tx));
     else await write();
 
-    if (release) await this.announceRelease(consultation, notice.id, releasedTo);
+    if (release) {
+      await this.announceRelease(consultation, notice.id, releasedTo);
+      // TASK-1072 (e2e V-1) — the hold paused a RECORDING consultation itself; releasing it resumes
+      // that capture, so audio that keeps arriving is recorded against a RECORDING consultation.
+      await this.holds?.resumeCaptureAfterRelease(consultation.tenantId, consultation.id);
+    }
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
       resourceId: notice.id,
       resourceType: ResourceType.GuardrailNotice,
@@ -417,9 +424,11 @@ export class GuardrailNoticeService extends BaseService implements IGuardrailNot
     if (!notice.runId) return 'none';
     if (this.harnessGateway) {
       try {
+        // TASK-1072 — a gateway-derived run-scoped notice resumes the run with the id it is PARKED
+        // on: the harness admits a resolution for that id only (any other is dropped silently).
         await this.harnessGateway.signalGuardrailResolution(
           notice.runId,
-          { noticeId: notice.id, resolution, by: clinicianId },
+          { noticeId: pausedOnNoticeIdOf(notice) ?? notice.id, resolution, by: clinicianId },
           consultation.tenantId,
         );
         return 'signaled';

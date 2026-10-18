@@ -78,6 +78,8 @@ describe('completion watcher — run.paused guardrail_hold', () => {
     ];
     expect([tenantId, consultationId]).toEqual([TENANT, CONSULTATION]);
     expect(notice).toMatchObject({ noticeId: BLOCK.noticeId, type: 'guardrail.blocked', messageKey: BLOCK.messageKey });
+    // TASK-1072 — the watcher names its run: a collision with a run-less notice derives a run-scoped one.
+    expect(holds.enterGuardrailHold.mock.calls[0][3]).toEqual({ runId: RUN_ID });
     await hub.onModuleDestroy();
   });
 
@@ -87,7 +89,7 @@ describe('completion watcher — run.paused guardrail_hold', () => {
     const { service, hub, runs, holds } = build(server);
     service.watch(TENANT, RUN_ID);
     await until(() => runs.recordRunFinished.mock.calls.length > 0);
-    expect(holds.enterGuardrailHold).toHaveBeenCalledWith(TENANT, CONSULTATION, expect.objectContaining({ noticeId: BLOCK.noticeId }));
+    expect(holds.enterGuardrailHold).toHaveBeenCalledWith(TENANT, CONSULTATION, expect.objectContaining({ noticeId: BLOCK.noticeId }), { runId: RUN_ID });
     await hub.onModuleDestroy();
   });
 

@@ -92,7 +92,7 @@ function makeHarness(opts: { status?: ConsultationStatus; existing?: boolean; te
 }
 
 describe('GuardrailHoldService.enterGuardrailHold', () => {
-  it('upserts the notice by its id and enters GUARDRAIL_HOLD in one transaction, then pauses capture and emits the state-only event', async () => {
+  it('upserts the notice by its id and enters GUARDRAIL_HOLD in one transaction, then pauses capture (whose paused frame carries the notice)', async () => {
     const h = makeHarness();
     const entry = await h.service.enterGuardrailHold(TENANT, CID, blocked());
 
@@ -100,12 +100,10 @@ describe('GuardrailHoldService.enterGuardrailHold', () => {
     const [stored] = h.notices.upsertByDedupeKey.mock.calls[0] as unknown as [{ id: string; dedupeKey: string; type: string }];
     expect([stored.id, stored.dedupeKey, stored.type]).toEqual(['notice-1', 'notice-1', 'BLOCKED']);
     expect(h.consultations.setProcessing).toHaveBeenCalledWith(CID, ConsultationProcessing.AWAITING_REVIEW, { reason: 'GUARDRAIL_HOLD' }, 'tx');
-    expect(h.order).toEqual(['tx.begin', 'notice.upsert@tx', 'processing@tx', 'tx.commit', 'pause', 'event']);
-    expect(h.lifecycle.pause).toHaveBeenCalledWith(CID, { reason: 'guardrail_hold' });
-    const [subject, type, extras] = h.events.publish.mock.calls[0] as unknown as [Record<string, unknown>, string, Record<string, unknown>];
-    expect(type).toBe('processing_changed');
-    expect(subject).toMatchObject({ status: 'PAUSED', version: 5, processing: ConsultationProcessing.AWAITING_REVIEW, processingReason: 'GUARDRAIL_HOLD' });
-    expect(extras).toEqual({ noticeId: 'notice-1' });
+    // TASK-1072 — ONE frame: the pause's own `paused` frame carries the notice pointer.
+    expect(h.order).toEqual(['tx.begin', 'notice.upsert@tx', 'processing@tx', 'tx.commit', 'pause']);
+    expect(h.lifecycle.pause).toHaveBeenCalledWith(CID, { reason: 'guardrail_hold', noticeId: 'notice-1' });
+    expect(h.events.publish).not.toHaveBeenCalled();
   });
 
   it('holds with EGRESS_REDACTION_UNAVAILABLE for the redaction-unavailable notice (no checks)', async () => {

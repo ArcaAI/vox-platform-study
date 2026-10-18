@@ -36,7 +36,7 @@ import { ITranscriptRecordService, ITranscriptRecordServiceToken } from '../tran
 import { TRANSCRIPT_RECORD_MARKER_TTL_SECONDS, encounterStoppedRedisKey } from '../transcript-record/transcript-record.keys';
 import { IConsultationEncounterService, IConsultationEncounterServiceToken } from '../encounter/IConsultationEncounterService';
 import { resolveAttributedActor } from './attributed-actor';
-import { toCaptureState } from './capture-state';
+import { guardrailHoldPausedCapture, toCaptureState, withGuardrailHoldPausedCapture } from './capture-state';
 import { ConsultationApprovalService, toSignerCaller, type ApproveOptions } from './consultation-approval.service';
 import { ConsultationLifecycleGate } from './consultation-lifecycle.gate';
 import { IConsultationLifecycleService, type ClinicalCaller } from './IConsultationLifecycleService';
@@ -136,6 +136,10 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
 
     const from = consultation.status;
     const changed = applyLifecycleTransition(consultation, ConsultationStatus.RECORDING, this.actor(), 'start');
+    // TASK-1072 — capture runs again: a guardrail hold's "I paused this" no longer holds.
+    if (changed && guardrailHoldPausedCapture(consultation.metadata)) {
+      consultation.metadata = withGuardrailHoldPausedCapture(consultation.metadata, false) as ConsultationEntity['metadata'];
+    }
     const current = changed ? await this.persist(consultation, consultation.version) : consultation;
     await this.consultationRepository.touchActivity(consultationId);
 
@@ -158,14 +162,22 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     return toCaptureState(current, options.sttSessionId);
   }
 
-  async pause(consultationId: string, options: { reason?: 'user' | 'stale_recording' | 'guardrail_hold' } = {}): Promise<CaptureState> {
+  async pause(
+    consultationId: string,
+    options: { reason?: 'user' | 'stale_recording' | 'guardrail_hold'; noticeId?: string } = {},
+  ): Promise<CaptureState> {
     const consultation = await this.load(consultationId, { allowTenantless: options.reason === 'stale_recording' });
     const changed = applyLifecycleTransition(consultation, ConsultationStatus.PAUSED, this.actor(), options.reason ?? 'user');
     if (!changed) return toCaptureState(consultation);
 
+    // TASK-1072 — a hold that stops capture says so on the row (same persist, no extra version bump):
+    // its release resumes what it stopped, and nothing else does.
+    if (options.reason === 'guardrail_hold') {
+      consultation.metadata = withGuardrailHoldPausedCapture(consultation.metadata, true) as ConsultationEntity['metadata'];
+    }
     const current = await this.persist(consultation, consultation.version);
     await this.sendControl(await this.liveBoundSessions(consultation), 'pause', consultationId);
-    await this.events.publish(current, 'paused');
+    await this.events.publish(current, 'paused', options.noticeId ? { noticeId: options.noticeId } : {});
     return toCaptureState(current);
   }
 
