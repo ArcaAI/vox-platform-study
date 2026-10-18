@@ -149,7 +149,12 @@ async def test_a_note_citing_nothing_has_no_sources_and_no_redactions() -> None:
     execution, _ = await _run(
         lambda request: json.dumps(dict.fromkeys(request.section_keys, "Seen."))
     )
-    assert execution.document["sources"] == []
+    # TASK-1076 item 3 — the critical facts the note left out are restored from the ledger, cited;
+    # the only sources are those restored sentences' labels, read off the stored text.
+    note = execution.document["case_note"]
+    for source in execution.document["sources"]:
+        assert all(f"{ref} E" in note for ref in source["refs"])
+    assert "Seen." in note
     assert execution.document["redactions"] == []
     assert set(execution.document) == {"case_note", "redactions", "sources"}
 

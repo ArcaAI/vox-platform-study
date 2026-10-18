@@ -58,7 +58,11 @@ from harness.services.note_plan.models import (
     CoverageResultV1,
     NotePlanV1,
 )
-from harness.services.note_plan.postpass import postprocess_sections
+from harness.services.note_plan.postpass import (
+    postprocess_note,
+    restore_missing_facts,
+    settle_coverage,
+)
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import compose_messages
 
@@ -642,8 +646,17 @@ async def execute_plan(
     # TASK-1074 items 4 + 5 — the deterministic post-pass (owner decision 2026-10-18): same-section
     # verbatim repeats collapse, a demographics section does not repeat another section's content,
     # and uncited history text in a current-visit section is labelled as the dated earlier record.
-    generated.update(
-        postprocess_sections(plan, generated, [key for key in regenerated if key in generated])
+    written = [key for key in regenerated if key in generated]
+    before = {**preserved, **generated}
+    post = postprocess_note(plan, generated, written)
+    generated.update(post.sections)
+    # TASK-1076 item 3 — a critical fact the repair still left out (e2e r5 L3 B: the metformin
+    # increase, the follow-up — only in the code-built Today box) is written into its home section
+    # from the ledger, cited; then the coverage is settled on the note as it is stored.
+    restored, _ = restore_missing_facts(plan, {**preserved, **generated}, written)
+    generated.update({key: restored[key] for key in written})
+    coverage = settle_coverage(
+        plan, coverage, before, {**preserved, **generated}, written, post.gaps
     )
 
     # TASK-1069 P-5 — what still has no text after the repair is stored as the placeholder line.

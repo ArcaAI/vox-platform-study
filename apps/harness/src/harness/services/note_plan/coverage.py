@@ -1543,6 +1543,23 @@ def _stated_instead(
     return None
 
 
+#: A sentence the note itself labels as an earlier record ("Earlier record (2025-06-20): …",
+#: "From the clinic record: …") — the final note's post-pass writes both.
+EARLIER_RECORD_LEAD = re.compile(
+    r"^\s*(?:[-*•–—]+\s*)?(?:earlier record|from the clinic record)\b", re.IGNORECASE
+)
+_RECORD_SENTENCE = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.)\s+|\n+")
+
+
+def _split_earlier_record(text: str) -> tuple[str, str]:
+    """``text`` as (its earlier-record sentences, the rest)."""
+    earlier: list[str] = []
+    rest: list[str] = []
+    for sentence in _RECORD_SENTENCE.split(text):
+        (earlier if EARLIER_RECORD_LEAD.match(sentence) else rest).append(sentence)
+    return "\n".join(earlier), "\n".join(rest)
+
+
 def check_coverage(
     plan: NotePlanV1,
     sections: Mapping[str, str],
@@ -1638,11 +1655,23 @@ def check_coverage(
 
     # Numbers — every value+unit a checked section states, against what that section cites.
     history = _history_labels(plan)
+    # TASK-1076 — a sentence the note labels as the earlier record states the history's numbers.
+    history_numbers = set(
+        extract_numbers(
+            "\n".join(
+                block.content
+                for block in plan.blocks
+                if block.role == "results" or f"{_BLOCK}{block.key}" in history
+            )
+        )
+    )
     number_total = number_matched = 0
     for key in checked:
         stated = extract_numbers(sections.get(key, ""))
         if not stated:
             continue
+        earlier_text, current_text = _split_earlier_record(sections.get(key, ""))
+        earlier_only = set(extract_numbers(earlier_text)) - set(extract_numbers(current_text))
         # A citation no input carries (an invented label or name) supports nothing and is not
         # read: the numbers are checked against what the section cites besides, or any input.
         labels = {
@@ -1663,7 +1692,9 @@ def check_coverage(
                 )
         for value, unit in stated:
             number_total += 1
-            if (value, unit) in supported:
+            if (value, unit) in supported or (
+                (value, unit) in earlier_only and (value, unit) in history_numbers
+            ):
                 number_matched += 1
                 continue
             instead = (

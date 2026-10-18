@@ -271,9 +271,12 @@ async def test_gaps_that_survive_the_repair_are_reported_not_repaired_again() ->
     execution = await execute_plan(_plan(SINGLE), system="sys", user_prefix="P", generate=stub)
 
     assert len(stub.requests) == 2
-    assert execution.coverage.status == "gaps"
     assert execution.coverage.repair_passes == 1
-    assert execution.coverage.critical_facts.missing == ["E2-F3"]
+    # TASK-1076 item 3 — the gap the repair left is not repaired again by a model: the executor
+    # writes the fact from its cited line, and the stored coverage no longer reports it.
+    assert "review in four weeks [S5 E2]" in execution.document["case_note"]
+    assert execution.coverage.critical_facts.missing == []
+    assert execution.coverage.status == "complete"
 
 
 async def test_a_plan_that_allows_no_repair_reports_its_gaps_directly() -> None:
@@ -285,8 +288,11 @@ async def test_a_plan_that_allows_no_repair_reports_its_gaps_directly() -> None:
     execution = await execute_plan(plan, system=None, user_prefix="P", generate=stub)
 
     assert len(stub.requests) == 1
-    assert execution.coverage.status == "gaps"
     assert execution.coverage.repair_passes == 0
+    # TASK-1076 item 3 — no repair call, but the missing follow-up is restored from its cited line;
+    # the coverage still says why no repair ran.
+    assert execution.coverage.repair_skipped == "disabled"
+    assert execution.coverage.critical_facts.missing == []
 
 
 async def test_unchecked_coverage_never_repairs() -> None:
@@ -308,5 +314,7 @@ async def test_no_repair_when_the_budget_cannot_fit_another_call(allowed: bool) 
         _plan(SINGLE), system=None, user_prefix="P", generate=stub, allow_repair=lambda: allowed
     )
     assert len(stub.requests) == 1
-    assert execution.coverage.status == "gaps"
     assert execution.coverage.repair_passes == 0
+    # TASK-1076 item 3 — restored without a call; the skipped repair is still recorded.
+    assert execution.coverage.repair_skipped == "budget"
+    assert execution.coverage.critical_facts.missing == []

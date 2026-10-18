@@ -78,8 +78,9 @@ def test_clinic_system_findings_spread_over_the_sheet_are_labelled_as_that_recor
         "Blood Pressure: 150/95 mmHg [S8 E1]. Respiratory System: NVBS, NO ADDED SOUNDS. "
         "Cardiovascular System: S1,S2 +. Central Nervous System: NO NEUROLOGICAL DEFICIT.",
     )
+    # TASK-1076 item 1 — the plan has two encounters: a reading only encounter 1 states is its own.
     assert out == (
-        "Blood Pressure: 150/95 mmHg [S8 E1]. "
+        "Encounter 1: Blood Pressure: 150/95 mmHg [S8 E1]. "
         "Earlier record (2025-06-20): Respiratory System: NVBS, NO ADDED SOUNDS. "
         "Earlier record (2025-06-20): Cardiovascular System: S1,S2 +. "
         "Earlier record (2025-06-20): Central Nervous System: NO NEUROLOGICAL DEFICIT."
@@ -93,7 +94,8 @@ def test_clinic_readings_from_two_sheets_are_labelled_with_both_dates() -> None:
         "100/80 MMHG, SpO2 97 %. Neck Movement: Normal.",
     )
     assert out == (
-        "Blood pressure today is 150/95 mmHg [S8 E1]. Earlier record (2026-03-03, 2025-06-20): "
+        "Encounter 1: Blood pressure today is 150/95 mmHg [S8 E1]. "
+        "Earlier record (2026-03-03, 2025-06-20): "
         "Pulse rate (PR) 84 B/M, Blood Pressure (B/M) 100/80 MMHG, SpO2 97 %. "
         "Earlier record (2025-06-20): Neck Movement: Normal."
     )
