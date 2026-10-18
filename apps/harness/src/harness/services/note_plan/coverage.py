@@ -548,8 +548,12 @@ def _ordered(plan: NotePlanV1, keys: Iterable[str]) -> list[str]:
 
 #: The heading words a fact of each kind is filed under, most fitting first (matched at a word
 #: start of the heading's title). A lexicon of the checker, not a setting.
+#: An allergy falls back to the heading that holds the treatment history, then the history
+#: (TASK-1073): a follow-up template with no allergy, medication or subjective heading otherwise
+#: filed a missing allergy under no section, so the repair was never asked for it. The gateway's
+#: directive names the same section (``fallbackAllergyOwner`` in the note-input composer).
 _KIND_HEADINGS: dict[str, tuple[str, ...]] = {
-    "allergy": ("allerg", "medication", "subjective"),
+    "allergy": ("allerg", "medication", "subjective", "treatment", "history"),
     "medication": ("medication", "treatment", "drug", "prescri", "subjective"),
     "dose_change": ("plan", "medication", "treatment"),
     "vital": ("vital", "examination", "exam", "objective"),
