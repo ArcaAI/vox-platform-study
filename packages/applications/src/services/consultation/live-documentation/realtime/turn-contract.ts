@@ -147,6 +147,11 @@ export interface AppliedTurn {
    * supplied, so every caller that does not pass one keeps its exact pre-existing result shape.
    */
   readonly ungroundedSentenceCount?: number;
+  /**
+   * TASK-1076 item b — sentences dropped because they copied one stretch of the transcript in a
+   * speaker's voice. Absent when no grounding input was supplied, like `ungroundedSentenceCount`.
+   */
+  readonly transcriptCopySentenceCount?: number;
 }
 
 /**
@@ -603,6 +608,30 @@ const SENTENCE_TERMINATORS: ReadonlySet<string> = new Set(['.', '!', '?', '…']
 /** Non-global on purpose: a `g` regex carries `lastIndex` between `.test()` calls. */
 const WHITESPACE = /\s/;
 
+/**
+ * TASK-1076 item f — abbreviations whose `.` does not end a sentence when the line continues: the
+ * drug forms of an Indian clinic medication list (`T.`, `Tab.`, `Cap.`, `Inj.`, `Syp.`) and titles.
+ * Compared case-insensitively, except the single letter, which must be the capital `T`.
+ */
+const NON_TERMINAL_ABBREVIATIONS: ReadonlySet<string> = new Set(['tab', 'tabs', 'cap', 'caps', 'inj', 'syp', 'syr', 'oint', 'dr', 'mr', 'mrs', 'ms', 'vs']);
+const LETTER = /[\p{L}\p{M}]/u;
+
+/** Whether the `.` at `dot` closes a non-terminal abbreviation that the same line continues after. */
+function isNonTerminalAbbreviation(body: string, dot: number): boolean {
+  let wordStart = dot;
+  while (wordStart > 0 && LETTER.test(body[wordStart - 1]!)) wordStart -= 1;
+  if (wordStart === dot) return false;
+  // `e.T.` / `x.Dr.` — glued to a previous token is not the abbreviation.
+  if (wordStart > 0 && !/[\s,;:(\[/-]/.test(body[wordStart - 1]!)) return false;
+  const word = body.slice(wordStart, dot);
+  if (word !== 'T' && !NON_TERMINAL_ABBREVIATIONS.has(word.toLowerCase())) return false;
+  // Continued on the SAME line: horizontal whitespace, then something that is not a line break.
+  let at = dot + 1;
+  if (at >= body.length || (body[at] !== ' ' && body[at] !== '\t')) return false;
+  while (at < body.length && (body[at] === ' ' || body[at] === '\t')) at += 1;
+  return at < body.length && body[at] !== '\n' && body[at] !== '\r';
+}
+
 interface Sentence {
   /** The sentence EXACTLY as written (trimmed). Never the normalised form — that is comparison-only. */
   readonly text: string;
@@ -631,11 +660,16 @@ interface Sentence {
  *    as "already present" and append a bare `50 ng/mL.` to the note, losing the analyte and turning
  *    a dedup into a data-corruption bug.
  *
- * Note what this deliberately does NOT do: it has no abbreviation dictionary, so `Inj. ATG 5 mg.`
- * splits into `Inj.` and `ATG 5 mg.`. That is harmless because both sides of the comparison are
- * split by the same rule, and because a one-word sentence is never eligible to be dropped
- * (`withoutSentencesAlreadyPresent`) — which is what stops `Inj.` being deleted from a new drug
- * line just because an older line already carried it.
+ * 3. **A clinical abbreviation is not a boundary** (TASK-1076 item f) when more text follows it on the
+ *    same line: `T. NEBICARD 5MG 1-0-1, T. CLOPILET A 75MG` is ONE sentence. Without this rule every
+ *    `T.` of a clinic medication list became a one-word sentence of its own, and the cross-section
+ *    `duplicate` flag — which builds runs out of eligible sentences only — started its span AFTER
+ *    the `T.`, so the client drew "Also in Treatment History" between `T.` and `NEBICARD`. The list
+ *    ({@link NON_TERMINAL_ABBREVIATIONS}) is closed and short: drug forms and titles only. At the
+ *    end of a line or of the body the abbreviation still ends the sentence.
+ *
+ * A one-word sentence is still never eligible to be dropped (`withoutSentencesAlreadyPresent`), so
+ * an abbreviation the list does not know can at worst split, never be deleted.
  */
 function splitSentences(body: string): Sentence[] {
   const sentences: Sentence[] = [];
@@ -673,6 +707,10 @@ function splitSentences(body: string): Sentence[] {
     if (SENTENCE_TERMINATORS.has(char)) {
       let end = cursor;
       while (end < body.length && SENTENCE_TERMINATORS.has(body[end]!)) end += 1;
+      if (char === '.' && end === cursor + 1 && isNonTerminalAbbreviation(body, cursor)) {
+        cursor = end;
+        continue;
+      }
       if (end >= body.length || WHITESPACE.test(body[end]!)) {
         const separatorEnd = whitespaceRunEnd(end);
         take(end, separatorEnd);
@@ -718,6 +756,47 @@ function isEligibleSentence(text: string): boolean {
   return WHITESPACE.test(text) && normaliseForComparison(text).length > 0;
 }
 
+/**
+ * TASK-1076 item a — a comparison form that KEEPS word boundaries: bullet off, markdown emphasis off,
+ * lowercase, whitespace collapsed, trailing sentence punctuation (and a trailing `,;:`) off.
+ */
+function spacedForm(sentence: string): string {
+  return stripMarkdownEmphasis(sentence)
+    .replace(/^\s*(?:[-*•–—]+|\d+[.)])\s+/, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[\s.!?…,;:]+$/, '');
+}
+
+/** The cut-off-repeat rule's floor: a prefix this short is too generic to call a repeat. */
+const CUT_OFF_REPEAT_MIN_WORDS = 3;
+const CUT_OFF_REPEAT_MIN_CHARS = 15;
+const ALPHANUMERIC = /[\p{L}\p{N}]/u;
+
+/**
+ * TASK-1076 item a — `sentence` is a CUT-OFF repeat when it is a word-boundary PREFIX of a sentence
+ * the section already holds. A reattached / replayed turn re-wrote a paragraph the section had, cut
+ * off part-way ("… Creatinine, Serum of 0.81 mg/dL (on 18/06/2025)." against the same list going on
+ * to the liver panel), and the exact-key dedup could not see it.
+ *
+ * Exact text only, never similarity (OD-5): everything the prefix says, the section already says in
+ * the same words. A number is never truncated into a match — `metformin 100 mg` is not a prefix of
+ * `metformin 1000 mg` (the next character is a digit) and `hba1c of 6` is not one of `hba1c of 6.2`
+ * (a `.`/`,` followed by a digit continues the number). An EXTENSION of a held sentence is new text
+ * and is kept, because only the shorter side may be dropped.
+ */
+function isCutOffRepeat(sentence: string, held: readonly string[]): boolean {
+  const candidate = spacedForm(sentence);
+  if (candidate.length < CUT_OFF_REPEAT_MIN_CHARS || candidate.split(' ').length < CUT_OFF_REPEAT_MIN_WORDS) return false;
+  return held.some((form) => {
+    if (form.length <= candidate.length || !form.startsWith(candidate)) return false;
+    const next = form[candidate.length]!;
+    if (ALPHANUMERIC.test(next)) return false;
+    return !((next === '.' || next === ',') && /\p{N}/u.test(form[candidate.length + 1] ?? ''));
+  });
+}
+
 interface DedupedAddition {
   /** The surviving sentences, in their ORIGINAL text and original order. Empty ⇒ nothing is new. */
   readonly text: string;
@@ -733,11 +812,10 @@ function withoutSentencesAlreadyPresent(before: string, addition: string): Dedup
   // written verbatim (see the two-word rule below).
   if (before.includes(addition)) return { text: '', dropped: sentences.length };
 
-  const present = new Set(
-    splitSentences(before)
-      .map((sentence) => normaliseForComparison(sentence.text))
-      .filter((key) => key.length > 0),
-  );
+  const priorSentences = splitSentences(before);
+  const present = new Set(priorSentences.map((sentence) => normaliseForComparison(sentence.text)).filter((key) => key.length > 0));
+  // TASK-1076 item a — the spaced forms, for the cut-off-repeat rule (`isCutOffRepeat`).
+  const presentSpaced = priorSentences.map((sentence) => spacedForm(sentence.text));
 
   const kept: Sentence[] = [];
   let dropped = 0;
@@ -750,13 +828,16 @@ function withoutSentencesAlreadyPresent(before: string, addition: string): Dedup
     // precisely the content loss OD-5 ranks worse than a duplicated sentence. A genuine restatement
     // of clinical content is never one word.
     const key = normaliseForComparison(sentence.text);
-    if (isEligibleSentence(sentence.text) && present.has(key)) {
+    if (isEligibleSentence(sentence.text) && (present.has(key) || isCutOffRepeat(sentence.text, presentSpaced))) {
       dropped += 1;
       continue;
     }
     kept.push(sentence);
     // TASK-1074 item 4 — and a sentence the addition ITSELF repeats is written once (L3: one sentence ×13).
-    if (isEligibleSentence(sentence.text) && key.length > 0) present.add(key);
+    if (isEligibleSentence(sentence.text) && key.length > 0) {
+      present.add(key);
+      presentSpaced.push(spacedForm(sentence.text));
+    }
   }
 
   return {
@@ -1752,6 +1833,145 @@ function withoutUnjustifiedRevisions(
   return { turn: changed ? next : turn, refusedKeys };
 }
 
+// =================================================================================================
+// TASK-1076 (e2e r5) — live body hygiene and verbatim transcript copies
+// =================================================================================================
+
+/**
+ * Item c — markdown emphasis is not note text: `**Local Exam:**` is `Local Exam:`. Bold/italic in
+ * both spellings, and a leading `#` heading marker. A list marker (`* item`) is not emphasis — an
+ * emphasis opener is never followed by whitespace.
+ */
+function stripMarkdownEmphasis(text: string): string {
+  return text
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
+    .replace(/\*\*(?=\S)([^\n]*?\S)\*\*/g, '$1')
+    .replace(/__(?=\S)([^\n]*?\S)__/g, '$1')
+    .replace(/(?<![\p{L}\p{N}*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![\p{L}\p{N}*])/gu, '$1')
+    .replace(/(?<![\p{L}\p{N}_])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\p{L}\p{N}_])/gu, '$1');
+}
+
+/** Item d — the words that open a genuine question; any other sentence ending in `?` is a stated fact. */
+const INTERROGATIVE_OPENER =
+  /^(?:what|why|how|when|where|who|whom|whose|which|is|are|was|were|do|does|did|can|could|should|would|will|shall|has|have|had|may|might|any)\b/i;
+
+/**
+ * Item e — a sentence the model cut off at a drug form or title (`… noted: T.`). The abbreviation and
+ * the separator before it are removed; when what is left is a lead-in with nothing after it (it ended
+ * in `:`, in a function word, or is under two words) the whole sentence goes.
+ */
+const DANGLING_ABBREVIATION = /([\s,;:(]*)(?<![\p{L}\p{N}])(?:T|[Tt]abs?|[Cc]aps?|[Ii]nj|[Ss]y[pr]|[Dd]r)\.$/u;
+const DANGLING_LEAD_IN = /(?:\b(?:to|of|with|and|or|the|a|an|by|for|from|include|includes|including|was|were|is|are)|[:\-–—])$/i;
+
+function withoutDanglingFragment(sentence: string): string {
+  const match = DANGLING_ABBREVIATION.exec(sentence);
+  if (!match) return sentence;
+  const rest = sentence.slice(0, match.index).trim();
+  if (match[1]!.includes(':') || rest.split(/\s+/).filter(Boolean).length < 2 || DANGLING_LEAD_IN.test(rest)) return '';
+  return `${rest.replace(/[\s,;:]+$/, '')}.`;
+}
+
+/** Items c, d, e over one contribution's text. Pure; returns the text unchanged when nothing applies. */
+function cleanLiveContent(text: string): string {
+  const sentences = splitSentences(stripMarkdownEmphasis(text));
+  const out = sentences
+    .map((sentence, index) => {
+      let body = sentence.text;
+      // Item d — `Allergic to penicillin?` / `allopurinol? /…`: a stated fact keeps no question mark.
+      if (/\?+$/.test(body) && !INTERROGATIVE_OPENER.test(body.replace(/^\s*(?:[-*•–—]+|\d+[.)])\s+/, ''))) body = body.replace(/\?+$/, '.');
+      // Item e — only at the END of the contribution, which is where the section ends.
+      if (index === sentences.length - 1) body = withoutDanglingFragment(body);
+      return { ...sentence, text: body };
+    })
+    .filter((sentence) => sentence.text.length > 0);
+  return out
+    .map((sentence) => `${sentence.text}${sentence.separator}`)
+    .join('')
+    .trim();
+}
+
+type MutableTurnSection = { -readonly [K in keyof TurnSection]: TurnSection[K] };
+
+function cleanTurn(turn: ParsedTurn): ParsedTurn {
+  const next: Record<string, TurnSection> = {};
+  for (const [key, section] of Object.entries(turn)) {
+    const cleaned: MutableTurnSection = { ...section };
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      const text = cleanLiveContent(value);
+      if (text.length > 0) cleaned[field] = text;
+      else delete cleaned[field];
+    }
+    next[key] = cleaned;
+  }
+  return next;
+}
+
+/** Item b — a sentence voiced by a speaker (first or second person) rather than written as a note. */
+const SPEAKER_VOICE = /\b(?:i|i'm|i've|i'll|me|my|we|we're|our|us|you|you're|your)\b/i;
+/** Item b — the shortest copied run that counts, and the share of the sentence it must cover. */
+const TRANSCRIPT_COPY_MIN_TOKENS = 5;
+const TRANSCRIPT_COPY_COVERAGE = 0.7;
+
+/** The longest run of consecutive `sentence` tokens that also occurs consecutively in `transcript`. */
+function longestCommonRun(sentence: readonly string[], transcript: readonly string[]): number {
+  let best = 0;
+  let previous = new Array<number>(transcript.length + 1).fill(0);
+  for (const token of sentence) {
+    const current = new Array<number>(transcript.length + 1).fill(0);
+    for (let at = 0; at < transcript.length; at += 1) {
+      if (transcript[at] !== token) continue;
+      current[at + 1] = previous[at]! + 1;
+      if (current[at + 1]! > best) best = current[at + 1]!;
+    }
+    previous = current;
+  }
+  return best;
+}
+
+/**
+ * Item b — e2e r5 L2: the live Plan of Care / Treatment History / Investigations carried utterances
+ * copied word for word ("Your sugars are high, so I am increasing metformin …"). A sentence is a
+ * transcript COPY when it is in a speaker's voice (`I`, `my`, `you`, `your` …) AND one contiguous run
+ * of the transcript's words covers at least {@link TRANSCRIPT_COPY_COVERAGE} of it (and at least
+ * {@link TRANSCRIPT_COPY_MIN_TOKENS} words). Both conditions, deliberately: a clinical sentence that
+ * shares the transcript's words ("ECG normal; troponin 12") is note text, and a speaker-voiced
+ * sentence the model composed is not a copy. A copy is dropped — the note restates, it never quotes.
+ */
+function withoutTranscriptCopies(turn: ParsedTurn, transcript: string): { readonly turn: ParsedTurn; readonly dropped: number } {
+  const transcriptTokens = transcript.toLowerCase().match(MATCH_TOKEN) ?? [];
+  if (transcriptTokens.length < TRANSCRIPT_COPY_MIN_TOKENS) return { turn, dropped: 0 };
+  let dropped = 0;
+  const isCopy = (sentence: string): boolean => {
+    if (!SPEAKER_VOICE.test(sentence)) return false;
+    const tokens = sentence.toLowerCase().match(MATCH_TOKEN) ?? [];
+    if (tokens.length < TRANSCRIPT_COPY_MIN_TOKENS) return false;
+    const run = longestCommonRun(tokens, transcriptTokens);
+    return run >= TRANSCRIPT_COPY_MIN_TOKENS && run >= Math.ceil(tokens.length * TRANSCRIPT_COPY_COVERAGE);
+  };
+  const next: Record<string, TurnSection> = {};
+  for (const [key, section] of Object.entries(turn)) {
+    const kept: MutableTurnSection = { ...section };
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      const sentences = splitSentences(value);
+      const survivors = sentences.filter((sentence) => !isCopy(sentence.text));
+      if (survivors.length === sentences.length) continue;
+      dropped += sentences.length - survivors.length;
+      const text = survivors
+        .map((sentence) => `${sentence.text}${sentence.separator}`)
+        .join('')
+        .trim();
+      if (text.length > 0) kept[field] = text;
+      else delete kept[field];
+    }
+    next[key] = kept;
+  }
+  return { turn: dropped > 0 ? next : turn, dropped };
+}
+
 /**
  * Fold a turn onto the prior note.
  *
@@ -1770,7 +1990,10 @@ export function applyTurn(
   // TASK-1022 — placeholders out first (a caller may build a turn without `parseTurnJson`), then
   // same-turn repeats routed to one section. Both are pure rewrites of the TURN; the fold below is
   // unchanged apart from the placeholder-only cleanup.
-  const justified = withoutUnjustifiedRevisions(withoutPlaceholders(rawTurn), existing);
+  // TASK-1076 items c/d/e — body hygiene first (markdown, `?` on a fact, a dangling `T.`), then
+  // item b — sentences copied verbatim from the transcript, when the caller supplied it.
+  const copies = grounding ? withoutTranscriptCopies(cleanTurn(rawTurn), grounding.transcript) : undefined;
+  const justified = withoutUnjustifiedRevisions(withoutPlaceholders(copies?.turn ?? cleanTurn(rawTurn)), existing);
   // TASK-1074 item 4 — then repeats routed to their home section (owner decision 2026-10-18).
   const routed = routeRepeatsToHome(routeSameTurnRepeats(justified.turn, compiled, existing), compiled, existing);
   // TASK-1022 (D-GROUND) — then the grounding guard, AFTER routing, because it judges the section a
@@ -1893,5 +2116,6 @@ export function applyTurn(
     droppedSentenceCount,
     crossSectionDuplicateCount,
     ...(grounded ? { ungroundedSentenceCount: grounded.dropped } : {}),
+    ...(copies ? { transcriptCopySentenceCount: copies.dropped } : {}),
   };
 }

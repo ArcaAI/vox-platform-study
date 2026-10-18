@@ -234,7 +234,7 @@ describe('TASK-1001 (wave 2) — what is NOT flagged', () => {
     expect(result.crossSectionDuplicateCount).toBe(0);
   });
 
-  it('two sections sharing only a DRUG LINE are not flagged — nor a drug list whose abbreviations split it', () => {
+  it('two sections sharing only a DRUG LINE are not flagged; a shared drug LIST is one run starting at its abbreviation', () => {
     const drug = 'Tab amlodipine 5 mg once daily.';
     const single = applyTurn(
       noteWith({ plan_of_care: `${drug} Review in two weeks.` }),
@@ -243,13 +243,16 @@ describe('TASK-1001 (wave 2) — what is NOT flagged', () => {
     );
     expect(single.writes[0]).not.toHaveProperty('duplicates');
 
-    // `Inj.` and `Tab.` are one-word "sentences" under the shared splitter. They are not eligible,
-    // so they END a run: a drug list under treatment history AND the plan is the ordinary case.
+    // TASK-1076 item f — `Inj.` and `Tab.` no longer split their line (they used to be one-word
+    // "sentences" that ended a run by accident, and a flag on a longer `T.` list then started AFTER
+    // the `T.`). A two-line list repeated in another section is a run of two like any other, and its
+    // flag spans the list from its first abbreviation.
     const list = 'Inj. ATG 5 mg IV daily. Tab. Prednisolone 10 mg at night.';
     const abbreviated = applyTurn(noteWith({ plan_of_care: list }), { family_history: { addition: list } }, compiled);
     expect(abbreviated.writes[0]!.content).toBe(list);
-    expect(abbreviated.writes[0]).not.toHaveProperty('duplicates');
-    expect(abbreviated.crossSectionDuplicateCount).toBe(0);
+    expect(abbreviated.writes[0]!.duplicates).toEqual([
+      expect.objectContaining({ kind: 'duplicate', start: 0, end: list.length, duplicateOf: 'plan_of_care' }),
+    ]);
   });
 
   it('a CHANGED NUMBER breaks the match — however many words the sentences share', () => {
