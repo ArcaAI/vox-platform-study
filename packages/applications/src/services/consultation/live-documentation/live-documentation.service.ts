@@ -163,7 +163,8 @@ import type { HarnessLiveAssistProposalDto, HarnessLiveSummaryRequest, HarnessRe
 // re-implementing the two-branch snapshot fold beside it.
 import { HarnessLiveAssistService } from '../harness/harness-live-assist.service';
 import { DEFAULT_MAX_FINDINGS, parseImportantFindings } from './realtime/parse-findings';
-import { groundEntitiesInNote, sanitizeLiveEntities } from './realtime/entity-hygiene';
+import { groundEntitiesInNote, sanitizeLiveEntities, type EntityHygieneOptions } from './realtime/entity-hygiene';
+import { resolveNerModelSelection } from '../shared/resolveNerModelSelection';
 import { verifyCorrectionProposals } from './realtime/verify-corrections';
 import {
   buildRunningSummary,
@@ -1110,6 +1111,18 @@ interface LiveSession {
   userId?: string;
   sessionId?: string;
   transcriptParts: string[];
+  /**
+   * TASK-1076 item a — `<sttSessionId>|<resultType>|<utteranceIndex>|<text>` of every final already
+   * ingested, so a frame the STT stream REPLAYS (a reattach re-subscribes the same session) is folded
+   * once. Only frames that carry an utterance index are keyed; created on first use.
+   */
+  ingestedFinalKeys?: Set<string>;
+  /**
+   * TASK-1076 — the selected NER row's entity hygiene (`_metadata.labelTaxonomy`: stoplist,
+   * fillerWords, minChars …), resolved once per flush generation and reused by every entity /
+   * finding pass of that flush.
+   */
+  entityHygiene?: { readonly generation: number; readonly value: Promise<EntityHygieneOptions>; settled?: EntityHygieneOptions };
   /**
    * The per-utterance metadata for `transcriptParts`, STRICTLY INDEX-ALIGNED with it.
    *
@@ -3721,7 +3734,12 @@ return 0`;
       // snapshot carries the entities of what was said after the last flush.
       const tailEntities = await this.extractStopTailEntities(session);
       if (tailEntities.length > 0) {
-        closingEntities = this.publishableEntities([...(finalPayload?.entities ?? []), ...tailEntities], finalPayload?.runningSummary ?? '', true);
+        closingEntities = this.publishableEntities(
+          [...(finalPayload?.entities ?? []), ...tailEntities],
+          finalPayload?.runningSummary ?? '',
+          true,
+          await this.entityHygieneFor(session),
+        );
         if (finalPayload) finalPayload = { ...finalPayload, entities: closingEntities };
       }
 
@@ -3838,6 +3856,15 @@ return 0`;
 
     const text = segment.text?.trim();
     if (!text) return;
+
+    // TASK-1076 item a — a replayed final (same STT session, same utterance, same words) is already in
+    // the transcript; appending it again made the next turn re-write that passage into the note.
+    if (segment.utteranceIndex !== undefined) {
+      const key = `${session.sessionId ?? ''}|${segment.resultType ?? 'segment'}|${segment.utteranceIndex}|${text}`;
+      const seen = (session.ingestedFinalKeys ??= new Set());
+      if (seen.has(key)) return;
+      seen.add(key);
+    }
 
     // F-28: defensive caps — refuse to grow the buffer past the hard cap
     // (protects process memory on a pathological/runaway session).
@@ -4311,6 +4338,9 @@ return 0`;
     session.abortController = abortController;
     const signal = abortController.signal;
     const isStale = (): boolean => this.sessions.get(consultationId) !== session || session.generation !== myGeneration;
+    // TASK-1076 — start this flush's NER-row hygiene read now, so it has settled by the time the
+    // early entity snapshot needs it (that path must not add a round trip before it publishes).
+    void this.entityHygieneFor(session);
 
     // Incremental prompt (P0-B): refine the prior note with only the new
     // transcript delta since the last successful flush, keeping prompt size bounded.
@@ -4904,7 +4934,8 @@ return 0`;
     // TASK-1059 RC-5 — but only once there IS a note. With no note yet (or when this flush failed and
     // the note on screen is not the one this turn's transcript was meant for) the grounding below
     // would answer `[]` and the clinician would see no highlight at all, although NER found them.
-    const entities = this.publishableEntities([...priorEntities, ...extracted], runningSummary, textFailed || graph?.run.failed === true);
+    const entityHygiene = await this.entityHygieneFor(session);
+    const entities = this.publishableEntities([...priorEntities, ...extracted], runningSummary, textFailed || graph?.run.failed === true, entityHygiene);
     // Lane N — findings go through the SAME grounding function, deliberately. A finding whose
     // surface form does not survive in the rendered note is DROPPED for the identical reason an
     // entity is: there is nothing to anchor a highlight to, and — because the findings pass reads
@@ -4912,7 +4943,7 @@ return 0`;
     // candidate. Merging with the prior set preserves the running highlight across flushes, since
     // each pass only sees the new delta while the note is cumulative.
     const priorFindings = session.lastPayload?.findings ?? [];
-    const findings = this.groundEntitiesToNote([...priorFindings, ...flushFindings], runningSummary);
+    const findings = this.groundEntitiesToNote([...priorFindings, ...flushFindings], runningSummary, entityHygiene);
     // Vitals accumulate across flushes (NER only sees the new delta) — a later
     // non-null value wins, prior values persist. Absent until one is seen.
     const vitals = this.mergeVitals(session.lastPayload?.vitals, flushVitals);
@@ -5424,7 +5455,8 @@ return 0`;
       // Lane N — IMPORTANT FINDINGS, by the TENANT'S OWN instruction. Same shape as the grammar
       // pass and for the same reason: the instruction is bound to the node, so what counts as
       // important is a per-tenant, per-node decision and never a constant in this service.
-      extractFindings: async (input, signal) => this.extractImportantFindings(input, signal, session.consultationId),
+      extractFindings: async (input, signal) =>
+        this.extractImportantFindings(input, signal, session.consultationId, await this.entityHygieneFor(session)),
 
       extractEntities: async (input, signal) => {
         // ONE executor, ONE HTTP call — `vitals` is a projection of the same
@@ -9151,6 +9183,8 @@ return 0`;
     // TASK-1050 W2g — for the correlation headers and region items only; trailing + optional so every
     // positional caller keeps its arity. The usage row stays tenant-attributed, as before.
     consultationId?: string | null,
+    // TASK-1076 — the selected NER row's hygiene, so a finding the row's stoplist names is not shown.
+    hygiene: EntityHygieneOptions = {},
   ): Promise<{ findings: LiveSummaryEntityDto[] }> {
     const { sourceText, context, entities, tenantId, config } = input;
     const systemPrompt = await this.resolveGovernedNodePrompt(config, 'findings');
@@ -9216,7 +9250,7 @@ return 0`;
     this.recordLlmUsage(tenantId, response.data, null);
 
     const maxFindings = typeof config.maxFindings === 'number' && config.maxFindings > 0 ? Math.floor(config.maxFindings) : DEFAULT_MAX_FINDINGS;
-    return { findings: parseImportantFindings(mapTextGenerateResponse(response.data).summary, maxFindings) };
+    return { findings: parseImportantFindings(mapTextGenerateResponse(response.data).summary, maxFindings, hygiene) };
   }
 
   /**
@@ -9359,8 +9393,13 @@ return 0`;
    * claimed for a note that does not contain the mention. They are grounded by the first successful
    * flush after, which receives them back as the prior set.
    */
-  private publishableEntities(entities: LiveSummaryEntityDto[], note: string, flushFailed: boolean): LiveSummaryEntityDto[] {
-    const grounded = this.groundEntitiesToNote(entities, note);
+  private publishableEntities(
+    entities: LiveSummaryEntityDto[],
+    note: string,
+    flushFailed: boolean,
+    hygiene: EntityHygieneOptions = {},
+  ): LiveSummaryEntityDto[] {
+    const grounded = this.groundEntitiesToNote(entities, note, hygiene);
     if (note && !flushFailed) return grounded;
     const anchored: LiveSummaryEntityDto[] = [];
     for (const entity of entities) {
@@ -9369,7 +9408,7 @@ return 0`;
       anchored.push(transcriptAnchored);
     }
     // TASK-1075 — one entry / one label per text across both sets; the grounded copy (listed first) wins.
-    return sanitizeLiveEntities([...grounded, ...anchored]);
+    return sanitizeLiveEntities([...grounded, ...anchored], hygiene);
   }
 
   /**
@@ -9391,7 +9430,11 @@ return 0`;
     const base = session.lastPayload;
     if (session.stopping || isStale()) return;
     const anchored = this.anchorEntitiesToTranscript(extracted, session.pendingGraphSegments);
-    const entities = this.publishableEntities([...(base?.entities ?? []), ...anchored], base?.runningSummary ?? '', true);
+    // Already settled in the ordinary case (the flush started the read); awaited only when it is not.
+    const cached = session.entityHygiene;
+    const hygiene = cached?.generation === session.generation && cached.settled ? cached.settled : await this.entityHygieneFor(session);
+    if (session.stopping || isStale()) return;
+    const entities = this.publishableEntities([...(base?.entities ?? []), ...anchored], base?.runningSummary ?? '', true, hygiene);
     // Checked again immediately before the write: nothing may have replaced `base` meanwhile.
     if (session.stopping || isStale() || session.lastPayload !== base) return;
     const payload: LiveSummaryEventDto = {
@@ -9451,8 +9494,29 @@ return 0`;
    * then one entry and one label per normalised text with contained fragments collapsed, so the live
    * view shows what the served Key Findings will. First seen wins a label tie across flushes.
    */
-  private groundEntitiesToNote(entities: LiveSummaryEntityDto[], note: string): LiveSummaryEntityDto[] {
-    return groundEntitiesInNote(entities, note);
+  private groundEntitiesToNote(entities: LiveSummaryEntityDto[], note: string, hygiene: EntityHygieneOptions = {}): LiveSummaryEntityDto[] {
+    return groundEntitiesInNote(entities, note, hygiene);
+  }
+
+  /**
+   * TASK-1076 — the selected NER row's entity hygiene for this flush: one `nlp.ner` selection read
+   * per flush generation, shared by the entity grounding, the union sanitise and the findings parse
+   * (the extraction tool already applies it to the raw NER output). Hygiene is a TUNING knob, so an
+   * unresolved selection (no routing service, no row) falls back to the code defaults (`{}`) rather
+   * than failing the flush.
+   */
+  private entityHygieneFor(session: LiveSession): Promise<EntityHygieneOptions> {
+    const cached = session.entityHygiene;
+    if (cached && cached.generation === session.generation) return cached.value;
+    const entry: { generation: number; value: Promise<EntityHygieneOptions>; settled?: EntityHygieneOptions } = {
+      generation: session.generation,
+      value: resolveNerModelSelection(this.routingPolicies, this.cls, this.logger).then(
+        (selection): EntityHygieneOptions => (entry.settled = selection.hygiene ?? {}),
+        (): EntityHygieneOptions => (entry.settled = {}),
+      ),
+    };
+    session.entityHygiene = entry;
+    return entry.value;
   }
 
   // `checkGroundedness` + `mapGroundednessResponse` were RELOCATED
