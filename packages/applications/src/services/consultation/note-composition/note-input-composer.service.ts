@@ -50,6 +50,7 @@ import {
 } from '../../guardrail-context-judge/IContextMedicalJudgeService';
 import { isGuardrailExcludedItem, loadGuardrailExcludedItemIds } from '../../guardrail-notice/guardrail-item-exclusion';
 import { computeInputDigest, parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
+import { normaliseFactKind } from '../fact-ledger/fact-ledger-normalise';
 import { HARNESS_DRAFT_SUBTYPE } from '../harness/harness-draft.constants';
 import { noteSections, renderDraftSections, splitDraft } from './draft-split';
 import {
@@ -62,7 +63,7 @@ import {
   segmentLabel,
 } from './labelled-transcript.renderer';
 import { groupAllergies, groupMedicationLines, isMeasuredVital, type MedicationLine, type SubstanceGroup } from './medication-currency';
-import { visitReadings, withSupersedingReadings } from './stated-vitals';
+import { readingsStatedIn, visitReadings, withSupersedingReadings } from './stated-vitals';
 import {
   HISTORY_LABEL_PREFIX,
   PRE_SUMMARY_HISTORY_LABEL,
@@ -301,6 +302,10 @@ interface InputModel {
   criticalFacts: NoteCriticalFact[] | null;
   /** TASK-1073 — the Today block states at least one allergy. */
   statesAllergy: boolean;
+  /** TASK-1074 item 1 — the previous encounter's plan, beside the Today block; `null` when there is none. */
+  previousPlan: BlockDraft | null;
+  /** TASK-1074 item 5 — the first date the history blocks carry (`''` when none), or `null` when there is no history block. */
+  historyDate: string | null;
 }
 
 const ISO_DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
@@ -667,6 +672,16 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     ...(renderTodayVitals(statedReadings) ? [renderTodayVitals(statedReadings)!] : []),
     ...todayFacts.filter((entry) => entry.fact.kind === 'vital').map((entry) => renderLedgerFact(entry.fact, labelsFor(entry.fact.citations), null)),
   ];
+  // TASK-1074 item 2 — no vital stated: say so, or the clinic's dated exam reads as today's (L3: PR 84,
+  // B.P 100/80, SpO2 97 written under Physical Examination). Only when there IS an earlier record.
+  const noVitalsLine =
+    statedReadings.length === 0
+      ? noVitalsStatedLine(
+          snapshot,
+          head.some((block) => historyStatesVital(block.lines.join('\n'))),
+        )
+      : null;
+  if (noVitalsLine) todayLines.push(noVitalsLine);
   const todayItems = [...new Map(todayFacts.map((entry) => [entry.ledgerItemId, ref(entry.ledgerItemId, entry.ledgerVersion)])).values()];
   const today: BlockDraft | null =
     todayLines.length > 0
@@ -712,7 +727,87 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     sourceIds,
     criticalFacts: ledgersComplete ? criticalFacts : null,
     statesAllergy: todayFacts.some((entry) => entry.fact.kind === 'allergy'),
+    previousPlan: previousPlanBlock(encounters, roleOf, superseded, labelsFor, snapshot.headings),
+    historyDate: head.some((block) => block.label.startsWith(HISTORY_LABEL_PREFIX))
+      ? (head
+          .filter((block) => block.label.startsWith(HISTORY_LABEL_PREFIX))
+          .map((block) => /\b\d{4}-\d{2}-\d{2}\b/.exec(block.lines.join('\n'))?.[0])
+          .find(Boolean) ?? '')
+      : null,
   };
+}
+
+/** TASK-1074 item 1 — the ledger kinds that make up an encounter's PLAN (the recap's `sent_for` + `still_open`). */
+const PREVIOUS_PLAN_KINDS: ReadonlySet<string> = new Set(['order', 'plan', 'follow_up', 'red_flag']);
+/** The heading that reviews the previous plan (BREN: "Review of Previous Plan & Adherence"). */
+const PLAN_REVIEW_HEADING = /\breview\b.*\b(?:plan|adherence)\b|\bprevious plan\b|\badherence\b/i;
+
+/**
+ * TASK-1074 item 1 — the PREVIOUS encounter's plan, compiled by code from its ledger: what it ordered
+ * and left open, each fact with its labels, then which heading reviews exactly those items.
+ *
+ * TASK-1073 named encounter 1 "the PREVIOUS VISIT … its orders and plan are the previous plan" in its
+ * block label, and the e2e r3 final note still reviewed encounter 2's own changes (metformin up,
+ * amlodipine started) under "Review of Previous Plan & Adherence" while the live draft — whose prompt
+ * carries the recap's "Previous plan to review" list — got it right. So the final prompt now carries
+ * the list too. `null` for one encounter, a previous encounter with no current ledger, or one whose
+ * ledger states no plan item.
+ */
+function previousPlanBlock(
+  encounters: readonly NoteSnapshotEncounter[],
+  roleOf: ReadonlyMap<number, { time: string | null; text: string }>,
+  superseded: ReadonlyMap<string, string>,
+  labelsFor: (citations: readonly string[]) => string[],
+  headings: readonly NoteHeading[],
+): BlockDraft | null {
+  const spoken = encounters.filter((encounter) => encounter.segments.length > 0).sort((a, b) => a.seq - b.seq);
+  if (spoken.length < 2) return null;
+  const previous = spoken[spoken.length - 2]!;
+  const current = spoken[spoken.length - 1]!;
+  const ledger = previous.ledger;
+  if (!ledger) return null;
+  const facts = ledger.ledger.facts.filter((fact) => PREVIOUS_PLAN_KINDS.has(normaliseFactKind(fact.key, fact.kind)) && !superseded.has(fact.factId));
+  if (facts.length === 0) return null;
+  const time = roleOf.get(previous.seq)?.time ?? null;
+  const reviewer = headings.find((heading) => PLAN_REVIEW_HEADING.test(heading.title) && !/\binterval\b/i.test(heading.title));
+  return {
+    key: PREVIOUS_PLAN_BLOCK_KEY,
+    role: 'encounter_ledger',
+    label: `Previous plan (Encounter ${previous.seq}${time ? `, ${time}` : ''}) — what the current visit reviews`,
+    lines: [
+      ...facts.map((fact) => renderLedgerFact(fact, labelsFor(fact.citations), null)),
+      `${reviewer ? `Under ${reviewer.title}` : 'Where the note reviews the previous plan'}, review exactly these items of Encounter ${previous.seq} — whether each was done, and its result or adherence as Encounter ${current.seq} states it — and nothing else.`,
+      `Encounter ${current.seq}'s own new orders, dose changes and plan are the current plan, never the previous plan.`,
+    ],
+    items: [ref(ledger.itemId, ledger.versionNumber)],
+  };
+}
+
+const PREVIOUS_PLAN_BLOCK_KEY = 'previous_plan';
+
+/**
+ * TASK-1074 item 2 — the Today line for a consultation whose transcript states no vital, when the input
+ * carries an earlier record (the clinic's typed set, or a history block) that does. The example is the
+ * clinic line's own first reading and date, so the instruction is concrete.
+ */
+function noVitalsStatedLine(snapshot: NoteSourceSnapshot, historyHasVitals: boolean): string | null {
+  const clinic = snapshot.results.find((result) => result.clinicVitals && result.text.trim())?.text ?? '';
+  if (!clinic && !historyHasVitals) return null;
+  const date = /recorded (\d{4}-\d{2}-\d{2})/.exec(clinic)?.[1];
+  const reading = /\b(?:BP|HR|RR|Temp|SpO2) [^·]+?(?=\s*·|\s*$)/.exec(clinic.replace(/^[^:]*:\s*/, ''))?.[0];
+  const example = date && reading ? ` (for example "Clinic record (${date}): ${reading.trim()}")` : '';
+  return `Vitals stated in this consultation: none. Every vital in the history and results blocks is an earlier record: an examination heading writes one only with its date, as that record${example}, never as this visit's reading.`;
+}
+
+/** A history passage that states a vital reading (`B.P 100/80`, `PR 84`, `SpO2 97`) — an earlier exam a note could pass off as today's. */
+function historyStatesVital(text: string): boolean {
+  if (readingsStatedIn([{ label: '', text }]).length > 0) return true;
+  return /(?<![a-z])(?:pr|p\.r\.?|spo2|sp02)(?![a-z])\s*[:\-]?\s*\d{2,3}(?!\d)/i.test(text);
+}
+
+/** TASK-1074 item 5 — the directive sentence for a plan with history blocks. */
+function historyRuleSentence(date: string): string {
+  return `A statement taken from a History block is the earlier record: write it as history with its date ("Earlier record${date ? ` (${date})` : ''}: …"), never as this visit's finding, plan, order or consent.`;
 }
 
 /** `YYYY-MM-DD HH:MM UTC` of an ISO timestamp, or `null`. */
@@ -956,6 +1051,7 @@ function orderedBlocks(model: InputModel, reduced: ReadonlySet<number>): BlockDr
     });
   if (model.last?.verbatim) blocks.push(model.last.verbatim);
   blocks.push(...model.drafts);
+  if (model.previousPlan) blocks.push(model.previousPlan);
   if (model.today) blocks.push(model.today);
   return blocks;
 }
@@ -973,12 +1069,14 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
   const grouped = groups.length > 1;
   // TASK-1073 item 5 — a template with no home for allergies names one, when there is one to state.
   const allergyOwner = model.statesAllergy ? fallbackAllergyOwner(snapshot.headings) : undefined;
+  // TASK-1074 item 5 — with history in the input, every call is told history stays history.
+  const withHistoryRule = (text: string) => (model.historyDate === null ? text : `${text} ${historyRuleSentence(model.historyDate)}`);
   const withAllergyOwner = (text: string, keys: readonly string[]) => {
-    if (!allergyOwner) return text;
+    if (!allergyOwner) return withHistoryRule(text);
     const writesOwner = keys.includes(allergyOwner.key);
     // Only a call writing beside the owner's call needs the do-not-repeat half.
-    if (!writesOwner && !grouped) return text;
-    return `${text} ${allergyOwnerSentence(allergyOwner, writesOwner)}`;
+    if (!writesOwner && !grouped) return withHistoryRule(text);
+    return withHistoryRule(`${text} ${allergyOwnerSentence(allergyOwner, writesOwner)}`);
   };
   const directives = groups.map((group) =>
     withAllergyOwner(
@@ -1001,6 +1099,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     ]),
     ...(model.results ? [model.results] : []),
     ...model.drafts,
+    ...(model.previousPlan ? [model.previousPlan] : []),
     ...(model.today ? [model.today] : []),
   ];
   // Each block is counted exactly as it is sent — in its data-block wrapping — plus one for the join.
@@ -1035,6 +1134,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     ...(model.results ? [model.results] : []),
     ...(model.last?.verbatim ? [model.last.verbatim] : []),
     ...model.drafts,
+    ...(model.previousPlan ? [model.previousPlan] : []),
     ...(model.today ? [model.today] : []),
   ];
   const attachmentsPresent = model.attachments.lines.length > 0;
@@ -1066,10 +1166,12 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     sections,
     directive: (sectionKeys, titles, kind?: NoteDirectiveKind) => {
       if (kind === 'latency') {
-        const text = latencyDirective(
-          sections.filter((section) => sectionKeys.includes(section.key)),
-          sections,
-          allergyOwner,
+        const text = withHistoryRule(
+          latencyDirective(
+            sections.filter((section) => sectionKeys.includes(section.key)),
+            sections,
+            allergyOwner,
+          ),
         );
         // Not in the counted set (the groups are chosen inside the planner): the conservative estimate.
         return { text, tokens: tok(text) };
