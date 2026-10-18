@@ -82500,7 +82500,7 @@
     },
     "/api/v1/consultations/{id}/history": {
       "get": {
-        "description": "The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series — the activity feed without runs or aggregates. Audited.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:read`).\n\n**API key scopes** — `consultation:session:read`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series — the activity feed without AI run summaries or aggregates. Consecutive transcript segments collapse into `segment_run` entries (a preview, no per-segment text) unless `grouping=none`; to replay a transcript read `kinds=TRANSCRIPT_SEGMENT&grouping=none` and follow `nextCursor` until `hasMore` is false. Audited.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:read`).\n\n**API key scopes** — `consultation:session:read`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationHistoryController_getHistory",
         "parameters": [
           {

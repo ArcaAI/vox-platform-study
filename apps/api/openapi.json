@@ -73371,7 +73371,7 @@
     },
     "/api/v1/consultations/{id}/history": {
       "get": {
-        "description": "The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series — the activity feed without runs or aggregates. Audited.",
+        "description": "The consultation`s items, feedback and lifecycle moments as one oldest-first, keyset-paged series — the activity feed without AI run summaries or aggregates. Consecutive transcript segments collapse into `segment_run` entries (a preview, no per-segment text) unless `grouping=none`; to replay a transcript read `kinds=TRANSCRIPT_SEGMENT&grouping=none` and follow `nextCursor` until `hasMore` is false. Audited.",
         "operationId": "ConsultationHistoryController_getHistory",
         "parameters": [
           {
