@@ -164,7 +164,9 @@ describe('EvalRunService — note_completeness mode', () => {
     }
     const reduced = sent.find((s) => s.caseId === 'gc-me09-copd-long-codeine-allergy')!.plan;
     expect(reduced.budget.reductions).toEqual([expect.objectContaining({ kind: 'prior_encounter_to_ledger', encounterSeq: 1 })]);
-    expect(reduced.blocks.map((b: { key: string }) => b.key)).toEqual(['encounter_1', 'ledger_1', 'results', 'encounter_2', 'today']);
+    expect(reduced.blocks.map((b: { key: string }) => b.key)).toEqual(
+      ['encounter_1', 'ledger_1', 'results', 'encounter_2', 'previous_plan', 'today'] /* TASK-1074: encounter 1's plan block */,
+    );
     const grouped = sent.find((s) => s.caseId === 'gc-me11-pneumonia-long-template')!.plan;
     expect(grouped.calls.length).toBeGreaterThan(1);
 
