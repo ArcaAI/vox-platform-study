@@ -32,3 +32,14 @@ describe('readNerEntityHygiene', () => {
     expect(readNerEntityHygiene({ labelTaxonomy: { stoplist: 'blood', minChars: -1, labelPrecedence: {} } })).toEqual({ labelRules: [] });
   });
 });
+
+describe('readNerEntityHygiene — TASK-1078 vital keys', () => {
+  it('reads vitalLabel + vitalPrefix only together', () => {
+    expect(readNerEntityHygiene({ labelTaxonomy: { vitalLabel: 'VITAL_SIGN', vitalPrefix: 'BP' } })).toEqual({
+      labelRules: [],
+      vitalLabel: 'VITAL_SIGN',
+      vitalPrefix: 'BP',
+    });
+    expect(readNerEntityHygiene({ labelTaxonomy: { vitalLabel: 'VITAL_SIGN' } })).toEqual({ labelRules: [] });
+  });
+});

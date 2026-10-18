@@ -87,6 +87,8 @@ export function readNerLabelRules(metadata: unknown): LabelRule[] {
  * `allergyLabel` + `allergyCues` (+ optional `allergyFrom`: a mention the note states as an allergy
  * takes that label — set only when BOTH a label and cues are present) and `valueContextCues` (a bare
  * ratio is served only with the cue the note names before it, "BP 150/95").
+ * TASK-1078 — plus `vitalLabel` + `vitalPrefix` (set only together): a blood pressure is served as
+ * `"<vitalPrefix> N/M"` under that label.
  */
 export function readNerEntityHygiene(metadata: unknown): EntityHygieneConfig & { labelRules: LabelRule[] } {
   const labelRules = readNerLabelRules(metadata);
@@ -105,6 +107,8 @@ export function readNerEntityHygiene(metadata: unknown): EntityHygieneConfig & {
   const allergyCues = strings(t.allergyCues);
   const allergyFrom = strings(t.allergyFrom);
   const valueContextCues = strings(t.valueContextCues);
+  const vitalLabel = typeof t.vitalLabel === 'string' && t.vitalLabel.trim().length > 0 ? t.vitalLabel.trim() : undefined;
+  const vitalPrefix = typeof t.vitalPrefix === 'string' && t.vitalPrefix.trim().length > 0 ? t.vitalPrefix.trim() : undefined;
   const allergy =
     allergyLabel && allergyCues && allergyCues.length > 0
       ? { allergyLabel, allergyCues, ...(allergyFrom && allergyFrom.length > 0 ? { allergyFrom } : {}) }
@@ -118,6 +122,7 @@ export function readNerEntityHygiene(metadata: unknown): EntityHygieneConfig & {
     ...(dropLabels && dropLabels.length > 0 ? { dropLabels } : {}),
     ...allergy,
     ...(valueContextCues && valueContextCues.length > 0 ? { valueContextCues } : {}),
+    ...(vitalLabel && vitalPrefix ? { vitalLabel, vitalPrefix } : {}),
   };
 }
 
