@@ -842,6 +842,8 @@ _DATED_VITAL_READINGS: tuple[tuple[str, re.Pattern[str]], ...] = (
 _LINE_DATE = re.compile(r"\d{4}-\d{2}-\d{2}|(?<![\d/])\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b")
 #: A sentence that says its reading is the clinic's record, not this visit's.
 _CLINIC_RECORD = re.compile(r"\b(?:clinic|records?)\b")
+#: TASK-1074 item 2 — a heading that holds this visit's examination (where an earlier exam must be dated).
+_EXAM_HEADING = re.compile(r"\b(?:exam\w*|vitals?|physical|general condition)\b", re.IGNORECASE)
 
 
 def _dated_vital_readings(text: str) -> dict[str, list[str]]:
@@ -1022,6 +1024,30 @@ def _grounding_gaps(
         for label in _inline_labels(line)
     } | {f"{_BLOCK}{block.key}" for block in plan.blocks if block.role in spoken_roles}
     current = _current_readings(plan)
+    # TASK-1074 item 2 — every vital the consultation's transcripts state (any of the five), and the
+    # earlier records' text (history and results blocks): an exam reading the transcripts never state
+    # but an earlier record does is that record's, whatever the sentence cites.
+    spoken_dated = _dated_vital_readings(
+        _normalise(
+            "\n".join(
+                _strip_lead_label(line)
+                for block in plan.blocks
+                if block.role == "encounter_transcript"
+                for line in block.content.splitlines()
+            )
+        )
+    )
+    # A results line counts only when it is dated: an undated result (a reading the clinician typed
+    # in today) may be this visit's.
+    earlier_corpus = _normalise(
+        "\n".join(
+            _strip_lead_label(line)
+            for block in plan.blocks
+            if block.role in ("pre_summary", "results")
+            for line in block.content.splitlines()
+            if block.role == "pre_summary" or _LINE_DATE.search(line)
+        )
+    )
     whole_note = _normalise(
         _ANY_BRACKET.sub(" ", "\n\n".join(sections.get(h.key, "") for h in plan.headings))
     )
@@ -1139,6 +1165,25 @@ def _grounding_gaps(
                                         f"{_shown(label)} records it on {date.group(0)}. State "
                                         "that date, or say it is the clinic's earlier record.",
                                     )
+            # TASK-1074 item 2 — an examination heading stating, undated, a reading of a vital no
+            # encounter states that an earlier record carries: the old exam passed off as today's.
+            if _EXAM_HEADING.search(title) and not (
+                _EARLIER_READING.search(body) or _CLINIC_RECORD.search(body)
+            ):
+                for vital, values in _dated_vital_readings(body).items():
+                    if vital in spoken_dated:
+                        continue
+                    for value in values:
+                        if not contains(earlier_corpus, value):
+                            continue
+                        _gap(
+                            key,
+                            f"dated:{vital}:{value}",
+                            f"{title} states {vital} {value} as this visit's reading, but no "
+                            f"encounter of this consultation states {vital}: it is an earlier "
+                            "record's. State its date, or say it is the clinic's earlier record, "
+                            "or leave it out.",
+                        )
             if not current or _EARLIER_READING.search(body):
                 continue
             spoken = _normalise(

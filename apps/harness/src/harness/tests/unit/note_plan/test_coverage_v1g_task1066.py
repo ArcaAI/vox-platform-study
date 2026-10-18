@@ -168,12 +168,24 @@ def test_encounter_1_keeps_the_true_gaps_and_drops_the_false_ones() -> None:
                 "Medications & Allergies states amlodipine 5 mg as current; this visit changed it "
                 "to 10 mg [S21 E1, S43 E1].",
             ),
+            # TASK-1074 item 2 — no encounter states SpO2; 97 % is an earlier clinic record's.
+            (
+                "ungrounded",
+                "physical_examination",
+                "Physical Examination states SpO2 97 as this visit's reading, but no encounter of "
+                "this consultation states SpO2: it is an earlier record's. State its date, or say it "
+                "is the clinic's earlier record, or leave it out.",
+            ),
         ]
     )
 
 
 def test_the_stale_dose_gap_names_only_that_drugs_current_dose() -> None:
-    [stale] = [detail for kind, _, detail in ENC1 if kind == "ungrounded"]
+    [stale] = [
+        detail
+        for kind, _, detail in ENC1
+        if kind == "ungrounded" and "this visit changed" in detail
+    ]
 
     assert "500 mg" not in stale
     assert stale.endswith("changed it to 10 mg [S21 E1, S43 E1].")
