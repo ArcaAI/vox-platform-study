@@ -434,9 +434,10 @@ const LIST_MARKER = /^\s*(?:[-*•]|\d+[.)])\s+/;
 function withoutEchoedLeadIn(line: string, guidance: TemplateGuidance): string {
   const marker = LIST_MARKER.exec(line)?.[0] ?? '';
   const body = line.slice(marker.length);
-  for (let colon = body.indexOf(':'); colon !== -1; colon = body.indexOf(':', colon + 1)) {
-    const rest = body.slice(colon + 1).trim();
-    const lead = body.slice(0, colon);
+  // TASK-1077 item 5 — a spaced dash closes a lead-in as a colon does ("Time elapsed … (…) - 1 minute").
+  for (const separator of body.matchAll(/:|\s[-–—]\s/g)) {
+    const rest = body.slice(separator.index + separator[0].length).trim();
+    const lead = body.slice(0, separator.index);
     if (rest.length > 0 && (guidance.lines.has(guidanceForm(lead)) || isHeadingGuidanceEcho(lead, guidance, true)))
       return `${marker.trimStart()}${rest}`;
   }
@@ -543,7 +544,28 @@ export function parseTurnJson(raw: string, compiled: CompiledDocumentTemplate): 
  * already has. (The store would refuse that anyway as `deletion-without-contradiction`; not
  * issuing the write keeps the refusal out of the log when there is nothing to refuse.)
  */
-export function wholeDocumentAsTurn(parsed: readonly LiveSummarySectionDto[], compiled: CompiledDocumentTemplate): AppliedTurn {
+export function wholeDocumentAsTurn(
+  input: readonly LiveSummarySectionDto[],
+  compiled: CompiledDocumentTemplate,
+  grounding?: TurnGrounding,
+): AppliedTurn {
+  // TASK-1077 — with the turn's grounding, each section's body gets the turn path's own body hygiene
+  // (transcript copies, placeholders / change-narration, clinic-record labels, each sentence once):
+  // a degraded flush is still a live-note write, and none of those guards reached it before.
+  const parsed = grounding
+    ? input.map((section, idx) =>
+        section.title.trim() === RUNNING_SUMMARY_TITLE
+          ? section
+          : {
+              ...section,
+              content: degradedSectionBody(
+                section.content ?? '',
+                grounding,
+                isExamSection(compiled.sectionKeys[idx] ?? section.title, section.title),
+              ),
+            },
+      )
+    : input;
   // The parsed list is passed through VERBATIM rather than re-keyed onto `sectionKeys`. The prose
   // parser has its own fallback — a single `Running Summary` section carrying the whole output when
   // no heading matched — and re-keying would silently discard it, publishing an empty note for a
@@ -577,6 +599,15 @@ export function wholeDocumentAsTurn(parsed: readonly LiveSummarySectionDto[], co
   // TURN appends (or first writes). A whole-document degrade rewrites every section each flush, so
   // flagging it would re-flag the entire note on every turn and measure the degrade, not a repeat.
   return { sections: [...parsed], writes, refusals: [], droppedSentenceCount: 0, crossSectionDuplicateCount: 0 };
+}
+
+/** TASK-1077 — one degraded section body through the turn path's body hygiene (see `wholeDocumentAsTurn`). */
+function degradedSectionBody(content: string, grounding: TurnGrounding, exam: boolean): string {
+  if (content.trim().length === 0) return content;
+  const single: ParsedTurn = { body: { addition: content } };
+  const hygienic = withoutPlaceholders(withoutTranscriptCopies(cleanTurn(single), grounding.transcript).turn);
+  const tidy = exam ? hygienic : withClinicRecordLabels(hygienic, grounding);
+  return withoutSentencesAlreadyPresent('', tidy.body?.addition ?? '').text;
 }
 
 /**
@@ -797,6 +828,48 @@ function isCutOffRepeat(sentence: string, held: readonly string[]): boolean {
   });
 }
 
+/**
+ * TASK-1077 item 2 — the WORDING key: the sentence's words and numbers in order, with the articles
+ * dropped, `is/was/are/were` read as one word, punctuation ignored and a clinic-record label
+ * (`From the clinic record (…):`) taken off. e2e r6 L3 (B after reload) wrote one ECG/troponin finding
+ * four times in one section — "troponin" / "the troponin", "was 12" / "is 12", with and without its
+ * comma or full stop — and the follow-up paragraph once with punctuation and once without. Every word
+ * that carries content (a negation, a drug, a number) is kept, so `troponin was 14` and `is not better`
+ * still key apart.
+ */
+const WORDING_KEY_DROPPED: ReadonlySet<string> = new Set(['the', 'a', 'an']);
+const WORDING_KEY_COPULA: ReadonlySet<string> = new Set(['is', 'was', 'are', 'were']);
+const CLINIC_RECORD_LABEL = 'From the clinic record';
+const CLINIC_RECORD_LABEL_LEAD = /^\s*(?:[-*•–—]+\s*)?from the clinic record(?:\s*\([^)]*\))?\s*[:\-–—]\s*/i;
+
+function wordingTokens(sentence: string): string[] {
+  const text = stripMarkdownEmphasis(sentence).replace(CLINIC_RECORD_LABEL_LEAD, '');
+  return (text.toLowerCase().match(MATCH_TOKEN) ?? [])
+    .filter((token) => !WORDING_KEY_DROPPED.has(token))
+    .map((token) => (WORDING_KEY_COPULA.has(token) ? 'be' : token));
+}
+
+/** A held sentence takes part in the run-together rule only from this many wording tokens up. */
+const RUN_TOGETHER_MIN_TOKENS = 3;
+
+/**
+ * TASK-1077 item 2 — `tokens` is two or more held sentences run together without the full stop between
+ * them ("ECG … which is normal The tightness is a bit better today."): every token is consumed, left
+ * to right, by whole held sentences of {@link RUN_TOGETHER_MIN_TOKENS} tokens or more.
+ */
+function isRunTogetherRepeat(tokens: readonly string[], held: ReadonlySet<string>): boolean {
+  if (tokens.length < RUN_TOGETHER_MIN_TOKENS * 2) return false;
+  const reach = new Array<boolean>(tokens.length + 1).fill(false);
+  reach[0] = true;
+  for (let from = 0; from < tokens.length; from += 1) {
+    if (!reach[from]) continue;
+    for (let to = from + RUN_TOGETHER_MIN_TOKENS; to <= tokens.length; to += 1) {
+      if (!reach[to] && held.has(tokens.slice(from, to).join(' '))) reach[to] = true;
+    }
+  }
+  return reach[tokens.length]!;
+}
+
 interface DedupedAddition {
   /** The surviving sentences, in their ORIGINAL text and original order. Empty ⇒ nothing is new. */
   readonly text: string;
@@ -816,6 +889,14 @@ function withoutSentencesAlreadyPresent(before: string, addition: string): Dedup
   const present = new Set(priorSentences.map((sentence) => normaliseForComparison(sentence.text)).filter((key) => key.length > 0));
   // TASK-1076 item a — the spaced forms, for the cut-off-repeat rule (`isCutOffRepeat`).
   const presentSpaced = priorSentences.map((sentence) => spacedForm(sentence.text));
+  // TASK-1077 item 2 — the wording keys (see `wordingTokens`), two words or more.
+  const presentWording = new Set(
+    priorSentences.map((sentence) => wordingTokens(sentence.text)).flatMap((tokens) => (tokens.length >= 2 ? [tokens.join(' ')] : [])),
+  );
+  const isWordingRepeat = (text: string): boolean => {
+    const tokens = wordingTokens(text);
+    return (tokens.length >= 2 && presentWording.has(tokens.join(' '))) || isRunTogetherRepeat(tokens, presentWording);
+  };
 
   const kept: Sentence[] = [];
   let dropped = 0;
@@ -828,7 +909,7 @@ function withoutSentencesAlreadyPresent(before: string, addition: string): Dedup
     // precisely the content loss OD-5 ranks worse than a duplicated sentence. A genuine restatement
     // of clinical content is never one word.
     const key = normaliseForComparison(sentence.text);
-    if (isEligibleSentence(sentence.text) && (present.has(key) || isCutOffRepeat(sentence.text, presentSpaced))) {
+    if (isEligibleSentence(sentence.text) && (present.has(key) || isCutOffRepeat(sentence.text, presentSpaced) || isWordingRepeat(sentence.text))) {
       dropped += 1;
       continue;
     }
@@ -837,6 +918,8 @@ function withoutSentencesAlreadyPresent(before: string, addition: string): Dedup
     if (isEligibleSentence(sentence.text) && key.length > 0) {
       present.add(key);
       presentSpaced.push(spacedForm(sentence.text));
+      const wording = wordingTokens(sentence.text);
+      if (wording.length >= 2) presentWording.add(wording.join(' '));
     }
   }
 
@@ -1128,6 +1211,12 @@ export const META_NARRATION_PATTERNS: readonly RegExp[] = [
   // "No presenting complaints were recorded yet." — the NOTE's state, so `yet` is required.
   new RegExp(`\\b(?:no|none|nothing)\\b.{0,60}?\\b${META_RECORD_VERB}\\b.{0,20}?\\byet\\b`),
   new RegExp(`\\b(?:no|none|nothing)\\b.{0,60}?\\byet (?:been )?${META_RECORD_VERB}\\b`),
+  // TASK-1077 item 4 (e2e r6 L1) — "The plan of care was updated to include orders for …", "The patient
+  // education and consent section was updated to reflect …": an edit to the NOTE, whatever its subject.
+  /\b(?:was|were|is|are|has been|have been|had been) (?:updated|amended|revised|expanded|modified) (?:to (?:include|reflect|add|document|show|capture|note|record|mention|indicate|incorporate))\b/,
+  // "Information about the medication change was added." — a documentation noun as the subject.
+  /\b(?:information|details?|data|content)\b.{0,100}?\b(?:was|were|is|are|has been|have been|had been) (?:added|included|appended|inserted|incorporated)\b/,
+  /^(?:added|updated) (?:the )?(?:information|details?|data|content)\b/,
 ];
 
 function isMetaNarrationForm(form: string): boolean {
@@ -1802,6 +1891,99 @@ function withStatedAllergies(
   return { ...turn, [home]: contribution };
 }
 
+// =================================================================================================
+// TASK-1077 item 3 — what the clinic record says is labelled as the clinic record
+// =================================================================================================
+
+/** A sentence that already names where it came from (the final note's and the model's own labels). */
+const ALREADY_SOURCED =
+  /\b(?:clinic record|earlier record|previous record|prior record|from (?:the )?[^.]{0,40}\bnote|record,? \d{4}|encounter \d+)\b/i;
+/** A short label a clinical line opens with ("Allergy: ", "Medications: ") — not measured, kept in the text. */
+const LINE_LABEL = /^\s*(?:[-*•–—]+\s*)?[\p{L}][\p{L}\s&/]{0,30}:\s+/u;
+/** A heading line of `formatPreviousVisitsForPrompt`: `<date> · <department> · …`, or a date alone. */
+const VISIT_HEADING_DATE = /^\s*(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})\s*$/;
+
+interface ClinicVisit {
+  readonly date?: string;
+  readonly source: GroundingSource;
+}
+
+/** The PREVIOUS CASE NOTES SUMMARY block split into its visits, each with the date its heading gives. */
+function clinicVisits(previousVisits: string): ClinicVisit[] {
+  const visits: ClinicVisit[] = [];
+  let date: string | undefined;
+  for (const chunk of previousVisits.split(/\n\s*\n/)) {
+    const [first = '', ...rest] = chunk.split('\n');
+    let body = chunk;
+    const headingDate = first.includes(' · ') ? first.split(' · ')[0]!.trim() : VISIT_HEADING_DATE.exec(first)?.[1];
+    if (headingDate !== undefined) {
+      date = /\d/.test(headingDate) ? headingDate : undefined;
+      body = rest.join('\n');
+    }
+    if (body.trim().length > 0) visits.push({ ...(date ? { date } : {}), source: groundingSource(body) });
+  }
+  return visits;
+}
+
+/** The reference rule of `supportedBy`, against a bare token set: coverage, and every number present. */
+function tokensSupportedBy(tokens: readonly string[], set: ReadonlySet<string>): boolean {
+  if (tokens.length === 0 || tokens.some((token) => NUMBER_TOKEN.test(token) && !set.has(token))) return false;
+  return tokens.filter((token) => set.has(token)).length / tokens.length >= GROUNDING_REFERENCE_COVERAGE;
+}
+
+/**
+ * e2e r6 (L1, L3) — the live note wrote the clinic's medicine list and allergy as today's ("Current
+ * medications include T. NEBICARD …" in Treatment History, "Allergy: Allergic to allopurinol." under
+ * Medications & Allergies and under Family History). A sentence the PREVIOUS CASE NOTES SUMMARY supports
+ * and today's transcript does not — both by the grounding guard's own measure — is prefixed
+ * `From the clinic record (<visit date>):`, in whichever section it landed (the template's sections are
+ * not moved or renamed). A sentence that already names its source, or carries a written date, is left
+ * alone. "Current" is taken off a "Current medications …" lead: the record's list is not today's.
+ */
+function withClinicRecordLabels(turn: ParsedTurn, grounding: TurnGrounding, compiled?: CompiledDocumentTemplate): ParsedTurn {
+  const previousVisits = grounding.previousVisits?.trim() ?? '';
+  if (!previousVisits) return turn;
+  const titles = new Map(compiled?.checklist.map((entry) => [entry.key, entry.title]) ?? []);
+  const visits = clinicVisits(previousVisits);
+  const transcript = new Set(contentTokens(grounding.transcript));
+  const labelled = (sentence: string): string => {
+    if (!isEligibleSentence(sentence) || ALREADY_SOURCED.test(sentence) || CLINIC_RECORD_LABEL_LEAD.test(sentence)) return sentence;
+    if ((sentence.match(GROUNDING_DATE) ?? []).length > 0) return sentence;
+    const measured = sentence.replace(LINE_LABEL, '');
+    const tokens = contentTokens(measured);
+    if (tokens.length < 2 || tokensSupportedBy(tokens, transcript)) return sentence;
+    const visit = visits.find((candidate) => supportedBy(measured, tokens, candidate.source));
+    if (!visit) return sentence;
+    const marker = LIST_MARKER.exec(sentence)?.[0] ?? '';
+    const body = capitalised(sentence.slice(marker.length).replace(/^current\s+(?=(?:medications?|medicines?|drugs?|treatments?)\b)/i, ''));
+    return `${marker.trimStart()}${CLINIC_RECORD_LABEL}${visit.date ? ` (${visit.date})` : ''}: ${body}`;
+  };
+  let changed = false;
+  const next: Record<string, TurnSection> = {};
+  for (const [key, section] of Object.entries(turn)) {
+    const kept: MutableTurnSection = { ...section };
+    // An examination section is the exam-readings guard's (TASK-1075 item 1): its rules decide there.
+    if (compiled && isExamSection(key, titles.get(key) ?? key)) {
+      next[key] = kept;
+      continue;
+    }
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      const sentences = splitSentences(value);
+      const rewritten = sentences.map((sentence) => labelled(sentence.text));
+      if (rewritten.every((text, index) => text === sentences[index]!.text)) continue;
+      changed = true;
+      kept[field] = rewritten
+        .map((text, index) => `${text}${sentences[index]!.separator}`)
+        .join('')
+        .trim();
+    }
+    next[key] = kept;
+  }
+  return changed ? next : turn;
+}
+
 /**
  * A `revision` without a `contradiction` set aside when the same section also carries an `addition`.
  *
@@ -1910,45 +2092,86 @@ function cleanTurn(turn: ParsedTurn): ParsedTurn {
 
 /** Item b — a sentence voiced by a speaker (first or second person) rather than written as a note. */
 const SPEAKER_VOICE = /\b(?:i|i'm|i've|i'll|me|my|we|we're|our|us|you|you're|your)\b/i;
-/** Item b — the shortest copied run that counts, and the share of the sentence it must cover. */
-const TRANSCRIPT_COPY_MIN_TOKENS = 5;
+/**
+ * Item b / TASK-1077 item 1 — the shortest copied sentence that counts, the shortest transcript run
+ * that counts toward coverage, and the share of the sentence the copied runs must cover.
+ */
+const TRANSCRIPT_COPY_MIN_TOKENS = 4;
+const TRANSCRIPT_COPY_MIN_RUN = 3;
 const TRANSCRIPT_COPY_COVERAGE = 0.7;
 
-/** The longest run of consecutive `sentence` tokens that also occurs consecutively in `transcript`. */
-function longestCommonRun(sentence: readonly string[], transcript: readonly string[]): number {
-  let best = 0;
+/**
+ * How many of `sentence`'s tokens lie inside a run of at least {@link TRANSCRIPT_COPY_MIN_RUN}
+ * consecutive tokens that also occurs consecutively in `transcript`. TASK-1077 item 1: the UNION of
+ * such runs, not the single longest one — e2e r6 L2 ran two utterances into one sentence and wrote
+ * "1000" where the doctor said "one thousand", so no single run reached 70 % of it.
+ */
+function copiedTokenCount(sentence: readonly string[], transcript: readonly string[]): number {
+  const covered = new Array<boolean>(sentence.length).fill(false);
   let previous = new Array<number>(transcript.length + 1).fill(0);
-  for (const token of sentence) {
+  for (const [index, token] of sentence.entries()) {
     const current = new Array<number>(transcript.length + 1).fill(0);
+    let best = 0;
     for (let at = 0; at < transcript.length; at += 1) {
       if (transcript[at] !== token) continue;
       current[at + 1] = previous[at]! + 1;
       if (current[at + 1]! > best) best = current[at + 1]!;
     }
+    if (best >= TRANSCRIPT_COPY_MIN_RUN) for (let back = 0; back < best; back += 1) covered[index - back] = true;
     previous = current;
   }
-  return best;
+  return covered.filter(Boolean).length;
+}
+
+/**
+ * TASK-1077 item 1 — conversational words that open an utterance ("Yes, review in four weeks …") or
+ * sit between two run-together utterances ("… which is normal That is a relief The tightness …").
+ * Taken off a COPIED sentence only; `no`, `so`, `well`, `right`, `good` count only when punctuation closes
+ * them, so "No chest pain" and "So far …" are never touched.
+ */
+const CONVERSATIONAL_LEAD =
+  /^(?:(?:(?:yes|yeah|okay|ok|alright|all right)\b|(?:that is|that's) (?:a relief|good|great)\b|thank you\b|thanks\b|(?:no|so|well|right|good|great|fine|sure)(?=[,.!]))[\s,.!;:–—-]*)+/i;
+const CONVERSATIONAL_INNER = /[\s,;:]+(?:(?:that is|that's) a relief|thank you|thanks|okay|alright)(?=[\s,.!;:]|$)[\s,.!;:]*/gi;
+
+function capitalised(text: string): string {
+  return text.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
 }
 
 /**
  * Item b — e2e r5 L2: the live Plan of Care / Treatment History / Investigations carried utterances
  * copied word for word ("Your sugars are high, so I am increasing metformin …"). A sentence is a
- * transcript COPY when it is in a speaker's voice (`I`, `my`, `you`, `your` …) AND one contiguous run
- * of the transcript's words covers at least {@link TRANSCRIPT_COPY_COVERAGE} of it (and at least
- * {@link TRANSCRIPT_COPY_MIN_TOKENS} words). Both conditions, deliberately: a clinical sentence that
- * shares the transcript's words ("ECG normal; troponin 12") is note text, and a speaker-voiced
- * sentence the model composed is not a copy. A copy is dropped — the note restates, it never quotes.
+ * transcript COPY when runs of the transcript's words ({@link copiedTokenCount}) cover at least
+ * {@link TRANSCRIPT_COPY_COVERAGE} of it (and it has {@link TRANSCRIPT_COPY_MIN_TOKENS} words or more).
+ *
+ * A copy is then treated by its voice:
+ *  - its conversational words are taken off (TASK-1077 item 1 — "That is a relief", a leading "Yes,"),
+ *    which may split it into the utterances it ran together;
+ *  - a part in a speaker's voice (`I`, `my`, `you`, `your` …) is dropped — the note restates, it never
+ *    quotes;
+ *  - a part in the third person ("The tightness is a bit better today.") is kept: that is note text.
+ * A clinical sentence that shares the transcript's words without copying it ("ECG normal; troponin 12")
+ * is never a copy.
  */
 function withoutTranscriptCopies(turn: ParsedTurn, transcript: string): { readonly turn: ParsedTurn; readonly dropped: number } {
   const transcriptTokens = transcript.toLowerCase().match(MATCH_TOKEN) ?? [];
   if (transcriptTokens.length < TRANSCRIPT_COPY_MIN_TOKENS) return { turn, dropped: 0 };
   let dropped = 0;
+  let rewritten = false;
   const isCopy = (sentence: string): boolean => {
-    if (!SPEAKER_VOICE.test(sentence)) return false;
     const tokens = sentence.toLowerCase().match(MATCH_TOKEN) ?? [];
     if (tokens.length < TRANSCRIPT_COPY_MIN_TOKENS) return false;
-    const run = longestCommonRun(tokens, transcriptTokens);
-    return run >= TRANSCRIPT_COPY_MIN_TOKENS && run >= Math.ceil(tokens.length * TRANSCRIPT_COPY_COVERAGE);
+    return copiedTokenCount(tokens, transcriptTokens) >= Math.ceil(tokens.length * TRANSCRIPT_COPY_COVERAGE);
+  };
+  /** The sentence's note-worthy parts, or the sentence itself when it is not a copy. */
+  const notePartsOf = (sentence: string): string[] => {
+    if (!isCopy(sentence)) return [sentence];
+    const unvoiced = sentence
+      .replace(CONVERSATIONAL_LEAD, '')
+      .replace(CONVERSATIONAL_INNER, '. ')
+      .replace(/\.\s*\./g, '.')
+      .trim();
+    const parts = unvoiced === sentence ? [sentence] : splitSentences(unvoiced).map((part) => capitalised(part.text));
+    return parts.filter((part) => part.length > 0 && !(SPEAKER_VOICE.test(part) && isCopy(part)));
   };
   const next: Record<string, TurnSection> = {};
   for (const [key, section] of Object.entries(turn)) {
@@ -1957,19 +2180,23 @@ function withoutTranscriptCopies(turn: ParsedTurn, transcript: string): { readon
       const value = section[field];
       if (value === undefined) continue;
       const sentences = splitSentences(value);
-      const survivors = sentences.filter((sentence) => !isCopy(sentence.text));
-      if (survivors.length === sentences.length) continue;
-      dropped += sentences.length - survivors.length;
-      const text = survivors
-        .map((sentence) => `${sentence.text}${sentence.separator}`)
-        .join('')
-        .trim();
+      let changed = false;
+      const survivors = sentences.flatMap((sentence) => {
+        const parts = notePartsOf(sentence.text);
+        if (parts.length === 1 && parts[0] === sentence.text) return [`${sentence.text}${sentence.separator}`];
+        changed = true;
+        if (parts.length === 0) dropped += 1;
+        return parts.length > 0 ? [`${parts.join(' ')}${sentence.separator || ' '}`] : [];
+      });
+      if (!changed) continue;
+      rewritten = true;
+      const text = survivors.join('').trim();
       if (text.length > 0) kept[field] = text;
       else delete kept[field];
     }
     next[key] = kept;
   }
-  return { turn: dropped > 0 ? next : turn, dropped };
+  return { turn: rewritten ? next : turn, dropped };
 }
 
 /**
@@ -2005,7 +2232,8 @@ export function applyTurn(
   const grounded =
     grounding && referenceGrounded && examGrounded
       ? {
-          turn: withStatedAllergies(examGrounded.turn, compiled, existing, grounding.transcript),
+          // TASK-1077 item 3 — and what only the clinic record says is labelled as the clinic record.
+          turn: withClinicRecordLabels(withStatedAllergies(examGrounded.turn, compiled, existing, grounding.transcript), grounding, compiled),
           dropped: referenceGrounded.dropped + examGrounded.dropped,
         }
       : undefined;
@@ -2074,7 +2302,10 @@ export function applyTurn(
         after = collapsed.text;
         writes.push(flagged({ sectionKey, title, idx, mode: 'replace', content: after }));
       } else if (contribution.contradiction) {
-        after = contribution.revision.trim();
+        // TASK-1077 item 2 — a justified rewrite still carries each sentence once.
+        const collapsed = withoutSentencesAlreadyPresent('', contribution.revision.trim());
+        droppedSentenceCount += collapsed.dropped;
+        after = collapsed.text;
         writes.push({ sectionKey, title, idx, mode: 'replace', content: after, contradiction: { reason: contribution.contradiction } });
       } else {
         // THE GUARD. The prior text stands and the rewrite is dropped — an unjustified replace is
