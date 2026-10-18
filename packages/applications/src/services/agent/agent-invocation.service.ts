@@ -240,7 +240,7 @@ export interface AgentInvocationCallOptions {
 }
 
 /** TASK-1050 — see {@link AgentInvocationCallOptions.attribution}. */
-export type AgentInvocationAttribution = Pick<TextEgressHints, 'consultationId' | 'regionItems' | 'responseItems' | 'correlation'>;
+export type AgentInvocationAttribution = Pick<TextEgressHints, 'consultationId' | 'regionItems' | 'responseItems' | 'correlation' | 'responseUse'>;
 
 @Injectable()
 export class AgentInvocationService {

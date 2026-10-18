@@ -69,6 +69,14 @@ export interface TextEgressHints extends ProviderLocalityHints {
    * here; a caller-supplied body copy is discarded. `agentSlug` above is likewise stated as `agent_slug`.
    */
   responseItems?: ReadonlyArray<{ readonly itemId: string; readonly itemVersion: number }> | null;
+  /**
+   * TASK-1078 (owner option A) — what this call's OUTPUT becomes, declared by the call site that
+   * writes it: `extraction` is an internal artifact (the consultation's fact ledger), never shown as
+   * authored text, so guardrail records its outbound classifier warnings without a clinician notice
+   * (the note those facts reach is screened in its own right). Stated as `response_use` only from
+   * here; a caller-supplied body copy is discarded. Absent ⇒ a clinical response.
+   */
+  responseUse?: 'extraction' | null;
 }
 
 /** TEXT's bounds on the attribution fields (`GenerateRequest.agent_slug` / `.response_items`). */
@@ -159,7 +167,8 @@ export class TextRequestEnrichmentService {
    *   - `system_governance` (TASK-1047 FC-4) only from the composer's own governance, never from the
    *     body: a client-supplied value is discarded, and the field is attached only when the registry
    *     vouches for every piece of the system prompt actually on the body.
-   *   - TASK-1050 guardrail attribution — `region_items`, `agent_slug`, `response_items` — only from
+   *   - TASK-1050 guardrail attribution — `region_items`, `agent_slug`, `response_items` (and TASK-1078
+   *     `response_use`) — only from
    *     the hints (the gateway's own context); a body copy is always discarded. The matching `X-Hope-*`
    *     headers come from {@link correlationHeaders}.
    */
@@ -181,6 +190,9 @@ export class TextRequestEnrichmentService {
     delete body.response_items;
     const responseItems = regionItemsWire({ response: hints.responseItems ?? [] })?.response;
     if (responseItems) body.response_items = responseItems.slice(0, RESPONSE_ITEMS_MAX);
+    // TASK-1078 — never a caller's to state: it would turn its own warnings into records.
+    delete body.response_use;
+    if (hints.responseUse === 'extraction') body.response_use = hints.responseUse;
 
     delete body.medical_exempt;
     if (isPlainObject(body.guardrail_policy)) {
