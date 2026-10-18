@@ -39,6 +39,7 @@ import { TENANTLESS, internalServiceHeaders, resolveInternalAccessToken } from '
 import { resolveNerModelInjection } from '../shared/resolveNerModelSelection';
 import { LIVE_TOOL_KEYS, type LiveToolKey } from './live-tool-keys';
 import type { ResolvedToolPlan } from './live-agent.port';
+import { sanitizeLiveEntities, type EntityHygieneOptions } from './realtime/entity-hygiene';
 import type { LiveSummaryEntityDto, LiveSummaryGroundednessDto, LiveSummaryGroundednessSegmentDto, LiveSummaryVitalsDto } from './dto';
 
 // =============================================================================
@@ -171,6 +172,8 @@ export interface NlpExtractionToolDeps {
   routingPolicies?: IAiRoutingPolicyService;
   /** Resolves `NLP_SERVICE_TOKEN` for the authenticated gateway→NLP hop (same as the groundedness deps). */
   secretsService?: SecretsService;
+  /** TASK-1073 — span caps and config-supplied label rules (taxonomy/lexicon); absent ⇒ structural caps + dedupe only. */
+  entityHygiene?: EntityHygieneOptions;
 }
 
 /** `nlp.classify-tokens` — body moved from `LiveDocumentationService.callNlp` + `mapVitals`. */
@@ -249,7 +252,8 @@ export class NlpExtractionTool implements ExtractionToolExecutor {
       transcriptStart: e.position?.start,
       transcriptEnd: e.position?.end,
     }));
-    return { entities, vitals: mapVitals(response.data?.vitals) };
+    // TASK-1073 — sentence-length spans dropped, case-insensitive per-label dedupe, config label rules.
+    return { entities: sanitizeLiveEntities(entities, this.deps.entityHygiene), vitals: mapVitals(response.data?.vitals) };
   }
 }
 

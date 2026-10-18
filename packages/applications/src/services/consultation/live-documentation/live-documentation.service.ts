@@ -163,6 +163,7 @@ import type { HarnessLiveAssistProposalDto, HarnessLiveSummaryRequest, HarnessRe
 // re-implementing the two-branch snapshot fold beside it.
 import { HarnessLiveAssistService } from '../harness/harness-live-assist.service';
 import { DEFAULT_MAX_FINDINGS, parseImportantFindings } from './realtime/parse-findings';
+import { entityDedupeKey } from './realtime/entity-hygiene';
 import { verifyCorrectionProposals } from './realtime/verify-corrections';
 import {
   buildRunningSummary,
@@ -9430,7 +9431,7 @@ return 0`;
     for (const entity of entities) {
       const needle = entity.text ?? '';
       if (!needle.trim()) continue;
-      const key = `${needle.toLowerCase()}\0${entity.type}`;
+      const key = entityDedupeKey(entity);
       if (seen.has(key)) continue;
       const at = haystack.indexOf(needle.toLowerCase());
       if (at < 0) continue; // no transcript-supported mention survives in the rendered note → drop
