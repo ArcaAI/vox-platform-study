@@ -378,6 +378,14 @@ export type LabelTaxonomy = {
   fillerWords?: string[];
   minChars?: number;
   labelPrecedence?: string[];
+  /** TASK-1077: labels dropped unless the span carries a lexicon term (e.g. DETAILED_DESCRIPTION). */
+  dropLabels?: string[];
+  /** TASK-1077: label given to a mention the note states as an allergy, and the cues that mark it. */
+  allergyLabel?: string;
+  allergyCues?: string[];
+  allergyFrom?: string[];
+  /** TASK-1077: a ratio (e.g. 150/95) is served only when one of these cues names it. */
+  valueContextCues?: string[];
 };
 
 /**
