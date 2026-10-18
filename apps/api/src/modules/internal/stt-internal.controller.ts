@@ -151,7 +151,7 @@ export class SttInternalController {
     try {
       this.cls.set('tenantId', pinned);
     } catch {
-      /* no active CLS context */
+      // swallow-ok: a direct call outside a request has no CLS context to pin
     }
     return this.cls.run(async () => {
       this.cls!.set('tenantId', pinned);
