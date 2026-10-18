@@ -1128,17 +1128,16 @@ const NLP_AI_MODEL_ROWS: AiModelSeed[] = [
  * `guardrail.injection`, `guardrail.pii`, `guardrail.pii.spans`), pinned by `task-1050-guardrail-seed.test.ts`.
  * Derived rather than written twice per row, so the default cannot drift from the value it defaults.
  */
-function declaresClassifierTaxonomy(taxonomy: LabelTaxonomy | undefined): boolean {
+function declaresClassifierTaxonomy(taxonomy: LabelTaxonomy | undefined): taxonomy is LabelTaxonomy {
   // TASK-1074 — a NER row's lexicon-only taxonomy has no classifier threshold to reset.
   return taxonomy !== undefined && (['threshold', 'labels', 'benignLabels', 'tasks'] as const).some((key) => taxonomy[key] !== undefined);
 }
 
 function withLabelTaxonomyDefaults(rows: AiModelSeed[]): AiModelSeed[] {
-  return rows.map((row) =>
-    !declaresClassifierTaxonomy(row.metaData?.labelTaxonomy)
-      ? row
-      : { ...row, metaData: { ...row.metaData, labelTaxonomyDefaults: structuredClone(row.metaData.labelTaxonomy) } },
-  );
+  return rows.map((row): AiModelSeed => {
+    const taxonomy = row.metaData?.labelTaxonomy;
+    return declaresClassifierTaxonomy(taxonomy) ? { ...row, metaData: { ...row.metaData, labelTaxonomyDefaults: structuredClone(taxonomy) } } : row;
+  });
 }
 
 export const NLP_AI_MODELS: AiModelSeed[] = withLabelTaxonomyDefaults(NLP_AI_MODEL_ROWS);

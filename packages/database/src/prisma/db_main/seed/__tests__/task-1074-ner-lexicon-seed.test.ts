@@ -15,6 +15,8 @@ const lexicon = () => (ner.metaData?.labelTaxonomy as { lexicon?: Lexicon } | un
 describe('nlp.ner seed — labelTaxonomy.lexicon', () => {
   it('moves penicillin (and other common drugs) off the disease/symptom labels to MEDICATION', () => {
     const medication = lexicon().MEDICATION;
+    expect(medication).toBeDefined();
+    if (!medication) return;
     expect(medication.terms).toEqual(expect.arrayContaining(['penicillin', 'amoxicillin', 'metformin', 'allopurinol']));
     expect(medication.from).toEqual(expect.arrayContaining(['DISEASE_DISORDER', 'SIGN_SYMPTOM']));
   });
