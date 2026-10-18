@@ -302,7 +302,10 @@ export class AiModelAdminController {
       "runs a Compare-And-Set against the row's `_version` column. When the " +
       'header is present, its value overrides the body-field `expectedVersion`. ' +
       'On version drift the response is `412 Precondition Failed`; a missing ' +
-      'header is `428 Precondition Required`.',
+      'header is `428 Precondition Required`. Platform administrators only, in a tenant-less context (403 otherwise). ' +
+      'A `TOKEN_CLASSIFICATION` (NER) row also takes `labelTaxonomy` — the Key Findings hygiene keys `lexicon`, ' +
+      '`stoplist`, `fillerWords`, `minChars`, `labelPrecedence`, merged into `_metadata.labelTaxonomy` and read live by ' +
+      'the NER tool on its next call (400 on any other row).',
   })
   @ApiHeader({
     name: 'If-Match',
@@ -311,7 +314,8 @@ export class AiModelAdminController {
     example: '"7"',
   })
   @ApiParam({ name: 'id', description: 'Model ID', type: String })
-  @ApiResponse({ status: 400, description: 'Bad request - duplicate slug' })
+  @ApiResponse({ status: 400, description: 'Bad request - duplicate slug, an invalid field, or `labelTaxonomy` on a non-NER row' })
+  @ApiResponse({ status: 403, description: 'Not a platform administrator, or a working tenant is selected.' })
   @ApiResponse({ status: 404, description: 'Model not found' })
   @ApiResponse({ status: 412, description: 'Optimistic concurrency conflict — re-fetch and try again with the new version.' })
   @ApiResponse({ status: 428, description: 'If-Match header is required for this operation.' })

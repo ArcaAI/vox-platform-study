@@ -1,5 +1,6 @@
 export * from './asr-profile.request';
 export * from './serving-facts.request';
+export * from './label-taxonomy-hygiene.request';
 export * from './create-model.request';
 export * from './update-model.request';
 export * from './register-discovered-model.request';

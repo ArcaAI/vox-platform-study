@@ -31,6 +31,7 @@ import {
   ModelCatalogueResponse,
   ModelResponse,
   ModelServingFactsRequest,
+  NerLabelTaxonomyHygieneRequest,
   PaginatedModelResponse,
   PaginatedRegisteredModelViewResponse,
   SetPlatformDefaultRequest,
@@ -411,6 +412,25 @@ export class AiModelService extends BaseService implements IAiModelService {
     return { ...(metaData ?? {}), serving: { ...base, ...JSON.parse(JSON.stringify(serving)) } };
   }
 
+  /**
+   * TASK-1075 (owner decision 2026-10-18) — merge the NER hygiene keys onto `_metadata.labelTaxonomy`:
+   * a key the PATCH names replaces the stored value whole, an omitted key keeps it, and the classifier
+   * keys plus every other `_metadata` key are untouched (the DTO declares only the five hygiene keys).
+   * Only a TOKEN_CLASSIFICATION row carries NER output to clean, so any other `taskType` is a 400.
+   */
+  private mergeNerLabelTaxonomy(
+    taskType: ModelTaskType,
+    metaData: Record<string, unknown> | undefined,
+    hygiene: NerLabelTaxonomyHygieneRequest,
+  ): Record<string, unknown> {
+    if (taskType !== ModelTaskType.TOKEN_CLASSIFICATION) {
+      throw new BadRequestException('labelTaxonomy may only be set on a TOKEN_CLASSIFICATION (NER) model row.');
+    }
+    const current = metaData?.labelTaxonomy;
+    const stored = current !== null && typeof current === 'object' && !Array.isArray(current) ? (current as Record<string, unknown>) : {};
+    return { ...(metaData ?? {}), labelTaxonomy: { ...stored, ...JSON.parse(JSON.stringify(hygiene)) } };
+  }
+
   private mergeAsrProfile(
     taskType: ModelTaskType,
     metaData: Record<string, unknown> | undefined,
@@ -559,6 +579,12 @@ export class AiModelService extends BaseService implements IAiModelService {
     // DTO already refused anything but the three declared keys).
     if (dto.serving !== undefined) {
       existing.metaData = this.mergeServingFacts(existing.metaData, dto.serving);
+    }
+
+    // TASK-1075 — NER hygiene keys, MERGED into `_metadata.labelTaxonomy`. Reads the CURRENT
+    // taskType, so a row moved out of TOKEN_CLASSIFICATION in the same PATCH is refused.
+    if (dto.labelTaxonomy !== undefined) {
+      existing.metaData = this.mergeNerLabelTaxonomy(existing.taskType, existing.metaData, dto.labelTaxonomy);
     }
 
     // The bucket IDENTITY is the only thing stored; `localPath` is derived from

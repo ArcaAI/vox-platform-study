@@ -22,6 +22,7 @@ import { AiDeploymentKind, ModelCategory, ModelTaskType, ModelType, AiModelSourc
 import { AI_MODEL_LIBRARIES, AI_MODEL_PROVIDERS, AI_MODEL_SERVED_BY, BucketRelativePrefixConstraint } from '../constants';
 import { AsrProfileRequest } from './asr-profile.request';
 import { ModelServingFactsRequest } from './serving-facts.request';
+import { NerLabelTaxonomyHygieneRequest } from './label-taxonomy-hygiene.request';
 
 /**
  * `PATCH admin/ai-models/:id`.
@@ -272,6 +273,22 @@ export class UpdateModelRequest {
   @ValidateNested()
   @Type(() => ModelServingFactsRequest)
   serving?: ModelServingFactsRequest;
+
+  @ApiPropertyOptional({
+    description:
+      'NER Key Findings hygiene for a `TOKEN_CLASSIFICATION` row (`_metadata.labelTaxonomy`, TASK-1075): `lexicon`, ' +
+      '`stoplist`, `fillerWords`, `minChars`, `labelPrecedence`. MERGED — a key the PATCH names replaces the stored value ' +
+      'whole, an omitted key keeps it; the classifier keys (`threshold`, `labels`, `tasks`, `benignLabels`) are not ' +
+      "writable here and no other `_metadata` key is touched. 400 on any other row's `taskType`. Read live by the NER " +
+      'tool on its next call; no restart.',
+    type: NerLabelTaxonomyHygieneRequest,
+  })
+  // `ValidateIf` (not `IsOptional`): an explicit `null` is refused rather than silently ignored.
+  @ValidateIf((_: unknown, value: unknown) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => NerLabelTaxonomyHygieneRequest)
+  labelTaxonomy?: NerLabelTaxonomyHygieneRequest;
 
   // OCC CAS predicate (echoed from the prior GET, e.g. via
   // the `ETag` header). The controller folds the `If-Match` header over this
