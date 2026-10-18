@@ -108,6 +108,22 @@ export class SttInternalController {
   private static readonly INTERNAL_GATEWAY_SECRET = 'API_GATEWAY_KEY';
 
   /**
+   * Tenant-work writes (audio record, media) carry the tenant in the body, but the request's own
+   * CLS tenant is the worker key's (SYSTEM), so the pin header is MANDATORY and must agree with
+   * the body when the body names a tenant (TASK-1074).
+   */
+  private requireMatchingPin(header: string | undefined, bodyTenantId: string | undefined, what: string): string {
+    const pinned = header?.trim();
+    if (!pinned) {
+      throw new BadRequestException(`X-Internal-Tenant-Id is required for ${what} writes`);
+    }
+    if (bodyTenantId && pinned !== bodyTenantId) {
+      throw new BadRequestException(`X-Internal-Tenant-Id does not match the ${what} tenantId`);
+    }
+    return pinned;
+  }
+
+  /**
    * BUG-013 — run `work` with CLS pinned to the tenant the caller addressed.
    *
    * The STT worker is ONE platform-wide process servicing every tenant's queue
@@ -273,10 +289,21 @@ export class SttInternalController {
       'The STT inactivity reaper POSTs the teardown summary it built for a session whose gateway caller crashed and whose ' +
       'removal retries were exhausted, so the transcribe.stream usage is still metered. Idempotent on the session id.',
   })
-  async recordStreamingUsage(@Req() request: RequestWithAuth, @Body() dto: SttStreamingUsagePushbackRequest): Promise<{ recorded: boolean }> {
+  async recordStreamingUsage(
+    @Req() request: RequestWithAuth,
+    @Headers('x-internal-tenant-id') tenantId: string | undefined,
+    @Body() dto: SttStreamingUsagePushbackRequest,
+  ): Promise<{ recorded: boolean }> {
     this.ensureInternalApiKey(request);
     const { interrupted, ...summary } = dto;
-    await this.streamingSession?.recordStreamingUsageFromSummary(summary as unknown as StreamingSessionTeardownSummary, interrupted);
+    // TASK-1074: the job-row close reads tenant-scoped rows, so the worker key's own tenant
+    // (SYSTEM) must never stand in for the session's tenant.
+    const pinned = this.requireMatchingPin(tenantId, (summary as { tenant_id?: string }).tenant_id, 'streaming usage');
+    await this.runTenantPinned(request, pinned, () =>
+      this.streamingSession
+        ? this.streamingSession.recordStreamingUsageFromSummary(summary as unknown as StreamingSessionTeardownSummary, interrupted)
+        : Promise.resolve(),
+    );
     return { recorded: true };
   }
 
@@ -359,17 +386,31 @@ export class SttInternalController {
 
   @Post('audio-records')
   @ApiOperation({ summary: 'Create audio record linked to context item' })
-  async createAudioRecord(@Req() request: RequestWithAuth, @Body() dto: CreateAudioRecordRequest) {
+  @ApiHeader({
+    name: 'X-Internal-Tenant-Id',
+    required: true,
+    description: 'The tenant the audio belongs to; must equal the body `tenantId` when one is sent.',
+  })
+  @ApiResponse({ status: 400, description: 'Missing `X-Internal-Tenant-Id`, or it names a different tenant than the body.' })
+  async createAudioRecord(
+    @Req() request: RequestWithAuth,
+    @Body() dto: CreateAudioRecordRequest,
+    @Headers('x-internal-tenant-id') tenantId?: string,
+  ) {
     this.ensureInternalApiKey(request);
-    return this.sttInternalService.createAudioRecord(dto);
+    const pinned = this.requireMatchingPin(tenantId, dto.tenantId, 'audio record');
+    return this.runTenantPinned(request, pinned, () => this.sttInternalService.createAudioRecord(dto));
   }
 
   // Register a stored object as a Media row (dual-capture).
   @Post('media')
   @ApiOperation({ summary: 'Register a stored audio object as a Media row' })
-  async createMedia(@Req() request: RequestWithAuth, @Body() dto: InternalCreateMediaRequest) {
+  @ApiHeader({ name: 'X-Internal-Tenant-Id', required: true, description: 'The tenant the media belongs to; must equal the body `tenantId`.' })
+  @ApiResponse({ status: 400, description: 'Missing `X-Internal-Tenant-Id`, or it names a different tenant than the body.' })
+  async createMedia(@Req() request: RequestWithAuth, @Body() dto: InternalCreateMediaRequest, @Headers('x-internal-tenant-id') tenantId?: string) {
     this.ensureInternalApiKey(request);
-    return this.sttInternalService.createMedia(dto);
+    const pinned = this.requireMatchingPin(tenantId, dto.tenantId, 'media');
+    return this.runTenantPinned(request, pinned, () => this.sttInternalService.createMedia(dto));
   }
 
   /**

@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { API_KEY_SCOPE_PRESETS } from '@arcaai/types';
 import { DEFAULT_API_KEYS, SDK_DAY_ONE_SCOPES } from '../prisma/db_main/seed/02-apikey';
-import { SEED_API_KEY_IDS } from '../prisma/db_main/seed/00-constants';
+import { SEED_API_KEY_IDS, SEED_USER_IDS, SYSTEM_TENANT_ID } from '../prisma/db_main/seed/00-constants';
+import { SEED_USERS } from '../prisma/db_main/seed/91-user';
 
 /**
  * The seeded SDK keys must be able to exercise the day-1 Node SDK surface.
@@ -105,6 +106,17 @@ describe('seeded API keys — reserved scopes (policy A2)', () => {
 
     expect(serviceAccount).toBeDefined();
     expect(serviceAccount!.scopes).toEqual(['internal:stt:worker']);
+  });
+
+  it('the platform SERVICE_ACCOUNT key and its bound user live on the SYSTEM tenant, not the Global customer tenant', () => {
+    // Owner decision 2026-10-18 (TASK-1074): a platform credential is not a
+    // customer's; `50000000-…` (Global) is a customer tenant, never a platform tier.
+    const serviceAccount = DEFAULT_API_KEYS.find((k) => k.id === SEED_API_KEY_IDS.SERVICE_ACCOUNT);
+    const boundUser = SEED_USERS.find((u) => u.id === SEED_USER_IDS.SERVICE_ACCOUNT);
+
+    expect(serviceAccount!.tenantId).toBe(SYSTEM_TENANT_ID);
+    expect(serviceAccount!.userId).toBe(SEED_USER_IDS.SERVICE_ACCOUNT);
+    expect(boundUser!.tenantId).toBe(SYSTEM_TENANT_ID);
   });
 });
 

@@ -80,16 +80,19 @@ describe('SttInternalController.ensureInternalApiKey', () => {
   describe('createMedia', () => {
     it('throws UnauthorizedException when `apiKey` is undefined', async () => {
       const request = {} as any;
-      await expect(controller.createMedia(request, {} as any)).rejects.toThrow(UnauthorizedException);
+      await expect(controller.createMedia(request, {} as any, 't-1')).rejects.toThrow(UnauthorizedException);
       expect(sttInternalService.createMedia).not.toHaveBeenCalled();
     });
 
-    it('delegates to the service and returns the created media id when authorized', async () => {
-      const request = { apiKey: { id: 'key-1' } } as any;
+    it('delegates to the service under the pinned tenant when authorized', async () => {
+      const cls = { set: vi.fn(), run: vi.fn(async (fn: () => unknown) => fn()) };
+      const secrets = { getSecretOptional: vi.fn(async () => 'gw') };
+      const pinnedController = new SttInternalController(sttInternalService, undefined, cls as any, secrets as any);
+      const request = { apiKey: { id: 'key-1' }, headers: { 'x-internal-service-key': 'gw' } } as any;
       const dto = { tenantId: 't-1', name: 'x.wav', uri: 's3://b/x.wav', extension: 'wav', mimeType: 'audio/wav', size: 10, hash: '' } as any;
       sttInternalService.createMedia.mockResolvedValue({ id: 'media-1' });
 
-      const result = await controller.createMedia(request, dto);
+      const result = await pinnedController.createMedia(request, dto, 't-1');
 
       expect(result).toEqual({ id: 'media-1' });
       expect(sttInternalService.createMedia).toHaveBeenCalledWith(dto);

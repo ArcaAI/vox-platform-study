@@ -602,6 +602,7 @@ class APIGatewayClient:
             "POST",
             "/internal/stt/audio-records",
             json=payload,
+            headers=self._tenant_headers(tenant_id),
         )
 
     # =========================================================================
@@ -637,6 +638,7 @@ class APIGatewayClient:
             "POST",
             "/internal/stt/media",
             json=payload,
+            headers=self._tenant_headers(tenant_id),
         )
 
     # =========================================================================
