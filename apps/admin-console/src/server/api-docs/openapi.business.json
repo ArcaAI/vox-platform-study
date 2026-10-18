@@ -22119,6 +22119,68 @@
         ],
         "type": "object"
       },
+      "NerLabelTaxonomyHygieneRequest": {
+        "properties": {
+          "fillerWords": {
+            "description": "Words a span may add without becoming more specific.",
+            "example": [
+              "a",
+              "the",
+              "mostly"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "labelPrecedence": {
+            "description": "Which label a text keeps when NER returns it under several — earlier wins. Distinct labels.",
+            "example": [
+              "MEDICATION",
+              "DOSAGE",
+              "SIGN_SYMPTOM"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "lexicon": {
+            "additionalProperties": true,
+            "description": "Label correction: `{ <TARGET_LABEL>: { terms, from? } }` — a mention whose normalised text is one of `terms`, labelled one of `from` (any label when absent), is shown as `<TARGET_LABEL>`. Replaces the stored lexicon whole; `{}` clears it.",
+            "example": {
+              "MEDICATION": {
+                "from": [
+                  "DISEASE_DISORDER"
+                ],
+                "terms": [
+                  "penicillin"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "minChars": {
+            "description": "Minimum length of a digit-free span; shorter ones are dropped.",
+            "example": 3,
+            "maximum": 20,
+            "minimum": 1,
+            "type": "number"
+          },
+          "stoplist": {
+            "description": "Generic single tokens that are never a finding on their own unless the lexicon labels them.",
+            "example": [
+              "blood",
+              "hard"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "NewAgentVersionRequest": {
         "properties": {
           "description": {
@@ -33396,6 +33458,14 @@
           "hfRevision": {
             "description": "Hub commit sha. Send an empty string to clear.",
             "type": "string"
+          },
+          "labelTaxonomy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NerLabelTaxonomyHygieneRequest"
+              }
+            ],
+            "description": "NER Key Findings hygiene for a `TOKEN_CLASSIFICATION` row (`_metadata.labelTaxonomy`, TASK-1075): `lexicon`, `stoplist`, `fillerWords`, `minChars`, `labelPrecedence`. MERGED — a key the PATCH names replaces the stored value whole, an omitted key keeps it; the classifier keys (`threshold`, `labels`, `tasks`, `benignLabels`) are not writable here and no other `_metadata` key is touched. 400 on any other row's `taskType`. Read live by the NER tool on its next call; no restart."
           },
           "languages": {
             "description": "ISO 639-1 language codes, model-card order.",

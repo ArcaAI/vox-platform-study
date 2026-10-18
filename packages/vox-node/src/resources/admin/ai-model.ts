@@ -123,7 +123,7 @@ export class AdminAiModelResource extends AdminResource {
   /**
    * Updating a ModelResponse by id
    *
-   * Updates one AiModel row. Optimistic concurrency is enforced: the `If-Match` header (RFC 7232) is REQUIRED, and the server runs a Compare-And-Set against the row's `_version` column. When the header is present, its value overrides the body-field `expectedVersion`. On version drift the response is `412 Precondition Failed`; a missing header is `428 Precondition Required`.
+   * Updates one AiModel row. Optimistic concurrency is enforced: the `If-Match` header (RFC 7232) is REQUIRED, and the server runs a Compare-And-Set against the row's `_version` column. When the header is present, its value overrides the body-field `expectedVersion`. On version drift the response is `412 Precondition Failed`; a missing header is `428 Precondition Required`. Platform administrators only, in a tenant-less context (403 otherwise). A `TOKEN_CLASSIFICATION` (NER) row also takes `labelTaxonomy` — the Key Findings hygiene keys `lexicon`, `stoplist`, `fillerWords`, `minChars`, `labelPrecedence`, merged into `_metadata.labelTaxonomy` and read live by the NER tool on its next call (400 on any other row).
    *
    * `PATCH /api/v1/admin/ai-models/{id}` — `AiModelAdminController.update`.
    *

@@ -22119,6 +22119,68 @@
         ],
         "type": "object"
       },
+      "NerLabelTaxonomyHygieneRequest": {
+        "properties": {
+          "fillerWords": {
+            "description": "Words a span may add without becoming more specific.",
+            "example": [
+              "a",
+              "the",
+              "mostly"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "labelPrecedence": {
+            "description": "Which label a text keeps when NER returns it under several — earlier wins. Distinct labels.",
+            "example": [
+              "MEDICATION",
+              "DOSAGE",
+              "SIGN_SYMPTOM"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "lexicon": {
+            "additionalProperties": true,
+            "description": "Label correction: `{ <TARGET_LABEL>: { terms, from? } }` — a mention whose normalised text is one of `terms`, labelled one of `from` (any label when absent), is shown as `<TARGET_LABEL>`. Replaces the stored lexicon whole; `{}` clears it.",
+            "example": {
+              "MEDICATION": {
+                "from": [
+                  "DISEASE_DISORDER"
+                ],
+                "terms": [
+                  "penicillin"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "minChars": {
+            "description": "Minimum length of a digit-free span; shorter ones are dropped.",
+            "example": 3,
+            "maximum": 20,
+            "minimum": 1,
+            "type": "number"
+          },
+          "stoplist": {
+            "description": "Generic single tokens that are never a finding on their own unless the lexicon labels them.",
+            "example": [
+              "blood",
+              "hard"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "NewAgentVersionRequest": {
         "properties": {
           "description": {
@@ -33397,6 +33459,14 @@
             "description": "Hub commit sha. Send an empty string to clear.",
             "type": "string"
           },
+          "labelTaxonomy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NerLabelTaxonomyHygieneRequest"
+              }
+            ],
+            "description": "NER Key Findings hygiene for a `TOKEN_CLASSIFICATION` row (`_metadata.labelTaxonomy`, TASK-1075): `lexicon`, `stoplist`, `fillerWords`, `minChars`, `labelPrecedence`. MERGED — a key the PATCH names replaces the stored value whole, an omitted key keeps it; the classifier keys (`threshold`, `labels`, `tasks`, `benignLabels`) are not writable here and no other `_metadata` key is touched. 400 on any other row's `taskType`. Read live by the NER tool on its next call; no restart."
+          },
           "languages": {
             "description": "ISO 639-1 language codes, model-card order.",
             "items": {
@@ -41530,7 +41600,7 @@
         ]
       },
       "patch": {
-        "description": "Updates one AiModel row. Optimistic concurrency is enforced: the `If-Match` header (RFC 7232) is REQUIRED, and the server runs a Compare-And-Set against the row's `_version` column. When the header is present, its value overrides the body-field `expectedVersion`. On version drift the response is `412 Precondition Failed`; a missing header is `428 Precondition Required`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:ai-model:manage`).\n\n**Abilities** — `manage:all`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Updates one AiModel row. Optimistic concurrency is enforced: the `If-Match` header (RFC 7232) is REQUIRED, and the server runs a Compare-And-Set against the row's `_version` column. When the header is present, its value overrides the body-field `expectedVersion`. On version drift the response is `412 Precondition Failed`; a missing header is `428 Precondition Required`. Platform administrators only, in a tenant-less context (403 otherwise). A `TOKEN_CLASSIFICATION` (NER) row also takes `labelTaxonomy` — the Key Findings hygiene keys `lexicon`, `stoplist`, `fillerWords`, `minChars`, `labelPrecedence`, merged into `_metadata.labelTaxonomy` and read live by the NER tool on its next call (400 on any other row).\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:ai-model:manage`).\n\n**Abilities** — `manage:all`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AiModelAdminController_update",
         "parameters": [
           {
@@ -41575,7 +41645,10 @@
             "description": "Updating a ModelResponse by id"
           },
           "400": {
-            "description": "Bad request - duplicate slug"
+            "description": "Bad request - duplicate slug, an invalid field, or `labelTaxonomy` on a non-NER row"
+          },
+          "403": {
+            "description": "Not a platform administrator, or a working tenant is selected."
           },
           "404": {
             "description": "Model not found"

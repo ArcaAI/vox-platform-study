@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 641 component schemas the generated surface transitively
+ * Only the 642 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -5762,6 +5762,19 @@ export interface NamedEntityResponse {
   text: string;
 }
 
+export interface NerLabelTaxonomyHygieneRequest {
+  /** Words a span may add without becoming more specific. */
+  fillerWords?: string[];
+  /** Which label a text keeps when NER returns it under several — earlier wins. Distinct labels. */
+  labelPrecedence?: string[];
+  /** Label correction: `{ <TARGET_LABEL>: { terms, from? } }` — a mention whose normalised text is one of `terms`, labelled one of `from` (any label when absent), is shown as `<TARGET_LABEL>`. Replaces the stored lexicon whole; `{}` clears it. */
+  lexicon?: Record<string, unknown>;
+  /** Minimum length of a digit-free span; shorter ones are dropped. */
+  minChars?: number;
+  /** Generic single tokens that are never a finding on their own unless the lexicon labels them. */
+  stoplist?: string[];
+}
+
 export interface NewAgentVersionRequest {
   description?: string;
   name?: string;
@@ -8943,6 +8956,8 @@ export interface UpdateModelRequest {
   gated?: boolean;
   /** Hub commit sha. Send an empty string to clear. */
   hfRevision?: string;
+  /** NER Key Findings hygiene for a `TOKEN_CLASSIFICATION` row (`_metadata.labelTaxonomy`, TASK-1075): `lexicon`, `stoplist`, `fillerWords`, `minChars`, `labelPrecedence`. MERGED — a key the PATCH names replaces the stored value whole, an omitted key keeps it; the classifier keys (`threshold`, `labels`, `tasks`, `benignLabels`) are not writable here and no other `_metadata` key is touched. 400 on any other row's `taskType`. Read live by the NER tool on its next call; no restart. */
+  labelTaxonomy?: NerLabelTaxonomyHygieneRequest;
   /** ISO 639-1 language codes, model-card order. */
   languages?: string[];
   /** Serving library — the Hub `library_name` facet. */
