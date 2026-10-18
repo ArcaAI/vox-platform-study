@@ -206,7 +206,8 @@ describe('item 2 — no vital stated in the transcript says so', () => {
     const snap = twoEncounters();
     snap.results = [{ itemId: 'vitals', versionNumber: 1, text: CLINIC, clinicVitals: true }];
     const today = (await compose(snap)).blocks.find((entry) => entry.key === 'today')?.content ?? '';
-    expect(today).toContain('Vitals stated in this consultation: BP 150/95 mmHg [S8 E1]');
+    // TASK-1077 item 3 — the reading is encounter 1's, named as such.
+    expect(today).toContain("earlier in this consultation — not the current visit's: BP 150/95 mmHg [S8 E1]");
     expect(today).not.toContain('Vitals stated in this consultation: none');
   });
 });

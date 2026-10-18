@@ -161,7 +161,10 @@ describe('item 4 — the interval since the last visit is stated in the final pr
 describe("item 1 — a reading an earlier encounter stated is that encounter's", () => {
   it("the Today vitals line is followed by how to write an earlier encounter's reading", async () => {
     const today = (await compose(twoEncounters())).blocks.find((entry) => entry.key === 'today')?.content ?? '';
-    expect(today).toContain('Vitals stated in this consultation: BP 150/95 mmHg [S8 E1]');
+    // TASK-1077 item 3 — named as encounter 1's, apart from the current visit's readings.
+    expect(today).toContain(
+      "Vitals stated in Encounter 1 (2026-10-18 06:04 UTC), earlier in this consultation — not the current visit's: BP 150/95 mmHg [S8 E1]",
+    );
     expect(today.split('\n')).toContain(
       'A reading cited to an earlier encounter is that encounter\'s, not the current visit\'s: an examination heading writes it as "Encounter 1 (2026-10-18 06:04 UTC): BP 150/95 mmHg".',
     );

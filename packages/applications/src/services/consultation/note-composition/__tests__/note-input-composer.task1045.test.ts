@@ -333,6 +333,9 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
     expect(plan.blocks.find((block) => block.key === 'today')!.content.split('\n')).toEqual([
       'E1-F1 allergy: Allergic to penicillin. [S2]',
       'E2-F1 dose_change: Metformin increased to 1000 mg twice daily. [S5]',
+      // TASK-1077 items 5 + 3 — the current encounter's follow-up, and citations over encounter names.
+      'E2-F2 follow_up: Review in four weeks. [S5]',
+      'Every statement ends with the label of the line it comes from, such as [S4 E2], whichever encounter it is from; "(Encounter 2)" is never written in place of that label.',
     ]);
     // the uploaded audio the E1 ledger covers moved into the ledger; its label still resolves
     expect(keys(plan)).not.toContain('attachment_audio');
