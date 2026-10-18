@@ -3,6 +3,7 @@ import { ContextItemType, type ContextItemRepository } from '@arcaai/domains';
 import { isGuardrailExcludedItem } from '../../guardrail-notice/guardrail-item-exclusion';
 import type { ContextItemDecrypt } from '../context/client-clinical-context';
 import { parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
+import { cutOffLineId } from '../note-composition/cut-off-line';
 import { groupAllergies, groupMedicationLines, type MedicationLine, type SubstanceGroup } from '../note-composition/medication-currency';
 import { latestReadings, readingsStatedIn, type StatedReading } from '../note-composition/stated-vitals';
 import { splitHeadedNote } from '../summary/final-note-sections';
@@ -27,6 +28,12 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  * so a superseded dose is never listed beside the current one as its equal. A statement about a drug
  * that carries no dose (an adherence remark) is kept on that drug's line as "note: … [cite]", so
  * each drug is listed once.
+ *
+ * TASK-1077: the block is the CURRENT encounter's — a vital, allergy or drug whose latest statement is
+ * an earlier encounter's is listed under an "Earlier today (Encounter N):" line after it, never as this
+ * visit's (e2e r6 L2 enc 2 listed encounter 1's BP and allergy as its own). A fact citing only the last
+ * line of its encounter that Stop cut off (`cut-off-line`) is not listed (L3 B: "metformin increased to
+ * 1.5").
  */
 
 export const RECORDED_FACTS_HEADING = "Today's Recorded Facts";
@@ -52,10 +59,15 @@ interface Reading {
   label: string;
 }
 
-/** The block, or `null` when the ledgers record no vital, allergy or medication. */
-export function renderRecordedFacts(encounters: readonly RecordedFactsEncounter[]): string | null {
+/**
+ * The block, or `null` when the ledgers record no vital, allergy or medication. `currentEncounterSeq`
+ * is the encounter the note is for (the latest ledger's when absent).
+ */
+export function renderRecordedFacts(encounters: readonly RecordedFactsEncounter[], currentEncounterSeq?: number | null): string | null {
   const ordered = [...encounters].sort((a, b) => a.ledger.encounterSeq - b.ledger.encounterSeq);
   const superseded = supersededFactIds(ordered);
+  const current = currentEncounterSeq ?? Math.max(0, ...ordered.map((encounter) => encounter.ledger.encounterSeq));
+  const cutOff = cutOffIds(ordered);
 
   const vitals = visitVitals(ordered);
   const allergyFacts: BlockFact[] = [];
@@ -64,6 +76,7 @@ export function renderRecordedFacts(encounters: readonly RecordedFactsEncounter[
     const positions = sourcePositions(encounter.ledger);
     for (const fact of encounter.ledger.facts) {
       if (superseded.has(fact.factId) || !isCurrent(fact, encounter)) continue;
+      if (fact.citations.length > 0 && fact.citations.every((id) => cutOff.has(id))) continue;
       const entry: BlockFact = {
         fact,
         encounterSeq: encounter.ledger.encounterSeq,
@@ -74,15 +87,51 @@ export function renderRecordedFacts(encounters: readonly RecordedFactsEncounter[
       else if (MEDICATION_KINDS.has(fact.kind)) medicationFacts.push(entry);
     }
   }
-  const allergies = groupAllergies(allergyFacts).map((group) => groupLine(group, 'also recorded'));
-  const medications = groupMedicationLines(medicationFacts).map((group) => groupLine(group, 'previously'));
 
-  if (vitals.length === 0 && allergies.length === 0 && medications.length === 0) return null;
+  // Each line belongs to the encounter of its CURRENT statement; anything before the current encounter
+  // is an earlier encounter's.
+  const parts = new Map<number, { vitals: Reading[]; allergies: string[]; medications: string[] }>();
+  const part = (seq: number) => {
+    const key = seq >= current ? current : seq;
+    if (!parts.has(key)) parts.set(key, { vitals: [], allergies: [], medications: [] });
+    return parts.get(key)!;
+  };
+  for (const reading of vitals) part(readingSeq(reading, current)).vitals.push(reading);
+  for (const group of groupAllergies(allergyFacts)) part(group.current[0]!.encounterSeq).allergies.push(groupLine(group, 'also recorded'));
+  for (const group of groupMedicationLines(medicationFacts)) part(group.current[0]!.encounterSeq).medications.push(groupLine(group, 'previously'));
+  if (parts.size === 0) return null;
+
+  const render = (facts: { vitals: Reading[]; allergies: string[]; medications: string[] }) => [
+    ...(facts.vitals.length > 0 ? [`Vitals: ${facts.vitals.map((reading) => `${reading.text} [${reading.label}]`).join(' · ')}`] : []),
+    ...(facts.allergies.length > 0 ? ['Allergies:', ...facts.allergies] : []),
+    ...(facts.medications.length > 0 ? ['Medications:', ...facts.medications] : []),
+  ];
   const lines = [`## ${RECORDED_FACTS_HEADING}`, SUBTITLE];
-  if (vitals.length > 0) lines.push(`Vitals: ${vitals.map((reading) => `${reading.text} [${reading.label}]`).join(' · ')}`);
-  if (allergies.length > 0) lines.push('Allergies:', ...allergies);
-  if (medications.length > 0) lines.push('Medications:', ...medications);
+  if (parts.has(current)) lines.push(...render(parts.get(current)!));
+  for (const seq of [...parts.keys()].filter((seq) => seq !== current).sort((a, b) => a - b)) {
+    lines.push(`Earlier today (Encounter ${seq}):`, ...render(parts.get(seq)!));
+  }
   return lines.join('\n');
+}
+
+/** The encounter a reading was stated in, read off its label (`S8 E1`); the current one when unlabelled. */
+function readingSeq(reading: Reading, current: number): number {
+  const tag = /\bE(\d+)\s*$/.exec(reading.label);
+  return tag ? Number(tag[1]) : current;
+}
+
+/** TASK-1077 item 5 — each encounter's last line, when Stop cut it off and its text is at hand. */
+function cutOffIds(encounters: readonly RecordedFactsEncounter[]): Set<string> {
+  const ids = new Set<string>();
+  for (const encounter of encounters) {
+    const last = encounter.ledger.sources[encounter.ledger.sources.length - 1];
+    if (!last || !encounter.current.get(last.segmentId)?.text) continue;
+    const id = cutOffLineId(
+      encounter.ledger.sources.map((source, index) => ({ id: source.segmentId, order: index, text: encounter.current.get(source.segmentId)?.text })),
+    );
+    if (id) ids.add(id);
+  }
+  return ids;
 }
 
 /**

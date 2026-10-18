@@ -91,12 +91,15 @@ describe('Today’s Recorded Facts — one line per drug, a remark about it kept
       [
         "## Today's Recorded Facts",
         "From this visit's transcript, compiled by code (not the AI) — verify before signing.",
+        // TASK-1077 item 3 — encounter 3's lines, then what only encounter 1 stated, apart.
+        'Medications:',
+        '- increasing Metformin to 1000mg/d/ -twice daily [S63 E3, S67 E3] — note: Patient sometimes forgets the evening Metformin dose. [S14 E1, S38 E1] — previously: Continue Metformin 500mg twice daily. [S20 E1, S43 E1]',
+        '- Continue Amlodipine 10mg. [S64 E3, S68 E3] — previously: Amlodipine increased to 10mg once daily. [S20 E1, S43 E1]',
+        'Earlier today (Encounter 1):',
         'Vitals: BP 152/94 mmHg [S17 E1] · HR 88 bpm [S17 E1]',
         'Allergies:',
         '- Allergic to penicillin, which caused a bad rash and swelling of the lips. [S7 E1, S32 E1]',
         'Medications:',
-        '- increasing Metformin to 1000mg/d/ -twice daily [S63 E3, S67 E3] — note: Patient sometimes forgets the evening Metformin dose. [S14 E1, S38 E1] — previously: Continue Metformin 500mg twice daily. [S20 E1, S43 E1]',
-        '- Continue Amlodipine 10mg. [S64 E3, S68 E3] — previously: Amlodipine increased to 10mg once daily. [S20 E1, S43 E1]',
         '- Patient is starting Aspirin 75mg once daily. [S21 E1, S44 E1]',
         '- A statin at 40mg at night. [S21 E1, S44 E1]',
       ].join('\n'),

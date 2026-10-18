@@ -52,6 +52,7 @@ import { isGuardrailExcludedItem, loadGuardrailExcludedItemIds } from '../../gua
 import { computeInputDigest, parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
 import { normaliseFactKind } from '../fact-ledger/fact-ledger-normalise';
 import { HARNESS_DRAFT_SUBTYPE } from '../harness/harness-draft.constants';
+import { CUT_OFF_NOTE, cutOffLineId } from './cut-off-line';
 import { noteSections, renderDraftSections, splitDraft } from './draft-split';
 import {
   attachmentTranscriptLabel,
@@ -402,6 +403,7 @@ function currentSafetyFacts(
   encounters: readonly NoteSnapshotEncounter[],
   superseded: ReadonlyMap<string, string>,
   readings: ReadonlyArray<{ text: string }>,
+  cutOff: ReadonlySet<string> = new Set(),
 ): TodayFact[] {
   // `BP 152/94 mmHg` → 152/94, 152, 94: a ledger vital naming any of them restates a stated reading.
   const statedValues = new Set(
@@ -411,7 +413,7 @@ function currentSafetyFacts(
   for (const encounter of encounters) {
     if (!encounter.ledger || encounter.segments.length === 0) continue;
     for (const fact of encounter.ledger.ledger.facts) {
-      if (!TODAY_FACT_KINDS.has(fact.kind) || superseded.has(fact.factId)) continue;
+      if (!TODAY_FACT_KINDS.has(fact.kind) || superseded.has(fact.factId) || citesOnly(fact, cutOff)) continue;
       if (fact.kind === 'vital') {
         if (!isMeasuredVital(fact)) continue;
         const values = [...fact.numbers.map((n) => n.value), ...(fact.statement.match(/\d+(?:\.\d+)?/g) ?? [])];
@@ -429,6 +431,24 @@ function currentSafetyFacts(
   }
   return out;
 }
+
+/** TASK-1077 item 5 — every line the fact cites is one of `lines` (a fact read off a cut-off line alone). */
+function citesOnly(fact: Pick<LedgerFact, 'citations'>, lines: ReadonlySet<string>): boolean {
+  return lines.size > 0 && fact.citations.length > 0 && fact.citations.every((id) => lines.has(id));
+}
+
+/** TASK-1077 item 5 — each encounter's last line, when Stop cut it off ({@link cutOffLineId}). */
+function cutOffSegmentIds(encounters: readonly NoteSnapshotEncounter[]): Set<string> {
+  const ids = new Set<string>();
+  for (const encounter of encounters) {
+    const id = cutOffLineId(encounter.segments.map((segment) => ({ id: segment.id, order: segment.segmentSeq, text: segment.text })));
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+
+/** TASK-1077 item 5 — the plan kinds of the current encounter the Today block restates (the follow-up). */
+const TODAY_PLAN_KINDS: ReadonlySet<string> = new Set(['follow_up', 'plan']);
 
 function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): InputModel {
   const sourceIds: Record<string, NoteSourceId> = {};
@@ -468,8 +488,15 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
         lines: encounter.segments.map((segment) => ({ label: `${segmentLabel(segment.segmentSeq)} E${encounter.seq}`, text: segment.text })),
       })),
   );
-  const todayFacts = currentSafetyFacts(encounters, superseded, statedReadings);
-  const todayFactIds = new Set(todayFacts.map((entry) => entry.fact.factId));
+  const cutOff = cutOffSegmentIds(encounters);
+  const todayFacts = currentSafetyFacts(encounters, superseded, statedReadings, cutOff);
+  // TASK-1077 item 5 — the current encounter's follow-up and plan, so a note that leaves the follow-up
+  // out can have it restored from its ledger line (e2e r6: absent from the Today block, it could not be).
+  const currentEncounter = [...encounters].reverse().find((encounter) => encounter.segments.length > 0);
+  const todayPlanFacts = (currentEncounter?.ledger?.ledger.facts ?? []).filter(
+    (fact) => TODAY_PLAN_KINDS.has(normaliseFactKind(fact.key, fact.kind)) && !superseded.has(fact.factId) && !citesOnly(fact, cutOff),
+  );
+  const todayFactIds = new Set([...todayFacts.map((entry) => entry.fact.factId), ...todayPlanFacts.map((fact) => fact.factId)]);
 
   const roleOf = encounterRoles(encounters);
   const encounterModels: EncounterModel[] = encounters.map((encounter) => {
@@ -481,7 +508,7 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
         encounterSeq: encounter.seq,
         speaker: segment.speaker,
         t0Ms: segment.t0Ms,
-        text: segment.text,
+        text: cutOff.has(segment.id) ? `${segment.text.trimEnd()} ${CUT_OFF_NOTE}` : segment.text,
       }),
     );
     const collapsed = collapseRepeatedSegments(encounter.segments, encounter.seq, (index) => citedSegmentIds.has(encounter.segments[index].id));
@@ -669,8 +696,11 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     ...groupMedicationLines(todayFacts.filter((entry) => entry.fact.kind === 'medication' || entry.fact.kind === 'dose_change')).map((group) =>
       renderTodayGroup(group, 'previously', labelsFor),
     ),
-    ...(renderTodayVitals(statedReadings) ? [renderTodayVitals(statedReadings)!] : []),
+    // TASK-1077 item 3 — this visit's readings, and an earlier encounter's apart, as that encounter's.
+    ...(renderTodayVitals(currentReadings(encounters, statedReadings)) ? [renderTodayVitals(currentReadings(encounters, statedReadings))!] : []),
+    ...earlierReadingsLines(encounters, statedReadings),
     ...todayFacts.filter((entry) => entry.fact.kind === 'vital').map((entry) => renderLedgerFact(entry.fact, labelsFor(entry.fact.citations), null)),
+    ...todayPlanFacts.map((fact) => renderLedgerFact(fact, labelsFor(fact.citations), null)),
   ];
   // TASK-1074 item 2 — no vital stated: say so, or the clinic's dated exam reads as today's (L3: PR 84,
   // B.P 100/80, SpO2 97 written under Physical Examination). Only when there IS an earlier record.
@@ -686,6 +716,9 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   // encounter stated was copied under the current visit's examination as today's (e2e r5 L2 enc 2).
   const earlierReadingLine = earlierEncounterReadingLine(encounters, statedReadings);
   if (earlierReadingLine) todayLines.push(earlierReadingLine);
+  // TASK-1077 item 3 — e2e r6 L2 enc 2 wrote "(Encounter 2)" after each sentence and cited nothing.
+  const citeLine = citationLine(encounters);
+  if (citeLine) todayLines.push(citeLine);
   // TASK-1076 item 4 — the interval since the last visit, as its own line: carried only in a
   // transcript label, the final note wrote the doctor's follow-up interval ("4 weeks") in its place.
   const intervalLine = intervalSinceLastVisitLine(encounters, snapshot.headings);
@@ -705,7 +738,7 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   const criticalFacts: NoteCriticalFact[] = [];
   for (const encounter of encounters) {
     for (const fact of encounter.ledger?.ledger.facts ?? []) {
-      if (!fact.critical || superseded.has(fact.factId)) continue;
+      if (!fact.critical || superseded.has(fact.factId) || citesOnly(fact, cutOff)) continue;
       criticalFacts.push({
         factId: fact.factId,
         encounterSeq: encounter.seq,
@@ -852,6 +885,44 @@ function earlierEncounterReadingLine(encounters: readonly NoteSnapshotEncounter[
   const first = earlier[0]!;
   const time = utcMinuteOf(spoken.find((encounter) => encounter.seq === first.encounterSeq)?.startedAt);
   return `A reading cited to an earlier encounter is that encounter's, not the current visit's: an examination heading writes it as "Encounter ${first.encounterSeq}${time ? ` (${time})` : ''}: ${first.text}".`;
+}
+
+/** TASK-1077 item 3 — the readings of the current encounter (every reading when there is one encounter). */
+function currentReadings(encounters: readonly NoteSnapshotEncounter[], readings: readonly StatedReading[]): StatedReading[] {
+  const spoken = spokenEncounters(encounters);
+  if (spoken.length < 2) return [...readings];
+  const current = spoken[spoken.length - 1]!.seq;
+  return readings.filter((reading) => reading.encounterSeq === undefined || reading.encounterSeq === current);
+}
+
+/** TASK-1077 item 3 — one line per earlier encounter's readings, named as that encounter's. */
+function earlierReadingsLines(encounters: readonly NoteSnapshotEncounter[], readings: readonly StatedReading[]): string[] {
+  const spoken = spokenEncounters(encounters);
+  if (spoken.length < 2) return [];
+  const current = spoken[spoken.length - 1]!.seq;
+  const bySeq = new Map<number, StatedReading[]>();
+  for (const reading of readings) {
+    if (reading.encounterSeq === undefined || reading.encounterSeq === current) continue;
+    bySeq.set(reading.encounterSeq, [...(bySeq.get(reading.encounterSeq) ?? []), reading]);
+  }
+  return [...bySeq.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([seq, stated]) => {
+      const time = utcMinuteOf(spoken.find((encounter) => encounter.seq === seq)?.startedAt);
+      return `Vitals stated in Encounter ${seq}${time ? ` (${time})` : ''}, earlier in this consultation — not the current visit's: ${stated
+        .map((reading) => `${reading.text} [${reading.label}]`)
+        .join(', ')}`;
+    });
+}
+
+/** TASK-1077 item 3 — a multi-encounter note cites its lines; an encounter's name is never its citation. */
+function citationLine(encounters: readonly NoteSnapshotEncounter[]): string | null {
+  const spoken = spokenEncounters(encounters);
+  if (spoken.length < 2) return null;
+  const current = spoken[spoken.length - 1]!;
+  const first = [...current.segments].sort((a, b) => a.segmentSeq - b.segmentSeq)[0];
+  const example = first ? `${segmentLabel(first.segmentSeq)} E${current.seq}` : `S1 E${current.seq}`;
+  return `Every statement ends with the label of the line it comes from, such as [${example}], whichever encounter it is from; "(Encounter ${current.seq})" is never written in place of that label.`;
 }
 
 /** TASK-1074 item 5 — the directive sentence for a plan with history blocks. */

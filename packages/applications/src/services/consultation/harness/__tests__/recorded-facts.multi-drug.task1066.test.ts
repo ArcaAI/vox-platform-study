@@ -24,8 +24,16 @@ function encounter(ledger: FactLedgerV1): RecordedFactsEncounter {
 
 function medicationLines(throughEncounter: number): string[] {
   const block = renderRecordedFacts(V1G_LEDGERS.slice(0, throughEncounter).map(encounter))!;
-  const lines = block.split('\n');
-  return lines.slice(lines.indexOf('Medications:') + 1);
+  // TASK-1077 — an earlier encounter's drugs are listed under its own "Earlier today" part: every
+  // medication line of the block, whichever part it is in.
+  const out: string[] = [];
+  let listing = false;
+  for (const line of block.split('\n')) {
+    if (line === 'Medications:') listing = true;
+    else if (!line.startsWith('- ')) listing = false;
+    else if (listing) out.push(line);
+  }
+  return out;
 }
 
 const DRUGS = ['metformin', 'amlodipine', 'aspirin', 'statin'];

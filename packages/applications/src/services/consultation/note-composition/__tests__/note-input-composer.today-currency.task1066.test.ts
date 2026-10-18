@@ -100,9 +100,11 @@ describe('the Today block — current medications, vitals once', () => {
         'E2-F4 dose_change: Continue Amlodipine 10mg. [S42] — previously: E1-F4 Increase amlodipine to 10mg once daily. [S20]; E1-F14 Take amlodipine 5 milligrams once daily for blood pressure. [S9, S34]',
         'E1-F6 medication: Starting Aspirin 75 milligrams once daily. [S21]',
         'E1-F7 medication: Starting a vastatin 40mg at night. [S21]',
-        'Vitals stated in this consultation: BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1]',
+        // TASK-1077 item 3 — encounter 2 states no vital: the readings are named as encounter 1's.
+        "Vitals stated in Encounter 1, earlier in this consultation — not the current visit's: BP 152/94 mmHg [S17 E1], HR 88 bpm [S17 E1]",
         // TASK-1076 item 1 — encounter 2 states no vital: the readings are encounter 1's.
         'A reading cited to an earlier encounter is that encounter\'s, not the current visit\'s: an examination heading writes it as "Encounter 1: BP 152/94 mmHg".',
+        'Every statement ends with the label of the line it comes from, such as [S37 E2], whichever encounter it is from; "(Encounter 2)" is never written in place of that label.',
       ].join('\n'),
     );
   });

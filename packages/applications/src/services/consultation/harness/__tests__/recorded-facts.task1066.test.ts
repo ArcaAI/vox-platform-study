@@ -88,13 +88,16 @@ describe('renderRecordedFacts', () => {
       [
         `## ${RECORDED_FACTS_HEADING}`,
         "From this visit's transcript, compiled by code (not the AI) — verify before signing.",
+        // TASK-1077 item 3 — the current encounter's facts, then encounter 1's apart.
+        'Medications:',
+        '- Increasing Metformin to 1000mg twice daily. [S35 E2]',
+        '- Continue Amlodipine 10mg. [S36 E2]',
+        'Earlier today (Encounter 1):',
         'Vitals: BP 152/94 mmHg [S17 E1] · HR 88 bpm [S17 E1]',
         'Allergies:',
         '- Patient is allergic to penicillin, which caused a bad rash and swelling of the lips. [S7 E1]',
         'Medications:',
         '- Patient is starting Aspirin 75mg once daily. [S21 E1]',
-        '- Increasing Metformin to 1000mg twice daily. [S35 E2]',
-        '- Continue Amlodipine 10mg. [S36 E2]',
       ].join('\n'),
     );
   });
@@ -106,7 +109,9 @@ describe('renderRecordedFacts', () => {
       [fact('E2-F1', 'vital', 'vital:blood_pressure', 'BP 130/80.', ['seg-40'])],
     );
     const block = renderRecordedFacts([encounter(1, E1_LINES, E1_FACTS), e2]);
-    expect(block).toContain('Vitals: BP 130/80 mmHg [S40 E2] · HR 88 bpm [S17 E1]');
+    // TASK-1077 item 3 — the HR encounter 1 stated is listed as encounter 1's.
+    expect(block).toContain('Vitals: BP 130/80 mmHg [S40 E2]');
+    expect(block).toContain('Earlier today (Encounter 1):\nVitals: HR 88 bpm [S17 E1]');
     expect(block).not.toContain('152/94');
   });
 

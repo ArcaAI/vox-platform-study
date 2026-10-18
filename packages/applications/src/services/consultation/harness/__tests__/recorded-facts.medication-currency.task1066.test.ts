@@ -49,12 +49,15 @@ describe('Today’s Recorded Facts — current medications', () => {
       [
         "## Today's Recorded Facts",
         "From this visit's transcript, compiled by code (not the AI) — verify before signing.",
+        // TASK-1077 item 3 — encounter 2's lines, then what only encounter 1 stated, apart.
+        'Medications:',
+        '- Metformin increased to 1000mg/d twice daily. [S41 E2, S45 E2] — previously: Continue metformin 500mg twice daily. [S20 E1]; Take Metformin 500 milligrams twice daily for diabetes. [S9 E1, S34 E1]',
+        '- Continue Amlodipine 10mg. [S42 E2] — previously: Increase amlodipine to 10mg once daily. [S20 E1]; Take amlodipine 5 milligrams once daily for blood pressure. [S9 E1, S34 E1]',
+        'Earlier today (Encounter 1):',
         'Vitals: BP 152/94 mmHg [S17 E1] · HR 88 bpm [S17 E1]',
         'Allergies:',
         '- Allergic to penicillin, gave a bad rash and swelling of the lips. [S7 E1, S32 E1]',
         'Medications:',
-        '- Metformin increased to 1000mg/d twice daily. [S41 E2, S45 E2] — previously: Continue metformin 500mg twice daily. [S20 E1]; Take Metformin 500 milligrams twice daily for diabetes. [S9 E1, S34 E1]',
-        '- Continue Amlodipine 10mg. [S42 E2] — previously: Increase amlodipine to 10mg once daily. [S20 E1]; Take amlodipine 5 milligrams once daily for blood pressure. [S9 E1, S34 E1]',
         '- Starting Aspirin 75 milligrams once daily. [S21 E1]',
         '- Starting a vastatin 40mg at night. [S21 E1]',
       ].join('\n'),
