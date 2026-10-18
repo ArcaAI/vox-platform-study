@@ -18,21 +18,34 @@ describe('liveVitalsStatedToday', () => {
   it('lists what this encounter states, and says the clinic set is its dated earlier record', () => {
     expect(liveVitalsStatedToday({ transcript: 'Your blood pressure today is 150/95, which is high', clinicVitals: CLINIC })).toBe(
       [
-        'Stated in this consultation today: BP 150/95 mmHg (this encounter).',
+        'Stated in this encounter: BP 150/95 mmHg.',
         "Recent Vitals (recorded 2025-06-20) are the clinic's earlier record, not today's examination: an examination section never writes them as today's reading; where the clinician refers to one, write it as \"Clinic record (2025-06-20): …\".",
       ].join('\n'),
     );
   });
 
-  it('a reading of the same day’s earlier visit is today’s, and says where it was stated', () => {
+  // TASK-1075 item 1 (e2e r4 L2 enc 2) — "Stated in this consultation today: BP 150/95 mmHg (earlier
+  // visit today)" under a block labelled "the only vitals of this visit" produced "Vitals recorded for
+  // this visit were BP 150/95 mmHg" in an encounter whose audio stated none. The earlier visit's
+  // reading is now named as that visit's, apart from this encounter's.
+  it('a reading of the same day’s earlier visit is that visit’s, never this encounter’s', () => {
     const prequel = '### Encounter 1 of this consultation (2026-10-18 06:07 UTC)\nFindings:\n- Blood pressure is 150/95, which is high.';
-    expect(liveVitalsStatedToday({ transcript: 'Your ECG is normal', sameDayPrequel: prequel, clinicVitals: CLINIC })?.split('\n')[0]).toBe(
-      'Stated in this consultation today: BP 150/95 mmHg (earlier visit today).',
-    );
+    expect(liveVitalsStatedToday({ transcript: 'Your ECG is normal', sameDayPrequel: prequel, clinicVitals: CLINIC })?.split('\n').slice(0, 2)).toEqual([
+      'No vital has been stated in this encounter yet.',
+      'Stated at the earlier visit today, not in this encounter: BP 150/95 mmHg — that visit\'s reading, never this encounter\'s examination; where it is relevant, write it as "Earlier visit today: BP 150/95 mmHg".',
+    ]);
+  });
+
+  it('a vital this encounter restates is this encounter’s; the earlier visit keeps only the others', () => {
+    const prequel = 'Findings:\n- Blood pressure is 150/95 and pulse is 88.';
+    expect(liveVitalsStatedToday({ transcript: 'Your blood pressure is 140/90 today', sameDayPrequel: prequel })?.split('\n')).toEqual([
+      'Stated in this encounter: BP 140/90 mmHg.',
+      'Stated at the earlier visit today, not in this encounter: HR 88 bpm — that visit\'s reading, never this encounter\'s examination; where it is relevant, write it as "Earlier visit today: HR 88 bpm".',
+    ]);
   });
 
   it('no reading stated: says so', () => {
-    expect(liveVitalsStatedToday({ transcript: 'Welcome back', clinicVitals: CLINIC })?.split('\n')[0]).toBe('No vital has been stated today yet.');
+    expect(liveVitalsStatedToday({ transcript: 'Welcome back', clinicVitals: CLINIC })?.split('\n')[0]).toBe('No vital has been stated in this encounter yet.');
   });
 
   it('no clinic set and nothing stated: no block', () => {
@@ -54,12 +67,12 @@ describe('the live prompt carries it beside Recent Vitals', () => {
 
   it('renders the block right after Recent Vitals', () => {
     const parts = build()('', 'Welcome back', '', false, 'PREFIX', 'Note', '', '', CLINIC, undefined, {
-      vitalsStatedToday: 'No vital has been stated today yet.',
+      vitalsStatedToday: 'No vital has been stated in this encounter yet.',
     });
     const keys = parts.blocks.map((block) => block.key);
     expect(keys.indexOf('vitals_stated_today')).toBe(keys.indexOf('recent_vitals') + 1);
     const block = parts.blocks.find((entry) => entry.key === 'vitals_stated_today');
-    expect(block?.label).toBe('Vitals stated today — the only vitals of this visit');
-    expect(block?.content).toBe('No vital has been stated today yet.');
+    expect(block?.label).toBe("Vitals stated in this encounter — the only vitals of today's examination");
+    expect(block?.content).toBe('No vital has been stated in this encounter yet.');
   });
 });

@@ -7677,7 +7677,8 @@ return 0`;
         // TASK-1074 item 2 — the readings this consultation states today (or that none was), beside the clinic's.
         {
           key: 'vitals_stated_today',
-          label: 'Vitals stated today — the only vitals of this visit',
+          // TASK-1075 item 1 — this ENCOUNTER's: "the only vitals of this visit" read encounter 1's BP as encounter 2's.
+          label: "Vitals stated in this encounter — the only vitals of today's examination",
           content: carry?.vitalsStatedToday?.trim() || null,
         },
         // Earlier records say so in their label; the name the department templates use stays in it.
