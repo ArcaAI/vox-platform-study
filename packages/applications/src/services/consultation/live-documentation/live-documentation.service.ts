@@ -1111,6 +1111,12 @@ interface LiveSession {
   sessionId?: string;
   transcriptParts: string[];
   /**
+   * TASK-1076 item a — `<sttSessionId>|<resultType>|<utteranceIndex>|<text>` of every final already
+   * ingested, so a frame the STT stream REPLAYS (a reattach re-subscribes the same session) is folded
+   * once. Only frames that carry an utterance index are keyed; created on first use.
+   */
+  ingestedFinalKeys?: Set<string>;
+  /**
    * The per-utterance metadata for `transcriptParts`, STRICTLY INDEX-ALIGNED with it.
    *
    * A parallel array rather than a richer `transcriptParts`, deliberately. That buffer is read by
@@ -3838,6 +3844,15 @@ return 0`;
 
     const text = segment.text?.trim();
     if (!text) return;
+
+    // TASK-1076 item a — a replayed final (same STT session, same utterance, same words) is already in
+    // the transcript; appending it again made the next turn re-write that passage into the note.
+    if (segment.utteranceIndex !== undefined) {
+      const key = `${session.sessionId ?? ''}|${segment.resultType ?? 'segment'}|${segment.utteranceIndex}|${text}`;
+      const seen = (session.ingestedFinalKeys ??= new Set());
+      if (seen.has(key)) return;
+      seen.add(key);
+    }
 
     // F-28: defensive caps — refuse to grow the buffer past the hard cap
     // (protects process memory on a pathological/runaway session).
