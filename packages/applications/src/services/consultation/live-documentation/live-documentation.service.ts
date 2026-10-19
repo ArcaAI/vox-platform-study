@@ -328,8 +328,11 @@ import { HarnessInternalService } from '../harness/harness-internal.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
 import { NOTE_INPUT_EXCEEDS_CONTEXT, type NotePlanRef } from '../note-composition/note-plan.types';
 import { clinicReadingTexts, dedupeHistoryTexts, estimatePromptTokens, historyLabel } from '../note-composition/prompt-hygiene';
-import { liveVitalsStatedToday } from './live-vitals-stated-today';
+import { liveVitalsStatedToday, vitalsAreHistory } from './live-vitals-stated-today';
 import { fitLiveHistory, withoutRepeatedInstruction } from './live-prompt-fit';
+
+// Moved beside its sibling `measuredVitalsOfThisVisit` (TASK-1079 r13); still public from here.
+export { vitalsAreHistory } from './live-vitals-stated-today';
 
 // F-28: defensive caps on the append-only `LiveSession.transcriptParts` buffer.
 // A pathological/runaway session (mic left open past `stop()`) would otherwise
@@ -702,21 +705,6 @@ function liveSystemGovernance(
  * its `promptTokenBudget` has its history trimmed, oldest record first (`fitLiveHistory`). The
  * returned `parts` are the ones composed — the governance hint must be built from them.
  */
-/** A reading's stated date (`recorded 2025-06-20`, `recorded 2026-09-11T08:40:00Z`). */
-const VITALS_RECORDED_DATE = /\brecorded (\d{4}-\d{2}-\d{2})/g;
-
-/**
- * True when every reading in the client's vitals states a date before yesterday (UTC — one day of
- * slack for the clinic's own time zone): those readings are not this consultation's. No stated
- * date, or any recent one, is not history.
- */
-export function vitalsAreHistory(vitals: string, now: Date = new Date()): boolean {
-  const dates = [...vitals.matchAll(VITALS_RECORDED_DATE)].map((match) => match[1]!);
-  if (dates.length === 0) return false;
-  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  return dates.every((date) => date < yesterday);
-}
-
 export function composeLivePromptParts(
   resolvedPrompt: ComposableResolvedPrompt,
   scope: Readonly<Record<string, unknown>>,
@@ -4982,7 +4970,12 @@ return 0`;
     // the note on screen is not the one this turn's transcript was meant for) the grounding below
     // would answer `[]` and the clinician would see no highlight at all, although NER found them.
     const entityHygiene = await this.entityHygieneFor(session);
-    const publishable = this.publishableEntities([...priorEntities, ...extracted], runningSummary, textFailed || graph?.run.failed === true, entityHygiene);
+    const publishable = this.publishableEntities(
+      [...priorEntities, ...extracted],
+      runningSummary,
+      textFailed || graph?.run.failed === true,
+      entityHygiene,
+    );
     // Lane N — findings go through the SAME grounding function, deliberately. A finding whose
     // surface form does not survive in the rendered note is DROPPED for the identical reason an
     // entity is: there is nothing to anchor a highlight to, and — because the findings pass reads

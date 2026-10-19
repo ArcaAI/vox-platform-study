@@ -52,6 +52,25 @@ describe('liveVitalsStatedToday', () => {
     );
   });
 
+  // TASK-1079 r13 lane V (d) — ALaaS sends the vitals measured at THIS visit at open (no date). The
+  // block called them "the clinic's earlier record" and said "No vital has been stated in this
+  // encounter yet."; encounter 1 then wrote today's spoken BP as "(Earlier record)" and encounter 2
+  // wrote the "not stated" line into the exam instead of BP 142/90 · HR 78.
+  it('an undated set sent at open is this visit’s measured vitals, and no "not stated" line is given', () => {
+    expect(liveVitalsStatedToday({ transcript: 'Welcome back', clinicVitals: 'BP 142/90 mmHg · HR 78 bpm' })).toBe(
+      "Measured at this visit (Recent Vitals): BP 142/90 mmHg, HR 78 bpm — today's examination readings, never an earlier record; write them under the examination.",
+    );
+  });
+
+  it('a reading spoken today and the measured set are both today’s', () => {
+    expect(
+      liveVitalsStatedToday({ transcript: 'Your blood pressure today is 150/95.', clinicVitals: 'BP 150/95 mmHg · HR 84 bpm' })?.split('\n'),
+    ).toEqual([
+      'Stated in this encounter: BP 150/95 mmHg.',
+      "Measured at this visit (Recent Vitals): BP 150/95 mmHg, HR 84 bpm — today's examination readings, never an earlier record; write them under the examination.",
+    ]);
+  });
+
   it('no clinic set and nothing stated: no block', () => {
     expect(liveVitalsStatedToday({ transcript: 'Welcome back' })).toBeNull();
   });
