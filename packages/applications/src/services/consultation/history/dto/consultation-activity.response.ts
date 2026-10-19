@@ -113,8 +113,20 @@ export class ItemVersionSummaryResponse implements ItemVersionSummary {
   @ApiProperty() versionNumber!: number;
   @ApiProperty() changeSource!: string;
   @ApiProperty({ type: String, nullable: true }) changedBy!: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'TASK-1079 — `changedBy` as a display name: the user`s name, a service account`s display name, `System` for platform writes; null when unresolvable.',
+  })
+  changedByName?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) changeReason?: string | null;
   @ApiProperty() createdAt!: string;
+  @ApiPropertyOptional({
+    description:
+      'TASK-1079 — true when no version row was recorded for this current version and the item itself is served in its place (no recorded history).',
+  })
+  synthesized?: boolean;
 }
 
 export class ItemVersionDetailResponse extends ItemVersionSummaryResponse implements ItemVersionDetail {

@@ -45,7 +45,14 @@ export interface HistoryItemHeader {
   consultationId: string;
   type: ContextItemType;
   currentVersionNumber: number;
+  /** TASK-1079 — what a synthesized current version (no version row recorded) is built from. */
+  source?: ContextItemSource | string;
+  createdBy?: string | null;
+  createdAt?: Date;
+  mediaId?: string | null;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface HistoryPageInput {
   tenantId: string;
@@ -175,8 +182,40 @@ export class ConsultationHistoryReadRepository {
   async findItem(tenantId: string, contextItemId: string): Promise<HistoryItemHeader | null> {
     return this.delegate('contextItem').findFirst({
       where: { tenantId, id: contextItemId, resourceStatus: ResourceStatusType.ENABLED },
-      select: { id: true, consultationId: true, type: true, currentVersionNumber: true },
+      select: { id: true, consultationId: true, type: true, currentVersionNumber: true, source: true, createdBy: true, createdAt: true, mediaId: true },
     });
+  }
+
+  /**
+   * TASK-1079 — display names for version authors, one read per table: a user's profile name (else
+   * username), a service account's display name. Only UUID-shaped ids are looked up; an id that
+   * resolves to neither is absent. Names only — no email, no other profile column.
+   */
+  async resolveActorNames(ids: string[]): Promise<Map<string, string>> {
+    const unique = [...new Set(ids.filter((id) => !!id && UUID.test(id)))];
+    const names = new Map<string, string>();
+    if (unique.length === 0) return names;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the database service is indexed by model name
+    const db = this.unitOfWorkService.getDatabaseService() as Record<string, any>;
+    const [users, accounts]: [
+      Array<{ id: string; username: string | null; UserProfile?: { firstName?: string | null; lastName?: string | null } | null }>,
+      Array<{ id: string; displayName: string | null }>,
+    ] = await Promise.all([
+      db['user'].findMany({
+        where: { id: { in: unique } },
+        select: { id: true, username: true, UserProfile: { select: { firstName: true, lastName: true } } },
+      }),
+      db['serviceAccount'].findMany({ where: { id: { in: unique } }, select: { id: true, displayName: true } }),
+    ]);
+    for (const account of accounts) {
+      if (account.displayName) names.set(account.id, `${account.displayName} (service account)`);
+    }
+    for (const user of users) {
+      const fullName = [user.UserProfile?.firstName, user.UserProfile?.lastName].filter(Boolean).join(' ').trim();
+      const label = fullName || user.username;
+      if (label) names.set(user.id, label);
+    }
+    return names;
   }
 
   /** Items of the consultation that carry more than one version. */

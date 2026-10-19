@@ -92,8 +92,31 @@ const FORBIDDEN = {
   message: 'Consultation history carries patient data and is readable only by a super administrator or a tenant administrator of this tenant.',
 };
 
-/** Sources whose items an AI run produced (the `aiRuns` filter, and the items a run summary is looked up for). */
+/** Sources whose items a run summary is looked up for (an ASR agent's output has a producer too). */
 const AI_SOURCES = [ContextItemSource.AI, ContextItemSource.TRANSCRIPTION];
+/**
+ * TASK-1079 (owner OD-2) — what the `aiRuns` filter admits: AI-generated items only. ASR output
+ * (source TRANSCRIPTION) is the transcript, not an AI run, and neither are these item types.
+ */
+const AI_RUN_FILTER_SOURCES = [ContextItemSource.AI];
+const NON_AI_RUN_ITEM_TYPES: ReadonlySet<ContextItemType> = new Set([
+  ContextItemType.TRANSCRIPT_SEGMENT,
+  ContextItemType.FULL_TRANSCRIPT,
+  ContextItemType.AUDIO_RECORDING,
+]);
+/** Version authors that are the platform itself, never a looked-up principal. */
+const SYSTEM_ACTOR_IDS: ReadonlySet<string> = new Set(['system', '60000000-0000-0000-0000-000000000000']);
+const SYSTEM_ACTOR_LABEL = 'System';
+
+/**
+ * TASK-1079 (D-4) — the change source of an item version no row was recorded for, derived from the
+ * item instead of the literal `unknown`.
+ */
+function derivedChangeSource(source: string | undefined | null): string {
+  if (source === ContextItemSource.AI) return 'ai_generated';
+  if (source === ContextItemSource.TRANSCRIPTION) return 'transcription';
+  return 'initial';
+}
 
 interface Key {
   at: Date;
@@ -238,7 +261,9 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     const ids = await this.filterItemIds(tenantId, consultationId, query);
     const wants = (kind: ActivityKind) => !kinds || kinds.has(kind);
 
-    const itemTypes = (kinds ? [...kinds] : [...ACTIVITY_KINDS]).flatMap((kind) => ACTIVITY_KIND_ITEM_TYPES[kind] ?? []);
+    const itemTypes = (kinds ? [...kinds] : [...ACTIVITY_KINDS])
+      .flatMap((kind) => ACTIVITY_KIND_ITEM_TYPES[kind] ?? [])
+      .filter((type) => !query.aiRuns || !NON_AI_RUN_ITEM_TYPES.has(type));
 
     const [encounters, approvals, feedback, lifecycleAudit] = await Promise.all([
       this.encounterRepository.findByConsultation(consultationId),
@@ -266,7 +291,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
           after: from,
           take,
           types: itemTypes,
-          ...(query.aiRuns ? { sources: AI_SOURCES } : {}),
+          ...(query.aiRuns ? { sources: AI_RUN_FILTER_SOURCES } : {}),
           ...(query.encounterSeq !== undefined ? { encounterSeq: query.encounterSeq } : {}),
           ...(query.edited ? { editedOnly: true } : {}),
           ...(query.segmentSeqFrom !== undefined ? { segmentSeqFrom: query.segmentSeqFrom } : {}),
@@ -384,6 +409,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       return item;
     });
 
+    await this.attachAuthorNames(entries);
     if (context.admin) await this.attachGuardrailNotices(entries, context);
     if (this.keyFindings) await this.attachKeyFindings(entries, context.consultationId);
     if (context.admin && this.runReader) await this.attachRuns(entries, context);
@@ -405,6 +431,47 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
         this.logger.warn(`Key findings unreadable for a NOTE item: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
+  }
+
+  /** TASK-1079 (OD-6) — `latestVersion.changedByName` on every item of the page, one batched lookup. */
+  private async attachAuthorNames(entries: ActivityEntry[]): Promise<void> {
+    const items = entries.filter((entry): entry is ActivityItemEntry => entry.entryType === 'item');
+    if (items.length === 0) return;
+    const names = await this.resolveAuthorNames(items.map((item) => item.latestVersion.changedBy));
+    for (const item of items) item.latestVersion.changedByName = this.authorName(item.latestVersion.changedBy, names);
+  }
+
+  /** Display names for the given authors; platform markers are never looked up. A failed lookup is an empty map. */
+  private async resolveAuthorNames(ids: ReadonlyArray<string | null | undefined>): Promise<Map<string, string>> {
+    const lookup = [...new Set(ids.filter((id): id is string => !!id && !SYSTEM_ACTOR_IDS.has(id)))];
+    if (lookup.length === 0 || typeof this.historyReads.resolveActorNames !== 'function') return new Map();
+    try {
+      return await this.historyReads.resolveActorNames(lookup);
+    } catch (error) {
+      this.logger.warn(`Version author names unreadable: ${error instanceof Error ? error.message : String(error)}`);
+      return new Map();
+    }
+  }
+
+  private authorName(id: string | null | undefined, names: Map<string, string>): string | null {
+    if (!id) return null;
+    if (SYSTEM_ACTOR_IDS.has(id)) return SYSTEM_ACTOR_LABEL;
+    return names.get(id) ?? null;
+  }
+
+  /**
+   * TASK-1079 (D-3) — the item's current version as served when no version row was recorded for it:
+   * the item itself (`synthesized: true`), authored by its creator, never content.
+   */
+  private synthesizedSummary(item: HistoryItemHeader): ItemVersionSummary {
+    return {
+      versionNumber: item.currentVersionNumber,
+      changeSource: derivedChangeSource(item.source ? String(item.source) : null),
+      changedBy: item.createdBy ?? null,
+      changeReason: null,
+      createdAt: (item.createdAt ?? new Date(0)).toISOString(),
+      synthesized: true,
+    };
   }
 
   /**
@@ -451,7 +518,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
         number: latest?.versionNumber ?? row.currentVersionNumber,
         ...(contents.has(row.id) ? { content: contents.get(row.id) ?? null } : {}),
         ...(row.mediaId ? { mediaId: row.mediaId } : {}),
-        changeSource: latest?.changeSource ?? 'unknown',
+        changeSource: latest?.changeSource ?? derivedChangeSource(String(row.source)),
         changedBy: latest?.changedBy ?? row.createdBy ?? null,
         createdAt: (latest?.createdAt ?? row.createdAt).toISOString(),
       },
@@ -614,9 +681,14 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     await this.assertReadable(options);
     const tenantId = this.requireTenant();
     await this.loadConsultation(consultationId, tenantId);
-    await this.loadItem(tenantId, consultationId, contextItemId);
+    const item = await this.loadItem(tenantId, consultationId, contextItemId);
     const metas = await this.historyReads.listVersionMeta(tenantId, [contextItemId]);
-    const list = metas.sort((a, b) => b.versionNumber - a.versionNumber).map((meta) => Mapper.toVersionSummary(meta));
+    const list =
+      metas.length > 0
+        ? metas.sort((a, b) => b.versionNumber - a.versionNumber).map((meta) => Mapper.toVersionSummary(meta))
+        : [this.synthesizedSummary(item)];
+    const names = await this.resolveAuthorNames(list.map((version) => version.changedBy));
+    for (const version of list) version.changedByName = this.authorName(version.changedBy, names);
     this.audit(consultationId, options, { view: 'item_versions', contextItemId, versionCount: list.length });
     return list;
   }
@@ -630,11 +702,33 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     await this.assertReadable(options);
     const tenantId = this.requireTenant();
     await this.loadConsultation(consultationId, tenantId);
-    await this.loadItem(tenantId, consultationId, contextItemId);
-    const version = await this.contextItemVersionRepository.getVersion(contextItemId, versionNumber);
-    if (!version) throw new NotFoundException(`Version ${versionNumber} not found for context item ${contextItemId}`);
-    this.audit(consultationId, options, { view: 'item_version', contextItemId, versionNumber });
-    return Mapper.toVersionDetail(version);
+    const item = await this.loadItem(tenantId, consultationId, contextItemId);
+    const version = await this.contextItemVersionRepository.getVersion(contextItemId, versionNumber, tenantId);
+    let detail: ItemVersionDetail;
+    if (version) {
+      detail = Mapper.toVersionDetail(version);
+    } else if (versionNumber === item.currentVersionNumber) {
+      // TASK-1079 (D-3) — the current version of a readable item never 404s: no row was recorded for
+      // it (a write path that kept none), so the item itself is served in its place.
+      const contents = await this.historyReads.readContents(tenantId, [contextItemId]);
+      const { versionNumber: number, changeSource, changedBy, changeReason, createdAt, synthesized } = this.synthesizedSummary(item);
+      detail = {
+        contextItemId,
+        versionNumber: number,
+        content: contents.get(contextItemId) ?? null,
+        ...(item.mediaId ? { mediaId: item.mediaId } : {}),
+        changeSource,
+        changedBy,
+        changeReason,
+        createdAt,
+        synthesized,
+      };
+    } else {
+      throw new NotFoundException(`Version ${versionNumber} not found for context item ${contextItemId}`);
+    }
+    detail.changedByName = this.authorName(detail.changedBy, await this.resolveAuthorNames([detail.changedBy]));
+    this.audit(consultationId, options, { view: 'item_version', contextItemId, versionNumber, ...(detail.synthesized ? { synthesized: true } : {}) });
+    return detail;
   }
 
   async diffItemVersions(
@@ -649,8 +743,8 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     await this.loadConsultation(consultationId, tenantId);
     await this.loadItem(tenantId, consultationId, contextItemId);
     const [from, to] = await Promise.all([
-      this.contextItemVersionRepository.getVersion(contextItemId, against),
-      this.contextItemVersionRepository.getVersion(contextItemId, versionNumber),
+      this.contextItemVersionRepository.getVersion(contextItemId, against, tenantId),
+      this.contextItemVersionRepository.getVersion(contextItemId, versionNumber, tenantId),
     ]);
     if (!from) throw new NotFoundException(`Version ${against} not found for context item ${contextItemId}`);
     if (!to) throw new NotFoundException(`Version ${versionNumber} not found for context item ${contextItemId}`);
