@@ -71,8 +71,10 @@ from typing import Literal
 from harness.services.note_plan import regen_sampling
 from harness.services.note_plan.coverage import (
     NumberKey,
+    _source_texts,
     extract_numbers,
     strip_unknown_citations,
+    whole_numbers,
 )
 from harness.services.note_plan.merge import NOT_DISCUSSED_MARKER
 from harness.services.note_plan.models import (
@@ -366,9 +368,12 @@ def _grounding(plan: NotePlanV1) -> _Grounding:
     current_values = _values_by_term(current_text)
     # TASK-1079 r13 — this visit's ledger dose changes state the current dose of their drug even
     # when the ledger line itself was cut from the plan.
+    texts, _ = _source_texts(plan)
     for fact in plan.coverage.critical_facts or []:
         if fact.kind != "dose_change" or fact.encounter_seq not in (current_seq, None):
             continue
+        # TASK-1079 r15 — "1,000 mg" read whole, never as the "000" after its separator.
+        fact = whole_numbers(fact, texts)
         for stem in {stem for anchor in fact.anchors for stem in _terms(anchor)}:
             for number in fact.numbers:
                 if number.unit:

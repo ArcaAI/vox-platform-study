@@ -68,6 +68,7 @@ from harness.services.note_plan.normalise import (
     contains_value,
     normalise_text,
 )
+from harness.services.note_plan.number_words import NUMBER_WORDS
 from harness.services.note_plan.number_words import digits as _number_digits
 from harness.temporal.interpreter.compose_messages import (
     _neutralise_markers,
@@ -156,10 +157,83 @@ def _unit_spelling(match: re.Match[str]) -> str:
     return f"{match.group('gap')}{_UNIT_SPELLINGS.get(word, word)}"
 
 
+# --- A dose spoken in English, written in Malayalam script (TASK-1079 round 15 #4) --------------
+# The ml-en ASR writes English it hears as Malayalam letters: "metformin ഫിവ് ഹൺഡ്രഡ് മില്ലഗ്രാംസ്"
+# is "metformin five hundred milligrams". Only a run of number words FOLLOWED BY A UNIT is read
+# ("ടെന് മില്ലഗ്രാംസ്", "Ten് മിലഗ്രാം"): "ഫോർ ഡയബറ്റീസ്" is "for diabetes", never 4. The spellings
+# are the ones the ASR writes (e2e rounds 9–15); a lexicon of the checker, not a setting.
+_ML_NUMBER_WORDS: dict[str, tuple[str, ...]] = {
+    "one": ("വൺ",), "two": ("ടു",), "three": ("ത്രീ",), "four": ("ഫോർ",),
+    "five": ("ഫൈവ്", "ഫിവ്"), "six": ("സിക്സ്",), "seven": ("സെവൻ", "സെവന്"),
+    "eight": ("എയ്റ്റ്", "എയ്ട്ട്", "എയിറ്റ്"), "nine": ("നൈൻ", "നയൻ", "നൈന്"),
+    "ten": ("ടെൻ", "ടെന്"), "twelve": ("ട്വെൽവ്",), "fifteen": ("ഫിഫ്റ്റീൻ",),
+    "twenty": ("ട്വന്റി", "ട്വെന്റി"), "thirty": ("തേർട്ടി",), "forty": ("ഫോർട്ടി",),
+    "fifty": ("ഫിഫ്റ്റി",), "sixty": ("സിക്സ്റ്റി",), "seventy": ("സെവന്റി", "സെവൻറ്റി"),
+    "eighty": ("എയ്റ്റി",), "ninety": ("നൈന്റി", "നയന്റി"),
+    "hundred": ("ഹൺഡ്രഡ്", "ഹണ്ട്രഡ്", "ഹൻഡ്രഡ്", "ഹണ്ഡ്രഡ്"),
+    "thousand": ("തൗസണ്ട്", "തൗസന്റ്", "തൗസൻഡ്"),
+}  # fmt: skip
+_ML_UNITS: dict[str, tuple[str, ...]] = {
+    "milligrams": (
+        "മില്ലഗ്രാംസ്", "മില്ലഗ്രാം", "മിലഗ്രാംസ്", "മിലഗ്രാം", "മില്ലിഗ്രാംസ്", "മില്ലിഗ്രാം",
+    ),
+    "micrograms": ("മൈക്രോഗ്രാംസ്", "മൈക്രോഗ്രാം"),
+    "mg": ("എംജി",),
+}  # fmt: skip
+_ML_WORD = {
+    spelling: word
+    for table in (_ML_NUMBER_WORDS, _ML_UNITS)
+    for word, spellings in table.items()
+    for spelling in spellings
+}
+_ML_LETTER = "ഀ-ൿ"
+#: The joiners an older encoding writes inside a chillu ("ണ്‍" for "ൺ"), read as that chillu.
+_ML_CHILLU = {"ണ്‍": "ൺ", "ന്‍": "ൻ", "ര്‍": "ർ", "ല്‍": "ൽ", "ള്‍": "ൾ"}
+
+
+def _alternation(words: Iterable[str]) -> str:
+    return "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
+
+
+_ML_NUMBER = _alternation(s for spellings in _ML_NUMBER_WORDS.values() for s in spellings)
+_ML_UNIT = _alternation(s for spellings in _ML_UNITS.values() for s in spellings)
+_LATIN_NUMBER = _alternation(NUMBER_WORDS)
+#: A number word in either script — a Latin one may carry the stray virama the ASR leaves ("Ten്").
+_ANY_NUMBER_WORD = (
+    rf"(?:(?<![{_ML_LETTER}\w])(?:{_ML_NUMBER})(?![{_ML_LETTER}])"
+    rf"|(?<![{_ML_LETTER}\w])(?:{_LATIN_NUMBER})്?(?![{_ML_LETTER}\w]))"
+)
+_ML_DOSE = re.compile(
+    rf"(?P<run>{_ANY_NUMBER_WORD}(?:[\s-]+(?:and\s+)?{_ANY_NUMBER_WORD})*)\s*"
+    rf"(?P<unit>(?<![{_ML_LETTER}\w])(?:{_ML_UNIT})(?![{_ML_LETTER}])"
+    r"|\b(?:milligrams?|micrograms?|mg|mcg)\b)",
+    re.IGNORECASE,
+)
+_ML_TOKEN = re.compile(rf"[{_ML_LETTER}]+")
+
+
+def _latin_dose(match: re.Match[str]) -> str:
+    if not _ML_TOKEN.search(match.group(0)):
+        return match.group(0)
+    run = _ML_TOKEN.sub(lambda m: _ML_WORD.get(m.group(0), m.group(0)), match.group("run"))
+    run = run.replace("്", "")
+    return f"{run} {_ML_WORD.get(match.group('unit'), match.group('unit'))}"
+
+
+def _malayalam_doses(text: str) -> str:
+    """A dose whose number words or unit the ASR wrote in Malayalam script, in English words."""
+    if not _ML_TOKEN.search(text):
+        return text
+    text = text.replace("‌", "")
+    for joined, chillu in _ML_CHILLU.items():
+        text = text.replace(joined, chillu)
+    return _ML_DOSE.sub(_latin_dose, text.replace("‍", ""))
+
+
 def _normalise(text: str) -> str:
     """:func:`normalise_text`, with a dose written per day ("1000mg/d") read as the dose, and a
     stray slash after a dose's unit ("1000mg/ -twice") dropped."""
-    spelled = _UNIT_SPELLING.sub(_unit_spelling, _number_digits(text))
+    spelled = _UNIT_SPELLING.sub(_unit_spelling, _number_digits(_malayalam_doses(text)))
     per_day = _DOSE_PER_DAY.sub(r"\g<unit> daily", spelled)
     return normalise_text(_DOSE_TRAILING_SLASH.sub(r"\g<unit> ", per_day))
 
@@ -333,6 +407,22 @@ def _prose_ref(ref: str, names: BlockNames, text: str) -> bool:
     if _resolve_name(name, names):
         return False
     return _name_key(name) not in {_name_key(m.group("body")) for m in _BRACKET.finditer(text)}
+
+
+def _garbled_fact_tags(text: str, known: Collection[str]) -> set[str]:
+    """TASK-1079 round 15 #5 — the fact ids no ledger carries written in a citation part beside a
+    label that resolves: ``[S63 E2-F63]`` is ``S63`` with its encounter tag ``E2`` garbled into a fact
+    id (e2e r15 revisit: eight such "does not resolve" gaps, every sentence citing its line). They
+    are no citation — not reported, and taken out of the stored note."""
+    garbled: set[str] = set()
+    for match in _BRACKET.finditer(text):
+        for part in _PART_SPLIT.split(match.group("body")):
+            labels = _labels_in(part)
+            if any(label in known for label in labels):
+                garbled.update(
+                    label for label in labels if _FACT_TOKEN.fullmatch(label) and label not in known
+                )
+    return garbled
 
 
 def _shown(label: str) -> str:
@@ -699,6 +789,38 @@ def _ledger_statement(fact_id: str, texts: Mapping[str, list[str]]) -> str | Non
         if match and match.group("statement").strip():
             return match.group("statement").split(" — ")[0].strip()
     return None
+
+
+#: A value written with thousands separators ("1,000", "12,500").
+_GROUPED_VALUE = re.compile(r"(?<![\d.,])\d{1,3}(?:,\d{3})+(?![\d,]|\.\d)")
+_BARE_VALUE = re.compile(r"(?<![\d.,])\d+(?:\.\d+)?(?![\d,]|\.\d)")
+
+
+def whole_numbers(fact: CriticalFact, texts: Mapping[str, list[str]]) -> CriticalFact:
+    """TASK-1079 round 15 #4 — the fact with each number read whole against the statement it was
+    taken from. The gateway's statement reader stops at a thousands separator: "Metformin 1,000
+    milligrams" gave ``000 mg`` (e2e r15: "metformin dose; 000 mg" reported missing), and "1,500"
+    would give ``500``. A value that is the last group of a grouped value its ledger statement (else
+    a line it cites) states, and that the statement never states on its own, is that grouped value.
+    """
+    statement = _ledger_statement(fact.fact_id, texts) or "\n".join(
+        _strip_lead_label(line) for label in fact.citations for line in texts.get(label, ())
+    )
+    grouped = [m.group(0) for m in _GROUPED_VALUE.finditer(statement)]
+    if not grouped or not fact.numbers:
+        return fact
+    alone = set(_BARE_VALUE.findall(_GROUPED_VALUE.sub(" ", statement)))
+    numbers = []
+    for number in fact.numbers:
+        whole = next((g for g in grouped if g.rsplit(",", 1)[1] == number.value), None)
+        if whole is not None and number.value not in alone:
+            number = number.model_copy(update={"value": whole.replace(",", "")})
+        numbers.append(number)
+    if numbers == fact.numbers:
+        return fact
+    return fact.model_copy(
+        update={"numbers": list({(n.value, n.unit): n for n in numbers}.values())}
+    )
 
 
 def _first_line(fact: CriticalFact) -> int:
@@ -1536,6 +1658,7 @@ def _current_doses(
     for fact in plan.coverage.critical_facts or ():
         if fact.kind not in _MEDICATION_KINDS or fact.fact_id in superseded:
             continue
+        fact = whole_numbers(fact, texts)
         statement = _ledger_statement(fact.fact_id, texts) or " ".join(fact.anchors)
         _add(
             fact.key,
@@ -1879,7 +2002,7 @@ def check_coverage(
     # fragment's: not required, so neither the repair nor the restore writes it.
     cut = cut_off_labels(plan)
     facts = [
-        fact
+        whole_numbers(fact, texts)
         for fact in plan.coverage.critical_facts
         if not (cut and fact.citations and set(fact.citations) <= cut)
     ]
@@ -2005,6 +2128,8 @@ def check_coverage(
             for label in _inline_labels(sections.get(key, ""))
             if label not in named and label not in known_labels
         )
+        garbled = _garbled_fact_tags(sections.get(key, ""), known_labels)
+        cites = [(label, written) for label, written in cites if label not in garbled]
         # A label-shaped citation that names nothing ("[E1 E1]"), once, however it was written.
         named_keys = {_name_key(label) for label, _ in cites}
         cites.extend(
@@ -2123,11 +2248,20 @@ def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]
         parts = _PART_SPLIT.split(match.group("body"))
         cited_here = _CITATION_POSITION.match(match.string, match.end()) is not None
         kept = []
+        rewritten = False
         for part in parts:
             labels = _labels_in(part)
             if labels and not any(label in known for label in labels):
                 removed.extend(label for label in labels if label not in removed)
                 continue
+            if garbled := _garbled_fact_tags(f"[{part}]", known):
+                # "S63 E2-F63": the garbled tag goes, the label it stood beside stays.
+                part = " ".join(
+                    _LABEL_TOKEN.sub(
+                        lambda m: "" if m.group("label") in garbled else m.group(0), part
+                    ).split()
+                )
+                rewritten = True
             if not labels and _label_shaped(part):
                 if part.strip() not in removed:
                     removed.append(part.strip())
@@ -2137,9 +2271,9 @@ def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]
                     removed.append(part.strip())
                 continue
             kept.append(part)
-        if len(kept) == len(parts):
+        if len(kept) == len(parts) and not rewritten:
             return match.group(0)
-        return f"[{', '.join(kept)}]" if kept else ""
+        return f"[{', '.join(part.strip() for part in kept)}]" if kept else ""
 
     # An unterminated citation is closed, and a comma-separated run of citations is one, before
     # the unknown labels are taken out — so neither a raw "[S27" nor a ",," is left behind.
