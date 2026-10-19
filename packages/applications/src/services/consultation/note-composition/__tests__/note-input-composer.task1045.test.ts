@@ -204,7 +204,9 @@ const keys = (plan: NotePlanV1) => plan.blocks.map((block) => block.key);
 
 /** TASK-1074 item 5 — the sentence every call carries when the input has a history block. */
 const HISTORY_RULE =
-  ' A statement taken from a History block is the earlier record: write it as history with its date ("Earlier record: …"), never as this visit\'s finding, plan, order or consent.';
+  ' A statement taken from a History block is the earlier record: write it as history with the date of the record it comes from (for example "Earlier record: …"), never as this visit\'s finding, plan, order or consent.' +
+  // TASK-1079 r10 (#2) — scoped to the History blocks.
+  ' Only the History blocks are earlier records: a fact of this consultation — its encounters, the Previous plan and the Today block, its vitals included — is never written as "Earlier record"; it keeps its own label. A History line that only says nothing was documented is not a record: leave it out.';
 
 describe('composeFromSnapshot — inputs, order, labels', () => {
   it('emits the blocks in the fixed order with labelled transcript lines, and the plan parses against the wire schema', async () => {

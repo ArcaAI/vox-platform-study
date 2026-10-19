@@ -128,7 +128,8 @@ describe('D5 — vitals sent at a later encounter’s open are that encounter’
     expect(today).toContain(
       'Vitals measured for the current visit (Encounter 2, 2026-10-19 04:34 UTC), sent by the clinic at its start: BP 142/90 mmHg · HR 78 bpm [R1]',
     );
-    expect(today).toMatch(/BP 142\/90 mmHg · HR 78 bpm \[R1\][^\n]*examination heading/);
+    // TASK-1079 r10 (#3) — named by the template's own examination heading.
+    expect(today).toMatch(/BP 142\/90 mmHg · HR 78 bpm \[R1\][^\n]*under Clinical Examination Updates as today's/);
     // Encounter 1's reading stays that encounter's.
     expect(today).toContain(
       "Vitals stated in Encounter 1 (2026-10-19 04:32 UTC), earlier in this consultation — not the current visit's: BP 150/95 mmHg [S8 E1]",
@@ -271,7 +272,8 @@ describe('D4 — a template with no past-history heading is told where the earli
     expect(plan.blocks.map((block) => block.key)).toContain('previous_visits');
     expect(plan.calls).toHaveLength(1);
     expect(plan.calls[0]!.directive).toContain(
-      'The History blocks are this patient\'s earlier records: write the ones that bear on this visit (known conditions, earlier medications and allergies, earlier investigations and plans) under Treatment History & Response, each as "Earlier record (2025-11-14): …"; never leave them out.',
+      // TASK-1079 r10 (#2) — what the RECORDS record, each by its own date.
+      'The History blocks are this patient\'s earlier records: write what they record that bears on this visit (known conditions, the medications and allergies they record, their investigations and plans) under Treatment History & Response, each as "Earlier record (<that record\'s date>): …"; never leave them out.',
     );
   });
 

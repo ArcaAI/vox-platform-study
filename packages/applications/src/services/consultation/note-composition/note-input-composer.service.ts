@@ -51,6 +51,7 @@ import {
 import { isGuardrailExcludedItem, loadGuardrailExcludedItemIds } from '../../guardrail-notice/guardrail-item-exclusion';
 import { computeInputDigest, parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
 import { normaliseFactKind } from '../fact-ledger/fact-ledger-normalise';
+import { FactLedgerJobProbeToken, type FactLedgerJobProbe } from '../fact-ledger/fact-ledger-job-probe';
 import { HARNESS_DRAFT_SUBTYPE } from '../harness/harness-draft.constants';
 import { CUT_OFF_NOTE, cutOffLineId } from './cut-off-line';
 import { noteSections, renderDraftSections, splitDraft } from './draft-split';
@@ -75,6 +76,7 @@ import {
   collapseRepeatedSegments,
   dedupeHistoryTexts,
   renderTodayVitals,
+  withoutClinicReadingLines,
   withoutRecordedFactsSection,
 } from './prompt-hygiene';
 import {
@@ -605,7 +607,10 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   // is carried once too: as its dated, cited result line, never again inside the history.
   const head: BlockDraft[] = [];
   const history: Array<{ key: string; label: string; text: string; items?: NoteBlockItem[] }> = [];
-  const preSummary = snapshot.preSummary?.text.trim();
+  const clinicReadings = clinicReadingTexts(snapshot.results.filter((result) => result.clinicVitals).map((result) => result.text));
+  // TASK-1079 r10 (#3) — the pre-summary is generated WITH the clinic vitals set as an input: its
+  // restatement of that set is not an earlier record (the set is carried once, as its result line).
+  const preSummary = snapshot.preSummary ? withoutClinicReadingLines(snapshot.preSummary.text.trim(), clinicReadings) : '';
   if (preSummary && snapshot.preSummary)
     history.push({
       key: 'pre_summary',
@@ -620,7 +625,6 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     if (HISTORY_BACKGROUND_KEYS.has(entry.key)) history.push({ key: entry.key, label: `${HISTORY_LABEL_PREFIX}${entry.label}`, text });
     else others.push({ key: entry.key, role: 'pre_summary', label: entry.label, lines: [text] });
   }
-  const clinicReadings = clinicReadingTexts(snapshot.results.filter((result) => result.clinicVitals).map((result) => result.text));
   const historyTexts = dedupeHistoryTexts(
     history.map((entry) => withoutRecordedFactsSection(entry.text)),
     clinicReadings,
@@ -938,11 +942,18 @@ function visitVitalsLine(
   const label = resultLabel(index);
   const values = oneLine(result.text.replace(/^[^:]*:\s*/, ''));
   const time = utcMinuteOf(current.startedAt);
+  // TASK-1079 r10 (#3) — named by the template's own examination heading, and never an earlier record
+  // because a History block repeats them (e2e r10: "Earlier record: … 142/90 mmHg [R1]", or nothing).
+  const exam = snapshot.headings.find((heading) => EXAMINATION_HEADING.test(heading.title));
   return (
     `Vitals measured for the current visit (Encounter ${current.seq}${time ? `, ${time}` : ''}), sent by the clinic at its start: ${values} [${label}] — ` +
-    `this visit's readings: an examination heading writes them as today's, citing [${label}].`
+    `this visit's readings, also where a History block repeats them: write them under ${exam ? exam.title : 'the examination heading'} as today's, ` +
+    `citing [${label}], never as an earlier record.`
   );
 }
+
+/** The template heading that holds this visit's examination ("Physical Examination", "Clinical Examination Updates"). */
+const EXAMINATION_HEADING = /\bexam(?:ination)?\b/i;
 
 /** TASK-1077 item 3 — one line per earlier encounter's readings, named as that encounter's. */
 function earlierReadingsLines(encounters: readonly NoteSnapshotEncounter[], readings: readonly StatedReading[]): string[] {
@@ -990,7 +1001,14 @@ export const NOTE_CONTENT_RULE =
 
 /** TASK-1074 item 5 — the directive sentence for a plan with history blocks. */
 function historyRuleSentence(date: string): string {
-  return `A statement taken from a History block is the earlier record: write it as history with its date ("Earlier record${date ? ` (${date})` : ''}: …"), never as this visit's finding, plan, order or consent.`;
+  // TASK-1079 r10 (#2) — scoped to the History blocks, each record by its own date: e2e r10 wrote
+  // encounter 1's metformin as "Earlier record (2026-03-03): …", encounter 1's complaint as "Earlier
+  // record (2026-10-19 05:51 UTC): …", and "Earlier record: No family history documented."
+  return (
+    `A statement taken from a History block is the earlier record: write it as history with the date of the record it comes from (for example "Earlier record${date ? ` (${date})` : ''}: …"), never as this visit's finding, plan, order or consent. ` +
+    'Only the History blocks are earlier records: a fact of this consultation — its encounters, the Previous plan and the Today block, its vitals included — is never written as "Earlier record"; it keeps its own label. ' +
+    'A History line that only says nothing was documented is not a record: leave it out.'
+  );
 }
 
 /** A heading that already holds a patient's past history (the new-visit template's own homes). */
@@ -1013,10 +1031,11 @@ function earlierRecordOwner(headings: readonly NoteHeading[]): NoteHeading | und
  * previous visits) but the follow-up template has no past-history heading, and the note carried no
  * earlier record at all.
  */
-function earlierRecordSentence(owner: NoteHeading, date: string): string {
+function earlierRecordSentence(owner: NoteHeading): string {
+  // TASK-1079 r10 (#2) — "earlier medications" read as encounter 1's: what the RECORDS record, by their own date.
   return (
-    "The History blocks are this patient's earlier records: write the ones that bear on this visit (known conditions, earlier medications and allergies, earlier investigations and plans) " +
-    `under ${owner.title}, each as "Earlier record${date ? ` (${date})` : ''}: …"; never leave them out.`
+    "The History blocks are this patient's earlier records: write what they record that bears on this visit (known conditions, the medications and allergies they record, their investigations and plans) " +
+    `under ${owner.title}, each as "Earlier record (<that record's date>): …"; never leave them out.`
   );
 }
 
@@ -1291,7 +1310,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
   const earlierOwner = model.historyDate === null ? undefined : earlierRecordOwner(snapshot.headings);
   const withTrailingRules = (text: string, keys: readonly string[]) => {
     if (model.historyDate === null) return `${text} ${NOTE_CONTENT_RULE}`;
-    const owner = earlierOwner && keys.includes(earlierOwner.key) ? ` ${earlierRecordSentence(earlierOwner, model.historyDate)}` : '';
+    const owner = earlierOwner && keys.includes(earlierOwner.key) ? ` ${earlierRecordSentence(earlierOwner)}` : '';
     return `${text} ${historyRuleSentence(model.historyDate)}${owner} ${NOTE_CONTENT_RULE}`;
   };
   const withAllergyOwner = (text: string, keys: readonly string[]) => {
@@ -1653,6 +1672,9 @@ export class NoteInputComposerService {
     // TASK-1059 C-0 — the runtime medical judge over the gathered NARRATIVE context, before it is
     // combined with the prompt. Unwired ⇒ nothing is judged here (unit fixtures).
     @Optional() @Inject(IContextMedicalJudgeService) private readonly contextJudge?: IContextMedicalJudgeService,
+    // TASK-1079 r10 (#7) — whether an encounter's ledger job is still live (retrying). Unwired ⇒ the
+    // configured wait alone bounds the wait (the earlier behaviour).
+    @Optional() @Inject(FactLedgerJobProbeToken) private readonly ledgerJobs?: FactLedgerJobProbe,
   ) {}
 
   /**
@@ -2144,6 +2166,11 @@ export class NoteInputComposerService {
    * Attach each encounter's ledger when it is CURRENT — built from exactly the segment and audio
    * versions there are now. A missing or stale ledger is waited for (bounded); after the wait the
    * encounter simply has none, which keeps it verbatim and leaves its facts out of the coverage set.
+   *
+   * TASK-1079 r10 (#7) — `waitSeconds` bounds the wait for a ledger nobody is building. While a
+   * missing ledger's job is still live (waiting, running, or delayed for a retry) the wait goes on,
+   * for at most one more `waitSeconds`: e2e r10 encounter 1's job retried past a failed input judge,
+   * built the ledger 14 s after the 120 s wait ran out, and the note went out "not checked".
    */
   private async attachCurrentLedgers(
     consultationId: string,
@@ -2154,8 +2181,11 @@ export class NoteInputComposerService {
     decrypt: (item: ContextItemEntity) => Promise<string | null>,
   ): Promise<void> {
     const deadline = Date.now() + waitSeconds * 1000;
+    const liveDeadline = deadline + waitSeconds * 1000;
+    let extended = false;
     for (;;) {
       const missing: number[] = [];
+      const expectedDigests = new Map<number, string>();
       for (const encounter of encounters) {
         if (encounter.ledger || encounter.segments.length === 0) continue;
         const segments = segmentsBySeq.get(encounter.seq) ?? [];
@@ -2170,20 +2200,43 @@ export class NoteInputComposerService {
           encounter.ledger = { itemId: item.id, versionNumber: item.currentVersionNumber, ledger };
         } else {
           missing.push(encounter.seq);
+          expectedDigests.set(encounter.seq, expected);
         }
       }
-      if (missing.length === 0 || Date.now() >= deadline) {
-        if (missing.length > 0) {
-          this.logger.warn({
-            message: 'Fact ledger not current after the wait — those encounters stay verbatim and uncovered',
+      if (missing.length === 0) return;
+      const now = Date.now();
+      let until = deadline;
+      if (now >= deadline && now < liveDeadline && (await this.anyLedgerJobLive(consultationId, expectedDigests))) {
+        if (!extended) {
+          extended = true;
+          this.logger.log({
+            message: 'Fact ledger job still live after the wait — waiting on for it',
             consultationId,
             encounterSeqs: missing,
           });
         }
+        until = liveDeadline;
+      }
+      if (now >= until) {
+        this.logger.warn({
+          message: 'Fact ledger not current after the wait — those encounters stay verbatim and uncovered',
+          consultationId,
+          encounterSeqs: missing,
+          ledgerJobWaited: extended,
+        });
         return;
       }
-      await this.sleep(Math.min(LEDGER_POLL_INTERVAL_MS, Math.max(0, deadline - Date.now())));
+      await this.sleep(Math.min(LEDGER_POLL_INTERVAL_MS, Math.max(0, until - now)));
     }
+  }
+
+  /** TASK-1079 r10 (#7) — whether any missing ledger's job (for the digest expected now) is still live. */
+  private async anyLedgerJobLive(consultationId: string, expectedDigests: ReadonlyMap<number, string>): Promise<boolean> {
+    if (!this.ledgerJobs) return false;
+    for (const [encounterSeq, inputDigest] of expectedDigests) {
+      if (await this.ledgerJobs.isLive({ consultationId, encounterSeq, inputDigest })) return true;
+    }
+    return false;
   }
 
   protected sleep(ms: number): Promise<void> {

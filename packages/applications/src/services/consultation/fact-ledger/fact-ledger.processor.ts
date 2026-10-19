@@ -10,6 +10,7 @@ import { QUEUE_CONCURRENCY } from '../../baseServices/redis/queue-concurrency';
 import { runJobInContext } from '../../baseServices/observability/job-context';
 import { ITenantLockService } from '../../tenant-checkpoint/contracts';
 import { FactLedgerService } from './fact-ledger.service';
+import type { FactLedgerJobProbe } from './fact-ledger-job-probe';
 
 export interface FactLedgerJob {
   tenantId: string;
@@ -25,7 +26,7 @@ export interface FactLedgerJob {
  * transcript) is a new job.
  */
 @Injectable()
-export class FactLedgerQueue {
+export class FactLedgerQueue implements FactLedgerJobProbe {
   constructor(@InjectQueue(JobQueue.ExtractFactLedger) private readonly queue: Queue) {}
 
   async enqueue(job: FactLedgerJob): Promise<void> {
@@ -39,7 +40,25 @@ export class FactLedgerQueue {
       removeOnFail: 100,
     });
   }
+
+  /**
+   * TASK-1079 r10 (#7) — whether the job for `(consultation, encounter, digest)` is still being worked:
+   * waiting, running, or delayed for a retry. A note composer waiting for that ledger keeps waiting
+   * while it is (e2e r10: the third attempt built it 14 s after the composer gave up). Never throws:
+   * an unreadable queue is "not live", which is the earlier behaviour.
+   */
+  async isLive(job: Pick<FactLedgerJob, 'consultationId' | 'encounterSeq' | 'inputDigest'>): Promise<boolean> {
+    try {
+      const found = await this.queue.getJob(factLedgerJobId(job));
+      return found ? LIVE_JOB_STATES.has(await found.getState()) : false;
+    } catch {
+      return false; // swallow-ok: a probe; the caller's own bounded wait still applies
+    }
+  }
 }
+
+/** The BullMQ states of a job that has not settled yet. */
+const LIVE_JOB_STATES: ReadonlySet<string> = new Set(['waiting', 'active', 'delayed', 'prioritized', 'waiting-children']);
 
 export function factLedgerJobId(job: Pick<FactLedgerJob, 'consultationId' | 'encounterSeq' | 'inputDigest'>): string {
   return `ledger__${job.consultationId}__${job.encounterSeq}__${job.inputDigest.replace(/^sha256:/, '')}`;
