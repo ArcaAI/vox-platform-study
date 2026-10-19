@@ -68,6 +68,7 @@ from harness.services.note_plan.regen_guard import (
     is_regression_gap,
     regression_gaps,
     regression_guard_enabled,
+    restore_lost_statements,
     settle_regressions,
 )
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
@@ -736,6 +737,14 @@ async def execute_plan(
     # from the ledger, cited; then the coverage is settled on the note as it is stored.
     restored, _ = restore_missing_facts(plan, {**preserved, **generated}, written)
     generated.update({key: restored[key] for key in written})
+    # TASK-1079 r12 — what the previous version stated and the one repair still left out (e2e
+    # r12b: "Sugars are high", a dated clinic record) is written back as that version wrote it,
+    # when the sources still ground every word of it (``regen_guard.restore_lost_statements``).
+    if previous:
+        guarded = [key for key in written if key not in failed_keys]
+        generated.update(
+            restore_lost_statements(plan, previous, {**preserved, **generated}, guarded)
+        )
     coverage = settle_coverage(
         plan, coverage, before, {**preserved, **generated}, written, post.gaps
     )
