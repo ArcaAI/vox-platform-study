@@ -29,10 +29,12 @@ describe('TASK-1079 — the finalization prompt keeps what the consultation stat
     );
   });
 
-  it('keeps the literal marker, and reserves it for a heading nothing in the input speaks to', () => {
+  it('keeps the literal marker, and reserves it for a heading no source states a fact for', () => {
     const prompt = CASENOTE_FINALIZATION_SYSTEM_PROMPT;
     expect(prompt).toContain('gets exactly the line `Not discussed`');
-    expect(prompt).toContain('only when no transcript line, ledger fact or result in the input speaks to it');
+    // TASK-1079 decision 4 — "speaks to it" let a tangential mention count; a stated fact is the test.
+    expect(prompt).toContain('only when no source states a fact for this heading');
+    expect(prompt).not.toContain('speaks to it');
     expect(prompt).not.toContain('A heading with nothing recorded for it gets exactly the line');
   });
 });

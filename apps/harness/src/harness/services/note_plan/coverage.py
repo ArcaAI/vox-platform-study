@@ -2297,7 +2297,9 @@ _DIRECTIVE_TEXT = re.compile(
             # TASK-1079 N2-B — the note-content rule every plan directive ends with
             # (``NOTE_CONTENT_RULE`` in apps/api's note-input composer).
             r"\bSection text is clinical note text only\b",
-            _SENTENCE_LEAD + r"\bwrite \"Not discussed\" only under a heading\b",
+            # TASK-1079 decision 4 — the rule's earlier and its tightened wording.
+            _SENTENCE_LEAD
+            + r"\bwrite \"Not discussed\" only (?:under a heading|when no source states)\b",
             # A fact line: `- plan [S24]: "…"` / `- order, plan [S18] [S42]: "…"`.
             r'(?:^|(?<=\s))-\s+[a-z][a-z_ ,]*(?:\s*\[[^\]\n]+\])+\s*:\s*"',
         )
