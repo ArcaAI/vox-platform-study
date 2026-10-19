@@ -58,6 +58,7 @@ import dataclasses
 import inspect
 import re
 import time
+import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
@@ -608,6 +609,35 @@ class _ClassifierRun:
     scores: dict[int, dict[str, float]] = field(default_factory=dict)
     latency_ms: int = 0
     error: str | None = None
+
+
+def _fold_for_match(text: str) -> str:
+    """Case, accents, spacing, hyphens and punctuation folded away (TASK-1079 G1)."""
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(ch for ch in decomposed if ch.isalnum())
+
+
+def _match_tokens(text: str) -> list[str]:
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    cleaned = "".join(ch if ch.isalnum() else " " for ch in decomposed)
+    return cleaned.split()
+
+
+def _fragment_in_source(
+    fragment: str, folded_sources: Sequence[str], source_tokens: set[str]
+) -> bool:
+    """A flagged fragment the declared source already carries, up to spelling.
+
+    TASK-1079 G1: the raw case-folded substring test called an ASR spelling variant of a source
+    value ("Nebi Card" / NEBICARD, "Joseph, Anna" / "Anna Joseph") a leak. The fragment is in the
+    source when its folded form is contained in a folded source, or when EVERY one of its tokens
+    is a token of the source. A token the source never contained is still a leak.
+    """
+    needle = _fold_for_match(fragment)
+    if needle and any(needle in hay for hay in folded_sources):
+        return True
+    tokens = _match_tokens(fragment)
+    return bool(tokens) and all(token in source_tokens for token in tokens)
 
 
 class Screener:
@@ -1750,6 +1780,8 @@ class Screener:
             )
 
         haystacks = [source.casefold() for source in sources]
+        folded = [_fold_for_match(source) for source in sources]
+        source_tokens = {token for source in sources for token in _match_tokens(source)}
         leaked: list[str] = []
         leak_scores: dict[str, float] = {}
         for span in spans:
@@ -1758,6 +1790,8 @@ class Screener:
                 continue
             fragment = response[int(span.start) : int(span.end)].strip()
             if fragment and not any(fragment.casefold() in hay for hay in haystacks):
+                if _fragment_in_source(fragment, folded, source_tokens):
+                    continue
                 # The LABEL is recorded, never the fragment — the fragment is the PHI.
                 leaked.append(str(span.label))
                 leak_scores[str(span.label)] = max(score, leak_scores.get(str(span.label), 0.0))
