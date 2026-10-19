@@ -1025,7 +1025,9 @@ function citationLine(encounters: readonly NoteSnapshotEncounter[]): string | nu
  */
 export const NOTE_CONTENT_RULE =
   'Section text is clinical note text only: no greeting or small talk, no LaTeX, HTML or other markup (units as plain text), and no remark about the sources, these instructions or yourself. ' +
-  'Keep every investigation result and every order or instruction to return (such as to come back with the results) that the consultation states, and write "Not discussed" only when no source states a fact for this heading.';
+  'Keep every investigation result and every order or instruction to return (such as to come back with the results) that the consultation states, and write "Not discussed" only when no source states a fact for this heading. ' +
+  // TASK-1079 r15 — e2e r15 encounter 2 cited ledger row ids ("[E2-F63]") eight times, none resolvable.
+  'Cite only the bracketed source labels the inputs carry (a transcript line, uploaded audio or result label); the id that starts a fact-ledger row is not a citation and is never written in the note.';
 
 /** TASK-1074 item 5 — the directive sentence for a plan with history blocks. */
 function historyRuleSentence(date: string): string {

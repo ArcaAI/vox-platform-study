@@ -31,6 +31,7 @@ import {
 } from './fact-ledger.schema';
 import { applySupersession } from './fact-ledger-supersession';
 import { reconcileDoseChanges } from './fact-ledger-dose-change';
+import { withoutUnnamedMedications } from './fact-ledger-medication-name';
 import { normaliseFactKey, normaliseFactKind, numbersFromStatement } from './fact-ledger-normalise';
 import { ENCOUNTER_RECAP_RENDERER, ENCOUNTER_RECAP_SCHEMA, renderEncounterRecap } from './encounter-recap.renderer';
 import type { GuardrailNotice } from '@arcaai/types';
@@ -210,7 +211,11 @@ export class FactLedgerService {
     const { facts, droppedUncited } = mapFacts(encounterSeq, chunks, outcomes);
     const earlier = await this.earlierLedgers(consultationId, encounterSeq, decrypt);
     // TASK-1079 r14 — a dose confirmed or clarified is a medication, never a dose change.
-    const finalFacts = applySupersession(reconcileDoseChanges(facts, earlier, citedContext(chunks)), earlier);
+    const reconciled = reconcileDoseChanges(facts, earlier, citedContext(chunks));
+    // TASK-1079 r15 — a medication names a drug its cited lines say (not a patient answer, not an ASR
+    // garble). Dropped before supersession, so a dropped fact never supersedes a real one.
+    const named = withoutUnnamedMedications(reconciled, citedText(chunks), citedContext(chunks));
+    const finalFacts = applySupersession(renumbered(named.facts, encounterSeq), earlier);
     const criticalCount = finalFacts.filter((fact) => fact.critical).length;
 
     const encounterEndedAt = await this.encounterEndedAt(consultationId, encounterSeq);
@@ -242,6 +247,7 @@ export class FactLedgerService {
         criticalCount,
         droppedUncited,
         droppedInvalid: outcomes.reduce((sum, o) => sum + o.droppedInvalid, 0),
+        droppedUnnamedMedication: named.dropped,
         callCount: chunks.length,
       },
     };
@@ -505,6 +511,18 @@ function citedContext(chunks: ReadonlyArray<ReadonlyArray<LabelledLine>>): (fact
       .map((index) => lines[index]!.text)
       .join('\n');
   };
+}
+
+/** TASK-1079 r15 — the text of exactly the lines a fact cites, in transcript order. */
+function citedText(chunks: ReadonlyArray<ReadonlyArray<LabelledLine>>): (fact: Pick<LedgerFact, 'citations'>) => string {
+  const textOf = new Map<string, string>();
+  for (const line of chunks.flat()) if (!textOf.has(line.itemId)) textOf.set(line.itemId, line.text);
+  return (fact) => fact.citations.flatMap((id) => (textOf.has(id) ? [textOf.get(id)!] : [])).join('\n');
+}
+
+/** Fact ids re-assigned in order after a drop, so they stay `E<n>-F1…F<count>` with no gap. */
+function renumbered(facts: ReadonlyArray<LedgerFact>, encounterSeq: number): LedgerFact[] {
+  return facts.map((fact, index) => ({ ...fact, factId: `E${encounterSeq}-F${index + 1}` }));
 }
 
 function renderLine(line: LabelledLine): string {
