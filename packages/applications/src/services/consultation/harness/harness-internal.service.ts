@@ -75,7 +75,7 @@ import {
   clientClinicalContextReaderFor,
   contextItemDecryptor,
 } from '../context/client-clinical-context';
-import { loadRecordedFactsEncounters, renderRecordedFacts, withRecordedFacts } from './recorded-facts';
+import { loadOpenVitals, loadRecordedFactsEncounters, renderRecordedFacts, withRecordedFacts } from './recorded-facts';
 import {
   NoteCompositionRequestError,
   NoteInputComposerService,
@@ -3158,14 +3158,22 @@ export class HarnessInternalService extends BaseService {
   private async recordedFactsBlock(consultationId: string, currentEncounterSeq?: number | null): Promise<string | null> {
     try {
       const current = typeof currentEncounterSeq === 'number' && currentEncounterSeq > 0 ? currentEncounterSeq : 1;
-      const encounters = await loadRecordedFactsEncounters(
-        this.contextItemRepository,
-        contextItemDecryptor(this.contextItemRepository, this.secretsService),
-        consultationId,
-        current,
-      );
+      const decrypt = contextItemDecryptor(this.contextItemRepository, this.secretsService);
+      const encounters = await loadRecordedFactsEncounters(this.contextItemRepository, decrypt, consultationId, current);
+      // TASK-1079 r11 — the vitals the clinic sent at this encounter's open are this visit's too. An
+      // unreadable vitals item loses that one line, never the ledger facts.
+      let openVitals: Awaited<ReturnType<typeof loadOpenVitals>> = null;
+      try {
+        openVitals = await loadOpenVitals(this.contextItemRepository, decrypt, consultationId);
+      } catch (error) {
+        this.logger.warn({
+          message: 'Open vitals left out of the recorded-facts block — the vitals item could not be read',
+          consultationId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
       // TASK-1077: name the current encounter, so an earlier encounter's facts go under "Earlier today".
-      return renderRecordedFacts(encounters, current);
+      return renderRecordedFacts(encounters, current, openVitals);
     } catch (error) {
       this.logger.warn({
         message: 'Recorded-facts block skipped — the fact ledger could not be read; the note is stored as generated',

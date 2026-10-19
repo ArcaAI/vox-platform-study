@@ -101,7 +101,10 @@ def test_vitals_the_today_block_marks_as_the_current_visits_are_this_visits_read
 def test_a_dated_clinic_set_is_still_not_this_visits_reading() -> None:
     dated = "[R1] Measured vitals: BP 110/60 mmHg · HR 74 bpm · recorded 2025-06-20"
     gaps = _vitals_gaps(dated, "BP 110/60 mmHg, pulse 74 bpm [R1].")
-    assert gaps and any("150/95" in g for g in gaps)
+    # TASK-1079 r11 — this visit's reading is the Today block's current-visit set (142/90), which
+    # replaces encounter 1's older spoken 150/95; the dated 110/60 is still not it.
+    assert gaps and any("110/60" in g and "142/90" in g for g in gaps)
+    assert not any("150/95" in g for g in gaps)
 
 
 def test_a_reading_neither_spoken_nor_in_the_open_vitals_is_a_gap() -> None:
