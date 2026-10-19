@@ -27,6 +27,7 @@ import { HarnessPolicyService } from '../../../harness-policy/harness-policy.ser
 import { TextRequestEnrichmentService } from '../../../text-request/text-request-enrichment.service';
 import { guardrailCorrelationHeaders, type GuardrailRegionItems } from '../../../text-request/guardrail-correlation';
 import { caseNoteRegionItems } from '../../summary/case-note-region-items';
+import { guardPreSummaryAllergies, recordedAllergies } from '../../summary/pre-summary-allergy-guard';
 import { markGeneratedItemFromNotices, textGenerationNotices } from '../../../guardrail-notice/guardrail-generated-item';
 import type { GuardrailNotice } from '@arcaai/types';
 import { ConfigResolver } from '../../../config-resolver';
@@ -245,7 +246,9 @@ export class PreSummaryProcessor extends WorkerHost {
         // TASK-1059 C-0 / OD-5 / OD-9 — the narrative context is judged BEFORE it is combined with the
         // prompt; an off-scope note or history is left out. The vitals are typed readings (OD-8).
         const excluded = await this.judgeContext(tenantId, consultationId, jobId, caseNoteRecords, duplicated, client.previousVisits);
-        promptCaseNotes = promptCaseNotes.filter((text) => !caseNoteRecords.some((record) => record && excluded.has(record.id) && (record.content ?? '').trim() === text));
+        promptCaseNotes = promptCaseNotes.filter(
+          (text) => !caseNoteRecords.some((record) => record && excluded.has(record.id) && (record.content ?? '').trim() === text),
+        );
         caseNoteRecords = caseNoteRecords.filter((record) => !record || !excluded.has(record.id));
         const previousVisits = excluded.has(PREVIOUS_VISITS_JUDGE_ID) ? undefined : client.previousVisits;
 
@@ -298,7 +301,15 @@ export class PreSummaryProcessor extends WorkerHost {
         // Step 3: Saving results (70%)
         await this.jobService.notifyProgress(jobId, 70, 'Saving results');
 
-        const contextItem = ContextItemFactory.CreatePreSummary(tenantId, consultationId, textResponse.summary, dnaStyleId, userId);
+        // TASK-1079 r15 (lane K2) — SAFETY: the pre-summary never says "no known allergies" over a prior
+        // record that states one; a recorded allergy the output never names is added. The same guard the
+        // direct path (`SummaryService.generatePreSummary`) applies.
+        const preSummaryText = guardPreSummaryAllergies(textResponse.summary, [
+          ...client.raw.previousVisits,
+          ...caseNoteTexts.map((text) => ({ text })),
+        ]);
+
+        const contextItem = ContextItemFactory.CreatePreSummary(tenantId, consultationId, preSummaryText, dnaStyleId, userId);
         // The pre-summary belongs to the encounter it was generated in.
         if (typeof consultation.currentEncounterSeq === 'number') contextItem.encounterSeq = consultation.currentEncounterSeq;
 
@@ -319,7 +330,7 @@ export class PreSummaryProcessor extends WorkerHost {
             encrypt: (label, run) => this.encryptBestEffort(label, run),
             logger: this.logger,
           },
-          { contextItemId: savedContext.id, tenantId, content: textResponse.summary, changedBy: userId ?? 'system' },
+          { contextItemId: savedContext.id, tenantId, content: preSummaryText, changedBy: userId ?? 'system' },
         );
         // TASK-1050 — the PRE_SUMMARY did not exist when its generation was screened: mark it from the
         // notices TEXT answered with (an outbound warning → WARNED). Best-effort — the note is stored.
@@ -405,9 +416,14 @@ export class PreSummaryProcessor extends WorkerHost {
       throw error;
     }
     if (result.refused) {
-      throw new UnrecoverableError('CONTENT_BLOCKED_NOT_MEDICAL: the case notes were not classified as clinical content and were blocked by the guardrail');
+      throw new UnrecoverableError(
+        'CONTENT_BLOCKED_NOT_MEDICAL: the case notes were not classified as clinical content and were blocked by the guardrail',
+      );
     }
-    return new Set(result.excludedIds);
+    // TASK-1079 r15 (lane K2) — SAFETY: an earlier-visits block (or case note) that records an allergy
+    // is never left out — a pre-summary generated without it says "no known allergies".
+    const recordsAllergy = new Set(items.filter((item) => recordedAllergies([{ text: item.text }]).length > 0).map((item) => item.id));
+    return new Set(result.excludedIds.filter((id) => !recordsAllergy.has(id)));
   }
 
   private async callTextService(

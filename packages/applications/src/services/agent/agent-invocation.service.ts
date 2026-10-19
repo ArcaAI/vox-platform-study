@@ -1,4 +1,13 @@
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, Optional, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { ClsService } from 'nestjs-cls';
@@ -36,6 +45,8 @@ import { IContextUserIdentityService, extractUserIdentityValue } from '../user/i
 import { agentInputBlock } from './agent-input-block';
 import { platformPiecesOf } from '../text-request/system-governance';
 import { promptVariableSlot, splitBindings, type PromptVariableSlot } from './agent-required-variables';
+import { isPreSummaryAgent, preSummaryRecordsFromInput } from './pre-summary-agents';
+import { guardPreSummaryAllergies } from '../consultation/summary/pre-summary-allergy-guard';
 import { wireModelIdOf } from './agent-wire-model';
 import {
   ContextJudgeUnavailableError,
@@ -533,8 +544,12 @@ export class AgentInvocationService {
       usage_detail?: unknown;
       guardrail_usage?: unknown;
     };
+    const text = data.content ?? data.summary ?? '';
     return {
-      text: data.content ?? data.summary ?? '',
+      // TASK-1079 r15 (lane K2) — SAFETY: a pre-summary agent's output never says "no known
+      // allergies" over a prior record this invocation was given that states one, and a recorded
+      // allergy it never names is added. The records are the (judged) input the model saw.
+      text: isPreSummaryAgent(resolved.slug) ? guardPreSummaryAllergies(text, preSummaryRecordsFromInput(input)) : text,
       provider: data.provider ?? compiled.model.provider ?? null,
       model: data.model ?? wireModel,
       usage: data.usage ? { promptTokens: data.usage.prompt_tokens ?? null, completionTokens: data.usage.completion_tokens ?? null } : null,
@@ -686,7 +701,8 @@ export class AgentInvocationService {
     if (message?.trim()) items.push({ id: MESSAGE_JUDGE_ID, kind: 'caller_input', text: message });
     for (const [name, value] of Object.entries(callerVariables)) {
       const type = declared.get(name);
-      if ((type === undefined || type === 'string') && isNarrative(value)) items.push({ id: variableJudgeId(name), kind: 'caller_input', text: value });
+      if ((type === undefined || type === 'string') && isNarrative(value))
+        items.push({ id: variableJudgeId(name), kind: 'caller_input', text: value });
     }
     if (items.length === 0) return input;
     let result;
@@ -694,7 +710,11 @@ export class AgentInvocationService {
       result = await this.contextJudge.judge({ tenantId, ...(consultationId ? { consultationId } : {}), items });
     } catch (error) {
       if (error instanceof ContextJudgeUnavailableError) {
-        throw new ServiceUnavailableException({ code: error.code, message: 'The safety guardrail is temporarily unavailable. Please retry shortly.', retryable: true });
+        throw new ServiceUnavailableException({
+          code: error.code,
+          message: 'The safety guardrail is temporarily unavailable. Please retry shortly.',
+          retryable: true,
+        });
       }
       throw error;
     }
@@ -712,7 +732,9 @@ export class AgentInvocationService {
       if ('message' in judged) judged.message = '';
       if ('text' in judged) judged.text = '';
     }
-    const variables = Object.fromEntries(Object.entries(callerVariables).map(([name, value]) => [name, excluded.has(variableJudgeId(name)) ? '' : value]));
+    const variables = Object.fromEntries(
+      Object.entries(callerVariables).map(([name, value]) => [name, excluded.has(variableJudgeId(name)) ? '' : value]),
+    );
     if (input.variables !== undefined) judged.variables = variables;
     return judged;
   }

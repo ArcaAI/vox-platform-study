@@ -15,7 +15,13 @@
  * row's `allergyLabel`, and a bare ratio is served with the cue the note names before it ("BP 150/95")
  * or not at all — exactly as `groundEntitiesInNote` reads the same note on the live path.
  */
-import { locateMention, normalizeEntityText, sanitizeLiveEntities, type EntityHygieneConfig } from '../live-documentation/realtime/entity-hygiene';
+import {
+  locateMention,
+  normalizeEntityText,
+  sanitizeLiveEntities,
+  type EntityHygieneConfig,
+  type EntityHygieneOptions,
+} from '../live-documentation/realtime/entity-hygiene';
 import { finalNoteSections } from '../summary/final-note-sections';
 import type { KeyFindingDto } from './dto/key-finding.dto';
 
@@ -25,7 +31,7 @@ export interface KeyFindingSectionSpan {
   end: number;
 }
 
-export interface BuildKeyFindingsOptions extends EntityHygieneConfig {
+export interface BuildKeyFindingsOptions extends EntityHygieneConfig, Pick<EntityHygieneOptions, 'latinScriptOnly'> {
   /** The note's located sections; derived from `content`'s headings when absent. */
   sections?: readonly KeyFindingSectionSpan[];
 }
