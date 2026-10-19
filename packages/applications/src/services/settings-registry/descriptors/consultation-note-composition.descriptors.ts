@@ -36,7 +36,8 @@ export const NOTE_PARALLEL_MAX_CONCURRENT_NOTES_KEY = 'notePlan.parallel.maxConc
 export const NOTE_REGENERATE_TEMPERATURE_FLOOR_KEY = 'notePlan.regenerate.temperatureFloor';
 /**
  * TASK-1079 N2-A — the highest top-p a SUPERSEDING note run's section calls sample with, beside
- * the floor above; 1 (the default) is off. PARITY: mirrored with its default in `regen_sampling.py`.
+ * the floor above; 1 is off. TASK-1079 R2 (owner-approved): default 0.8. PARITY: mirrored with its
+ * default in `regen_sampling.py`.
  */
 export const NOTE_REGENERATE_TOP_P_KEY = 'notePlan.regenerate.topP';
 /**
@@ -62,9 +63,11 @@ export const NOTE_COMPOSITION_DEFAULTS = {
   parallelEnabled: false,
   parallelMaxGroups: 3,
   parallelMaxConcurrentNotes: 0,
-  regenerateTemperatureFloor: 0.3,
+  // TASK-1079 R1 (owner-approved) — was 0.3.
+  regenerateTemperatureFloor: 0.15,
   regenerateRegressionGuard: true,
-  regenerateTopP: 1,
+  // TASK-1079 R2 (owner-approved) — was 1 (off).
+  regenerateTopP: 0.8,
 } as const;
 
 function intBetween(label: string, min: number, max: number) {
@@ -224,7 +227,7 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
     dataType: 'number',
     label: 'Regenerated note temperature floor',
     description:
-      'Lowest sampling temperature a regenerated or re-finalised note is written at, so the model can produce a different note; a first note keeps the agent’s own temperature, and a higher agent temperature is kept. 0 turns the variation off. Default 0.3.',
+      'Lowest sampling temperature a regenerated or re-finalised note is written at, so the model can produce a different note; a first note keeps the agent’s own temperature, and a higher agent temperature is kept. 0 turns the variation off. Default 0.15.',
     default: NOTE_COMPOSITION_DEFAULTS.regenerateTemperatureFloor,
     validate: (value: unknown): string | void => {
       if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 2) {
@@ -239,7 +242,7 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
     dataType: 'number',
     label: 'Regenerated note top-p ceiling',
     description:
-      'Highest nucleus (top-p) a regenerated or re-finalised note’s section calls sample with, beside the temperature floor: a lower value cuts the unlikely words a sampled note can drift into while the wording can still differ. A lower agent top-p is kept, and a first note is untouched. 1 turns the ceiling off. Default 1.',
+      'Highest nucleus (top-p) a regenerated or re-finalised note’s section calls sample with, beside the temperature floor: a lower value cuts the unlikely words a sampled note can drift into while the wording can still differ. A lower agent top-p is kept, and a first note is untouched. 1 turns the ceiling off. Default 0.8.',
     default: NOTE_COMPOSITION_DEFAULTS.regenerateTopP,
     validate: (value: unknown): string | void => {
       if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 1) {

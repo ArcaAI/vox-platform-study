@@ -932,11 +932,13 @@ function citationLine(encounters: readonly NoteSnapshotEncounter[]): string | nu
  * rule here reaches every tenant's note at once — the agent's governed instruction only changes on a
  * republish. Each clause answers an e2e r8 regenerate: "Good Morning" under Patient Education, LaTeX
  * kept, a meta remark, a spoken ECG result and "come back with the ECG/troponin results" dropped, and
- * "Not discussed" written under Treatment History and Diagnosis the transcript covered.
+ * "Not discussed" written under Treatment History and Diagnosis the transcript covered. TASK-1079
+ * decision 4 (owner-approved): the marker is reserved for a heading no source STATES A FACT for —
+ * "nothing speaks to it" let the small model fill a heading from a tangential mention.
  */
 export const NOTE_CONTENT_RULE =
   'Section text is clinical note text only: no greeting or small talk, no LaTeX, HTML or other markup (units as plain text), and no remark about the sources, these instructions or yourself. ' +
-  'Keep every investigation result and every order or instruction to return (such as to come back with the results) that the consultation states, and write "Not discussed" only under a heading nothing in the input speaks to.';
+  'Keep every investigation result and every order or instruction to return (such as to come back with the results) that the consultation states, and write "Not discussed" only when no source states a fact for this heading.';
 
 /** TASK-1074 item 5 — the directive sentence for a plan with history blocks. */
 function historyRuleSentence(date: string): string {

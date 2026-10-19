@@ -71,7 +71,7 @@ from harness.services.note_plan.regen_guard import (
     settle_regressions,
 )
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
-from harness.temporal.interpreter.compose_messages import compose_messages
+from harness.temporal.interpreter.compose_messages import EMPTY_SECTION_MARKER, compose_messages
 
 #: At most this many calls in flight at once — the plan's own cap.
 MAX_PARALLEL_CALLS = MAX_NOTE_PLAN_CALLS
@@ -104,6 +104,13 @@ STOP_LENGTH = "length"
 TRUNCATION_RETRY_GROWTH = 2
 
 
+#: TASK-1079 P1 — what each section property of a plan call's schema says it holds.
+_SECTION_DESCRIPTION = (
+    "This section's note text, or exactly "
+    f"{EMPTY_SECTION_MARKER} when no source states a fact for this heading."
+)
+
+
 def section_response_format(section_keys: Sequence[str]) -> dict[str, Any]:
     """The answer shape ONE call is asked for: one string per section it was given, keyed by
     section key, and nothing else.
@@ -114,8 +121,13 @@ def section_response_format(section_keys: Sequence[str]) -> dict[str, Any]:
     TASK-1069 S1 — the call no longer writes the finalizer's ``sources`` / ``redactions``: they were
     59 % of a finalize answer's output tokens, and the reasoning-off leak appeared only on calls
     shaped with them. Code derives both from the stored note (:func:`execute_plan`).
+
+    TASK-1079 P1 — every key stays REQUIRED, and each property says what a section with nothing
+    recorded holds: exactly :data:`EMPTY_SECTION_MARKER`, the marker platform rule 4 and the
+    finalizer prompt name too.
     """
     keys = list(dict.fromkeys(section_keys))
+    section = {"type": "string", "description": _SECTION_DESCRIPTION}
     return {
         "type": "json_schema",
         "json_schema": {
@@ -125,7 +137,7 @@ def section_response_format(section_keys: Sequence[str]) -> dict[str, Any]:
                 "type": "object",
                 "additionalProperties": False,
                 "required": keys,
-                "properties": {key: {"type": "string"} for key in keys},
+                "properties": {key: dict(section) for key in keys},
             },
         },
     }

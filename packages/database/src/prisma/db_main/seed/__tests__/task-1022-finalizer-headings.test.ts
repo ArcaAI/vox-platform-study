@@ -70,7 +70,8 @@ describe('TASK-1022 — the finalization prompt names the template headings', ()
     expect(prompt).toContain('{{context.dna_style_text | default("")}}');
     expect(prompt).toContain(
       // TASK-1069 S1 — the note only; the harness derives sources and redactions from it.
-      'Return a JSON object with `case_note` (the finalized Markdown note)',
+      // TASK-1079 P2 — worded for both the whole-note call and a plan call's section keys.
+      'when it asks for `case_note`, that field holds the finalized Markdown note',
     );
   });
 

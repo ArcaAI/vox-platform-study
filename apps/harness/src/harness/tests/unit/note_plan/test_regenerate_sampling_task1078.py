@@ -61,7 +61,8 @@ async def test_a_superseding_run_samples_at_the_default_floor_when_the_setting_i
     _floor(monkeypatch, None)
     temps = await _temperatures(monkeypatch, vary=True)
     assert temps and all(t == regen_sampling.DEFAULT_REGENERATE_TEMPERATURE_FLOOR for t in temps)
-    assert regen_sampling.DEFAULT_REGENERATE_TEMPERATURE_FLOOR == 0.3
+    # TASK-1079 R1 (owner-approved) — the default floor is 0.15 (was 0.3).
+    assert regen_sampling.DEFAULT_REGENERATE_TEMPERATURE_FLOOR == 0.15
 
 
 async def test_a_first_run_keeps_the_assembled_temperature(monkeypatch) -> None:
@@ -83,7 +84,7 @@ async def test_a_zero_floor_turns_the_variation_off(monkeypatch) -> None:
 @pytest.mark.parametrize("value", ["hot", True, -1, 5])
 async def test_a_malformed_floor_falls_back_to_the_default(monkeypatch, value: Any) -> None:
     _floor(monkeypatch, value)
-    assert await regen_sampling.regenerate_temperature(0) == 0.3
+    assert await regen_sampling.regenerate_temperature(0) == 0.15
 
 
 async def test_an_unreadable_control_plane_falls_back_to_the_default(monkeypatch) -> None:
@@ -91,7 +92,7 @@ async def test_an_unreadable_control_plane_falls_back_to_the_default(monkeypatch
         raise RuntimeError("control plane down")
 
     monkeypatch.setattr(regen_sampling, "_platform_setting", _down)
-    assert await regen_sampling.regenerate_temperature(None) == 0.3
+    assert await regen_sampling.regenerate_temperature(None) == 0.15
 
 
 def test_the_start_payload_carries_superseding_and_old_payloads_read_false() -> None:

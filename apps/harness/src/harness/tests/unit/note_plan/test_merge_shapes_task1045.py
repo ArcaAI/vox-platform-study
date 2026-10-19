@@ -183,7 +183,11 @@ def test_the_section_response_format_names_exactly_the_call_sections() -> None:
     assert fmt["json_schema"]["strict"] is True
     assert schema["additionalProperties"] is False
     # TASK-1069 S1 — the sections and nothing else: code derives sources / redactions.
-    assert schema["properties"] == {"assessment": {"type": "string"}, "plan": {"type": "string"}}
+    # TASK-1079 P1 — each property also states the empty-section marker (its description).
+    assert {k: v["type"] for k, v in schema["properties"].items()} == {
+        "assessment": "string",
+        "plan": "string",
+    }
     assert set(schema["required"]) == set(schema["properties"])
 
 

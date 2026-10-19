@@ -144,7 +144,7 @@ async def test_the_governed_finalizer_of_a_superseding_run_samples_at_the_floor(
     monkeypatch,
 ) -> None:
     _floor(monkeypatch, None)
-    assert await _finalizer_temperatures(monkeypatch, superseding=True) == [0.3, 0.3]
+    assert await _finalizer_temperatures(monkeypatch, superseding=True) == [0.15, 0.15]
 
 
 @pytest.mark.asyncio

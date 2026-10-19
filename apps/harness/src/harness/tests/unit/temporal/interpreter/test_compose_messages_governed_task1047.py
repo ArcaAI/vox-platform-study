@@ -73,7 +73,7 @@ def test_system_is_identical_across_data_and_governance_is_snake_case() -> None:
         == second.governance
         == {
             "pieces": [
-                {"kind": "PLATFORM", "key": "platform-rules@1", "digest": _digest("RULES")},
+                {"kind": "PLATFORM", "key": "platform-rules@2", "digest": _digest("RULES")},
                 {
                     "kind": "TEMPLATE_BODY",
                     "key": "body",

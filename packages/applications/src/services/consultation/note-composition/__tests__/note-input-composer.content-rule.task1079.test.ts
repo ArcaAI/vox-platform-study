@@ -76,7 +76,9 @@ describe('NOTE_CONTENT_RULE', () => {
     expect(NOTE_CONTENT_RULE).toMatch(/remark about the sources/);
     expect(NOTE_CONTENT_RULE).toMatch(/investigation result/);
     expect(NOTE_CONTENT_RULE).toMatch(/come back with the results/);
-    expect(NOTE_CONTENT_RULE).toMatch(/"Not discussed" only under a heading nothing in the input speaks to/);
+    // TASK-1079 decision 4 — tightened: a tangential mention no longer licenses filling the heading.
+    expect(NOTE_CONTENT_RULE).toContain('write "Not discussed" only when no source states a fact for this heading');
+    expect(NOTE_CONTENT_RULE).not.toMatch(/speaks to/);
   });
 
   it('ends the directive of a single-pass note', async () => {

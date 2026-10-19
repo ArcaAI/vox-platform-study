@@ -250,3 +250,17 @@ def test_a_copied_content_rule_never_reaches_the_stored_note() -> None:
 
     assert removed
     assert text == "Review in four weeks [S5]."
+
+
+def test_the_tightened_not_discussed_clause_copied_into_a_section_is_taken_out() -> None:
+    # TASK-1079 decision 4 — the rule now reads "only when no source states a fact for this heading".
+    copied = (
+        "Review in four weeks [S5].\n"
+        'Keep every investigation result, and write "Not discussed" only when no source states a '
+        "fact for this heading."
+    )
+
+    text, removed = strip_repair_directives(copied)
+
+    assert removed
+    assert text == "Review in four weeks [S5]."

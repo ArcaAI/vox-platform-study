@@ -24,7 +24,8 @@ describe('TASK-1069 S1 — the finalization prompt asks for the note only', () =
   it('still asks for the placeholder and the inline citation the harness reads them from', () => {
     expect(prompt).toContain('with a bracketed placeholder such as [NAME] or [ID]');
     expect(prompt).toContain('Every statement ends with the label of its source line, such as [S4].');
-    expect(prompt).toContain('Return a JSON object with `case_note` (the finalized Markdown note)');
+    // TASK-1079 P2 — path-neutral: the whole-note call answers `case_note`, a plan call its section keys.
+    expect(prompt).toContain('when it asks for `case_note`, that field holds the finalized Markdown note');
     expect(prompt).toContain('the note`s sources and redactions are read from its own citations and placeholders');
   });
 
