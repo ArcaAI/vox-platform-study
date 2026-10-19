@@ -280,3 +280,26 @@ encounter, run reconcile, sign-off closes. **Still failing:**
 8. Meta sentences: "Examination findings are not detailed in the transcript", heading echoed inside its body.
 9. ALaaS `generated_summary` marked completed at creation; hope_version stays 1 through v2/v3 until sign-off.
 Open owner items: governingRunOf shows bare RUNNING while waiting on review; ALaaS rows for manual/auto close.
+
+## Round-10 fix wave + E2E round 11 (2026-10-19)
+
+Merged: dev-2.2 `31b2526f2` (lanes P post-pass, K composer + fact-ledger wait, C coverage number words +
+current-visit vitals marker) and ALaaS (summary pending until sign-off, version follows regenerates). Gates green;
+harness 4357 passed. PG2 (`meta-llama/Llama-Prompt-Guard-2-86M`) downloaded to `~/.cache/hope-hf` (owner
+approved); prompt screening now runs (backfill 62/62 passed, no UNVERIFIED notices).
+
+Round 11 (consultation `01a15306-89ef-7fc1-bcc3-23be0cc70d19`): **passed** — earlier-record labels only on dated
+clinic content, encounter-1 facts labelled "Encounter 1 (time):", no invented records, Plan keeps orders, e1 fact
+ledger available, number-word gaps gone, "ocassional" → "occasional", "was on", ECG in Investigations, full
+transcript on encounter 2 with change notes, ALaaS summary pending→completed at sign-off and version follows
+regenerates, notifications per encounter. **Failing:**
+1. **PG2 false positive → whole consultation held**: inbound `jailbreak_detection:high` on region
+   `context_safe_age` (patient-age string) at open → BLOCKED notice requiring acknowledgement → live note paused for
+   the entire visit (0 patches), pre-summaries degraded, sign-off refused until the hold was acknowledged. Also a
+   WARNING (prompt_safety/toxicity:medium) on e2. Needs an owner decision (TASK-1049 kept PG2 record-only).
+2. Clinic BP mis-cited to the transcript ("BP 138/88 [S7 E1]") → safety-critical coverage gaps (v1, v3).
+3. Revisit vitals 142/90 still missing (absent from the Today block; coverage attributes 142/90 to encounter 1).
+4. Diagnosis repeats "BP 150/95"; v3 heading echo; v3 repair text caught and removed (safety gap).
+5. Clinic records under Treatment History; 2025 cardiology record missing from e1; symptom in exam (v1).
+6. v2 regression gaps from rephrasing ("Sending") and from v1's misplaced symptom.
+7. NER at stop incomplete on both encounters; ALaaS shows only `finishStatus: failed` for a hold-blocked sign-off.
