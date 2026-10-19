@@ -65,7 +65,14 @@ import {
   segmentLabel,
 } from './labelled-transcript.renderer';
 import { groupAllergies, groupMedicationLines, isMeasuredVital, type MedicationLine, type SubstanceGroup } from './medication-currency';
-import { readingsStatedIn, visitReadings, withSupersedingReadings, type StatedReading } from './stated-vitals';
+import {
+  clinicValuesWithout,
+  contradictingReadings,
+  readingsStatedIn,
+  visitReadings,
+  withSupersedingReadings,
+  type StatedReading,
+} from './stated-vitals';
 import { formatElapsed } from './elapsed-minutes';
 import {
   HISTORY_LABEL_PREFIX,
@@ -644,12 +651,17 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   // The clinic's typed vitals may be days or months old; a reading this visit's transcript states
   // is today's. The clinic line keeps its date and says it is superseded; the spoken readings are
   // stated once, cited, in the Today block.
+  // TASK-1079 r14 — a set measured at the current encounter's start is this visit's: only a reading of
+  // another value supersedes one of its vitals.
+  const visitSet = visitVitalsSetIndex(snapshot, encounters);
   const resultLines = snapshot.results.flatMap((result, index) =>
     result.text.trim()
       ? [
           renderLabelledLine(
             resultLabel(index),
-            result.clinicVitals ? withSupersedingReadings(result.text, supersedingReadings(result, statedReadings)) : result.text,
+            result.clinicVitals
+              ? withSupersedingReadings(result.text, supersedingReadings(result, statedReadings), { measuredThisVisit: index === visitSet })
+              : result.text,
           ),
         ]
       : [],
@@ -921,7 +933,7 @@ function supersedingReadings(result: { encounterSeq?: number | null }, readings:
 /**
  * TASK-1079 r9 (D5) — the Today line for a clinic vitals set stored at the CURRENT encounter's open,
  * when that is a later encounter of the consultation (the set was stored again because it changed)
- * and no reading of that encounter supersedes it: this visit's measured readings. e2e r9 encounter 2
+ * less any vital a reading of that encounter contradicts: this visit's measured readings. e2e r9 encounter 2
  * sent BP 142/90 at its open; the plan named only encounter 1's spoken 150/95, and the note wrote
  * "Not discussed" under the examination heading. `null` otherwise — and for a set dated before the
  * consultation day, whatever encounter stored it.
@@ -931,16 +943,18 @@ function visitVitalsLine(
   encounters: readonly NoteSnapshotEncounter[],
   readings: readonly StatedReading[],
 ): string | null {
-  const spoken = spokenEncounters(encounters);
-  if (spoken.length < 2) return null;
-  const current = spoken[spoken.length - 1]!;
-  const index = snapshot.results.findIndex((result) => result.clinicVitals && result.encounterSeq === current.seq && result.text.trim());
+  const index = visitVitalsSetIndex(snapshot, encounters);
   if (index < 0) return null;
+  const spoken = spokenEncounters(encounters);
+  const current = spoken[spoken.length - 1]!;
   const result = snapshot.results[index]!;
-  if (withSupersedingReadings(result.text, supersedingReadings(result, readings)) !== result.text) return null;
-  if (resultLinesAllBefore([result.text], snapshot.consultationDay)) return null;
+  // TASK-1079 r14 — the row keeps every vital the encounter does not contradict: one it never speaks,
+  // and one it speaks with the measured value (e2e r14: "146/90, and your pulse is 82" against the
+  // open's 146/90 · 82 dropped the whole row). Only a vital spoken with another value leaves it.
+  const contradicted = [...new Set(contradictingReadings(result.text, supersedingReadings(result, readings)).map((reading) => reading.vital))];
+  const values = clinicValuesWithout(oneLine(result.text.replace(/^[^:]*:\s*/, '')), contradicted);
+  if (!values) return null;
   const label = resultLabel(index);
-  const values = oneLine(result.text.replace(/^[^:]*:\s*/, ''));
   const time = utcMinuteOf(current.startedAt);
   // TASK-1079 r10 (#3) — named by the template's own examination heading, and never an earlier record
   // because a History block repeats them (e2e r10: "Earlier record: … 142/90 mmHg [R1]", or nothing).
@@ -950,6 +964,20 @@ function visitVitalsLine(
     `this visit's readings, also where a History block repeats them: write them under ${exam ? exam.title : 'the examination heading'} as today's, ` +
     `citing [${label}], never as an earlier record.`
   );
+}
+
+/**
+ * TASK-1079 r9 (D5) — the index of the clinic vitals set stored at the CURRENT encounter's open, when
+ * that is a later encounter of the consultation and the set is not dated before the consultation day:
+ * this visit's measured readings. `-1` otherwise.
+ */
+function visitVitalsSetIndex(snapshot: NoteSourceSnapshot, encounters: readonly NoteSnapshotEncounter[]): number {
+  const spoken = spokenEncounters(encounters);
+  if (spoken.length < 2) return -1;
+  const current = spoken[spoken.length - 1]!;
+  const index = snapshot.results.findIndex((result) => result.clinicVitals && result.encounterSeq === current.seq && result.text.trim());
+  if (index < 0 || resultLinesAllBefore([snapshot.results[index]!.text], snapshot.consultationDay)) return -1;
+  return index;
 }
 
 /** The template heading that holds this visit's examination ("Physical Examination", "Clinical Examination Updates"). */

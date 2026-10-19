@@ -4465,6 +4465,29 @@ def _insert(body: str, sentence: str) -> str:
     return f"{body.rstrip()}\n{sentence}"
 
 
+def _stated_in_note(out: Mapping[str, str], sentence: str) -> bool:
+    """TASK-1079 r14 — a section of the note (its home first, read without its earlier-record
+    sentences) already states every value and term of ``sentence``: writing it would say it twice
+    (e2e r14 v1: "The patient's HbA1c is 9.2%. So the patient's diabetes is not well controlled
+    [S53 E2]" under a section that said exactly that)."""
+    tokens = _tokens(_normalise(_ANY_BRACKET.sub(" ", sentence)))
+    if not tokens:
+        return False
+    for text in out.values():
+        vocab = _Vocab(_tokens(_normalise(_ANY_BRACKET.sub(" ", _current_only(text)))))
+        if all(vocab.has(token) for token in tokens):
+            return True
+    return False
+
+
+def _restore_into(out: dict[str, str], home: str, sentence: str) -> bool:
+    """``sentence`` written into ``home`` unless the note already states it; whether it was."""
+    if _stated_in_note(out, sentence):
+        return False
+    out[home] = _insert(out[home], sentence)
+    return True
+
+
 _TODAY_LINE = re.compile(
     r"^\s*(?P<id>E(?P<seq>\d+)-F\d+)\s+(?P<kind>allergy|medication|dose_change|vital):\s*"
     r"(?P<statement>[^\[]*?)\s*\[(?P<cites>[^\]]*)\]"
@@ -4521,8 +4544,8 @@ def _restore_today_lines(
             sentence = _fact_sentence(fact, texts, {})
             if home is None or sentence is None:
                 continue
-            out[home] = _insert(out[home], sentence)
-            restored.append(fact_id)
+            if _restore_into(out, home, sentence):
+                restored.append(fact_id)
 
 
 #: TASK-1077 item 5 — the follow-up the doctor states ("review in four weeks"), read off the
@@ -4566,7 +4589,7 @@ def _restore_follow_up(
         dict.fromkeys(line.label for line, found_m in found if found_m.group(0) == m.group(0))
     )[:_MAX_STORED_CITATION_LABELS]
     sentence = _third_person_sentence(raw)
-    out[home] = _insert(out[home], f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
+    _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
 
 
 #: TASK-1078 item 4 — a transcript line that states a test's RESULT (not an order of it).
@@ -4610,9 +4633,11 @@ def _restore_spoken_results(
         tokens = _tokens(line.text)
         tests = [t.lower() for t in _RESULT_TEXT.findall(line.text)]
         numbers = [t for t in tokens if _NUMBER.match(t)]
-        if all(any(vocab.has(test) for vocab in resulted) for test in tests) and all(
-            n in note.words for n in numbers
-        ):
+        # TASK-1079 r14 — a test name is read as the note's words read it: "hba1c" is "hba", "1".
+        if all(
+            any(all(vocab.has(word) for word in _tokens(test) or [test]) for vocab in resulted)
+            for test in tests
+        ) and all(n in note.words for n in numbers):
             continue
         raw = next(
             (_strip_lead_label(row) for row in texts.get(line.label.split()[0], ()) if row), ""
@@ -4623,7 +4648,7 @@ def _restore_spoken_results(
     for raw, *labels in found.values():
         sentence = _third_person_sentence(raw)
         run = ", ".join(list(dict.fromkeys(labels))[:_MAX_STORED_CITATION_LABELS])
-        out[home] = _insert(out[home], f"{sentence[0].upper()}{sentence[1:]} [{run}].")
+        _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{run}].")
 
 
 #: TASK-1078 item 6 — "come back with the results" (no interval): the plan's return instruction.
@@ -4692,7 +4717,7 @@ def _restore_return_with_results(
         return
     labels = list(dict.fromkeys(line.label for line in lines))[:_MAX_STORED_CITATION_LABELS]
     sentence = _third_person_sentence(raw)
-    out[home] = _insert(out[home], f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
+    _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
 
 
 def restore_missing_facts(
@@ -4728,8 +4753,8 @@ def restore_missing_facts(
             sentence = _fact_sentence(facts[gap.fact_id], texts, changes)
             if sentence is None:
                 continue
-            out[gap.section_key] = _insert(out[gap.section_key], sentence)
-            restored.append(gap.fact_id)
+            if _restore_into(out, gap.section_key, sentence):
+                restored.append(gap.fact_id)
     _restore_today_lines(plan, out, view, wanted, texts, restored, cut)
     _restore_follow_up(plan, out, wanted, texts)
     # TASK-1078 items 4 + 6 — today's spoken result, and "come back with the results".
