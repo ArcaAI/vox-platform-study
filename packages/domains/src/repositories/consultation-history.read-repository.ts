@@ -37,6 +37,8 @@ export interface HistoryVersionMetaRow {
   changeSource: string | null;
   changedBy: string | null;
   changeReason: string | null;
+  /** TASK-1079 r9 — the human-readable note the writer left in the version's `metaData.changeNote`; null when none. */
+  changeNote?: string | null;
   createdAt: Date;
 }
 
@@ -50,6 +52,13 @@ export interface HistoryItemHeader {
   createdBy?: string | null;
   createdAt?: Date;
   mediaId?: string | null;
+}
+
+/** TASK-1079 r9 — `metaData.changeNote` of a version, when it is a non-empty string; else null. */
+export function versionChangeNote(metaData: unknown): string | null {
+  if (!metaData || typeof metaData !== 'object') return null;
+  const note = (metaData as Record<string, unknown>).changeNote;
+  return typeof note === 'string' && note.trim() ? note : null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -159,14 +168,18 @@ export class ConsultationHistoryReadRepository {
     });
   }
 
-  /** Version metadata of the given items (no snapshot), oldest first per item. */
+  /**
+   * Version metadata of the given items (no snapshot), oldest first per item. The version's
+   * `metaData` is read only for its `changeNote` (TASK-1079 r9) and never leaves this method.
+   */
   async listVersionMeta(tenantId: string, contextItemIds: string[]): Promise<HistoryVersionMetaRow[]> {
     if (contextItemIds.length === 0) return [];
-    return this.delegate('contextItemVersion').findMany({
+    const rows: Array<Omit<HistoryVersionMetaRow, 'changeNote'> & { metaData?: unknown }> = await this.delegate('contextItemVersion').findMany({
       where: { tenantId, contextItemId: { in: contextItemIds } },
-      select: { contextItemId: true, versionNumber: true, changeSource: true, changedBy: true, changeReason: true, createdAt: true },
+      select: { contextItemId: true, versionNumber: true, changeSource: true, changedBy: true, changeReason: true, createdAt: true, metaData: true },
       orderBy: [{ contextItemId: 'asc' }, { versionNumber: 'asc' }],
     });
+    return rows.map(({ metaData, ...row }) => ({ ...row, changeNote: versionChangeNote(metaData) }));
   }
 
   /** The current content of each item, decrypted in one batch. Ids not found are absent. */

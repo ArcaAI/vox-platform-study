@@ -121,6 +121,13 @@ export class ItemVersionSummaryResponse implements ItemVersionSummary {
   })
   changedByName?: string | null;
   @ApiPropertyOptional({ type: String, nullable: true }) changeReason?: string | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'TASK-1079 r9 — a human-readable note on what this version changed (e.g. `Append 2nd encounter transcript` on the full transcript); null on a recorded version without one, absent on a synthesized version.',
+  })
+  changeNote?: string | null;
   @ApiProperty() createdAt!: string;
   @ApiPropertyOptional({
     description:

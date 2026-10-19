@@ -76,6 +76,36 @@ interface VersionWrite {
   metaData?: Record<string, unknown>;
 }
 
+/** English ordinal of a positive integer: 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st. */
+export function ordinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  const suffix = ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+  return `${n}${suffix}`;
+}
+
+/**
+ * TASK-1079 r9 — the human-readable note on a FULL_TRANSCRIPT version (`metaData.changeNote`):
+ * the first version names its encounter, a rebuild that reaches a later encounter appends it, more
+ * speech in the same encounter updates it, and a segment edit names the segment it derives from.
+ * `priorEncounterSeq` is `undefined` for the first version, `null` for a legacy item that recorded none.
+ */
+export function transcriptChangeNote(input: {
+  priorEncounterSeq: number | null | undefined;
+  encounterSeq: number;
+  edited?: { segmentSeq: number | null; encounterSeq: number | null };
+}): string {
+  if (input.edited) {
+    const where = input.edited.encounterSeq != null ? `${ordinal(input.edited.encounterSeq)} encounter transcript` : 'transcript';
+    return input.edited.segmentSeq != null ? `Edit ${where} (segment ${input.edited.segmentSeq})` : `Edit ${where}`;
+  }
+  if (input.priorEncounterSeq === undefined) return `Encounter ${input.encounterSeq} transcript`;
+  if (input.priorEncounterSeq === null || input.encounterSeq > input.priorEncounterSeq) {
+    return `Append ${ordinal(input.encounterSeq)} encounter transcript`;
+  }
+  return `Update ${ordinal(input.encounterSeq)} encounter transcript`;
+}
+
 const AWAIT_FINAL_POLL_MS = 200;
 /** How long a segment-edit rebuild waits for the edit's own transaction to commit. */
 const SEGMENT_EDIT_COMMIT_WAIT_MS = 5_000;
@@ -329,12 +359,16 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
     if (!(await this.contextItemRepository.findFullTranscript(segment.consultationId))) return;
 
     const consultation = await this.loadConsultation(segment.consultationId, segment.tenantId);
-    const rebuilt = await this.rebuildFullTranscript(consultation, {
-      changeSource: 'segment_edit',
-      changeReason: 'segment_edit',
-      changedBy,
-      metaData: { derivedFrom: { contextItemId: segmentItemId, versionNumber } },
-    });
+    const rebuilt = await this.rebuildFullTranscript(
+      consultation,
+      {
+        changeSource: 'segment_edit',
+        changeReason: 'segment_edit',
+        changedBy,
+        metaData: { derivedFrom: { contextItemId: segmentItemId, versionNumber } },
+      },
+      { segmentSeq: segment.segmentSeq ?? null, encounterSeq: segment.encounterSeq ?? null },
+    );
     if (rebuilt?.appended) {
       this.eventEmitter.emit(ConsultationPipelineEvent.FullTranscriptRebuilt, {
         consultationId: consultation.id,
@@ -616,9 +650,16 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
     return ciphertexts;
   }
 
+  /**
+   * The FULL_TRANSCRIPT item is attributed to the latest encounter its segments reach (TASK-1079 r9):
+   * when a rebuild reaches a later encounter the item moves there — `encounterSeq` and `occurredAt`
+   * (now, after that encounter's segments) — so the timeline groups it under the newest encounter.
+   * Each version carries `metaData.changeNote` (see `transcriptChangeNote`).
+   */
   private async rebuildFullTranscript(
     consultation: ConsultationEntity,
     write: VersionWrite,
+    edited?: { segmentSeq: number | null; encounterSeq: number | null },
   ): Promise<{ item: ContextItemEntity; versionNumber: number; segmentCount: number; content: string; appended: boolean } | null> {
     const segments = (await this.contextItemRepository.findSegments(consultation.id)).filter(
       (segment) => !(segment.metaData as Record<string, unknown> | undefined)?.origin,
@@ -631,6 +672,14 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       .update(segments.map((s) => `${s.id}:${s.currentVersionNumber}`).join('|'))
       .digest('hex');
     const itemMeta = { ...(write.metaData?.sttRunKey ? { sttRunKey: write.metaData.sttRunKey } : {}), segmentDigest, segmentCount: segments.length };
+    const encounterSeq =
+      segments.reduce<number | null>(
+        (latest, segment) =>
+          typeof segment.encounterSeq === 'number' && (latest === null || segment.encounterSeq > latest) ? segment.encounterSeq : latest,
+        null,
+      ) ??
+      consultation.currentEncounterSeq ??
+      1;
 
     const existing = await this.contextItemRepository.findFullTranscript(consultation.id);
     if (existing) {
@@ -638,10 +687,16 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       if (existingMeta.segmentDigest === segmentDigest) {
         return { item: existing, versionNumber: existing.currentVersionNumber, segmentCount: segments.length, content, appended: false };
       }
+      const priorEncounterSeq = existing.encounterSeq ?? null;
+      const changeNote = transcriptChangeNote({ priorEncounterSeq, encounterSeq, edited });
+      if (priorEncounterSeq !== encounterSeq) {
+        existing.encounterSeq = encounterSeq;
+        existing.occurredAt = new Date();
+      }
       const versionNumber = await this.appendVersion(
         existing,
         content,
-        { ...write, metaData: { ...write.metaData, segmentDigest, segmentCount: segments.length } },
+        { ...write, metaData: { ...write.metaData, segmentDigest, segmentCount: segments.length, changeNote } },
         { ...existingMeta, ...itemMeta },
       );
       return { item: existing, versionNumber, segmentCount: segments.length, content, appended: true };
@@ -653,12 +708,18 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       type: ContextItemType.FULL_TRANSCRIPT,
       source: ContextItemSource.TRANSCRIPTION,
       content,
+      encounterSeq,
       metaData: itemMeta,
       createdBy: write.changedBy,
     });
     const saved = await this.createWithFirstVersion(item, {
       ...write,
-      metaData: { ...write.metaData, segmentDigest, segmentCount: segments.length },
+      metaData: {
+        ...write.metaData,
+        segmentDigest,
+        segmentCount: segments.length,
+        changeNote: transcriptChangeNote({ priorEncounterSeq: undefined, encounterSeq, edited }),
+      },
     });
     return { item: saved, versionNumber: 1, segmentCount: segments.length, content, appended: true };
   }

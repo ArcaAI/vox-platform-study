@@ -1,4 +1,4 @@
-import { ContextItemType } from '@arcaai/domains';
+import { ContextItemType, versionChangeNote } from '@arcaai/domains';
 import type {
   ActivityFeedbackEntry,
   ActivityItemGuardrailNotice,
@@ -294,6 +294,7 @@ export class ConsultationHistoryDtoMapper {
       changeSource: meta.changeSource ?? 'unknown',
       changedBy: meta.changedBy ?? null,
       changeReason: meta.changeReason ?? null,
+      changeNote: meta.changeNote ?? null,
       createdAt: meta.createdAt.toISOString(),
     };
   }
@@ -342,6 +343,7 @@ export class ConsultationHistoryDtoMapper {
     changeSource?: string | null;
     changedBy?: string | null;
     changeReason?: string | null;
+    metaData?: unknown;
     createdAt: Date;
   }): ItemVersionDetail {
     return {
@@ -351,6 +353,7 @@ export class ConsultationHistoryDtoMapper {
       changeSource: version.changeSource ?? 'unknown',
       changedBy: version.changedBy ?? null,
       changeReason: version.changeReason ?? null,
+      changeNote: versionChangeNote(version.metaData),
       createdAt: version.createdAt.toISOString(),
     };
   }
