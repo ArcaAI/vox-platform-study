@@ -113,6 +113,18 @@ export function numbersFromStatement(kind: FactKind, statement: string): Array<{
   return out;
 }
 
+/**
+ * TASK-1079 r14 — `text` lower-cased with its doses written one way: number words as digits and each
+ * unit after a number in its canonical spelling, spaced ("ten milligrams" / "10mg" → "10 mg"). For
+ * comparing two statements of a dose, never for display.
+ */
+export function canonicalDoseText(text: string): string {
+  return wordsToDigits(text.toLowerCase()).replace(
+    DOSE_UNIT_AFTER_NUMBER,
+    (_match, value: string, unit: string) => `${value} ${canonicalUnit(unit)}`,
+  );
+}
+
 /** True when `kind` is one of the declared fact kinds. */
 export function isFactKind(kind: string): kind is FactKind {
   return (FACT_KINDS as readonly string[]).includes(kind);
@@ -175,6 +187,9 @@ const UNIT_SYNONYMS: ReadonlyArray<[RegExp, string]> = [
 
 const VALUE_WITH_UNIT =
   /(?<![\d.])(\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)?)(?![\d.])\s*(milligrams?|micrograms?|millilit(?:re|er)s?|kilograms?|grams?|mmol\/l|mg\/dl|mmhg|mcg|µg|mg|ml|kg|bpm|units?|iu|g|%)?(?![a-z])/g;
+
+const DOSE_UNIT_AFTER_NUMBER =
+  /(\d+(?:\.\d+)?)\s*(milligrams?|micrograms?|millilit(?:re|er)s?|kilograms?|grams?|mcg|µg|mg|ml|kg|units?|iu|g)(?![a-z])/g;
 
 function canonicalUnit(unit: string): string {
   return UNIT_SYNONYMS.find(([pattern]) => pattern.test(unit))?.[1] ?? unit;
