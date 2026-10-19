@@ -1556,14 +1556,16 @@ _RECORD_BLOCK_LABEL = re.compile(
     re.IGNORECASE,
 )
 _TRANSCRIPT_CITATION = re.compile(r"\[[^\]]*?(?<![\w-])[SA]\d+(?![\w-])[^\]]*\]")
+_RECORD_CITATION = re.compile(r"\[[^\]]*?(?<![\w-])R\d+(?![\w-])[^\]]*\]")
 
 
 def _record_blocks(
     text: str, split: re.Pattern[str] = _RECORD_SENTENCE
 ) -> list[tuple[str, str | None]]:
-    """``text``'s sentences, each with the record label it is read under: its own, or — the
-    post-pass writes a record's label once per block (TASK-1079 item 7) — that of the labelled
-    sentence it follows on its line, until a sentence citing the transcript ends the block."""
+    """``text``'s sentences, each with the record label it is read under: its own, or that of the
+    labelled sentence it follows on its line while it cites a record line and no transcript line.
+    TASK-1079 L3 — the post-pass writes a record block as ONE sentence (its parts joined with ";"),
+    so an uncited sentence after a record is this visit's, never the record's."""
     out: list[tuple[str, str | None]] = []
     for line in text.split("\n"):
         label: str | None = None
@@ -1572,7 +1574,9 @@ def _record_blocks(
                 continue
             if m := _RECORD_BLOCK_LABEL.match(sentence):
                 label = m.group("label")
-            elif label is not None and _TRANSCRIPT_CITATION.search(sentence):
+            elif label is not None and (
+                _TRANSCRIPT_CITATION.search(sentence) or not _RECORD_CITATION.search(sentence)
+            ):
                 label = None
             out.append((sentence, label))
     return out
