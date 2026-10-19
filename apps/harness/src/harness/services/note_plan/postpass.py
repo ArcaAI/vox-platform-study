@@ -678,7 +678,13 @@ def _cites_support(clause: str, support: str) -> bool:
     words = [t for t in tokens if not _NUMBER.match(t) and _content_word(t)]
     numbers = [t for t in tokens if _NUMBER.match(t)]
     unstated = [n for n in numbers if n not in vocab.words]
-    return not (words and not any(vocab.has(w) for w in words) and len(unstated) == len(numbers))
+    # Round 11 a — a bare value ("BP 138/88") has no content word to agree on: it is supported only
+    # when the lines state one of its numbers (e2e r11 v1/v3: the clinic's 138/88 cited [S7 E1]).
+    return not (
+        (words or numbers)
+        and not any(vocab.has(w) for w in words)
+        and len(unstated) == len(numbers)
+    )
 
 
 def _supported_citations(
@@ -2627,6 +2633,96 @@ def _earlier_out_of_exam(plan: NotePlanV1, out: dict[str, str], keys: Sequence[s
             )
 
 
+#: Round 11 d — a transcript line the patient spoke.
+_PATIENT_LINE = re.compile(r"^\s*\[[SA]\d+[^\]]*\bpatient\b", re.IGNORECASE)
+#: What an examination finds: a sign, a manoeuvre, a reading.
+_EXAM_VOCAB = re.compile(
+    r"\b(?:auscult\w*|palpat\w*|percuss\w*|inspect\w*|tender\w*|guarding|murmurs?|crepitations?|"
+    r"crackles|wheez\w*|rhonchi|oedema|edema|pallor|icterus|cyanosis|clubbing|lymphadenopathy|"
+    r"pulses?|heart sounds?|breath sounds?|air entry|chest (?:is )?clear|reflex\w*|pupils?|"
+    r"power|tone|gait|abdomen|soft|distended|swelling|rash|bp|blood pressure|pressure|"
+    r"temperature|temp|spo2|saturation|heart rate|respiratory rate|weight|height|bmi|mmhg|bpm)\b",
+    re.IGNORECASE,
+)
+#: "Examination noted that …", "On examination, …" — the lead a model writes before a statement.
+_EXAM_LEAD = re.compile(
+    r"^(?:on\s+)?(?:clinical\s+)?(?:examination|exam)\s*(?:(?:noted|notes|showed|shows|revealed|"
+    r"reveals|found)\s*(?:that\s+)?|[:,\-–—]\s*)",
+    re.IGNORECASE,
+)
+
+
+def _symptom_out_of_exam(
+    plan: NotePlanV1, out: dict[str, str], keys: Sequence[str], texts: Mapping[str, list[str]]
+) -> None:
+    """Round 11 d — "Examination noted that tightness is a bit better today [S15 E2]." under the
+    current examination (e2e r11 v1): a sentence citing only lines the PATIENT spoke and naming
+    no sign, manoeuvre or reading is what the patient reports, not a finding. It moves — its
+    "Examination noted that" lead off — to the template's complaint section, else the history of
+    illness, else the new-findings section (written once; dropped when that section states it)."""
+    complaint = next(
+        (
+            k
+            for k in keys
+            if _COMPLAINT_TITLE.search(plan.heading_title(k))
+            and not _PAST_TITLE.search(plan.heading_title(k))
+        ),
+        None,
+    )
+    illness = next((k for k in keys if _HPI_TITLE.search(plan.heading_title(k))), None)
+    findings = next(
+        (
+            k
+            for k in keys
+            if re.search(r"\bfindings?\b", plan.heading_title(k), re.IGNORECASE)
+            and not _current_exam(plan.heading_title(k))
+            and not _PAST_TITLE.search(plan.heading_title(k))
+        ),
+        None,
+    )
+    home = next((k for k in (complaint, illness, findings) if k is not None), None)
+    if home is None:
+        return
+    for key in keys:
+        if key == home or not _current_exam(plan.heading_title(key)):
+            continue
+        if not out.get(key, "").strip():
+            continue
+        moves: list[tuple[str, str]] = []  # (sentence as written, as moved)
+        for sentence in _sentences(out[key]):
+            text = sentence.text
+            if EARLIER_RECORD_LEAD.match(text) or _RECORD_OR_ENCOUNTER_LEAD.match(text):
+                continue
+            labels = [
+                label.split()[0] for body in _CITATION.findall(text) for label in _labels_in(body)
+            ]
+            if not labels or not all(
+                rows and all(_PATIENT_LINE.match(row) for row in rows)
+                for rows in (texts.get(label, ()) for label in labels)
+            ):
+                continue
+            bare = _ANY_BRACKET.sub(" ", _EXAM_LEAD.sub("", text))
+            prose = _normalise(bare)
+            if _EXAM_VOCAB.search(bare) or _readings(prose) or _BP_VALUE.search(prose):
+                continue
+            moves.append((text, _capitalised(_EXAM_LEAD.sub("", text.lstrip()))))
+        if not moves:
+            continue
+        gone = {text for text, _ in moves}
+        line_count = len(out[key].split("\n"))
+        kept = [s for s in _sentences(out[key]) if s.text not in gone]
+        out[key] = _render(kept, line_count, emptied=_emptied(out[key], kept)) or _NOT_DISCUSSED
+        for _, moved in moves:
+            body = out.get(home, "")
+            if body.strip() and not _PLACEHOLDER_TEXT.match(body) and _states(body, moved):
+                continue
+            out[home] = (
+                moved
+                if not body.strip() or _PLACEHOLDER_TEXT.match(body)
+                else f"{body.rstrip()}\n{moved}"
+            )
+
+
 _INVESTIGATIONS_TITLE = re.compile(r"\binvestigations?\b|\bresults?\b|\blabs?\b", re.IGNORECASE)
 #: Round 9 D7 — the patient's own account: "Patient reports …", "complains of …", "has had …".
 _COMPLAINT_CUE = re.compile(
@@ -3199,10 +3295,47 @@ def _without_source_narration(body: str, times: Mapping[int, str | None]) -> str
 def _without_heading_echo(body: str, title: str) -> str:
     """Round 10 #8 — a section's own heading written again inside its body, after a sentence
     ("… once daily. Treatment History & Response: Metformin increased …", e2e r10 v3)."""
-    if not title.strip() or title.lower() not in body.lower():
+    if not title.strip() or not body.strip():
         return body
-    echo = re.compile(rf"(?<=[.!?;])(?P<space>\s+)[*_#\s]*{re.escape(title)}[*_\s]*:\s*", re.I)
-    return echo.sub(lambda m: m.group("space"), body)
+    if title.lower() in body.lower():
+        echo = re.compile(rf"(?<=[.!?;])(?P<space>\s+)[*_#\s]*{re.escape(title)}[*_\s]*:\s*", re.I)
+        body = echo.sub(lambda m: m.group("space"), body)
+    # Round 11 c — the heading in its own words, or a run of them, as a label: "Review of previous
+    # plan and adherence: …" / "Previous plan: …" under "Review of Previous Plan & Adherence".
+    heading = _heading_words(title)
+    if len(heading) < 2:
+        return body
+
+    def _strip(m: re.Match[str]) -> str:
+        words = _heading_words(m.group("label"))
+        if len(words) < 2 or not _contiguous_in(words, heading):
+            return m.group(0)
+        rest = body[m.end() :]
+        lead = m.group("lead")
+        return lead if not rest[:1].islower() else lead + "\x00"
+
+    out = _HEADING_LABEL.sub(_strip, body)
+    if out == body:
+        return body
+    out = re.sub(r"\x00(.)", lambda m: m.group(1).upper(), out)
+    return out.strip() or _NOT_DISCUSSED
+
+
+#: Round 11 c — a label at a line's start or after a sentence's end: its words, then a colon.
+_HEADING_LABEL = re.compile(
+    r"(?:^|(?<=[.!?;]))(?P<lead>[ \t]*(?:[-*•–—]+[ \t]*)?)[*_#]*"
+    r"(?P<label>[A-Za-z][A-Za-z&/'’ -]{0,80}?)[*_]*[ \t]*:[ \t]*",
+    re.MULTILINE,
+)
+
+
+def _heading_words(text: str) -> list[str]:
+    return re.findall(r"[a-z]+", text.lower().replace("&", " and "))
+
+
+def _contiguous_in(words: Sequence[str], heading: Sequence[str]) -> bool:
+    n = len(words)
+    return any(list(heading[i : i + n]) == list(words) for i in range(len(heading) - n + 1))
 
 
 #: Round 10 #4 — the words a sentence wraps around a reading that are not a statement of their own.
@@ -3536,6 +3669,8 @@ def postprocess_note(
     _rehome(plan, out, [key for key in keys if key in out])
     # TASK-1079 item 9 — the current examination keeps this consultation's findings only.
     _earlier_out_of_exam(plan, out, [key for key in keys if key in out])
+    # Round 11 d — what the patient reports is not an examination finding.
+    _symptom_out_of_exam(plan, out, [key for key in keys if key in out], texts)
     # Round 9 D7 — the patient's complaint is not an investigation.
     _complaint_out_of_investigations(plan, out, [key for key in keys if key in out])
     # TASK-1078 item 6 — a copy out of its home's shadow. (Item 3, "today's story leads the
@@ -3949,6 +4084,9 @@ def restore_missing_facts(
             # TASK-1079 item 2 — the readings, never the composed row's "Vitals stated in this
             # consultation:" lead.
             out[exam] = _insert(out[exam], f"{', '.join(readings)}.")
+            # Round 11 b — the reading now has its home: written once (e2e r11 e1: "High blood
+            # pressure (BP 150/95 mmHg) [S8 E1]" under Diagnosis beside the restored exam reading).
+            _reading_written_once(plan, out, wanted, _transcript_corpus(plan)[0])
     return out, restored
 
 
