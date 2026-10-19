@@ -391,8 +391,18 @@ export interface ItemVersionSummary {
   versionNumber: number;
   changeSource: string;
   changedBy: string | null;
+  /**
+   * TASK-1079 — `changedBy` as a reader sees it: a user's name, a service account's display name,
+   * `System` for platform writes; null when it cannot be resolved. Absent on an older gateway.
+   */
+  changedByName?: string | null;
   changeReason?: string | null;
   createdAt: string;
+  /**
+   * TASK-1079 — true when no version row was recorded for this (current) version and the item
+   * itself is served in its place ("no recorded history"). Absent on a recorded version.
+   */
+  synthesized?: boolean;
 }
 
 export interface ItemVersionDetail extends ItemVersionSummary {
@@ -428,6 +438,8 @@ export interface ActivityItemEntry {
     mediaId?: string | null;
     changeSource: string;
     changedBy: string | null;
+    /** TASK-1079 — `changedBy` as a display name (see `ItemVersionSummary.changedByName`). */
+    changedByName?: string | null;
     createdAt: string;
   };
   versionCount: number;

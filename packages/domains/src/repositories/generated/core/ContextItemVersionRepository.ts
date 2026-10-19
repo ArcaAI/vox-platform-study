@@ -27,12 +27,13 @@ export class ContextItemVersionRepository extends Repository<ContextItemVersionE
   }
 
   /**
-   * Get specific version by version number
+   * Get specific version by version number. TASK-1079 — with `tenantId`, only that tenant's row
+   * (the history read names the tenant explicitly, like its version listing: 404-over-403).
    */
-  async getVersion(contextItemId: string, versionNumber: number): Promise<ContextItemVersionEntity | null> {
+  async getVersion(contextItemId: string, versionNumber: number, tenantId?: string): Promise<ContextItemVersionEntity | null> {
     try {
       return await this.findFirst({
-        filters: { contextItemId, versionNumber },
+        filters: { contextItemId, versionNumber, ...(tenantId ? { tenantId } : {}) },
       });
     } catch {
       return null;

@@ -289,7 +289,8 @@ describe('ConsultationHistoryService — activity page', () => {
       expect.objectContaining({
         types: [ContextItemType.RAW_SUMMARY, ContextItemType.MODIFIED_SUMMARY, ContextItemType.SIGNED_NOTE],
         editedOnly: true,
-        sources: [ContextItemSource.AI, ContextItemSource.TRANSCRIPTION],
+        // TASK-1079 (owner OD-2) — ASR output (TRANSCRIPTION) is not an AI run.
+        sources: [ContextItemSource.AI],
       }),
     );
     expect(page.items.map((e) => e.entryType)).toEqual(['item']);

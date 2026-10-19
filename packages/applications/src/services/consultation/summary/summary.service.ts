@@ -52,6 +52,7 @@ import {
 } from '@arcaai/domains';
 import { latestShownRawSummary } from './latest-shown-raw-summary';
 import { noteVersionFieldsOf } from './note-version-reason';
+import { recordInitialAiVersion } from './initial-version';
 import { IAgentTrajectoryService } from '../../agent-trajectory/IAgentTrajectoryService';
 import type { CreateAgentTrajectoryStepInput } from '../../agent-trajectory/dto';
 import { HarnessAuditService } from '../../harness-audit';
@@ -603,6 +604,16 @@ export class SummaryService extends BaseService implements ISummaryService {
     await this.encryptBestEffort('ContextItem content', () => this.contextItemRepository.encryptContentIntoEntity(contextItem, this.secretsService!));
 
     const savedContext = await this.contextItemRepository.create(contextItem);
+    // TASK-1079 (OD-3) — the pre-summary's recorded version 1 (best-effort; the item is stored).
+    await recordInitialAiVersion(
+      {
+        versions: this.contextItemVersionRepository,
+        secretsService: this.secretsService,
+        encrypt: (label, run) => this.encryptBestEffort(label, run),
+        logger: this.logger,
+      },
+      { contextItemId: savedContext.id, tenantId, content: textResponse.summary, changedBy: userId ?? 'system' },
+    );
     // TASK-1050 — the PRE_SUMMARY did not exist when its generation was screened: mark it from the
     // notices TEXT answered with (an outbound warning → WARNED). Best-effort — the note is stored.
     try {
