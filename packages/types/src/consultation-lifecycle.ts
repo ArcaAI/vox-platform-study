@@ -397,6 +397,12 @@ export interface ItemVersionSummary {
    */
   changedByName?: string | null;
   changeReason?: string | null;
+  /**
+   * TASK-1079 r9 — a human-readable note on what this version changed, e.g. "Encounter 1 transcript",
+   * "Append 2nd encounter transcript" on the full transcript. Null on a recorded version without one;
+   * absent on an older gateway and on a synthesized version.
+   */
+  changeNote?: string | null;
   createdAt: string;
   /**
    * TASK-1079 — true when no version row was recorded for this (current) version and the item

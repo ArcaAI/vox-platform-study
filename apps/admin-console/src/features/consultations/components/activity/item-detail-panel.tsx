@@ -171,6 +171,11 @@ function VersionMeta({ version }: { version: ItemVersionSummary }) {
   );
 }
 
+/** TASK-1079 r9 — "v2" or "v2 — Append 2nd encounter transcript" when the gateway noted the change. */
+function versionLabel(version: ItemVersionSummary | undefined, versionNumber: number): string {
+  return version?.changeNote ? `v${versionNumber} — ${version.changeNote}` : `v${versionNumber}`;
+}
+
 /** The Changes tab: a "compare with" picker (default: the version before) and the line diff. */
 function ChangesTab({
   consultationId,
@@ -211,12 +216,17 @@ function ChangesTab({
         >
           {others.map((candidate) => (
             <NativeSelectOption key={candidate.versionNumber} value={String(candidate.versionNumber)}>
-              v{candidate.versionNumber}
+              {versionLabel(candidate, candidate.versionNumber)}
             </NativeSelectOption>
           ))}
         </NativeSelect>
         <span aria-hidden>{'→'}</span>
-        <span className="font-medium">v{viewed}</span>
+        <span data-testid="changes-viewed-version" className="font-medium">
+          {versionLabel(
+            ordered.find((candidate) => candidate.versionNumber === viewed),
+            viewed,
+          )}
+        </span>
       </div>
       <VersionDiff consultationId={consultationId} itemId={itemId} version={viewed} against={against} />
     </div>
@@ -363,7 +373,11 @@ export function ItemDetailPanel({
     content = (
       <>
         {synthesizedOnly ? <NoHistoryNote /> : null}
-        {viewedSummary?.changeReason ? (
+        {viewedSummary?.changeNote ? (
+          <p data-testid="viewed-version-note" className="text-sm font-medium">
+            {viewedSummary.changeNote}
+          </p>
+        ) : viewedSummary?.changeReason ? (
           <p className="text-sm">
             Reason: {'“'}
             {viewedSummary.changeReason}
@@ -448,6 +462,7 @@ export function ItemDetailPanel({
                           v{candidate.versionNumber}
                           {candidate.versionNumber === latest ? ' (current)' : ''}
                         </span>
+                        {candidate.changeNote ? <span>{candidate.changeNote}</span> : null}
                         <VersionMeta version={candidate} />
                       </button>
                     </li>

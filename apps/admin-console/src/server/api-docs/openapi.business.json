@@ -17051,6 +17051,11 @@
       },
       "ItemVersionDetailResponse": {
         "properties": {
+          "changeNote": {
+            "description": "TASK-1079 r9 — a human-readable note on what this version changed (e.g. `Append 2nd encounter transcript` on the full transcript); null on a recorded version without one, absent on a synthesized version.",
+            "nullable": true,
+            "type": "string"
+          },
           "changeReason": {
             "nullable": true,
             "type": "string"
@@ -17102,6 +17107,11 @@
       },
       "ItemVersionSummaryResponse": {
         "properties": {
+          "changeNote": {
+            "description": "TASK-1079 r9 — a human-readable note on what this version changed (e.g. `Append 2nd encounter transcript` on the full transcript); null on a recorded version without one, absent on a synthesized version.",
+            "nullable": true,
+            "type": "string"
+          },
           "changeReason": {
             "nullable": true,
             "type": "string"
