@@ -109,6 +109,22 @@ export const LIVE_DEGRADE_CODES = Object.freeze([
 
 export type LiveDegradeCode = (typeof LIVE_DEGRADE_CODES)[number];
 
+/**
+ * TASK-1079 r9 lane V (c) — the failed-flush codes that describe an OUTAGE of something the live
+ * turn depends on, not a verdict about the turn: TEXT unreachable or 5xx (which is also how an
+ * unavailable prompt-screening dependency reaches the live lane), a timeout, the engine's shared KV
+ * cache exhausted, the redaction hold. A flush that failed with one of these re-runs itself at the
+ * min-interval floor, so the live note recovers when the dependency returns even if nobody speaks
+ * again. A guardrail BLOCK, a context overflow and a truncated answer are not here: re-sending the
+ * same request cannot change their answer (the last two have their own shrink path).
+ */
+export const TRANSIENT_LIVE_DEGRADE_CODES: ReadonlySet<string> = new Set([
+  'text_unavailable',
+  'timeout',
+  LIVE_DEGRADE_KV_EXHAUSTED,
+  LIVE_DEGRADE_REDACTION_UNAVAILABLE,
+]);
+
 /** A reason the caller already expressed as a code: lower snake_case, nothing else. */
 const BARE_CODE = /^[a-z][a-z0-9_]*$/;
 
