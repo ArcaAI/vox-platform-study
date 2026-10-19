@@ -58,6 +58,8 @@ from harness.services.note_plan.models import (
     NotePlanBlock,
     NotePlanV1,
 )
+from harness.services.note_plan.number_words import NUMBER_WORDS as _NUMBER_WORDS
+from harness.services.note_plan.number_words import digits as _digits
 from harness.services.note_plan.postpass import _corrected_misspellings
 
 #: Every regression gap's detail carries this phrase; it is how one is told from the other gaps,
@@ -112,61 +114,6 @@ _FILLER = frozenset(
 )  # fmt: skip
 
 Tier = Literal["current", "history"]
-
-
-_UNITS = {
-    w: i
-    for i, w in enumerate(
-        "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
-        "fifteen sixteen seventeen eighteen nineteen".split()
-    )
-}
-_TENS = {
-    w: 10 * i
-    for i, w in enumerate("_ _ twenty thirty forty fifty sixty seventy eighty ninety".split())
-    if w != "_"
-}
-_MULTIPLIERS = {"hundred": 100, "thousand": 1000}
-_NUMBER_WORDS = frozenset(_UNITS) | frozenset(_TENS) | frozenset(_MULTIPLIERS)
-_NUMBER_RUN = re.compile(
-    r"\b(?:" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")"
-    r"(?:[\s-]+(?:and\s+)?(?:" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r"))*\b",
-    re.IGNORECASE,
-)
-
-
-def _run_value(words: Sequence[str]) -> int | None:
-    """The value of a run of number words ("five hundred" → 500), or None when it is not one."""
-    total = current = 0
-    for word in words:
-        if word in _UNITS:
-            current += _UNITS[word]
-        elif word in _TENS:
-            current += _TENS[word]
-        elif word in _MULTIPLIERS:
-            if current == 0 and total == 0:
-                return None  # a bare "hundred" is not a quantity
-            if word == "hundred":
-                current *= 100
-            else:
-                total, current = total + current * 1000, 0
-        else:
-            return None
-    return total + current
-
-
-def _digits(text: str) -> str:
-    """Number words as digits ("five hundred" → "500"), so a dose is the same dose however it was
-    written. A lone "one" is left alone ("one of the")."""
-
-    def _swap(match: re.Match[str]) -> str:
-        words = [w for w in re.split(r"[\s-]+", match.group(0).lower()) if w != "and"]
-        value = _run_value(words)
-        if value is None or words == ["one"]:
-            return match.group(0)
-        return str(value)
-
-    return _NUMBER_RUN.sub(_swap, text)
 
 
 def _stem(word: str) -> str:
