@@ -746,6 +746,7 @@ async def build_screener(app_state: Any, tenant_id: str) -> Any:
         screen_policy=policy,
         medical_skip=policy.medical_judge_config_regions,
         pii_leak_quasi_identifier_labels=pii_policy.pii_leak_quasi_identifier_labels,
+        injection_data_region_min_words=policy.injection_data_region_min_words,
         policy_version=await _policy_version_or_unavailable(app_state, tenant_id),
     )
 

@@ -330,10 +330,11 @@ async def test_the_route_raises_one_notice_for_every_flagged_item(monkeypatch: A
     from guardrail.api.endpoints.screen import InboundScreenRequest, screen_inbound
 
     async def _build(app_state: Any, tenant_id: str, **_: Any) -> Screener:
-        # TASK-1053: inbound safety/toxicity warn by default; pin explicit stored blocks.
+        # TASK-1053 / TASK-1079 r11: the inbound classifiers warn by default; pin stored blocks.
         availability = GuardrailAvailability.from_tiers(
             system_blob={
                 "checks": {
+                    "jailbreak_detection": {"enabled": True, "action": "block"},
                     "prompt_safety": {"enabled": True, "action": "block"},
                     "prompt_toxicity": {"enabled": True, "action": "block"},
                 }

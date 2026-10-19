@@ -334,6 +334,17 @@
       "editable": true
     },
     {
+      "key": "injectionDataRegionMinWords",
+      "kind": "geometry",
+      "type": "integer",
+      "min": 0,
+      "max": 64,
+      "failMode": "open-to-default",
+      "taskKey": "guardrail.safety",
+      "inPolicyVersion": true,
+      "editable": true
+    },
+    {
       "key": "medicalJudgeConfigRegions",
       "kind": "geometry",
       "type": "string[]",

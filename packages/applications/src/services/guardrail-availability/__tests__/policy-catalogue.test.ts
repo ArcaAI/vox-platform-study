@@ -86,10 +86,10 @@ describe('guardrail policy catalogue — the cross-language contract', () => {
     }
   });
 
-  it('classifier checks default to block, except the safety/toxicity classifiers (inbound owner 2026-10-09 warn), response_toxicity (warn) and response_safety (ignore, TASK-1061 OD-5b)', () => {
-    const blocking = ['jailbreak_detection', 'response_refusal', 'pii_leak', 'containment_echo'];
+  it('classifier checks default to block, except the inbound classifiers (safety/toxicity owner 2026-10-09, jailbreak_detection owner 2026-10-19 record-only: warn), response_toxicity (warn) and response_safety (ignore, TASK-1061 OD-5b)', () => {
+    const blocking = ['response_refusal', 'pii_leak', 'containment_echo'];
     for (const id of blocking) expect(GUARDRAIL_POLICY_CATALOGUE.find((p) => p.id === id)?.platformDefaultAction, id).toBe('block');
-    for (const id of ['prompt_safety', 'prompt_toxicity', 'response_toxicity']) expect(GUARDRAIL_POLICY_CATALOGUE.find((p) => p.id === id)?.platformDefaultAction, id).toBe('warn');
+    for (const id of ['jailbreak_detection', 'prompt_safety', 'prompt_toxicity', 'response_toxicity']) expect(GUARDRAIL_POLICY_CATALOGUE.find((p) => p.id === id)?.platformDefaultAction, id).toBe('warn');
     expect(GUARDRAIL_POLICY_CATALOGUE.find((p) => p.id === 'response_safety')?.platformDefaultAction).toBe('ignore');
     expect(GUARDRAIL_CHECK_DEFAULTS.response_safety?.action).toBe('ignore');
   });

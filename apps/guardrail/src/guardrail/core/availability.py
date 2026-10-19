@@ -101,8 +101,10 @@ _CLASSIFIER_INBOUND: Final = (TRUST_INSTRUCTION, TRUST_DATA)
 CATALOGUE_DEFAULTS: Final[dict[str, CheckDefault]] = {
     # TASK-1061 OD-4: inbound only — an injection classifier for untrusted INPUT, never run on a
     # model's own output (it blocked benign clinical notes).
+    # Owner 2026-10-19 (TASK-1079 r11, per TASK-1049): record-only — warn, never hold. Prompt
+    # Guard 2 flagged an ungoverned authored system prompt (0.999) and held a whole consultation.
     "jailbreak_detection": CheckDefault(
-        ("inbound",), _ALL, ACTION_BLOCK, False, True, _CLASSIFIER_INBOUND, ACTION_IGNORE
+        ("inbound",), _ALL, ACTION_WARN, False, True, _CLASSIFIER_INBOUND, ACTION_IGNORE
     ),
     # Owner 2026-10-09 (TASK-1053): warn by default — the classifier false-flags clinical notes.
     "prompt_safety": CheckDefault(

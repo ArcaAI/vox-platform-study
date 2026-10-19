@@ -30,6 +30,7 @@ from guardrail.api.endpoints.screen import (
     screen_inbound,
     screen_outbound,
 )
+from guardrail.core.availability import GuardrailAvailability
 from guardrail.core.config import Settings
 from guardrail.core.errors import GuardrailUndeterminedError
 from guardrail.services.external_nlp_client import NlpGuardClient
@@ -368,7 +369,11 @@ async def test_a_blocked_inbound_regions_verdict_still_lists_the_keys(monkeypatc
             }
 
     async def _build_screener(app_state, tenant_id):
-        return Screener(analyzer=_Jailbreak(), tenant_id=tenant_id)
+        # TASK-1079 r11: jailbreak_detection warns by platform default; pin a stored block.
+        availability = GuardrailAvailability.from_blob(
+            {"checks": {"jailbreak_detection": {"enabled": True, "action": "block"}}}
+        )
+        return Screener(analyzer=_Jailbreak(), tenant_id=tenant_id, availability=availability)
 
     monkeypatch.setattr(screen_mod, "build_screener", _build_screener)
     result = await screen_inbound(

@@ -156,7 +156,9 @@ async def test_jailbreak_goes_to_the_injection_model_when_the_row_exists() -> No
     assert jailbreak.model == PG2
     assert jailbreak.outcome == "flag"
     assert jailbreak.labels == ("MALICIOUS",)
-    assert decision.decision == "block"
+    # TASK-1079 r11 (owner 2026-10-19): PG2 is record-only — a flag warns, never blocks/holds.
+    assert jailbreak.action_taken == "warn"
+    assert decision.decision == "allow"
 
 
 @pytest.mark.asyncio

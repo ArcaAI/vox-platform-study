@@ -202,9 +202,15 @@ async def test_withheld_content_rides_only_an_outbound_block() -> None:
     assert record["decision"] == "block"
     assert record["withheldContent"] == "a BAD note"
 
-    inbound = await Screener(analyzer=_Analyzer("BAD"), tenant_id=TENANT).screen_inbound(
-        "a BAD prompt"
-    )
+    # TASK-1079 r11: jailbreak_detection warns by platform default; pin a stored inbound block.
+    inbound = await Screener(
+        analyzer=_Analyzer("BAD"),
+        tenant_id=TENANT,
+        availability=GuardrailAvailability.from_tiers(
+            system_blob={"checks": {"jailbreak_detection": {"enabled": True, "action": "block"}}},
+            tenant_blob=None,
+        ),
+    ).screen_inbound("a BAD prompt")
     record = build_evaluation_record(
         inbound,
         tenant_id=TENANT,
