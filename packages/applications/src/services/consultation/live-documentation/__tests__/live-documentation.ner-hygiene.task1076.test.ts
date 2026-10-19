@@ -58,7 +58,12 @@ const ENTITIES: LiveSummaryEntityDto[] = [
 
 describe('TASK-1076 — the live view applies the NER row hygiene', () => {
   it('the findings parse drops a stoplisted finding', () => {
-    const content = JSON.stringify({ findings: [{ text: 'sugars', type: 'SYMPTOM' }, { text: 'chest tightness', type: 'SYMPTOM' }] });
+    const content = JSON.stringify({
+      findings: [
+        { text: 'sugars', type: 'SYMPTOM' },
+        { text: 'chest tightness', type: 'SYMPTOM' },
+      ],
+    });
     expect(parseImportantFindings(content, 10, { stoplist: ['sugars'] }).map((f) => f.text)).toEqual(['chest tightness']);
   });
 
@@ -99,6 +104,8 @@ describe('TASK-1076 — the live view applies the NER row hygiene', () => {
     await expect(internals.entityHygieneFor(internals.sessions.get(CID)!)).resolves.toEqual({
       stoplist: [...CONSULTATION_REALTIME_ENTITY_STOPLIST_DEFAULT],
       minConfidence: CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_DEFAULT,
+      // TASK-1079 r15 lane V (f) — the platform output language's code default is English.
+      latinScriptOnly: true,
     });
   });
 });
