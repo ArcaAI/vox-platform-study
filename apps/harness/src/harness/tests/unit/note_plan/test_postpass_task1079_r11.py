@@ -431,3 +431,56 @@ def test_the_round_11_new_visit_writes_the_reading_once() -> None:
     assert "\n".join(out.values()).count("150/95") == 1
     assert out["Physical Examination"] == "BP 150/95 mmHg [S8 E1]."
     assert out["Diagnosis"] == "High blood pressure [S8 E1]."
+
+
+# --- follow-ups — a dated clinic record line is content ------------------------------------------
+
+
+def test_a_clinic_allergy_record_citing_the_line_that_states_it_is_kept() -> None:
+    # The clinic sheet states the allergy and S5 states it too: label and citation both hold.
+    text = "Earlier record (2025-11-14): Allergy: penicillin (rash) [S5 E1]."
+    assert _one("Treatment History & Response", text) == text
+    assert _one("Treatment History", text, PLAN_E1) == text
+
+
+def test_a_clinic_allergy_record_citing_a_line_that_does_not_state_it_keeps_the_record() -> None:
+    out = _one(
+        "Treatment History & Response",
+        "Earlier record (2025-11-14): Allergy: penicillin (rash) [S7 E1].",
+    )
+    assert out == "Earlier record (2025-11-14): Allergy: penicillin (rash)."
+
+
+def test_an_encounter_led_allergy_on_the_revisit_is_not_a_directive_echo() -> None:
+    text = f"{E1_LEAD}: Allergy: penicillin (rash) [S5 E1]."
+    assert _one("Treatment History & Response", text) == text
+
+
+def test_a_clinic_diagnosis_record_keeps_its_label() -> None:
+    out = _one(
+        "Past Medical & Surgical History",
+        "Earlier record (2025-11-14): Known hypertension [S8 E1, S9 E1].",
+        PLAN_E1,
+    )
+    assert out == "Earlier record (2025-11-14): Known hypertension."
+
+
+def test_a_clinic_record_dated_with_the_wrong_sheet_and_cited_carries_the_right_date() -> None:
+    out = _one(
+        "Past Medical & Surgical History",
+        "Earlier record (2026-03-03): Known hypertension [S8 E1].",
+        PLAN_E1,
+    )
+    assert out == "Earlier record (2025-11-14): Known hypertension."
+
+
+def test_a_clinic_drug_record_cited_to_another_drugs_line_is_labelled_once() -> None:
+    out = _one(
+        "Treatment History",
+        "Earlier record (2025-11-14): Known hypertension, currently on amlodipine 5 mg once daily "
+        "[S7 E1].",
+        PLAN_E1,
+    )
+    assert out == (
+        "Earlier record (2025-11-14): Known hypertension, was on amlodipine 5 mg once daily."
+    )

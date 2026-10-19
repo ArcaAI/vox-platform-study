@@ -810,7 +810,9 @@ def _supported_citations(
                 current = ""
             date = next((entry.date for entry in holders if entry.date), None)
             # TASK-1079 item 8 — one label for every clinic record: "Earlier record (<date>)".
-            current += "Earlier record" + (f" ({date})" if date else "") + ": "
+            # Round 11 follow-up — a sentence that already carries it is not labelled twice.
+            if not _RECORD_LABEL_PARTS.match(moved):
+                current += "Earlier record" + (f" ({date})" if date else "") + ": "
             current += moved + stop
         rendered.append(current)
     return "\n".join(rendered) if changed else body
@@ -1499,7 +1501,10 @@ def _directive_grams(plan: NotePlanV1) -> set[tuple[str, ...]]:
 
 
 def _echoes(text: str, grams: set[tuple[str, ...]]) -> bool:
-    words = _plain_words(text)
+    # Round 11 follow-up — a record's or an encounter's label is not what the sentence copies: the
+    # post-pass's own "Encounter 1 (2026-10-19 07:18 UTC):" shares its time with the ledger's labels
+    # (e2e r11: "Encounter 1 (…): Allergy: penicillin (rash) [S5 E1]." went as a directive echo).
+    words = _plain_words(_LEADS.sub(" ", text))
     if len(words) < _ECHO_MIN_WORDS:
         return False
     covered: set[int] = set()
@@ -3191,7 +3196,15 @@ def _checked_record_labels(
         marker, date = m.group("marker"), (m.group("date") or "").strip() or None
         cites = " ".join(_CITATION.findall(sentence.text))
         text: str | None = sentence.text
-        if _TRANSCRIPT_LABEL.search(cites):
+        # Round 11 follow-up — a dated record that states it keeps its label, transcript-cited or
+        # not: the clinic sheet's "Allergy: penicillin (rash)" is content (a citation its line does
+        # not state is the citation step's to drop). Its date is the sheet's that states it.
+        dated = [e for e in _record_holders(rest, entries) if e.date] if cites else []
+        if dated and _TRANSCRIPT_LABEL.search(cites):
+            dates = sorted({e.date for e in dated if e.date}, reverse=True)
+            if date not in dates:
+                text = f"{marker}Earlier record ({dates[0]}): {rest}"
+        elif _TRANSCRIPT_LABEL.search(cites):
             seqs = _cited_encounters(sentence.text, segment_encounters)
             text = f"{marker}{_lead(max(seqs) if seqs else None)}{_capitalised(rest)}"
         elif date and (seq := _encounter_named_by(date, times)) is not None:
