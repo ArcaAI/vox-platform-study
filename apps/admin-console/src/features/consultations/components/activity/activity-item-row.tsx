@@ -4,6 +4,7 @@ import { formatNumber } from '@/shared/format';
 import { useFeatureGates } from '@/shared/feature-gates/use-feature-gates';
 import { GuardrailItemBadge } from '@/shared/guardrail/guardrail-item-badge';
 import { formatDuration, formatRecordingOffset, formatRunCost, formatTokenPair, humanizeEventType } from './activity-format';
+import { previewText } from './preview-text';
 import { parseRecap, recapPlainText } from './recap-model';
 import { StructuredList, parseStructured } from './structured-list';
 
@@ -71,29 +72,21 @@ export function RunMeta({ run }: { run: RunSummary }) {
   );
 }
 
+/** The raw text the row previews: recap sections as plain text, structured data as is. */
 function itemText(entry: ActivityItemEntry): string | null {
   const content = entry.latestVersion.content;
   if (!content) return null;
   const recap = entry.kind === 'ENCOUNTER_RECAP' ? parseRecap(content) : null;
   if (recap) return recapPlainText(recap);
-  return LEGACY_WRAPPED_KINDS.has(entry.kind) ? unwrapLegacySummary(content) : content;
+  return content;
 }
 
-const LEGACY_WRAPPED_KINDS: ReadonlySet<string> = new Set(['NOTE', 'PRE_SUMMARY', 'CASE_NOTE']);
-
-/** Older notes were stored as `{"summary":"..."}`; show the summary text only when that is exactly the shape. */
-function unwrapLegacySummary(content: string): string {
-  if (!content.trimStart().startsWith('{')) return content;
-  try {
-    const parsed: unknown = JSON.parse(content);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const summary = (parsed as { summary?: unknown }).summary;
-      if (typeof summary === 'string') return summary;
-    }
-  } catch {
-    // not JSON — show as is
-  }
-  return content;
+/**
+ * TASK-1079 (D-5) — the feed omits `content` once the page hit its decrypt cap; that is "not loaded",
+ * not "empty".
+ */
+function contentNotLoaded(entry: ActivityItemEntry): boolean {
+  return !('content' in entry.latestVersion);
 }
 
 /** TASK-1050: an item's guardrail warn / block counts (from its notices and evaluations). */
@@ -113,8 +106,10 @@ function guardrailStatusOf(entry: ActivityItemEntry): string | undefined {
 }
 
 function ItemContent({ entry, guardrail }: { entry: ActivityItemEntry; guardrail?: ItemGuardrailCounts }) {
-  const text = itemText(entry);
-  const structured = entry.kind === 'STRUCTURED' && text ? parseStructured(text) : null;
+  const raw = itemText(entry);
+  const structured = entry.kind === 'STRUCTURED' && raw ? parseStructured(raw) : null;
+  // Headings, rules, list markers, citation labels and blank lines never take a preview line.
+  const text = structured ? null : previewText(entry.kind, raw);
   const guardrailStatus = guardrailStatusOf(entry);
   // The gateway's marker wins when present; the derived counts are detail (or the fallback without it).
   const showGuardrail = guardrailStatus !== undefined ? guardrailStatus !== 'clean' : !!guardrail && (guardrail.warn > 0 || guardrail.block > 0);
@@ -136,7 +131,11 @@ function ItemContent({ entry, guardrail }: { entry: ActivityItemEntry; guardrail
         </p>
       ) : (
         <p className="text-muted-foreground text-sm">
-          {entry.media?.durationMs !== undefined ? `Media · ${formatDuration(entry.media.durationMs)}` : 'No text content'}
+          {entry.media?.durationMs !== undefined
+            ? `Media · ${formatDuration(entry.media.durationMs)}`
+            : contentNotLoaded(entry)
+              ? 'Preview not loaded — open to read'
+              : 'No text content'}
         </p>
       )}
       {entry.segment ? (

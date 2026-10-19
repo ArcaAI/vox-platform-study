@@ -147,6 +147,20 @@ export function useItemRuns(id: string, itemId: string | null, version?: number)
   });
 }
 
+/** TASK-1079 — the item detail column's inner tabs, in display order. */
+export const ITEM_DETAIL_TABS = ['content', 'changes', 'run', 'guardrail'] as const;
+export type ItemDetailTab = (typeof ITEM_DETAIL_TABS)[number];
+
+/**
+ * TASK-1079 (D-2 belt) — the item kinds an AI run produces. The AI runs tab asks for these explicitly,
+ * so ASR transcript segments (OD-2: not an AI run) stay out even on a gateway whose `aiRuns` filter
+ * still admits them.
+ */
+export const AI_RUN_KINDS: readonly ActivityKind[] = ['NOTE', 'PRE_SUMMARY', 'CASE_NOTE', 'FACT_LEDGER', 'ENCOUNTER_RECAP', 'STRUCTURED'];
+
+/** TASK-1079 — the note-like kinds the Notes & versions tab lists. */
+export const NOTE_KINDS: readonly ActivityKind[] = ['NOTE', 'PRE_SUMMARY', 'CASE_NOTE', 'ENCOUNTER_RECAP'];
+
 /** Shareable activity view state: filters plus the selected item/version. */
 export const ACTIVITY_PARAM_PARSERS = {
   kinds: parseAsArrayOf(parseAsStringLiteral(ACTIVITY_KINDS)),
@@ -155,13 +169,18 @@ export const ACTIVITY_PARAM_PARSERS = {
   encounterSeq: parseAsInteger,
   item: parseAsString,
   v: parseAsInteger,
-  /** TASK-1078 — the top-level filter group and its client-side sub-filters (see `activity-filters.tsx`). */
-  group: parseAsStringLiteral(['transcript', 'notes', 'ai', 'guardrail', 'other'] as const),
+  /**
+   * TASK-1078 — the Timeline filter group and its sub-filters (see `activity-filters.tsx`). TASK-1079
+   * OD-1 moved "AI runs" out of the Timeline into its own tab; the run sub-filters below now belong to it.
+   */
+  group: parseAsStringLiteral(['transcript', 'notes', 'guardrail', 'other'] as const),
   agent: parseAsString,
   node: parseAsString,
   outcome: parseAsStringLiteral(RUN_OUTCOMES),
   stop: parseAsString,
   gr: parseAsStringLiteral(ACTIVITY_GUARDRAIL_FILTERS),
+  /** TASK-1079 — the item detail column's inner tab. */
+  dt: parseAsStringLiteral(ITEM_DETAIL_TABS),
 };
 
 export function useActivityParams() {

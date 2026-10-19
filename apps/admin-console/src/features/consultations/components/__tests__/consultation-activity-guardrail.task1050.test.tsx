@@ -102,11 +102,11 @@ afterEach(() => {
 });
 
 describe('ConsultationActivityScreen — guardrail', () => {
-  it('offers Activity and Guardrail tabs; the Guardrail tab shows notices and the evaluation grid', async () => {
+  it('offers Timeline and Guardrail tabs; the Guardrail tab shows notices and the evaluation grid', async () => {
     stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     const tab = await screen.findByRole('tab', { name: /guardrail/i });
-    expect(screen.getByRole('tab', { name: /activity/i })).toBeDefined();
+    expect(screen.getByRole('tab', { name: /timeline/i })).toBeDefined();
     fireEvent.mouseDown(tab);
     fireEvent.click(tab);
     expect(await screen.findByRole('grid', { name: /guardrail evaluations/i })).toBeDefined();

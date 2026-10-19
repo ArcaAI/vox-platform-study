@@ -215,6 +215,26 @@ afterEach(() => {
 const titles = () =>
   Array.from(document.querySelectorAll('article[data-slot="timeline-item"]')).map((el) => el.querySelector('[id$="-title"]')?.textContent ?? '');
 
+/** TASK-1079 U1 — each timeline row is one selection button (`selectMode="row"`). */
+const rowButton = (title: string) => {
+  const article = Array.from(document.querySelectorAll('article[data-slot="timeline-item"]')).find(
+    (el) => el.querySelector('[id$="-title"]')?.textContent === title,
+  );
+  return article!.querySelector<HTMLButtonElement>('[data-slot="timeline-item-row-select"]')!;
+};
+
+/** TASK-1079 — the AI runs tab lists one row per produced item; its first cell names the item kind. */
+const runTitles = () =>
+  Array.from(document.querySelectorAll('[data-slot="run-list"] button[data-item-id]')).map(
+    (el) => el.querySelector('.font-medium')?.textContent ?? '',
+  );
+
+const openTab = (root: HTMLElement | Document, name: string) => {
+  const tab = within(root as HTMLElement).getByRole('tab', { name });
+  fireEvent.mouseDown(tab);
+  fireEvent.click(tab);
+};
+
 describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
   it('previews each row in two clamped lines', async () => {
     stub();
@@ -248,29 +268,34 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
     await waitFor(() => expect(activity.at(-1)?.get('kinds')).toBe('PRE_SUMMARY'));
   });
 
-  it('AI runs asks the gateway for AI-produced items and narrows by agent, node, outcome and stop reason server-side', async () => {
+  it('AI runs is its own tab (OD-1): it asks for AI-produced run kinds and narrows by agent, node, outcome and stop reason server-side', async () => {
     const activity = stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
-    fireEvent.click(screen.getByRole('button', { name: 'AI runs' }));
+    // The Timeline no longer carries an AI-runs filter group.
+    expect(within(screen.getByRole('group', { name: /activity type/i })).queryByRole('button', { name: 'AI runs' })).toBeNull();
+    openTab(document, 'AI runs');
     await waitFor(() => expect(activity.at(-1)?.get('aiRuns')).toBe('true'));
+    expect(activity.at(-1)?.get('grouping')).toBe('none');
+    expect(activity.at(-1)?.get('kinds')).toBe('NOTE,PRE_SUMMARY,CASE_NOTE,FACT_LEDGER,ENCOUNTER_RECAP,STRUCTURED');
+    await waitFor(() => expect(runTitles()).toEqual(['Note', 'Pre-summary']));
     const agents = await screen.findByRole('group', { name: /^agent$/i });
     fireEvent.click(within(agents).getByRole('button', { name: 'pre-writer' }));
     await waitFor(() => expect(activity.at(-1)?.get('agent')).toBe('pre-writer'));
-    await waitFor(() => expect(titles()).toEqual(['Pre-summary']));
+    await waitFor(() => expect(runTitles()).toEqual(['Pre-summary']));
     // The selected agent stays offered even though the narrowed page carries only its rows.
     fireEvent.click(within(screen.getByRole('group', { name: /^agent$/i })).getByRole('button', { name: 'All agents' }));
     fireEvent.click(within(await screen.findByRole('group', { name: /^node$/i })).getByRole('button', { name: 'finalize' }));
     await waitFor(() => expect(activity.at(-1)?.get('node')).toBe('finalize'));
-    await waitFor(() => expect(titles()).toEqual(['Note']));
+    await waitFor(() => expect(runTitles()).toEqual(['Note']));
     fireEvent.click(within(screen.getByRole('group', { name: /^node$/i })).getByRole('button', { name: 'All nodes' }));
     fireEvent.click(within(screen.getByRole('group', { name: /^outcome$/i })).getByRole('button', { name: 'Failed' }));
     await waitFor(() => expect(activity.at(-1)?.get('outcome')).toBe('failed'));
-    await waitFor(() => expect(titles()).toEqual(['Pre-summary']));
+    await waitFor(() => expect(runTitles()).toEqual(['Pre-summary']));
     fireEvent.click(within(screen.getByRole('group', { name: /^outcome$/i })).getByRole('button', { name: 'Any outcome' }));
     fireEvent.click(within(screen.getByRole('group', { name: /stop reason/i })).getByRole('button', { name: 'stop' }));
     await waitFor(() => expect(activity.at(-1)?.get('stopReason')).toBe('stop'));
-    await waitFor(() => expect(titles()).toEqual(['Note']));
+    await waitFor(() => expect(runTitles()).toEqual(['Note']));
   });
 
   it('Guardrail keeps flagged items, and warned / blocked / open are gateway filters', async () => {
@@ -296,11 +321,13 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
     const onUrlUpdate = vi.fn();
     const { container } = renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />, { onUrlUpdate });
     await screen.findAllByRole('article');
-    fireEvent.click(screen.getByRole('button', { name: 'Select Note' }));
-    const detail = await screen.findByRole('region', { name: /version history/i });
+    fireEvent.click(rowButton('Note'));
+    const detail = await screen.findByRole('region', { name: 'Note details' });
     await waitFor(() => expect(onUrlUpdate.mock.calls.some(([event]) => event.searchParams.get('item') === 'note-1')).toBe(true));
     expect(container.querySelector('[data-slot="activity-master-detail"]')?.getAttribute('data-columns')).toBe('2');
-    const overview = within(detail).getByRole('region', { name: /^ai run$/i });
+    openTab(detail, 'AI run');
+    await waitFor(() => expect(onUrlUpdate.mock.calls.some(([event]) => event.searchParams.get('dt') === 'run')).toBe(true));
+    const overview = await within(detail).findByRole('region', { name: /^ai run$/i });
     for (const text of [
       'finalize',
       'succeeded · OK',
@@ -325,8 +352,9 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
     expect(runs.textContent).toContain('finalize');
     expect(runs.textContent).toContain('succeeded');
     expect(overview.textContent).toContain('Ended');
-    // TASK-1078 — the item's guardrail notices, with who acknowledged them and when.
-    const item = within(detail).getByRole('heading', { name: /guardrail notices \(1\)/i }).parentElement!;
+    // TASK-1078 — the item's guardrail notices, with who acknowledged them and when (TASK-1079: Guardrail tab).
+    openTab(detail, 'Guardrail');
+    const item = (await within(detail).findByRole('heading', { name: /guardrail notices \(1\)/i })).parentElement!;
     expect(item.textContent).toContain('guardrail.warned');
     expect(item.textContent).toContain('acknowledged · needs acknowledgement');
     expect(item.textContent).toContain('dr-1');
@@ -336,7 +364,7 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
   it('renders structured content as key / value with the raw JSON in a collapsible editor', async () => {
     stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />, { searchParams: '?item=st-1' });
-    const detail = await screen.findByRole('region', { name: /version history/i });
+    const detail = await screen.findByRole('region', { name: 'Structured data details' });
     const content = await within(detail).findByRole('region', { name: /content of v1/i });
     expect(within(content).getByText('Blood pressure')).toBeTruthy();
     expect(within(detail).queryByRole('textbox', { name: /raw json/i })).toBeNull();
@@ -348,9 +376,9 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
   it('closing the detail returns to a single column', async () => {
     stub();
     const { container } = renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />, { searchParams: '?item=note-1' });
-    await screen.findByRole('region', { name: /version history/i });
-    fireEvent.click(screen.getByRole('button', { name: /close version history/i }));
-    await waitFor(() => expect(screen.queryByRole('region', { name: /version history/i })).toBeNull());
+    await screen.findByRole('region', { name: 'Note details' });
+    fireEvent.click(screen.getByRole('button', { name: /close item details/i }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Note details' })).toBeNull());
     expect(container.querySelector('[data-slot="activity-master-detail"]')?.getAttribute('data-columns')).toBe('1');
   });
 
@@ -362,7 +390,7 @@ describe('ConsultationActivityScreen — TASK-1078 redesign', () => {
       window.dispatchEvent(new Event('resize'));
     });
     const sheet = await screen.findByRole('dialog');
-    expect(within(sheet).getByRole('region', { name: /version history/i })).toBeTruthy();
+    expect(within(sheet).getByRole('region', { name: 'Note details' })).toBeTruthy();
     expect(document.querySelector('[data-slot="activity-master-detail"]')?.getAttribute('data-columns')).toBe('1');
   });
 });

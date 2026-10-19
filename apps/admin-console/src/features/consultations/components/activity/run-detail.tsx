@@ -21,7 +21,18 @@ import { formatDuration, formatRunCost, formatTokenPair } from './activity-forma
 const SCROLL_REGION = 'overflow-x-auto rounded-md border focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none';
 
 /** The AI runs that produced the viewed version, one row per workflow step. */
-export function RunDetail({ consultationId, itemId, version }: { consultationId: string; itemId: string; version: number }) {
+export function RunDetail({
+  consultationId,
+  itemId,
+  version,
+  showGuardrail = true,
+}: {
+  consultationId: string;
+  itemId: string;
+  version: number;
+  /** TASK-1079 — the item detail shows the run's guardrail checks on its own Guardrail tab. */
+  showGuardrail?: boolean;
+}) {
   const runs = useItemRuns(consultationId, itemId, version);
   const { gates } = useFeatureGates();
   const traceLinkable = gates['console.workflowHarness.enabled'] === true;
@@ -95,7 +106,7 @@ export function RunDetail({ consultationId, itemId, version }: { consultationId:
         </table>
       </div>
       <RawJson label="Raw run records (JSON)" json={JSON.stringify(runs.data, null, 2)} />
-      <RunGuardrailChecks consultationId={consultationId} runIds={runs.data.map((run) => run.runId)} />
+      {showGuardrail ? <RunGuardrailChecks consultationId={consultationId} runIds={runs.data.map((run) => run.runId)} /> : null}
     </div>
   );
 }
