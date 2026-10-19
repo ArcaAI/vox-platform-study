@@ -9572,12 +9572,15 @@ return 0`;
     const entry: { generation: number; value: Promise<EntityHygieneOptions>; settled?: EntityHygieneOptions } = {
       generation: session.generation,
       // TASK-1079 r14 lane V (e) — the live chip filter (settings) beside the row's own hygiene.
-      value: Promise.all([row, this.resolveLiveChipFilter(session.tenantId)]).then(
-        ([hygiene, chips]): EntityHygieneOptions =>
+      // TASK-1079 r15 lane V (f) — and, while the note's output language is English (the owner's
+      // English-only rule), no chip in another script (the ml-en run's Malayalam-script chips).
+      value: Promise.all([row, this.resolveLiveChipFilter(session.tenantId), this.sessionPlatformOutputLanguage(session)]).then(
+        ([hygiene, chips, outputLanguage]): EntityHygieneOptions =>
           (entry.settled = {
             ...hygiene,
             stoplist: [...new Set([...(hygiene.stoplist ?? []), ...chips.stoplist])],
             minConfidence: chips.minConfidence,
+            latinScriptOnly: platformOutputLanguage(outputLanguage).tag.split('-')[0]!.toLowerCase() === 'en',
           }),
       ),
     };

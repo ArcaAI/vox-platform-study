@@ -60,6 +60,16 @@
  *    sulfa") with only spaces / `:` / `-` / filler words / other mentions' words between (a comma
  *    only inside such a list), or directly followed by one ("penicillin allergy"). A drug merely in
  *    the same sentence ("No known allergies, takes metformin") is not relabelled.
+ *
+ * TASK-1079 r15 lane V (f) (e2e r15: "Penicillin" served as DIAGNOSTIC_PROCEDURE, "pulse" as one, the
+ * chips "second" / "time" / "years", Malayalam-script chips in an English note):
+ *  - A DRUG IS NEVER A PROCEDURE — a span that IS a lexicon term (the row's own drug list) under a
+ *    procedure label (`*_PROCEDURE`, the NER label family for what is performed) takes the lexicon's
+ *    label; the allergy relabel then reads it like any medication. With no lexicon nothing changes.
+ *  - BARE UNIT / TIME / MEASUREMENT WORDS — a span with no digit made only of unit, time or measurement
+ *    names ("years", "second", "time", "pulse") carries no value and is no finding (unless lexicon-labelled).
+ *  - SCRIPT — per call, `latinScriptOnly` (set while the note's output language is English, the owner's
+ *    English-only rule): a span carrying a letter outside the Latin script is no chip.
  */
 import type { LiveSummaryEntityDto } from '../dto';
 
@@ -112,6 +122,11 @@ export interface EntityHygieneOptions {
   vitalPrefix?: string;
   /** TASK-1077 — per call, never config: the text the mentions are read in (the note). Enables ALLERGY and BARE VALUES context. */
   contextText?: string;
+  /**
+   * TASK-1079 r15 lane V (f) — per call, never config: the note is written in a Latin-script language
+   * (English, the owner's rule), so a span carrying another script's letters is no chip.
+   */
+  latinScriptOnly?: boolean;
 }
 
 /**
@@ -120,7 +135,18 @@ export interface EntityHygieneOptions {
  */
 export type EntityHygieneConfig = Pick<
   EntityHygieneOptions,
-  'labelRules' | 'stoplist' | 'fillerWords' | 'minChars' | 'labelPrecedence' | 'dropLabels' | 'allergyLabel' | 'allergyCues' | 'allergyFrom' | 'valueContextCues' | 'vitalLabel' | 'vitalPrefix'
+  | 'labelRules'
+  | 'stoplist'
+  | 'fillerWords'
+  | 'minChars'
+  | 'labelPrecedence'
+  | 'dropLabels'
+  | 'allergyLabel'
+  | 'allergyCues'
+  | 'allergyFrom'
+  | 'valueContextCues'
+  | 'vitalLabel'
+  | 'vitalPrefix'
 >;
 
 const NUMBER_UNITS: Record<string, number> = {
@@ -239,12 +265,14 @@ export function normalizeEntityText(text: string): string {
     // TASK-1076 — "1000mg" reads as "1000 mg", "150 / 95" as "150/95".
     .replace(/(\d)([a-z]+)\b/g, '$1 $2')
     .replace(/(\d) ?\/ ?(\d)/g, '$1/$2');
-  return numberWordsToDigits(plain)
-    .split(' ')
-    .map((word) => UNIT_ALIASES[word] ?? word)
-    .join(' ')
-    // TASK-1076 — a spoken ratio ("150 over 95", a blood pressure) is the written one.
-    .replace(/(^|\s)(\d+) over (\d+)(?=\s|$)/g, '$1$2/$3');
+  return (
+    numberWordsToDigits(plain)
+      .split(' ')
+      .map((word) => UNIT_ALIASES[word] ?? word)
+      .join(' ')
+      // TASK-1076 — a spoken ratio ("150 over 95", a blood pressure) is the written one.
+      .replace(/(^|\s)(\d+) over (\d+)(?=\s|$)/g, '$1$2/$3')
+  );
 }
 
 /** TASK-1076 — a comparison form of a word: "climbing" = "climb", "stairs" = "stair". Never served. */
@@ -332,7 +360,13 @@ function valueInContext(context: string, value: string, cues: readonly string[],
 }
 
 /** TASK-1077 — ALLERGY: some occurrence of `text` in `context` is stated as an allergy (see the module doc). */
-function statedAsAllergy(context: string, text: string, cues: readonly string[], filler: ReadonlySet<string>, mentionWords: ReadonlySet<string>): boolean {
+function statedAsAllergy(
+  context: string,
+  text: string,
+  cues: readonly string[],
+  filler: ReadonlySet<string>,
+  mentionWords: ReadonlySet<string>,
+): boolean {
   const cueAlt = wordAlternation(cues);
   if (!cueAlt) return false;
   const own = new Set(normalizeEntityText(text).split(' '));
@@ -356,6 +390,34 @@ function statedAsAllergy(context: string, text: string, cues: readonly string[],
     return !between.includes(',') || (listWord?.test(between) ?? false);
   });
 }
+
+/**
+ * TASK-1079 r15 lane V (f) — words that name a unit, a span of time or a measurement and say nothing
+ * without their number (after {@link normalizeEntityText}, so unit spellings are already abbreviated).
+ * Spelling vocabulary of the rule, not clinical config: "5 years" and "pulse 88" keep their digit.
+ */
+const BARE_VALUE_WORDS: ReadonlySet<string> = new Set(
+  'second seconds minute minutes min mins hour hours hr hrs day days week weeks month months year years yr yrs time times moment while mg mcg g kg ml mmol units iu mmhg bpm percent'.split(
+    ' ',
+  ),
+);
+/**
+ * A measurement named by ONE word ("pulse") and no value. A two-word name ("blood pressure", "heart
+ * rate") stays a finding, as TASK-1075 decided.
+ */
+const BARE_MEASUREMENT_NAMES: ReadonlySet<string> = new Set('pulse bp temperature temp weight height spo2 saturation vitals'.split(' '));
+
+function isBareValueWord(norm: string, filler: ReadonlySet<string>): boolean {
+  if (/\d/.test(norm)) return false;
+  const words = norm.split(' ').filter((word) => !filler.has(word));
+  if (words.length === 0) return false;
+  return words.every((word) => BARE_VALUE_WORDS.has(word)) || (words.length === 1 && BARE_MEASUREMENT_NAMES.has(words[0]!));
+}
+
+/** TASK-1079 r15 lane V (f) — a letter (or combining mark) of a script other than Latin. */
+const NON_LATIN_LETTER = /(?![\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])[\p{L}\p{M}]/u;
+/** TASK-1079 r15 lane V (f) — the NER label family for what is PERFORMED (DIAGNOSTIC_PROCEDURE, THERAPEUTIC_PROCEDURE). */
+const PROCEDURE_LABEL = /(?:^|_)procedures?$/i;
 
 /** Dose-unit spellings (after {@link normalizeEntityText}) a drug span may carry beside its number. */
 const DOSE_UNITS: ReadonlySet<string> = new Set(['mg', 'mcg', 'g', 'kg', 'ml', 'mmol', 'units', 'iu', '%']);
@@ -418,7 +480,13 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
   const allergyLabel = options.allergyLabel?.trim();
   const allergyCues = options.allergyCues ?? [];
   const allergyFrom = options.allergyFrom ? new Set(options.allergyFrom.map(lower)) : null;
-  const mentionWords = new Set(entities.flatMap((entity) => normalizeEntityText(entity.text ?? '').split(' ').filter(Boolean)));
+  const mentionWords = new Set(
+    entities.flatMap((entity) =>
+      normalizeEntityText(entity.text ?? '')
+        .split(' ')
+        .filter(Boolean),
+    ),
+  );
   const valueCues = options.valueContextCues ?? [];
   const vitalLabel = options.vitalLabel?.trim();
   const vitalPrefix = options.vitalPrefix?.trim();
@@ -432,9 +500,14 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
     if (text.length > maxChars || text.split(/\s+/).length > maxWords) return;
     if (isSentenceShaped(text)) return;
 
+    // TASK-1079 r15 lane V (f) — an English note shows no other script's chip.
+    if (options.latinScriptOnly && NON_LATIN_LETTER.test(text)) return;
     let norm = normalizeEntityText(text);
     if (!norm) return;
-    const rule = rules.find((r) => r.terms.has(norm) && (!r.from || r.from.has(entity.type.trim().toLowerCase())));
+    // TASK-1079 r15 lane V (f) — a lexicon drug under a procedure label is the lexicon's, whatever `from` lists.
+    const rule = rules.find(
+      (r) => r.terms.has(norm) && (!r.from || r.from.has(entity.type.trim().toLowerCase()) || PROCEDURE_LABEL.test(entity.type.trim())),
+    );
     let next = rule && rule.to !== entity.type ? { ...entity, type: rule.to } : entity;
     let allergy = false;
     const lexicon = rules.some((r) => r.terms.has(norm) && r.to === next.type);
@@ -479,6 +552,8 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
     if (!lexicon && minConfidence !== undefined && typeof confidence === 'number' && confidence < minConfidence) return;
     const allFiller = filler.size > 0 && norm.split(' ').every((word) => filler.has(word));
     if (!lexicon && (stop.has(norm) || allFiller || bareNumber || (norm.length < minChars && !/\d/.test(norm)))) return;
+    // TASK-1079 r15 lane V (f) — "years", "second", "time", "pulse": a unit / time / measurement word without its value.
+    if (!lexicon && isBareValueWord(norm, filler)) return;
     const words = norm.split(' ');
     const content = words.filter((word) => !filler.has(word)).map(stem);
     // TASK-1078 — a drug span is the drug's lexicon term plus dose words only ("metformin 500 mg").
@@ -505,7 +580,8 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
     const better =
       !held ||
       (candidate.allergy && !held.allergy) ||
-      (candidate.allergy === held.allergy && candidate.lexicon && !held.lexicon) || (candidate.allergy === held.allergy && candidate.lexicon === held.lexicon && rank(candidate.entity.type) < rank(held.entity.type));
+      (candidate.allergy === held.allergy && candidate.lexicon && !held.lexicon) ||
+      (candidate.allergy === held.allergy && candidate.lexicon === held.lexicon && rank(candidate.entity.type) < rank(held.entity.type));
     if (better) winners.set(candidate.norm, candidate);
   }
   let unique = [...winners.values()].sort((a, b) => firstSeen.get(a.norm)! - firstSeen.get(b.norm)!);
@@ -539,7 +615,9 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
         continue;
       }
       // Same content: keep the shorter span, then the earlier one.
-      const innerFirst = inner.words.length < outer.words.length || (inner.words.length === outer.words.length && firstSeen.get(inner.norm)! < firstSeen.get(outer.norm)!);
+      const innerFirst =
+        inner.words.length < outer.words.length ||
+        (inner.words.length === outer.words.length && firstSeen.get(inner.norm)! < firstSeen.get(outer.norm)!);
       const loser = innerFirst ? outer : inner;
       if (!loser.lexicon) dropped.add(loser);
     }
