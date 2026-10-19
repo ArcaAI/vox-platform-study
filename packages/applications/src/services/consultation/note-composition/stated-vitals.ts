@@ -81,17 +81,47 @@ export function readingsStatedIn(lines: ReadonlyArray<{ label: string; text: str
   const seen = new Set<string>();
   for (const line of lines) {
     const text = line.text.toLowerCase().replace(/\s+/g, ' ');
+    const stated: Array<{ vital: StatedVital; rendered: string }> = [];
     for (const { vital, pattern, render } of PATTERNS) {
       pattern.lastIndex = 0;
       for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
         const rendered = render(match);
-        if (!rendered || seen.has(rendered)) continue;
-        seen.add(rendered);
-        readings.push({ vital, text: rendered, label: line.label });
+        if (rendered) stated.push({ vital, rendered });
       }
+    }
+    if (!stated.some((reading) => reading.vital === 'BP')) {
+      const later = laterSentenceBp(text);
+      if (later) stated.push({ vital: 'BP', rendered: later });
+    }
+    for (const { vital, rendered } of stated) {
+      if (seen.has(rendered)) continue;
+      seen.add(rendered);
+      readings.push({ vital, text: rendered, label: line.label });
     }
   }
   return readings;
+}
+
+const BP_NAMED = new RegExp(`${NO_LETTER_BEFORE}(?:bp|b\\.p\\.?|blood pressure)${NO_LETTER_AFTER}`);
+const PAIRED_VALUE = /(?<![\d/.])(\d{2,3})\s*\/\s*(\d{2,3})(?![\d/]|\.\d)/g;
+
+/**
+ * TASK-1079 r14 — a line that names the blood pressure and reads its value out in a later sentence
+ * ("The nurse checked your blood pressure again. It is 146/90, and your pulse is 82", e2e r14 S66 E2):
+ * the BP pattern stops at the full stop. One transcript line is one utterance, so its ONE paired value
+ * after the name (systolic above diastolic) is the BP. `null` when the line names none, or reads out
+ * no pair or more than one. Only for a line the BP pattern finds no reading in. Mirrors the harness
+ * (coverage.py `_line_readings`).
+ */
+function laterSentenceBp(text: string): string | null {
+  const named = BP_NAMED.exec(text);
+  if (!named) return null;
+  const pairs = new Set<string>();
+  PAIRED_VALUE.lastIndex = named.index + named[0].length;
+  for (let match = PAIRED_VALUE.exec(text); match; match = PAIRED_VALUE.exec(text)) {
+    if (Number(match[1]) > Number(match[2])) pairs.add(`${match[1]}/${match[2]}`);
+  }
+  return pairs.size === 1 ? `BP ${[...pairs][0]} mmHg` : null;
 }
 
 /**
@@ -131,8 +161,22 @@ function vitalsCarriedBy(clinicLine: string): Set<StatedVital> {
  * consultation's transcript states. The readings themselves (each cited) are carried ONCE, in the
  * note plan's Today block — not repeated here. Unchanged when no reading is one the line carries.
  */
-export function withSupersedingReadings(clinicLine: string, readings: readonly StatedReading[]): string {
+export function withSupersedingReadings(
+  clinicLine: string,
+  readings: readonly StatedReading[],
+  options: { measuredThisVisit?: boolean } = {},
+): string {
   const carried = vitalsCarriedBy(clinicLine);
+  if (options.measuredThisVisit) {
+    // TASK-1079 r14 — a set the clinic measured at this visit's start is this visit's: a reading that
+    // repeats its value confirms it, one of another value supersedes that vital only, and the vitals
+    // it carries that nobody contradicts stay this visit's measured readings.
+    const contradicted = [...new Set(contradictingReadings(clinicLine, readings).map((reading) => reading.vital))];
+    if (contradicted.length === 0) return clinicLine;
+    const head = `${clinicLine} — measured at this visit's start: the ${contradicted.join(', ')} stated in this consultation (Today block) supersede it.`;
+    const others = [...carried].filter((vital) => !contradicted.includes(vital));
+    return others.length === 0 ? head : `${head} Its ${others.join(', ')} stay this visit's measured readings.`;
+  }
   const vitals = [...new Set(readings.filter((reading) => carried.has(reading.vital)).map((reading) => reading.vital))];
   if (vitals.length === 0) return clinicLine;
   const head = `${clinicLine} — clinic record, not this visit's reading: the ${vitals.join(', ')} stated in this consultation (Today block) supersede it.`;
@@ -142,4 +186,26 @@ export function withSupersedingReadings(clinicLine: string, readings: readonly S
   if (others.length === 0) return head;
   const recorded = /recorded (\d{4}-\d{2}-\d{2})/.exec(clinicLine)?.[1];
   return `${head} Its ${others.join(', ')} are the clinic's earlier record${recorded ? ` (${recorded})` : ''}, never this visit's vitals.`;
+}
+
+/**
+ * TASK-1079 r14 — the readings that contradict a clinic vitals line: each of a vital the line carries,
+ * when no reading of that vital states the line's own value. A spoken "146/90" against a measured
+ * BP 146/90 confirms it; a spoken 138/84 contradicts it.
+ */
+export function contradictingReadings(clinicLine: string, readings: readonly StatedReading[]): StatedReading[] {
+  const carried = vitalsCarriedBy(clinicLine);
+  const measured = new Set(readingsStatedIn([{ label: '', text: clinicLine }]).map((reading) => reading.text));
+  const confirmed = new Set(readings.filter((reading) => measured.has(reading.text)).map((reading) => reading.vital));
+  return readings.filter((reading) => carried.has(reading.vital) && !confirmed.has(reading.vital));
+}
+
+/**
+ * TASK-1079 r14 — the clinic line's values without those of the given vitals (`BP 146/90 mmHg · HR 82
+ * bpm` less BP is `HR 82 bpm`); `null` when no value of a vital is left.
+ */
+export function clinicValuesWithout(values: string, vitals: readonly StatedVital[]): string | null {
+  const kept = values.split(/\s*·\s*/).filter((part) => part && !vitals.some((vital) => part.startsWith(`${vital} `)));
+  const line = kept.join(' · ');
+  return vitalsCarriedBy(` ${line}`).size > 0 ? line : null;
 }

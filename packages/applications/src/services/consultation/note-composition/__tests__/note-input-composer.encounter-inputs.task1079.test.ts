@@ -136,13 +136,19 @@ describe('D5 — vitals sent at a later encounter’s open are that encounter’
     );
   });
 
-  it('a reading spoken in the same encounter still supersedes them', async () => {
+  it('a reading spoken in the same encounter still supersedes the vital it states', async () => {
     const { line, today } = await compose(
       snapshot({ vitalsEncounterSeq: 2, encounter2: [...ENCOUNTER_2, { seq: 21, text: 'Your BP now is 138/84.' }] }),
     );
 
-    expect(line).toMatch(/not this visit's reading: the BP stated in this consultation \(Today block\) supersede it/);
-    expect(today).not.toContain('Vitals measured for the current visit');
+    expect(line).toMatch(
+      /measured at this visit's start: the BP stated in this consultation \(Today block\) supersede it\. Its HR stay this visit's measured readings\./,
+    );
+    // TASK-1079 r14 — the row keeps the vital the encounter does not contradict (the pulse).
+    expect(today).toContain(
+      'Vitals measured for the current visit (Encounter 2, 2026-10-19 04:34 UTC), sent by the clinic at its start: HR 78 bpm [R1]',
+    );
+    expect(today).not.toContain('sent by the clinic at its start: BP 142/90');
     expect(today).toContain('BP 138/84 mmHg [S21 E2]');
   });
 
