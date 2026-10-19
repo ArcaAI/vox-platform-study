@@ -9,6 +9,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { LiveDocumentationService } from '../live-documentation.service';
 import { parseImportantFindings } from '../realtime/parse-findings';
 import type { LiveSummaryEntityDto } from '../dto';
+import {
+  CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_DEFAULT,
+  CONSULTATION_REALTIME_ENTITY_STOPLIST_DEFAULT,
+} from '../../../settings-registry/descriptors/consultation-realtime.descriptors';
 
 const CID = 'consultation-1076-ner';
 
@@ -67,7 +71,9 @@ describe('TASK-1076 — the live view applies the NER row hygiene', () => {
     const hygiene = await internals.entityHygieneFor(session);
     await internals.entityHygieneFor(session);
     expect(resolveDefault).toHaveBeenCalledTimes(1);
-    expect(hygiene).toMatchObject({ stoplist: ['sugars', 'blood pressure'], minChars: 3 });
+    // TASK-1079 r14 lane V (e) — the live chip filter's stoplist is merged beside the row's.
+    expect(hygiene).toMatchObject({ minChars: 3 });
+    expect(hygiene.stoplist).toEqual(expect.arrayContaining(['sugars', 'blood pressure']));
     session.generation += 1;
     await internals.entityHygieneFor(session);
     expect(resolveDefault).toHaveBeenCalledTimes(2);
@@ -89,6 +95,10 @@ describe('TASK-1076 — the live view applies the NER row hygiene', () => {
     Object.assign(service as object, { routingPolicies: undefined });
     service.start({ consultationId: CID, tenantId: 't' } as never);
     const internals = service as unknown as Internals;
-    await expect(internals.entityHygieneFor(internals.sessions.get(CID)!)).resolves.toEqual({});
+    // TASK-1079 r14 lane V (e) — the code defaults now include the live chip filter's (no row hygiene).
+    await expect(internals.entityHygieneFor(internals.sessions.get(CID)!)).resolves.toEqual({
+      stoplist: [...CONSULTATION_REALTIME_ENTITY_STOPLIST_DEFAULT],
+      minConfidence: CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_DEFAULT,
+    });
   });
 });

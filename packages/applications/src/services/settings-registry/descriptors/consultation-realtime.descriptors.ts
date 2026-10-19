@@ -108,6 +108,22 @@ export const CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MIN = 5_000;
 export const CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX = 60_000;
 
 /**
+ * TASK-1079 r14 lane V (e) — the LIVE CHIP filter. e2e r14 served "traffic" (from "the traffic was
+ * terrible") as a DISEASE_DISORDER chip at NER confidence 0.096, and "office", "clear" ("the chest is
+ * clear") and "parents" beside it. Two knobs, both tenant → SYSTEM, both open-to-default:
+ *  - a STOPLIST of common non-clinical surface forms, merged with the selected NER row's own
+ *    `labelTaxonomy.stoplist` (a lexicon-labelled mention is still kept);
+ *  - a minimum NER CONFIDENCE (the score the NER response already carries); a mention with no score is
+ *    kept, and 0 turns the floor off.
+ * Read once per flush generation with the row hygiene. Deliberately NOT in
+ * {@link CONSULTATION_REALTIME_DEFAULTS} (the per-flush budget batch).
+ */
+export const CONSULTATION_REALTIME_ENTITY_STOPLIST_KEY = 'consultation.realtime.entities.stoplist';
+export const CONSULTATION_REALTIME_ENTITY_STOPLIST_DEFAULT: readonly string[] = ['traffic', 'office', 'clear', 'parents', 'lab', 'area'];
+export const CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_KEY = 'consultation.realtime.entities.minConfidence';
+export const CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_DEFAULT = 0.15;
+
+/**
  * Code defaults for the `consultation.realtime.*` runtime budgets — the single source
  * of truth shared by the descriptors below and the live-documentation consumer.
  */
@@ -280,6 +296,51 @@ export const CONSULTATION_REALTIME_SETTINGS: SettingDescriptor[] = [
         value > CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX
       ) {
         return `${CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_KEY} must be a whole number of milliseconds between ${CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MIN} and ${CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MAX}.`;
+      }
+    },
+  },
+  {
+    key: CONSULTATION_REALTIME_ENTITY_STOPLIST_KEY,
+    tier: 'global-kv',
+    dataType: 'string[]',
+    sensitivity: 'internal',
+    // A tenant may hold its own view of what is noise in its clinics; absent ⇒ the platform list.
+    maxScope: 'tenant',
+    editableBy: 'GlobalSetting',
+    globalOnly: false,
+    failMode: 'open-to-default',
+    category: 'Agentic Context',
+    label: 'Live chips: non-clinical words',
+    description:
+      'Surface forms the live consultation view never shows as a highlighted finding chip (case-insensitive, whole mention), added to the selected NER model\'s own stoplist. For common words the NER model mislabels ("traffic" as a disease, "clear" as a lab value). A term the model\'s lexicon labels is still shown. Read at the next live flush.',
+    default: [...CONSULTATION_REALTIME_ENTITY_STOPLIST_DEFAULT],
+    validate: (value: unknown): string | void => {
+      if (
+        !Array.isArray(value) ||
+        value.length > 200 ||
+        !value.every((term) => typeof term === 'string' && term.trim().length > 0 && term.length <= 80)
+      ) {
+        return `${CONSULTATION_REALTIME_ENTITY_STOPLIST_KEY} must be a list of at most 200 non-empty words or phrases of up to 80 characters.`;
+      }
+    },
+  },
+  {
+    key: CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_KEY,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    maxScope: 'tenant',
+    editableBy: 'GlobalSetting',
+    globalOnly: false,
+    failMode: 'open-to-default',
+    category: 'Agentic Context',
+    label: 'Live chips: minimum NER confidence',
+    description:
+      "A mention the NER model scores below this is not shown as a live finding chip (0 shows every mention). The score is the one the NER response carries; a mention with no score, and a term the model's lexicon labels, is always shown. Read at the next live flush.",
+    default: CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_DEFAULT,
+    validate: (value: unknown): string | void => {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
+        return `${CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_KEY} must be a number between 0 and 1.`;
       }
     },
   },
