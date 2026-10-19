@@ -430,6 +430,8 @@ export class ConsultationWorkflowDispatchService implements IConsultationWorkflo
           supersedeTriggerId: triggerId,
           // TASK-1068 — the replaced run's outcome, so the new run's note can say `retry`.
           ...(claimed.runStatus && claimed.runStatus !== 'RUNNING' ? { supersededRunStatus: claimed.runStatus } : {}),
+          // TASK-1079 r14 — a section regenerate: the new run's handoff composes a `section_regen` plan.
+          ...(input.sectionKeys?.length ? { regenerateSectionKeys: [...input.sectionKeys] } : {}),
         });
         try {
           await this.consultationRepository.updateWithVersion(consultationId, consultation, expectedVersion);
