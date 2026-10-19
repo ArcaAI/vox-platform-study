@@ -236,8 +236,8 @@ def test_the_earlier_record_label_is_written_once_per_block() -> None:
         "consumption. Earlier record (2025-06-20): Pupils BERL.",
     )
     assert out == (
-        "Earlier record (2025-07-08): Total thyroidectomy. Papillary thyroid carcinoma, classic "
-        "subtype. Occasional ethanol consumption. Earlier record (2025-06-20): Pupils BERL."
+        "Earlier record (2025-07-08): Total thyroidectomy; Papillary thyroid carcinoma, classic "
+        "subtype; Occasional ethanol consumption. Earlier record (2025-06-20): Pupils BERL."
     )
 
 
@@ -249,7 +249,7 @@ def test_a_labelled_list_is_one_block() -> None:
         "- Earlier record (2025-06-20): Pupils BERL.",
     )
     assert out == (
-        "- Earlier record (2025-07-08): Total thyroidectomy. Papillary thyroid carcinoma, classic "
+        "- Earlier record (2025-07-08): Total thyroidectomy; Papillary thyroid carcinoma, classic "
         "subtype.\n- Earlier record (2025-06-20): Pupils BERL."
     )
 
