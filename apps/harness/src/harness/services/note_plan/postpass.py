@@ -3323,6 +3323,10 @@ def _without_heading_echo(body: str, title: str) -> str:
         words = _heading_words(m.group("label"))
         if len(words) < 2 or not _contiguous_in(words, heading):
             return m.group(0)
+        # A proper prefix of a compound heading is the template's own field label ("Prepared
+        # By: Dr. Menon" under "Prepared By & Signatories") — content, not an echo.
+        if len(words) < len(heading) and heading[: len(words)] == words:
+            return m.group(0)
         rest = body[m.end() :]
         lead = m.group("lead")
         return lead if not rest[:1].islower() else lead + "\x00"
