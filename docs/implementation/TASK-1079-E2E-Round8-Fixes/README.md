@@ -1,6 +1,6 @@
 # TASK-1079 — E2E round 8 fixes (step 1: mock-data fixes + console design)
 
-**Status:** Review — step 1 done; awaiting owner review (step 2) before the local ALaaS e2e (step 3).
+**Status:** In Progress — steps 1–2 merged; step 3 local e2e run 2026-10-19 found defects (see §E2E round 9).
 **Type:** bugfix · **Branch:** `dev-2.2` (HOPE), `task-1079-a1` (ALaaS, unmerged, cut from `design/web-ui-shadcn-redesign`)
 **Predecessor:** TASK-1078 (round-8 e2e findings).
 
@@ -200,3 +200,53 @@ Notes & versions, AI runs, Guardrail, Encounters), with lanes B1/B2/U1/C1/C2.
   removal deleting clinical text, inherited warning ack), 6+ medium. Wave 2 lanes R, P, G2, L merged; kill-switch
   descriptor + ";" test expectations `e9da9f711`.
 - 2026-10-19 — Wave-2 gate: one harness test updated for the any-encounter return restore; harness 4275 passed. Status Review.
+
+## Step 2 (owner approved all recommendations, 2026-10-19)
+
+Lanes S (R1/R2 defaults 0.15/0.8, "Not discussed" wording, P1–P3; P4 skipped — conflicts with ArcaAI's frozen
+template, needs owner; P5 already shipped; decisions 10, 12), B (history backend: aiRuns AI-only, synthesized
+current version, derived changeSource, tenant-scoped getVersion, `changedByName`, v1 row for pre-summaries),
+C (console: timeline `selectMode='row'`, five-tab session page, item detail, previewText, list drawer "Open
+session"). Merged to dev-2.2 (`809e59f84`); ALaaS `task-1079-a1` merged into `design/web-ui-shadcn-redesign`
+(`baaa1ef`). Gates: all green (470 s); admin-console 5180 tests, typecheck, lint green.
+
+## E2E round 9 — local ALaaS → local HOPE (2026-10-19)
+
+Setup: `pnpm db:all` (owner consent) then `NODE_ENV=development RUN_SEED=all pnpm db:seed` (db:all skips seeding
+without `RUN_SEED`); Redis flushed; `pnpm stack:dev` (gemma-4-e2b-it-qat loaded, owner approved); SYSTEM
+`AiProviderConnection(lm-studio).baseUrl` set to `http://localhost:1234/v1` (seed default is the cluster host
+unless `SEED_LMSTUDIO_BASE_URL`); ALaaS broker on 4100 with `HOPE_API_URL=http://localhost:8868` and the seeded
+`SDK_ARCAAI` key (the ALaaS `.env` `HOPE_API_KEY` is not a seeded key). Driver/evidence: `.e2e-tools/t1079/`.
+Run: patient 790002, consultation `01a1526e-d32a-7715-a7da-218e41964b9d` — e1 new, e2 revisit, regenerate ×2,
+EMR sign-off (v5, CLOSED_COMPLETE), reopen refused by tenant policy.
+
+**Passed:** no "(Note: the draft…)"; no greetings/LaTeX; exam holds only today's BP; "Not discussed" casing;
+"come back with the ECG/troponin results" (e1); ECG result in Investigations (v1–v3); live chips not duplicated;
+interval identical live/final; guardrail notices — no doubling, no false pii_leak, re-raise re-stamped to the new
+run; checkpoint worker healthy once seeded; console session page renders (tabs, stats, v5 · 5 versions, author
+names).
+
+**Failed / new defects:**
+1. Ledger id leaks into the note: "[S10 E1] E1-F6 order: Sending for a troponin…" (Review of Previous Plan, all e2 versions).
+2. Regression guard false gaps: inflection ("Increasing"/"increased") and number words ("five hundred"/"500",
+   superseded today) → `AWAITING_REVIEW NOTE_COVERAGE_GAPS`.
+3. Final note keeps clinic medicine as current ("Earlier record (2025-11-14): … currently on amlodipine") — the
+   "was on" rewrite is live-only.
+4. Earlier records: e2 revisit notes contain none (prior visits stored only on encounter 1); neurology record
+   unlabelled ("Previous record noted occasional dizziness…"); "ocassional" never reached a note.
+5. Revisit open vitals 142/90 (structured item, encounter 2) never rendered.
+6. History of Illness = complaint copy (kept because the only other HoI text was clinic).
+7. Patient complaint text placed in Investigations (e1, e2 v1/v3).
+8. v2 worse than v1 (Presenting Complaints from encounter 1 uncited, BP twice); v3 Plan/Follow-Up duplicate.
+9. Live: e1 live note never generated — realtime lane refused `PROMPT_SCREENING_UNAVAILABLE` (local PG2 is a gated
+   HF model, 401 → nlp circuit open → all inbound checks UNVERIFIED); e2 live "No plan was made today" despite
+   stated plan; ECG under "General Exam".
+10. A finalize WorkflowRun stays RUNNING forever after the LLM was unreachable (run `01a15263-e871-…`).
+11. ALaaS: encounter-2 events re-notify encounter 1's notification row; `generated_summary` only written at
+    save and `processing_status` stays `pending` after sign-off.
+12. Console: previews lead with "Not discussed" / bare "Heading:" lines; pre-summary authored "Ai model · <doctor>".
+
+**Needs owner:** PG2 (prompt-screening classifier) locally needs a gated model download — model approval; whether
+the realtime lane should fail closed when screening is unavailable; P4 (ArcaAI frozen template vs "Not discussed").
+
+- 2026-10-19 — Step 2 merged (S, B, C) + ALaaS A1 merged; local e2e round 9 run; 12 defects recorded.
