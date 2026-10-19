@@ -1,4 +1,5 @@
 import type { LedgerFact } from '../fact-ledger/fact-ledger.schema';
+import { canonicalDoseText, numbersFromStatement } from '../fact-ledger/fact-ledger-normalise';
 
 /**
  * Which medication or allergen a fact-ledger fact is about, and — across a visit's ledgers — which
@@ -264,9 +265,12 @@ export function isMeasuredVital(fact: Pick<LedgerFact, 'numbers' | 'statement'>)
   return fact.numbers.length > 0 || /\d/.test(fact.statement);
 }
 
-/** Statement text compared for "the same statement": case, punctuation and spacing ignored. */
+/**
+ * Statement text compared for "the same statement": case, punctuation and spacing ignored, and a dose
+ * read one way (TASK-1079 r14 — "ten milligrams" and "10mg" are the same dose, never a change).
+ */
 export function statementKey(statement: string): string {
-  return words(statement).join(' ');
+  return words(canonicalDoseText(statement)).join(' ');
 }
 
 export function groupMedications<E extends SubstanceFactEntry>(entries: readonly E[]): Array<SubstanceGroup<E>> {
@@ -344,7 +348,11 @@ export interface MedicationLine<E> extends SubstanceGroup<E> {
  */
 export function groupMedicationLines<E extends SubstanceFactEntry>(entries: readonly E[]): Array<MedicationLine<E>> {
   entries = perDrugEntries(entries);
-  const isNote = (statements: readonly E[]) => !/\d/.test(statements[0]!.fact.statement) && !STOPS.test(statements[0]!.fact.statement);
+  // TASK-1079 r14 — a dose spelled in words ("ten milligrams") is a dose too.
+  const isNote = (statements: readonly E[]) => {
+    const statement = statements[0]!.fact.statement;
+    return !/\d/.test(statement) && numbersFromStatement('medication', statement).length === 0 && !STOPS.test(statement);
+  };
   const lines: Array<MedicationLine<E>> = groupMedications(entries).map((group) => {
     const statements = [group.current, ...group.earlier];
     const dosed = statements.filter((restatements) => !isNote(restatements));

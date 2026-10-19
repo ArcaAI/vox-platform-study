@@ -30,6 +30,7 @@ import {
   type ModelFact,
 } from './fact-ledger.schema';
 import { applySupersession } from './fact-ledger-supersession';
+import { reconcileDoseChanges } from './fact-ledger-dose-change';
 import { normaliseFactKey, normaliseFactKind, numbersFromStatement } from './fact-ledger-normalise';
 import { ENCOUNTER_RECAP_RENDERER, ENCOUNTER_RECAP_SCHEMA, renderEncounterRecap } from './encounter-recap.renderer';
 import type { GuardrailNotice } from '@arcaai/types';
@@ -208,7 +209,8 @@ export class FactLedgerService {
 
     const { facts, droppedUncited } = mapFacts(encounterSeq, chunks, outcomes);
     const earlier = await this.earlierLedgers(consultationId, encounterSeq, decrypt);
-    const finalFacts = applySupersession(facts, earlier);
+    // TASK-1079 r14 — a dose confirmed or clarified is a medication, never a dose change.
+    const finalFacts = applySupersession(reconcileDoseChanges(facts, earlier, citedContext(chunks)), earlier);
     const criticalCount = finalFacts.filter((fact) => fact.critical).length;
 
     const encounterEndedAt = await this.encounterEndedAt(consultationId, encounterSeq);
@@ -476,6 +478,33 @@ function chunkItemRefs(chunk: readonly LabelledLine[]): Array<{ itemId: string; 
     refs.push({ itemId: line.itemId, itemVersion: line.versionNumber });
   }
   return refs;
+}
+
+/** Lines before each cited line that still count as its context ("let us increase it" / "so 1000 mg"). */
+const CONTEXT_LINES_BEFORE = 2;
+
+/**
+ * TASK-1079 r14 — a fact's transcript context: the text of every line it cites and of the
+ * {@link CONTEXT_LINES_BEFORE} lines before each, in transcript order.
+ */
+function citedContext(chunks: ReadonlyArray<ReadonlyArray<LabelledLine>>): (fact: Pick<LedgerFact, 'citations'>) => string {
+  const lines = chunks.flat();
+  const indexOf = new Map<string, number>();
+  lines.forEach((line, index) => {
+    if (!indexOf.has(line.itemId)) indexOf.set(line.itemId, index);
+  });
+  return (fact) => {
+    const shown = new Set<number>();
+    for (const id of fact.citations) {
+      const index = indexOf.get(id);
+      if (index === undefined) continue;
+      for (let at = Math.max(0, index - CONTEXT_LINES_BEFORE); at <= index; at++) shown.add(at);
+    }
+    return [...shown]
+      .sort((a, b) => a - b)
+      .map((index) => lines[index]!.text)
+      .join('\n');
+  };
 }
 
 function renderLine(line: LabelledLine): string {

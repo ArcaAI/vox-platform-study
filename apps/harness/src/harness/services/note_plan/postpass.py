@@ -1157,6 +1157,9 @@ def _dose_changes(plan: NotePlanV1, texts: Mapping[str, list[str]]) -> dict[str,
             entry = current.get(drug)
             if drug not in changed or drug in out or entry is None:
                 continue
+            # TASK-1079 r14 — "did you say atorvastatin twenty milligrams?" states nobody's dose.
+            if _in_question(line.text, m.end()):
+                continue
             dose = (canonical_number(m.group("value")), canonical_unit(m.group("unit")))
             if dose in entry.doses:
                 continue
@@ -1166,6 +1169,12 @@ def _dose_changes(plan: NotePlanV1, texts: Mapping[str, list[str]]) -> dict[str,
                 verb = "increased" if float(same[0]) > float(dose[0]) else "decreased"
             out[drug] = _DoseChange(drug, frozenset(entry.doses), dose, line.label, verb)
     return out
+
+
+def _in_question(text: str, at: int) -> bool:
+    """The sentence of ``text`` running through ``at`` is a question (it ends with "?")."""
+    end = re.search(r"[.!?]", text[at:])
+    return end is not None and end.group(0) == "?"
 
 
 def _dose_text(dose: tuple[str, str | None]) -> str:
