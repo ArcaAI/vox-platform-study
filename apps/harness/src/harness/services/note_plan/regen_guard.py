@@ -38,6 +38,13 @@ Each regression is an ``ungrounded`` coverage gap on its section: the executor's
 asked to put it back (the gap's detail is its Fix line), and what the repair still leaves out stays
 a gap, so the note goes to review instead of losing content silently.
 
+TASK-1079 round 12 — e2e r12b showed the small model's repair answer leaving the lost statement out
+again ("Sugars are high", a dated clinic record). After the repair, ``restore_lost_statements``
+writes the previous version's statement back into the same section as that version wrote it
+(citations and dated label included) when every term and value it states is still grounded — never
+draft-only, never a superseded value — and a history-only statement carries its dated label. What
+it cannot write back stays a gap.
+
 The guard has a kill switch, ``notePlan.regenerate.regressionGuard`` (default ON), read like the
 other ``notePlan.regenerate.*`` keys (``regen_sampling.py``).
 """
@@ -50,7 +57,11 @@ from dataclasses import dataclass
 from typing import Literal
 
 from harness.services.note_plan import regen_sampling
-from harness.services.note_plan.coverage import NumberKey, extract_numbers
+from harness.services.note_plan.coverage import (
+    NumberKey,
+    extract_numbers,
+    strip_unknown_citations,
+)
 from harness.services.note_plan.merge import NOT_DISCUSSED_MARKER
 from harness.services.note_plan.models import (
     CoverageGap,
@@ -110,6 +121,7 @@ _FILLER = frozenset(
         "having", "including", "regarding", "already", "earlier", "visit", "section", "written",
         "please", "thanks", "morning", "evening", "afternoon", "results", "result", "planned",
         "advise", "explained", "informed", "requested", "patient's", "daily", "twice",
+        "medication", "medications", "medicine", "medicines",
     }
 )  # fmt: skip
 
@@ -132,6 +144,8 @@ Tier = Literal["current", "history"]
 def _stem(word: str) -> str:
     """A crude stem — inflection must not read as a lost term ("Increasing" == "increased")."""
     word = word.lower().removesuffix("'s")
+    if word.endswith("ies") and len(word) >= 6:
+        return word[:-3] + "y"  # "Allergies" == "Allergy"
     for suffix in ("ing", "ed", "ly", "es", "s"):
         if word.endswith(suffix) and len(word) - len(suffix) >= 4 and not word.endswith("ss"):
             word = word[: -len(suffix)]
@@ -322,6 +336,30 @@ def _named(
     return named, bool(tiers) and "current" not in tiers
 
 
+def _note_terms(current: Mapping[str, str]) -> tuple[set[str], set[NumberKey]]:
+    words = set().union(*(_words(text) for text in current.values())) if current else set()
+    numbers = {n for text in current.values() for n in extract_numbers(_plain(text))}
+    return words, numbers
+
+
+def _lost(
+    before: str, ground: _Grounding, note_words: set[str], note_numbers: set[NumberKey]
+) -> tuple[dict[str, tuple[str, Tier]], list[tuple[NumberKey, Tier]]]:
+    """The grounded terms and values ``before`` stated that are gone from the WHOLE note: a term
+    still stated elsewhere was moved (the post-pass rehomes and dedupes), not lost."""
+    terms = {
+        stem: (shown, tier)
+        for stem, shown in _terms(before).items()
+        if stem not in note_words and (tier := ground.term(stem)) is not None
+    }
+    numbers = [
+        (n, tier)
+        for n in extract_numbers(_plain(before))
+        if n not in note_numbers and (tier := ground.number(n)) is not None
+    ]
+    return terms, numbers
+
+
 def regression_gaps(
     plan: NotePlanV1,
     previous: Mapping[str, str],
@@ -333,8 +371,7 @@ def regression_gaps(
     if not previous:
         return []
     ground = _grounding(plan)
-    note_words = set().union(*(_words(text) for text in current.values())) if current else set()
-    note_numbers = {n for text in current.values() for n in extract_numbers(_plain(text))}
+    note_words, note_numbers = _note_terms(current)
     wanted = set(keys)
     gaps: list[CoverageGap] = []
     for heading in plan.headings:
@@ -343,31 +380,126 @@ def regression_gaps(
         if key not in wanted or _unwritten(before):
             continue
         assert before is not None  # noqa: S101 — _unwritten(None) is True
-        terms = {
-            stem: (shown, tier)
-            for stem, shown in _terms(before).items()
-            if (tier := ground.term(stem)) is not None
-        }
-        numbers = [
-            (n, tier)
-            for n in extract_numbers(_plain(before))
-            if (tier := ground.number(n)) is not None
-        ]
-        if _unwritten(current.get(key, "")):
-            # A term still stated elsewhere in the note was moved, not lost (as below).
-            terms = {stem: item for stem, item in terms.items() if stem not in note_words}
-            numbers = [(n, tier) for n, tier in numbers if n not in note_numbers]
-            named, check_only = _named(terms, numbers)
-            if named:
-                gaps.append(_gap(plan, key, named, emptied=True, check_only=check_only))
-            continue
-        # Only what is gone from the WHOLE note: a term the post-pass moved is still stated.
-        gone = {stem: item for stem, item in terms.items() if stem not in note_words}
-        gone_numbers = [(n, tier) for n, tier in numbers if n not in note_numbers]
-        if gone or gone_numbers:
-            named, check_only = _named(gone, gone_numbers)
-            gaps.append(_gap(plan, key, named, emptied=False, check_only=check_only))
+        terms, numbers = _lost(before, ground, note_words, note_numbers)
+        named, check_only = _named(terms, numbers)
+        if named:
+            emptied = _unwritten(current.get(key, ""))
+            gaps.append(_gap(plan, key, named, emptied=emptied, check_only=check_only))
     return gaps
+
+
+# --- the deterministic restore (TASK-1079 round 12) ---------------------------------------------
+
+#: A statement's dated lead label: "Earlier record (2025-11-14): ", "Encounter 1 (2026-10-19 …): ".
+_DATED_LABEL = re.compile(
+    r"^\s*(?:earlier\s+record|encounter\s+\d+)\s*\([^)]*\d{4}[^)]*\)\s*:\s*", re.IGNORECASE
+)
+_SENTENCE_STOP = re.compile(r"(?<=[.!?])\s+(?=[A-Z\[])|\n+")
+_STATEMENT_STOP = re.compile(r"\s*;\s+")
+_TRAILING_CITATIONS = re.compile(r"(?:\s*\[[^\]]*\])+\s*\.?\s*$")
+
+
+@dataclass(frozen=True)
+class _Statement:
+    """One statement of the previous version, as it would be written back."""
+
+    text: str
+    #: The statement without its dated label — what is checked against the sources.
+    body: str
+    dated: bool
+
+
+def _statements(section: str) -> list[_Statement]:
+    """Each sentence's ``;``-separated statements. A statement inherits its sentence's dated label,
+    and the sentence's closing citations when it carries none of its own."""
+    found: list[_Statement] = []
+    for sentence in _SENTENCE_STOP.split(section.strip()):
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        m = _DATED_LABEL.match(sentence)
+        label = f"{m.group(0).strip()} " if m else ""
+        parts = [p.strip() for p in _STATEMENT_STOP.split(sentence[m.end() :] if m else sentence)]
+        parts = [p for p in parts if p]
+        tail = _TRAILING_CITATIONS.search(parts[-1]) if parts else None
+        cites = " ".join(_BRACKET.findall(tail.group(0))) if tail else ""
+        for part in parts:
+            body = part.rstrip(".").strip()
+            if cites and not _BRACKET.search(body):
+                body = f"{body} {cites}"
+            found.append(_Statement(text=f"{label}{body}.", body=body, dated=m is not None))
+    return found
+
+
+def _statement_tiers(statement: _Statement, ground: _Grounding) -> list[Tier] | None:
+    """The tier of every term and value the statement states; ``None`` when any one is ungrounded
+    (draft-only, invented, negated in the sources) or a value a current line superseded."""
+    tiers: list[Tier] = []
+    for stem in _terms(statement.body):
+        if (tier := ground.term(stem)) is None:
+            return None
+        tiers.append(tier)
+    for number in extract_numbers(_plain(statement.body)):
+        if (tier := ground.number(number)) is None:
+            return None
+        tiers.append(tier)
+    return tiers
+
+
+def restore_lost_statements(
+    plan: NotePlanV1,
+    previous: Mapping[str, str],
+    current: Mapping[str, str],
+    keys: Sequence[str],
+) -> dict[str, str]:
+    """The sections of ``keys`` with the previous version's lost statements written back — run
+    after the one repair, on what it still left out (e2e r12b: "Sugars are high", a dated clinic
+    record). ``current`` is the WHOLE note; only changed sections are returned.
+
+    A statement is written back, as the previous version wrote it (citations and dated label
+    included) at the end of the same section, only when it carries a lost term or value (gone from
+    the whole note) affirmed, every term and value it states is still grounded in the sources
+    (never draft-only, never a superseded value), each citation names a label the inputs carry, and
+    — when anything in it is grounded only in the history — it carries its dated label.
+    """
+    if not previous:
+        return {}
+    ground = _grounding(plan)
+    note_words, note_numbers = _note_terms(current)
+    wanted = set(keys)
+    restored: dict[str, str] = {}
+    for heading in plan.headings:
+        key = heading.key
+        before = previous.get(key)
+        if key not in wanted or _unwritten(before):
+            continue
+        assert before is not None  # noqa: S101 — _unwritten(None) is True
+        terms, numbers = _lost(before, ground, note_words, note_numbers)
+        lost_terms, lost_numbers = set(terms), {n for n, _ in numbers}
+        added: list[str] = []
+        for statement in _statements(before):
+            affirmed = _affirmed(statement.body)
+            carries = set(_terms(affirmed)) & lost_terms or (
+                set(extract_numbers(_plain(affirmed))) & lost_numbers
+            )
+            if not carries:
+                continue
+            tiers = _statement_tiers(statement, ground)
+            if tiers is None or ("history" in tiers and not statement.dated):
+                continue
+            if strip_unknown_citations(plan, statement.text)[1]:
+                continue
+            added.append(statement.text)
+            lost_terms -= set(_terms(statement.body))
+            lost_numbers -= set(extract_numbers(_plain(statement.body)))
+        if not added:
+            continue
+        text = current.get(key, "")
+        back = " ".join(added)
+        restored[key] = back if _unwritten(text) else f"{text.rstrip()} {back}"
+        note_words |= _words(back)
+        note_numbers |= set(extract_numbers(_plain(back)))
+    return restored
 
 
 async def regression_guard_enabled() -> bool:
