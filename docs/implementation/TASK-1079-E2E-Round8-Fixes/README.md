@@ -303,3 +303,29 @@ regenerates, notifications per encounter. **Failing:**
 5. Clinic records under Treatment History; 2025 cardiology record missing from e1; symptom in exam (v1).
 6. v2 regression gaps from rephrasing ("Sending") and from v1's misplaced symptom.
 7. NER at stop incomplete on both encounters; ALaaS shows only `finishStatus: failed` for a hold-blocked sign-off.
+
+## Round-11 fix wave + E2E round 12 (2026-10-19)
+
+Merged on dev-2.2 `03c39f591`: G (PG2 warn-only on every path; data regions under `injectionDataRegionMinWords`,
+default 3, not screened; dev DB SYSTEM row updated by `sql/r11-g-pg2-record-only.sql`), P (clinic values lose wrong
+transcript citations, no reading repeated in Diagnosis, heading echo, symptom out of exam, clinic allergy/diagnosis
+records keep their label, this visit's measured vitals restored into the exam), K (coverage: open vitals replace the
+encounter-1 reading and gap when omitted; Recorded Facts lists them), R (regen guard ignores action/label words and
+moved content), N (stop-time NER budget 3 s → 10 s, still a code constant). ALaaS: hold-blocked sign-off is a typed
+`guardrail_hold` with an acknowledge action. **Held, not merged:** lane W `task-1079-r11-w` (on-demand governance for
+a published agent's unscreened prompt — extends owner rule R1 to tenant content; owner decision). Gates green;
+harness 4400. All merged worktrees/branches removed (owner rule). OrbStack went down mid-run; Vault (in-memory)
+lost its keys → `pnpm setup:dev` (full reset + reseed with `SEED_LMSTUDIO_BASE_URL`).
+
+Round 12b (consultation `01a15347-d700-76b4-b012-e11180651ffa`): **passed** — no hold (two PG2 WARNINGs only), sign-off
+first try, revisit vitals "BP 142/90 mmHg, HR 78 bpm [R1]" in the exam, no clinic BP mis-citation, one BP reading,
+Plan keeps orders, no safety-critical coverage gaps, full transcript + change notes, ALaaS rows/notifications correct.
+**Failing:**
+1. **Live note empty on both encounters with no hold, error or flush line** — regression since round 9 (14 patches
+   then); suspect the live turn scheduling/flush path (round-9 lane V retry change, round-11 N).
+2. Meta lines: "Examination findings are not discussed."; v3 heading echo with "from Encounter 1 (…)" suffix.
+3. e1 clinic medicine "currently on" inside a parenthesised record; invented "Earlier record: No family history
+   documented" back; clinic record in HoI in present tense; clinic content repeated across sections; penicillin
+   allergy written three times (v1).
+4. Regenerate losses: v2 dropped "Sugars are high"; v3 dropped the clinic palpitations/allergy records.
+5. PG2 still WARNs on clinical content (warn-only now); lane W decision pending.
