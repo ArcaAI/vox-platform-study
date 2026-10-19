@@ -30,6 +30,7 @@ from guardrail.services.notices import (
     apply_guardrail_override,
     build_notices,
     notice_dedupe_key,
+    notice_findings_digest,
     notice_id_for,
     notice_target_set,
 )
@@ -130,8 +131,11 @@ def test_an_outage_over_twelve_items_raises_one_unverified_notice() -> None:
     assert all("category" not in c for c in notice["checks"])
     assert notice["itemIds"] == items
     assert notice["requiresAcknowledgement"] is False
+    # TASK-1079 G2: a non-block key is findings-scoped (`:f:{digest}` of its checks).
     assert notice["noticeId"] == notice_id_for(
-        TENANT, _key("inbound", "guardrail.unverified", ",".join(sorted(items)))
+        TENANT,
+        _key("inbound", "guardrail.unverified", ",".join(sorted(items)))
+        + f":f:{notice_findings_digest(checks)}",
     )
 
 

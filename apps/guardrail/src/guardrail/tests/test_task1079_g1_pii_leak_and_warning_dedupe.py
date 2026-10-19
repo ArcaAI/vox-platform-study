@@ -20,7 +20,12 @@ from typing import Any
 
 import pytest
 
-from guardrail.services.notices import GuardrailCorrelation, build_notices, notice_id_for
+from guardrail.services.notices import (
+    GuardrailCorrelation,
+    build_notices,
+    notice_findings_digest,
+    notice_id_for,
+)
 from guardrail.services.screening import CheckOutcome, GuardrailDecision, Screener
 
 TENANT = "11111111-1111-1111-1111-111111111111"
@@ -37,7 +42,9 @@ class _Analyzer:
         out = []
         for label, fragment in self.fragments:
             start = text.index(fragment)
-            out.append(SimpleNamespace(label=label, start=start, end=start + len(fragment), score=0.9))
+            out.append(
+                SimpleNamespace(label=label, start=start, end=start + len(fragment), score=0.9)
+            )
         return out
 
     def model_for(self, check: str) -> str:
@@ -95,9 +102,9 @@ RUN2 = GuardrailCorrelation(
 )
 
 
-def _notice(taken: str, correlation: GuardrailCorrelation) -> dict[str, Any]:
+def _check(taken: str) -> CheckOutcome:
     refs = ((ITEM, 2),)
-    check = CheckOutcome(
+    return CheckOutcome(
         name="pii_leak",
         outcome="flag",
         fail_mode="closed",
@@ -112,6 +119,10 @@ def _notice(taken: str, correlation: GuardrailCorrelation) -> dict[str, Any]:
         items=refs,
         flagged_items=refs,
     )
+
+
+def _notice(taken: str, correlation: GuardrailCorrelation) -> dict[str, Any]:
+    check = _check(taken)
     decision = GuardrailDecision(
         tenant_id=TENANT,
         direction="outbound",
@@ -129,8 +140,11 @@ def _notice(taken: str, correlation: GuardrailCorrelation) -> dict[str, Any]:
 def test_a_regenerate_raises_the_same_warning_notice() -> None:
     first, again = _notice("warn", RUN1), _notice("warn", RUN2)
     assert first["noticeId"] == again["noticeId"]
+    # TASK-1079 G2: the run-agnostic key now names its findings (`:f:{digest}`) — the identical
+    # finding still keeps one id across a regenerate; another finding is another notice.
+    digest = notice_findings_digest([_check("warn")])
     assert first["noticeId"] == notice_id_for(
-        TENANT, f"{CONSULTATION}:outbound:guardrail.warning:{ITEM}:pv-1"
+        TENANT, f"{CONSULTATION}:outbound:guardrail.warning:{ITEM}:pv-1:f:{digest}"
     )
 
 
