@@ -1,0 +1,202 @@
+# TASK-1079 — E2E round 8 fixes (step 1: mock-data fixes + console design)
+
+**Status:** Review — step 1 done; awaiting owner review (step 2) before the local ALaaS e2e (step 3).
+**Type:** bugfix · **Branch:** `dev-2.2` (HOPE), `task-1079-a1` (ALaaS, unmerged, cut from `design/web-ui-shadcn-redesign`)
+**Predecessor:** TASK-1078 (round-8 e2e findings).
+
+## Requirement Analysis
+
+Round 8 of the ALaaS → HOPE e2e (TASK-1078) still showed: regenerated notes worse than v1, model text and
+meta sentences in final notes, clinic-label inconsistencies, live-note duplication, a `pii_leak / full_name`
+warning doubling on regenerate, ALaaS Versions-tab and summary-row defects, and admin-console consultation
+detail defects. Owner process for this ticket:
+
+1. Fix with **mock/dummy data only** (ALaaS payloads, text generation and NLP mocked); console = design first.
+2. Owner reviews findings + test results, approves further changes and the console design.
+3. Local e2e: ALaaS with all HOPE apps/services started.
+
+Owner decisions taken at the start (2026-10-19):
+- **D-1** Ticket TASK-1079.
+- **D-2** Temperature: propose a change first; then review/enhance the instruction prompt, system prompt,
+  context and the combined user message for text generation.
+- **D-3** Document templates stay frozen — every fix through directives, the post-pass or guards.
+- **D-4** Clinic typos (e.g. "ocassional") are corrected.
+
+## Current State Evaluation
+
+Root causes found per area are recorded in the lane sections of the Implementation Summary below and in:
+- `n2-prompt-review.md` — composed finalize/regenerate message, prompt contradictions (F1–F10), proposals P1–P5.
+- `d1-console-consultation-design.md` — console root causes with file:line and the redesign.
+
+## Implementation Plan (as run)
+
+Lanes in their own worktrees, own files, own tests only; orchestrator merged, then ran gates and two reviewers
+(correctness, security/tenancy/safety); review findings fixed in a second wave (R, P, G2, L); gates re-run.
+
+| Lane | Tier | Scope |
+|---|---|---|
+| N1 | opus | Final-note post-pass (`apps/harness/.../note_plan/postpass.py`, `coverage.py`) |
+| N2 | opus/high | Regenerate quality: temperature proposal, prompt review, regression guard |
+| N3 | sonnet | Live note (`packages/applications/.../live-documentation`) + interval |
+| G1 | sonnet | Guardrail `pii_leak` false positive + warning doubling |
+| A1 | sonnet | ALaaS Versions tab, summary row, encounter numbers, script error, badge |
+| D1 | opus | Console consultation detail — design only |
+| Review | opus + sonnet | Correctness lens; security/tenancy/safety lens |
+| R / P / G2 / L | opus ×3, sonnet | Fixes for the review findings |
+
+## Implementation Summary
+
+### Final note (N1 + P)
+- Removed: model notes "(Note: the draft stated …)" — only when they refer to the draft/transcript/ledger/
+  model/directives (clinical "Note: … repair / corrected / instructions" is kept; a cited sentence never dropped);
+  meta sentences ("Vitals stated in this consultation:", "Current vitals are not specified …"); greeting-only
+  sentences; bare "S11 E1" labels become citations.
+- LaTeX → plain text (`$0.81 \text{ mg/dL}$` → `0.81 mg/dL`); `$…$` is math only with `\`, `^`, `_`, `{` or a tab,
+  so money ranges survive.
+- Complaint copy in History of Illness dropped when HoI says something else about the visit (otherwise kept,
+  TASK-1078 rule 3).
+- Plan vs Follow-Up: a shared sentence goes to Follow-Up if it is a follow-up statement, else Plan; never empties
+  a section.
+- "Earlier record (date):" written once per block; a merged block is joined with ";" so readers can tell a
+  post-pass block from model prose (encounter blocks keep ". ").
+- Clinic labels: "From the clinic record" / "Clinic record" / "Per the previous records" → "Earlier record (date):";
+  undated labels dated only from an unambiguous sheet (all entries dated and a shared word), else left
+  `Earlier record:`; clinic vitals labelled; plan targets/goals ("Target BP 130/80") never relabelled.
+- Earlier-record items moved out of the current Physical Examination (never into Family/Social/Personal history).
+- "Not discussed" one casing; 20-entry clinic misspelling map ("ocassional" → "occasional").
+- "Come back with the ECG/troponin results" restored from any encounter of the visit and any result wording;
+  a 2025 clinic "review with reports" no longer masks it. A spoken result (e.g. "ECG normal") reaches
+  Investigations even when the test name appears in Plan.
+- Formatting: original blank lines preserved when a sentence is removed.
+
+### Regenerated notes (N2 + R)
+- **Temperature proposal (not applied):** R1 floor 0.3 → 0.15 (setting `notePlan.regenerate.temperatureFloor`);
+  R2 top-p 0.8 via new setting `notePlan.regenerate.topP` (added, default 1 = off); R3 implemented — the single
+  repair call always samples at the agent's own temperature (0). Recommended replay before R1/R2: 5 regenerates
+  each at (0.3, 0.95), (0.15, 0.95), (0.15, 0.8) — needs model approval.
+- **Prompt review:** `n2-prompt-review.md`. Implemented: every plan directive ends with a note-content rule
+  (no "Not discussed" when sources speak to it, every result discussed incl. normal ones, every return
+  instruction, no greetings/LaTeX/source remarks); finalizer seed `CASENOTE_FINALIZATION_SYSTEM_PROMPT` and
+  `NOTE_INPUTS_GUIDANCE` corrected (reaches tenants only on reseed/republish of `casenote-finalization`).
+  Proposed only: P1–P5 (P1 = platform rule 4 contradiction on empty sections).
+- **Regression guard** (`apps/harness/.../note_plan/regen_guard.py`): on a regenerate the composer sends
+  `previousSections` (optional, never shown to the model); content the previous version stated and the new one
+  lost becomes a gap → one repair → still lost = review gap. After review fixes:
+  - only terms gone from the **whole** note count (post-pass moves are not losses);
+  - two-tier grounding: today's encounter/ledger/results → "Restore"; history only (clinic record, earlier
+    encounter) → "Check it against the earlier records"; a history value superseded today (500 mg → 1000 mg) is
+    never asked back; negated-only mentions are not grounding;
+  - compared after the same post-pass/restore/misspelling map on both sides;
+  - kill switch `notePlan.regenerate.regressionGuard` (platform, default on; harness + TS descriptor).
+
+### Live note (N3 + L)
+- Clinic medicines never "current" ("is currently on" → "was on" in clinic-labelled sentences); label is
+  "Earlier record (date):" (live and both prompts; "Clinic record" also recognised).
+- Bare "None" dropped from History of Illness; in Family History kept only when the transcript denies a family
+  history (incl. a family question answered "No"); "no family members came" no longer counts.
+- Near-repeat sentences dropped only when the extra words are filler — a one-word change (right/left,
+  mild/severe, better/worse) is kept.
+- ECG/troponin result-only sentences moved from the exam to the results section.
+- Live entity chips: `entities` and `findings` reconciled in one hygiene pass (no duplicate penicillin/BP).
+- Interval: one shared `formatElapsed` (`note-composition/elapsed-minutes.ts`) for live and final —
+  "less than a minute", "N minutes" < 120, "N hours" < 48 h, then days; same rounding everywhere.
+
+### Guardrail (G1 + G2)
+- `pii_leak` matching: NFKC + combining marks kept (Malayalam-safe); a fragment's tokens must be a contiguous
+  run in ONE source (no names recombined across people); token-boundary anchored; spelling relaxation ("Nebi
+  Card" ↔ NEBICARD, leading title, "Surname, Given") only for name/place labels; identifiers (phone, email, MRN,
+  ids, dates) exact tokens.
+- Warning/unverified notice id = `…:{policyVersion}:f:{digest}` where digest = sha256 of sorted
+  `checkId|category|labels` (vocabulary only, no PHI). Same finding on regenerate → same id (no banner
+  doubling, ack kept); different finding → new notice (no inherited ack). Blocks unchanged (run-scoped).
+- `GuardrailNoticeRepository.upsertByDedupeKey`: a warning re-raised by a newer run is re-stamped to that run
+  (status/ack untouched, OCC on `_version`) so `isSupersededRunWarning` no longer hides it. No schema change.
+- Two surfaces on the live note = TASK-1050 design (warning + unverified notices); unchanged.
+
+### ALaaS (A1 — branch `task-1079-a1`, commit `8c2b984`, worktree `../ALaaSv3.0-task-1079-a1`, NOT merged)
+- Versions tab: ordered/labelled by version number (`buildSummaryVersions`), local times (pg session timezone),
+  unique keys (`generated:5` / `updated:5`) — fixes the swap, UTC and duplicate-key warning.
+- Summary snippet follows the version order; `refresh()` picks by `hopeVersionNumber` (no duplicate v3).
+- Encounter numbers back-filled from the consultation link before sign-off.
+- Push service-worker probe checks both scripts and remembers a failure (likely cause of "fetching the script" ×3).
+- Background tab: socket notifications announce cross-tab so the badge refreshes.
+- Interval mismatch is not computed in ALaaS (fixed HOPE-side by L).
+
+### Admin console (D1 — design only)
+`d1-console-consultation-design.md`: root causes (row header toggles expand; `aiRuns` includes TRANSCRIPTION;
+items without a v1 version row → "Not found" and "v1 · unknown"; preview clamps the markdown heading + blank
+line) and the redesign (row → summary DetailDrawer → full `/consultations/[id]` page with Timeline,
+Notes & versions, AI runs, Guardrail, Encounters), with lanes B1/B2/U1/C1/C2.
+
+### Files changed (HOPE)
+- `apps/harness/src/harness/services/note_plan/{postpass,coverage,regen_guard,executor,regen_sampling}.py`,
+  `services/api_client.py`, `temporal/activities.py`, `temporal/interpreter/nodes/core.py` + tests
+- `apps/guardrail/src/guardrail/services/{screening,notices}.py` + tests
+- `packages/domains/src/repositories/generated/core/GuardrailNoticeRepository.ts` + test
+- `packages/applications/src/services/consultation/live-documentation/**` (turn-contract, entity-hygiene,
+  live-documentation.service, live-vitals-stated-today), `harness/same-day-prequel.ts`,
+  `note-composition/{elapsed-minutes,note-input-composer.service,note-plan.types}.ts`,
+  `prompt/prompt-assembly.service.ts`, `settings-registry/descriptors/consultation-note-composition.descriptors.ts` + tests
+- `packages/database/src/prisma/db_main/seed/25-agents.ts` + test
+- No migrations. No API route changes. No document template changes.
+
+## Verification evidence
+
+- Gate after wave 1 (`scripts/gate.sh --changed`, base 53ec840aa): ruff, api-typecheck, lint, api-artifacts,
+  api-checks, db-test, guardrail-py, harness-py, ts-unit — all ok, 397 s.
+- Gate after wave 2 (same command): all ok except harness-py — 1 failure, `test_repair_directive_leak_v1f_task1066.py`, an
+  intended behaviour change (encounter 1's "come back with the test results" is now restored from any encounter);
+  test updated. Harness re-run: **4275 passed**. TS unit, guardrail, db, lint, typecheck, artifacts ok (378 s).
+- Lane evidence (RED → GREEN) is in each lane report; highlights: post-pass 1079 27+26 tests, regen guard 38,
+  guardrail 273 + 96 related, live-documentation/note-composition 1616, ALaaS 138 + 24.
+- Not verified: anything against a live model or live stack (by design, step 3).
+
+## Open decisions for the owner (step 2)
+
+**Generation**
+1. Approve R1 (floor 0.15) / R2 (top-p 0.8); run the measurement replay first? (needs model approval)
+2. Seed prompt changes need a reseed/republish of `casenote-finalization` — rollout timing.
+3. P1–P5 prompt proposals (P1: platform rule 4 vs "Not discussed" vs required schema).
+4. Reviewer: "Not discussed only when no source speaks to it" may push the small model to fill tangential
+   headings — tighten to "states a fact for this heading"?
+5. Regression-guard and near-repeat thresholds/lexicons are code constants ("lexicon of the check") — accept,
+   or move to config? Guard is English-only.
+6. `notePlan.regenerate.topP` / `regressionGuard` are platform-only (like `temperatureFloor`) — record as the
+   documented super-admin-only exception?
+7. A regenerate does not protect clinician-typed additions as sources — acceptable?
+
+**Final note**
+8. HoI that is only the complaint copy: keep (current) or drop → "Not discussed"?
+9. Plan/Follow-Up sharing their only sentence: keep both (current) or move + "Not discussed"?
+10. The restore copies the spoken line verbatim, ASR noise included (fixture: "more than 50 15 minutes").
+    Restoring "come back with the ECG/troponin" from an earlier encounter when a later encounter already
+    discussed the results — skip it?
+11. The ";" join for merged earlier-record blocks — acceptable?
+12. `_RECORD_HOMES` (`_rehome`) still has a bare "history" fallback (could send to Family/Social) — fix in step 2.
+
+**Live note**
+13. Widen the near-repeat filler set (synonym swaps are currently kept as new text)?
+14. ECG/troponin stays in the exam when the template has no results section — acceptable?
+
+**Guardrail**
+15. Keep "Surname, Given" inversion (avoids clinic-record noise; admits "Mary Doe" from "John Doe, Mary Smith")?
+16. Identifiers exact: "98470 12345" vs "9847012345" now flags — confirm.
+17. A regenerate that creates a new item id still yields a second warning — new ack channel or ALaaS-side collapse?
+18. Drug names absent from the transcript are still flagged as names — NLP lexicon fix (out of scope here)?
+
+**ALaaS**
+19. Which "summary row" stays at v1 — list row (fixed) or notification row?
+20. Merge `task-1079-a1` into `design/web-ui-shadcn-redesign`? Re-check "fetching the script" live.
+
+**Console design (D1)**
+21. OD-1 AI runs own tab · OD-2 ASR not an AI run · OD-3 write v1 version rows at creation · OD-4 row click opens
+    detail · OD-5 list → drawer · OD-6 display names for version authors.
+
+## Change History
+
+- 2026-10-19 — Ticket opened; wave 1 lanes N1, N2, N3, G1, A1, D1; merged to dev-2.2 (`338a53ce1`, `9224f8501`,
+  `371fd9244`, `e086e80ab`) + live label commit `3dd71a2f8`; gate green.
+- 2026-10-19 — Correctness + safety review: 4 high (regen guard false gaps, superseded dose restore, model-note
+  removal deleting clinical text, inherited warning ack), 6+ medium. Wave 2 lanes R, P, G2, L merged; kill-switch
+  descriptor + ";" test expectations `e9da9f711`.
+- 2026-10-19 — Wave-2 gate: one harness test updated for the any-encounter return restore; harness 4275 passed. Status Review.

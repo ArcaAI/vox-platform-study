@@ -251,16 +251,19 @@ async def test_the_executor_stores_the_note_without_the_instructions_and_reports
         "Fix:",
         "does not resolve",
         "[E1 E1]",
-        "emergency department",
     ):
         assert leaked not in note, leaked
+    # TASK-1079 P — "come back with the test results" spoken in encounter 1 is now restored from any
+    # encounter of the visit (it used to read only the last one and stay a missing fact).
+    assert "come back with the test results" in note
     assert (
         "## Prepared By & Signatories\nPrepared By: Dr. Menon. Signatories: Not specified." in note
     )
 
     gaps = execution.coverage.gaps
     missing = {g.fact_id for g in gaps if g.kind == "missing_fact"}
-    assert {PLAN_S24["factId"], ORDER_S18["factId"]} <= missing
+    assert ORDER_S18["factId"] in missing
+    assert PLAN_S24["factId"] not in missing
     [leak] = [g for g in gaps if g.kind == "ungrounded" and "instructions" in g.detail]
     assert leak.section_key == "prepared_by_signatories"
     assert leak.detail == (
