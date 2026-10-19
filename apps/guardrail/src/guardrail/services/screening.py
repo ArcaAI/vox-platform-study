@@ -720,6 +720,29 @@ def _inverted_name(source: _MatchTokens, name: Sequence[str]) -> bool:
     )
 
 
+#: Labels a span model gives an ACCOUNT-style identifier.
+_ACCOUNT_ID_LABELS: Final = frozenset({"sensitive_account_id", "account_id", "account_number"})
+#: A whole-fragment clinical quantity: at most a 4-digit integer part (so never an account
+#: number), an optional ``/`` pair (blood pressure), then a clinical unit; or ``HbA1c <n>%``.
+_CLINICAL_QUANTITY: Final = re.compile(
+    r"(?:hba1c\s*)?\d{1,4}(?:[.,]\d{1,3})?(?:/\d{1,4})?\s*"
+    r"(?:%|mmhg|mg|mcg|µg|g|kg|ml|l|iu|units?|u|mmol/l|mg/dl|mg/l|bpm|cm|mm|kcal|°c|°f)"
+    r"(?:/(?:day|dl|l|ml|kg|min|h|hr))?",
+    re.IGNORECASE,
+)
+
+
+def _is_clinical_quantity(fragment: str, label: str) -> bool:
+    """A dose / lab value / vital sign the span model mislabelled as an account id.
+
+    Only an account-style label, and only a fragment that is ENTIRELY a short number plus a
+    clinical unit — a real identifier (long digit run, prefix, IBAN) never matches.
+    """
+    if label.strip().casefold() not in _ACCOUNT_ID_LABELS:
+        return False
+    return _CLINICAL_QUANTITY.fullmatch(fragment.strip()) is not None
+
+
 def _fragment_in_source(fragment: str, label: str, sources: Sequence[_MatchTokens]) -> bool:
     """A flagged fragment ONE declared source already carries, token for token (TASK-1079 G2).
 
@@ -1937,7 +1960,21 @@ class Screener:
             if score < self._pii_leak_min_score:
                 continue
             fragment = response[int(span.start) : int(span.end)].strip()
-            if fragment and not _fragment_in_source(fragment, str(span.label), source_tokens):
+            if (
+                fragment
+                and not _is_clinical_quantity(fragment, str(span.label))
+                and not _fragment_in_source(fragment, str(span.label), source_tokens)
+            ):
+                # PHI-free diagnostics: where and how big, never what.
+                logger.warning(
+                    "guardrail.pii_leak.flagged",
+                    label=str(span.label),
+                    start=int(span.start),
+                    end=int(span.end),
+                    fragment_chars=len(fragment),
+                    fragment_digits=sum(ch.isdigit() for ch in fragment),
+                    score=round(score, 3),
+                )
                 # The LABEL is recorded, never the fragment — the fragment is the PHI.
                 leaked.append(str(span.label))
                 leak_scores[str(span.label)] = max(score, leak_scores.get(str(span.label), 0.0))
