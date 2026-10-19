@@ -900,6 +900,54 @@ def _readings(text: str) -> dict[str, list[str]]:
     return found
 
 
+#: TASK-1079 r14 — a spoken line names the blood pressure and reads its value out in the next
+#: sentence ("The nurse checked your blood pressure again. It is 146/90, and your pulse is 82", e2e
+#: r14 S66): :data:`_VITAL_READINGS` stops at the full stop, so encounter 1's 152/94 counted as this
+#: visit's BP. One transcript line is one utterance: its one paired value after the name is the BP.
+_BP_NAMED = re.compile(r"(?<![a-z])(?:bp|b\.p\.?|blood pressure)(?![a-z])")
+_PAIRED_VALUE = re.compile(r"(?<![\d/.])(?P<high>\d{2,3})\s*/\s*(?P<low>\d{2,3})(?![\d/]|\.\d)")
+
+
+def _line_readings(text: str) -> dict[str, list[str]]:
+    """:func:`_readings` of one (normalised) transcript line, with a BP the line names and reads
+    out in a later sentence of the same utterance."""
+    found = _readings(text)
+    if "BP" in found or not (named := _BP_NAMED.search(text)):
+        return found
+    pairs = {
+        f"{m.group('high')}/{m.group('low')}"
+        for m in _PAIRED_VALUE.finditer(text, named.end())
+        if int(m.group("high")) > int(m.group("low"))
+    }
+    if len(pairs) == 1:
+        found["BP"] = sorted(pairs)
+    return found
+
+
+def encounter_vitals(content: str) -> set[str]:
+    """TASK-1079 r14 — the vitals (BP, pulse, RR, SpO2, temperature) one encounter transcript
+    states a reading of."""
+    stated: set[str] = set()
+    for line in content.splitlines():
+        text = _normalise(_strip_lead_label(line))
+        stated |= set(_line_readings(text)) | set(_dated_vital_readings(text))
+    return stated
+
+
+def _last_encounter_text(plan: NotePlanV1) -> str:
+    """The (normalised, label-free) transcript of the consultation's last encounter — the current
+    visit's."""
+    blocks = [
+        (int(m.group("seq")), block)
+        for block in plan.blocks
+        if block.role == "encounter_transcript" and (m := _ENCOUNTER_KEY.match(block.key))
+    ]
+    if not blocks:
+        return ""
+    _, last = max(blocks, key=lambda item: item[0])
+    return _normalise("\n".join(_strip_lead_label(line) for line in last.content.splitlines()))
+
+
 @dataclass(slots=True)
 class _StatedReading:
     """One vital as a source states it: its values, the source that states them ("encounter 1's
@@ -923,7 +971,7 @@ def _encounter_readings(content: str, seq: int) -> dict[str, _StatedReading]:
             if label
             else ""
         )
-        for vital, values in _readings(_normalise(_strip_lead_label(line))).items():
+        for vital, values in _line_readings(_normalise(_strip_lead_label(line))).items():
             reading = stated.setdefault(vital, _StatedReading([], source, [], seq or None))
             reading.values.extend(v for v in values if v not in reading.values)
             if cite and cite not in reading.lines:
@@ -1277,7 +1325,10 @@ def _grounding_gaps(
                         f"{', '.join(reading.values)} {' '.join(reading.lines)}".rstrip() + ".",
                     )
 
-    # This visit's reading dropped for an earlier one.
+    # This visit's reading dropped for an earlier one. TASK-1079 r14 — a value the current (last)
+    # encounter's transcript states is this visit's, never the earlier reading (e2e r14: "states
+    # BP 146/90 from an earlier reading but not this visit's BP 152/94" — the inverse).
+    last_spoken = _last_encounter_text(plan)
     omitted: dict[str, _StatedReading] = {}
     exam = _exam_key(plan, checked)
     for vital, reading in current.items():
@@ -1289,7 +1340,12 @@ def _grounding_gaps(
             if exam is not None and _is_open(reading) and key != exam:
                 continue
             section = _normalise(_ANY_BRACKET.sub(" ", sections.get(key, "")))
-            earlier = [v for v in _readings(section).get(vital, ()) if v not in reading.values]
+            earlier = [
+                v
+                for v in _readings(section).get(vital, ())
+                if v not in reading.values
+                and not re.search(rf"(?<![\d/.]){re.escape(v)}(?![\d/]|\.\d)", last_spoken)
+            ]
             if not earlier or any((key, f"{vital}:{value}") in seen for value in earlier):
                 continue
             _gap(
@@ -2444,24 +2500,109 @@ _DIRECTIVE_TEXT = re.compile(
 )
 
 
+#: TASK-1079 r14 — an instruction that introduces a list: the lines after it are the items it
+#: listed (quoted source lines, Fix lines), up to a blank line.
+_LIST_HEADING = re.compile(
+    r"\bAdd these facts\s*:|\bFacts the draft left out\s*:|---\s*Repair review\s*---"
+)
+
+
+def _unclosed_open(text: str) -> int | None:
+    """The position of the last "(" in ``text`` that no ")" after it closes."""
+    opened: list[int] = []
+    for at, char in enumerate(text):
+        if char == "(":
+            opened.append(at)
+        elif char == ")" and opened:
+            opened.pop()
+    return opened[-1] if opened else None
+
+
+def _closing(text: str, depth: int) -> tuple[int | None, int]:
+    """The position just after the ")" that brings ``depth`` open parentheses to none, scanning
+    ``text``; ``None`` and the depth left when the text does not close them."""
+    for at, char in enumerate(text):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return at + 1, 0
+    return None, depth
+
+
+def _join(pieces: Sequence[str]) -> str:
+    head, *rest = pieces
+    parts = [head.rstrip(" \t-"), *(piece.strip() for piece in rest)]
+    return " ".join(part for part in parts if part.strip())
+
+
+def _cut_line(line: str) -> tuple[str, int, bool, bool]:
+    """One line without the instructions copied into it: the text kept, the parentheses an
+    instruction opened and the line left open (its block runs on), whether a list heading ends
+    the line (its items follow), and whether anything was cut."""
+    pieces: list[str] = []
+    rest = line
+    removed = False
+    while (match := _DIRECTIVE_TEXT.search(rest)) is not None:
+        removed = True
+        head = rest[: match.start()]
+        opened = _unclosed_open(head)
+        if opened is None:
+            # From the instruction to the end of the line is instruction text.
+            pieces.append(head)
+            listing = (
+                bool(_LIST_HEADING.fullmatch(match.group(0))) and not rest[match.end() :].strip()
+            )
+            return _join(pieces), 0, listing, True
+        # TASK-1079 r14 — "… occasional [S77 E2] (Facts the draft left out:" (e2e r14 v1): the
+        # instruction is the parenthesis it opened, the "(" with it, up to the ")" that closes it.
+        pieces.append(head[:opened])
+        close, depth = _closing(rest[opened:], 0)
+        if close is None:
+            return _join(pieces), depth, False, True
+        rest = rest[opened + close :]
+    if not removed:
+        return line, 0, False, False
+    pieces.append(rest)
+    return _join(pieces), 0, False, True
+
+
 def strip_repair_directives(text: str) -> tuple[str, bool]:
     """The section without any repair instruction copied into it, and whether one was.
 
-    Each line is cut at the first instruction pattern; a line left empty is dropped."""
+    Each line is cut at the first instruction pattern; a line left empty is dropped. TASK-1079 r14
+    — the copied block goes whole: an instruction inside a "(" it opened runs to the ")" that closes
+    it, over as many lines as it takes (to the end of the section when none does), and a list
+    heading ("Facts the draft left out:") takes the lines it listed, up to a blank line. e2e r14 v1
+    kept "… occasional [S77 E2] (" and the six quoted transcript lines the review had listed."""
     kept: list[str] = []
     removed = False
+    depth = 0
+    listing = False
     for line in text.splitlines():
-        match = _DIRECTIVE_TEXT.search(line)
-        if match is None:
-            kept.append(line)
-            continue
-        removed = True
-        head = line[: match.start()].rstrip(" \t-")
-        if head.strip():
+        if depth:
+            close, depth = _closing(line, depth)
+            if close is None:
+                continue
+            line = line[close:]
+            if not line.strip():
+                continue
+        elif listing:
+            if line.strip():
+                continue
+            listing = False
+        head, depth, listing, cut = _cut_line(line)
+        removed = removed or cut
+        if not cut or head.strip():
             kept.append(head)
     if not removed:
         return text, False
     return "\n".join(kept).strip(), True
+
+
+#: The detail every :func:`directive_leak_gap` ends with.
+_LEAK_DETAIL = "repeated the repair instructions as note text; they were removed from the note."
 
 
 def directive_leak_gap(plan: NotePlanV1, section_key: str) -> CoverageGap:
@@ -2469,11 +2610,14 @@ def directive_leak_gap(plan: NotePlanV1, section_key: str) -> CoverageGap:
     return CoverageGap(
         kind="ungrounded",
         section_key=section_key,
-        detail=(
-            f"{plan.heading_title(section_key)} repeated the repair instructions as note text; "
-            "they were removed from the note."
-        ),
+        detail=f"{plan.heading_title(section_key)} {_LEAK_DETAIL}",
     )
+
+
+def is_directive_leak_gap(gap: CoverageGap) -> bool:
+    """TASK-1079 r14 — the gap is :func:`directive_leak_gap`'s: it reports text taken out of the
+    note, so no recheck of the stored note can find it closed."""
+    return gap.kind == "ungrounded" and gap.detail.endswith(_LEAK_DETAIL)
 
 
 _UNRESOLVED_CITATION = re.compile(r"^Citation (?P<label>.+?) in (?P<title>.+) does not resolve\.$")
