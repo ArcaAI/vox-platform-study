@@ -2060,20 +2060,69 @@ const RESULTS_SECTION = /\b(?:investigations?|results?|labs?|laboratory|diagnost
 const INTERPRETED_RESULT = /\b(?:so|likely|because|therefore|suggest\w*|consistent|probably)\b/i;
 const VITAL_READING = /\b(?:bp|blood pressure|pulse|heart rate|hr|rr|temp(?:erature)?|spo2|saturation|weight|height)\b/i;
 
+/**
+ * TASK-1079 r9 lane V (b) — an EXAMINATION sub-heading of the template ("General Exam:", "**Local
+ * exam:**") written in front of a result. e2e r9 (encounter 2) wrote "Investigations (Previous vs
+ * Current): General Exam: ECG was normal and troponin was 12, which is normal." — the result in the
+ * right section, labelled as an examination finding. The label comes off a sentence that states an
+ * investigation and no vital reading, in whichever section it stands; an examination finding under its
+ * sub-heading ("General Exam: chest clear") is untouched.
+ */
+const EXAM_SUBHEADING_SOURCE = String.raw`\*{0,2}\b(?:general|local|systemic|physical|clinical)\s+exam(?:ination)?(?:\s+findings)?\*{0,2}\s*:\s*\*{0,2}\s*`;
+const EXAM_SUBHEADING = new RegExp(EXAM_SUBHEADING_SOURCE, 'i');
+
+function isResultStatement(sentence: string): boolean {
+  return INVESTIGATION_SENTENCE.test(sentence) && !VITAL_READING.test(sentence);
+}
+
+/** `sentence` without an examination sub-heading when it states a result; itself otherwise. */
+function withoutExamSubheading(sentence: string): string {
+  if (!EXAM_SUBHEADING.test(sentence) || !isResultStatement(sentence)) return sentence;
+  return capitalised(sentence.replace(new RegExp(EXAM_SUBHEADING_SOURCE, 'gi'), '').trim());
+}
+
+/** `text` with {@link withoutExamSubheading} applied per sentence; `text` itself when nothing changes. */
+function withoutExamSubheadings(text: string): string {
+  if (!EXAM_SUBHEADING.test(text)) return text;
+  const sentences = splitSentences(text);
+  const rewritten = sentences.map((sentence) => withoutExamSubheading(sentence.text));
+  if (rewritten.every((sentence, index) => sentence === sentences[index]!.text)) return text;
+  return rewritten
+    .map((sentence, index) => `${sentence}${sentences[index]!.separator}`)
+    .join('')
+    .trim();
+}
+
 function withoutInvestigationsInExam(turn: ParsedTurn, compiled: CompiledDocumentTemplate): ParsedTurn {
   const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
   const home = compiled.sectionKeys.find((key) => {
     const title = titles.get(key) ?? key;
     return !isExamSection(key, title) && RESULTS_SECTION.test(sectionWords(key, title));
   });
-  // A template with no results section has nowhere else to put a result: the exam keeps it.
-  if (!home) return turn;
   const moved: string[] = [];
   let changed = false;
   const next: Record<string, TurnSection> = {};
   for (const [key, section] of Object.entries(turn)) {
-    if (!isExamSection(key, titles.get(key) ?? key)) {
-      next[key] = section;
+    const exam = isExamSection(key, titles.get(key) ?? key);
+    // TASK-1079 r9 (b) — outside the examination, only the sub-heading comes off.
+    // A template with no results section has nowhere else to put a result: the exam keeps it.
+    if (!exam || !home) {
+      if (exam) {
+        next[key] = section;
+        continue;
+      }
+      const addition = section.addition === undefined ? undefined : withoutExamSubheadings(section.addition);
+      const revision = section.revision === undefined ? undefined : withoutExamSubheadings(section.revision);
+      if (addition === section.addition && revision === section.revision) {
+        next[key] = section;
+        continue;
+      }
+      changed = true;
+      next[key] = {
+        ...section,
+        ...(addition !== undefined ? { addition } : {}),
+        ...(revision !== undefined ? { revision } : {}),
+      };
       continue;
     }
     const kept: MutableTurnSection = { ...section };
@@ -2082,8 +2131,9 @@ function withoutInvestigationsInExam(turn: ParsedTurn, compiled: CompiledDocumen
       if (value === undefined) continue;
       const sentences = splitSentences(value);
       const survivors = sentences.filter((sentence) => {
-        const investigation = INVESTIGATION_SENTENCE.test(sentence.text) && !VITAL_READING.test(sentence.text) && !INTERPRETED_RESULT.test(sentence.text);
-        if (investigation) moved.push(sentence.text.trim());
+        const investigation = isResultStatement(sentence.text) && !INTERPRETED_RESULT.test(sentence.text);
+        // TASK-1079 r9 (b) — moved without the examination sub-heading it was written under.
+        if (investigation) moved.push(withoutExamSubheading(sentence.text.trim()));
         return !investigation;
       });
       if (survivors.length === sentences.length) continue;
@@ -2098,12 +2148,141 @@ function withoutInvestigationsInExam(turn: ParsedTurn, compiled: CompiledDocumen
     if (kept.addition !== undefined || kept.revision !== undefined) next[key] = kept;
   }
   if (!changed) return turn;
-  if (moved.length > 0) {
+  if (moved.length > 0 && home) {
     const holder = next[home];
     const carried = moved.join(' ');
     next[home] = holder?.addition !== undefined ? { ...holder, addition: `${holder.addition} ${carried}` } : { ...holder, addition: carried };
   }
   return next;
+}
+
+// =================================================================================================
+// TASK-1079 r9 lane V (a) — a "no plan" negative never stands beside a stated plan
+// =================================================================================================
+
+/**
+ * e2e r9 (encounter 2): the only live turn ran with the doctor's "I am increasing Metformin to one
+ * thousand milligrams twice daily" and "I am also starting amlodipine 5mg once daily" in its
+ * transcript, and Plan of Care – Current read "No plan was made today." — the template's own guidance
+ * ("If no plan was made today, omit this heading") written as content. In the CURRENT plan section
+ * (never the review of the previous plan), while the encounter's transcript states a plan item (a
+ * first-person order, the same lexicon that restates a speaker-voiced order): a "no plan" negative is
+ * dropped, a stored one is replaced rather than appended beside, and when the section would otherwise
+ * be left with nothing, the orders the doctor stated are written there in note voice.
+ *
+ * Narrow like the placeholder patterns: a sentence is a negative only when its WHOLE normalised text
+ * says no plan / no changes / no treatment was made — "No chest pain" or "No new medications were
+ * started" are not plan negatives.
+ */
+const CURRENT_PLAN_SECTION = /\b(?:plan|management|orders?)\b/;
+const NOT_CURRENT_PLAN_SECTION = /\b(?:previous|prior|review|adherence|last|earlier|history)\b/;
+const NO_PLAN_QUALIFIER =
+  '(?:(?:new|further|specific|definite|definitive|current|active|treatment|management|medical|other|additional|significant) )*';
+const NO_PLAN_NOUN = '(?:plans?|changes?|management|treatment|orders?|interventions?)';
+const NO_PLAN_VERB =
+  '(?:made|discussed|stated|given|formulated|established|documented|outlined|decided|agreed|set|recorded|mentioned|planned|advised|initiated|started|ordered|recommended|done)';
+const NO_PLAN_WHEN =
+  '(?: (?:today|at this visit|during this visit|for today|this visit|in this encounter|during this encounter|at this time|at present|currently|yet))?';
+const NO_PLAN_PATTERNS: readonly RegExp[] = [
+  // "No plan was made today", "No changes to the plan were made", "There were no treatment changes".
+  new RegExp(
+    `^(?:there (?:was|were|is|are|has been|have been) )?no ${NO_PLAN_QUALIFIER}${NO_PLAN_NOUN}(?: of care)?` +
+      `(?: (?:to|in|for) (?:the )?(?:plan|management|treatment|medications?)(?: of care)?)?(?: ${PLACEHOLDER_COPULA}${NO_PLAN_VERB})?${NO_PLAN_WHEN}$`,
+  ),
+  // "A plan was not made today", "The management plan has not been discussed".
+  new RegExp(`^(?:a |the )?${NO_PLAN_QUALIFIER}plan(?: of care)? ${PLACEHOLDER_COPULA}not (?:yet )?(?:been )?${NO_PLAN_VERB}${NO_PLAN_WHEN}$`),
+  // "Plan: none", "Plan of care: no new plan".
+  /^plan(?: of care)?(?: \(?current\)?)?: ?(?:none|nil|no (?:new )?plan|not (?:made|stated|discussed))$/,
+];
+
+function isCurrentPlanSection(key: string, title: string): boolean {
+  const words = sectionWords(key, title);
+  return CURRENT_PLAN_SECTION.test(words) && !NOT_CURRENT_PLAN_SECTION.test(words);
+}
+
+function isNoPlanSentence(sentence: string): boolean {
+  const form = placeholderForm(sentence);
+  return NO_PLAN_PATTERNS.some((pattern) => pattern.test(form));
+}
+
+/** True when EVERY sentence of `text` is a "no plan" negative. Empty text is `false`. */
+function isNoPlanOnly(text: string): boolean {
+  const sentences = splitSentences(text);
+  return sentences.length > 0 && sentences.every((sentence) => isNoPlanSentence(sentence.text));
+}
+
+/** `text` without its "no plan" sentences; `text` itself when there is none, `''` when nothing is left. */
+function withoutNoPlanSentences(text: string): string {
+  const sentences = splitSentences(text);
+  const kept = sentences.filter((sentence) => !isNoPlanSentence(sentence.text));
+  if (kept.length === sentences.length) return text;
+  return kept
+    .map((sentence) => `${sentence.text}${sentence.separator}`)
+    .join('')
+    .trim();
+}
+
+/** Where run-together utterances meet a conversational reply ("… for the blood pressure Okay, Dr., should I …"). */
+const UTTERANCE_REPLY_BOUNDARY = /\s+(?=(?:okay|ok|alright|all right|yes|yeah|thank you|thanks)\b)/i;
+/** What still speaks after {@link inNoteVoice}: such a fragment is not written into the note. */
+const STILL_SPEAKING = /\b(?:i|me|my|we|us|our)\b/i;
+
+/**
+ * The plan items the encounter's transcript states — its first-person orders — in note voice, in the
+ * order spoken. Empty when the transcript states none.
+ */
+function statedPlanItems(transcript: string): string[] {
+  const items: string[] = [];
+  for (const sentence of splitSentences(transcript)) {
+    for (const fragment of sentence.text.split(UTTERANCE_REPLY_BOUNDARY)) {
+      if (!FIRST_PERSON_ORDER.test(fragment) || /\?\s*$/.test(fragment)) continue;
+      const voiced = inNoteVoice(fragment.replace(CONVERSATIONAL_LEAD, '').trim());
+      if (!voiced || STILL_SPEAKING.test(voiced)) continue;
+      items.push(/[.!]$/.test(voiced) ? voiced : `${voiced}.`);
+    }
+  }
+  return items;
+}
+
+interface StatedPlanGuarded {
+  readonly turn: ParsedTurn;
+  /** The current plan section, when what it stores is only a negative the stated plan now replaces. */
+  readonly replaceKey?: string;
+}
+
+function withStatedPlanOverNegatives(
+  turn: ParsedTurn,
+  compiled: CompiledDocumentTemplate,
+  existing: ReadonlyMap<string, string>,
+  transcript: string,
+): StatedPlanGuarded {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const home = compiled.sectionKeys.find((key) => isCurrentPlanSection(key, titles.get(key) ?? key));
+  if (!home) return { turn };
+  const section = turn[home];
+  const stored = existing.get(home) ?? '';
+  const storedNegative = isNoPlanOnly(stored);
+  const addition = section?.addition === undefined ? undefined : withoutNoPlanSentences(section.addition);
+  const revision = section?.revision === undefined ? undefined : withoutNoPlanSentences(section.revision);
+  const turnNegative = addition !== section?.addition || revision !== section?.revision;
+  if (!storedNegative && !turnNegative) return { turn };
+  const items = statedPlanItems(transcript);
+  // The encounter has stated no plan item: the negative may be true, and it is not this guard's call.
+  if (items.length === 0) return { turn };
+
+  const next: MutableTurnSection = {
+    ...(addition ? { addition } : {}),
+    ...(revision ? { revision } : {}),
+    ...(section?.contradiction && revision ? { contradiction: section.contradiction } : {}),
+  };
+  const standing = storedNegative ? '' : stored;
+  if (!next.addition && !next.revision && standing.trim().length === 0) {
+    const unwritten = items.filter((item) => !orderAlreadyWritten(item, standing));
+    if (unwritten.length > 0) next.addition = unwritten.join(' ');
+  }
+  const rest = Object.fromEntries(Object.entries(turn).filter(([key]) => key !== home));
+  const guarded: ParsedTurn = next.addition !== undefined || next.revision !== undefined ? { ...rest, [home]: next } : rest;
+  return { turn: guarded, ...(storedNegative && (next.addition !== undefined || next.revision !== undefined) ? { replaceKey: home } : {}) };
 }
 
 /**
@@ -2606,7 +2785,9 @@ export function applyTurn(
           dropped: referenceGrounded.dropped + examGrounded.dropped,
         }
       : undefined;
-  const turn = withoutInvestigationsInExam(grounded?.turn ?? routed, compiled);
+  // TASK-1079 r9 lane V (a) — then a "no plan" negative beside a stated plan, which needs the transcript.
+  const planGuarded = grounding ? withStatedPlanOverNegatives(grounded?.turn ?? routed, compiled, existing, grounding.transcript) : undefined;
+  const turn = withoutInvestigationsInExam(planGuarded?.turn ?? grounded?.turn ?? routed, compiled);
 
   const sections: LiveSummarySectionDto[] = [];
   const writes: TurnSectionWrite[] = [];
@@ -2652,7 +2833,8 @@ export function applyTurn(
     // real text REPLACES it (a deterministic cleanup, not a model revision, so no contradiction is
     // needed) instead of being appended beside it. A clinician-confirmed body is still protected —
     // the store refuses a machine `replace` on it.
-    const placeholderOnly = isNothingStatedPlaceholder(before);
+    // TASK-1079 r9 lane V (a) — likewise a stored "no plan" negative the stated plan replaces.
+    const placeholderOnly = isNothingStatedPlaceholder(before) || planGuarded?.replaceKey === sectionKey;
     const base = placeholderOnly ? '' : before;
     // A revision set aside before the fold (no contradiction, an addition beside it) is still a
     // refusal of the rewrite it asked for; the addition then folds below as the ordinary case.

@@ -247,6 +247,7 @@ import {
   LIVE_DEGRADE_FALLBACK,
   LIVE_DEGRADE_GUARDRAIL_BLOCKED,
   LIVE_DEGRADE_REDACTION_UNAVAILABLE,
+  TRANSIENT_LIVE_DEGRADE_CODES,
   degradeCode,
   isContextWindowExceeded,
   repetitionPressureCode,
@@ -2021,6 +2022,13 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
    * clinician's screen, and a longer wait is better spent on the next flush. See `postLiveText`.
    */
   private textConcurrencyRetryMs = 1500;
+
+  /**
+   * TASK-1079 r9 lane V (c) — the least a failed turn waits before it re-runs itself with no new speech
+   * behind it (the min-interval floor applies too, whichever is longer). A mechanism bound, not a
+   * tuning knob: it only keeps an outage from being polled in a tight loop.
+   */
+  private failedTurnRetryFloorMs = 2000;
   // `textProvider` / `textModel` were here, seeded from `LIVE_DOC_TEXT_PROVIDER` /
   // `LIVE_DOC_TEXT_MODEL`. TASK-940 deleted both: all three TEXT call sites
   // overwrite the pair from `resolveTextSelection`, and the module imports
@@ -4010,8 +4018,10 @@ return 0`;
     // the deferred re-run found it closed again when it fired, re-deferred and re-stamped — a timer
     // loop that never reached the model and froze the live draft on its first note.
     const generationBefore = session.generation;
+    let result: LiveSummaryEventDto | null = null;
     try {
-      return await this.runFlush(consultationId, opts);
+      result = await this.runFlush(consultationId, opts);
+      return result;
     } finally {
       session.inFlight = false;
       // TASK-1000 — the min-interval floor is stamped HERE, on completion, which is what makes
@@ -4023,13 +4033,22 @@ return 0`;
       // stamping after it would schedule the coalesced re-run against the previous window and
       // fire it immediately, reinstating exactly the back-to-back cadence this fixes.
       if (session.generation !== generationBefore) session.lastFlushAt = Date.now();
-      if (session.coalescedFlush) {
+      // TASK-1079 r9 lane V (c) — a turn that claimed a generation and failed on an OUTAGE (TEXT
+      // unreachable / 5xx, a timeout, …) re-runs itself at the floor with the same transcript (the
+      // cursor did not advance). Without it the next turn waited for new speech, and e2e r9's
+      // encounter 1 — refused while TEXT's pool was down — never got a live note before stop.
+      const retryFailedTurn =
+        session.generation !== generationBefore && result?.flushFailed === true && TRANSIENT_LIVE_DEGRADE_CODES.has(result.degradeReason ?? '');
+      if (session.coalescedFlush || retryFailedTurn) {
+        // A re-run with no new speech behind it waits at least the retry floor, so an outage is never
+        // polled faster than that whatever the min-interval is set to.
+        const floorMs = retryFailedTurn && !session.coalescedFlush ? this.failedTurnRetryFloorMs : 0;
         session.coalescedFlush = false;
         // TASK-1022 (D-FLUSH) — never schedule the trailing re-run into a stopping session: no
         // generation runs after stop (TASK-1063 1a), and this timer was what superseded the stop.
         // Only for a session that still exists: a `stop()` racing the completion must
         // not leave a timer behind.
-        if (this.sessions.get(consultationId) === session && !session.stopping) this.scheduleThrottledFlush(session);
+        if (this.sessions.get(consultationId) === session && !session.stopping) this.scheduleThrottledFlush(session, floorMs);
       }
     }
   }
@@ -6767,10 +6786,10 @@ return 0`;
    * Schedule the single trailing re-run for a throttled flush (P0-A). Coalesces a
    * burst into one flush fired exactly when the min-interval window reopens.
    */
-  private scheduleThrottledFlush(session: LiveSession): void {
+  private scheduleThrottledFlush(session: LiveSession, floorMs = 0): void {
     if (session.throttleTimer) return; // already pending
     if (session.stopping) return; // TASK-1022 (D-FLUSH) / TASK-1063 1a — no flush after stop
-    const delay = Math.max(0, this.lastAgenticContext.minIntervalMs - (Date.now() - session.lastFlushAt));
+    const delay = Math.max(floorMs, this.lastAgenticContext.minIntervalMs - (Date.now() - session.lastFlushAt));
     session.throttleTimer = setTimeout(() => {
       session.throttleTimer = undefined;
       void this.flush(session.consultationId);
