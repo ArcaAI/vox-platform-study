@@ -75,6 +75,7 @@ import {
   collapseRepeatedSegments,
   dedupeHistoryTexts,
   renderTodayVitals,
+  withoutClinicReadingLines,
   withoutRecordedFactsSection,
 } from './prompt-hygiene';
 import {
@@ -605,7 +606,10 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   // is carried once too: as its dated, cited result line, never again inside the history.
   const head: BlockDraft[] = [];
   const history: Array<{ key: string; label: string; text: string; items?: NoteBlockItem[] }> = [];
-  const preSummary = snapshot.preSummary?.text.trim();
+  const clinicReadings = clinicReadingTexts(snapshot.results.filter((result) => result.clinicVitals).map((result) => result.text));
+  // TASK-1079 r10 (#3) — the pre-summary is generated WITH the clinic vitals set as an input: its
+  // restatement of that set is not an earlier record (the set is carried once, as its result line).
+  const preSummary = snapshot.preSummary ? withoutClinicReadingLines(snapshot.preSummary.text.trim(), clinicReadings) : '';
   if (preSummary && snapshot.preSummary)
     history.push({
       key: 'pre_summary',
@@ -620,7 +624,6 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     if (HISTORY_BACKGROUND_KEYS.has(entry.key)) history.push({ key: entry.key, label: `${HISTORY_LABEL_PREFIX}${entry.label}`, text });
     else others.push({ key: entry.key, role: 'pre_summary', label: entry.label, lines: [text] });
   }
-  const clinicReadings = clinicReadingTexts(snapshot.results.filter((result) => result.clinicVitals).map((result) => result.text));
   const historyTexts = dedupeHistoryTexts(
     history.map((entry) => withoutRecordedFactsSection(entry.text)),
     clinicReadings,
@@ -938,11 +941,18 @@ function visitVitalsLine(
   const label = resultLabel(index);
   const values = oneLine(result.text.replace(/^[^:]*:\s*/, ''));
   const time = utcMinuteOf(current.startedAt);
+  // TASK-1079 r10 (#3) — named by the template's own examination heading, and never an earlier record
+  // because a History block repeats them (e2e r10: "Earlier record: … 142/90 mmHg [R1]", or nothing).
+  const exam = snapshot.headings.find((heading) => EXAMINATION_HEADING.test(heading.title));
   return (
     `Vitals measured for the current visit (Encounter ${current.seq}${time ? `, ${time}` : ''}), sent by the clinic at its start: ${values} [${label}] — ` +
-    `this visit's readings: an examination heading writes them as today's, citing [${label}].`
+    `this visit's readings, also where a History block repeats them: write them under ${exam ? exam.title : 'the examination heading'} as today's, ` +
+    `citing [${label}], never as an earlier record.`
   );
 }
+
+/** The template heading that holds this visit's examination ("Physical Examination", "Clinical Examination Updates"). */
+const EXAMINATION_HEADING = /\bexam(?:ination)?\b/i;
 
 /** TASK-1077 item 3 — one line per earlier encounter's readings, named as that encounter's. */
 function earlierReadingsLines(encounters: readonly NoteSnapshotEncounter[], readings: readonly StatedReading[]): string[] {
@@ -990,7 +1000,14 @@ export const NOTE_CONTENT_RULE =
 
 /** TASK-1074 item 5 — the directive sentence for a plan with history blocks. */
 function historyRuleSentence(date: string): string {
-  return `A statement taken from a History block is the earlier record: write it as history with its date ("Earlier record${date ? ` (${date})` : ''}: …"), never as this visit's finding, plan, order or consent.`;
+  // TASK-1079 r10 (#2) — scoped to the History blocks, each record by its own date: e2e r10 wrote
+  // encounter 1's metformin as "Earlier record (2026-03-03): …", encounter 1's complaint as "Earlier
+  // record (2026-10-19 05:51 UTC): …", and "Earlier record: No family history documented."
+  return (
+    `A statement taken from a History block is the earlier record: write it as history with the date of the record it comes from (for example "Earlier record${date ? ` (${date})` : ''}: …"), never as this visit's finding, plan, order or consent. ` +
+    'Only the History blocks are earlier records: a fact of this consultation — its encounters, the Previous plan and the Today block, its vitals included — is never written as "Earlier record"; it keeps its own label. ' +
+    'A History line that only says nothing was documented is not a record: leave it out.'
+  );
 }
 
 /** A heading that already holds a patient's past history (the new-visit template's own homes). */
@@ -1013,10 +1030,11 @@ function earlierRecordOwner(headings: readonly NoteHeading[]): NoteHeading | und
  * previous visits) but the follow-up template has no past-history heading, and the note carried no
  * earlier record at all.
  */
-function earlierRecordSentence(owner: NoteHeading, date: string): string {
+function earlierRecordSentence(owner: NoteHeading): string {
+  // TASK-1079 r10 (#2) — "earlier medications" read as encounter 1's: what the RECORDS record, by their own date.
   return (
-    "The History blocks are this patient's earlier records: write the ones that bear on this visit (known conditions, earlier medications and allergies, earlier investigations and plans) " +
-    `under ${owner.title}, each as "Earlier record${date ? ` (${date})` : ''}: …"; never leave them out.`
+    "The History blocks are this patient's earlier records: write what they record that bears on this visit (known conditions, the medications and allergies they record, their investigations and plans) " +
+    `under ${owner.title}, each as "Earlier record (<that record's date>): …"; never leave them out.`
   );
 }
 
@@ -1291,7 +1309,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
   const earlierOwner = model.historyDate === null ? undefined : earlierRecordOwner(snapshot.headings);
   const withTrailingRules = (text: string, keys: readonly string[]) => {
     if (model.historyDate === null) return `${text} ${NOTE_CONTENT_RULE}`;
-    const owner = earlierOwner && keys.includes(earlierOwner.key) ? ` ${earlierRecordSentence(earlierOwner, model.historyDate)}` : '';
+    const owner = earlierOwner && keys.includes(earlierOwner.key) ? ` ${earlierRecordSentence(earlierOwner)}` : '';
     return `${text} ${historyRuleSentence(model.historyDate)}${owner} ${NOTE_CONTENT_RULE}`;
   };
   const withAllergyOwner = (text: string, keys: readonly string[]) => {

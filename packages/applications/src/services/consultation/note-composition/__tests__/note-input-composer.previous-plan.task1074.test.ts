@@ -224,7 +224,8 @@ describe('item 5 — history is written as history', () => {
     ];
     const plan = await compose(snap);
     expect(plan.calls[0]!.directive).toContain(
-      'A statement taken from a History block is the earlier record: write it as history with its date ("Earlier record (2025-06-20): …"), never as this visit\'s finding, plan, order or consent.',
+      // TASK-1079 r10 (#2) — each record by its own date, and scoped to the History blocks.
+      'A statement taken from a History block is the earlier record: write it as history with the date of the record it comes from (for example "Earlier record (2025-06-20): …"), never as this visit\'s finding, plan, order or consent.',
     );
   });
 

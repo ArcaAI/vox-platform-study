@@ -122,6 +122,69 @@ export function clinicReadingTexts(clinicLines: readonly string[]): Set<string> 
   return new Set(clinicLines.flatMap(readingTexts));
 }
 
+/** The words a line that only reports a reading is made of, besides the reading itself. */
+const READING_ONLY_WORDS: ReadonlySet<string> = new Set(
+  (
+    'bp b p blood pressure hr heart pulse rate rr respiratory respiration breathing temp temperature spo sp o oxygen ' +
+    'saturation sats mmhg mm hg bpm min c f celsius fahrenheit degrees reading readings was were is are of the a ' +
+    'recent latest last current today measured recorded vital vitals sign signs and with at'
+  ).split(' '),
+);
+
+/**
+ * TASK-1079 r10 (#3) — a line that only reports readings of the clinic vitals set, one or more ("Recent
+ * blood pressure reading was 142/90 mmHg."): every number in it is one of those readings, and no other
+ * word but the reading's own vocabulary is left.
+ */
+function onlyReportsClinicReadings(line: string, reference: ReadonlySet<string>): boolean {
+  const stated = readingTexts(line);
+  if (stated.length === 0 || !stated.every((text) => reference.has(text))) return false;
+  const values = new Set(stated.flatMap((text) => text.match(/\d+(?:\.\d+)?(?:\/\d+)?/g) ?? []));
+  const numbers = line.match(/\d+(?:\.\d+)?(?:\/\d+)?/g) ?? [];
+  if (!numbers.every((number) => values.has(number))) return false;
+  const words = line.toLowerCase().match(/[a-z]+/g) ?? [];
+  return words.every((word) => READING_ONLY_WORDS.has(word));
+}
+
+const indentOf = (line: string): number => /^\s*/.exec(line)![0].length;
+
+/**
+ * TASK-1079 r10 (#3) — the pre-summary without the lines that only restate the clinic vitals set the
+ * results carry. The pre-summary is generated WITH that set as an input, yet sits in a block labelled
+ * "History (not this consultation)": e2e r10 encounter 2's said "Recent blood pressure reading was
+ * 142/90 mmHg" — the reading the clinic sent at that encounter's open — and the note wrote it as
+ * "Earlier record: … 142/90 mmHg [R1]", or left the examination "Not discussed". The set is carried
+ * once, as its cited result line. A heading the removal leaves with nothing under it goes too.
+ * Unlike {@link restatesReadings} one reading is enough, so this applies to the pre-summary only: a
+ * clinic sheet's lone "BP 142/90" is that sheet's own reading.
+ */
+export function withoutClinicReadingLines(text: string, reference: ReadonlySet<string>): string {
+  if (reference.size === 0) return text;
+  const lines = text.split('\n');
+  const dropped = new Set(lines.flatMap((line, index) => (line.trim() && onlyReportsClinicReadings(line, reference) ? [index] : [])));
+  if (dropped.size === 0) return text;
+  const kept = (index: number) => !dropped.has(index) && lines[index]!.trim() !== '';
+  // A heading ("- Diagnostics & Trends:") whose every child line was dropped.
+  lines.forEach((line, index) => {
+    if (dropped.has(index) || !/:\s*$/.test(line.trim())) return;
+    let next = index + 1;
+    let hadChild = false;
+    while (next < lines.length && (!lines[next]!.trim() || indentOf(lines[next]!) > indentOf(line))) {
+      if (lines[next]!.trim()) hadChild = true;
+      if (kept(next)) return;
+      next += 1;
+    }
+    if (hadChild) dropped.add(index);
+  });
+  const out: string[] = [];
+  lines.forEach((line, index) => {
+    if (dropped.has(index)) return;
+    if (!line.trim() && (out.length === 0 || !out[out.length - 1]!.trim())) return;
+    out.push(line);
+  });
+  return out.join('\n').trim();
+}
+
 /**
  * The history texts, in their prompt order, with every passage that repeats one already given
  * (in any of them) replaced by one marker, and every line restating the clinic vitals set dropped.
