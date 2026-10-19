@@ -44,6 +44,11 @@ V2 = {
 }
 
 
+#: v1 with a term only its Assessment states ("diabetes", in the pre-summary): when v2 empties the
+#: Assessment, that term is gone from the WHOLE note, so the emptying is a loss, not a move.
+V1_DIABETES = {**V1, "assessment": V1["assessment"].replace(".", "; known diabetes.")}
+
+
 @pytest.fixture(autouse=True)
 def _platform_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     # The regression guard's kill switch is read off the control plane; unset keeps it ON.
@@ -61,7 +66,7 @@ def _keys(gaps: list[Any]) -> list[str | None]:
 
 
 def test_a_section_the_regenerate_wrote_as_not_discussed_is_a_regression() -> None:
-    gaps = regression_gaps(_plan(SINGLE), V1, V2, KEYS)
+    gaps = regression_gaps(_plan(SINGLE), V1_DIABETES, V2, KEYS)
 
     assert "assessment" in _keys(gaps)
     [emptied] = [g for g in gaps if g.section_key == "assessment"]
@@ -165,12 +170,19 @@ class _Scripted:
 async def test_a_superseding_run_repairs_the_regressed_sections_from_the_sources() -> None:
     repaired = {
         "objective": "Troponin 12 ng/L, normal [R1]. ECG normal [S4 E2].",
-        "assessment": "Chest tightness, cardiac causes excluded; ECG and troponin normal [S4 E2].",
+        "assessment": (
+            "Chest tightness, cardiac causes excluded; ECG and troponin normal; "
+            "known diabetes [S4 E2]."
+        ),
     }
     generate = _Scripted(_answer(V2, {}), _answer(repaired, {}))
 
     execution = await execute_plan(
-        _plan(SINGLE), system=None, user_prefix="P", generate=generate, previous_sections=V1
+        _plan(SINGLE),
+        system=None,
+        user_prefix="P",
+        generate=generate,
+        previous_sections=V1_DIABETES,
     )
 
     assert len(generate.requests) == 2
@@ -193,7 +205,11 @@ async def test_what_the_repair_still_leaves_out_is_flagged_for_review() -> None:
     generate = _Scripted(_answer(V2, {}), _answer({"assessment": "Not discussed"}, {}))
 
     execution = await execute_plan(
-        _plan(SINGLE), system=None, user_prefix="P", generate=generate, previous_sections=V1
+        _plan(SINGLE),
+        system=None,
+        user_prefix="P",
+        generate=generate,
+        previous_sections=V1_DIABETES,
     )
 
     flagged = [g for g in execution.coverage.gaps if is_regression_gap(g)]
