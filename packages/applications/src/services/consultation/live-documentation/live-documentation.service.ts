@@ -1890,8 +1890,15 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
    * How long `stop()` waits for NER over the unflushed transcript tail before closing without it.
    * Short on purpose: the pass is an enrichment of the closing snapshot, never a reason for the
    * stop to be slow. Not `readonly` only so a test can shorten it.
+   *
+   * TASK-1079 r11-n — 10 s, not 3 s. The NLP service loads its token-classifier LAZILY, on the first
+   * `/classify/tokens` call after it starts; a consultation whose live NER never ran (a held or
+   * paused live summary) makes the stop's tail pass that first call, and the cold load took 4.5 s
+   * (round 11: `nlp.log` `Initializing TokenClassifier` at 07:19:03 → `/classify/tokens` 200 in
+   * 4543 ms with 13 entities, while the gateway had given up at 3000 ms). Still far below the
+   * warm-start settle bound ({@link ON_START_SETTLE_MS}) the same stop may already wait for.
    */
-  private STOP_NER_TIMEOUT_MS = 3_000;
+  private STOP_NER_TIMEOUT_MS = 10_000;
 
   /** The one running stop per consultation; a second stop joins it. */
   private readonly stopsInFlight = new Map<string, Promise<LiveSummaryEventDto | null>>();
