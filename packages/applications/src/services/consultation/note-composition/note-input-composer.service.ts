@@ -181,9 +181,10 @@ export interface NoteSourceSnapshot {
   /**
    * Cited `R<n>` sources: lab/exam documents and the clinician's own notes and readings, oldest first.
    * `clinicVitals` marks the clinic's typed vitals set, which the readings the latest encounter
-   * states supersede for that encounter.
+   * states supersede for that encounter. `encounterSeq` is the encounter whose `open` stored that
+   * set (TASK-1079 r9 D5): a reading spoken in an EARLIER encounter is older and never supersedes it.
    */
-  results: Array<NoteSnapshotText & { clinicVitals?: boolean }>;
+  results: Array<NoteSnapshotText & { clinicVitals?: boolean; encounterSeq?: number | null }>;
   /** Uploaded-audio transcripts (`A<n>`), oldest first, with the encounter they were attached in. */
   attachmentTranscripts: Array<NoteSnapshotText & { encounterSeq: number | null }>;
   /** The latest note and its latest AI version, for the clinician / AI split. */
@@ -641,7 +642,12 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   // stated once, cited, in the Today block.
   const resultLines = snapshot.results.flatMap((result, index) =>
     result.text.trim()
-      ? [renderLabelledLine(resultLabel(index), result.clinicVitals ? withSupersedingReadings(result.text, statedReadings) : result.text)]
+      ? [
+          renderLabelledLine(
+            resultLabel(index),
+            result.clinicVitals ? withSupersedingReadings(result.text, supersedingReadings(result, statedReadings)) : result.text,
+          ),
+        ]
       : [],
   );
   const resultItems = snapshot.results.filter((result) => result.text.trim()).map((result) => ref(result.itemId, result.versionNumber));
@@ -699,6 +705,7 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     ),
     // TASK-1077 item 3 — this visit's readings, and an earlier encounter's apart, as that encounter's.
     ...(renderTodayVitals(currentReadings(encounters, statedReadings)) ? [renderTodayVitals(currentReadings(encounters, statedReadings))!] : []),
+    ...(visitVitalsLine(snapshot, encounters, statedReadings) ? [visitVitalsLine(snapshot, encounters, statedReadings)!] : []),
     ...earlierReadingsLines(encounters, statedReadings),
     ...todayFacts.filter((entry) => entry.fact.kind === 'vital').map((entry) => renderLedgerFact(entry.fact, labelsFor(entry.fact.citations), null)),
     ...todayPlanFacts.map((fact) => renderLedgerFact(fact, labelsFor(fact.citations), null)),
@@ -896,6 +903,47 @@ function currentReadings(encounters: readonly NoteSnapshotEncounter[], readings:
   return readings.filter((reading) => reading.encounterSeq === undefined || reading.encounterSeq === current);
 }
 
+/**
+ * TASK-1079 r9 (D5) — the readings that supersede a clinic vitals set: every reading of the visit,
+ * except one spoken in an encounter BEFORE the encounter whose `open` stored the set (older than it).
+ * An unknown encounter keeps every reading (the earlier behaviour).
+ */
+function supersedingReadings(result: { encounterSeq?: number | null }, readings: readonly StatedReading[]): StatedReading[] {
+  const stored = result.encounterSeq;
+  if (typeof stored !== 'number') return [...readings];
+  return readings.filter((reading) => reading.encounterSeq === undefined || reading.encounterSeq >= stored);
+}
+
+/**
+ * TASK-1079 r9 (D5) — the Today line for a clinic vitals set stored at the CURRENT encounter's open,
+ * when that is a later encounter of the consultation (the set was stored again because it changed)
+ * and no reading of that encounter supersedes it: this visit's measured readings. e2e r9 encounter 2
+ * sent BP 142/90 at its open; the plan named only encounter 1's spoken 150/95, and the note wrote
+ * "Not discussed" under the examination heading. `null` otherwise — and for a set dated before the
+ * consultation day, whatever encounter stored it.
+ */
+function visitVitalsLine(
+  snapshot: NoteSourceSnapshot,
+  encounters: readonly NoteSnapshotEncounter[],
+  readings: readonly StatedReading[],
+): string | null {
+  const spoken = spokenEncounters(encounters);
+  if (spoken.length < 2) return null;
+  const current = spoken[spoken.length - 1]!;
+  const index = snapshot.results.findIndex((result) => result.clinicVitals && result.encounterSeq === current.seq && result.text.trim());
+  if (index < 0) return null;
+  const result = snapshot.results[index]!;
+  if (withSupersedingReadings(result.text, supersedingReadings(result, readings)) !== result.text) return null;
+  if (resultLinesAllBefore([result.text], snapshot.consultationDay)) return null;
+  const label = resultLabel(index);
+  const values = oneLine(result.text.replace(/^[^:]*:\s*/, ''));
+  const time = utcMinuteOf(current.startedAt);
+  return (
+    `Vitals measured for the current visit (Encounter ${current.seq}${time ? `, ${time}` : ''}), sent by the clinic at its start: ${values} [${label}] — ` +
+    `this visit's readings: an examination heading writes them as today's, citing [${label}].`
+  );
+}
+
 /** TASK-1077 item 3 — one line per earlier encounter's readings, named as that encounter's. */
 function earlierReadingsLines(encounters: readonly NoteSnapshotEncounter[], readings: readonly StatedReading[]): string[] {
   const spoken = spokenEncounters(encounters);
@@ -943,6 +991,33 @@ export const NOTE_CONTENT_RULE =
 /** TASK-1074 item 5 — the directive sentence for a plan with history blocks. */
 function historyRuleSentence(date: string): string {
   return `A statement taken from a History block is the earlier record: write it as history with its date ("Earlier record${date ? ` (${date})` : ''}: …"), never as this visit's finding, plan, order or consent.`;
+}
+
+/** A heading that already holds a patient's past history (the new-visit template's own homes). */
+const PAST_HISTORY_HOME = /\bpast\b|medical history|history of (?:present(?:ing)? )?illness|\bbackground\b/i;
+/** A history heading that is not about the patient's own earlier care. */
+const NOT_EARLIER_CARE = /\b(?:family|social|personal|reproductive)\b/i;
+
+/**
+ * TASK-1079 r9 (D4) — the heading the earlier records are written under when the template has no
+ * past-history heading (the BREN follow-up template): its first other "history" heading
+ * ("Treatment History & Response"). `undefined` when the template has a home already, or none.
+ */
+function earlierRecordOwner(headings: readonly NoteHeading[]): NoteHeading | undefined {
+  if (headings.some((heading) => PAST_HISTORY_HOME.test(heading.title))) return undefined;
+  return headings.find((heading) => /\bhistory\b/i.test(heading.title) && !NOT_EARLIER_CARE.test(heading.title));
+}
+
+/**
+ * TASK-1079 r9 (D4) — e2e r9 encounter 2 carried both history blocks (pre-summary and the clinic's
+ * previous visits) but the follow-up template has no past-history heading, and the note carried no
+ * earlier record at all.
+ */
+function earlierRecordSentence(owner: NoteHeading, date: string): string {
+  return (
+    "The History blocks are this patient's earlier records: write the ones that bear on this visit (known conditions, earlier medications and allergies, earlier investigations and plans) " +
+    `under ${owner.title}, each as "Earlier record${date ? ` (${date})` : ''}: …"; never leave them out.`
+  );
 }
 
 /** `YYYY-MM-DD HH:MM UTC` of an ISO timestamp, or `null`. */
@@ -1212,14 +1287,19 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
   const allergyOwner = model.statesAllergy ? fallbackAllergyOwner(snapshot.headings) : undefined;
   // TASK-1074 item 5 — with history in the input, every call is told history stays history;
   // TASK-1079 N2-B — and every call ends with the note-content rule.
-  const withTrailingRules = (text: string) =>
-    `${model.historyDate === null ? text : `${text} ${historyRuleSentence(model.historyDate)}`} ${NOTE_CONTENT_RULE}`;
+  // TASK-1079 r9 (D4) — and a template with no past-history heading is told which heading holds them.
+  const earlierOwner = model.historyDate === null ? undefined : earlierRecordOwner(snapshot.headings);
+  const withTrailingRules = (text: string, keys: readonly string[]) => {
+    if (model.historyDate === null) return `${text} ${NOTE_CONTENT_RULE}`;
+    const owner = earlierOwner && keys.includes(earlierOwner.key) ? ` ${earlierRecordSentence(earlierOwner, model.historyDate)}` : '';
+    return `${text} ${historyRuleSentence(model.historyDate)}${owner} ${NOTE_CONTENT_RULE}`;
+  };
   const withAllergyOwner = (text: string, keys: readonly string[]) => {
-    if (!allergyOwner) return withTrailingRules(text);
+    if (!allergyOwner) return withTrailingRules(text, keys);
     const writesOwner = keys.includes(allergyOwner.key);
     // Only a call writing beside the owner's call needs the do-not-repeat half.
-    if (!writesOwner && !grouped) return withTrailingRules(text);
-    return withTrailingRules(`${text} ${allergyOwnerSentence(allergyOwner, writesOwner)}`);
+    if (!writesOwner && !grouped) return withTrailingRules(text, keys);
+    return withTrailingRules(`${text} ${allergyOwnerSentence(allergyOwner, writesOwner)}`, keys);
   };
   const directives = groups.map((group) =>
     withAllergyOwner(
@@ -1315,6 +1395,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
             sections,
             allergyOwner,
           ),
+          sectionKeys,
         );
         // Not in the counted set (the groups are chosen inside the planner): the conservative estimate.
         return { text, tokens: tok(text) };
@@ -1696,16 +1777,23 @@ export class NoteInputComposerService {
     return withoutExcludedContext(snapshot, new Set(result.excludedIds));
   }
 
-  /** The ids the clinic's typed vitals set rides under: its latest item, or the harness's fallback id. */
-  private async clinicVitalsIds(consultationId: string): Promise<Set<string>> {
+  /**
+   * The ids the clinic's typed vitals set rides under (its latest item, or the harness's fallback id),
+   * and the encounter that item was stored on (`null` when unknown).
+   */
+  private async clinicVitalsSource(consultationId: string): Promise<{ ids: Set<string>; encounterSeq: number | null }> {
     const ids = new Set([`${consultationId}:${CLIENT_VITALS_KIND_KEY}`]);
+    let encounterSeq: number | null = null;
     try {
       const item = await this.contextItemRepository.findLatestByKindKey(consultationId, CLIENT_VITALS_KIND_KEY);
-      if (item) ids.add(item.id);
+      if (item) {
+        ids.add(item.id);
+        if (typeof item.encounterSeq === 'number') encounterSeq = item.encounterSeq;
+      }
     } catch {
       // swallow-ok: an unreadable item only loses the supersession note; the reading itself is carried
     }
-    return ids;
+    return { ids, encounterSeq };
   }
 
   /** The ids the clinic's TYPED readings (vitals, test results) ride under — never judged (OD-8). */
@@ -2012,11 +2100,15 @@ export class NoteInputComposerService {
       const body = extracted || (await text(item));
       if (body) results.push({ itemId: item.id, versionNumber: item.currentVersionNumber, text: body });
     }
-    const vitalsIds = await this.clinicVitalsIds(consultationId);
+    const vitals = await this.clinicVitalsSource(consultationId);
     results.push(
       ...(request.extras?.results ?? [])
         .filter((entry) => entry.text.trim())
-        .map((entry) => (vitalsIds.has(entry.itemId) ? { ...entry, clinicVitals: true } : entry)),
+        .map((entry) =>
+          vitals.ids.has(entry.itemId)
+            ? { ...entry, clinicVitals: true, ...(vitals.encounterSeq !== null ? { encounterSeq: vitals.encounterSeq } : {}) }
+            : entry,
+        ),
     );
 
     const preSummaries = (await this.contextItemRepository.findPreSummaries(consultationId)).filter((item) => !skip(item)).sort(byCreated);
