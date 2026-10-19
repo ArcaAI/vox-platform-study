@@ -30,6 +30,7 @@ from opentelemetry import context as context_api
 from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from stt.core.config.settings import get_settings
+from stt.streaming.log_safe import text_log_fields
 from stt.streaming.schemas import (
     AudioFrame,
     SegmentResult,
@@ -528,7 +529,7 @@ class ResultPublisher:
             "Result published",
             session_id=self._session_id,
             entry_id=entry_id_str,
-            text_preview=result.text[:80] if result.text else "",
+            **text_log_fields("text", result.text),
         )
         return entry_id_str
 

@@ -323,8 +323,14 @@ class TestFinalHandoverLogging:
         assert len(mismatches) == 1
         assert mismatches[0]["log_level"] == "warning"
         assert mismatches[0]["session_id"] == "sess-1"
-        assert mismatches[0]["frozen_text"]
-        assert mismatches[0]["final_text"]
+        # r15-G: lengths / hash / ratios only — never transcript text.
+        entry = mismatches[0]
+        assert "frozen_text" not in entry and "final_text" not in entry
+        assert entry["final_chars"] == len(final_text)
+        assert entry["final_tokens"] == len(final_text.split())
+        assert entry["frozen_chars"] > 0 and len(entry["frozen_sha8"]) == 8
+        assert "entirely" not in repr(entry)
+        assert _word(0) not in repr(entry)
 
     def test_punctuation_and_case_do_not_count_as_a_mismatch(self, _isolate_structlog) -> None:
         mgr = _make_manager()
