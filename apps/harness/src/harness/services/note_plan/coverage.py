@@ -821,7 +821,8 @@ _VITAL_READINGS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 _LINE_LABEL = re.compile(r"^\s*\[(?P<label>S\d+)(?:\s+(?P<encounter>E\d+))?[\s\]]")
-_RESULT_LABEL = re.compile(r"^\s*\[(?P<label>R\d+)[\s\]]")
+_CURRENT_VISIT_VITALS = re.compile(r"^\s*Vitals measured for the current visit\b", re.IGNORECASE)
+_RESULT_TOKEN = re.compile(r"\[(?P<label>R\d+)\]")
 _ENCOUNTER_KEY = re.compile(r"^encounter_(?P<seq>\d+)$")
 #: A sentence that dates its reading or calls it an earlier one ("recorded 2025-06-20",
 #: "previous", "baseline") is not stating today's reading.
@@ -960,24 +961,23 @@ def _current_readings(plan: NotePlanV1) -> dict[str, _StatedReading]:
 
 
 def _open_vitals(plan: NotePlanV1) -> dict[str, _StatedReading]:
-    """The vitals the results blocks state on an undated line that does not call itself the clinic's
-    or an earlier record — a reading the clinician typed in at the encounter's open."""
+    """The vitals the Today block marks as measured for the current visit ("Vitals measured for
+    the current visit (Encounter 2, …) …: BP 142/90 mmHg [R1]") — the clinic's reading at this
+    encounter's open. Only that explicit marker counts; an undated or clinic results line does not.
+    """
     stated: dict[str, _StatedReading] = {}
     for block in plan.blocks:
-        if block.role != "results":
+        if block.role != "encounter_ledger":
             continue
         for line in block.content.splitlines():
-            label = _RESULT_LABEL.match(line)
-            if not label or _LINE_DATE.search(line) or _EARLIER_READING.search(line):
+            if not _CURRENT_VISIT_VITALS.match(line):
                 continue
-            if _CLINIC_RECORD.search(line.lower()):
-                continue
-            cite = f"[{label.group('label')}]"
-            for vital, values in _readings(_normalise(_strip_lead_label(line))).items():
+            cites = [f"[{m.group('label')}]" for m in _RESULT_TOKEN.finditer(line)]
+            body = _normalise(_ANY_BRACKET.sub(" ", line.split(":", 1)[-1].split(" — ")[0]))
+            for vital, values in _readings(body).items():
                 reading = stated.setdefault(vital, _StatedReading([], "the encounter's open", []))
                 reading.values.extend(v for v in values if v not in reading.values)
-                if cite not in reading.lines:
-                    reading.lines.append(cite)
+                reading.lines.extend(c for c in cites if c not in reading.lines)
     return stated
 
 
