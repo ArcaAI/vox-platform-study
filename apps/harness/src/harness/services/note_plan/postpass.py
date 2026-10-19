@@ -3775,10 +3775,13 @@ def _orders_into_plan(
 #: clinical query shorthand).
 _QUESTION = re.compile(r"[A-Za-z0-9)'’\"”]\s*\?")
 #: An utterance's conversational lead — an answer word or a vocative followed by its punctuation
-#: ("Yes! …", "No, nothing like that", "Doctor, should he …"). "No fever" (no punctuation) is a
-#: clinical negative and is not one.
+#: ("Yes! …", "No, nothing like that", "Doctor, should he …"), a citation the post-pass wrote after
+#: the word included ("Yes [S65 E2]!"). "No fever" (no punctuation) is a clinical negative and is
+#: not one.
 _CONVERSATIONAL_LEAD = re.compile(
-    r"^\s*(?:yes|yeah|yep|okay|ok|no|nope|doctor|dr|sir|madam)\b\.?\s*[,!.:;]", re.IGNORECASE
+    r"^\s*(?:yes|yeah|yep|okay|ok|no|nope|doctor|dr|sir|madam)\b\.?\s*(?P<cite>\[[^\]]*\]\s*)?"
+    r"[,!.:;]\s*",
+    re.IGNORECASE,
 )
 #: A transcript line a patient-side speaker said (the patient, or a companion on the patient mic).
 _PATIENT_SIDE_LINE = re.compile(
@@ -3804,15 +3807,19 @@ def _without_conversational_quotes(body: str, patient: Collection[str], plan_sec
     """Round 15 #2 — speech copied as clinical text is not note content (e2e r15 revisit: "Yes!
     After break fast, as the patient said, no stomach upset [S65 E2]" under Treatment History, the
     wife's "Doctor, should he stop going to the office? he climbs those stairs every day? [S68 E2]"
-    under the plan). An utterance — the sentences of a line up to the citation that closes them —
-    that cites only patient-side lines and asks a question or opens with an answer word or a
-    vocative is dropped whole; a question that cites a transcript line is dropped from any section,
-    and a plan section keeps no question at all. A reported statement ("Patient admits to not
-    being careful with sweets [S59 E2]") and a leading "? Angina" stay. Rewriting a quote into
-    reported form is not attempted: nothing here can tell what a bare "Yes" answered."""
+    under the plan). An utterance is the sentences of a line up to the citation that closes them.
+    One that cites only patient-side lines and asks a question goes whole. Its answer word or
+    vocative lead goes too: standing alone ("Yes!") it takes the utterance it opens with it —
+    nothing here can tell what a bare "Yes" answered — and before a statement ("No, no family
+    history of heart disease", "Doctor, he gets breathless at night") only the lead goes, the
+    statement keeping its own words. A question that cites a transcript line goes from any
+    section, and a plan section keeps no question at all. A reported statement ("Patient admits to
+    not being careful with sweets [S59 E2]") and a leading "? Angina" stay."""
     if not body.strip() or (
         "?" not in body
-        and not any(_CONVERSATIONAL_LEAD.match(s) for s in _SENTENCE_SPLIT.split(body))
+        and not any(
+            _CONVERSATIONAL_LEAD.match(piece) for piece in _SENTENCE_SPLIT.split(body) if piece
+        )
     ):
         return body
     sentences = _sentences(body)
@@ -3830,21 +3837,40 @@ def _without_conversational_quotes(body: str, patient: Collection[str], plan_sec
     if current:
         groups.append(current)
     dropped: set[int] = set()
+    changed = False
+    opened: tuple[int, frozenset[str]] | None = None  # (line, cites) of a bare answer's utterance
     for group in groups:
         texts = [_ANY_BRACKET.sub(" ", sentences[i].text).strip() for i in group]
-        cites = [
+        cites = frozenset(
             label
             for i in group
             for body_ in _CITATION.findall(sentences[i].text)
             for label in _TRANSCRIPT_LABEL.findall(body_)
-        ]
-        questions = {i for i, text in zip(group, texts, strict=True) if _QUESTION.search(text)}
-        patient_only = bool(cites) and all(label in patient for label in cites)
-        if patient_only and (questions or _CONVERSATIONAL_LEAD.match(texts[0])):
+        )
+        patient_only = bool(cites) and cites <= set(patient)
+        line = sentences[group[0]].line
+        if opened is not None and opened[0] == line and patient_only and cites <= opened[1]:
             dropped.update(group)
+            continue
+        opened = None
+        questions = {i for i, text in zip(group, texts, strict=True) if _QUESTION.search(text)}
+        lead = _CONVERSATIONAL_LEAD.match(sentences[group[0]].text)
+        if patient_only and questions:
+            dropped.update(group)
+        elif patient_only and lead is not None:
+            first = sentences[group[0]]
+            rest = first.text[lead.end() :]
+            if not _ANY_BRACKET.sub(" ", rest).strip(" .!"):
+                dropped.update(group)
+                opened = (line, cites)
+                continue
+            if lead.group("cite") and not _CITATION.search(rest):
+                rest = re.sub(r"\s*([.!]?)$", rf" {lead.group('cite').strip()}\1", rest, count=1)
+            first.text = _capitalised(rest)
+            changed = True
         elif plan_section or cites:
             dropped.update(questions)
-    if not dropped:
+    if not dropped and not changed:
         return body
     kept = [s for i, s in enumerate(sentences) if i not in dropped]
     return _render(kept, len(body.split("\n")), emptied=_emptied(body, kept)) or _NOT_DISCUSSED

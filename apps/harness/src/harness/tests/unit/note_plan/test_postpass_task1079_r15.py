@@ -312,3 +312,24 @@ def test_3_a_patients_mention_of_the_test_is_no_referral() -> None:
     plan = _plan([CLINIC, E1, _e2(E2_LINES + E2_TAIL), TODAY], TITLES)
     out = _final(_v1(), plan)[PLAN_OF_CARE]
     assert "stress test" not in out, out
+
+
+def _complaints(text: str) -> str:
+    key = _key("Presenting Complaints & Updates")
+    return postprocess_note(PLAN, {key: text}, [key]).sections[key]
+
+
+def test_2_an_answer_word_before_a_statement_goes_and_the_statement_stays() -> None:
+    # "No, no family history …" — the lead is the answer, the statement carries its own negation.
+    out = _complaints("No, the tightness went away in a minute [S63 E2].")
+    assert out == "The tightness went away in a minute [S63 E2]."
+
+
+def test_2_a_companions_vocative_before_a_statement_goes() -> None:
+    out = _complaints("Doctor, he climbs those stairs every day [S68 E2].")
+    assert out == "He climbs those stairs every day [S68 E2]."
+
+
+def test_2_a_bare_answer_word_takes_its_utterance_with_it() -> None:
+    out = _complaints(f"Patient admits to not being careful with sweets [S59 E2]. {YES_QUOTE}")
+    assert out == "Patient admits to not being careful with sweets [S59 E2]."
