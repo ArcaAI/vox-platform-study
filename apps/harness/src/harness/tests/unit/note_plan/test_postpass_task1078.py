@@ -205,12 +205,25 @@ def test_a_history_of_illness_of_earlier_records_only_keeps_them_without_a_compl
 
 
 def test_a_result_moved_off_the_examination_is_kept_beside_a_clinic_result() -> None:
+    # TASK-1079 round 10 #2 — the clinic record must exist: an "Earlier record" no record states
+    # and the transcript does is this consultation's, so the sheet that states it is carried here.
+    from harness.tests.unit.note_plan import test_postpass_task1077 as r6
+
+    sheet = {
+        **CLINIC,
+        "content": "2026-03-03 · CARDIOLOGY · Dr. Z · PATIENT CASE SHEET\nECG normal, troponin 12."
+        f"\n\n{CLINIC['content']}",
+    }
+    plan = _plan(
+        [r6.SUMMARY, r6.PREVIOUS, sheet, ENCOUNTER_1, ENCOUNTER_2, r6.PREVIOUS_PLAN, r6.TODAY],
+        r6.TITLES,
+    )
     out = _post(
         {
             "Clinical Examination Updates": "The ECG is normal and the troponin is 12 [S57 E2].",
             "Investigations Compared": "Earlier record (2026-03-03): ECG normal, troponin 12.",
         },
-        PLAN_R6,
+        plan,
     )
     assert "[S57 E2]" in out["Investigations Compared"]
     assert "troponin is 12" in out["Investigations Compared"]
