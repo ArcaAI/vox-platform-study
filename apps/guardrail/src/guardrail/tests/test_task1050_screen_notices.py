@@ -120,8 +120,8 @@ def test_warn_notice_shape_and_severity() -> None:
     assert notice == {
         "schemaVersion": 1,
         "noticeId": notice_id_for(
-            TENANT, f"{CONSULTATION}:inbound:guardrail.warning:{ITEM}:pv-1:run:run_1:n_note"
-        ),  # TASK-1072: a run step's notice is run-scoped,
+            TENANT, f"{CONSULTATION}:inbound:guardrail.warning:{ITEM}:pv-1"
+        ),  # TASK-1079 G1: only a BLOCK is run-scoped (TASK-1072); a warning keeps the run-agnostic id,
         "type": "guardrail.warning",
         "direction": "inbound",
         "action": "warn",

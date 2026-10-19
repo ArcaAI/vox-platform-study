@@ -237,8 +237,11 @@ def build_notice(
         notice_type=notice_type,
         target=target,
         policy_version=policy_version,
-        run_id=correlation.run_id,
-        node_id=correlation.node_id,
+        # TASK-1079 G1: only a BLOCK holds a run, so only a block is run-scoped. A warning /
+        # unverified notice re-raised by a regenerate's run keeps the run-agnostic id: idempotent,
+        # and an acknowledged one stays acknowledged instead of stacking a second banner.
+        run_id=correlation.run_id if taken == "block" else None,
+        node_id=correlation.node_id if taken == "block" else None,
     )
     notice: dict[str, Any] = {
         "schemaVersion": NOTICE_SCHEMA_VERSION,
