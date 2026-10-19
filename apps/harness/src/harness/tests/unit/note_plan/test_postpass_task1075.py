@@ -82,8 +82,8 @@ def test_clinic_system_findings_spread_over_the_sheet_are_labelled_as_that_recor
     # TASK-1079 item 7 — the record's label is written once per block.
     assert out == (
         "Encounter 1: Blood Pressure: 150/95 mmHg [S8 E1]. "
-        "Earlier record (2025-06-20): Respiratory System: NVBS, NO ADDED SOUNDS. "
-        "Cardiovascular System: S1,S2 +. "
+        "Earlier record (2025-06-20): Respiratory System: NVBS, NO ADDED SOUNDS; "
+        "Cardiovascular System: S1,S2 +; "
         "Central Nervous System: NO NEUROLOGICAL DEFICIT."
     )
 

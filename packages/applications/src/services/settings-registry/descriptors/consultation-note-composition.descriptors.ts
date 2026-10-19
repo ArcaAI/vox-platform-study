@@ -39,6 +39,11 @@ export const NOTE_REGENERATE_TEMPERATURE_FLOOR_KEY = 'notePlan.regenerate.temper
  * the floor above; 1 (the default) is off. PARITY: mirrored with its default in `regen_sampling.py`.
  */
 export const NOTE_REGENERATE_TOP_P_KEY = 'notePlan.regenerate.topP';
+/**
+ * TASK-1079 R — the regenerate regression guard's kill switch; on by default, only an explicit
+ * `false` turns it off. PARITY: mirrored as `REGRESSION_GUARD_KEY` in `regen_guard.py`.
+ */
+export const NOTE_REGENERATE_REGRESSION_GUARD_KEY = 'notePlan.regenerate.regressionGuard';
 /** Read by the fact-ledger producer (`FACT_LEDGER_CHUNK_INPUT_TOKENS_KEY`); declared here with its siblings. */
 export const NOTE_LEDGER_CHUNK_INPUT_TOKENS_KEY = 'consultation.note.ledger.chunkInputTokens';
 
@@ -58,6 +63,7 @@ export const NOTE_COMPOSITION_DEFAULTS = {
   parallelMaxGroups: 3,
   parallelMaxConcurrentNotes: 0,
   regenerateTemperatureFloor: 0.3,
+  regenerateRegressionGuard: true,
   regenerateTopP: 1,
 } as const;
 
@@ -239,6 +245,19 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
       if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 1) {
         return 'Regenerated note top-p ceiling must be a number above 0 and at most 1.';
       }
+    },
+    consumedBy: ['harness'],
+  },
+  {
+    ...PLATFORM,
+    key: NOTE_REGENERATE_REGRESSION_GUARD_KEY,
+    dataType: 'boolean',
+    label: 'Regenerated note regression guard',
+    description:
+      'When on, a regenerated or re-finalised note that lost content the previous version stated from the sources gets one repair and a review gap. Turn off to skip the comparison. Default on.',
+    default: NOTE_COMPOSITION_DEFAULTS.regenerateRegressionGuard,
+    validate: (value: unknown): string | void => {
+      if (typeof value !== 'boolean') return 'Regenerated note regression guard must be true or false.';
     },
     consumedBy: ['harness'],
   },

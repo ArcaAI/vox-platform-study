@@ -107,7 +107,7 @@ def test_latex_and_html_units_are_written_as_plain_text() -> None:
     )
     # TASK-1079 item 7 — the record's label is written once per block.
     assert out == (
-        "Earlier record (2025-06-20): TSH 2.85 µIU/mL, FT4 0.64 ng/dL. TSH 2.85 µIU/mL ≥ 0.38."
+        "Earlier record (2025-06-20): TSH 2.85 µIU/mL, FT4 0.64 ng/dL; TSH 2.85 µIU/mL ≥ 0.38."
     )
 
 
