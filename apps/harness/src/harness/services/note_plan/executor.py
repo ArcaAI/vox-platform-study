@@ -67,6 +67,7 @@ from harness.services.note_plan.postpass import (
 from harness.services.note_plan.regen_guard import (
     is_regression_gap,
     regression_gaps,
+    regression_guard_enabled,
     settle_regressions,
 )
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
@@ -510,10 +511,13 @@ async def execute_plan(
     ``previous_sections`` — TASK-1079 N2-C, a SUPERSEDING run only: the previous version's section
     text. A section this run wrote that lost grounded content the previous version stated is a
     regression gap (``regen_guard.py``): the one repair is asked to restore it, and what it still
-    leaves out stays a gap on the stored note. ``None`` (a first run) changes nothing.
+    leaves out stays a gap on the stored note. ``None`` (a first run) changes nothing. The platform
+    kill switch ``notePlan.regenerate.regressionGuard`` (default ON) turns the comparison off.
     """
     preserved = dict(preserved_sections or {})
     previous = dict(previous_sections or {})
+    if previous and not await regression_guard_enabled():
+        previous = {}
     if plan.preserve is not None:
         missing = sorted(set(plan.preserve.section_keys) - set(preserved))
         if missing:
@@ -603,13 +607,28 @@ async def execute_plan(
                     ],
                 }
             )
-        # TASK-1079 N2-C — a regenerate that lost what the previous version stated.
-        return settle_regressions(result, _regressions(whole))
+        # TASK-1079 N2-C — a regenerate that lost what the previous version stated, read on the
+        # note as it will be stored: the previous version is a stored note (review M2).
+        return settle_regressions(result, _regressions(_as_stored()) if previous else [])
 
     def _regressions(whole: Mapping[str, str]) -> list[CoverageGap]:
         # A failed group's sections already carry their own gap.
         guarded = [key for key in regenerated if key not in failed_keys]
         return regression_gaps(plan, previous, whole, guarded) if previous else []
+
+    def _as_stored() -> dict[str, str]:
+        """The whole note as the steps after the repair store it (directive strip, citation
+        clean-up, post-pass, ledger restore — the same calls, below), so a raw answer is never
+        compared with a previous version those steps already shaped (TASK-1079 review M2)."""
+        written = [key for key in regenerated if key in generated]
+        mine: dict[str, str] = {}
+        for key in written:
+            text, _ = strip_repair_directives(generated[key])
+            text, _ = strip_unknown_citations(plan, text)
+            mine[key] = cite_segment_labels_only(plan, text)
+        mine.update(postprocess_note(plan, mine, written).sections)
+        restored, _ = restore_missing_facts(plan, {**preserved, **mine}, written)
+        return {**preserved, **mine, **{key: restored[key] for key in written}}
 
     coverage = _check(0)
     repair_keys = gap_section_keys(plan, coverage)
