@@ -355,3 +355,43 @@ exam, meta lines gone, Plan keeps orders, ECG in Investigations, full transcript
    near-duplicate "tightness is a bit better today" ×3.
 Observation: each wave fixes the targeted cases but the 2B model's output shape shifts between runs, so deterministic
 post-pass rules keep chasing new variants.
+
+## Round-13 fix wave + E2E round 14 — realistic session + real ALaaS UI (2026-10-19)
+
+Merged on dev-2.2 `53281cec9` (R write-back no fragments/no restating, P record labels/homes/absences/diagnosis
+split, V live-note content). Gates green; worktrees removed. Owner corrections this round: e2e must simulate a real
+consultation covering all capabilities, must use ALaaS properly (real web_ui + mmr agent), and TTS is never started.
+
+Scripted runs (driver over the ALaaS broker): English two-encounter scenario `01a15384-a02b-77cf-a0b0-29ef86ced950`
+(≈4.5 min each, mic switching incl. a family member, pause/resume, mid-session case notes, spoken correction,
+negation, clinic + spoken vitals, revisit with results, dose change + new meds, safety net, section + whole
+regenerate, feedback, clinician correction, save, sign-off, reopen) and an owner-supplied ml-en code-switch recording
+`01a15390-7a15-7293-a43b-e4359d3d52b0` (13.3 min, mixed channel). Real ALaaS web UI pass driven in the browser
+(stand-in mmr agent + web_ui on 5173 → broker 4100): start, live transcript with speaker labels and mic changes, pause
+/resume, live note, stop → "Writing your note" progress → note ready ≈60 s, Versions tab (local time, no duplicate-key
+warning), sign-off dialog with the flagged safety item. Admin console session page renders the consultation.
+
+**Passed:** live note runs on both encounters; pause/resume; case notes; negation; revisit results; dose change/new
+meds; feedback; clinician correction; save; sign-off (scripted); reopen policy; full transcript + change notes; 0
+guardrail notices (English); ALaaS rows/notifications per encounter; Versions tab fixes; ml-en note in English with
+no Malayalam script.
+
+**Failing / new:**
+1. ASR returns Malayalam script for an English-mode turn ("metformin ഫിവ് ഹൺഡ്രഡ്…"), live in the UI transcript and in
+   Recorded Facts → false safety-critical "500 mg" gaps and the sign-off warning.
+2. Spoken correction ("did you say atorvastatin twenty?" — "No, ten") recorded as "Atorvastatin increased to ten mg".
+3. Section regenerate (Plan target) rewrote six sections and dropped the ED safety net.
+4. Revisit v1: dangling "(" residue + stray lines after the repair-instruction removal; only one earlier record kept
+   (raw model input did contain all prior visits; raw first draft not recoverable from logs).
+5. Inverted safety-critical BP gap on the revisit (calls this visit's 146/90 "earlier" and encounter 1's 152/94 current);
+   encounter-1 pulse in the revisit exam.
+6. Live note: Family History attributes the wife's report ("breathless at night") to the mother; "Tobacco/alcohol use:
+   Not discussed" beside the real answer; "No plan was made today" back on e2; ED advice under Medications; NER chip
+   "traffic" as a disease.
+7. ml-en: ASR sparse/hallucinated → incoherent clinical note ("250 bpm", "Fireface", "taking oil"); fact ledger
+   unavailable; 9 medical_validation:low warnings.
+8. ALaaS UI: "An unknown error occurred when fetching the script" still logged once (was 3×); sign-off from the UI
+   needs an EMR opener window ("No EMR window is connected") — UI sign-off not verifiable in this harness.
+9. Attachment step failed in the driver (missing sha256) — driver fixed, not rerun. Admin console session page takes
+   ~25 s to load a large consultation.
+Not covered: TTS (owner: never run). Lane W (on-demand governance) still pending the owner's decision.
