@@ -52,3 +52,29 @@ async def regenerate_temperature(current: Any) -> Any:
     if isinstance(current, int | float) and not isinstance(current, bool) and current >= floor:
         return current
     return floor
+
+
+#: TASK-1079 N2-A — mirrors the gateway descriptor key (``consumedBy: ['harness']``).
+REGENERATE_TOP_P_KEY = "notePlan.regenerate.topP"
+#: Mirrors the descriptor's ``default``: 1 is OFF (the current top-p is sent unchanged).
+DEFAULT_REGENERATE_TOP_P = 1
+
+
+async def regenerate_top_p(current: Any) -> Any:
+    """The top-p a superseding run's SECTION calls send: ``current`` capped at the platform ceiling.
+
+    e2e r8: at the temperature floor the small local model drifted into low-probability content (a
+    greeting, LaTeX, "Not discussed"); a nucleus ceiling cuts that tail while the wording can still
+    differ. The ceiling is OFF — ``current`` unchanged — at its default 1, and when the value is
+    unset, malformed or unreadable (a missing ceiling never changes what a note samples with). A
+    lower ``current`` is kept; an absent one (the platform default applies in apps/text) is capped.
+    """
+    try:
+        value = await _platform_setting(REGENERATE_TOP_P_KEY)
+    except Exception:  # noqa: BLE001 — an unreadable control plane leaves the top-p as it is
+        return current
+    if isinstance(value, bool) or not isinstance(value, int | float) or not (0 < value < 1):
+        return current
+    if isinstance(current, int | float) and not isinstance(current, bool) and current <= value:
+        return current
+    return float(value)

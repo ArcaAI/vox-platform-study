@@ -289,9 +289,9 @@ describe('a watched note job reaches a terminal state', () => {
 // ── 4. the note-inputs guidance ───────────────────────────────────────────────────────────────
 
 describe('note-inputs guidance — every encounter’s safety facts are carried', () => {
-  it('names allergies, medications, abnormal results, orders and follow-up from EVERY encounter', () => {
+  it('names allergies, medications, vitals, results (normal ones too), orders and return instructions from EVERY encounter', () => {
     expect(NOTE_INPUTS_GUIDANCE).toContain(
-      'Every encounter belongs in the note: carry every allergy (with its reaction), current medication (with its dose), abnormal vital or result, order and follow-up from EVERY encounter into the note, each with its label; a fact from an earlier encounter stays unless a later encounter changes it.',
+      'Every encounter belongs in the note: carry every allergy (with its reaction), current medication (with its dose), vital stated, result discussed (normal ones included), order, and follow-up or instruction to return from EVERY encounter into the note, each with its label; a fact from an earlier encounter stays unless a later encounter changes it.',
     );
     expect(NOTE_INPUTS_GUIDANCE).not.toContain('Every encounter belongs in the note. ');
     expect(NOTE_INPUTS_GUIDANCE).toContain('the later encounter wins');

@@ -2253,6 +2253,12 @@ _DIRECTIVE_TEXT = re.compile(
             _SENTENCE_LEAD + r"\b(?:is|are) not supported by the sources it cites\b",
             _SENTENCE_LEAD + r"\bas this visit's reading, but encounter \d+'s transcript states\b",
             _SENTENCE_LEAD + r"\bas current; this visit changed it to\b",
+            # TASK-1079 N2-C — a regression gap's detail (``regen_guard.REGRESSION_PHRASE``).
+            _SENTENCE_LEAD + r"\bthe previous version of this note\b",
+            # TASK-1079 N2-B — the note-content rule every plan directive ends with
+            # (``NOTE_CONTENT_RULE`` in apps/api's note-input composer).
+            r"\bSection text is clinical note text only\b",
+            _SENTENCE_LEAD + r"\bwrite \"Not discussed\" only under a heading\b",
             # A fact line: `- plan [S24]: "…"` / `- order, plan [S18] [S42]: "…"`.
             r'(?:^|(?<=\s))-\s+[a-z][a-z_ ,]*(?:\s*\[[^\]\n]+\])+\s*:\s*"',
         )

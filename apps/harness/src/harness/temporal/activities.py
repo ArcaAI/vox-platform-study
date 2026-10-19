@@ -129,7 +129,7 @@ from harness.services.note_plan.fallback import (
     walk_attempts,
 )
 from harness.services.note_plan.models import NotePlanRef, NotePlanV1
-from harness.services.note_plan.regen_sampling import regenerate_temperature
+from harness.services.note_plan.regen_sampling import regenerate_temperature, regenerate_top_p
 from harness.services.reasoning_default import effective_reasoning
 from harness.services.reranker_client import RerankerClient
 from harness.services.sensor_runner import SensorRunOutput, run_computational_sensors
@@ -2192,10 +2192,16 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
         )
     hp = payload.hyperparameters or {}
     prefix = render_user_prefix(plan)
+    feedback = ""
     if payload.regen_feedback is not None:
         feedback = render_regen_feedback_block(payload.regen_feedback)
         if feedback:
             prefix = f"{prefix}\n\n{feedback}"
+    # TASK-1079 N2-C — a regenerate is compared with the previous version; a retry the safety
+    # sensors asked to CHANGE the note is not (restoring what they flagged would undo the fix).
+    previous_sections = (
+        envelope.previous_sections if payload.vary_sampling and not feedback else None
+    )
     budget = ActivityBudget.for_activity(settings.text_timeout_s)
     # The plan's own model first, then the run's fallback candidates that serve THAT model —
     # the plan was budgeted against it, so another model is never switched to.
@@ -2213,10 +2219,14 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
         if payload.vary_sampling
         else hp.get("temperature")
     )
+    # TASK-1079 N2-A — and at no more than the platform top-p ceiling (off by default).
+    top_p = await regenerate_top_p(hp.get("top_p")) if payload.vary_sampling else hp.get("top_p")
 
     async def _generate(
         request: NoteCallRequest, attempt: PlanAttempt, index: int
     ) -> NoteCallResult:
+        # TASK-1079 N2-C — the repair puts back what a call lost: the assembled sampling.
+        varied = request.kind == "call"
         result = await _text_client(settings).generate(
             tenant_id=tenant_id,
             prompt=request.user,
@@ -2224,9 +2234,9 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
             system_governance=request.system_governance,
             provider=attempt.provider,
             model=attempt.model,
-            temperature=temperature,
+            temperature=temperature if varied else hp.get("temperature"),
             max_tokens=request.max_tokens,
-            top_p=hp.get("top_p"),
+            top_p=top_p if varied else hp.get("top_p"),
             response_format=request.response_format,
             provider_locality=provider_locality(attempt.provider, attempt.deployment_kind),
             # Stable across a retry of THIS activity, distinct per call: a re-run returns the
@@ -2281,6 +2291,7 @@ async def execute_note_plan(payload: ExecuteNotePlanInput) -> ExecuteNotePlanRes
                 remaining_seconds=lambda: budget.remaining_seconds,
                 # TASK-1049 F9 — one lead call fills guardrail's window cache for the shared prefix.
                 prime_shared_prefix=True,
+                previous_sections=previous_sections,
             )
     except NotePlanCallFailed as exc:
         # TASK-1068 — the cause of each failed call; the raised ApplicationError names ids only.

@@ -34,6 +34,11 @@ export const NOTE_PARALLEL_MAX_CONCURRENT_NOTES_KEY = 'notePlan.parallel.maxConc
  * `apps/harness/src/harness/services/note_plan/regen_sampling.py` (pinned by the TASK-1078 test).
  */
 export const NOTE_REGENERATE_TEMPERATURE_FLOOR_KEY = 'notePlan.regenerate.temperatureFloor';
+/**
+ * TASK-1079 N2-A — the highest top-p a SUPERSEDING note run's section calls sample with, beside
+ * the floor above; 1 (the default) is off. PARITY: mirrored with its default in `regen_sampling.py`.
+ */
+export const NOTE_REGENERATE_TOP_P_KEY = 'notePlan.regenerate.topP';
 /** Read by the fact-ledger producer (`FACT_LEDGER_CHUNK_INPUT_TOKENS_KEY`); declared here with its siblings. */
 export const NOTE_LEDGER_CHUNK_INPUT_TOKENS_KEY = 'consultation.note.ledger.chunkInputTokens';
 
@@ -53,6 +58,7 @@ export const NOTE_COMPOSITION_DEFAULTS = {
   parallelMaxGroups: 3,
   parallelMaxConcurrentNotes: 0,
   regenerateTemperatureFloor: 0.3,
+  regenerateTopP: 1,
 } as const;
 
 function intBetween(label: string, min: number, max: number) {
@@ -217,6 +223,21 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
     validate: (value: unknown): string | void => {
       if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 2) {
         return 'Regenerated note temperature floor must be a number between 0 and 2.';
+      }
+    },
+    consumedBy: ['harness'],
+  },
+  {
+    ...PLATFORM,
+    key: NOTE_REGENERATE_TOP_P_KEY,
+    dataType: 'number',
+    label: 'Regenerated note top-p ceiling',
+    description:
+      'Highest nucleus (top-p) a regenerated or re-finalised note’s section calls sample with, beside the temperature floor: a lower value cuts the unlikely words a sampled note can drift into while the wording can still differ. A lower agent top-p is kept, and a first note is untouched. 1 turns the ceiling off. Default 1.',
+    default: NOTE_COMPOSITION_DEFAULTS.regenerateTopP,
+    validate: (value: unknown): string | void => {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 1) {
+        return 'Regenerated note top-p ceiling must be a number above 0 and at most 1.';
       }
     },
     consumedBy: ['harness'],

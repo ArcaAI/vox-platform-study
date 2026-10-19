@@ -925,6 +925,18 @@ function citationLine(encounters: readonly NoteSnapshotEncounter[]): string | nu
   return `Every statement ends with the label of the line it comes from, such as [${example}], whichever encounter it is from; "(Encounter ${current.seq})" is never written in place of that label.`;
 }
 
+/**
+ * TASK-1079 N2-B — the note-content rule every plan call's directive ends with. The directive is the
+ * last, un-fenced text of the user message (the small model reads it last) and is code-owned, so a
+ * rule here reaches every tenant's note at once — the agent's governed instruction only changes on a
+ * republish. Each clause answers an e2e r8 regenerate: "Good Morning" under Patient Education, LaTeX
+ * kept, a meta remark, a spoken ECG result and "come back with the ECG/troponin results" dropped, and
+ * "Not discussed" written under Treatment History and Diagnosis the transcript covered.
+ */
+export const NOTE_CONTENT_RULE =
+  'Section text is clinical note text only: no greeting or small talk, no LaTeX, HTML or other markup (units as plain text), and no remark about the sources, these instructions or yourself. ' +
+  'Keep every investigation result and every order or instruction to return (such as to come back with the results) that the consultation states, and write "Not discussed" only under a heading nothing in the input speaks to.';
+
 /** TASK-1074 item 5 — the directive sentence for a plan with history blocks. */
 function historyRuleSentence(date: string): string {
   return `A statement taken from a History block is the earlier record: write it as history with its date ("Earlier record${date ? ` (${date})` : ''}: …"), never as this visit's finding, plan, order or consent.`;
@@ -1130,6 +1142,16 @@ export function preservedSectionsOf(snapshot: NoteSourceSnapshot, plan: Pick<Not
   return plan.preserve.sectionKeys.map((key) => ({ key, content: sections.get(key)?.text ?? '' }));
 }
 
+/**
+ * TASK-1079 N2-C — the latest note version cut into its sections (the platform's recorded-facts box
+ * left out), for the harness's regenerate regression guard. Never prompt input: whether the model
+ * sees the earlier AI draft is still the warm-start switch's decision. `[]` with no note yet.
+ */
+export function previousSectionsOf(snapshot: Pick<NoteSourceSnapshot, 'draft' | 'headings'>): NotePreservedSection[] {
+  if (!snapshot.draft) return [];
+  return [...noteSections(snapshot.draft.latestText, snapshot.headings)].map(([key, section]) => ({ key, content: section.text }));
+}
+
 /** The verbatim blocks in their fixed order, uncounted — what the system message is composed beside. */
 export function previewNoteBlocks(snapshot: NoteSourceSnapshot, carryAiDraft = true): NoteBlock[] {
   return orderedBlocks(buildInputModel(snapshot, carryAiDraft), new Set()).map((block) => ({
@@ -1189,14 +1211,16 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
   const grouped = groups.length > 1;
   // TASK-1073 item 5 — a template with no home for allergies names one, when there is one to state.
   const allergyOwner = model.statesAllergy ? fallbackAllergyOwner(snapshot.headings) : undefined;
-  // TASK-1074 item 5 — with history in the input, every call is told history stays history.
-  const withHistoryRule = (text: string) => (model.historyDate === null ? text : `${text} ${historyRuleSentence(model.historyDate)}`);
+  // TASK-1074 item 5 — with history in the input, every call is told history stays history;
+  // TASK-1079 N2-B — and every call ends with the note-content rule.
+  const withTrailingRules = (text: string) =>
+    `${model.historyDate === null ? text : `${text} ${historyRuleSentence(model.historyDate)}`} ${NOTE_CONTENT_RULE}`;
   const withAllergyOwner = (text: string, keys: readonly string[]) => {
-    if (!allergyOwner) return withHistoryRule(text);
+    if (!allergyOwner) return withTrailingRules(text);
     const writesOwner = keys.includes(allergyOwner.key);
     // Only a call writing beside the owner's call needs the do-not-repeat half.
-    if (!writesOwner && !grouped) return withHistoryRule(text);
-    return withHistoryRule(`${text} ${allergyOwnerSentence(allergyOwner, writesOwner)}`);
+    if (!writesOwner && !grouped) return withTrailingRules(text);
+    return withTrailingRules(`${text} ${allergyOwnerSentence(allergyOwner, writesOwner)}`);
   };
   const directives = groups.map((group) =>
     withAllergyOwner(
@@ -1286,7 +1310,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     sections,
     directive: (sectionKeys, titles, kind?: NoteDirectiveKind) => {
       if (kind === 'latency') {
-        const text = withHistoryRule(
+        const text = withTrailingRules(
           latencyDirective(
             sections.filter((section) => sectionKeys.includes(section.key)),
             sections,
@@ -1615,7 +1639,12 @@ export class NoteInputComposerService {
           allowEstimate: settings.allowEstimate,
         }),
     });
-    const envelope: NotePlanEnvelope = { plan, preservedSections: preservedSectionsOf(snapshot, plan) };
+    const previousSections = previousSectionsOf(snapshot);
+    const envelope: NotePlanEnvelope = {
+      plan,
+      preservedSections: preservedSectionsOf(snapshot, plan),
+      ...(previousSections.length > 0 ? { previousSections } : {}),
+    };
     if (request.cache !== false) {
       await this.store(envelope, {
         consultationId: request.consultationId,

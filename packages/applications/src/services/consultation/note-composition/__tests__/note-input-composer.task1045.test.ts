@@ -8,6 +8,7 @@ import {
   NoteInputExceedsContextError,
   NoteModelUnavailableError,
   NoteTemplateUnresolvedError,
+  NOTE_CONTENT_RULE,
   composeFromSnapshot,
   preservedSectionsOf,
   renderNotePlanUserPrefix,
@@ -251,7 +252,7 @@ describe('composeFromSnapshot — inputs, order, labels', () => {
         callId: 'c1',
         sectionKeys: ['subjective', 'objective', 'assessment', 'plan'],
         // TASK-1074 item 5 — the snapshot carries a history block, so the directive says history stays history.
-        directive: `Write all sections: Subjective, Objective, Assessment, Plan.${HISTORY_RULE}`,
+        directive: `Write all sections: Subjective, Objective, Assessment, Plan.${HISTORY_RULE} ${NOTE_CONTENT_RULE}`,
         maxTokens: 1792,
       }),
     ]);
@@ -513,7 +514,12 @@ describe('composeFromSnapshot — the earlier draft and section regenerate', () 
     const plan = await compose(snapshot({ draft }), { mode: 'section_regen', sectionKeys: ['plan'] });
     expect(plan.mode).toBe('section_regen');
     expect(plan.calls).toEqual([
-      expect.objectContaining({ callId: 'r1', sectionKeys: ['plan'], directive: `Rewrite only this section: Plan.${HISTORY_RULE}`, maxTokens: 1024 }),
+      expect.objectContaining({
+        callId: 'r1',
+        sectionKeys: ['plan'],
+        directive: `Rewrite only this section: Plan.${HISTORY_RULE} ${NOTE_CONTENT_RULE}`,
+        maxTokens: 1024,
+      }),
     ]);
     expect(plan.preserve).toEqual({ contextItemId: 'draft-1', versionNumber: 4, sectionKeys: ['subjective', 'objective', 'assessment'] });
     expect(notePlanV1Schema.safeParse(plan).success).toBe(true);

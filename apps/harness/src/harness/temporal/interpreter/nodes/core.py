@@ -64,7 +64,7 @@ from harness.services.note_plan.executor import (
 )
 from harness.services.note_plan.fallback import PlanAttempt, plan_attempts, walk_attempts
 from harness.services.note_plan.models import NotePlanRef
-from harness.services.note_plan.regen_sampling import regenerate_temperature
+from harness.services.note_plan.regen_sampling import regenerate_temperature, regenerate_top_p
 from harness.services.reasoning_default import effective_reasoning
 from harness.services.system_governance import (
     GovernanceVerifier,
@@ -1975,10 +1975,18 @@ async def _run_note_plan_finalizer(
         if payload.superseding
         else generation.get("temperature")
     )
+    # TASK-1079 N2-A — and at no more than the platform top-p ceiling (off by default).
+    top_p = (
+        await regenerate_top_p(generation.get("topP"))
+        if payload.superseding
+        else generation.get("topP")
+    )
 
     async def _generate(
         request: NoteCallRequest, attempt: PlanAttempt, index: int
     ) -> NoteCallResult:
+        # TASK-1079 N2-C — the repair puts back what a call lost: the agent's own sampling.
+        varied = request.kind == "call"
         result = await _text_client(settings).generate(
             tenant_id=payload.tenant_id,
             prompt=request.user,
@@ -1989,9 +1997,9 @@ async def _run_note_plan_finalizer(
             system_governance=with_directive_digest(own_governance, plan, request),
             provider=attempt.provider,
             model=attempt.model,
-            temperature=temperature,
+            temperature=temperature if varied else generation.get("temperature"),
             max_tokens=request.max_tokens,
-            top_p=generation.get("topP"),
+            top_p=top_p if varied else generation.get("topP"),
             # Each plan call answers ITS sections, not the agent's whole-note contract.
             response_format=request.response_format,
             provider_locality=provider_locality(attempt.provider, attempt.deployment_kind),
@@ -2082,6 +2090,8 @@ async def _run_note_plan_finalizer(
                 remaining_seconds=lambda: budget.remaining_seconds,
                 # TASK-1049 F9 — one lead call fills guardrail's window cache for the shared prefix.
                 prime_shared_prefix=True,
+                # TASK-1079 N2-C — a regenerate never silently loses what the previous version said.
+                previous_sections=envelope.previous_sections if payload.superseding else None,
             )
     except NotePlanCallFailed as exc:
         refused = next(
