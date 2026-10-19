@@ -1807,6 +1807,9 @@ def _rehome(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
         if not (consent or exam or illness) or not out.get(key, "").strip():
             continue
         others = [other for other in keys if other != key]
+        record_homes = [
+            other for other in others if not _FAMILY_SOCIAL_TITLE.search(plan.heading_title(other))
+        ]
         for sentence in _sentences(out[key]):
             text = sentence.text
             target: str | None = None
@@ -1814,7 +1817,8 @@ def _rehome(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
             if consent and _ALLERGY_TEXT.search(text) and not EARLIER_RECORD_LEAD.match(text):
                 target, first = _kind_home(plan, "allergy", others), True
             elif consent and EARLIER_RECORD_LEAD.match(text):
-                target = _home(plan, others, _RECORD_HOMES)
+                # TASK-1079 decision 12 — never the family's, social or personal history.
+                target = _home(plan, record_homes, _RECORD_HOMES)
             elif (
                 (exam or (illness and _TRANSCRIPT_LABEL.search(" ".join(_CITATION.findall(text)))))
                 and _RESULT_TEXT.search(_ANY_BRACKET.sub(" ", text))
@@ -3087,13 +3091,42 @@ _RETURN_STATED = re.compile(
 )
 
 
+#: Words of :data:`_RESULT_TEXT` that name no particular test ("come back with the reports").
+_GENERIC_RESULT_WORDS = frozenset({"report", "reports", "lab", "labs", "scan", "scans"})
+
+
+def _resulted_later(line: _SpokenLine, spoken: Sequence[_SpokenLine]) -> bool:
+    """A later encounter's line states a result for every test ``line``'s return names — or, when
+    it names none ("come back with the results / reports"), any result."""
+    if line.seq is None:
+        return False
+    tests = {test.lower() for test in _RESULT_TEXT.findall(line.text)} - _GENERIC_RESULT_WORDS
+    resulted: set[str] = set()
+    for later in spoken:
+        if later.seq is None or later.seq <= line.seq or not _RESULT_STATED.search(later.text):
+            continue
+        named = {test.lower() for test in _RESULT_TEXT.findall(later.text)}
+        if named and not tests:
+            return True
+        resulted |= named
+    return bool(tests) and tests <= resulted
+
+
 def _restore_return_with_results(
     plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
 ) -> None:
     """This visit's "come back with the results" / "… with the ECG and troponin" (e2e r7 L3 A,
     absent from the plan) — said in any encounter of the visit (TASK-1079) — when no section states
-    a return with them, is written into the plan from its line, cited."""
-    lines = [line for line in _spoken_lines(plan, texts) if _RETURN_WITH.search(line.text)]
+    a return with them, is written into the plan from its line, cited.
+
+    TASK-1079 decision 10 — an earlier encounter's return is skipped when a LATER encounter states
+    a result for the same tests (for "the results", any result): the loop it opened was closed."""
+    spoken = _spoken_lines(plan, texts)
+    lines = [
+        line
+        for line in spoken
+        if _RETURN_WITH.search(line.text) and not _resulted_later(line, spoken)
+    ]
     if not lines:
         return
     # TASK-1079 — read on what the note states of THIS visit: an earlier record's "review with
