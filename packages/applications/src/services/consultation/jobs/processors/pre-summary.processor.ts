@@ -6,7 +6,15 @@ import { Job, UnrecoverableError } from 'bullmq';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { ClsService } from 'nestjs-cls';
-import { JobQueue, ContextItemRepository, ConsultationRepository, ContextItemFactory, ContextItemType } from '@arcaai/domains';
+import {
+  JobQueue,
+  ContextItemRepository,
+  ContextItemVersionRepository,
+  ConsultationRepository,
+  ContextItemFactory,
+  ContextItemType,
+} from '@arcaai/domains';
+import { recordInitialAiVersion } from '../../summary/initial-version';
 import { IConsultationJobService } from '../consultation-job.service';
 import { GeneratePreSummaryJobPayload, PreSummaryJobResult } from '../dto';
 import { PromptResolutionService, type PromptResolutionTier } from '../../prompt/prompt-resolution.service';
@@ -109,6 +117,9 @@ export class PreSummaryProcessor extends WorkerHost {
     // visits) before it is combined with the prompt. Optional + trailing so positional fixtures keep
     // their arity; unwired ⇒ nothing is judged here.
     @Optional() @Inject(IContextMedicalJudgeService) private readonly contextJudge?: IContextMedicalJudgeService,
+    // TASK-1079 (OD-3) — writes the stored PRE_SUMMARY's version-1 row. Optional + trailing so
+    // positional fixtures keep their arity; unwired ⇒ no row (the history read synthesizes one).
+    @Optional() @Inject(ContextItemVersionRepository) private readonly contextItemVersionRepository?: ContextItemVersionRepository,
   ) {
     super();
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -300,6 +311,16 @@ export class PreSummaryProcessor extends WorkerHost {
         );
 
         const savedContext = await this.contextItemRepository.create(contextItem);
+        // TASK-1079 (OD-3) — the pre-summary's recorded version 1 (best-effort; the item is stored).
+        await recordInitialAiVersion(
+          {
+            versions: this.contextItemVersionRepository,
+            secretsService: this.secretsService,
+            encrypt: (label, run) => this.encryptBestEffort(label, run),
+            logger: this.logger,
+          },
+          { contextItemId: savedContext.id, tenantId, content: textResponse.summary, changedBy: userId ?? 'system' },
+        );
         // TASK-1050 — the PRE_SUMMARY did not exist when its generation was screened: mark it from the
         // notices TEXT answered with (an outbound warning → WARNED). Best-effort — the note is stored.
         try {

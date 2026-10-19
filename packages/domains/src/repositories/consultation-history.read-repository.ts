@@ -182,7 +182,16 @@ export class ConsultationHistoryReadRepository {
   async findItem(tenantId: string, contextItemId: string): Promise<HistoryItemHeader | null> {
     return this.delegate('contextItem').findFirst({
       where: { tenantId, id: contextItemId, resourceStatus: ResourceStatusType.ENABLED },
-      select: { id: true, consultationId: true, type: true, currentVersionNumber: true, source: true, createdBy: true, createdAt: true, mediaId: true },
+      select: {
+        id: true,
+        consultationId: true,
+        type: true,
+        currentVersionNumber: true,
+        source: true,
+        createdBy: true,
+        createdAt: true,
+        mediaId: true,
+      },
     });
   }
 

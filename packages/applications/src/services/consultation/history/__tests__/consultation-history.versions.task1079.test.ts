@@ -85,7 +85,14 @@ beforeEach(() => {
   clsStore.user = SUPER_ADMIN;
   rows = [];
   metas = [];
-  consultations.findByIdOrNull.mockResolvedValue({ id: CID, tenantId: TENANT, status: 'STOPPED', processing: 'IDLE', processingReason: null, closedAt: null });
+  consultations.findByIdOrNull.mockResolvedValue({
+    id: CID,
+    tenantId: TENANT,
+    status: 'STOPPED',
+    processing: 'IDLE',
+    processingReason: null,
+    closedAt: null,
+  });
   encounters.findByConsultation.mockResolvedValue([]);
   approvals.findByConsultation.mockResolvedValue([]);
   reads.pageItems.mockImplementation(async (input: { types?: ContextItemType[]; sources?: string[] }) =>
@@ -147,7 +154,9 @@ describe('D-4 — a missing version row derives changeSource from the item', () 
 
   it('a recorded version keeps its own changeSource', async () => {
     rows = [row('note-1', 1, ContextItemType.RAW_SUMMARY, { source: ContextItemSource.AI })];
-    metas = [{ contextItemId: 'note-1', versionNumber: 1, changeSource: 'ai_model', changedBy: 'system', changeReason: 'ai_draft_v1', createdAt: t(1) }];
+    metas = [
+      { contextItemId: 'note-1', versionNumber: 1, changeSource: 'ai_model', changedBy: 'system', changeReason: 'ai_draft_v1', createdAt: t(1) },
+    ];
     const page = await makeService().getActivity(CID, {}, { admin: true });
     expect((page.items[0] as ActivityItemEntry).latestVersion.changeSource).toBe('ai_model');
   });
@@ -172,11 +181,26 @@ describe('OD-6 — version authors carry a display name', () => {
   });
 
   it('the version list names each author; an unresolvable id stays null', async () => {
-    reads.findItem.mockResolvedValue({ id: 'note-1', consultationId: CID, type: ContextItemType.MODIFIED_SUMMARY, currentVersionNumber: 3, source: ContextItemSource.USER, createdBy: DOCTOR_ID, createdAt: t(1) });
+    reads.findItem.mockResolvedValue({
+      id: 'note-1',
+      consultationId: CID,
+      type: ContextItemType.MODIFIED_SUMMARY,
+      currentVersionNumber: 3,
+      source: ContextItemSource.USER,
+      createdBy: DOCTOR_ID,
+      createdAt: t(1),
+    });
     metas = [
       { contextItemId: 'note-1', versionNumber: 1, changeSource: 'ai_model', changedBy: 'system', changeReason: null, createdAt: t(1) },
       { contextItemId: 'note-1', versionNumber: 2, changeSource: 'manual', changedBy: SVC_ID, changeReason: null, createdAt: t(2) },
-      { contextItemId: 'note-1', versionNumber: 3, changeSource: 'manual', changedBy: '01900000-0000-7000-8000-0000000000ff', changeReason: null, createdAt: t(3) },
+      {
+        contextItemId: 'note-1',
+        versionNumber: 3,
+        changeSource: 'manual',
+        changedBy: '01900000-0000-7000-8000-0000000000ff',
+        changeReason: null,
+        createdAt: t(3),
+      },
     ];
     const list = await makeService().listItemVersions(CID, 'note-1', { admin: true });
     expect(list.map((v) => [v.versionNumber, v.changedByName])).toEqual([
@@ -263,12 +287,20 @@ describe('D-3 — the current version of a readable item never 404s', () => {
   });
 
   it('the single-version read is tenant-scoped (another tenant`s row is never served)', async () => {
-    await makeService().getItemVersion(CID, 'pre-1', 1, { admin: true }).catch(() => undefined);
+    await makeService()
+      .getItemVersion(CID, 'pre-1', 1, { admin: true })
+      .catch(() => undefined);
     expect(versions.getVersion).toHaveBeenCalledWith('pre-1', 1, TENANT);
   });
 
   it('the diff reads both sides tenant-scoped', async () => {
-    versions.getVersion.mockImplementation(async (_id: string, n: number) => ({ id: `v-${n}`, contextItemId: 'pre-1', versionNumber: n, content: `b${n}`, createdAt: t(n) }));
+    versions.getVersion.mockImplementation(async (_id: string, n: number) => ({
+      id: `v-${n}`,
+      contextItemId: 'pre-1',
+      versionNumber: n,
+      content: `b${n}`,
+      createdAt: t(n),
+    }));
     await makeService().diffItemVersions(CID, 'pre-1', 2, 1, { admin: true });
     expect(versions.getVersion).toHaveBeenCalledWith('pre-1', 1, TENANT);
     expect(versions.getVersion).toHaveBeenCalledWith('pre-1', 2, TENANT);
