@@ -3405,20 +3405,27 @@ def _without_reading(sentence: str, value: str) -> str | None:
 
 
 def _reading_written_once(
-    plan: NotePlanV1, out: dict[str, str], keys: Sequence[str], spoken: str
+    plan: NotePlanV1,
+    out: dict[str, str],
+    keys: Sequence[str],
+    spoken: str,
+    measured: Collection[str] = (),
 ) -> None:
     """Round 10 #4 — "BP 150/95" under Medications, Physical Examination, Investigations and
     Diagnosis (e2e r10 e1): a reading this consultation states is written once — under the current
     examination when it carries it, else in the first section of the template that does.
     Elsewhere a sentence that is only the reading goes, and a reading clause beside other content
-    is cut; a sentence the reading cannot be cut out of safely stays whole."""
+    is cut; a sentence the reading cannot be cut out of safely stays whole. Round 11 — a reading
+    the clinic measured for this visit (``measured``, cited [R1]) is held the same way."""
     holders: dict[str, list[str]] = {}
     for key in keys:
         for sentence in _sentences(out.get(key, "")):
             if EARLIER_RECORD_LEAD.match(sentence.text):
                 continue
             for value in _reading_values(sentence.text):
-                if _value_in(spoken, value) and key not in holders.setdefault(value, []):
+                if (
+                    value in measured or _value_in(spoken, value)
+                ) and key not in holders.setdefault(value, []):
                     holders[value].append(key)
     for value, sections in holders.items():
         if len(sections) < 2:
@@ -3705,7 +3712,9 @@ def postprocess_note(
     # Round 9 D8 — one reading, written once; round 10 #4 — in the examination, also when the
     # sentences differ.
     _one_reading_once(plan, out, [key for key in keys if key in out])
-    _reading_written_once(plan, out, [key for key in keys if key in out], spoken[0])
+    _reading_written_once(
+        plan, out, [key for key in keys if key in out], spoken[0], _measured_values(plan)
+    )
     for key in keys:
         if key in out:
             # TASK-1079 items 8, 7, 10, 11 — every record dated, its label once per block, one
@@ -4093,14 +4102,64 @@ def restore_missing_facts(
                         readings.append(
                             f"{reading.group('text').strip()} [{reading.group('label')}]"
                         )
-        if readings:
+        lines = [f"{', '.join(readings)}."] if readings else []
+        # Round 11 (lane K) — the vitals the clinic measured for THIS visit (the Today row citing
+        # the current results, e2e r11 revisit: BP 142/90 · HR 78 [R1]) when the examination
+        # states none of them: the 2B model dropped them on the revisit.
+        stated = _normalise(_ANY_BRACKET.sub(" ", _current_only(out[exam])))
+        for parts, label in _measured_vitals(plan, last):
+            values = {value for part in parts for value in _reading_values(part)}
+            if values and not any(_value_in(stated, value) for value in values):
+                lines.append(f"{', '.join(parts)} [{label}].")
+        if lines:
             # TASK-1079 item 2 — the readings, never the composed row's "Vitals stated in this
             # consultation:" lead.
-            out[exam] = _insert(out[exam], f"{', '.join(readings)}.")
+            out[exam] = _insert(out[exam], " ".join(lines))
             # Round 11 b — the reading now has its home: written once (e2e r11 e1: "High blood
             # pressure (BP 150/95 mmHg) [S8 E1]" under Diagnosis beside the restored exam reading).
-            _reading_written_once(plan, out, wanted, _transcript_corpus(plan)[0])
+            _reading_written_once(
+                plan, out, wanted, _transcript_corpus(plan)[0], _measured_values(plan)
+            )
     return out, restored
+
+
+#: Round 11 (lane K) — the Today row of the vitals the clinic measured for the current visit:
+#: "Vitals measured for the current visit (Encounter 2, <time>), sent by the clinic at its start:
+#: BP 142/90 mmHg · HR 78 bpm [R1] — …".
+_MEASURED_VITALS = re.compile(
+    r"^Vitals measured for the current visit\b(?:\s*\((?P<when>[^)]*)\))?[^:\[]*:\s*"
+    r"(?P<readings>[^\[]+?)\s*\[(?P<label>R\d+)\]"
+)
+
+
+def _measured_vitals(plan: NotePlanV1, last: int | None = None) -> list[tuple[list[str], str]]:
+    """The current visit's clinic-measured readings (``["BP 142/90 mmHg", "HR 78 bpm"]``) and the
+    current results label they cite; a row naming an earlier encounter is not this visit's."""
+    current = _current_result_labels(plan)
+    found: list[tuple[list[str], str]] = []
+    for block in plan.blocks:
+        if block.role != "encounter_ledger":
+            continue
+        for row in block.content.splitlines():
+            if not (m := _MEASURED_VITALS.match(row.strip())) or m.group("label") not in current:
+                continue
+            seq = re.search(r"\bencounter\s+(\d+)", m.group("when") or "", re.IGNORECASE)
+            if last is not None and seq and int(seq.group(1)) != last:
+                continue
+            parts = [part.strip() for part in re.split(r"\s*[·;]\s*", m.group("readings"))]
+            parts = [part for part in parts if part]
+            if parts:
+                found.append((parts, m.group("label")))
+    return found
+
+
+def _measured_values(plan: NotePlanV1) -> frozenset[str]:
+    return frozenset(
+        value
+        for parts, _ in _measured_vitals(plan)
+        for part in parts
+        for value in _reading_values(part)
+    )
 
 
 #: The gap kinds a recheck of the stored note settles: one the post-pass resolved is dropped.

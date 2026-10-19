@@ -499,10 +499,10 @@ def test_the_round_10_regenerated_revisit_note() -> None:
     assert out["Treatment History & Response"].endswith(
         f"{E1_LEAD}: Blood pressure was 150/95 mmHg [S8 E1]."
     )
-    assert out["New Findings & Complications"] == (
-        "Blood pressure reading today is 142/90 mmHg [R1]. Sugars are high [S16 E2]."
-    )
-    assert out["Clinical Examination Updates"] == "Not discussed"
+    # Round 11 (lane K) — this visit's clinic-measured vitals are written into the examination,
+    # and the reading is written once there.
+    assert out["New Findings & Complications"] == "Sugars are high [S16 E2]."
+    assert out["Clinical Examination Updates"] == "BP 142/90 mmHg, HR 78 bpm [R1]."
     assert "Metformin increased" in out["Plan of Care – Current"]
 
 

@@ -484,3 +484,64 @@ def test_a_clinic_drug_record_cited_to_another_drugs_line_is_labelled_once() -> 
     assert out == (
         "Earlier record (2025-11-14): Known hypertension, was on amlodipine 5 mg once daily."
     )
+
+
+# --- this visit's clinic-measured vitals into the examination ------------------------------------
+
+#: The Today block as the round-11 revisit's plan carried it (lane K): the open's vitals as this
+#: visit's readings, citing the current results block [R1].
+TODAY_E2_MEASURED = {
+    **TODAY_E1,
+    "content": "Interval since last visit: 2 minutes — from Encounter 1 (2026-10-19 07:18 UTC) to "
+    "Encounter 2 (2026-10-19 07:20 UTC) of this consultation.\n"
+    "Vitals measured for the current visit (Encounter 2, 2026-10-19 07:20 UTC), sent by the "
+    "clinic at its start: BP 142/90 mmHg · HR 78 bpm [R1] — this visit's readings, also where a "
+    "History block repeats them: write them under Clinical Examination Updates as today's, citing "
+    "[R1], never as an earlier record.\n"
+    "Vitals stated in Encounter 1 (2026-10-19 07:18 UTC), earlier in this consultation — not the "
+    "current visit's: BP 150/95 mmHg [S8 E1]\n"
+    "E2-F3 dose_change: Metformin increased to one thousand milligrams twice daily. [S16 E2]\n"
+    "E2-F4 medication: Starting amlodipine 5mg once daily for the blood pressure. [S17 E2]",
+}
+PLAN_E2_MEASURED = _plan(
+    [CLINIC, RESULTS_E2, E1_PREVIOUS, E2, TODAY_E2_MEASURED, PREVIOUS_PLAN], E2_TITLES
+)
+MEASURED = "BP 142/90 mmHg, HR 78 bpm [R1]."
+
+
+def test_this_visits_measured_vitals_are_written_into_an_empty_examination() -> None:
+    out = _final({"Clinical Examination Updates": "Not discussed"}, PLAN_E2_MEASURED)
+    assert out["Clinical Examination Updates"] == MEASURED
+
+
+def test_the_round_11_v1_examination_gets_the_measured_vitals_not_the_symptom() -> None:
+    out = _final(V1_NOTE, PLAN_E2_MEASURED)
+    assert out["Clinical Examination Updates"] == MEASURED
+    note = "\n".join(out.values())
+    assert note.count("142/90") == 1
+    assert "Earlier record (2025-11-14)" in out["Treatment History & Response"]
+    assert "Earlier record" not in out["Clinical Examination Updates"]
+
+
+def test_an_examination_stating_a_measured_reading_is_left_alone() -> None:
+    text = "BP 142/90 mmHg [R1]."
+    out = _final({"Clinical Examination Updates": text}, PLAN_E2_MEASURED)
+    assert out["Clinical Examination Updates"] == text
+
+
+def test_the_measured_reading_is_written_once_in_the_examination() -> None:
+    out = _final(
+        {
+            "Clinical Examination Updates": "Not discussed",
+            "New Findings & Complications": "Blood pressure reading today is 142/90 mmHg [R1]. "
+            "Sugars are high [S16 E2].",
+        },
+        PLAN_E2_MEASURED,
+    )
+    assert out["Clinical Examination Updates"] == MEASURED
+    assert out["New Findings & Complications"] == "Sugars are high [S16 E2]."
+
+
+def test_without_a_measured_row_the_examination_is_not_given_the_results() -> None:
+    out = _final({"Clinical Examination Updates": "Not discussed"}, PLAN_E2)
+    assert out["Clinical Examination Updates"] == "Not discussed"
