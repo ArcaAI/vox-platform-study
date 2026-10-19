@@ -113,6 +113,19 @@ _FILLER = frozenset(
     }
 )  # fmt: skip
 
+#: Action verbs (stems) and section-label vocabulary: a clinician or the writer rephrases these
+#: freely ("Sending for ECG" → "ECG was ordered"), and a heading word names a place in the note, not
+#: a clinical statement. Only clinical nouns and values count as content.
+_NON_CONTENT = frozenset(
+    {
+        "send", "order", "start", "begin", "give", "take", "advis", "arrang", "schedul", "book",
+        "refer", "prescrib", "recommend", "suggest", "plan", "check", "repeat", "perform",
+        "carri", "undergo", "provid", "organis", "organiz", "request", "ask", "tell", "told",
+        "complaint", "examination", "assessment", "diagnosis", "investigation", "history",
+        "objective", "subjective", "finding", "update", "summary", "adherence", "response",
+    }
+)  # fmt: skip
+
 Tier = Literal["current", "history"]
 
 
@@ -154,6 +167,7 @@ def _terms(text: str) -> dict[str, str]:
             token.isalpha()
             and len(token) >= _MIN_WORD
             and stem not in _FILLER
+            and stem not in _NON_CONTENT
             and token.lower() not in _FILLER
             and token.lower() not in _NUMBER_WORDS
         ):
@@ -340,6 +354,9 @@ def regression_gaps(
             if (tier := ground.number(n)) is not None
         ]
         if _unwritten(current.get(key, "")):
+            # A term still stated elsewhere in the note was moved, not lost (as below).
+            terms = {stem: item for stem, item in terms.items() if stem not in note_words}
+            numbers = [(n, tier) for n, tier in numbers if n not in note_numbers]
             named, check_only = _named(terms, numbers)
             if named:
                 gaps.append(_gap(plan, key, named, emptied=True, check_only=check_only))
