@@ -68,6 +68,7 @@ from harness.services.note_plan.normalise import (
     contains_value,
     normalise_text,
 )
+from harness.services.note_plan.number_words import digits as _number_digits
 from harness.temporal.interpreter.compose_messages import (
     _neutralise_markers,
     _wrap_external_data,
@@ -138,10 +139,28 @@ _KIND_ALTERNATIVES: dict[str, tuple[str, ...]] = {
 NumberKey = tuple[str, str]
 
 
+#: A unit spelling the shared normaliser does not know, directly after a number: "milligrammes",
+#: "mgs", "gramme(s)". Synonyms only — never a conversion.
+_UNIT_SPELLING = re.compile(
+    r"(?<=\d)(?P<gap>\s*)(?P<word>milligrammes?|grammes?|mgs|mcgs)(?![a-z])",
+    re.IGNORECASE,
+)
+_UNIT_SPELLINGS = {
+    "milligramme": "mg", "milligrammes": "mg", "mgs": "mg", "mcgs": "mcg",
+    "gramme": "g", "grammes": "g",
+}  # fmt: skip
+
+
+def _unit_spelling(match: re.Match[str]) -> str:
+    word = match.group("word").lower()
+    return f"{match.group('gap')}{_UNIT_SPELLINGS.get(word, word)}"
+
+
 def _normalise(text: str) -> str:
     """:func:`normalise_text`, with a dose written per day ("1000mg/d") read as the dose, and a
     stray slash after a dose's unit ("1000mg/ -twice") dropped."""
-    per_day = _DOSE_PER_DAY.sub(r"\g<unit> daily", text)
+    spelled = _UNIT_SPELLING.sub(_unit_spelling, _number_digits(text))
+    per_day = _DOSE_PER_DAY.sub(r"\g<unit> daily", spelled)
     return normalise_text(_DOSE_TRAILING_SLASH.sub(r"\g<unit> ", per_day))
 
 
@@ -802,6 +821,7 @@ _VITAL_READINGS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 _LINE_LABEL = re.compile(r"^\s*\[(?P<label>S\d+)(?:\s+(?P<encounter>E\d+))?[\s\]]")
+_RESULT_LABEL = re.compile(r"^\s*\[(?P<label>R\d+)[\s\]]")
 _ENCOUNTER_KEY = re.compile(r"^encounter_(?P<seq>\d+)$")
 #: A sentence that dates its reading or calls it an earlier one ("recorded 2025-06-20",
 #: "previous", "baseline") is not stating today's reading.
@@ -926,7 +946,39 @@ def _current_readings(plan: NotePlanV1) -> dict[str, _StatedReading]:
         encounter = f"encounter {seq}" if seq else "the encounter"
         for vital, reading in _encounter_readings(block.content, encounter).items():
             current.setdefault(vital, reading)
+    # Vitals stored at the current encounter's open (an undated results line that is not the
+    # clinic's earlier record) are this visit's reading too: the note may state them cited [R1].
+    for vital, reading in _open_vitals(plan).items():
+        if vital in current:
+            current[vital].values[:0] = [
+                v for v in reading.values if v not in current[vital].values
+            ]
+            current[vital].lines[:0] = reading.lines
+        else:
+            current[vital] = reading
     return current
+
+
+def _open_vitals(plan: NotePlanV1) -> dict[str, _StatedReading]:
+    """The vitals the results blocks state on an undated line that does not call itself the clinic's
+    or an earlier record — a reading the clinician typed in at the encounter's open."""
+    stated: dict[str, _StatedReading] = {}
+    for block in plan.blocks:
+        if block.role != "results":
+            continue
+        for line in block.content.splitlines():
+            label = _RESULT_LABEL.match(line)
+            if not label or _LINE_DATE.search(line) or _EARLIER_READING.search(line):
+                continue
+            if _CLINIC_RECORD.search(line.lower()):
+                continue
+            cite = f"[{label.group('label')}]"
+            for vital, values in _readings(_normalise(_strip_lead_label(line))).items():
+                reading = stated.setdefault(vital, _StatedReading([], "the encounter's open", []))
+                reading.values.extend(v for v in values if v not in reading.values)
+                if cite not in reading.lines:
+                    reading.lines.append(cite)
+    return stated
 
 
 def _states_reading(note: str, vital: str, value: str) -> bool:
