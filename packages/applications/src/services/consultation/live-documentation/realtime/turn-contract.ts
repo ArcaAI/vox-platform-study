@@ -2343,12 +2343,6 @@ function isNoPlanSentence(sentence: string): boolean {
   return NO_PLAN_PATTERNS.some((pattern) => pattern.test(form));
 }
 
-/** True when EVERY sentence of `text` is a "no plan" negative. Empty text is `false`. */
-function isNoPlanOnly(text: string): boolean {
-  const sentences = splitSentences(text);
-  return sentences.length > 0 && sentences.every((sentence) => isNoPlanSentence(sentence.text));
-}
-
 /** `text` without its "no plan" sentences; `text` itself when there is none, `''` when nothing is left. */
 function withoutNoPlanSentences(text: string): string {
   const sentences = splitSentences(text);
@@ -2384,8 +2378,28 @@ function statedPlanItems(transcript: string): string[] {
 
 interface StatedPlanGuarded {
   readonly turn: ParsedTurn;
-  /** The current plan section, when what it stores is only a negative the stated plan now replaces. */
-  readonly replaceKey?: string;
+  /**
+   * Plan / follow-up sections whose STORED text loses its "no plan" negatives, with the body that is
+   * left: `''` when the stored text was only a negative the stated plan now replaces (r9), the rest of
+   * the stored text when a negative stood beside a plan (TASK-1079 r14 lane V (c)). The fold writes a
+   * section listed here with `replace`.
+   */
+  readonly cleanedBases: ReadonlyMap<string, string>;
+}
+
+/**
+ * TASK-1079 r14 lane V (c) — the sections a "no plan" negative is judged in: the current plan section
+ * (r9) and a follow-up section, which a small model fills with the same template line.
+ */
+function isPlanNegativeSection(key: string, title: string): boolean {
+  return (
+    isCurrentPlanSection(key, title) || (routableSectionKind(key, title) === 'follow-up' && !NOT_CURRENT_PLAN_SECTION.test(sectionWords(key, title)))
+  );
+}
+
+/** Text that states something: not empty, not a placeholder, not a "no plan" negative. */
+function statesSomething(text: string | undefined): boolean {
+  return splitSentences(text ?? '').some((sentence) => !isPlaceholderSentence(sentence.text) && !isNoPlanSentence(sentence.text));
 }
 
 function withStatedPlanOverNegatives(
@@ -2396,31 +2410,114 @@ function withStatedPlanOverNegatives(
 ): StatedPlanGuarded {
   const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
   const home = compiled.sectionKeys.find((key) => isCurrentPlanSection(key, titles.get(key) ?? key));
-  if (!home) return { turn };
-  const section = turn[home];
-  const stored = existing.get(home) ?? '';
-  const storedNegative = isNoPlanOnly(stored);
-  const addition = section?.addition === undefined ? undefined : withoutNoPlanSentences(section.addition);
-  const revision = section?.revision === undefined ? undefined : withoutNoPlanSentences(section.revision);
-  const turnNegative = addition !== section?.addition || revision !== section?.revision;
-  if (!storedNegative && !turnNegative) return { turn };
-  const items = statedPlanItems(transcript);
-  // The encounter has stated no plan item: the negative may be true, and it is not this guard's call.
-  if (items.length === 0) return { turn };
+  const judged = compiled.sectionKeys.filter((key) => isPlanNegativeSection(key, titles.get(key) ?? key));
+  const cleanedBases = new Map<string, string>();
+  if (judged.length === 0) return { turn, cleanedBases };
+  // TASK-1079 r14 lane V (c) — "the transcript has orders": a first-person order anywhere in it, whether
+  // or not it restates cleanly in note voice (r14: the orders ran together with the patient's question).
+  const ordersStated = FIRST_PERSON_ORDER.test(transcript);
+  let items: string[] | undefined;
+  let next: Record<string, TurnSection> = { ...turn };
+  let changed = false;
+  for (const key of judged) {
+    const section = turn[key];
+    const stored = existing.get(key) ?? '';
+    const storedRest = withoutNoPlanSentences(stored);
+    const storedNegative = storedRest !== stored;
+    const addition = section?.addition === undefined ? undefined : withoutNoPlanSentences(section.addition);
+    const revision = section?.revision === undefined ? undefined : withoutNoPlanSentences(section.revision);
+    const turnNegative = addition !== section?.addition || revision !== section?.revision;
+    if (!storedNegative && !turnNegative) continue;
+    // The negative stands only while nothing contradicts it: no plan statement in the section (stored
+    // or this turn) and no order in the transcript.
+    const planStated = statesSomething(storedRest) || statesSomething(addition) || statesSomething(revision);
+    if (!planStated && !ordersStated) continue;
 
-  const next: MutableTurnSection = {
-    ...(addition ? { addition } : {}),
-    ...(revision ? { revision } : {}),
-    ...(section?.contradiction && revision ? { contradiction: section.contradiction } : {}),
-  };
-  const standing = storedNegative ? '' : stored;
-  if (!next.addition && !next.revision && standing.trim().length === 0) {
-    const unwritten = items.filter((item) => !orderAlreadyWritten(item, standing));
-    if (unwritten.length > 0) next.addition = unwritten.join(' ');
+    const contribution: MutableTurnSection = {
+      ...(addition ? { addition } : {}),
+      ...(revision ? { revision } : {}),
+      ...(section?.contradiction && revision ? { contradiction: section.contradiction } : {}),
+    };
+    // r9 — the current plan section left with nothing: the orders the doctor stated, in note voice.
+    if (key === home && !contribution.addition && !contribution.revision && storedRest.trim().length === 0) {
+      items ??= statedPlanItems(transcript);
+      const unwritten = items.filter((item) => !orderAlreadyWritten(item, storedRest));
+      if (unwritten.length > 0) contribution.addition = unwritten.join(' ');
+    }
+    const contributes = contribution.addition !== undefined || contribution.revision !== undefined;
+    if (turnNegative || contributes !== (section !== undefined)) {
+      changed = true;
+      if (contributes) next[key] = contribution;
+      else {
+        const { [key]: _dropped, ...rest } = next;
+        next = rest;
+      }
+    }
+    // A stored negative goes when the section keeps or gains something to say; never to an empty body.
+    if (storedNegative && (storedRest.trim().length > 0 || contributes)) cleanedBases.set(key, storedRest);
   }
-  const rest = Object.fromEntries(Object.entries(turn).filter(([key]) => key !== home));
-  const guarded: ParsedTurn = next.addition !== undefined || next.revision !== undefined ? { ...rest, [home]: next } : rest;
-  return { turn: guarded, ...(storedNegative && (next.addition !== undefined || next.revision !== undefined) ? { replaceKey: home } : {}) };
+  return { turn: changed ? next : turn, cleanedBases };
+}
+
+/**
+ * TASK-1079 r14 lane V (b) — e2e r14 (encounter 1): Risk Factors & Exposures read "Tobacco/alcohol use:
+ * Not discussed." above "Tobacco/alcohol use: The patient stopped smoking five years ago. …". The first
+ * turn wrote the template's labelled placeholder before the question was asked, and it stood beside the
+ * answer once it came. A LABELLED placeholder line ("<label>: Not discussed", "<label>: Not stated") is
+ * dropped from `text` whenever `text` or one of `others` (the section's other text) holds a real
+ * statement for THAT label: a line under the same label, or an unlabelled sentence sharing a word with
+ * the label. A placeholder for another label stays ("Systemic findings: Not discussed." beside the
+ * vitals says the systemic exam was not done), and alone in its section it is the template's answer.
+ */
+interface LabelledLine {
+  /** The label, lower-cased and whitespace-collapsed; `undefined` for an unlabelled sentence. */
+  readonly label?: string;
+  readonly placeholder: boolean;
+  readonly real: boolean;
+  readonly stems: ReadonlySet<string>;
+}
+
+function labelledLine(sentence: string): LabelledLine {
+  const label = LINE_LABEL.exec(sentence);
+  const rest = label ? sentence.slice(label[0].length) : sentence;
+  const placeholder = isPlaceholderSentence(rest);
+  return {
+    ...(label
+      ? {
+          label: label[0]
+            .replace(/^\s*(?:[-*•–—]+\s*)?/, '')
+            .replace(/:\s*$/, '')
+            .toLowerCase()
+            .replace(/\s+/g, ' ')
+            .trim(),
+        }
+      : {}),
+    placeholder: label !== null && rest.trim().length > 0 && placeholder,
+    real: rest.trim().length > 0 && !placeholder,
+    stems: new Set(contentTokens(rest).map(nearStem)),
+  };
+}
+
+function withoutSupersededLabelledPlaceholders(text: string, others: readonly string[]): string {
+  const sentences = splitSentences(text);
+  const lines = sentences.map((sentence) => labelledLine(sentence.text));
+  if (!lines.some((line) => line.placeholder)) return text;
+  const statements = [...lines, ...others.flatMap((other) => splitSentences(other).map((sentence) => labelledLine(sentence.text)))].filter(
+    (line) => line.real,
+  );
+  const superseded = (line: LabelledLine): boolean => {
+    if (!line.placeholder || !line.label) return false;
+    const labelStems = contentTokens(line.label).map(nearStem);
+    return statements.some((statement) =>
+      statement.label !== undefined ? statement.label === line.label : labelStems.some((stem) => statement.stems.has(stem)),
+    );
+  };
+  const kept = sentences.filter((_, index) => !superseded(lines[index]!));
+  if (kept.length === sentences.length) return text;
+  return kept
+    .map((sentence) => `${sentence.text}${sentence.separator}`)
+    .join('')
+    .trim();
 }
 
 /**
@@ -2871,6 +2968,242 @@ function withSentencesInBestSection(turn: ParsedTurn, compiled: CompiledDocument
   return changed ? next : turn;
 }
 
+// =================================================================================================
+// TASK-1079 r14 lane V (a) — a companion's report about the PATIENT is not a relative's history
+// =================================================================================================
+
+/**
+ * e2e r14 (encounter 1): the patient said "My mother had diabetes", then his wife, on the patient's mic,
+ * said "Doctor, he also gets breathless at night sometimes", and Family History read "Mother had
+ * diabetes and sometimes gets breathless at night". A family-history sentence carries only what the
+ * transcript attributes to a relative.
+ *
+ * Each clause of a Family History sentence (split at `;`, `and`, `but`) that names no relative is found
+ * in the transcript (the window that shares most of its content words) and the transcript's nearest
+ * referent before it decides whose it is: `I` / `me` / `my husband` / `the patient`, or `he` / `him`
+ * when no male relative was named just before (a `he` after "my mother" is the patient), make it the
+ * PATIENT's. `she`, `they` or a relative word make it not the patient's. Only a clause EVERY matching
+ * window gives to the patient leaves; it moves to the history of illness (the complaints section when
+ * there is none), phrased "The patient …", unless that section (stored or this turn) already says it.
+ * The relative's own clauses stay, rejoined with "and". Without the transcript nothing moves.
+ */
+const FAMILY_SECTION = /\bfamily\b/;
+const RELATIVE_WORDS: ReadonlySet<string> = new Set(
+  (
+    'mother mom mum mummy father dad daddy brother brothers sister sisters parent parents grandmother grandfather grandma ' +
+    'grandpa grandparents uncle uncles aunt aunts aunty auntie son sons daughter daughters cousin cousins sibling siblings ' +
+    'family relative relatives maternal paternal'
+  ).split(' '),
+);
+const MALE_RELATIVE_WORDS: ReadonlySet<string> = new Set(['father', 'dad', 'daddy', 'brother', 'son', 'uncle', 'grandfather', 'grandpa']);
+const PATIENT_REFERENTS: ReadonlySet<string> = new Set(['i', 'me', 'myself', 'husband', 'patient']);
+const MALE_PRONOUNS: ReadonlySet<string> = new Set(['he', 'him', 'himself']);
+const OTHER_REFERENTS: ReadonlySet<string> = new Set(['she', 'her', 'herself', 'they', 'them', 'wife']);
+/** How far back from a mention the referent is looked for, and how wide a matching window is. */
+const REFERENT_LOOKBACK = 10;
+const CLAUSE_WINDOW = 12;
+/** Share of a clause's content stems a window must carry to be "the same mention". */
+const CLAUSE_MATCH = 0.6;
+/** Share of a clause's content stems the destination section must carry to already say it. */
+const CLAUSE_HELD = 0.75;
+const CLAUSE_SPLIT = /\s*;\s*|,?\s+(?:and|but)\s+/i;
+
+type Referent = 'patient' | 'other';
+
+function lowerTokens(text: string): string[] {
+  return text.toLowerCase().match(MATCH_TOKEN) ?? [];
+}
+
+/** The transcript's referent for the mention at `at`: the nearest referent word before it. */
+function referentBefore(tokens: readonly string[], at: number): Referent {
+  for (let index = at; index >= Math.max(0, at - REFERENT_LOOKBACK); index -= 1) {
+    const token = tokens[index]!;
+    if (RELATIVE_WORDS.has(token) || OTHER_REFERENTS.has(token)) return 'other';
+    if (PATIENT_REFERENTS.has(token)) return 'patient';
+    if (MALE_PRONOUNS.has(token)) {
+      // "My father had a heart attack, he was …" — `he` is the father.
+      for (let back = index - 1; back >= Math.max(0, index - REFERENT_LOOKBACK); back -= 1) {
+        if (MALE_RELATIVE_WORDS.has(tokens[back]!)) return 'other';
+      }
+      return 'patient';
+    }
+  }
+  return 'other';
+}
+
+/** Whether EVERY transcript window that carries `clause` gives it to the patient. */
+function clauseIsThePatients(clause: string, transcriptTokens: readonly string[], transcriptStems: readonly string[]): boolean {
+  if (lowerTokens(clause).some((token) => RELATIVE_WORDS.has(token))) return false;
+  const stems = [...new Set(contentTokens(clause).map(nearStem))];
+  if (stems.length === 0) return false;
+  const wanted = new Set(stems);
+  let best = 0;
+  let anchors: number[] = [];
+  for (let start = 0; start < transcriptStems.length; start += 1) {
+    if (!wanted.has(transcriptStems[start]!)) continue;
+    const seen = new Set(transcriptStems.slice(start, start + CLAUSE_WINDOW).filter((stem) => wanted.has(stem)));
+    if (seen.size > best) {
+      best = seen.size;
+      anchors = [start];
+    } else if (seen.size === best) anchors.push(start);
+  }
+  if (best === 0 || best / stems.length < CLAUSE_MATCH) return false;
+  return anchors.every((at) => referentBefore(transcriptTokens, at) === 'patient');
+}
+
+/** "sometimes gets breathless at night" / "He sometimes …" → "The patient sometimes …". */
+function asPatientSentence(clause: string): string {
+  const body = clause.trim().replace(/[.!;:,]+$/, '');
+  const subjectless = /^(?:he|him)\b\s*/i.test(body) ? body.replace(/^(?:he|him)\b\s*/i, '') : body;
+  const phrased = /^\p{Ll}/u.test(subjectless) || subjectless !== body ? `The patient ${subjectless}` : subjectless;
+  return `${capitalised(phrased)}.`;
+}
+
+function withPatientSymptomsOutOfFamilyHistory(
+  turn: ParsedTurn,
+  compiled: CompiledDocumentTemplate,
+  existing: ReadonlyMap<string, string>,
+  transcript: string,
+): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const words = (key: string) => sectionWords(key, titles.get(key) ?? key);
+  const family = compiled.sectionKeys.filter((key) => FAMILY_SECTION.test(words(key)) && turn[key] !== undefined);
+  if (family.length === 0) return turn;
+  const destination =
+    compiled.sectionKeys.find((key) => homeKindOf(key, titles.get(key) ?? key) === 'hpi') ??
+    compiled.sectionKeys.find((key) => COMPLAINTS_SECTION.test(words(key)));
+  if (!destination) return turn;
+  const transcriptTokens = lowerTokens(transcript);
+  const transcriptStems = transcriptTokens.map((token) => (token.length >= 3 && !GROUNDING_STOPWORDS.has(token) ? nearStem(token) : ''));
+  const heldStems = new Set(
+    [existing.get(destination) ?? '', turn[destination]?.addition ?? '', turn[destination]?.revision ?? ''].flatMap((text) =>
+      contentTokens(text).map(nearStem),
+    ),
+  );
+
+  const next: Record<string, TurnSection> = { ...turn };
+  const moved: string[] = [];
+  let changed = false;
+  for (const key of family) {
+    const section: MutableTurnSection = { ...next[key] };
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      let fieldChanged = false;
+      const kept = splitSentences(value).flatMap((sentence) => {
+        const terminal = /[.!?…]+$/.exec(sentence.text)?.[0] ?? '.';
+        const clauses = sentence.text.replace(/[.!?…]+$/, '').split(CLAUSE_SPLIT);
+        const patients = clauses.map((clause) => clauseIsThePatients(clause, transcriptTokens, transcriptStems));
+        if (!patients.some(Boolean)) return [`${sentence.text}${sentence.separator}`];
+        fieldChanged = true;
+        clauses.forEach((clause, index) => {
+          if (!patients[index]) return;
+          const stems = [...new Set(contentTokens(clause).map(nearStem))];
+          const held = stems.filter((stem) => heldStems.has(stem)).length / stems.length >= CLAUSE_HELD;
+          if (!held) {
+            moved.push(asPatientSentence(clause));
+            stems.forEach((stem) => heldStems.add(stem));
+          }
+        });
+        const relatives = clauses.filter((_, index) => !patients[index]);
+        return relatives.length > 0 ? [`${relatives.join(' and ')}${terminal}${sentence.separator}`] : [];
+      });
+      if (!fieldChanged) continue;
+      changed = true;
+      const text = kept.join('').trim();
+      if (text.length > 0) section[field] = text;
+      else delete section[field];
+    }
+    if (section.addition !== undefined || section.revision !== undefined) next[key] = section;
+    else delete next[key];
+  }
+  if (!changed) return turn;
+  if (moved.length > 0) {
+    const target = next[destination] ?? {};
+    const line = moved.join(' ');
+    next[destination] = target.addition?.trim() ? { ...target, addition: `${target.addition.trim()} ${line}` } : { ...target, addition: line };
+  }
+  return next;
+}
+
+// =================================================================================================
+// TASK-1079 r14 lane V (d) — safety-net / return advice belongs to the plan
+// =================================================================================================
+
+/**
+ * e2e r14 (encounter 1): Medications & Allergies read "It is safe with Metformin and Atorvastatin. Take
+ * it after breakfast. Very important if the chest pain comes at rest." — the doctor's emergency-
+ * department safety net, under the medicines. Safety-net and return advice (go to the emergency
+ * department, come back / return if …, "very important if …", "if the pain comes at rest / gets worse")
+ * written in a medication, allergy, examination, investigation or diagnosis section moves to the
+ * follow-up section (the current plan section when there is none) — or is dropped there when that
+ * section (stored or this turn) already carries it. Narrative history sections are never touched: "the
+ * pain comes at rest" there is a symptom.
+ */
+const SAFETY_NET_ADVICE =
+  /\b(?:emergency (?:department|room|services)|casualty|go straight to|call (?:an )?ambulance|seek (?:urgent|immediate|emergency)|return (?:immediately|at once|sooner|earlier|if)|come (?:back )?(?:earlier|sooner|immediately|straight away)|very important if|if (?:it|the [\p{L} ]{1,30}?|symptoms?|pain) (?:comes? (?:on )?at rest|comes? back|gets? worse|worsens|persists|recurs|lasts? (?:more|longer)))/iu;
+const SAFETY_NET_SOURCE_SECTION =
+  /\b(?:medications?|medicines?|drugs?|allerg\w*|exam\w*|vitals?|investigations?|results?|labs?|laboratory|diagnos\w*|impression|assessment)\b/;
+
+function withSafetyNetInPlan(turn: ParsedTurn, compiled: CompiledDocumentTemplate, existing: ReadonlyMap<string, string>): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const target =
+    compiled.sectionKeys.find((key) => routableSectionKind(key, titles.get(key) ?? key) === 'follow-up') ??
+    compiled.sectionKeys.find((key) => isCurrentPlanSection(key, titles.get(key) ?? key));
+  if (!target) return turn;
+  const sources = compiled.sectionKeys.filter((key) => {
+    if (key === target || turn[key] === undefined) return false;
+    const title = titles.get(key) ?? key;
+    return SAFETY_NET_SOURCE_SECTION.test(sectionWords(key, title)) && !routableSectionKind(key, title);
+  });
+  if (sources.length === 0) return turn;
+  const held = [existing.get(target) ?? '', turn[target]?.addition ?? '', turn[target]?.revision ?? ''].flatMap((text) =>
+    splitSentences(text).filter((sentence) => isEligibleSentence(sentence.text)),
+  );
+  const heldKeys = new Set(held.map((sentence) => normaliseForComparison(sentence.text)));
+  const heldNear = held.map((sentence) => nearForm(sentence.text));
+
+  const next: Record<string, TurnSection> = { ...turn };
+  const moved: string[] = [];
+  let changed = false;
+  for (const key of sources) {
+    const section: MutableTurnSection = { ...next[key] };
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      const sentences = splitSentences(value);
+      const kept = sentences.filter((sentence) => {
+        if (!isEligibleSentence(sentence.text) || !SAFETY_NET_ADVICE.test(sentence.text)) return true;
+        const text = sentence.text.replace(LIST_MARKER, '').trim();
+        const near = nearForm(text);
+        if (!heldKeys.has(normaliseForComparison(text)) && !isNearRepeat(near, heldNear)) {
+          moved.push(text);
+          heldKeys.add(normaliseForComparison(text));
+          heldNear.push(near);
+        }
+        return false;
+      });
+      if (kept.length === sentences.length) continue;
+      changed = true;
+      const text = kept
+        .map((sentence) => `${sentence.text}${sentence.separator}`)
+        .join('')
+        .trim();
+      if (text.length > 0) section[field] = text;
+      else delete section[field];
+    }
+    if (section.addition !== undefined || section.revision !== undefined) next[key] = section;
+    else delete next[key];
+  }
+  if (!changed) return turn;
+  if (moved.length > 0) {
+    const section = next[target] ?? {};
+    const line = moved.join(' ');
+    next[target] = section.addition?.trim() ? { ...section, addition: `${section.addition.trim()} ${line}` } : { ...section, addition: line };
+  }
+  return next;
+}
+
 /**
  * A `revision` without a `contradiction` set aside when the same section also carries an `addition`.
  *
@@ -3237,8 +3570,21 @@ export function applyTurn(
       : undefined;
   // TASK-1079 r9 lane V (a) — then a "no plan" negative beside a stated plan, which needs the transcript.
   const planGuarded = grounding ? withStatedPlanOverNegatives(grounded?.turn ?? routed, compiled, existing, grounding.transcript) : undefined;
-  // TASK-1079 r13 lane V (e) — last, each live sentence in its best section only.
-  const turn = withSentencesInBestSection(withoutInvestigationsInExam(planGuarded?.turn ?? grounded?.turn ?? routed, compiled), compiled, existing);
+  // TASK-1079 r14 lane V (a) — a companion's report about the patient leaves Family History (needs the transcript).
+  const familyGuarded = grounding
+    ? withPatientSymptomsOutOfFamilyHistory(planGuarded?.turn ?? grounded?.turn ?? routed, compiled, existing, grounding.transcript)
+    : undefined;
+  // TASK-1079 r13 lane V (e) — each live sentence in its best section only; r14 lane V (d) — and
+  // safety-net advice in the plan.
+  const turn = withSafetyNetInPlan(
+    withSentencesInBestSection(
+      withoutInvestigationsInExam(familyGuarded ?? planGuarded?.turn ?? grounded?.turn ?? routed, compiled),
+      compiled,
+      existing,
+    ),
+    compiled,
+    existing,
+  );
 
   const sections: LiveSummarySectionDto[] = [];
   const writes: TurnSectionWrite[] = [];
@@ -3285,8 +3631,17 @@ export function applyTurn(
     // needed) instead of being appended beside it. A clinician-confirmed body is still protected —
     // the store refuses a machine `replace` on it.
     // TASK-1079 r9 lane V (a) — likewise a stored "no plan" negative the stated plan replaces.
-    const placeholderOnly = isNothingStatedPlaceholder(before) || planGuarded?.replaceKey === sectionKey;
-    const base = placeholderOnly ? '' : before;
+    const placeholderOnly = isNothingStatedPlaceholder(before) || planGuarded?.cleanedBases.get(sectionKey) === '';
+    // TASK-1079 r14 lane V (b, c) — deterministic cleanups of the STORED text: a "no plan" negative
+    // beside a plan, and a labelled "Not discussed" line beside a real statement. Like the placeholder
+    // above, the cleaned body is then written with `replace`.
+    const base = placeholderOnly
+      ? ''
+      : withoutSupersededLabelledPlaceholders(planGuarded?.cleanedBases.get(sectionKey) ?? before, [
+          contribution?.addition ?? '',
+          contribution?.revision ?? '',
+        ]);
+    const rewritesBase = !placeholderOnly && base !== before;
     // A revision set aside before the fold (no contradiction, an addition beside it) is still a
     // refusal of the rewrite it asked for; the addition then folds below as the ordinary case.
     if (justified.refusedKeys.has(sectionKey)) refusals.push({ sectionKey, reason: 'revision-without-contradiction' });
@@ -3299,13 +3654,13 @@ export function applyTurn(
       if (!hadContent) {
         // Nothing to contradict — on an empty section a "revision" is just the first content.
         // TASK-1074 item 4 — with its own verbatim repeats collapsed, like any addition.
-        const collapsed = withoutSentencesAlreadyPresent('', contribution.revision.trim());
+        const collapsed = withoutSentencesAlreadyPresent('', withoutSupersededLabelledPlaceholders(contribution.revision.trim(), []));
         droppedSentenceCount += collapsed.dropped;
         after = collapsed.text;
         writes.push(flagged({ sectionKey, title, idx, mode: 'replace', content: after }));
       } else if (contribution.contradiction) {
         // TASK-1077 item 2 — a justified rewrite still carries each sentence once.
-        const collapsed = withoutSentencesAlreadyPresent('', contribution.revision.trim());
+        const collapsed = withoutSentencesAlreadyPresent('', withoutSupersededLabelledPlaceholders(contribution.revision.trim(), []));
         droppedSentenceCount += collapsed.dropped;
         after = collapsed.text;
         writes.push({ sectionKey, title, idx, mode: 'replace', content: after, contradiction: { reason: contribution.contradiction } });
@@ -3323,12 +3678,13 @@ export function applyTurn(
           droppedSentenceCount += novel.dropped;
           if (novel.text.length > 0) {
             after = `${base.trim()}\n\n${novel.text}`;
-            writes.push(flagged({ sectionKey, title, idx, mode: 'append', content: novel.text }));
+            writes.push(flagged({ sectionKey, title, idx, mode: rewritesBase ? 'replace' : 'append', content: rewritesBase ? after : novel.text }));
           }
         }
       }
     } else if (contribution?.addition) {
-      const addition = contribution.addition.trim();
+      // TASK-1079 r14 lane V (b) — a labelled "Not discussed" line beside the section's real statement is not added.
+      const addition = withoutSupersededLabelledPlaceholders(contribution.addition.trim(), [base]);
       // A model restating something it already wrote must not duplicate it. Checked on the stored
       // text rather than trusted from the instruction, because "never repeat" is advice and this
       // is the only place it can be enforced. TASK-1001: per SENTENCE, because a restatement that
@@ -3339,13 +3695,28 @@ export function applyTurn(
 
         if (novel.text.length > 0) {
           after = base.trim().length > 0 ? `${base.trim()}\n\n${novel.text}` : novel.text;
-          writes.push(flagged({ sectionKey, title, idx, mode: placeholderOnly ? 'replace' : 'append', content: novel.text }));
-        } else {
+          writes.push(
+            flagged({
+              sectionKey,
+              title,
+              idx,
+              mode: placeholderOnly || rewritesBase ? 'replace' : 'append',
+              content: rewritesBase ? after : novel.text,
+            }),
+          );
+        } else if (!rewritesBase) {
           // Nothing in the addition was new. No write at all — the section is byte-stable — and the
           // refusal is what makes the pressure countable instead of invisible.
           refusals.push({ sectionKey, reason: 'addition-already-present' });
         }
       }
+    }
+
+    // TASK-1079 r14 lane V (b, c) — a cleanup of the stored text the contribution did not otherwise
+    // write (nothing new in it, or no contribution at all) is still written, as the cleaned body.
+    if (rewritesBase && after === before && base.trim().length > 0 && !writes.some((write) => write.sectionKey === sectionKey)) {
+      after = base.trim();
+      writes.push(flagged({ sectionKey, title, idx, mode: 'replace', content: after }));
     }
 
     sections.push({ title, content: after });

@@ -86,6 +86,11 @@ export interface EntityHygieneOptions {
   fillerWords?: readonly string[];
   /** TASK-1075 — a span with no digit shorter than this is dropped (unless lexicon-labelled). */
   minChars?: number;
+  /**
+   * TASK-1079 r14 lane V (e) — a mention whose NER `confidence` is below this is no chip (unless
+   * lexicon-labelled); a mention with no score is kept. Config (`consultation.realtime.entities.minConfidence`).
+   */
+  minConfidence?: number;
   /** TASK-1075 — which label a text keeps when it arrives under several; earlier wins, unlisted after listed. */
   labelPrecedence?: readonly string[];
   /** TASK-1077 — labels that are no finding unless the span holds a lexicon term (DETAILED_DESCRIPTION, HISTORY). */
@@ -391,6 +396,7 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
   const maxChars = options.maxChars ?? MAX_ENTITY_SPAN_CHARS;
   const maxWords = options.maxWords ?? MAX_ENTITY_SPAN_WORDS;
   const minChars = options.minChars ?? 0;
+  const minConfidence = options.minConfidence;
   const filler = new Set((options.fillerWords ?? []).map(normalizeEntityText));
   const stop = new Set([...(options.stoplist ?? []).map(normalizeEntityText), ...filler]);
   const precedence = (options.labelPrecedence ?? []).map((label) => label.trim().toLowerCase());
@@ -468,6 +474,9 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
         norm = normalizeEntityText(next.text);
       }
     }
+    // TASK-1079 r14 lane V (e) — below the configured NER confidence floor ("traffic" at 0.096).
+    const confidence = (entity as { confidence?: unknown }).confidence;
+    if (!lexicon && minConfidence !== undefined && typeof confidence === 'number' && confidence < minConfidence) return;
     const allFiller = filler.size > 0 && norm.split(' ').every((word) => filler.has(word));
     if (!lexicon && (stop.has(norm) || allFiller || bareNumber || (norm.length < minChars && !/\d/.test(norm)))) return;
     const words = norm.split(' ');

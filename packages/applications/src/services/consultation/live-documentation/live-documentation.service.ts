@@ -308,6 +308,10 @@ import {
 import {
   CONSULTATION_REALTIME_DEFAULTS,
   CONSULTATION_REALTIME_DURABLE_SNAPSHOT_MS_KEY,
+  CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_DEFAULT,
+  CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_KEY,
+  CONSULTATION_REALTIME_ENTITY_STOPLIST_DEFAULT,
+  CONSULTATION_REALTIME_ENTITY_STOPLIST_KEY,
   CONSULTATION_REALTIME_GROUNDEDNESS_MAX_RETRIES_KEY,
   CONSULTATION_REALTIME_GROUNDEDNESS_RETRY_BACKOFF_MS_KEY,
   CONSULTATION_REALTIME_GROUNDEDNESS_TIMEOUT_MS_KEY,
@@ -9561,15 +9565,52 @@ return 0`;
   private entityHygieneFor(session: LiveSession): Promise<EntityHygieneOptions> {
     const cached = session.entityHygiene;
     if (cached && cached.generation === session.generation) return cached.value;
+    const row = resolveNerModelSelection(this.routingPolicies, this.cls, this.logger).then(
+      (selection): EntityHygieneOptions => selection.hygiene ?? {},
+      (): EntityHygieneOptions => ({}),
+    );
     const entry: { generation: number; value: Promise<EntityHygieneOptions>; settled?: EntityHygieneOptions } = {
       generation: session.generation,
-      value: resolveNerModelSelection(this.routingPolicies, this.cls, this.logger).then(
-        (selection): EntityHygieneOptions => (entry.settled = selection.hygiene ?? {}),
-        (): EntityHygieneOptions => (entry.settled = {}),
+      // TASK-1079 r14 lane V (e) — the live chip filter (settings) beside the row's own hygiene.
+      value: Promise.all([row, this.resolveLiveChipFilter(session.tenantId)]).then(
+        ([hygiene, chips]): EntityHygieneOptions =>
+          (entry.settled = {
+            ...hygiene,
+            stoplist: [...new Set([...(hygiene.stoplist ?? []), ...chips.stoplist])],
+            minConfidence: chips.minConfidence,
+          }),
       ),
     };
     session.entityHygiene = entry;
     return entry.value;
+  }
+
+  /**
+   * TASK-1079 r14 lane V (e) — `consultation.realtime.entities.stoplist` / `.minConfidence` for the
+   * session's tenant. Tuning knobs (open-to-default): an unwired settings graph, an unusable value or a
+   * failing read answers the descriptors' code defaults — logged — and never fails the flush.
+   */
+  private async resolveLiveChipFilter(tenantId: string | undefined): Promise<{ stoplist: readonly string[]; minConfidence: number }> {
+    const fallback = { stoplist: CONSULTATION_REALTIME_ENTITY_STOPLIST_DEFAULT, minConfidence: CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_DEFAULT };
+    if (!this.effectiveSettings) return fallback;
+    try {
+      const ctx = { tenantId };
+      const [stoplist, minConfidence] = await Promise.all([
+        this.effectiveSettings.resolveEffective(CONSULTATION_REALTIME_ENTITY_STOPLIST_KEY, ctx),
+        this.effectiveSettings.resolveEffective(CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_KEY, ctx),
+      ]);
+      return {
+        stoplist: Array.isArray(stoplist.value) ? stoplist.value.filter((term): term is string => typeof term === 'string') : fallback.stoplist,
+        minConfidence: typeof minConfidence.value === 'number' && Number.isFinite(minConfidence.value) ? minConfidence.value : fallback.minConfidence,
+      };
+    } catch (error) {
+      this.logger.warn({
+        message: 'consultation.realtime.entities.* could not be resolved — filtering live chips with the code defaults',
+        tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return fallback;
+    }
   }
 
   // `checkGroundedness` + `mapGroundednessResponse` were RELOCATED
