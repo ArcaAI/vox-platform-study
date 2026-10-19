@@ -48,3 +48,13 @@ describe('isSynthesizedVersion', () => {
     expect(isSynthesizedVersion(undefined)).toBe(false);
   });
 });
+
+describe('round 9 (lane U) — AI authorship', () => {
+  it('labels ai_model as AI generated', () => {
+    expect(changeSourceLabel('ai_model')).toBe('AI generated');
+  });
+  it('attributes an AI-sourced version to "for <clinician>", not the clinician as author', () => {
+    expect(authorLabel({ changedBy: 'u-1', changedByName: 'Sophia Lee', changeSource: 'ai_model' })).toEqual({ name: 'for Sophia Lee', id: 'u-1' });
+    expect(authorLabel({ changedBy: null, changeSource: 'ai' })).toEqual({ name: 'System', id: null });
+  });
+});
