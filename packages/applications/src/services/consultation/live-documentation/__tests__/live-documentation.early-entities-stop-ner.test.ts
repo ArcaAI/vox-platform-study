@@ -79,6 +79,8 @@ interface HttpOptions {
   holdClassify?: number;
   /** The Nth `/classify/tokens` call never answers (and ignores abort). */
   hangClassify?: number;
+  /** The Nth `/classify/tokens` call answers only after `ms` (a cold NLP model load). */
+  slowClassify?: { index: number; ms: number };
   /** The Nth `/classify/tokens` call fails. */
   failClassify?: number;
 }
@@ -108,6 +110,7 @@ function httpMock(options: HttpOptions = {}) {
         classifyGate.markStarted();
         await new Promise<void>(() => undefined);
       }
+      if (index === options.slowClassify?.index) await new Promise<void>((resolve) => setTimeout(resolve, options.slowClassify!.ms));
       if (index === options.holdClassify) {
         classifyGate.markStarted();
         await new Promise<void>((resolve) => (classifyGate.release = resolve));
@@ -332,6 +335,25 @@ describe('B — NER over the unflushed tail at stop', () => {
     expect(closed, 'no closing frame was published').toBeDefined();
     expect(closed!.runningSummary).toBe(first!.runningSummary);
     expect(texts(closed)).toEqual(texts(first));
+  });
+
+  it('TASK-1079 r11-n: a cold NLP model load (4.6 s, measured) still lands inside the DEFAULT stop budget', async () => {
+    const { cache, service } = await open(true, { slowClassify: { index: 1, ms: 4_600 } });
+    service.ingestSegment(CID, segment(U1, 0));
+    await service.flush(CID);
+    service.ingestSegment(CID, segment(U2, 1));
+
+    vi.useFakeTimers();
+    try {
+      const stopping = service.stop(CID, { persistSnapshot: false });
+      await vi.advanceTimersByTimeAsync(6_000);
+      await stopping;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const closed = cache.published.find((p) => p.closed === true);
+    expect(texts(closed)).toEqual(expect.arrayContaining(['cough', 'metformin']));
   });
 
   it('a failing NER call at stop closes as before', async () => {
