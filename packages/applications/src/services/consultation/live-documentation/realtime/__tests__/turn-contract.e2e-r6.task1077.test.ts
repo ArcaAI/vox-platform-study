@@ -224,7 +224,7 @@ describe('3. clinic-record medicines and allergy are labelled', () => {
       clinic,
     );
     expect(bodyOf(applied.sections, 'treatment_history')).toBe(
-      'From the clinic record (2025-06-20): Medications include T. NEBICARD 5MG 1-0-1, T. CLOPILET A 75MG 0-1-0 (to be replaced with amlodipine 10mg on the day of sx).',
+      'Earlier record (2025-06-20): Medications include T. NEBICARD 5MG 1-0-1, T. CLOPILET A 75MG 0-1-0 (to be replaced with amlodipine 10mg on the day of sx).',
     );
   });
 
@@ -239,9 +239,9 @@ describe('3. clinic-record medicines and allergy are labelled', () => {
       clinic,
     );
     // (The spoken penicillin allergy is added beside it by the TASK-1075 stated-allergy rule.)
-    expect(bodyOf(applied.sections, 'medications_allergies')).toMatch(/^From the clinic record \(2025-06-20\): Allergy: Allergic to allopurinol\. /);
+    expect(bodyOf(applied.sections, 'medications_allergies')).toMatch(/^Earlier record \(2025-06-20\): Allergy: Allergic to allopurinol\. /);
     expect(bodyOf(applied.sections, 'family_history')).toBe(
-      'From the clinic record (2025-06-20): Allergic to allopurinol, swelling of lips and skin peeling.',
+      'Earlier record (2025-06-20): Allergic to allopurinol, swelling of lips and skin peeling.',
     );
   });
 

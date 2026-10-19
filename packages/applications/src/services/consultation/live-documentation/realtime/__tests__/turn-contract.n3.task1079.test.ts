@@ -54,7 +54,7 @@ describe('item 1 — the clinic medicine list is the earlier record, never curre
       clinic,
     );
     const body = bodyOf(applied.sections, 'treatment_history');
-    expect(body).toMatch(/^From the clinic record \(2025-07-08\): /);
+    expect(body).toMatch(/^Earlier record \(2025-07-08\): /);
     expect(body).not.toMatch(/\bcurrent/i);
   });
 
@@ -66,7 +66,7 @@ describe('item 1 — the clinic medicine list is the earlier record, never curre
       clinic,
     );
     const body = bodyOf(applied.sections, 'treatment_history');
-    expect(body).toMatch(/^From the clinic record \(2025-07-08\): /);
+    expect(body).toMatch(/^Earlier record \(2025-07-08\): /);
     expect(body).not.toMatch(/\bcurrently\b/i);
   });
 

@@ -839,8 +839,8 @@ function isCutOffRepeat(sentence: string, held: readonly string[]): boolean {
  */
 const WORDING_KEY_DROPPED: ReadonlySet<string> = new Set(['the', 'a', 'an']);
 const WORDING_KEY_COPULA: ReadonlySet<string> = new Set(['is', 'was', 'are', 'were']);
-const CLINIC_RECORD_LABEL = 'From the clinic record';
-const CLINIC_RECORD_LABEL_LEAD = /^\s*(?:[-*•–—]+\s*)?from the clinic record(?:\s*\([^)]*\))?\s*[:\-–—]\s*/i;
+const CLINIC_RECORD_LABEL = 'Earlier record';
+const CLINIC_RECORD_LABEL_LEAD = /^\s*(?:[-*•–—]+\s*)?(?:from the clinic record|earlier record)(?:\s*\([^)]*\))?\s*[:\-–—]\s*/i;
 
 function wordingTokens(sentence: string): string[] {
   const text = stripMarkdownEmphasis(sentence).replace(CLINIC_RECORD_LABEL_LEAD, '');

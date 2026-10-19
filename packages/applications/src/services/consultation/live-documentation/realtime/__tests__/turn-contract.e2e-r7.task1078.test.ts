@@ -222,9 +222,9 @@ describe('item 2 — the clinic record is labelled once per paragraph, and never
       clinic,
     );
     const body = bodyOf(applied.sections, 'treatment_history');
-    expect(body.match(/From the clinic record/g)).toHaveLength(1);
+    expect(body.match(/Earlier record/g)).toHaveLength(1);
     expect(body).toBe(
-      'From the clinic record (2025-07-08): S/p Total Thyroidectomy (Right lobe). Tumor focality: Unifocal. Tumor site: Right lobe. Tumor size: 2.4x1.8x1.7cm.',
+      'Earlier record (2025-07-08): S/p Total Thyroidectomy (Right lobe). Tumor focality: Unifocal. Tumor site: Right lobe. Tumor size: 2.4x1.8x1.7cm.',
     );
   });
 
@@ -236,7 +236,7 @@ describe('item 2 — the clinic record is labelled once per paragraph, and never
       clinic,
     );
     expect(bodyOf(applied.sections, 'treatment_history')).toBe(
-      'From the clinic record (2025-07-08): Medications: Nebicard 5mg 1-0-1, Clopilet A 75mg 0-1-0, Prazopress XL 5mg 1-0-1.',
+      'Earlier record (2025-07-08): Medications: Nebicard 5mg 1-0-1, Clopilet A 75mg 0-1-0, Prazopress XL 5mg 1-0-1.',
     );
   });
 });
