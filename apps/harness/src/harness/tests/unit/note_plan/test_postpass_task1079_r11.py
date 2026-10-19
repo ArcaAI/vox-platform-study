@@ -182,7 +182,8 @@ def test_a_clinic_reading_cited_to_the_transcript_loses_that_citation_v1() -> No
     out = _one("Treatment History & Response", V1_TREATMENT)
     assert "[S7 E1]" not in out
     assert out.endswith(
-        "Earlier record (2025-11-14): Chief Complaints: occasional palpitations; Known "
+        # TASK-1079 round 13 #3 — the clinic sheet's "Chief Complaints:" field name goes.
+        "Earlier record (2025-11-14): Occasional palpitations; Known "
         "hypertension, was on amlodipine 5 mg once daily; BP 138/88."
     )
     assert out.startswith("Allergies: Penicillin; reaction: gives them a rash [S5 E1]. ")
