@@ -180,3 +180,72 @@ export function withTodaysReadingsOnly(text: string, grounding: ExamVitalsGround
   const earlier = relabelled.length > 0 ? `Earlier visit today: ${relabelled.join(', ')}.` : '';
   return { text: [body, earlier].filter((part) => part.length > 0).join(body && !body.includes('\n') ? ' ' : '\n'), dropped, changed: true };
 }
+
+// =================================================================================================
+// TASK-1079 r13 lane V (b, d) — today's readings are never "Earlier record", and never written twice
+// =================================================================================================
+
+/** The `vital:numbers` keys of the readings `text` states (`BP:150/95`, `HR:84`). */
+export function readingKeysOf(text: string): Set<string> {
+  return new Set(readingsIn(text).map((reading) => `${reading.vital}:${reading.numbers.join('/')}`));
+}
+
+/** An "Earlier record" mark on a sentence: a lead label, or a parenthesised provenance. */
+const EARLIER_RECORD_MARK =
+  /\s*\((?:from |per |in )?(?:the )?(?:earlier|prior|previous|clinic|old) records?(?:[^)]*)?\)|^\s*(?:from the clinic record|clinic record|earlier record)(?:\s*\([^)]*\))?\s*[:\-–—]\s*/gi;
+
+/**
+ * e2e r13 (encounter 1): "General Exam: BP 150/95 mmHg (Earlier record)." — the BP the doctor read out
+ * that morning (and the clinic measured at open), labelled as the clinic's earlier record. A sentence
+ * whose every reading is today's (`today`: the numbers the transcript says or the visit measured) and
+ * NOT the earlier record's (`record`: the numbers the record carries) loses the mark; a reading the
+ * record does carry keeps it, however the transcript refers to it.
+ */
+export function withoutEarlierRecordOnTodaysReadings(text: string, today: ReadonlySet<string>, record: ReadonlySet<string>): string {
+  if (!/\brecords?\b/i.test(text)) return text;
+  return text
+    .split('\n')
+    .map((line) =>
+      line
+        .split(/(?<=[.!?])\s+(?=\S)/)
+        .map((sentence) => {
+          const readings = readingsIn(sentence);
+          if (readings.length === 0) return sentence;
+          const todays = readings.every((reading) => reading.numbers.every((n) => today.has(n)) && !reading.numbers.every((n) => record.has(n)));
+          if (!todays) return sentence;
+          const cleaned = sentence.replace(EARLIER_RECORD_MARK, '').trim();
+          return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
+        })
+        .join(' '),
+    )
+    .join('\n');
+}
+
+/**
+ * e2e r13: the measured set written once, then "BP 150/95 mmHg." again on the next turn. A sentence that
+ * only states readings (and lead-in words) the section already states is not written again.
+ */
+export function withoutRestatedReadings(text: string, held: string): string {
+  const heldKeys = readingKeysOf(held);
+  if (heldKeys.size === 0) return text;
+  let changed = false;
+  const lines = text.split('\n').map((line) =>
+    line
+      .split(/(?<=[.!?])\s+(?=\S)/)
+      .filter((sentence) => {
+        const readings = readingsIn(sentence);
+        if (readings.length === 0 || !readings.every((reading) => heldKeys.has(`${reading.vital}:${reading.numbers.join('/')}`))) return true;
+        let residue = sentence;
+        for (const reading of [...readings].reverse()) residue = `${residue.slice(0, reading.start)} ${residue.slice(reading.end)}`;
+        if (saysSomething(tidy(residue).replace(/[.!?]+$/, ''))) return true;
+        changed = true;
+        return false;
+      })
+      .join(' '),
+  );
+  if (!changed) return text;
+  return lines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}

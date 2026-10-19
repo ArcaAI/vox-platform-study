@@ -81,7 +81,14 @@ import type { CompiledDocumentTemplate, CompiledResponseFormat } from '../../../
 import { RUNNING_SUMMARY_TITLE } from '../document-shape-parser';
 import type { LiveSummarySectionDto } from '../dto';
 import type { SectionAnnotationDto } from './dto/section-patch.dto';
-import { isExamSection, withTodaysReadingsOnly } from './exam-vitals-guard';
+import { measuredVitalsOfThisVisit, vitalsAreHistory } from '../live-vitals-stated-today';
+import {
+  isExamSection,
+  readingKeysOf,
+  withoutEarlierRecordOnTodaysReadings,
+  withoutRestatedReadings,
+  withTodaysReadingsOnly,
+} from './exam-vitals-guard';
 import { allergySectionKey, missingAllergyLine } from './stated-allergies';
 
 /** One section's contribution to a turn. Every field is optional — a quiet section says nothing. */
@@ -644,7 +651,21 @@ const WHITESPACE = /\s/;
  * drug forms of an Indian clinic medication list (`T.`, `Tab.`, `Cap.`, `Inj.`, `Syp.`) and titles.
  * Compared case-insensitively, except the single letter, which must be the capital `T`.
  */
-const NON_TERMINAL_ABBREVIATIONS: ReadonlySet<string> = new Set(['tab', 'tabs', 'cap', 'caps', 'inj', 'syp', 'syr', 'oint', 'dr', 'mr', 'mrs', 'ms', 'vs']);
+const NON_TERMINAL_ABBREVIATIONS: ReadonlySet<string> = new Set([
+  'tab',
+  'tabs',
+  'cap',
+  'caps',
+  'inj',
+  'syp',
+  'syr',
+  'oint',
+  'dr',
+  'mr',
+  'mrs',
+  'ms',
+  'vs',
+]);
 const LETTER = /[\p{L}\p{M}]/u;
 
 /** Whether the `.` at `dot` closes a non-terminal abbreviation that the same line continues after. */
@@ -930,7 +951,21 @@ function newSentencesOfRefusedRewrite(before: string, revision: string): string 
 const NEAR_REPEAT_MIN_TOKENS = 4;
 /** Stems a restatement may add or drop without changing what the sentence says. */
 const NEAR_REPEAT_FILLER: ReadonlySet<string> = new Set(['also', 'now', 'currently', 'today', 'again', 'then', 'just', 'will', 'please', 'patient']);
-const NEAR_REPEAT_NEGATION: ReadonlySet<string> = new Set(['no', 'not', 'none', 'nil', 'never', 'without', 'denies', 'denied', 'cannot', 'stop', 'stopped', 'discontinue', 'discontinued']);
+const NEAR_REPEAT_NEGATION: ReadonlySet<string> = new Set([
+  'no',
+  'not',
+  'none',
+  'nil',
+  'never',
+  'without',
+  'denies',
+  'denied',
+  'cannot',
+  'stop',
+  'stopped',
+  'discontinue',
+  'discontinued',
+]);
 
 interface NearForm {
   readonly stems: ReadonlySet<string>;
@@ -1003,7 +1038,13 @@ function withoutSentencesAlreadyPresent(before: string, addition: string): Dedup
     // precisely the content loss OD-5 ranks worse than a duplicated sentence. A genuine restatement
     // of clinical content is never one word.
     const key = normaliseForComparison(sentence.text);
-    if (isEligibleSentence(sentence.text) && (present.has(key) || isCutOffRepeat(sentence.text, presentSpaced) || isWordingRepeat(sentence.text) || isNearRepeat(nearForm(sentence.text), presentNear))) {
+    if (
+      isEligibleSentence(sentence.text) &&
+      (present.has(key) ||
+        isCutOffRepeat(sentence.text, presentSpaced) ||
+        isWordingRepeat(sentence.text) ||
+        isNearRepeat(nearForm(sentence.text), presentNear))
+    ) {
       dropped += 1;
       continue;
     }
@@ -1332,6 +1373,10 @@ export const META_NARRATION_PATTERNS: readonly RegExp[] = [
   new RegExp(`^no .{1,200}? (?:was|were|has been|have been) (?:yet )?${META_DISCUSSION_VERB}\\b`),
   // "No detailed symptom evolution narrative … were provided beyond the current complaint".
   /^no (?:(?:further|more|other|additional|specific|detailed) )+.{1,200}? (?:was|were|has been|have been) (?:provided|given|obtained|described|available|offered)\b/,
+  // TASK-1079 r13 lane V (d) — "No vital has been stated in this encounter yet.": the live prompt's own
+  // line, copied into the exam. `yet` or an encounter scope is REQUIRED: "No fever has been reported."
+  // is a denial.
+  /^no .{1,60}? (?:has|have) (?:yet )?been (?:stated|mentioned|given|provided|documented|recorded|measured|taken)\b.{0,40}?\b(?:yet|in (?:this|the current) (?:encounter|visit|consultation))$/,
 ];
 
 function isMetaNarrationForm(form: string): boolean {
@@ -1966,7 +2011,8 @@ function withoutReferenceOnly(
 ): { readonly turn: ParsedTurn; readonly dropped: number } {
   const prequel = grounding.sameDayPrequel?.trim() ?? '';
   const results = grounding.testResults?.trim() ?? '';
-  const clinicVitals = grounding.clinicVitals?.trim() ?? '';
+  // TASK-1079 r13 lane V (d) — a set measured at THIS visit (undated, or today's) is today's reading, not reference.
+  const clinicVitals = measuredVitalsOfThisVisit(grounding.clinicVitals) ? '' : (grounding.clinicVitals?.trim() ?? '');
   const previousVisits = grounding.previousVisits?.trim() ?? '';
   if (!prequel && !results && !clinicVitals && !previousVisits) return { turn, dropped: 0 };
 
@@ -2019,7 +2065,12 @@ function withTodaysExamReadings(
   grounding: TurnGrounding,
 ): { readonly turn: ParsedTurn; readonly dropped: number } {
   const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
-  const input = { transcript: grounding.transcript, ...(grounding.sameDayPrequel ? { sameDayPrequel: grounding.sameDayPrequel } : {}) };
+  // TASK-1079 r13 lane V (d) — the readings measured at THIS visit are today's, like the spoken ones.
+  const measured = measuredVitalsOfThisVisit(grounding.clinicVitals);
+  const input = {
+    transcript: measured ? `${grounding.transcript}\n${measured}` : grounding.transcript,
+    ...(grounding.sameDayPrequel ? { sameDayPrequel: grounding.sameDayPrequel } : {}),
+  };
   let dropped = 0;
   let changed = false;
   const next: Record<string, TurnSection> = {};
@@ -2044,6 +2095,74 @@ function withTodaysExamReadings(
     if (cleaned.addition !== undefined || cleaned.revision !== undefined) next[key] = cleaned;
   }
   return { turn: changed ? next : turn, dropped };
+}
+
+/**
+ * TASK-1079 r13 lane V (b, d) — an examination section, after the readings guard:
+ *
+ * - (b) a reading today states (the transcript, or the set measured at this visit) and the earlier
+ *   record does not carry loses an "Earlier record" mark ("General Exam: BP 150/95 mmHg (Earlier
+ *   record)." in encounter 1, the BP read out that morning);
+ * - a sentence that only restates readings the section already holds is not written again;
+ * - (d) when the turn wrote the examination ("No vital has been stated in this encounter yet." in
+ *   encounter 2, dropped as meta) and the visit's measured set is not in it yet, the measured readings
+ *   are written there ("BP 142/90 mmHg, HR 78 bpm.").
+ */
+function withMeasuredVitalsInExam(
+  turn: ParsedTurn,
+  rawTurn: ParsedTurn,
+  compiled: CompiledDocumentTemplate,
+  existing: ReadonlyMap<string, string>,
+  grounding: TurnGrounding,
+): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const examKeys = compiled.sectionKeys.filter((key) => isExamSection(key, titles.get(key) ?? key));
+  if (examKeys.length === 0) return turn;
+  const measured = measuredVitalsOfThisVisit(grounding.clinicVitals);
+  const numbers = (text: string) => new Set(text.match(/\d+(?:\.\d+)?/g) ?? []);
+  const today = numbers(`${grounding.transcript}\n${measured ?? ''}`);
+  const clinicVitals = grounding.clinicVitals ?? '';
+  const record = numbers(`${grounding.previousVisits ?? ''}\n${clinicVitals && vitalsAreHistory(clinicVitals) ? clinicVitals : ''}`);
+
+  const next: Record<string, TurnSection> = { ...turn };
+  let changed = false;
+  for (const key of examKeys) {
+    const section = turn[key];
+    if (!section) continue;
+    const kept: MutableTurnSection = { ...section };
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      const unmarked = withoutEarlierRecordOnTodaysReadings(value, today, record);
+      // A revision replaces the stored text, so only an addition is judged against it.
+      const text = field === 'addition' ? withoutRestatedReadings(unmarked, existing.get(key) ?? '') : unmarked;
+      if (text === value) continue;
+      changed = true;
+      if (text.length > 0) kept[field] = text;
+      else delete kept[field];
+    }
+    if (kept.addition !== undefined || kept.revision !== undefined) next[key] = kept;
+    else delete next[key];
+  }
+
+  const home = examKeys.find((key) => rawTurn[key] !== undefined);
+  if (measured && home) {
+    const section = next[home] ?? {};
+    const held = readingKeysOf([existing.get(home) ?? '', section.addition ?? '', section.revision ?? ''].join('\n'));
+    const missing = measured.split(', ').filter((reading) => ![...readingKeysOf(reading)].every((readingKey) => held.has(readingKey)));
+    if (missing.length > 0) {
+      changed = true;
+      const line = `${missing.join(', ')}.`;
+      const before = existing.get(home) ?? '';
+      // As `withStatedAllergies`: beside a rewrite the fold will refuse, the line lands as an addition.
+      const refusable = section.revision !== undefined && !section.contradiction && before.trim().length > 0 && !isNothingStatedPlaceholder(before);
+      next[home] =
+        section.revision !== undefined && !refusable
+          ? { ...section, revision: `${section.revision.trim()} ${line}`.trim() }
+          : { ...section, addition: section.addition?.trim() ? `${section.addition.trim()} ${line}` : line };
+    }
+  }
+  return changed ? next : turn;
 }
 
 /**
@@ -2075,9 +2194,17 @@ function isResultStatement(sentence: string): boolean {
   return INVESTIGATION_SENTENCE.test(sentence) && !VITAL_READING.test(sentence);
 }
 
-/** `sentence` without an examination sub-heading when it states a result; itself otherwise. */
+/**
+ * TASK-1079 r13 lane V (b) — a VITALS line too: "General Exam: BP 150/95 mmHg." is the reading itself.
+ * A finding under the sub-heading ("General Exam: Chest clear.") states no reading and keeps it.
+ */
+function isVitalsStatement(sentence: string): boolean {
+  return VITAL_READING.test(sentence) && /\d/.test(sentence);
+}
+
+/** `sentence` without an examination sub-heading when it states a result or a vital reading; itself otherwise. */
 function withoutExamSubheading(sentence: string): string {
-  if (!EXAM_SUBHEADING.test(sentence) || !isResultStatement(sentence)) return sentence;
+  if (!EXAM_SUBHEADING.test(sentence) || !(isResultStatement(sentence) || isVitalsStatement(sentence))) return sentence;
   return capitalised(sentence.replace(new RegExp(EXAM_SUBHEADING_SOURCE, 'gi'), '').trim());
 }
 
@@ -2093,6 +2220,14 @@ function withoutExamSubheadings(text: string): string {
     .trim();
 }
 
+/** `section` with {@link withoutExamSubheadings} applied to both fields; `section` itself when nothing changes. */
+function withoutExamSubheadingsIn(section: TurnSection): TurnSection {
+  const addition = section.addition === undefined ? undefined : withoutExamSubheadings(section.addition);
+  const revision = section.revision === undefined ? undefined : withoutExamSubheadings(section.revision);
+  if (addition === section.addition && revision === section.revision) return section;
+  return { ...section, ...(addition !== undefined ? { addition } : {}), ...(revision !== undefined ? { revision } : {}) };
+}
+
 function withoutInvestigationsInExam(turn: ParsedTurn, compiled: CompiledDocumentTemplate): ParsedTurn {
   const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
   const home = compiled.sectionKeys.find((key) => {
@@ -2102,8 +2237,11 @@ function withoutInvestigationsInExam(turn: ParsedTurn, compiled: CompiledDocumen
   const moved: string[] = [];
   let changed = false;
   const next: Record<string, TurnSection> = {};
-  for (const [key, section] of Object.entries(turn)) {
+  for (const [key, written] of Object.entries(turn)) {
     const exam = isExamSection(key, titles.get(key) ?? key);
+    // TASK-1079 r13 lane V (b) — in the examination too, a reading / result loses the sub-heading.
+    const section = exam ? withoutExamSubheadingsIn(written) : written;
+    if (section !== written) changed = true;
     // TASK-1079 r9 (b) — outside the examination, only the sub-heading comes off.
     // A template with no results section has nowhere else to put a result: the exam keeps it.
     if (!exam || !home) {
@@ -2347,6 +2485,19 @@ function clinicVisits(previousVisits: string): ClinicVisit[] {
   return visits;
 }
 
+/**
+ * TASK-1079 r13 lane V (a) — the lead a model writes the clinic's history under ("Prior history includes
+ * …", "Past history of …"). Taken off before the sentence is measured against the record (its words are
+ * the model's, not the record's), and off the labelled text (the label says it).
+ */
+const HISTORY_LEAD =
+  /^(?:(?:the )?patient(?:'s)? )?(?:has (?:a )?)?(?:(?:(?:prior|past|previous)\s+(?:medical\s+)?)?history)\s+(?:includes?|including|of|shows?|is significant for|significant for|notable for|reveals?)\s+/i;
+/** TASK-1079 r13 lane V (f) — "Advised MRI Brain (from prior record)." — the model's own provenance mark. */
+const PROVENANCE_SUFFIX = /\s*\((?:from |per |in )?(?:the )?(?:prior|previous|earlier|clinic|old) (?:records?|notes?|visits?)\)/i;
+/** "known hypertension on amlodipine 5 mg" — the record's medicine, written as today's. */
+const ON_DOSED_DRUG =
+  /(?<!\b(?:was|were|is|are|been|be|currently|presently|remains|remained|kept|started|continued))\s+on\s+(?=[\p{L}][\p{L}-]*\s+\d+(?:\.\d+)?\s*(?:mg|mcg|µg|g|ml|iu|units?)\b)/giu;
+
 /** The reference rule of `supportedBy`, against a bare token set: coverage, and every number present. */
 function tokensSupportedBy(tokens: readonly string[], set: ReadonlySet<string>): boolean {
   if (tokens.length === 0 || tokens.some((token) => NUMBER_TOKEN.test(token) && !set.has(token))) return false;
@@ -2368,22 +2519,45 @@ function withClinicRecordLabels(turn: ParsedTurn, grounding: TurnGrounding, comp
   const titles = new Map(compiled?.checklist.map((entry) => [entry.key, entry.title]) ?? []);
   const visits = clinicVisits(previousVisits);
   const transcript = new Set(contentTokens(grounding.transcript));
+  const union = new Set(visits.flatMap((visit) => [...visit.source.tokens]));
+  /**
+   * The dates of the visits the measured text is the record of: the visit that supports it, and —
+   * TASK-1079 r13 lane V (a), "Prior history includes occasional dizziness [2026-03-03] and known
+   * hypertension on amlodipine [2025-11-14]" — every other visit that contributes a distinctive word it
+   * lacks; or, when no single visit supports it, every visit contributing a distinctive word to a
+   * sentence the visits support TOGETHER. `undefined` when the record does not support it.
+   */
+  const recordDates = (measured: string, tokens: readonly string[]): string[] | undefined => {
+    const visit = visits.find((candidate) => supportedBy(measured, tokens, candidate.source));
+    if (!visit && !tokensSupportedBy(tokens, union)) return undefined;
+    const distinctive = (token: string) => !NUMBER_TOKEN.test(token) && !GROUNDING_GENERIC.has(token);
+    return visits
+      .filter(
+        (candidate) =>
+          candidate === visit || tokens.some((token) => distinctive(token) && candidate.source.tokens.has(token) && !visit?.source.tokens.has(token)),
+      )
+      .flatMap((candidate) => (candidate.date ? [candidate.date] : []));
+  };
   /**
    * The sentence with its label, and the label it carries (`undefined` when it carries none). TASK-1078
    * item 2: `bare` writes the record's text WITHOUT the label — the run it continues already has it.
    */
   const labelled = (sentence: string, bare = false): { readonly text: string; readonly label?: string } => {
-    if (!isEligibleSentence(sentence) || ALREADY_SOURCED.test(sentence) || CLINIC_RECORD_LABEL_LEAD.test(sentence)) return { text: sentence };
-    if ((sentence.match(GROUNDING_DATE) ?? []).length > 0) return { text: sentence };
-    const measured = sentence.replace(LINE_LABEL, '');
+    // TASK-1079 r13 lane V (f) — "(from prior record)" says WHERE it came from; the label says it the house way.
+    const sourced = PROVENANCE_SUFFIX.test(sentence);
+    const plain = sourced ? sentence.replace(PROVENANCE_SUFFIX, '') : sentence;
+    if (!isEligibleSentence(plain) || (!sourced && ALREADY_SOURCED.test(plain)) || CLINIC_RECORD_LABEL_LEAD.test(plain)) return { text: sentence };
+    if ((plain.match(GROUNDING_DATE) ?? []).length > 0) return { text: sentence };
+    const measured = plain.replace(LINE_LABEL, '').replace(HISTORY_LEAD, '');
     const tokens = contentTokens(measured);
-    if (tokens.length < 2 || tokensSupportedBy(tokens, transcript)) return { text: sentence };
-    const visit = visits.find((candidate) => supportedBy(measured, tokens, candidate.source));
-    if (!visit) return { text: sentence };
-    const marker = LIST_MARKER.exec(sentence)?.[0] ?? '';
+    if (tokens.length < 2 || (!sourced && tokensSupportedBy(tokens, transcript))) return { text: sentence };
+    const dates = recordDates(measured, tokens);
+    if (!dates && !sourced) return { text: sentence };
+    const marker = LIST_MARKER.exec(plain)?.[0] ?? '';
     const body = capitalised(
-      sentence
+      plain
         .slice(marker.length)
+        .replace(HISTORY_LEAD, '')
         .replace(/^current\s+(?=(?:medications?|medicines?|drugs?|treatments?)\b)/i, '')
         // TASK-1078 item 2 (e2e r7) — "The patient is currently on Nebicard …": the record's list, not today's.
         .replace(/^(?:(?:the )?patient (?:is|was) )?(?:currently |presently )?(?:on|taking)\s+(?=\S)/i, (lead) =>
@@ -2391,9 +2565,11 @@ function withClinicRecordLabels(turn: ParsedTurn, grounding: TurnGrounding, comp
         )
         // TASK-1079 item 1 — "… and is currently on Nebicard": the record's list is not today's.
         .replace(/\b(?:(?:is|are) )?(?:currently|presently) (on|taking)\b/gi, (_all, verb: string) => `was ${verb.toLowerCase()}`)
-        .replace(/\b(?:currently|presently)\s+/gi, ''),
+        .replace(/\b(?:currently|presently)\s+/gi, '')
+        // TASK-1079 r13 lane V (a) — "known hypertension on amlodipine 5 mg": nor is a bare "on <dosed drug>".
+        .replace(ON_DOSED_DRUG, ', was on '),
     );
-    const label = `${CLINIC_RECORD_LABEL}${visit.date ? ` (${visit.date})` : ''}`;
+    const label = `${CLINIC_RECORD_LABEL}${dates && dates.length > 0 ? ` (${dates.join(', ')})` : ''}`;
     return { text: bare ? `${marker.trimStart()}${body}` : `${marker.trimStart()}${label}: ${body}`, label };
   };
   let changed = false;
@@ -2430,6 +2606,267 @@ function withClinicRecordLabels(turn: ParsedTurn, grounding: TurnGrounding, comp
         .trim();
     }
     next[key] = kept;
+  }
+  return changed ? next : turn;
+}
+
+// =================================================================================================
+// TASK-1079 r13 lane V (c, f) — the clinic's history stands in the history section
+// =================================================================================================
+
+/**
+ * e2e r13 (encounter 1): the labelled clinic history written again under Plan of Care ("Prior history
+ * includes occasional dizziness and known hypertension on amlodipine …"), and the clinic's MRI under
+ * Investigations ("Imaging: Advised MRI Brain (from prior record).") — the record in today's plan and
+ * today's results. A sentence that IS the clinic record (it carries the `Earlier record` label, a
+ * provenance mark, or a "Prior history includes …" lead) is taken out of the CURRENT plan and the
+ * current results sections and written under the template's history section — its past-history
+ * section, else its review-of-the-previous-visit section; the fold's dedup then drops it there when that
+ * section already holds it. A template with neither keeps it where it was written: nothing is lost.
+ * A results section that COMPARES previous with current results is left alone (that is its job).
+ */
+const PAST_HISTORY_SECTION = /\bpast\b.*\bhistory\b|\bmedical history\b/;
+const PREVIOUS_VISIT_SECTION = /\b(?:previous|prior|last)\b/;
+const COMPARED_OR_PRIOR_SECTION = /\b(?:compar\w*|previous|prior|past|last|history)\b/;
+
+function isClinicRecordSentence(sentence: string): boolean {
+  const text = sentence.replace(LIST_MARKER, '');
+  return CLINIC_RECORD_LABEL_LEAD.test(text) || HISTORY_LEAD.test(text) || PROVENANCE_SUFFIX.test(text);
+}
+
+function withClinicRecordsInHistory(turn: ParsedTurn, compiled: CompiledDocumentTemplate, existing: ReadonlyMap<string, string>): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const words = (key: string) => sectionWords(key, titles.get(key) ?? key);
+  const exam = (key: string) => isExamSection(key, titles.get(key) ?? key);
+  const home =
+    compiled.sectionKeys.find((key) => PAST_HISTORY_SECTION.test(words(key)) && !FAMILY_SECTION_WORDS.test(words(key))) ??
+    compiled.sectionKeys.find((key) => PREVIOUS_VISIT_SECTION.test(words(key)) && !exam(key));
+  if (!home) return turn;
+  const isSource = (key: string) =>
+    key !== home &&
+    !exam(key) &&
+    (isCurrentPlanSection(key, titles.get(key) ?? key) || (RESULTS_SECTION.test(words(key)) && !COMPARED_OR_PRIOR_SECTION.test(words(key))));
+
+  const moved: string[] = [];
+  const next: Record<string, TurnSection> = { ...turn };
+  for (const [key, section] of Object.entries(turn)) {
+    if (!isSource(key)) continue;
+    const kept: MutableTurnSection = { ...section };
+    let touched = false;
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      const sentences = splitSentences(value);
+      const survivors = sentences.filter((sentence) => {
+        if (!isEligibleSentence(sentence.text) || !isClinicRecordSentence(sentence.text)) return true;
+        moved.push(sentence.text.replace(LIST_MARKER, '').trim());
+        return false;
+      });
+      if (survivors.length === sentences.length) continue;
+      touched = true;
+      const text = survivors
+        .map((sentence) => `${sentence.text}${sentence.separator}`)
+        .join('')
+        .trim();
+      if (text.length > 0) kept[field] = text;
+      else delete kept[field];
+    }
+    if (!touched) continue;
+    if (kept.addition !== undefined || kept.revision !== undefined) next[key] = kept;
+    else delete next[key];
+  }
+  if (moved.length === 0) return turn;
+  const section = next[home] ?? {};
+  const line = moved.join(' ');
+  const before = existing.get(home) ?? '';
+  // As `withStatedAllergies`: beside a rewrite the fold will refuse, the moved text lands as an addition.
+  const refusable = section.revision !== undefined && !section.contradiction && before.trim().length > 0 && !isNothingStatedPlaceholder(before);
+  next[home] =
+    section.revision !== undefined && !refusable
+      ? { ...section, revision: `${section.revision.trim()} ${line}`.trim() }
+      : { ...section, addition: section.addition?.trim() ? `${section.addition.trim()} ${line}` : line };
+  return next;
+}
+
+// =================================================================================================
+// TASK-1079 r13 lane V (e) — a live sentence stands in its best section only
+// =================================================================================================
+
+/**
+ * e2e r13 (encounter 2): "The tightness is a bit better today" in Review of Previous Plan, Presenting
+ * Complaints AND New Findings, and the plan ("Sugars are high, increasing Metformin to one thousand
+ * milligrams twice daily. Starting amlodipine 5mg …") in Presenting Complaints as well as in the plan.
+ * The cross-section rule (TASK-1001) only FLAGS a repeat, and the near-repeat dedup works within one
+ * section. Two narrow rules, each with a home the sentence demonstrably belongs to:
+ *
+ * 1. PLAN → plan. A sentence in a complaints section that CHANGES a medicine (a dose — digits or spoken
+ *    words — with a start / increase / reduce / stop / switch / prescribe verb) is a plan item. It is not
+ *    written there: when the current plan section holds (stored, or this turn) a sentence that carries
+ *    its numbers and most of its words, including a word other than the dose/verb vocabulary (the drug),
+ *    it is dropped; otherwise it moves to the plan. A medicine the patient reports taking (no change
+ *    verb) stays.
+ * 2. COMPLAINT → complaints. A sentence that a complaints section holds (stored, or this turn) is not
+ *    written into a NARRATIVE section beside it (`COMPLAINT_REPEAT_SECTION`: a review, new findings,
+ *    history of illness) when it says nothing the complaint does not (`isNearRepeat`, the dedup's own
+ *    measure — a changed word is new text). Plan, orders, follow-up, examination, results, medication
+ *    and demographics sections are never touched: they legitimately restate.
+ *
+ * A template with no complaints section is untouched. Everything kept keeps its original text and order.
+ */
+const PLAN_CHANGE_VERB =
+  /\b(?:start(?:s|ed|ing)?|increas(?:e|es|ed|ing)|reduc(?:e|es|ed|ing)|decreas(?:e|es|ed|ing)|stop(?:s|ped|ping)?|switch(?:es|ed|ing)?|prescrib(?:e|es|ed|ing)|initiat(?:e|es|ed|ing)|add(?:s|ed|ing)?|titrat(?:e|es|ed|ing)|commenc(?:e|es|ed|ing))\b/i;
+const SPOKEN_DOSE =
+  /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twenty|fifty|hundred|thousand|half)\s+(?:milligrams?|micrograms?|grams?|units?|tablets?|mg|mcg)\b/i;
+/** Words a plan restatement shares with any other plan line — never enough, alone, to call two plans one. */
+const PLAN_COMMON_STEMS: ReadonlySet<string> = new Set(
+  [
+    ...GROUNDING_GENERIC,
+    'increase',
+    'increased',
+    'reduce',
+    'decrease',
+    'stop',
+    'switch',
+    'prescribe',
+    'initiate',
+    'add',
+    'blood',
+    'pressure',
+    'sugars',
+    'high',
+    'thousand',
+    'hundred',
+  ].map(nearStem),
+);
+const PLAN_COVERAGE = 0.6;
+
+function isPlanChange(sentence: string): boolean {
+  return (ROUTING_DOSE.test(sentence) || SPOKEN_DOSE.test(sentence)) && PLAN_CHANGE_VERB.test(sentence);
+}
+
+interface PlanForm {
+  readonly stems: ReadonlySet<string>;
+  readonly numbers: ReadonlySet<string>;
+}
+
+function planForm(sentence: string): PlanForm {
+  const content = contentTokens(withSpokenNumbersAsDigits(stripMarkdownEmphasis(sentence)));
+  return {
+    stems: new Set(content.filter((token) => !NUMBER_TOKEN.test(token)).map(nearStem)),
+    numbers: new Set(content.filter((token) => NUMBER_TOKEN.test(token))),
+  };
+}
+
+function planCovers(held: PlanForm, candidate: PlanForm): boolean {
+  if (candidate.stems.size === 0 || ![...candidate.numbers].every((number) => held.numbers.has(number))) return false;
+  const shared = [...candidate.stems].filter((stem) => held.stems.has(stem));
+  return shared.length / candidate.stems.size >= PLAN_COVERAGE && shared.some((stem) => !PLAN_COMMON_STEMS.has(stem));
+}
+
+/**
+ * The NARRATIVE sections rule 2 may take a complaint repeat out of — a review of the previous visit, new
+ * findings / complications, the history of the illness. Named, not inferred: a catch-all ("Additional
+ * Data") and every other section keep the TASK-1001 owner decision (a repeat is FLAGGED, never dropped).
+ */
+const COMPLAINT_REPEAT_SECTION = /\b(?:review|previous|prior|last|findings?|complications?|illness|hpi|course|interval)\b/;
+const NOT_NARRATIVE_SECTION =
+  /\b(?:exam\w*|vitals?|investigations?|results?|labs?|laboratory|diagnostics?|tests?|medications?|medicines?|drugs?|allerg\w*|demographics?|identifiers?|identification|particulars)\b/;
+
+function withSentencesInBestSection(turn: ParsedTurn, compiled: CompiledDocumentTemplate, existing: ReadonlyMap<string, string>): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const words = (key: string) => sectionWords(key, titles.get(key) ?? key);
+  const complaints = compiled.sectionKeys.filter((key) => COMPLAINTS_SECTION.test(words(key)));
+  if (complaints.length === 0) return turn;
+  const plan = compiled.sectionKeys.find((key) => isCurrentPlanSection(key, titles.get(key) ?? key));
+  // Only text this turn writes is moved: an addition, or a revision that is a FIRST write.
+  const fieldOf = (key: string, section: TurnSection): 'addition' | 'revision' | undefined => {
+    if (section.revision !== undefined) {
+      const before = existing.get(key) ?? '';
+      return section.contradiction || (before.trim().length > 0 && !isNothingStatedPlaceholder(before)) ? undefined : 'revision';
+    }
+    return section.addition !== undefined ? 'addition' : undefined;
+  };
+  const sentencesOf = (text: string) => splitSentences(text).filter((sentence) => isEligibleSentence(sentence.text));
+  const rejoin = (sentences: readonly Sentence[]) =>
+    sentences
+      .map((sentence) => `${sentence.text}${sentence.separator}`)
+      .join('')
+      .trim();
+
+  const next: Record<string, TurnSection> = { ...turn };
+  let changed = false;
+  const write = (key: string, field: 'addition' | 'revision', text: string) => {
+    changed = true;
+    const kept: MutableTurnSection = { ...next[key] };
+    if (text.length > 0) kept[field] = text;
+    else delete kept[field];
+    if (kept.addition !== undefined || kept.revision !== undefined) next[key] = kept;
+    else delete next[key];
+  };
+
+  // 1. PLAN → plan.
+  if (plan) {
+    const held = [existing.get(plan) ?? '', turn[plan]?.addition ?? '', turn[plan]?.revision ?? ''].flatMap((text) =>
+      sentencesOf(text).map((sentence) => planForm(sentence.text)),
+    );
+    const movedToPlan: string[] = [];
+    for (const key of complaints) {
+      const section = next[key];
+      const field = section && fieldOf(key, section);
+      if (!section || !field || key === plan) continue;
+      const sentences = splitSentences(section[field] ?? '');
+      const kept = sentences.filter((sentence) => {
+        if (!isEligibleSentence(sentence.text) || !isPlanChange(sentence.text)) return true;
+        const form = planForm(sentence.text);
+        if (!held.some((candidate) => planCovers(candidate, form))) {
+          movedToPlan.push(sentence.text.replace(LIST_MARKER, '').trim());
+          held.push(form);
+        }
+        return false;
+      });
+      if (kept.length !== sentences.length) write(key, field, rejoin(kept));
+    }
+    if (movedToPlan.length > 0) {
+      const section = next[plan] ?? {};
+      const line = movedToPlan.join(' ');
+      next[plan] = section.addition?.trim() ? { ...section, addition: `${section.addition.trim()} ${line}` } : { ...section, addition: line };
+      changed = true;
+    }
+  }
+
+  // 2. COMPLAINT → complaints.
+  const complaintTexts = complaints.flatMap((key) => [existing.get(key) ?? '', next[key]?.addition ?? '', next[key]?.revision ?? '']);
+  const heldComplaints = complaintTexts
+    .flatMap((text) => sentencesOf(text))
+    .filter(
+      (sentence) =>
+        !isPlanChange(sentence.text) &&
+        !routableContentKind(sentence.text) &&
+        !isResultStatement(sentence.text) &&
+        !VITAL_READING.test(sentence.text),
+    );
+  if (heldComplaints.length > 0) {
+    const heldKeys = new Set(heldComplaints.map((sentence) => normaliseForComparison(sentence.text)));
+    const heldMatch = heldComplaints.map((sentence) => matchForm(sentence.text));
+    const heldNear = heldComplaints.map((sentence) => nearForm(sentence.text));
+    for (const key of compiled.sectionKeys) {
+      const section = next[key];
+      const field = section && fieldOf(key, section);
+      if (!section || !field || complaints.includes(key) || key === plan) continue;
+      if (!COMPLAINT_REPEAT_SECTION.test(words(key)) || NOT_NARRATIVE_SECTION.test(words(key))) continue;
+      if (routableSectionKind(key, titles.get(key) ?? key) || isExamSection(key, titles.get(key) ?? key)) continue;
+      const sentences = splitSentences(section[field] ?? '');
+      const kept = sentences.filter((sentence) => {
+        if (!isEligibleSentence(sentence.text)) return true;
+        const form = matchForm(sentence.text);
+        const repeat =
+          heldKeys.has(normaliseForComparison(sentence.text)) ||
+          heldMatch.some((candidate) => sentencesMatch(form, candidate)) ||
+          isNearRepeat(nearForm(sentence.text), heldNear);
+        return !repeat;
+      });
+      if (kept.length !== sentences.length) write(key, field, rejoin(kept));
+    }
   }
   return changed ? next : turn;
 }
@@ -2768,7 +3205,10 @@ export function applyTurn(
   // TASK-1076 items c/d/e — body hygiene first (markdown, `?` on a fact, a dangling `T.`), then
   // item b — sentences copied verbatim from the transcript, when the caller supplied it.
   const copies = grounding ? withoutTranscriptCopies(cleanTurn(rawTurn), grounding.transcript, { compiled, existing }) : undefined;
-  const justified = withoutUnjustifiedRevisions(withoutNonAnswers(withoutPlaceholders(copies?.turn ?? cleanTurn(rawTurn)), compiled, grounding?.transcript), existing);
+  const justified = withoutUnjustifiedRevisions(
+    withoutNonAnswers(withoutPlaceholders(copies?.turn ?? cleanTurn(rawTurn)), compiled, grounding?.transcript),
+    existing,
+  );
   // TASK-1074 item 4 — then repeats routed to their home section (owner decision 2026-10-18).
   const routed = routeRepeatsToHome(routeSameTurnRepeats(justified.turn, compiled, existing), compiled, existing);
   // TASK-1022 (D-GROUND) — then the grounding guard, AFTER routing, because it judges the section a
@@ -2776,18 +3216,29 @@ export function applyTurn(
   const referenceGrounded = grounding ? withoutReferenceOnly(routed, compiled, grounding) : undefined;
   // TASK-1075 items 1 + 4 — then today's readings only in an examination section, and the spoken
   // allergies in the allergy section. Both need what the encounter said, so both need grounding.
-  const examGrounded = grounding && referenceGrounded ? withTodaysExamReadings(referenceGrounded.turn, compiled, grounding) : undefined;
+  const examReadings = grounding && referenceGrounded ? withTodaysExamReadings(referenceGrounded.turn, compiled, grounding) : undefined;
+  // TASK-1079 r13 lane V (b, d) — today's readings unmarked, the visit's measured set written once.
+  const examGrounded =
+    grounding && examReadings
+      ? { ...examReadings, turn: withMeasuredVitalsInExam(examReadings.turn, rawTurn, compiled, existing, grounding) }
+      : undefined;
   const grounded =
     grounding && referenceGrounded && examGrounded
       ? {
           // TASK-1077 item 3 — and what only the clinic record says is labelled as the clinic record.
-          turn: withClinicRecordLabels(withStatedAllergies(examGrounded.turn, compiled, existing, grounding.transcript), grounding, compiled),
+          // TASK-1079 r13 lane V (c, f) — and the clinic record stands in the history section, not in today's plan / results.
+          turn: withClinicRecordsInHistory(
+            withClinicRecordLabels(withStatedAllergies(examGrounded.turn, compiled, existing, grounding.transcript), grounding, compiled),
+            compiled,
+            existing,
+          ),
           dropped: referenceGrounded.dropped + examGrounded.dropped,
         }
       : undefined;
   // TASK-1079 r9 lane V (a) — then a "no plan" negative beside a stated plan, which needs the transcript.
   const planGuarded = grounding ? withStatedPlanOverNegatives(grounded?.turn ?? routed, compiled, existing, grounding.transcript) : undefined;
-  const turn = withoutInvestigationsInExam(planGuarded?.turn ?? grounded?.turn ?? routed, compiled);
+  // TASK-1079 r13 lane V (e) — last, each live sentence in its best section only.
+  const turn = withSentencesInBestSection(withoutInvestigationsInExam(planGuarded?.turn ?? grounded?.turn ?? routed, compiled), compiled, existing);
 
   const sections: LiveSummarySectionDto[] = [];
   const writes: TurnSectionWrite[] = [];

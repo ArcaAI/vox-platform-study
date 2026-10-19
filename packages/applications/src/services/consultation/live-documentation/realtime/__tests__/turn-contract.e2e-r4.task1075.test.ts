@@ -64,7 +64,8 @@ describe('item 1 — an examination section keeps only the readings this encount
 
   it("enc 1: today's reading stays and the earlier records' readings beside it go", () => {
     const applied = applyTurn(note(), turn({ physical_examination: 'General Exam: BP 150/95 mmHg, HR 74 bpm, SpO2 97 %.' }), compiled, grounding);
-    expect(bodyOf(applied.sections, 'physical_examination')).toBe('General Exam: BP 150/95 mmHg.');
+    // TASK-1079 r13 lane V (b) — and a vitals line loses the template's exam sub-heading.
+    expect(bodyOf(applied.sections, 'physical_examination')).toBe('BP 150/95 mmHg.');
   });
 
   it("L3 A: the clinic's readings go and a finding beside them stays", () => {
@@ -98,9 +99,10 @@ describe('item 1 — an examination section keeps only the readings this encount
     expect(bodyOf(applied.sections, 'presenting_complaints')).toBe('Chest tightness for two days; BP 150/95 mmHg was high.');
   });
 
-  it('without grounding input the turn is unchanged', () => {
+  it('without grounding input no reading is dropped', () => {
     const applied = applyTurn(note(), turn({ physical_examination: 'General Exam: HR 74 bpm.' }), compiled);
-    expect(bodyOf(applied.sections, 'physical_examination')).toBe('General Exam: HR 74 bpm.');
+    // TASK-1079 r13 lane V (b) — the sub-heading comes off a vitals line (no grounding needed for that).
+    expect(bodyOf(applied.sections, 'physical_examination')).toBe('HR 74 bpm.');
   });
 });
 
