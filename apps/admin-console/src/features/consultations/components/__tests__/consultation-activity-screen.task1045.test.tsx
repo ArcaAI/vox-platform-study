@@ -147,6 +147,12 @@ afterEach(() => {
 
 const articleTitles = () => screen.getAllByRole('article').map((el) => el.querySelector('[id$="-title"]')?.textContent ?? '');
 
+/** TASK-1079 U1 — each timeline row is one selection button (`selectMode="row"`). */
+const rowButton = (title: string) => {
+  const article = screen.getAllByRole('article').find((el) => el.querySelector('[id$="-title"]')?.textContent === title);
+  return article!.querySelector<HTMLButtonElement>('[data-slot="timeline-item-row-select"]')!;
+};
+
 describe('ConsultationActivityScreen', () => {
   it('shows a skeleton while the first page loads', () => {
     stub({ activity: () => new Promise<Response>(() => {}) });
@@ -189,16 +195,26 @@ describe('ConsultationActivityScreen', () => {
     }
   });
 
-  it('opens version history with a line diff when an item is selected', async () => {
+  it('opens the item detail with its versions, and a line diff on the Changes tab', async () => {
     stub();
     const { container } = renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
-    fireEvent.click(screen.getByRole('button', { name: 'Select Note' }));
-    const panel = await screen.findByRole('region', { name: /version history/i });
-    await within(panel).findByText(/changes from v1/i);
+    fireEvent.click(rowButton('Note'));
+    const panel = await screen.findByRole('region', { name: 'Note details' });
+    expect(await within(panel).findAllByRole('button', { name: /^v[12]\b/ })).toHaveLength(2);
+    // Provenance reads as words, not raw tokens (D-4).
+    expect(panel.textContent).toContain('Edited by clinician');
+    expect(panel.textContent).not.toContain('unknown');
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('deep-links the Changes tab (?dt=changes): compare picker defaults to the version before, with a line diff', async () => {
+    stub();
+    const { container } = renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />, { searchParams: '?item=note-1&dt=changes' });
+    const panel = await screen.findByRole('region', { name: 'Note details' });
+    expect(((await within(panel).findByRole('combobox', { name: /compare/i })) as HTMLSelectElement).value).toBe('1');
     await waitFor(() => expect(panel.querySelector('ins')?.textContent).toContain('Plan: start statin'));
     expect(panel.querySelector('del')?.textContent).toContain('Plan: observe');
-    expect(within(panel).getAllByRole('button', { name: /^v[12]\b/ })).toHaveLength(2);
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -206,30 +222,43 @@ describe('ConsultationActivityScreen', () => {
     stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
-    fireEvent.click(screen.getByRole('button', { name: 'Select Note' }));
-    const panel = await screen.findByRole('region', { name: /version history/i });
+    fireEvent.click(rowButton('Note'));
+    const panel = await screen.findByRole('region', { name: 'Note details' });
     fireEvent.keyDown(panel, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('region', { name: /version history/i })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Note details' })).toBeNull());
+    fireEvent.click(rowButton('Note'));
+    fireEvent.click(await screen.findByRole('button', { name: /close item details/i }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Note details' })).toBeNull());
   });
 
-  it('selects items through a real, focusable button (keyboard operable)', async () => {
+  it('selects a row through its real, focusable button (keyboard operable), with no separate check control', async () => {
     stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
-    const select = screen.getByRole('button', { name: 'Select Case note' });
+    expect(screen.queryByRole('button', { name: /^select /i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(expand|collapse) /i })).toBeNull();
+    const select = rowButton('Case note');
     expect(select.tagName).toBe('BUTTON');
     select.focus();
     expect(document.activeElement).toBe(select);
     fireEvent.click(select);
-    await waitFor(() => expect(select.getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(rowButton('Case note').getAttribute('aria-pressed')).toBe('true'));
+  });
+
+  it('selects when the row body (the preview) is clicked, not only its header', async () => {
+    stub();
+    renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
+    await screen.findAllByRole('article');
+    fireEvent.click(screen.getByText('LDL 162 mg/dL'));
+    expect(await screen.findByRole('region', { name: 'Case note details' })).toBeTruthy();
   });
 
   it('renders the recap as its six keyed sections with citations', async () => {
     stub();
     renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
     await screen.findAllByRole('article');
-    fireEvent.click(screen.getByRole('button', { name: 'Select Encounter recap' }));
-    const recap = await screen.findByRole('region', { name: /encounter recap/i });
+    fireEvent.click(rowButton('Encounter recap'));
+    const recap = await screen.findByRole('region', { name: 'Encounter recap' });
     const headings = within(recap).getAllByRole('heading', { level: 3 }).map((el) => el.textContent);
     expect(headings).toEqual(['Reason', 'Findings', 'Medicines', 'Sent for', 'Since then', 'Still open']);
     expect(within(recap).getByText('Chest tightness on exertion')).toBeTruthy();

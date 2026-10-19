@@ -78,3 +78,34 @@ export function countHumanEdits(entries: readonly ActivityEntry[]): number {
     return false;
   }).length;
 }
+
+const CHANGE_SOURCE_LABEL: Record<string, string> = {
+  ai: 'AI generated',
+  ai_generated: 'AI generated',
+  manual: 'Edited by clinician',
+  user_edit: 'Edited by clinician',
+  initial: 'Created',
+  transcription: 'Transcribed',
+};
+
+/** TASK-1079 (D-4) — a version's change source in words; an absent or `unknown` source is "Not recorded". */
+export function changeSourceLabel(source: string | null | undefined): string {
+  if (!source || source === 'unknown') return 'Not recorded';
+  return CHANGE_SOURCE_LABEL[source] ?? humanizeEventType(source);
+}
+
+/**
+ * TASK-1079 (OD-6) — who wrote a version: the gateway's resolved `changedByName` when it sends one
+ * (lane B; read defensively — an older gateway does not, and `null` means "no name"), else the actor
+ * id, else "System". `id` stays for hover / copy.
+ */
+export function authorLabel(record: { changedBy?: string | null; changedByName?: unknown }): { name: string; id: string | null } {
+  const id = record.changedBy ?? null;
+  const display = typeof record.changedByName === 'string' && record.changedByName.trim() !== '' ? record.changedByName : null;
+  return { name: display ?? id ?? 'System', id };
+}
+
+/** TASK-1079 (D-3) — the gateway served this version from the item itself (no recorded history). */
+export function isSynthesizedVersion(record: { synthesized?: unknown } | null | undefined): boolean {
+  return record?.synthesized === true;
+}

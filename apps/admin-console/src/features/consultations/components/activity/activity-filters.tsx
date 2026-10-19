@@ -9,20 +9,21 @@ import { kindLabel } from './activity-format';
 import type { ItemGuardrailCounts } from './activity-item-row';
 
 /**
- * TASK-1078 — the activity filters, as one ButtonGroup of groups inside the Activity tab plus a
+ * TASK-1078 — the activity filters, as one ButtonGroup of groups inside the Timeline tab plus a
  * sub-filter row for the selected group. Every sub-filter is a gateway query parameter: kind groups
- * narrow `kinds`; the AI-run group asks for AI-produced items (`aiRuns`) and narrows by `agent` /
- * `node` / `outcome` / `stopReason`; the guardrail group narrows by `guardrail`. Only "Guardrail, any
- * outcome" filters the loaded rows, since the gateway has no "any guardrail outcome" filter.
+ * narrow `kinds`; the guardrail group narrows by `guardrail`. Only "Guardrail, any outcome" filters
+ * the loaded rows, since the gateway has no "any guardrail outcome" filter.
+ *
+ * TASK-1079 OD-1 — "AI runs" is no longer a Timeline group: it is its own tab (a runs table), whose
+ * `RunFilterBar` narrows by `agent` / `node` / `outcome` / `stopReason` (`serverRunFilters`).
  */
-export const ACTIVITY_GROUPS = ['transcript', 'notes', 'ai', 'guardrail', 'other'] as const;
+export const ACTIVITY_GROUPS = ['transcript', 'notes', 'guardrail', 'other'] as const;
 export type ActivityGroup = (typeof ACTIVITY_GROUPS)[number];
 export type GuardrailOutcome = ActivityGuardrailFilter;
 
 const GROUP_LABEL: Record<ActivityGroup, string> = {
   transcript: 'Transcript',
   notes: 'Notes',
-  ai: 'AI runs',
   guardrail: 'Guardrail',
   other: 'Other',
 };
@@ -58,21 +59,32 @@ export interface ActivityFilterState {
   gr: GuardrailOutcome | null;
 }
 
-/** The gateway query for the current filter state. */
+/** The gateway query for the Timeline's filter state. */
 export function serverActivityFilters(state: ActivityFilterState, legacy: { aiRuns?: boolean; encounterSeq?: number }): ActivityFilters {
   const groupKinds = state.group ? GROUP_KINDS[state.group] : undefined;
   const kinds = state.kinds.length > 0 ? state.kinds : groupKinds ? [...groupKinds] : undefined;
-  const ai = state.group === 'ai';
   return {
     kinds,
     edited: state.edited || undefined,
-    aiRuns: ai || legacy.aiRuns ? true : undefined,
+    aiRuns: legacy.aiRuns ? true : undefined,
     encounterSeq: legacy.encounterSeq,
-    agent: ai ? (state.agent ?? undefined) : undefined,
-    node: ai ? (state.node ?? undefined) : undefined,
-    outcome: ai ? (state.outcome ?? undefined) : undefined,
-    stopReason: ai ? (state.stop ?? undefined) : undefined,
     guardrail: state.group === 'guardrail' ? (state.gr ?? undefined) : undefined,
+  };
+}
+
+/** TASK-1079 — the gateway query for the AI runs tab: AI-produced items of the run kinds, ungrouped. */
+export function serverRunFilters(
+  state: Pick<ActivityFilterState, 'agent' | 'node' | 'outcome' | 'stop'>,
+  aiRunKinds: readonly ActivityKind[],
+): ActivityFilters {
+  return {
+    aiRuns: true,
+    grouping: 'none',
+    kinds: [...aiRunKinds],
+    agent: state.agent ?? undefined,
+    node: state.node ?? undefined,
+    outcome: state.outcome ?? undefined,
+    stopReason: state.stop ?? undefined,
   };
 }
 
@@ -174,19 +186,15 @@ function SubFilter<T extends string>({
 export function ActivityFilterBar({
   state,
   onChange,
-  agents,
-  nodes,
-  stopReasons,
+  extra,
 }: {
   state: ActivityFilterState;
   /** A partial update; switching group clears every sub-filter. */
   onChange: (next: Partial<ActivityFilterState>) => void;
-  /** Agents / stop reasons seen on the loaded AI rows (the AI-run sub-filters). */
-  agents: string[];
-  nodes: string[];
-  stopReasons: string[];
+  /** Extra controls on the group row (e.g. the active encounter filter). */
+  extra?: React.ReactNode;
 }) {
-  const selectGroup = (group: ActivityGroup | null) => onChange({ group, kinds: [], agent: null, node: null, outcome: null, stop: null, gr: null });
+  const selectGroup = (group: ActivityGroup | null) => onChange({ group, kinds: [], gr: null });
   const kindSub = state.group ? KIND_SUB_LABEL[state.group] : undefined;
   const groupKinds = state.group ? GROUP_KINDS[state.group] : undefined;
   return (
@@ -207,6 +215,7 @@ export function ActivityFilterBar({
         <Toggle pressed={state.edited} onClick={() => onChange({ edited: !state.edited })}>
           Edited only
         </Toggle>
+        {extra}
       </div>
       {kindSub && groupKinds ? (
         <SubFilter
@@ -217,44 +226,6 @@ export function ActivityFilterBar({
           onChange={(kind) => onChange({ kinds: kind ? [kind] : [] })}
         />
       ) : null}
-      {state.group === 'ai' ? (
-        <>
-          {agents.length > 0 ? (
-            <SubFilter
-              label="Agent"
-              allLabel="All agents"
-              options={agents.map((agent) => ({ value: agent, label: agent }))}
-              value={state.agent}
-              onChange={(agent) => onChange({ agent })}
-            />
-          ) : null}
-          {nodes.length > 0 ? (
-            <SubFilter
-              label="Node"
-              allLabel="All nodes"
-              options={nodes.map((node) => ({ value: node, label: node }))}
-              value={state.node}
-              onChange={(node) => onChange({ node })}
-            />
-          ) : null}
-          <SubFilter
-            label="Outcome"
-            allLabel="Any outcome"
-            options={RUN_OUTCOMES.map((outcome) => ({ value: outcome, label: OUTCOME_LABEL[outcome] }))}
-            value={state.outcome}
-            onChange={(outcome) => onChange({ outcome })}
-          />
-          {stopReasons.length > 0 ? (
-            <SubFilter
-              label="Stop reason"
-              allLabel="Any stop reason"
-              options={stopReasons.map((stop) => ({ value: stop, label: stop }))}
-              value={state.stop}
-              onChange={(stop) => onChange({ stop })}
-            />
-          ) : null}
-        </>
-      ) : null}
       {state.group === 'guardrail' ? (
         <SubFilter
           label="Guardrail outcome"
@@ -262,6 +233,61 @@ export function ActivityFilterBar({
           options={GUARDRAIL_OUTCOMES.map((outcome) => ({ value: outcome.value, label: outcome.label, title: outcome.description }))}
           value={state.gr}
           onChange={(gr) => onChange({ gr })}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** TASK-1079 — the AI runs tab's sub-filters (agent / node / outcome / stop reason, all gateway-side). */
+export function RunFilterBar({
+  state,
+  onChange,
+  agents,
+  nodes,
+  stopReasons,
+}: {
+  state: Pick<ActivityFilterState, 'agent' | 'node' | 'outcome' | 'stop'>;
+  onChange: (next: Partial<ActivityFilterState>) => void;
+  /** Agents / nodes / stop reasons seen on the loaded runs (plus the selected value). */
+  agents: string[];
+  nodes: string[];
+  stopReasons: string[];
+}) {
+  return (
+    <div data-slot="run-filters" className="flex shrink-0 flex-col gap-2 pb-3">
+      {agents.length > 0 ? (
+        <SubFilter
+          label="Agent"
+          allLabel="All agents"
+          options={agents.map((agent) => ({ value: agent, label: agent }))}
+          value={state.agent}
+          onChange={(agent) => onChange({ agent })}
+        />
+      ) : null}
+      {nodes.length > 0 ? (
+        <SubFilter
+          label="Node"
+          allLabel="All nodes"
+          options={nodes.map((node) => ({ value: node, label: node }))}
+          value={state.node}
+          onChange={(node) => onChange({ node })}
+        />
+      ) : null}
+      <SubFilter
+        label="Outcome"
+        allLabel="Any outcome"
+        options={RUN_OUTCOMES.map((outcome) => ({ value: outcome, label: OUTCOME_LABEL[outcome] }))}
+        value={state.outcome}
+        onChange={(outcome) => onChange({ outcome })}
+      />
+      {stopReasons.length > 0 ? (
+        <SubFilter
+          label="Stop reason"
+          allLabel="Any stop reason"
+          options={stopReasons.map((stop) => ({ value: stop, label: stop }))}
+          value={state.stop}
+          onChange={(stop) => onChange({ stop })}
         />
       ) : null}
     </div>

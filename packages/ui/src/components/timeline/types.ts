@@ -130,6 +130,13 @@ export interface HistoryTimelineListProps<TItem = TimelineItemModel> extends Bas
   selectedId?: string | null;
   /** When provided, each item gets a keyboard-accessible select control. */
   onItemSelect?: (id: string) => void;
+  /**
+   * How a row is selected when `onItemSelect` is set. `'toggle'` (default, back-compatible): the row
+   * header expands/collapses and a separate check button selects. `'row'`: the whole row selects
+   * (header button with `aria-pressed`, a click anywhere in the row off other controls, Enter /
+   * Space on the focused row); rows are not collapsible and always show their content.
+   */
+  selectMode?: 'toggle' | 'row';
   /** Per-item actions rendered beside the row header (e.g. edit, history). */
   actions?: (item: TimelineItemModel) => React.ReactNode;
   onRetry?: () => void;

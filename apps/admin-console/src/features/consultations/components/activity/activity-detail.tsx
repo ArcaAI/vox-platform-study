@@ -7,7 +7,7 @@ import { CodeEditor } from '@arcaai/ui';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@arcaai/ui/components/shadcn/collapsible';
 import { formatDateTime, formatNumber } from '@/shared/format';
-import { formatDuration, formatRecordingOffset, formatRunCost, formatTokenPair, kindLabel } from './activity-format';
+import { authorLabel, changeSourceLabel, formatDuration, formatRecordingOffset, formatRunCost, formatTokenPair, kindLabel } from './activity-format';
 
 /**
  * TASK-1078 — the detail column's readable blocks: labelled key / value lists for the item and the
@@ -62,19 +62,42 @@ function DetailSection({ title, children }: { title: string; children: ReactNode
   );
 }
 
+/** The author of a version: display name, with the actor id on hover. */
+export function AuthorName({ record }: { record: { changedBy?: string | null; changedByName?: unknown } }) {
+  const author = authorLabel(record);
+  return <span title={author.id ?? undefined}>{author.name}</span>;
+}
+
 /** What the feed knows about the item itself. */
-export function ItemOverview({ entry }: { entry: ActivityItemEntry }) {
+export function ItemOverview({ entry, title = 'Item' }: { entry: ActivityItemEntry; title?: string }) {
+  const actorName = entry.actor
+    ? authorLabel({ changedBy: entry.actor.userId, changedByName: (entry.actor as { displayName?: unknown }).displayName })
+    : null;
   return (
-    <DetailSection title="Item">
+    <DetailSection title={title}>
       <DetailList
         rows={[
           ['Type', kindLabel(entry.kind)],
           ['Item id', mono(entry.id)],
           ['Source', entry.source],
-          ['Actor', entry.actor ? mono(`${entry.actor.userId}${entry.actor.credentialClass ? ` (${entry.actor.credentialClass})` : ''}`) : null],
+          [
+            'Actor',
+            entry.actor && actorName ? (
+              <span title={entry.actor.userId}>
+                {actorName.name}
+                {entry.actor.credentialClass ? <span className="text-muted-foreground"> ({entry.actor.credentialClass})</span> : null}
+              </span>
+            ) : null,
+          ],
           ['Encounter', entry.encounterSeq ?? null],
           ['Occurred', formatDateTime(entry.occurredAt)],
-          ['Latest version', `v${entry.latestVersion.number} · ${entry.latestVersion.changeSource} · ${entry.latestVersion.changedBy ?? 'system'}`],
+          [
+            'Latest version',
+            <>
+              {`v${entry.latestVersion.number} · ${changeSourceLabel(entry.latestVersion.changeSource)} · `}
+              <AuthorName record={entry.latestVersion} />
+            </>,
+          ],
           ['Versions', entry.versionCount],
           ['Edited', entry.edited ? (entry.lastEditedAt ? `Yes · ${formatDateTime(entry.lastEditedAt)}` : 'Yes') : 'No'],
           ['Guardrail', entry.guardrailStatus ? entry.guardrailStatus.toLowerCase() : null],
@@ -93,16 +116,15 @@ export function ItemOverview({ entry }: { entry: ActivityItemEntry }) {
           ['Feedback', entry.feedback ? `${entry.feedback.up} up / ${entry.feedback.down} down` : null],
         ]}
       />
-      {entry.guardrailNotices && entry.guardrailNotices.length > 0 ? <GuardrailNoticeList notices={entry.guardrailNotices} /> : null}
     </DetailSection>
   );
 }
 
 /** TASK-1078 — the guardrail notices marking the item, with who acknowledged them and when. */
-function GuardrailNoticeList({ notices }: { notices: ActivityItemGuardrailNotice[] }) {
+export function GuardrailNoticeList({ notices }: { notices: ActivityItemGuardrailNotice[] }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <h4 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Guardrail notices ({notices.length})</h4>
+      <h3 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Guardrail notices ({notices.length})</h3>
       <ul className="flex flex-col gap-1.5">
         {notices.map((notice) => (
           <li key={notice.noticeId} className="rounded-md border px-3 py-2 text-sm">

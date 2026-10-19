@@ -177,7 +177,8 @@ function DetailBody({ id }: { id: string }) {
 }
 
 /**
- * Frame 40 (c) — row-click read-only detail (GET /admin/consultations/:id):
+ * Frame 40 (c) — row-click read-only summary (GET /admin/consultations/:id), with "Open session"
+ * pinned in the footer as the way into the full session page (TASK-1079 OD-5):
  * masked patient, doctor, department, status, type, timestamps and a compact
  * relations summary of the consultation's context items; plus the Prompt
  * Inspector tab (a dry run of a phase's composed LLM request, and the stored
@@ -195,17 +196,16 @@ export function ConsultationDetailPanel({ consultationId, onOpenChange }: { cons
         }}
         size="xl"
         title={<span className="font-mono text-sm break-all">{consultationId}</span>}
-        badges={
+        badges={consultationId ? <CopyButton value={consultationId} label="Copy consultation id" /> : null}
+        footer={
           consultationId ? (
-            <>
-              <CopyButton value={consultationId} label="Copy consultation id" />
-              <Button asChild variant="outline" size="xs">
-                <Link href={`/consultations/${encodeURIComponent(consultationId)}`}>
-                  <IconExternalLink aria-hidden />
-                  Open activity
-                </Link>
-              </Button>
-            </>
+            // TASK-1079 OD-5 — the drawer is the triage summary; the session itself is the full page.
+            <Button asChild>
+              <Link href={`/consultations/${encodeURIComponent(consultationId)}`}>
+                <IconExternalLink aria-hidden />
+                Open session
+              </Link>
+            </Button>
           ) : null
         }
         meta={
