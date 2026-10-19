@@ -8,3 +8,16 @@
 export function elapsedMinutes(ms: number): number {
   return Math.round(ms / 60_000);
 }
+
+/**
+ * TASK-1079 lane L (M5) — the WHOLE interval string, one formatter for the live and the final note:
+ * `less than a minute`, `90 minutes` (under two hours), `3 hours` (under two days), `3 days`.
+ */
+export function formatElapsed(ms: number): string {
+  const minutes = elapsedMinutes(ms);
+  if (minutes < 1) return 'less than a minute';
+  if (minutes < 120) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return `${hours} hours`;
+  return `${Math.round(hours / 24)} days`;
+}

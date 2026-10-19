@@ -198,7 +198,7 @@ describe('item 2 — no vital stated in the transcript says so', () => {
     const today = (await compose(snap)).blocks.find((entry) => entry.key === 'today')?.content ?? '';
 
     expect(today).toContain(
-      'Vitals stated in this consultation: none. Every vital in the history and results blocks is an earlier record: an examination heading writes one only with its date, as that record (for example "Clinic record (2025-06-20): BP 110/60 mmHg"), never as this visit\'s reading.',
+      'Vitals stated in this consultation: none. Every vital in the history and results blocks is an earlier record: an examination heading writes one only with its date, as that record (for example "Earlier record (2025-06-20): BP 110/60 mmHg"), never as this visit\'s reading.',
     );
   });
 
