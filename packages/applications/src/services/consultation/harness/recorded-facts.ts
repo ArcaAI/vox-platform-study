@@ -1,7 +1,12 @@
 import { ContextItemType, type ContextItemRepository } from '@arcaai/domains';
 
 import { isGuardrailExcludedItem } from '../../guardrail-notice/guardrail-item-exclusion';
-import type { ContextItemDecrypt } from '../context/client-clinical-context';
+import {
+  CLIENT_VITALS_KIND_KEY,
+  formatClientVitalsForPrompt,
+  type ClientVitalsPayload,
+  type ContextItemDecrypt,
+} from '../context/client-clinical-context';
 import { parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
 import { cutOffLineId } from '../note-composition/cut-off-line';
 import { groupAllergies, groupMedicationLines, type MedicationLine, type SubstanceGroup } from '../note-composition/medication-currency';
@@ -34,6 +39,13 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  * visit's (e2e r6 L2 enc 2 listed encounter 1's BP and allergy as its own). A fact citing only the last
  * line of its encounter that Stop cut off (`cut-off-line`) is not listed (L3 B: "metformin increased to
  * 1.5").
+ *
+ * TASK-1079 r11: a later encounter's own measured vitals — the set the clinic sent at its `open`
+ * ({@link loadOpenVitals}) — are listed for the current visit on a line naming that source. They are
+ * no ledger fact, and e2e r11 encounter 2 (BP 142/90 · HR 78 sent at its open) stored a note with
+ * them in no part of it: the model wrote "Not discussed" under the examination, and this block showed
+ * only encounter 1's spoken 150/95. A vital the current encounter's transcript states supersedes the
+ * clinic's; a first encounter's set keeps the note composer's rule (the clinic's record, not listed).
  */
 
 export const RECORDED_FACTS_HEADING = "Today's Recorded Facts";
@@ -59,11 +71,23 @@ interface Reading {
   label: string;
 }
 
+/** The vitals set the clinic sent at an encounter's `open`, rendered as every prompt renders it. */
+export interface OpenVitals {
+  encounterSeq: number;
+  /** `BP 142/90 mmHg · HR 78 bpm` ({@link formatClientVitalsForPrompt}'s reading line). */
+  text: string;
+}
+
 /**
- * The block, or `null` when the ledgers record no vital, allergy or medication. `currentEncounterSeq`
- * is the encounter the note is for (the latest ledger's when absent).
+ * The block, or `null` when the ledgers record no vital, allergy or medication and no open vitals of
+ * the current encounter are listed. `currentEncounterSeq` is the encounter the note is for (the latest
+ * ledger's when absent).
  */
-export function renderRecordedFacts(encounters: readonly RecordedFactsEncounter[], currentEncounterSeq?: number | null): string | null {
+export function renderRecordedFacts(
+  encounters: readonly RecordedFactsEncounter[],
+  currentEncounterSeq?: number | null,
+  openVitals?: OpenVitals | null,
+): string | null {
   const ordered = [...encounters].sort((a, b) => a.ledger.encounterSeq - b.ledger.encounterSeq);
   const superseded = supersededFactIds(ordered);
   const current = currentEncounterSeq ?? Math.max(0, ...ordered.map((encounter) => encounter.ledger.encounterSeq));
@@ -90,19 +114,22 @@ export function renderRecordedFacts(encounters: readonly RecordedFactsEncounter[
 
   // Each line belongs to the encounter of its CURRENT statement; anything before the current encounter
   // is an earlier encounter's.
-  const parts = new Map<number, { vitals: Reading[]; allergies: string[]; medications: string[] }>();
+  const parts = new Map<number, { vitals: Reading[]; clinic?: string; allergies: string[]; medications: string[] }>();
   const part = (seq: number) => {
     const key = seq >= current ? current : seq;
     if (!parts.has(key)) parts.set(key, { vitals: [], allergies: [], medications: [] });
     return parts.get(key)!;
   };
   for (const reading of vitals) part(readingSeq(reading, current)).vitals.push(reading);
+  const clinic = clinicReadings(openVitals, current, vitals);
+  if (clinic) part(current).clinic = clinic;
   for (const group of groupAllergies(allergyFacts)) part(group.current[0]!.encounterSeq).allergies.push(groupLine(group, 'also recorded'));
   for (const group of groupMedicationLines(medicationFacts)) part(group.current[0]!.encounterSeq).medications.push(groupLine(group, 'previously'));
   if (parts.size === 0) return null;
 
-  const render = (facts: { vitals: Reading[]; allergies: string[]; medications: string[] }) => [
+  const render = (facts: { vitals: Reading[]; clinic?: string; allergies: string[]; medications: string[] }) => [
     ...(facts.vitals.length > 0 ? [`Vitals: ${facts.vitals.map((reading) => `${reading.text} [${reading.label}]`).join(' · ')}`] : []),
+    ...(facts.clinic ? [`${CLINIC_VITALS_LEAD}${facts.clinic}`] : []),
     ...(facts.allergies.length > 0 ? ['Allergies:', ...facts.allergies] : []),
     ...(facts.medications.length > 0 ? ['Medications:', ...facts.medications] : []),
   ];
@@ -112,6 +139,65 @@ export function renderRecordedFacts(encounters: readonly RecordedFactsEncounter[
     lines.push(`Earlier today (Encounter ${seq}):`, ...render(parts.get(seq)!));
   }
   return lines.join('\n');
+}
+
+const CLINIC_VITALS_LEAD = "Vitals sent by the clinic at this visit's start: ";
+
+/** The reading-line prefixes {@link formatClientVitalsForPrompt} writes, as the vital each one is. */
+const CLINIC_VITAL_PREFIX: ReadonlyArray<[string, VitalName]> = [
+  ['BP ', 'BP'],
+  ['HR ', 'HR'],
+  ['RR ', 'RR'],
+  ['Temp ', 'Temp'],
+  ['SpO2 ', 'SpO2'],
+  ['Wt ', 'Weight'],
+];
+
+/**
+ * TASK-1079 r11 — the clinic's open vitals the block lists for the current encounter: only a set stored
+ * at the current encounter, when that is a later one (the note composer's rule — a first encounter's set
+ * is the clinic's record), without a vital the current encounter's transcript states, and without its
+ * `recorded …` stamp. `null` when nothing is left.
+ */
+function clinicReadings(openVitals: OpenVitals | null | undefined, current: number, vitals: readonly Reading[]): string | null {
+  if (!openVitals || current < 2 || openVitals.encounterSeq !== current) return null;
+  const spoken = new Set(vitals.filter((reading) => readingSeq(reading, current) === current).map((reading) => reading.vital));
+  const kept = openVitals.text
+    .split(' · ')
+    .map((part) => part.trim())
+    .filter((part) => part && !part.startsWith('recorded '))
+    .filter((part) => {
+      const vital = CLINIC_VITAL_PREFIX.find(([prefix]) => part.startsWith(prefix))?.[1];
+      return !vital || !spoken.has(vital);
+    });
+  return kept.length > 0 ? kept.join(' · ') : null;
+}
+
+/**
+ * TASK-1079 r11 — the vitals set the clinic sent at an encounter's `open` (the latest `vitals` item, and
+ * the encounter it was stored on), or `null`: no item, no encounter, an unreadable body, no reading, or
+ * a set `recorded` before the day it was sent (the clinic's earlier record, never this visit's).
+ */
+export async function loadOpenVitals(
+  repository: Pick<ContextItemRepository, 'findLatestByKindKey'>,
+  decrypt: ContextItemDecrypt,
+  consultationId: string,
+): Promise<OpenVitals | null> {
+  const item = await repository.findLatestByKindKey(consultationId, CLIENT_VITALS_KIND_KEY);
+  if (!item || typeof item.encounterSeq !== 'number') return null;
+  let payload: unknown;
+  try {
+    payload = JSON.parse((await decrypt(item)) ?? '');
+  } catch {
+    return null;
+  }
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  const line = formatClientVitalsForPrompt(payload as ClientVitalsPayload)?.split('\n')[0];
+  if (!line) return null;
+  const recorded = / · recorded (\d{4}-\d{2}-\d{2})/.exec(line)?.[1];
+  const sent = item.createdAt instanceof Date && !Number.isNaN(item.createdAt.getTime()) ? item.createdAt.toISOString().slice(0, 10) : null;
+  if (recorded && sent && recorded < sent) return null;
+  return { encounterSeq: item.encounterSeq, text: line.replace(/ · recorded .*$/, '') };
 }
 
 /** The encounter a reading was stated in, read off its label (`S8 E1`); the current one when unlabelled. */

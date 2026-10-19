@@ -821,7 +821,9 @@ _VITAL_READINGS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
 )
 _LINE_LABEL = re.compile(r"^\s*\[(?P<label>S\d+)(?:\s+(?P<encounter>E\d+))?[\s\]]")
-_CURRENT_VISIT_VITALS = re.compile(r"^\s*Vitals measured for the current visit\b", re.IGNORECASE)
+_CURRENT_VISIT_VITALS = re.compile(
+    r"^\s*Vitals measured for the current visit\b(?:\s*\(Encounter (?P<seq>\d+))?", re.IGNORECASE
+)
 _RESULT_TOKEN = re.compile(r"\[(?P<label>R\d+)\]")
 _ENCOUNTER_KEY = re.compile(r"^encounter_(?P<seq>\d+)$")
 #: A sentence that dates its reading or calls it an earlier one ("recorded 2025-06-20",
@@ -900,15 +902,19 @@ def _readings(text: str) -> dict[str, list[str]]:
 
 @dataclass(slots=True)
 class _StatedReading:
-    """One vital as an encounter states it: its values, and the lines that state them."""
+    """One vital as a source states it: its values, the source that states them ("encounter 1's
+    transcript", "the clinic measured at the start of Encounter 2"), the lines that state them,
+    and the encounter it is of (``None`` when unknown)."""
 
     values: list[str]
-    encounter: str
+    source: str
     lines: list[str]
+    seq: int | None = None
 
 
-def _encounter_readings(content: str, encounter: str) -> dict[str, _StatedReading]:
+def _encounter_readings(content: str, seq: int) -> dict[str, _StatedReading]:
     """Every vital one encounter transcript states, with the ``[S17 E1]`` lines that state it."""
+    source = f"encounter {seq}'s transcript" if seq else "the encounter's transcript"
     stated: dict[str, _StatedReading] = {}
     for line in content.splitlines():
         label = _LINE_LABEL.match(line)
@@ -918,7 +924,7 @@ def _encounter_readings(content: str, encounter: str) -> dict[str, _StatedReadin
             else ""
         )
         for vital, values in _readings(_normalise(_strip_lead_label(line))).items():
-            reading = stated.setdefault(vital, _StatedReading([], encounter, []))
+            reading = stated.setdefault(vital, _StatedReading([], source, [], seq or None))
             reading.values.extend(v for v in values if v not in reading.values)
             if cite and cite not in reading.lines:
                 reading.lines.append(cite)
@@ -944,19 +950,23 @@ def _current_readings(plan: NotePlanV1) -> dict[str, _StatedReading]:
     )
     current: dict[str, _StatedReading] = {}
     for seq, _, block in transcripts:
-        encounter = f"encounter {seq}" if seq else "the encounter"
-        for vital, reading in _encounter_readings(block.content, encounter).items():
+        for vital, reading in _encounter_readings(block.content, seq).items():
             current.setdefault(vital, reading)
-    # Vitals stored at the current encounter's open (an undated results line that is not the
-    # clinic's earlier record) are this visit's reading too: the note may state them cited [R1].
+    # Vitals the Today block marks as measured at the current encounter's open are this visit's
+    # reading. TASK-1079 r11 — an EARLIER encounter's reading of the same vital is older than them,
+    # so they replace it (e2e r11: encounter 1's spoken 150/95 kept counting as encounter 2's
+    # reading, so a note with no BP of this visit had no gap, and the gap text read "encounter 1's
+    # transcript states BP 142/90, 150/95 [R1] [S8 E1]"). The gateway marks them only when no
+    # reading of their own encounter supersedes them; should one still be there, both count.
     for vital, reading in _open_vitals(plan).items():
-        if vital in current:
-            current[vital].values[:0] = [
-                v for v in reading.values if v not in current[vital].values
-            ]
-            current[vital].lines[:0] = reading.lines
-        else:
+        spoken = current.get(vital)
+        if spoken is None or (
+            reading.seq is not None and spoken.seq is not None and spoken.seq < reading.seq
+        ):
             current[vital] = reading
+            continue
+        spoken.values[:0] = [v for v in reading.values if v not in spoken.values]
+        spoken.lines[:0] = reading.lines
     return current
 
 
@@ -970,12 +980,18 @@ def _open_vitals(plan: NotePlanV1) -> dict[str, _StatedReading]:
         if block.role != "encounter_ledger":
             continue
         for line in block.content.splitlines():
-            if not _CURRENT_VISIT_VITALS.match(line):
+            if not (marker := _CURRENT_VISIT_VITALS.match(line)):
                 continue
+            seq = int(marker.group("seq")) if marker.group("seq") else None
+            source = (
+                f"the vitals the clinic measured at the start of Encounter {seq}"
+                if seq
+                else "the vitals the clinic measured at this visit's start"
+            )
             cites = [f"[{m.group('label')}]" for m in _RESULT_TOKEN.finditer(line)]
             body = _normalise(_ANY_BRACKET.sub(" ", line.split(":", 1)[-1].split(" — ")[0]))
             for vital, values in _readings(body).items():
-                reading = stated.setdefault(vital, _StatedReading([], "the encounter's open", []))
+                reading = stated.setdefault(vital, _StatedReading([], source, [], seq))
                 reading.values.extend(v for v in values if v not in reading.values)
                 reading.lines.extend(c for c in cites if c not in reading.lines)
     return stated
@@ -1257,15 +1273,21 @@ def _grounding_gaps(
                         key,
                         f"{vital}:{value}",
                         f"{title} states {vital} {value} as this visit's reading, but "
-                        f"{reading.encounter}'s transcript states {vital} "
+                        f"{_stated_by(reading)} {vital} "
                         f"{', '.join(reading.values)} {' '.join(reading.lines)}".rstrip() + ".",
                     )
 
     # This visit's reading dropped for an earlier one.
+    omitted: dict[str, _StatedReading] = {}
+    exam = _exam_key(plan, checked)
     for vital, reading in current.items():
         if any(_states_reading(whole_note, vital, value) for value in reading.values):
             continue
+        omitted[vital] = reading
         for key in checked:
+            # This visit's open vitals belong under the examination: their gap is there.
+            if exam is not None and _is_open(reading) and key != exam:
+                continue
             section = _normalise(_ANY_BRACKET.sub(" ", sections.get(key, "")))
             earlier = [v for v in _readings(section).get(vital, ()) if v not in reading.values]
             if not earlier or any((key, f"{vital}:{value}") in seen for value in earlier):
@@ -1275,14 +1297,77 @@ def _grounding_gaps(
                 f"{vital}:omitted",
                 f"{plan.heading_title(key)} states {vital} {', '.join(earlier)} from an earlier "
                 f"reading but not this visit's {vital} {', '.join(reading.values)}, which "
-                f"{reading.encounter}'s transcript states"
+                f"{_stated_by(reading)}"
                 + (
                     f" {' '.join(reading.lines)}; state it with that label."
                     if reading.lines
                     else "."
                 ),
             )
+    if exam is not None:
+        gaps.extend(_open_vitals_omitted(plan, exam, omitted, seen))
     return gaps
+
+
+def _stated_by(reading: _StatedReading) -> str:
+    """Who states a reading, as a gap says it: "encounter 1's transcript states", "the vitals the
+    clinic measured at the start of Encounter 2 state"."""
+    return f"{reading.source} {'state' if _is_open(reading) else 'states'}"
+
+
+def _is_open(reading: _StatedReading) -> bool:
+    """The reading is the clinic's, measured at the current encounter's open."""
+    return reading.source.startswith("the vitals the clinic measured")
+
+
+_PAST_HEADING = re.compile(r"\b(?:past|previous|prior|earlier)\b", re.IGNORECASE)
+
+
+def _exam_key(plan: NotePlanV1, checked: Sequence[str]) -> str | None:
+    """The examination heading of this visit among ``checked`` (never a past one)."""
+    return next(
+        (
+            key
+            for key in checked
+            if _EXAM_HEADING.search(plan.heading_title(key))
+            and not _PAST_HEADING.search(plan.heading_title(key))
+        ),
+        None,
+    )
+
+
+def _open_vitals_omitted(
+    plan: NotePlanV1,
+    exam: str,
+    omitted: Mapping[str, _StatedReading],
+    seen: Collection[tuple[str, str]],
+) -> list[CoverageGap]:
+    """TASK-1079 r11 — this visit's open vitals (the Today block's current-visit marker) that the
+    note states nowhere: one gap, in the examination heading this run writes. They are no ledger
+    fact, so no critical fact asks for them: e2e r11 encounter 2 wrote "Not discussed" under
+    Clinical Examination Updates in every version and coverage was silent. A vital the heading
+    states an earlier reading of already has its own gap there (``{vital}:omitted``)."""
+    readings = [
+        (vital, reading)
+        for vital, reading in omitted.items()
+        if _is_open(reading) and (exam, f"{vital}:omitted") not in seen
+    ]
+    if not readings:
+        return []
+    stated = ", ".join(f"{vital} {', '.join(reading.values)}" for vital, reading in readings)
+    labels = " ".join(dict.fromkeys(label for _, r in readings for label in r.lines))
+    title = plan.heading_title(exam)
+    return [
+        CoverageGap(
+            kind="ungrounded",
+            section_key=exam,
+            detail=(
+                f"{title} omits this visit's vitals: no section states {stated}, which "
+                f"{readings[0][1].source.removeprefix('the vitals ')} {labels}".rstrip()
+                + f". State them under {title} as today's readings, with that label."
+            ),
+        )
+    ]
 
 
 # --- A superseded dose stated as current --------------------------------------------------------
