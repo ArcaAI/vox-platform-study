@@ -17062,6 +17062,11 @@
             "nullable": true,
             "type": "string"
           },
+          "changedByName": {
+            "description": "TASK-1079 — `changedBy` as a display name: the user`s name, a service account`s display name, `System` for platform writes; null when unresolvable.",
+            "nullable": true,
+            "type": "string"
+          },
           "content": {
             "description": "Decrypted snapshot.",
             "nullable": true,
@@ -17076,6 +17081,10 @@
           "mediaId": {
             "nullable": true,
             "type": "string"
+          },
+          "synthesized": {
+            "description": "TASK-1079 — true when no version row was recorded for this current version and the item itself is served in its place (no recorded history).",
+            "type": "boolean"
           },
           "versionNumber": {
             "type": "number"
@@ -17104,8 +17113,17 @@
             "nullable": true,
             "type": "string"
           },
+          "changedByName": {
+            "description": "TASK-1079 — `changedBy` as a display name: the user`s name, a service account`s display name, `System` for platform writes; null when unresolvable.",
+            "nullable": true,
+            "type": "string"
+          },
           "createdAt": {
             "type": "string"
+          },
+          "synthesized": {
+            "description": "TASK-1079 — true when no version row was recorded for this current version and the item itself is served in its place (no recorded history).",
+            "type": "boolean"
           },
           "versionNumber": {
             "type": "number"

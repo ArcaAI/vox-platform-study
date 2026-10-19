@@ -4214,11 +4214,15 @@ export interface ItemVersionDetailResponse {
   changeReason?: string | null;
   changeSource: string;
   changedBy: string | null;
+  /** TASK-1079 — `changedBy` as a display name: the user`s name, a service account`s display name, `System` for platform writes; null when unresolvable. */
+  changedByName?: string | null;
   /** Decrypted snapshot. */
   content: string | null;
   contextItemId: string;
   createdAt: string;
   mediaId?: string | null;
+  /** TASK-1079 — true when no version row was recorded for this current version and the item itself is served in its place (no recorded history). */
+  synthesized?: boolean;
   versionNumber: number;
 }
 
@@ -4226,7 +4230,11 @@ export interface ItemVersionSummaryResponse {
   changeReason?: string | null;
   changeSource: string;
   changedBy: string | null;
+  /** TASK-1079 — `changedBy` as a display name: the user`s name, a service account`s display name, `System` for platform writes; null when unresolvable. */
+  changedByName?: string | null;
   createdAt: string;
+  /** TASK-1079 — true when no version row was recorded for this current version and the item itself is served in its place (no recorded history). */
+  synthesized?: boolean;
   versionNumber: number;
 }
 
