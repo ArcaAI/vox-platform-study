@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
+import { BullModule, getQueueToken } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
 import { HttpModule } from '@nestjs/axios';
 import { ConfigModule } from '@nestjs/config';
-import { CoreDatabaseModule } from '@arcaai/domains';
+import { CoreDatabaseModule, JobQueue } from '@arcaai/domains';
 import { CommonServiceModule } from '../../baseServices';
 import { RedisCacheModule } from '../../baseServices/redis';
 import { EffectiveSettingsModule } from '../../settings-registry/effective-settings.module';
@@ -11,12 +13,15 @@ import { NoteInputComposerService } from './note-input-composer.service';
 import { NoteTokenCounterToken, TextTokenCountClient } from './text-token-count.client';
 import { GovernedPromptServiceModule } from '../../governed-prompt/governed-prompt.service.module';
 import { ContextMedicalJudgeServiceModule } from '../../guardrail-context-judge/context-medical-judge.service.module';
+import { FactLedgerQueue } from '../fact-ledger/fact-ledger.processor';
+import { FactLedgerJobProbeToken } from '../fact-ledger/fact-ledger-job-probe';
 
 /**
  * The note input composer and its token counter. The composer reads the record model through
  * `CoreDatabaseModule`, its budget settings through `EffectiveSettingsModule`, the template headings
  * through `DocumentTemplateServiceModule`, the warm-start policy through `HarnessPolicyServiceModule`,
- * and caches plans in Redis.
+ * and caches plans in Redis. It reads the fact-ledger queue (never writes it) to know whether a
+ * ledger it waits for is still being built (TASK-1079 r10 #7).
  */
 @Module({
   imports: [
@@ -32,8 +37,19 @@ import { ContextMedicalJudgeServiceModule } from '../../guardrail-context-judge/
     GovernedPromptServiceModule,
     // TASK-1059 C-0 — the runtime context medical judge (a leaf module: no cycle).
     ContextMedicalJudgeServiceModule,
+    BullModule.registerQueue({ name: JobQueue.ExtractFactLedger }),
   ],
-  providers: [NoteInputComposerService, TextTokenCountClient, { provide: NoteTokenCounterToken, useExisting: TextTokenCountClient }],
+  providers: [
+    NoteInputComposerService,
+    TextTokenCountClient,
+    { provide: NoteTokenCounterToken, useExisting: TextTokenCountClient },
+    // A factory, so the processor's class is only read at bootstrap (never at this module's load).
+    {
+      provide: FactLedgerJobProbeToken,
+      useFactory: (queue: Queue) => new FactLedgerQueue(queue),
+      inject: [getQueueToken(JobQueue.ExtractFactLedger)],
+    },
+  ],
   exports: [NoteInputComposerService, NoteTokenCounterToken],
 })
 export class NoteCompositionServiceModule {}

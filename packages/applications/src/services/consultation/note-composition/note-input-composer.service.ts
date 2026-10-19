@@ -51,6 +51,7 @@ import {
 import { isGuardrailExcludedItem, loadGuardrailExcludedItemIds } from '../../guardrail-notice/guardrail-item-exclusion';
 import { computeInputDigest, parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
 import { normaliseFactKind } from '../fact-ledger/fact-ledger-normalise';
+import { FactLedgerJobProbeToken, type FactLedgerJobProbe } from '../fact-ledger/fact-ledger-job-probe';
 import { HARNESS_DRAFT_SUBTYPE } from '../harness/harness-draft.constants';
 import { CUT_OFF_NOTE, cutOffLineId } from './cut-off-line';
 import { noteSections, renderDraftSections, splitDraft } from './draft-split';
@@ -1671,6 +1672,9 @@ export class NoteInputComposerService {
     // TASK-1059 C-0 — the runtime medical judge over the gathered NARRATIVE context, before it is
     // combined with the prompt. Unwired ⇒ nothing is judged here (unit fixtures).
     @Optional() @Inject(IContextMedicalJudgeService) private readonly contextJudge?: IContextMedicalJudgeService,
+    // TASK-1079 r10 (#7) — whether an encounter's ledger job is still live (retrying). Unwired ⇒ the
+    // configured wait alone bounds the wait (the earlier behaviour).
+    @Optional() @Inject(FactLedgerJobProbeToken) private readonly ledgerJobs?: FactLedgerJobProbe,
   ) {}
 
   /**
@@ -2162,6 +2166,11 @@ export class NoteInputComposerService {
    * Attach each encounter's ledger when it is CURRENT — built from exactly the segment and audio
    * versions there are now. A missing or stale ledger is waited for (bounded); after the wait the
    * encounter simply has none, which keeps it verbatim and leaves its facts out of the coverage set.
+   *
+   * TASK-1079 r10 (#7) — `waitSeconds` bounds the wait for a ledger nobody is building. While a
+   * missing ledger's job is still live (waiting, running, or delayed for a retry) the wait goes on,
+   * for at most one more `waitSeconds`: e2e r10 encounter 1's job retried past a failed input judge,
+   * built the ledger 14 s after the 120 s wait ran out, and the note went out "not checked".
    */
   private async attachCurrentLedgers(
     consultationId: string,
@@ -2172,8 +2181,11 @@ export class NoteInputComposerService {
     decrypt: (item: ContextItemEntity) => Promise<string | null>,
   ): Promise<void> {
     const deadline = Date.now() + waitSeconds * 1000;
+    const liveDeadline = deadline + waitSeconds * 1000;
+    let extended = false;
     for (;;) {
       const missing: number[] = [];
+      const expectedDigests = new Map<number, string>();
       for (const encounter of encounters) {
         if (encounter.ledger || encounter.segments.length === 0) continue;
         const segments = segmentsBySeq.get(encounter.seq) ?? [];
@@ -2188,20 +2200,43 @@ export class NoteInputComposerService {
           encounter.ledger = { itemId: item.id, versionNumber: item.currentVersionNumber, ledger };
         } else {
           missing.push(encounter.seq);
+          expectedDigests.set(encounter.seq, expected);
         }
       }
-      if (missing.length === 0 || Date.now() >= deadline) {
-        if (missing.length > 0) {
-          this.logger.warn({
-            message: 'Fact ledger not current after the wait — those encounters stay verbatim and uncovered',
+      if (missing.length === 0) return;
+      const now = Date.now();
+      let until = deadline;
+      if (now >= deadline && now < liveDeadline && (await this.anyLedgerJobLive(consultationId, expectedDigests))) {
+        if (!extended) {
+          extended = true;
+          this.logger.log({
+            message: 'Fact ledger job still live after the wait — waiting on for it',
             consultationId,
             encounterSeqs: missing,
           });
         }
+        until = liveDeadline;
+      }
+      if (now >= until) {
+        this.logger.warn({
+          message: 'Fact ledger not current after the wait — those encounters stay verbatim and uncovered',
+          consultationId,
+          encounterSeqs: missing,
+          ledgerJobWaited: extended,
+        });
         return;
       }
-      await this.sleep(Math.min(LEDGER_POLL_INTERVAL_MS, Math.max(0, deadline - Date.now())));
+      await this.sleep(Math.min(LEDGER_POLL_INTERVAL_MS, Math.max(0, until - now)));
     }
+  }
+
+  /** TASK-1079 r10 (#7) — whether any missing ledger's job (for the digest expected now) is still live. */
+  private async anyLedgerJobLive(consultationId: string, expectedDigests: ReadonlyMap<number, string>): Promise<boolean> {
+    if (!this.ledgerJobs) return false;
+    for (const [encounterSeq, inputDigest] of expectedDigests) {
+      if (await this.ledgerJobs.isLive({ consultationId, encounterSeq, inputDigest })) return true;
+    }
+    return false;
   }
 
   protected sleep(ms: number): Promise<void> {

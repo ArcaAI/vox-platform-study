@@ -198,7 +198,7 @@ describe('#2 — only the History blocks are earlier records', () => {
     expect(directive).toContain(NOTHING_DOCUMENTED);
     // The follow-up template's home for the earlier records no longer reads as "any earlier medicine".
     expect(directive).toContain(
-      "The History blocks are this patient's earlier records: write what they record that bears on this visit (known conditions, the medications and allergies they record, their investigations and plans) under Treatment History & Response, each as \"Earlier record (<that record's date>): …\"; never leave them out.",
+      'The History blocks are this patient\'s earlier records: write what they record that bears on this visit (known conditions, the medications and allergies they record, their investigations and plans) under Treatment History & Response, each as "Earlier record (<that record\'s date>): …"; never leave them out.',
     );
   });
 
