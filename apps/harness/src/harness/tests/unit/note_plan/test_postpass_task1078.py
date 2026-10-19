@@ -12,6 +12,7 @@ already has.
   past history (an allergy) unlabelled, and the raw "Previous visits include: 2026-03-03 · …"
   entry-header list.
 * Item 3 — History of Illness carried only earlier records; today's story only under the complaint.
+  (Superseded by TASK-1079 owner decision 8, round 9: the complaint is never copied in.)
 * Item 4 — today's ECG / troponin result absent from the whole note.
 * V-3 — "Vitals stated in this consultation: none. Every vital in the history and results blocks is
   an earlier record: …" (a composed directive row) written under Physical Examination.
@@ -185,7 +186,8 @@ def test_a_raw_list_of_clinic_entry_headers_is_not_note_text() -> None:
 # --- item 3: today's story leads the history of illness ------------------------------------------
 
 
-def test_a_history_of_illness_of_earlier_records_only_leads_with_todays_story() -> None:
+def test_a_history_of_illness_of_earlier_records_only_keeps_them_without_a_complaint_copy() -> None:
+    # TASK-1079 owner decision 8 (round 9) supersedes item 3: the complaint is not copied in.
     out = _post(
         {
             "Presenting Complaints": "Chest tightness for two days, mostly when climbing the "
@@ -193,10 +195,7 @@ def test_a_history_of_illness_of_earlier_records_only_leads_with_todays_story() 
             "History of Illness": "Earlier record (2025-07-08): Total thyroidectomy.",
         }
     )
-    assert out["History of Illness"] == (
-        "Chest tightness for two days, mostly when climbing the stairs [S2 E1].\n"
-        "Earlier record (2025-07-08): Total thyroidectomy."
-    )
+    assert out["History of Illness"] == "Earlier record (2025-07-08): Total thyroidectomy."
     assert out["Presenting Complaints"] == (
         "Chest tightness for two days, mostly when climbing the stairs [S2 E1]."
     )

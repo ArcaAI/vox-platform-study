@@ -196,10 +196,11 @@ def test_the_history_of_illness_does_not_repeat_the_complaint_verbatim() -> None
     assert out["History of Illness"] == "It comes on when walking and settles with rest [S6 E1]."
 
 
-def test_a_history_of_illness_with_only_the_complaint_keeps_it() -> None:
+def test_a_history_of_illness_with_only_the_complaint_drops_the_copy() -> None:
+    # TASK-1079 owner decision 8 (round 9) — the copy goes; the illness is "Not discussed".
     complaint = "Chest tightness for two days when climbing stairs [S2 E1]."
     out = _post({"Presenting Complaints": complaint, "History of Illness": complaint})
-    assert out["History of Illness"] == complaint
+    assert out["History of Illness"] == "Not discussed"
 
 
 # --- 6. plan and follow-up ------------------------------------------------------------------------
