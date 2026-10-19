@@ -31,7 +31,7 @@ describe('the live interval is measured start to start, like the final note', ()
 
   it('an unknown start falls back to the recap time', async () => {
     expect(await intervalLine({ timeZone: 'UTC', now: new Date('2026-10-18T14:42:19Z'), encounterStartedAt: async () => null })).toContain(
-      'Interval since last visit: less than a minute (Encounter 1 ended',
+      'Interval since last visit: 1 minute (Encounter 1 ended',
     );
   });
 

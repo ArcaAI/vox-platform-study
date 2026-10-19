@@ -38,7 +38,7 @@ export function liveVitalsStatedToday(input: { transcript: string; sameDayPreque
     const date = /recorded (\d{4}-\d{2}-\d{2})/.exec(clinic)?.[1];
     const dated = date ? ` (${date})` : '';
     lines.push(
-      `Recent Vitals${date ? ` (recorded ${date})` : ''} are the clinic's earlier record, not today's examination: an examination section never writes them as today's reading; where the clinician refers to one, write it as "Clinic record${dated}: …".`,
+      `Recent Vitals${date ? ` (recorded ${date})` : ''} are the clinic's earlier record, not today's examination: an examination section never writes them as today's reading; where the clinician refers to one, write it as "Earlier record${dated}: …".`,
     );
   }
   return lines.join('\n');

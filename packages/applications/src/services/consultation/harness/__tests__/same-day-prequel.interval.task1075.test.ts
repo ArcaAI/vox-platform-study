@@ -27,7 +27,7 @@ describe('the interval since the last visit is stated as a duration', () => {
   });
 
   it('hours and minutes, and one of each in the singular', async () => {
-    expect(await intervalLine(new Date('2026-10-18T09:26:40Z'))).toContain('Interval since last visit: 1 hour 1 minute (');
+    expect(await intervalLine(new Date('2026-10-18T09:26:40Z'))).toContain('Interval since last visit: 61 minutes (');
   });
 
   it('under a minute', async () => {

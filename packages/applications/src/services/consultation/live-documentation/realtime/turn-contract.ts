@@ -840,7 +840,7 @@ function isCutOffRepeat(sentence: string, held: readonly string[]): boolean {
 const WORDING_KEY_DROPPED: ReadonlySet<string> = new Set(['the', 'a', 'an']);
 const WORDING_KEY_COPULA: ReadonlySet<string> = new Set(['is', 'was', 'are', 'were']);
 const CLINIC_RECORD_LABEL = 'Earlier record';
-const CLINIC_RECORD_LABEL_LEAD = /^\s*(?:[-*•–—]+\s*)?(?:from the clinic record|earlier record)(?:\s*\([^)]*\))?\s*[:\-–—]\s*/i;
+const CLINIC_RECORD_LABEL_LEAD = /^\s*(?:[-*•–—]+\s*)?(?:from the clinic record|clinic record|earlier record)(?:\s*\([^)]*\))?\s*[:\-–—]\s*/i;
 
 function wordingTokens(sentence: string): string[] {
   const text = stripMarkdownEmphasis(sentence).replace(CLINIC_RECORD_LABEL_LEAD, '');
@@ -922,12 +922,14 @@ function newSentencesOfRefusedRewrite(before: string, revision: string): string 
  * wordings ("Increase Metformin to 1000 mg …" / "Metformin increased to 1000 mg …" / "Increasing …").
  * The exact, cut-off and wording keys cannot see a reworded sentence. A candidate is dropped only when
  * a held sentence already carries everything it says: at least {@link NEAR_REPEAT_MIN_TOKENS} content
- * stems, {@link NEAR_REPEAT_COVERAGE} of them in the held sentence, every number in the held sentence,
+ * stems, every stem of it in the held sentence (bar a filler word — a changed word such as
+ * right/left or better/worse is a substitution, and new text), every number in the held sentence,
  * and no negation the held sentence lacks. A changed dose, a changed number or a negation is new text,
  * and an EXTENSION of a held sentence (more content than it holds) is kept — only the shorter side drops.
  */
 const NEAR_REPEAT_MIN_TOKENS = 4;
-const NEAR_REPEAT_COVERAGE = 0.85;
+/** Stems a restatement may add or drop without changing what the sentence says. */
+const NEAR_REPEAT_FILLER: ReadonlySet<string> = new Set(['also', 'now', 'currently', 'today', 'again', 'then', 'just', 'will', 'please', 'patient']);
 const NEAR_REPEAT_NEGATION: ReadonlySet<string> = new Set(['no', 'not', 'none', 'nil', 'never', 'without', 'denies', 'denied', 'cannot', 'stop', 'stopped', 'discontinue', 'discontinued']);
 
 interface NearForm {
@@ -955,8 +957,8 @@ function isNearRepeat(candidate: NearForm, held: readonly NearForm[]): boolean {
   return held.some((form) => {
     if (![...candidate.numbers].every((number) => form.numbers.has(number))) return false;
     if (![...candidate.negations].every((word) => form.negations.has(word))) return false;
-    const covered = [...candidate.stems].filter((stem) => form.stems.has(stem)).length;
-    return candidate.stems.size > 0 && covered / candidate.stems.size >= NEAR_REPEAT_COVERAGE && form.negations.size <= candidate.negations.size;
+    const added = [...candidate.stems].filter((stem) => !form.stems.has(stem) && !NEAR_REPEAT_FILLER.has(stem));
+    return candidate.stems.size > 0 && added.length === 0 && form.negations.size <= candidate.negations.size;
   });
 }
 
@@ -1396,9 +1398,9 @@ const GREETING_ONLY =
 const BARE_NONE = /^(?:none|nil)$/;
 const ILLNESS_SECTION_WORDS = /\billness\b/;
 const FAMILY_SECTION_WORDS = /\bfamily\b/;
-/** The encounter says nobody in the family has it ("no family history of …", "nobody in the family"). */
+/** The encounter says nobody in the family has it: "no family history", "no history of X in the family", a negative family-history answer. Never "no family members came". */
 const FAMILY_NONE_STATED =
-  /\bno (?:known |significant |relevant )?family (?:history|members?)\b|\b(?:nobody|no ?one|none) (?:in|of) (?:the|my|our|his|her) family\b|\bnot in (?:the|my|our) family\b|\bfamily (?:history )?(?:is )?(?:negative|unremarkable|nil)\b/i;
+  /\bno (?:known |significant |relevant )?family history\b|\bno (?:known |significant )?history of [^.?!]{1,80}? in the (?:family|household)\b|\bfamily (?:history )?(?:is |was )?(?:negative|unremarkable|nil)\b|\bfamily\b[^.?!]*\?\s*(?:no|nope|nothing|none|not that i know|not really)\b/i;
 /** Sections where "None" / "Nil" is a clinician's answer ("Allergies: None") — anywhere else it says nothing. */
 const NONE_ANSWER_SECTION =
   /\b(?:allerg\w*|medications?|medicines?|drugs?|history|habits?|risk|exposures?|complications?|comorbidit\w*|social|surgical|family)\b/;

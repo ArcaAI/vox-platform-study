@@ -19,7 +19,7 @@ describe('liveVitalsStatedToday', () => {
     expect(liveVitalsStatedToday({ transcript: 'Your blood pressure today is 150/95, which is high', clinicVitals: CLINIC })).toBe(
       [
         'Stated in this encounter: BP 150/95 mmHg.',
-        "Recent Vitals (recorded 2025-06-20) are the clinic's earlier record, not today's examination: an examination section never writes them as today's reading; where the clinician refers to one, write it as \"Clinic record (2025-06-20): …\".",
+        "Recent Vitals (recorded 2025-06-20) are the clinic's earlier record, not today's examination: an examination section never writes them as today's reading; where the clinician refers to one, write it as \"Earlier record (2025-06-20): …\".",
       ].join('\n'),
     );
   });

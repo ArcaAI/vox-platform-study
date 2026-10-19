@@ -65,7 +65,7 @@ import {
 } from './labelled-transcript.renderer';
 import { groupAllergies, groupMedicationLines, isMeasuredVital, type MedicationLine, type SubstanceGroup } from './medication-currency';
 import { readingsStatedIn, visitReadings, withSupersedingReadings, type StatedReading } from './stated-vitals';
-import { elapsedMinutes } from './elapsed-minutes';
+import { formatElapsed } from './elapsed-minutes';
 import {
   HISTORY_LABEL_PREFIX,
   PRE_SUMMARY_HISTORY_LABEL,
@@ -837,7 +837,7 @@ function noVitalsStatedLine(snapshot: NoteSourceSnapshot, historyHasVitals: bool
   if (!clinic && !historyHasVitals) return null;
   const date = /recorded (\d{4}-\d{2}-\d{2})/.exec(clinic)?.[1];
   const reading = /\b(?:BP|HR|RR|Temp|SpO2) [^·]+?(?=\s*·|\s*$)/.exec(clinic.replace(/^[^:]*:\s*/, ''))?.[0];
-  const example = date && reading ? ` (for example "Clinic record (${date}): ${reading.trim()}")` : '';
+  const example = date && reading ? ` (for example "Earlier record (${date}): ${reading.trim()}")` : '';
   return `Vitals stated in this consultation: none. Every vital in the history and results blocks is an earlier record: an examination heading writes one only with its date, as that record${example}, never as this visit's reading.`;
 }
 
@@ -956,11 +956,7 @@ function elapsedBetween(from: string | null | undefined, to: string | null | und
   if (!from || !to) return null;
   const ms = new Date(to).getTime() - new Date(from).getTime();
   if (!Number.isFinite(ms) || ms < 0) return null;
-  const minutes = elapsedMinutes(ms);
-  if (minutes < 120) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} hours`;
-  return `${Math.round(hours / 24)} days`;
+  return formatElapsed(ms);
 }
 
 /**
