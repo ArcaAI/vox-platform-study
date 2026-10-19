@@ -92,7 +92,8 @@ export const PLATFORM_DEFAULT_GUARDRAIL_AVAILABILITY: PlatformGuardrailAvailabil
   directions: { inbound: { enabled: true }, outbound: { enabled: true } },
   checks: {
     // TASK-1061 OD-4: inbound only — an injection classifier is never run on a model's own output.
-    jailbreak_detection: { enabled: true, action: 'block', dataRegionAction: 'ignore' },
+    // Owner 2026-10-19 (TASK-1079 r11, per TASK-1049): record-only — warn, never hold.
+    jailbreak_detection: { enabled: true, action: 'warn', dataRegionAction: 'ignore' },
     // Owner 2026-10-09 (TASK-1053): the inbound classifiers warn by default (they false-flag clinical notes).
     prompt_safety: { enabled: true, action: 'warn', dataRegionAction: 'ignore' },
     // TASK-1061 OD-5b: `privacy_violation` (sensitive history in a clinical prompt) is recorded only.

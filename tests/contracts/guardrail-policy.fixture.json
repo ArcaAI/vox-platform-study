@@ -14,7 +14,7 @@
     "check. `setBy` is server-stamped and never compared. TypeScript: packages/types/src/guardrail-policy.ts."
   ],
   "defaults": {
-    "jailbreak_detection": { "enabled": true, "action": "block", "locked": false, "allowedActions": ["ignore", "warn", "block"] },
+    "jailbreak_detection": { "enabled": true, "action": "warn", "locked": false, "allowedActions": ["ignore", "warn", "block"] },
     "prompt_safety": { "enabled": true, "action": "warn", "locked": false, "allowedActions": ["ignore", "warn", "block"] },
     "prompt_toxicity": { "enabled": true, "action": "warn", "locked": false, "allowedActions": ["ignore", "warn", "block"] },
     "response_safety": { "enabled": true, "action": "ignore", "locked": false, "allowedActions": ["ignore", "warn", "block"] },
@@ -229,7 +229,7 @@
       "name": "tenant sets a data-region action",
       "caller": "tenant_admin",
       "before": null,
-      "after": { "checks": { "jailbreak_detection": { "enabled": true, "action": "block", "dataRegionAction": "block" } } },
+      "after": { "checks": { "jailbreak_detection": { "enabled": true, "action": "warn", "dataRegionAction": "block" } } },
       "forbidden": ["checks.jailbreak_detection.dataRegionAction"]
     },
     {

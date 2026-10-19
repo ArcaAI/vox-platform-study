@@ -23,6 +23,7 @@ from guardrail.api.endpoints.screen import (
     screen_inbound,
     screen_outbound,
 )
+from guardrail.core.availability import GuardrailAvailability
 from guardrail.services.screening import Screener
 from guardrail.services.windowing import WindowGeometry, WindowRunner
 
@@ -90,6 +91,10 @@ def wire(monkeypatch, analyzer):
             analyzer=analyzer,
             tenant_id=tenant_id,
             policy_source_tenant_id=SYSTEM,
+            # TASK-1079 r11: jailbreak_detection warns by platform default; pin a stored block.
+            availability=GuardrailAvailability.from_blob(
+                {"checks": {"jailbreak_detection": {"enabled": True, "action": "block"}}}
+            ),
             window_geometry=GEOMETRY,
             window_runner=WindowRunner(
                 tenant_id=tenant_id, policy_version="pv", cache=None, concurrency=4

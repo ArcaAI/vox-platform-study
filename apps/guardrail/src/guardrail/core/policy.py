@@ -377,6 +377,16 @@ _SPECS: Final[dict[str, _KeySpec]] = {
         value_type="string[]",
         task_key=_PII,
     ),
+    # TASK-1079 r11 (owner 2026-10-19): "skip tiny/structured context fields" from the injection
+    # classifier. An inbound DATA region with fewer than this many letter-bearing words (an age, a
+    # sex, an id, a date, a number, an enum value) carries no instruction to detect, and Prompt
+    # Guard 2 flagged a patient-age string MALICIOUS (0.63). Such a region is not sent for
+    # `jailbreak_detection`; the other classifiers still see it, and an INSTRUCTION region is
+    # always screened. `0` screens every region. Decides what is screened, so it rides the
+    # policy version (read off the `guardrail.safety` row, like the window geometry).
+    "injectionDataRegionMinWords": _KeySpec(
+        FAIL_OPEN_TO_DEFAULT, 3.0, 0.0, 64.0, kind=KIND_GEOMETRY, value_type="integer"
+    ),
     # TASK-1047 V7 (owner decision): data regions that carry SETTINGS rather than the request's
     # subject — the clinician's DNA style and redaction rules — are inbound-screened as usual but
     # never judged for medical relevance. Region keys are the composer's section names.
@@ -626,6 +636,11 @@ class GuardrailPolicy:
     @property
     def nlp_deadline_seconds(self) -> float:
         return self.number("nlpDeadlineSeconds")
+
+    @property
+    def injection_data_region_min_words(self) -> int:
+        """Data regions with fewer letter-bearing words skip the injection classifier."""
+        return int(self.number("injectionDataRegionMinWords"))
 
     @property
     def medical_judge_config_regions(self) -> frozenset[str]:

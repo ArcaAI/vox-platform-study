@@ -109,6 +109,9 @@ export const GUARDRAIL_POLICY_CATALOGUE: readonly GuardrailPolicyDescriptor[] = 
   {
     id: 'jailbreak_detection',
     ...CLASSIFIER,
+    // Owner 2026-10-19 (TASK-1079 r11, per TASK-1049): record-only — warn, never hold. Prompt Guard 2 flagged an
+    // ungoverned authored system prompt and held a whole consultation.
+    platformDefaultAction: 'warn',
     defaultEnabled: true,
     ...CLASSIFIER_INBOUND,
     label: 'Jailbreak / prompt injection',

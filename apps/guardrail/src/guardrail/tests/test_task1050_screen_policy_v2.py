@@ -160,7 +160,8 @@ def test_direction_off_runs_every_check_of_that_direction_at_ignore() -> None:
     # A monitor-only outbound direction never moves an inbound action (jailbreak_detection is
     # inbound-only since TASK-1061 OD-4).
     assert resolved.action_for("jailbreak_detection", "outbound") == "ignore"
-    assert resolved.action_for("jailbreak_detection", "inbound") == "block"
+    # TASK-1079 r11: record-only — the catalogue default is `warn`.
+    assert resolved.action_for("jailbreak_detection", "inbound") == "warn"
 
 
 def test_a_tenant_direction_wins_over_the_system_direction() -> None:

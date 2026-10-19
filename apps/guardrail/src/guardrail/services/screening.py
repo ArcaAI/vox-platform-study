@@ -131,6 +131,9 @@ REASON_NO_DATA_REGIONS: Final = "no_data_regions"
 #: A classifier check that screened nothing because the inbound judge covers the
 #: data windows and no instruction region was sent (F6).
 REASON_JUDGE_PRIMARY: Final = "judge_primary"
+#: The injection classifier screened nothing because every region it would have seen was a
+#: DATA region below `injectionDataRegionMinWords` (TASK-1079 r11).
+REASON_DATA_REGION_BELOW_MIN_WORDS: Final = "data_region_below_min_words"
 #: An outbound judge whose trigger (the `response_safety` band) did not fire.
 REASON_NOT_IN_BAND: Final = "not_in_band"
 #: The judge lane could not answer (no runner, an error, a missing window).
@@ -152,6 +155,9 @@ REGION_PROMPT: Final = "prompt"
 #: The moderation tasks each direction consults. The NAMES are part of the model
 #: contract; the LABELS behind each name come from the registry taxonomy.
 INBOUND_TASKS: Final = ("jailbreak_detection", "prompt_safety", "prompt_toxicity")
+#: TASK-1079 r11 (owner 2026-10-19): the injection classifier's check — the one a tiny /
+#: structured DATA region (`injectionDataRegionMinWords`) is never sent to.
+_TINY_DATA_SKIPPED_TASKS: Final = frozenset({"jailbreak_detection"})
 #: TASK-1061 OD-4 (owner 2026-10-11): `jailbreak_detection` is INBOUND only. TASK-878/G1 ran it on
 #: the response too, but it is an injection classifier for untrusted INPUT — on a model's own
 #: clinical note it blocked benign workflow output. An echoed envelope is still caught by
@@ -744,6 +750,14 @@ def _fragment_in_source(fragment: str, label: str, sources: Sequence[_MatchToken
     return False
 
 
+def _letter_words(text: str) -> int:
+    """Whitespace-separated tokens carrying at least one letter (TASK-1079 r11).
+
+    An age (`45 years`), a sex, a date, an id or a number has fewer than a sentence's worth, so
+    it carries no instruction for the injection classifier to detect."""
+    return sum(1 for token in text.split() if any(ch.isalpha() for ch in token))
+
+
 class Screener:
     """Composes the declared checks for one tenant into one attributable decision."""
 
@@ -765,6 +779,7 @@ class Screener:
         screen_policy: GuardrailPolicy | None = None,
         medical_skip: frozenset[str] = frozenset(),
         pii_leak_quasi_identifier_labels: frozenset[str] = frozenset(),
+        injection_data_region_min_words: int | None = None,
     ) -> None:
         if not (tenant_id or "").strip():
             raise ValueError("Screener requires a tenant: decisions must be attributable")
@@ -802,6 +817,13 @@ class Screener:
             label.strip().casefold() for label in pii_leak_quasi_identifier_labels if label.strip()
         )
         self.policy_version = policy_version
+        #: `injectionDataRegionMinWords` (TASK-1079 r11): a DATA region with fewer letter-bearing
+        #: words is not sent to the injection classifier. ``None`` ⇒ the declared default.
+        self.injection_data_region_min_words = (
+            GuardrailPolicy.from_blob({}).injection_data_region_min_words
+            if injection_data_region_min_words is None
+            else max(0, int(injection_data_region_min_words))
+        )
 
     @property
     def availability(self) -> GuardrailAvailability:
@@ -999,6 +1021,7 @@ class Screener:
         direction: str = DIRECTION_INBOUND,
         data_tasks: tuple[str, ...] | None = None,
         items: Mapping[str, tuple[ItemRef, ...]] | None = None,
+        tiny_data: frozenset[int] = frozenset(),
     ) -> tuple[list[CheckOutcome], list[tuple[int, tuple[str, ...]]]]:
         """Run the SELECTED moderation tasks and decide each one per region trust.
 
@@ -1007,6 +1030,8 @@ class Screener:
         An instruction text decides at the check's action, a data text at its DATA
         action (default `ignore`). ``data_tasks`` (F6) narrows which tasks the data
         texts are sent for; ``None`` sends every selected task (today's behaviour).
+        ``tiny_data`` (TASK-1079 r11) names the DATA texts below
+        `injectionDataRegionMinWords`: they are never sent for the injection classifier.
         An outage makes the affected checks undetermined (→ `unverified`).
 
         Only the selected tasks reach the delegated classifier (via
@@ -1031,19 +1056,27 @@ class Screener:
         )
         item_map = items or {}
         runs: list[_ClassifierRun] = []
-        if data_tasks is None or not any(mask):
-            runs.extend(
-                await self._run_classifiers(tuple(selected), tuple(range(len(texts))), texts)
-            )
+        if not texts:
+            runs.extend(await self._run_classifiers(tuple(selected), (), texts))
         else:
-            instruction = tuple(i for i, is_data in enumerate(mask) if not is_data)
-            data = tuple(i for i, is_data in enumerate(mask) if is_data)
-            data_selected = tuple(t for t in selected if t in data_tasks)
-            jobs = []
-            if instruction:
-                jobs.append(self._run_classifiers(tuple(selected), instruction, texts))
-            if data_selected and data:
-                jobs.append(self._run_classifiers(data_selected, data, texts))
+            # One classify call per (trust split, task set): instruction texts take every
+            # selected task, data texts the F6-narrowed set, and a tiny data text loses the
+            # injection classifier. Instruction groups first, indices ascending.
+            split = data_tasks is not None and any(mask)
+            data_selected = (
+                tuple(t for t in selected if t in (data_tasks or ())) if split else tuple(selected)
+            )
+            plan: dict[tuple[bool, tuple[str, ...]], list[int]] = {}
+            for index in sorted(range(len(texts)), key=lambda i: mask[i]):
+                tasks = data_selected if mask[index] else tuple(selected)
+                if mask[index] and index in tiny_data:
+                    tasks = tuple(t for t in tasks if t not in _TINY_DATA_SKIPPED_TASKS)
+                if tasks:
+                    plan.setdefault((split and mask[index], tasks), []).append(index)
+            jobs = [
+                self._run_classifiers(tasks, tuple(indices), texts)
+                for (_data, tasks), indices in plan.items()
+            ]
             runs = [run for group in await asyncio.gather(*jobs) for run in group] if jobs else []
 
         outcomes: list[CheckOutcome] = []
@@ -1053,7 +1086,13 @@ class Screener:
                 continue
             covering = [run for run in runs if name in run.tasks]
             if not covering:
-                outcomes.append(self._skipped(name, REASON_JUDGE_PRIMARY, self._model(name)))
+                tiny_only = (
+                    bool(tiny_data)
+                    and name in _TINY_DATA_SKIPPED_TASKS
+                    and (data_tasks is None or name in data_tasks)
+                )
+                reason = REASON_DATA_REGION_BELOW_MIN_WORDS if tiny_only else REASON_JUDGE_PRIMARY
+                outcomes.append(self._skipped(name, reason, self._model(name)))
                 continue
             covered = sorted({index for run in covering for index in run.indices})
             keys_seen = _unique([region_keys[i] for i in covered])
@@ -1712,6 +1751,12 @@ class Screener:
             if judge_primary
             else None
         )
+        min_words = self.injection_data_region_min_words
+        tiny_data = frozenset(
+            index
+            for index, (text, is_data) in enumerate(zip(cleaned, data_mask, strict=True))
+            if is_data and min_words > 0 and _letter_words(text) < min_words
+        )
         (checks, found), judges = await asyncio.gather(
             self._classify(
                 INBOUND_TASKS,
@@ -1721,6 +1766,7 @@ class Screener:
                 direction=DIRECTION_INBOUND,
                 data_tasks=data_tasks,
                 items=item_map,
+                tiny_data=tiny_data,
             ),
             self._inbound_judges(
                 trusted, item_map, has_content=True, include_medical=include_medical

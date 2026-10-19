@@ -32,7 +32,9 @@
     "  response_safety defaults to 'ignore' (recorded, no clinician notice);",
     "  platformDefaultCategoryActions  {label: action} a flag whose labels are all listed takes instead of",
     "                          the check's action; it only RELAXES (never raises a region) and cascades label by label",
-    "                          (prompt_toxicity: privacy_violation -> 'ignore')."
+    "                          (prompt_toxicity: privacy_violation -> 'ignore').",
+    "TASK-1079 r11 (owner 2026-10-19, per TASK-1049): jailbreak_detection (the Prompt Guard 2 injection",
+    "  classifier) is record-only — platformDefaultAction 'warn' (a notice, never a hold); data regions 'ignore'."
   ],
   "policies": [
     {
@@ -45,7 +47,7 @@
         "warn",
         "block"
       ],
-      "platformDefaultAction": "block",
+      "platformDefaultAction": "warn",
       "locked": false,
       "defaultEnabled": true,
       "inboundRegions": [

@@ -33,11 +33,13 @@ SYSTEM = "00000000-0000-0000-0000-000000000000"
 GEOMETRY = WindowGeometry(size=4_000, overlap=256, concurrency=4)
 SECRET = "fc5b-test-secret"
 
-# TASK-1053: inbound prompt_safety / prompt_toxicity warn by platform default; this file pins an
-# explicit stored block so it keeps exercising the block path.
+# TASK-1053: inbound prompt_safety / prompt_toxicity warn by platform default (and since TASK-1079
+# r11 so does jailbreak_detection); this file pins an explicit stored block so it keeps exercising
+# the block path.
 _BLOCK_INBOUND = GuardrailAvailability.from_tiers(
     system_blob={
         "checks": {
+            "jailbreak_detection": {"enabled": True, "action": "block"},
             "prompt_safety": {"enabled": True, "action": "block"},
             "prompt_toxicity": {"enabled": True, "action": "block"},
         }
