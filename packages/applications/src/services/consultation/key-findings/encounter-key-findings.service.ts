@@ -52,34 +52,70 @@ export class EncounterKeyFindingsService {
   ) {}
 
   async forNote(note: KeyFindingsNote): Promise<EncounterKeyFindings | null> {
-    const encounterSeq = note.encounterSeq;
-    if (typeof encounterSeq !== 'number') return null;
-    let entities: Array<{ text: string; type: string }>;
-    try {
-      const snapshots = (await this.contextItemRepository.findPreSummaries(note.consultationId)).filter(
-        (row) =>
-          (row.metaData as Record<string, unknown> | null | undefined)?.subType === LIVE_SNAPSHOT_SUBTYPE && (row.encounterSeq ?? 1) === encounterSeq,
-      );
-      entities = [];
-      for (const snapshot of snapshots) {
-        for (const row of await this.namedEntityRepository.findByContextItem(snapshot.id)) {
-          entities.push({ text: row.text ?? '', type: row.className ?? '' });
-        }
+    return (await this.forNotes([note]))[0];
+  }
+
+  /**
+   * Batched `forNote`: one snapshot read per consultation, one entity read per snapshot and one
+   * hygiene election for the whole batch, however many notes ask (TASK-1079 r14-u — the history feed
+   * used to repeat all three per NOTE item). Result order matches `notes`.
+   */
+  async forNotes(notes: readonly KeyFindingsNote[]): Promise<Array<EncounterKeyFindings | null>> {
+    const snapshotsByConsultation = new Map<string, Promise<Array<{ id: string; encounterSeq: number }>>>();
+    const entitiesBySnapshot = new Map<string, Promise<Array<{ text: string; type: string }>>>();
+    let hygiene: Promise<EntityHygieneConfig> | null = null;
+
+    const snapshotsOf = (consultationId: string) => {
+      let found = snapshotsByConsultation.get(consultationId);
+      if (!found) {
+        found = this.contextItemRepository.findPreSummaries(consultationId).then((rows) =>
+          rows
+            .filter((row) => (row.metaData as Record<string, unknown> | null | undefined)?.subType === LIVE_SNAPSHOT_SUBTYPE)
+            .map((row) => ({ id: row.id, encounterSeq: row.encounterSeq ?? 1 })),
+        );
+        snapshotsByConsultation.set(consultationId, found);
       }
-    } catch (error) {
-      this.logger.warn({
-        message: 'Key findings could not be read for the note — served without them',
-        consultationId: note.consultationId,
-        encounterSeq,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return null;
-    }
-    const hygiene = entities.length > 0 ? await this.hygiene() : {};
-    return {
-      keyFindings: buildKeyFindings(entities, note.content ?? '', { ...hygiene, ...(note.sections ? { sections: note.sections } : {}) }),
-      keyFindingsEncounterSeq: encounterSeq,
+      return found;
     };
+    const entitiesOf = (snapshotId: string) => {
+      let found = entitiesBySnapshot.get(snapshotId);
+      if (!found) {
+        found = this.namedEntityRepository
+          .findByContextItem(snapshotId)
+          .then((rows) => rows.map((row) => ({ text: row.text ?? '', type: row.className ?? '' })));
+        entitiesBySnapshot.set(snapshotId, found);
+      }
+      return found;
+    };
+
+    return Promise.all(
+      notes.map(async (note): Promise<EncounterKeyFindings | null> => {
+        const encounterSeq = note.encounterSeq;
+        if (typeof encounterSeq !== 'number') return null;
+        let entities: Array<{ text: string; type: string }>;
+        try {
+          const snapshots = (await snapshotsOf(note.consultationId)).filter((snapshot) => snapshot.encounterSeq === encounterSeq);
+          entities = (await Promise.all(snapshots.map((snapshot) => entitiesOf(snapshot.id)))).flat();
+        } catch (error) {
+          this.logger.warn({
+            message: 'Key findings could not be read for the note — served without them',
+            consultationId: note.consultationId,
+            encounterSeq,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return null;
+        }
+        let config: EntityHygieneConfig = {};
+        if (entities.length > 0) {
+          hygiene ??= this.hygiene();
+          config = await hygiene;
+        }
+        return {
+          keyFindings: buildKeyFindings(entities, note.content ?? '', { ...config, ...(note.sections ? { sections: note.sections } : {}) }),
+          keyFindingsEncounterSeq: encounterSeq,
+        };
+      }),
+    );
   }
 
   /** The selected `nlp.ner` row's `labelTaxonomy` hygiene config (TASK-1075); `{}` when the election cannot be read. */

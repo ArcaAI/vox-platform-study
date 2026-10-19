@@ -97,3 +97,31 @@ describe('history NOTE items — keyFindings', () => {
     expect(items(failing.items).every((entry) => !('keyFindings' in entry))).toBe(true);
   });
 });
+
+describe('history NOTE items — batched key findings (TASK-1079 r14-u)', () => {
+  it('reads every NOTE`s findings in ONE forNotes call when the reader offers it', async () => {
+    const forNotes = vi.fn(async (notes: Array<{ encounterSeq: number }>) =>
+      notes.map((n) => ({ keyFindings: [{ text: `f${n.encounterSeq}`, type: 'X' }], keyFindingsEncounterSeq: n.encounterSeq })),
+    );
+    const forNote = vi.fn();
+    const page = await makeService({ forNote, forNotes } as never).getActivity(CID, { kinds: ['NOTE'] } as never, { admin: false });
+    expect(forNotes).toHaveBeenCalledTimes(1);
+    expect(forNote).not.toHaveBeenCalled();
+    const byId = new Map(items(page.items).map((entry) => [entry.id, entry]));
+    expect(byId.get('note-2')).toMatchObject({ keyFindings: [{ text: 'f2', type: 'X' }], keyFindingsEncounterSeq: 2 });
+  });
+
+  it('without forNotes, the per-note reads overlap instead of running one after another', async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const forNote = vi.fn(async () => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 20));
+      inFlight--;
+      return null;
+    });
+    await makeService({ forNote }).getActivity(CID, { kinds: ['NOTE'] } as never, { admin: false });
+    expect(peak).toBeGreaterThan(1);
+  });
+});

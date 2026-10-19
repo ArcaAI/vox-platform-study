@@ -409,10 +409,13 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       return item;
     });
 
-    await this.attachAuthorNames(entries);
-    if (context.admin) await this.attachGuardrailNotices(entries, context);
-    if (this.keyFindings) await this.attachKeyFindings(entries, context.consultationId);
-    if (context.admin && this.runReader) await this.attachRuns(entries, context);
+    // Four independent enrichments, each writing its own fields — run together, not in sequence.
+    await Promise.all([
+      this.attachAuthorNames(entries),
+      context.admin ? this.attachGuardrailNotices(entries, context) : undefined,
+      this.keyFindings ? this.attachKeyFindings(entries, context.consultationId) : undefined,
+      context.admin && this.runReader ? this.attachRuns(entries, context) : undefined,
+    ]);
     return entries;
   }
 
@@ -422,15 +425,35 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
    * broker's per-encounter note read). Enrichment only: a failed read leaves the item without them.
    */
   private async attachKeyFindings(entries: ActivityEntry[], consultationId: string): Promise<void> {
-    for (const entry of entries) {
-      if (entry.entryType !== 'item' || entry.kind !== 'NOTE' || typeof entry.latestVersion.content !== 'string') continue;
+    const notes = entries.filter(
+      (entry): entry is ActivityItemEntry => entry.entryType === 'item' && entry.kind === 'NOTE' && typeof entry.latestVersion.content === 'string',
+    );
+    if (notes.length === 0) return;
+    const toInput = (entry: ActivityItemEntry) => ({ consultationId, encounterSeq: entry.encounterSeq, content: entry.latestVersion.content as string });
+    const warn = (error: unknown) =>
+      this.logger.warn(`Key findings unreadable for a NOTE item: ${error instanceof Error ? error.message : String(error)}`);
+    const reader = this.keyFindings!;
+    // One batched read (one snapshot read, one hygiene election) when the reader offers it; otherwise
+    // the per-note reads run concurrently instead of one after another.
+    if (typeof reader.forNotes === 'function') {
       try {
-        const found = await this.keyFindings!.forNote({ consultationId, encounterSeq: entry.encounterSeq, content: entry.latestVersion.content });
-        if (found) Object.assign(entry, found);
+        const found = await reader.forNotes(notes.map(toInput));
+        notes.forEach((entry, index) => found[index] && Object.assign(entry, found[index]));
       } catch (error) {
-        this.logger.warn(`Key findings unreadable for a NOTE item: ${error instanceof Error ? error.message : String(error)}`);
+        warn(error);
       }
+      return;
     }
+    await Promise.all(
+      notes.map(async (entry) => {
+        try {
+          const found = await reader.forNote(toInput(entry));
+          if (found) Object.assign(entry, found);
+        } catch (error) {
+          warn(error);
+        }
+      }),
+    );
   }
 
   /** TASK-1079 (OD-6) — `latestVersion.changedByName` on every item of the page, one batched lookup. */
