@@ -16,7 +16,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from harness.services.api_client import NotePlanEnvelope
+from harness.services.note_plan import regen_sampling
 from harness.services.note_plan.coverage import strip_repair_directives
 from harness.services.note_plan.executor import NoteCallRequest, NoteCallResult, execute_plan
 from harness.services.note_plan.regen_guard import is_regression_gap, regression_gaps
@@ -39,6 +42,15 @@ V2 = {
     "assessment": "Not discussed",
     "plan": "Increase metformin to 1000 mg twice daily and review in four weeks [S5].",
 }
+
+
+@pytest.fixture(autouse=True)
+def _platform_unset(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The regression guard's kill switch is read off the control plane; unset keeps it ON.
+    async def _setting(_key: str) -> Any:
+        return None
+
+    monkeypatch.setattr(regen_sampling, "_platform_setting", _setting)
 
 
 def _keys(gaps: list[Any]) -> list[str | None]:
@@ -67,14 +79,22 @@ def test_a_grounded_term_the_section_no_longer_states_is_a_regression() -> None:
 
 
 def test_dropping_a_return_with_results_plan_line_is_a_regression() -> None:
+    # TASK-1079 review H1: ECG and troponin are stated nowhere else in this note, so the dropped
+    # plan line is a loss (were they still stated elsewhere, it would be a move — see the review
+    # tests).
+    rest = {
+        "subjective": "Chest tightness for two days [S2 E1].",
+        "objective": "Examination unremarkable.",
+        "assessment": "Chest tightness [S2 E1].",
+    }
     previous = {
-        **V1,
+        **rest,
         "plan": (
             "Increase metformin to 1000 mg twice daily [S5 E2]. "
             "Come back with the ECG and troponin results [S3 E1]."
         ),
     }
-    current = {**V1, "plan": "Increase metformin to 1000 mg twice daily [S5]."}
+    current = {**rest, "plan": "Increase metformin to 1000 mg twice daily [S5]."}
 
     gaps = regression_gaps(_plan(SINGLE), previous, current, KEYS)
 
@@ -156,10 +176,13 @@ async def test_a_superseding_run_repairs_the_regressed_sections_from_the_sources
     assert len(generate.requests) == 2
     repair = generate.requests[1]
     assert repair.kind == "repair"
-    assert set(repair.section_keys) >= {"objective", "assessment"}
+    # TASK-1079 review M2: the pre-repair check reads the note as it will be stored, and the
+    # post-pass already writes today's spoken ECG result back — only the emptied Assessment is
+    # asked for.
+    assert repair.section_keys == ("assessment",)
     assert "previous version of this note" in repair.user
     note = execution.document["case_note"]
-    assert "ECG normal" in note
+    assert "ECG" in note
     assert "cardiac causes excluded" in note
     assert not [g for g in execution.coverage.gaps if is_regression_gap(g)]
     # The repair's own instruction wording never reaches the stored note.

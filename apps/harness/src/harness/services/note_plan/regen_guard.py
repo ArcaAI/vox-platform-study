@@ -11,35 +11,80 @@ harness has no other read of it). Pure; no model call. A section is a regression
 
 * it is now unwritten ("Not discussed", empty) while the previous version stated something there
   that the sources state; or
-* it no longer states a term the previous version stated there FROM THE SOURCES — an acronym or
-  code (ECG, HbA1c), a value with a unit, or a content word — and either that term is gone from the
-  whole note or the section lost two or more such terms (one term moving to another section is a
-  move, a run of them is a dropped sentence).
+* the previous version stated a term there FROM THE SOURCES — an acronym or code (ECG, HbA1c), a
+  value with a unit, or a content word — that is gone from the WHOLE note. A term the post-pass moved
+  to another section (rehome, earlier-out-of-exam, plan / follow-up and illness / complaint dedupe)
+  is still stated: asking the repair to put it back would recreate the duplicate the post-pass took
+  out (TASK-1079 review H1).
 
 "From the sources" is the guard's whole safety: a term no input block states (the previous AI draft
 excepted — it is the thing being checked) was never grounded, so a regenerate that drops it is a
-correction, not a loss. A greeting or an invented drug can therefore never be "restored".
+correction, not a loss. A greeting or an invented drug can therefore never be "restored". Since the
+TASK-1079 review (H2) grounding has two tiers:
+
+* a term or value the CURRENT encounter states (its transcript and ledger lines, this consultation's
+  results and uploads) is asked to be restored;
+* one only the history states (the pre-summary / clinic record, an earlier encounter) is a gap the
+  repair is asked to CHECK, because the history may no longer hold;
+* a history value a current line supersedes — the same drug or test at another value in the same unit
+  (metformin 500 mg → 1000 mg, a stale clinic HbA1c) — is no gap at all;
+* a term the sources state only after a negation ("No hypertension") is not grounded.
+
+The known clinic misspellings the post-pass corrects (``postpass._corrected_misspellings``) are
+corrected on every side before comparing (review M2), so "Ocassional" stored before that map existed
+is not "lost" when the regenerate writes "Occasional".
 
 Each regression is an ``ungrounded`` coverage gap on its section: the executor's ONE repair call is
 asked to put it back (the gap's detail is its Fix line), and what the repair still leaves out stays
 a gap, so the note goes to review instead of losing content silently.
+
+The guard has a kill switch, ``notePlan.regenerate.regressionGuard`` (default ON), read like the
+other ``notePlan.regenerate.*`` keys (``regen_sampling.py``).
 """
 
 from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from typing import Literal
 
-from harness.services.note_plan.coverage import extract_numbers
+from harness.services.note_plan import regen_sampling
+from harness.services.note_plan.coverage import NumberKey, extract_numbers
 from harness.services.note_plan.merge import NOT_DISCUSSED_MARKER
-from harness.services.note_plan.models import CoverageGap, CoverageResultV1, NotePlanV1
+from harness.services.note_plan.models import (
+    CoverageGap,
+    CoverageResultV1,
+    NotePlanBlock,
+    NotePlanV1,
+)
+from harness.services.note_plan.postpass import _corrected_misspellings
 
 #: Every regression gap's detail carries this phrase; it is how one is told from the other gaps,
 #: and the repair-instruction strip (``coverage.strip_repair_directives``) removes a copy of it.
 REGRESSION_PHRASE = "the previous version of this note"
+#: The kill switch — mirrors the gateway descriptor key (``consumedBy: ['harness']``); default ON.
+REGRESSION_GUARD_KEY = "notePlan.regenerate.regressionGuard"
 
 #: Blocks that are the previous note itself — never evidence that a term is grounded.
 _DRAFT_ROLES = frozenset({"draft_ai", "draft_clinician"})
+#: Blocks of THIS consultation that belong to no one encounter: its results and uploads.
+_CURRENT_ROLES = frozenset({"results", "attachment_transcript"})
+_ENCOUNTER_ROLES = frozenset({"encounter_transcript", "encounter_ledger"})
+#: A transcript line's lead label names its encounter (``[S4 E2 Doctor 00:02]``).
+_LINE_ENCOUNTER = re.compile(r"^\s*\[[SA]\d+\s+E(?P<seq>\d+)\b")
+#: A ledger line names its encounter in its fact id (``E2-F3 dose_change: …``).
+_FACT_ENCOUNTER = re.compile(r"\bE(?P<seq>\d+)-F\d+\b")
+#: A block names its encounter in its label ("Encounter 2 transcript") or key ("ledger_1").
+_BLOCK_ENCOUNTER = re.compile(r"\bencounter[ _](?P<seq>\d+)\b|_(?P<tail>\d+)$", re.IGNORECASE)
+#: A clause ends at a sentence or list stop; a negation reaches to the end of its clause.
+_CLAUSE_STOP = re.compile(r"[.;:,!?](?:\s+|$)|\s+but\s+", re.IGNORECASE)
+_NEGATION = re.compile(
+    r"\b(?:no|not|nil|never|none|without|absent|denie[sd]|deny|negative\s+for|free\s+of)\b",
+    re.IGNORECASE,
+)
+#: A value is read with the terms of its own sub-clause ("metformin 500 mg and amlodipine 5 mg").
+_SUBCLAUSE_STOP = re.compile(r"\s+(?:and|with|then|plus)\s+", re.IGNORECASE)
 _BRACKET = re.compile(r"\[[^\]]*\]")
 _TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9'-]*")
 #: "Not discussed", "None.", "N/A", "Not mentioned in this consultation." — a section with nothing.
@@ -66,6 +111,8 @@ _FILLER = frozenset(
     }
 )  # fmt: skip
 
+Tier = Literal["current", "history"]
+
 
 def _stem(word: str) -> str:
     word = word.lower().removesuffix("'s")
@@ -82,8 +129,9 @@ def _is_code(token: str) -> bool:
 
 
 def _plain(text: str) -> str:
-    """The text without citations / placeholders (``[S4 E2]``, ``[PATIENT_NAME]``)."""
-    return _BRACKET.sub(" ", text)
+    """The text without citations / placeholders (``[S4 E2]``, ``[PATIENT_NAME]``), with the known
+    clinic misspellings corrected the way the post-pass corrects them."""
+    return _corrected_misspellings(_BRACKET.sub(" ", text))
 
 
 def _words(text: str) -> set[str]:
@@ -105,24 +153,146 @@ def _unwritten(text: str | None) -> bool:
     return not body or body == NOT_DISCUSSED_MARKER or bool(_UNWRITTEN.match(body))
 
 
-def _sources(plan: NotePlanV1) -> str:
-    return "\n".join(block.content for block in plan.blocks if block.role not in _DRAFT_ROLES)
+# --- grounding ----------------------------------------------------------------------------------
 
 
-def _gap(plan: NotePlanV1, key: str, named: Sequence[str], emptied: bool) -> CoverageGap:
+def _block_encounter(block: NotePlanBlock) -> int | None:
+    for text in (block.label, block.key):
+        if m := _BLOCK_ENCOUNTER.search(text):
+            return int(m.group("seq") or m.group("tail"))
+    return None
+
+
+def _current_encounter(plan: NotePlanV1) -> int | None:
+    seqs = [encounter.seq for encounter in plan.sources.encounters]
+    if not seqs:
+        seqs = [
+            seq
+            for block in plan.blocks
+            if block.role in _ENCOUNTER_ROLES and (seq := _block_encounter(block)) is not None
+        ]
+    return max(seqs, default=None)
+
+
+def _line_tier(block: NotePlanBlock, line: str, current: int | None) -> Tier:
+    if block.role in _CURRENT_ROLES:
+        return "current"
+    if block.role not in _ENCOUNTER_ROLES:
+        return "history"  # the pre-summary / clinic record
+    m = _LINE_ENCOUNTER.match(line) or _FACT_ENCOUNTER.search(line)
+    seq = int(m.group("seq")) if m else _block_encounter(block)
+    return "current" if current is None or seq is None or seq == current else "history"
+
+
+def _affirmed(line: str) -> str:
+    """The line without what a negation denies: each clause is cut at its first negation word."""
+    kept: list[str] = []
+    for clause in _CLAUSE_STOP.split(_plain(line)):
+        m = _NEGATION.search(clause)
+        kept.append(clause[: m.start()] if m else clause)
+    return " . ".join(kept)
+
+
+def _values_by_term(text: str) -> dict[tuple[str, str], set[str]]:
+    """``(term stem, unit) → values`` for every value a sub-clause of ``text`` states with a term."""
+    found: dict[tuple[str, str], set[str]] = {}
+    for clause in _CLAUSE_STOP.split(text):
+        for part in _SUBCLAUSE_STOP.split(clause):
+            numbers = extract_numbers(part)
+            for stem in _terms(part):
+                for value, unit in numbers:
+                    found.setdefault((stem, unit), set()).add(value)
+    return found
+
+
+@dataclass(frozen=True)
+class _Grounding:
+    """What the plan's input blocks state, affirmed, split by tier."""
+
+    current_words: set[str]
+    history_words: set[str]
+    current_numbers: set[NumberKey]
+    history_numbers: set[NumberKey]
+    #: History values a current line states at another value for the same term and unit.
+    superseded: set[NumberKey]
+
+    def term(self, stem: str) -> Tier | None:
+        if stem in self.current_words:
+            return "current"
+        return "history" if stem in self.history_words else None
+
+    def number(self, number: NumberKey) -> Tier | None:
+        if number in self.current_numbers:
+            return "current"
+        if number in self.history_numbers and number not in self.superseded:
+            return "history"
+        return None
+
+
+def _grounding(plan: NotePlanV1) -> _Grounding:
+    current_seq = _current_encounter(plan)
+    lines: dict[Tier, list[str]] = {"current": [], "history": []}
+    for block in plan.blocks:
+        if block.role in _DRAFT_ROLES:
+            continue
+        for line in block.content.splitlines():
+            if line.strip():
+                lines[_line_tier(block, line, current_seq)].append(_affirmed(line))
+    current_text = "\n".join(lines["current"])
+    history_text = "\n".join(lines["history"])
+    current_numbers = set(extract_numbers(current_text))
+    current_values = _values_by_term(current_text)
+    superseded = {
+        (value, unit)
+        for (stem, unit), values in _values_by_term(history_text).items()
+        for value in values
+        if (value, unit) not in current_numbers
+        and (stem, unit) in current_values
+        and value not in current_values[(stem, unit)]
+    }
+    return _Grounding(
+        current_words=_words(current_text),
+        history_words=_words(history_text),
+        current_numbers=current_numbers,
+        history_numbers=set(extract_numbers(history_text)),
+        superseded=superseded,
+    )
+
+
+# --- gaps ---------------------------------------------------------------------------------------
+
+
+def _gap(
+    plan: NotePlanV1, key: str, named: Sequence[str], emptied: bool, check_only: bool
+) -> CoverageGap:
+    """``check_only``: every named item is grounded only in the history (an earlier encounter, the
+    clinic record), which may no longer hold — the repair is asked to check it, not to restore it.
+    """
     title = plan.heading_title(key)
     terms = ", ".join(named[:_MAX_NAMED])
+    where = "the earlier records" if check_only else "the sources"
     if emptied:
-        detail = (
-            f"{title} was written as not discussed, but {REGRESSION_PHRASE} stated it from the "
-            f"sources ({terms}). Restore it from the consultation before signing."
+        lead = (
+            f"{title} was written as not discussed, but {REGRESSION_PHRASE} stated it from {where} "
+            f"({terms})."
         )
     else:
-        detail = (
-            f"{title} no longer states what {REGRESSION_PHRASE} stated from the sources: {terms}. "
-            "Restore it from the consultation before signing."
-        )
-    return CoverageGap(kind="ungrounded", section_key=key, detail=detail)
+        lead = f"{title} no longer states what {REGRESSION_PHRASE} stated from {where}: {terms}."
+    if check_only:
+        fix = "Check it against the earlier records and write what still holds before signing."
+    else:
+        fix = "Restore it from the consultation before signing."
+    return CoverageGap(kind="ungrounded", section_key=key, detail=f"{lead} {fix}")
+
+
+def _named(
+    terms: Mapping[str, tuple[str, Tier]], numbers: Sequence[tuple[NumberKey, Tier]]
+) -> tuple[list[str], bool]:
+    """The items a gap names, and whether every one is grounded only in the history."""
+    named = [shown for shown, _ in terms.values()]
+    named.extend(f"{value} {unit}" for (value, unit), _ in numbers)
+    tiers = [tier for _, tier in terms.values()] + [tier for _, tier in numbers]
+    return named, bool(tiers) and "current" not in tiers
 
 
 def regression_gaps(
@@ -135,11 +305,9 @@ def regression_gaps(
     version stated. ``current`` is the WHOLE note (preserved sections included)."""
     if not previous:
         return []
-    source_text = _sources(plan)
-    source_words = _words(source_text)
-    source_numbers = set(extract_numbers(source_text))
+    ground = _grounding(plan)
     note_words = set().union(*(_words(text) for text in current.values())) if current else set()
-    note_numbers = {n for text in current.values() for n in extract_numbers(text)}
+    note_numbers = {n for text in current.values() for n in extract_numbers(_plain(text))}
     wanted = set(keys)
     gaps: list[CoverageGap] = []
     for heading in plan.headings:
@@ -148,24 +316,39 @@ def regression_gaps(
         if key not in wanted or _unwritten(before):
             continue
         assert before is not None  # noqa: S101 — _unwritten(None) is True
-        grounded = {stem: shown for stem, shown in _terms(before).items() if stem in source_words}
-        numbers = [n for n in extract_numbers(before) if n in source_numbers]
-        after = current.get(key, "")
-        if _unwritten(after):
-            named = [*grounded.values(), *(f"{value} {unit}" for value, unit in numbers)]
+        terms = {
+            stem: (shown, tier)
+            for stem, shown in _terms(before).items()
+            if (tier := ground.term(stem)) is not None
+        }
+        numbers = [
+            (n, tier)
+            for n in extract_numbers(_plain(before))
+            if (tier := ground.number(n)) is not None
+        ]
+        if _unwritten(current.get(key, "")):
+            named, check_only = _named(terms, numbers)
             if named:
-                gaps.append(_gap(plan, key, named, emptied=True))
+                gaps.append(_gap(plan, key, named, emptied=True, check_only=check_only))
             continue
-        after_words = _words(after)
-        after_numbers = set(extract_numbers(after))
-        lost = {stem: shown for stem, shown in grounded.items() if stem not in after_words}
-        lost_numbers = [n for n in numbers if n not in after_numbers]
-        gone = [stem for stem in lost if stem not in note_words]
-        gone_numbers = [n for n in lost_numbers if n not in note_numbers]
-        if gone or gone_numbers or len(lost) + len(lost_numbers) >= 2:
-            named = [*lost.values(), *(f"{value} {unit}" for value, unit in lost_numbers)]
-            gaps.append(_gap(plan, key, named, emptied=False))
+        # Only what is gone from the WHOLE note: a term the post-pass moved is still stated.
+        gone = {stem: item for stem, item in terms.items() if stem not in note_words}
+        gone_numbers = [(n, tier) for n, tier in numbers if n not in note_numbers]
+        if gone or gone_numbers:
+            named, check_only = _named(gone, gone_numbers)
+            gaps.append(_gap(plan, key, named, emptied=False, check_only=check_only))
     return gaps
+
+
+async def regression_guard_enabled() -> bool:
+    """The kill switch: OFF only when the platform value is exactly ``false``. Unset, malformed or
+    unreadable leaves the guard ON (the descriptor default) — a missing switch never turns a safety
+    check off."""
+    try:
+        value = await regen_sampling._platform_setting(REGRESSION_GUARD_KEY)
+    except Exception:  # noqa: BLE001 — an unreadable control plane keeps the guard on
+        return True
+    return value is not False
 
 
 def is_regression_gap(gap: CoverageGap) -> bool:
