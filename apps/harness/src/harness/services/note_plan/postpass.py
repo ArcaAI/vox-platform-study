@@ -3212,6 +3212,16 @@ def _checked_record_labels(
             text = f"{marker}{_lead(seq)}{_capitalised(_cite_sentence(rest, labels))}"
         elif _cited_result_labels(sentence.text) & current_results:
             text = f"{marker}{_capitalised(rest)}"
+        elif (
+            not cites
+            and _NEGATIVE.match(rest)
+            and not any(e.date for e in _record_holders(rest, entries))
+            and not _lines_restating(rest, lines)
+        ):
+            # Round 12 c — an absence ("No family history documented") only the pre-summary model
+            # wrote is no dated record's: it is not written (e2e r12 e1).
+            flag(f'"{rest.strip()}" is stated by no dated earlier record; it was removed.')
+            text = None
         elif holders := _record_holders(rest, entries):
             dates = sorted({e.date for e in holders if e.date}, reverse=True)
             if date and dates and date not in dates and _LINE_DATE.fullmatch(date):
@@ -3558,6 +3568,276 @@ class PostPassResult:
     gaps: list[CoverageGap] = field(default_factory=list)
 
 
+# --- TASK-1079 round 12 (local e2e, 2026-10-19) ---------------------------------------------------
+
+#: Round 12 a — "Examination findings are not discussed.": a sentence saying the section's own topic
+#: was not discussed is the section's "Not discussed", never a statement about the patient.
+_TOPIC_NOT_DISCUSSED = re.compile(
+    r"^(?P<subject>(?:[\w'’-]+\s+){1,4}?)(?:is|are|was|were|has\s+been|have\s+been)\s+not\s+"
+    r"(?:discussed|documented|mentioned|recorded|stated|detailed|described|available|provided)"
+    r"(?:\s+(?:in|during)\s+this\s+(?:consultation|visit|encounter))?\s*[.!]?$",
+    re.IGNORECASE,
+)
+#: Words of such a subject that name no topic of their own ("findings", "any specific details").
+_TOPIC_GENERIC = frozenset(
+    "the any specific further findings finding details detail information data clinical "
+    "particular".split()
+)
+
+
+def _without_topic_not_discussed(body: str, title: str) -> str:
+    """Round 12 a — an uncited "<the section's topic> (is/are/was) not discussed." is the section's
+    "Not discussed" (e2e r12 v1/v3: "Examination findings are not discussed." under Clinical
+    Examination Updates). A subject the heading does not name ("Smoking was not discussed" under a
+    personal history) is a statement and stays."""
+    if not body.strip() or not re.search(r"\bnot\s+\w+", body, re.IGNORECASE):
+        return body
+    heading = {_stem(word) for word in _heading_words(title)}
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    kept: list[_Sentence] = []
+    for sentence in sentences:
+        text = _LIST_MARKER.sub("", sentence.text).strip()
+        m = None if _CITATION.search(text) else _TOPIC_NOT_DISCUSSED.match(text)
+        words = (
+            [w for w in _heading_words(m.group("subject")) if w not in _TOPIC_GENERIC] if m else []
+        )
+        if words and all(_stem(word) in heading for word in words):
+            continue
+        kept.append(sentence)
+    if len(kept) == len(sentences):
+        return body
+    return _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+#: Round 12 a — the heading echoed with the encounter it reviews: "Review of previous plan and
+#: adherence from Encounter 1 (2026-10-19 08:29 UTC): ECG was ordered …".
+_HEADING_ENCOUNTER_LABEL = re.compile(
+    r"(?:^|(?<=[.!?;]))(?P<lead>[ \t]*(?:[-*•–—]+[ \t]*)?)[*_#]*"
+    r"(?P<label>[A-Za-z][A-Za-z&/'’ -]{0,80}?)\s+(?:from|in|of|during|at|for)\s+"
+    r"(?P<encounter>encounter\s+\d+(?:\s*\([^)]*\))?)[*_]*[ \t]*:[ \t]*",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _without_heading_encounter_echo(body: str, title: str) -> str:
+    """Round 12 a — a heading echo with a "from Encounter N (…)" suffix keeps the encounter lead
+    only: "Encounter 1 (<time>): ECG was ordered …"."""
+    heading = _heading_words(title)
+    if len(heading) < 2 or not body.strip() or "encounter" not in body.lower():
+        return body
+
+    def _strip(m: re.Match[str]) -> str:
+        words = _heading_words(m.group("label"))
+        if len(words) < 2 or not _contiguous_in(words, heading):
+            return m.group(0)
+        encounter = re.sub(r"\s+", " ", m.group("encounter"))
+        return f"{m.group('lead')}{encounter[0].upper()}{encounter[1:]}: "
+
+    return _HEADING_ENCOUNTER_LABEL.sub(_strip, body)
+
+
+def _without_current_encounter_mention(body: str, times: Mapping[int, str | None]) -> str:
+    """Round 12 a — "These were performed in Encounter 2." on Encounter 2's note: the current
+    encounter is the note's own, so naming it narrates the source; the statement stays ("These
+    were performed."). An earlier encounter named is information and is left alone."""
+    last = max(times, default=0)
+    if last < 2 or not re.search(rf"\bencounter\s+{last}\b", body, re.IGNORECASE):
+        return body
+    mention = re.compile(
+        rf"\s+(?:in|during|at)\s+(?:this\s+)?encounter\s+{last}(?:\s*\([^)]*\))?"
+        r"(?=(?:\s*\[[^\]]*\])*\s*(?:[.!?;,]|$))",
+        re.IGNORECASE | re.MULTILINE,
+    )
+    return mention.sub("", body)
+
+
+#: Round 12 b, d — an earlier record written in parentheses inside a sentence.
+_PAREN_RECORD = re.compile(r"\(\s*(?=earlier record\b)", re.IGNORECASE)
+_AFTER_PAREN = re.compile(r"(?P<cites>(?:\s*\[[^\]]*\])*)\s*(?P<stop>[.!?;,]?)")
+#: Round 12 d — the lead that writes a record as today's report.
+_REPORT_LEAD = re.compile(
+    r"^(?:the\s+)?patient\s+(?:reports?|reported|complains?\s+of|complained\s+of|states?|stated|"
+    r"describes?|described|notes?|noted|mentions?|mentioned|has|had)\s+(?:that\s+)?(?=\S)",
+    re.IGNORECASE,
+)
+
+
+def _closed(text: str) -> str:
+    text = text.rstrip()
+    return text if not text or text.endswith((".", "!", "?")) else f"{text}."
+
+
+def _record_head(head: str, record: str, entries: Sequence[_Entry], spoken: _Vocab) -> str:
+    """The sentence a parenthesised record hung off: a cited one, or one the transcript states, is
+    this visit's; one the record states is the record's copy and goes; one a dated clinic record
+    states (but the parenthesis does not) is that record's, without today's "Patient reports"."""
+    if not re.search(r"\w", _ANY_BRACKET.sub(" ", head)):
+        return ""
+    if _SOURCE_LABEL.search(" ".join(_CITATION.findall(head))):
+        return _closed(head)
+    tokens = _restating_tokens(head)
+    if not tokens or spoken.covers(tokens):
+        return _closed(head)
+    if _Vocab(_restating_tokens(record)).covers(tokens):
+        return ""
+    dates = sorted({e.date for e in _record_holders(head, entries) if e.date}, reverse=True)
+    if not dates:
+        return _closed(head)
+    rest = _REPORT_LEAD.sub("", head.strip())
+    return _closed(f"Earlier record ({dates[0]}): {_capitalised(rest)}")
+
+
+def _unwrapped_records(body: str, entries: Sequence[_Entry], spoken: _Vocab) -> str:
+    """Round 12 b, d — "Amlodipine 5 mg once daily for hypertension (Earlier record (2025-11-14):
+    Known hypertension, currently on amlodipine 5 mg once daily.)" (e2e r12 e1): the record is its
+    own sentence, so every later rule ("was on", one label per block, its home) reads it as the
+    record; the sentence it hung off is kept, dropped or written as the record's (:func:`_record_head`).
+    """
+    if not _PAREN_RECORD.search(body):
+        return body
+    lines: list[str] = []
+    for line in body.split("\n"):
+        while m := _PAREN_RECORD.search(line):
+            depth, end = 0, None
+            for at in range(m.start(), len(line)):
+                if line[at] == "(":
+                    depth += 1
+                elif line[at] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        end = at
+                        break
+            if end is None:
+                break
+            record = _closed(line[m.end() : end].strip())
+            before = line[: m.start()]
+            stops = list(_SENTENCE_SPLIT.finditer(before))
+            start = stops[-1].end() if stops else 0
+            after = _AFTER_PAREN.match(line, end + 1)
+            assert after is not None  # the pattern matches the empty string
+            head = before[start:].rstrip()
+            if cites := after.group("cites").strip():
+                head = f"{head} {cites}"
+            tail = line[after.end() :].lstrip()
+            pieces = [p for p in (_record_head(head, record, entries, spoken), record) if p]
+            if tail:
+                pieces.append(_capitalised(tail))
+            line = before[:start] + " ".join(pieces)
+        lines.append(line)
+    return "\n".join(lines)
+
+
+#: Round 12 e — words two statements of one fact differ in: the allergy / reaction wording, "known",
+#: "takes" ("Allergies: Penicillin (rash)" = "Allergy: penicillin (rash), reaction: gives them a
+#: rash"). A lexicon of the post-pass, not a setting.
+_FACT_FILLER = frozenset(
+    "allergy allergies allergic reaction reactions give gives gave cause causes causing caused "
+    "known take takes taking took medication medications medicine medicines drug drugs".split()
+)
+
+
+def _fact_words(text: str) -> frozenset[str]:
+    """What a statement states: its words and numbers, its label, citations and filler aside."""
+    m = _RECORD_OR_ENCOUNTER_LEAD.match(text)
+    rest = text[m.end() :] if m else _LIST_MARKER.sub("", text)
+    return frozenset(_stem(token) for token in _restating_tokens(rest) if token not in _FACT_FILLER)
+
+
+def _rank(text: str) -> int:
+    """0 a statement of this visit, 1 an earlier encounter's, 2 an earlier record's."""
+    m = _RECORD_OR_ENCOUNTER_LEAD.match(text)
+    if m is None:
+        return 0
+    return 2 if m.group("label").lower().startswith("earlier record") else 1
+
+
+def _cited(text: str) -> frozenset[str]:
+    return frozenset(
+        label.strip() for body in _CITATION.findall(text) for label in body.split(",") if label
+    )
+
+
+def _one_statement_per_fact(body: str) -> str:
+    """Round 12 e — within a section one statement per fact (e2e r12 v1: the penicillin allergy as
+    "Allergies: … [S5 E1]", "Earlier record (2025-11-14): Allergy: …" and "Encounter 1 (…):
+    Allergy: … [S5 E1]"): the statement of this visit stays; an earlier encounter's copy citing the
+    same lines goes, and an earlier record stating nothing else goes. A record is kept when nothing
+    else states it; a statement of this visit is never dropped."""
+    if not body.strip() or not re.search(r"earlier record|encounter \d", body, re.IGNORECASE):
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    order = sorted(range(len(sentences)), key=lambda at: (_rank(sentences[at].text), at))
+    seen: dict[frozenset[str], list[frozenset[str]]] = {}
+    dropped: set[int] = set()
+    for at in order:
+        text = sentences[at].text
+        facts = _fact_words(text)
+        if not facts:
+            continue
+        rank, cites = _rank(text), _cited(text)
+        earlier = seen.get(facts, [])
+        if rank == 2 and earlier or rank == 1 and any(cites <= kept for kept in earlier):
+            dropped.add(at)
+            continue
+        seen.setdefault(facts, []).append(cites)
+    if not dropped:
+        return body
+    kept = [s for at, s in enumerate(sentences) if at not in dropped]
+    return _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+#: Round 12 e — the home of a clinic fact written in several sections, by kind, in order.
+_FACT_HOMES = {
+    "allergy": (r"\ballerg", r"\bmedications?\b|\bdrugs?\b", r"\btreatment\b"),
+    "medication": (r"\bmedications?\b|\bdrugs?\b", r"\btreatment\b"),
+    "condition": (r"\bpast\b|\bsurgical\b|\bmedical\b.*\bhistory\b", r"\bhistory\b"),
+}
+
+
+def _fact_kind(text: str) -> str:
+    if _ALLERGY_TEXT.search(text):
+        return "allergy"
+    if _DOSE.search(_ANY_BRACKET.sub(" ", text).lower()):
+        return "medication"
+    return "condition"
+
+
+def _clinic_records_in_home(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
+    """Round 12 e — a clinic record written in several sections (e2e r12 e1: "Earlier record
+    (2025-11-14): Amlodipine 5 mg once daily …" under Treatment History AND Medications &
+    Allergies) is written in its home only: the template's medications section for a medicine,
+    its allergies section for an allergy, the past history for a condition — else the first
+    section that has it. A diagnosis section keeps a known diagnosis; the only statement of a
+    record is never deleted."""
+    found: dict[frozenset[str], list[tuple[str, str]]] = {}
+    for key in keys:
+        title = plan.heading_title(key)
+        if _DIAGNOSIS_TITLE.search(title) or _DEMOGRAPHICS_TITLE.search(title):
+            continue
+        for sentence in _sentences(out.get(key, "")):
+            if not EARLIER_RECORD_LEAD.match(sentence.text):
+                continue
+            if facts := _fact_words(sentence.text):
+                found.setdefault(facts, []).append((key, sentence.text))
+    drops: dict[str, set[str]] = {}
+    for copies in found.values():
+        holders = list(dict.fromkeys(key for key, _ in copies))
+        if len(holders) < 2:
+            continue
+        kind = _fact_kind(" ".join(text for _, text in copies))
+        home = _home(plan, holders, _FACT_HOMES[kind]) or holders[0]
+        for key, text in copies:
+            if key != home:
+                drops.setdefault(key, set()).add(text)
+    for key, texts in drops.items():
+        body = out[key]
+        line_count = len(body.split("\n"))
+        kept = [s for s in _sentences(body) if s.text not in texts]
+        out[key] = _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
 def postprocess_note(
     plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
 ) -> PostPassResult:
@@ -3587,6 +3867,8 @@ def postprocess_note(
     cut = cut_off_labels(plan)
     segment_encounters = _segment_encounters(plan)
     current_results = _current_result_labels(plan)
+    spoken = _transcript_corpus(plan)
+    spoken_vocab = _Vocab(spoken[1])
     for key in keys:
         if key in out:
             # TASK-1079 items 1, 3, 8 — a model's note on its draft out, a greeting out and a bare
@@ -3594,6 +3876,8 @@ def postprocess_note(
             text = _without_greetings(_bracketed_bare_labels(_without_model_notes(out[key])))
             # Round 9 D1 — a ledger row's "E1-F6 order:" out, a citation at its sentence's end.
             text = _without_ledger_prefixes(text)
+            # Round 12 b, d — an earlier record in parentheses is its own sentence.
+            text = _unwrapped_records(text, entries, spoken_vocab)
             text = _record_verb_label(_one_record_label(text), entries)
             # Round 10 #2 — "Earlier record" only on what a dated clinic record states.
             text = _checked_record_labels(
@@ -3608,6 +3892,8 @@ def postprocess_note(
             # TASK-1077 items 1, 2, 3, 5 — internal tags and LaTeX out, a copied directive out,
             # "(Encounter N)" as the citation it stands for, a cut-off line's number out.
             text = _without_heading_lead(text, plan.heading_title(key))
+            # Round 12 a — a heading echo naming the encounter it reviews keeps the encounter lead.
+            text = _without_heading_encounter_echo(text, plan.heading_title(key))
             # Round 10 #8 — and its heading echoed inside the body.
             text = _without_heading_echo(text, plan.heading_title(key))
             text = _without_entry_headers(text)
@@ -3617,6 +3903,8 @@ def postprocess_note(
             # Round 10 #8 — a remark about the transcript out, a narrated source as its statement.
             text = _without_source_narration(_without_meta_sentences(text), times)
             title = plan.heading_title(key)
+            # Round 12 a — "Examination findings are not discussed." is "Not discussed".
+            text = _without_topic_not_discussed(text, title)
             text = _cite_named_encounters(
                 text,
                 spoken_lines,
@@ -3625,6 +3913,8 @@ def postprocess_note(
             )
             if _FINDINGS_TITLE.search(plan.heading_title(key)):
                 text = _label_uncited_earlier_readings(text, spoken_lines, times)
+            # Round 12 a — the current encounter is the note's own: "in Encounter 2" goes.
+            text = _without_current_encounter_mention(text, times)
             text = _without_cut_off_statements(text, cut, _flagger(key))
             # TASK-1075 items 5 + 3 — a block's title out, and a citation only where it supports;
             # TASK-1076 item 5 — third person, and a dose change says what it changed from.
@@ -3644,8 +3934,6 @@ def postprocess_note(
             out[key] = _without_empty_labels(out[key])
     keys_of = {key: {_key(s.text) for s in _sentences(text)} for key, text in out.items()}
     history = _history_lines(plan)
-    spoken = _transcript_corpus(plan)
-    spoken_vocab = _Vocab(spoken[1])
     phrases = _short_history(plan)
     results = _history_result_dates(plan)
     for key in keys:
@@ -3719,11 +4007,15 @@ def postprocess_note(
     _reading_written_once(
         plan, out, [key for key in keys if key in out], spoken[0], _measured_values(plan)
     )
+    # Round 12 e — a clinic record written in several sections is written in its home only.
+    _clinic_records_in_home(plan, out, [key for key in keys if key in out])
     for key in keys:
         if key in out:
             # TASK-1079 items 8, 7, 10, 11 — every record dated, its label once per block, one
             # "Not discussed", the clinic's misspellings corrected.
-            text = _record_label_once(_dated_records(out[key], entries))
+            # Round 12 e — one statement per fact within the section.
+            text = _one_statement_per_fact(_dated_records(out[key], entries))
+            text = _record_label_once(text)
             # Round 9 D3 — an earlier record's medicine is not current.
             text = _record_not_current(text)
             out[key] = _corrected_misspellings(_one_not_discussed(text))
