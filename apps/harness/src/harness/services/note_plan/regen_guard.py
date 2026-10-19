@@ -45,6 +45,18 @@ writes the previous version's statement back into the same section as that versi
 draft-only, never a superseded value — and a history-only statement carries its dated label. What
 it cannot write back stays a gap.
 
+TASK-1079 round 13 — e2e r13 v2/v3 repeated the penicillin allergy as lower-case fragments
+("reaction: gives them a rash [S5 E1]. the patient is allergic …") beside the regenerate's own
+"Allergies: Penicillin (rash)": the fact was still stated in other words. "Allergic" is "allergy"
+and "reaction" a label word; a statement that also restates a term or value its section already
+states is never written back (what it lost stays a gap); a sentence ends at a stop before a
+lower-case word, a lower-case ``;`` part continues its clause, and what is written back is
+capitalised. "Blood pressure" is "BP" and a ratio reading ("142/90") is a value, so an earlier
+encounter's reading this visit superseded is never restored into the examination; a ledger chunk
+citing only an earlier encounter is history; and a dose a change names as changed FROM ("increased
+from 500 mg to 1000 mg") — or one a critical dose-change fact of this visit supersedes — is never
+this visit's.
+
 The guard has a kill switch, ``notePlan.regenerate.regressionGuard`` (default ON), read like the
 other ``notePlan.regenerate.*`` keys (``regen_sampling.py``).
 """
@@ -135,8 +147,28 @@ _NON_CONTENT = frozenset(
         "carri", "undergo", "provid", "organis", "organiz", "request", "ask", "tell", "told",
         "complaint", "examination", "assessment", "diagnosis", "investigation", "history",
         "objective", "subjective", "finding", "update", "summary", "adherence", "response",
+        "reaction",
     }
 )  # fmt: skip
+
+#: TASK-1079 r13 — words that state the same fact as another stem: "allergic to penicillin" is the
+#: allergy "Allergies: Penicillin" states (e2e r13 v2 wrote the allergy back three times because
+#: "allergic" read as lost). A lexicon of the check, not a setting.
+_SAME_FACT_STEMS = {"allergic": "allergy", "hypertensiv": "hypertension", "diabetic": "diabet"}
+#: TASK-1079 r13 — a vital named in words is its code: "Blood pressure 142/90" states the BP.
+_VITAL_NAMES = (
+    (re.compile(r"\bblood[\s-]+pressures?\b", re.IGNORECASE), "BP"),
+    (re.compile(r"\b(?:heart|pulse)[\s-]+rates?\b", re.IGNORECASE), "HR"),
+)
+#: TASK-1079 r13 — a reading written as a ratio ("BP 142/90", "150/95 mmHg"); the shared number
+#: grammar reads none, so a BP was invisible to the guard. Not a date ("14/11/2025").
+_RATIO = re.compile(r"(?<![\d/.])(?P<a>\d{2,3})\s*/\s*(?P<b>\d{2,3})(?![\d/])")
+_RATIO_UNIT = "mmHg"
+#: TASK-1079 r13 — the dose a change names as the one it changed FROM ("Metformin increased from
+#: 500 mg to 1000 mg"): the superseded value, never this visit's.
+_CHANGED_FROM = re.compile(r"\bfrom\s+(?P<span>[^.;,]*?)(?=\s+to\b|[.;,]|$)", re.IGNORECASE)
+#: A citation bracket naming its encounter(s): "[S8 E1]", "[S16 E2, S7 E1]".
+_CITED_ENCOUNTER = re.compile(r"\bE(?P<seq>\d+)\b(?!-F)")
 
 Tier = Literal["current", "history"]
 
@@ -152,7 +184,7 @@ def _stem(word: str) -> str:
             break
     if len(word) > 4 and word.endswith("e"):
         word = word[:-1]
-    return word
+    return _SAME_FACT_STEMS.get(word, word)
 
 
 def _is_code(token: str) -> bool:
@@ -165,7 +197,18 @@ def _is_code(token: str) -> bool:
 def _plain(text: str) -> str:
     """The text without citations / placeholders (``[S4 E2]``, ``[PATIENT_NAME]``), with the known
     clinic misspellings corrected the way the post-pass corrects them."""
-    return _digits(_corrected_misspellings(_BRACKET.sub(" ", text)))
+    text = _digits(_corrected_misspellings(_BRACKET.sub(" ", text)))
+    for name, code in _VITAL_NAMES:
+        text = name.sub(code, text)
+    return text
+
+
+def _numbers(text: str) -> list[NumberKey]:
+    """Every ``(value, unit)`` of ``text`` (already plain): the shared grammar's, and each ratio
+    reading as ``("142/90", "mmHg")``."""
+    found = extract_numbers(text)
+    found.extend((f"{m.group('a')}/{m.group('b')}", _RATIO_UNIT) for m in _RATIO.finditer(text))
+    return list(dict.fromkeys(found))
 
 
 def _words(text: str) -> set[str]:
@@ -225,6 +268,31 @@ def _line_tier(block: NotePlanBlock, line: str, current: int | None) -> Tier:
     return "current" if current is None or seq is None or seq == current else "history"
 
 
+def _cited_chunks(line: str) -> list[str]:
+    """The line cut after each citation bracket: "BP 150/95 mmHg [S8 E1], HR 74 bpm [R1]" is two
+    readings, each of the encounter its own citation names."""
+    return [chunk for chunk in re.split(r"(?<=\])", line) if chunk.strip()]
+
+
+def _chunk_tier(chunk: str, tier: Tier, current: int | None) -> Tier:
+    """TASK-1079 r13 — a chunk whose citations name only earlier encounters is history, whatever
+    block carries it (the Today ledger's "Vitals stated in Encounter 1 …: BP 150/95 mmHg [S8 E1]").
+    """
+    seqs = {
+        int(m.group("seq"))
+        for bracket in _BRACKET.findall(chunk)
+        for m in _CITED_ENCOUNTER.finditer(bracket)
+    }
+    if current is None or not seqs:
+        return tier
+    return "current" if current in seqs else "history"
+
+
+def _without_changed_from(text: str) -> str:
+    """``text`` (plain) without the doses a change names as changed FROM ("from 500 mg")."""
+    return _CHANGED_FROM.sub(lambda m: " " if _numbers(m.group("span")) else m.group(0), text)
+
+
 def _affirmed(line: str) -> str:
     """The line without what a negation denies: each clause is cut at its first negation word."""
     kept: list[str] = []
@@ -239,7 +307,7 @@ def _values_by_term(text: str) -> dict[tuple[str, str], set[str]]:
     found: dict[tuple[str, str], set[str]] = {}
     for clause in _CLAUSE_STOP.split(text):
         for part in _SUBCLAUSE_STOP.split(clause):
-            numbers = extract_numbers(part)
+            numbers = _numbers(part)
             for stem in _terms(part):
                 for value, unit in numbers:
                     found.setdefault((stem, unit), set()).add(value)
@@ -277,12 +345,34 @@ def _grounding(plan: NotePlanV1) -> _Grounding:
         if block.role in _DRAFT_ROLES:
             continue
         for line in block.content.splitlines():
-            if line.strip():
-                lines[_line_tier(block, line, current_seq)].append(_affirmed(line))
+            if not line.strip():
+                continue
+            tier = _line_tier(block, line, current_seq)
+            chunks = _cited_chunks(line) if block.role in _ENCOUNTER_ROLES else [line]
+            for chunk in chunks:
+                text = _affirmed(chunk)
+                if _chunk_tier(chunk, tier, current_seq) == "history":
+                    lines["history"].append(text)
+                    continue
+                # TASK-1079 r13 — "increased from 500 mg to 1000 mg": the 500 mg is the value
+                # this visit changed, read as history (so the current value supersedes it).
+                kept = _without_changed_from(text)
+                lines["current"].append(kept)
+                if kept != text:
+                    lines["history"].append(text)
     current_text = "\n".join(lines["current"])
     history_text = "\n".join(lines["history"])
-    current_numbers = set(extract_numbers(current_text))
+    current_numbers = set(_numbers(current_text))
     current_values = _values_by_term(current_text)
+    # TASK-1079 r13 — this visit's ledger dose changes state the current dose of their drug even
+    # when the ledger line itself was cut from the plan.
+    for fact in plan.coverage.critical_facts or []:
+        if fact.kind != "dose_change" or fact.encounter_seq not in (current_seq, None):
+            continue
+        for stem in {stem for anchor in fact.anchors for stem in _terms(anchor)}:
+            for number in fact.numbers:
+                if number.unit:
+                    current_values.setdefault((stem, number.unit), set()).add(number.value)
     superseded = {
         (value, unit)
         for (stem, unit), values in _values_by_term(history_text).items()
@@ -295,7 +385,7 @@ def _grounding(plan: NotePlanV1) -> _Grounding:
         current_words=_words(current_text),
         history_words=_words(history_text),
         current_numbers=current_numbers,
-        history_numbers=set(extract_numbers(history_text)),
+        history_numbers=set(_numbers(history_text)),
         superseded=superseded,
     )
 
@@ -338,7 +428,7 @@ def _named(
 
 def _note_terms(current: Mapping[str, str]) -> tuple[set[str], set[NumberKey]]:
     words = set().union(*(_words(text) for text in current.values())) if current else set()
-    numbers = {n for text in current.values() for n in extract_numbers(_plain(text))}
+    numbers = {n for text in current.values() for n in _numbers(_plain(text))}
     return words, numbers
 
 
@@ -354,7 +444,7 @@ def _lost(
     }
     numbers = [
         (n, tier)
-        for n in extract_numbers(_plain(before))
+        for n in _numbers(_plain(before))
         if n not in note_numbers and (tier := ground.number(n)) is not None
     ]
     return terms, numbers
@@ -394,7 +484,13 @@ def regression_gaps(
 _DATED_LABEL = re.compile(
     r"^\s*(?:earlier\s+record|encounter\s+\d+)\s*\([^)]*\d{4}[^)]*\)\s*:\s*", re.IGNORECASE
 )
-_SENTENCE_STOP = re.compile(r"(?<=[.!?])\s+(?=[A-Z\[])|\n+")
+#: A sentence ends at a stop before any word — e2e r13: the model wrote "… rash [S5 E1]. the patient
+#: is allergic …", and a stop before a lower-case word did not end the sentence — but never after a
+#: title or a common abbreviation ("Dr. Rao", "e.g. ECG").
+_SENTENCE_STOP = re.compile(
+    r"(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bMrs\.)(?<!\bvs\.)(?<!\be\.g\.)(?<!\bi\.e\.)"
+    r"(?<=[.!?])\s+(?=[A-Za-z\[])|\n+"
+)
 _STATEMENT_STOP = re.compile(r"\s*;\s+")
 _TRAILING_CITATIONS = re.compile(r"(?:\s*\[[^\]]*\])+\s*\.?\s*$")
 
@@ -419,14 +515,24 @@ def _statements(section: str) -> list[_Statement]:
             continue
         m = _DATED_LABEL.match(sentence)
         label = f"{m.group(0).strip()} " if m else ""
-        parts = [p.strip() for p in _STATEMENT_STOP.split(sentence[m.end() :] if m else sentence)]
-        parts = [p for p in parts if p]
+        parts: list[str] = []
+        for part in _STATEMENT_STOP.split(sentence[m.end() :] if m else sentence):
+            part = part.strip()
+            if not part:
+                continue
+            # TASK-1079 r13 — a part that starts lower-case continues its clause ("Allergy to
+            # penicillin; reaction: gives them a rash"): it is never a statement of its own.
+            if parts and not part[0].isupper() and not part.startswith("["):
+                parts[-1] = f"{parts[-1]}; {part}"
+            else:
+                parts.append(part)
         tail = _TRAILING_CITATIONS.search(parts[-1]) if parts else None
         cites = " ".join(_BRACKET.findall(tail.group(0))) if tail else ""
         for part in parts:
             body = part.rstrip(".").strip()
             if cites and not _BRACKET.search(body):
                 body = f"{body} {cites}"
+            body = body[:1].upper() + body[1:]  # TASK-1079 r13 — a sentence, capitalised
             found.append(_Statement(text=f"{label}{body}.", body=body, dated=m is not None))
     return found
 
@@ -439,7 +545,7 @@ def _statement_tiers(statement: _Statement, ground: _Grounding) -> list[Tier] | 
         if (tier := ground.term(stem)) is None:
             return None
         tiers.append(tier)
-    for number in extract_numbers(_plain(statement.body)):
+    for number in _numbers(_plain(statement.body)):
         if (tier := ground.number(number)) is None:
             return None
         tiers.append(tier)
@@ -476,13 +582,24 @@ def restore_lost_statements(
         assert before is not None  # noqa: S101 — _unwritten(None) is True
         terms, numbers = _lost(before, ground, note_words, note_numbers)
         lost_terms, lost_numbers = set(terms), {n for n, _ in numbers}
+        all_lost = (frozenset(lost_terms), frozenset(lost_numbers))
+        text = current.get(key, "")
+        section_words = _words(text)
+        section_numbers = set(_numbers(_plain(text)))
         added: list[str] = []
         for statement in _statements(before):
             affirmed = _affirmed(statement.body)
-            carries = set(_terms(affirmed)) & lost_terms or (
-                set(extract_numbers(_plain(affirmed))) & lost_numbers
-            )
+            stated_terms = set(_terms(affirmed))
+            stated_numbers = set(_numbers(_plain(affirmed)))
+            carries = stated_terms & lost_terms or stated_numbers & lost_numbers
             if not carries:
+                continue
+            # TASK-1079 r13 — a statement that also restates what the section already says is the
+            # same fact in other words (e2e r13 v2: the allergy beside "Allergies: Penicillin"):
+            # writing it back repeats it, so what it lost stays a gap for review instead.
+            if (stated_terms - all_lost[0]) & section_words or (
+                (stated_numbers - all_lost[1]) & section_numbers
+            ):
                 continue
             tiers = _statement_tiers(statement, ground)
             if tiers is None or ("history" in tiers and not statement.dated):
@@ -491,14 +608,15 @@ def restore_lost_statements(
                 continue
             added.append(statement.text)
             lost_terms -= set(_terms(statement.body))
-            lost_numbers -= set(extract_numbers(_plain(statement.body)))
+            lost_numbers -= set(_numbers(_plain(statement.body)))
+            section_words |= _words(statement.body)
+            section_numbers |= set(_numbers(_plain(statement.body)))
         if not added:
             continue
-        text = current.get(key, "")
         back = " ".join(added)
         restored[key] = back if _unwritten(text) else f"{text.rstrip()} {back}"
         note_words |= _words(back)
-        note_numbers |= set(extract_numbers(_plain(back)))
+        note_numbers |= set(_numbers(_plain(back)))
     return restored
 
 
