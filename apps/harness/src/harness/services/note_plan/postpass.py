@@ -120,6 +120,8 @@ from harness.services.note_plan.coverage import (
     check_coverage,
     cited_labels,
     cut_off_labels,
+    encounter_vitals,
+    is_directive_leak_gap,
     superseded_facts,
 )
 from harness.services.note_plan.models import (
@@ -4050,11 +4052,19 @@ def _earlier_encounter_readings_out_of_exam(
     earlier encounter's reading — its "Encounter N" lead, or transcript citations of earlier
     encounters only — does not stand in this visit's examination when this visit measured the same
     vital (the open's results). It is not lost: the code-built Today box lists it under "Earlier
-    today (Encounter N)". A finding that is not a reading stays."""
+    today (Encounter N)". A finding that is not a reading stays.
+
+    TASK-1079 r14 — this visit measured a vital also when its own (last) encounter's transcript
+    states a reading of it: e2e r14 v1 kept encounter 1's "Pulse is 88 [S32 E1]" beside encounter
+    2's spoken "pulse is 82 [S66 E2]" — that visit had no results rows at all. BP, pulse, RR, SpO2
+    and temperature alike."""
     last = max(times, default=0)
     if last < 2:
         return
     today: set[str] = set()
+    for block in plan.blocks:
+        if block.role == "encounter_transcript" and block.key == f"encounter_{last}":
+            today |= encounter_vitals(block.content)
     for block in plan.blocks:
         if block.role != "results" or block.label.lower().startswith("history"):
             continue
@@ -4062,7 +4072,7 @@ def _earlier_encounter_readings_out_of_exam(
             if (m := re.match(r"^\s*\[(?P<label>R\d+)\]", row)) and m.group(
                 "label"
             ) in current_results:
-                today |= set(_readings(_normalise(_ANY_BRACKET.sub(" ", row))))
+                today |= set(_dated_vital_readings(_normalise(_ANY_BRACKET.sub(" ", row))))
     if not today:
         return
     for key in keys:
@@ -4074,7 +4084,7 @@ def _earlier_encounter_readings_out_of_exam(
         kept: list[_Sentence] = []
         for sentence in sentences:
             text = sentence.text
-            kinds = set(_readings(_normalise(_ANY_BRACKET.sub(" ", text))))
+            kinds = set(_dated_vital_readings(_normalise(_ANY_BRACKET.sub(" ", text))))
             lead = _RECORD_OR_ENCOUNTER_LEAD.match(text)
             seq = re.match(r"encounter\s+(\d+)", lead.group("label"), re.I) if lead else None
             cites = " ".join(_CITATION.findall(text))
@@ -4833,8 +4843,15 @@ def settle_coverage(
         return {(g.kind, g.fact_id, g.section_key) for g in result.gaps if g.kind in _SETTLED_KINDS}
 
     closed = _keys(before) - _keys(after)
+    # TASK-1079 r14 — a "repeated the repair instructions" gap reports text taken out of the note,
+    # not a statement a recheck can find: another ungrounded gap of its section closing (same key)
+    # dropped it (e2e r14 v1 Treatment History: the "(" residue and no gap saying why).
     gaps = [
-        *(g for g in coverage.gaps if (g.kind, g.fact_id, g.section_key) not in closed),
+        *(
+            g
+            for g in coverage.gaps
+            if is_directive_leak_gap(g) or (g.kind, g.fact_id, g.section_key) not in closed
+        ),
         *added,
     ]
     restored = {fact_id for kind, fact_id, _ in closed if kind == "missing_fact"}
