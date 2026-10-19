@@ -77,6 +77,7 @@ from stt.streaming.duplex_asr import (
 from stt.streaming.engine_switch import SWITCHABLE_ASR_ERRORS, EngineSwitchController
 from stt.streaming.execution_profile import ExecutionProfile
 from stt.streaming.inference import StreamingInferenceWorker
+from stt.streaming.log_safe import text_log_fields
 from stt.streaming.preprocessor import AudioUtterance, StreamingPreprocessor
 from stt.streaming.redis_streams import (
     ControlListener,
@@ -115,11 +116,6 @@ logger = structlog.get_logger(__name__)
 # enqueue (``_stop_inference_loop``) — short enough that a full queue degrades
 # captions (drop + log + metric) rather than stalling raw-audio ingestion.
 _STEADY_STATE_ENQUEUE_TIMEOUT_S = 1.0
-
-# Truncation for the partial/final handover mismatch log. A clinical
-# transcript is PHI, so the record says enough to locate the divergence and
-# no more; the final itself is persisted through the normal result path.
-_HANDOVER_LOG_CHARS = 200
 
 # TASK-985 M-24 — how many CONSECUTIVE empty decodes of a buffer that carried
 # SPEECH are treated as engine failure rather than as a quiet room.
@@ -297,7 +293,6 @@ class _StashedTeardown:
     summary: dict[str, Any]
     expires_at: float
     pushed_back: bool = False
-
 
 
 async def _report_degraded(publisher: Any, reason: str) -> None:
@@ -1557,8 +1552,8 @@ class SessionManager:
         logger.warning(
             "stt.streaming.commit.final_mismatch",
             session_id=session_id,
-            frozen_text=frozen[:_HANDOVER_LOG_CHARS],
-            final_text=text[:_HANDOVER_LOG_CHARS],
+            **text_log_fields("frozen", frozen),
+            **text_log_fields("final", text),
         )
 
     def _resolve_endpoint_config(self, pipeline_config: Any) -> EndpointConfig | None:
