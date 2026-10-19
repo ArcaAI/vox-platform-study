@@ -1972,6 +1972,72 @@ def _diagnosis_as_finding(body: str, texts: Mapping[str, list[str]]) -> str:
     return _render(sentences, line_count) if changed else body
 
 
+#: Round 13 #4 — "Hypertension (known) which is high [S9 E1]": a diagnosis with today's qualifier.
+_DIAGNOSIS_WITH_QUALIFIER = re.compile(
+    r"^(?P<dx>[^\[\]]+?),?\s+which\s+(?:is|was|are|were)\s+(?P<qual>high|low|raised|elevated|"
+    r"abnormal|uncontrolled)\s*(?P<cites>(?:\[[^\]]*\]\s*)+)[.!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _known_diagnosis_apart(
+    body: str,
+    entries: Sequence[_Entry],
+    lines: Sequence[_SpokenLine],
+    texts: Mapping[str, list[str]],
+) -> str:
+    """Round 13 #4 — "Hypertension (known) which is high [S9 E1]" (e2e r13 e1, Diagnosis): the
+    model joined the clinic's known diagnosis to the doctor's "which is high", spoken of today's
+    reading. Two statements: the dated record's diagnosis, then today's finding from the cited line
+    (with the line before it when the cited one opens with "which") — "Earlier record (2025-11-14):
+    Hypertension (known). High blood pressure (BP 150/95 mmHg) [S8 E1, S9 E1]." Left as written
+    when no dated record states the diagnosis or the finding cannot be read off the lines."""
+    if not body.strip() or "which" not in body.lower() or not entries:
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    order = {line.label.split()[0]: at for at, line in enumerate(lines)}
+    changed = False
+    for sentence in sentences:
+        marker = _LIST_MARKER.match(sentence.text)
+        head = marker.group(0) if marker else ""
+        rest = sentence.text[len(head) :]
+        if lead := _RECORD_LABEL_PARTS.match(rest):
+            rest = rest[lead.end() :]
+        m = _DIAGNOSIS_WITH_QUALIFIER.match(rest.strip())
+        if m is None:
+            continue
+        dx = m.group("dx").strip()
+        dates = sorted({e.date for e in _record_holders(dx, entries) if e.date}, reverse=True)
+        cited = [
+            label
+            for found in _CITATION.findall(m.group("cites"))
+            for label in _labels_in(found)
+            if label.split()[0] in order
+        ]
+        if not dates or not cited:
+            continue
+        wanted: set[int] = set()
+        for label in cited:
+            at = order[label.split()[0]]
+            if re.match(r"which\b", lines[at].text) and at and lines[at - 1].seq == lines[at].seq:
+                wanted.add(at - 1)
+            wanted.add(at)
+        picked = [lines[at].label for at in sorted(wanted)]
+        raw = " ".join(
+            _strip_lead_label(texts[label.split()[0]][0]).strip().rstrip(".")
+            for label in picked
+            if texts.get(label.split()[0])
+        )
+        statement = f"{_capitalised(raw)} [{', '.join(picked)}]."
+        today = _diagnosis_as_finding(statement, texts)
+        if not raw or today == statement:
+            continue
+        sentence.text = f"{head}Earlier record ({dates[0]}): {_closed(dx)} {today}"
+        changed = True
+    return _render(sentences, line_count) if changed else body
+
+
 #: Item 7 — a short clinic item ("Pupils BERL", "Hypertension") is a whole line, or a heading and
 #: its value on the next line, of an earlier record.
 _SHORT_MAX_WORDS = 3
@@ -2588,6 +2654,13 @@ _ITEM_RECORD_HOMES = (
     r"\bhistory\b",
 )
 
+#: Round 13 #1 — a clinic condition or medicine: the past history, else the treatment history.
+_CONDITION_RECORD_HOMES = (
+    r"\bpast\b|\bsurgical\b",
+    r"\btreatment\b.*\bhistory\b",
+    r"\bhistory\b",
+)
+
 
 _FAMILY_SOCIAL_TITLE = re.compile(r"\b(?:family|social|personal)\b", re.IGNORECASE)
 
@@ -2617,8 +2690,17 @@ def _earlier_out_of_exam(plan: NotePlanV1, out: dict[str, str], keys: Sequence[s
         for sentence in _sentences(out[key]):
             if not EARLIER_RECORD_LEAD.match(sentence.text):
                 continue
-            reading = bool(_dated_vital_readings(_normalise(_ANY_BRACKET.sub(" ", sentence.text))))
-            target = _home(plan, homes, _READING_RECORD_HOMES if reading else _ITEM_RECORD_HOMES)
+            plain = _ANY_BRACKET.sub(" ", sentence.text)
+            reading = bool(_dated_vital_readings(_normalise(plain)))
+            # Round 13 #1 — a comparison section takes a reading or a result only: a clinic
+            # condition or medicine on a revisit template (no past-history heading) belongs under
+            # the treatment history, never "Investigations Compared" (e2e r13).
+            patterns = (
+                _READING_RECORD_HOMES
+                if reading
+                else _ITEM_RECORD_HOMES if _RESULT_TEXT.search(plain) else _CONDITION_RECORD_HOMES
+            )
+            target = _home(plan, homes, patterns)
             if target is not None:
                 moved.append((sentence.text, target))
         if not moved:
@@ -3157,6 +3239,113 @@ def _capitalised(text: str) -> str:
     return f"{text[0].upper()}{text[1:]}" if text else text
 
 
+#: Round 13 #2 — an absence that names no condition, only that nothing was recorded: "No family
+#: history documented". A named negative ("No family history of asthma was documented", TASK-1076)
+#: is a statement about the patient and keeps its label.
+_GENERIC_ABSENCE = re.compile(
+    r"^no\s+(?:known\s+|significant\s+|relevant\s+)?(?:(?:family|social|past|medical|surgical|"
+    r"personal|drug|treatment)\s+)*(?:history|records?|information|details?|data)\s*"
+    r"(?:(?:is|was|were|has\s+been|have\s+been)\s+)?(?:documented|recorded|available|reported|"
+    r"noted|mentioned|stated|given|provided)?\s*[.!]?$",
+    re.IGNORECASE,
+)
+
+
+def _without_unheld_absences(
+    body: str,
+    entries: Sequence[_Entry],
+    lines: Sequence[_SpokenLine],
+    flag: Callable[[str], None],
+) -> str:
+    """Round 13 #2 — an uncited "Earlier record: No family history documented" that the
+    pre-summary labelling (:func:`_label_short_history`) wrote after :func:`_checked_record_labels`
+    ran (e2e r13 e1: the model wrote it unlabelled): an absence naming no condition
+    (:data:`_GENERIC_ABSENCE`) that no dated record and no transcript line states is not written —
+    the section is "Not discussed"."""
+    if not body.strip() or not re.search(r"earlier record", body, re.IGNORECASE):
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    kept: list[_Sentence] = []
+    for sentence in sentences:
+        m = _RECORD_LABEL_PARTS.match(sentence.text)
+        rest = sentence.text[m.end() :].strip() if m else ""
+        if (
+            m is not None
+            and not _CITATION.search(sentence.text)
+            and _GENERIC_ABSENCE.match(rest)
+            and not any(e.date for e in _record_holders(rest, entries))
+            and not _lines_restating(rest, lines)
+        ):
+            flag(f'"{rest.rstrip(".")}" is stated by no dated earlier record; it was removed.')
+            continue
+        kept.append(sentence)
+    if len(kept) == len(sentences):
+        return body
+    return _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+def _label_held_short_facts(body: str, entries: Sequence[_Entry], spoken: _Vocab) -> str:
+    """Round 13 #3 — an uncited short sentence ("Known hypertension.", e2e r13 e1 History of
+    Illness) that a dated clinic record states word for word, and no transcript line states, is
+    that record's: "Earlier record (2025-11-14): Known hypertension." A short phrase the
+    pre-summary wrote verbatim is :func:`_label_short_history`'s; a negative is never labelled."""
+    if not body.strip() or not entries:
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        text = _LIST_MARKER.sub("", sentence.text).strip()
+        words = _PLAIN_WORD.findall(text.lower())
+        if (
+            not words
+            or len(words) > _SHORT_MAX_WORDS
+            or _CITATION.search(text)
+            or text.endswith(":")
+            or _ALREADY_HISTORY.search(text)
+            or _RECORD_OR_ENCOUNTER_LEAD.match(text)
+            or _PLACEHOLDER_TEXT.match(text)
+            or _NEGATIVE.match(text)
+            or not _restating_tokens(text)
+            or spoken.covers(_tokens(_normalise(text)))
+        ):
+            continue
+        dates = sorted({e.date for e in _record_holders(text, entries) if e.date}, reverse=True)
+        if not dates:
+            continue
+        sentence.text = _with_lead(sentence.text, f"Earlier record ({dates[0]}): ")
+        changed = True
+    return _render(sentences, line_count) if changed else body
+
+
+#: Round 13 #3 — the clinic sheet's field name after a record's label: "Earlier record
+#: (2025-11-14): Chief Complaints: occasional palpitations" (e2e r13 e1, Past Medical History).
+_RECORD_FIELD_NAME = re.compile(
+    r"(?P<lead>(?:^|(?<=[.!?;]))[ \t]*(?:[-*•–—]+[ \t]*)?earlier record(?:[ \t]*\([^)\n]*\))?"
+    r"[ \t]*:[ \t]*)(?:chief[ \t]+complaints?|presenting[ \t]+complaints?|c/o)[ \t]*:[ \t]*"
+    r"(?P<first>\w)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _without_record_field_names(body: str) -> str:
+    """Round 13 #3 — "Earlier record (2025-11-14): Chief Complaints: occasional palpitations" is
+    "Earlier record (2025-11-14): Occasional palpitations"."""
+    return _RECORD_FIELD_NAME.sub(lambda m: f"{m.group('lead')}{m.group('first').upper()}", body)
+
+
+def _without_citation_labels(text: str, labels: Collection[str]) -> str:
+    """``text`` with ``labels`` out of its citation brackets; an emptied bracket goes."""
+
+    def _keep(m: re.Match[str]) -> str:
+        kept = [part.strip() for part in m.group(1).split(",") if part.strip() not in labels]
+        return f"[{', '.join(kept)}]" if kept else ""
+
+    text = re.sub(r"\[([^\]]*)\]", _keep, text)
+    return re.sub(r"\s+(?=[.!?;,]|$)", "", re.sub(r"[ \t]{2,}", " ", text)).strip()
+
+
 def _checked_record_labels(
     body: str,
     entries: Sequence[_Entry],
@@ -3210,8 +3399,18 @@ def _checked_record_labels(
         elif date and (seq := _encounter_named_by(date, times)) is not None:
             labels = _lines_restating(rest, [line for line in lines if line.seq == seq])
             text = f"{marker}{_lead(seq)}{_capitalised(_cite_sentence(rest, labels))}"
-        elif _cited_result_labels(sentence.text) & current_results:
-            text = f"{marker}{_capitalised(rest)}"
+        elif cited_results := _cited_result_labels(sentence.text) & current_results:
+            held = sorted({e.date for e in _record_holders(rest, entries) if e.date}, reverse=True)
+            if not held:
+                text = f"{marker}{_capitalised(rest)}"
+            else:
+                # Round 13 #1 — a sentence a dated clinic record states is that record's, whatever
+                # result label the model cited ("Earlier record (2025-11-14): Known hypertension
+                # [R1]", e2e r13): its label stays, this visit's result label goes. Stripping the
+                # label wrote the record as today's — the revisit then lost it.
+                kept_date = date if date in held else held[0]
+                rest = _without_citation_labels(rest, cited_results)
+                text = f"{marker}Earlier record ({kept_date}): {rest}"
         elif (
             not cites
             and _NEGATIVE.match(rest)
@@ -3838,6 +4037,134 @@ def _clinic_records_in_home(plan: NotePlanV1, out: dict[str, str], keys: Sequenc
         out[key] = _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
 
 
+def _earlier_encounter_readings_out_of_exam(
+    plan: NotePlanV1,
+    out: dict[str, str],
+    keys: Sequence[str],
+    times: Mapping[int, str | None],
+    segment_encounters: Mapping[str, str],
+    current_results: frozenset[str],
+) -> None:
+    """Round 13 (lane R input a) — "Encounter 1 (…): BP 150/95 mmHg [S8 E1]." above the open's
+    "BP 142/90 mmHg, HR 78 bpm [R1]." in a revisit's Clinical Examination Updates (e2e r13 v3): an
+    earlier encounter's reading — its "Encounter N" lead, or transcript citations of earlier
+    encounters only — does not stand in this visit's examination when this visit measured the same
+    vital (the open's results). It is not lost: the code-built Today box lists it under "Earlier
+    today (Encounter N)". A finding that is not a reading stays."""
+    last = max(times, default=0)
+    if last < 2:
+        return
+    today: set[str] = set()
+    for block in plan.blocks:
+        if block.role != "results" or block.label.lower().startswith("history"):
+            continue
+        for row in block.content.splitlines():
+            if (m := re.match(r"^\s*\[(?P<label>R\d+)\]", row)) and m.group(
+                "label"
+            ) in current_results:
+                today |= set(_readings(_normalise(_ANY_BRACKET.sub(" ", row))))
+    if not today:
+        return
+    for key in keys:
+        if not _current_exam(plan.heading_title(key)) or not out.get(key, "").strip():
+            continue
+        body = out[key]
+        line_count = len(body.split("\n"))
+        sentences = _sentences(body)
+        kept: list[_Sentence] = []
+        for sentence in sentences:
+            text = sentence.text
+            kinds = set(_readings(_normalise(_ANY_BRACKET.sub(" ", text))))
+            lead = _RECORD_OR_ENCOUNTER_LEAD.match(text)
+            seq = re.match(r"encounter\s+(\d+)", lead.group("label"), re.I) if lead else None
+            cites = " ".join(_CITATION.findall(text))
+            earlier = (
+                int(seq.group(1)) < last
+                if seq
+                else bool(_TRANSCRIPT_LABEL.search(cites))
+                and not (_cited_result_labels(text) & current_results)
+                and bool(encounters := _cited_encounters(text, segment_encounters))
+                and max(encounters) < last
+            )
+            if kinds and earlier and kinds <= today:
+                continue
+            kept.append(sentence)
+        if len(kept) != len(sentences):
+            out[key] = _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+_ALLERGY_TITLE = re.compile(r"\ballerg", re.IGNORECASE)
+
+
+def _clinic_allergies_in_home(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
+    """Round 13 #3 — "Earlier record (2025-11-14): Chief Complaints: occasional palpitations.
+    Allergy: penicillin (rash)" under Past Medical & Surgical History (e2e r13 e1): a clinic
+    allergy — a labelled record sentence, or an uncited one continuing a record's line — is written
+    in the template's allergies section, with its record label, and once: the section stating the
+    same fact already keeps it there. The rest of the record keeps its label. A template with no
+    allergies section (the revisit's) is left alone."""
+    home = next((k for k in keys if _ALLERGY_TITLE.search(plan.heading_title(k))), None)
+    if home is None:
+        return
+    for key in keys:
+        title = plan.heading_title(key)
+        if key == home or _DEMOGRAPHICS_TITLE.search(title) or not out.get(key, "").strip():
+            continue
+        if not _ALLERGY_TEXT.search(out[key]) or "earlier record" not in out[key].lower():
+            continue
+        body = out[key]
+        line_count = len(body.split("\n"))
+        sentences = _sentences(body)
+        kept: list[_Sentence] = []
+        moved: list[str] = []
+        line: int | None = None
+        label = ""  # the record label the line's sentences carry, "" outside a record
+        pending = False  # the labelled sentence moved; the next continuation takes the label
+        for sentence in sentences:
+            if sentence.line != line:
+                line, label, pending = sentence.line, "", False
+            m = _RECORD_OR_ENCOUNTER_LEAD.match(sentence.text)
+            if m is not None:
+                label = (
+                    f"{m.group('label')}: "
+                    if m.group("label").lower().startswith("earlier record")
+                    else ""
+                )
+                pending = False
+                labelled, continuing = bool(label), False
+            else:
+                continuing = bool(label) and not _CITATION.search(sentence.text)
+                labelled = False
+                if not continuing:
+                    label, pending = "", False
+            if (labelled or continuing) and _ALLERGY_TEXT.search(sentence.text):
+                text = (
+                    sentence.text.strip()
+                    if labelled
+                    else _with_lead(_LIST_MARKER.sub("", sentence.text).strip(), label)
+                )
+                moved.append(text)
+                pending = pending or labelled
+                continue
+            if pending and continuing:
+                sentence.text = _with_lead(_LIST_MARKER.sub("", sentence.text).strip(), label)
+                pending = False
+            kept.append(sentence)
+        if not moved:
+            continue
+        out[key] = _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+        for text in moved:
+            target = out.get(home, "")
+            stated = {_fact_words(s.text) for s in _sentences(target)}
+            if _fact_words(text) in stated:
+                continue
+            out[home] = (
+                text
+                if not target.strip() or _PLACEHOLDER_TEXT.match(target)
+                else f"{target.rstrip()} {_closed(text)}"
+            )
+
+
 def postprocess_note(
     plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
 ) -> PostPassResult:
@@ -3879,6 +4206,8 @@ def postprocess_note(
             # Round 12 b, d — an earlier record in parentheses is its own sentence.
             text = _unwrapped_records(text, entries, spoken_vocab)
             text = _record_verb_label(_one_record_label(text), entries)
+            # Round 13 #3 — a clinic sheet's "Chief Complaints:" field name is not note text.
+            text = _without_record_field_names(text)
             # Round 10 #2 — "Earlier record" only on what a dated clinic record states.
             text = _checked_record_labels(
                 text,
@@ -3962,6 +4291,9 @@ def postprocess_note(
             # and date too (e2e r7: the allopurinol allergy, surgeries, thyroid histology).
             out[key] = _label_history(out[key], history, entries, spoken_vocab)
             out[key] = _label_short_history(out[key], phrases, spoken_vocab)
+            # Round 13 #2, #3 — the pre-summary's absence out, a short clinic fact dated.
+            out[key] = _without_unheld_absences(out[key], entries, spoken_lines, _flagger(key))
+            out[key] = _label_held_short_facts(out[key], entries, spoken_vocab)
             continue
         if _EXAM_TITLE.search(title):
             out[key] = _split_earlier_results(out[key], results, spoken)
@@ -3970,7 +4302,14 @@ def postprocess_note(
         # record carries is that record's.
         out[key] = _label_history(out[key], history, entries, spoken_vocab)
         out[key] = _label_short_history(out[key], phrases, spoken_vocab)
+        # Round 13 #2, #3 — the pre-summary's absence out, a short clinic fact dated (a diagnosis
+        # section's own statement is the diagnosis rule's).
+        out[key] = _without_unheld_absences(out[key], entries, spoken_lines, _flagger(key))
+        if not _DIAGNOSIS_TITLE.search(title):
+            out[key] = _label_held_short_facts(out[key], entries, spoken_vocab)
         if _DIAGNOSIS_TITLE.search(title):
+            # Round 13 #4 — a known diagnosis is not merged with today's reading.
+            out[key] = _known_diagnosis_apart(out[key], entries, spoken_lines, texts)
             out[key] = _diagnosis_as_finding(out[key], texts)
         if _FINDINGS_TITLE.search(title):
             out[key] = _label_earlier_encounter(out[key], times, segment_encounters)
@@ -4007,6 +4346,12 @@ def postprocess_note(
     _reading_written_once(
         plan, out, [key for key in keys if key in out], spoken[0], _measured_values(plan)
     )
+    # Round 13 (lane R input a) — an earlier encounter's reading out of this visit's examination.
+    _earlier_encounter_readings_out_of_exam(
+        plan, out, [key for key in keys if key in out], times, segment_encounters, current_results
+    )
+    # Round 13 #3 — a clinic allergy is written in the template's allergies section.
+    _clinic_allergies_in_home(plan, out, [key for key in keys if key in out])
     # Round 12 e — a clinic record written in several sections is written in its home only.
     _clinic_records_in_home(plan, out, [key for key in keys if key in out])
     for key in keys:
