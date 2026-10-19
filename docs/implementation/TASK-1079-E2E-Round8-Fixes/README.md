@@ -250,3 +250,33 @@ names).
 the realtime lane should fail closed when screening is unavailable; P4 (ArcaAI frozen template vs "Not discussed").
 
 - 2026-10-19 — Step 2 merged (S, B, C) + ALaaS A1 merged; local e2e round 9 run; 12 defects recorded.
+
+## Round-9 fix wave + E2E round 10 (2026-10-19)
+
+Fix lanes merged to dev-2.2 (`789e263e4`): P (post-pass: ledger ids, clinic meds "was on", record labels, HoI
+copy dropped per decision 8 — supersedes TASK-1078 item 3, complaint out of Investigations, vitals/Plan dedupe),
+G (regen guard stems + number words), K (earlier records get a home heading; revisit vitals, snake_case aliases),
+V (no "No plan" negative when orders stated; no "General Exam:" on results; transient failed live turns retry),
+T (FULL_TRANSCRIPT moves to the latest encounter; version `changeNote` "Encounter 1 transcript" / "Append 2nd
+encounter transcript"; shown in the console), U (console previews, "AI generated · for <clinician>"). ALaaS
+`task-1079-r9-alaas` merged (older-encounter runtime no longer announces newer notes; summary row at note.final).
+Defect 10 (run stuck RUNNING) is NOT a bug: the run waited on the 3600 s `n_review` doctor-review step and the
+stack was stopped before it expired; it completed on restart (orphan reconcile). Gates green (437 s); admin-console
+5188, ALaaS 1147 tests green.
+
+Round 10 (consultation `01a152b6-c433-742a-810d-73df1a330669`, regNo 790010): **passed** — ledger ids gone, clinic
+meds "was on", HoI copy dropped, Investigations clean of complaint, ECG in Investigations, regen-guard false gaps
+gone, full transcript in encounter 2 with change notes, guardrail notices not doubled, notifications per
+encounter, run reconcile, sign-off closes. **Still failing:**
+1. Live note empty on both encounters — fails closed (context judge + governed prompt) because the local PG2
+   prompt-screening model is gated (HF 401). Owner decision: approve the model download, or change the policy.
+2. "Earlier record (…)" label now misfires on encounter-1 facts and today's vitals (wrong date, raw "[R1]",
+   invented "Earlier record: No family history documented").
+3. Revisit vitals 142/90 still missing (v1/v3).
+4. BP 150/95 written four times in e1 (Medications, Exam, Investigations, Diagnosis).
+5. v3 Plan lost the medication orders (only the follow-up sentence left).
+6. Coverage checker lacks number-word normalisation ("500 mg" vs "five hundred milligrams" → safety-critical gap).
+7. e1: "fact ledger was not available, so the note was not checked".
+8. Meta sentences: "Examination findings are not detailed in the transcript", heading echoed inside its body.
+9. ALaaS `generated_summary` marked completed at creation; hope_version stays 1 through v2/v3 until sign-off.
+Open owner items: governingRunOf shows bare RUNNING while waiting on review; ALaaS rows for manual/auto close.
