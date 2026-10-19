@@ -395,3 +395,52 @@ no Malayalam script.
 9. Attachment step failed in the driver (missing sha256) — driver fixed, not rerun. Admin console session page takes
    ~25 s to load a large consultation.
 Not covered: TTS (owner: never run). Lane W (on-demand governance) still pending the owner's decision.
+
+## Round-14 fix wave + E2E round 15 (2026-10-19)
+
+Merged on dev-2.2 `bd9f9c5d3`: C (spoken dose confirmation is a medication fact, never a dose_change; "10 mg" =
+"ten milligrams"; seed fact-ledger prompt), S (governed section regenerate keeps every other section — the target was
+dropped when the governing run was superseded), P (repair-instruction residue removed whole; current-visit BP read
+from the next sentence; earlier-encounter vitals dropped from today's exam), V (live: family-history attribution
+guard, label-level "Not discussed" cleanup, "No plan" dropped when orders exist, safety-net advice to Follow-Up,
+chip stoplist + min confidence settings), U (history key-findings batched; 25 s load not reproducible — dev compile),
+K (composer reads BP from the next sentence and keeps the measured-vitals row; restore never duplicates). ALaaS:
+push service worker registered only when push is enabled. Lane A found no code defect (owner decisions below).
+Gates green; harness 4492; worktrees removed.
+
+Round 15: scripted English realistic scenario `01a15403-4386-700a-88e4-f8cc54b7ea39`, ml-en recording
+`01a1540e-1620-71d9-a78f-ba8d78e88c3d`, and a real ALaaS web-UI pass (UI15A, regNo 790020) hosted in an EMR stand-in
+frame (`.e2e-tools/t1079/r14/ui-public/emr-frame.html`; the Browser pane turns popups into same-tab navigation, so
+web_ui's `window.opener` host check is satisfied by framing instead).
+
+**Passed:** attachment (presigned → complete READY, checksum matched); spoken correction kept as 10 mg; section
+regenerate changes only Plan; no "(" residue; no inverted BP gap; live "No plan" gone; full transcript + change notes;
+first-try sign-off (scripted); ALaaS rows. **Real UI:** start, live transcript/note, pause/resume, stop → note ready,
+whole-note feedback, Regenerate note (queued → v2), Versions tab (local time), Sign to EMR through the frame host →
+EMR post accepted → "Note signed to the EMR", read-only, ALaaS summary completed v4 copied.
+
+**Failing:**
+1. ASR: Malayalam script for English speech (metformin line) again; ml-en note incoherent, ledger unavailable,
+   Malayalam-script live chips. — owner decision (model/agent config, lane A options A/B and VAD/max-utterance).
+2. Revisit: encounter-1 pulse still in today's exam; patient speech copied into the note ("Yes! After break fast…",
+   the wife's question in Plan); stress-test referral missing; Recorded Facts lists ASR garbage as medications.
+3. Coverage false gaps: "500 mg" vs "five hundred milligrams" (e1), "1,000" parsed as "000" (e2), eight
+   `unresolved_citation` gaps (model cited fact-ledger ids).
+4. Live: negation lost in Family History; clinic record repeated across four sections; e1 Plan missing the orders;
+   HbA1c sentence in three sections; small talk ("tired due to traffic") in Presenting Complaints; meta line
+   "Patient asked if parents or brothers had heart attacks".
+5. UI/NER: pre-summary panel says "No known allergies documented" despite the penicillin record (safety); first
+   transcript line labelled "Speaker"; chips "years", "Penicillin" as diagnostic procedure.
+6. Section-regenerated Plan content still poor (ASR garbage, Follow-Up copied in); one pii_leak/sensitive_account_id
+   WARNING on the revisit final (likely false positive).
+Not covered: TTS (owner), the revisit through the UI (driven by script only).
+
+### Open owner decisions (cumulative)
+- ASR: (A) English sessions use the stock English model (fallback already on the agent) vs per-mode assignment
+  (reverses TASK-1003 OD-6); (B) trial a Latin-script decode constraint (needs a model load).
+- ml-en agent: enable VAD and/or lower `streaming.maxUtteranceSec` 60 → 15–20 (needs a measurement pass).
+- Lane W (on-demand governance for unscreened published prompts) — recommend instead warming the screened-prompt store
+  before traffic.
+- P4 (ArcaAI frozen template vs "Not discussed"); governingRunOf "waiting on review" display; ALaaS rows on
+  manual/auto close; Surname-comma inversion; identifier exactness; stop-NER budget constant; near-repeat filler list.
+- Pre-existing: `stt.streaming.commit.final_mismatch` logs transcript text (PHI) to stt.log.
