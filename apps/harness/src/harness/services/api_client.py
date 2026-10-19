@@ -154,24 +154,32 @@ class NotePlanEnvelope(BaseModel):
 
     plan: NotePlanV1
     preserved_sections: dict[str, str] = Field(default_factory=dict)
+    #: TASK-1079 N2-C — the latest note version's section text (``previousSections``), which a
+    #: SUPERSEDING run's regression guard compares against. Empty when apps/api sent none.
+    previous_sections: dict[str, str] = Field(default_factory=dict)
 
     @classmethod
     def from_wire(cls, data: dict[str, Any]) -> NotePlanEnvelope:
         if "plan" not in data:
             return cls(plan=NotePlanV1.model_validate(data))
-        raw = data.get("preservedSections")
-        preserved: dict[str, str] = {}
-        if isinstance(raw, dict):
-            preserved = {str(k): v for k, v in raw.items() if isinstance(v, str)}
-        elif isinstance(raw, list):
-            preserved = {
-                str(item["key"]): item["content"]
-                for item in raw
-                if isinstance(item, dict)
-                and isinstance(item.get("content"), str)
-                and item.get("key")
-            }
-        return cls(plan=NotePlanV1.model_validate(data["plan"]), preserved_sections=preserved)
+        return cls(
+            plan=NotePlanV1.model_validate(data["plan"]),
+            preserved_sections=_section_texts(data.get("preservedSections")),
+            previous_sections=_section_texts(data.get("previousSections")),
+        )
+
+
+def _section_texts(raw: Any) -> dict[str, str]:
+    """``[{key, content}]`` or ``{key: content}`` → ``{key: content}``."""
+    if isinstance(raw, dict):
+        return {str(k): v for k, v in raw.items() if isinstance(v, str)}
+    if isinstance(raw, list):
+        return {
+            str(item["key"]): item["content"]
+            for item in raw
+            if isinstance(item, dict) and isinstance(item.get("content"), str) and item.get("key")
+        }
+    return {}
 
 
 class RecordGateResponse(BaseModel):

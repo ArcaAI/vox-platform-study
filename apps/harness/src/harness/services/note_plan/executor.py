@@ -64,6 +64,11 @@ from harness.services.note_plan.postpass import (
     restore_missing_facts,
     settle_coverage,
 )
+from harness.services.note_plan.regen_guard import (
+    is_regression_gap,
+    regression_gaps,
+    settle_regressions,
+)
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import compose_messages
 
@@ -483,6 +488,7 @@ async def execute_plan(
     allow_repair: Callable[[], bool] = lambda: True,
     prime_shared_prefix: bool = False,
     remaining_seconds: Callable[[], float | None] | None = None,
+    previous_sections: Mapping[str, str] | None = None,
 ) -> NotePlanExecution:
     """Run ``plan.calls`` (bounded parallel), merge, check coverage, repair the gaps ONCE.
 
@@ -500,8 +506,14 @@ async def execute_plan(
 
     ``remaining_seconds`` — the caller's remaining time budget (``ActivityBudget``), when it has
     one: a cut-off call's retry grows only as far as that budget pays for (see the module doc).
+
+    ``previous_sections`` — TASK-1079 N2-C, a SUPERSEDING run only: the previous version's section
+    text. A section this run wrote that lost grounded content the previous version stated is a
+    regression gap (``regen_guard.py``): the one repair is asked to restore it, and what it still
+    leaves out stays a gap on the stored note. ``None`` (a first run) changes nothing.
     """
     preserved = dict(preserved_sections or {})
+    previous = dict(previous_sections or {})
     if plan.preserve is not None:
         missing = sorted(set(plan.preserve.section_keys) - set(preserved))
         if missing:
@@ -591,10 +603,20 @@ async def execute_plan(
                     ],
                 }
             )
-        return result
+        # TASK-1079 N2-C — a regenerate that lost what the previous version stated.
+        return settle_regressions(result, _regressions(whole))
+
+    def _regressions(whole: Mapping[str, str]) -> list[CoverageGap]:
+        # A failed group's sections already carry their own gap.
+        guarded = [key for key in regenerated if key not in failed_keys]
+        return regression_gaps(plan, previous, whole, guarded) if previous else []
 
     coverage = _check(0)
     repair_keys = gap_section_keys(plan, coverage)
+    if not repair_keys and coverage.status == "unchecked":
+        # No ledger to check against, but a regression still has its one repair.
+        regressed = {g.section_key for g in coverage.gaps if is_regression_gap(g)}
+        repair_keys = [h.key for h in plan.headings if h.key in regressed]
     repair_skipped: Literal["budget", "disabled"] | None = None
     if repair_keys and plan.coverage.repair_passes < 1:
         repair_skipped = "disabled"
@@ -686,6 +708,9 @@ async def execute_plan(
     coverage = settle_coverage(
         plan, coverage, before, {**preserved, **generated}, written, post.gaps
     )
+    # TASK-1079 N2-C — the regressions of the note as it is stored (the repair and the post-pass
+    # may have restored what the first pass lost).
+    coverage = settle_regressions(coverage, _regressions({**preserved, **generated}))
 
     # TASK-1069 P-5 — what still has no text after the repair is stored as the placeholder line.
     unwritten = tuple(key for key in failed_keys if not _written(generated.get(key)))

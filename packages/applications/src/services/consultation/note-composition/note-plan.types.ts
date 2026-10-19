@@ -256,8 +256,19 @@ export const coverageResultV1Schema = z
 /** A preserved section's current text, which a `section_regen` delivery must carry. */
 export const notePreservedSectionSchema = z.object({ key: z.string(), content: z.string() }).strict();
 
-/** The body of `GET internal/consultations/:id/note-plans/:planId`. */
-export const notePlanEnvelopeSchema = z.object({ plan: notePlanV1Schema, preservedSections: z.array(notePreservedSectionSchema) }).strict();
+/**
+ * The body of `GET internal/consultations/:id/note-plans/:planId`. TASK-1079 N2-C —
+ * `previousSections` is the latest note version cut into its sections, which a SUPERSEDING
+ * harness run compares its regenerate against (never prompt input); optional, so an envelope
+ * cached before the field existed still parses.
+ */
+export const notePlanEnvelopeSchema = z
+  .object({
+    plan: notePlanV1Schema,
+    preservedSections: z.array(notePreservedSectionSchema),
+    previousSections: z.array(notePreservedSectionSchema).optional(),
+  })
+  .strict();
 
 /** What the assemble response hands the harness; the plan itself is fetched by `planId`. */
 export const notePlanRefSchema = z.object({ consultationId: z.string(), mode: z.enum(NOTE_PLAN_MODES), planId: z.string() }).strict();
