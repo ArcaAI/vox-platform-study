@@ -156,6 +156,48 @@ export function temperatureUnitOf(value: number): '°C' | '°F' | null {
   return null;
 }
 
+/** TASK-1079 r9 (D5) — the snake_case spellings of the declared numeric readings. */
+const NUMERIC_VITAL_ALIASES: ReadonlyArray<[keyof ClientVitalsPayload, readonly string[]]> = [
+  ['heartRate', ['heart_rate', 'pulse']],
+  ['respiratoryRate', ['respiratory_rate']],
+  ['temperature', ['temperature_c']],
+  ['oxygenSaturation', ['oxygen_saturation', 'spo2']],
+  ['weightKg', ['weight_kg']],
+  ['heightCm', ['height_cm']],
+  ['bloodGlucose', ['blood_glucose']],
+  ['painScore', ['pain_score']],
+];
+
+/**
+ * TASK-1079 r9 (D5) — the payload with the unambiguous snake_case spellings the ALaaS protocol
+ * documents (`bp_systolic` + `bp_diastolic`, `heart_rate`, `spo2`, …) read as the declared readings.
+ * The tenant schema declares the camelCase names but does not forbid other properties, so such a
+ * payload is accepted at open — and was then rendered as no vitals at all. A declared value always
+ * wins over its alias; a non-numeric alias, or half a blood pressure, is not a reading.
+ */
+function withVitalsAliases(payload: ClientVitalsPayload): ClientVitalsPayload {
+  const source = payload as Record<string, unknown>;
+  const numeric = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+  const text = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+  const vitals: ClientVitalsPayload = { ...payload };
+  if (vitals.bloodPressure === undefined) {
+    const systolic = numeric(source.bp_systolic);
+    const diastolic = numeric(source.bp_diastolic);
+    const bp = text(source.blood_pressure) ?? (systolic !== undefined && diastolic !== undefined ? `${systolic}/${diastolic}` : undefined);
+    if (bp) vitals.bloodPressure = bp;
+  }
+  for (const [key, aliases] of NUMERIC_VITAL_ALIASES) {
+    if (vitals[key] != null) continue;
+    const value = aliases.map((alias) => numeric(source[alias])).find((candidate) => candidate !== undefined);
+    if (value !== undefined) (vitals as Record<string, unknown>)[key] = value;
+  }
+  if (vitals.recordedAt === undefined) {
+    const recordedAt = text(source.recorded_at);
+    if (recordedAt) vitals.recordedAt = recordedAt;
+  }
+  return vitals;
+}
+
 /**
  * Render a CLIENT-supplied vitals object as one prompt line, or `undefined` when it states nothing.
  *
@@ -172,8 +214,9 @@ export function temperatureUnitOf(value: number): '°C' | '°F' | null {
  * statement. `notes` takes a second line: free text of unbounded length folded into the reading
  * list would make the readings unparsable by eye.
  */
-export function formatClientVitalsForPrompt(vitals: ClientVitalsPayload | undefined): string | undefined {
-  if (!vitals) return undefined;
+export function formatClientVitalsForPrompt(payload: ClientVitalsPayload | undefined): string | undefined {
+  if (!payload) return undefined;
+  const vitals = withVitalsAliases(payload);
   const parts: string[] = [];
   const bp = vitals.bloodPressure?.trim();
   if (bp) parts.push(`BP ${bp} mmHg`);
