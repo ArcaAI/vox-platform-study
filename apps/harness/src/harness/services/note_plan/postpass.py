@@ -63,6 +63,15 @@ treatment-history copy of its home section's sentence goes; a history of illness
 this visit opens with today's complaint; a result moved to its home is read against that home's
 statements of THIS visit only.
 
+TASK-1079 (e2e r8) adds, the template still untouched: a model's note on its draft out; the
+composed "Vitals stated in this consultation:" lead and "vitals are not specified" out (readings
+kept, restored readings written without the lead); a greeting out and a bare "S11 E1" a citation;
+"$0.81 \\text{ mg/dL}$" as "0.81 mg/dL"; the illness does not repeat the complaint verbatim (when it
+states something else of this visit); plan and follow-up never carry the same sentence (never
+emptying a section); one "Earlier record (<date>)" label per block, every clinic label in that form
+and dated, clinic vitals labelled in every section; an earlier record under the current examination
+moved to its record home; one "Not discussed"; a short map of clinic misspellings corrected.
+
 :func:`restore_missing_facts` then writes a critical fact (or a Today-block statement) the note leaves
 out into its home section from the ledger (TASK-1078: and today's spoken result and "come back with
 the results" from the transcript), and :func:`settle_coverage` drops the gaps that closed.
@@ -240,12 +249,15 @@ def _sentences(body: str) -> list[_Sentence]:
     return out
 
 
-def _render(sentences: Sequence[_Sentence], line_count: int) -> str:
+def _render(sentences: Sequence[_Sentence], line_count: int, emptied: Collection[int] = ()) -> str:
+    """``sentences`` by line; a line in ``emptied`` left with nothing is not written at all."""
     lines: list[list[_Sentence]] = [[] for _ in range(line_count)]
     for sentence in sentences:
         lines[sentence.line].append(sentence)
     rendered: list[str] = []
-    for kept in lines:
+    for index, kept in enumerate(lines):
+        if not kept and index in emptied:
+            continue
         if kept:
             rendered.append(
                 "".join(
@@ -645,7 +657,7 @@ def _supported_citations(
 
     * A clause naming a dosed drug none of its cited lines names, or one none of whose content
       words (and none of whose numbers) its cited lines state, loses that citation: it is the
-      clinic record's when one earlier record carries it (``From the clinic record (<date>): …``,
+      clinic record's when one earlier record carries it (``Earlier record (<date>): …``,
       its own sentence), cites the transcript line that states it when one does, and is otherwise
       left uncited and flagged — save in a section of reasoning (assessment, diagnosis, plan),
       whose citation names the evidence for a conclusion rather than its words, where it stays.
@@ -740,7 +752,8 @@ def _supported_citations(
             else:
                 current = ""
             date = next((entry.date for entry in holders if entry.date), None)
-            current += "From the clinic record" + (f" ({date})" if date else "") + ": "
+            # TASK-1079 item 8 — one label for every clinic record: "Earlier record (<date>)".
+            current += "Earlier record" + (f" ({date})" if date else "") + ": "
             current += moved + stop
         rendered.append(current)
     return "\n".join(rendered) if changed else body
@@ -1384,6 +1397,8 @@ def _without_internal_tags(body: str) -> str:
     out = _UPPER_TAG.sub(_tag, body)
     for pattern, symbol in _SYMBOLS:
         out = pattern.sub(symbol, out)
+    # TASK-1079 item 4 — "$0.81 \text{ mg/dL}$" → "0.81 mg/dL".
+    out = _plain_latex(out)
     if out != body:
         out = re.sub(r"[ \t]+([.,;:!?])", r"\1", out)
     return out
@@ -1955,6 +1970,34 @@ def _entry_date_of(text: str, entries: Sequence[_Entry]) -> str | None:
     return best[1] if best else None
 
 
+#: TASK-1079 item 8 — the share of a sentence's words one dated entry, and no entry of another
+#: date, must carry to date an "Earlier record:" no entry carries at :data:`_DATING_SHARE`.
+_LOOSE_DATING_SHARE = 1 / 3
+
+
+def _loose_entry_date(text: str, entries: Sequence[_Entry]) -> str | None:
+    """TASK-1079 item 8 — an undated "Earlier record:" carries a date: the one dated entry that
+    states the most of it (a third of its words at least, no tie with another date), else the
+    only date the earlier records carry."""
+    dates = {entry.date for entry in entries if entry.date}
+    tokens = _tokens(_normalise(_ANY_BRACKET.sub(" ", text)))
+    best: dict[str, float] = {}
+    for entry in entries:
+        if not entry.date or not tokens:
+            continue
+        vocab = _Vocab(entry.tokens)
+        share = sum(vocab.has(token) for token in tokens) / len(tokens)
+        best[entry.date] = max(best.get(entry.date, 0.0), share)
+    ranked = sorted(best.items(), key=lambda item: item[1], reverse=True)
+    if (
+        ranked
+        and ranked[0][1] >= _LOOSE_DATING_SHARE
+        and (len(ranked) == 1 or ranked[1][1] < ranked[0][1])
+    ):
+        return ranked[0][0]
+    return next(iter(dates)) if len(dates) == 1 else None
+
+
 def _dated_records(body: str, entries: Sequence[_Entry]) -> str:
     """Item 7 — "Earlier record: …" gains the date of the clinic entry that carries it, and the
     "(from 2025-07-08 note)" form is written as the label every other record carries."""
@@ -1974,7 +2017,7 @@ def _dated_records(body: str, entries: Sequence[_Entry]) -> str:
                 text = _with_lead(text, f"Earlier record ({note.group('date')}): ")
         elif (undated := _UNDATED_RECORD.match(text)) is not None:
             rest = text[undated.end() :]
-            if date := _entry_date_of(rest, entries):
+            if date := _entry_date_of(rest, entries) or _loose_entry_date(rest, entries):
                 text = f"{undated.group('lead')}Earlier record ({date}): {rest}"
         if text != sentence.text:
             sentence.text = text
@@ -2026,6 +2069,17 @@ _HPI_TITLE = re.compile(r"\bhistory of (?:the )?(?:present(?:ing)? )?illness\b|\
 _COMPLAINT_TITLE = re.compile(r"\bcomplaints?\b", re.IGNORECASE)
 
 
+def _cites_visit(text: str, last: int | None) -> bool:
+    """``text`` cites a transcript line of the current encounter (any, when none is known)."""
+    seqs = {
+        int(m.group("encounter")[1:]) if m.group("encounter") else None
+        for body in _CITATION.findall(text)
+        for m in _LABEL_WITH_ENCOUNTER.finditer(body)
+        if m.group("label").startswith(("S", "A"))
+    }
+    return bool(seqs) and (last is None or last in seqs or None in seqs)
+
+
 def _lead_illness_with_today(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
     """TASK-1078 item 3 — a history of illness that states nothing of this visit (e2e r7: only
     earlier records, today's story under the complaint alone) opens with the complaint section's
@@ -2046,13 +2100,7 @@ def _lead_illness_with_today(plan: NotePlanV1, out: dict[str, str], keys: Sequen
         return
 
     def _today(text: str) -> bool:
-        seqs = {
-            int(m.group("encounter")[1:]) if m.group("encounter") else None
-            for body in _CITATION.findall(text)
-            for m in _LABEL_WITH_ENCOUNTER.finditer(body)
-            if m.group("label").startswith(("S", "A"))
-        }
-        return bool(seqs) and (last is None or last in seqs or None in seqs)
+        return _cites_visit(text, last)
 
     if any(_today(s.text) for s in _sentences(out.get(illness, ""))):
         return
@@ -2068,6 +2116,481 @@ def _lead_illness_with_today(plan: NotePlanV1, out: dict[str, str], keys: Sequen
     out[illness] = (
         lead if not body.strip() or _PLACEHOLDER_TEXT.match(body) else f"{lead}\n{body.strip()}"
     )
+
+
+# --- TASK-1079 (e2e r8) ---------------------------------------------------------------------------
+# The note structure (the document template's sections, headings and order) is owner-frozen: each
+# rule rewrites, labels, moves or drops text between the sections the template already has.
+
+#: Item 1 — a model's remark about its own draft, bracketed: "(Note: The draft stated 100/80 …)".
+_MODEL_NOTE_BRACKET = re.compile(
+    r"[ \t]*[(\[]\s*(?:note|n\.?\s?b\.?|editor['’]?s?\s+note)\s*[:\-–—]\s*"
+    r"[^()\[\]\n]*(?:\([^()\n]*\)[^()\[\]\n]*)*[)\]]",
+    re.IGNORECASE,
+)
+#: Item 1 — the same remark as its own sentence ("Note: The draft stated …; corrected to …"): a
+#: "Note:" lead AND a word about the draft or its sources. A clinical "Note: …" stays.
+_MODEL_NOTE_LEAD = re.compile(r"^\s*(?:[-*•–—]+\s*)?(?:note|n\.?\s?b\.?)\s*[:\-–—]\s*", re.I)
+_MODEL_NOTE_WORDS = re.compile(
+    r"\b(?:draft\w*|transcript\w*|ledger|repair\w*|correct(?:ed|ion|ions)|discrepanc\w*|"
+    r"directive\w*|instruction\w*|the model)\b",
+    re.IGNORECASE,
+)
+
+
+def _without_model_notes(body: str) -> str:
+    """Item 1 — a model's note about its draft is not note text."""
+    if not body.strip():
+        return body
+    out = _MODEL_NOTE_BRACKET.sub("", body)
+    line_count = len(out.split("\n"))
+    sentences = _sentences(out)
+    kept = [
+        s
+        for s in sentences
+        if not (_MODEL_NOTE_LEAD.match(s.text) and _MODEL_NOTE_WORDS.search(s.text))
+    ]
+    if len(kept) == len(sentences) and out == body:
+        return body
+    if len(kept) != len(sentences):
+        out = _render(kept, line_count, emptied=range(line_count))
+    out = re.sub(r"[ \t]+([.,;:!?])", r"\1", out)
+    return out.strip() or _NOT_DISCUSSED
+
+
+#: Item 3 — transcript labels written as text, not as a citation ("… S11 E1, S23 E1"): only the
+#: encounter-tagged form, so "S1 S2 heard" (heart sounds) is never read as one.
+_BARE_RUN = re.compile(
+    r"\[[^\]]*\]|(?<![\w/-])(?P<run>[SA]\d+\s+E\d+(?:\s*,\s*[SA]\d+\s+E\d+)*)(?![\w/-])"
+)
+#: Item 3 — a greeting, a thank-you or a goodbye: what was said, never what the note records.
+_GREETING = re.compile(
+    r"^(?:good\s+(?:morning|afternoon|evening|day|night)|hello|hi|hey|namaste|namaskaram|"
+    r"welcome|thank\s*you(?:\s+very\s+much)?|thanks|bye|good\s*bye|take\s+care|see\s+you)"
+    r"(?:\s+(?:doctor|doc|sir|madam|ma['’]?am|everyone|all|there))?$",
+    re.IGNORECASE,
+)
+
+
+def _bracketed_bare_labels(body: str) -> str:
+    """Item 3 — "… daily S13 E1." → "… daily [S13 E1].": a label is a citation, never text."""
+
+    def _run(match: re.Match[str]) -> str:
+        run = match.group("run")
+        if run is None:
+            return match.group(0)
+        return "[" + ", ".join(part.strip() for part in run.split(",")) + "]"
+
+    return _BARE_RUN.sub(_run, body)
+
+
+def _without_greetings(body: str) -> str:
+    """Item 3 — a sentence that is only a greeting (its citations aside) is not content."""
+    if not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    kept = [
+        s
+        for s in sentences
+        if not _GREETING.match(
+            re.sub(r"\s+", " ", _CITATION.sub(" ", _LIST_MARKER.sub("", s.text)))
+            .strip()
+            .strip(".,;:!? ")
+        )
+    ]
+    if len(kept) == len(sentences):
+        return body
+    return _render(kept, line_count, emptied=range(line_count)) or _NOT_DISCUSSED
+
+
+#: Item 4 — LaTeX as plain text: "$0.81 \text{ mg/dL}$" → "0.81 mg/dL". The "\t" of "\text" is
+#: often read as a TAB, or dropped ("ext{"), on its way here.
+_LATEX_TEXT = re.compile(
+    r"(?:\\|\t)?(?<![A-Za-z])(?:text|textrm|mathrm|mbox|rm|ext)\s*\{(?P<body>[^{}]*)\}"
+)
+_LATEX_FRAC = re.compile(r"\\frac\s*\{(?P<a>[^{}]*)\}\s*\{(?P<b>[^{}]*)\}")
+_LATEX_REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\\%"), "%"),
+    (re.compile(r"\\cdot\b"), "·"),
+    (re.compile(r"\^\{?2\}?(?![\d}])"), "²"),
+    (re.compile(r"\^\{?3\}?(?![\d}])"), "³"),
+    (re.compile(r"\\[,;:! ]"), " "),
+)
+#: A math span: "$…$" with no space just inside either "$" (so "$5 and $10" is money), or "\(…\)".
+_MATH_SPAN = re.compile(r"\$(?=\S)(?P<a>[^$\n]{1,80}?)(?<=\S)\$|\\\((?P<b>[^\n]{1,80}?)\\\)")
+
+
+def _plain_latex(text: str) -> str:
+    out = _LATEX_TEXT.sub(lambda m: m.group("body"), text)
+    out = _LATEX_FRAC.sub(lambda m: f"{m.group('a')}/{m.group('b')}", out)
+    for pattern, plain in _LATEX_REPLACEMENTS:
+        out = pattern.sub(plain, out)
+    out = _MATH_SPAN.sub(lambda m: m.group("a") or m.group("b") or "", out)
+    if out != text:
+        out = re.sub(r"[ \t]{2,}", " ", out)
+    return out
+
+
+#: Item 2 — a sentence about the note's own inputs, not the patient: "Current vitals are not
+#: specified for this consultation", "No vitals were recorded in this consultation".
+_NO_VITALS_SENTENCE = re.compile(
+    r"^(?:the\s+)?(?:(?:current|today['’]?s|present)\s+)?(?:vitals?|vital signs)\s+"
+    r"(?:are|were|was|is|have\s+been|has\s+been)\s+not\s+(?:specified|stated|recorded|documented|"
+    r"provided|mentioned|available|reported|given|discussed)"
+    r"(?:\s+(?:for|in|during|at)\s+this\s+(?:consultation|visit|encounter))?\s*[.!]?$"
+    r"|^no\s+(?:current\s+)?(?:vitals?|vital signs)\s+(?:were\s+|was\s+|are\s+)?(?:specified|"
+    r"stated|recorded|documented|provided|mentioned|reported|given|available)"
+    r"(?:\s+(?:for|in|during|at)\s+this\s+(?:consultation|visit|encounter))?\s*[.!]?$",
+    re.IGNORECASE,
+)
+
+
+def _without_meta_rows(body: str) -> str:
+    """Item 2 — the composed "Vitals stated in this consultation:" lead is not written (its
+    readings are), and a sentence saying the inputs state no vitals is not note text."""
+    if not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    kept: list[_Sentence] = []
+    changed = False
+    for sentence in _sentences(body):
+        marker = _LIST_MARKER.match(sentence.text)
+        head = marker.group(0) if marker else ""
+        text = sentence.text[len(head) :]
+        if _NO_VITALS_SENTENCE.match(text.strip()):
+            changed = True
+            continue
+        if lead := _VITALS_LEAD.match(text):
+            rest = text[lead.end() :].strip()
+            changed = True
+            if not rest or _PLACEHOLDER_TEXT.match(rest):
+                continue
+            sentence.text = f"{head}{rest[0].upper()}{rest[1:]}"
+        kept.append(sentence)
+    if not changed:
+        return body
+    return _render(kept, line_count, emptied=range(line_count)) or _NOT_DISCUSSED
+
+
+#: Item 8 — every clinic label is "Earlier record (<date>)": "From the clinic record (…):",
+#: "Clinic record:", "Per the previous records:" are the old spellings of it.
+_OLD_RECORD_LEAD = re.compile(
+    r"^(?P<marker>\s*(?:[-*•–—]+\s*)?)(?:(?:from|per|as\s+per)\s+)?(?:the\s+)?"
+    r"(?:clinic(?:'s)?|previous|prior)\s+(?:records?|notes?|case\s+sheets?)\s*"
+    r"(?:\((?P<date>[^)]*)\))?\s*:\s*",
+    re.IGNORECASE,
+)
+
+
+def _one_record_label(body: str) -> str:
+    """Item 8 — the old clinic-record spellings written as "Earlier record (<date>):"."""
+    if not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        if m := _OLD_RECORD_LEAD.match(sentence.text):
+            date = m.group("date")
+            label = f"{m.group('marker')}Earlier record{f' ({date})' if date else ''}: "
+            sentence.text = label + sentence.text[m.end() :]
+            changed = True
+    return _render(sentences, line_count) if changed else body
+
+
+#: Item 8 — "Clinic vitals: …" / "Vitals from the clinic: …": a clinic reading's own lead.
+_CLINIC_VITALS_LEAD = re.compile(
+    r"^(?P<marker>\s*(?:[-*•–—]+\s*)?)(?:(?:clinic|previous|prior|earlier|recorded)\s+"
+    r"(?:vitals?|vital signs)|(?:vitals?|vital signs)\s+(?:from|per|at)\s+(?:the\s+)?clinic"
+    r"(?:\s+records?)?)\s*(?:\((?P<date>[^)]*)\))?\s*:\s*",
+    re.IGNORECASE,
+)
+_RECORD_OR_ENCOUNTER_LEAD = re.compile(
+    r"^(?P<marker>\s*(?:[-*•–—]+\s*)?)(?P<label>(?:earlier record|encounter \d+)"
+    r"(?:\s*\([^)]*\))?)\s*:\s*",
+    re.IGNORECASE,
+)
+
+
+def _label_clinic_vitals(
+    body: str, entries: Sequence[_Entry], spoken: tuple[str, frozenset[str]]
+) -> str:
+    """Item 8 — a clinic reading is the dated earlier record's, in every section: a sentence that
+    cites no transcript line and is led "Clinic vitals:", or every reading of which an earlier
+    record states and no encounter does, is ``Earlier record (<date>): …``."""
+    if not entries or not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        cites = " ".join(_CITATION.findall(sentence.text))
+        if _TRANSCRIPT_LABEL.search(cites) or _RECORD_OR_ENCOUNTER_LEAD.match(sentence.text):
+            continue
+        lead = _CLINIC_VITALS_LEAD.match(sentence.text)
+        if lead is None and _ALREADY_HISTORY.search(sentence.text):
+            continue
+        if lead is not None:
+            head, rest = lead.group("marker"), sentence.text[lead.end() :]
+        else:
+            marker = _LIST_MARKER.match(sentence.text)
+            head = marker.group(0) if marker else ""
+            rest = sentence.text[len(head) :]
+        if not rest.strip():
+            continue
+        readings = _dated_vital_readings(_normalise(_ANY_BRACKET.sub(" ", rest)))
+        dates: list[str] = []
+        today = found = False
+        for values in readings.values():
+            for value in values:
+                if _value_in(spoken[0], value):
+                    today = True
+                    continue
+                holder = next((e for e in entries if _value_in(e.text, value)), None)
+                if holder is not None:
+                    found = True
+                    if holder.date and holder.date not in dates:
+                        dates.append(holder.date)
+        if lead is None and (today or not found):
+            continue
+        if lead is not None and lead.group("date"):
+            dated = f" ({lead.group('date')})"
+        else:
+            dated = f" ({', '.join(sorted(dates, reverse=True))})" if dates else ""
+        sentence.text = f"{head}Earlier record{dated}: {rest[0].upper()}{rest[1:]}"
+        changed = True
+    return _render(sentences, line_count) if changed else body
+
+
+#: Item 9 — where an earlier record under the current examination is written instead: a
+#: comparison section for a reading, else the past history (never the illness, the consent or an
+#: examination of this visit).
+_READING_RECORD_HOMES = (
+    r"\bcompared\b",
+    r"\bpast\b|\bsurgical\b",
+    r"\btreatment\b.*\bhistory\b",
+    r"\bhistory\b",
+)
+_ITEM_RECORD_HOMES = (
+    r"\bpast\b|\bsurgical\b",
+    r"\bcompared\b",
+    r"\btreatment\b.*\bhistory\b",
+    r"\bhistory\b",
+)
+
+
+def _current_exam(title: str) -> bool:
+    return bool(_EXAM_TITLE.search(title)) and not _PAST_TITLE.search(title)
+
+
+def _earlier_out_of_exam(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
+    """Item 9 — the current examination states this consultation's findings only: an earlier
+    record under it moves to the template's section for it (written once); with no such section
+    it stays, labelled."""
+    for key in keys:
+        if not _current_exam(plan.heading_title(key)) or not out.get(key, "").strip():
+            continue
+        homes = [
+            other
+            for other in keys
+            if other != key
+            and not _HPI_TITLE.search(plan.heading_title(other))
+            and not _CONSENT_TITLE.search(plan.heading_title(other))
+            and not _current_exam(plan.heading_title(other))
+        ]
+        moved: list[tuple[str, str]] = []
+        for sentence in _sentences(out[key]):
+            if not EARLIER_RECORD_LEAD.match(sentence.text):
+                continue
+            reading = bool(_dated_vital_readings(_normalise(_ANY_BRACKET.sub(" ", sentence.text))))
+            target = _home(plan, homes, _READING_RECORD_HOMES if reading else _ITEM_RECORD_HOMES)
+            if target is not None:
+                moved.append((sentence.text, target))
+        if not moved:
+            continue
+        gone = {text for text, _ in moved}
+        line_count = len(out[key].split("\n"))
+        kept = [s for s in _sentences(out[key]) if s.text not in gone]
+        out[key] = _render(kept, line_count, emptied=range(line_count)) or _NOT_DISCUSSED
+        for text, target in moved:
+            body = out.get(target, "")
+            if body.strip() and _states(body, text):
+                continue
+            out[target] = (
+                text
+                if not body.strip() or _PLACEHOLDER_TEXT.match(body)
+                else f"{body.rstrip()}\n{text}"
+            )
+
+
+def _illness_without_complaint_copies(
+    plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]
+) -> None:
+    """Item 5 — the history of illness does not repeat the presenting complaint verbatim: a copy
+    of a complaint sentence goes when the illness states something else of this visit; with
+    nothing else of this visit it stays (TASK-1078 item 3 — the illness opens with today)."""
+    times, _ = _encounters(plan)
+    last = max(times) if times else None
+    illness = next((k for k in keys if _HPI_TITLE.search(plan.heading_title(k))), None)
+    complaint = next(
+        (
+            k
+            for k in keys
+            if k != illness
+            and _COMPLAINT_TITLE.search(plan.heading_title(k))
+            and not _PAST_TITLE.search(plan.heading_title(k))
+        ),
+        None,
+    )
+    if illness is None or complaint is None or not out.get(illness, "").strip():
+        return
+    stated = {_repeat_key(s.text) for s in _sentences(out.get(complaint, "")) if _eligible(s.text)}
+    if not stated:
+        return
+    sentences = _sentences(out[illness])
+    copies = [s for s in sentences if _eligible(s.text) and _repeat_key(s.text) in stated]
+    rest = [s for s in sentences if s not in copies]
+    if not copies or not any(_cites_visit(s.text, last) for s in rest):
+        return
+    line_count = len(out[illness].split("\n"))
+    out[illness] = _render(rest, line_count, emptied=range(line_count)) or _NOT_DISCUSSED
+
+
+#: Item 6 — a follow-up statement: a review, a monitoring step, or a return after an interval.
+_FOLLOW_UP_TEXT = re.compile(
+    r"\b(?:review\w*|follow[- ]?up|revisit|re-?check|monitor\w*|next\s+(?:visit|appointment)|"
+    r"appointment)\b|\b(?:in|after)\s+(?:\d+|one|two|three|four|five|six|eight|ten|twelve|a few)"
+    r"\s+(?:days?|weeks?|months?|years?)\b",
+    re.IGNORECASE,
+)
+
+
+def _plan_follow_up_once(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
+    """Item 6 — the plan and the follow-up do not carry the same sentence: a follow-up statement
+    stays under the follow-up, every other one under the plan. A section is never emptied by it."""
+    follow = next((k for k in keys if re.search(r"\bfollow", plan.heading_title(k), re.I)), None)
+    plan_key = next(
+        (
+            k
+            for k in keys
+            if k != follow
+            and re.search(r"\bplan\b", plan.heading_title(k), re.I)
+            and not re.search(r"\bprevious|\bfollow", plan.heading_title(k), re.I)
+        ),
+        None,
+    )
+    if follow is None or plan_key is None:
+        return
+    in_plan = {_repeat_key(s.text): s.text for s in _sentences(out.get(plan_key, ""))}
+    in_follow = {_repeat_key(s.text): s.text for s in _sentences(out.get(follow, ""))}
+    shared = [key for key in in_plan if key in in_follow and _eligible(in_plan[key])]
+    if not shared:
+        return
+    drop: dict[str, set[str]] = {plan_key: set(), follow: set()}
+    for key in shared:
+        drop[plan_key if _FOLLOW_UP_TEXT.search(in_follow[key]) else follow].add(key)
+    for section, dropped in drop.items():
+        if not dropped:
+            continue
+        sentences = _sentences(out[section])
+        kept = [s for s in sentences if _repeat_key(s.text) not in dropped]
+        if not kept:
+            continue  # never empty a section: the copy stays
+        line_count = len(out[section].split("\n"))
+        out[section] = _render(kept, line_count, emptied=range(line_count))
+
+
+def _record_label_once(body: str) -> str:
+    """Item 7 — consecutive sentences carrying the same record or encounter label are one block:
+    the label is written on its first sentence, and the block is one line."""
+    if not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    written = {s.line for s in sentences}
+    previous: _Sentence | None = None
+    label: str | None = None
+    changed = False
+    for sentence in sentences:
+        m = _RECORD_OR_ENCOUNTER_LEAD.match(sentence.text)
+        if m is None:
+            previous, label = sentence, None
+            continue
+        this = re.sub(r"\s+", " ", m.group("label")).lower()
+        if previous is not None and label == this:
+            sentence.text = sentence.text[m.end() :]
+            if sentence.line != previous.line:
+                # A list item written without a stop ("- Pupils BERL") is closed with one.
+                if not previous.text.rstrip().endswith((".", "!", "?", ";", ":", ",")):
+                    previous.text = previous.text.rstrip() + ";"
+                previous.separator = " "
+                sentence.line = previous.line
+            changed = True
+        else:
+            label = this
+        previous = sentence
+    return _render(sentences, line_count, emptied=written) if changed else body
+
+
+def _one_not_discussed(body: str) -> str:
+    """Item 10 — "not discussed" is written one way, "Not discussed", as a section's or a field's
+    whole value; a sentence that says it ("Smoking was not discussed") is left alone."""
+    if not body.strip():
+        return body
+    if re.fullmatch(r"\s*not\s+discussed\s*[.!]?\s*", body, re.IGNORECASE):
+        return _NOT_DISCUSSED
+    out = re.sub(
+        r"(?P<pre>:\s*)not\s+discussed\b",
+        lambda m: f"{m.group('pre')}{_NOT_DISCUSSED}",
+        body,
+        flags=re.IGNORECASE,
+    )
+    return re.sub(
+        r"(?m)(?P<pre>^\s*(?:[-*•–—]+\s*)?|(?<=[.!?])\s+)not\s+discussed(?=\s*[.!]?\s*$)",
+        lambda m: f"{m.group('pre')}{_NOT_DISCUSSED}",
+        out,
+        flags=re.IGNORECASE,
+    )
+
+
+#: Item 11 — misspellings a clinic sheet carries into the note, corrected (owner 2026-10-19:
+#: "ocassional" → "occasional"). A short, conservative map of unambiguous medical misspellings —
+#: a lexicon of the post-pass, deliberately not a spellchecker.
+_MISSPELLINGS: dict[str, str] = {
+    "ocassional": "occasional",
+    "ocasional": "occasional",
+    "occassional": "occasional",
+    "ocassionally": "occasionally",
+    "ocasionally": "occasionally",
+    "occassionally": "occasionally",
+    "hypertention": "hypertension",
+    "diabeties": "diabetes",
+    "breathlesness": "breathlessness",
+    "brethlessness": "breathlessness",
+    "palpitaions": "palpitations",
+    "giddyness": "giddiness",
+    "alergy": "allergy",
+    "alergic": "allergic",
+    "alergies": "allergies",
+    "pateint": "patient",
+    "paitent": "patient",
+    "recieved": "received",
+    "perscribed": "prescribed",
+    "thyroidectmy": "thyroidectomy",
+}
+_MISSPELLING = re.compile(r"\b(?:" + "|".join(_MISSPELLINGS) + r")\b", re.IGNORECASE)
+
+
+def _corrected_misspellings(body: str) -> str:
+    def _fix(match: re.Match[str]) -> str:
+        word = match.group(0)
+        right = _MISSPELLINGS[word.lower()]
+        if word.isupper():
+            return right.upper()
+        return right.capitalize() if word[0].isupper() else right
+
+    return _MISSPELLING.sub(_fix, body)
 
 
 @dataclass
@@ -2106,11 +2629,17 @@ def postprocess_note(
     cut = cut_off_labels(plan)
     for key in keys:
         if key in out:
+            # TASK-1079 items 1, 3, 8 — a model's note on its draft out, a greeting out and a bare
+            # label a citation, every clinic label "Earlier record".
+            text = _without_greetings(_bracketed_bare_labels(_without_model_notes(out[key])))
+            text = _one_record_label(text)
             # TASK-1077 items 1, 2, 3, 5 — internal tags and LaTeX out, a copied directive out,
             # "(Encounter N)" as the citation it stands for, a cut-off line's number out.
-            text = _without_heading_lead(out[key], plan.heading_title(key))
+            text = _without_heading_lead(text, plan.heading_title(key))
             text = _without_entry_headers(text)
             text = _without_directive_echo(_without_internal_tags(text), grams)
+            # TASK-1079 item 2 — the composed vitals row's lead, and "no vitals stated", out.
+            text = _without_meta_rows(text)
             text = _cite_named_encounters(text, spoken_lines, times)
             if _FINDINGS_TITLE.search(plan.heading_title(key)):
                 text = _label_uncited_earlier_readings(text, spoken_lines, times)
@@ -2144,6 +2673,8 @@ def postprocess_note(
         title = plan.heading_title(key)
         # TASK-1077 item 7 — an earlier record carries its date, in the one label form.
         out[key] = _dated_records(out[key], entries)
+        # TASK-1079 item 8 — a clinic reading is the dated earlier record's, in every section.
+        out[key] = _label_clinic_vitals(out[key], entries, spoken)
         if _DEMOGRAPHICS_TITLE.search(title):
             others = set().union(*(keys for other, keys in keys_of.items() if other != key))
             out[key] = _without_repeated_non_identity(out[key], others)
@@ -2173,9 +2704,21 @@ def postprocess_note(
         )
     # TASK-1077 item 6 — what sits under the wrong existing section moves to its own.
     _rehome(plan, out, [key for key in keys if key in out])
+    # TASK-1079 item 9 — the current examination keeps this consultation's findings only.
+    _earlier_out_of_exam(plan, out, [key for key in keys if key in out])
     # TASK-1078 items 6 + 3 — a copy out of its home's shadow; today's story leads the illness.
     _without_copies(plan, out, [key for key in keys if key in out])
     _lead_illness_with_today(plan, out, [key for key in keys if key in out])
+    # TASK-1079 items 5 + 6 — the illness does not repeat the complaint; plan and follow-up do not
+    # carry the same sentence.
+    _illness_without_complaint_copies(plan, out, [key for key in keys if key in out])
+    _plan_follow_up_once(plan, out, [key for key in keys if key in out])
+    for key in keys:
+        if key in out:
+            # TASK-1079 items 8, 7, 10, 11 — every record dated, its label once per block, one
+            # "Not discussed", the clinic's misspellings corrected.
+            text = _record_label_once(_dated_records(out[key], entries))
+            out[key] = _corrected_misspellings(_one_not_discussed(text))
     return PostPassResult(out, gaps)
 
 
@@ -2194,9 +2737,24 @@ _READING = re.compile(r"(?P<text>[^,\[]+?)\s*\[(?P<label>S\d+(?:\s+E\d+)?)\]")
 
 
 def _current_only(text: str) -> str:
-    """The section without its earlier-record sentences: what it states of this consultation."""
+    """The section without its earlier-record sentences: what it states of this consultation.
+    TASK-1079 item 7 — a record's label is written once per block, so an uncited sentence after a
+    labelled one on its line is that record's too; a sentence citing the transcript ends the block.
+    """
     sentences = _sentences(text)
-    kept = [s for s in sentences if not _EARLIER_LEAD.match(s.text)]
+    kept: list[_Sentence] = []
+    line: int | None = None
+    in_record = False
+    for sentence in sentences:
+        if sentence.line != line:
+            line, in_record = sentence.line, False
+        if _EARLIER_LEAD.match(sentence.text):
+            in_record = True
+            continue
+        if in_record and not _TRANSCRIPT_LABEL.search(" ".join(_CITATION.findall(sentence.text))):
+            continue
+        in_record = False
+        kept.append(sentence)
     return text if len(kept) == len(sentences) else _render(kept, len(text.split("\n")))
 
 
@@ -2415,7 +2973,9 @@ def _restore_return_with_results(
     ]
     if not lines:
         return
-    if any(_RETURN_STATED.search(_ANY_BRACKET.sub(" ", out[key])) for key in wanted):
+    # TASK-1079 — read on what the note states of THIS visit: an earlier record's "review with
+    # reports" (a 2025 clinic plan) never stands in for today's "come back with the results".
+    if any(_RETURN_STATED.search(_ANY_BRACKET.sub(" ", _current_only(out[key]))) for key in wanted):
         return
     home = _home(plan, wanted, (r"^plan\b", r"\bplan\b(?!.*\bprevious)", r"\bfollow"))
     if home is None:
@@ -2499,9 +3059,9 @@ def restore_missing_facts(
                             f"{reading.group('text').strip()} [{reading.group('label')}]"
                         )
         if readings:
-            out[exam] = _insert(
-                out[exam], f"Vitals stated in this consultation: {', '.join(readings)}."
-            )
+            # TASK-1079 item 2 — the readings, never the composed row's "Vitals stated in this
+            # consultation:" lead.
+            out[exam] = _insert(out[exam], f"{', '.join(readings)}.")
     return out, restored
 
 

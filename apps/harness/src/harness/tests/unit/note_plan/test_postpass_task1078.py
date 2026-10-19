@@ -106,7 +106,7 @@ def test_a_clinic_label_never_carries_over_to_the_next_sentence() -> None:
         PLAN_R5,
     )
     assert out == (
-        "From the clinic record: T. NEBICARD 5MG 1-0-1, T. CLOPILET A 75MG 0-1-0. Metformin "
+        "Earlier record: T. NEBICARD 5MG 1-0-1, T. CLOPILET A 75MG 0-1-0. Metformin "
         "increased from 500 mg to one thousand milligrams twice daily [S60 E2, S7 E1]."
     )
 
@@ -118,7 +118,7 @@ def test_a_clinic_label_is_never_written_with_nothing_after_it() -> None:
         PLAN_R5,
     )
     assert out == (
-        "Allergic to penicillin [S5 E1]. From the clinic record (2025-06-20): Occasional ethanol "
+        "Allergic to penicillin [S5 E1]. Earlier record (2025-06-20): Occasional ethanol "
         "consumption."
     )
     assert "):." not in out and ": ." not in out

@@ -189,7 +189,8 @@ def test_a_sentence_already_naming_its_encounter_is_left_alone() -> None:
 
 def test_a_clause_its_citation_does_not_state_is_written_as_the_clinic_record() -> None:
     out = _run("Risk Factors & Exposures", "Occasional ethanol consumption [S18 E1].")
-    assert out == "From the clinic record (2025-06-20): Occasional ethanol consumption."
+    # TASK-1079 item 8 — one label for every clinic record.
+    assert out == "Earlier record (2025-06-20): Occasional ethanol consumption."
 
 
 def test_a_number_its_citation_lacks_gains_the_line_that_states_it() -> None:
@@ -261,9 +262,8 @@ def test_a_reading_the_current_encounter_states_is_written_into_an_empty_examina
         "plan_of_care": "ECG and troponin [S9 E1].",
     }
     out, _ = restore_missing_facts(plan, sections, list(sections))
-    assert out["physical_examination"] == (
-        "Vitals stated in this consultation: BP 150/95 mmHg [S8 E1]."
-    )
+    # TASK-1079 item 2 — the readings, never the composed row's lead.
+    assert out["physical_examination"] == "BP 150/95 mmHg [S8 E1]."
 
 
 def test_an_examination_that_states_the_reading_is_left_alone() -> None:
