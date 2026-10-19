@@ -105,6 +105,13 @@ export interface GoverningEngineMarker {
   readonly waitingOn?: GoverningRunWaitingOn;
   /** TASK-1068 — when the current wait began, ISO-8601. */
   readonly waitingSince?: string;
+  /**
+   * TASK-1079 r14 — the sections THIS run regenerates, when a governed SECTION regenerate started it
+   * (`supersedeGoverningRun` with `sectionKeys`). The live handoff composes a `section_regen` plan for
+   * this run alone, so every other section is carried from the latest version unchanged. Absent on a
+   * whole-note run; never inherited by the run that supersedes this one.
+   */
+  readonly regenerateSectionKeys?: readonly string[];
 }
 
 /**
@@ -177,7 +184,12 @@ export function readGoverningEngineMarker(metadata: unknown): GoverningEngineMar
     ...(isGoverningRunStatus(marker.supersededRunStatus) ? { supersededRunStatus: marker.supersededRunStatus } : {}),
     ...(isWaitingOn(marker.waitingOn) ? { waitingOn: marker.waitingOn } : {}),
     ...(isWaitingOn(marker.waitingOn) && typeof marker.waitingSince === 'string' ? { waitingSince: marker.waitingSince } : {}),
+    ...(isSectionKeyList(marker.regenerateSectionKeys) ? { regenerateSectionKeys: [...marker.regenerateSectionKeys] } : {}),
   };
+}
+
+function isSectionKeyList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.length > 0 && value.every((key) => typeof key === 'string' && key.length > 0);
 }
 
 const GOVERNING_RUN_WAITING_ON: readonly GoverningRunWaitingOn[] = ['HUMAN_REVIEW', 'GUARDRAIL_HOLD'];
@@ -264,6 +276,7 @@ export function withGoverningEngineMarker(metadata: unknown, marker: GoverningEn
       ...(marker.waitingOn && (!marker.runStatus || marker.runStatus === 'RUNNING')
         ? { waitingOn: marker.waitingOn, ...(marker.waitingSince ? { waitingSince: marker.waitingSince } : {}) }
         : {}),
+      ...(marker.regenerateSectionKeys?.length ? { regenerateSectionKeys: [...marker.regenerateSectionKeys] } : {}),
     },
   };
 }

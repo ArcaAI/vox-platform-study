@@ -1484,6 +1484,8 @@ const LIVE_CAPTURE_STATUSES: ReadonlySet<string> = new Set(['OPEN', 'RECORDING',
  * treated as "not ready yet" (the durable lane reads the handoff again).
  */
 const NOTE_PLAN_FAIL_CLOSED_CODES: ReadonlySet<string> = new Set([NOTE_INPUT_EXCEEDS_CONTEXT, 'NOTE_MODEL_CONTEXT_UNDECLARED']);
+/** TASK-1079 r14 — a governed section regenerate's target the note cannot serve (unknown section, no note). */
+const SECTION_REQUEST_REFUSALS: ReadonlySet<string> = new Set(['NOTE_SECTION_UNKNOWN', 'NOTE_SECTION_REGEN_NO_DRAFT']);
 
 /**
  * The DEFAULT of how long a live-handoff read waits for an in-flight note-plan composition before
@@ -9979,13 +9981,17 @@ return 0`;
       ...(typeof consultation?.segmentSeqHead === 'number' ? { notePlanSegmentHead: consultation.segmentSeqHead } : {}),
       ...(runId ? { notePlanRunId: runId } : {}),
     };
+    // TASK-1079 r14 — a governed SECTION regenerate: the marker names this run and the sections it
+    // rewrites; every other section is carried from the latest version unchanged.
+    const marker = runId ? readGoverningEngineMarker(consultation?.metadata) : null;
+    const sectionKeys = marker?.workflowRunId === runId ? marker?.regenerateSectionKeys : undefined;
     let planned: LiveHandoffRecordWithPlan;
     try {
       // The department's frozen note shape decides the plan's sections — the headings the
       // finalizer's own prompt lists (`document_headings`); the tenant default would disagree.
       const summary = await this.notePlanComposer!.composeNotePlan(
         consultationId,
-        { tenantId, mode: 'final' },
+        sectionKeys?.length ? { tenantId, mode: 'section_regen', sectionKeys: [...sectionKeys] } : { tenantId, mode: 'final' },
         { documentTemplateSlug: record.documentTemplateSlug ?? null },
       );
       planned = { ...fresh, ...composedFor, notePlanRef: summary.notePlanRef };
@@ -9993,12 +9999,14 @@ return 0`;
         message: 'Note plan composed for the live handoff',
         consultationId,
         planId: summary.notePlanRef.planId,
+        mode: summary.notePlanRef.mode,
         strategy: summary.strategy,
         callCount: summary.callCount,
       });
     } catch (error) {
       const code = refusalCode(error);
-      if (!code || !NOTE_PLAN_FAIL_CLOSED_CODES.has(code)) throw error;
+      // A section target the note cannot serve fails closed too: re-reading would only refuse again.
+      if (!code || !(NOTE_PLAN_FAIL_CLOSED_CODES.has(code) || (sectionKeys?.length && SECTION_REQUEST_REFUSALS.has(code)))) throw error;
       planned = { ...fresh, ...composedFor, notePlanError: code };
       await this.failNotePath(consultationId, consultation, code);
     }

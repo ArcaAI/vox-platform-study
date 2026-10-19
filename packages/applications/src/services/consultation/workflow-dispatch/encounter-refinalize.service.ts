@@ -57,14 +57,16 @@ interface RefinalizeInput {
   /** `explicit`: the job id the caller already minted and will hand back. */
   jobId?: string;
   /**
-   * `explicit`: regenerate only these sections (a `section_regen` plan on the harness-doc lane). The
-   * governed lane re-finalises the whole note through its graph, which has no section entry.
+   * `explicit`: regenerate only these sections — a `section_regen` plan on the harness-doc lane; on the
+   * governed lane the superseding run's marker names them and its live handoff composes that plan.
    */
   sectionKeys?: readonly string[];
 }
 
 /** Composer refusals that fail the note path closed (never a run over truncated input). */
 const PLAN_FAIL_CLOSED_CODES: ReadonlySet<string> = new Set([NOTE_INPUT_EXCEEDS_CONTEXT, 'NOTE_MODEL_CONTEXT_UNDECLARED']);
+/** Section-regenerate refusals: the target cannot be served, so the request fails — never widened to the whole note. */
+const SECTION_REQUEST_REFUSALS: ReadonlySet<string> = new Set(['NOTE_SECTION_UNKNOWN', 'NOTE_SECTION_REGEN_NO_DRAFT']);
 
 /**
  * Re-finalises a consultation's note after every stop that adds speech to it (encounter 2 and
@@ -331,6 +333,8 @@ export class EncounterRefinalizeService {
       userId: input.userId ?? null,
       triggerId,
       authoredContext: await rebuildAuthoredContext(this.contextItemRepository, this.secretsService, consultation.id),
+      // TASK-1079 r14 — a section regenerate rewrites only these sections; the rest are preserved.
+      ...(input.sectionKeys?.length ? { sectionKeys: [...input.sectionKeys] } : {}),
     });
     // Only a superseding run reports SUMMARIZING: a duplicate starts nothing that would settle it.
     if (result.superseded) {
@@ -378,7 +382,9 @@ export class EncounterRefinalizeService {
         ).notePlanRef;
       } catch (error) {
         const code = refusalCode(error);
-        if (code && PLAN_FAIL_CLOSED_CODES.has(code)) return this.fail(consultation.id, claimKey, 'harness-doc', code, 'note plan refused');
+        if (code && (PLAN_FAIL_CLOSED_CODES.has(code) || (sectionKeys && SECTION_REQUEST_REFUSALS.has(code)))) {
+          return this.fail(consultation.id, claimKey, 'harness-doc', code, 'note plan refused');
+        }
         // Same posture as the auto-pipeline: start without a plan; the run's assemble composes or refuses.
         this.logger.warn({
           message: 'Note plan could not be composed for the re-finalisation — starting without a plan',

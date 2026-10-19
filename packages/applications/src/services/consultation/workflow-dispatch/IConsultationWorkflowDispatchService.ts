@@ -200,6 +200,12 @@ export interface SupersedeGoverningRunInput {
    * supersede).
    */
   readonly guardrailOverrideNoticeIds?: readonly string[];
+  /**
+   * TASK-1079 r14 — a SECTION regenerate: the only sections the fresh run rewrites. Recorded on the
+   * marker for the new run (`regenerateSectionKeys`), so its live handoff composes a `section_regen`
+   * plan and every other section is carried from the latest version unchanged. Omitted ⇒ the whole note.
+   */
+  readonly sectionKeys?: readonly string[];
 }
 
 export interface SupersedeGoverningRunResult {
