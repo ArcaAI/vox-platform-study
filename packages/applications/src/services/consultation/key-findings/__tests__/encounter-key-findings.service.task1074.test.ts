@@ -92,3 +92,19 @@ describe('EncounterKeyFindingsService.forNote', () => {
     expect(await service.forNote({ consultationId: 'c-1', encounterSeq: 1, content: NOTE_1 })).toBeNull();
   });
 });
+
+describe('EncounterKeyFindingsService.forNotes (TASK-1079 r14-u — batched read)', () => {
+  it('serves N notes with ONE snapshot read, ONE entity read per snapshot and ONE hygiene election', async () => {
+    const { service, contextItems, namedEntities } = make();
+    const results = await service.forNotes([
+      { consultationId: 'c-1', encounterSeq: 1, content: NOTE_1 },
+      { consultationId: 'c-1', encounterSeq: 1, content: NOTE_1 },
+      { consultationId: 'c-1', encounterSeq: 2, content: 'Your sugars are high.' },
+      { consultationId: 'c-1', encounterSeq: null, content: 'x' },
+    ]);
+    expect(results.map((r) => r?.keyFindingsEncounterSeq ?? null)).toEqual([1, 1, 2, null]);
+    expect(results[0]?.keyFindings.map((f) => f.text)).toEqual(['penicillin', 'troponin']);
+    expect(contextItems.findPreSummaries).toHaveBeenCalledTimes(1);
+    expect(namedEntities.findByContextItem).toHaveBeenCalledTimes(2);
+  });
+});
