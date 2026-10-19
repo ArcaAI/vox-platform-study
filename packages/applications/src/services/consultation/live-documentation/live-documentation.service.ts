@@ -1195,6 +1195,11 @@ interface LiveSession {
    * competing generation.
    */
   inFlight?: boolean;
+  /**
+   * TASK-1079 r12 lane L — epoch ms at which the running generation was claimed. Read only by
+   * `runStop`, which reports a turn it supersedes (its age) instead of dropping it silently.
+   */
+  generationClaimedAt?: number;
   /** TASK-891 B3 — a flush was requested mid-generation; run one trailing re-run on completion. */
   coalescedFlush?: boolean;
   /**
@@ -3742,6 +3747,21 @@ return 0`;
       // supersedes a generation still in flight — its slot is freed now, and its late answer is
       // dropped as stale — and closes on the LAST GOOD note. The transcript tail's NOTE is the
       // finalizer's; its ENTITIES are extracted below (owner amendment: NER only, never a generation).
+      //
+      // TASK-1079 r12 lane L — the superseded turn's late answer leaves through `dropStale`, which logs
+      // nothing; e2e rounds 10, 12a and 12b each closed on an EMPTY live note this way (the only turn
+      // was still in its TEXT call at stop) with no line saying the turn ever ran. Say it here, once.
+      if (session.inFlight) {
+        this.logger.warn({
+          message: 'Live turn still in flight at stop — superseded; the live note closes on the last good note',
+          consultationId,
+          // PHI-safe: an age, counters and a flag — never the note or the transcript.
+          inFlightMs: session.generationClaimedAt === undefined ? null : Date.now() - session.generationClaimedAt,
+          hasLiveNote: (session.lastPayload?.sections.length ?? 0) > 0 || !!session.lastPayload?.runningSummary?.trim(),
+          flushCount: session.flushCount,
+          generation: session.generation,
+        });
+      }
       session.generation += 1;
       session.abortController?.abort();
       finalPayload = session.lastPayload ?? null;
@@ -4359,6 +4379,7 @@ return 0`;
 
     // Supersede any in-flight generation: abort its HTTP calls and claim a new id.
     const myGeneration = ++session.generation;
+    session.generationClaimedAt = Date.now();
     session.abortController?.abort();
     const abortController = new AbortController();
     session.abortController = abortController;
