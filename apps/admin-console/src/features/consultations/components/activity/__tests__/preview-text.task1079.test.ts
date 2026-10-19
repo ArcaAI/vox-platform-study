@@ -65,3 +65,16 @@ describe('previewText', () => {
     expect(previewText('NOTE', '{not json} but text')).toBe('{not json} but text');
   });
 });
+
+describe('round 9 (lane U) — placeholder lines', () => {
+  it('skips bare headings, placeholder values and bare "Not discussed"', () => {
+    const content = 'Not discussed\nAllergies & Contraindications:\nName: Not stated\nHistory: None\nChief complaint: cough for 3 days\nPlan: rest and fluids';
+    expect(previewText('NOTE', content)).toBe('Chief complaint: cough for 3 days\nPlan: rest and fluids');
+  });
+  it('keeps real "Label: value" lines', () => {
+    expect(previewText('NOTE', 'Name: Asha Menon')).toBe('Name: Asha Menon');
+  });
+  it('returns null when only placeholders remain', () => {
+    expect(previewText('NOTE', 'Allergies:\nNot discussed')).toBeNull();
+  });
+});

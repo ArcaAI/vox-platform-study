@@ -46,11 +46,18 @@ function jsonText(content: string): string | null {
   return text.trim() === '' ? null : text;
 }
 
+/** A bare "Heading:" line, a "Label: Not stated / Not discussed / None" placeholder, or a bare "Not discussed". */
+const BARE_LABEL = /^[^:]{1,80}:$/;
+const PLACEHOLDER = /^(?:[^:]{1,80}:\s*)?(?:not\s+(?:stated|discussed|documented|mentioned|recorded|reported|provided|applicable)|none|n\/a|nil)\.?$/i;
+
 function cleanLine(line: string): string {
   let text = line.trim();
   if (HEADING.test(text) || RULE.test(text)) return '';
   text = text.replace(LIST_MARKER, '');
-  return text.replace(/\s+/g, ' ').trim();
+  text = text.replace(/\s+/g, ' ').trim();
+  const plain = text.replace(/\*\*|__/g, '').trim();
+  if (BARE_LABEL.test(plain) || PLACEHOLDER.test(plain)) return '';
+  return text;
 }
 
 export function previewText(_kind: string, content: string | null | undefined): string | null {

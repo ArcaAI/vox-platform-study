@@ -82,6 +82,7 @@ export function countHumanEdits(entries: readonly ActivityEntry[]): number {
 const CHANGE_SOURCE_LABEL: Record<string, string> = {
   ai: 'AI generated',
   ai_generated: 'AI generated',
+  ai_model: 'AI generated',
   manual: 'Edited by clinician',
   user_edit: 'Edited by clinician',
   initial: 'Created',
@@ -99,9 +100,13 @@ export function changeSourceLabel(source: string | null | undefined): string {
  * (lane B; read defensively — an older gateway does not, and `null` means "no name"), else the actor
  * id, else "System". `id` stays for hover / copy.
  */
-export function authorLabel(record: { changedBy?: string | null; changedByName?: unknown }): { name: string; id: string | null } {
+export function authorLabel(record: { changedBy?: string | null; changedByName?: unknown; changeSource?: unknown }): { name: string; id: string | null } {
   const id = record.changedBy ?? null;
   const display = typeof record.changedByName === 'string' && record.changedByName.trim() !== '' ? record.changedByName : null;
+  // An AI-sourced version was written by the model; the clinician is only who it ran for.
+  if (typeof record.changeSource === 'string' && CHANGE_SOURCE_LABEL[record.changeSource] === 'AI generated') {
+    return { name: display ? `for ${display}` : 'System', id };
+  }
   return { name: display ?? id ?? 'System', id };
 }
 
