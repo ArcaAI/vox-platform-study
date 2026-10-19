@@ -65,6 +65,7 @@ import {
 } from './labelled-transcript.renderer';
 import { groupAllergies, groupMedicationLines, isMeasuredVital, type MedicationLine, type SubstanceGroup } from './medication-currency';
 import { readingsStatedIn, visitReadings, withSupersedingReadings, type StatedReading } from './stated-vitals';
+import { elapsedMinutes } from './elapsed-minutes';
 import {
   HISTORY_LABEL_PREFIX,
   PRE_SUMMARY_HISTORY_LABEL,
@@ -943,7 +944,7 @@ function elapsedBetween(from: string | null | undefined, to: string | null | und
   if (!from || !to) return null;
   const ms = new Date(to).getTime() - new Date(from).getTime();
   if (!Number.isFinite(ms) || ms < 0) return null;
-  const minutes = Math.round(ms / 60_000);
+  const minutes = elapsedMinutes(ms);
   if (minutes < 120) return `${minutes} minute${minutes === 1 ? '' : 's'}`;
   const hours = Math.round(minutes / 60);
   if (hours < 48) return `${hours} hours`;

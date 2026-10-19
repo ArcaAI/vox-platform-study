@@ -562,3 +562,29 @@ export function groundEntitiesInNote<T extends Pick<LiveSummaryEntityDto, 'text'
     return at ? { ...entity, start: at.start, end: at.end } : entity;
   });
 }
+
+/**
+ * TASK-1079 item 5 (e2e r8) — the live payload carries TWO chip lists from two producers: the NER
+ * tool's `entities` and the findings node's `findings`. Each passed the hygiene alone, so one mention
+ * could stand in both ("penicillin" MEDICATION beside "penicillin" ALLERGY, "BP 150/95" twice). The
+ * served Key Findings pass the whole union through one hygiene; this does the same for the two live
+ * lists: one `sanitizeLiveEntities` over `[...findings, ...entities]` (the tenant's own findings node
+ * wins a tie), then each survivor goes back to the list it came from. Offsets and every other field of
+ * a survivor are carried as the hygiene returns them; `note` is the context (allergy, bare values).
+ */
+export function reconcileLiveEntitySets<T extends Pick<LiveSummaryEntityDto, 'text' | 'type'>>(
+  entities: readonly T[],
+  findings: readonly T[],
+  note: string,
+  options: EntityHygieneOptions = {},
+): { entities: T[]; findings: T[] } {
+  type Tagged = T & { __list: 'entities' | 'findings' };
+  const tagged: Tagged[] = [
+    ...findings.map((entry) => ({ ...entry, __list: 'findings' as const })),
+    ...entities.map((entry) => ({ ...entry, __list: 'entities' as const })),
+  ];
+  const survivors = sanitizeLiveEntities(tagged, { contextText: note, ...options });
+  const take = (list: 'entities' | 'findings'): T[] =>
+    survivors.filter((entry) => entry.__list === list).map(({ __list: _list, ...rest }) => rest as unknown as T);
+  return { entities: take('entities'), findings: take('findings') };
+}

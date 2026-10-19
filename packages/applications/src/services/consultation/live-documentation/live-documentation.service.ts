@@ -163,7 +163,7 @@ import type { HarnessLiveAssistProposalDto, HarnessLiveSummaryRequest, HarnessRe
 // re-implementing the two-branch snapshot fold beside it.
 import { HarnessLiveAssistService } from '../harness/harness-live-assist.service';
 import { DEFAULT_MAX_FINDINGS, parseImportantFindings } from './realtime/parse-findings';
-import { groundEntitiesInNote, sanitizeLiveEntities, type EntityHygieneOptions } from './realtime/entity-hygiene';
+import { groundEntitiesInNote, reconcileLiveEntitySets, sanitizeLiveEntities, type EntityHygieneOptions } from './realtime/entity-hygiene';
 import { resolveNerModelSelection } from '../shared/resolveNerModelSelection';
 import { verifyCorrectionProposals } from './realtime/verify-corrections';
 import {
@@ -4935,7 +4935,7 @@ return 0`;
     // the note on screen is not the one this turn's transcript was meant for) the grounding below
     // would answer `[]` and the clinician would see no highlight at all, although NER found them.
     const entityHygiene = await this.entityHygieneFor(session);
-    const entities = this.publishableEntities([...priorEntities, ...extracted], runningSummary, textFailed || graph?.run.failed === true, entityHygiene);
+    const publishable = this.publishableEntities([...priorEntities, ...extracted], runningSummary, textFailed || graph?.run.failed === true, entityHygiene);
     // Lane N — findings go through the SAME grounding function, deliberately. A finding whose
     // surface form does not survive in the rendered note is DROPPED for the identical reason an
     // entity is: there is nothing to anchor a highlight to, and — because the findings pass reads
@@ -4943,7 +4943,10 @@ return 0`;
     // candidate. Merging with the prior set preserves the running highlight across flushes, since
     // each pass only sees the new delta while the note is cumulative.
     const priorFindings = session.lastPayload?.findings ?? [];
-    const findings = this.groundEntitiesToNote([...priorFindings, ...flushFindings], runningSummary, entityHygiene);
+    const groundedFindings = this.groundEntitiesToNote([...priorFindings, ...flushFindings], runningSummary, entityHygiene);
+    // TASK-1079 item 5 — and one mention is one chip across the two lists (penicillin as medication AND
+    // allergy, "BP 150/95" in both), as the served Key Findings read the union.
+    const { entities, findings } = reconcileLiveEntitySets(publishable, groundedFindings, runningSummary, entityHygiene);
     // Vitals accumulate across flushes (NER only sees the new delta) — a later
     // non-null value wins, prior values persist. Absent until one is seen.
     const vitals = this.mergeVitals(session.lastPayload?.vitals, flushVitals);

@@ -33,6 +33,7 @@
 import { ContextItemType } from '@arcaai/domains';
 
 import { ENCOUNTER_RECAP_SCHEMA } from '../fact-ledger/encounter-recap.renderer';
+import { elapsedMinutes } from '../note-composition/elapsed-minutes';
 import {
   CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_DEFAULT,
   CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_KEY,
@@ -352,7 +353,7 @@ function previousVisitLines(block: {
 }): string[] {
   // TASK-1075 item 5 — the interval itself, never the clock time: e2e r4 copied "runs from this
   // encounter, 2026-10-18 08:25 UTC" into the note as "runs from 2026-10-18 08:25 UTC".
-  const interval = block.elapsedMs !== null && block.elapsedMs >= 0 ? duration(block.elapsedMs) : null;
+  const interval = block.elapsedMs !== null && block.elapsedMs >= 0 ? duration(block.elapsedMs, block.fromStart) : null;
   const lines = interval
     ? [
         `Interval since last visit: ${interval} (Encounter ${block.seq} ${block.fromStart ? 'began' : 'ended'} ${interval} before this visit began) — write the interval as "${interval}", never as a clock time.`,
@@ -367,8 +368,11 @@ function previousVisitLines(block: {
 const plural = (count: number, unit: string): string => `${count} ${unit}${count === 1 ? '' : 's'}`;
 
 /** `11 minutes`, `1 hour 1 minute`, `2 days`, `less than a minute`. */
-function duration(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
+function duration(ms: number, fromStart: boolean): string {
+  // TASK-1079 item 6 — start to start (the measure the final note takes) counts the nearest minute, as
+  // the final note does (`elapsedMinutes`). The recap-time fallback has no final-note counterpart and
+  // keeps whole minutes elapsed.
+  const minutes = fromStart ? elapsedMinutes(ms) : Math.floor(ms / 60_000);
   if (minutes < 1) return 'less than a minute';
   if (minutes < 60) return plural(minutes, 'minute');
   const hours = Math.floor(minutes / 60);
