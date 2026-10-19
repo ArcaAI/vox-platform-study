@@ -30,6 +30,16 @@ each blocked run step raises its OWN notice (carrying ``runId``) and enters its 
 final-note run that blocked the same items a live-summary tick had already blocked hashed to that
 tick's notice — already resolved, with no run — so the gateway entered no hold and the run parked
 on a notice nobody could resume. A correlation without a run keeps the key above byte for byte.
+
+**Findings scope (TASK-1079 G2).** Only a BLOCK holds a run, so only a block is run-scoped: a
+warning / unverified notice re-raised by a regenerate's run keeps one id (G1 — the banner never
+doubles). In place of the run, a non-block key appends ``:f:{digest}``
+(:func:`notice_findings_digest`: a sha256 prefix over the sorted ``checkId|category|labels`` of its
+checks — fixed vocabularies, never content), so the SAME finding re-raised keeps its id (an
+acknowledged one stays acknowledged) while any OTHER finding on the same target — another check,
+another PII label — is a new notice and is never folded into an earlier, already-acknowledged one.
+The gateway re-stamps the stored row's ``runId`` on a re-raise from a newer run, so the current
+run's warning is never hidden as a superseded run's.
 """
 
 from __future__ import annotations
@@ -96,9 +106,55 @@ def notice_dedupe_key(
     policy_version: str,
     run_id: str | None = None,
     node_id: str | None = None,
+    findings: str | None = None,
 ) -> str:
     key = f"{consultation_id or request_id}:{direction}:{notice_type}:{target}:{policy_version}"
+    if findings:
+        key = f"{key}:f:{findings}"
     return f"{key}:run:{run_id}:{node_id or ''}" if run_id else key
+
+
+def notice_findings_digest(checks: Sequence[Any]) -> str:
+    """What a non-block notice is ABOUT, as a PHI-free digest (TASK-1079 G2).
+
+    The sorted, de-duplicated ``checkId|category|labels`` of every check (an outage contributes
+    its check id alone — it found nothing), hashed to 16 hex characters. Check ids, categories and
+    PII labels are fixed vocabularies, never content; hashing keeps the key short. Order-free.
+    """
+    parts: set[str] = set()
+    for check in checks:
+        if check.effective_action_taken == "unverified":
+            parts.add(str(check.name))
+            continue
+        labels = ",".join(sorted({str(label) for label in (check.labels or ()) if label}))
+        parts.add(f"{check.name}|{check.category or ''}|{labels}")
+    return hashlib.sha256(";".join(sorted(parts)).encode()).hexdigest()[:16]
+
+
+def _scoped_key(
+    *,
+    checks: Sequence[Any],
+    notice_type: str,
+    direction: str,
+    target: str,
+    correlation: GuardrailCorrelation,
+    policy_version: str,
+    run_id: str | None,
+    node_id: str | None,
+) -> str:
+    """A block is run-scoped (TASK-1072); every other notice is findings-scoped (TASK-1079 G2)."""
+    block = notice_type == TYPE_BLOCKED
+    return notice_dedupe_key(
+        consultation_id=correlation.consultation_id,
+        request_id=correlation.request_id,
+        direction=direction,
+        notice_type=notice_type,
+        target=target,
+        policy_version=policy_version,
+        run_id=run_id if block else None,
+        node_id=node_id if block else None,
+        findings=None if block else notice_findings_digest(checks),
+    )
 
 
 def notice_target_set(item_ids: Sequence[str], region_keys: Sequence[str]) -> str:
@@ -202,12 +258,12 @@ def _group_dedupe_key(
     node_id: str | None = None,
 ) -> str:
     """The group's key under ``correlation`` — its run scope replaced by ``run_id`` / ``node_id``."""
-    return notice_dedupe_key(
-        consultation_id=correlation.consultation_id,
-        request_id=correlation.request_id,
-        direction=direction,
+    return _scoped_key(
+        checks=group.checks,
         notice_type=group.notice_type,
+        direction=direction,
         target=group.target,
+        correlation=correlation,
         policy_version=policy_version,
         run_id=run_id,
         node_id=node_id,
@@ -230,18 +286,19 @@ def build_notice(
     notice_type, action, _severity = _SHAPE[taken]
     entries = list({entry["checkId"]: entry for entry in map(_check_entry, checks)}.values())
     key = _message_key(direction, taken, [entry["checkId"] for entry in entries])
-    dedupe = notice_dedupe_key(
-        consultation_id=correlation.consultation_id,
-        request_id=correlation.request_id,
-        direction=direction,
+    # TASK-1079 G1/G2: only a BLOCK holds a run, so only a block is run-scoped. A warning /
+    # unverified notice re-raised by a regenerate's run keeps one id per FINDING: the identical
+    # finding is idempotent (an acknowledged one stays acknowledged, no second banner), any other
+    # finding on the same target is a new notice.
+    dedupe = _scoped_key(
+        checks=checks,
         notice_type=notice_type,
+        direction=direction,
         target=target,
+        correlation=correlation,
         policy_version=policy_version,
-        # TASK-1079 G1: only a BLOCK holds a run, so only a block is run-scoped. A warning /
-        # unverified notice re-raised by a regenerate's run keeps the run-agnostic id: idempotent,
-        # and an acknowledged one stays acknowledged instead of stacking a second banner.
-        run_id=correlation.run_id if taken == "block" else None,
-        node_id=correlation.node_id if taken == "block" else None,
+        run_id=correlation.run_id,
+        node_id=correlation.node_id,
     )
     notice: dict[str, Any] = {
         "schemaVersion": NOTICE_SCHEMA_VERSION,

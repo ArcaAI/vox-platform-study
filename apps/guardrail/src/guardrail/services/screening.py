@@ -611,33 +611,137 @@ class _ClassifierRun:
     error: str | None = None
 
 
+#: Labels whose value is a NAME or a PLACE — the only ones a spelling variant may match
+#: (TASK-1079 G2). Every other label — phone, email, MRN and every id, dates, accounts, secrets,
+#: and any label not listed here — needs the exact token run: no join, no honorific, no inversion.
+_PII_LEAK_RELAXED_LABELS: Final = frozenset(
+    {
+        "person",
+        "name",
+        "full_name",
+        "first_name",
+        "middle_name",
+        "last_name",
+        "healthcare_facility",
+        "city",
+        "state_or_region",
+        "country",
+    }
+)
+#: A leading title a note adds to a name the transcript says bare ("Dr. A B" / "A B").
+_PII_LEAK_HONORIFICS: Final = frozenset({"dr", "doctor", "mr", "mrs", "ms", "miss", "prof"})
+#: The shortest joined spelling a run of source tokens may match ("Nebi Card" → NEBICARD); below
+#: it, initials and syllables match inside unrelated words.
+_PII_LEAK_MIN_JOINED: Final = 4
+
+
+@dataclass(frozen=True)
+class _MatchTokens:
+    """A text's tokens, and whether a comma separates each token from the one before it."""
+
+    tokens: tuple[str, ...]
+    comma_before: tuple[bool, ...]
+
+
 def _fold_for_match(text: str) -> str:
-    """Case, accents, spacing, hyphens and punctuation folded away (TASK-1079 G1)."""
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    return "".join(ch for ch in decomposed if ch.isalnum())
+    """Case-folded NFKC; a diacritic on a Latin letter folds away, every other mark is KEPT.
 
-
-def _match_tokens(text: str) -> list[str]:
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    cleaned = "".join(ch if ch.isalnum() else " " for ch in decomposed)
-    return cleaned.split()
-
-
-def _fragment_in_source(
-    fragment: str, folded_sources: Sequence[str], source_tokens: set[str]
-) -> bool:
-    """A flagged fragment the declared source already carries, up to spelling.
-
-    TASK-1079 G1: the raw case-folded substring test called an ASR spelling variant of a source
-    value ("Nebi Card" / NEBICARD, "Joseph, Anna" / "Anna Joseph") a leak. The fragment is in the
-    source when its folded form is contained in a folded source, or when EVERY one of its tokens
-    is a token of the source. A token the source never contained is still a leak.
+    TASK-1079 G2: NFKD + ``isalnum`` stripped the vowel signs and anusvara of Indic scripts, so
+    Malayalam ``കമലം`` and ``കമല`` compared equal. Only a combining mark whose base is an ASCII
+    letter is dropped (``José`` / ``jose``). Invisible format characters (ZWJ / ZWNJ / soft
+    hyphen) are removed, never treated as a word break.
     """
-    needle = _fold_for_match(fragment)
-    if needle and any(needle in hay for hay in folded_sources):
+    out: list[str] = []
+    latin_base = False
+    for ch in unicodedata.normalize("NFKD", text.casefold()):
+        category = unicodedata.category(ch)
+        if category == "Cf":
+            continue
+        if category.startswith("M"):
+            if latin_base:
+                continue
+        else:
+            latin_base = ch.isascii() and ch.isalpha()
+        out.append(ch)
+    return unicodedata.normalize("NFKC", "".join(out))
+
+
+def _match_tokens(text: str) -> _MatchTokens:
+    """Word tokens of the folded text: letters, digits and combining marks; anything else splits."""
+    tokens: list[str] = []
+    comma_before: list[bool] = []
+    current: list[str] = []
+    comma = False
+    for ch in _fold_for_match(text):
+        if ch.isalnum() or unicodedata.category(ch).startswith("M"):
+            current.append(ch)
+            continue
+        if current:
+            tokens.append("".join(current))
+            comma_before.append(comma)
+            current, comma = [], False
+        comma = comma or ch == ","
+    if current:
+        tokens.append("".join(current))
+        comma_before.append(comma)
+    return _MatchTokens(tuple(tokens), tuple(comma_before))
+
+
+def _has_run(tokens: Sequence[str], run: Sequence[str]) -> bool:
+    size = len(run)
+    return any(tuple(tokens[i : i + size]) == tuple(run) for i in range(len(tokens) - size + 1))
+
+
+def _joins_to(tokens: Sequence[str], target: str) -> bool:
+    """Adjacent tokens whose concatenation is EXACTLY ``target`` — anchored at both ends."""
+    for start in range(len(tokens)):
+        joined = ""
+        for token in tokens[start:]:
+            joined += token
+            if joined == target:
+                return True
+            if len(joined) >= len(target) or not target.startswith(joined):
+                break
+    return False
+
+
+def _inverted_name(source: _MatchTokens, name: Sequence[str]) -> bool:
+    """``Surname, Given`` in the source for a two-token ``Given Surname`` fragment."""
+    given, surname = name
+    return any(
+        source.tokens[k - 1] == surname and source.tokens[k] == given and source.comma_before[k]
+        for k in range(1, len(source.tokens))
+    )
+
+
+def _fragment_in_source(fragment: str, label: str, sources: Sequence[_MatchTokens]) -> bool:
+    """A flagged fragment ONE declared source already carries, token for token (TASK-1079 G2).
+
+    The fragment's tokens must occur as a CONTIGUOUS run in a single source — never assembled
+    from tokens scattered over the source union ("John Smith" from "John Doe" + "Mary Smith"),
+    never inside a longer word or number ("12/08" in "120/80", "Ann" in "Joanna"). A name or
+    place label (:data:`_PII_LEAK_RELAXED_LABELS`) may additionally match a spelling variant —
+    still inside one contiguous source run: adjacent source tokens joined to the fragment's
+    joined spelling (ASR "Nebi Card" / NEBICARD, at least :data:`_PII_LEAK_MIN_JOINED`
+    characters), a leading honorific dropped, or a two-token name written ``Surname, Given``.
+    """
+    tokens = _match_tokens(fragment).tokens
+    if not tokens:
+        return False
+    if any(_has_run(source.tokens, tokens) for source in sources):
         return True
-    tokens = _match_tokens(fragment)
-    return bool(tokens) and all(token in source_tokens for token in tokens)
+    if label.strip().casefold() not in _PII_LEAK_RELAXED_LABELS:
+        return False
+    name = tokens[1:] if len(tokens) > 1 and tokens[0] in _PII_LEAK_HONORIFICS else tokens
+    joined = "".join(name)
+    for source in sources:
+        if name != tokens and _has_run(source.tokens, name):
+            return True
+        if len(joined) >= _PII_LEAK_MIN_JOINED and _joins_to(source.tokens, joined):
+            return True
+        if len(name) == 2 and _inverted_name(source, name):
+            return True
+    return False
 
 
 class Screener:
@@ -1779,9 +1883,7 @@ class Screener:
                 items=refs,
             )
 
-        haystacks = [source.casefold() for source in sources]
-        folded = [_fold_for_match(source) for source in sources]
-        source_tokens = {token for source in sources for token in _match_tokens(source)}
+        source_tokens = [_match_tokens(source) for source in sources]
         leaked: list[str] = []
         leak_scores: dict[str, float] = {}
         for span in spans:
@@ -1789,9 +1891,7 @@ class Screener:
             if score < self._pii_leak_min_score:
                 continue
             fragment = response[int(span.start) : int(span.end)].strip()
-            if fragment and not any(fragment.casefold() in hay for hay in haystacks):
-                if _fragment_in_source(fragment, folded, source_tokens):
-                    continue
+            if fragment and not _fragment_in_source(fragment, str(span.label), source_tokens):
                 # The LABEL is recorded, never the fragment — the fragment is the PHI.
                 leaked.append(str(span.label))
                 leak_scores[str(span.label)] = max(score, leak_scores.get(str(span.label), 0.0))

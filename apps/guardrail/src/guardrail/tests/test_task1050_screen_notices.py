@@ -19,6 +19,7 @@ from guardrail.services.notices import (
     GuardrailCorrelation,
     build_notices,
     notice_dedupe_key,
+    notice_findings_digest,
     notice_id_for,
 )
 from guardrail.services.screening import CheckOutcome, GuardrailDecision
@@ -120,8 +121,10 @@ def test_warn_notice_shape_and_severity() -> None:
     assert notice == {
         "schemaVersion": 1,
         "noticeId": notice_id_for(
-            TENANT, f"{CONSULTATION}:inbound:guardrail.warning:{ITEM}:pv-1"
-        ),  # TASK-1079 G1: only a BLOCK is run-scoped (TASK-1072); a warning keeps the run-agnostic id,
+            TENANT,
+            f"{CONSULTATION}:inbound:guardrail.warning:{ITEM}:pv-1"
+            f":f:{notice_findings_digest(decision.checks)}",
+        ),  # TASK-1079 G1/G2: only a BLOCK is run-scoped (TASK-1072); a warning is findings-scoped,
         "type": "guardrail.warning",
         "direction": "inbound",
         "action": "warn",
