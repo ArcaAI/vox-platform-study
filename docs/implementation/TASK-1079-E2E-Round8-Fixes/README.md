@@ -444,3 +444,39 @@ Not covered: TTS (owner), the revisit through the UI (driven by script only).
 - P4 (ArcaAI frozen template vs "Not discussed"); governingRunOf "waiting on review" display; ALaaS rows on
   manual/auto close; Surname-comma inversion; identifier exactness; stop-NER budget constant; near-repeat filler list.
 - Pre-existing: `stt.streaming.commit.final_mismatch` logs transcript text (PHI) to stt.log.
+
+## Round-15 fix wave + E2E round 16 (2026-10-19)
+
+Merged on dev-2.2 `7a800b590` (P: restore keeps the earlier-encounter-reading rule, patient questions/answer words out,
+spoken referral restored, Malayalam-script number words with a unit, whole thousands-separated numbers, garbled fact-id
+citations cleaned; K: medication facts must name a drug, referrals are order facts, no ledger-id citations, pre-summary
+allergy guard; K2: guard on business-plane agent invocation of `case-notes-pre-summary` and the async processor, Latin-only
+Key Findings; V: live denial/once-only records/orders into Plan/results once/no small talk/chip label + script hygiene; G:
+PHI-free STT logs, pii_leak clinical-quantity exclusion + offset logging) and ALaaS `23e476d` (first-segment mic backfill;
+all-department recorded allergies, post-guard, panel shows any department's allergy). HOPE gates green; ALaaS jest has 3
+logger-spec failures that pass alone and on the pre-TASK-1079 base (order flake, not a regression).
+
+Round 16: scripted English `01a15485-f63f-7fd4-91dc-e95af4dd59c7`, ml-en `01a15491-e146-7a1a-aa09-9c94a46f83c2`, and a full
+real-UI pass through the EMR frame for BOTH encounters (S1079UI16: UI16A new, UI16B revisit, regNo 790030, consultation
+`01a154a6-cda4-71f6-8bf1-49b531e53e1b`), attachment sent during the UI revisit.
+
+**Passed:** "Before this visit" panel shows "Penicillin (rash) (recorded 14-Nov-2025)" (round 15 said "No known allergies");
+pre-summary allergy lines; first transcript line labelled Doctor; attachment READY in both runs; correction kept as 10 mg;
+family-history negation (final + live); encounter-1 pulse gone; stress-test referral in the note; section regenerate scope;
+0 guardrail notices (English), ml-en warnings 11 → 2; real UI: start → live → stop → note ready → revisit chained ("attached
+to an existing consultation from earlier today") → sign through the frame (flagged-item warning shown) → signed, read-only.
+
+**Failing:**
+1. Whole regenerate lists "Metformin 500 mg BD" as current (safety-critical gap raised); section-regenerated Plan labels
+   atorvastatin (continued today) as an "Earlier record".
+2. Ledger-id leak back in v1 ("E1-F24 plan: …") and four unresolved ledger-id citations in v3.
+3. Revisit exam repeats today's reading (spoken + measured) in the scripted run; "Indication" mix-up in the scripted v1
+   ("Increasing Metformin … for the blood pressure").
+4. Patient answers/ASR in Medications ("Fine. At a vastet in ten milligrams…", "Yes, it is safe with…").
+5. UI revisit "Encounter 1 recap" lists raw transcript fragments, Findings "—" despite BP 152/94, Medicines line in Malayalam
+   script; the first doctor utterance is clipped to "today.".
+6. Live: e1 Plan missing ECG/troponin/HbA1c (aspirin + safety net only); safety net duplicated in Education; e2 restates
+   encounter 1's complaint; Treatment History "Metformin 500 mg … current".
+7. False safety flag at sign-off: "S76 does not name atorvastatin" (ASR "at a vastet").
+8. ml-en: still incoherent; 0 chips (hygiene removed everything); unverifiable "Warfarin 5 mg…".
+ASR items remain owner decisions; TTS not covered.
