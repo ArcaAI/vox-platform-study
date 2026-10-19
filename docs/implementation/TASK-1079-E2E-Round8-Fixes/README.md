@@ -329,3 +329,29 @@ Plan keeps orders, no safety-critical coverage gaps, full transcript + change no
    allergy written three times (v1).
 4. Regenerate losses: v2 dropped "Sugars are high"; v3 dropped the clinic palpitations/allergy records.
 5. PG2 still WARNs on clinical content (warn-only now); lane W decision pending.
+
+## Round-12 fix wave + E2E round 13 (2026-10-19)
+
+Merged on dev-2.2 `2f3d69bf6`: L (stop logs a superseded in-flight live turn; root cause of the round-12 empty live
+note was environmental — the post-reseed governed-prompt backfill saturated guardrail/NLP for ~5 min), P (round-12
+post-pass items), R (lost grounded statements written back after the repair; allergy/medications false gaps).
+Gates green. Worktrees removed. Owner-decision follow-ups from L: TEXT keeps running an aborted live call (the abort
+frees nothing, yet the only live note is discarded); the TASK-1072 self-heal backfill runs on the live request path;
+an empty live note carries no degrade reason.
+
+Round 13 (consultation `01a15366-5d45-7c7f-bc86-3ade8454d04e`, 35 s hold before stop): **passed** — live note runs
+(14 / 11 patches), zero guardrail notices, guardrail screen 0.23 s warm, sign-off first try, revisit vitals in the
+exam, meta lines gone, Plan keeps orders, ECG in Investigations, full transcript + change notes, ALaaS rows.
+**Failing:**
+1. Penicillin allergy repeated (v1 ×3, v3 ×5) with lower-case fragments — the round-12 regen write-back appends raw
+   statement fragments (regression).
+2. Revisit v1–v3 lost every earlier-record line (regression; likely the round-12 cross-section dedupe or write-back).
+3. "Earlier record: No family history documented" still present on e1; uncited "Known hypertension." in HoI; clinic
+   records in Past Medical/Treatment History; Diagnosis "Hypertension (known) which is high".
+4. v3 adds encounter 1's BP 150/95 above today's 142/90 in the exam.
+5. v2 safety-critical gaps: metformin 500 mg stated as current (changed to 1000 mg today); repair text removed.
+6. Live note: clinic meds stated as current, today's BP labelled "(Earlier record)", "General Exam:" prefix, history
+   sentence duplicated into Plan, "No vital has been stated in this encounter yet" (ignores open vitals),
+   near-duplicate "tightness is a bit better today" ×3.
+Observation: each wave fixes the targeted cases but the 2B model's output shape shifts between runs, so deterministic
+post-pass rules keep chasing new variants.
