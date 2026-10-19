@@ -3771,6 +3771,121 @@ def _orders_into_plan(
     )
 
 
+#: Round 15 #2 — a question: a "?" after a word ("…the office?"), never a leading "? Angina" (the
+#: clinical query shorthand).
+_QUESTION = re.compile(r"[A-Za-z0-9)'’\"”]\s*\?")
+#: An utterance's conversational lead — an answer word or a vocative followed by its punctuation
+#: ("Yes! …", "No, nothing like that", "Doctor, should he …"), a citation the post-pass wrote after
+#: the word included ("Yes [S65 E2]!"). "No fever" (no punctuation) is a clinical negative and is
+#: not one.
+_CONVERSATIONAL_LEAD = re.compile(
+    r"^\s*(?:yes|yeah|yep|okay|ok|no|nope|doctor|dr|sir|madam)\b\.?\s*(?P<cite>\[[^\]]*\]\s*)?"
+    r"[,!.:;]\s*",
+    re.IGNORECASE,
+)
+#: A transcript line a patient-side speaker said (the patient, or a companion on the patient mic).
+_PATIENT_SIDE_LINE = re.compile(
+    r"^\s*\[(?P<label>[SA]\d+)[^\]]*\b(?:patient|companion|relative|family|wife|husband|mother|"
+    r"father|son|daughter|carer|caregiver|attendant)\b",
+    re.IGNORECASE,
+)
+_PLAN_TITLE = re.compile(r"\bplan\b", re.IGNORECASE)
+
+
+def _patient_side_labels(plan: NotePlanV1) -> frozenset[str]:
+    """The labels of the transcript lines a patient-side speaker said."""
+    return frozenset(
+        m.group("label")
+        for block in plan.blocks
+        if block.role in ("encounter_transcript", "attachment_transcript")
+        for row in block.content.splitlines()
+        if (m := _PATIENT_SIDE_LINE.match(row))
+    )
+
+
+def _without_conversational_quotes(body: str, patient: Collection[str], plan_section: bool) -> str:
+    """Round 15 #2 — speech copied as clinical text is not note content (e2e r15 revisit: "Yes!
+    After break fast, as the patient said, no stomach upset [S65 E2]" under Treatment History, the
+    wife's "Doctor, should he stop going to the office? he climbs those stairs every day? [S68 E2]"
+    under the plan). An utterance is the sentences of a line up to the citation that closes them.
+    One that cites only patient-side lines and asks a question goes whole. Its answer word or
+    vocative lead goes too: standing alone ("Yes!") it takes the utterance it opens with it —
+    nothing here can tell what a bare "Yes" answered — and before a statement ("No, no family
+    history of heart disease", "Doctor, he gets breathless at night") only the lead goes, the
+    statement keeping its own words. A question that cites a transcript line goes from any
+    section, and a plan section keeps no question at all. A reported statement ("Patient admits to
+    not being careful with sweets [S59 E2]") and a leading "? Angina" stay."""
+    if not body.strip() or (
+        "?" not in body
+        and not any(
+            _CONVERSATIONAL_LEAD.match(piece) for piece in _SENTENCE_SPLIT.split(body) if piece
+        )
+    ):
+        return body
+    sentences = _sentences(body)
+    # Each sentence's utterance: it and the following sentences of its line up to the first cited.
+    groups: list[list[int]] = []
+    current: list[int] = []
+    for index, sentence in enumerate(sentences):
+        if current and sentences[current[-1]].line != sentence.line:
+            groups.append(current)
+            current = []
+        current.append(index)
+        if _CITATION.search(sentence.text):
+            groups.append(current)
+            current = []
+    if current:
+        groups.append(current)
+    dropped: set[int] = set()
+    changed = False
+    opened: tuple[int, frozenset[str]] | None = None  # (line, cites) of a bare answer's utterance
+    for group in groups:
+        texts = [_ANY_BRACKET.sub(" ", sentences[i].text).strip() for i in group]
+        cites = frozenset(
+            label
+            for i in group
+            for body_ in _CITATION.findall(sentences[i].text)
+            for label in _TRANSCRIPT_LABEL.findall(body_)
+        )
+        patient_only = bool(cites) and cites <= set(patient)
+        line = sentences[group[0]].line
+        if opened is not None and opened[0] == line and patient_only and cites <= opened[1]:
+            dropped.update(group)
+            continue
+        opened = None
+        questions = {i for i, text in zip(group, texts, strict=True) if _QUESTION.search(text)}
+        lead = _CONVERSATIONAL_LEAD.match(sentences[group[0]].text)
+        if patient_only and questions:
+            dropped.update(group)
+        elif patient_only and lead is not None:
+            first = sentences[group[0]]
+            rest = first.text[lead.end() :]
+            if not _ANY_BRACKET.sub(" ", rest).strip(" .!"):
+                dropped.update(group)
+                opened = (line, cites)
+                continue
+            if lead.group("cite") and not _CITATION.search(rest):
+                rest = re.sub(r"\s*([.!]?)$", rf" {lead.group('cite').strip()}\1", rest, count=1)
+            first.text = _capitalised(rest)
+            changed = True
+        elif plan_section or cites:
+            dropped.update(questions)
+    if not dropped and not changed:
+        return body
+    kept = [s for i, s in enumerate(sentences) if i not in dropped]
+    return _render(kept, len(body.split("\n")), emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+def _conversational_quotes_out(plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]) -> None:
+    patient = _patient_side_labels(plan)
+    for key in keys:
+        if key in out:
+            title = plan.heading_title(key)
+            out[key] = _without_conversational_quotes(
+                out[key], patient, bool(_PLAN_TITLE.search(title))
+            )
+
+
 @dataclass
 class PostPassResult:
     sections: dict[str, str]
@@ -4373,6 +4488,8 @@ def postprocess_note(
     _clinic_allergies_in_home(plan, out, [key for key in keys if key in out])
     # Round 12 e — a clinic record written in several sections is written in its home only.
     _clinic_records_in_home(plan, out, [key for key in keys if key in out])
+    # Round 15 #2 — a patient's quoted utterance and a copied question are not note text.
+    _conversational_quotes_out(plan, out, [key for key in keys if key in out])
     for key in keys:
         if key in out:
             # TASK-1079 items 8, 7, 10, 11 — every record dated, its label once per block, one
@@ -4720,6 +4837,79 @@ def _restore_return_with_results(
     _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
 
 
+#: Round 15 #3 — the doctor's own referral or order of a test, read off a normalised line ("i am
+#: also referring you for a treadmill stress test next week …"): its object up to a time / purpose
+#: word. Starting, changing or stopping a medicine is not one (the ledger's medication facts are).
+_SPOKEN_ORDER = re.compile(
+    r"\b(?:i am|i'm|i will|i'll|we are|we're|we will|we'll|let me|let us|let's)\s+"
+    r"(?:also\s+|just\s+|now\s+)?(?:order(?:ing)?|refer(?:ring)?|send(?:ing)?|book(?:ing)?|"
+    r"arrang(?:e|ing)|request(?:ing)?|schedul(?:e|ing))\b"
+    r"(?:\s+(?:you|him|her|them|the patient))?(?:\s+(?:for|to))?\s+(?P<object>[^.;?!]+)"
+)
+_ORDER_OBJECT_END = re.compile(
+    r"\b(?:next|tomorrow|today|tonight|now|this|later|soon|to check|to see|to rule|to look|"
+    r"so that|because|and then)\b|,"
+)
+#: A sentence that states an order or a referral, in whatever form ("Referred for …", "ECG
+#: ordered", "stress test referral arranged").
+_ORDER_WORD = re.compile(
+    r"\b(?:refer\w*|order\w*|book\w*|arrang\w*|schedul\w*|request\w*|send|sent|sending)\b",
+    re.IGNORECASE,
+)
+
+
+def _restore_spoken_orders(
+    plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
+) -> None:
+    """Round 15 #3 — the current encounter's spoken referral or test order ("I am also referring
+    you for a treadmill stress test next week", e2e r15 revisit: in no version's plan; "until the
+    stress test" in the education named the test, never the referral) that no section states — no
+    sentence of this visit cites its line, and none states an order with half of its object's words
+    — is written into the plan from its line, cited, like "come back with the results". The doctor's
+    lines only; an earlier encounter's order was that visit's plan."""
+    times, _ = _encounters(plan)
+    last = max(times) if times else None
+    patient = _patient_side_labels(plan)
+    home = _home(plan, wanted, (r"^plan\b", r"\bplan\b(?!.*\bprevious)"))
+    if home is None:
+        return
+    current = [_current_only(text) for text in out.values()]
+    stated = [s.text for text in current for s in _sentences(text)]
+    for line in _spoken_lines(plan, texts):
+        label = line.label.split()[0]
+        if (last is not None and line.seq not in (None, last)) or label in patient:
+            continue
+        m = _SPOKEN_ORDER.search(line.text)
+        if m is None:
+            continue
+        thing = _ORDER_OBJECT_END.split(m.group("object"))[0]
+        words = [w for w in _tokens(thing) if not _NUMBER.match(w)]
+        if not words:
+            continue
+        if any(label in _labels(" ".join(_CITATION.findall(s))) for s in stated) or any(
+            _ORDER_WORD.search(bare := _ANY_BRACKET.sub(" ", s))
+            and 2 * sum(_Vocab(_tokens(_normalise(bare))).has(w) for w in words) >= len(words)
+            for s in stated
+        ):
+            continue
+        raw = next((_strip_lead_label(row) for row in texts.get(label, ()) if row), "").strip()
+        # The line's own sentence that orders it: "Good. I am ordering …" keeps only the order.
+        own = next(
+            (
+                piece
+                for piece in re.split(r"(?<=[.!?])\s+", raw)
+                if _SPOKEN_ORDER.search(_normalise(piece))
+            ),
+            raw,
+        )
+        own = _INTERJECTION.sub("", own.strip()).rstrip(" .")
+        if not own:
+            continue
+        sentence = _third_person_sentence(own)
+        if _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{line.label}]."):
+            stated.append(own)
+
+
 def restore_missing_facts(
     plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
 ) -> tuple[dict[str, str], list[str]]:
@@ -4760,6 +4950,8 @@ def restore_missing_facts(
     # TASK-1078 items 4 + 6 — today's spoken result, and "come back with the results".
     _restore_spoken_results(plan, out, wanted, texts)
     _restore_return_with_results(plan, out, wanted, texts)
+    # Round 15 #3 — and today's spoken referral / test order.
+    _restore_spoken_orders(plan, out, wanted, texts)
     times, _ = _encounters(plan)
     last = max(times) if times else None
     exam = next(
@@ -4805,6 +4997,19 @@ def restore_missing_facts(
             _reading_written_once(
                 plan, out, wanted, _transcript_corpus(plan)[0], _measured_values(plan)
             )
+    # Round 15 #1, #2 — what was restored keeps the post-pass's rules: an earlier encounter's
+    # reading never stands in this visit's examination (e2e r15: encounter 1's non-critical "your
+    # pulse is 88" ledger row was written back after the post-pass took the model's copy out), and
+    # a patient's quoted utterance (a "Yes! …" row the ledger filed as a medication) is no fact.
+    _earlier_encounter_readings_out_of_exam(
+        plan,
+        out,
+        wanted,
+        times,
+        _segment_encounters(plan),
+        _current_result_labels(plan),
+    )
+    _conversational_quotes_out(plan, out, wanted)
     return out, restored
 
 
