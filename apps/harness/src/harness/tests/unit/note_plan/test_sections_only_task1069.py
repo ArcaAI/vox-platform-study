@@ -81,13 +81,17 @@ def test_each_call_is_constrained_to_its_section_keys_alone() -> None:
     assert fmt["json_schema"]["strict"] is True
     schema = fmt["json_schema"]["schema"]
     assert schema["additionalProperties"] is False
-    assert schema["properties"] == {"assessment": {"type": "string"}, "plan": {"type": "string"}}
+    # TASK-1079 P1 — each property also states the empty-section marker (its description).
+    assert {k: v["type"] for k, v in schema["properties"].items()} == {
+        "assessment": "string",
+        "plan": "string",
+    }
     assert schema["required"] == ["assessment", "plan"]
 
 
 def test_a_section_key_named_like_the_old_finalizer_fields_is_still_just_a_section() -> None:
     schema = section_response_format(["sources"])["json_schema"]["schema"]
-    assert schema["properties"] == {"sources": {"type": "string"}}
+    assert {k: v["type"] for k, v in schema["properties"].items()} == {"sources": "string"}
     assert schema["required"] == ["sources"]
 
 

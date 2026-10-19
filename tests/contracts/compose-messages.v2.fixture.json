@@ -215,7 +215,7 @@
           "pieces": [
             {
               "kind": "PLATFORM",
-              "key": "platform-rules@1",
+              "key": "platform-rules@2",
               "digest": "fda8c6bc13b0b480ad643fa540df2e7838ffcb7988312767a7e6613b60209ed2"
             },
             {
