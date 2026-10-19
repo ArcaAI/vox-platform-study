@@ -43,6 +43,9 @@ const PREFIX_KINDS: Readonly<Record<string, FactKind>> = {
   plan: 'plan',
   order: 'order',
   orders: 'order',
+  // TASK-1079 r15 — a referral (to a test, clinic or specialist) is an order.
+  referral: 'order',
+  referrals: 'order',
   follow_up: 'follow_up',
   followup: 'follow_up',
   review: 'follow_up',

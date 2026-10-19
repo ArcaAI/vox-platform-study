@@ -127,6 +127,8 @@ export const factLedgerV1Schema = z.object({
     criticalCount: z.number().int(),
     droppedUncited: z.number().int(),
     droppedInvalid: z.number().int(),
+    /** TASK-1079 r15 — medication facts whose cited lines name no drug (absent on older ledgers). */
+    droppedUnnamedMedication: z.number().int().optional(),
     callCount: z.number().int(),
   }),
 });

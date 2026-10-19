@@ -68,6 +68,7 @@ import { finalNoteSections, sectionKeysByTitle, splitHeadedNote } from './final-
 import { EncounterKeyFindingsService } from '../key-findings/encounter-key-findings.service';
 import { ISummaryService } from './ISummaryService';
 import { GeneratePreSummaryRequest, UpdateSummaryRequest, SummaryResponse, SummaryProvenanceResponse, CitedSegmentResponse } from './dto';
+import { guardPreSummaryAllergies } from './pre-summary-allergy-guard';
 import { SummaryDtoMapper } from './summary.dto.mapper';
 import { buildTextGeneratePayload, mapTextGenerateResponse, withoutCallerModelSelection, type LegacyTextSummaryResponse } from './text-generate';
 import {
@@ -587,14 +588,21 @@ export class SummaryService extends BaseService implements ISummaryService {
       },
     });
 
+    // TASK-1079 r15 — SAFETY: the pre-summary never says "no known allergies" over a prior record that
+    // states one; a recorded allergy the output never names is added (`pre-summary-allergy-guard`).
+    const preSummaryText = guardPreSummaryAllergies(textResponse.summary, [
+      ...client.raw.previousVisits,
+      ...promptCaseNotes.map((text) => ({ text })),
+    ]);
+
     // Create pre-summary context item
-    const contextItem = ContextItemFactory.CreatePreSummary(tenantId, consultationId, textResponse.summary, request.dnaStyleId, userId ?? 'system');
+    const contextItem = ContextItemFactory.CreatePreSummary(tenantId, consultationId, preSummaryText, request.dnaStyleId, userId ?? 'system');
     // The pre-summary belongs to the encounter it was generated in.
     if (typeof consultation.currentEncounterSeq === 'number') contextItem.encounterSeq = consultation.currentEncounterSeq;
     // TASK-999 (D-3(a)) — measured from the plaintext, before the encrypt below is the last
     // moment anything can. The factory's positional form carries no counters, so they are
     // stamped on the entity.
-    stampContentCounters(contextItem, textResponse.summary);
+    stampContentCounters(contextItem, preSummaryText);
 
     // Encrypt the generated pre-summary text into
     // `encryptedContent` before persistence — the plaintext `content` column was
@@ -612,7 +620,7 @@ export class SummaryService extends BaseService implements ISummaryService {
         encrypt: (label, run) => this.encryptBestEffort(label, run),
         logger: this.logger,
       },
-      { contextItemId: savedContext.id, tenantId, content: textResponse.summary, changedBy: userId ?? 'system' },
+      { contextItemId: savedContext.id, tenantId, content: preSummaryText, changedBy: userId ?? 'system' },
     );
     // TASK-1050 — the PRE_SUMMARY did not exist when its generation was screened: mark it from the
     // notices TEXT answered with (an outbound warning → WARNED). Best-effort — the note is stored.
