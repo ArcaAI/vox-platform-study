@@ -53,3 +53,12 @@ export const SelectableWithActions: Story = {
     );
   },
 };
+
+/** TASK-1079 U1 — `selectMode="row"`: the whole row selects (no expand toggle, no check button). */
+export const RowSelect: Story = {
+  args: { items: rows, inputOrder: 'asc', height: 420 },
+  render: (args) => {
+    const [selected, setSelected] = useState<string | null>('b');
+    return <HistoryTimelineList {...args} selectMode="row" selectedId={selected} onItemSelect={setSelected} />;
+  },
+};

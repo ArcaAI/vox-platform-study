@@ -27,6 +27,7 @@ export function HistoryTimelineList<TItem = TimelineItemModel>(props: HistoryTim
     onMediaOpen,
     selectedId,
     onItemSelect,
+    selectMode,
     actions,
     onRetry,
     isLoading,
@@ -161,6 +162,7 @@ export function HistoryTimelineList<TItem = TimelineItemModel>(props: HistoryTim
                   setSize={itemCount}
                   selected={selectedId != null && selectedId === model.id}
                   onSelect={onItemSelect}
+                  selectMode={selectMode}
                   actions={actions}
                   resolveRenderer={resolve}
                   onToggle={timeline.toggle}
