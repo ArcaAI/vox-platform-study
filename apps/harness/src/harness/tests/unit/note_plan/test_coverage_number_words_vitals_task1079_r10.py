@@ -75,20 +75,27 @@ def test_extract_numbers_reads_word_numbers_and_unit_spellings() -> None:
 # --- open vitals of the current encounter -------------------------------------------------------
 
 SPOKEN = "[S17 E1 Doctor 01:00] Your blood pressure today is 150/95 and your pulse is 88"
-OPEN = "[R1] Measured vitals: BP 142/90 mmHg · HR 80 bpm"
+OPEN = "[R1] Measured vitals: BP 142/90 mmHg · HR 78 bpm"
+TODAY = {
+    "key": "today",
+    "role": "encounter_ledger",
+    "label": "Today — authoritative",
+    "content": "Vitals measured for the current visit (Encounter 2, 2026-10-19 05:54 UTC), sent by "
+    "the clinic at its start: BP 142/90 mmHg · HR 78 bpm [R1] — this visit's readings.",
+}
 EXAM = "Physical Examination"
 
 
-def _vitals_gaps(results: str, note: str) -> list[str]:
+def _vitals_gaps(results: str, note: str, today: bool = True) -> list[str]:
     enc1 = {**_encounter(1), "content": SPOKEN}
     blocks = [enc1, {"key": "results", "role": "results", "label": "Results", "content": results}]
-    plan = _plan(blocks, [EXAM])
+    plan = _plan([*blocks, TODAY] if today else blocks, [EXAM])
     result = check_coverage(plan, {_key(EXAM): note}, {_key(EXAM): ["R1"]})
     return [g.detail for g in result.gaps if g.kind == "ungrounded"]
 
 
-def test_undated_open_vitals_cited_to_the_results_block_are_this_visits_reading() -> None:
-    assert _vitals_gaps(OPEN, "BP 142/90 mmHg, pulse 80 bpm [R1].") == []
+def test_vitals_the_today_block_marks_as_the_current_visits_are_this_visits_reading() -> None:
+    assert _vitals_gaps(OPEN, "BP 142/90 mmHg, pulse 78 bpm [R1].") == []
 
 
 def test_a_dated_clinic_set_is_still_not_this_visits_reading() -> None:
@@ -99,3 +106,7 @@ def test_a_dated_clinic_set_is_still_not_this_visits_reading() -> None:
 
 def test_a_reading_neither_spoken_nor_in_the_open_vitals_is_a_gap() -> None:
     assert _vitals_gaps(OPEN, "BP 131/77 mmHg [R1].") != []
+
+
+def test_an_undated_results_line_without_the_current_visit_marker_is_not_this_visits() -> None:
+    assert _vitals_gaps(OPEN, "BP 142/90 mmHg, pulse 78 bpm [R1].", today=False) != []
