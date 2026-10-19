@@ -54,7 +54,7 @@ REPAIR_END = "<<<END_EXTERNAL_DATA>>>"
 
 def _floor(monkeypatch: pytest.MonkeyPatch) -> None:
     async def _setting(_key: str) -> Any:
-        return None  # unset ⇒ the descriptor default, 0.3
+        return None  # unset ⇒ the descriptor default, 0.15
 
     monkeypatch.setattr(regen_sampling, "_platform_setting", _setting)
 
@@ -107,7 +107,7 @@ async def test_a_governed_regenerate_repairs_what_it_dropped_at_the_agent_temper
     _floor(monkeypatch)
     text, result = await _governed(monkeypatch, superseding=True)
 
-    assert [call["temperature"] for call in text.calls] == [0.3, 0.3, 0]
+    assert [call["temperature"] for call in text.calls] == [0.15, 0.15, 0]
     assert text.calls[2]["prompt"].endswith(REPAIR_END)
     assert "Telephone follow-up" in result.output["data"]["case_note"]
 
@@ -139,7 +139,7 @@ async def test_a_harness_doc_regenerate_repairs_what_it_dropped(
     _floor(monkeypatch)
     text = await _doc(monkeypatch, vary_sampling=True)
 
-    assert [call["temperature"] for call in text.calls] == [0.3, 0.3, 0]
+    assert [call["temperature"] for call in text.calls] == [0.15, 0.15, 0]
 
 
 async def test_a_harness_doc_first_run_is_never_compared(monkeypatch: pytest.MonkeyPatch) -> None:

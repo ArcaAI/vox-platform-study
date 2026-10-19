@@ -1,10 +1,11 @@
-"""TASK-1079 N2-A — the regenerate top-p ceiling ``notePlan.regenerate.topP`` (mechanism, default OFF).
+"""TASK-1079 N2-A — the regenerate top-p ceiling ``notePlan.regenerate.topP``.
 
-e2e r8: at the regenerate temperature floor (0.3) the small local model varied the note's CONTENT —
-a greeting under Patient Education, LaTeX, a section written "Not discussed". A top-p ceiling cuts
-the low-probability tail those tokens come from while the floor still lets the wording differ. The
-key is configuration (``global-kv``, platform admin); its default 1 sends the agent's / platform's own
-top-p unchanged, so this ships with NO live behaviour change — the owner sets the value.
+e2e r8: at the regenerate temperature floor the small local model varied the note's CONTENT — a
+greeting under Patient Education, LaTeX, a section written "Not discussed". A top-p ceiling cuts the
+low-probability tail those tokens come from while the floor still lets the wording differ. The key is
+configuration (``global-kv``, platform admin). TASK-1079 R2 (owner-approved): the default is 0.8, and
+the harness mirrors it — unset, malformed or unreadable reads the default, like the temperature
+floor; an explicit 1 turns the ceiling off.
 
 A superseding run's SECTION calls are capped; its repair and every first run are untouched.
 """
@@ -45,11 +46,18 @@ def _settings(monkeypatch: pytest.MonkeyPatch, **values: Any) -> None:
 
 def test_the_key_and_default_mirror_the_descriptor() -> None:
     assert regen_sampling.REGENERATE_TOP_P_KEY == "notePlan.regenerate.topP"
-    assert regen_sampling.DEFAULT_REGENERATE_TOP_P == 1
+    assert regen_sampling.DEFAULT_REGENERATE_TOP_P == 0.8
 
 
-async def test_unset_sends_the_current_top_p_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_unset_caps_at_the_default_ceiling(monkeypatch: pytest.MonkeyPatch) -> None:
     _settings(monkeypatch)
+    assert await regen_sampling.regenerate_top_p(None) == 0.8
+    assert await regen_sampling.regenerate_top_p(0.9) == 0.8
+    assert await regen_sampling.regenerate_top_p(0.5) == 0.5
+
+
+async def test_an_explicit_one_turns_the_ceiling_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    _settings(monkeypatch, top_p=1)
     assert await regen_sampling.regenerate_top_p(None) is None
     assert await regen_sampling.regenerate_top_p(0.9) == 0.9
 
@@ -63,18 +71,22 @@ async def test_a_ceiling_caps_a_higher_or_absent_top_p_and_keeps_a_lower_one(
     assert await regen_sampling.regenerate_top_p(0.5) == 0.5
 
 
-@pytest.mark.parametrize("value", ["0.8", True, 0, -1, 1.5])
-async def test_a_malformed_ceiling_is_off(monkeypatch: pytest.MonkeyPatch, value: Any) -> None:
+@pytest.mark.parametrize("value", ["0.7", True, 0, -1, 1.5])
+async def test_a_malformed_ceiling_reads_the_default(
+    monkeypatch: pytest.MonkeyPatch, value: Any
+) -> None:
     _settings(monkeypatch, top_p=value)
-    assert await regen_sampling.regenerate_top_p(None) is None
+    assert await regen_sampling.regenerate_top_p(None) == 0.8
 
 
-async def test_an_unreadable_control_plane_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_an_unreadable_control_plane_reads_the_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     async def _down(_key: str) -> Any:
         raise RuntimeError("control plane down")
 
     monkeypatch.setattr(regen_sampling, "_platform_setting", _down)
-    assert await regen_sampling.regenerate_top_p(0.9) == 0.9
+    assert await regen_sampling.regenerate_top_p(0.9) == 0.8
 
 
 async def _top_ps(monkeypatch: pytest.MonkeyPatch, *, vary: bool) -> list[Any]:

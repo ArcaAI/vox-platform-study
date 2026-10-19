@@ -2,8 +2,8 @@
 // plan calls sample with, beside the temperature floor. e2e r8: at the 0.3 floor the small local model
 // varied the note's CONTENT (a greeting, LaTeX, a section written "Not discussed"); a top-p ceiling
 // cuts the low-probability tail those come from while the floor still lets the wording differ.
-// Platform-only `global-kv`, a number in (0, 1]; the default 1 is OFF (the agent's / platform's own
-// top-p is sent unchanged), so registering the key changes no live behaviour. Read by the harness
+// Platform-only `global-kv`, a number in (0, 1]; 1 is OFF (the agent's / platform's own top-p is sent
+// unchanged). TASK-1079 R2 (owner-approved): the default is 0.8. Read by the harness
 // (`services/note_plan/regen_sampling.py`, which mirrors the key and the default).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -15,13 +15,13 @@ const KEY = 'notePlan.regenerate.topP';
 const REGEN_SAMPLING_PY = resolve(__dirname, '../../../../../../apps/harness/src/harness/services/note_plan/regen_sampling.py');
 
 describe('TASK-1079 — the regenerate top-p ceiling descriptor', () => {
-  it('is a platform-only global-kv number defaulting to 1 (off), consumed by the harness', () => {
+  it('is a platform-only global-kv number defaulting to 0.8, consumed by the harness', () => {
     expect(NOTE_REGENERATE_TOP_P_KEY).toBe(KEY);
     const d = HOPE_SETTINGS_REGISTRY.getOrThrow(KEY);
     expect(d.tier).toBe('global-kv');
     expect(d.dataType).toBe('number');
-    expect(d.default).toBe(1);
-    expect(NOTE_COMPOSITION_DEFAULTS.regenerateTopP).toBe(1);
+    expect(d.default).toBe(0.8);
+    expect(NOTE_COMPOSITION_DEFAULTS.regenerateTopP).toBe(0.8);
     expect(d.maxScope).toBe('system');
     expect(d.globalOnly).toBe(true);
     expect(d.failMode).toBe('open-to-default');

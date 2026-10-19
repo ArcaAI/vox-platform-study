@@ -1,7 +1,7 @@
 // TASK-1078 (owner-approved) — `notePlan.regenerate.temperatureFloor`: the lowest temperature a
 // SUPERSEDING note run (regenerate / re-finalise) samples at, so a deterministic local model can
 // write a different note. Platform-only `global-kv`, a number 0–2 (0 turns the variation off),
-// default 0.3, read by the harness (`services/note_plan/regen_sampling.py`, which mirrors the default).
+// default 0.15 (TASK-1079 R1, owner-approved; was 0.3), read by the harness (`services/note_plan/regen_sampling.py`, which mirrors the default).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -12,13 +12,13 @@ const KEY = 'notePlan.regenerate.temperatureFloor';
 const REGEN_SAMPLING_PY = resolve(__dirname, '../../../../../../apps/harness/src/harness/services/note_plan/regen_sampling.py');
 
 describe('TASK-1078 — the regenerate temperature floor descriptor', () => {
-  it('is a platform-only global-kv number defaulting to 0.3, consumed by the harness', () => {
+  it('is a platform-only global-kv number defaulting to 0.15, consumed by the harness', () => {
     expect(NOTE_REGENERATE_TEMPERATURE_FLOOR_KEY).toBe(KEY);
     const d = HOPE_SETTINGS_REGISTRY.getOrThrow(KEY);
     expect(d.tier).toBe('global-kv');
     expect(d.dataType).toBe('number');
-    expect(d.default).toBe(0.3);
-    expect(NOTE_COMPOSITION_DEFAULTS.regenerateTemperatureFloor).toBe(0.3);
+    expect(d.default).toBe(0.15);
+    expect(NOTE_COMPOSITION_DEFAULTS.regenerateTemperatureFloor).toBe(0.15);
     expect(d.maxScope).toBe('system');
     expect(d.globalOnly).toBe(true);
     expect(d.failMode).toBe('open-to-default');
