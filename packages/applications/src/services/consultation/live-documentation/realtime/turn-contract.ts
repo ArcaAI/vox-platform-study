@@ -917,6 +917,49 @@ function newSentencesOfRefusedRewrite(before: string, revision: string): string 
     .trim();
 }
 
+/**
+ * TASK-1079 item 3 (e2e r8 enc 2) — a NEAR repeat: the plan sentence written three times in three
+ * wordings ("Increase Metformin to 1000 mg …" / "Metformin increased to 1000 mg …" / "Increasing …").
+ * The exact, cut-off and wording keys cannot see a reworded sentence. A candidate is dropped only when
+ * a held sentence already carries everything it says: at least {@link NEAR_REPEAT_MIN_TOKENS} content
+ * stems, {@link NEAR_REPEAT_COVERAGE} of them in the held sentence, every number in the held sentence,
+ * and no negation the held sentence lacks. A changed dose, a changed number or a negation is new text,
+ * and an EXTENSION of a held sentence (more content than it holds) is kept — only the shorter side drops.
+ */
+const NEAR_REPEAT_MIN_TOKENS = 4;
+const NEAR_REPEAT_COVERAGE = 0.85;
+const NEAR_REPEAT_NEGATION: ReadonlySet<string> = new Set(['no', 'not', 'none', 'nil', 'never', 'without', 'denies', 'denied', 'cannot', 'stop', 'stopped', 'discontinue', 'discontinued']);
+
+interface NearForm {
+  readonly stems: ReadonlySet<string>;
+  readonly numbers: ReadonlySet<string>;
+  readonly negations: ReadonlySet<string>;
+}
+
+function nearStem(token: string): string {
+  return token.length > 4 ? token.replace(/(?:ing|ed|es|s|e|d)$/, '') : token;
+}
+
+function nearForm(sentence: string): NearForm {
+  const all = stripMarkdownEmphasis(sentence).replace(CLINIC_RECORD_LABEL_LEAD, '').toLowerCase().match(MATCH_TOKEN) ?? [];
+  const content = contentTokens(all.join(' '));
+  return {
+    stems: new Set(content.filter((token) => !NUMBER_TOKEN.test(token)).map(nearStem)),
+    numbers: new Set(content.filter((token) => NUMBER_TOKEN.test(token))),
+    negations: new Set(all.filter((token) => NEAR_REPEAT_NEGATION.has(token))),
+  };
+}
+
+function isNearRepeat(candidate: NearForm, held: readonly NearForm[]): boolean {
+  if (candidate.stems.size + candidate.numbers.size < NEAR_REPEAT_MIN_TOKENS) return false;
+  return held.some((form) => {
+    if (![...candidate.numbers].every((number) => form.numbers.has(number))) return false;
+    if (![...candidate.negations].every((word) => form.negations.has(word))) return false;
+    const covered = [...candidate.stems].filter((stem) => form.stems.has(stem)).length;
+    return candidate.stems.size > 0 && covered / candidate.stems.size >= NEAR_REPEAT_COVERAGE && form.negations.size <= candidate.negations.size;
+  });
+}
+
 interface DedupedAddition {
   /** The surviving sentences, in their ORIGINAL text and original order. Empty ⇒ nothing is new. */
   readonly text: string;
@@ -940,6 +983,8 @@ function withoutSentencesAlreadyPresent(before: string, addition: string): Dedup
   const presentWording = new Set(
     priorSentences.map((sentence) => wordingTokens(sentence.text)).flatMap((tokens) => (tokens.length >= 2 ? [tokens.join(' ')] : [])),
   );
+  // TASK-1079 item 3 — the near forms (see `isNearRepeat`).
+  const presentNear = priorSentences.filter((sentence) => isEligibleSentence(sentence.text)).map((sentence) => nearForm(sentence.text));
   const isWordingRepeat = (text: string): boolean => {
     const tokens = wordingTokens(text);
     return (tokens.length >= 2 && presentWording.has(tokens.join(' '))) || isRunTogetherRepeat(tokens, presentWording);
@@ -956,7 +1001,7 @@ function withoutSentencesAlreadyPresent(before: string, addition: string): Dedup
     // precisely the content loss OD-5 ranks worse than a duplicated sentence. A genuine restatement
     // of clinical content is never one word.
     const key = normaliseForComparison(sentence.text);
-    if (isEligibleSentence(sentence.text) && (present.has(key) || isCutOffRepeat(sentence.text, presentSpaced) || isWordingRepeat(sentence.text))) {
+    if (isEligibleSentence(sentence.text) && (present.has(key) || isCutOffRepeat(sentence.text, presentSpaced) || isWordingRepeat(sentence.text) || isNearRepeat(nearForm(sentence.text), presentNear))) {
       dropped += 1;
       continue;
     }
@@ -967,6 +1012,7 @@ function withoutSentencesAlreadyPresent(before: string, addition: string): Dedup
       presentSpaced.push(spacedForm(sentence.text));
       const wording = wordingTokens(sentence.text);
       if (wording.length >= 2) presentWording.add(wording.join(' '));
+      presentNear.push(nearForm(sentence.text));
     }
   }
 
@@ -1348,6 +1394,11 @@ function withoutPlaceholders(turn: ParsedTurn): ParsedTurn {
 const GREETING_ONLY =
   /^(?:(?:welcome|welcome back|good (?:morning|afternoon|evening|day)|hello|hi|hey|thank you|thanks|nice to (?:see|meet) you)[\s,]*)+$/;
 const BARE_NONE = /^(?:none|nil)$/;
+const ILLNESS_SECTION_WORDS = /\billness\b/;
+const FAMILY_SECTION_WORDS = /\bfamily\b/;
+/** The encounter says nobody in the family has it ("no family history of …", "nobody in the family"). */
+const FAMILY_NONE_STATED =
+  /\bno (?:known |significant |relevant )?family (?:history|members?)\b|\b(?:nobody|no ?one|none) (?:in|of) (?:the|my|our|his|her) family\b|\bnot in (?:the|my|our) family\b|\bfamily (?:history )?(?:is )?(?:negative|unremarkable|nil)\b/i;
 /** Sections where "None" / "Nil" is a clinician's answer ("Allergies: None") — anywhere else it says nothing. */
 const NONE_ANSWER_SECTION =
   /\b(?:allerg\w*|medications?|medicines?|drugs?|history|habits?|risk|exposures?|complications?|comorbidit\w*|social|surgical|family)\b/;
@@ -1357,12 +1408,19 @@ const NONE_ANSWER_SECTION =
  * the Diagnosis and Patient Education read "None". A greeting is never note text; a bare "None" / "Nil"
  * is kept only where it answers the section's question (allergies, medicines, history, risk factors).
  */
-function withoutNonAnswers(turn: ParsedTurn, compiled: CompiledDocumentTemplate): ParsedTurn {
+function withoutNonAnswers(turn: ParsedTurn, compiled: CompiledDocumentTemplate, transcript?: string): ParsedTurn {
   const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
   let changed = false;
   const next: Record<string, TurnSection> = {};
   for (const [key, section] of Object.entries(turn)) {
-    const noneAnswers = NONE_ANSWER_SECTION.test(sectionWords(key, titles.get(key) ?? key));
+    const words = sectionWords(key, titles.get(key) ?? key);
+    let noneAnswers = NONE_ANSWER_SECTION.test(words);
+    // TASK-1079 item 2 — with the transcript in hand, a bare "None" in Family History stands only when
+    // the encounter says there is none, and in History of Illness it never answers anything.
+    if (noneAnswers && transcript !== undefined) {
+      if (ILLNESS_SECTION_WORDS.test(words)) noneAnswers = false;
+      else if (FAMILY_SECTION_WORDS.test(words)) noneAnswers = FAMILY_NONE_STATED.test(transcript);
+    }
     const kept: MutableTurnSection = { ...section };
     for (const field of ['addition', 'revision'] as const) {
       const value = section[field];
@@ -1987,6 +2045,66 @@ function withTodaysExamReadings(
 }
 
 /**
+ * TASK-1079 item 4 (e2e r8) — "ECG is normal and the troponin is 12" stood in Physical Examination as
+ * well as under the results. An investigation is not an examination finding: such a sentence is taken
+ * out of an examination section and written under the template's results section (the dedup then drops
+ * it when that section already states it); a template with no results section keeps it in the
+ * examination (nowhere else to put it). A sentence holding a vital reading stays (the exam-readings guard owns it).
+ */
+const INVESTIGATION_SENTENCE =
+  /\b(?:ecg|ekg|troponins?|x-?rays?|mri|ct scan|echo(?:cardiogram|cardiography)?|ultrasound|usg|hba1c|creatinine|blood tests?|lab(?:s| results?)|culture|biopsy|scan)\b/i;
+const RESULTS_SECTION = /\b(?:investigations?|results?|labs?|laboratory|diagnostics?|tests?)\b/;
+/** A sentence that interprets the result (an impression), not merely states it, stays where the model put it. */
+const INTERPRETED_RESULT = /\b(?:so|likely|because|therefore|suggest\w*|consistent|probably)\b/i;
+const VITAL_READING = /\b(?:bp|blood pressure|pulse|heart rate|hr|rr|temp(?:erature)?|spo2|saturation|weight|height)\b/i;
+
+function withoutInvestigationsInExam(turn: ParsedTurn, compiled: CompiledDocumentTemplate): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const home = compiled.sectionKeys.find((key) => {
+    const title = titles.get(key) ?? key;
+    return !isExamSection(key, title) && RESULTS_SECTION.test(sectionWords(key, title));
+  });
+  // A template with no results section has nowhere else to put a result: the exam keeps it.
+  if (!home) return turn;
+  const moved: string[] = [];
+  let changed = false;
+  const next: Record<string, TurnSection> = {};
+  for (const [key, section] of Object.entries(turn)) {
+    if (!isExamSection(key, titles.get(key) ?? key)) {
+      next[key] = section;
+      continue;
+    }
+    const kept: MutableTurnSection = { ...section };
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      const sentences = splitSentences(value);
+      const survivors = sentences.filter((sentence) => {
+        const investigation = INVESTIGATION_SENTENCE.test(sentence.text) && !VITAL_READING.test(sentence.text) && !INTERPRETED_RESULT.test(sentence.text);
+        if (investigation) moved.push(sentence.text.trim());
+        return !investigation;
+      });
+      if (survivors.length === sentences.length) continue;
+      changed = true;
+      const text = survivors
+        .map((sentence) => `${sentence.text}${sentence.separator}`)
+        .join('')
+        .trim();
+      if (text.length > 0) kept[field] = text;
+      else delete kept[field];
+    }
+    if (kept.addition !== undefined || kept.revision !== undefined) next[key] = kept;
+  }
+  if (!changed) return turn;
+  if (moved.length > 0) {
+    const holder = next[home];
+    const carried = moved.join(' ');
+    next[home] = holder?.addition !== undefined ? { ...holder, addition: `${holder.addition} ${carried}` } : { ...holder, addition: carried };
+  }
+  return next;
+}
+
+/**
  * TASK-1075 item 4 — the allergy section owns the allergies the transcript states
  * (`stated-allergies.ts`): one it does not name — in its stored text or in this turn's — is added to
  * this turn's contribution there.
@@ -2089,7 +2207,10 @@ function withClinicRecordLabels(turn: ParsedTurn, grounding: TurnGrounding, comp
         // TASK-1078 item 2 (e2e r7) — "The patient is currently on Nebicard …": the record's list, not today's.
         .replace(/^(?:(?:the )?patient (?:is|was) )?(?:currently |presently )?(?:on|taking)\s+(?=\S)/i, (lead) =>
           /\b(?:currently|presently|patient)\b/i.test(lead) ? 'Medications: ' : lead,
-        ),
+        )
+        // TASK-1079 item 1 — "… and is currently on Nebicard": the record's list is not today's.
+        .replace(/\b(?:(?:is|are) )?(?:currently|presently) (on|taking)\b/gi, (_all, verb: string) => `was ${verb.toLowerCase()}`)
+        .replace(/\b(?:currently|presently)\s+/gi, ''),
     );
     const label = `${CLINIC_RECORD_LABEL}${visit.date ? ` (${visit.date})` : ''}`;
     return { text: bare ? `${marker.trimStart()}${body}` : `${marker.trimStart()}${label}: ${body}`, label };
@@ -2466,7 +2587,7 @@ export function applyTurn(
   // TASK-1076 items c/d/e — body hygiene first (markdown, `?` on a fact, a dangling `T.`), then
   // item b — sentences copied verbatim from the transcript, when the caller supplied it.
   const copies = grounding ? withoutTranscriptCopies(cleanTurn(rawTurn), grounding.transcript, { compiled, existing }) : undefined;
-  const justified = withoutUnjustifiedRevisions(withoutNonAnswers(withoutPlaceholders(copies?.turn ?? cleanTurn(rawTurn)), compiled), existing);
+  const justified = withoutUnjustifiedRevisions(withoutNonAnswers(withoutPlaceholders(copies?.turn ?? cleanTurn(rawTurn)), compiled, grounding?.transcript), existing);
   // TASK-1074 item 4 — then repeats routed to their home section (owner decision 2026-10-18).
   const routed = routeRepeatsToHome(routeSameTurnRepeats(justified.turn, compiled, existing), compiled, existing);
   // TASK-1022 (D-GROUND) — then the grounding guard, AFTER routing, because it judges the section a
@@ -2483,7 +2604,7 @@ export function applyTurn(
           dropped: referenceGrounded.dropped + examGrounded.dropped,
         }
       : undefined;
-  const turn = grounded?.turn ?? routed;
+  const turn = withoutInvestigationsInExam(grounded?.turn ?? routed, compiled);
 
   const sections: LiveSummarySectionDto[] = [];
   const writes: TurnSectionWrite[] = [];
