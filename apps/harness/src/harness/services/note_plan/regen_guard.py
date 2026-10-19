@@ -114,9 +114,69 @@ _FILLER = frozenset(
 Tier = Literal["current", "history"]
 
 
+_UNITS = {
+    w: i
+    for i, w in enumerate(
+        "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
+        "fifteen sixteen seventeen eighteen nineteen".split()
+    )
+}
+_TENS = {
+    w: 10 * i
+    for i, w in enumerate("_ _ twenty thirty forty fifty sixty seventy eighty ninety".split())
+    if w != "_"
+}
+_MULTIPLIERS = {"hundred": 100, "thousand": 1000}
+_NUMBER_WORDS = frozenset(_UNITS) | frozenset(_TENS) | frozenset(_MULTIPLIERS)
+_NUMBER_RUN = re.compile(
+    r"\b(?:" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r")"
+    r"(?:[\s-]+(?:and\s+)?(?:" + "|".join(sorted(_NUMBER_WORDS, key=len, reverse=True)) + r"))*\b",
+    re.IGNORECASE,
+)
+
+
+def _run_value(words: Sequence[str]) -> int | None:
+    """The value of a run of number words ("five hundred" → 500), or None when it is not one."""
+    total = current = 0
+    for word in words:
+        if word in _UNITS:
+            current += _UNITS[word]
+        elif word in _TENS:
+            current += _TENS[word]
+        elif word in _MULTIPLIERS:
+            if current == 0 and total == 0:
+                return None  # a bare "hundred" is not a quantity
+            if word == "hundred":
+                current *= 100
+            else:
+                total, current = total + current * 1000, 0
+        else:
+            return None
+    return total + current
+
+
+def _digits(text: str) -> str:
+    """Number words as digits ("five hundred" → "500"), so a dose is the same dose however it was
+    written. A lone "one" is left alone ("one of the")."""
+
+    def _swap(match: re.Match[str]) -> str:
+        words = [w for w in re.split(r"[\s-]+", match.group(0).lower()) if w != "and"]
+        value = _run_value(words)
+        if value is None or words == ["one"]:
+            return match.group(0)
+        return str(value)
+
+    return _NUMBER_RUN.sub(_swap, text)
+
+
 def _stem(word: str) -> str:
+    """A crude stem — inflection must not read as a lost term ("Increasing" == "increased")."""
     word = word.lower().removesuffix("'s")
-    if len(word) > 4 and word.endswith("s") and not word.endswith("ss"):
+    for suffix in ("ing", "ed", "ly", "es", "s"):
+        if word.endswith(suffix) and len(word) - len(suffix) >= 4 and not word.endswith("ss"):
+            word = word[: -len(suffix)]
+            break
+    if len(word) > 4 and word.endswith("e"):
         word = word[:-1]
     return word
 
@@ -131,7 +191,7 @@ def _is_code(token: str) -> bool:
 def _plain(text: str) -> str:
     """The text without citations / placeholders (``[S4 E2]``, ``[PATIENT_NAME]``), with the known
     clinic misspellings corrected the way the post-pass corrects them."""
-    return _corrected_misspellings(_BRACKET.sub(" ", text))
+    return _digits(_corrected_misspellings(_BRACKET.sub(" ", text)))
 
 
 def _words(text: str) -> set[str]:
@@ -143,7 +203,13 @@ def _terms(text: str) -> dict[str, str]:
     found: dict[str, str] = {}
     for token in _TOKEN.findall(_plain(text)):
         stem = _stem(token)
-        if _is_code(token) or (token.isalpha() and len(token) >= _MIN_WORD and stem not in _FILLER):
+        if _is_code(token) or (
+            token.isalpha()
+            and len(token) >= _MIN_WORD
+            and stem not in _FILLER
+            and token.lower() not in _FILLER
+            and token.lower() not in _NUMBER_WORDS
+        ):
             found.setdefault(stem, token)
     return found
 
