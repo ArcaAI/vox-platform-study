@@ -116,7 +116,7 @@ describe('multi-encounter recall', () => {
     expect(prompt).toContain('begins with `Allergies:`');
     expect(prompt).toContain('A fact from an earlier encounter stays in the note unless a later encounter changes it.');
     // The block sits before the output contract, so the contract stays the prompt's last word.
-    expect(prompt.indexOf('=== COMPLETENESS ===')).toBeLessThan(prompt.indexOf('Return a JSON object with `case_note`'));
+    expect(prompt.indexOf('=== COMPLETENESS ===')).toBeLessThan(prompt.indexOf('Return the JSON object the response format asks for'));
   });
 
   it('the SYSTEM catch-all SOAP template asks for allergies and current medications under Subjective', () => {
