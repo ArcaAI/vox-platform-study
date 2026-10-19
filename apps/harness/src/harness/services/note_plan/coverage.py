@@ -1089,7 +1089,7 @@ def _grounding_gaps(
 
     for key in checked:
         title = plan.heading_title(key)
-        for sentence in _sentences(sections.get(key, "")):
+        for sentence in _record_block_sentences(sections.get(key, "")):
             labels = _cited(_inline_citations(sentence, names))
             body = _normalise(_ANY_BRACKET.sub(" ", sentence))
             # An allergen or a dosed drug is checked against the citation that follows it; a
@@ -1452,10 +1452,10 @@ def _stale_dose_gaps(
         # ("Current medications: amlodipine 5 mg").
         changes = [
             (at, set(_words(body)), set(extract_numbers(body)))
-            for at, sentence in enumerate(_sentences(text))
+            for at, sentence in enumerate(_record_block_sentences(text))
             if _DOSE_CHANGE.search(body := _normalise(_ANY_BRACKET.sub(" ", sentence)))
         ]
-        for position, sentence in enumerate(_sentences(text)):
+        for position, sentence in enumerate(_record_block_sentences(text)):
             whole = _normalise(_ANY_BRACKET.sub(" ", sentence))
             stated = set(extract_numbers(whole))
             sentence_labels = _inline_citations(sentence, names)
@@ -1549,14 +1549,49 @@ EARLIER_RECORD_LEAD = re.compile(
     r"^\s*(?:[-*•–—]+\s*)?(?:earlier record|from the clinic record)\b", re.IGNORECASE
 )
 _RECORD_SENTENCE = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.)\s+|\n+")
+#: TASK-1079 item 7 — the label a record block's first sentence carries.
+_RECORD_BLOCK_LABEL = re.compile(
+    r"^\s*(?:[-*•–—]+\s*)?(?P<label>(?:earlier record|from the clinic record)(?:\s*\([^)]*\))?)"
+    r"\s*:",
+    re.IGNORECASE,
+)
+_TRANSCRIPT_CITATION = re.compile(r"\[[^\]]*?(?<![\w-])[SA]\d+(?![\w-])[^\]]*\]")
+
+
+def _record_blocks(
+    text: str, split: re.Pattern[str] = _RECORD_SENTENCE
+) -> list[tuple[str, str | None]]:
+    """``text``'s sentences, each with the record label it is read under: its own, or — the
+    post-pass writes a record's label once per block (TASK-1079 item 7) — that of the labelled
+    sentence it follows on its line, until a sentence citing the transcript ends the block."""
+    out: list[tuple[str, str | None]] = []
+    for line in text.split("\n"):
+        label: str | None = None
+        for sentence in split.split(line):
+            if not sentence.strip():
+                continue
+            if m := _RECORD_BLOCK_LABEL.match(sentence):
+                label = m.group("label")
+            elif label is not None and _TRANSCRIPT_CITATION.search(sentence):
+                label = None
+            out.append((sentence, label))
+    return out
+
+
+def _record_block_sentences(text: str) -> list[str]:
+    """``text``'s sentences, a record block's later ones read with the block's label."""
+    return [
+        sentence if label is None or _RECORD_BLOCK_LABEL.match(sentence) else f"{label}: {sentence}"
+        for sentence, label in _record_blocks(text, _SENTENCE_BREAK)
+    ]
 
 
 def _split_earlier_record(text: str) -> tuple[str, str]:
-    """``text`` as (its earlier-record sentences, the rest)."""
+    """``text`` as (its earlier-record sentences — a record block's included — the rest)."""
     earlier: list[str] = []
     rest: list[str] = []
-    for sentence in _RECORD_SENTENCE.split(text):
-        (earlier if EARLIER_RECORD_LEAD.match(sentence) else rest).append(sentence)
+    for sentence, label in _record_blocks(text):
+        (earlier if label is not None else rest).append(sentence)
     return "\n".join(earlier), "\n".join(rest)
 
 

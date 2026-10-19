@@ -79,11 +79,12 @@ def test_clinic_system_findings_spread_over_the_sheet_are_labelled_as_that_recor
         "Cardiovascular System: S1,S2 +. Central Nervous System: NO NEUROLOGICAL DEFICIT.",
     )
     # TASK-1076 item 1 — the plan has two encounters: a reading only encounter 1 states is its own.
+    # TASK-1079 item 7 — the record's label is written once per block.
     assert out == (
         "Encounter 1: Blood Pressure: 150/95 mmHg [S8 E1]. "
         "Earlier record (2025-06-20): Respiratory System: NVBS, NO ADDED SOUNDS. "
-        "Earlier record (2025-06-20): Cardiovascular System: S1,S2 +. "
-        "Earlier record (2025-06-20): Central Nervous System: NO NEUROLOGICAL DEFICIT."
+        "Cardiovascular System: S1,S2 +. "
+        "Central Nervous System: NO NEUROLOGICAL DEFICIT."
     )
 
 
@@ -126,7 +127,8 @@ def test_a_clinic_medication_list_cited_to_unrelated_lines_is_written_as_the_cli
     )
     assert out == (
         "Current medications include Metformin five hundred milligrams twice daily for diabetes "
-        "[S7 E1, S18 E1]. From the clinic record: T. NEBICARD 5MG 1-0-1, T. PRAZOPRESS XL 5MG 1-0-1, "
+        "[S7 E1, S18 E1]. Earlier record (2025-06-20): T. NEBICARD 5MG 1-0-1, T. PRAZOPRESS XL 5MG "
+        "1-0-1, "
         "and T. MOXILONG 0.3MG 0-0-1. Metformin was increased to one thousand milligrams twice daily "
         "[S36 E2]."
     )

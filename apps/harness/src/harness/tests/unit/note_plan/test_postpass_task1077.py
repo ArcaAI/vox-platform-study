@@ -105,9 +105,9 @@ def test_latex_and_html_units_are_written_as_plain_text() -> None:
         "Earlier record (2025-06-20): TSH 2.85 $\\mu$IU/mL, FT4 0.64 ng/dL. Earlier record "
         "(2025-06-20): TSH 2.85 &micro;IU/mL $\\geq$ 0.38.",
     )
+    # TASK-1079 item 7 — the record's label is written once per block.
     assert out == (
-        "Earlier record (2025-06-20): TSH 2.85 µIU/mL, FT4 0.64 ng/dL. Earlier record "
-        "(2025-06-20): TSH 2.85 µIU/mL ≥ 0.38."
+        "Earlier record (2025-06-20): TSH 2.85 µIU/mL, FT4 0.64 ng/dL. TSH 2.85 µIU/mL ≥ 0.38."
     )
 
 
@@ -356,8 +356,9 @@ def test_short_clinic_items_and_undated_earlier_records_are_labelled_and_dated()
         "Clinical Examination Updates",
         "- Pupils BERL\n- Spine wnl\n- BP 150/95 mmHg [S8 E1]",
     )
+    # TASK-1079 item 7 — one label per block: the two clinic items are one line.
     assert out == (
-        "- Earlier record (2025-06-20): Pupils BERL\n- Earlier record (2025-06-20): Spine wnl\n"
+        "- Earlier record (2025-06-20): Pupils BERL; Spine wnl\n"
         "- Encounter 1 (2026-10-18 11:29 UTC): BP 150/95 mmHg [S8 E1]"
     )
     out = _one(
@@ -368,7 +369,8 @@ def test_short_clinic_items_and_undated_earlier_records_are_labelled_and_dated()
         "Earlier record (2025-07-17): Thyroglobulin Antibodies (Anti Tg), Serum: 488.2 IU/mL."
     )
     out = _one("Diagnosis", "- Hypertension\n- Papillary thyroid carcinoma (from 2025-07-08 note).")
+    # TASK-1079 item 8 — an undated record carries the date of the one sheet that states it.
     assert out == (
-        "- Earlier record: Hypertension\n"
+        "- Earlier record (2025-06-20): Hypertension\n"
         "- Earlier record (2025-07-08): Papillary thyroid carcinoma."
     )
