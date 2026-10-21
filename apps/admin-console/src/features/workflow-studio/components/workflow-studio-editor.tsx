@@ -1186,7 +1186,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                     Save your changes first — a test run executes the saved definition, not the unsaved edits on the canvas.
                   </p>
                 ) : null}
-                <TestTab definitionId={definition.id} />
+                <TestTab definitionId={definition.id} slug={definition.slug} />
               </div>
             </TabsContent>
           ) : null}

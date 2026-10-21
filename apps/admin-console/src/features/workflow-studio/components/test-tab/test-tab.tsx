@@ -42,12 +42,15 @@ import { RunStatusBar } from './run-status-bar';
 import { StepPanel, type StepPanelNode } from './step-panel';
 import { TestFlow } from './test-flow';
 import { TestGuardrailPanel } from './test-guardrail-panel';
+import { HumanReviewPanel, waitingReviews } from './human-review-panel';
 import { TestInputPanel, type TestInputState } from './test-input-panel';
 import { useAttachments } from './use-attachments';
 import { useTestRun } from './use-test-run';
 
 export interface TestTabProps {
   definitionId: string;
+  /** The workflow's slug — the run API addresses reviews by `(slug, runId, nodeId)` (TASK-1080 F-01). */
+  slug?: string;
 }
 
 const TERMINAL: ReadonlySet<string> = new Set(['COMPLETED', 'FAILED', 'CANCELED', 'TIMED_OUT']);
@@ -75,7 +78,7 @@ function useNow(active: boolean): number {
   return now;
 }
 
-export function TestTab({ definitionId }: TestTabProps) {
+export function TestTab({ definitionId, slug }: TestTabProps) {
   // The tab is mounted by the Studio inside its graph store; outside one there is no graph to test.
   if (useOptionalGraphStoreApi() === null) {
     return (
@@ -85,10 +88,10 @@ export function TestTab({ definitionId }: TestTabProps) {
       </Empty>
     );
   }
-  return <TestSurface definitionId={definitionId} />;
+  return <TestSurface definitionId={definitionId} slug={slug} />;
 }
 
-function TestSurface({ definitionId }: TestTabProps) {
+function TestSurface({ definitionId, slug }: TestTabProps) {
   const storeApi = useGraphStoreApi();
   const composer = useComposerData();
   const nodes = useMemo(() => composer?.nodes ?? [], [composer?.nodes]);
@@ -268,6 +271,10 @@ function TestSurface({ definitionId }: TestTabProps) {
     controller.goLive();
   }, [controller]);
 
+  // TASK-1080 F-01 — reviews the LIVE run is parked on (never the time-travelled view: a decision
+  // acts on the run as it is now).
+  const reviews = useMemo(() => waitingReviews(nodes, live, labelOf), [nodes, live, labelOf]);
+
   const now = useNow(running && !timeTravelling);
   const shownEvent = timeTravelling && controller.viewCount ? events[controller.viewCount - 1] : undefined;
   const elapsedMs = (() => {
@@ -310,6 +317,8 @@ function TestSurface({ definitionId }: TestTabProps) {
           </Button>
         </div>
       ) : null}
+
+      {slug && controller.runId ? <HumanReviewPanel slug={slug} runId={controller.runId} reviews={reviews} /> : null}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">

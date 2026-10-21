@@ -554,3 +554,37 @@ describe('TestTab — E4b: time-travel visibility and announcements', () => {
     await waitFor(() => expect(announcer().textContent).toMatch(/scan\.pdf: File type not allowed\./));
   });
 });
+
+describe('TestTab — TASK-1080 (lane C3a)', () => {
+  const REVIEW_NODES = [...NODES, node('rev', 'core.humanReview', { label: 'Clinician check', instructions: 'Read the draft.' })];
+
+  function mountWithSlug() {
+    renderWithProviders(
+      <GraphStoreProvider>
+        <Capture>
+          <TestTab definitionId="def-1" slug="scribe" />
+        </Capture>
+      </GraphStoreProvider>,
+    );
+    act(() => holder.api?.getState().hydrate(REVIEW_NODES, EDGES, { connections: ['api'], sources: [], contextSchema: { inline: DEFAULT_IO } }));
+  }
+
+  it('F-01: a run parked on a Human-review step shows "Waiting for review"', async () => {
+    mountWithSlug();
+    await startRun();
+    emit('run.started', { kind: 'workflow', slug: 'scribe', versionNumber: 7 });
+    expect(screen.queryByRole('region', { name: /waiting for review/i })).toBeNull();
+    emit('node.started', { kind: 'core.humanReview', label: 'Clinician check', attempt: 1 }, 'rev');
+    expect(screen.getByRole('region', { name: /waiting for review/i })).toBeTruthy();
+    emit('node.completed', { status: 'COMPLETED', durationMs: 10 }, 'rev');
+    expect(screen.queryByRole('region', { name: /waiting for review/i })).toBeNull();
+  });
+
+  it('links the run id to its Workflow runs page', async () => {
+    mountWithSlug();
+    await startRun();
+    emit('run.started', { kind: 'workflow', slug: 'scribe', versionNumber: 7 });
+    const link = within(statusBar()).getByRole('link', { name: /open run run-1/i });
+    expect(link.getAttribute('href')).toBe('/workflow-runs/run-1');
+  });
+});

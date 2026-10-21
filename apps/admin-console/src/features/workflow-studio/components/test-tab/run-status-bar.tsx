@@ -6,6 +6,7 @@
  * scroll area). Status CHANGES are announced through a polite live region; the ticking clock is
  * not, so a screen reader is not read the time every second.
  */
+import Link from 'next/link';
 import { Button } from '@arcaai/ui';
 import type { RunViewStatus } from '@/shared/sandbox/api/run-fold';
 import type { RunTokens } from '@/shared/sandbox/api/run-protocol';
@@ -70,7 +71,16 @@ export function RunStatusBar(props: RunStatusBarProps) {
       <span className="tabular-nums">
         Events {props.shownCount !== null ? `${props.shownCount.toLocaleString('en-US')} of ${props.eventCount.toLocaleString('en-US')}` : props.eventCount.toLocaleString('en-US')}
       </span>
-      {props.runId ? <code className="ml-auto font-mono">{props.runId}</code> : null}
+      {/* TASK-1080 — the run id opens the run's own page (Workflow runs), with its full trace and history. */}
+      {props.runId ? (
+        <Link
+          href={`/workflow-runs/${encodeURIComponent(props.runId)}`}
+          className="hover:text-foreground focus-visible:ring-ring ml-auto rounded font-mono underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+          aria-label={`Open run ${props.runId} in Workflow runs`}
+        >
+          {props.runId}
+        </Link>
+      ) : null}
     </div>
   );
 }
