@@ -389,6 +389,13 @@ export function AgentLineageDrawer({
     update.reset();
   }
 
+  // A link that names a tab while the drawer is already open on this slug (the row's Test action) moves it there.
+  const [seenInitialTab, setSeenInitialTab] = useState(initialTab ?? null);
+  if ((initialTab ?? null) !== seenInitialTab) {
+    setSeenInitialTab(initialTab ?? null);
+    if (asTab(initialTab) !== tab) setTab(asTab(initialTab));
+  }
+
   function changeTab(next: string) {
     const value = asTab(next);
     setTab(value);
