@@ -2,7 +2,7 @@
  * TASK-1079 r17 (lane G, owner decision D16) — the recorded-allergy guard follows the agent's
  * CAPABILITY, not only the platform slug: `ResolvedAgent.capabilities` carries the `capability:*` tags,
  * `isPreSummaryAgent` is true for the slug allow-list OR `pre-summary`, so a department-specific
- * pre-summary agent is guarded, and so is `?mode=stream` (the text is held, guarded, then released).
+ * pre-summary agent is guarded, and so is `?mode=stream` (released line by line, guarded — TASK-1091).
  */
 import { Readable } from 'node:stream';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -167,7 +167,8 @@ describe('AgentInvocationService.invokeText — department pre-summary agents (D
 });
 
 describe('AgentInvocationService.invokeText — ?mode=stream is guarded too (D16)', () => {
-  it('holds the text frames, releases ONE guarded chunk, then the terminal frame unchanged', async () => {
+  // TASK-1091 (Option A) replaced the hold-all release with a line-level one: one guarded chunk per line.
+  it('releases the text line by line, guarded, then the terminal frame unchanged', async () => {
     post.mockResolvedValue({ data: Readable.from(sseFrames(['## Allergies\n- No known ', 'allergies documented\n\n## Active problems\n', '- Fever.'])) });
     const result = await service().invokeText(agent('dermatology-pre-summary', ['pre-summary']), TENANT, input, 'stream');
     const frames = parse(await drain(result.stream));
@@ -175,8 +176,8 @@ describe('AgentInvocationService.invokeText — ?mode=stream is guarded too (D16
     expect(text).not.toMatch(/no known allergies/i);
     expect(text).toContain('Allergy: penicillin (rash)');
     expect(text).toContain('Fever.');
-    expect(frames.map((frame) => frame.type)).toEqual(['meta', 'chunk', 'done']);
-    expect(frames[2]).toMatchObject({ type: 'done', data: { usage: { prompt_tokens: 5, completion_tokens: 7 } } });
+    expect(frames.map((frame) => frame.type)).toEqual(['meta', 'chunk', 'chunk', 'chunk', 'chunk', 'done']);
+    expect(frames[5]).toMatchObject({ type: 'done', data: { usage: { prompt_tokens: 5, completion_tokens: 7 } } });
   });
 
   it('the platform slug streams guarded without any capability', async () => {
