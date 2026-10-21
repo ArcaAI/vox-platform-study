@@ -282,3 +282,9 @@ export type WorkflowRunEventType =
   | 'workflow.loop.iteration'
   | 'workflow.guardrail.verdict'
   | 'workflow.token.delta';
+
+/** One row of the definition picker — a slice of the lineage register (`WorkflowLineageResponse`). */
+export interface WorkflowDefinitionOption {
+  slug: string;
+  name: string;
+}

@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { IconFilterOff, IconListTree, IconRefresh } from '@tabler/icons-react';
 import { parseAsBoolean, parseAsString, useQueryStates } from 'nuqs';
 import { useQueryClient } from '@tanstack/react-query';
@@ -21,7 +20,7 @@ import { StatusFooter } from '@/shared/page/status-footer';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
-import { workflowRunsKeys, useWorkflowRuns } from '../api';
+import { workflowRunsKeys, useWorkflowDefinitionOptions, useWorkflowRuns } from '../api';
 import type { WorkflowRun } from '../api/types';
 import { RunStatusBadge } from './run-status-badge';
 
@@ -35,37 +34,33 @@ const STATUS_OPTIONS: FilterOption[] = [
   { value: 'TIMED_OUT', label: 'Timed out' },
 ];
 
+/** Exactly the values the backend stamps on `WorkflowRun.trigger` — nothing emits `schedule`. */
 const TRIGGER_OPTIONS: FilterOption[] = [
   { value: 'consultation open', label: 'Consultation open' },
+  { value: 'consultation resume', label: 'Consultation resume' },
   { value: 'api invoke', label: 'API invoke' },
   { value: 'webhook', label: 'Webhook' },
-  { value: 'schedule', label: 'Schedule' },
+  { value: 'workbench sandbox', label: 'Workbench sandbox' },
 ];
 
-/**
- * Retention alignment (Task 10, `retention-note.md`): `WorkflowRun` rows are
- * cheap (1 row/run) and recommended to outlive `AgentTrajectoryStep` rows
- * (N rows/run, hard-deleted by `AgentTrajectoryRetentionService`, default
- * OFF / 30 days when on). A run's trace can therefore go missing before the
- * run row itself does — the trace screen renders that honestly (see
- * `TracePrunedState`); this footer names the mechanism so it is never a
- * surprise. Static copy, not a live setting read — for why.
- */
-const RETENTION_FOOTER_NOTE =
-  'Run history here outlives per-step traces: trajectory retention (agentic.trajectory.retentionDays, default 30d when enabled) prunes step detail before the run row.';
+const RETENTION_FOOTER_NOTE = 'Run history is kept longer than the step-by-step trace, so very old runs may open without their step details.';
 
 function WorkflowRunsBody() {
   const queryClient = useQueryClient();
   const router = useRouter();
-  const [{ workflowSlug, status, trigger, from, to, includeSandbox }, setParams] = useQueryStates({
+  const [{ workflowSlug, status, trigger, from, to, includeSandbox, cursor: rawCursor }, setParams] = useQueryStates({
     workflowSlug: parseAsString.withDefault(''),
     status: parseAsString.withDefault(''),
     trigger: parseAsString.withDefault(''),
     from: parseAsString.withDefault(''),
     to: parseAsString.withDefault(''),
     includeSandbox: parseAsBoolean.withDefault(false),
-  });
-  const [cursor, setCursor] = useState<string | null>(null);
+    // F-24: the page cursor lives in the URL so Back returns to the page you left and a page can be shared.
+    cursor: parseAsString.withDefault(''),
+  }, { history: 'push' });
+  const cursor = rawCursor || null;
+  const setCursor = (next: string | null) => void setParams({ cursor: next });
+  const definitionOptions = useWorkflowDefinitionOptions();
 
   const params = {
     workflowSlug: workflowSlug || undefined,
@@ -79,14 +74,17 @@ function WorkflowRunsBody() {
   };
   const runsQuery = useWorkflowRuns(params);
   const rows = runsQuery.data?.data ?? [];
+  const knownDefinitions: FilterOption[] = (definitionOptions.data?.data ?? []).map((definition) => ({ value: definition.slug, label: definition.name }));
+  // A slug arriving from the URL (a deep link) must still show as selected even if the first page of the register omits it.
+  const definitionPickerOptions =
+    workflowSlug && !knownDefinitions.some((option) => option.value === workflowSlug) ? [...knownDefinitions, { value: workflowSlug, label: workflowSlug }] : knownDefinitions;
   const hasFilters = Boolean(workflowSlug || status || trigger || from || to || includeSandbox);
 
   const queryState: DataQueryState = { pagination: { mode: 'cursor', cursor, limit: PAGE_SIZE }, sorting: [], filters: [], globalSearch: undefined };
   const setQueryState = (next: DataQueryState) => setCursor(next.pagination.mode === 'cursor' ? next.pagination.cursor : null);
 
   function updateFilters(patch: Partial<{ workflowSlug: string | null; status: string | null; trigger: string | null; from: string | null; to: string | null; includeSandbox: boolean | null }>) {
-    setCursor(null);
-    void setParams(patch);
+    void setParams({ ...patch, cursor: null });
   }
 
   const columns: ColumnDef<WorkflowRun>[] = [
@@ -155,7 +153,7 @@ function WorkflowRunsBody() {
     <EmptyState
       icon={IconListTree}
       title="No workflow runs yet"
-      description="Runs appear here once  interpreter dispatches a workflow-substrate execution for this tenant."
+      description="Runs appear here once a workflow has run for this tenant."
     />
   );
 
@@ -167,8 +165,14 @@ function WorkflowRunsBody() {
           title="Workflow Runs"
           meta={
             <>
-              {runsQuery.data ? <span>{formatNumber(rows.length)} runs shown</span> : <Skeleton className="h-4 w-32" />}
-              <span>Definition-scoped &middot; tenant view</span>
+              {runsQuery.data ? (
+                <span>
+                  Showing {formatNumber(rows.length)} {rows.length === 1 ? 'run' : 'runs'}
+                  {runsQuery.data.hasMore ? ' \u2014 more available' : ''}
+                </span>
+              ) : (
+                <Skeleton className="h-4 w-32" />
+              )}
               <Link href="/ai-operations/runs" className="text-foreground underline underline-offset-2">
                 See all agentic runs (cross-tenant platform ops) →
               </Link>
@@ -184,12 +188,24 @@ function WorkflowRunsBody() {
       }
       toolbar={
         <FilterBar shown={rows.length} total={rows.length}>
-          <FilterSearch
-            label="Filter by definition slug"
-            placeholder={'Definition slug…'}
-            value={workflowSlug}
-            onChange={(value) => updateFilters({ workflowSlug: value || null })}
-          />
+          {definitionOptions.isError ? (
+            // The picker's list could not be read (e.g. no access to the definition register): keep
+            // the filter usable with the slug typed by hand rather than dropping it.
+            <FilterSearch
+              label="Filter by definition"
+              placeholder="Definition name or slug…"
+              value={workflowSlug}
+              onChange={(value) => updateFilters({ workflowSlug: value || null })}
+            />
+          ) : (
+            <FilterSelect
+              id="runs-definition-filter"
+              label="Definition"
+              value={workflowSlug}
+              onChange={(value) => updateFilters({ workflowSlug: value || null })}
+              options={definitionPickerOptions}
+            />
+          )}
           <FilterSelect
             id="runs-status-filter"
             label="Status"
@@ -231,11 +247,6 @@ function WorkflowRunsBody() {
       footer={
         <StatusFooter
           start={<span>{RETENTION_FOOTER_NOTE}</span>}
-          end={
-            <span aria-hidden className="font-mono">
-              GET /admin/workflow-runs
-            </span>
-          }
         />
       }
     >
@@ -281,11 +292,6 @@ export function WorkflowRunsScreen() {
   return (
     <WorkingTenantGate
       title="Workflow Runs"
-      meta={
-        <span aria-hidden className="text-muted-foreground font-mono text-xs">
-          GET /admin/workflow-runs
-        </span>
-      }
       description="Workflow runs are tenant-scoped. Pick a working tenant from the top-bar switcher to load its runs."
     >
       <WorkflowRunsBody />

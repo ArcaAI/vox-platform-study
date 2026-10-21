@@ -12,6 +12,7 @@ import type {
   ListWorkflowRunsParams,
   RunGateState,
   RunTrace,
+  WorkflowDefinitionOption,
   WorkflowDefinitionSlice,
   WorkflowRunDetail,
   WorkflowRunsPage,
@@ -84,4 +85,13 @@ export function workflowRunStreamScope(runId: string): string {
  */
 export function cancelWorkflowRun(slug: string, runId: string): Promise<{ runId: string; status: string }> {
   return postJson(`workflows/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}/cancel`, {});
+}
+
+/**
+ * The tenant's workflow lineages (one row per slug) — feeds the definition picker on the runs
+ * list. First page only (the route caps a page at 50); a tenant with more is served by the
+ * free-text fallback the screen shows when this read fails or is cut off.
+ */
+export function listWorkflowDefinitionOptions(): Promise<{ data: WorkflowDefinitionOption[]; count: number }> {
+  return getJson(`${WORKFLOW_DEFINITIONS}/lineages`, { limit: 50 });
 }
