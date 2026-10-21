@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { loadModelResidency, type LoadModelResidencyRequest } from '@/shared/residency';
-import { getLmStudioRuntime, unloadLmStudioModel } from './serving-client';
+import { getLmStudioRuntime } from './serving-client';
 import { inferenceEngineKeys } from './keys';
 
 /**
@@ -43,15 +43,6 @@ export function useLoadLmStudioModelViaResidency() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: LoadModelResidencyRequest) => loadModelResidency(body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: inferenceEngineKeys.engine('lm-studio') }),
-  });
-}
-
-/** Unload one running instance. Advisory — JIT reloads it on the next request. */
-export function useUnloadLmStudioModel() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (identifier: string) => unloadLmStudioModel(identifier),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: inferenceEngineKeys.engine('lm-studio') }),
   });
 }

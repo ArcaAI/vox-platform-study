@@ -137,9 +137,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function renderScreen(catalogue: ModelResidencyCatalogueResponse = makeCatalogue(), extra?: (call: Call) => Response | unknown) {
+async function renderScreen(
+  catalogue: ModelResidencyCatalogueResponse = makeCatalogue(),
+  extra?: (call: Call) => Response | unknown,
+  searchParams?: string,
+) {
   const calls = stubFetch((call) => (call.url === CATALOGUE_URL ? catalogue : extra?.(call)));
-  const view = renderWithProviders(<ModelResidencyScreen />);
+  const view = renderWithProviders(<ModelResidencyScreen />, { searchParams });
   await screen.findByRole('table', { name: 'Models' });
   return { calls, ...view };
 }
@@ -392,5 +396,18 @@ describe('ModelResidencyScreen — accessibility', () => {
     const over = makeDevice({ overHeadroom: true });
     const { container } = await renderScreen(makeCatalogue({ devices: [over] }));
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('ModelResidencyScreen — unload deep link (TASK-1080 F01)', () => {
+  it('opens the unload dialog for the model named by ?unload= once the catalogue is in', async () => {
+    await renderScreen(makeCatalogue(), undefined, '?service=lm-studio&unload=granite-guardian');
+    const dialog = await screen.findByTestId('unload-dialog');
+    expect(dialog.textContent).toBe('Granite Guardian 4.1 8B');
+  });
+
+  it('opens nothing for a model the catalogue does not know', async () => {
+    await renderScreen(makeCatalogue(), undefined, '?unload=no-such-model');
+    expect(screen.queryByTestId('unload-dialog')).toBeNull();
   });
 });

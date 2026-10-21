@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import Link from 'next/link';
 import { IconAlertTriangle, IconClock } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useQueryState } from 'nuqs';
 import { toast } from 'sonner';
 import { cn } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
@@ -49,6 +50,16 @@ function resolve(data: ModelResidencyCatalogueResponse, key: RowKey | null): Res
   const service = data.services.find((candidate) => candidate.service === key.service);
   const model = service?.models.find((candidate) => candidate.modelRef === key.modelRef);
   return service && model ? { service, model } : null;
+}
+
+/** The row a deep link names: the preferred service first, then any service that carries the model. */
+function findByModelRef(data: ModelResidencyCatalogueResponse, modelRef: string, preferredService: string | null): Resolved | null {
+  const ordered = [...data.services].sort((a, b) => Number(b.service === preferredService) - Number(a.service === preferredService));
+  for (const service of ordered) {
+    const model = service.models.find((candidate) => candidate.modelRef === modelRef);
+    if (model) return { service, model };
+  }
+  return null;
 }
 
 function toKey(service: ResidencyServiceGroup, model: ResidencyCatalogueModel): RowKey {
@@ -185,6 +196,9 @@ export function ModelResidencyScreen() {
   const [drawerKey, setDrawerKey] = useState<RowKey | null>(null);
   const [loadKey, setLoadKey] = useState<RowKey | null>(null);
   const [unloadKey, setUnloadKey] = useState<RowKey | null>(null);
+  // Deep link from Serving control (TASK-1080 F01): `?unload=<modelRef>` opens the unload dialog for that model.
+  const [unloadParam, setUnloadParam] = useQueryState('unload');
+  const [serviceParam] = useQueryState('service');
   const [linkKey, setLinkKey] = useState<RowKey | null>(null);
 
   // C-a: pending operations keyed per model; C-b: ids already toasted.
@@ -309,7 +323,8 @@ export function ModelResidencyScreen() {
 
   const drawer = resolve(data, drawerKey);
   const loadTarget = resolve(data, loadKey);
-  const unloadTarget = resolve(data, unloadKey);
+  const linkedUnload = unloadParam && !unloadKey ? findByModelRef(data, unloadParam, serviceParam) : null;
+  const unloadTarget = resolve(data, unloadKey) ?? linkedUnload;
   const linkTarget = resolve(data, linkKey);
   const reloadResolved = resolve(data, reloadTarget?.key ?? null);
 
@@ -428,11 +443,17 @@ export function ModelResidencyScreen() {
         <UnloadDialog
           open
           onOpenChange={(next) => {
-            if (!next) setUnloadKey(null);
+            if (!next) {
+              setUnloadKey(null);
+              void setUnloadParam(null);
+            }
           }}
           service={unloadTarget.service}
           model={unloadTarget.model}
-          onUnloaded={() => setUnloadKey(null)}
+          onUnloaded={() => {
+            setUnloadKey(null);
+            void setUnloadParam(null);
+          }}
         />
       ) : null}
 

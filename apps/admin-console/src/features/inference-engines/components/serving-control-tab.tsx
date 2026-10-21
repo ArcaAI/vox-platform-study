@@ -11,11 +11,10 @@ import { Card } from '@arcaai/ui/components/shadcn/card';
 import { Progress } from '@arcaai/ui/components/shadcn/progress';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { formatBytes } from '@/shared/format';
-import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { asModelResidencyConflict, isTerminalResidencyOperation, useModelResidencyOperation } from '@/shared/residency';
-import { useLmStudioRuntime, useLoadLmStudioModelViaResidency, useUnloadLmStudioModel } from '../api/serving-hooks';
+import { useLmStudioRuntime, useLoadLmStudioModelViaResidency } from '../api/serving-hooks';
 import type { LmStudioDevice, LmStudioLoadedModel } from '../api/serving-types';
 import { BYTES_PER_MIB } from './serving-estimate';
 import { toResidencyLoadOptions } from './residency-options';
@@ -117,8 +116,10 @@ export interface ServingControlTabProps {
  *  - Only `contextLength`/`flashAttention` reach the engine through a reload —
  *    everything else the drawer edits (parallel, KV quantization, GPU split)
  *    is restart-only, and the drawer says so rather than claiming it applied.
- *  - Unload is ADVISORY. JIT loading cannot be disabled on this build, so the
- *    next inference request loads the model again (§2.5).
+ *  - Unload lives on Model residency (TASK-1080 F01): the engine's own unload
+ *    route skips the in-flight / live-path / reason checks, so this tab only
+ *    links to the residency screen with the model preselected. Unload stays
+ *    ADVISORY there too — JIT loading cannot be disabled on this build.
  *  - VRAM exists per DEVICE and per MODEL, and not per thread — CUDA attributes
  *    memory to a process, and no layer below that exists in the driver, DCGM or
  *    NVML (D-5). The per-model KV figure is derived from context × parallel and
@@ -127,10 +128,8 @@ export interface ServingControlTabProps {
 export function ServingControlTab({ catalogueModelKeys }: ServingControlTabProps) {
   const runtime = useLmStudioRuntime();
   const load = useLoadLmStudioModelViaResidency();
-  const unload = useUnloadLmStudioModel();
 
   const [editing, setEditing] = useState<ServingRow | null>(null);
-  const [unloading, setUnloading] = useState<LmStudioLoadedModel | null>(null);
   const [pendingOperationId, setPendingOperationId] = useState<string | null>(null);
   const operation = useModelResidencyOperation(pendingOperationId);
 
@@ -279,8 +278,13 @@ export function ServingControlTab({ catalogueModelKeys }: ServingControlTabProps
                   Serving profile
                 </Button>
                 {row.loaded ? (
-                  <Button variant="outline" size="sm" aria-label={`Unload ${row.loaded.identifier}`} onClick={() => setUnloading(row.loaded!)}>
-                    Unload
+                  <Button asChild variant="outline" size="sm">
+                    <Link
+                      href={`/model-residency?service=lm-studio&unload=${encodeURIComponent(row.modelKey)}`}
+                      aria-label={`Unload ${row.loaded.identifier} on the residency screen`}
+                    >
+                      Unload…
+                    </Link>
                   </Button>
                 ) : null}
               </div>
@@ -318,32 +322,6 @@ export function ServingControlTab({ catalogueModelKeys }: ServingControlTabProps
         />
       ) : null}
 
-      <ConfirmDialog
-        open={unloading !== null}
-        onOpenChange={(next) => {
-          if (!next) setUnloading(null);
-        }}
-        destructive
-        title={unloading ? `Unload ${unloading.identifier}?` : 'Unload'}
-        description="Unloading frees this model’s VRAM now and drops any generation it is serving."
-        body={
-          <p>
-            It is advisory, not a stop: JIT loading cannot be disabled on this build, so the next inference request will load it again — on the JIT
-            defaults, not on the profile it is running now.
-          </p>
-        }
-        confirmLabel="Unload"
-        isPending={unload.isPending}
-        onConfirm={() => {
-          const target = unloading;
-          if (!target) return;
-          setUnloading(null);
-          unload.mutate(target.identifier, {
-            onSuccess: () => toast.success(`${target.identifier} unloaded. The next inference request will JIT-load it again.`),
-            onError: () => toast.error(`Couldn’t unload ${target.identifier}.`),
-          });
-        }}
-      />
     </div>
   );
 }

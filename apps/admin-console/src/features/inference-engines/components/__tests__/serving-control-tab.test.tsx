@@ -339,35 +339,18 @@ describe('ServingControlTab — a refused load renders its own numbers', () => {
   });
 });
 
-describe('ServingControlTab — unload is advisory (§2.5)', () => {
-  it('names the JIT caveat in the confirmation instead of implying the model stays down', async () => {
-    stubFetch();
+describe('ServingControlTab — unload goes through the residency plane (TASK-1080 F01)', () => {
+  it('offers a link to Model residency with the model preselected, never a direct unload', async () => {
+    const calls = stubFetch();
     renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: /Unload gemma-4-e2b-it-qat/i }));
-
-    const confirm = await screen.findByRole('alertdialog');
-    expect(within(confirm).getByText(/next inference request will load it again/i)).toBeDefined();
-    expect(within(confirm).getByText(/cannot be disabled on this build/i)).toBeDefined();
-  });
-
-  it('reports the JIT caveat again on success, so the operator is not left believing it is gone', async () => {
-    const calls = stubFetch({
-      custom: (call) => {
-        if (call.method === 'POST' && call.url.includes('/unload')) {
-          return Response.json({ unloaded: true, jitReloadPossible: true }, { status: 202 });
-        }
-        return undefined;
-      },
-    });
-    renderWithProviders(<ServingControlTab catalogueModelKeys={[]} />);
-
-    fireEvent.click(await screen.findByRole('button', { name: /Unload gemma-4-e2b-it-qat/i }));
-    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^Unload$/i }));
-
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
-    expect(calls.some((call) => call.url.includes('/models/gemma-4-e2b-it-qat/unload'))).toBe(true);
-    expect(vi.mocked(toast.success).mock.calls[0]?.[0]).toMatch(/JIT|inference request/i);
+    const link = await screen.findByRole('link', { name: /Unload gemma-4-e2b-it-qat/i });
+    const href = link.getAttribute('href') ?? '';
+    expect(href).toContain('/model-residency?');
+    expect(href).toContain('unload=gemma-4-e2b-it-qat');
+    expect(href).toContain('service=lm-studio');
+    expect(screen.queryByRole('button', { name: /Unload gemma-4-e2b-it-qat/i })).toBeNull();
+    expect(calls.some((call) => call.url.includes('/unload'))).toBe(false);
   });
 });
 
@@ -377,7 +360,7 @@ describe('ServingControlTab — the engine is not reachable', () => {
     renderWithProviders(<ServingControlTab catalogueModelKeys={['gemma-4-e2b-it-qat']} />);
 
     expect(await screen.findByText(/did not answer/i)).toBeDefined();
-    expect(screen.queryByRole('button', { name: /Unload/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Unload/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Serving profile/i })).toBeNull();
   });
 });
@@ -412,7 +395,7 @@ describe('EngineScreen — D-1 reverses the read-only stance for ONE surface onl
     stubFetch();
     renderWithProviders(<EngineScreen provider="lm-studio" />, { searchParams: '?tab=serving' });
 
-    expect(await screen.findByRole('button', { name: /Unload gemma-4-e2b-it-qat/i })).toBeDefined();
+    expect(await screen.findByRole('link', { name: /Unload gemma-4-e2b-it-qat/i })).toBeDefined();
   });
 });
 
