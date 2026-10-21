@@ -95,27 +95,47 @@ function namesAllergen(text: string, allergen: string): boolean {
 }
 
 /**
+ * TASK-1091 — one LINE of a pre-summary with its "no known allergies" claim replaced by `allergies`: the
+ * whole line (one line per allergy, keeping its bullet) when the claim is all the line says, else the
+ * claim in place. A line without a claim, or an empty `allergies`, is returned unchanged. The result may
+ * span several lines; it never depends on any other line, which is what lets `?mode=stream` release a
+ * pre-summary line by line.
+ */
+export function guardLine(line: string, allergies: readonly RecordedAllergy[]): string {
+  if (allergies.length === 0) return line;
+  const prefix = BULLET.exec(line)![1]!;
+  const rest = line.slice(prefix.length);
+  const claimFree = rest.replace(NO_KNOWN_CLAIM, '').replace(NONE_AFTER_LABEL, '$1');
+  if (claimFree === rest) return line;
+  // The claim is all the line says: one line per recorded allergy, under the same bullet.
+  if (!/[a-z0-9]/i.test(rest.replace(NO_KNOWN_CLAIM, ''))) return allergies.map((allergy) => `${prefix}${recordedLine(allergy)}`).join('\n');
+  const inline = allergies.map(recordedLine).join('; ');
+  return `${prefix}${rest.replace(NO_KNOWN_CLAIM, () => inline).replace(NONE_AFTER_LABEL, (_match, label: string) => `${label}${inline}`)}`;
+}
+
+/**
+ * TASK-1091 — the "Recorded allergies (prior record)" append for every recorded allergen `guarded` (the
+ * whole guarded text) never names, or `null` when it names them all. It REPLACES the trailing whitespace
+ * of `guarded`: the full output is `guarded.trimEnd() + tail`.
+ */
+export function missingAllergiesTail(guarded: string, allergies: readonly RecordedAllergy[]): string | null {
+  const missing = allergies.filter((allergy) => !namesAllergen(guarded, allergy.allergen));
+  if (missing.length === 0) return null;
+  return `\n\nRecorded allergies (prior record): ${missing.map(recordedLine).join('; ')}`;
+}
+
+/**
  * `summary` with every "no known allergies" claim replaced by the allergies `records` state, and any
- * recorded allergen it never names added. Unchanged when the records state no allergy.
+ * recorded allergen it never names added. Unchanged when the records state no allergy. The composition of
+ * `guardLine` over every line and `missingAllergiesTail` (TASK-1091).
  */
 export function guardPreSummaryAllergies(summary: string, records: readonly PriorRecord[]): string {
   const allergies = recordedAllergies(records);
   if (allergies.length === 0) return summary;
-  const inline = allergies.map(recordedLine).join('; ');
-
-  const lines = summary.split('\n').flatMap((line) => {
-    const prefix = BULLET.exec(line)![1]!;
-    const rest = line.slice(prefix.length);
-    const claimFree = rest.replace(NO_KNOWN_CLAIM, '').replace(NONE_AFTER_LABEL, '$1');
-    const claimed = claimFree !== rest;
-    if (!claimed) return [line];
-    // The claim is all the line says: one line per recorded allergy, under the same bullet.
-    if (!/[a-z0-9]/i.test(rest.replace(NO_KNOWN_CLAIM, ''))) return allergies.map((allergy) => `${prefix}${recordedLine(allergy)}`);
-    return [`${prefix}${rest.replace(NO_KNOWN_CLAIM, () => inline).replace(NONE_AFTER_LABEL, (_match, label: string) => `${label}${inline}`)}`];
-  });
-  const guarded = lines.join('\n');
-
-  const missing = allergies.filter((allergy) => !namesAllergen(guarded, allergy.allergen));
-  if (missing.length === 0) return guarded;
-  return `${guarded.trimEnd()}\n\nRecorded allergies (prior record): ${missing.map(recordedLine).join('; ')}`;
+  const guarded = summary
+    .split('\n')
+    .map((line) => guardLine(line, allergies))
+    .join('\n');
+  const tail = missingAllergiesTail(guarded, allergies);
+  return tail === null ? guarded : `${guarded.trimEnd()}${tail}`;
 }

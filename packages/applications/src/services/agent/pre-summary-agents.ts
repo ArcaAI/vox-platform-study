@@ -1,6 +1,6 @@
 import { StringDecoder } from 'node:string_decoder';
 import { Transform, type Readable } from 'node:stream';
-import { guardPreSummaryAllergies, type PriorRecord } from '../consultation/summary/pre-summary-allergy-guard';
+import { guardLine, missingAllergiesTail, recordedAllergies, type PriorRecord } from '../consultation/summary/pre-summary-allergy-guard';
 
 /**
  * TASK-1079 r15 (lane K2) — the agents whose business-plane output is a PRE-SUMMARY, and so carries
@@ -55,30 +55,68 @@ function frameEvent(frame: string): { type: string; content?: string } | null {
   }
 }
 
+/** `template` (a `chunk` frame) with its `data:` line carrying `content`; its other lines and line endings kept. */
+function chunkFrame(template: string, content: string): string {
+  const eol = /\r\n/.test(template) ? '\r\n' : '\n';
+  const lines = template.replace(/(?:\r?\n)+$/, '').split(/\r?\n/);
+  const dataAt = lines.findIndex((line) => line.startsWith('data:'));
+  const head = lines.filter((line, index) => !line.startsWith('data:') || index === dataAt);
+  const body = `data: ${JSON.stringify({ type: 'chunk', content })}`;
+  return `${head.map((line) => (line.startsWith('data:') ? body : line)).join(eol)}${eol}${eol}`;
+}
+
 /**
- * TASK-1079 r17 (D16) — the recorded-allergy guard for `?mode=stream`.
+ * TASK-1079 r17 (D16) + TASK-1091 (Option A) — the recorded-allergy guard for `?mode=stream`.
  *
- * The guard rewrites a claim INSIDE the text ("No known allergies" -> the recorded allergy), so tokens
- * already sent cannot be corrected afterwards. A pre-summary is short and its reader waits for the whole
- * panel, so the text is HELD: `chunk` frames are withheld, and when the generation ends (the terminal
- * `done` / `error` frame, or the stream closing) ONE `chunk` frame carrying the guarded text is released
- * ahead of it. Every other frame (`meta`, `reasoning`, `guardrail.notice`, the terminal frame with its
- * usage block) is forwarded byte-for-byte, in order. The wire shape is unchanged.
+ * The guard rewrites a claim INSIDE a line ("No known allergies" -> the recorded allergy), and never
+ * looks across lines (`guardLine`), so the text is released LINE BY LINE:
+ *
+ *  - when the invocation's records state no allergy the guard is the identity, and `upstream` itself is
+ *    returned (word-by-word, byte-for-byte);
+ *  - otherwise each completed line is released, guarded, as its own `chunk` frame the moment its newline
+ *    arrives; a partial line is never released. When the generation ends (the terminal `done` / `error`
+ *    frame, or the stream closing) the trailing partial line is guarded and released, then the
+ *    missing-allergen append (`missingAllergiesTail`) as a final chunk, ahead of the terminal frame.
+ *
+ * Trailing whitespace of the released text is held back until more text follows, because the append
+ * replaces it (`guarded.trimEnd() + tail`) — so the joined chunks are EXACTLY
+ * `guardPreSummaryAllergies(full text)` for any chunking. Every other frame (`meta`, `reasoning`,
+ * `guardrail.notice`, the terminal frame with its usage block) is forwarded byte-for-byte, in order. The
+ * wire shape is unchanged; a released chunk re-uses the `id:` / `event:` lines of the frame that
+ * completed it.
  */
 export function guardPreSummaryStream(upstream: Readable, records: readonly PriorRecord[]): Readable {
+  const allergies = recordedAllergies(records);
+  if (allergies.length === 0) return upstream;
+
   const decoder = new StringDecoder('utf8');
   let tail = '';
-  let held = '';
-  let firstChunkFrame: string | null = null;
-  let released = false;
+  /** Text of the current, not yet completed, line. */
+  let partial = '';
+  /** Everything guarded so far (released or held whitespace) — what the append is decided over. */
+  let guarded = '';
+  /** Trailing whitespace of `guarded` not yet released. */
+  let heldWhitespace = '';
+  let template: string | null = null;
+  let finished = false;
 
-  const release = (push: (data: string) => void): void => {
-    if (released || firstChunkFrame === null) return;
-    released = true;
-    const text = guardPreSummaryAllergies(held, records);
-    const body = JSON.stringify({ type: 'chunk', content: text });
-    // Re-use the first chunk frame (its `id:` / `event:` lines and line endings), replacing its data.
-    push(firstChunkFrame.replace(/^data:.*$/m, () => `data: ${body}`));
+  const release = (push: (data: string) => void, text: string): void => {
+    guarded += text;
+    const buffered = heldWhitespace + text;
+    const visible = buffered.trimEnd();
+    heldWhitespace = buffered.slice(visible.length);
+    if (visible) push(chunkFrame(template!, visible));
+  };
+
+  const finish = (push: (data: string) => void): void => {
+    if (finished || template === null) return;
+    finished = true;
+    if (partial) release(push, guardLine(partial, allergies));
+    partial = '';
+    const append = missingAllergiesTail(guarded, allergies);
+    if (append !== null) push(chunkFrame(template, append));
+    else if (heldWhitespace) push(chunkFrame(template, heldWhitespace));
+    heldWhitespace = '';
   };
 
   const consume = (push: (data: string) => void, final: boolean): void => {
@@ -90,21 +128,28 @@ export function guardPreSummaryStream(upstream: Readable, records: readonly Prio
       tail = tail.slice(end);
       const event = frameEvent(frame);
       if (event?.type === 'chunk' && event.content !== undefined) {
-        held += event.content;
-        firstChunkFrame ??= frame;
+        // Text after the generation ended is dropped, as before: it could only reach the client unguarded.
+        if (finished) continue;
+        template = frame;
+        partial += event.content;
+        for (let newline = partial.indexOf('\n'); newline >= 0; newline = partial.indexOf('\n')) {
+          const line = partial.slice(0, newline);
+          partial = partial.slice(newline + 1);
+          release(push, `${guardLine(line, allergies)}\n`);
+        }
         continue;
       }
-      if (event?.type === 'done' || event?.type === 'error') release(push);
+      if (event?.type === 'done' || event?.type === 'error') finish(push);
       push(frame);
     }
     if (final) {
-      release(push);
+      finish(push);
       if (tail.length > 0) push(tail);
       tail = '';
     }
   };
 
-  const guarded = new Transform({
+  const stream = new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       tail += decoder.write(chunk);
       consume((data) => this.push(data), false);
@@ -116,7 +161,7 @@ export function guardPreSummaryStream(upstream: Readable, records: readonly Prio
       callback();
     },
   });
-  upstream.on('error', (error) => guarded.destroy(error));
-  guarded.on('close', () => upstream.destroy());
-  return upstream.pipe(guarded);
+  upstream.on('error', (error) => stream.destroy(error));
+  stream.on('close', () => upstream.destroy());
+  return upstream.pipe(stream);
 }
