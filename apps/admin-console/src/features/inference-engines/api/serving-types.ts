@@ -56,16 +56,3 @@ export interface LmStudioRuntimeResponse {
   /** The platform fallback for a model whose row declares nothing (rule 09 §Tenant-first resolution). */
   platformDefault: AiModelServingProfile;
 }
-
-/**
- * POST admin/inference-engines/lm-studio/models/:identifier/unload
- *
- * `jitReloadPossible` is always `true` on this build and that is the point of
- * the field: JIT loading cannot be disabled (no CLI flag, no REST key, no
- * settings key — ticket §2.5), so an unload is ADVISORY. The next inference
- * request loads the model again.
- */
-export interface UnloadModelResponse {
-  unloaded: boolean;
-  jitReloadPossible: true;
-}

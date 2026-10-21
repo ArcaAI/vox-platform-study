@@ -50,7 +50,7 @@ describe('InferenceEnginesController.load (TASK-1005)', () => {
   };
 
   it('delegates to the service and answers `{outcome, model}` verbatim', async () => {
-    const service = { runtime: vi.fn(), load: vi.fn().mockResolvedValue(RESULT), unload: vi.fn() };
+    const service = { runtime: vi.fn(), load: vi.fn().mockResolvedValue(RESULT) };
     const controller = new InferenceEnginesController(service as never);
     const body = { contextLength: 4096, flashAttention: true };
 

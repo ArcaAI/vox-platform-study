@@ -32561,23 +32561,6 @@
         ],
         "type": "object"
       },
-      "UnloadLmStudioModelResponse": {
-        "properties": {
-          "jitReloadPossible": {
-            "description": "ALWAYS `true`, and it is a warning rather than a capability. JIT loading cannot be disabled on this build — there is no CLI flag, no REST field and no settings key for it — so the next inference request reloads the model, on the JIT defaults (`lmStudio.jit.*`) rather than on the profile it was unloaded from. An unload is therefore ADVISORY: it returns VRAM now, it does not keep the model gone.",
-            "type": "boolean"
-          },
-          "unloaded": {
-            "description": "Whether the engine accepted the unload.",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "unloaded",
-          "jitReloadPossible"
-        ],
-        "type": "object"
-      },
       "UnloadModelResidencyRequest": {
         "properties": {
           "device": {
@@ -51762,53 +51745,6 @@
         "summary": "Health check for a single downstream microservice (admin only)",
         "tags": [
           "health"
-        ]
-      }
-    },
-    "/api/v1/admin/inference-engines/lm-studio/models/{identifier}/unload": {
-      "post": {
-        "description": "Unloads the named instance and returns its VRAM to the shared cards. `jitReloadPossible` is ALWAYS `true`, and it is a warning rather than a capability: JIT loading cannot be disabled on this build — there is no CLI flag, no REST field and no settings key for it — so the next inference request reloads the model, on the `lmStudio.jit.*` defaults rather than on the profile it was unloaded from. Use it to free memory now, never to keep a model gone.",
-        "operationId": "InferenceEnginesController_unload",
-        "parameters": [
-          {
-            "description": "The loaded instance handle, as `GET runtime` reports it.",
-            "in": "path",
-            "name": "identifier",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UnloadLmStudioModelResponse"
-                }
-              }
-            },
-            "description": "The engine accepted the unload"
-          },
-          "403": {
-            "description": "The caller is not a platform administrator."
-          },
-          "404": {
-            "description": "No instance under that identifier is loaded."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          },
-          {
-            "service-account": []
-          }
-        ],
-        "summary": "Evict one loaded instance (ADVISORY — JIT reloads it)",
-        "tags": [
-          "admin-inference-engines"
         ]
       }
     },
