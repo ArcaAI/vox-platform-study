@@ -2395,7 +2395,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       }
     }
 
-    const next = setMetadataAt(session.metadataSpans, this.audioSecForwarded(session), raw);
+    // TASK-1079 r17 D15 — the FIRST declaration describes the stream, so it applies from byte 0
+    // even when audio was forwarded before it arrived (a control frame sent after the first
+    // audio frame). Otherwise the first segment(s) come back with no microphone and the client
+    // has to back-fill a guess. Only the first: a LATER change starts at the current offset.
+    const atSeconds = session.metadataSpans.length === 0 ? 0 : this.audioSecForwarded(session);
+    const next = setMetadataAt(session.metadataSpans, atSeconds, raw);
     // `setMetadataAt` COALESCES a repeat of the value already in force and signals that by
     // handing back the SAME array, so a broker that re-states its mic set every few seconds
     // (a reasonable thing to do over a lossy link) neither grows the list nor rewrites Redis.

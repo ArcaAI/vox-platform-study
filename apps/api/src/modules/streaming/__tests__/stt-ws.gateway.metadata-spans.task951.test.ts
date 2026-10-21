@@ -30,6 +30,8 @@ import { SttWsGateway, WS_RESULT_CONSUMER_GROUP } from '../stt-ws.gateway';
 
 const ONE_MIC = { micIds: ['mic-1'] };
 const TWO_MICS = { micIds: ['mic-1', 'mic-2'] };
+/** A baseline declared at byte 0, so a clock probe is a LATER change (the first one back-dates to 0). */
+const BASE = { micIds: ['base'] };
 
 /** The `fields` of a `streamContext` kind: `micIds` is a required array of strings. */
 const METADATA_SCHEMA = {
@@ -192,16 +194,51 @@ describe('TASK-951 — SttWsGateway per-span metadata', () => {
     expect(sessionBinding.bindMetadataMarks).toHaveBeenCalledTimes(1);
   });
 
+  it('TASK-1079 r17 D15 — the FIRST declaration applies from byte 0, even if audio flowed before it', async () => {
+    // The declaration of a stream's microphones describes the stream, not "from now". When the
+    // first frame arrives after some audio (separate control frame, or a late handshake), the
+    // first segment must still carry the mic — otherwise the client back-fills a guess.
+    const client = await connect('sess-first-backdated');
+
+    await sendPcm(client, oneSecond());
+    await sendJson(client, { type: 'metadata', metadata: ONE_MIC });
+    await sendPcm(client, oneSecond());
+
+    const spans = accessorFor(bridgeService, 'sess-first-backdated');
+    // A first segment that lies entirely BEFORE the declaration arrived.
+    expect(spans(0.2, 0.9)).toEqual([{ from: 0.2, to: 0.9, value: ONE_MIC }]);
+    expect(spans(0, 2)).toEqual([{ from: 0, to: 2, value: ONE_MIC }]);
+  });
+
+  it('TASK-1079 r17 D15 — a LATER change still starts at the current offset (no back-dating)', async () => {
+    const client = await connect('sess-later-not-backdated');
+
+    await sendPcm(client, oneSecond());
+    await sendJson(client, { type: 'metadata', metadata: ONE_MIC });
+    await sendPcm(client, oneSecond());
+    await sendJson(client, { type: 'metadata', metadata: TWO_MICS });
+    await sendPcm(client, oneSecond());
+
+    expect(accessorFor(bridgeService, 'sess-later-not-backdated')(0, 3)).toEqual([
+      { from: 0, to: 2, value: ONE_MIC },
+      { from: 2, to: 3, value: TWO_MICS },
+    ]);
+  });
+
   // ── 2. The clock ──────────────────────────────────────────────────────────
 
   it('advances the clock on BINARY frames', async () => {
     const client = await connect('sess-binary');
 
+    await sendJson(client, { type: 'metadata', metadata: BASE });
     await sendPcm(client, oneSecond());
     await sendPcm(client, oneSecond());
     await sendJson(client, { type: 'metadata', metadata: ONE_MIC });
 
-    expect(accessorFor(bridgeService, 'sess-binary')(0, 3)).toEqual([{ from: 2, to: 3, value: ONE_MIC }]);
+    expect(accessorFor(bridgeService, 'sess-binary')(0, 3)).toEqual([
+      { from: 0, to: 2, value: BASE },
+      { from: 2, to: 3, value: ONE_MIC },
+    ]);
   });
 
   it('advances the clock on JSON audio frames too', async () => {
@@ -209,11 +246,15 @@ describe('TASK-951 — SttWsGateway per-span metadata', () => {
     // timeline as one that sends binary — the wire encoding is not a semantic choice.
     const client = await connect('sess-json-clock');
 
+    await sendJson(client, { type: 'metadata', metadata: BASE });
     await sendJson(client, { type: 'audio', seq: 1, data: oneSecond().toString('base64') });
     await sendJson(client, { type: 'audio', seq: 2, data: oneSecond().toString('base64') });
     await sendJson(client, { type: 'metadata', metadata: ONE_MIC });
 
-    expect(accessorFor(bridgeService, 'sess-json-clock')(0, 3)).toEqual([{ from: 2, to: 3, value: ONE_MIC }]);
+    expect(accessorFor(bridgeService, 'sess-json-clock')(0, 3)).toEqual([
+      { from: 0, to: 2, value: BASE },
+      { from: 2, to: 3, value: ONE_MIC },
+    ]);
   });
 
   it('uses the session’s NEGOTIATED sample rate, not a hardcoded 16000', async () => {
@@ -222,16 +263,21 @@ describe('TASK-951 — SttWsGateway per-span metadata', () => {
     sessionBinding.lookupSessionMeta.mockResolvedValueOnce({ sampleRate: 32_000 });
     const client = await connect('sess-32k');
 
+    await sendJson(client, { type: 'metadata', metadata: BASE });
     await sendPcm(client, oneSecond());
     await sendJson(client, { type: 'metadata', metadata: ONE_MIC });
 
-    expect(accessorFor(bridgeService, 'sess-32k')(0, 1)).toEqual([{ from: 0.5, to: 1, value: ONE_MIC }]);
+    expect(accessorFor(bridgeService, 'sess-32k')(0, 1)).toEqual([
+      { from: 0, to: 0.5, value: BASE },
+      { from: 0.5, to: 1, value: ONE_MIC },
+    ]);
   });
 
   it('does NOT rewind the clock across a grace-window reconnect', async () => {
     // A resume continues ONE audio timeline. A clock that restarted would place every later
     // declaration on top of the spans already recorded.
     const first = await connect('sess-rebind');
+    await sendJson(first, { type: 'metadata', metadata: BASE });
     await sendPcm(first, oneSecond());
     await sendPcm(first, oneSecond());
 
@@ -239,7 +285,10 @@ describe('TASK-951 — SttWsGateway per-span metadata', () => {
     const second = await connect('sess-rebind');
     await sendJson(second, { type: 'metadata', metadata: ONE_MIC });
 
-    expect(accessorFor(bridgeService, 'sess-rebind')(0, 3)).toEqual([{ from: 2, to: 3, value: ONE_MIC }]);
+    expect(accessorFor(bridgeService, 'sess-rebind')(0, 3)).toEqual([
+      { from: 0, to: 2, value: BASE },
+      { from: 2, to: 3, value: ONE_MIC },
+    ]);
   });
 
   // ── 3. The refusals ───────────────────────────────────────────────────────
@@ -319,11 +368,15 @@ describe('TASK-951 — SttWsGateway per-span metadata', () => {
   it('persists the spans WITH the clock they were measured on', async () => {
     const client = await connect('sess-persist');
 
+    await sendJson(client, { type: 'metadata', metadata: BASE });
     await sendPcm(client, oneSecond());
     await sendJson(client, { type: 'metadata', metadata: ONE_MIC });
 
-    expect(sessionBinding.bindMetadataMarks).toHaveBeenCalledWith('sess-persist', {
-      spans: [{ from: 1, to: null, value: ONE_MIC }],
+    expect(sessionBinding.bindMetadataMarks).toHaveBeenLastCalledWith('sess-persist', {
+      spans: [
+        { from: 0, to: 1, value: BASE },
+        { from: 1, to: null, value: ONE_MIC },
+      ],
       audioSec: 1,
     });
   });
