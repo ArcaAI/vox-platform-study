@@ -124,6 +124,20 @@ export const CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_KEY = 'consultation.rea
 export const CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_DEFAULT = 0.15;
 
 /**
+ * TASK-1079 r17 lane L (D10) — how long `stop()` waits for NER over the unflushed transcript tail
+ * before closing without it. Was the code literal `STOP_NER_TIMEOUT_MS = 10_000` in the
+ * live-documentation service. 10 s covers the NLP service's cold token-classifier load (4.5 s measured,
+ * round 11). Bounded 1–20 s: below 1 s the pass could never finish, and above 20 s the stop would outlast
+ * the warm-start settle bound (20 s) the same stop may already wait for, inside the non-owner's 45 s
+ * forwarded-stop timeout. Tenant → SYSTEM like the live-chip knobs; read once per stop. Deliberately NOT
+ * in {@link CONSULTATION_REALTIME_DEFAULTS} (the per-flush budget batch).
+ */
+export const CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_KEY = 'consultation.realtime.stopNerTimeoutMs';
+export const CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_DEFAULT = 10_000;
+export const CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MIN = 1_000;
+export const CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MAX = 20_000;
+
+/**
  * Code defaults for the `consultation.realtime.*` runtime budgets — the single source
  * of truth shared by the descriptors below and the live-documentation consumer.
  */
@@ -341,6 +355,31 @@ export const CONSULTATION_REALTIME_SETTINGS: SettingDescriptor[] = [
     validate: (value: unknown): string | void => {
       if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
         return `${CONSULTATION_REALTIME_ENTITY_MIN_CONFIDENCE_KEY} must be a number between 0 and 1.`;
+      }
+    },
+  },
+  {
+    key: CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_KEY,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    // A tenant may run its own NLP hardware/profile; absent ⇒ the platform value.
+    maxScope: 'tenant',
+    editableBy: 'GlobalSetting',
+    globalOnly: false,
+    failMode: 'open-to-default',
+    category: 'Agentic Context',
+    label: 'Stop: tail NER budget (ms)',
+    description: `How long Stop waits for entity extraction over the transcript said after the last live update before closing the consultation without it. The pass only enriches the closing snapshot, so it never holds the stop longer than this. The NLP service loads its classifier on first use (about 4.5 s measured), so the default leaves headroom for a cold start. Bounded to ${CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MIN}–${CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MAX} ms. Read at the next stop.`,
+    default: CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_DEFAULT,
+    validate: (value: unknown): string | void => {
+      if (
+        typeof value !== 'number' ||
+        !Number.isInteger(value) ||
+        value < CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MIN ||
+        value > CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MAX
+      ) {
+        return `${CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_KEY} must be a whole number of milliseconds between ${CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MIN} and ${CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MAX}.`;
       }
     },
   },

@@ -321,6 +321,10 @@ import {
   CONSULTATION_REALTIME_HANDOFF_NOTE_PLAN_WAIT_MS_MIN,
   CONSULTATION_REALTIME_HEARTBEAT_MS_KEY,
   CONSULTATION_REALTIME_STATS_TTL_SEC_KEY,
+  CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_DEFAULT,
+  CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_KEY,
+  CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MAX,
+  CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MIN,
   CONSULTATION_REALTIME_TEXT_MAX_TOKENS_KEY,
   CONSULTATION_REALTIME_TEXT_TIMEOUT_MS_KEY,
 } from '../../settings-registry/descriptors/consultation-realtime.descriptors';
@@ -1896,8 +1900,12 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
    * (round 11: `nlp.log` `Initializing TokenClassifier` at 07:19:03 → `/classify/tokens` 200 in
    * 4543 ms with 13 entities, while the gateway had given up at 3000 ms). Still far below the
    * warm-start settle bound ({@link ON_START_SETTLE_MS}) the same stop may already wait for.
+   *
+   * TASK-1079 r17 (D10) — this field is now only the FALLBACK. The budget is the governed setting
+   * `consultation.realtime.stopNerTimeoutMs` ({@link resolveStopNerTimeoutMs}); an unwired settings
+   * graph, an absent row or a failing read answers this value.
    */
-  private STOP_NER_TIMEOUT_MS = 10_000;
+  private STOP_NER_TIMEOUT_MS = CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_DEFAULT;
 
   /** The one running stop per consultation; a second stop joins it. */
   private readonly stopsInFlight = new Map<string, Promise<LiveSummaryEventDto | null>>();
@@ -4560,6 +4568,8 @@ return 0`;
       // TASK-1074 items 2 + 5 — the clinic's dated vitals and notes are reference in today's sections too.
       ...(clientContext.vitals ? { clinicVitals: clientContext.vitals } : {}),
       ...(previousVisitsForPrompt ? { previousVisits: previousVisitsForPrompt } : {}),
+      // TASK-1079 r17 lane L (f) — who spoke each utterance, so a clinician's question is not narrated as the patient's.
+      ...this.speakerUtterances(session),
     };
     // TASK-1074 item 2 — what this consultation states today, compiled by code (the WHOLE transcript so far).
     carryBlocks.vitalsStatedToday =
@@ -9504,6 +9514,46 @@ return 0`;
   }
 
   /**
+   * TASK-1079 r17 lane L (f) — the session's utterances with the speaker the client declared for each
+   * (`transcriptSegments` is index-aligned with `transcriptParts`), as `TurnGrounding.utterances`.
+   * Empty object when no utterance carries a speaker: the turn is then never judged by who spoke.
+   */
+  private speakerUtterances(session: LiveSession): { utterances?: ReadonlyArray<{ text: string; speaker?: string }> } {
+    const utterances: Array<{ text: string; speaker?: string }> = [];
+    let labelled = false;
+    for (let i = 0; i < session.transcriptParts.length; i++) {
+      const text = session.transcriptParts[i];
+      if (!text) continue;
+      const speaker = session.transcriptSegments[i]?.speaker;
+      if (speaker) labelled = true;
+      utterances.push(speaker ? { text, speaker } : { text });
+    }
+    return labelled ? { utterances } : {};
+  }
+
+  /**
+   * TASK-1079 r17 (D10) — the governed stop-time NER budget, clamped into the descriptor's bounds.
+   * Never throws: an unwired facade, an absent row or a backend failure all mean the fallback — a
+   * settings outage must not slow or fail the stop.
+   */
+  private async resolveStopNerTimeoutMs(tenantId: string | undefined): Promise<number> {
+    if (!this.effectiveSettings || !tenantId) return this.STOP_NER_TIMEOUT_MS;
+    try {
+      const resolved = await this.effectiveSettings.resolveEffective(CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_KEY, { tenantId });
+      const stored = storedNumber(resolved);
+      if (stored === undefined) return this.STOP_NER_TIMEOUT_MS;
+      return Math.min(CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MAX, Math.max(CONSULTATION_REALTIME_STOP_NER_TIMEOUT_MS_MIN, stored));
+    } catch (error) {
+      this.logger.warn({
+        message: 'consultation.realtime.stopNerTimeoutMs could not be resolved — using the default',
+        tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return this.STOP_NER_TIMEOUT_MS;
+    }
+  }
+
+  /**
    * NER over the transcript tail no flush consumed, at stop — the closing snapshot's only source of
    * entities for whatever was said after the last flush (or before the first one finished).
    *
@@ -9520,13 +9570,14 @@ return 0`;
     const sourceText = session.transcriptParts.slice(from, to).join(' ');
     if (!sourceText.trim()) return [];
 
+    const budgetMs = await this.resolveStopNerTimeoutMs(session.tenantId);
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort();
-        reject(new Error(`NER at stop exceeded ${this.STOP_NER_TIMEOUT_MS} ms`));
-      }, this.STOP_NER_TIMEOUT_MS);
+        reject(new Error(`NER at stop exceeded ${budgetMs} ms`));
+      }, budgetMs);
     });
     try {
       const result = await Promise.race([

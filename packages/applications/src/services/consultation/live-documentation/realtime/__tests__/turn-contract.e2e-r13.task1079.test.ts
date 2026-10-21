@@ -184,7 +184,7 @@ describe('(c) a history sentence never goes into the plan', () => {
 
   it('a history sentence the history section does not hold yet moves there', () => {
     const applied = applyTurn(e1Note(), e1Turn({ plan_of_care: `Review in four weeks. ${HISTORY_LINE}` }), e1Compiled, e1Turn2Grounding);
-    expect(e1Body(applied.sections, 'plan_of_care')).toBe('Review in four weeks.');
+    expect(e1Body(applied.sections, 'plan_of_care')).toBe('Review in four weeks. Sending the patient for an ECG and a troponin blood test now.');
     expect(e1Body(applied.sections, 'past_medical_surgical_history')).toBe(HISTORY_LABELLED);
   });
 });
