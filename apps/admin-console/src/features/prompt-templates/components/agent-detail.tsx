@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import { IconTrash } from '@tabler/icons-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -121,6 +122,12 @@ export function AgentDetailDrawer({
 }) {
   const open = creating || templateId !== null;
   const [tab, setTab] = useAgentTab();
+  // TASK-1080 F06 — a tab, once visited, stays mounted (hidden) so unsaved Overview edits, version
+  // pickers and Test-run inputs survive a tab switch. Tabs never opened stay unmounted, so the
+  // Test-run panel's five reads still wait for the first visit. The drawer is re-keyed per template
+  // by the grid, so this resets whenever another template (or create mode) opens.
+  const [visited, setVisited] = useState<ReadonlySet<AgentTab>>(() => new Set([tab]));
+  if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
   const detail = useTemplate(templateId ?? '');
   const template = templateId ? (detail.data?.data ?? null) : null;
   const etag = detail.data?.etag ?? null;
@@ -170,21 +177,25 @@ export function AgentDetailDrawer({
           />
         ) : (
           <>
-            <TabsContent value="overview" className="mt-0 flex min-h-0 flex-1 flex-col">
+            <TabsContent value="overview" forceMount className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
               <EditTemplateForm
-                key={`${template.id}-${template.updatedAt}`}
+                key={template.id}
                 template={template}
                 etag={etag}
                 onSaved={() => void detail.refetch()}
                 onReload={() => void detail.refetch()}
               />
             </TabsContent>
-            <TabsContent value="versions" className="mt-0">
-              <VersionsPanel template={template} />
-            </TabsContent>
-            <TabsContent value="test" className="mt-0">
-              <TestRunPanel template={template} />
-            </TabsContent>
+            {visited.has('versions') ? (
+              <TabsContent value="versions" forceMount className="mt-0 data-[state=inactive]:hidden">
+                <VersionsPanel template={template} />
+              </TabsContent>
+            ) : null}
+            {visited.has('test') ? (
+              <TabsContent value="test" forceMount className="mt-0 data-[state=inactive]:hidden">
+                <TestRunPanel template={template} />
+              </TabsContent>
+            ) : null}
           </>
         )}
       </DetailDrawer>
