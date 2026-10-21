@@ -9,27 +9,46 @@ import { AttemptGroup } from './attempt-group';
 import { humanizeNodeType } from '../lib/graph-layout';
 import { LoopIterationDrilldown, type LoopIterationState } from './loop-iteration-drilldown';
 import { NodeRunBadge } from './node-run-badge';
+import type { NodeView } from '@/shared/sandbox/api/run-fold';
 import type { RunNodeRollup } from '../api/types';
 
-/** Node types the drawer treats as loop containers — kept as one list so the
- *  registry key (`packages/workflow-contract/src/node-registry.ts`) is quoted once. */
-const LOOP_NODE_TYPE = 'agentic.loop';
+/** The loop container's registry key (`packages/workflow-contract/src/node-registry.ts`). The
+ *  retired `agentic.loop` name is gone from the vocabulary (F-22). */
+const LOOP_NODE_TYPE = 'core.loop';
 
 type DrawerTab = 'input' | 'output' | 'error';
 
-/**
- * A PHI-posture notice, shown wherever a payload genuinely cannot be resolved.
- * `AgentTrajectoryStepResponse` strips `payloadRef` entirely rather than merely
- * redacting it (agent-trajectory.prisma's own "stats-first / payload-by-reference"
- * header) — there is nothing this drawer can dereference, so it says so rather
- * than rendering a misleadingly blank tab.
- */
+/** Rendered values are capped so one large payload cannot freeze the drawer. */
+const MAX_VALUE_CHARS = 8_000;
+
+function renderValue(value: unknown): string {
+  const text = typeof value === 'string' ? value : (JSON.stringify(value, null, 2) ?? String(value));
+  return text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS)}\n… (shortened)` : text;
+}
+
 function PayloadUnavailableNotice({ label }: { label: string }) {
   return (
     <div className="rounded-md border border-dashed p-3 text-sm">
       <p className="text-muted-foreground">
-        {label} not available. Step payloads are stored by reference under a PHI posture and are never exposed through this read model.
+        {label} isn&rsquo;t available for this step. The detailed trace is only kept for a short time after a run, and it can&rsquo;t be read for runs
+        that have aged out.
       </p>
+    </div>
+  );
+}
+
+function ValueBlock({ name, value, note }: { name: string; value: unknown; note?: string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-md border p-3">
+      <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
+        <span className="font-mono">{name}</span>
+        {note ? <span className="text-muted-foreground text-xs font-normal">{note}</span> : null}
+      </div>
+      {value === undefined ? (
+        <p className="text-muted-foreground text-xs">The value isn&rsquo;t shown in the trace.</p>
+      ) : (
+        <pre className="max-h-64 overflow-auto font-mono text-xs text-wrap whitespace-pre-wrap">{renderValue(value)}</pre>
+      )}
     </div>
   );
 }
@@ -45,6 +64,7 @@ export function RunNodeDetailDrawer({
   nodeType,
   rollup,
   degraded,
+  nodeView,
   loopIterations,
   onLoopStep,
   liveOutputPreview,
@@ -55,7 +75,9 @@ export function RunNodeDetailDrawer({
   nodeType: string | null;
   rollup: RunNodeRollup | null;
   degraded?: boolean;
-  /** Only meaningful when `nodeType === 'agentic.loop'` — see `LoopIterationDrilldown`'s own honesty note. */
+  /** This exact node's fold of the protocol-v2 admin trace (keyed by node id) — the source of Input/Output. */
+  nodeView?: NodeView | null;
+  /** Only meaningful when `nodeType === 'core.loop'` — see `LoopIterationDrilldown`'s own honesty note. */
   loopIterations?: LoopIterationState | null;
   onLoopStep?: (direction: -1 | 1) => void;
   /**
@@ -68,6 +90,15 @@ export function RunNodeDetailDrawer({
 }) {
   const [tab, setTab] = useState<DrawerTab>('output');
   const isLoop = nodeType === LOOP_NODE_TYPE;
+  const [cursor, setCursor] = useState<number | null>(null);
+  const loopState =
+    loopIterations && loopIterations.total !== null
+      ? { current: Math.min(Math.max(cursor ?? loopIterations.current, 1), loopIterations.total), total: loopIterations.total }
+      : (loopIterations ?? null);
+  const stepLoop = (direction: -1 | 1) => {
+    if (onLoopStep) onLoopStep(direction);
+    else if (loopState && loopState.total !== null) setCursor(loopState.current + direction);
+  };
 
   return (
     <Tabs value={tab} onValueChange={(next) => setTab(next as DrawerTab)}>
@@ -102,10 +133,18 @@ export function RunNodeDetailDrawer({
             <AttemptGroup rollup={rollup} />
 
             <TabsContent value="input" className="mt-0">
-              <PayloadUnavailableNotice label="Input" />
+              {nodeView && nodeView.inputs.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  {nodeView.inputs.map((bound) => (
+                    <ValueBlock key={bound.input} name={bound.input} value={bound.empty ? '' : bound.value} note={bound.empty ? 'empty' : undefined} />
+                  ))}
+                </div>
+              ) : (
+                <PayloadUnavailableNotice label="Input" />
+              )}
             </TabsContent>
             <TabsContent value="output" className="mt-0 flex flex-col gap-4">
-              {isLoop ? <LoopIterationDrilldown iterations={loopIterations ?? null} onStep={onLoopStep} /> : null}
+              {isLoop ? <LoopIterationDrilldown iterations={loopState} onStep={stepLoop} /> : null}
               {liveOutputPreview ? (
                 <div className="flex flex-col gap-1.5 rounded-md border p-3">
                   <div className="flex items-center gap-2 text-sm font-medium">
@@ -116,6 +155,12 @@ export function RunNodeDetailDrawer({
                   <pre aria-live="polite" className="max-h-64 overflow-y-auto text-wrap whitespace-pre-wrap font-mono text-xs">
                     {liveOutputPreview}
                   </pre>
+                </div>
+              ) : nodeView && Object.keys(nodeView.outputs).length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  {Object.entries(nodeView.outputs).map(([field, value]) => (
+                    <ValueBlock key={field} name={field} value={value} />
+                  ))}
                 </div>
               ) : (
                 <PayloadUnavailableNotice label="Output" />
@@ -129,6 +174,8 @@ export function RunNodeDetailDrawer({
                   <dt className="text-muted-foreground">Status</dt>
                   <dd>{rollup.status}</dd>
                 </dl>
+              ) : nodeView?.error ? (
+                <p className="text-sm">{nodeView.error.message}</p>
               ) : (
                 <p className="text-muted-foreground text-sm">No error was recorded for this node.</p>
               )}
@@ -136,8 +183,7 @@ export function RunNodeDetailDrawer({
           </div>
         ) : (
           <p className="text-muted-foreground text-sm">
-            No trajectory step was recorded for this node in this run &mdash; it was not reached, or its correlation to a specific step could not be
-            determined (node identity is derived from type + order; see the trace&rsquo;s known limitation).
+            This node has no recorded step in this run &mdash; it was not reached, or the run ended before it started.
           </p>
         )}
       </DetailDrawer>

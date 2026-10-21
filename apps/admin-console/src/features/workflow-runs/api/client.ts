@@ -76,3 +76,12 @@ export function workflowRunStreamPath(slug: string, runId: string): string {
 export function workflowRunStreamScope(runId: string): string {
   return `workflow_run:${runId}`;
 }
+
+/**
+ * Ask the interpreter to cancel a RUNNING run (`WorkflowsController.cancelRun`). Cancellation is a
+ * signal, not an instant stop: the answer is `cancel_requested` and the run row settles to CANCELED
+ * a moment later.
+ */
+export function cancelWorkflowRun(slug: string, runId: string): Promise<{ runId: string; status: string }> {
+  return postJson(`workflows/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}/cancel`, {});
+}

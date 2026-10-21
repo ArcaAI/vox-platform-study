@@ -9,7 +9,7 @@ export interface LoopIterationState {
 }
 
 /**
- * The `◀ 3/12 ▶` per-iteration drill-down for `agentic.loop` nodes.
+ * The `◀ 3/12 ▶` per-iteration drill-down for `core.loop` nodes.
  *
  * HONEST GAP, recorded by the ticket and not rediscovered here: nothing EMITS
  * `workflow.loop.iteration` today. `_envelope_for` in
@@ -48,10 +48,7 @@ export function LoopIterationDrilldown({ iterations, onStep }: { iterations: Loo
         </Button>
       </div>
       {!available ? (
-        <p className="text-muted-foreground text-xs">
-          Iteration data isn&rsquo;t emitted yet &mdash; the interpreter has no per-iteration checkpoint hook wired up. This is a recorded gap
-          , not a bug in this view.
-        </p>
+        <p className="text-muted-foreground text-xs">Iteration details aren&rsquo;t available for this run.</p>
       ) : null}
     </div>
   );

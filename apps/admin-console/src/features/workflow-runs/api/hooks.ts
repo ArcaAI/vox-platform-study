@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { approveRunGate, getRunGate, getRunTrace, getWorkflowDefinitionVersion, getWorkflowRun, listWorkflowRuns } from './client';
+import { approveRunGate, cancelWorkflowRun, getRunGate, getRunTrace, getWorkflowDefinitionVersion, getWorkflowRun, listWorkflowRuns } from './client';
 import { workflowRunsKeys } from './keys';
 import { RUN_POLL_INTERVAL_MS, isNonTerminalRunStatus, runRefetchInterval, runsListRefetchInterval } from './polling';
 import type { ApproveRunGateBody, ListWorkflowRunsParams } from './types';
@@ -93,5 +93,14 @@ export function useApproveRunGate(runId: string | null) {
       void queryClient.invalidateQueries({ queryKey: workflowRunsKeys.detail(runId ?? '') });
       void queryClient.invalidateQueries({ queryKey: workflowRunsKeys.trace(runId ?? '') });
     },
+  });
+}
+
+/** Stop a RUNNING run. The run settles to CANCELED shortly after, so every run read is refreshed. */
+export function useCancelWorkflowRun() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ slug, runId }: { slug: string; runId: string }) => cancelWorkflowRun(slug, runId),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: workflowRunsKeys.root }),
   });
 }

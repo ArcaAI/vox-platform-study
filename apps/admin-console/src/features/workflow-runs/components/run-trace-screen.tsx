@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { IconHistory, IconLayoutGrid, IconList, IconRoute } from '@tabler/icons-react';
+import Link from 'next/link';
 import { parseAsString, useQueryState } from 'nuqs';
 import { WorkflowCanvas, type WorkflowCanvasNodeProblem } from '@arcaai/ui/components/workflow-canvas';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -13,7 +14,8 @@ import { StatusFooter } from '@/shared/page/status-footer';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
-import type { RunView } from '@/shared/sandbox/api/run-fold';
+import { foldRunEvents, type RunView } from '@/shared/sandbox/api/run-fold';
+import { useRunTraceStream } from '@/shared/sandbox/api/use-run-trace-stream';
 import { NodeGuardrailBadge } from '@/shared/sandbox/components/run-guardrail-summary';
 import { useRunLiveEvents } from '../api/live-events';
 import { useRunTrace, useWorkflowDefinitionVersion, useWorkflowRun } from '../api/hooks';
@@ -21,7 +23,7 @@ import { isNonTerminalRunStatus } from '../api/polling';
 import type { RunNodeRollup, WorkflowGraph } from '../api/types';
 import { humanizeNodeType, toCanvasGraph } from '../lib/graph-layout';
 import { problemForLiveNode, problemForRollup } from '../lib/node-problem';
-import { correlateRollupsToGraphNodes } from '../lib/rollup-correlation';
+import { correlateRollupsByExecution, correlateRollupsToGraphNodes, loopIterationsFromEvents } from '../lib/rollup-correlation';
 import { FailurePanel } from './failure-panel';
 import { GateApprovalPanel } from './gate-approval-panel';
 import { NodeRunBadge } from './node-run-badge';
@@ -30,6 +32,7 @@ import { RunNodeDetailDrawer } from './run-node-detail-drawer';
 import { RunReplayScrubber } from './run-replay-scrubber';
 import { RunGuardrailPanel } from './run-guardrail-panel';
 import { RunStatusBadge } from './run-status-badge';
+import { StopRunButton } from './stop-run-button';
 import { RunTraceListView } from './run-trace-list-view';
 import { TracePrunedState } from './trace-pruned-state';
 
@@ -57,6 +60,11 @@ function TraceBody({ runId }: { runId: string }) {
   // TASK-1050 W3b — the protocol-v2 admin-trace fold, present only while the guardrail panel is open.
   const [guardrailView, setGuardrailView] = useState<RunView | null>(null);
   const traceQuery = useRunTrace(runId, streamDegraded);
+  // F-04 — the protocol-v2 admin trace is the only source that names the exact node a step belongs
+  // to (and carries each node's bound inputs/outputs). It is read once here and shared with the
+  // guardrail panel. Empty (aged out, no access, offline) falls back to the REST rollup alone.
+  const adminTrace = useRunTraceStream(runId);
+  const adminView = useMemo(() => (adminTrace.events.length > 0 ? foldRunEvents(adminTrace.events, undefined, runId) : null), [adminTrace.events, runId]);
   const trace = traceQuery.data;
   const isLiveRun = isNonTerminalRunStatus(trace?.run.status);
   // TASK-959 §3.4 — `cpuSeconds` lives on the DETAIL route, not the trace's
@@ -100,10 +108,14 @@ function TraceBody({ runId }: { runId: string }) {
 
   const graph = definitionQuery.data && isWorkflowGraph(definitionQuery.data.graph) ? definitionQuery.data.graph : null;
   const canvasGraph = useMemo(() => (graph ? toCanvasGraph(graph) : null), [graph]);
-  const correlation = useMemo(
-    () => (graph ? correlateRollupsToGraphNodes(graph.nodes, effectiveRollups) : new Map<string, RunNodeRollup>()),
-    [graph, effectiveRollups],
-  );
+  const correlation = useMemo(() => {
+    if (!graph) return new Map<string, RunNodeRollup>();
+    // Exact attribution by execution order when the node-id trace is available; the authored-order
+    // zip only as a fallback, because it swaps two same-type nodes the run executed out of order.
+    return adminView && adminView.nodeOrder.length > 0
+      ? correlateRollupsByExecution(graph.nodes, effectiveRollups, adminView.nodeOrder)
+      : correlateRollupsToGraphNodes(graph.nodes, effectiveRollups);
+  }, [graph, effectiveRollups, adminView]);
   // Per-graph-node canvas border (lane C step 6): the durable rollup first, then the
   // LIVE control frame for that exact `nodeId` overrides it — the live frame can arrive before
   // the next REST re-snapshot resolves, and a retry that just started must clear a stale ERROR
@@ -185,6 +197,9 @@ function TraceBody({ runId }: { runId: string }) {
               <span>
                 v{run.workflowVersionNumber} &middot; {run.workflowSlug}
               </span>
+              <Link href={`/workflow-studio/${encodeURIComponent(run.workflowVersionId)}`} className="text-foreground underline underline-offset-2">
+                Open version {run.workflowVersionNumber} in Studio
+              </Link>
               <span>{run.trigger}</span>
               <span title={formatDateTime(run.startedAt)}>Started {formatRelativeTime(run.startedAt)}</span>
               {run.durationMs !== null ? <span>{formatNumber(run.durationMs)} ms</span> : null}
@@ -214,7 +229,9 @@ function TraceBody({ runId }: { runId: string }) {
             </>
           }
           actions={
-            !tracePruned ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <StopRunButton slug={run.workflowSlug} runId={run.runId} status={run.status} />
+              {!tracePruned ? (
               <div className="flex items-center gap-1 rounded-md border p-0.5">
                 <Button
                   type="button"
@@ -237,7 +254,8 @@ function TraceBody({ runId }: { runId: string }) {
                   List
                 </Button>
               </div>
-            ) : undefined
+              ) : null}
+            </div>
           }
         />
       }
@@ -250,7 +268,7 @@ function TraceBody({ runId }: { runId: string }) {
           <GateApprovalPanel run={run} />
           <FailurePanel run={run} nodes={nodes} />
           <RunLiveActivity status={live.status} events={live.events} />
-          {!tracePruned ? <RunGuardrailPanel runId={runId} onView={setGuardrailView} /> : null}
+          {!tracePruned ? <RunGuardrailPanel runId={runId} view={adminView} onView={setGuardrailView} /> : null}
         </div>
       }
       toolbar={
@@ -286,12 +304,8 @@ function TraceBody({ runId }: { runId: string }) {
       }
       footer={
         <StatusFooter
-          start={<span>{isLive ? 'Live · polling while running' : 'Terminal run — not polling'}</span>}
-          end={
-            <span aria-hidden className="font-mono">
-              GET /admin/workflow-runs/:runId/trace{truncated ? ' (truncated)' : ''}
-            </span>
-          }
+          start={<span>{isLive ? 'Live — updating while the run is in progress' : 'Finished — no longer updating'}</span>}
+          end={truncated ? <span>Showing the first part of a long run</span> : undefined}
         />
       }
     >
@@ -344,6 +358,8 @@ function TraceBody({ runId }: { runId: string }) {
         open={!!selectedKey}
         nodeType={selectedNodeType}
         rollup={selectedRollup}
+        nodeView={selectedGraphNodeId ? (adminView?.nodes[selectedGraphNodeId] ?? null) : null}
+        loopIterations={loopIterationsFromEvents(live.events, selectedGraphNodeId)}
         liveOutputPreview={selectedGraphNodeId ? live.liveOutputByNodeId.get(selectedGraphNodeId) : undefined}
         onOpenChange={(open) => !open && void setSelectedKey(null)}
       />
@@ -356,11 +372,6 @@ export function RunTraceScreen({ runId }: { runId: string }) {
   return (
     <WorkingTenantGate
       title="Run trace"
-      meta={
-        <span aria-hidden className="text-muted-foreground font-mono text-xs">
-          GET /admin/workflow-runs/{runId}/trace
-        </span>
-      }
       description="Workflow runs are tenant-scoped. Pick a working tenant from the top-bar switcher to load this run."
     >
       <TraceBody runId={runId} />

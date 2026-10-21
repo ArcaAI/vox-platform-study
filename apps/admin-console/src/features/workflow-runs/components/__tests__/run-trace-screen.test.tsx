@@ -11,7 +11,7 @@
  * getBoundingClientRect polyfill that suite uses, since happy-dom has no
  * layout engine) proves the overlay wiring end-to-end in the real composite.
  */
-import { act, cleanup, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
@@ -155,7 +155,7 @@ describe('RunTraceScreen — list view (?view=list)', () => {
     expect(await screen.findByText('2 attempts')).toBeDefined();
     // The drawer opens on the Output tab by default (lane C step 6's Input/Output/Error
     // rewrite); the generic "Payload not available" notice is now per-tab ("Output not available").
-    expect(screen.getByText(/Output not available/)).toBeDefined();
+    expect(screen.getByText(/Output isn.t available/)).toBeDefined();
   });
 
   it('renders the trace-pruned state instead of the timeline when tracePruned is true', async () => {
@@ -320,8 +320,9 @@ describe('RunTraceScreen — live stream (RUNNING run)', () => {
     renderWithProviders(<RunTraceScreen runId={RUN_ID} />, { searchParams: '?view=list' });
     await screen.findByText('Triage Workflow');
 
-    await waitFor(() => expect(FakeEventSource.instances.length).toBe(1));
-    const source = FakeEventSource.instances[0];
+    // Two streams now: the legacy run stream (live status) and the protocol-v2 admin trace (node ids).
+    await waitFor(() => expect(FakeEventSource.instances.some((instance) => instance.url.includes('workflows/triage/runs'))).toBe(true));
+    const source = FakeEventSource.instances.find((instance) => instance.url.includes('workflows/triage/runs'))!;
     expect(source.url).toContain(`workflows/triage/runs/${RUN_ID}/stream`);
     expect(source.url).toContain('ticket=tkt-1');
 
@@ -342,5 +343,52 @@ describe('RunTraceScreen — live stream (RUNNING run)', () => {
     act(() => source.emit('workflow.node.failed', JSON.stringify(envelope)));
 
     expect(await screen.findByText(/Passthrough failed — boom-live/)).toBeDefined();
+  });
+
+  it('offers Stop run on a RUNNING run and links the pinned version to Studio (F-07, F-34)', async () => {
+    installFetchStub(({ url, method }: RecordedCall) => {
+      if (url === '/api/auth/session') return sessionPayload({});
+      if (url.includes('/users/me/settings')) return method === 'GET' ? [] : { ok: true };
+      if (url.startsWith(`/api/hope/admin/workflow-runs/${RUN_ID}/trace`)) return RUNNING_TRACE;
+      if (url.startsWith('/api/hope/admin/workflow-definitions/wfv-1')) return DEFINITION;
+      if (url === '/api/auth/stream-ticket') return { ticket: 'tkt-1', expiresAt: Date.now() + 30_000, scope: 'x' };
+      return { success: true };
+    });
+    vi.stubGlobal('EventSource', FakeEventSource);
+    renderWithProviders(<RunTraceScreen runId={RUN_ID} />, { searchParams: '?view=list' });
+    expect(await screen.findByRole('button', { name: /stop run/i })).toBeDefined();
+    const link = screen.getByRole('link', { name: /open version 3 in studio/i });
+    expect(link.getAttribute('href')).toBe('/workflow-studio/wfv-1');
+  });
+
+  it('reads the node Input from the protocol-v2 trace, matched by node id (F-04)', async () => {
+    installFetchStub(({ url, method }: RecordedCall) => {
+      if (url === '/api/auth/session') return sessionPayload({});
+      if (url.includes('/users/me/settings')) return method === 'GET' ? [] : { ok: true };
+      if (url.startsWith(`/api/hope/admin/workflow-runs/${RUN_ID}/trace`)) return TRACE;
+      if (url.startsWith('/api/hope/admin/workflow-definitions/wfv-1')) return DEFINITION;
+      if (url === '/api/auth/stream-ticket') return { ticket: 'tkt-1', expiresAt: Date.now() + 30_000, scope: 'x' };
+      return { success: true };
+    });
+    vi.stubGlobal('EventSource', FakeEventSource);
+    renderWithProviders(<RunTraceScreen runId={RUN_ID} />, { searchParams: '?view=list' });
+    await screen.findByText('Triage Workflow');
+    await waitFor(() => expect(FakeEventSource.instances.some((instance) => instance.url.includes('admin/workflow-runs'))).toBe(true));
+    const admin = FakeEventSource.instances.find((instance) => instance.url.includes('admin/workflow-runs'))!;
+    const frame = (type: string, seq: number, nodeId: string | undefined, data: Record<string, unknown>) =>
+      admin.emit(type, JSON.stringify({ runId: RUN_ID, ts: '2026-08-16T10:00:01.000Z', seq, type, nodeId, data }));
+    act(() => {
+      admin.open();
+      frame('run.started', 1, undefined, { kind: 'workflow', slug: 'triage', versionNumber: 3 });
+      frame('node.started', 2, 'n1', { kind: 'interpreter.noop' });
+      frame('node.completed', 3, 'n1', { durationMs: 5, warnings: 0 });
+      frame('node.started', 4, 'n2', { kind: 'interpreter.passthrough' });
+      frame('data.bound', 5, 'n2', { inputs: [{ input: 'note', source: { kind: 'literal' }, value: 'bound-value-123' }] });
+    });
+    (await screen.findByRole('button', { name: /Passthrough/ })).click();
+    const inputTab = await screen.findByRole('tab', { name: 'Input' });
+    fireEvent.mouseDown(inputTab);
+    fireEvent.click(inputTab);
+    expect(await screen.findByText(/bound-value-123/)).toBeDefined();
   });
 });
