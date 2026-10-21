@@ -16,12 +16,7 @@ import { buildCursorFindAllProps, clampCursorLimit, decodeCursor, encodeCursor }
 import { isSuperAdmin } from '../../common/tenant-guards';
 import type { IActiveUserContext } from '../../interfaces';
 import { AuditLogEncryptionService } from '../auditLog/auditLog-encryption.service';
-import {
-  ModelResidencyHistoryActor,
-  ModelResidencyHistoryEntry,
-  type ModelResidencyHistoryQuery,
-  ModelResidencyHistoryResponse,
-} from './dto';
+import { ModelResidencyHistoryActor, ModelResidencyHistoryEntry, type ModelResidencyHistoryQuery, ModelResidencyHistoryResponse } from './dto';
 import type { IModelResidencyHistoryService } from './IModelResidencyHistoryService';
 import { refFor } from './model-residency.types';
 import { type ResidencyHistoryRow, describeResidencyAudit } from './residency-history';

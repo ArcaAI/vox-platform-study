@@ -14,6 +14,8 @@ import type {
   ModelResidencyReadiness,
   PinModelRequest,
   ModelResidencyCatalogueResponse,
+  ResidencyHistoryPage,
+  ResidencyHistoryQuery,
   ResidencyPolicy,
   UnloadModelRequest,
   UnloadModelResponse,
@@ -82,4 +84,11 @@ export function pinResidencyModel(body: PinModelRequest): Promise<unknown> {
 
 export function getModelResidencyReadiness(): Promise<ModelResidencyReadiness> {
   return getJson(`${BASE}/readiness`);
+}
+
+// ── TASK-1084 ──────────────────────────────────────────────────────────────
+
+/** Read-only, newest first, keyset-paginated (`cursor` = the previous page's `nextCursor`). */
+export function getResidencyHistory(query: ResidencyHistoryQuery): Promise<ResidencyHistoryPage> {
+  return getJson(`${BASE}/history`, { service: query.service, modelKey: query.modelKey, limit: query.limit, cursor: query.cursor });
 }

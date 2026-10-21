@@ -71,20 +71,34 @@ export class ModelResidencyHistoryEntry {
       'and a residency policy write as `model-residency.policy.create|update|delete`.',
   })
   action!: string;
-  @ApiProperty({ nullable: true, type: String, description: '`stt`, `nlp`, `lm-studio` or `tts`; `null` when the action names no service (a dismissed recommendation).' })
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: '`stt`, `nlp`, `lm-studio` or `tts`; `null` when the action names no service (a dismissed recommendation).',
+  })
   service!: string | null;
-  @ApiProperty({ nullable: true, type: String, description: 'The model the action was about, as the service keys it; `null` when it cannot be named.' }) modelKey!: string | null;
-  @ApiProperty({ nullable: true, type: String, description: 'The device the action was aimed at (`gpu<N>`, `multi`, `cpu`).' }) device!: string | null;
-  @ApiProperty({ nullable: true, type: String, description: 'The reason the operator gave, verbatim; `null` when none was given.' }) reason!: string | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'The model the action was about, as the service keys it; `null` when it cannot be named.',
+  })
+  modelKey!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'The device the action was aimed at (`gpu<N>`, `multi`, `cpu`).' }) device!:
+    string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'The reason the operator gave, verbatim; `null` when none was given.' }) reason!:
+    string | null;
   @ApiProperty({
     example: 'succeeded',
     description:
       'How it ended: `accepted` (a load was admitted and runs in the background), `succeeded`, `failed`, `unloaded`, `not_loaded`, `applied`, `linked`, `already_linked`, `dismissed`.',
   })
   outcome!: string;
-  @ApiProperty({ nullable: true, type: String, description: 'Why it failed, when it did (the engine`s own words); otherwise `null`.' }) detail!: string | null;
-  @ApiProperty({ nullable: true, type: Number, description: 'How long a load took, in milliseconds (a finished load only).' }) durationMs!: number | null;
-  @ApiProperty({ nullable: true, type: String, description: 'Joins the `load` record to its `…succeeded|failed` record.' }) operationId!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'Why it failed, when it did (the engine`s own words); otherwise `null`.' }) detail!:
+    string | null;
+  @ApiProperty({ nullable: true, type: Number, description: 'How long a load took, in milliseconds (a finished load only).' }) durationMs!:
+    number | null;
+  @ApiProperty({ nullable: true, type: String, description: 'Joins the `load` record to its `…succeeded|failed` record.' }) operationId!:
+    string | null;
 }
 
 export class ModelResidencyHistoryResponse extends CursorPaginatedResponse<ModelResidencyHistoryEntry> {

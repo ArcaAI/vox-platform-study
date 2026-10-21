@@ -53,15 +53,31 @@ function fakeAuditRepo(all: Row[]) {
   return { findAll, calls };
 }
 
-function build(rows: Row[], opts: { roles?: string[]; tenantId?: string | null; users?: Array<Record<string, unknown>>; models?: Array<Record<string, unknown>> } = {}) {
+function build(
+  rows: Row[],
+  opts: { roles?: string[]; tenantId?: string | null; users?: Array<Record<string, unknown>>; models?: Array<Record<string, unknown>> } = {},
+) {
   const audit = fakeAuditRepo(rows);
   const users = { findAll: vi.fn(async () => opts.users ?? []) };
   const models = { findAll: vi.fn(async () => opts.models ?? []) };
   const cls = {
-    get: vi.fn((key: string) => (key === 'user' ? { id: 'admin-1', roles: opts.roles ?? ['SUPER_ADMIN'] } : key === 'tenantId' ? (opts.tenantId ?? undefined) : undefined)),
+    get: vi.fn((key: string) =>
+      key === 'user' ? { id: 'admin-1', roles: opts.roles ?? ['SUPER_ADMIN'] } : key === 'tenantId' ? (opts.tenantId ?? undefined) : undefined,
+    ),
   };
-  const encryption = { decryptIntoEntity: vi.fn(async (entity: Row) => { if (entity.encryptedData) entity.data = JSON.parse(entity.encryptedData.toString('utf8')); }) };
-  const service = new ModelResidencyHistoryService(audit as never, users as never, models as never, { emit: vi.fn() } as never, cls as never, encryption as never);
+  const encryption = {
+    decryptIntoEntity: vi.fn(async (entity: Row) => {
+      if (entity.encryptedData) entity.data = JSON.parse(entity.encryptedData.toString('utf8'));
+    }),
+  };
+  const service = new ModelResidencyHistoryService(
+    audit as never,
+    users as never,
+    models as never,
+    { emit: vi.fn() } as never,
+    cls as never,
+    encryption as never,
+  );
   return { service, audit, users, models, encryption };
 }
 
@@ -96,7 +112,18 @@ describe('what is read', () => {
 describe('rows', () => {
   it('an unload: actor with a display name, the operator`s reason verbatim, the outcome, the model and service', async () => {
     const h = build(
-      [row(5, UPDATE, { action: 'model-residency.unload', service: 'lm-studio', modelRef: 'gemma-4-e2b-it-qat', device: null, force: true, reason: 'Needed the card for a benchmark; back at 17:00', livePath: true, outcome: 'unloaded' })],
+      [
+        row(5, UPDATE, {
+          action: 'model-residency.unload',
+          service: 'lm-studio',
+          modelRef: 'gemma-4-e2b-it-qat',
+          device: null,
+          force: true,
+          reason: 'Needed the card for a benchmark; back at 17:00',
+          livePath: true,
+          outcome: 'unloaded',
+        }),
+      ],
       { users: [{ id: 'u-admin', username: 'tap', UserProfile: { firstName: 'Tap', lastName: 'Huynh' } }] },
     );
     const page = await h.service.history({});
@@ -116,16 +143,48 @@ describe('rows', () => {
 
   it('an admitted load is `accepted`; its finished record carries the measured duration and joins on operationId', async () => {
     const h = build([
-      row(10, UPDATE, { action: 'model-residency.load.succeeded', operationId: 'op-1', service: 'stt', modelRef: 'w', device: 'gpu0', bytes: 5, loadSeconds: 6.8 }),
-      row(11, UPDATE, { action: 'model-residency.load', operationId: 'op-1', service: 'stt', modelRef: 'w', device: 'gpu0', force: false, reason: null }),
+      row(10, UPDATE, {
+        action: 'model-residency.load.succeeded',
+        operationId: 'op-1',
+        service: 'stt',
+        modelRef: 'w',
+        device: 'gpu0',
+        bytes: 5,
+        loadSeconds: 6.8,
+      }),
+      row(11, UPDATE, {
+        action: 'model-residency.load',
+        operationId: 'op-1',
+        service: 'stt',
+        modelRef: 'w',
+        device: 'gpu0',
+        force: false,
+        reason: null,
+      }),
     ]);
     const { data } = await h.service.history({});
-    expect(data[0]).toMatchObject({ action: 'model-residency.load.succeeded', outcome: 'succeeded', durationMs: 6800, operationId: 'op-1', device: 'gpu0' });
+    expect(data[0]).toMatchObject({
+      action: 'model-residency.load.succeeded',
+      outcome: 'succeeded',
+      durationMs: 6800,
+      operationId: 'op-1',
+      device: 'gpu0',
+    });
     expect(data[1]).toMatchObject({ action: 'model-residency.load', outcome: 'accepted', reason: null, durationMs: null, operationId: 'op-1' });
   });
 
   it('a failed load says why, in the engine`s words', async () => {
-    const h = build([row(1, UPDATE, { action: 'model-residency.load.failed', operationId: 'op-2', service: 'nlp', modelRef: 'x', device: 'gpu1', error: { code: 'CUDA_OOM', message: 'out of memory on gpu1' }, restored: false })]);
+    const h = build([
+      row(1, UPDATE, {
+        action: 'model-residency.load.failed',
+        operationId: 'op-2',
+        service: 'nlp',
+        modelRef: 'x',
+        device: 'gpu1',
+        error: { code: 'CUDA_OOM', message: 'out of memory on gpu1' },
+        restored: false,
+      }),
+    ]);
     expect((await h.service.history({})).data[0]).toMatchObject({ outcome: 'failed', detail: 'out of memory on gpu1' });
   });
 
@@ -149,7 +208,14 @@ describe('rows', () => {
   });
 
   it('a service-account actor is named as such, never as a user', async () => {
-    const h = build([row(1, UPDATE, { action: 'model-residency.pin', service: 'stt', modelRef: 'w' }, { responsibleUserId: null, responsibleServiceAccountId: 'sa-1' })]);
+    const h = build([
+      row(
+        1,
+        UPDATE,
+        { action: 'model-residency.pin', service: 'stt', modelRef: 'w' },
+        { responsibleUserId: null, responsibleServiceAccountId: 'sa-1' },
+      ),
+    ]);
     expect((await h.service.history({})).data[0].actor).toEqual({ kind: 'service_account', id: 'sa-1', displayName: null });
   });
 
@@ -171,9 +237,12 @@ describe('rows', () => {
   });
 
   it('a link names the model by its catalogue key (not the engine key the instance reported)', async () => {
-    const h = build([row(1, UPDATE, { action: 'model-residency.link', aiModelId: 'm-2', service: 'lm-studio', runtimeKey: 'gemma@q4_0', alreadyLinked: false })], {
-      models: [{ id: 'm-2', slug: 'lms-gemma', sourceUri: 'gemma', wireModelId: 'gemma-4-e2b-it-qat', metaData: {} }],
-    });
+    const h = build(
+      [row(1, UPDATE, { action: 'model-residency.link', aiModelId: 'm-2', service: 'lm-studio', runtimeKey: 'gemma@q4_0', alreadyLinked: false })],
+      {
+        models: [{ id: 'm-2', slug: 'lms-gemma', sourceUri: 'gemma', wireModelId: 'gemma-4-e2b-it-qat', metaData: {} }],
+      },
+    );
     expect((await h.service.history({})).data[0]).toMatchObject({ outcome: 'linked', modelKey: 'gemma-4-e2b-it-qat', service: 'lm-studio' });
   });
 

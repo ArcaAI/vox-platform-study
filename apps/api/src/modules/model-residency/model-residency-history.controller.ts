@@ -39,7 +39,10 @@ export class ModelResidencyHistoryController {
   })
   @ApiResponse({ status: 200, type: ModelResidencyHistoryResponse })
   @ApiResponse({ status: 400, description: 'A malformed `cursor`, `from` / `to`, or an out-of-range `limit`.' })
-  @ApiResponse({ status: 403, description: 'Not a platform administrator, or a working tenant is selected (this surface is platform-wide and tenant-less).' })
+  @ApiResponse({
+    status: 403,
+    description: 'Not a platform administrator, or a working tenant is selected (this surface is platform-wide and tenant-less).',
+  })
   async history(@Query() query: ModelResidencyHistoryQuery): Promise<ModelResidencyHistoryResponse> {
     return this.service.history(query);
   }

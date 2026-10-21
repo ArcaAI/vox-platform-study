@@ -110,6 +110,10 @@ export interface ResidencyLiveState {
   p50LatencyMs: number | null;
   loadedAt: string | null;
   lastUsedAt: string | null;
+  /** TASK-1084 — an OPERATOR pin is held on the running service (distinct from a keep-policy `always`). Absent from a gateway that predates TASK-1084. */
+  adminPinned?: boolean;
+  /** TASK-1084 — when the service says that pin lapses (ISO); null = it has no expiry (held until released or the model unloads). */
+  pinExpiresAt?: string | null;
   /** TASK-1055 — bytes per card as the service measured them (LM Studio splits a model). */
   deviceBytes?: Array<{ device: string; bytes: number }>;
   /** TASK-1055 — LM Studio only: the config the instance was actually loaded with. */
@@ -469,3 +473,46 @@ export {
   type ModelResidencyOperationStatus,
   type ResidencyConflictCandidate,
 } from '@/shared/residency';
+
+// ── TASK-1084 — GET admin/model-residency/history ──────────────────────────
+
+export type ResidencyHistoryActorKind = 'user' | 'service_account' | 'system';
+
+export interface ResidencyHistoryActor {
+  kind: ResidencyHistoryActorKind;
+  id: string | null;
+  displayName: string | null;
+}
+
+/** One audited residency action; `reason` is the operator's text, verbatim. */
+export interface ResidencyHistoryEntry {
+  id: string;
+  at: string;
+  actor: ResidencyHistoryActor;
+  /** The audit record's action, e.g. `model-residency.load.succeeded`. */
+  action: string;
+  service: string | null;
+  modelKey: string | null;
+  device: string | null;
+  reason: string | null;
+  /** `accepted | succeeded | failed | unloaded | not_loaded | applied | linked | already_linked | dismissed`. */
+  outcome: string;
+  /** Why it failed, in the engine's words. */
+  detail: string | null;
+  durationMs: number | null;
+  operationId: string | null;
+}
+
+export interface ResidencyHistoryPage {
+  data: ResidencyHistoryEntry[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  limit: number;
+}
+
+export interface ResidencyHistoryQuery {
+  service: string;
+  modelKey: string;
+  cursor?: string;
+  limit?: number;
+}

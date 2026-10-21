@@ -68,7 +68,12 @@ describe('ModelResidencyHistoryController (TASK-1084)', () => {
 
     it('accepts every declared key and coerces limit from the query string', async () => {
       const out = (await validate({
-        modelKey: 'k', service: 'stt', from: '2026-10-01T00:00:00Z', to: '2026-10-21T00:00:00Z', cursor: 'abc', limit: '25',
+        modelKey: 'k',
+        service: 'stt',
+        from: '2026-10-01T00:00:00Z',
+        to: '2026-10-21T00:00:00Z',
+        cursor: 'abc',
+        limit: '25',
       })) as ModelResidencyHistoryQuery;
       expect(out).toBeInstanceOf(ModelResidencyHistoryQuery);
       expect(out.limit).toBe(25);

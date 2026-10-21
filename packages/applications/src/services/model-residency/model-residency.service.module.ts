@@ -32,7 +32,14 @@ import { ResidencyLoadSpecBuilder } from './residency-load-spec.builder';
  *    fallback / routing-policy / tenant reads of the usage index (§13).
  */
 @Module({
-  imports: [CommonServiceModule, CoreDatabaseModule, PlatformMetricsServiceModule, EffectiveSettingsModule, AgentServiceModule, AuditLogServiceModule],
+  imports: [
+    CommonServiceModule,
+    CoreDatabaseModule,
+    PlatformMetricsServiceModule,
+    EffectiveSettingsModule,
+    AgentServiceModule,
+    AuditLogServiceModule,
+  ],
   providers: [
     ResidencyAgentClient,
     ImplicitLivePathReader,

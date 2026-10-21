@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  type CatalogueBuildInput,
-  type CatalogueModelRow,
-  type CatalogueResidentEntry,
-  buildResidencyCatalogue,
-} from '../residency-catalogue';
+import { type CatalogueBuildInput, type CatalogueModelRow, type CatalogueResidentEntry, buildResidencyCatalogue } from '../residency-catalogue';
 import { toReportedModel } from '../residency-agent.client';
 
 /** TASK-1084 — the operator pin and its expiry ride on `residency`, from the runtime's own pin state (closes TASK-1080 C4 F02). */
@@ -16,21 +11,58 @@ function row(o: Partial<CatalogueModelRow> & { id: string }): CatalogueModelRow 
 }
 function entry(o: Partial<CatalogueResidentEntry>): CatalogueResidentEntry {
   return {
-    service: 'stt', instance: 'pod', modelRef: 'a', aiModelId: null, aiModelName: null, device: 'cuda:0', state: 'loaded', bytes: null,
-    bytesSource: 'unknown', inFlight: null, requestsPerMin: null, p50LatencyMs: null, loadedAt: null, lastUsedAt: null, loadSeconds: null,
-    ttlSeconds: null, adminPinned: false, ...o,
+    service: 'stt',
+    instance: 'pod',
+    modelRef: 'a',
+    aiModelId: null,
+    aiModelName: null,
+    device: 'cuda:0',
+    state: 'loaded',
+    bytes: null,
+    bytesSource: 'unknown',
+    inFlight: null,
+    requestsPerMin: null,
+    p50LatencyMs: null,
+    loadedAt: null,
+    lastUsedAt: null,
+    loadSeconds: null,
+    ttlSeconds: null,
+    adminPinned: false,
+    ...o,
   };
 }
-const usage = { get: () => ({ agentCount: 0, tenantCount: 0, liveConsultation: false, uses: [], consumers: { agents: 0, fallbacks: 0, routingPolicies: 0, pipelineStages: 0, workflowNodes: 0 } }) } as never;
+const usage = {
+  get: () => ({
+    agentCount: 0,
+    tenantCount: 0,
+    liveConsultation: false,
+    uses: [],
+    consumers: { agents: 0, fallbacks: 0, routingPolicies: 0, pipelineStages: 0, workflowNodes: 0 },
+  }),
+} as never;
 
 function input(o: Partial<CatalogueBuildInput> = {}): CatalogueBuildInput {
   return {
-    now: Date.now(), mode: 'shadow', reportedAt: 't', freshness: { maxAgeSeconds: 1, staleServices: [], oldestReportAt: null } as never,
+    now: Date.now(),
+    mode: 'shadow',
+    reportedAt: 't',
+    freshness: { maxAgeSeconds: 1, staleServices: [], oldestReportAt: null } as never,
     headroomPercent: 15,
-    devices: [{ id: 'gpu0', kind: 'gpu' as const, name: 'RTX', totalBytes: 16 * GiB, usedBytes: 4 * GiB, freeBytes: 12 * GiB, utilisationPercent: 1 }],
-    staleServices: [], entries: [], failed: [], loading: [], catalogue: [], modelById: () => undefined, usage,
+    devices: [
+      { id: 'gpu0', kind: 'gpu' as const, name: 'RTX', totalBytes: 16 * GiB, usedBytes: 4 * GiB, freeBytes: 12 * GiB, utilisationPercent: 1 },
+    ],
+    staleServices: [],
+    entries: [],
+    failed: [],
+    loading: [],
+    catalogue: [],
+    modelById: () => undefined,
+    usage,
     classify: () => ({ class: 'ON_DEMAND', classSource: 'default', policy: null }),
-    observedBytes: () => undefined, observedLoadSeconds: () => null, recommendations: [], ...o,
+    observedBytes: () => undefined,
+    observedLoadSeconds: () => null,
+    recommendations: [],
+    ...o,
   };
 }
 const first = (entries: CatalogueResidentEntry[]) =>

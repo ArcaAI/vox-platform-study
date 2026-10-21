@@ -28,8 +28,17 @@ describe('updatePolicy audit event', () => {
     const emit = vi.fn();
     const cls = { get: vi.fn((key: string) => (key === 'user' ? { id: 'admin-1', roles: ['SUPER_ADMIN'] } : undefined)) };
     const service = new ModelResidencyService(
-      policies as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never,
-      { emit } as never, cls as never, confirmationsStub(),
+      policies as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { emit } as never,
+      cls as never,
+      confirmationsStub(),
     );
 
     await service.updatePolicy('p1', { priority: 50, expectedVersion: 1 });
