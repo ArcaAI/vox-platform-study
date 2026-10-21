@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 641 component schemas the generated surface transitively
+ * Only the 642 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -197,6 +197,13 @@ export interface AgentEffectiveContextSchemaResponse {
   inheritedFrom: 'agent' | 'workflow';
   /** The concrete version the paths are checked against. */
   versionNumber: number;
+}
+
+export interface AgentFallbackEntryRequest {
+  /** false keeps the entry in the chain (and its order) but the resolver skips it. */
+  enabled: boolean;
+  /** Fallback model id (same task as the agent). */
+  modelId: string;
 }
 
 export interface AgentFallbackResponse {
@@ -1692,8 +1699,10 @@ export interface CreateAgentRequest {
   contextSchemaVersionNumber?: number | null;
   /** Free-text description. */
   description?: string;
-  /** Ordered fallback model ids of the same task (priority = array position). */
+  /** DEPRECATED (removed next release) — use `fallbacks`. Ordered fallback model ids of the same task (priority = array position). Every entry is enabled. Mutually exclusive with `fallbacks`. */
   fallbackModelIds?: string[];
+  /** Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`. */
+  fallbacks?: AgentFallbackEntryRequest[];
   /** Authorable JSON-Schema subset for the invocation input; defaults per task. */
   inputSchema?: Record<string, unknown>;
   /** Task-specific instruction. TEXT_GENERATION binds exactly ONE of three forms: `{ promptTemplateId, promptVersionNumber?, variables?, evalGate? }` (a single approved template), `{ systemPrompt }` (an inline body), or `{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, when? }], variables?, evalGate? }` (composite — an ordered list of 1–16 fragments, each optionally guarded by a CEL `when` over the render scope; at least one fragment must be unconditional, and the selected ones are rendered separately and joined with a blank line). `{ initialPrompt?, hotwords? }` (SPEECH_TO_TEXT); none (TEXT_TO_SPEECH). */
@@ -8677,8 +8686,10 @@ export interface UpdateAgentRequest {
   description?: string;
   /** Optimistic-concurrency version; the `If-Match` header overrides it when both are present. */
   expectedVersion?: number;
-  /** Replaces the whole fallback chain. */
+  /** DEPRECATED (removed next release) — use `fallbacks`. Replaces the whole fallback chain. Every entry is enabled. Mutually exclusive with `fallbacks`. */
   fallbackModelIds?: string[];
+  /** Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`. */
+  fallbacks?: AgentFallbackEntryRequest[];
   inputSchema?: Record<string, unknown>;
   /** Task-specific instruction, REPLACED wholesale. TEXT_GENERATION binds exactly ONE of three forms: `{ promptTemplateId, promptVersionNumber?, variables?, evalGate? }`, `{ systemPrompt }`, or `{ fragments: [{ key, promptTemplateId | systemPrompt, promptVersionNumber?, when? }], variables?, evalGate? }` (composite). */
   instruction?: Record<string, unknown>;

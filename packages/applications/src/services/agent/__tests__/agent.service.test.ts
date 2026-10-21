@@ -980,3 +980,76 @@ describe('publish — a NAMED_ENTITY_RECOGNITION agent (TASK-930 §2.2)', () => 
     await expect(makeService().publish('agent-1', {})).rejects.toMatchObject({ response: { code: 'CONFIG' } });
   });
 });
+
+describe('TASK-1087 — per-entry fallback `enabled`', () => {
+  it('create persists `fallbacks[].enabled` in order', async () => {
+    mockAgentRepository.findMaxVersionNumber.mockResolvedValue(0);
+    await makeService().create({
+      slug: 'fb',
+      name: 'Fb',
+      task: AgentTask.TEXT_GENERATION,
+      modelId: 'model-llm',
+      fallbacks: [
+        { modelId: 'model-azure', enabled: false },
+        { modelId: 'model-llm', enabled: true },
+      ],
+      instruction: { systemPrompt: 'x' },
+    } as never);
+    const rows = mockFallbackRepository.create.mock.calls.map((c) => c[0] as { modelId: string; priority: number; enabled: boolean });
+    expect(rows.map((r) => [r.modelId, r.priority, r.enabled])).toEqual([
+      ['model-azure', 0, false],
+      ['model-llm', 1, true],
+    ]);
+  });
+
+  it('create keeps the deprecated fallbackModelIds working (all enabled)', async () => {
+    mockAgentRepository.findMaxVersionNumber.mockResolvedValue(0);
+    await makeService().create({
+      slug: 'fb',
+      name: 'Fb',
+      task: AgentTask.TEXT_GENERATION,
+      modelId: 'model-llm',
+      fallbackModelIds: ['model-azure'],
+      instruction: { systemPrompt: 'x' },
+    });
+    expect((mockFallbackRepository.create.mock.calls[0][0] as { enabled: boolean }).enabled).toBe(true);
+  });
+
+  it('create refuses both `fallbacks` and `fallbackModelIds` with 400', async () => {
+    await expect(
+      makeService().create({
+        slug: 'fb',
+        name: 'Fb',
+        task: AgentTask.TEXT_GENERATION,
+        modelId: 'model-llm',
+        fallbackModelIds: ['model-azure'],
+        fallbacks: [{ modelId: 'model-azure', enabled: true }],
+        instruction: { systemPrompt: 'x' },
+      } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('create accepts an all-disabled chain', async () => {
+    mockAgentRepository.findMaxVersionNumber.mockResolvedValue(0);
+    await makeService().create({
+      slug: 'fb',
+      name: 'Fb',
+      task: AgentTask.TEXT_GENERATION,
+      modelId: 'model-llm',
+      fallbacks: [{ modelId: 'model-azure', enabled: false }],
+      instruction: { systemPrompt: 'x' },
+    } as never);
+    expect(mockFallbackRepository.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('update replaces the chain from `fallbacks`, keeping enabled flags; refuses both fields', async () => {
+    mockAgentRepository.findByIdVisible.mockResolvedValue(agent());
+    mockAgentRepository.updateWithVersion.mockImplementation(async (_i: string, e: unknown) => e);
+    await makeService().update('agent-1', { fallbacks: [{ modelId: 'model-azure', enabled: false }] } as never, 1);
+    expect(mockFallbackRepository.deleteAllForAgent).toHaveBeenCalled();
+    expect((mockFallbackRepository.create.mock.calls[0][0] as { enabled: boolean }).enabled).toBe(false);
+    await expect(
+      makeService().update('agent-1', { fallbacks: [], fallbackModelIds: [] } as never, 1),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

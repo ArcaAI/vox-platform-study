@@ -31,16 +31,33 @@ describe('FallbackModelsField — reorder', () => {
   it('moves a fallback up and down, and disables the move that has nowhere to go', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(CATALOGUE)));
     const onChange = vi.fn();
-    renderWithProviders(<FallbackModelsField task="TEXT_GENERATION" primaryModelId="m-1" value={['m-2', 'm-3']} onChange={onChange} />);
+    renderWithProviders(<FallbackModelsField task="TEXT_GENERATION" primaryModelId="m-1" value={[{ modelId: 'm-2', enabled: true }, { modelId: 'm-3', enabled: true }]} onChange={onChange} />);
 
     const up = await screen.findByRole('button', { name: /Move .*Model 3.* up/ });
     fireEvent.click(up);
-    expect(onChange).toHaveBeenLastCalledWith(['m-3', 'm-2']);
+    expect(onChange).toHaveBeenLastCalledWith([{ modelId: 'm-3', enabled: true }, { modelId: 'm-2', enabled: true }]);
 
     fireEvent.click(screen.getByRole('button', { name: /Move .*Model 2.* down/ }));
-    expect(onChange).toHaveBeenLastCalledWith(['m-3', 'm-2']);
+    expect(onChange).toHaveBeenLastCalledWith([{ modelId: 'm-3', enabled: true }, { modelId: 'm-2', enabled: true }]);
 
     expect((screen.getByRole('button', { name: /Move .*Model 2.* up/ }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: /Move .*Model 3.* down/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+/** TASK-1087 — each row carries an on/off switch; off keeps the row in place. */
+describe('FallbackModelsField — enabled switch', () => {
+  it('toggles one entry without changing order, and a disabled row is marked', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(CATALOGUE)));
+    const onChange = vi.fn();
+    renderWithProviders(
+      <FallbackModelsField task="TEXT_GENERATION" primaryModelId="m-1" value={[{ modelId: 'm-2', enabled: true }, { modelId: 'm-3', enabled: false }]} onChange={onChange} />,
+    );
+    const second = await screen.findByRole('switch', { name: /Model 2/ });
+    const third = screen.getByRole('switch', { name: /Model 3/ });
+    expect(second.getAttribute('aria-checked')).toBe('true');
+    expect(third.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(second);
+    expect(onChange).toHaveBeenLastCalledWith([{ modelId: 'm-2', enabled: false }, { modelId: 'm-3', enabled: false }]);
   });
 });

@@ -11,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from '@arcaai/ui/components/shadcn/radio-g
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
+import { Switch } from '@arcaai/ui/components/shadcn/switch';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { GatewayError } from '@/shared/api';
 import { useSession } from '@/shared/auth';
@@ -41,6 +42,7 @@ import {
   useTaskModelCatalogue,
   useUpdateAgent,
   type Agent,
+  type AgentFallbackEntry,
   type AgentFinding,
   type AgentProblemBody,
   type AgentTask,
@@ -96,7 +98,7 @@ interface WizardState {
   slugTouched: boolean;
   description: string;
   modelId: string;
-  fallbackModelIds: string[];
+  fallbacks: AgentFallbackEntry[];
   binding: InstructionBindingValue;
   initialPrompt: string;
   hotwords: string;
@@ -117,7 +119,7 @@ export const INITIAL_WIZARD_STATE: WizardState = {
   slugTouched: false,
   description: '',
   modelId: '',
-  fallbackModelIds: [],
+  fallbacks: [],
   binding: NO_INSTRUCTION,
   initialPrompt: '',
   hotwords: '',
@@ -136,7 +138,7 @@ export const INITIAL_WIZARD_STATE: WizardState = {
 export function taskSwitchLoses(state: WizardState): boolean {
   return (
     state.modelId !== '' ||
-    state.fallbackModelIds.length > 0 ||
+    state.fallbacks.length > 0 ||
     stableKey(state.binding) !== stableKey(NO_INSTRUCTION) ||
     Object.keys(state.parameters).length > 0 ||
     state.initialPrompt !== '' ||
@@ -195,7 +197,7 @@ export function buildCreateRequest(state: WizardState): CreateAgentRequest {
     ...(state.task === 'TEXT_GENERATION' && state.binding.contextSchemaId
       ? { contextSchemaId: state.binding.contextSchemaId, contextSchemaVersionNumber: state.binding.contextSchemaVersionNumber }
       : {}),
-    ...(state.fallbackModelIds.length ? { fallbackModelIds: state.fallbackModelIds } : {}),
+    ...(state.fallbacks.length ? { fallbacks: state.fallbacks } : {}),
     ...(instruction ? { instruction } : {}),
     ...(Object.keys(parameters).length ? { parameters } : {}),
     ...(state.inputSchema ? { inputSchema: state.inputSchema } : {}),
@@ -228,7 +230,7 @@ export function stateFromAgent(agent: Agent): WizardState {
     slugTouched: true,
     description: agent.description ?? '',
     modelId: agent.modelId,
-    fallbackModelIds: [...agent.fallbacks].sort((a, b) => a.priority - b.priority).map((fallback) => fallback.modelId),
+    fallbacks: [...agent.fallbacks].sort((a, b) => a.priority - b.priority).map((fallback) => ({ modelId: fallback.modelId, enabled: fallback.enabled })),
     binding: instructionToBinding(instruction, agent.contextSchemaId, agent.contextSchemaVersionNumber),
     initialPrompt: stringField(instruction, 'initialPrompt'),
     hotwords: Array.isArray(hotwords) ? hotwords.join(', ') : '',
@@ -246,7 +248,7 @@ export function buildEditPatch(state: WizardState): UpdateAgentRequest {
   const instruction = instructionOf(state);
   return {
     modelId: state.modelId,
-    fallbackModelIds: state.fallbackModelIds,
+    fallbacks: state.fallbacks,
     parameters: withReasoningDefault(state.task, state.parameters),
     tags: state.tags ?? [],
     ...(instruction ? { instruction } : {}),
@@ -382,8 +384,8 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
   const patch = (next: Partial<WizardState>) => setState((current) => ({ ...current, ...next }));
 
   const fallbackCandidates = useMemo(
-    () => catalogue.models.filter((model) => model.id !== state.modelId && !state.fallbackModelIds.includes(model.id)),
-    [catalogue.models, state.modelId, state.fallbackModelIds],
+    () => catalogue.models.filter((model) => model.id !== state.modelId && !state.fallbacks.some((entry) => entry.modelId === model.id)),
+    [catalogue.models, state.modelId, state.fallbacks],
   );
 
   const hasModel = state.modelId.length > 0;
@@ -410,7 +412,7 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
 
   /** Every answer that belongs to ONE task goes with it (#22 asks first when there is any). */
   function switchTask(task: AgentTask) {
-    patch({ task, modelId: '', fallbackModelIds: [], binding: NO_INSTRUCTION, parameters: {}, inputSchema: null, outputSchema: null, initialPrompt: '', hotwords: '', labels: '' });
+    patch({ task, modelId: '', fallbacks: [], binding: NO_INSTRUCTION, parameters: {}, inputSchema: null, outputSchema: null, initialPrompt: '', hotwords: '', labels: '' });
   }
 
   function goTo(next: Step) {
@@ -669,14 +671,14 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
               <ModelPicker
                 task={state.task}
                 value={state.modelId}
-                onChange={(modelId) => patch({ modelId, fallbackModelIds: state.fallbackModelIds.filter((id) => id !== modelId) })}
+                onChange={(modelId) => patch({ modelId, fallbacks: state.fallbacks.filter((entry) => entry.modelId !== modelId) })}
               />
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="agent-fallbacks">Fallback models (in order)</Label>
                 <Select
                   value=""
                   onValueChange={(modelId) =>
-                    patch({ fallbackModelIds: state.fallbackModelIds.includes(modelId) ? state.fallbackModelIds : [...state.fallbackModelIds, modelId] })
+                    patch({ fallbacks: state.fallbacks.some((entry) => entry.modelId === modelId) ? state.fallbacks : [...state.fallbacks, { modelId, enabled: true }] })
                   }
                 >
                   <SelectTrigger id="agent-fallbacks" aria-describedby="agent-fallbacks-desc">
@@ -699,18 +701,26 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
                 <p id="agent-fallbacks-desc" className="text-muted-foreground text-xs">
                   Used in order when the main model is unavailable. Optional.
                 </p>
-                {state.fallbackModelIds.length ? (
+                {state.fallbacks.length ? (
                   <ol className="flex flex-wrap gap-2">
-                    {state.fallbackModelIds.map((id, index) => {
+                    {state.fallbacks.map((entry, index) => {
+                      const id = entry.modelId;
                       const model = catalogue.models.find((candidate) => candidate.id === id);
                       return (
-                        <li key={id}>
+                        <li key={id} className={`flex items-center gap-1.5 ${entry.enabled ? '' : 'opacity-60'}`}>
+                          <Switch
+                            checked={entry.enabled}
+                            aria-label={`Use fallback ${model?.name ?? id}`}
+                            onCheckedChange={(enabled) =>
+                              patch({ fallbacks: state.fallbacks.map((other) => (other.modelId === id ? { ...other, enabled } : other)) })
+                            }
+                          />
                           <Button
                             type="button"
                             size="sm"
                             variant="outline"
                             aria-label={`Remove fallback ${model?.name ?? id}`}
-                            onClick={() => patch({ fallbackModelIds: state.fallbackModelIds.filter((other) => other !== id) })}
+                            onClick={() => patch({ fallbacks: state.fallbacks.filter((other) => other.modelId !== id) })}
                           >
                             {index + 1}. {model?.name ?? id} ×
                           </Button>
@@ -828,7 +838,7 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
             <dt className="text-muted-foreground">Model</dt>
             <dd>{modelName(state.modelId)}</dd>
             <dt className="text-muted-foreground">Falls back to</dt>
-            <dd>{state.fallbackModelIds.map(modelName).join(' → ') || '—'}</dd>
+            <dd>{state.fallbacks.map((entry) => modelName(entry.modelId) + (entry.enabled ? '' : ' (off)')).join(' → ') || '—'}</dd>
             <dt className="text-muted-foreground">Prompt</dt>
             <dd>
               {state.task === 'TEXT_GENERATION'

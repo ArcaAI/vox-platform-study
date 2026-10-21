@@ -1,5 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsInt, IsObject, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, ValidateNested, IsInt, IsObject, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { AgentFallbackEntryRequest } from './create-agent.request';
 
 /** PATCH is a versioned, OCC-enforced write on a DRAFT/VALIDATED row only (`assertMutable`). */
 export class UpdateAgentRequest {
@@ -37,7 +39,22 @@ export class UpdateAgentRequest {
   @Min(1)
   contextSchemaVersionNumber?: number | null;
 
-  @ApiPropertyOptional({ description: 'Replaces the whole fallback chain.', type: [String] })
+  @ApiPropertyOptional({
+    description: 'Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`.',
+    type: () => [AgentFallbackEntryRequest],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(8)
+  @ValidateNested({ each: true })
+  @Type(() => AgentFallbackEntryRequest)
+  fallbacks?: AgentFallbackEntryRequest[];
+
+  @ApiPropertyOptional({
+    description: 'DEPRECATED (removed next release) — use `fallbacks`. Replaces the whole fallback chain. Every entry is enabled. Mutually exclusive with `fallbacks`.',
+    deprecated: true,
+    type: [String],
+  })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(8)

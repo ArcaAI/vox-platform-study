@@ -146,7 +146,7 @@ describe('AgentLineageDrawer — the Draft tab (TASK-890, on the TASK-965 lineag
     expect(screen.getByRole('combobox', { name: /tags/i })).toBeTruthy();
   });
 
-  it('saving the draft PATCHes modelId, fallbackModelIds, instruction and tags', async () => {
+  it('saving the draft PATCHes modelId, fallbacks, instruction and tags', async () => {
     const row = agent();
     const calls = stubFetch(row, (call) => {
       if (call.method === 'PATCH' && call.url.endsWith('/admin/agents/a-1')) return Response.json({ ...agent(), version: 2 }, { headers: { etag: '"2"' } });

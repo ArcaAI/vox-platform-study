@@ -251,6 +251,29 @@ describe('TASK-890 H-6 — the fallback chain of a SYSTEM agent resolved by a te
   });
 });
 
+describe('TASK-1087 — disabled fallbacks are skipped', () => {
+  it('materialises only enabled chain entries, in priority order', async () => {
+    fallbackRepository.findByAgentId.mockImplementation(async () => [
+      { modelId: 'm-b', priority: 2, enabled: true },
+      { modelId: 'm-a', priority: 1, enabled: false },
+      { modelId: 'm-c', priority: 3, enabled: true },
+    ]);
+    agentRepository.findPublishedActiveBySlug.mockResolvedValue(published({ slug: 'plain', tenantId: TENANT }));
+    aiModelRepository.findById.mockImplementation(async (id: string) => model({ id, slug: id }));
+    const cls = { get: () => TENANT, set: () => undefined, run: async (_o: unknown, w: () => Promise<unknown>) => w() };
+    const service = new AgentResolverService(
+      agentRepository as never,
+      fallbackRepository as never,
+      aiModelRepository as never,
+      assignments as never,
+      providerConnections as never,
+      cls as never,
+    );
+    const resolved = await service.resolve({ tenantId: TENANT, agentSlug: 'plain' });
+    expect(resolved.models.filter((m) => m.role === 'fallback').map((m) => m.slug)).toEqual(['m-b', 'm-c']);
+  });
+});
+
 /**
  * The guardrail opt-out is retired (OD-1): a resolved agent carries no guardrail decision, even for
  * an artifact that still holds the old compiled stamp. What it DOES carry for LLM egress is each

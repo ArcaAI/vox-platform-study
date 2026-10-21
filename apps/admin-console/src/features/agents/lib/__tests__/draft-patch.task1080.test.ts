@@ -10,7 +10,7 @@ function form(overrides: Partial<DraftForm> = {}): DraftForm {
     inputSchema: null,
     outputSchema: { type: 'object' },
     modelId: 'm-1',
-    fallbackModelIds: [],
+    fallbacks: [],
     tags: [],
     documentTemplateSlug: null,
     binding: {
@@ -71,5 +71,17 @@ describe('draftSaveBlockedReason', () => {
   it('allows a complete form', () => {
     expect(draftSaveBlockedReason('TEXT_GENERATION', form(), { inputSchema: true, outputSchema: true })).toBeNull();
     expect(draftSaveBlockedReason('SPEECH_TO_TEXT', form(), { inputSchema: true, outputSchema: true })).toBeNull();
+  });
+});
+
+describe('buildDraftPatch — fallbacks (TASK-1087)', () => {
+  it('sends the ordered chain with enabled flags as `fallbacks`, never the deprecated fallbackModelIds', () => {
+    const chain = [
+      { modelId: 'm-2', enabled: false },
+      { modelId: 'm-3', enabled: true },
+    ];
+    const patch = buildDraftPatch('TEXT_GENERATION', form(), form({ fallbacks: chain }), false);
+    expect(patch.fallbacks).toEqual(chain);
+    expect('fallbackModelIds' in patch).toBe(false);
   });
 });

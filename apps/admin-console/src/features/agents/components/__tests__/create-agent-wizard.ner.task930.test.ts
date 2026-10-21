@@ -22,7 +22,7 @@ const BASE = {
   slugTouched: true,
   description: '',
   modelId: 'm-ner',
-  fallbackModelIds: [],
+  fallbacks: [],
   binding: {
     mode: 'inline' as const,
     promptTemplateId: null,

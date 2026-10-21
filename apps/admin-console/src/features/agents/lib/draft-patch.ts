@@ -12,7 +12,7 @@
  *    reason, and clearing the NER labels sends an explicit empty instruction.
  */
 import { withDocumentTemplate } from '@/shared/agent-wizard/instruction-extras';
-import type { AgentTask, UpdateAgentRequest } from '../api/types';
+import type { AgentFallbackEntry, AgentTask, UpdateAgentRequest } from '../api/types';
 import { instructionFromBinding, type InstructionBindingValue } from '../components/instruction-binding-form';
 
 export interface DraftForm {
@@ -22,7 +22,7 @@ export interface DraftForm {
   inputSchema: Record<string, unknown> | null;
   outputSchema: Record<string, unknown> | null;
   modelId: string;
-  fallbackModelIds: string[];
+  fallbacks: AgentFallbackEntry[];
   tags: string[];
   /** TASK-1036 OD-7 — `instruction.documentTemplate.slug`; the latest approved version, never pinned. */
   documentTemplateSlug: string | null;
@@ -68,7 +68,7 @@ export function buildDraftPatch(task: AgentTask, base: DraftForm, draft: DraftFo
     name: draft.name,
     description: draft.description,
     modelId: draft.modelId,
-    fallbackModelIds: draft.fallbackModelIds,
+    fallbacks: draft.fallbacks,
     parameters: draft.parameters,
     tags: draft.tags,
     ...(instruction ? { instruction } : {}),

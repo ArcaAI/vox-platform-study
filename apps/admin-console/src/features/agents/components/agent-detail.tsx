@@ -115,7 +115,7 @@ function draftFromAgent(agent: Agent): DraftForm {
     inputSchema: agent.inputSchema,
     outputSchema: agent.outputSchema,
     modelId: agent.modelId,
-    fallbackModelIds: [...agent.fallbacks].sort((a, b) => a.priority - b.priority).map((fallback) => fallback.modelId),
+    fallbacks: [...agent.fallbacks].sort((a, b) => a.priority - b.priority).map((fallback) => ({ modelId: fallback.modelId, enabled: fallback.enabled })),
     tags: agent.tags,
     documentTemplateSlug: documentTemplateSlugOf(instruction),
     // TASK-947 — one shared pair (`instructionToBinding` / `instructionFromBinding`) for all
@@ -172,7 +172,7 @@ function toVersionRow(version: Agent, naming: VersionNaming): VersionRow {
         <dt className="text-muted-foreground">Model</dt>
         <dd>{naming.modelName(version.modelId, version.modelSlug)}</dd>
         <dt className="text-muted-foreground">Falls back to</dt>
-        <dd>{fallbacks.length ? fallbacks.map((fallback) => naming.modelName(fallback.modelId, fallback.modelSlug)).join(' → ') : '—'}</dd>
+        <dd>{fallbacks.length ? fallbacks.map((fallback) => naming.modelName(fallback.modelId, fallback.modelSlug) + (fallback.enabled ? '' : ' (off)')).join(' → ') : '—'}</dd>
         <dt className="text-muted-foreground">Tags</dt>
         <dd className="font-mono">{version.tags.length ? version.tags.join(', ') : '—'}</dd>
       </dl>
@@ -951,13 +951,13 @@ export function AgentLineageDrawer({
                           id="edit-model"
                           task={draftAgent.task}
                           value={draft.modelId}
-                          onChange={(modelId) => setDraft({ ...draft, modelId, fallbackModelIds: draft.fallbackModelIds.filter((id) => id !== modelId) })}
+                          onChange={(modelId) => setDraft({ ...draft, modelId, fallbacks: draft.fallbacks.filter((entry) => entry.modelId !== modelId) })}
                         />
                         <FallbackModelsField
                           task={draftAgent.task}
                           primaryModelId={draft.modelId}
-                          value={draft.fallbackModelIds}
-                          onChange={(fallbackModelIds) => setDraft({ ...draft, fallbackModelIds })}
+                          value={draft.fallbacks}
+                          onChange={(fallbacks) => setDraft({ ...draft, fallbacks })}
                         />
                       </fieldset>
 

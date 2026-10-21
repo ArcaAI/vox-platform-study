@@ -15,7 +15,7 @@ const BASE = {
   slugTouched: true,
   description: '',
   modelId: 'm-1',
-  fallbackModelIds: [],
+  fallbacks: [],
   binding: instructionToBinding(null, null, null),
   initialPrompt: '',
   hotwords: '',

@@ -8,22 +8,25 @@
  * remove any), and the same TASK-958 option label, which names the connection a BYO model spends.
  *
  * TASK-1080 C1 #21 — the order IS the chain, so it can be changed: Move up / Move down buttons
- * (single-pointer and keyboard; no drag). A per-fallback enabled switch is NOT offered: the update
- * route takes `fallbackModelIds` only, so a disabled fallback could not be saved.
+ * (single-pointer and keyboard; no drag).
+ *
+ * TASK-1087 — each row also has an enabled Switch. A switched-off fallback stays in the chain, in
+ * its place (dimmed), and the resolver skips it; the chain may even be all-off.
  */
 import { useId } from 'react';
 import { IconArrowDown, IconArrowUp, IconX } from '@tabler/icons-react';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
-import type { AgentTask } from '../api';
+import { Switch } from '@arcaai/ui/components/shadcn/switch';
+import type { AgentFallbackEntry, AgentTask } from '../api';
 import { fallbackModelOptionLabel, useTaskModelCatalogue } from './model-picker';
 
 export interface FallbackModelsFieldProps {
   task: AgentTask;
   /** The primary model — never offered as its own fallback. */
   primaryModelId: string;
-  value: string[];
-  onChange: (next: string[]) => void;
+  value: AgentFallbackEntry[];
+  onChange: (next: AgentFallbackEntry[]) => void;
   disabled?: boolean;
 }
 
@@ -34,7 +37,7 @@ export function FallbackModelsField({ task, primaryModelId, value, onChange, dis
     const model = catalogue.models.find((candidate) => candidate.id === modelId);
     return model ? fallbackModelOptionLabel(model, catalogue.providers) : 'Model no longer available';
   };
-  const candidates = catalogue.models.filter((model) => model.usable && model.id !== primaryModelId && !value.includes(model.id));
+  const candidates = catalogue.models.filter((model) => model.usable && model.id !== primaryModelId && !value.some((entry) => entry.modelId === model.id));
   const move = (index: number, delta: -1 | 1) => {
     const target = index + delta;
     if (target < 0 || target >= value.length) return;
@@ -51,8 +54,14 @@ export function FallbackModelsField({ task, primaryModelId, value, onChange, dis
       </p>
       {value.length ? (
         <ol className="flex flex-col gap-1">
-          {value.map((modelId, index) => (
-            <li key={modelId} className="flex flex-wrap items-center gap-1">
+          {value.map(({ modelId, enabled }, index) => (
+            <li key={modelId} className={`flex flex-wrap items-center gap-1 ${enabled ? '' : 'opacity-60'}`}>
+              <Switch
+                checked={enabled}
+                disabled={disabled}
+                aria-label={`Use fallback ${label(modelId)}`}
+                onCheckedChange={(next) => onChange(value.map((entry) => (entry.modelId === modelId ? { ...entry, enabled: next } : entry)))}
+              />
               <Button
                 type="button"
                 size="icon"
@@ -79,7 +88,7 @@ export function FallbackModelsField({ task, primaryModelId, value, onChange, dis
                 variant="outline"
                 disabled={disabled}
                 aria-label={`Remove fallback ${label(modelId)}`}
-                onClick={() => onChange(value.filter((other) => other !== modelId))}
+                onClick={() => onChange(value.filter((other) => other.modelId !== modelId))}
               >
                 {index + 1}. {label(modelId)}
                 <IconX aria-hidden className="size-3" />
@@ -88,7 +97,7 @@ export function FallbackModelsField({ task, primaryModelId, value, onChange, dis
           ))}
         </ol>
       ) : null}
-      <Select value="" onValueChange={(modelId) => onChange(value.includes(modelId) ? value : [...value, modelId])} disabled={disabled || candidates.length === 0}>
+      <Select value="" onValueChange={(modelId) => onChange(value.some((entry) => entry.modelId === modelId) ? value : [...value, { modelId, enabled: true }])} disabled={disabled || candidates.length === 0}>
         <SelectTrigger id={`${id}-add`} aria-label="Add a fallback model" className="w-full">
           <SelectValue placeholder={candidates.length ? 'Add a fallback model' : 'No other model available'} />
         </SelectTrigger>
