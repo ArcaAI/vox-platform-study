@@ -192,6 +192,37 @@ describe('TASK-951 — SttWsGateway per-span metadata', () => {
     expect(sessionBinding.bindMetadataMarks).toHaveBeenCalledTimes(1);
   });
 
+  it('TASK-1079 r17 D15 — the FIRST declaration applies from byte 0, even if audio flowed before it', async () => {
+    // The declaration of a stream's microphones describes the stream, not "from now". When the
+    // first frame arrives after some audio (separate control frame, or a late handshake), the
+    // first segment must still carry the mic — otherwise the client back-fills a guess.
+    const client = await connect('sess-first-backdated');
+
+    await sendPcm(client, oneSecond());
+    await sendJson(client, { type: 'metadata', metadata: ONE_MIC });
+    await sendPcm(client, oneSecond());
+
+    const spans = accessorFor(bridgeService, 'sess-first-backdated');
+    // A first segment that lies entirely BEFORE the declaration arrived.
+    expect(spans(0.2, 0.9)).toEqual([{ from: 0.2, to: 0.9, value: ONE_MIC }]);
+    expect(spans(0, 2)).toEqual([{ from: 0, to: 2, value: ONE_MIC }]);
+  });
+
+  it('TASK-1079 r17 D15 — a LATER change still starts at the current offset (no back-dating)', async () => {
+    const client = await connect('sess-later-not-backdated');
+
+    await sendPcm(client, oneSecond());
+    await sendJson(client, { type: 'metadata', metadata: ONE_MIC });
+    await sendPcm(client, oneSecond());
+    await sendJson(client, { type: 'metadata', metadata: TWO_MICS });
+    await sendPcm(client, oneSecond());
+
+    expect(accessorFor(bridgeService, 'sess-later-not-backdated')(0, 3)).toEqual([
+      { from: 0, to: 2, value: ONE_MIC },
+      { from: 2, to: 3, value: TWO_MICS },
+    ]);
+  });
+
   // ── 2. The clock ──────────────────────────────────────────────────────────
 
   it('advances the clock on BINARY frames', async () => {
