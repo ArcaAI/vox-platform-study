@@ -67,8 +67,8 @@ export const PLATFORM_OPS_SETTINGS: SettingDescriptor[] = [
     category: 'Platform Operations',
     label: 'Governed-prompt backfill, boot delay (ms)',
     description:
-      'How long the gateway waits after boot before screening un-governed published prompts, so NLP finishes loading its models first. 0 starts at once. A source left UNAVAILABLE is retried per governedPrompt.backfillRetryMinMs.',
-    default: 60000,
+      'How long the gateway waits after boot before screening un-governed published prompts. 0 (the default, TASK-1079 r17) starts at once, so the screened-prompt store is warm before traffic; raise it only to let a cold NLP finish loading its models first. A source left UNAVAILABLE is retried per governedPrompt.backfillRetryMinMs.',
+    default: 0,
   },
   {
     key: 'governedPrompt.backfillRetryMinMs',

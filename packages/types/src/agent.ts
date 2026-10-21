@@ -301,4 +301,12 @@ export interface ResolvedAgent {
   models: ResolvedAgentModel[];
   providerOverride?: ResolvedAgentProviderOverride;
   fundingTier?: AgentFundingTier;
+  /**
+   * TASK-1079 r17 (D16) — the agent's capabilities: the values of its `capability:<name>` tags
+   * (`capability:pre-summary` → `'pre-summary'`), in tag order. The runtime reads behaviour that
+   * belongs to a KIND of agent here (the pre-summary recorded-allergy guard) instead of matching a
+   * slug, so a department-specific agent of the same kind is covered. ADDITIVE-OPTIONAL: set by
+   * `AgentResolverService`, absent on a hand-built value (read it as "none").
+   */
+  capabilities?: string[];
 }

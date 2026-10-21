@@ -32,6 +32,9 @@ export interface GovernedPromptVerdictInput {
 export interface GovernedBackfillAgentSource {
   id: string;
   tenantId: string;
+  /** TASK-1079 r17 — the lineage key and tags, so the backfill can screen the live-path agents first. */
+  slug: string;
+  tags: string[];
   compiledConfig: unknown;
 }
 
@@ -160,7 +163,7 @@ export class GovernedPromptPieceRepository extends Repository<GovernedPromptPiec
   async findPublishedAgentSources(): Promise<GovernedBackfillAgentSource[]> {
     return this.client('agent').findMany({
       where: { status: 'PUBLISHED', resourceStatus: { not: ResourceStatusType.DELETED } },
-      select: { id: true, tenantId: true, compiledConfig: true },
+      select: { id: true, tenantId: true, slug: true, tags: true, compiledConfig: true },
       orderBy: [{ tenantId: 'asc' }, { id: 'asc' }],
     });
   }

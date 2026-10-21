@@ -43,6 +43,7 @@ import {
   RATE_LIMIT_PRINCIPAL_SETTINGS,
   RATE_LIMIT_TIER_SETTINGS,
 } from './descriptors/platform-knobs.descriptors';
+import { GOVERNED_PROMPT_BACKFILL_SETTINGS } from './descriptors/governed-prompt-backfill.descriptors';
 import { PLATFORM_OPS_SETTINGS } from './descriptors/platform-ops.descriptors';
 import { PLATFORM_SECRET_SETTINGS } from './descriptors/platform-secrets.descriptors';
 import { SECURITY_POLICY_SETTINGS } from './descriptors/security-policy.descriptors';
@@ -158,6 +159,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   // retention, agent-trajectory retention). Registered at their CURRENT runtime
   // defaults, so cataloging them changes no behaviour.
   ...PLATFORM_OPS_SETTINGS,
+  // TASK-1079 r17 — the governed-prompt backfill's throttle and live-path priority.
+  ...GOVERNED_PROMPT_BACKFILL_SETTINGS,
   // Stt-v2/nlp service-runtime knobs, consumed over the internal
   // effective-config route. Registered at their current Python defaults, so
   // cataloging them changes no behaviour.

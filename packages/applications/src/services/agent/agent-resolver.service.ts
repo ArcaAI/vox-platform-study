@@ -241,6 +241,15 @@ function dig(value: unknown, path: readonly string[]): unknown {
   return cursor;
 }
 
+const CAPABILITY_TAG_PREFIX = 'capability:';
+
+/** TASK-1079 r17 (D16) — `['capability:pre-summary', 'task:llm']` → `['pre-summary']`. */
+function capabilitiesOfTags(tags: readonly string[] | null | undefined): string[] {
+  return (tags ?? [])
+    .filter((tag) => tag.startsWith(CAPABILITY_TAG_PREFIX) && tag.length > CAPABILITY_TAG_PREFIX.length)
+    .map((tag) => tag.slice(CAPABILITY_TAG_PREFIX.length));
+}
+
 /**
  * ONE resolution for two callers (TASK-863 §3.4): the gateway (standalone invocation, STT
  * sessions — TASK-861) and the harness `core.agent` activity (TASK-864, over
@@ -350,6 +359,7 @@ export class AgentResolverService {
       task: entity.task,
       tenantId: entity.tenantId,
       source,
+      capabilities: capabilitiesOfTags(entity.tags),
       compiledConfig,
       models,
       ...(override ? { providerOverride: override.entry, fundingTier: override.fundingTier } : {}),
