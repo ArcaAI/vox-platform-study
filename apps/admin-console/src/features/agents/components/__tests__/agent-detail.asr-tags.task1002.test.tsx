@@ -267,6 +267,10 @@ describe('AgentLineageDrawer — assigning an agent to a department (TASK-1002 f
     // than reading "Is assigned".
     const assignButton = await within(drawer).findByRole('button', { name: 'Assign to Radiology' });
     fireEvent.click(assignButton);
+    // TASK-1080 C1 #12 — replacing another agent is always confirmed, naming what it replaces.
+    const confirm = await screen.findByRole('alertdialog');
+    expect(within(confirm).getAllByText(/other-agent/).length).toBeGreaterThan(0);
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Set assignment' }));
 
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0].method).toBe('PATCH');

@@ -12,9 +12,10 @@
  * no longer the only place the endpoint and snippet can be seen.
  */
 import { useState } from 'react';
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldContent, FieldDescription, FieldLabel, Switch } from '@arcaai/ui';
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, FieldContent, FieldDescription, FieldLabel, Spinner, Switch } from '@arcaai/ui';
 import { IntegrationPanel } from '@/shared/versioning';
 import type { Agent } from '../api';
+import { agentChangeSummary } from '../lib/change-summary';
 
 export interface AgentPublishDialogProps {
   open: boolean;
@@ -25,9 +26,13 @@ export interface AgentPublishDialogProps {
   agent: Agent;
   /** Set once the publish call has succeeded — switches the dialog to the integration view. */
   published: Agent | null;
+  /** TASK-1080 C1 #33 — the LIVE version, to say what publishing changes (absent: first publish). */
+  activeAgent?: Agent | null;
+  /** TASK-1080 C1 #33 — "Test the draft first": closes the dialog and opens the Test tab. */
+  onOpenTest?: () => void;
 }
 
-export function AgentPublishDialog({ open, onOpenChange, onConfirm, confirming, agent, published }: AgentPublishDialogProps) {
+export function AgentPublishDialog({ open, onOpenChange, onConfirm, confirming, agent, published, activeAgent, onOpenTest }: AgentPublishDialogProps) {
   const [activate, setActivate] = useState(true);
   // TASK-965 WS-1 (AG-6) — the switch is a per-open decision, never remembered across opens: the
   // component stays mounted for the drawer's lifetime, so a single "off" used to make every later
@@ -85,6 +90,7 @@ export function AgentPublishDialog({ open, onOpenChange, onConfirm, confirming, 
           <DialogTitle>Publish {agent.name}?</DialogTitle>
           <DialogDescription>Publishing compiles and freezes this version — it can no longer be edited. Further changes create a new version.</DialogDescription>
         </DialogHeader>
+        <PublishChanges agent={agent} activeAgent={activeAgent ?? null} onOpenTest={onOpenTest} />
         <Field orientation="horizontal">
           <FieldContent>
             <FieldLabel htmlFor="agent-publish-activate">Make this the active version</FieldLabel>
@@ -97,10 +103,39 @@ export function AgentPublishDialog({ open, onOpenChange, onConfirm, confirming, 
             Cancel
           </Button>
           <Button type="button" onClick={() => onConfirm(activate)} disabled={confirming}>
-            {confirming ? 'Publishing…' : 'Publish'}
+            {confirming ? <Spinner /> : null}
+            Publish
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** TASK-1080 C1 #33 — what this publish changes against the live version, and a way to test first. */
+function PublishChanges({ agent, activeAgent, onOpenTest }: { agent: Agent; activeAgent: Agent | null; onOpenTest?: () => void }) {
+  const changes = activeAgent ? agentChangeSummary(activeAgent, agent) : null;
+  return (
+    <section aria-labelledby="agent-publish-changes" className="flex flex-col gap-2 rounded-md border p-3 text-sm">
+      <h3 id="agent-publish-changes" className="font-medium">
+        {activeAgent ? `Changes from live v${activeAgent.versionNumber}` : 'First published version'}
+      </h3>
+      {changes === null ? (
+        <p className="text-muted-foreground text-xs">Nothing is live for this agent yet, so there is nothing to compare against.</p>
+      ) : changes.length === 0 ? (
+        <p className="text-muted-foreground text-xs">No configuration differs from the live version.</p>
+      ) : (
+        <ul className="list-disc pl-5 text-xs">
+          {changes.map((change) => (
+            <li key={change}>{change}</li>
+          ))}
+        </ul>
+      )}
+      {onOpenTest ? (
+        <Button type="button" variant="link" className="h-auto self-start p-0 text-xs" onClick={onOpenTest}>
+          Test the draft before publishing
+        </Button>
+      ) : null}
+    </section>
   );
 }

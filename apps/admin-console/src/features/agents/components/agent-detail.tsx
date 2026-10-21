@@ -8,13 +8,14 @@ import {
   IconArchive,
   IconDownload,
   IconGitBranch,
-  IconPlayerPlay,
+  IconInfoCircle,
   IconPlayerPlayFilled,
   IconRocket,
   IconShieldCheck,
   IconTrash,
 } from '@tabler/icons-react';
 import { AGENT_TAG_PATTERN } from '@arcaai/workflow-contract';
+import { Alert, AlertDescription, AlertTitle } from '@arcaai/ui/components/shadcn/alert';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Input } from '@arcaai/ui/components/shadcn/input';
@@ -24,7 +25,7 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
-import { GatewayError, postJson } from '@/shared/api';
+import { GatewayError } from '@/shared/api';
 import { useSession } from '@/shared/auth';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
@@ -52,6 +53,7 @@ import {
   useAgentAssignments,
   useAgentLineageBySlug,
   useAgentLineageVersions,
+  useAgentVersionUsage,
   useDeleteAgent,
   useDeprecateAgent,
   useDepartments,
@@ -64,8 +66,10 @@ import {
   useValidateAgent,
   type Agent,
   type AgentAssignment,
+  type AgentLanguageWarning,
   type AgentLineage,
   type AgentProblemBody,
+  type AgentVersionUsage,
 } from '../api';
 import { AgentDeprecateDialog } from './agent-deprecate-dialog';
 import { useReasonGate } from './reason-gate';
@@ -75,12 +79,13 @@ import { FallbackModelsField } from './fallback-models-field';
 import { AgentHiddenBadge, AgentTaskBadge } from './agent-status-badge';
 import { blockingSummary } from '../lib/validation-summary';
 import { AgentPublishDialog } from './agent-publish-dialog';
-import { DraftTestPanel } from './draft-test-panel';
-import { InstructionBindingForm, instructionFromBinding, instructionToBinding, type InstructionBindingValue } from './instruction-binding-form';
+import { AgentTestTab } from './agent-test-tab';
+import { InstructionBindingForm, instructionToBinding } from './instruction-binding-form';
+import { buildDraftPatch, draftSaveBlockedReason, isDraftDirty, type DraftForm } from '../lib/draft-patch';
 import { JsonField } from './json-field';
 import { ModelPicker, useTaskModelCatalogue } from './model-picker';
 import { AgentSimpleParameters } from '@/shared/agent-wizard/simple-parameters';
-import { documentTemplateSlugOf, withDocumentTemplate } from '@/shared/agent-wizard/instruction-extras';
+import { documentTemplateSlugOf } from '@/shared/agent-wizard/instruction-extras';
 import { TagsField } from '@/shared/tags-field';
 
 /** Surfaces the gateway's coded finding when there is one — shared with the list screen's import action. */
@@ -94,30 +99,12 @@ export function problemToast(error: unknown, fallback: string): void {
   toast.error(fallback);
 }
 
-interface DraftState {
-  name: string;
-  description: string;
-  parameters: Record<string, unknown>;
-  inputSchema: Record<string, unknown> | null;
-  outputSchema: Record<string, unknown> | null;
-  modelId: string;
-  fallbackModelIds: string[];
-  tags: string[];
-  /** TASK-1036 OD-7 — `instruction.documentTemplate.slug`; the latest approved version, never pinned. */
-  documentTemplateSlug: string | null;
-  binding: InstructionBindingValue;
-  initialPrompt: string;
-  hotwords: string;
-  /** TASK-930 — the NER label set, comma-separated in the field and split on save (same shape as `hotwords`). */
-  labels: string;
-}
-
 function stringField(instruction: Record<string, unknown> | null, key: string): string {
   const value = instruction?.[key];
   return typeof value === 'string' ? value : '';
 }
 
-function draftFromAgent(agent: Agent): DraftState {
+function draftFromAgent(agent: Agent): DraftForm {
   const instruction = agent.instruction as Record<string, unknown> | null;
   const hotwords = instruction?.hotwords;
   const labels = instruction?.labels;
@@ -259,6 +246,22 @@ type LifecycleDialog =
 /** TASK-1002 follow-up — Radix `SelectItem` rejects an empty-string value; this sentinel stands for "whole tenant" (the TENANT-scope row, no `scopeId`) in the department picker below. */
 const WHOLE_TENANT = '__tenant__';
 
+/** TASK-1080 C1 #15 — what the pin count means, in one sentence (null while unknown). */
+export function usageSentence(usage: AgentVersionUsage | undefined, versionNumber: number): string | null {
+  if (!usage) return null;
+  if (usage.count === 0) return `No published workflow pins v${versionNumber}.`;
+  const names = usage.publishedWorkflows.map((workflow) => `${workflow.slug} v${workflow.versionNumber}`).join(', ');
+  return `${usage.count} published workflow${usage.count === 1 ? ' pins' : 's pin'} v${versionNumber}: ${names}.`;
+}
+
+/** The tabs a deep link (`?tab=`) may name. */
+export const AGENT_DRAWER_TABS = ['overview', 'versions', 'draft', 'assignments', 'integration', 'test'] as const;
+export type AgentDrawerTab = (typeof AGENT_DRAWER_TABS)[number];
+
+function asTab(value: string | null | undefined): AgentDrawerTab {
+  return (AGENT_DRAWER_TABS as readonly string[]).includes(value ?? '') ? (value as AgentDrawerTab) : 'overview';
+}
+
 function scopeLabel(assignment: AgentAssignment, departmentName: (id: string | null) => string): string {
   if (assignment.scope === 'TENANT') return 'Tenant';
   if (assignment.scope === 'DEPARTMENT') return `Department · ${departmentName(assignment.scopeId)}`;
@@ -279,11 +282,17 @@ export function AgentLineageDrawer({
   slug,
   lineage: lineageProp,
   onOpenChange,
+  initialTab,
+  onTabChange,
 }: {
   slug: string | null;
   /** The row the grid already holds; omitted (or null) for a deep link to a lineage off the page. */
   lineage?: AgentLineage | null;
   onOpenChange: (open: boolean) => void;
+  /** TASK-1080 C1 #25 — the tab a deep link (`/agents?slug=…&tab=test`) opens on. */
+  initialTab?: string | null;
+  /** Told when the author changes tab, so the screen can keep `?tab=` in the URL. */
+  onTabChange?: (tab: AgentDrawerTab) => void;
 }) {
   const resolved = useAgentLineageBySlug(slug, { enabled: !!slug && !lineageProp });
   const lineage = lineageProp ?? resolved.data ?? null;
@@ -304,6 +313,9 @@ export function AgentLineageDrawer({
   const draftQuery = useAgent(draftId);
   const draftAgent = draftQuery.data?.data ?? null;
   const draftEtag = draftQuery.data?.etag ?? null;
+  // TASK-1080 C1 #6 — the LIVE version, which the published test runs (the business plane serves only it).
+  const activeQuery = useAgent(lineage?.active?.id ?? null);
+  const activeAgent = activeQuery.data?.data ?? null;
 
   const assignments = useAgentAssignments(lineage?.task);
   const departments = useDepartments();
@@ -332,8 +344,18 @@ export function AgentLineageDrawer({
   };
 
   const [dialog, setDialog] = useState<LifecycleDialog>(null);
+  const [tab, setTab] = useState<AgentDrawerTab>(asTab(initialTab));
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState<DraftState | null>(null);
+  const [draft, setDraft] = useState<DraftForm | null>(null);
+  // TASK-1080 C1 #13 / #18 — the form as it was when Edit was pressed, and the ETag read WITH it:
+  // a background refetch must not move the precondition under edits made against an older row.
+  const [editBase, setEditBase] = useState<DraftForm | null>(null);
+  const [editEtag, setEditEtag] = useState<string | null>(null);
+  const [schemaValid, setSchemaValid] = useState({ inputSchema: true, outputSchema: true });
+  const [confirmDiscard, setConfirmDiscard] = useState<'cancel' | 'close' | null>(null);
+  const [saveWarnings, setSaveWarnings] = useState<AgentLanguageWarning[]>([]);
+  // TASK-1080 C1 #20 — a stale assignment write (412/428) is shown inline with a reload, not toasted.
+  const [assignmentError, setAssignmentError] = useState<unknown>(null);
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState<Agent | null>(null);
   // TASK-884 — the assignment tier this section writes. Empty = the tenant's UNQUALIFIED
@@ -342,9 +364,6 @@ export function AgentLineageDrawer({
   // TASK-1002 follow-up — the SCOPE this section writes: empty = whole tenant (unchanged
   // behaviour), a department id = that department's row for the same task + selector.
   const [departmentId, setDepartmentId] = useState('');
-  const [testInput, setTestInput] = useState('');
-  const [testOutput, setTestOutput] = useState<string | null>(null);
-  const [testing, setTesting] = useState(false);
 
   // TASK-965 (AG-1, WS-4) — transient state is per LINEAGE now, not per version row. The drawer
   // stays mounted when the grid selection moves, so an edit form seeded from one agent's draft
@@ -354,17 +373,61 @@ export function AgentLineageDrawer({
   if (slug !== seenSlug) {
     setSeenSlug(slug);
     setInspectedId(null);
+    setTab(asTab(initialTab));
     setEditing(false);
     setDraft(null);
+    setEditBase(null);
+    setEditEtag(null);
+    setConfirmDiscard(null);
+    setSaveWarnings([]);
+    setAssignmentError(null);
     setPublishing(false);
     setPublished(null);
     setDialog(null);
     setSelectorInput('');
     setDepartmentId('');
-    setTestInput('');
-    setTestOutput(null);
-    setTesting(false);
     update.reset();
+  }
+
+  function changeTab(next: string) {
+    const value = asTab(next);
+    setTab(value);
+    onTabChange?.(value);
+  }
+
+  const dirty = editing && isDraftDirty(editBase, draft);
+  const saveBlockedReason = draftAgent && draft ? draftSaveBlockedReason(draftAgent.task, draft, schemaValid) : null;
+
+  function startEditing(row: Agent) {
+    const seeded = draftFromAgent(row);
+    setDraft(seeded);
+    setEditBase(seeded);
+    setEditEtag(draftEtag);
+    setSchemaValid({ inputSchema: true, outputSchema: true });
+    setSaveWarnings([]);
+    setEditing(true);
+  }
+
+  function stopEditing() {
+    setEditing(false);
+    setDraft(null);
+    setEditBase(null);
+    setEditEtag(null);
+    update.reset();
+  }
+
+  /** TASK-1080 C1 #13 — leaving a form with unsaved edits asks first. */
+  function requestCancelEdit() {
+    if (dirty) setConfirmDiscard('cancel');
+    else stopEditing();
+  }
+
+  function requestClose(open: boolean) {
+    if (!open && dirty) {
+      setConfirmDiscard('close');
+      return;
+    }
+    onOpenChange(open);
   }
 
   const departmentName = (id: string | null) => departments.data?.find((department) => department.id === id)?.name ?? id ?? '—';
@@ -424,47 +487,14 @@ export function AgentLineageDrawer({
   }
 
   async function saveDraft() {
-    if (!draftAgent || !draft || !draftEtag) return;
-    let instruction: Record<string, unknown> | undefined;
-    if (draftAgent.task === 'TEXT_GENERATION') {
-      instruction = withDocumentTemplate(instructionFromBinding(draft.binding), draft.documentTemplateSlug);
-    } else if (draftAgent.task === 'SPEECH_TO_TEXT') {
-      const hotwords = draft.hotwords
-        .split(',')
-        .map((word) => word.trim())
-        .filter(Boolean);
-      instruction = { ...(draft.initialPrompt ? { initialPrompt: draft.initialPrompt } : {}), ...(hotwords.length ? { hotwords } : {}) };
-    } else if (draftAgent.task === 'NAMED_ENTITY_RECOGNITION') {
-      // TASK-930 — the label set is the whole instruction. Left undefined when empty so a
-      // fixed-label checkpoint keeps emitting its own taxonomy rather than an empty declaration.
-      const labels = draft.labels
-        .split(',')
-        .map((label) => label.trim())
-        .filter(Boolean);
-      instruction = labels.length ? { labels } : undefined;
-    }
-    const tags = draft.tags;
+    if (!draftAgent || !draft || !editBase) return;
+    const etag = editEtag ?? draftEtag;
+    if (!etag || saveBlockedReason) return;
     try {
-      await update.mutateAsync({
-        id: draftAgent.id,
-        etag: draftEtag,
-        patch: {
-          name: draft.name,
-          description: draft.description,
-          modelId: draft.modelId,
-          fallbackModelIds: draft.fallbackModelIds,
-          parameters: draft.parameters,
-          tags,
-          ...(instruction ? { instruction } : {}),
-          ...(draftAgent.task === 'TEXT_GENERATION' ? { contextSchemaId: draft.binding.contextSchemaId, contextSchemaVersionNumber: draft.binding.contextSchemaVersionNumber } : {}),
-          // TASK-1036 W2 — the I/O contract is a platform-admin surface; a tenant's save never
-          // sends it, so the stored schemas stay exactly as they are (PATCH leaves absent keys).
-          ...(elevated && draft.inputSchema ? { inputSchema: draft.inputSchema } : {}),
-          ...(elevated && draft.outputSchema ? { outputSchema: draft.outputSchema } : {}),
-        },
-      });
+      const saved = await update.mutateAsync({ id: draftAgent.id, etag, patch: buildDraftPatch(draftAgent.task, editBase, draft, elevated) });
       toast.success('Draft saved');
-      setEditing(false);
+      setSaveWarnings(saved.data.warnings ?? []);
+      stopEditing();
     } catch (error) {
       // TASK-965 (AG-5) — a 412 is NOT a toast: the stale ETag would be reused on the next
       // attempt and fail identically. `OccConflictAlert` renders inline above the form and its
@@ -478,7 +508,12 @@ export function AgentLineageDrawer({
   async function reloadAfterConflict() {
     const fresh = await draftQuery.refetch();
     const next = fresh.data?.data;
-    if (next) setDraft(draftFromAgent(next));
+    if (next) {
+      const seeded = draftFromAgent(next);
+      setDraft(seeded);
+      setEditBase(seeded);
+      setEditEtag(fresh.data?.etag ?? null);
+    }
     update.reset();
   }
 
@@ -521,8 +556,44 @@ export function AgentLineageDrawer({
             : `${lineage.name} is now the tenant default for ${AGENT_TASK_LABEL[lineage.task].toLowerCase()}`,
       );
     } catch (error) {
+      if (error instanceof GatewayError && (error.isVersionConflict || error.isMissingPrecondition)) {
+        setAssignmentError(error);
+        void assignments.refetch();
+        return;
+      }
       problemToast(error, 'Could not update the assignment.');
     }
+  }
+
+  /** TASK-1080 C1 #11 / #20 — remove one assignment row; a stale version reloads instead of toasting. */
+  async function removeAssignmentRow(row: AgentAssignment, reason: string) {
+    try {
+      await removeAssignment.mutateAsync({ id: row.id, version: row.version, reason });
+      toast.success('Assignment removed');
+    } catch (error) {
+      if (error instanceof GatewayError && (error.isVersionConflict || error.isMissingPrecondition)) {
+        setAssignmentError(error);
+        void assignments.refetch();
+        return;
+      }
+      problemToast(error, 'Could not remove that assignment.');
+    }
+  }
+
+  /** What removing `row` does to live requests — stated before the button is armed (#11). */
+  function removalConsequence(row: AgentAssignment): string {
+    const taskName = lineage ? AGENT_TASK_LABEL[lineage.task].toLowerCase() : 'this task';
+    const tenantDefault = taskAssignments.find((other) => other.id !== row.id && other.scope === 'TENANT' && (other.selectorTags ?? []).length === 0);
+    if (row.scope === 'DEPARTMENT') {
+      return tenantDefault
+        ? `${departmentName(row.scopeId)} will fall back to the tenant default, ${tenantDefault.agentSlug}.`
+        : `${departmentName(row.scopeId)} has nothing else to fall back to: its ${taskName} requests will be refused (AGENT_NOT_ASSIGNED). There is no platform fallback.`;
+    }
+    if ((row.selectorTags ?? []).length) return `Requests tagged ${(row.selectorTags ?? []).join(' + ')} will use the next matching assignment instead.`;
+    const others = taskAssignments.filter((other) => other.id !== row.id).length;
+    return others
+      ? `Departments with their own assignment keep it; every other ${taskName} request will be refused (AGENT_NOT_ASSIGNED). There is no platform fallback.`
+      : `This is the only assignment for ${taskName}: every request for it will be refused (AGENT_NOT_ASSIGNED) until another agent is assigned. There is no platform fallback.`;
   }
 
   /**
@@ -542,20 +613,6 @@ export function AgentLineageDrawer({
       toast.success(notes ? `Exported ${version.slug} v${version.versionNumber} — ${notes} note(s) in the bundle about what was not carried.` : `Exported ${version.slug} v${version.versionNumber}`);
     } catch (error) {
       problemToast(error, 'Could not export this agent.');
-    }
-  }
-
-  async function testRun() {
-    if (!agent) return;
-    setTesting(true);
-    setTestOutput(null);
-    try {
-      const result = await postJson<{ output: { text: string } }>(`agents/${encodeURIComponent(agent.slug)}/invocations`, { text: testInput }, { mode: 'blocking' });
-      setTestOutput(result.output.text);
-    } catch (error) {
-      problemToast(error, 'The test run failed.');
-    } finally {
-      setTesting(false);
     }
   }
 
@@ -646,11 +703,16 @@ export function AgentLineageDrawer({
   const inspectedIsActive = !!agent && !!lineage?.active && agent.id === lineage.active.id;
   const branchSource = lineage?.active?.id ?? versionRows.find((row) => row.status === 'PUBLISHED' || row.status === 'DEPRECATED')?.id ?? null;
 
+  const usageVersion = dialog && (dialog.kind === 'deprecate' || dialog.kind === 'delete') ? dialog.version.versionNumber : null;
+  const usage = useAgentVersionUsage(lineage?.slug ?? null, usageVersion, { enabled: usageVersion !== null });
+  const usageText = usageVersion !== null ? usageSentence(usage.data, usageVersion) : null;
+  const unsavedReason = dirty ? 'Save your edits first — Validate and Publish use the saved draft.' : null;
+
   return (
-    <Tabs defaultValue="overview">
+    <Tabs value={tab} onValueChange={changeTab}>
       <DetailDrawer
         open={!!slug}
-        onOpenChange={onOpenChange}
+        onOpenChange={requestClose}
         size="lg"
         title={lineage ? lineage.name : <Skeleton className="h-6 w-48" />}
         badges={
@@ -674,7 +736,7 @@ export function AgentLineageDrawer({
           ) : null
         }
         tabs={
-          <TabsList variant="line">
+          <TabsList variant="line" className="h-auto flex-wrap justify-start">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="versions">Versions</TabsTrigger>
             <TabsTrigger value="draft">Draft</TabsTrigger>
@@ -695,20 +757,26 @@ export function AgentLineageDrawer({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={busy || !draftAgent}
+                    disabled={busy || !draftAgent || dirty}
+                    aria-describedby={unsavedReason ? 'agent-footer-unsaved' : undefined}
                     onClick={() => draftAgent && void validateDraft(draftAgent.id)}
                   >
                     {validate.isPending ? <Spinner /> : <IconShieldCheck aria-hidden className="size-4" />}
                     Validate
                   </Button>
-                  {publishBlockedReason ? (
+                  {unsavedReason ? (
+                    <span id="agent-footer-unsaved" role="status" className="text-muted-foreground mr-auto max-w-prose text-xs">
+                      {unsavedReason}
+                    </span>
+                  ) : publishBlockedReason ? (
                     <span role="status" className="text-destructive mr-auto max-w-prose text-xs">
                       Publish is disabled: {publishBlockedReason}
                     </span>
                   ) : null}
                   <Button
                     type="button"
-                    disabled={busy || !draftAgent || !!publishBlockedReason}
+                    disabled={busy || !draftAgent || !!publishBlockedReason || dirty}
+                    aria-describedby={unsavedReason ? 'agent-footer-unsaved' : undefined}
                     onClick={() => {
                       setPublished(null);
                       setPublishing(true);
@@ -778,7 +846,11 @@ export function AgentLineageDrawer({
                 error={versions.error}
                 onRetry={() => void versions.refetch()}
                 actions={hidden ? undefined : versionActions}
-                onOpenVersion={(row) => setInspectedId(row.id)}
+                onOpenVersion={(row) => {
+                  // TASK-1080 C1 #26 — "Open vN" shows it; the version list itself does not change.
+                  setInspectedId(row.id);
+                  changeTab('overview');
+                }}
                 caption={
                   lineage.active
                     ? `Every call to ${lineage.slug} runs the ACTIVE version, v${lineage.active.versionNumber}. Activating another published version moves that pointer; every assignment naming this slug follows it.`
@@ -820,16 +892,21 @@ export function AgentLineageDrawer({
                   </p>
                   {/* AG-5 — a 412 gets the inline alert, not a toast: only a reload can succeed. */}
                   <OccConflictAlert error={update.error} onReload={() => void reloadAfterConflict()} />
+                  {saveWarnings.length ? (
+                    <Alert role="status">
+                      <IconInfoCircle aria-hidden />
+                      <AlertTitle>Saved, with {saveWarnings.length === 1 ? 'a warning' : `${saveWarnings.length} warnings`}</AlertTitle>
+                      <AlertDescription>
+                        <ul className="list-disc pl-5">
+                          {saveWarnings.map((warning) => (
+                            <li key={`${warning.code}-${warning.mode}`}>{warning.message}</li>
+                          ))}
+                        </ul>
+                      </AlertDescription>
+                    </Alert>
+                  ) : null}
                   {!editing ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="self-start"
-                      onClick={() => {
-                        setDraft(draftFromAgent(draftAgent));
-                        setEditing(true);
-                      }}
-                    >
+                    <Button type="button" variant="outline" className="self-start" onClick={() => startEditing(draftAgent)}>
                       Edit draft
                     </Button>
                   ) : null}
@@ -963,16 +1040,31 @@ export function AgentLineageDrawer({
                           <summary className="cursor-pointer text-sm font-medium">Input and output contract (platform admin)</summary>
                           <div className="flex flex-col gap-3 pt-3">
                             <p className="text-muted-foreground text-xs">Leave empty to use the standard shape for this task.</p>
-                            <JsonField label="Input schema" value={draft.inputSchema} onChange={(inputSchema) => setDraft({ ...draft, inputSchema })} />
-                            <JsonField label="Output schema" value={draft.outputSchema} onChange={(outputSchema) => setDraft({ ...draft, outputSchema })} />
+                            <JsonField
+                              label="Input schema"
+                              value={draft.inputSchema}
+                              onChange={(inputSchema) => setDraft({ ...draft, inputSchema })}
+                              onValidityChange={(valid) => setSchemaValid((previous) => ({ ...previous, inputSchema: valid }))}
+                            />
+                            <JsonField
+                              label="Output schema"
+                              value={draft.outputSchema}
+                              onChange={(outputSchema) => setDraft({ ...draft, outputSchema })}
+                              onValidityChange={(valid) => setSchemaValid((previous) => ({ ...previous, outputSchema: valid }))}
+                            />
                           </div>
                         </details>
                       ) : null}
-                      <div className="flex justify-end gap-2">
-                        <Button type="button" variant="outline" onClick={() => setEditing(false)}>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        {saveBlockedReason ? (
+                          <span id="agent-save-blocked" className="text-destructive mr-auto text-xs">
+                            {saveBlockedReason}
+                          </span>
+                        ) : null}
+                        <Button type="button" variant="outline" onClick={requestCancelEdit}>
                           Cancel
                         </Button>
-                        <Button type="submit" disabled={update.isPending}>
+                        <Button type="submit" disabled={update.isPending || !!saveBlockedReason} aria-describedby={saveBlockedReason ? 'agent-save-blocked' : undefined}>
                           {update.isPending ? <Spinner /> : null}
                           Save draft
                         </Button>
@@ -992,6 +1084,13 @@ export function AgentLineageDrawer({
               {/* AG-16 — the assignment section used to render only on the ACTIVE published row, so
                   the moment that version was deprecated nothing showed what the slug served.
                   Assignment belongs to the LINEAGE, so it lives on the lineage's own tab. */}
+              <OccConflictAlert
+                error={assignmentError}
+                onReload={() => {
+                  setAssignmentError(null);
+                  void assignments.refetch();
+                }}
+              />
               <section className="flex flex-col gap-2">
                 <h3 className="text-sm font-medium">What serves {AGENT_TASK_LABEL[lineage.task].toLowerCase()}</h3>
                 {assignments.isPending ? (
@@ -1029,11 +1128,13 @@ export function AgentLineageDrawer({
                             disabled={removeAssignment.isPending}
                             onClick={() =>
                               removeReasonGate.request({
-                                title: 'Remove agent assignment',
-                                description: `Record why the ${scopeLabel(row, departmentName)} assignment for ${row.agentSlug} is being removed.`,
+                                title: `Remove the ${scopeLabel(row, departmentName)} assignment?`,
+                                description: `${row.agentSlug} will stop serving this assignment.`,
                                 confirmLabel: 'Remove assignment',
-                                run: (reason) =>
-                                  run(() => removeAssignment.mutateAsync({ id: row.id, version: row.version, reason }), 'Assignment removed', 'Could not remove that assignment.'),
+                                alwaysConfirm: true,
+                                destructive: true,
+                                body: <p>{removalConsequence(row)}</p>,
+                                run: (reason) => removeAssignmentRow(row, reason),
                               })
                             }
                             aria-label={`Remove the ${scopeLabel(row, departmentName)} assignment for ${row.agentSlug}`}
@@ -1068,9 +1169,19 @@ export function AgentLineageDrawer({
                       aria-describedby={sttTagsBlocked ? 'assignment-selector-stt-warning' : undefined}
                       onClick={() =>
                         setReasonGate.request({
-                          title: 'Set agent assignment',
-                          description: `Record why ${lineage.name} should serve this assignment.`,
+                          title: targetRow ? `Replace ${targetRow.agentSlug}?` : 'Set agent assignment',
+                          description: targetRow
+                            ? `${targetRow.agentSlug} currently serves this assignment. ${lineage.name} (${lineage.slug}) will replace it.`
+                            : `Record why ${lineage.name} should serve this assignment.`,
                           confirmLabel: 'Set assignment',
+                          // TASK-1080 C1 #12 — replacing another agent changes what live requests run: always confirm it.
+                          alwaysConfirm: !!targetRow,
+                          body: targetRow ? (
+                            <p>
+                              From now on, {departmentId ? departmentName(departmentId) : selectorTags.length ? `requests tagged ${selectorTags.join(' + ')}` : 'every request not covered by a department'} will run{' '}
+                              <span className="font-mono">{lineage.slug}</span> instead of <span className="font-mono">{targetRow.agentSlug}</span>.
+                            </p>
+                          ) : undefined,
                           run: writeAssignment,
                         })
                       }
@@ -1081,6 +1192,9 @@ export function AgentLineageDrawer({
                   </div>
                   <div className="flex flex-col gap-1">
                     <Label htmlFor="assignment-department">Department</Label>
+                    {departments.isPending ? (
+                      <Skeleton className="h-9 w-full" />
+                    ) : (
                     <Select value={departmentId || WHOLE_TENANT} onValueChange={(next) => setDepartmentId(next === WHOLE_TENANT ? '' : next)}>
                       <SelectTrigger id="assignment-department" aria-label="Department" className="w-full">
                         <SelectValue placeholder="Whole tenant" />
@@ -1094,6 +1208,7 @@ export function AgentLineageDrawer({
                         ))}
                       </SelectContent>
                     </Select>
+                    )}
                   </div>
                   {isSpeechToText ? (
                     <p id="assignment-selector-stt-warning" className="text-warning-strong flex items-start gap-2 text-sm">
@@ -1150,31 +1265,7 @@ export function AgentLineageDrawer({
             </TabsContent>
 
             <TabsContent value="test" className="flex flex-col gap-3">
-              {draftAgent && (draftAgent.status === 'DRAFT' || draftAgent.status === 'VALIDATED') ? (
-                <DraftTestPanel agent={draftAgent} />
-              ) : lineage.task === 'TEXT_GENERATION' && lineage.active ? (
-                <>
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="test-input">Input text</Label>
-                    <Textarea id="test-input" rows={5} value={testInput} onChange={(event) => setTestInput(event.target.value)} />
-                  </div>
-                  <Button type="button" className="self-start" disabled={testing || testInput.trim().length === 0} onClick={() => void testRun()}>
-                    {testing ? <Spinner /> : <IconPlayerPlay aria-hidden className="size-4" />}
-                    Run
-                  </Button>
-                  {testOutput !== null ? <pre className="bg-muted max-h-80 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">{testOutput}</pre> : null}
-                </>
-              ) : (
-                <EmptyState
-                  icon={IconPlayerPlay}
-                  title="Test run"
-                  description={
-                    lineage.task !== 'TEXT_GENERATION'
-                      ? 'Text agents can be tried here; try speech and voice agents from the Playground.'
-                      : 'Make a published version live (Versions → Activate) to try it here.'
-                  }
-                />
-              )}
+              <AgentTestTab lineage={lineage} draftAgent={draftAgent} activeAgent={activeAgent} inspectedAgent={agent} />
             </TabsContent>
           </>
         )}
@@ -1191,6 +1282,11 @@ export function AgentLineageDrawer({
           confirming={publish.isPending}
           agent={draftAgent}
           published={published}
+          activeAgent={activeAgent}
+          onOpenTest={() => {
+            setPublishing(false);
+            changeTab('test');
+          }}
         />
       ) : null}
 
@@ -1219,6 +1315,8 @@ export function AgentLineageDrawer({
           versionNumber={dialog.version.versionNumber}
           isActive={dialog.version.isActive}
           assignment={lineage.assignment}
+          usage={usage.data}
+          usagePending={usage.isPending}
           isPending={deprecate.isPending}
           onConfirm={() => {
             void run(() => deprecate.mutateAsync(dialog.version.id), 'Agent version deprecated', 'Could not deprecate.').then(() => setDialog(null));
@@ -1246,6 +1344,13 @@ export function AgentLineageDrawer({
           onOpenChange={(open) => !open && setDialog(null)}
           title={`Delete v${dialog.version.versionNumber}?`}
           description={`The deprecated version is soft-deleted and disappears from the history of ${lineage.slug}. The active version and every other version are untouched.`}
+          body={
+            usage.isPending ? (
+              <Skeleton className="h-4 w-3/4" />
+            ) : usageText ? (
+              <p>{usage.data && usage.data.count > 0 ? `${usageText} Those workflows keep running v${dialog.version.versionNumber} until they are republished; deleting it removes it from their history view.` : usageText}</p>
+            ) : null
+          }
           confirmLabel={`Delete v${dialog.version.versionNumber}`}
           destructive
           typeToConfirm={lineage.slug}
@@ -1265,6 +1370,22 @@ export function AgentLineageDrawer({
           to={{ label: `v${dialog.version.versionNumber}`, value: comparable(dialog.version, naming) }}
           title={`Compare v${dialog.previous.versionNumber} with v${dialog.version.versionNumber}`}
           description={`What changed between these two versions of ${lineage?.slug ?? 'this agent'}. A published version compares its frozen compiled config; a draft compares its editable body.`}
+        />
+      ) : null}
+      {confirmDiscard ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => !open && setConfirmDiscard(null)}
+          title="Discard unsaved changes?"
+          description={`Your edits to draft v${draftAgent?.versionNumber ?? ''} have not been saved. Discarding them cannot be undone.`}
+          confirmLabel="Discard changes"
+          destructive
+          onConfirm={() => {
+            const closing = confirmDiscard === 'close';
+            setConfirmDiscard(null);
+            stopEditing();
+            if (closing) onOpenChange(false);
+          }}
         />
       ) : null}
       {setReasonGate.dialog}
