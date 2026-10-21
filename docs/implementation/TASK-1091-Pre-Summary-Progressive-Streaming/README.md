@@ -1,6 +1,6 @@
 # TASK-1091 — Pre Summary Progressive Streaming
 
-**Status:** Blocked (design done — awaiting owner decisions) · **Type:** feature · **Branch:** `dev-2.2`
+**Status:** In Progress (owner 2026-10-21: proceed with the recommendation — Option A) · **Type:** feature · **Branch:** `dev-2.2`
 **Origin:** owner review of TASK-1079 / TASK-1080, 2026-10-21.
 
 ## Requirement Analysis
