@@ -81,6 +81,17 @@ const AGENT_LINEAGE_SELECT = {
   updatedBy: true,
 } as const;
 
+/**
+ * TASK-1081 — one version row projected for the "where is this template used" read: its identity
+ * plus the ONE JSON column a binding lives in. Nothing else of the body crosses the wire.
+ */
+export interface AgentInstructionRow {
+  slug: string;
+  versionNumber: number;
+  status: WorkflowDefinitionStatus;
+  instruction: unknown;
+}
+
 type AgentLineageRow = {
   id: string;
   tenantId: string;
@@ -415,6 +426,27 @@ export class AgentRepository extends Repository<AgentEntity, Agent> {
     });
     const mapper = AgentEntityMapper.getInstance();
     return rows.filter((row) => row.tenantId === tenantId).map((row) => mapper.toDomainEntity(row));
+  }
+
+  /**
+   * TASK-1081 — every live version row of the caller's tenant, projected to identity + `instruction`.
+   *
+   * A prompt / document template is bound INSIDE the `instruction` JSON (`promptTemplateId`,
+   * `fragments[].promptTemplateId`, `documentTemplate.slug`), so there is no indexed column to
+   * filter on; the caller walks the JSON in memory. ONE query for the whole tenant — never one per
+   * template — and the other heavy bodies (`compiledConfig`, `validationReport`, …) are not read.
+   */
+  async findInstructionRowsForTenant(tenantId: string): Promise<AgentInstructionRow[]> {
+    const rows: Array<AgentInstructionRow & { tenantId: string }> = await this.db.findMany({
+      where: { tenantId, resourceStatus: ResourceStatusType.ENABLED },
+      select: { tenantId: true, slug: true, versionNumber: true, status: true, instruction: true },
+      orderBy: [{ slug: 'asc' }, { versionNumber: 'desc' }],
+    });
+    // Defence in depth, exactly as the lineage read: a call made with no CLS tenant is one the
+    // tenant extension could not filter at all.
+    return rows
+      .filter((row) => row.tenantId === tenantId)
+      .map(({ slug, versionNumber, status, instruction }) => ({ slug, versionNumber, status, instruction }));
   }
 
   /**

@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PATH_METADATA } from '@nestjs/common/constants';
-import { REQUIRED_PERMISSIONS_KEY } from '@arcaai/applications';
+import { API_KEY_FORBIDDEN, REQUIRED_PERMISSIONS_KEY } from '@arcaai/applications';
+import { Reflector } from '@nestjs/core';
 import { REQUIRES_IF_MATCH_KEY } from '../../../decorators';
 import { PromptManagementController } from '../prompt-management.controller';
 
@@ -58,11 +59,13 @@ const createMockService = () => ({
 describe('PromptManagementController', () => {
   let controller: PromptManagementController;
   let mockService: ReturnType<typeof createMockService>;
+  let mockTemplateUsage: { promptTemplateUsage: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockService = createMockService();
-    controller = new PromptManagementController(mockService as any);
+    mockTemplateUsage = { promptTemplateUsage: vi.fn() };
+    controller = new PromptManagementController(mockService as any, mockTemplateUsage as any);
   });
 
   describe('POST /prompt-templates (create)', () => {
@@ -336,14 +339,47 @@ describe('PromptManagementController', () => {
     });
   });
 
-  describe('GET /prompt-templates/:id/usage (getUsageStats)', () => {
+  describe('GET /prompt-templates/:id/usage (getUsageStats + where-used, TASK-1081)', () => {
+    const whereUsed = {
+      count: 2,
+      agents: [{ slug: 'scribe', versionNumber: 2, status: 'PUBLISHED' }],
+      workflows: [{ slug: 'soap', versionNumber: 1 }],
+      departments: [],
+    };
+
     it('should call service.getUsageStats with templateId', async () => {
       mockService.getUsageStats.mockResolvedValue({ totalUsages: 42, lastUsedAt: '2026-02-01' });
+      mockTemplateUsage.promptTemplateUsage.mockResolvedValue(whereUsed);
 
       const result = await controller.getUsageStats('tpl-1');
 
       expect(mockService.getUsageStats).toHaveBeenCalledWith('tpl-1');
       expect(result.totalUsages).toBe(42);
+    });
+
+    it('merges the where-used lookup into the SAME response, additively beside the run statistics', async () => {
+      mockService.getUsageStats.mockResolvedValue({ totalUsages: 42, lastUsedAt: '2026-02-01' });
+      mockTemplateUsage.promptTemplateUsage.mockResolvedValue(whereUsed);
+
+      const result = await controller.getUsageStats('tpl-1');
+
+      expect(mockTemplateUsage.promptTemplateUsage).toHaveBeenCalledWith('tpl-1');
+      expect(result).toEqual({ totalUsages: 42, lastUsedAt: '2026-02-01', ...whereUsed });
+    });
+
+    it('lets the 404 for a foreign / unknown id through unchanged', async () => {
+      mockService.getUsageStats.mockRejectedValue(new NotFoundException('Prompt template tpl-x not found'));
+      mockTemplateUsage.promptTemplateUsage.mockRejectedValue(new NotFoundException('Prompt template tpl-x not found'));
+
+      await expect(controller.getUsageStats('tpl-x')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('stays on the admin plane: inherits manage:PromptTemplate, forbids API keys', () => {
+      const handler = PromptManagementController.prototype.getUsageStats;
+      expect(new Reflector().getAllAndOverride(REQUIRED_PERMISSIONS_KEY, [handler, PromptManagementController])).toEqual([
+        { action: 'manage', subject: 'PromptTemplate' },
+      ]);
+      expect(Reflect.getMetadata(API_KEY_FORBIDDEN, PromptManagementController)).toBe(true);
     });
   });
 

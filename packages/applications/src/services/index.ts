@@ -27,6 +27,8 @@ export * from './consultation-context-schema';
 // shapes a generation node produces, plus the compiler that turns a shape into
 // a strict decoding constraint. SOAP is a row here, not a privilege.
 export * from './document-template';
+// TASK-1081 — read-only "where is this prompt / document template used".
+export * from './template-usage';
 export * from './department';
 // Agent promotion between tenants.
 export * from './agentPromotion';
