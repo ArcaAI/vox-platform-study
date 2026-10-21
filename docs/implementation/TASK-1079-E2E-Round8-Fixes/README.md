@@ -480,3 +480,13 @@ to an existing consultation from earlier today") → sign through the frame (fla
 7. False safety flag at sign-off: "S76 does not name atorvastatin" (ASR "at a vastet").
 8. ml-en: still incoherent; 0 chips (hygiene removed everything); unverifiable "Warfarin 5 mg…".
 ASR items remain owner decisions; TTS not covered.
+
+## Round-16 fix wave (round 17 lanes, 2026-10-21) — merged, e2e round 17 pending owner review
+Lanes H1 (regen supersession per drug, stale-dose marker, indication guard, repair draft without ledger ids),
+H2 (post-pass F2–F5/F13, D7 silent invented fact ids, D14 safety net), L (live note F9, D10 stop-NER setting),
+R (encounter recap F7), G (D3 boot-prioritised throttled screening, D16 capability tags; lane W deleted),
+S (first mic declaration from byte 0, D15), E (`realtime-transcription-en` seed agent), HFIX (H1×H2 interaction);
+ALaaS lane A (D1 agentSlug for `en`, D11 close completes rows, F8 wait for STT `ready`).
+Gate after merge: harness 4556 passed; seed tests fixed for +2 agents; lint clean. Pre-existing, out of scope:
+`packages/async-contract` run-protocol.test.ts reads a moved TASK-1038 doc. Open: F13 HoI clinic label (not reproduced),
+F10/F11/F12 depend on ASR (D1/D2).

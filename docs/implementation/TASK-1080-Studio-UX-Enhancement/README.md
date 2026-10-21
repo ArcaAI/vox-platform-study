@@ -36,7 +36,8 @@ Deferred — need backend features (owner decision): where-used (prompts/doc tem
 preview/dry-run, prompt test metrics (tokens/latency/cost), residency history, test-unsaved-prompt, agent run history ledger.
 
 ## Implementation Summary
-_pending_
+All Wave 2 lanes merged 2026-10-21 (C1 Agent Studio, C3a Workflow Studio, C3b Runs + D12 chip, C4 Models/residency, C5 Prompts/documents, ALaaS A2 web-ui). Console + ALaaS suites green; not yet browser-verified. Backend gaps listed in Implementation Plan remain deferred.
 
 ## Change History
 - 2026-10-21 — ticket opened; Wave 0 audits recorded.
+- 2026-10-21 — Wave 2 merged; gates green except pre-existing async-contract doc path; awaiting owner review.
