@@ -96,6 +96,7 @@ import {
   useWorkflowTemplates,
 } from '../api';
 import { getWorkflowDefinition } from '../api/client';
+import { useEntitledFeatureKeys } from '../api/entitlements';
 import { workflowStudioKeys } from '../api/keys';
 import { confirmLeave } from '../hooks/use-unsaved-changes-guard';
 import { CORE_PALETTE_KEY } from '../lib/palette-keys';
@@ -319,6 +320,8 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
   const [railPinned, setRailPinned] = useState(false);
   const railOpen = selectedNodeId !== null || selectedEdgeId !== null || railPinned;
   const versionsQuery = useWorkflowDefinitionVersions(definition.id);
+  /** TASK-1080 F-12 — the tenant's plan features, so the palette disables node types it lacks. */
+  const entitledFeatureKeys = useEntitledFeatureKeys();
   const versionCount = Array.isArray(versionsQuery.data) ? versionsQuery.data.length : null;
 
   const readOnly = status === 'PUBLISHED' || status === 'DEPRECATED';
@@ -1162,7 +1165,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                     nothing. The REASON stays announced above it, outside the inert subtree —
                     `handleAddNode`'s own `readOnly` gate is the second layer. */}
                 <div inert={readOnly || undefined} className={readOnly ? 'opacity-60' : undefined}>
-                  <PaletteRail descriptors={registryNodes} onAddNode={handleAddNode} />
+                  <PaletteRail descriptors={registryNodes} entitledFeatureKeys={entitledFeatureKeys} onAddNode={handleAddNode} />
                 </div>
               </FloatingPane>
 

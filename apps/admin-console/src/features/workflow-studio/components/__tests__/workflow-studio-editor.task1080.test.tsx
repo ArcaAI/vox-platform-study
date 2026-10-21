@@ -241,3 +241,15 @@ describe('WorkflowStudioEditor — a finding about a link selects the link (F-13
     await waitFor(() => expect((canvas.last as { selectedEdgeId?: string } | null)?.selectedEdgeId).toBe('e1'));
   });
 });
+
+describe('WorkflowStudioEditor — entitlements reach the palette (F-12)', () => {
+  it('hands the palette the tenant’s entitled feature keys', async () => {
+    installFetchMock((call) =>
+      call.path === '/api/hope/tenants/me/entitlements'
+        ? Response.json({ gated: true, enforcementEnabled: true, features: { 'workflow.webhook': true, 'workflow.fhir': false } })
+        : undefined,
+    );
+    renderWithProviders(<WorkflowStudioEditor definition={withSettings(LOADED_SETTINGS)} etag='"1"' registryNodes={[NOTE]} />);
+    await waitFor(() => expect(palette.last?.entitledFeatureKeys).toEqual(new Set(['workflow.webhook'])));
+  });
+});
