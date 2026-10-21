@@ -3,7 +3,7 @@
 /**
  * `DocumentTemplate` detail drawer — the console-wide `DetailDrawer` hosting
  * one template. Tabs: Settings (metadata OCC PATCH) → Shape (section editor +
- * publish) → Versions (history + pin).
+ * publish) → Preview (dry run, TASK-1082) → Versions (history + pin).
  *
  * The Shape draft is lifted HERE rather than owned by `ShapeEditor` so that
  * switching tabs never discards in-progress editing, and so the re-seed rule
@@ -27,11 +27,12 @@ import { emptyShape, type DocumentTemplate, type DocumentTemplateShape, type Doc
 import { CreateTemplateForm } from './create-template-form';
 import { DocumentTemplateUsage } from './document-template-usage';
 import { ShapeEditor } from './shape-editor';
+import { TemplatePreviewPanel } from './template-preview-panel';
 import { TemplateSettingsForm } from './template-settings-form';
 import { TemplateVersionsPanel } from './template-versions-panel';
 
-type DocumentTemplateTab = 'settings' | 'shape' | 'versions' | 'used-by';
-const DOCUMENT_TEMPLATE_TABS = ['settings', 'shape', 'versions', 'used-by'] as const;
+type DocumentTemplateTab = 'settings' | 'shape' | 'preview' | 'versions' | 'used-by';
+const DOCUMENT_TEMPLATE_TABS = ['settings', 'shape', 'preview', 'versions', 'used-by'] as const;
 
 function useDocumentTemplateTab() {
   return useQueryState('dttab', parseAsStringLiteral(DOCUMENT_TEMPLATE_TABS).withDefault('shape'));
@@ -179,6 +180,7 @@ export function DocumentTemplateDetailDrawer({
                 {dirty ? <span className="bg-warning ml-1 size-1.5 rounded-full" aria-hidden /> : null}
                 {dirty ? <span className="sr-only"> (unpublished changes)</span> : null}
               </TabsTrigger>
+              <TabsTrigger value="preview">Preview</TabsTrigger>
               <TabsTrigger value="versions">Versions ({versions.length})</TabsTrigger>
               <TabsTrigger value="used-by">{usageQuery.data ? `Used by (${usageQuery.data.count})` : 'Used by'}</TabsTrigger>
             </TabsList>
@@ -228,6 +230,9 @@ export function DocumentTemplateDetailDrawer({
                   void versionsQuery.refetch();
                 }}
               />
+            </TabsContent>
+            <TabsContent value="preview" className="mt-0">
+              <TemplatePreviewPanel key={template.id} template={template} versions={versions} draft={draft} dirty={dirty} />
             </TabsContent>
             <TabsContent value="versions" className="mt-0">
               <TemplateVersionsPanel

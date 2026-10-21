@@ -16,6 +16,7 @@ import type { WithEtag } from '@/shared/api';
 import type {
   CreateDocumentTemplateRequest,
   DocumentTemplate,
+  DocumentTemplatePreview,
   DocumentTemplateUsage,
   DocumentTemplateVersion,
   EffectiveDocumentTemplateBundle,
@@ -55,6 +56,11 @@ export function deleteDocumentTemplate(id: string): Promise<DocumentTemplate> {
 /** TASK-1081 — the agents and workflows that produce this document, and whether it is the tenant default. */
 export function getDocumentTemplateUsage(id: string): Promise<DocumentTemplateUsage> {
   return getJson(`${templatePath(id)}/usage`);
+}
+
+/** TASK-1082 — dry-run preview of one version (default: the pin). POST only because it takes a body; it writes nothing. */
+export function previewDocumentTemplate(id: string, versionNumber?: number): Promise<DocumentTemplatePreview> {
+  return postJson(`${templatePath(id)}/preview`, versionNumber === undefined ? {} : { versionNumber });
 }
 
 /** Immutable published versions, newest first. */

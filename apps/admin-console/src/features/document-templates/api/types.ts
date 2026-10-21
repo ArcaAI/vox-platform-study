@@ -68,6 +68,31 @@ export interface DocumentTemplateVersion {
   versionSkew?: DocumentTemplateVersionSkew;
 }
 
+/** `POST :id/preview` (TASK-1082) — a dry run: nothing is written and no model is called. */
+export interface DocumentTemplatePreviewField {
+  /** Dotted path from the section key; `[]` marks an array element. */
+  path: string;
+  type: string;
+  required: boolean;
+  description?: string;
+}
+
+export interface DocumentTemplatePreviewSection {
+  key: string;
+  title: string;
+  required: boolean;
+  fields: DocumentTemplatePreviewField[];
+}
+
+export interface DocumentTemplatePreview {
+  versionNumber: number;
+  /** The strict json_schema the publish compiler produces for the version's shape. */
+  compiledSchema: Record<string, unknown>;
+  sections: DocumentTemplatePreviewSection[];
+  /** Deterministic placeholder document built from the schema. */
+  example: Record<string, unknown>;
+}
+
 /**
  * `GET tenants/me/document-template` — what the SERVER resolves for the caller's tenant right now
  * (TASK-1080 F31). Every field is null for a tenant with nothing servable: that is a 200, not a 404.
