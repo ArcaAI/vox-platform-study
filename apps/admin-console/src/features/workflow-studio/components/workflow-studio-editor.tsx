@@ -874,10 +874,13 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
     if (!window.confirm('Reload the latest version and discard your unsaved edits?')) return;
     try {
       const fresh = await fetchLatestRow();
-      const { nodes: loadedNodes, edges: loadedEdges } = fromWorkflowGraph(fresh.data.graph);
+      // TASK-1080 F-02 — `graph.settings` comes back WITH the graph. Hydrating without it left the
+      // store's settings empty, and the next Save wiped the workflow's connections and sources.
+      const { nodes: loadedNodes, edges: loadedEdges, settings: loadedSettings } = fromWorkflowGraph(fresh.data.graph);
       storeApi.getState().hydrate(
         loadedNodes.map((node) => ({ ...node, safetyClasses: descriptorByType.get(node.type)?.classes ?? node.safetyClasses })),
         loadedEdges,
+        loadedSettings,
       );
       setName(fresh.data.name);
       setDescription(fresh.data.description ?? '');
