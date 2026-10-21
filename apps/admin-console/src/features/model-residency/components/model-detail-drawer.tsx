@@ -10,8 +10,9 @@ import { Label } from '@arcaai/ui/components/shadcn/label';
 import { RadioGroup, RadioGroupItem } from '@arcaai/ui/components/shadcn/radio-group';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
-import { formatBytes, formatNumber, formatRelativeTime } from '@/shared/format';
+import { formatBytes, formatDateTime, formatNumber, formatRelativeTime } from '@/shared/format';
 import type {
   LmStudioResidencyLoadOptions,
   ResidencyCatalogueModel,
@@ -34,6 +35,7 @@ import {
   keepPolicyKindToClass,
   requiresUnloadReason,
 } from './residency-display';
+import { ResidencyHistoryTab } from './residency-history-tab';
 
 const EM_DASH = '—';
 
@@ -93,6 +95,11 @@ export interface ModelDetailDrawerProps {
   onLink: (service: ResidencyServiceGroup, model: ResidencyCatalogueModel) => void;
 }
 
+/** TASK-1084 — a model with no key the service knows it by (nothing to look up) has no trail to show. */
+function hasResidencyHistory(model: ResidencyCatalogueModel): boolean {
+  return model.kind === 'resident' && model.modelRef.trim() !== '';
+}
+
 /**
  * The one detail surface for a catalogue model (ticket §13.2): who uses it,
  * its measured/estimated footprint and load history, and the keep-policy
@@ -101,7 +108,18 @@ export interface ModelDetailDrawerProps {
  * act — they call back to the SAME handlers the row buttons use, so the
  * force/reason confirmations (OD-3) are handled once, in the screen.
  */
-export function ModelDetailDrawer({
+export function ModelDetailDrawer(props: ModelDetailDrawerProps) {
+  // The tabs context wraps the drawer (see `DetailDrawer`); the tab list is in its header, the panels in its body.
+  const [tab, setTab] = useState('overview');
+  const hasHistory = hasResidencyHistory(props.model);
+  return (
+    <Tabs value={hasHistory ? tab : 'overview'} onValueChange={setTab} className="contents">
+      <ModelDetailDrawerBody {...props} hasHistory={hasHistory} />
+    </Tabs>
+  );
+}
+
+function ModelDetailDrawerBody({
   open,
   onOpenChange,
   service,
@@ -113,7 +131,8 @@ export function ModelDetailDrawer({
   onReload,
   onLink,
   mode,
-}: ModelDetailDrawerProps) {
+  hasHistory,
+}: ModelDetailDrawerProps & { hasHistory: boolean }) {
   const savePolicy = useSaveResidencyPolicy();
   const resetPolicy = useResetResidencyPolicy();
   const pin = usePinResidencyModel();
@@ -228,10 +247,13 @@ export function ModelDetailDrawer({
   const explicitPolicy = model.keepPolicy.source === 'policy' && model.keepPolicy.policyId !== null && model.keepPolicy.policyVersion !== null;
   const loadConfig = model.residency?.loadConfig ?? null;
   const canPin = service.controllable && resident && model.status === 'loaded';
+  // TASK-1084 — the OPERATOR pin the service itself holds (the catalogue reports it); a policy-only pin is not this.
+  const pinnedOnService = model.residency?.adminPinned === true;
+  const pinExpiresAt = model.residency?.pinExpiresAt ?? null;
 
   function togglePin() {
-    // Only ever pins: a policy-only pin is released through the keep policy, not by sending pinned:false (TASK-1080 F02).
-    const pinned = true;
+    // A policy-only pin is released through the keep policy, never by sending pinned:false (TASK-1080 F02) — that case offers no button.
+    const pinned = !pinnedOnService;
     pin.mutate(
       { service: service.service, modelRef: model.modelRef, pinned },
       {
@@ -255,6 +277,14 @@ export function ModelDetailDrawer({
         </>
       }
       meta={<span className="font-mono">{model.slug ?? model.modelRef}</span>}
+      tabs={
+        hasHistory ? (
+          <TabsList variant="line" className="mt-1">
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
+          </TabsList>
+        ) : undefined
+      }
       footer={
         <div className="flex w-full flex-wrap items-center justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -313,7 +343,7 @@ export function ModelDetailDrawer({
         </div>
       }
     >
-      <div className="flex flex-col gap-6">
+      <TabsContent value="overview" className="flex flex-col gap-6">
         {!resident ? (
           <p className="text-muted-foreground rounded-md border p-3 text-sm">
             Not applicable — {model.kind === 'remote' ? 'a remote (cloud) model' : 'a model built into a library'} holds no memory on a GPU, so there
@@ -443,11 +473,17 @@ export function ModelDetailDrawer({
                 Always-loaded policy &mdash; kept loaded by the keep policy below. Change the policy to release it.
               </p>
             ) : null}
+            {canPin && !pinnedByPolicy && pinnedOnService ? (
+              <p className="text-muted-foreground text-xs">
+                Pinned on the running service &mdash;{' '}
+                {pinExpiresAt ? `until ${formatDateTime(pinExpiresAt)}.` : 'no expiry: it lasts until you unpin it or the model unloads.'}
+              </p>
+            ) : null}
             {canPin && !pinnedByPolicy ? (
               <div>
                 <Button size="sm" variant="outline" disabled={pin.isPending} onClick={togglePin}>
                   {pin.isPending ? <Spinner /> : null}
-                  Pin on running service
+                  {pinnedOnService ? 'Unpin' : 'Pin on running service'}
                 </Button>
               </div>
             ) : null}
@@ -619,7 +655,12 @@ export function ModelDetailDrawer({
             </p>
           </section>
         ) : null}
-      </div>
+      </TabsContent>
+      {hasHistory ? (
+        <TabsContent value="history">
+          <ResidencyHistoryTab service={service.service} modelKey={model.modelRef} devices={devices} />
+        </TabsContent>
+      ) : null}
       <ConfirmDialog
         open={confirmAlways}
         onOpenChange={(next) => (savePolicy.isPending ? undefined : setConfirmAlways(next))}

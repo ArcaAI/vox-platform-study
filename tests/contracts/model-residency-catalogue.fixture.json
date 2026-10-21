@@ -142,7 +142,9 @@
               "requestsPerMin": 4.2,
               "p50LatencyMs": 310,
               "loadedAt": "2026-09-25T01:40:00Z",
-              "lastUsedAt": "2026-09-25T01:59:58Z"
+              "lastUsedAt": "2026-09-25T01:59:58Z",
+              "adminPinned": false,
+              "pinExpiresAt": null
             },
             "usage": {
               "agentCount": 4,
@@ -274,7 +276,9 @@
               "requestsPerMin": null,
               "p50LatencyMs": null,
               "loadedAt": null,
-              "lastUsedAt": null
+              "lastUsedAt": null,
+              "adminPinned": false,
+              "pinExpiresAt": null
             },
             "usage": {
               "agentCount": 0,

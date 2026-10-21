@@ -318,6 +318,8 @@ interface LedgerEntry {
   ttlSeconds: number | null;
   reportedPinned: boolean;
   adminPinned: boolean;
+  /** TASK-1084 — the runtime's own expiry for the operator pin; `null` = none reported. */
+  pinExpiresAt?: string | null;
   cache: string;
   instanceId?: string;
   /** TASK-1055 — the bytes this instance holds per card (`gpu<N>`), from the agent's own per-device measurement. */
@@ -1976,7 +1978,8 @@ export class ModelResidencyService extends BaseService implements IModelResidenc
     this.ledger = null;
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
       resourceId: updated.id,
-      data: { ...entity.changes, previousVersion, newVersion: updated.version },
+      // aiModelId / service name WHICH model's policy changed — the history reads them back (`changes` alone does not).
+      data: { ...entity.changes, aiModelId: updated.aiModelId, service: updated.service, previousVersion, newVersion: updated.version },
     });
     return toPolicyResponse(updated);
   }
@@ -2583,6 +2586,7 @@ export class ModelResidencyService extends BaseService implements IModelResidenc
       ttlSeconds: model.ttlSeconds,
       reportedPinned: model.pinned,
       adminPinned: model.adminPinned,
+      pinExpiresAt: model.pinExpiresAt ?? null,
       cache: model.cache,
       agentDevice: model.device,
       ...(model.instanceId ? { instanceId: model.instanceId } : {}),

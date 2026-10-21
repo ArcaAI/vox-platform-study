@@ -228,6 +228,7 @@ export function toReportedModel(raw: unknown): ReportedResidentModel {
     inFlight: num(m.in_flight),
     pinned: m.pinned === true,
     adminPinned: m.admin_pinned === true,
+    pinExpiresAt: str(m.pin_expires_at),
     ttlSeconds: num(m.ttl_seconds),
     loadedAt: str(m.loaded_at),
     lastUsedAt: str(m.last_used_at),

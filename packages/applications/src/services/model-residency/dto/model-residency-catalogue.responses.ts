@@ -162,6 +162,18 @@ export class ModelResidencyPlacement {
   @ApiProperty({ nullable: true, type: Number }) p50LatencyMs!: number | null;
   @ApiProperty({ nullable: true, type: String }) loadedAt!: string | null;
   @ApiProperty({ nullable: true, type: String }) lastUsedAt!: string | null;
+  @ApiProperty({
+    description:
+      'TASK-1084 — an OPERATOR pin is held on the running service for this model (any copy; from the service`s own report). Distinct from `keepPolicy.kind: always`, which is a policy row — a policy-only pin is released by changing the policy, not by unpinning.',
+  })
+  adminPinned!: boolean;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'TASK-1084 — when the service says the operator pin lapses (ISO; the latest across pinned copies, and only when every pinned copy reports one). `null` = the pin has no expiry: the services hold it until it is released or the model unloads.',
+  })
+  pinExpiresAt!: string | null;
   @ApiPropertyOptional({
     type: () => ModelResidencyDeviceShare,
     isArray: true,

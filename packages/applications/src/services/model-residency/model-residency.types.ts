@@ -79,6 +79,8 @@ export interface ReportedResidentModel {
   inFlight: number | null;
   pinned: boolean;
   adminPinned: boolean;
+  /** TASK-1084 — when the runtime says the operator pin lapses (ISO); `null`/absent = the pin has no expiry (it lasts until released or the model unloads). */
+  pinExpiresAt?: string | null;
   ttlSeconds: number | null;
   loadedAt: string | null;
   lastUsedAt: string | null;

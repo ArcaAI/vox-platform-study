@@ -101,6 +101,8 @@ export interface CatalogueResidentEntry {
   loadSeconds: number | null;
   ttlSeconds: number | null;
   adminPinned: boolean;
+  /** TASK-1084 — the runtime's expiry for the operator pin (ISO); `null`/absent = none. */
+  pinExpiresAt?: string | null;
   /** TASK-1055 — bytes per card (`gpu<N>`), as the service measured them; a split model's real per-card footprint. */
   deviceBytes?: ModelResidencyDeviceShare[];
   /** TASK-1055 — LM Studio: the config the instance was actually loaded with. */
@@ -550,6 +552,7 @@ function modelRow(
         p50LatencyMs: primary.p50LatencyMs,
         loadedAt: primary.loadedAt,
         lastUsedAt: primary.lastUsedAt,
+        ...pinStateOf(entries),
         ...(deviceBytes ? { deviceBytes } : {}),
         ...(primary.loadConfig !== undefined ? { loadConfig: primary.loadConfig ? { ...primary.loadConfig } : null } : {}),
       }
@@ -614,6 +617,21 @@ function modelRow(
     actions,
     ...(loadBlockedReason ? { loadBlockedReason } : {}),
   };
+}
+
+/**
+ * TASK-1084 — `residency.adminPinned` / `pinExpiresAt`, from the runtime's own pin state. The row is pinned when ANY
+ * copy carries an operator pin (the same rule `keepPolicy` uses for its note). The pin lapses at the moment the
+ * LAST pinned copy's pin does, and only when every pinned copy reports an expiry — the runtimes hold a pin until it
+ * is released or the model unloads, so `null` is the usual answer.
+ */
+function pinStateOf(entries: readonly CatalogueResidentEntry[]): { adminPinned: boolean; pinExpiresAt: string | null } {
+  const pinned = entries.filter((e) => e.adminPinned);
+  if (pinned.length === 0) return { adminPinned: false, pinExpiresAt: null };
+  const expiries = pinned.map((e) => e.pinExpiresAt ?? null);
+  if (expiries.some((at) => at === null)) return { adminPinned: true, pinExpiresAt: null };
+  const latest = (expiries as string[]).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a));
+  return { adminPinned: true, pinExpiresAt: latest };
 }
 
 /**
