@@ -42,6 +42,12 @@ describe('PromptUsageRecordEntity', () => {
     expect(entity.departmentId).toBe('dept-1');
   });
 
+  it('keeps the _metadata JSON through the constructor (TASK-1083 run metrics)', () => {
+    const metaData = { source: 'PROMPT_TEST', runMetrics: { latencyMs: 1200, inputTokens: 40 } };
+    const entity = createEntity({ metaData });
+    expect(entity.metaData).toEqual(metaData);
+  });
+
   it('should track changes when fields are modified via setters', () => {
     const entity = createEntity();
     entity.promptVersionNumber = 2;

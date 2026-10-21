@@ -16,6 +16,8 @@ import type { IEntitlementsService as IEntitlementsServicePort } from '../entitl
 import { IUsageLedgerService } from '../usageLedger/IUsageLedgerService';
 import type { IUsageLedgerService as IUsageLedgerServicePort } from '../usageLedger/IUsageLedgerService';
 import { IComputeDeviceResolver } from '../usageLedger/compute-device.resolver';
+import { RunMetricsService } from '../run-metrics/run-metrics.service';
+import type { RunMetricsResponse } from '../run-metrics/run-metrics.response';
 import type { IComputeDeviceResolver as IComputeDeviceResolverPort } from '../usageLedger/compute-device.resolver';
 import type { ComputeAugmentedBatch } from '../usageLedger/compute-units';
 import type { UsageEventBatchInput } from '../usageLedger/dto';
@@ -45,6 +47,8 @@ export interface DraftTestOutcome {
   provider: string;
   model: string;
   usage: { promptTokens: number; completionTokens: number; totalTokens: number } | null;
+  /** TASK-1083 — server-measured latency / ttft / tokens / cost estimate; absent when the metrics service is not wired. */
+  runMetrics?: RunMetricsResponse;
 }
 
 export interface DraftTestSubmitInput {
@@ -135,6 +139,9 @@ export class AgentDraftTestService {
     // appender records no compute row for it rather than guessing one. Optional + trailing like
     // the ledger above it.
     @Optional() @Inject(IComputeDeviceResolver) private readonly computeDevice?: IComputeDeviceResolverPort,
+    // TASK-1083 — server-measured run metrics for the finalized test. Optional + trailing like the
+    // dependencies above; absent ⇒ the outcome simply carries no `runMetrics`.
+    @Optional() private readonly runMetricsService?: RunMetricsService,
   ) {
     // Env tier, bootstrap TRANSPORT address (rule 00 §Configuration Tiers) — the same resolution
     // `PromptManagementService` and `SummaryService` make.
@@ -237,6 +244,7 @@ export class AgentDraftTestService {
     }
 
     await this.record(tenantId, taskId, data);
+    const runMetrics = await this.measure(tenantId, data);
 
     return {
       output: data.content ?? '',
@@ -249,7 +257,33 @@ export class AgentDraftTestService {
             totalTokens: data.usage.total_tokens ?? 0,
           }
         : null,
+      ...(runMetrics ? { runMetrics } : {}),
     };
+  }
+
+  /**
+   * TASK-1083 — the run's server-measured metrics. Never throws: they decorate a result the author
+   * is already waiting for, exactly like the ledger record beside it.
+   */
+  private async measure(
+    tenantId: string,
+    data: { provider?: string; model?: string; usage?: { prompt_tokens?: number; completion_tokens?: number } | null; usage_detail?: unknown },
+  ): Promise<RunMetricsResponse | null> {
+    if (!this.runMetricsService) return null;
+    try {
+      return await this.runMetricsService.measureFromTextUsage(tenantId, data.usage_detail, {
+        provider: data.provider ?? null,
+        model: data.model ?? null,
+        inputTokens: data.usage?.prompt_tokens ?? null,
+        outputTokens: data.usage?.completion_tokens ?? null,
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Run metrics could not be measured for a draft-agent test',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
   }
 
   /**

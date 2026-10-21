@@ -78,6 +78,12 @@ export interface TextUsageDetail {
   engineMs: number | null;
   requestBytes: number | null;
   responseBytes: number | null;
+  /**
+   * TASK-1083 — milliseconds from the call's start to the FIRST streamed chunk, as `apps/text`
+   * measured it. `null` when unmeasured (a blocking call has no first token to wait for, and an
+   * older TEXT never sent it); optional so existing fixtures that build this shape keep compiling.
+   */
+  ttftMs?: number | null;
   /** The provider's own usage object, in its wire shape (may be absent). */
   raw: unknown;
 }
@@ -176,6 +182,7 @@ export function parseTextUsageDetail(raw: unknown): TextUsageDetail | null {
     engineMs: toMeasurement(block.engine_ms),
     requestBytes: toMeasurement(block.request_bytes),
     responseBytes: toMeasurement(block.response_bytes),
+    ttftMs: toMeasurement(block.ttft_ms),
     raw: block.raw ?? null,
   };
 }

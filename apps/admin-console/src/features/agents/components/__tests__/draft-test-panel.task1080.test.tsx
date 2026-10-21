@@ -144,6 +144,32 @@ describe('DraftTestPanel — TASK-1080', () => {
     expect(await screen.findByText(/cut off/)).toBeTruthy();
   });
 
+  it('TASK-1083 shows the server-measured latency and a cost estimate from the finalize answer', async () => {
+    stream.state = { status: 'done', content: 'Note', finishReason: 'stop' };
+    stubFetch((call) => {
+      if (call.path === '/api/hope/admin/agents/a-1/test') return Response.json(STREAM_ACK);
+      if (call.path === '/api/hope/admin/agents/a-1/test/finalize')
+        return Response.json({
+          output: 'Note',
+          provider: 'lm-studio',
+          model: 'gemma-4',
+          usage: { promptTokens: 5, completionTokens: 7, totalTokens: 12 },
+          runMetrics: { latencyMs: 4200, ttftMs: 310, inputTokens: 120, outputTokens: 40, costEstimate: { amount: 0.0021, currency: 'USD' }, provider: 'lm-studio', model: 'gemma-4' },
+        });
+      return undefined;
+    });
+    renderWithProviders(<DraftTestPanel agent={agent()} />);
+    fireEvent.click(screen.getByLabelText('Dry run'));
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+
+    const summary = await screen.findByLabelText('Run summary');
+    await waitFor(() => expect(summary.textContent).toMatch(/4\.2 s/));
+    expect(summary.textContent).toMatch(/first text after 0\.3 s/);
+    expect(summary.textContent).toMatch(/120 in · 40 out/);
+    expect(summary.textContent).toMatch(/≈ \$0\.0021/);
+    expect(summary.textContent).toMatch(/estimate/i);
+  });
+
   it('#8 a refused run stays on screen with a Retry instead of a toast', async () => {
     stubFetch((call) => (call.path === '/api/hope/admin/agents/a-1/test' ? Response.json({ statusCode: 429, message: 'Too Many Requests' }, { status: 429 }) : undefined));
     renderWithProviders(<DraftTestPanel agent={agent()} />);

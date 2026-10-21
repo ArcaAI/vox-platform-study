@@ -3,7 +3,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { generateId } from '../../../utils';
 import { BaseEntityFactoryCreateProps } from '../../../common';
-import { PromptUsageRecordEntity } from '../../../entities/generated/core/PromptUsageRecordEntity';
+import { PromptUsageRecordEntity, IPromptUsageRecordEntity } from '../../../entities/generated/core/PromptUsageRecordEntity';
 
 export interface CreatePromptUsageRecordProps extends BaseEntityFactoryCreateProps {
   promptTemplateId?: string | null;
@@ -11,6 +11,7 @@ export interface CreatePromptUsageRecordProps extends BaseEntityFactoryCreatePro
   consultationId?: string | null;
   doctorId?: string | null;
   departmentId?: string | null;
+  metaData?: IPromptUsageRecordEntity['metaData'];
   tenantId: string;
   createdAt?: Date;
   updatedAt?: Date;
@@ -34,6 +35,7 @@ export class PromptUsageRecordFactory {
       consultationId: props.consultationId ?? null,
       doctorId: props.doctorId ?? null,
       departmentId: props.departmentId ?? null,
+      metaData: props.metaData ?? undefined,
     });
   }
 }

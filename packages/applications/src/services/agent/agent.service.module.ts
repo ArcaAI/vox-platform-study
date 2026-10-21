@@ -15,6 +15,7 @@ import { ContextUserIdentityServiceModule } from '../user/identity';
 import { DocumentTemplateServiceModule } from '../document-template/document-template.service.module';
 import { GovernedPromptServiceModule } from '../governed-prompt/governed-prompt.service.module';
 import { EffectiveSettingsModule } from '../settings-registry/effective-settings.module';
+import { RunMetricsServiceModule } from '../run-metrics/run-metrics.service.module';
 import { AgentDraftTestService } from './agent-draft-test.service';
 import { AgentInvocationService } from './agent-invocation.service';
 import { ContextMedicalJudgeServiceModule } from '../guardrail-context-judge/context-medical-judge.service.module';
@@ -74,6 +75,8 @@ import { IAgentService } from './IAgentService';
     // TASK-1059 C-0 — `IContextMedicalJudgeService`: `AgentInvocationService` judges the caller's
     // narrative input before it is combined with the prompt. A leaf module: no cycle.
     ContextMedicalJudgeServiceModule,
+    // TASK-1083 — `RunMetricsService`: server-measured latency / ttft / cost estimate on a finalized draft test.
+    RunMetricsServiceModule,
   ],
   providers: [
     AgentService,

@@ -306,6 +306,7 @@ async def run_generation_producer(
             byok=byok,
             connection_id=connection_id,
             total_ms=(total_ms if total_ms is not None else int((time.monotonic() - start) * 1000)),
+            ttft_ms=ttft_ms,
             engine_ms=engine_ms,
             request_bytes=(
                 byte_counts.request_bytes

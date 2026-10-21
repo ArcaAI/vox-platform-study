@@ -113,6 +113,8 @@ export * from './usageLedger';
 // Effective-dated COST/SELL rate resolution behind the ledger and the
 // (later) invoice engine.
 export * from './priceBook';
+// TASK-1083 — server-measured latency / ttft / tokens / cost estimate for test runs.
+export * from './run-metrics';
 // RBAC services exposed for controllers (closes C-10 / H-9).
 export * from './rbac';
 // TASK-959 §5.2 — the nightly per-(tenant, storage class) GB-day snapshot.

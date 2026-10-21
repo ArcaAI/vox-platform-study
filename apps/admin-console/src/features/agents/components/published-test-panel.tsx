@@ -29,6 +29,7 @@ import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Switch } from '@arcaai/ui/components/shadcn/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
+import { parseRunMetrics, type RunMetrics } from '@/shared/run-metrics';
 import { GuardrailNoticeBanner, mergeGuardrailNotices, toGuardrailNotice, toGuardrailNotices, type GuardrailNotice } from '@/shared/guardrail';
 import {
   TERMINAL_TRANSCRIPTION_STATUSES,
@@ -47,7 +48,7 @@ import { readSseFrames } from '../lib/sse-frames';
 import { contextWindowCopy } from '../lib/test-error-copy';
 import { describeTestFailure, type TestFailure } from '../lib/test-failure';
 import { JsonField } from './json-field';
-import { RunSummary, type RunSummaryFacts } from './run-summary';
+import { RunSummary, withServerMetrics, type RunSummaryFacts } from './run-summary';
 import { TestFailurePanel } from './test-failure-panel';
 
 export interface PublishedTestPanelProps {
@@ -187,17 +188,22 @@ function InvocationTest({ agent }: { agent: Agent }) {
     const totalMs = Math.round(performance.now() - startedAt);
     if (Array.isArray(result.output.entities)) setEntities(result.output.entities);
     else setOutput(typeof result.output.text === 'string' ? result.output.text : JSON.stringify(result.output, null, 2));
-    setFacts({
-      totalMs,
-      promptTokens: result.usage?.promptTokens ?? null,
-      completionTokens: result.usage?.completionTokens ?? null,
-      provider: result.provider,
-      model: result.model,
-      versionNumber: agent.versionNumber,
-      agentVersionId: result.agentVersionId,
-      fragments: result.promptFragments?.selected ?? null,
-    });
-    setStatus(`Finished in ${(totalMs / 1000).toFixed(1)} seconds.`);
+    // TASK-1083 — the server's own clock and cost estimate win over this browser's stopwatch.
+    const facts = withServerMetrics(
+      {
+        totalMs,
+        promptTokens: result.usage?.promptTokens ?? null,
+        completionTokens: result.usage?.completionTokens ?? null,
+        provider: result.provider,
+        model: result.model,
+        versionNumber: agent.versionNumber,
+        agentVersionId: result.agentVersionId,
+        fragments: result.promptFragments?.selected ?? null,
+      },
+      result.metrics,
+    );
+    setFacts(facts);
+    setStatus(`Finished in ${((facts.totalMs ?? totalMs) / 1000).toFixed(1)} seconds.`);
   }
 
   async function runStream(body: Record<string, unknown>, signal: AbortSignal, startedAt: number) {
@@ -205,6 +211,7 @@ function InvocationTest({ agent }: { agent: Agent }) {
     let content = '';
     let firstMs: number | null = null;
     const summary: RunSummaryFacts = { versionNumber: agent.versionNumber };
+    let serverMetrics: RunMetrics | null = null;
     setOutput('');
     for await (const frame of readSseFrames(stream)) {
       const payload = parseJson(frame.data);
@@ -228,6 +235,9 @@ function InvocationTest({ agent }: { agent: Agent }) {
         const reason = field(payload, 'finish_reason');
         summary.finishReason = typeof reason === 'string' ? reason : null;
         if (payload) setNotices((previous) => mergeGuardrailNotices(previous, toGuardrailNotices(payload)));
+      } else if (frame.event === 'metrics') {
+        // TASK-1083 — the gateway's trailing frame: server latency, first token and the cost estimate.
+        serverMetrics = parseRunMetrics(payload);
       } else if (frame.event === 'error') {
         const notice = toGuardrailNotice(field(payload, 'guardrailNotice'));
         const message = field(payload, 'error');
@@ -239,8 +249,9 @@ function InvocationTest({ agent }: { agent: Agent }) {
       }
     }
     const totalMs = Math.round(performance.now() - startedAt);
-    setFacts({ ...summary, firstMs, totalMs });
-    setStatus(`Finished in ${(totalMs / 1000).toFixed(1)} seconds.`);
+    const facts = withServerMetrics({ ...summary, firstMs, totalMs }, serverMetrics);
+    setFacts(facts);
+    setStatus(`Finished in ${((facts.totalMs ?? totalMs) / 1000).toFixed(1)} seconds.`);
   }
 
   async function run() {

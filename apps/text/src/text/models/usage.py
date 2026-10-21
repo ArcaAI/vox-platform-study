@@ -70,7 +70,7 @@ def endpoint_kind_for(provider: str | None) -> str:
 #: The TASK-959 fields whose ABSENCE is meaningful ("nothing measured it") and
 #: which are therefore omitted rather than serialized as `null`. `total_ms` is
 #: not among them: a wall clock always exists.
-_OMIT_WHEN_UNMEASURED = ("engine_ms", "request_bytes", "response_bytes")
+_OMIT_WHEN_UNMEASURED = ("engine_ms", "request_bytes", "response_bytes", "ttft_ms")
 
 
 class UsageDetail(BaseModel):
@@ -157,6 +157,10 @@ class UsageDetail(BaseModel):
     #: `0`, which would claim a call sent nothing.
     request_bytes: int | None = None
     response_bytes: int | None = None
+    #: TASK-1083 — milliseconds from the call's start to the provider's FIRST streamed chunk,
+    #: measured by this service. `None` (and omitted from the wire) on a blocking call, which has no
+    #: first token to wait for, and on a stream that produced nothing.
+    ttft_ms: int | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unmeasured(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -412,6 +416,7 @@ def build_usage_detail(
     engine_ms: int | None = None,
     request_bytes: int | None = None,
     response_bytes: int | None = None,
+    ttft_ms: int | None = None,
 ) -> UsageDetail:
     """Assemble a ``UsageDetail``. Null-safe on every count.
 
@@ -445,6 +450,7 @@ def build_usage_detail(
         engine_ms=engine_ms,
         request_bytes=request_bytes,
         response_bytes=response_bytes,
+        ttft_ms=max(0, int(ttft_ms)) if ttft_ms is not None else None,
     )
 
 

@@ -39,6 +39,7 @@ import {
   withUsageTrigger,
   requestIdHeader,
   RunPrincipalAccessService,
+  RunMetricsService,
 } from '@arcaai/applications';
 import type {
   AgentNerEntity,
@@ -50,6 +51,7 @@ import type {
   GuardrailDisposition,
   IBlobStorageService as IBlobStorageServiceType,
   ResolvedAgent,
+  RunMetricsResponse,
   UsageAttributes,
   UsageEventBatchInput,
 } from '@arcaai/applications';
@@ -145,6 +147,12 @@ export interface AgentTextInvocationResponse {
    * only; `null` for the two single-body forms. Never a condition string or a fragment body.
    */
   promptFragments: { selected: string[] } | null;
+  /**
+   * TASK-1083 — server-measured run metrics (latency and time to first token from the TEXT
+   * service, billed tokens, a price-book cost ESTIMATE, provider, model). Absent when the metrics
+   * service is not wired; a value the platform could not measure is `null`.
+   */
+  metrics?: RunMetricsResponse;
 }
 
 /**
@@ -337,6 +345,9 @@ export class AgentController {
     // `AgentModule`; optional (trailing) only so the positional unit fixtures keep constructing —
     // absent, run reads are tenant-scoped as before.
     @Optional() private readonly runAccess?: RunPrincipalAccessService,
+    // TASK-1083 — server-measured latency / ttft / cost estimate for a text invocation. Trailing and
+    // @Optional() like everything above; absent ⇒ no `metrics` object and no `metrics` stream frame.
+    @Optional() private readonly runMetricsService?: RunMetricsService,
   ) {}
 
   @Get()
@@ -550,8 +561,14 @@ export class AgentController {
     });
     stream.on('end', () => {
       clearInterval(heartbeat);
-      res.end();
-      void this.emitStreamInvocationUsage(collector, { tenantId, doctorId }, slug, guardrail);
+      // TASK-1083 — one `metrics` frame AFTER TEXT's `done`, never a rewrite of it: the terminal
+      // frame already carries `usage.total_ms` / `usage.ttft_ms`, and the cost estimate is the one
+      // number only the gateway can add. Settled before `end()` so it is delivered, and a failure
+      // can never leave the stream open.
+      void this.appendMetricsFrame(res, collector, tenantId).finally(() => {
+        res.end();
+        void this.emitStreamInvocationUsage(collector, { tenantId, doctorId }, slug, guardrail);
+      });
     });
     stream.on('error', (err: Error) => {
       clearInterval(heartbeat);
@@ -565,6 +582,44 @@ export class AgentController {
       stream.destroy();
       void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, interrupted: true }, slug, guardrail);
     });
+  }
+
+  /** TASK-1083 — a blocking call's metrics. Never throws. */
+  private async measureBlockingRun(
+    tenantId: string,
+    result: {
+      provider: string | null;
+      model: string | null;
+      usage: { promptTokens: number | null; completionTokens: number | null } | null;
+      usageDetail?: Record<string, unknown> | null;
+    },
+  ): Promise<RunMetricsResponse | null> {
+    if (!this.runMetricsService) return null;
+    try {
+      return await this.runMetricsService.measureFromTextUsage(tenantId, result.usageDetail ?? null, {
+        provider: result.provider,
+        model: result.model,
+        inputTokens: result.usage?.promptTokens ?? null,
+        outputTokens: result.usage?.completionTokens ?? null,
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Run metrics skipped for a blocking agent invocation',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /** TASK-1083 — the trailing `metrics` SSE frame; a no-op without a terminal usage block or the service. */
+  private async appendMetricsFrame(res: Response, collector: LlmStreamUsageCollector, tenantId: string): Promise<void> {
+    if (!this.runMetricsService || !collector.hasUsage) return;
+    try {
+      const metrics = await this.runMetricsService.measureFromTextUsage(tenantId, collector.peekTerminalUsage());
+      if (!res.writableEnded) res.write(`event: metrics\ndata: ${JSON.stringify(metrics)}\n\n`);
+    } catch (error) {
+      this.logger.warn({ message: 'Run metrics frame skipped for an agent stream', error: error instanceof Error ? error.message : String(error) });
+    }
   }
 
   /** One blocking TEXT_GENERATION call, metered — the invocation route's answer and a run's execution. */
@@ -595,6 +650,9 @@ export class AgentController {
       usage: result.usage,
       promptFragments: result.promptFragments ?? null,
     };
+    // TASK-1083 — measured from TEXT's own block; decorates an answer that already succeeded.
+    const metrics = await this.measureBlockingRun(tenantId, result);
+    if (metrics) payload.metrics = metrics;
     return payload;
   }
 

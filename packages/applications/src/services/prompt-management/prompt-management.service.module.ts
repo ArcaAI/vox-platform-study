@@ -14,6 +14,7 @@ import { EvalServiceModule } from '../eval/eval.service.module';
 import { UsageLedgerServiceModule } from '../usageLedger/usage-ledger.service.module';
 import { GovernedPromptServiceModule } from '../governed-prompt/governed-prompt.service.module';
 import { EffectiveSettingsModule } from '../settings-registry/effective-settings.module';
+import { RunMetricsServiceModule } from '../run-metrics/run-metrics.service.module';
 
 @Module({
   // HttpModule + ConfigModule wire the TEXT/text-generation client
@@ -43,6 +44,8 @@ import { EffectiveSettingsModule } from '../settings-registry/effective-settings
     GovernedPromptServiceModule,
     // TASK-1057 — `ActionConfirmationService`: the platform reason policy for create/update/approve.
     EffectiveSettingsModule,
+    // TASK-1083 — `RunMetricsService`: server-measured latency / ttft / cost estimate for a finalized test run.
+    RunMetricsServiceModule,
   ],
   providers: [
     PromptManagementService,
