@@ -34,6 +34,7 @@ export const providerConnectionKeys = {
    * refreshes with the card.
    */
   platformDefaults: (service: ProviderService, tenantId?: string) => [...providerConnectionKeys.service(service, tenantId), 'platform-defaults'] as const,
+  modelUsage: (modelId: string) => [...providerConnectionKeys.root, 'model-usage', modelId] as const,
   bindings: (tenantId: string) => [...providerConnectionKeys.tenant(tenantId), 'bindings'] as const,
   /**
    * The readiness snapshot is PLATFORM-WIDE — one observation of the engines

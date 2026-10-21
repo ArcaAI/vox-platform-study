@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   deleteProviderConnection,
+  getDeclaredModelUsage,
   getInferenceReadiness,
   getPlatformDefaults,
   getProviderConnection,
@@ -186,5 +187,17 @@ export function useInferenceReadiness(enabled = true) {
     enabled,
     retry: false,
     staleTime: 30_000,
+  });
+}
+
+/** Referrers of one declared model; never cached, because a binding can appear between two opens. */
+export function useDeclaredModelUsage(modelId: string | null) {
+  return useQuery({
+    queryKey: providerConnectionKeys.modelUsage(modelId ?? ''),
+    queryFn: () => getDeclaredModelUsage(modelId!),
+    enabled: modelId !== null,
+    retry: false,
+    staleTime: 0,
+    gcTime: 0,
   });
 }

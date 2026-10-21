@@ -148,3 +148,18 @@ export function testProviderConnection(
 export function listRoutingBindings(tenantId: string): Promise<RoutingBinding[]> {
   return getJson('admin/routing-policies', { tenantId });
 }
+
+/**
+ * `GET admin/ai-models/:id/usage` — who still references a declared model. Owned here (a feature never
+ * imports another feature) so removing a model from a connection can name its referrers first.
+ */
+export interface DeclaredModelReferrer {
+  kind: string;
+  tenantId: string;
+  id: string;
+  name: string;
+}
+
+export function getDeclaredModelUsage(modelId: string): Promise<{ referrers: DeclaredModelReferrer[] }> {
+  return getJson(`admin/ai-models/${encodeURIComponent(modelId)}/usage`);
+}
