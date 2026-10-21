@@ -1,6 +1,6 @@
 # TASK-1090 — ALaaS Web Client Security
 
-**Status:** Review · **Type:** bugfix · **Branch:** `dev-2.2` (+ ALaaS `design/web-ui-shadcn-redesign`)
+**Status:** Blocked (on hold by owner 2026-10-21) · **Type:** bugfix · **Branch:** `dev-2.2` (+ ALaaS `design/web-ui-shadcn-redesign`)
 **Origin:** owner review of TASK-1079 / TASK-1080, 2026-10-21.
 
 ## Requirement Analysis
@@ -42,3 +42,4 @@ ALaaS worktree `ALaaSv3.0-1090`, branch `task-1090` (from `design/web-ui-shadcn-
 ## Change History
 - 2026-10-21 — ticket opened from the TASK-1080 owner review.
 - 2026-10-21 — lane `task-1090` implemented (ALaaS `78d3e47`): web-session BFF auth, CUSTOM EMR passthrough routes, origin-bound postMessage, no-secret-env build check. Status → Review.
+- 2026-10-21 — owner put the ticket on hold; ALaaS merge 53969af reverted (work recoverable from that commit).
