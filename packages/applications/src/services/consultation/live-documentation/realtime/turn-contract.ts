@@ -179,6 +179,12 @@ export interface TurnGrounding {
   readonly clinicVitals?: string;
   /** TASK-1074 item 5 — the `PREVIOUS CASE NOTES SUMMARY` block's body (dated clinic notes). */
   readonly previousVisits?: string;
+  /**
+   * TASK-1079 r17 lane L (f) — the encounter's utterances in order, each with the speaker the client
+   * declared for its microphone (`speaker_label`). Absent when no utterance carries one; a turn is then
+   * never judged by who spoke.
+   */
+  readonly utterances?: ReadonlyArray<{ readonly text: string; readonly speaker?: string }>;
 }
 
 /**
@@ -1906,18 +1912,32 @@ function routeRepeatsToHome(turn: ParsedTurn, compiled: CompiledDocumentTemplate
  * conservative by construction.
  */
 const GROUNDING_PRIOR_SECTION = /\b(?:previous|last|prior|past|history)\b/;
+/**
+ * TASK-1079 r17 lane L (c, d) — a revisit template's sections that report what has CHANGED SINCE the last
+ * visit ("Presenting Complaints & Updates", "Treatment History & Response"). They carry the word
+ * "history" or none of the current-section words, so the guard used to skip them, and the earlier
+ * visit's complaint and medicine list were written into them as today's (e2e r16, encounter 2). "Presenting"
+ * wins over a "history" word; a section that is only a history stays prior.
+ */
+const GROUNDING_TODAY_REPORT_SECTION = /\b(?:presenting|updates?|response)\b/;
 const GROUNDING_CURRENT_SECTION =
   /\b(?:new complaints?|current|exam|examinations?|vitals?|treatment|plan|follow ?up|instructions?|orders?|consent|education|counsell?ing)\b/;
 /** A current section that is ALSO a results section may carry the TEST RESULTS lines unprompted. */
 const GROUNDING_RESULTS_SECTION = /\b(?:investigations?|results?|reports?|labs?|laboratory)\b/;
 
-type GroundingSectionKind = 'current' | 'current-results';
+/** `today-report`: a `current` section that reports what changed since the last visit — where the earlier visit gets restated. */
+type GroundingSectionKind = 'current' | 'current-results' | 'today-report';
 
 function groundingSectionKind(key: string, title: string): GroundingSectionKind | undefined {
   const words = ` ${`${key} ${title}`.toLowerCase().replace(/[_\-‐‑–]+/g, ' ')} `;
-  if (GROUNDING_PRIOR_SECTION.test(words)) return undefined;
-  if (!GROUNDING_CURRENT_SECTION.test(words)) return undefined;
-  return GROUNDING_RESULTS_SECTION.test(words) ? 'current-results' : 'current';
+  const todayReport = GROUNDING_TODAY_REPORT_SECTION.test(words);
+  const prior = GROUNDING_PRIOR_SECTION.test(words);
+  const current = GROUNDING_CURRENT_SECTION.test(words);
+  if (prior && !todayReport) return undefined;
+  if (!current && !todayReport) return undefined;
+  if (GROUNDING_RESULTS_SECTION.test(words)) return 'current-results';
+  // A section the guard already judged ("Clinical Examination Updates") keeps its kind; one it skipped is new.
+  return todayReport && (prior || !current) ? 'today-report' : 'current';
 }
 
 /**
@@ -1960,6 +1980,8 @@ function contentTokens(text: string): string[] {
 
 interface GroundingSource {
   readonly tokens: ReadonlySet<string>;
+  /** TASK-1079 r17 lane L (c) — the content words, stemmed ({@link nearStem}); numbers are in `tokens`. */
+  readonly stems: ReadonlySet<string>;
   readonly forms: readonly MatchForm[];
   /** TASK-1074 item 5 — the text itself, for the date rule. */
   readonly raw: string;
@@ -1969,6 +1991,7 @@ function groundingSource(text: string): GroundingSource {
   return {
     raw: text,
     tokens: new Set(contentTokens(text)),
+    stems: new Set(contentTokens(text).filter((token) => !NUMBER_TOKEN.test(token)).map(nearStem)),
     forms: splitSentences(text)
       .filter((sentence) => isEligibleSentence(sentence.text))
       .map((sentence) => matchForm(sentence.text)),
@@ -2018,11 +2041,32 @@ function datedByReferenceOnly(sentence: string, references: readonly GroundingSo
   return dates.some((date) => !transcriptText.includes(date) && references.some((reference) => reference.raw.includes(date)));
 }
 
+/**
+ * TASK-1079 r17 lane L (c, d) — the same-day EARLIER visit restated as today's. The D-GROUND rule above
+ * drops a sentence only when it shares NO distinctive word with the transcript; a restated complaint
+ * ("tightness in the chest for the last two days …") always shares "tightness" and "chest" with today's
+ * "how is the chest tightness?", so it stood. A sentence is a RESTATEMENT of the earlier visit when that
+ * visit carries it ({@link RESTATEMENT_PREQUEL_COVERAGE} of its stemmed words, every number of it) and
+ * today's transcript carries less than {@link RESTATEMENT_TRANSCRIPT_COVERAGE} of them. A changed value
+ * ("1000 mg" against "500 mg") is never a restatement, and a sentence of fewer than three words is left.
+ */
+const RESTATEMENT_PREQUEL_COVERAGE = 0.6;
+const RESTATEMENT_TRANSCRIPT_COVERAGE = 0.5;
+
+function restatesEarlierVisit(tokens: readonly string[], earlierVisit: GroundingSource, transcriptStems: ReadonlySet<string>): boolean {
+  if (tokens.some((token) => NUMBER_TOKEN.test(token) && !earlierVisit.tokens.has(token))) return false;
+  const stems = tokens.filter((token) => !NUMBER_TOKEN.test(token)).map(nearStem);
+  if (stems.length < 3) return false;
+  const share = (held: ReadonlySet<string>) => stems.filter((stem) => held.has(stem)).length / stems.length;
+  return share(earlierVisit.stems) >= RESTATEMENT_PREQUEL_COVERAGE && share(transcriptStems) < RESTATEMENT_TRANSCRIPT_COVERAGE;
+}
+
 function withoutReferenceOnlySentences(
   text: string,
   references: readonly GroundingSource[],
   transcript: ReadonlySet<string>,
   transcriptText = '',
+  earlierVisit?: { readonly source: GroundingSource; readonly transcriptStems: ReadonlySet<string> },
 ): GroundedText {
   const sentences = splitSentences(text);
   let dropped = 0;
@@ -2033,7 +2077,12 @@ function withoutReferenceOnlySentences(
       return false;
     }
     const tokens = contentTokens(sentence.text);
-    if (tokens.length === 0 || groundedInTranscript(tokens, transcript)) return true;
+    if (tokens.length === 0) return true;
+    if (groundedInTranscript(tokens, transcript)) {
+      if (!earlierVisit || !restatesEarlierVisit(tokens, earlierVisit.source, earlierVisit.transcriptStems)) return true;
+      dropped += 1;
+      return false;
+    }
     if (!references.some((reference) => supportedBy(sentence.text, tokens, reference))) return true;
     dropped += 1;
     return false;
@@ -2070,6 +2119,9 @@ function withoutReferenceOnly(
   // TASK-1074 items 2 + 5 — the clinic's dated vitals and notes are reference in a current section too.
   const clinicSources = [clinicVitals, previousVisits].filter((text) => text.length > 0).map(groundingSource);
   const transcript = new Set(contentTokens(grounding.transcript));
+  const earlierVisit = prequelSource
+    ? { source: prequelSource, transcriptStems: new Set([...transcript].filter((token) => !NUMBER_TOKEN.test(token)).map(nearStem)) }
+    : undefined;
   const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
 
   let dropped = 0;
@@ -2081,7 +2133,7 @@ function withoutReferenceOnly(
       continue;
     }
     // A results section may carry the TEST RESULTS lines; only the earlier visit is reference there.
-    const references = [prequelSource, ...(kind === 'current' ? [resultsSource, ...clinicSources] : [])].filter(
+    const references = [prequelSource, ...(kind !== 'current-results' ? [resultsSource, ...clinicSources] : [])].filter(
       (source): source is GroundingSource => source !== undefined,
     );
     if (references.length === 0) {
@@ -2089,9 +2141,13 @@ function withoutReferenceOnly(
       continue;
     }
     const addition =
-      section.addition === undefined ? undefined : withoutReferenceOnlySentences(section.addition, references, transcript, grounding.transcript);
+      section.addition === undefined
+        ? undefined
+        : withoutReferenceOnlySentences(section.addition, references, transcript, grounding.transcript, kind === 'today-report' ? earlierVisit : undefined);
     const revision =
-      section.revision === undefined ? undefined : withoutReferenceOnlySentences(section.revision, references, transcript, grounding.transcript);
+      section.revision === undefined
+        ? undefined
+        : withoutReferenceOnlySentences(section.revision, references, transcript, grounding.transcript, kind === 'today-report' ? earlierVisit : undefined);
     dropped += (addition?.dropped ?? 0) + (revision?.dropped ?? 0);
     const cleaned: TurnSection = {
       ...(addition?.text ? { addition: addition.text } : {}),
@@ -2608,19 +2664,17 @@ function withStatedPlanOverNegatives(
  * blood test today, and an HbA1c for your diabetes" and "I am also starting Aspirin 75mg once daily after
  * food", and the one turn that wrote Plan of Care wrote only the safety net ("Very important if the chest
  * pain comes at rest. Do not wait"). The r9 writer added the stated orders only where the plan would
- * otherwise be empty or a "no plan" negative. Here: when this turn writes the CURRENT plan section and
- * the plan (stored and this turn) holds no order of its own, the orders the transcript states
- * ({@link statedPlanItems}) that it does not already name are added beside what the turn wrote. A plan
- * that holds any order is left to the model.
+ * otherwise be empty or a "no plan" negative. Here: when this turn writes the CURRENT plan section, the
+ * orders the transcript states ({@link statedPlanItems}) that the plan-kind sections (the current plan,
+ * the follow-up and the orders section — stored and this turn) do not already name are added beside what
+ * the turn wrote.
+ *
+ * TASK-1079 r17 lane L (a) — e2e r16 (encounter 1) wrote "Starting Aspirin 75mg once daily after food.
+ * Very important if the chest pain comes at rest." and the ECG / troponin / HbA1c order was lost again:
+ * the r15 rule stood down for a plan that held ANY order (the aspirin). It now judges order by order — a
+ * plan that names one stated order still lacks the others — and counts the follow-up / orders sections as
+ * the plan too, so a referral written there is not added to the plan as well.
  */
-const PLAN_ORDER_WORDS =
-  /\b(?:order(?:ed|ing|s)?|request(?:ed|ing)?|refer(?:red|ring|ral)?|prescrib\w*|arrang(?:ed|ing)|book(?:ed|ing)|schedul\w*|investigations?|tests?)\b/i;
-
-/** A plan sentence that orders something: a medicine change, a prescription, a test / referral, or a return / review instruction. */
-function holdsPlanOrder(sentence: string): boolean {
-  return isPlanChange(sentence) || routableContentKind(sentence) !== undefined || PLAN_ORDER_WORDS.test(sentence) || PLAN_CHANGE_VERB.test(sentence);
-}
-
 function withStatedOrdersInPlan(
   turn: ParsedTurn,
   compiled: CompiledDocumentTemplate,
@@ -2631,9 +2685,20 @@ function withStatedOrdersInPlan(
   const home = compiled.sectionKeys.find((key) => isCurrentPlanSection(key, titles.get(key) ?? key));
   const section = home ? turn[home] : undefined;
   if (!home || !section || (section.addition === undefined && section.revision === undefined)) return turn;
-  const planText = [existing.get(home) ?? '', section.addition ?? '', section.revision ?? ''].join('\n');
-  if (splitSentences(planText).some((sentence) => holdsPlanOrder(sentence.text))) return turn;
-  const items = statedPlanItems(transcript).filter((item) => !orderAlreadyWritten(item, planText));
+  const planKeys = compiled.sectionKeys.filter(
+    (key) => key === home || (routableSectionKind(key, titles.get(key) ?? key) !== undefined && !NOT_CURRENT_PLAN_SECTION.test(sectionWords(key, titles.get(key) ?? key))),
+  );
+  const planText = planKeys.flatMap((key) => [existing.get(key) ?? '', turn[key]?.addition ?? '', turn[key]?.revision ?? '']).join('\n');
+  // One item per ORDER: a run-together utterance ("… an HbA1c for diabetes I am also starting Aspirin …")
+  // restates as one item, and one order of it already in the plan must not hide the other.
+  const items = statedPlanItems(transcript)
+    .flatMap((item) => splitSentences(item).map((sentence) => sentence.text.trim()))
+    .filter((item) => item.length > 0)
+    // A run-together utterance leaves sentences that are not orders ("And pulse is 88."): only a
+    // sentence that opens with the ordering verb itself (note voice: "Ordering …", "Starting …") is one.
+    .filter((item) => new RegExp(`^${CLINICIAN_ACTION}[a-z]*\\b`, 'i').test(item))
+    .map((item) => (/[.!]$/.test(item) ? item : `${item}.`))
+    .filter((item) => !orderAlreadyWritten(item, planText));
   if (items.length === 0) return turn;
   const line = items.join(' ');
   const contribution: TurnSection =
@@ -3471,6 +3536,153 @@ function withSafetyNetInPlan(turn: ParsedTurn, compiled: CompiledDocumentTemplat
   return next;
 }
 
+// =================================================================================================
+// TASK-1079 r17 lane L (b, e) — advice stands once, in the plan
+// =================================================================================================
+
+/**
+ * e2e r16: the safety net ("Very important if the chest pain comes at rest.", encounter 1) and the
+ * amlodipine / diet advice (encounter 2) were written into the plan AND again, word for word, into
+ * Patient Education & Consent. The cross-section rule only FLAGS a repeat, and the r14 safety-net rule
+ * moves advice out of medication / examination / results sections but not out of education. The plan is
+ * where advice belongs (r14 owner-aligned), so a sentence an education / counselling / consent section
+ * writes that a plan-kind section (the current plan, follow-up or orders — stored or this turn) already
+ * carries, by the dedup's own measures (verbatim, `sentencesMatch`, `isNearRepeat`), is not written
+ * again. What education says that the plan does not stays; a turn without an education write, or a
+ * template without one, is untouched.
+ */
+const EDUCATION_SECTION = /\b(?:education|counsell?ing|consent)\b/;
+
+function withEducationRepeatsOutOfPlan(turn: ParsedTurn, compiled: CompiledDocumentTemplate, existing: ReadonlyMap<string, string>): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const titleOf = (key: string) => titles.get(key) ?? key;
+  const planKeys = compiled.sectionKeys.filter(
+    (key) => isCurrentPlanSection(key, titleOf(key)) || routableSectionKind(key, titleOf(key)) !== undefined,
+  );
+  const educationKeys = compiled.sectionKeys.filter(
+    (key) => turn[key] !== undefined && EDUCATION_SECTION.test(sectionWords(key, titleOf(key))) && !planKeys.includes(key),
+  );
+  if (planKeys.length === 0 || educationKeys.length === 0) return turn;
+  const held = planKeys
+    .flatMap((key) => [existing.get(key) ?? '', turn[key]?.addition ?? '', turn[key]?.revision ?? ''])
+    .flatMap((text) => splitSentences(text).filter((sentence) => isEligibleSentence(sentence.text)));
+  if (held.length === 0) return turn;
+  const heldKeys = new Set(held.map((sentence) => normaliseForComparison(sentence.text)));
+  const heldMatch = held.map((sentence) => matchForm(sentence.text));
+  const heldNear = held.map((sentence) => nearForm(sentence.text));
+
+  const next: Record<string, TurnSection> = { ...turn };
+  let changed = false;
+  for (const key of educationKeys) {
+    const section: MutableTurnSection = { ...next[key] };
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      const sentences = splitSentences(value);
+      const kept = sentences.filter((sentence) => {
+        if (!isEligibleSentence(sentence.text)) return true;
+        const form = matchForm(sentence.text);
+        const repeat =
+          heldKeys.has(normaliseForComparison(sentence.text)) ||
+          heldMatch.some((candidate) => sentencesMatch(form, candidate)) ||
+          isNearRepeat(nearForm(sentence.text), heldNear);
+        return !repeat;
+      });
+      if (kept.length === sentences.length) continue;
+      changed = true;
+      const text = kept
+        .map((sentence) => `${sentence.text}${sentence.separator}`)
+        .join('')
+        .trim();
+      if (text.length > 0) section[field] = text;
+      else delete section[field];
+    }
+    if (section.revision === undefined) delete section.contradiction;
+    if (section.addition !== undefined || section.revision !== undefined) next[key] = section;
+    else delete next[key];
+  }
+  return changed ? next : turn;
+}
+
+// =================================================================================================
+// TASK-1079 r17 lane L (f) — a question the clinician asked is not narrated as the patient's
+// =================================================================================================
+
+/**
+ * e2e r16 (encounter 1): Presenting Complaints read "The patient asked how long the tightness lasts and
+ * if it goes anywhere." — the DOCTOR's questions ("How long does the tightness last?" / "And does it go
+ * anywhere?"), which the live transcript gives the model without a speaker. The client declares a
+ * `speaker_label` per microphone, so the flush hands `applyTurn` the utterances WITH it
+ * ({@link TurnGrounding.utterances}). A "the patient asked …" sentence whose words the clinician's
+ * QUESTIONS carry ({@link NARRATED_QUESTION_CLINICIAN_COVERAGE}) and the other speakers' questions do not
+ * ({@link NARRATED_QUESTION_PATIENT_COVERAGE}) is the clinician's question, narrated — and a narrated
+ * question is no note text (r15). The patient's own question ("The patient asked if aspirin is safe …")
+ * stays, and without speaker labels nothing is judged.
+ */
+const NARRATED_PATIENT_QUESTION = /^(?:the )?patient (?:also |then )?(?:asked|enquired|inquired|wondered|questioned)\b/;
+const CLINICIAN_SPEAKER = /\b(?:doctor|dr|clinician|physician|consultant|nurse|provider|surgeon)\b/i;
+const INTERROGATIVE_START =
+  /^(?:(?:and|so|okay|ok|now|well)[\s,]+)*(?:how|what|when|where|why|who|which|do|does|did|is|are|was|were|have|has|had|can|could|will|would|should|shall|any)\b/i;
+const QUESTION_WORDS: ReadonlySet<string> = new Set(['how', 'what', 'when', 'where', 'why', 'who', 'which', 'whether', 'does', 'did']);
+const NARRATED_QUESTION_CLINICIAN_COVERAGE = 0.75;
+const NARRATED_QUESTION_PATIENT_COVERAGE = 0.5;
+
+function isQuestionUtterance(text: string): boolean {
+  const trimmed = text.trim();
+  return /\?/.test(trimmed) || INTERROGATIVE_START.test(trimmed);
+}
+
+function questionStems(text: string): string[] {
+  return contentTokens(text)
+    .filter((token) => !NUMBER_TOKEN.test(token) && !QUESTION_WORDS.has(token))
+    .map(nearStem);
+}
+
+function withoutClinicianQuestionsNarratedAsPatients(turn: ParsedTurn, grounding: TurnGrounding): ParsedTurn {
+  const utterances = grounding.utterances;
+  if (!utterances || !utterances.some((utterance) => utterance.speaker)) return turn;
+  const clinicianStems = new Set<string>();
+  const otherStems = new Set<string>();
+  for (const utterance of utterances) {
+    if (!utterance.speaker || !isQuestionUtterance(utterance.text)) continue;
+    const into = CLINICIAN_SPEAKER.test(utterance.speaker) ? clinicianStems : otherStems;
+    for (const stem of questionStems(utterance.text)) into.add(stem);
+  }
+  if (clinicianStems.size === 0) return turn;
+
+  const next: Record<string, TurnSection> = {};
+  let changed = false;
+  for (const [key, section] of Object.entries(turn)) {
+    const kept: MutableTurnSection = { ...section };
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      const sentences = splitSentences(value);
+      const survivors = sentences.filter((sentence) => {
+        const form = placeholderForm(sentence.text).replace(SENTENCE_LABEL, '');
+        const lead = NARRATED_PATIENT_QUESTION.exec(form);
+        if (!lead) return true;
+        const stems = questionStems(form.slice(lead[0].length));
+        if (stems.length === 0) return true;
+        const share = (held: ReadonlySet<string>) => stems.filter((stem) => held.has(stem)).length / stems.length;
+        return !(share(clinicianStems) >= NARRATED_QUESTION_CLINICIAN_COVERAGE && share(otherStems) < NARRATED_QUESTION_PATIENT_COVERAGE);
+      });
+      if (survivors.length === sentences.length) continue;
+      changed = true;
+      const text = survivors
+        .map((sentence) => `${sentence.text}${sentence.separator}`)
+        .join('')
+        .trim();
+      if (text.length > 0) kept[field] = text;
+      else delete kept[field];
+    }
+    if (kept.revision === undefined) delete kept.contradiction;
+    if (kept.addition !== undefined || kept.revision !== undefined) next[key] = kept;
+    else changed = true;
+  }
+  return changed ? next : turn;
+}
+
 /**
  * A `revision` without a `contradiction` set aside when the same section also carries an `addition`.
  *
@@ -3814,8 +4026,10 @@ export function applyTurn(
   // TASK-1076 items c/d/e — body hygiene first (markdown, `?` on a fact, a dangling `T.`), then
   // item b — sentences copied verbatim from the transcript, when the caller supplied it.
   const copies = grounding ? withoutTranscriptCopies(cleanTurn(rawTurn), grounding.transcript, { compiled, existing }) : undefined;
+  const nonAnswers = withoutNonAnswers(withoutPlaceholders(copies?.turn ?? cleanTurn(rawTurn)), compiled, grounding?.transcript, existing);
   const justified = withoutUnjustifiedRevisions(
-    withoutNonAnswers(withoutPlaceholders(copies?.turn ?? cleanTurn(rawTurn)), compiled, grounding?.transcript, existing),
+    // TASK-1079 r17 lane L (f) — a clinician's question narrated as the patient's is no note text.
+    grounding ? withoutClinicianQuestionsNarratedAsPatients(nonAnswers, grounding) : nonAnswers,
     existing,
   );
   // TASK-1074 item 4 — then repeats routed to their home section (owner decision 2026-10-18).
@@ -3863,10 +4077,15 @@ export function applyTurn(
     : undefined;
   // TASK-1079 r13 lane V (e) — each live sentence in its best section only; r14 lane V (d) — and
   // safety-net advice in the plan; r15 lane V (d) — and a result once, in the results.
-  const turn = withSafetyNetInPlan(
-    withSentencesInBestSection(
-      withResultsOnceInResults(
-        withoutInvestigationsInExam(ordersGuarded ?? familyGuarded ?? planGuarded?.turn ?? grounded?.turn ?? routed, compiled),
+  // TASK-1079 r17 lane L (b, e) — and advice the plan carries is not written again under education.
+  const turn = withEducationRepeatsOutOfPlan(
+    withSafetyNetInPlan(
+      withSentencesInBestSection(
+        withResultsOnceInResults(
+          withoutInvestigationsInExam(ordersGuarded ?? familyGuarded ?? planGuarded?.turn ?? grounded?.turn ?? routed, compiled),
+          compiled,
+          existing,
+        ),
         compiled,
         existing,
       ),

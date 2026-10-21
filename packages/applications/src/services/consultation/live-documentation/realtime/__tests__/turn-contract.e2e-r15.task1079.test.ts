@@ -256,7 +256,10 @@ describe('(c) the doctor’s orders reach the plan; an acknowledgement is not no
     expect(e1Body(applied.sections, 'plan_of_care')).toBe(`Very important if the chest pain comes at rest. Do not wait. ${ORDERS}`);
   });
 
-  it('a plan that already holds an order is left to the model', () => {
+  // TASK-1079 r17 lane L (a) — was "a plan that already holds an order is left to the model": that
+  // stand-down is what lost the ECG / troponin / HbA1c order in e2e r16 (the aspirin was there). The
+  // orders the plan already names are not repeated; the ones it lacks are added.
+  it('a plan that already names an order is not given it again — the order it lacks is added', () => {
     const applied = applyTurn(
       e1Note({ plan_of_care: 'ECG, troponin and HbA1c ordered today.' }),
       e1Turn({ plan_of_care: 'Very important if the chest pain comes at rest.' }),
@@ -264,7 +267,7 @@ describe('(c) the doctor’s orders reach the plan; an acknowledgement is not no
       e1Grounding,
     );
     expect(e1Body(applied.sections, 'plan_of_care')).toBe(
-      'ECG, troponin and HbA1c ordered today.\n\nVery important if the chest pain comes at rest.',
+      'ECG, troponin and HbA1c ordered today.\n\nVery important if the chest pain comes at rest. Starting Aspirin 75mg once daily after food.',
     );
   });
 

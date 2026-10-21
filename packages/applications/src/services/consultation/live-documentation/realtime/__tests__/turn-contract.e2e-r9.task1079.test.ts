@@ -79,7 +79,7 @@ describe('(a) a "no plan" negative never stands while the encounter states plan 
       compiled,
       grounding,
     );
-    expect(bodyOf(applied.sections, 'plan_of_care_current')).toBe('Increase metformin to 1000 mg twice daily.');
+    expect(bodyOf(applied.sections, 'plan_of_care_current')).toBe('Increase metformin to 1000 mg twice daily. Starting amlodipine 5mg once daily for the blood pressure.');
     expect(applied.writes.find((write) => write.sectionKey === 'plan_of_care_current')?.mode).toBe('replace');
   });
 

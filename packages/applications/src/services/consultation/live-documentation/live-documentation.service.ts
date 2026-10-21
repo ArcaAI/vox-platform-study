@@ -4568,6 +4568,8 @@ return 0`;
       // TASK-1074 items 2 + 5 — the clinic's dated vitals and notes are reference in today's sections too.
       ...(clientContext.vitals ? { clinicVitals: clientContext.vitals } : {}),
       ...(previousVisitsForPrompt ? { previousVisits: previousVisitsForPrompt } : {}),
+      // TASK-1079 r17 lane L (f) — who spoke each utterance, so a clinician's question is not narrated as the patient's.
+      ...this.speakerUtterances(session),
     };
     // TASK-1074 item 2 — what this consultation states today, compiled by code (the WHOLE transcript so far).
     carryBlocks.vitalsStatedToday =
@@ -9509,6 +9511,24 @@ return 0`;
     };
     session.lastPayload = payload;
     await this.safePublish(session.consultationId, payload);
+  }
+
+  /**
+   * TASK-1079 r17 lane L (f) — the session's utterances with the speaker the client declared for each
+   * (`transcriptSegments` is index-aligned with `transcriptParts`), as `TurnGrounding.utterances`.
+   * Empty object when no utterance carries a speaker: the turn is then never judged by who spoke.
+   */
+  private speakerUtterances(session: LiveSession): { utterances?: ReadonlyArray<{ text: string; speaker?: string }> } {
+    const utterances: Array<{ text: string; speaker?: string }> = [];
+    let labelled = false;
+    for (let i = 0; i < session.transcriptParts.length; i++) {
+      const text = session.transcriptParts[i];
+      if (!text) continue;
+      const speaker = session.transcriptSegments[i]?.speaker;
+      if (speaker) labelled = true;
+      utterances.push(speaker ? { text, speaker } : { text });
+    }
+    return labelled ? { utterances } : {};
   }
 
   /**

@@ -112,7 +112,7 @@ describe('1. verbatim transcript copies', () => {
       compiled,
       grounding,
     );
-    expect(bodyOf(applied.sections, 'plan_of_care')).toBe('Metformin increased to 1000 mg twice daily.');
+    expect(bodyOf(applied.sections, 'plan_of_care')).toBe('Metformin increased to 1000 mg twice daily. Starting amlodipine 5mg once daily for the blood pressure.');
   });
 
   it('note text that restates the transcript in the third person is kept', () => {
@@ -253,7 +253,7 @@ describe('3. clinic-record medicines and allergy are labelled', () => {
       clinic,
     );
     expect(bodyOf(applied.sections, 'medications_allergies')).toBe('Allergic to penicillin, causing a rash.');
-    expect(bodyOf(applied.sections, 'plan_of_care')).toBe('Metformin increased to 1000 mg twice daily.');
+    expect(bodyOf(applied.sections, 'plan_of_care')).toBe('Metformin increased to 1000 mg twice daily. Starting amlodipine 5mg once daily for the blood pressure.');
   });
 
   it('the same clinic sentence written again unlabelled is not re-added', () => {
