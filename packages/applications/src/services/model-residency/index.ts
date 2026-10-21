@@ -1,6 +1,8 @@
 export * from './dto';
+export * from './IModelResidencyHistoryService';
 export * from './IModelResidencyService';
 export * from './implicit-live-path';
+export * from './model-residency-history.service';
 export * from './model-residency.service';
 export * from './model-residency.service.module';
 export * from './model-residency.types';
@@ -8,6 +10,7 @@ export * from './model-usage-index';
 export * from './physical-gpu-load-gate';
 export * from './residency-agent.client';
 export * from './residency-catalogue';
+export * from './residency-history';
 export * from './residency-load-spec.builder';
 export * from './residency-metrics';
 export * from './residency-operations';

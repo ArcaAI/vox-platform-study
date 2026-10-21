@@ -1,11 +1,14 @@
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { Module } from '@nestjs/common';
 import { AgentServiceModule } from '../agent/agent.service.module';
+import { AuditLogServiceModule } from '../auditLog/auditLog.service.module';
 import { CommonServiceModule } from '../baseServices/common.service.module';
 import { PlatformMetricsServiceModule } from '../platform-metrics/platform-metrics.service.module';
 import { EffectiveSettingsModule } from '../settings-registry/effective-settings.module';
 import { ImplicitLivePathReader } from './implicit-live-path';
+import { IModelResidencyHistoryService } from './IModelResidencyHistoryService';
 import { IModelResidencyService } from './IModelResidencyService';
+import { ModelResidencyHistoryService } from './model-residency-history.service';
 import { ModelResidencyService } from './model-residency.service';
 import { ModelUsageIndexReader } from './model-usage-index';
 import { ResidencyAgentClient } from './residency-agent.client';
@@ -23,19 +26,21 @@ import { ResidencyLoadSpecBuilder } from './residency-load-spec.builder';
  *  - `AgentServiceModule` — `AgentResolverService`, the row → `ResolvedAgentModel`
  *    half of the stt / tts `load_spec` projections (TASK-1055 wave 3: an stt load is
  *    the model-only spec, never an agent's `ResolvedAsrSpec`).
+ *  - `AuditLogServiceModule` — `AuditLogEncryptionService`, to read the residency history (TASK-1084) back out of the audit log.
  *  - `CoreDatabaseModule` — `ModelResidencyPolicyRepository`, the catalogue,
  *    the agent/assignment reads of the implicit live path, and the agent /
  *    fallback / routing-policy / tenant reads of the usage index (§13).
  */
 @Module({
-  imports: [CommonServiceModule, CoreDatabaseModule, PlatformMetricsServiceModule, EffectiveSettingsModule, AgentServiceModule],
+  imports: [CommonServiceModule, CoreDatabaseModule, PlatformMetricsServiceModule, EffectiveSettingsModule, AgentServiceModule, AuditLogServiceModule],
   providers: [
     ResidencyAgentClient,
     ImplicitLivePathReader,
     ModelUsageIndexReader,
     ResidencyLoadSpecBuilder,
     { provide: IModelResidencyService, useClass: ModelResidencyService },
+    { provide: IModelResidencyHistoryService, useClass: ModelResidencyHistoryService },
   ],
-  exports: [IModelResidencyService],
+  exports: [IModelResidencyService, IModelResidencyHistoryService],
 })
 export class ModelResidencyServiceModule {}
