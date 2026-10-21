@@ -316,7 +316,14 @@ export interface RunEventDataMap {
     /** TASK-1050: every warn / unverified notice the run raised (a block pauses or fails the run instead). */
     readonly guardrailNotices?: readonly RunGuardrailNotice[];
   };
-  'run.failed': { readonly status: 'FAILED' | 'TIMED_OUT'; readonly durationMs: number; readonly error: RunError; readonly tokens?: RunTokens };
+  'run.failed': {
+    readonly status: 'FAILED' | 'TIMED_OUT';
+    readonly durationMs: number;
+    readonly error: RunError;
+    readonly tokens?: RunTokens;
+    /** TASK-1086: the notices of the guardrail block that failed the run (`error.code` `GUARDRAIL_BLOCKED`). */
+    readonly guardrailNotices?: readonly RunGuardrailNotice[];
+  };
   /** The event type is spelled `cancelled`; the status keeps the persisted `CANCELED`. */
   'run.cancelled': { readonly status: 'CANCELED'; readonly durationMs: number; readonly reason?: string };
   'run.resync': { readonly reason: RunResyncReason; readonly snapshot: RunSnapshot };

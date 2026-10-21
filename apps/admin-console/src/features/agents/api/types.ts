@@ -3,7 +3,7 @@
  * registry/template pickers the create wizard needs. Mirrors the gateway DTOs
  * (`packages/applications/src/services/agent/dto`, `agent-assignment/dto`).
  */
-import type { RunMetrics } from '@/shared/run-metrics';
+import type { RunCostEstimate, RunMetrics } from '@/shared/run-metrics';
 
 export type AgentTask = 'SPEECH_TO_TEXT' | 'TEXT_GENERATION' | 'TEXT_TO_SPEECH' | 'NAMED_ENTITY_RECOGNITION';
 export type AgentStatus = 'DRAFT' | 'VALIDATED' | 'PUBLISHED' | 'DEPRECATED';
@@ -525,4 +525,65 @@ export interface AgentLineage {
    * business plane never lists. Admin surfaces render it flagged, never as a tenant's own lineage.
    */
   hidden?: boolean;
+}
+
+// ---------------------------------------------------------------------------------------------
+// TASK-1086 — the agent run history (`GET admin/agents/:slug/runs[/:runId]`).
+// ---------------------------------------------------------------------------------------------
+
+export const AGENT_RUN_STATUSES = ['RUNNING', 'COMPLETED', 'FAILED', 'CANCELED', 'TIMED_OUT'] as const;
+export type AgentRunStatus = (typeof AGENT_RUN_STATUSES)[number];
+/** `test` — a console test panel's run; `real` — every other caller. */
+export type AgentRunKind = 'test' | 'real';
+export type AgentRunGuardrailOutcome = 'passed' | 'warned' | 'blocked';
+
+export interface AgentRunCaller {
+  type: 'user' | 'apiKey' | 'serviceAccount';
+  id: string;
+  displayName: string | null;
+}
+
+/** One row of the history — never the input or output (those are on the detail, masked). */
+export interface AgentRunHistoryItem {
+  runId: string;
+  at: string;
+  endedAt: string | null;
+  kind: AgentRunKind;
+  /** `run` — `POST /agents/{slug}/runs`; `invocation` — `POST /agents/{slug}/invocations`. */
+  source: 'run' | 'invocation';
+  task: string | null;
+  versionNumber: number;
+  status: AgentRunStatus;
+  errorCode: string | null;
+  latencyMs: number | null;
+  ttftMs: number | null;
+  tokens: { input: number | null; output: number | null } | null;
+  costEstimate: RunCostEstimate | null;
+  provider: string | null;
+  model: string | null;
+  guardrailOutcome: AgentRunGuardrailOutcome | null;
+  caller: AgentRunCaller | null;
+}
+
+export interface AgentRunHistoryPage {
+  data: AgentRunHistoryItem[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  limit: number;
+}
+
+export interface AgentRunHistoryFilters {
+  status?: AgentRunStatus;
+  kind?: AgentRunKind;
+}
+
+export interface AgentRunDetail extends AgentRunHistoryItem {
+  agentVersionId: string;
+  /** True unless the read asked `reveal=true` — the values are then placeholders keeping only structure and lengths. */
+  masked: boolean;
+  /** `expired` — removed by the result-retention window; `absent` — never recorded (older than the run history). */
+  payload: 'present' | 'expired' | 'absent';
+  input: unknown;
+  output: unknown;
+  guardrail: { outcome: AgentRunGuardrailOutcome; code: string | null; notices: unknown[] } | null;
 }

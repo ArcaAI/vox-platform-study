@@ -106,7 +106,17 @@ import { classifyDownstreamFailure, downstreamStatusFor } from '../../filters/do
 import { recordUsageEmissionFailure } from '../../observability/usage-emission-metric';
 import { classifyTtsProvider, isAttributableTtsProvider } from '../speech/tts-provider-classification';
 import { RunEventStreamHub } from '../workflows/run-event-stream-hub';
-import { AgentRunService, agentRunLinks, type AgentRunOutcome, type AgentRunState, type AgentRunTask } from './agent-run.service';
+import {
+  AgentRunService,
+  agentRunLinks,
+  type AgentRunOutcome,
+  type AgentRunSink,
+  type AgentRunState,
+  type AgentRunTask,
+  type RecordedAgentRunOutcome,
+} from './agent-run.service';
+import { AgentRunGuardrailBlockedError, AgentRunStreamFailedError } from './agent-run-guardrail';
+import { AgentTextStreamReader } from './agent-text-stream';
 import { persistSpeechBlob, type SpeechBlobFormat } from './tts-blob-delivery';
 import { AgentTranscriptionRequest } from './dto/agent-transcription.request';
 
@@ -178,6 +188,18 @@ export interface AgentTranscriptionResponse {
 }
 
 const SSE_HEARTBEAT_INTERVAL_MS = 15_000;
+
+/**
+ * TASK-1086 — `?runKind=test` marks a call as a TEST run in the agent run ledger (the console's test
+ * panels send it; `isSandbox` on the row). Anything else — absent included — is a real run. A label
+ * for the history, never an authorisation input: it changes nothing about how the call runs.
+ */
+function isTestRunKind(runKind: unknown): boolean {
+  return runKind === 'test';
+}
+
+/** TASK-1086 — writes one synchronous invocation to the run ledger once it ended (best effort, once). */
+type InvocationLedger = (outcome: RecordedAgentRunOutcome) => void;
 
 /** The blob's format: what `apps/tts` reported, else what was asked for, else the content type. */
 function speechBlobFormat(reported: unknown, requested: unknown, contentType: string): SpeechBlobFormat {
@@ -387,6 +409,12 @@ export class AgentController {
   })
   @ApiParam({ name: 'slug', type: String })
   @ApiQuery({ name: 'mode', required: false, enum: ['blocking', 'stream'] })
+  @ApiQuery({
+    name: 'runKind',
+    required: false,
+    enum: ['test', 'real'],
+    description: 'TASK-1086 — `test` records the call as a TEST run in the agent run history (the console’s test panels). Default `real`.',
+  })
   // TASK-971 (F-F1) — DOCUMENTED, not validated here. `AgentInvocationBody` is a plain
   // interface rather than a class-validator DTO precisely so the global pipe's
   // `forbidNonWhitelisted` does NOT run on it: the agent's own `inputSchema` is the
@@ -472,7 +500,13 @@ export class AgentController {
     status: 402,
     description: 'The tenant has reached the monthly spend limit it set (`monthlySpendLimitMicros`). Refused before anything is spent.',
   })
-  async invoke(@Param('slug') slug: string, @Body() body: AgentInvocationBody, @Res() res: Response, @Query('mode') mode?: string): Promise<void> {
+  async invoke(
+    @Param('slug') slug: string,
+    @Body() body: AgentInvocationBody,
+    @Res() res: Response,
+    @Query('mode') mode?: string,
+    @Query('runKind') runKind?: string,
+  ): Promise<void> {
     const tenantId = this.requireTenant();
     // TASK-930 §2.4 — resolved WITHOUT a task pin, then dispatched on the agent's own task.
     // Pinning TEXT_GENERATION here would have made a NER agent unreachable through the ONE route
@@ -480,7 +514,7 @@ export class AgentController {
     // TEXT_GENERATION") for a caller who asked for exactly what it published.
     const resolved = await this.resolver.resolve({ tenantId, agentSlug: slug });
     if (resolved.task === AgentTask.NAMED_ENTITY_RECOGNITION) {
-      await this.invokeNer(resolved, tenantId, slug, body, res, mode);
+      await this.invokeNer(resolved, tenantId, slug, body, res, mode, runKind);
       return;
     }
     // `context` is checked against the agent's FROZEN context schema inside `invokeText`, not
@@ -496,12 +530,56 @@ export class AgentController {
     // switch are retired.
     const guardrail: GuardrailDisposition = 'screened';
 
+    // TASK-1086 — opened AFTER the prechecks: a refused request is the caller's answer, not a run.
+    const ledger = this.invocationLedger(resolved, tenantId, body, runKind);
     if (mode === 'stream') {
-      await this.streamText(resolved, tenantId, slug, body, res, guardrail);
+      await this.streamText(resolved, tenantId, slug, body, res, guardrail, ledger);
       return;
     }
 
-    res.status(HttpStatus.OK).json(await this.executeText(resolved, tenantId, slug, body));
+    let answer: { payload: AgentTextInvocationResponse; notices: Record<string, unknown>[] };
+    try {
+      answer = await this.executeText(resolved, tenantId, slug, body);
+    } catch (error) {
+      ledger({ status: 'FAILED', error });
+      throw error;
+    }
+    ledger({
+      status: 'COMPLETED',
+      output: answer.payload.output,
+      metrics: answer.payload.metrics ?? null,
+      guardrail: { notices: answer.notices, blockedCode: null },
+    });
+    res.status(HttpStatus.OK).json(answer.payload);
+  }
+
+  /**
+   * TASK-1086 — the run-ledger writer for ONE synchronous invocation: the start time and the
+   * principal are captured NOW (inside the request's CLS), the row is written once the call ended.
+   * A no-op without the run service; never awaited, never throws (`AgentRunService.record`).
+   */
+  private invocationLedger(resolved: ResolvedAgent, tenantId: string, body: AgentInvocationBody, runKind: unknown): InvocationLedger {
+    const runs = this.agentRuns;
+    if (!runs) return () => undefined;
+    const startedAt = new Date();
+    const principal = this.runAccess?.currentPrincipal() ?? null;
+    let written = false;
+    return (outcome) => {
+      if (written) return;
+      written = true;
+      void runs.record({
+        tenantId,
+        slug: resolved.slug,
+        agentVersionId: resolved.agentVersionId,
+        versionNumber: resolved.versionNumber,
+        task: resolved.task as AgentRunTask,
+        body: body ?? {},
+        principal,
+        test: isTestRunKind(runKind),
+        startedAt,
+        outcome,
+      });
+    };
   }
 
   /**
@@ -536,8 +614,16 @@ export class AgentController {
     body: AgentInvocationBody,
     res: Response,
     guardrail: GuardrailDisposition,
+    ledger: InvocationLedger = () => undefined,
   ): Promise<void> {
-    const { stream, actingUserId } = await this.invocation.invokeText(resolved, tenantId, body ?? {}, 'stream');
+    let opened: Awaited<ReturnType<AgentInvocationService['invokeText']>>;
+    try {
+      opened = await this.invocation.invokeText(resolved, tenantId, body ?? {}, 'stream');
+    } catch (error) {
+      ledger({ status: 'FAILED', error });
+      throw error;
+    }
+    const { stream, actingUserId } = opened as { stream: NodeJS.ReadableStream & { destroy(): void }; actingUserId?: string | null };
     // TASK-950 (decision 3, fast win) — the clinician this call acted FOR, on every row the
     // three teardown handlers below can emit. `AgentInvocationService` writes no row and
     // broadcasts no event, so the usage ledger is this plane's ONLY durable, queryable record;
@@ -555,33 +641,55 @@ export class AgentController {
     // Forward first, observe from a side copy: the client's bytes are never
     // touched by metering (§3.13 — the ONE tee, `LlmStreamUsageCollector`).
     const collector = new LlmStreamUsageCollector();
+    // TASK-1086 — a second side copy for the run ledger: the text, the notices, the terminal error.
+    const reader = new AgentTextStreamReader();
+    let ended = false;
     stream.on('data', (chunk: Buffer) => {
       res.write(chunk);
       collector.observe(chunk);
+      reader.observe(chunk);
     });
     stream.on('end', () => {
+      ended = true;
       clearInterval(heartbeat);
+      reader.finish();
       // TASK-1083 — one `metrics` frame AFTER TEXT's `done`, never a rewrite of it: the terminal
       // frame already carries `usage.total_ms` / `usage.ttft_ms`, and the cost estimate is the one
       // number only the gateway can add. Settled before `end()` so it is delivered, and a failure
       // can never leave the stream open.
-      void this.appendMetricsFrame(res, collector, tenantId).finally(() => {
+      void this.appendMetricsFrame(res, collector, tenantId).then((metrics) => {
+        ledger(
+          reader.failure
+            ? { status: 'FAILED', error: this.streamFailureOf(reader), metrics }
+            : { status: 'COMPLETED', output: { text: reader.text }, metrics, guardrail: { notices: reader.notices, blockedCode: null } },
+        );
         res.end();
         void this.emitStreamInvocationUsage(collector, { tenantId, doctorId }, slug, guardrail);
       });
     });
     stream.on('error', (err: Error) => {
+      ended = true;
       clearInterval(heartbeat);
       this.logger.error({ message: 'Agent invocation stream error', agentSlug: slug, error: err.message });
+      ledger({ status: 'FAILED', error: new AgentRunStreamFailedError(null) });
       res.end();
       // The tokens seen before the socket died were still spent.
       void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, interrupted: true }, slug, guardrail);
     });
     res.on('close', () => {
       clearInterval(heartbeat);
+      // TASK-1086 — the client hung up before the stream ended: a CANCELED run with what it had.
+      if (!ended) ledger({ status: 'CANCELED', output: { text: reader.text } });
       stream.destroy();
       void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, interrupted: true }, slug, guardrail);
     });
+  }
+
+  /** TASK-1086 — the error a stream's terminal `error` frame stands for (a guardrail block, or a model error). */
+  private streamFailureOf(reader: AgentTextStreamReader): Error {
+    return reader.failure?.guardrailBlocked
+      ? new AgentRunGuardrailBlockedError(reader.failure.code, reader.notices)
+      : new AgentRunStreamFailedError(reader.failure?.code ?? null);
   }
 
   /** TASK-1083 — a blocking call's metrics. Never throws. */
@@ -611,30 +719,39 @@ export class AgentController {
     }
   }
 
-  /** TASK-1083 — the trailing `metrics` SSE frame; a no-op without a terminal usage block or the service. */
-  private async appendMetricsFrame(res: Response, collector: LlmStreamUsageCollector, tenantId: string): Promise<void> {
-    if (!this.runMetricsService || !collector.hasUsage) return;
+  /**
+   * TASK-1083 — the trailing `metrics` SSE frame; a no-op without a terminal usage block or the
+   * service. TASK-1086 — answers the metrics it wrote (or `null`), for the run ledger. Never throws.
+   */
+  private async appendMetricsFrame(res: Response, collector: LlmStreamUsageCollector, tenantId: string): Promise<RunMetricsResponse | null> {
+    const metrics = await this.measureStream(collector, tenantId);
+    if (metrics && !res.writableEnded) res.write(`event: metrics\ndata: ${JSON.stringify(metrics)}\n\n`);
+    return metrics;
+  }
+
+  /** TASK-1083 / TASK-1086 — a stream's metrics off TEXT's terminal usage block. Never throws. */
+  private async measureStream(collector: LlmStreamUsageCollector, tenantId: string): Promise<RunMetricsResponse | null> {
+    if (!this.runMetricsService || !collector.hasUsage) return null;
     try {
-      const metrics = await this.runMetricsService.measureFromTextUsage(tenantId, collector.peekTerminalUsage());
-      if (!res.writableEnded) res.write(`event: metrics\ndata: ${JSON.stringify(metrics)}\n\n`);
+      return await this.runMetricsService.measureFromTextUsage(tenantId, collector.peekTerminalUsage());
     } catch (error) {
-      this.logger.warn({ message: 'Run metrics frame skipped for an agent stream', error: error instanceof Error ? error.message : String(error) });
+      this.logger.warn({ message: 'Run metrics skipped for an agent stream', error: error instanceof Error ? error.message : String(error) });
+      return null;
     }
   }
 
-  /** One blocking TEXT_GENERATION call, metered — the invocation route's answer and a run's execution. */
+  /**
+   * One blocking TEXT_GENERATION call, metered — the invocation route's answer, with the warn
+   * notices TEXT raised (TASK-1086, for the run ledger; not part of the answer's shape).
+   */
   private async executeText(
     resolved: ResolvedAgent,
     tenantId: string,
     slug: string,
     body: AgentInvocationBody,
-    // TASK-1038 E2 (fix 4) — an agent RUN's abort (cancel / ceiling); absent on the synchronous route.
-    signal?: AbortSignal,
-  ): Promise<AgentTextInvocationResponse> {
+  ): Promise<{ payload: AgentTextInvocationResponse; notices: Record<string, unknown>[] }> {
     const guardrail: GuardrailDisposition = 'screened';
-    const result = signal
-      ? await this.invocation.invokeText(resolved, tenantId, body ?? {}, 'blocking', { signal })
-      : await this.invocation.invokeText(resolved, tenantId, body ?? {}, 'blocking');
+    const result = await this.invocation.invokeText(resolved, tenantId, body ?? {}, 'blocking');
     this.emitInvocationUsage(await this.buildBlockingUsage(tenantId, resolved, result), slug, guardrail);
     // TASK-957 F-3 — a SEPARATE row for the screening call TEXT made on this request's behalf.
     // Its own operation, its own key, its own model: it is another provider call, not a dimension
@@ -653,7 +770,71 @@ export class AgentController {
     // TASK-1083 — measured from TEXT's own block; decorates an answer that already succeeded.
     const metrics = await this.measureBlockingRun(tenantId, result);
     if (metrics) payload.metrics = metrics;
-    return payload;
+    return { payload, notices: ((result as { guardrailNotices?: unknown }).guardrailNotices as Record<string, unknown>[] | undefined) ?? [] };
+  }
+
+  /**
+   * TASK-1086 — a TEXT_GENERATION RUN's execution, in STREAM mode: every TEXT `chunk` is handed to
+   * the run as it arrives (`output.text.delta` token frames) instead of the whole text at the end.
+   * Metered exactly as a streamed invocation (the ONE tee, `LlmStreamUsageCollector`). A stream that
+   * ends in an `error` frame fails the run — `GUARDRAIL_BLOCKED` with the block's notices when the
+   * guardrail stopped it. `signal` (cancel / ceiling) tears the upstream stream down.
+   */
+  private async executeTextStreamed(
+    resolved: ResolvedAgent,
+    tenantId: string,
+    slug: string,
+    body: AgentInvocationBody,
+    signal: AbortSignal,
+    sink: AgentRunSink,
+  ): Promise<AgentRunOutcome> {
+    const guardrail: GuardrailDisposition = 'screened';
+    const opened = await this.invocation.invokeText(resolved, tenantId, body ?? {}, 'stream', { signal });
+    const { stream, actingUserId } = opened as { stream: NodeJS.ReadableStream & { destroy(): void }; actingUserId?: string | null };
+    const doctorId = actingUserId ?? null;
+    const collector = new LlmStreamUsageCollector();
+    const reader = new AgentTextStreamReader();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = (): void => {
+          stream.destroy();
+          reject(new Error('The agent run was aborted.'));
+        };
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+        stream.on('data', (chunk: Buffer) => {
+          collector.observe(chunk);
+          for (const piece of reader.observe(chunk)) sink.textDelta(piece);
+        });
+        stream.on('end', () => {
+          signal.removeEventListener('abort', onAbort);
+          resolve();
+        });
+        stream.on('error', (error: Error) => {
+          signal.removeEventListener('abort', onAbort);
+          reject(error);
+        });
+      });
+    } catch (error) {
+      // The tokens seen before the stream stopped were still spent.
+      void this.emitStreamInvocationUsage(collector, { tenantId, doctorId, interrupted: true }, slug, guardrail);
+      throw signal.aborted ? error : new AgentRunStreamFailedError(null);
+    }
+    for (const piece of reader.finish()) sink.textDelta(piece);
+    const metrics = await this.measureStream(collector, tenantId);
+    void this.emitStreamInvocationUsage(collector, { tenantId, doctorId }, slug, guardrail);
+    if (reader.failure) throw this.streamFailureOf(reader);
+    const tokensIn = metrics?.inputTokens ?? reader.usage?.promptTokens ?? 0;
+    const tokensOut = metrics?.outputTokens ?? reader.usage?.completionTokens ?? 0;
+    return {
+      output: { text: reader.text },
+      tokens: { in: Math.max(0, Math.trunc(tokensIn)), out: Math.max(0, Math.trunc(tokensOut)) },
+      metrics,
+      guardrail: { notices: reader.notices, blockedCode: null },
+    };
   }
 
   /**
@@ -676,6 +857,7 @@ export class AgentController {
     body: AgentInvocationBody,
     res: Response,
     mode?: string,
+    runKind?: string,
   ): Promise<void> {
     if (mode === 'stream') {
       throw new BadRequestException({
@@ -684,7 +866,17 @@ export class AgentController {
       });
     }
     await this.precheckNer(resolved, tenantId, body);
-    res.status(HttpStatus.OK).json(await this.executeNer(resolved, tenantId, slug, body));
+    const ledger = this.invocationLedger(resolved, tenantId, body, runKind);
+    let payload: AgentNerInvocationResponse;
+    try {
+      payload = await this.executeNer(resolved, tenantId, slug, body);
+    } catch (error) {
+      ledger({ status: 'FAILED', error });
+      throw error;
+    }
+    // A NER call is not screened by the guardrail: no guardrail outcome is recorded for it.
+    ledger({ status: 'COMPLETED', output: payload.output as unknown as Record<string, unknown> });
+    res.status(HttpStatus.OK).json(payload);
   }
 
   private async precheckNer(resolved: ResolvedAgent, tenantId: string, body: AgentInvocationBody): Promise<void> {
@@ -745,6 +937,12 @@ export class AgentController {
   })
   @ApiParam({ name: 'slug', type: String })
   @ApiHeader({ name: 'Idempotency-Key', required: false, description: 'Retry-safe key. The same key + the same body joins the existing run.' })
+  @ApiQuery({
+    name: 'runKind',
+    required: false,
+    enum: ['test', 'real'],
+    description: 'TASK-1086 — `test` records the run as a TEST run in the agent run history. Default `real`.',
+  })
   @ApiBody({
     required: true,
     description: 'The invocation body (see `POST /agents/{slug}/invocations`).',
@@ -763,6 +961,7 @@ export class AgentController {
     @Param('slug') slug: string,
     @Body() body: AgentInvocationBody,
     @Headers('Idempotency-Key') idempotencyKey?: string,
+    @Query('runKind') runKind?: string,
   ): Promise<AgentRunStartResponse> {
     const runs = this.requireRuns();
     const tenantId = this.requireTenant();
@@ -778,16 +977,11 @@ export class AgentController {
       if (joined) return { runId: joined.runId, status: joined.status, links: agentRunLinks(joined.slug, joined.runId) };
     }
     // TASK-1038 E2 (fix 4, R2) — `signal` aborts the model call on cancel or at the run ceiling.
-    let execute: (signal: AbortSignal) => Promise<AgentRunOutcome>;
+    // TASK-1086 — a TEXT run streams: its executor hands each piece to the run's sink as it arrives.
+    let execute: (signal: AbortSignal, sink: AgentRunSink) => Promise<AgentRunOutcome>;
     if (resolved.task === AgentTask.TEXT_GENERATION) {
       await this.precheckText(resolved, tenantId, body);
-      execute = async (signal) => {
-        const answer = await this.executeText(resolved, tenantId, slug, body, signal);
-        return {
-          output: answer.output,
-          tokens: { in: answer.usage?.promptTokens ?? 0, out: answer.usage?.completionTokens ?? 0 },
-        };
-      };
+      execute = (signal, sink) => this.executeTextStreamed(resolved, tenantId, slug, body, signal, sink);
     } else if (resolved.task === AgentTask.NAMED_ENTITY_RECOGNITION) {
       await this.precheckNer(resolved, tenantId, body);
       execute = async (signal) => ({ output: (await this.executeNer(resolved, tenantId, slug, body, signal)).output, tokens: { in: 0, out: 0 } });
@@ -806,6 +1000,7 @@ export class AgentController {
       body: body ?? {},
       idempotencyKey: key,
       principal,
+      test: isTestRunKind(runKind),
       execute,
     });
     return { runId: state.runId, status: state.status, links: agentRunLinks(state.slug, state.runId) };

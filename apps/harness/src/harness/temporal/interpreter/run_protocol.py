@@ -355,6 +355,8 @@ RUN_EVENT_DATA_SCHEMAS: dict[str, dict[str, Any]] = {
             "durationMs": _INT0,
             "error": _ERROR,
             "tokens": _TOKENS,
+            # TASK-1086: the notices of the guardrail block that failed the run (optional).
+            "guardrailNotices": {"type": "array", "items": _NOTICE},
         },
         ["status", "durationMs", "error"],
     ),
@@ -752,11 +754,11 @@ def run_event_problems(
 
 def _notices_of(type_: str, data: Mapping[str, Any]) -> list[Any]:
     """The notices an event carries: `guardrail.notice`'s payload, or
-    `run.completed.guardrailNotices`."""
+    `run.completed` / `run.failed` (TASK-1086) `.guardrailNotices`."""
     if type_ == "guardrail.notice":
         return [data]
     notices = data.get("guardrailNotices")
-    if type_ == "run.completed" and isinstance(notices, list):
+    if type_ in ("run.completed", "run.failed") and isinstance(notices, list):
         return notices
     return []
 

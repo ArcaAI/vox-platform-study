@@ -115,6 +115,7 @@ export * from './usageLedger';
 export * from './priceBook';
 // TASK-1083 — server-measured latency / ttft / tokens / cost estimate for test runs.
 export * from './run-metrics';
+export * from './agent-run-history';
 // RBAC services exposed for controllers (closes C-10 / H-9).
 export * from './rbac';
 // TASK-959 §5.2 — the nightly per-(tenant, storage class) GB-day snapshot.

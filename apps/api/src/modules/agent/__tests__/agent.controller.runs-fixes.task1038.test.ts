@@ -16,6 +16,7 @@ import { AgentController } from '../agent.controller';
 import { AgentRunService } from '../agent-run.service';
 import { FakeAgentRunRedis } from './fake-agent-run-redis';
 import { FakeWorkflowRunRepository } from './fake-workflow-run-repository';
+import { modeAwareInvokeText } from './fake-text-stream';
 
 const TENANT = '50000000-0000-0000-0000-000000000000';
 const OTHER_TENANT = '51000000-0000-0000-0000-000000000000';
@@ -84,7 +85,10 @@ function make(tenantId: string = TENANT) {
   const resolver = { resolve: vi.fn(async () => RESOLVED) };
   const invocation = {
     inputProblems: vi.fn(() => [] as string[]),
-    invokeText: vi.fn(async () => ({ text: 'The note.', provider: 'lm-studio', model: 'gpt-x', usage: { promptTokens: 10, completionTokens: 3 } })),
+    // TASK-1086 — a TEXT run now calls TEXT in stream mode (token frames); the fake honours the mode.
+    invokeText: vi.fn(
+      modeAwareInvokeText({ text: 'The note.', provider: 'lm-studio', model: 'gpt-x', usage: { promptTokens: 10, completionTokens: 3 } }),
+    ),
     invokeNer: vi.fn(),
   };
   const cls = { get: vi.fn((key: string) => (key === 'tenantId' ? tenantId : key === 'user' ? { id: 'u1' } : undefined)) };

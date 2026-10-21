@@ -623,6 +623,52 @@
       "apiExcluded": false
     },
     {
+      "controller": "AgentRunHistoryController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/admin/agents/{slug}/runs",
+      "routePath": "/admin/agents/:slug/runs",
+      "svcScopes": [
+        "svc:admin:agent:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Agent"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AgentRunHistoryController",
+      "handler": "get",
+      "method": "GET",
+      "path": "/api/v1/admin/agents/{slug}/runs/{runId}",
+      "routePath": "/admin/agents/:slug/runs/:runId",
+      "svcScopes": [
+        "svc:admin:agent:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Agent"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "AgentAdminController",
       "handler": "sync",
       "method": "POST",

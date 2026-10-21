@@ -1491,6 +1491,417 @@
         ],
         "type": "object"
       },
+      "AgentRunCallerResponse": {
+        "properties": {
+          "displayName": {
+            "description": "The user’s name, the API key’s name, or the service account’s display name; null when unknown.",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "description": "The user, API key or service account id.",
+            "type": "string"
+          },
+          "type": {
+            "description": "The credential class that started the run.",
+            "enum": [
+              "user",
+              "apiKey",
+              "serviceAccount"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "AgentRunDetailResponse": {
+        "properties": {
+          "agentVersionId": {
+            "type": "string"
+          },
+          "at": {
+            "description": "When the run started (ISO-8601).",
+            "type": "string"
+          },
+          "caller": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentRunCallerResponse"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "costEstimate": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunCostEstimateResponse"
+              }
+            ],
+            "description": "Price-book estimate — never an invoice line.",
+            "nullable": true,
+            "type": "object"
+          },
+          "endedAt": {
+            "description": "When it ended (ISO-8601); null while running.",
+            "nullable": true,
+            "type": "string"
+          },
+          "errorCode": {
+            "description": "The fixed error code of a failed run (`GUARDRAIL_BLOCKED`, `MODEL_ERROR`, …).",
+            "nullable": true,
+            "type": "string"
+          },
+          "guardrail": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentRunGuardrailResponse"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "guardrailOutcome": {
+            "description": "Null for a task the guardrail does not screen, or a run recorded before TASK-1086.",
+            "enum": [
+              "passed",
+              "warned",
+              "blocked"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "input": {
+            "description": "The request body (masked unless revealed).",
+            "nullable": true,
+            "type": "object"
+          },
+          "kind": {
+            "enum": [
+              "test",
+              "real"
+            ],
+            "type": "string"
+          },
+          "latencyMs": {
+            "description": "Server-measured latency (TEXT’s own clock when reported, else the run’s duration).",
+            "nullable": true,
+            "type": "number"
+          },
+          "masked": {
+            "description": "True unless `reveal=true` was asked: the input and output are then structural placeholders.",
+            "type": "boolean"
+          },
+          "model": {
+            "nullable": true,
+            "type": "string"
+          },
+          "output": {
+            "description": "The agent output (masked unless revealed); null while running or when the run failed.",
+            "nullable": true,
+            "type": "object"
+          },
+          "payload": {
+            "description": "`expired` — removed by the result-retention window; `absent` — never recorded (a run older than the ledger).",
+            "enum": [
+              "present",
+              "expired",
+              "absent"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "nullable": true,
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "source": {
+            "description": "`run` — `POST /agents/{slug}/runs`; `invocation` — `POST /agents/{slug}/invocations`.",
+            "enum": [
+              "run",
+              "invocation"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "RUNNING",
+              "COMPLETED",
+              "FAILED",
+              "CANCELED",
+              "TIMED_OUT"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "enum": [
+              "TEXT_GENERATION",
+              "NAMED_ENTITY_RECOGNITION"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "tokens": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentRunTokensResponse"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "ttftMs": {
+            "description": "Time to the first streamed token; null for a blocking call or when unmeasured.",
+            "nullable": true,
+            "type": "number"
+          },
+          "versionNumber": {
+            "description": "The published version the run resolved.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "runId",
+          "at",
+          "endedAt",
+          "kind",
+          "source",
+          "task",
+          "versionNumber",
+          "status",
+          "errorCode",
+          "latencyMs",
+          "ttftMs",
+          "tokens",
+          "costEstimate",
+          "provider",
+          "model",
+          "guardrailOutcome",
+          "caller",
+          "agentVersionId",
+          "masked",
+          "payload",
+          "input",
+          "output",
+          "guardrail"
+        ],
+        "type": "object"
+      },
+      "AgentRunGuardrailResponse": {
+        "properties": {
+          "code": {
+            "description": "The block’s fixed code (`CONTENT_BLOCKED…`).",
+            "nullable": true,
+            "type": "string"
+          },
+          "notices": {
+            "description": "PHI-free `GuardrailNotice` v1 objects (check ids, categories, fixed message keys).",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "passed",
+              "warned",
+              "blocked"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "code",
+          "notices"
+        ],
+        "type": "object"
+      },
+      "AgentRunHistoryItemResponse": {
+        "properties": {
+          "at": {
+            "description": "When the run started (ISO-8601).",
+            "type": "string"
+          },
+          "caller": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentRunCallerResponse"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "costEstimate": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RunCostEstimateResponse"
+              }
+            ],
+            "description": "Price-book estimate — never an invoice line.",
+            "nullable": true,
+            "type": "object"
+          },
+          "endedAt": {
+            "description": "When it ended (ISO-8601); null while running.",
+            "nullable": true,
+            "type": "string"
+          },
+          "errorCode": {
+            "description": "The fixed error code of a failed run (`GUARDRAIL_BLOCKED`, `MODEL_ERROR`, …).",
+            "nullable": true,
+            "type": "string"
+          },
+          "guardrailOutcome": {
+            "description": "Null for a task the guardrail does not screen, or a run recorded before TASK-1086.",
+            "enum": [
+              "passed",
+              "warned",
+              "blocked"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "test",
+              "real"
+            ],
+            "type": "string"
+          },
+          "latencyMs": {
+            "description": "Server-measured latency (TEXT’s own clock when reported, else the run’s duration).",
+            "nullable": true,
+            "type": "number"
+          },
+          "model": {
+            "nullable": true,
+            "type": "string"
+          },
+          "provider": {
+            "nullable": true,
+            "type": "string"
+          },
+          "runId": {
+            "type": "string"
+          },
+          "source": {
+            "description": "`run` — `POST /agents/{slug}/runs`; `invocation` — `POST /agents/{slug}/invocations`.",
+            "enum": [
+              "run",
+              "invocation"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "RUNNING",
+              "COMPLETED",
+              "FAILED",
+              "CANCELED",
+              "TIMED_OUT"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "enum": [
+              "TEXT_GENERATION",
+              "NAMED_ENTITY_RECOGNITION"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "tokens": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentRunTokensResponse"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "ttftMs": {
+            "description": "Time to the first streamed token; null for a blocking call or when unmeasured.",
+            "nullable": true,
+            "type": "number"
+          },
+          "versionNumber": {
+            "description": "The published version the run resolved.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "runId",
+          "at",
+          "endedAt",
+          "kind",
+          "source",
+          "task",
+          "versionNumber",
+          "status",
+          "errorCode",
+          "latencyMs",
+          "ttftMs",
+          "tokens",
+          "costEstimate",
+          "provider",
+          "model",
+          "guardrailOutcome",
+          "caller"
+        ],
+        "type": "object"
+      },
+      "AgentRunHistoryPageResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AgentRunHistoryItemResponse"
+            },
+            "type": "array"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "nextCursor": {
+            "description": "Opaque cursor for the next page, or null at the end.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "hasMore",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "AgentRunTokensResponse": {
+        "properties": {
+          "input": {
+            "nullable": true,
+            "type": "number"
+          },
+          "output": {
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "input",
+          "output"
+        ],
+        "type": "object"
+      },
       "AgentSummaryListResponse": {
         "properties": {
           "data": {
@@ -40566,6 +40977,163 @@
         ]
       }
     },
+    "/api/v1/admin/agents/{slug}/runs": {
+      "get": {
+        "description": "Every run of the lineage in the caller tenant — `POST /agents/{slug}/runs` and every synchronous invocation — with its version, status, server-measured latency and tokens, the price-book cost estimate, the guardrail outcome and the caller. `kind=test` narrows to the console’s test runs, `kind=real` to every other caller. A row carries NO input or output; read one run for those.",
+        "operationId": "AgentRunHistoryController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Opaque cursor from the previous page’s `nextCursor`.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size (1–100, default 20).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "description": "Narrow to one run status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "RUNNING",
+                "COMPLETED",
+                "FAILED",
+                "CANCELED",
+                "TIMED_OUT"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`test` — the console’s test panels; `real` — every other caller.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "test",
+                "real"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRunHistoryPageResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "A malformed cursor or filter, or no tenant context."
+          },
+          "404": {
+            "description": "Not one of the caller tenant’s agents — one answer for unknown and foreign."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "List an agent’s runs (newest first, keyset-paginated)",
+        "tags": [
+          "admin-agents"
+        ]
+      }
+    },
+    "/api/v1/admin/agents/{slug}/runs/{runId}": {
+      "get": {
+        "description": "The input and output are PHI: by default every value is replaced by a placeholder that keeps only the structure and string lengths. `reveal=true` returns them unmasked and writes the read to the audit log. `payload` says whether they are present, expired by the result-retention window, or were never recorded.",
+        "operationId": "AgentRunHistoryController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "runId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Return the input and output unmasked. Every reveal is written to the audit log.",
+            "in": "query",
+            "name": "reveal",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentRunDetailResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "No tenant context."
+          },
+          "404": {
+            "description": "Another tenant’s run, a run of another agent, or an unknown run — one answer."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "One agent run, with its input and output (masked unless revealed)",
+        "tags": [
+          "admin-agents"
+        ]
+      }
+    },
     "/api/v1/admin/agents/{slug}/sync": {
       "post": {
         "description": "For an administrator who manages several tenants. Every target gets a DRAFT of the same version, in ONE transaction — either all of them received it or none did. The source must be the caller’s OWN agent (a SYSTEM template is already visible everywhere), and only SYSTEM-owned prompt-template and MCP bindings cross the boundary. This is NOT the Global → SYSTEM promotion path, which stays with `POST /admin/agent-promotions`.",
@@ -69462,6 +70030,19 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "TASK-1086 — `test` records the call as a TEST run in the agent run history (the console’s test panels). Default `real`.",
+            "in": "query",
+            "name": "runKind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "test",
+                "real"
+              ],
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -69561,6 +70142,19 @@
             "name": "Idempotency-Key",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "TASK-1086 — `test` records the run as a TEST run in the agent run history. Default `real`.",
+            "in": "query",
+            "name": "runKind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "test",
+                "real"
+              ],
               "type": "string"
             }
           }
