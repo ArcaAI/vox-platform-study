@@ -118,7 +118,9 @@ export class TemplateUsageService {
 
     const workflows: TemplateUsageWorkflowResponse[] = workflowRows
       .filter(
-        (row) => carriesKey(row.graph, 'documentTemplateId', (value) => value === id) || carriesKey(row.graph, 'documentTemplateSlug', (value) => value === slug),
+        (row) =>
+          carriesKey(row.graph, 'documentTemplateId', (value) => value === id) ||
+          carriesKey(row.graph, 'documentTemplateSlug', (value) => value === slug),
       )
       .map((row) => ({ id: row.id, slug: row.slug, versionNumber: row.versionNumber }));
 

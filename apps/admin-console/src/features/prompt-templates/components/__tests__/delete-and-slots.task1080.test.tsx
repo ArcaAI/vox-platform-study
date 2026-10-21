@@ -1,6 +1,10 @@
 /**
  * TASK-1080 F13 F22 — the department-slot dialog's Reload must refetch the departments (their row
  * version is the OCC token), and the delete confirm must not pretend to know where a prompt is used.
+ *
+ * TASK-1081 — F22 left a sentence admitting HOPE could not say; `GET :id/where-used` now can, so the
+ * confirm shows the real referrers, and says "couldn't check" (while still allowing the delete) when
+ * the lookup fails.
  */
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +32,9 @@ const TPL: PromptTemplate = {
 
 let departmentVersion = 3;
 let departmentReads = 0;
+/** `null` = the where-used lookup fails with a 500. */
+let whereUsed: unknown = { count: 0, agents: [], workflows: [], departments: [] };
+const deletes: string[] = [];
 
 function stub() {
   departmentReads = 0;
@@ -59,8 +66,13 @@ function stub() {
       }
       if (method === 'POST' && path.endsWith('/assign-department')) return Response.json({ message: 'stale' }, { status: 412 });
       if (path === '/api/hope/admin/prompt-templates') return Response.json({ data: [TPL], count: 1, limit: 10, page: 1 });
+      if (method === 'DELETE' && path === '/api/hope/admin/prompt-templates/pt-1') {
+        deletes.push(path);
+        return Response.json({ ...TPL, resourceStatus: 'DELETED' });
+      }
       if (path === '/api/hope/admin/prompt-templates/pt-1') return Response.json(TPL, { headers: { etag: '"2"' } });
       if (path.endsWith('/versions')) return Response.json([]);
+      if (path.endsWith('/where-used')) return whereUsed === null ? Response.json({ message: 'boom' }, { status: 500 }) : Response.json(whereUsed);
       if (path.endsWith('/usage')) return Response.json({ totalUsages: 0, lastUsedAt: null });
       return Response.json({});
     }),
@@ -70,6 +82,8 @@ function stub() {
 afterEach(() => {
   vi.unstubAllGlobals();
   departmentVersion = 3;
+  whereUsed = { count: 0, agents: [], workflows: [], departments: [] };
+  deletes.length = 0;
   cleanup();
 });
 
@@ -92,14 +106,48 @@ describe('Department slot dialog (F13)', () => {
   });
 });
 
-describe('Delete confirm (F22)', () => {
-  it('tells the admin that where the prompt is used is not shown, instead of implying it was checked', async () => {
+describe('Delete confirm (F22, TASK-1081)', () => {
+  async function openConfirm() {
     stub();
     renderWithProviders(<PromptTemplatesScreen />, { searchParams: '?tab=templates&template=pt-1' });
-
     fireEvent.click(await screen.findByRole('button', { name: /^delete$/i }));
-    const confirm = await screen.findByRole('alertdialog');
-    expect(within(confirm).getByText(/cannot show which agents, departments or workflows use this prompt/i)).toBeTruthy();
+    return screen.findByRole('alertdialog');
+  }
+
+  it('shows what still uses the prompt — counted, named and linked — instead of admitting it cannot say', async () => {
+    whereUsed = {
+      count: 3,
+      agents: [{ slug: 'scribe', versionNumber: 2, status: 'PUBLISHED' }],
+      workflows: [{ id: 'wf-1', slug: 'soap', versionNumber: 4 }],
+      departments: [{ id: 'd-1', name: 'Cardiology', slots: ['revisit'] }],
+    };
+    const confirm = await openConfirm();
+
+    expect(await within(confirm).findByText('Used by 3')).toBeTruthy();
+    expect(within(confirm).getByRole('link', { name: 'scribe' }).getAttribute('href')).toBe('/agents?slug=scribe');
+    expect(within(confirm).getByRole('link', { name: 'soap' }).getAttribute('href')).toBe('/workflow-studio/wf-1');
+    expect(within(confirm).getByRole('link', { name: 'Cardiology' }).getAttribute('href')).toBe('/departments?dept=d-1');
+    expect(within(confirm).queryByText(/cannot show which agents/i)).toBeNull();
     expect(within(confirm).queryByText(/detaches it from consultations/i)).toBeNull();
+  });
+
+  it('says so when nothing uses it', async () => {
+    const confirm = await openConfirm();
+
+    expect(await within(confirm).findByText(/nothing uses this prompt right now/i)).toBeTruthy();
+  });
+
+  it('says it could not check — and still lets the admin delete — when the lookup fails', async () => {
+    whereUsed = null;
+    const confirm = await openConfirm();
+
+    expect(await within(confirm).findByText(/couldn.t check where this prompt is used/i)).toBeTruthy();
+    expect(within(confirm).queryByText(/nothing uses/i)).toBeNull();
+
+    fireEvent.change(within(confirm).getByRole('textbox'), { target: { value: 'Cardiology Notes' } });
+    const action = within(confirm).getByRole('button', { name: 'Delete Prompt' }) as HTMLButtonElement;
+    await waitFor(() => expect(action.disabled).toBe(false));
+    fireEvent.click(action);
+    await waitFor(() => expect(deletes).toHaveLength(1));
   });
 });

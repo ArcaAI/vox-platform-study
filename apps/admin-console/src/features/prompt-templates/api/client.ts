@@ -25,6 +25,7 @@ import type {
   ListTemplatesParams,
   ListUsageRecordsParams,
   PromptTemplate,
+  PromptTemplateWhereUsed,
   PromptTestAck,
   PromptTestResult,
   PromptUsageAnalytics,
@@ -138,6 +139,11 @@ export async function finalizeTemplateTest(
 /** All-time per-template usage stats. */
 export function getUsageStats(id: string): Promise<PromptUsageStats> {
   return getJson(`${templatePath(id)}/usage`);
+}
+
+/** TASK-1081 — the agents, workflows and departments that still use one template. */
+export function getWhereUsed(id: string): Promise<PromptTemplateWhereUsed> {
+  return getJson(`${templatePath(id)}/where-used`);
 }
 
 /** Tenant usage aggregates by department/doctor/day; optionally per template. */

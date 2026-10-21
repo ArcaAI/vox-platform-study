@@ -52,10 +52,16 @@ export class PromptTemplateWhereUsedResponse {
   })
   count: number;
 
-  @ApiProperty({ type: [TemplateUsageAgentResponse], description: 'Agent versions (any non-deleted status) that bind the template, directly or as a composite fragment.' })
+  @ApiProperty({
+    type: [TemplateUsageAgentResponse],
+    description: 'Agent versions (any non-deleted status) that bind the template, directly or as a composite fragment.',
+  })
   agents: TemplateUsageAgentResponse[];
 
-  @ApiProperty({ type: [TemplateUsageWorkflowResponse], description: 'Workflow versions (any non-deleted status) whose graph pins the template on a node, delegate or policy.' })
+  @ApiProperty({
+    type: [TemplateUsageWorkflowResponse],
+    description: 'Workflow versions (any non-deleted status) whose graph pins the template on a node, delegate or policy.',
+  })
   workflows: TemplateUsageWorkflowResponse[];
 
   @ApiProperty({ type: [TemplateUsageDepartmentResponse], description: 'Departments whose prompt slots point at the template.' })
@@ -78,7 +84,9 @@ export class DocumentTemplateUsageResponse {
   @ApiProperty({ type: [TemplateUsageAgentResponse], description: 'Agent versions whose `instruction.documentTemplate.slug` names the template.' })
   agents: TemplateUsageAgentResponse[];
 
-  @ApiProperty({ type: [TemplateUsageWorkflowResponse], description: 'Workflow versions with a node bound to the template by `documentTemplateId` or `documentTemplateSlug`.' })
+  @ApiProperty({
+    type: [TemplateUsageWorkflowResponse],
+    description: 'Workflow versions with a node bound to the template by `documentTemplateId` or `documentTemplateSlug`.',
+  })
   workflows: TemplateUsageWorkflowResponse[];
 }
-

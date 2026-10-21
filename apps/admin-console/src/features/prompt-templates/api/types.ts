@@ -5,6 +5,7 @@
  */
 
 import type { ResourceStatus } from '@/shared/api';
+import type { UsageAgentRef, UsageDepartmentRef, UsageWorkflowRef } from '@/shared/where-used';
 
 export type PromptTemplateCategory = 'SYSTEM' | 'SUMMARY' | 'DNA_ANALYSIS' | 'CUSTOM';
 /**
@@ -271,6 +272,18 @@ export interface PromptTestResult {
 export interface PromptUsageStats {
   totalUsages: number;
   lastUsedAt: string | null;
+}
+
+/**
+ * GET :id/where-used (TASK-1081) — what still depends on the template. `count` counts agent and
+ * workflow LINEAGES plus departments (four versions of one agent are one referrer); the arrays are
+ * version rows.
+ */
+export interface PromptTemplateWhereUsed {
+  count: number;
+  agents: UsageAgentRef[];
+  workflows: UsageWorkflowRef[];
+  departments: UsageDepartmentRef[];
 }
 
 export interface PromptUsageByDepartment {

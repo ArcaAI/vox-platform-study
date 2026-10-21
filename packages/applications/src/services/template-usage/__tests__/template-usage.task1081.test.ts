@@ -91,7 +91,13 @@ describe('TemplateUsageService.promptTemplateUsage', () => {
   it('finds a workflow that pins the template on a node, and on a nested policy', async () => {
     const { service } = makeService({
       workflowRows: [
-        { id: 'wf-soap-3', slug: 'soap', versionNumber: 3, status: PUBLISHED, graph: { nodes: [{ id: 'n1', type: 'core.agent', config: { promptTemplateId: PROMPT_ID } }] } },
+        {
+          id: 'wf-soap-3',
+          slug: 'soap',
+          versionNumber: 3,
+          status: PUBLISHED,
+          graph: { nodes: [{ id: 'n1', type: 'core.agent', config: { promptTemplateId: PROMPT_ID } }] },
+        },
         {
           id: 'wf-guarded-1',
           slug: 'guarded',
@@ -99,7 +105,13 @@ describe('TemplateUsageService.promptTemplateUsage', () => {
           status: DRAFT,
           graph: { nodes: [{ id: 'n1', type: 'core.action', config: { policies: [{ kind: 'grounding', promptTemplateId: PROMPT_ID }] } }] },
         },
-        { id: 'wf-unrelated', slug: 'unrelated', versionNumber: 1, status: PUBLISHED, graph: { nodes: [{ id: 'n1', config: { promptTemplateId: OTHER_PROMPT_ID } }] } },
+        {
+          id: 'wf-unrelated',
+          slug: 'unrelated',
+          versionNumber: 1,
+          status: PUBLISHED,
+          graph: { nodes: [{ id: 'n1', config: { promptTemplateId: OTHER_PROMPT_ID } }] },
+        },
       ],
     });
 
@@ -115,8 +127,26 @@ describe('TemplateUsageService.promptTemplateUsage', () => {
   it('finds the departments whose prompt slots point at it, and says which slot', async () => {
     const { service, departmentRepo } = makeService({
       departments: [
-        { id: 'd1', tenantId: TENANT, name: 'Cardiology', code: 'CARD', preSummaryPromptId: PROMPT_ID, newPatientPromptId: null, revisitPromptId: PROMPT_ID, dnaWritingStylePromptId: null },
-        { id: 'd2', tenantId: TENANT, name: null, code: 'RAD', preSummaryPromptId: null, newPatientPromptId: null, revisitPromptId: null, dnaWritingStylePromptId: PROMPT_ID },
+        {
+          id: 'd1',
+          tenantId: TENANT,
+          name: 'Cardiology',
+          code: 'CARD',
+          preSummaryPromptId: PROMPT_ID,
+          newPatientPromptId: null,
+          revisitPromptId: PROMPT_ID,
+          dnaWritingStylePromptId: null,
+        },
+        {
+          id: 'd2',
+          tenantId: TENANT,
+          name: null,
+          code: 'RAD',
+          preSummaryPromptId: null,
+          newPatientPromptId: null,
+          revisitPromptId: null,
+          dnaWritingStylePromptId: PROMPT_ID,
+        },
       ],
     });
 
@@ -132,7 +162,18 @@ describe('TemplateUsageService.promptTemplateUsage', () => {
   it('counts the department a DEPARTMENT_DEFAULT template is the default for', async () => {
     const { service, departmentRepo } = makeService({
       prompt: { id: PROMPT_ID, tenantId: TENANT, departmentId: 'd9' },
-      departments: [{ id: 'd9', tenantId: TENANT, name: 'Oncology', code: 'ONC', preSummaryPromptId: null, newPatientPromptId: null, revisitPromptId: null, dnaWritingStylePromptId: null }],
+      departments: [
+        {
+          id: 'd9',
+          tenantId: TENANT,
+          name: 'Oncology',
+          code: 'ONC',
+          preSummaryPromptId: null,
+          newPatientPromptId: null,
+          revisitPromptId: null,
+          dnaWritingStylePromptId: null,
+        },
+      ],
     });
 
     const usage = await service.promptTemplateUsage(PROMPT_ID);
@@ -143,12 +184,28 @@ describe('TemplateUsageService.promptTemplateUsage', () => {
 
   it('counts LINEAGES, not version rows: four versions of one agent are one referrer', async () => {
     const { service } = makeService({
-      agentRows: [1, 2, 3, 4].map((versionNumber) => ({ slug: 'scribe', versionNumber, status: PUBLISHED, instruction: { promptTemplateId: PROMPT_ID } })),
+      agentRows: [1, 2, 3, 4].map((versionNumber) => ({
+        slug: 'scribe',
+        versionNumber,
+        status: PUBLISHED,
+        instruction: { promptTemplateId: PROMPT_ID },
+      })),
       workflowRows: [
         { id: 'wf-soap-1', slug: 'soap', versionNumber: 1, status: PUBLISHED, graph: { nodes: [{ config: { promptTemplateId: PROMPT_ID } }] } },
         { id: 'wf-soap-2', slug: 'soap', versionNumber: 2, status: DRAFT, graph: { nodes: [{ config: { promptTemplateId: PROMPT_ID } }] } },
       ],
-      departments: [{ id: 'd1', tenantId: TENANT, name: 'Cardiology', code: null, preSummaryPromptId: PROMPT_ID, newPatientPromptId: null, revisitPromptId: null, dnaWritingStylePromptId: null }],
+      departments: [
+        {
+          id: 'd1',
+          tenantId: TENANT,
+          name: 'Cardiology',
+          code: null,
+          preSummaryPromptId: PROMPT_ID,
+          newPatientPromptId: null,
+          revisitPromptId: null,
+          dnaWritingStylePromptId: null,
+        },
+      ],
     });
 
     const usage = await service.promptTemplateUsage(PROMPT_ID);
@@ -180,7 +237,7 @@ describe('TemplateUsageService.promptTemplateUsage', () => {
     expect(departmentRepo.findReferencingPromptTemplate).not.toHaveBeenCalled();
   });
 
-  it('reads each relation once, in the TEMPLATE\'s tenant (no N+1)', async () => {
+  it("reads each relation once, in the TEMPLATE's tenant (no N+1)", async () => {
     const { service, agentRepo, workflowRepo, departmentRepo } = makeService({
       agentRows: [1, 2, 3].map((n) => ({ slug: `a${n}`, versionNumber: 1, status: PUBLISHED, instruction: { promptTemplateId: PROMPT_ID } })),
     });
@@ -194,7 +251,7 @@ describe('TemplateUsageService.promptTemplateUsage', () => {
     expect(departmentRepo.findReferencingPromptTemplate).toHaveBeenCalledTimes(1);
   });
 
-  it('with no caller tenant (a platform admin outside any tenant) reads the template\'s own tenant', async () => {
+  it("with no caller tenant (a platform admin outside any tenant) reads the template's own tenant", async () => {
     const { service, agentRepo } = makeService({ callerTenant: undefined, prompt: { id: PROMPT_ID, tenantId: OTHER, departmentId: null } });
 
     await service.promptTemplateUsage(PROMPT_ID);
@@ -207,13 +264,30 @@ describe('TemplateUsageService.documentTemplateUsage', () => {
   it('finds an agent that produces the document by slug, and a workflow that binds it by id or by slug', async () => {
     const { service } = makeService({
       agentRows: [
-        { slug: 'scribe', versionNumber: 4, status: PUBLISHED, instruction: { promptTemplateId: PROMPT_ID, documentTemplate: { slug: 'soap-note' } } },
+        {
+          slug: 'scribe',
+          versionNumber: 4,
+          status: PUBLISHED,
+          instruction: { promptTemplateId: PROMPT_ID, documentTemplate: { slug: 'soap-note' } },
+        },
         { slug: 'other', versionNumber: 1, status: PUBLISHED, instruction: { documentTemplate: { slug: 'discharge' } } },
       ],
       workflowRows: [
-        { id: 'wf-by-id', slug: 'by-id', versionNumber: 1, status: PUBLISHED, graph: { nodes: [{ config: { documentTemplateId: 'doc-1', documentVersionNumber: 2 } }] } },
+        {
+          id: 'wf-by-id',
+          slug: 'by-id',
+          versionNumber: 1,
+          status: PUBLISHED,
+          graph: { nodes: [{ config: { documentTemplateId: 'doc-1', documentVersionNumber: 2 } }] },
+        },
         { id: 'wf-by-slug', slug: 'by-slug', versionNumber: 2, status: DRAFT, graph: { nodes: [{ config: { documentTemplateSlug: 'soap-note' } }] } },
-        { id: 'wf-elsewhere', slug: 'elsewhere', versionNumber: 1, status: PUBLISHED, graph: { nodes: [{ config: { documentTemplateId: 'doc-2', documentTemplateSlug: 'discharge' } }] } },
+        {
+          id: 'wf-elsewhere',
+          slug: 'elsewhere',
+          versionNumber: 1,
+          status: PUBLISHED,
+          graph: { nodes: [{ config: { documentTemplateId: 'doc-2', documentTemplateSlug: 'discharge' } }] },
+        },
       ],
     });
 
@@ -239,7 +313,7 @@ describe('TemplateUsageService.documentTemplateUsage', () => {
     expect(await service.documentTemplateUsage('doc-1')).toEqual({ count: 0, isTenantDefault: false, agents: [], workflows: [] });
   });
 
-  it('answers 404 for an unknown id and for another tenant\'s template, reading nothing', async () => {
+  it("answers 404 for an unknown id and for another tenant's template, reading nothing", async () => {
     const unknown = makeService({ document: null });
     await expect(unknown.service.documentTemplateUsage('doc-1')).rejects.toBeInstanceOf(NotFoundException);
 

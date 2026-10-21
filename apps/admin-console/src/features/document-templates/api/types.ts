@@ -14,7 +14,20 @@
  * author type a value outside them.
  */
 
+import type { UsageAgentRef, UsageWorkflowRef } from '@/shared/where-used';
+
 export type DocumentTemplateStatus = 'DRAFT' | 'PUBLISHED' | 'APPROVED';
+
+/**
+ * GET :id/usage (TASK-1081) — what still depends on the template. `count` counts agent and workflow
+ * LINEAGES, plus one when it is the tenant default; the arrays are version rows.
+ */
+export interface DocumentTemplateUsage {
+  count: number;
+  isTenantDefault: boolean;
+  agents: UsageAgentRef[];
+  workflows: UsageWorkflowRef[];
+}
 
 export interface DocumentTemplate {
   id: string;

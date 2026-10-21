@@ -24,14 +24,16 @@ describe('AgentRepository.findInstructionRowsForTenant', () => {
     return { repo: new AgentRepository(uow as never), delegate };
   }
 
-  it('selects identity + instruction only, for the tenant\'s live rows, ordered by slug then version', async () => {
+  it("selects identity + instruction only, for the tenant's live rows, ordered by slug then version", async () => {
     const { repo, delegate } = makeRepo([
       { tenantId: TENANT, slug: 'scribe', versionNumber: 2, status: WorkflowDefinitionStatus.PUBLISHED, instruction: { promptTemplateId: 'p1' } },
     ]);
 
     const result = await repo.findInstructionRowsForTenant(TENANT);
 
-    expect(result).toEqual([{ slug: 'scribe', versionNumber: 2, status: WorkflowDefinitionStatus.PUBLISHED, instruction: { promptTemplateId: 'p1' } }]);
+    expect(result).toEqual([
+      { slug: 'scribe', versionNumber: 2, status: WorkflowDefinitionStatus.PUBLISHED, instruction: { promptTemplateId: 'p1' } },
+    ]);
     const args = delegate.findMany.mock.calls[0][0];
     expect(args.where).toMatchObject({ tenantId: TENANT, resourceStatus: ResourceStatusType.ENABLED });
     expect(args.select).toEqual({ tenantId: true, slug: true, versionNumber: true, status: true, instruction: true });
@@ -57,7 +59,7 @@ describe('WorkflowDefinitionRepository.findGraphRowsForTenant', () => {
     return { repo: new WorkflowDefinitionRepository(uow as never), delegate };
   }
 
-  it('selects identity + graph only, for the tenant\'s live rows', async () => {
+  it("selects identity + graph only, for the tenant's live rows", async () => {
     const { repo, delegate } = makeRepo([
       { id: 'wf-3', tenantId: TENANT, slug: 'soap', versionNumber: 3, status: WorkflowDefinitionStatus.DRAFT, graph: { nodes: [] } },
     ]);
@@ -110,9 +112,7 @@ describe('DepartmentRepository.findReferencingPromptTemplate', () => {
   });
 
   it('drops a department that belongs to another tenant', async () => {
-    const { repo } = makeRepo([
-      { id: 'd1', tenantId: OTHER, name: 'Theirs', code: 'T', resourceStatus: ResourceStatusType.ENABLED },
-    ]);
+    const { repo } = makeRepo([{ id: 'd1', tenantId: OTHER, name: 'Theirs', code: 'T', resourceStatus: ResourceStatusType.ENABLED }]);
 
     expect(await repo.findReferencingPromptTemplate(TENANT, 'tpl-1', null)).toEqual([]);
   });

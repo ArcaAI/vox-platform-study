@@ -21,6 +21,7 @@ import {
   getUsageAnalytics,
   getUsageStats,
   getUserLabel,
+  getWhereUsed,
   listAgentEvalRuns,
   listDepartments,
   listEvalGoldenCases,
@@ -68,6 +69,14 @@ export function useVersionDiff(id: string, from: number | null, to: number | nul
 
 export function useUsageStats(id: string) {
   return useQuery({ queryKey: promptTemplateKeys.usage(id), queryFn: () => getUsageStats(id), enabled: !!id });
+}
+
+/**
+ * TASK-1081 — what still uses the template. Always re-read when a consumer mounts (`staleTime: 0`):
+ * it backs a destructive confirm, and a consequence list that is minutes old is worse than none.
+ */
+export function useWhereUsed(id: string) {
+  return useQuery({ queryKey: promptTemplateKeys.whereUsed(id), queryFn: () => getWhereUsed(id), enabled: !!id, staleTime: 0, retry: false });
 }
 
 export function useUsageAnalytics(promptTemplateId?: string) {
