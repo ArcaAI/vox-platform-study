@@ -15,6 +15,13 @@
  * unknown policy version yields `PROMPT_SCREENING_UNAVAILABLE` and registers nothing, so a piece is
  * never governed without a verdict. No text is stored or logged — digests, codes and check names.
  *
+ * TASK-1079 r17 (owner decision D3b) — rule R1 stands (a never-screened published prompt is NOT governed), so
+ * the store must be WARM before traffic: the boot backfill starts at once (no delay unless
+ * `governedPrompt.backfillInitialDelayMs` says so), screens the agents the live consultation path uses
+ * (`governedPrompt.backfillPriorityCapabilities`, matched against their `capability:*` tags) and the templates
+ * they pin first, and is throttled (`backfillConcurrency`, `backfillSpacingMs`) so it never saturates
+ * guardrail / NLP.
+ *
  * TASK-1072 — self-heal: the store can be emptied or go stale under a RUNNING gateway (a DB reset after
  * boot left every published agent un-governed until the next restart). A periodic staleness probe, and a
  * debounced probe on a call-time miss, run the backfill whenever a published source has a piece with no
@@ -58,9 +65,20 @@ const VERDICT_TTL_MS = 300_000;
 const VERDICT_CACHE_MAX = 10_000;
 /** Region keys are a digest prefix: unique per distinct text in practice, and never text. */
 const REGION_KEY_CHARS = 16;
-/** The boot backfill's bounded concurrency (sources in flight at once). */
-/** One source at a time: a boot backfill must not saturate NLP (TASK-1047 validation: 2 parallel sources tripped guardrail's breaker). */
-const BACKFILL_CONCURRENCY = 1;
+/**
+ * The boot backfill's bounded concurrency (sources in flight at once), and the pause after each screened
+ * source. One source at a time: a boot backfill must not saturate NLP (TASK-1047 validation: 2 parallel
+ * sources tripped guardrail's breaker). Code defaults; `governedPrompt.backfillConcurrency` /
+ * `governedPrompt.backfillSpacingMs` override them (TASK-1079 r17).
+ */
+const DEFAULT_BACKFILL_CONCURRENCY = 1;
+const DEFAULT_BACKFILL_SPACING_MS = 1_000;
+/**
+ * TASK-1079 r17 — the capabilities the live consultation path depends on, screened first (warm-start
+ * pre-summary, running note, finalization, fact ledger). `governedPrompt.backfillPriorityCapabilities` overrides.
+ */
+const DEFAULT_BACKFILL_PRIORITY_CAPABILITIES: readonly string[] = ['pre-summary', 'summarization', 'finalization', 'fact-ledger'];
+const CAPABILITY_TAG_PREFIX = 'capability:';
 /**
  * TASK-1049 F2 — a policy-change re-screen: bounded concurrency greater than one (the boot pass's single
  * lane is for a cold NLP), and a short delay so guardrail has dropped its cached config (the gateway
@@ -72,8 +90,11 @@ const DEFAULT_RESCREEN_DELAY_MS = 2_000;
 /** Backfill retry backoff (code defaults; `governedPrompt.backfillRetry{Min,Max}Ms` override them). */
 const DEFAULT_BACKFILL_RETRY_MIN_MS = 30_000;
 const DEFAULT_BACKFILL_RETRY_MAX_MS = 900_000;
-/** The boot pass waits this long (`governedPrompt.backfillInitialDelayMs`) so NLP loads its models first. */
-const DEFAULT_BACKFILL_INITIAL_DELAY_MS = 60_000;
+/**
+ * The boot pass waits this long (`governedPrompt.backfillInitialDelayMs`). 0: the store must be warm before
+ * traffic (TASK-1079 r17); a cold NLP only leaves sources UNAVAILABLE, which the retry backoff picks up.
+ */
+const DEFAULT_BACKFILL_INITIAL_DELAY_MS = 0;
 /**
  * TASK-1072 — the self-heal probe. Code defaults; `governedPrompt.reconcileIntervalMs` (0 = off) and
  * `governedPrompt.reconcileOnMissDebounceMs` override them. The triggered pass runs under a Redis
@@ -174,6 +195,27 @@ interface BackfillSource {
   readonly sourceType: GovernedPromptSourceKind;
   readonly sourceId: string;
   readonly pieces: GovernedPieceInput[];
+  /** TASK-1079 r17 — index into the priority capability list (lower screens first); `Infinity` = not on the live path. */
+  readonly priority: number;
+}
+
+/** The `<name>` of every `capability:<name>` tag. */
+function capabilityNames(tags: readonly string[] | null | undefined): string[] {
+  return (tags ?? []).filter((tag) => tag.startsWith(CAPABILITY_TAG_PREFIX)).map((tag) => tag.slice(CAPABILITY_TAG_PREFIX.length));
+}
+
+/** Every prompt template a frozen `resolvedPrompt` pins (a template body, or the template fragments of a composite). */
+function pinnedTemplateIds(compiledConfig: unknown): string[] {
+  const prompt = (compiledConfig as { resolvedPrompt?: unknown } | null)?.resolvedPrompt as
+    | { source?: unknown; promptTemplateId?: unknown; fragments?: unknown }
+    | null
+    | undefined;
+  if (!prompt || typeof prompt !== 'object') return [];
+  const ids: unknown[] =
+    prompt.source === 'composite' && Array.isArray(prompt.fragments)
+      ? prompt.fragments.map((fragment) => (fragment as { promptTemplateId?: unknown } | null)?.promptTemplateId)
+      : [prompt.promptTemplateId];
+  return ids.filter((id): id is string => typeof id === 'string' && id.length > 0);
 }
 
 function toSourceType(sourceType: GovernedPromptSourceKind): GovernedPromptSourceType {
@@ -478,8 +520,8 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
 
   /**
    * Never blocks boot: the backfill runs in the background and logs its outcome. It starts after
-   * `governedPrompt.backfillInitialDelayMs` (0 = at once) so a cold NLP model load does not trip
-   * guardrail's breaker and leave every source UNAVAILABLE (TASK-1047 validation).
+   * `governedPrompt.backfillInitialDelayMs` (default 0 = at once, TASK-1079 r17) — an operator whose NLP is
+   * slow to load can raise it; sources left UNAVAILABLE by a cold NLP are retried with backoff regardless.
    */
   onApplicationBootstrap(): void {
     const configured =
@@ -704,17 +746,22 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
       return { policyVersion, skipped: 'policy_version_unknown', ...empty };
     }
 
-    const sources = (await this.collectSources()).filter(
-      (source) =>
-        (!options.tenantId || source.tenantId === options.tenantId) &&
-        (!only || only.has(this.sourceKey(source.tenantId, source.sourceType, source.sourceId))),
-    );
+    const sources = (await this.collectSources())
+      .filter(
+        (source) =>
+          (!options.tenantId || source.tenantId === options.tenantId) &&
+          (!only || only.has(this.sourceKey(source.tenantId, source.sourceType, source.sourceId))),
+      )
+      // TASK-1079 r17 — the live consultation path first (a stable sort: ties keep their collected order).
+      .sort((a, b) => a.priority - b.priority || 0);
+    const spacingMs = this.settingMsAllowZero('governedPrompt.backfillSpacingMs', DEFAULT_BACKFILL_SPACING_MS);
+    const concurrency = options.concurrency ?? Math.floor(this.settingMs('governedPrompt.backfillConcurrency', DEFAULT_BACKFILL_CONCURRENCY));
 
     const counts = { alreadyGoverned: 0, screened: 0, passed: 0, failed: 0, unavailable: 0 };
     const failures: GovernedBackfillFailure[] = [];
     let next = 0;
     const worker = async (): Promise<void> => {
-      while (next < sources.length) {
+      while (next < sources.length && !this.destroyed) {
         const source = sources[next++]!;
         const digests = source.pieces.map((piece) => pieceDigest(piece.text));
         // Each source is checked against ITS tenant's policy version (guardrail resolves it per tenant).
@@ -732,15 +779,17 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
         const result = await this.screenAs(source.tenantId, source.tenantId, source.pieces, false);
         if (result.passed) {
           counts.passed += 1;
-          continue;
+        } else {
+          const codes = [...new Set(result.findings.map((finding) => finding.code))];
+          if (codes.every((code) => code === 'PROMPT_SCREENING_UNAVAILABLE')) counts.unavailable += 1;
+          else counts.failed += 1;
+          failures.push({ sourceType: source.sourceType, sourceId: source.sourceId, tenantId: source.tenantId, codes });
         }
-        const codes = [...new Set(result.findings.map((finding) => finding.code))];
-        if (codes.every((code) => code === 'PROMPT_SCREENING_UNAVAILABLE')) counts.unavailable += 1;
-        else counts.failed += 1;
-        failures.push({ sourceType: source.sourceType, sourceId: source.sourceId, tenantId: source.tenantId, codes });
+        // TASK-1079 r17 — space the screens so a burst of published sources never saturates guardrail / NLP.
+        if (spacingMs > 0 && next < sources.length) await this.sleep(spacingMs);
       }
     };
-    await Promise.all(Array.from({ length: Math.min(options.concurrency ?? BACKFILL_CONCURRENCY, sources.length) }, () => worker()));
+    await Promise.all(Array.from({ length: Math.min(concurrency, sources.length) }, () => worker()));
 
     const summary: GovernedBackfillSummary = { policyVersion, sources: sources.length, ...counts, failures };
     if (failures.length > 0) this.logger.warn({ message: 'governed-prompt.backfill.failures', policyVersion, failures });
@@ -748,14 +797,36 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
     return summary;
   }
 
-  /** Every PUBLISHED agent and APPROVED prompt version with at least one static piece. */
+  /**
+   * Every PUBLISHED agent and APPROVED prompt version with at least one static piece, each ranked by the
+   * live-path capability it serves (TASK-1079 r17): an agent by its own `capability:*` tags, a template by the
+   * best-ranked agent that pins it.
+   */
   private async collectSources(): Promise<BackfillSource[]> {
     const [agents, versions] = await Promise.all([this.repository.findPublishedAgentSources(), this.repository.findApprovedVersionSources()]);
+    const priorities = this.priorityCapabilities();
+    const rankOf = (tags: readonly string[] | null | undefined): number => {
+      const ranks = capabilityNames(tags)
+        .map((name) => priorities.indexOf(name))
+        .filter((rank) => rank >= 0);
+      return ranks.length === 0 ? Number.POSITIVE_INFINITY : Math.min(...ranks);
+    };
+    const templateRank = new Map<string, number>();
+    const agentRanks = new Map<string, number>();
+    for (const agent of agents) {
+      const rank = rankOf((agent as { tags?: readonly string[] }).tags);
+      agentRanks.set(agent.id, rank);
+      if (rank === Number.POSITIVE_INFINITY) continue;
+      for (const templateId of pinnedTemplateIds(agent.compiledConfig)) {
+        templateRank.set(templateId, Math.min(templateRank.get(templateId) ?? Number.POSITIVE_INFINITY, rank));
+      }
+    }
     const sources: BackfillSource[] = [
       ...agents.map((agent) => ({
         tenantId: agent.tenantId,
         sourceType: 'AGENT' as const,
         sourceId: agent.id,
+        priority: agentRanks.get(agent.id) ?? Number.POSITIVE_INFINITY,
         pieces: piecesFromResolvedPrompt((agent.compiledConfig as { resolvedPrompt?: unknown } | null)?.resolvedPrompt, {
           sourceType: 'AGENT',
           sourceId: agent.id,
@@ -765,10 +836,26 @@ export class GovernedPromptRegistryService extends BaseService implements IGover
         tenantId: version.tenantId,
         sourceType: 'PROMPT_VERSION' as const,
         sourceId: version.promptTemplateId,
+        priority: templateRank.get(version.promptTemplateId) ?? Number.POSITIVE_INFINITY,
         pieces: version.content ? templateBodyPieces(version.content, version.promptTemplateId) : [],
       })),
     ].filter((source) => source.pieces.length > 0);
     return sources;
+  }
+
+  /** `governedPrompt.backfillPriorityCapabilities`, falling back to the default on anything but a string list. */
+  private priorityCapabilities(): readonly string[] {
+    const configured = this.appSettings?.getValueWithDefault<unknown>('governedPrompt.backfillPriorityCapabilities', DEFAULT_BACKFILL_PRIORITY_CAPABILITIES);
+    return Array.isArray(configured) && configured.every((entry) => typeof entry === 'string')
+      ? (configured as string[])
+      : DEFAULT_BACKFILL_PRIORITY_CAPABILITIES;
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      timer.unref?.();
+    });
   }
 
   /** Test seam: wait for every background screen this instance started. */

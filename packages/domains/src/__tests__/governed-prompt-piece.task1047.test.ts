@@ -166,13 +166,13 @@ describe('GovernedPromptPieceRepository', () => {
 
 describe('GovernedPromptPieceRepository — boot backfill sources', () => {
   it('findPublishedAgentSources reads every PUBLISHED, non-deleted agent across tenants (projection only)', async () => {
-    const agent = { findMany: vi.fn().mockResolvedValue([{ id: 'a1', tenantId: 't-1', compiledConfig: {} }]) };
+    const agent = { findMany: vi.fn().mockResolvedValue([{ id: 'a1', tenantId: 't-1', slug: 's', tags: ['capability:pre-summary'], compiledConfig: {} }]) };
     const { GovernedPromptPieceRepository } = await import('../repositories/generated/core/GovernedPromptPieceRepository');
     const repo = new GovernedPromptPieceRepository({ getDatabaseService: () => ({}) } as never, { baseClient: { agent } } as never);
-    expect(await repo.findPublishedAgentSources()).toEqual([{ id: 'a1', tenantId: 't-1', compiledConfig: {} }]);
+    expect(await repo.findPublishedAgentSources()).toEqual([{ id: 'a1', tenantId: 't-1', slug: 's', tags: ['capability:pre-summary'], compiledConfig: {} }]);
     expect(agent.findMany).toHaveBeenCalledWith({
       where: { status: 'PUBLISHED', resourceStatus: { not: ResourceStatusType.DELETED } },
-      select: { id: true, tenantId: true, compiledConfig: true },
+      select: { id: true, tenantId: true, slug: true, tags: true, compiledConfig: true },
       orderBy: [{ tenantId: 'asc' }, { id: 'asc' }],
     });
   });

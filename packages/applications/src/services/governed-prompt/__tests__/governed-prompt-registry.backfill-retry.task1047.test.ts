@@ -29,7 +29,13 @@ function makeHarness(settings: Record<string, number> = {}) {
   };
   const cls = { get: vi.fn(), run: vi.fn(async (work: () => unknown) => work()) };
   // TASK-1072: the periodic self-heal probe is off here — these tests count the retry timers alone.
-  const effective: Record<string, number> = { 'governedPrompt.backfillInitialDelayMs': 0, 'governedPrompt.reconcileIntervalMs': 0, ...settings };
+  // TASK-1079 r17: spacing 0 — the default pause between screened sources would stall these fake-timer runs.
+  const effective: Record<string, number> = {
+    'governedPrompt.backfillInitialDelayMs': 0,
+    'governedPrompt.backfillSpacingMs': 0,
+    'governedPrompt.reconcileIntervalMs': 0,
+    ...settings,
+  };
   const appSettings = { getValueWithDefault: vi.fn((key: string, fallback: number) => effective[key] ?? fallback) };
   const service = new GovernedPromptRegistryService(
     repository as never,
