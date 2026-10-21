@@ -5,7 +5,15 @@ import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import { ContextItemRepository, ContextItemType, MediaRepository } from '@arcaai/domains';
 import { IBlobStorageService } from '../../baseServices/storage';
-import { assertEqualTenants, createWorkerSession, encryptPhiFields, parseStorageUri } from '../../../common';
+import {
+  assertEqualTenants,
+  createWorkerSession,
+  encryptPhiFields,
+  internalServiceHeaders,
+  parseStorageUri,
+  resolveInternalAccessToken,
+  TENANTLESS,
+} from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
 import { SecretsService } from '../../baseServices/_meta/secrets';
 import { TenantSettingsService } from '../../settings-registry/tenant-settings.service';
@@ -170,7 +178,7 @@ export class OcrEnrichmentProcessor {
 
         const bytes = await this.blobStorage.getObject({ bucket: location.bucket, key: location.key });
         const fileName = typeof meta.fileName === 'string' ? meta.fileName : 'upload';
-        const extracted = await this.callNlpExtract(bytes, fileName);
+        const extracted = await this.callNlpExtract(bytes, fileName, tenantId);
         const text = (extracted.text ?? '').trim();
         if (!text) {
           // OCR yielded nothing (truly unreadable scan) → keep the filename label.
@@ -238,13 +246,26 @@ export class OcrEnrichmentProcessor {
     });
   }
 
-  private async callNlpExtract(bytes: Buffer, fileName: string): Promise<NlpExtractResult> {
+  private async callNlpExtract(bytes: Buffer, fileName: string, tenantId: string): Promise<NlpExtractResult> {
     // Multipart upload — bytes are sent directly so the NLP service never needs
     // storage credentials (keeps the PHI path in-cluster, no third-party egress).
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(bytes)]), fileName);
 
+    // Same internal peer-call contract as every other gateway -> python hop
+    // (`common/internal-service-headers.ts`): `X-Service-Token` says WHO is calling,
+    // `X-Tenant-Id` says WHOSE document this is. Without them NLP answers
+    // `nlp.auth.rejected` and the attachment text never reaches the note (TASK-1092 N5).
+    // `Content-Type` is dropped: the helper defaults it to JSON, but a multipart body
+    // needs the boundary-bearing value axios derives from the FormData itself.
+    const { 'Content-Type': _json, ...headers } = internalServiceHeaders({
+      serviceToken: await resolveInternalAccessToken(this.secretsService, 'NLP_SERVICE_TOKEN'),
+      tenantId,
+      tenantlessReason: TENANTLESS.PLATFORM_OPERATOR,
+    });
+
     const response = await this.httpService.axiosRef.post<NlpExtractResult>(`${this.nlpServiceUrl}/api/v1/extract`, form, {
+      headers,
       timeout: 120000, // OCR is CPU-bound (~0.9s/scanned page) — allow a generous budget
     });
     return response.data;

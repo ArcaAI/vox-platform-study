@@ -55,12 +55,16 @@ function frameEvent(frame: string): { type: string; content?: string } | null {
   }
 }
 
-/** `template` (a `chunk` frame) with its `data:` line carrying `content`; its other lines and line endings kept. */
-function chunkFrame(template: string, content: string): string {
+/**
+ * `template` (a `chunk` frame) with its `data:` line carrying `content`; its other lines and line endings kept.
+ * Without `keepId` the `id:` line is dropped: one upstream frame can release several chunks, and an SSE
+ * id is an identity — repeating it makes an id-deduping consumer discard every frame after the first.
+ */
+function chunkFrame(template: string, content: string, keepId: boolean): string {
   const eol = /\r\n/.test(template) ? '\r\n' : '\n';
   const lines = template.replace(/(?:\r?\n)+$/, '').split(/\r?\n/);
   const dataAt = lines.findIndex((line) => line.startsWith('data:'));
-  const head = lines.filter((line, index) => !line.startsWith('data:') || index === dataAt);
+  const head = lines.filter((line, index) => (!line.startsWith('data:') || index === dataAt) && (keepId || !/^id:/.test(line)));
   const body = `data: ${JSON.stringify({ type: 'chunk', content })}`;
   return `${head.map((line) => (line.startsWith('data:') ? body : line)).join(eol)}${eol}${eol}`;
 }
@@ -82,8 +86,9 @@ function chunkFrame(template: string, content: string): string {
  * replaces it (`guarded.trimEnd() + tail`) — so the joined chunks are EXACTLY
  * `guardPreSummaryAllergies(full text)` for any chunking. Every other frame (`meta`, `reasoning`,
  * `guardrail.notice`, the terminal frame with its usage block) is forwarded byte-for-byte, in order. The
- * wire shape is unchanged; a released chunk re-uses the `id:` / `event:` lines of the frame that
- * completed it.
+ * wire shape is unchanged; a released chunk re-uses the `event:` line of the frame that completed it, and
+ * its `id:` line only for the FIRST chunk released from that frame — every later one (and the allergy
+ * append) carries no `id:`, so no SSE id is ever repeated (TASK-1092 P1).
  */
 export function guardPreSummaryStream(upstream: Readable, records: readonly PriorRecord[]): Readable {
   const allergies = recordedAllergies(records);
@@ -98,14 +103,22 @@ export function guardPreSummaryStream(upstream: Readable, records: readonly Prio
   /** Trailing whitespace of `guarded` not yet released. */
   let heldWhitespace = '';
   let template: string | null = null;
+  /** Whether the current template's `id:` has not yet been spent on a released chunk. */
+  let idUnspent = false;
   let finished = false;
+
+  const synthesize = (content: string): string => {
+    const frame = chunkFrame(template!, content, idUnspent);
+    idUnspent = false;
+    return frame;
+  };
 
   const release = (push: (data: string) => void, text: string): void => {
     guarded += text;
     const buffered = heldWhitespace + text;
     const visible = buffered.trimEnd();
     heldWhitespace = buffered.slice(visible.length);
-    if (visible) push(chunkFrame(template!, visible));
+    if (visible) push(synthesize(visible));
   };
 
   const finish = (push: (data: string) => void): void => {
@@ -114,8 +127,8 @@ export function guardPreSummaryStream(upstream: Readable, records: readonly Prio
     if (partial) release(push, guardLine(partial, allergies));
     partial = '';
     const append = missingAllergiesTail(guarded, allergies);
-    if (append !== null) push(chunkFrame(template, append));
-    else if (heldWhitespace) push(chunkFrame(template, heldWhitespace));
+    if (append !== null) push(synthesize(append));
+    else if (heldWhitespace) push(synthesize(heldWhitespace));
     heldWhitespace = '';
   };
 
@@ -131,6 +144,7 @@ export function guardPreSummaryStream(upstream: Readable, records: readonly Prio
         // Text after the generation ended is dropped, as before: it could only reach the client unguarded.
         if (finished) continue;
         template = frame;
+        idUnspent = true;
         partial += event.content;
         for (let newline = partial.indexOf('\n'); newline >= 0; newline = partial.indexOf('\n')) {
           const line = partial.slice(0, newline);
