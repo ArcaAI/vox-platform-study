@@ -7,7 +7,7 @@
  * keyed by `WorkflowRun.runId` (never the row `id`), the empty state, and an
  * axe scan (AC: 0 violations).
  */
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
@@ -54,6 +54,9 @@ function stubRoutes(overrides: { runs?: WorkflowRunsPage; workingTenantId?: stri
     if (url === '/api/auth/session') return sessionPayload({ workingTenantId: overrides.workingTenantId });
     if (url.includes('/users/me/settings')) return method === 'GET' ? [] : { ok: true };
     if (url.startsWith('/api/hope/admin/workflow-runs?')) return overrides.runs ?? RUNS_PAGE;
+    if (url.startsWith('/api/hope/admin/workflow-definitions/lineages')) {
+      return { data: [{ slug: 'triage', name: 'Triage Workflow' }, { slug: 'soap', name: 'SOAP note' }], count: 2, limit: 50, page: 1 };
+    }
     return { success: true };
   });
 }
@@ -110,5 +113,46 @@ describe('WorkflowRunsScreen', () => {
     await waitFor(() => expect(screen.getByRole('grid', { name: 'Workflow runs' })).toBeDefined());
     await screen.findByText('Triage Workflow');
     expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('offers every trigger the backend stamps, including consultation resume and workbench sandbox (F-23)', async () => {
+    stubRoutes();
+    renderWithProviders(<WorkflowRunsScreen />);
+    await waitFor(() => expect(screen.getByRole('grid', { name: 'Workflow runs' })).toBeDefined());
+    fireEvent.click(screen.getByRole('combobox', { name: /trigger/i }));
+    for (const label of ['Consultation open', 'Consultation resume', 'API invoke', 'Webhook', 'Workbench sandbox']) {
+      expect(await screen.findByRole('option', { name: label })).toBeDefined();
+    }
+    expect(screen.queryByRole('option', { name: 'Schedule' })).toBeNull();
+  });
+
+  it('filters by definition from a picker fed by the tenant\u2019s workflows, not a free-text slug (F-23)', async () => {
+    stubRoutes();
+    renderWithProviders(<WorkflowRunsScreen />);
+    await waitFor(() => expect(screen.getByRole('grid', { name: 'Workflow runs' })).toBeDefined());
+    fireEvent.click(await screen.findByRole('combobox', { name: /definition/i }));
+    expect(await screen.findByRole('option', { name: 'SOAP note' })).toBeDefined();
+    expect(screen.queryByPlaceholderText(/definition slug/i)).toBeNull();
+  });
+
+  it('honours ?workflowSlug=&includeSandbox=true from the URL (F-05)', async () => {
+    const calls = stubRoutes();
+    renderWithProviders(<WorkflowRunsScreen />, { searchParams: '?workflowSlug=triage&includeSandbox=true' });
+    await waitFor(() => expect(calls.some((call) => call.url.includes('workflowSlug=triage') && call.url.includes('includeSandbox=true'))).toBe(true));
+  });
+
+  it('keeps developer strings out of the footer and states the count honestly (F-24)', async () => {
+    stubRoutes({ runs: { ...RUNS_PAGE, hasMore: true, nextCursor: 'c2' } });
+    renderWithProviders(<WorkflowRunsScreen />);
+    await screen.findByText('Triage Workflow');
+    expect(screen.queryByText(/GET \/admin/)).toBeNull();
+    expect(screen.queryByText(/agentic\.trajectory\.retentionDays/)).toBeNull();
+    expect(await screen.findByText(/Showing 1 run — more available/)).toBeDefined();
+  });
+
+  it('reads the page cursor from the URL so Back and shared links land on the same page (F-24)', async () => {
+    const calls = stubRoutes();
+    renderWithProviders(<WorkflowRunsScreen />, { searchParams: '?cursor=abc123' });
+    await waitFor(() => expect(calls.some((call) => call.url.startsWith('/api/hope/admin/workflow-runs?') && call.url.includes('cursor=abc123'))).toBe(true));
   });
 });

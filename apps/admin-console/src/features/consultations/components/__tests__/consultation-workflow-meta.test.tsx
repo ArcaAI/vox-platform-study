@@ -9,7 +9,7 @@
  * vocabulary stays the persisted four.
  */
 
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
@@ -65,15 +65,13 @@ describe('ConsultationWorkflowMeta', () => {
     expect((await screen.findByRole('link', { name: /View run/ })).getAttribute('href')).toBe('/workflow-runs/wr-1');
   });
 
-  // TASK-1059 C-05: /workflow-runs/* is a 404 while the Workflow & Harness domain is off.
-  it('shows the run id and status as plain text, with no link, while the harness gate is off', async () => {
+  // TASK-1080 F-05: the run page is not behind the harness gate any more, so the link shows regardless.
+  it('links to the run even while the harness gate is off', async () => {
     stubGates(false);
     renderWithProviders(<ConsultationWorkflowMeta run={run({ status: 'RUNNING' })} />);
 
-    expect(await screen.findByText('wr-1')).toBeDefined();
+    expect((await screen.findByRole('link', { name: /View run/ })).getAttribute('href')).toBe('/workflow-runs/wr-1');
     expect(screen.getByText('Running')).toBeDefined();
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
-    expect(screen.queryByRole('link')).toBeNull();
   });
 
   it('reads a RUNNING run as parked at the review gate while the consultation awaits review', () => {

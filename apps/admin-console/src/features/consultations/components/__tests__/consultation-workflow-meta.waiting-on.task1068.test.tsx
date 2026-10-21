@@ -55,4 +55,22 @@ describe('ConsultationWorkflowMeta — waitingOn', () => {
     renderWithProviders(<ConsultationWorkflowMeta run={run({ waitingOn: null })} />);
     expect(screen.getByText('Running')).toBeTruthy();
   });
+
+  // TASK-1080 D12 — a NOTE_READY consultation whose run is parked on the doctor-review node would
+  // otherwise read as a bare "Running" beside a finished note.
+  it('NOTE_READY consultation with a RUNNING run: "Waiting on review", not bare Running', () => {
+    renderWithProviders(<ConsultationWorkflowMeta run={run({ waitingOn: null })} noteReady />);
+    expect(screen.getByText('Waiting on review')).toBeTruthy();
+    expect(screen.queryByText('Running')).toBeNull();
+  });
+
+  it('NOTE_READY does not mask a safety-check hold', () => {
+    renderWithProviders(<ConsultationWorkflowMeta run={run({ waitingOn: 'GUARDRAIL_HOLD' })} noteReady />);
+    expect(screen.getByText('Held by safety check')).toBeTruthy();
+  });
+
+  it('a finished run is unaffected by noteReady', () => {
+    renderWithProviders(<ConsultationWorkflowMeta run={run({ status: 'COMPLETED' })} noteReady />);
+    expect(screen.getByText('Completed')).toBeTruthy();
+  });
 });

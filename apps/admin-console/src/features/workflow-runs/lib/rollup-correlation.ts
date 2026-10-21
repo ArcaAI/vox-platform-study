@@ -40,3 +40,48 @@ export function correlateRollupsToGraphNodes(
 
   return result;
 }
+
+/**
+ * Exact-order correlation (F-04). The REST rollup still carries no node id, but the protocol-v2
+ * admin trace does: `executedNodeIds` is the node ids in the order the run first touched them
+ * (`RunView.nodeOrder`). Each rollup (by run order) claims the first not-yet-claimed executed node
+ * whose authored type equals its `nodeType` — so two nodes of one type are attributed by what the
+ * run actually did, never by where the author happened to place them on the canvas.
+ *
+ * Needs the stream; callers fall back to `correlateRollupsToGraphNodes` when it delivered nothing.
+ */
+export function correlateRollupsByExecution(
+  graphNodes: readonly WorkflowGraphNode[],
+  rollups: readonly RunNodeRollup[],
+  executedNodeIds: readonly string[],
+): Map<string, RunNodeRollup> {
+  const typeById = new Map(graphNodes.map((node) => [node.id, node.type]));
+  const claimed = new Set<string>();
+  const result = new Map<string, RunNodeRollup>();
+  for (const rollup of [...rollups].sort((a, b) => a.order - b.order)) {
+    const nodeId = executedNodeIds.find((id) => !claimed.has(id) && typeById.get(id) === rollup.nodeType);
+    if (!nodeId) continue;
+    claimed.add(nodeId);
+    result.set(nodeId, rollup);
+  }
+  return result;
+}
+
+/**
+ * F-22 — the loop stepper's data, read from the live `workflow.loop.iteration` frames of THIS node.
+ * `null` when none arrived (never invented); otherwise "N iterations seen", which is the highest
+ * iteration number reported so far.
+ */
+export function loopIterationsFromEvents(
+  events: ReadonlyArray<{ type: string; payload: { nodeId?: string; iteration?: number } }>,
+  nodeId: string | null,
+): { current: number; total: number } | null {
+  if (!nodeId) return null;
+  let seen = 0;
+  for (const event of events) {
+    if (event.type === 'workflow.loop.iteration' && event.payload.nodeId === nodeId && typeof event.payload.iteration === 'number') {
+      seen = Math.max(seen, event.payload.iteration);
+    }
+  }
+  return seen > 0 ? { current: seen, total: seen } : null;
+}

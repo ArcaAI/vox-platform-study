@@ -884,7 +884,6 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     required: [['read', 'WorkflowRun']],
     implemented: true,
     order: 4,
-    gate: 'console.workflowHarness.enabled',
   },
 
   // ---------------------------------------------------------------------

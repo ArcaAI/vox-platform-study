@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { correlateRollupsToGraphNodes } from '../rollup-correlation';
+import { correlateRollupsByExecution, loopIterationsFromEvents, correlateRollupsToGraphNodes } from '../rollup-correlation';
 import type { RunNodeRollup, WorkflowGraphNode } from '../../api/types';
 
 function rollup(overrides: Partial<RunNodeRollup> = {}): RunNodeRollup {
@@ -59,5 +59,38 @@ describe('correlateRollupsToGraphNodes', () => {
     const map = correlateRollupsToGraphNodes(nodes, rollups);
     expect(map.get('first')?.attemptSeqs).toEqual([0]);
     expect(map.get('second')?.attemptSeqs).toEqual([5]);
+  });
+});
+
+describe('correlateRollupsByExecution (F-04 — nodeId order from the protocol-v2 trace)', () => {
+  const nodes: WorkflowGraphNode[] = [
+    { id: 'summary', type: 'core.agent' },
+    { id: 'triage', type: 'core.agent' },
+  ];
+
+  it('does not swap two same-type nodes when the run executed them out of authored order', () => {
+    const rollups = [rollup({ nodeType: 'core.agent', order: 0, status: 'ERROR' }), rollup({ nodeType: 'core.agent', order: 1, status: 'OK' })];
+    // The run touched `triage` first, then `summary` — the authored order is the opposite.
+    const map = correlateRollupsByExecution(nodes, rollups, ['triage', 'summary']);
+    expect(map.get('triage')?.status).toBe('ERROR');
+    expect(map.get('summary')?.status).toBe('OK');
+    // The authored-order zip would have attached the ERROR to `summary`.
+    expect(correlateRollupsToGraphNodes(nodes, rollups).get('summary')?.status).toBe('ERROR');
+  });
+
+  it('leaves a rollup unmatched when no executed node has its type', () => {
+    const map = correlateRollupsByExecution(nodes, [rollup({ nodeType: 'core.loop' })], ['triage']);
+    expect(map.size).toBe(0);
+  });
+});
+
+describe('loopIterationsFromEvents (F-22)', () => {
+  const frame = (nodeId: string, iteration: number) => ({ type: 'workflow.loop.iteration', payload: { nodeId, iteration } });
+  it('reports the highest iteration seen for that node only', () => {
+    expect(loopIterationsFromEvents([frame('loop', 1), frame('other', 9), frame('loop', 3)], 'loop')).toEqual({ current: 3, total: 3 });
+  });
+  it('is null when nothing was emitted', () => {
+    expect(loopIterationsFromEvents([], 'loop')).toBeNull();
+    expect(loopIterationsFromEvents([frame('loop', 1)], null)).toBeNull();
   });
 });

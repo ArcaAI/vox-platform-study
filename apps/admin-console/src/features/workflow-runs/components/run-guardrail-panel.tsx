@@ -36,6 +36,14 @@ function GuardrailActivity({ runId, onView }: { runId: string; onView?: (view: R
   return <RunGuardrailSummary view={view} />;
 }
 
+/** The same summary over a fold the screen already holds (F-04: the screen reads the trace once). */
+function SharedGuardrailActivity({ view, onView }: { view: RunView; onView?: (view: RunView) => void }) {
+  useEffect(() => {
+    onView?.(view);
+  }, [view, onView]);
+  return <RunGuardrailSummary view={view} />;
+}
+
 /**
  * TASK-1050 W3b — a run's guardrail activity on the run-trace screen: the paused state (a guardrail
  * hold parks the run at its node, README §9.8.1), every `guardrail.notice`, and each node's inbound /
@@ -46,7 +54,7 @@ function GuardrailActivity({ runId, onView }: { runId: string; onView?: (view: R
  * that is only being looked at keeps its one connection. `onView` lifts the fold so the canvas can badge
  * the nodes.
  */
-export function RunGuardrailPanel({ runId, onView }: { runId: string; onView?: (view: RunView | null) => void }) {
+export function RunGuardrailPanel({ runId, onView, view }: { runId: string; onView?: (view: RunView | null) => void; view?: RunView | null }) {
   const [open, setOpen] = useState(false);
   function toggle() {
     const next = !open;
@@ -60,7 +68,7 @@ export function RunGuardrailPanel({ runId, onView }: { runId: string; onView?: (
         {open ? 'Hide guardrail activity' : 'Show guardrail activity'}
         <IconChevronDown aria-hidden className={open ? 'rotate-180' : undefined} />
       </Button>
-      {open ? <GuardrailActivity runId={runId} onView={onView} /> : null}
+      {open ? view ? <SharedGuardrailActivity view={view} onView={onView} /> : <GuardrailActivity runId={runId} onView={onView} /> : null}
     </section>
   );
 }
