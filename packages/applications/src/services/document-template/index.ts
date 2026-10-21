@@ -7,3 +7,4 @@ export * from './document-template-shape';
 export * from './document-template-compiler';
 export * from './document-shape-diff';
 export * from './platform-document-shapes';
+export * from './document-template-preview';

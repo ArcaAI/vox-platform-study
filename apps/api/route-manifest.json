@@ -3799,6 +3799,29 @@
     },
     {
       "controller": "DocumentTemplateAdminController",
+      "handler": "preview",
+      "method": "POST",
+      "path": "/api/v1/admin/document-templates/{id}/preview",
+      "routePath": "/admin/document-templates/:id/preview",
+      "svcScopes": [
+        "svc:admin:document-template:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DocumentTemplate"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DocumentTemplateAdminController",
       "handler": "publish",
       "method": "POST",
       "path": "/api/v1/admin/document-templates/{id}/publish",

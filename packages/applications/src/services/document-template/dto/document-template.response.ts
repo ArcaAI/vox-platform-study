@@ -78,3 +78,27 @@ export class DocumentTemplateBundleResponse {
   })
   etag: string;
 }
+
+export class DocumentTemplatePreviewFieldResponse {
+  @ApiProperty({ description: 'Dotted path from the section key; `[]` marks an array element.' }) path: string;
+  @ApiProperty() type: string;
+  @ApiProperty() required: boolean;
+  @ApiPropertyOptional() description?: string;
+}
+
+export class DocumentTemplatePreviewSectionResponse {
+  @ApiProperty() key: string;
+  @ApiProperty() title: string;
+  @ApiProperty() required: boolean;
+  @ApiProperty({ type: DocumentTemplatePreviewFieldResponse, isArray: true }) fields: DocumentTemplatePreviewFieldResponse[];
+}
+
+/** TASK-1082 — a dry-run view of one version: nothing is written and no model is called. */
+export class DocumentTemplatePreviewResponse {
+  @ApiProperty() versionNumber: number;
+  @ApiProperty({ type: 'object', additionalProperties: true, description: 'The strict json_schema the publish compiler produces for the version shape.' })
+  compiledSchema: Record<string, unknown>;
+  @ApiProperty({ type: DocumentTemplatePreviewSectionResponse, isArray: true }) sections: DocumentTemplatePreviewSectionResponse[];
+  @ApiProperty({ type: 'object', additionalProperties: true, description: 'Deterministic placeholder document generated from the schema (no model).' })
+  example: Record<string, unknown>;
+}

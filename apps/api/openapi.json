@@ -10882,6 +10882,85 @@
         ],
         "type": "object"
       },
+      "DocumentTemplatePreviewFieldResponse": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "path": {
+            "description": "Dotted path from the section key; `[]` marks an array element.",
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "type",
+          "required"
+        ],
+        "type": "object"
+      },
+      "DocumentTemplatePreviewResponse": {
+        "properties": {
+          "compiledSchema": {
+            "additionalProperties": true,
+            "description": "The strict json_schema the publish compiler produces for the version shape.",
+            "type": "object"
+          },
+          "example": {
+            "additionalProperties": true,
+            "description": "Deterministic placeholder document generated from the schema (no model).",
+            "type": "object"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentTemplatePreviewSectionResponse"
+            },
+            "type": "array"
+          },
+          "versionNumber": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "versionNumber",
+          "compiledSchema",
+          "sections",
+          "example"
+        ],
+        "type": "object"
+      },
+      "DocumentTemplatePreviewSectionResponse": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentTemplatePreviewFieldResponse"
+            },
+            "type": "array"
+          },
+          "key": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "required",
+          "fields"
+        ],
+        "type": "object"
+      },
       "DocumentTemplateResponse": {
         "properties": {
           "createdAt": {
@@ -24975,6 +25054,15 @@
             "description": "The caller's preferred prompt template id (null = no preference).",
             "nullable": true,
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PreviewDocumentTemplateRequest": {
+        "properties": {
+          "versionNumber": {
+            "description": "The version to preview. Defaults to the pinned version (else the latest).",
+            "type": "number"
           }
         },
         "type": "object"
@@ -48326,6 +48414,62 @@
           }
         ],
         "summary": "Move the pin to an already-published version",
+        "tags": [
+          "admin-document-templates"
+        ]
+      }
+    },
+    "/api/v1/admin/document-templates/{id}/preview": {
+      "post": {
+        "description": "A DRY RUN. Compiles the named version’s shape with the publish compiler (default: the pinned version, else the latest) and returns the strict `compiledSchema`, a section/field outline with required markers, and a deterministic `example` document built from the schema (`\"<string>\"`, `0`, `false`, the first enum value). POST only because it takes a body: nothing is written, no version is minted, the pin does not move and no model is called. Cross-tenant ids answer 404, never 403.",
+        "operationId": "DocumentTemplateAdminController_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewDocumentTemplateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentTemplatePreviewResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "versionNumber is not a positive integer."
+          },
+          "404": {
+            "description": "Not found (or owned by another tenant), or it has no such version."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Preview a template version: compiled schema, section outline and a placeholder example",
         "tags": [
           "admin-document-templates"
         ]

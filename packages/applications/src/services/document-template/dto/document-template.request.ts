@@ -128,3 +128,12 @@ export class PinDocumentTemplateVersionRequest {
   @Min(1)
   versionNumber: number;
 }
+
+/** TASK-1082 — dry-run preview of a published version. */
+export class PreviewDocumentTemplateRequest {
+  @ApiPropertyOptional({ description: 'The version to preview. Defaults to the pinned version (else the latest).' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  versionNumber?: number;
+}

@@ -1,16 +1,18 @@
 import {
   CreateDocumentTemplateRequest,
   DocumentTemplateBundleResponse,
+  DocumentTemplatePreviewResponse,
   DocumentTemplateResponse,
   DocumentTemplateUsageResponse,
   DocumentTemplateVersionResponse,
   IDocumentTemplateService,
   PinDocumentTemplateVersionRequest,
+  PreviewDocumentTemplateRequest,
   PublishDocumentTemplateRequest,
   TemplateUsageService,
   UpdateDocumentTemplateRequest,
 } from '@arcaai/applications';
-import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Authorize, CanManage, ExpectedVersion, RequiresIfMatch, RequiredScopes, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
@@ -164,6 +166,25 @@ export class DocumentTemplateAdminController {
   @ApiResponse({ status: 404, description: 'Not found (or owned by another tenant).' })
   async publish(@Param('id') id: string, @Body() request: PublishDocumentTemplateRequest): Promise<DocumentTemplateResponse> {
     return this.service.publish(id, request);
+  }
+
+  @Post(':id/preview')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Preview a template version: compiled schema, section outline and a placeholder example',
+    description:
+      'A DRY RUN. Compiles the named version’s shape with the publish compiler (default: the pinned version, else ' +
+      'the latest) and returns the strict `compiledSchema`, a section/field outline with required markers, and a ' +
+      'deterministic `example` document built from the schema (`"<string>"`, `0`, `false`, the first enum value). ' +
+      'POST only because it takes a body: nothing is written, no version is minted, the pin does not move and no ' +
+      'model is called. Cross-tenant ids answer 404, never 403.',
+  })
+  @ApiParam({ name: 'id', type: String })
+  @ApiResponse({ status: 200, type: DocumentTemplatePreviewResponse })
+  @ApiResponse({ status: 400, description: 'versionNumber is not a positive integer.' })
+  @ApiResponse({ status: 404, description: 'Not found (or owned by another tenant), or it has no such version.' })
+  async preview(@Param('id') id: string, @Body() request: PreviewDocumentTemplateRequest): Promise<DocumentTemplatePreviewResponse> {
+    return this.service.preview(id, request);
   }
 
   @Post(':id/pin')

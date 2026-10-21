@@ -13,10 +13,12 @@ import { AdminResource } from './admin-resource';
 import type { AdminRequestOptions, IfMatchPrecondition } from './admin-resource';
 import type {
   CreateDocumentTemplateRequest,
+  DocumentTemplatePreviewResponse,
   DocumentTemplateResponse,
   DocumentTemplateUsageResponse,
   DocumentTemplateVersionResponse,
   PinDocumentTemplateVersionRequest,
+  PreviewDocumentTemplateRequest,
   PublishDocumentTemplateRequest,
   UpdateDocumentTemplateRequest,
 } from './schemas';
@@ -29,7 +31,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controller DocumentTemplateAdminController
- * (9 routes). Several controllers sharing one scope share one
+ * (10 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -136,6 +138,23 @@ export class AdminDocumentTemplateResource extends AdminResource {
     return this.request<DocumentTemplateResponse>({
       method: 'POST',
       path: `admin/document-templates/${encodePathSegment(String(id))}/pin`,
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Preview a template version: compiled schema, section outline and a placeholder example
+   *
+   * A DRY RUN. Compiles the named version’s shape with the publish compiler (default: the pinned version, else the latest) and returns the strict `compiledSchema`, a section/field outline with required markers, and a deterministic `example` document built from the schema (`"<string>"`, `0`, `false`, the first enum value). POST only because it takes a body: nothing is written, no version is minted, the pin does not move and no model is called. Cross-tenant ids answer 404, never 403.
+   *
+   * `POST /api/v1/admin/document-templates/{id}/preview` — `DocumentTemplateAdminController.preview`.
+   */
+  preview(id: string, body: PreviewDocumentTemplateRequest, options: AdminRequestOptions = {}): Promise<DocumentTemplatePreviewResponse> {
+    return this.request<DocumentTemplatePreviewResponse>({
+      method: 'POST',
+      path: `admin/document-templates/${encodePathSegment(String(id))}/preview`,
       body,
       signal: options.signal,
       timeoutMs: options.timeoutMs,

@@ -16,6 +16,7 @@ import {
   listDocumentTemplateVersions,
   listDocumentTemplates,
   pinDocumentTemplateVersion,
+  previewDocumentTemplate,
   publishDocumentTemplate,
   updateDocumentTemplate,
 } from './client';
@@ -46,6 +47,16 @@ export function useDocumentTemplateVersions(id: string) {
  */
 export function useDocumentTemplateUsage(id: string) {
   return useQuery({ queryKey: documentTemplateKeys.usage(id), queryFn: () => getDocumentTemplateUsage(id), enabled: !!id, staleTime: 0, retry: false });
+}
+
+/** TASK-1082 — read-only preview of a published version; `versionNumber: null` = nothing to preview yet. */
+export function useDocumentTemplatePreview(id: string, versionNumber: number | null) {
+  return useQuery({
+    queryKey: documentTemplateKeys.preview(id, versionNumber),
+    queryFn: () => previewDocumentTemplate(id, versionNumber ?? undefined),
+    enabled: !!id && versionNumber !== null,
+    retry: false,
+  });
 }
 
 function useInvalidateDocumentTemplates() {

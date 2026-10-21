@@ -10882,6 +10882,85 @@
         ],
         "type": "object"
       },
+      "DocumentTemplatePreviewFieldResponse": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "path": {
+            "description": "Dotted path from the section key; `[]` marks an array element.",
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "type",
+          "required"
+        ],
+        "type": "object"
+      },
+      "DocumentTemplatePreviewResponse": {
+        "properties": {
+          "compiledSchema": {
+            "additionalProperties": true,
+            "description": "The strict json_schema the publish compiler produces for the version shape.",
+            "type": "object"
+          },
+          "example": {
+            "additionalProperties": true,
+            "description": "Deterministic placeholder document generated from the schema (no model).",
+            "type": "object"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentTemplatePreviewSectionResponse"
+            },
+            "type": "array"
+          },
+          "versionNumber": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "versionNumber",
+          "compiledSchema",
+          "sections",
+          "example"
+        ],
+        "type": "object"
+      },
+      "DocumentTemplatePreviewSectionResponse": {
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentTemplatePreviewFieldResponse"
+            },
+            "type": "array"
+          },
+          "key": {
+            "type": "string"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "title",
+          "required",
+          "fields"
+        ],
+        "type": "object"
+      },
       "DocumentTemplateResponse": {
         "properties": {
           "createdAt": {
@@ -24975,6 +25054,15 @@
             "description": "The caller's preferred prompt template id (null = no preference).",
             "nullable": true,
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PreviewDocumentTemplateRequest": {
+        "properties": {
+          "versionNumber": {
+            "description": "The version to preview. Defaults to the pinned version (else the latest).",
+            "type": "number"
           }
         },
         "type": "object"
