@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 653 component schemas the generated surface transitively
+ * Only the 656 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -5208,6 +5208,52 @@ export interface ModelResidencyFreshness {
   staleServices: string[];
 }
 
+export interface ModelResidencyHistoryActor {
+  /** The user`s display name (profile name, else username) when it can be resolved. */
+  displayName: string | null;
+  /** The user (or service account) id; `null` for `system`. */
+  id: string | null;
+  /** `system` = the residency controller acting on its own (policy enforcement), with no administrator behind it. */
+  kind: 'user' | 'service_account' | 'system';
+}
+
+export interface ModelResidencyHistoryEntry {
+  /** What was done, as the audit record names it: `model-residency.load|replace|unload|pin|unpin|link|default-device|suggestion.dismiss`, the outcome of an asynchronous load as `model-residency.load.succeeded|failed` (and `replace.…`), the controller`s own `model-residency.policy.unload|pin|unpin`, and a residency policy write as `model-residency.policy.create|update|delete`. */
+  action: string;
+  actor: ModelResidencyHistoryActor;
+  /** When the action was taken (ISO). */
+  at: string;
+  /** Why it failed, when it did (the engine`s own words); otherwise `null`. */
+  detail: string | null;
+  /** The device the action was aimed at (`gpu<N>`, `multi`, `cpu`). */
+  device: string | null;
+  /** How long a load took, in milliseconds (a finished load only). */
+  durationMs: number | null;
+  /** The audit record id. */
+  id: string;
+  /** The model the action was about, as the service keys it; `null` when it cannot be named. */
+  modelKey: string | null;
+  /** Joins the `load` record to its `…succeeded|failed` record. */
+  operationId: string | null;
+  /** How it ended: `accepted` (a load was admitted and runs in the background), `succeeded`, `failed`, `unloaded`, `not_loaded`, `applied`, `linked`, `already_linked`, `dismissed`. */
+  outcome: string;
+  /** The reason the operator gave, verbatim; `null` when none was given. */
+  reason: string | null;
+  /** `stt`, `nlp`, `lm-studio` or `tts`; `null` when the action names no service (a dismissed recommendation). */
+  service: string | null;
+}
+
+export interface ModelResidencyHistoryResponse {
+  /** Newest first. */
+  data: ModelResidencyHistoryEntry[];
+  /** Whether more pages are available. */
+  hasMore: boolean;
+  /** Number of items per page. */
+  limit: number;
+  /** Opaque cursor for the next page; null when `hasMore` is false. */
+  nextCursor: string | null;
+}
+
 export interface ModelResidencyIdentity {
   /** Only on an UNMATCHED resident row: catalogue rows it could be, best first. */
   candidates: ModelResidencyRuntimeKeyCandidate[];
@@ -5336,6 +5382,8 @@ export interface ModelResidencyPinResponse {
 }
 
 export interface ModelResidencyPlacement {
+  /** TASK-1084 — an OPERATOR pin is held on the running service for this model (any copy; from the service`s own report). Distinct from `keepPolicy.kind: always`, which is a policy row — a policy-only pin is released by changing the policy, not by unpinning. */
+  adminPinned: boolean;
   bytes: number | null;
   bytesSource: 'measured' | 'estimated' | 'unknown';
   /** `gpu<N>`, `multi` (LM Studio spans every card), `cpu:<service>`, or the service`s own id when it cannot be mapped. */
@@ -5350,6 +5398,8 @@ export interface ModelResidencyPlacement {
   loadConfig?: ModelResidencyLoadConfig;
   loadedAt: string | null;
   p50LatencyMs: number | null;
+  /** TASK-1084 — when the service says the operator pin lapses (ISO; the latest across pinned copies, and only when every pinned copy reports one). `null` = the pin has no expiry: the services hold it until it is released or the model unloads. */
+  pinExpiresAt: string | null;
   requestsPerMin: number | null;
 }
 

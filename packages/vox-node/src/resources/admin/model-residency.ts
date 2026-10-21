@@ -18,6 +18,7 @@ import type {
   LinkModelResidencyRuntimeKeyResponse,
   LoadModelResidencyRequest,
   ModelResidencyCatalogueResponse,
+  ModelResidencyHistoryResponse,
   ModelResidencyLoadPreviewResponse,
   ModelResidencyLoadResponse,
   ModelResidencyOperationResponse,
@@ -38,8 +39,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controller ModelResidencyController
- * (14 routes). Several controllers sharing one scope share one
+ * Backed by controllers ModelResidencyController, ModelResidencyHistoryController
+ * (15 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -73,6 +74,27 @@ export class AdminModelResidencyResource extends AdminResource {
     return this.request<ModelResidencyCatalogueResponse>({
       method: 'GET',
       path: 'admin/model-residency/catalogue',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Read the history of load, unload, pin and policy changes
+   *
+   * Read-only, newest first, keyset-paginated: what was done to model residency, by whom, when, why and how it ended — read back from the audit log. Covers an operator`s load / replace / unload / pin / unpin / link / default-device, the outcome of each asynchronous load (`…succeeded` with its duration, `…failed` with the engine`s own words), the controller`s own enforcement (`policy.unload|pin|unpin`, actor `system`) and residency policy create / update / delete. `reason` is the operator`s text, verbatim. `modelKey` is the key the service holds the model under (`modelRef` in the catalogue); `from` / `to` bound the time of the action. Because `modelKey` and `service` are applied to the decrypted record, a page may come back with fewer than `limit` entries while `hasMore` is true — keep following `nextCursor`. Platform administrators only.
+   *
+   * `GET /api/v1/admin/model-residency/history` — `ModelResidencyHistoryController.history`.
+   */
+  history(
+    options: AdminRequestOptions & {
+      query?: { cursor?: string; from?: string; limit?: number; modelKey?: string; service?: 'stt' | 'nlp' | 'lm-studio' | 'tts'; to?: string };
+    } = {},
+  ): Promise<ModelResidencyHistoryResponse> {
+    return this.request<ModelResidencyHistoryResponse>({
+      method: 'GET',
+      path: 'admin/model-residency/history',
+      query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });
