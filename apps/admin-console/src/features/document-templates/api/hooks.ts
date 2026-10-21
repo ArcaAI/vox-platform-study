@@ -10,6 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createDocumentTemplate,
   deleteDocumentTemplate,
+  getEffectiveDocumentTemplate,
   getDocumentTemplate,
   listDocumentTemplateVersions,
   listDocumentTemplates,
@@ -27,6 +28,11 @@ export function useDocumentTemplates() {
 /** Detail read: `data.data` is the template, `data.etag` feeds the Settings-tab PATCH. */
 export function useDocumentTemplate(id: string) {
   return useQuery({ queryKey: documentTemplateKeys.detail(id), queryFn: () => getDocumentTemplate(id), enabled: !!id });
+}
+
+/** The server-resolved template for the tenant — feeds the "what is generated today" banner. */
+export function useEffectiveDocumentTemplate() {
+  return useQuery({ queryKey: documentTemplateKeys.effective(), queryFn: getEffectiveDocumentTemplate, retry: false });
 }
 
 export function useDocumentTemplateVersions(id: string) {

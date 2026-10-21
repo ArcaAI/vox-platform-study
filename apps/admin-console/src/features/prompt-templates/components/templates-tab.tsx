@@ -386,7 +386,7 @@ export function TemplatesTab({ creating, onCreatingChange, onCountChange }: Temp
         title="Delete Prompt?"
         description={
           deleting
-            ? `Soft-deletes "${deleting.name}" and detaches it from consultations that reference it. Its version history stays in the database.`
+            ? `Soft-deletes "${deleting.name}"; its version history is kept. HOPE cannot show which agents, departments or workflows use this prompt, so check the Fallbacks tab and Workflow Studio first. Anything still bound to it will stop resolving it.`
             : ''
         }
         confirmLabel="Delete Prompt"

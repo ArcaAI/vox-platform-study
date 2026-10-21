@@ -38,17 +38,22 @@ import { formatDateTime } from '@/shared/format';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
-import { useAgentEvalRuns, useApproveTemplate, useEvalGoldenSets, useRunGoldenSetEval, useTemplate, useTemplates } from '../api';
+import { useAgentEvalRuns, useApproveTemplate, useEvalGoldenSets, useRunGoldenSetEval, useTemplate, useTemplates, useVersionDiff } from '../api';
 import type { PromptTemplate, PromptTemplateStatus } from '../api';
 import type { PermissionRule } from '@/shared/auth';
 import { ApprovalPin, TemplateStatusBadge } from './approval-pin';
+import { PromptDiffView } from './version-timeline';
 import { VersionsPanel } from './versions-panel';
+
+const PAGE_SIZE = 50;
 
 /** Governance-focused list: filter by approval status, select to inspect. */
 function GovernanceList({ selectedId, onSelect }: { selectedId: string | null; onSelect: (id: string) => void }) {
   const [searchDraft, setSearchDraft] = useState('');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<'' | PromptTemplateStatus>('');
+  // TASK-1080 F20 — the list used to stop silently at 50. "Load more" widens the window.
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
   // Debounced (300ms) draft before it hits the server — house pattern, see
   // departments-screen.tsx:60-70. This search already goes server-side
@@ -62,8 +67,10 @@ function GovernanceList({ selectedId, onSelect }: { selectedId: string | null; o
   const query = useTemplates({
     ...(search.trim() ? { search: search.trim() } : {}),
     ...(status ? { status } : {}),
-    limit: 50,
+    limit,
   });
+  const total = query.data?.count ?? 0;
+  const shown = query.data?.data.length ?? 0;
 
   return (
     <Card className="flex min-h-0 flex-col gap-3 p-3 lg:h-full">
@@ -115,13 +122,24 @@ function GovernanceList({ selectedId, onSelect }: { selectedId: string | null; o
                 <span className="flex items-center gap-2">
                   <TemplateStatusBadge status={template.status} />
                   <ApprovalPin template={template} />
-                  <span className="text-muted-foreground font-mono text-xs">v{template.version}</span>
+                  <span className="text-muted-foreground font-mono text-xs">v{template.currentVersionNumber}</span>
                 </span>
               </button>
             </li>
           ))}
         </ul>
       )}
+      {total > shown ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-muted-foreground text-xs">
+            Showing {shown} of {total}
+          </span>
+          <Button type="button" variant="outline" size="sm" disabled={query.isFetching} onClick={() => setLimit((current) => current + PAGE_SIZE)}>
+            {query.isFetching ? <Spinner aria-hidden /> : null}
+            Load more
+          </Button>
+        </div>
+      ) : null}
     </Card>
   );
 }
@@ -285,13 +303,62 @@ const SYSTEM_TENANT_ID = '00000000-0000-0000-0000-000000000000';
  * value as tenant-owned and let the server decide, rather than disabling a
  * button the caller may well be allowed to press.
  */
-function canApproveRow(template: PromptTemplate, elevated: boolean, rules: readonly PermissionRule[] | undefined): boolean {
+export function canApproveRow(template: PromptTemplate, elevated: boolean, rules: readonly PermissionRule[] | undefined): boolean {
   if (template.tenantId === SYSTEM_TENANT_ID) return elevated;
   return elevated || can(rules, 'manage', 'PromptTemplate');
 }
 
+/**
+ * TASK-1080 F09 — what approving would put into clinical use: the diff between the version being
+ * served today (the approval pin) and the draft. It sits directly above the Approve button so the
+ * admin reads the change before signing it off, and says plainly when nothing is served yet.
+ */
+function ChangesSinceServed({ template }: { template: PromptTemplate }) {
+  const served = template.approvedVersionNumber;
+  const draft = template.currentVersionNumber;
+  const diffQuery = useVersionDiff(template.id, served ?? null, served !== null && served !== undefined && served !== draft ? draft : null);
+
+  if (served === undefined) return null;
+  if (served === null) {
+    return (
+      <p className="text-muted-foreground text-sm">
+        Nothing is served to clinical flows yet &mdash; approving makes v{draft} live for every consultation that resolves this prompt.
+      </p>
+    );
+  }
+  if (served === draft) {
+    return <p className="text-muted-foreground text-sm">v{served} is both the served and the current version &mdash; there is nothing new to approve.</p>;
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-sm font-medium">
+        Changes since served v{served}
+        <span className="text-muted-foreground font-normal"> (approving puts v{draft} into clinical use)</span>
+      </h4>
+      {diffQuery.isPending ? (
+        <Skeleton className="h-24 w-full" />
+      ) : diffQuery.error ? (
+        <ErrorState error={diffQuery.error} onRetry={() => void diffQuery.refetch()} />
+      ) : diffQuery.data ? (
+        <PromptDiffView diff={diffQuery.data} />
+      ) : null}
+    </div>
+  );
+}
+
 /** The approve write itself — OCC via If-Match folded from the detail ETag. */
-export function ApprovePanel({ template, etag }: { template: PromptTemplate; etag: string | null }) {
+export function ApprovePanel({
+  template,
+  etag,
+  onReload,
+  onApproved,
+}: {
+  template: PromptTemplate;
+  etag: string | null;
+  /** Refetches the template (and its ETag) after a version conflict. */
+  onReload?: () => void;
+  onApproved?: () => void;
+}) {
   const uid = useId();
   const approve = useApproveTemplate();
   const [reason, setReason] = useState('');
@@ -309,6 +376,7 @@ export function ApprovePanel({ template, etag }: { template: PromptTemplate; eta
         onSuccess: () => {
           toast.success(`"${template.name}" approved for clinical use`);
           setReason('');
+          onApproved?.();
         },
         onError: (error) => {
           // OCC conflicts render the inline reload-merge alert instead.
@@ -324,12 +392,11 @@ export function ApprovePanel({ template, etag }: { template: PromptTemplate; eta
       <div className="flex flex-col gap-1">
         <h3 className="text-sm font-medium">Governance approval</h3>
         <p className="text-muted-foreground text-sm">
-          Approves the current version for clinical flows &mdash; <span className="font-mono text-xs">POST :id/approve</span> with If-Match; pins a
-          PromptVersion snapshot and writes a WORM change row. Until this runs, resolution keeps serving the previously pinned version.
+          Approving pins the current version as the one clinical flows run, and records who approved it and why. Until then, clinical flows keep serving the
+          previously approved version &mdash; saving or activating a version never changes what they run.
         </p>
         <p className="text-muted-foreground text-xs">
-          A tenant-owned template needs <span className="font-mono">manage:PromptTemplate</span> for its tenant; SYSTEM/library templates stay
-          SUPER_ADMIN-only. Either way the gate is server-side.
+          A tenant-owned prompt can be approved by anyone allowed to manage prompts for this tenant; platform library prompts only by a super administrator.
         </p>
         {allowed ? null : (
           <p className="text-destructive text-xs">
@@ -337,6 +404,7 @@ export function ApprovePanel({ template, etag }: { template: PromptTemplate; eta
           </p>
         )}
       </div>
+      <ChangesSinceServed template={template} />
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">
         <div className="flex flex-col gap-1.5">
           <ReasonField
@@ -349,7 +417,14 @@ export function ApprovePanel({ template, etag }: { template: PromptTemplate; eta
             disabled={approve.isPending}
           />
         </div>
-        <OccConflictAlert error={approve.error} onReload={() => approve.reset()} />
+        <OccConflictAlert
+          error={approve.error}
+          editsKept
+          onReload={() => {
+            approve.reset();
+            onReload?.();
+          }}
+        />
         <div className="flex justify-end">
           <Button type="submit" disabled={!allowed || !etag || !reasonPolicy.isSatisfied(reason) || approve.isPending}>
             {approve.isPending ? <Spinner /> : <IconCircleCheck aria-hidden />}
@@ -397,7 +472,7 @@ function TemplateGovernanceDetail({ id }: { id: string }) {
       </Card>
       <VersionsPanel template={template} />
       <EvalPanel template={template} />
-      <ApprovePanel template={template} etag={query.data.etag} />
+      <ApprovePanel template={template} etag={query.data.etag} onReload={() => void query.refetch()} />
     </div>
   );
 }

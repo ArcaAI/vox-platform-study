@@ -17,6 +17,7 @@ import type {
   CreateDocumentTemplateRequest,
   DocumentTemplate,
   DocumentTemplateVersion,
+  EffectiveDocumentTemplateBundle,
   PinDocumentTemplateVersionRequest,
   PublishDocumentTemplateRequest,
   UpdateDocumentTemplateRequest,
@@ -69,4 +70,13 @@ export function publishDocumentTemplate(id: string, body: PublishDocumentTemplat
 export function pinDocumentTemplateVersion(id: string, versionNumber: number): Promise<DocumentTemplate> {
   const body: PinDocumentTemplateVersionRequest = { versionNumber };
   return postJson(`${templatePath(id)}/pin`, body);
+}
+
+/**
+ * What the server actually resolves for this tenant (`tenants/me/document-template`). The console's own
+ * derivation (`lib/effective-template.ts`) is an estimate; this is the answer (TASK-1080 F31). An
+ * unconfigured tenant gets a 200 with null fields.
+ */
+export function getEffectiveDocumentTemplate(): Promise<EffectiveDocumentTemplateBundle> {
+  return getJson('tenants/me/document-template');
 }

@@ -31,6 +31,48 @@ const VARIABLE_TYPE_OPTIONS: { value: PromptVariableType; label: string }[] = [
 ];
 
 /**
+ * Stable React keys for the variable rows (TASK-1080 F36). A declaration is a plain wire object with
+ * no id of its own, and the rows are edited by replacing the object, so the key travels with it via a
+ * WeakMap: an edit copies the key onto the replacement, a removal drops the object, and an index-keyed
+ * list can no longer hand one row's focus/DOM state to its neighbour.
+ */
+const rowKeys = new WeakMap<PromptVariableDeclaration, string>();
+let rowKeySeq = 0;
+
+function rowKey(variable: PromptVariableDeclaration): string {
+  let key = rowKeys.get(variable);
+  if (!key) {
+    rowKeySeq += 1;
+    key = `variable-row-${rowKeySeq}`;
+    rowKeys.set(variable, key);
+  }
+  return key;
+}
+
+function carryRowKey(from: PromptVariableDeclaration, to: PromptVariableDeclaration): PromptVariableDeclaration {
+  rowKeys.set(to, rowKey(from));
+  return to;
+}
+
+/** A declared variable is a ROOT identifier (`{{a.b}}` declares `a`) — the contract's identifier grammar. */
+const VARIABLE_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** One message per row (null = fine): empty, not an identifier, or a duplicate of an earlier row. */
+export function variableNameProblems(variables: PromptVariableDeclaration[]): (string | null)[] {
+  const seen = new Set<string>();
+  return variables.map((variable) => {
+    const name = variable.name;
+    if (name === '') return 'Enter a name, or remove this row.';
+    if (!VARIABLE_NAME_PATTERN.test(name)) return 'Use letters, digits and underscores, starting with a letter or underscore.';
+    if (seen.has(name)) return `“${name}” is already declared above.`;
+    seen.add(name);
+    return null;
+  });
+}
+
+const VARIABLE_PROBLEM_REASON = 'Fix the variable names to save.';
+
+/**
  * The variable-declarations repeater (TASK-890 §3.6, "Derive v2" TASK-1036 §3.1) — shared by the
  * create and edit forms. "Derive from content" calls `deriveVariableDeclarations`
  * (`@arcaai/workflow-contract`), the SAME function the server runs on create/update, so the list
@@ -55,9 +97,10 @@ function PromptVariablesEditor({
     () => new Set(deriveVariableDeclarations(content, variables).stale.filter((name) => name !== '')),
     [content, variables],
   );
+  const problems = useMemo(() => variableNameProblems(variables), [variables]);
 
   function updateAt(index: number, patch: Partial<PromptVariableDeclaration>) {
-    onChange(variables.map((variable, i) => (i === index ? { ...variable, ...patch } : variable)));
+    onChange(variables.map((variable, i) => (i === index ? carryRowKey(variable, { ...variable, ...patch }) : variable)));
   }
 
   function removeAt(index: number) {
@@ -114,7 +157,7 @@ function PromptVariablesEditor({
       />
       {variables.length === 0 ? <p className="text-muted-foreground text-xs">No declared variables yet.</p> : null}
       {variables.map((variable, index) => (
-        <div key={index} className="grid grid-cols-1 items-end gap-2 rounded-md border p-2 sm:grid-cols-12">
+        <div key={rowKey(variable)} className="grid grid-cols-1 items-end gap-2 rounded-md border p-2 sm:grid-cols-12">
           <div className="flex flex-col gap-1 sm:col-span-3">
             <Label htmlFor={`variable-name-${index}`} className="text-xs">
               Name
@@ -131,7 +174,14 @@ function PromptVariablesEditor({
               placeholder="topic"
               className={cn('font-mono text-xs', stale.has(variable.name) && 'text-muted-foreground line-through')}
               autoComplete="off"
+              aria-invalid={problems[index] ? true : undefined}
+              aria-describedby={problems[index] ? `variable-name-${index}-problem` : undefined}
             />
+            {problems[index] ? (
+              <p id={`variable-name-${index}-problem`} className="text-destructive text-xs">
+                {problems[index]}
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-col gap-1 sm:col-span-2">
             <Label htmlFor={`variable-type-${index}`} className="text-xs">
@@ -288,7 +338,10 @@ export function CreateTemplateForm({ onCreated, onCancel }: { onCreated: (templa
   const [tags, setTags] = useState<string[]>([]);
   const [changeReason, setChangeReason] = useState('');
   const reasonPolicy = useActionConfirmation('promptTemplate.create');
-  const createBlockedReason = !name.trim()
+  const variablesInvalid = variableNameProblems(variables).some(Boolean);
+  const createBlockedReason = variablesInvalid
+    ? VARIABLE_PROBLEM_REASON
+    : !name.trim()
     ? 'Enter a name to create the prompt.'
     : !content
       ? 'Write the prompt content to create it.'
@@ -409,7 +462,7 @@ export function CreateTemplateForm({ onCreated, onCancel }: { onCreated: (templa
         <Button type="button" variant="outline" onClick={onCancel} disabled={createTemplate.isPending}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!name.trim() || !content || !reasonPolicy.isSatisfied(changeReason) || createTemplate.isPending}>
+        <Button type="submit" disabled={!name.trim() || !content || variablesInvalid || !reasonPolicy.isSatisfied(changeReason) || createTemplate.isPending}>
           {createTemplate.isPending ? <Spinner /> : null}
           Create Prompt
         </Button>
@@ -454,13 +507,36 @@ export function EditTemplateForm({
   // Save is offered only once a saved field differs from the loaded row: a
   // pristine PATCH changes nothing, and the service refuses it (400). The change
   // reason alone is not a change — it annotates the version a real edit creates.
-  const isDirty =
-    name.trim() !== template.name ||
-    (description.trim() || null) !== (template.description || null) ||
-    content !== template.content ||
-    status !== template.status ||
-    JSON.stringify(variables) !== JSON.stringify(template.declaredVariables ?? []) ||
-    JSON.stringify(tags) !== JSON.stringify(template.tags ?? []);
+  const differsFrom = (row: PromptTemplate) =>
+    name.trim() !== row.name ||
+    (description.trim() || null) !== (row.description || null) ||
+    content !== row.content ||
+    status !== row.status ||
+    JSON.stringify(variables) !== JSON.stringify(row.declaredVariables ?? []) ||
+    JSON.stringify(tags) !== JSON.stringify(row.tags ?? []);
+  const isDirty = differsFrom(template);
+
+  // TASK-1080 F07 — rebase instead of remount. When the server row moves (a Reload after an OCC
+  // conflict, or our own save), the parent used to remount this form via `key`, silently discarding
+  // the admin's edits while the alert claimed they were kept. Now the form tracks the row it was last
+  // synced to: a PRISTINE form adopts the new values, a dirty one keeps the local edits and only the
+  // comparison baseline (and, via the `etag` prop, the next save's If-Match) moves.
+  const [base, setBase] = useState(template);
+  const [adoptNext, setAdoptNext] = useState(false);
+  if (template !== base && (template.updatedAt !== base.updatedAt || template.version !== base.version)) {
+    const pristine = !differsFrom(base);
+    setBase(template);
+    if (pristine || adoptNext) {
+      setName(template.name);
+      setDescription(template.description ?? '');
+      setContent(template.content);
+      setStatus(template.status);
+      setVariables(template.declaredVariables ?? []);
+      setTags(template.tags ?? []);
+      setAdoptNext(false);
+    }
+  }
+  const variablesInvalid = variableNameProblems(variables).some(Boolean);
   const occError =
     updateTemplate.error instanceof GatewayError && (updateTemplate.error.isVersionConflict || updateTemplate.error.isMissingPrecondition)
       ? updateTemplate.error
@@ -490,6 +566,8 @@ export function EditTemplateForm({
       {
         onSuccess: () => {
           toast.success('Template updated');
+          setChangeReason('');
+          setAdoptNext(true);
           onSaved();
         },
         onError: (error) => {
@@ -505,10 +583,12 @@ export function EditTemplateForm({
     <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4">
       <OccConflictAlert
         error={occError}
+        editsKept
         onReload={() => {
-          // Keeps the local edits; the refetched ETag arms the next save.
+          // Keeps the local edits (see the rebase above); the refetched ETag arms the next save.
           onReload();
           updateTemplate.reset();
+          toast.info('Loaded the latest version. Your edits are kept on top of it.');
         }}
       />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -558,8 +638,12 @@ export function EditTemplateForm({
         disabled={updateTemplate.isPending}
       />
       <FormActions>
-        {isDirty ? null : <p className="text-sm text-muted-foreground">No changes to save</p>}
-        <Button type="submit" disabled={!isDirty || !name.trim() || !content || !etag || !reasonPolicy.isSatisfied(changeReason) || updateTemplate.isPending}>
+        {variablesInvalid ? (
+          <p className="text-destructive text-sm">{VARIABLE_PROBLEM_REASON}</p>
+        ) : isDirty ? null : (
+          <p className="text-sm text-muted-foreground">No changes to save</p>
+        )}
+        <Button type="submit" disabled={!isDirty || !name.trim() || !content || variablesInvalid || !etag || !reasonPolicy.isSatisfied(changeReason) || updateTemplate.isPending}>
           {updateTemplate.isPending ? <Spinner /> : null}
           Save changes
         </Button>

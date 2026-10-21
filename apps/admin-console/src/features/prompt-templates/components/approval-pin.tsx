@@ -53,23 +53,21 @@ export function ApprovalPin({ template }: { template: Pick<PromptTemplate, 'appr
         title="No version is pinned. Clinical resolution skips this template and falls through to the next tier."
       >
         not approved
+        <span className="sr-only">. No version is pinned. Clinical resolution skips this template and falls through to the next tier.</span>
       </Badge>
     );
   }
 
   const drifted = template.currentVersionNumber > pinned;
+  const explanation = drifted
+    ? `Resolution serves the pinned snapshot v${pinned}. The current content is v${template.currentVersionNumber} and will not run until it is approved again.`
+    : `Resolution serves the pinned snapshot v${pinned}, which is also the current content.`;
   return (
-    <Badge
-      variant={drifted ? 'destructive' : 'secondary'}
-      className="font-mono text-xs"
-      title={
-        drifted
-          ? `Resolution serves the pinned snapshot v${pinned}. The current content is v${template.currentVersionNumber} and will not run until it is approved again.`
-          : `Resolution serves the pinned snapshot v${pinned}, which is also the current content.`
-      }
-    >
+    // TASK-1080 F37 — the explanation is real (screen-reader) text, not only a hover `title`; the title stays for pointer users.
+    <Badge variant={drifted ? 'destructive' : 'secondary'} className="font-mono text-xs" title={explanation}>
       serving v{pinned}
       {drifted ? ` · editing v${template.currentVersionNumber}` : ''}
+      <span className="sr-only">. {explanation}</span>
     </Badge>
   );
 }

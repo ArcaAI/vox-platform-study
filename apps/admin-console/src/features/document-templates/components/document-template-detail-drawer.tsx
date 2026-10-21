@@ -10,7 +10,7 @@
  * below has one place to live.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { IconStar, IconTrash } from '@tabler/icons-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
@@ -19,6 +19,7 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { GatewayError } from '@/shared/api';
 import { CopyButton } from '@/shared/copy-button';
+import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { ErrorState } from '@/shared/state/error-state';
 import { useDocumentTemplate, useDocumentTemplateVersions } from '../api/hooks';
@@ -45,9 +46,14 @@ function DetailSkeleton() {
   );
 }
 
-function latestShape(versions: DocumentTemplateVersion[]): DocumentTemplateShape {
-  if (versions.length === 0) return emptyShape();
-  return [...versions].sort((a, b) => b.versionNumber - a.versionNumber)[0].shape;
+function latestVersionOf(versions: DocumentTemplateVersion[]): DocumentTemplateVersion | null {
+  return [...versions].sort((x, y) => y.versionNumber - x.versionNumber)[0] ?? null;
+}
+
+interface Baseline {
+  shape: DocumentTemplateShape;
+  /** The version the draft was seeded from; null = a blank draft. */
+  versionNumber: number | null;
 }
 
 export function DocumentTemplateDetailDrawer({
@@ -71,20 +77,53 @@ export function DocumentTemplateDetailDrawer({
   const etag = detail.data?.etag ?? null;
   const versions = versionsQuery.data ?? [];
 
-  const [draft, setDraft] = useState<DocumentTemplateShape>(emptyShape());
+  const pinnedVersion = versions.find((version) => version.versionNumber === template?.pinnedVersionNumber) ?? null;
+  const latestVersion = latestVersionOf(versions);
 
-  // Re-seed the draft from the latest published version once per (template,
-  // first successful version load) — adjusted DURING RENDER (React's "adjusting
-  // state when a prop changes" pattern) rather than in an effect, so it fires
-  // exactly once per load. `versionsQuery.isSuccess` flips false -> true once
-  // per template's query instance and stays true across background refetches,
-  // so a refetch triggered by saving the Settings tab can never clobber
-  // in-progress shape edits; only a genuine template switch reseeds.
-  const seedKey = templateId && versionsQuery.isSuccess ? templateId : null;
+  const [draft, setDraft] = useState<DocumentTemplateShape>(emptyShape());
+  const [baseline, setBaseline] = useState<Baseline>({ shape: draft, versionNumber: null });
+  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline.shape);
+
+  // Seed the draft once per (template, first successful load of BOTH the template and its versions) —
+  // adjusted DURING RENDER (React's "adjusting state when a prop changes" pattern) rather than in an
+  // effect, so it fires exactly once per load. A background refetch (saving the Settings tab) keeps
+  // `isSuccess` true, so it can never clobber in-progress shape edits; only a genuine template switch
+  // reseeds. TASK-1080 F12: it seeds from the PINNED version — what generation serves — and only falls
+  // back to the newest one when nothing is pinned. Seeding from the newest silently offered an
+  // unpinned version's shape as "the current document".
+  const seedKey = templateId && versionsQuery.isSuccess && detail.isSuccess ? templateId : null;
   const [seededFor, setSeededFor] = useState<string | null>(null);
   if (seedKey && seedKey !== seededFor) {
     setSeededFor(seedKey);
-    setDraft(latestShape(versions));
+    const source = pinnedVersion ?? latestVersion;
+    const shape = source?.shape ?? emptyShape();
+    setDraft(shape);
+    setBaseline({ shape, versionNumber: source?.versionNumber ?? null });
+  }
+
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
+
+  // TASK-1080 F33 — never lose unpublished shape edits to a stray close, a Back, or a tab close.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  function handleOpenChange(next: boolean) {
+    if (!next && dirty && !creating) {
+      setConfirmingDiscard(true);
+      return;
+    }
+    onOpenChange(next);
+  }
+
+  function handleReseed(version: DocumentTemplateVersion) {
+    setDraft(version.shape);
+    setBaseline({ shape: version.shape, versionNumber: version.versionNumber });
   }
 
   if (creating) {
@@ -99,7 +138,7 @@ export function DocumentTemplateDetailDrawer({
     <Tabs value={tab} onValueChange={(next) => void setTab(next as DocumentTemplateTab)}>
       <DetailDrawer
         open={open}
-        onOpenChange={onOpenChange}
+        onOpenChange={handleOpenChange}
         size="xl"
         title={template ? template.name : 'Document template'}
         badges={
@@ -112,6 +151,7 @@ export function DocumentTemplateDetailDrawer({
                   Default
                 </Badge>
               ) : null}
+              {dirty ? <Badge variant="secondary">Unpublished changes</Badge> : null}
             </>
           ) : null
         }
@@ -131,7 +171,11 @@ export function DocumentTemplateDetailDrawer({
           template ? (
             <TabsList variant="line">
               <TabsTrigger value="settings">Settings</TabsTrigger>
-              <TabsTrigger value="shape">Shape</TabsTrigger>
+              <TabsTrigger value="shape">
+                Shape
+                {dirty ? <span className="bg-warning ml-1 size-1.5 rounded-full" aria-hidden /> : null}
+                {dirty ? <span className="sr-only"> (unpublished changes)</span> : null}
+              </TabsTrigger>
               <TabsTrigger value="versions">Versions ({versions.length})</TabsTrigger>
             </TabsList>
           ) : null
@@ -168,7 +212,14 @@ export function DocumentTemplateDetailDrawer({
                 templateId={template.id}
                 shape={draft}
                 onShapeChange={setDraft}
-                onPublished={() => {
+                pinnedVersion={pinnedVersion}
+                latestVersion={latestVersion}
+                baselineVersionNumber={baseline.versionNumber}
+                dirty={dirty}
+                onReseed={handleReseed}
+                onPublished={(published) => {
+                  // What was just published is the new baseline: nothing is unpublished any more.
+                  setBaseline({ shape: draft, versionNumber: published.pinnedVersionNumber });
                   void detail.refetch();
                   void versionsQuery.refetch();
                 }}
@@ -190,6 +241,18 @@ export function DocumentTemplateDetailDrawer({
           </>
         )}
       </DetailDrawer>
+      <ConfirmDialog
+        open={confirmingDiscard}
+        onOpenChange={setConfirmingDiscard}
+        title="Discard unpublished changes?"
+        description="You have edited this template's shape but not published it. Closing now throws those edits away."
+        confirmLabel="Discard changes"
+        destructive
+        onConfirm={() => {
+          setConfirmingDiscard(false);
+          onOpenChange(false);
+        }}
+      />
     </Tabs>
   );
 }

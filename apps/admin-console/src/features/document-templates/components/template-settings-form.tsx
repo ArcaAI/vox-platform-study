@@ -20,8 +20,10 @@ import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Switch } from '@arcaai/ui/components/shadcn/switch';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { GatewayError } from '@/shared/api';
+import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
-import { useUpdateDocumentTemplate } from '../api/hooks';
+import { useDocumentTemplates, useUpdateDocumentTemplate } from '../api/hooks';
+import { describeEffective, effectiveTemplate, predictEffective } from '../lib/effective-template';
 import type { DocumentTemplate, DocumentTemplateStatus } from '../api/types';
 
 const STATUS_OPTIONS: DocumentTemplateStatus[] = ['DRAFT', 'PUBLISHED', 'APPROVED'];
@@ -39,6 +41,8 @@ export function TemplateSettingsForm({
 }) {
   const uid = useId();
   const updateTemplate = useUpdateDocumentTemplate();
+  const catalog = useDocumentTemplates();
+  const [confirming, setConfirming] = useState(false);
   const [name, setName] = useState(template.name);
   const [description, setDescription] = useState(template.description ?? '');
   const [isDefault, setIsDefault] = useState(template.isDefault);
@@ -48,9 +52,26 @@ export function TemplateSettingsForm({
       ? updateTemplate.error
       : null;
 
+  // TASK-1080 F30 — `status` and `isDefault` decide what EVERY generation node that names no template
+  // produces. A change to either is confirmed with the effective result spelled out; a metadata-only edit
+  // (name, description) saves straight away.
+  const servingChanged = isDefault !== template.isDefault || status !== template.status;
+  const allTemplates = catalog.data ?? [template];
+  const before = effectiveTemplate(allTemplates);
+  const after = predictEffective(allTemplates, template, { isDefault, status });
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (servingChanged) {
+      setConfirming(true);
+      return;
+    }
+    save();
+  }
+
+  function save() {
     if (!etag) return;
+    setConfirming(false);
     updateTemplate.mutate(
       { id: template.id, patch: { name: name.trim(), description: description.trim() || undefined, isDefault, status }, etag },
       {
@@ -140,6 +161,17 @@ export function TemplateSettingsForm({
           Save changes
         </Button>
       </div>
+
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title="Change what generation uses?"
+        description={`After saving, ${describeEffective(after)}.`}
+        body={<p className="text-muted-foreground">Today, {describeEffective(before)}.</p>}
+        confirmLabel="Save changes"
+        onConfirm={save}
+        isPending={updateTemplate.isPending}
+      />
     </form>
   );
 }

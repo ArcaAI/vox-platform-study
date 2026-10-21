@@ -1,11 +1,14 @@
 'use client';
 
-import { IconTrash } from '@tabler/icons-react';
+import { useState } from 'react';
+import { IconCircleCheck, IconTrash } from '@tabler/icons-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { Button } from '@arcaai/ui/components/shadcn/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@arcaai/ui/components/shadcn/dialog';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { GatewayError } from '@/shared/api';
+import { usePermissions, useSession } from '@/shared/auth';
 import { CopyButton } from '@/shared/copy-button';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { formatDateTime } from '@/shared/format';
@@ -14,6 +17,7 @@ import { ResourceStatusBadge } from '@/shared/status/resource-status-badge';
 import { useTemplate } from '../api/hooks';
 import { ApprovalPin, TemplateOriginBadge, TemplateStatusBadge } from './approval-pin';
 import type { PromptTemplate, PromptTemplateCategory } from '../api/types';
+import { ApprovePanel, canApproveRow } from './governance-tab';
 import { CreateTemplateForm, EditTemplateForm } from './template-form-dialog';
 import { TestRunPanel } from './test-run-panel';
 import { VersionsPanel } from './version-diff-panel';
@@ -68,6 +72,13 @@ function AgentTabsList() {
   );
 }
 
+/** True when what clinical flows run (the approval pin) is behind the draft being edited. */
+function servedBehind(template: PromptTemplate): boolean {
+  const served = template.approvedVersionNumber;
+  if (served === undefined) return false;
+  return served === null || served < template.currentVersionNumber;
+}
+
 function AgentMeta({ template, departmentLabel }: { template: PromptTemplate; departmentLabel: string | null }) {
   return (
     <>
@@ -78,7 +89,17 @@ function AgentMeta({ template, departmentLabel }: { template: PromptTemplate; de
       <span aria-hidden>&middot;</span>
       <span>{departmentLabel ?? 'All departments'}</span>
       <span aria-hidden>&middot;</span>
-      <span className="font-mono">v{template.currentVersionNumber} active</span>
+      <span className="font-mono">v{template.currentVersionNumber} draft</span>
+      {servedBehind(template) ? (
+        <>
+          <span aria-hidden>&middot;</span>
+          <span>
+            {template.approvedVersionNumber === null || template.approvedVersionNumber === undefined
+              ? 'Not approved: clinical flows skip this prompt'
+              : `Clinical flows keep serving v${template.approvedVersionNumber} until v${template.currentVersionNumber} is approved`}
+          </span>
+        </>
+      ) : null}
       <span aria-hidden>&middot;</span>
       <span>Updated {formatDateTime(template.updatedAt)}</span>
     </>
@@ -121,10 +142,21 @@ export function AgentDetailDrawer({
 }) {
   const open = creating || templateId !== null;
   const [tab, setTab] = useAgentTab();
+  // TASK-1080 F06 — a tab, once visited, stays mounted (hidden) so unsaved Overview edits, version
+  // pickers and Test-run inputs survive a tab switch. Tabs never opened stay unmounted, so the
+  // Test-run panel's five reads still wait for the first visit. The drawer is re-keyed per template
+  // by the grid, so this resets whenever another template (or create mode) opens.
+  const [visited, setVisited] = useState<ReadonlySet<AgentTab>>(() => new Set([tab]));
+  if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
   const detail = useTemplate(templateId ?? '');
   const template = templateId ? (detail.data?.data ?? null) : null;
   const etag = detail.data?.etag ?? null;
-
+  const session = useSession();
+  const permissions = usePermissions();
+  const [approving, setApproving] = useState(false);
+  // TASK-1080 F23 — the header offers Approve exactly when approving would change what clinical flows
+  // run, and only to a caller the per-row split gate would let through (hiding beats a dead button).
+  const canApprove = template ? servedBehind(template) && canApproveRow(template, session.data?.isElevated ?? false, permissions.data) : false;
   // Create mode: a single form, no tabs, no detail read.
   if (creating) {
     return (
@@ -147,6 +179,12 @@ export function AgentDetailDrawer({
               <StatusBadge template={template} />
               <TemplateOriginBadge template={template} />
               <ResourceStatusBadge status={template.resourceStatus} />
+              {canApprove ? (
+                <Button size="sm" onClick={() => setApproving(true)}>
+                  <IconCircleCheck aria-hidden />
+                  Approve v{template.currentVersionNumber}
+                </Button>
+              ) : null}
             </>
           ) : null
         }
@@ -170,24 +208,43 @@ export function AgentDetailDrawer({
           />
         ) : (
           <>
-            <TabsContent value="overview" className="mt-0 flex min-h-0 flex-1 flex-col">
+            <TabsContent value="overview" forceMount className="mt-0 flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden">
               <EditTemplateForm
-                key={`${template.id}-${template.updatedAt}`}
+                key={template.id}
                 template={template}
                 etag={etag}
                 onSaved={() => void detail.refetch()}
                 onReload={() => void detail.refetch()}
               />
             </TabsContent>
-            <TabsContent value="versions" className="mt-0">
-              <VersionsPanel template={template} />
-            </TabsContent>
-            <TabsContent value="test" className="mt-0">
-              <TestRunPanel template={template} />
-            </TabsContent>
+            {visited.has('versions') ? (
+              <TabsContent value="versions" forceMount className="mt-0 data-[state=inactive]:hidden">
+                <VersionsPanel template={template} />
+              </TabsContent>
+            ) : null}
+            {visited.has('test') ? (
+              <TabsContent value="test" forceMount className="mt-0 data-[state=inactive]:hidden">
+                <TestRunPanel template={template} />
+              </TabsContent>
+            ) : null}
           </>
         )}
       </DetailDrawer>
+      {template ? (
+        <Dialog open={approving} onOpenChange={setApproving}>
+          <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-[50vw]">
+            <DialogHeader>
+              <DialogTitle>Approve &ldquo;{template.name}&rdquo;</DialogTitle>
+              <DialogDescription>
+                Review what changed, add a reason, then approve v{template.currentVersionNumber} for clinical use.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <ApprovePanel template={template} etag={etag} onReload={() => void detail.refetch()} onApproved={() => setApproving(false)} />
+            </div>
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </Tabs>
   );
 }

@@ -28,16 +28,32 @@
 import { IconCircleCheck, IconInfoCircle } from '@tabler/icons-react';
 import { Alert, AlertDescription, AlertTitle } from '@arcaai/ui/components/shadcn/alert';
 import { PLATFORM_FALLBACK_SECTION_TITLES } from '../api/types';
-import type { EffectiveTemplate, EffectiveTemplateReason } from '../lib/effective-template';
+import { FALLBACK_EXPLANATION, type EffectiveTemplate } from '../lib/effective-template';
 
-const FALLBACK_EXPLANATION: Record<EffectiveTemplateReason, string> = {
-  NO_TEMPLATES: 'This tenant has not authored a document template yet.',
-  NO_DEFAULT: 'None of this tenant’s templates is marked as the default, and a generation node that names no template resolves the default only.',
-  NEVER_PUBLISHED: 'The default template has never been published, so it has no version to serve. Publish a shape from its Shape tab.',
-  NOT_SERVABLE_STATUS: 'The default template has a published version but its status is DRAFT, so it is not served. Move it to PUBLISHED or APPROVED.',
-};
+/** Notes about HOW SURE the banner is — kept inside the one status region so a screen reader hears one message. */
+function ConfidenceNotes({ mismatch, serverUnavailable }: { mismatch?: boolean; serverUnavailable?: boolean }) {
+  if (mismatch) {
+    return (
+      <p className="text-warning-strong">
+        Warning: the console&apos;s own reading of this catalog differs from what the server resolves. This banner shows the server&apos;s answer.
+      </p>
+    );
+  }
+  if (serverUnavailable) {
+    return <p className="text-muted-foreground">Could not confirm this with the server, so it is the console&apos;s best reading of the catalog.</p>;
+  }
+  return null;
+}
 
-export function EffectiveTemplateBanner({ effective }: { effective: EffectiveTemplate }) {
+export function EffectiveTemplateBanner({
+  effective,
+  mismatch,
+  serverUnavailable,
+}: {
+  effective: EffectiveTemplate;
+  mismatch?: boolean;
+  serverUnavailable?: boolean;
+}) {
   if (effective.kind === 'SERVING' && effective.template) {
     return (
       <Alert role="status">
@@ -49,6 +65,7 @@ export function EffectiveTemplateBanner({ effective }: { effective: EffectiveTem
           <p>
             A generation node that names no template resolves this one, from the pinned version — never simply the latest published one.
           </p>
+          <ConfidenceNotes mismatch={mismatch} serverUnavailable={serverUnavailable} />
         </AlertDescription>
       </Alert>
     );
@@ -59,11 +76,12 @@ export function EffectiveTemplateBanner({ effective }: { effective: EffectiveTem
       <IconInfoCircle aria-hidden />
       <AlertTitle>Generating the platform SOAP Note shape</AlertTitle>
       <AlertDescription>
-        <p>{effective.reason ? FALLBACK_EXPLANATION[effective.reason] : null}</p>
+        <p>{effective.reason ? FALLBACK_EXPLANATION[effective.reason] : 'The server did not resolve a servable template for this tenant.'}</p>
         <p>
           Generation never fails for want of a template — it falls back to the platform shape ({PLATFORM_FALLBACK_SECTION_TITLES.join(', ')}), so
           consultations keep working. Nothing is broken; this is what is being produced today.
         </p>
+        <ConfidenceNotes mismatch={mismatch} serverUnavailable={serverUnavailable} />
       </AlertDescription>
     </Alert>
   );

@@ -210,7 +210,12 @@ function AssignSlotDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const assign = useAssignDepartment();
+  const departmentsQuery = useDepartments();
   const [templateId, setTemplateId] = useState('');
+  // TASK-1080 F13 — the department row's `version` is the OCC token this write carries. The `department`
+  // prop is the snapshot the dialog was opened with, so after a conflict "Reload latest" must refetch the
+  // directory and the next save must use the FRESH row, not the stale snapshot that just failed.
+  const liveDepartment = department ? (departmentsQuery.data?.find((row) => row.id === department.id) ?? department) : null;
 
   const SLOT_LABEL: Record<SlotField, string> = {
     newPatientPromptId: 'Summary — New referral',
@@ -228,15 +233,15 @@ function AssignSlotDialog({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!department) return;
+    if (!liveDepartment) return;
     const body: AssignDepartmentRequest = {
-      departmentId: department.id,
-      expectedVersion: department.version,
+      departmentId: liveDepartment.id,
+      expectedVersion: liveDepartment.version,
       [slot]: templateId || null,
     };
     assign.mutate(body, {
       onSuccess: () => {
-        toast.success(templateId ? `${SLOT_LABEL[slot]} assigned for ${departmentLabel(department)}` : `${SLOT_LABEL[slot]} cleared`);
+        toast.success(templateId ? `${SLOT_LABEL[slot]} assigned for ${departmentLabel(liveDepartment)}` : `${SLOT_LABEL[slot]} cleared`);
         handleOpenChange(false);
       },
       onError: (error) => {
@@ -271,7 +276,14 @@ function AssignSlotDialog({
             </NativeSelect>
             <p className="text-muted-foreground text-xs">Only APPROVED templates resolve for clinical flows; anything else is skipped at runtime.</p>
           </div>
-          <OccConflictAlert error={assign.error} onReload={() => assign.reset()} />
+          <OccConflictAlert
+            error={assign.error}
+            editsKept
+            onReload={() => {
+              assign.reset();
+              void departmentsQuery.refetch();
+            }}
+          />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={assign.isPending}>
               Cancel

@@ -1,5 +1,5 @@
 /** TASK-1057 — publishing a document-template shape reads `documentTemplate.update` and sends `changeReason`. */
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/render';
 import { ShapeEditor } from '../shape-editor';
@@ -21,7 +21,25 @@ const row = (mode: 'required' | 'not-required') => ({ actionId: 'documentTemplat
 const publishButton = () => screen.getByRole('button', { name: 'Publish' }) as HTMLButtonElement;
 
 function renderEditor() {
-  renderWithProviders(<ShapeEditor templateId="dt-1" shape={soapStarterShape()} onShapeChange={vi.fn()} onPublished={vi.fn()} />);
+  renderWithProviders(
+    <ShapeEditor
+      templateId="dt-1"
+      shape={soapStarterShape()}
+      onShapeChange={vi.fn()}
+      onPublished={vi.fn()}
+      pinnedVersion={null}
+      latestVersion={null}
+      baselineVersionNumber={null}
+      dirty={false}
+      onReseed={vi.fn()}
+    />,
+  );
+}
+
+/** Publish now confirms first (TASK-1080 F10): press Publish, then the dialog's confirm. */
+async function publishAndConfirm() {
+  fireEvent.click(publishButton());
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /publish and pin/i }));
 }
 
 beforeEach(() => mocks.publish.mockReset());
@@ -35,7 +53,8 @@ describe('ShapeEditor — documentTemplate.update policy', () => {
     expect(publishButton().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText(/Change reason/), { target: { value: 'add meds section' } });
     await waitFor(() => expect(publishButton().disabled).toBe(false));
-    fireEvent.click(publishButton());
+    await publishAndConfirm();
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalled());
     expect(mocks.publish.mock.calls[0][0].body.changeReason).toBe('add meds section');
   });
 
@@ -43,7 +62,8 @@ describe('ShapeEditor — documentTemplate.update policy', () => {
     mocks.rows = [row('not-required')];
     renderEditor();
     await screen.findByText('Recorded in the audit log when given.');
-    fireEvent.click(publishButton());
+    await publishAndConfirm();
+    await waitFor(() => expect(mocks.publish).toHaveBeenCalled());
     expect(mocks.publish.mock.calls[0][0].body.changeReason).toBeUndefined();
   });
 });

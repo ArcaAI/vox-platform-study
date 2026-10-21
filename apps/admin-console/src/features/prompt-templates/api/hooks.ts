@@ -8,7 +8,7 @@
  * and the finalize result carries the row's new OCC version directly.
  */
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   activateVersion,
   approveTemplate,
@@ -20,6 +20,7 @@ import {
   getTemplate,
   getUsageAnalytics,
   getUsageStats,
+  getUserLabel,
   listAgentEvalRuns,
   listDepartments,
   listEvalGoldenCases,
@@ -206,4 +207,29 @@ export function useRunGoldenSetEval() {
     mutationFn: (goldenSetId: string) => runGoldenSetEval(goldenSetId),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: promptTemplateEvalKeys.root }),
   });
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * TASK-1080 F17 — resolves the user ids a version history names (`changedBy`) to usernames.
+ * Only UUID-shaped values are looked up (a value that is already a name is shown as is), a failed
+ * lookup silently falls back to the raw value, and results are cached for the session — a username
+ * is not something an admin needs refreshed on every mutation.
+ */
+export function useUserLabels(ids: ReadonlyArray<string | null | undefined>): ReadonlyMap<string, string> {
+  const unique = [...new Set(ids.filter((id): id is string => !!id && UUID_PATTERN.test(id)))];
+  const results = useQueries({
+    queries: unique.map((id) => ({
+      queryKey: ['prompt-template-user-label', id] as const,
+      queryFn: () => getUserLabel(id),
+      staleTime: 5 * 60 * 1000,
+      retry: false,
+    })),
+  });
+  const labels = new Map<string, string>();
+  results.forEach((result, index) => {
+    if (result.data?.username) labels.set(unique[index] as string, result.data.username);
+  });
+  return labels;
 }
