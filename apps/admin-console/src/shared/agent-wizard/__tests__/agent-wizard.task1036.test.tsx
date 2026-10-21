@@ -80,7 +80,7 @@ afterEach(() => {
 describe('request builders', () => {
   it('buildCreateRequest carries the tags and the document template slug (never a version)', () => {
     const request = buildCreateRequest({
-      task: 'TEXT_GENERATION', name: 'X', slug: 'x', slugTouched: true, description: '', modelId: 'm-1', fallbackModelIds: [],
+      task: 'TEXT_GENERATION', name: 'X', slug: 'x', slugTouched: true, description: '', modelId: 'm-1', fallbacks: [],
       binding: { ...instructionToBinding({ systemPrompt: 'hi' }, null, null) }, initialPrompt: '', hotwords: '', labels: '', parameters: { dna: { enabled: true } },
       inputSchema: null, outputSchema: null, documentTemplateSlug: 'soap', tags: ['dept:cardiology'],
     });

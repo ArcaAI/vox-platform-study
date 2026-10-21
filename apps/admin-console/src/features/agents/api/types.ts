@@ -31,6 +31,12 @@ export interface AgentFallback {
   enabled: boolean;
 }
 
+/** TASK-1087 — one entry of the ordered fallback chain as the write routes take it. */
+export interface AgentFallbackEntry {
+  modelId: string;
+  enabled: boolean;
+}
+
 export interface AgentFinding {
   severity: 'ERROR' | 'WARNING';
   code: string;
@@ -281,7 +287,8 @@ export interface CreateAgentRequest {
   /** TASK-890 §3.4 — pin one of THIS tenant's consultation context schemas; frozen at publish. */
   contextSchemaId?: string | null;
   contextSchemaVersionNumber?: number | null;
-  fallbackModelIds?: string[];
+  /** Ordered chain with a per-entry switch (replaces the deprecated `fallbackModelIds`). */
+  fallbacks?: AgentFallbackEntry[];
   instruction?: Record<string, unknown>;
   parameters?: Record<string, unknown>;
   inputSchema?: Record<string, unknown>;
@@ -296,7 +303,7 @@ export interface UpdateAgentRequest {
   modelId?: string;
   contextSchemaId?: string | null;
   contextSchemaVersionNumber?: number | null;
-  fallbackModelIds?: string[];
+  fallbacks?: AgentFallbackEntry[];
   instruction?: Record<string, unknown>;
   parameters?: Record<string, unknown>;
   inputSchema?: Record<string, unknown>;
