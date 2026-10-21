@@ -47,6 +47,7 @@ from harness.services.note_plan.coverage import (
     strip_repair_directives,
     strip_unknown_citations,
 )
+from harness.services.note_plan.indications import guard_indications
 from harness.services.note_plan.merge import (
     NOT_DISCUSSED_MARKER,
     merge_sections,
@@ -70,7 +71,9 @@ from harness.services.note_plan.regen_guard import (
     regression_guard_enabled,
     restore_lost_statements,
     settle_regressions,
+    without_fact_ids,
 )
+from harness.services.note_plan.stale_doses import drop_closed_gaps, mark_stale_doses
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import EMPTY_SECTION_MARKER, compose_messages
 
@@ -452,6 +455,33 @@ def _user(prefix: str, directive: str) -> str:
     return f"{prefix}\n\n{directive}" if prefix else directive
 
 
+def _repair_draft(plan: NotePlanV1, text: str) -> str:
+    """TASK-1079 r17 (F2) — the draft the ONE repair edits, as it would be stored: a fact-id
+    citation that resolves cites its transcript label, one that resolves to nothing is gone, and a
+    ledger row prefix copied into the prose ("E1-F24 plan: ") is gone. e2e r16: the repair is told
+    to keep every sentence of its draft, so a ledger id left in it was echoed into the note."""
+    text, _ = strip_unknown_citations(plan, text)
+    return without_fact_ids(cite_segment_labels_only(plan, text))
+
+
+def _repair_view(
+    plan: NotePlanV1, coverage: CoverageResultV1, drafts: Mapping[str, str]
+) -> CoverageResultV1:
+    """TASK-1079 r17 (F2) — the coverage the repair review is built from: without the
+    unresolved-citation gaps of a section whose draft (:func:`_repair_draft`) no longer carries
+    one. Their Fix line quotes the invented id ("Citation E2-F68 … does not resolve") and would
+    hand it back for nothing; the stored coverage still reports them."""
+    clean = {key for key, text in drafts.items() if not strip_unknown_citations(plan, text)[1]}
+    gaps = [
+        gap
+        for gap in coverage.gaps
+        if not (gap.kind == "unresolved_citation" and gap.section_key in clean)
+    ]
+    return (
+        coverage if len(gaps) == len(coverage.gaps) else coverage.model_copy(update={"gaps": gaps})
+    )
+
+
 def _call_governance(call: Any) -> dict[str, Any] | None:
     """TASK-1078 — a governed plan call's ``systemGovernance`` plus ``directive_digest``, the
     sha256 of its stripped directive: apps/text skips screening that per-call directive (the
@@ -641,7 +671,10 @@ async def execute_plan(
             mine[key] = cite_segment_labels_only(plan, text)
         mine.update(postprocess_note(plan, mine, written).sections)
         restored, _ = restore_missing_facts(plan, {**preserved, **mine}, written)
-        return {**preserved, **mine, **{key: restored[key] for key in written}}
+        stored = {**preserved, **mine, **{key: restored[key] for key in written}}
+        stored.update(mark_stale_doses(plan, stored, written)[0])
+        stored.update(guard_indications(plan, stored, written))
+        return stored
 
     coverage = _check(0)
     repair_keys = gap_section_keys(plan, coverage)
@@ -658,6 +691,7 @@ async def execute_plan(
         # The coverage sent on carries the reason too, so review sees why the gaps stayed.
         coverage = coverage.model_copy(update={"repair_skipped": repair_skipped})
     if repair_keys and repair_skipped is None:
+        drafts = {k: _repair_draft(plan, generated.get(k, "")) for k in repair_keys}
         repair = NoteCallRequest(
             call_id="repair",
             call_index=None,
@@ -665,9 +699,7 @@ async def execute_plan(
             system=system,
             user=_user(
                 user_prefix,
-                repair_directive(
-                    plan, coverage, repair_keys, {k: generated.get(k, "") for k in repair_keys}
-                ),
+                repair_directive(plan, _repair_view(plan, coverage, drafts), repair_keys, drafts),
             ),
             max_tokens=max(
                 call.max_tokens for call in plan.calls if set(call.section_keys) & set(repair_keys)
@@ -745,9 +777,18 @@ async def execute_plan(
         generated.update(
             restore_lost_statements(plan, previous, {**preserved, **generated}, guarded)
         )
+    # TASK-1079 r17 (F1, SAFETY) — a sentence the coverage check calls stale ("states metformin
+    # 500 mg as current; this visit changed it to 1000 mg") after the repair and the write-backs is
+    # marked as replaced in place (``stale_doses.py``), and the gap it raised closes.
+    marked, closed_stale = mark_stale_doses(plan, {**preserved, **generated}, written)
+    generated.update(marked)
+    # TASK-1079 r17 (F6) — a drug written with the indication the sources tie to another drug
+    # ("Increasing Metformin … for the blood pressure") gets its own, or none (``indications.py``).
+    generated.update(guard_indications(plan, generated, written))
     coverage = settle_coverage(
         plan, coverage, before, {**preserved, **generated}, written, post.gaps
     )
+    coverage = drop_closed_gaps(coverage, closed_stale)
     # TASK-1079 N2-C — the regressions of the note as it is stored (the repair and the post-pass
     # may have restored what the first pass lost).
     coverage = settle_regressions(coverage, _regressions({**preserved, **generated}))

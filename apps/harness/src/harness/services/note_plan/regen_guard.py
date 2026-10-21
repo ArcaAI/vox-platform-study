@@ -57,6 +57,14 @@ citing only an earlier encounter is history; and a dose a change names as change
 from 500 mg to 1000 mg") — or one a critical dose-change fact of this visit supersedes — is never
 this visit's.
 
+TASK-1079 round 17 — e2e r16 v3 stated "Current medications include Metformin 500 mg BD" though
+this visit raised it to 1000 mg. A dose is superseded per DRUG, not per number: a current
+"Paracetamol 500 mg" never makes metformin's old 500 mg current again, so a statement stating a
+drug at a dose this visit replaced is never written back and its words are never named in a gap
+(the repair would write the old dose back). A unit spelled as a word ("milligrams") is no term, so
+"Metformin 1,000 milligrams" supersedes nothing but metformin. A ledger fact id ("E1-F24", a row
+prefix "E1-F24 plan:") is never content: v3's gap named "E1-F24" as lost and the repair echoed it.
+
 The guard has a kill switch, ``notePlan.regenerate.regressionGuard`` (default ON), read like the
 other ``notePlan.regenerate.*`` keys (``regen_sampling.py``).
 """
@@ -70,10 +78,14 @@ from typing import Literal
 
 from harness.services.note_plan import regen_sampling
 from harness.services.note_plan.coverage import (
+    _DRUG_DOSE,
     NumberKey,
+    _current_doses,
+    _normalise,
     _source_texts,
     extract_numbers,
     strip_unknown_citations,
+    superseded_facts,
     whole_numbers,
 )
 from harness.services.note_plan.merge import NOT_DISCUSSED_MARKER
@@ -83,6 +95,7 @@ from harness.services.note_plan.models import (
     NotePlanBlock,
     NotePlanV1,
 )
+from harness.services.note_plan.normalise import canonical_number, canonical_unit
 from harness.services.note_plan.number_words import NUMBER_WORDS as _NUMBER_WORDS
 from harness.services.note_plan.number_words import digits as _digits
 from harness.services.note_plan.postpass import _corrected_misspellings
@@ -136,6 +149,9 @@ _FILLER = frozenset(
         "please", "thanks", "morning", "evening", "afternoon", "results", "result", "planned",
         "advise", "explained", "informed", "requested", "patient's", "daily", "twice",
         "medication", "medications", "medicine", "medicines",
+        # TASK-1079 r17 — a unit written as a word is the value's unit, never a term of its own.
+        "milligram", "milligrams", "microgram", "micrograms", "millilitre", "millilitres",
+        "milliliter", "milliliters",
     }
 )  # fmt: skip
 
@@ -171,6 +187,8 @@ _RATIO_UNIT = "mmHg"
 _CHANGED_FROM = re.compile(r"\bfrom\s+(?P<span>[^.;,]*?)(?=\s+to\b|[.;,]|$)", re.IGNORECASE)
 #: A citation bracket naming its encounter(s): "[S8 E1]", "[S16 E2, S7 E1]".
 _CITED_ENCOUNTER = re.compile(r"\bE(?P<seq>\d+)\b(?!-F)")
+#: TASK-1079 r17 — a ledger fact id, with the row kind a copied ledger row carries ("E1-F24 plan:").
+_FACT_ID = re.compile(r"\bE\d+-F\d+\b(?:\s+[a-z_]+:)?\s*")
 
 Tier = Literal["current", "history"]
 
@@ -199,7 +217,7 @@ def _is_code(token: str) -> bool:
 def _plain(text: str) -> str:
     """The text without citations / placeholders (``[S4 E2]``, ``[PATIENT_NAME]``), with the known
     clinic misspellings corrected the way the post-pass corrects them."""
-    text = _digits(_corrected_misspellings(_BRACKET.sub(" ", text)))
+    text = _digits(_corrected_misspellings(_FACT_ID.sub(" ", _BRACKET.sub(" ", text))))
     for name, code in _VITAL_NAMES:
         text = name.sub(code, text)
     return text
@@ -326,11 +344,27 @@ class _Grounding:
     history_numbers: set[NumberKey]
     #: History values a current line states at another value for the same term and unit.
     superseded: set[NumberKey]
+    #: TASK-1079 r17 — per drug, the doses its current statement states (the coverage check's own
+    #: reading, ``coverage._current_doses``): any other dose of that drug is a superseded one.
+    current_doses: Mapping[str, frozenset[NumberKey]]
 
     def term(self, stem: str) -> Tier | None:
         if stem in self.current_words:
             return "current"
         return "history" if stem in self.history_words else None
+
+    def stale_doses(self, text: str) -> set[NumberKey]:
+        """The doses ``text`` states a drug at that its current statement does not ("metformin
+        500 mg" when this visit states 1000 mg) — whatever else, of another drug, states 500 mg.
+        A dose a change names as the one changed FROM is not stated as the drug's."""
+        found: set[NumberKey] = set()
+        plain = _without_changed_from(_plain(text))
+        for m in _DRUG_DOSE.finditer(_normalise(plain)):
+            doses = self.current_doses.get(m.group("drug"))
+            dose = (canonical_number(m.group("value")), canonical_unit(m.group("unit")))
+            if doses and dose not in doses:
+                found.add(dose)
+        return found
 
     def number(self, number: NumberKey) -> Tier | None:
         if number in self.current_numbers:
@@ -386,12 +420,15 @@ def _grounding(plan: NotePlanV1) -> _Grounding:
         and (stem, unit) in current_values
         and value not in current_values[(stem, unit)]
     }
+    facts = [whole_numbers(fact, texts) for fact in plan.coverage.critical_facts or []]
+    current_doses = _current_doses(plan, superseded_facts(facts, texts), texts)
     return _Grounding(
         current_words=_words(current_text),
         history_words=_words(history_text),
         current_numbers=current_numbers,
         history_numbers=set(_numbers(history_text)),
         superseded=superseded,
+        current_doses={drug: frozenset(entry.doses) for drug, entry in current_doses.items()},
     )
 
 
@@ -437,20 +474,46 @@ def _note_terms(current: Mapping[str, str]) -> tuple[set[str], set[NumberKey]]:
     return words, numbers
 
 
+def _stale_only(before: str, ground: _Grounding) -> tuple[set[str], set[NumberKey]]:
+    """TASK-1079 r17 — the terms and values ``before`` states only beside a superseded dose, read
+    per sub-clause ("Metformin 500 mg BD" of "… 500 mg BD and Atorvastatin 10 mg"): asking the
+    repair for them asks it to write the superseded dose back (e2e r16 v3)."""
+    stale_terms: set[str] = set()
+    stale_numbers: set[NumberKey] = set()
+    fresh_terms: set[str] = set()
+    fresh_numbers: set[NumberKey] = set()
+    for clause in _CLAUSE_STOP.split(_plain(before)):
+        for part in _SUBCLAUSE_STOP.split(clause):
+            terms, numbers = set(_terms(part)), set(_numbers(part))
+            if ground.stale_doses(part):
+                stale_terms |= terms
+                stale_numbers |= numbers
+            else:
+                fresh_terms |= terms
+                fresh_numbers |= numbers
+    return stale_terms - fresh_terms, stale_numbers - fresh_numbers
+
+
 def _lost(
     before: str, ground: _Grounding, note_words: set[str], note_numbers: set[NumberKey]
 ) -> tuple[dict[str, tuple[str, Tier]], list[tuple[NumberKey, Tier]]]:
     """The grounded terms and values ``before`` stated that are gone from the WHOLE note: a term
-    still stated elsewhere was moved (the post-pass rehomes and dedupes), not lost."""
+    still stated elsewhere was moved (the post-pass rehomes and dedupes), not lost. What ``before``
+    states only beside a superseded dose is never lost (TASK-1079 r17)."""
+    stale_terms, stale_numbers = _stale_only(before, ground)
     terms = {
         stem: (shown, tier)
         for stem, shown in _terms(before).items()
-        if stem not in note_words and (tier := ground.term(stem)) is not None
+        if stem not in note_words
+        and stem not in stale_terms
+        and (tier := ground.term(stem)) is not None
     }
     numbers = [
         (n, tier)
         for n in _numbers(_plain(before))
-        if n not in note_numbers and (tier := ground.number(n)) is not None
+        if n not in note_numbers
+        and n not in stale_numbers
+        and (tier := ground.number(n)) is not None
     ]
     return terms, numbers
 
@@ -510,11 +573,23 @@ class _Statement:
     dated: bool
 
 
+def without_fact_ids(text: str) -> str:
+    """``text`` without a ledger fact id or row prefix ("E1-F24 plan: ") outside its citations."""
+    out: list[str] = []
+    at = 0
+    for m in _BRACKET.finditer(text):
+        out.extend([_FACT_ID.sub("", text[at : m.start()]), m.group(0)])
+        at = m.end()
+    out.append(_FACT_ID.sub("", text[at:]))
+    return "".join(out)
+
+
 def _statements(section: str) -> list[_Statement]:
     """Each sentence's ``;``-separated statements. A statement inherits its sentence's dated label,
-    and the sentence's closing citations when it carries none of its own."""
+    and the sentence's closing citations when it carries none of its own. A ledger fact id copied
+    into the prose is never part of one (TASK-1079 r17)."""
     found: list[_Statement] = []
-    for sentence in _SENTENCE_STOP.split(section.strip()):
+    for sentence in _SENTENCE_STOP.split(without_fact_ids(section).strip()):
         sentence = sentence.strip()
         if not sentence:
             continue
@@ -545,6 +620,9 @@ def _statements(section: str) -> list[_Statement]:
 def _statement_tiers(statement: _Statement, ground: _Grounding) -> list[Tier] | None:
     """The tier of every term and value the statement states; ``None`` when any one is ungrounded
     (draft-only, invented, negated in the sources) or a value a current line superseded."""
+    # TASK-1079 r17 — a drug at a dose this visit replaced, whatever else states that number.
+    if ground.stale_doses(statement.body):
+        return None
     tiers: list[Tier] = []
     for stem in _terms(statement.body):
         if (tier := ground.term(stem)) is None:
