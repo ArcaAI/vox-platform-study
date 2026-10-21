@@ -351,7 +351,14 @@ export interface RunEventDataMap {
     /** TASK-1050: every warn / unverified notice the run raised (a block pauses or fails the run instead). */
     readonly guardrailNotices?: readonly RunGuardrailNotice[];
   };
-  'run.failed': { readonly status: 'FAILED' | 'TIMED_OUT'; readonly durationMs: number; readonly error: RunError; readonly tokens?: RunTokens };
+  'run.failed': {
+    readonly status: 'FAILED' | 'TIMED_OUT';
+    readonly durationMs: number;
+    readonly error: RunError;
+    readonly tokens?: RunTokens;
+    /** TASK-1086: the notices of the guardrail block that failed the run (`error.code` `GUARDRAIL_BLOCKED`). Optional, additive. */
+    readonly guardrailNotices?: readonly RunGuardrailNotice[];
+  };
   /** `CANCELED` is the persisted status spelling; the event type keeps OD-23's `run.cancelled`. */
   'run.cancelled': { readonly status: 'CANCELED'; readonly durationMs: number; readonly reason?: string };
   'run.resync': { readonly reason: RunResyncReason; readonly snapshot: RunSnapshot };
@@ -725,7 +732,14 @@ export const RUN_EVENT_DATA_SCHEMAS: Readonly<Record<RunEventType, RunEventDataS
     ['status', 'durationMs', 'tokens'],
   ),
   'run.failed': closed(
-    { status: Object.freeze({ type: 'string', enum: Object.freeze(['FAILED', 'TIMED_OUT']) }), durationMs: INT0, error: ERROR, tokens: TOKENS },
+    {
+      status: Object.freeze({ type: 'string', enum: Object.freeze(['FAILED', 'TIMED_OUT']) }),
+      durationMs: INT0,
+      error: ERROR,
+      tokens: TOKENS,
+      // TASK-1086: the PHI-free notices of the guardrail block that failed the run (optional, additive).
+      guardrailNotices: Object.freeze({ type: 'array', items: NOTICE }),
+    },
     ['status', 'durationMs', 'error'],
   ),
   'run.cancelled': closed({ status: Object.freeze({ const: 'CANCELED' }), durationMs: INT0, reason: STR }, ['status', 'durationMs']),
@@ -1012,10 +1026,10 @@ export function runEventProblems(value: unknown, options: RunEventValidationOpti
   return problems;
 }
 
-/** The notices an event carries: the payload of `guardrail.notice`, or `run.completed.guardrailNotices`. */
+/** The notices an event carries: the payload of `guardrail.notice`, or `run.completed` / `run.failed` (TASK-1086) `.guardrailNotices`. */
 function noticesOf(type: RunEventType, data: Record<string, unknown>): unknown[] {
   if (type === 'guardrail.notice') return [data];
-  if (type === 'run.completed' && Array.isArray(data.guardrailNotices)) return data.guardrailNotices;
+  if ((type === 'run.completed' || type === 'run.failed') && Array.isArray(data.guardrailNotices)) return data.guardrailNotices;
   return [];
 }
 
