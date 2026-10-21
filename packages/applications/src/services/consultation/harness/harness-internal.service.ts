@@ -35,6 +35,8 @@ import {
   NamedEntityEntity,
   ContextItemType,
   TranscriptSegmentRepository,
+  TranscriptionJobRepository,
+  TranscriptionJobType,
   McpServerRepository,
   AiModelRepository,
   type AiModelEntity,
@@ -45,6 +47,8 @@ import {
   SysEventType,
 } from '@arcaai/domains';
 import { OptimisticConcurrencyException } from '@arcaai/exceptions';
+import { sttFinalRedisKey } from '../transcript-record/transcript-record.keys';
+import { NOTE_BEFORE_FINAL_TTL_SECONDS, noteBeforeFinalKey } from '../workflow-dispatch/encounter-refinalize';
 import { attachSegmentEvidence, extractAndStripSegmentCitationMarkers, type SegmentOffsetRef } from '../lib/transcript-segments';
 import { HarnessAuditService } from '../../harness-audit';
 // Imported from the leaf modules rather than the package barrel: the barrel
@@ -473,6 +477,10 @@ export class HarnessInternalService extends BaseService {
     // TASK-1050 — the resolved `item_excluded` holds, so assembly leaves those items out. Optional +
     // trailing so every positional fixture keeps its arity; absent ⇒ only WITHHELD items are skipped.
     @Optional() @Inject(GuardrailNoticeRepository) private readonly guardrailNotices?: Pick<GuardrailNoticeRepository, 'findAll'>,
+    // TASK-1092 N3 — the consultation's STT session jobs, read to tell whether the encounter a note is
+    // written for still waits for a session's final transcript. Optional + trailing so every positional
+    // fixture keeps its arity; absent ⇒ only the stop's own FINALIZING_TRANSCRIPT marker says so.
+    @Optional() @Inject(TranscriptionJobRepository) private readonly transcriptionJobs?: Pick<TranscriptionJobRepository, 'findAll'>,
   ) {
     super(eventEmitter as EventEmitter2, cls, ResourceType.Consultation);
   }
@@ -2258,7 +2266,13 @@ export class HarnessInternalService extends BaseService {
           markerFreeContent,
           await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq),
         );
-        const coverage = this.readDraftCoverage(consultationId, dto.coverage);
+        // TASK-1092 N3 — a note written before its encounter's final transcript has not seen all of
+        // the encounter's speech: it never claims coverage `complete`, and the late final re-finalises it.
+        const finalPending = consultation ? await this.transcriptFinalPending(consultation) : false;
+        const reportedCoverage = this.readDraftCoverage(consultationId, dto.coverage);
+        const coverage =
+          finalPending && reportedCoverage?.status === 'complete' ? { ...reportedCoverage, status: 'unchecked' as const } : reportedCoverage;
+        if (consultation) await this.markNoteBeforeFinal(consultation, finalPending);
         // TASK-1068 (note-version contract) — why a version written here exists, stamped on the note
         // row with the version it explains (`GET summary/latest` reads it back as `reason`).
         const governingMarker = readGoverningEngineMarker(consultation?.metadata);
@@ -3181,6 +3195,62 @@ export class HarnessInternalService extends BaseService {
         error: error instanceof Error ? error.message : String(error),
       });
       return null;
+    }
+  }
+
+  /**
+   * TASK-1092 N3 — does the consultation's current encounter still wait for an STT session's final
+   * transcript? Yes while its stop is FINALIZING_TRANSCRIPT, or while a session bound to it (job
+   * `metaData.encounterSeq`; an unbound job counts as the current encounter's) is open and its final
+   * marker is absent. A read failure answers `false`: the note is never held back by bookkeeping.
+   */
+  private async transcriptFinalPending(consultation: ConsultationEntity): Promise<boolean> {
+    if (consultation.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT) return true;
+    if (!this.transcriptionJobs || !this.redisCache) return false;
+    try {
+      const jobs = (await this.transcriptionJobs.findAll({
+        // STREAMING rows carry no transcript ciphertext, so this read decrypts nothing.
+        filters: { consultationId: consultation.id, jobType: TranscriptionJobType.STREAMING, completedAt: null } as never,
+      })) as Array<{ streamSessionId?: string | null; metaData?: unknown }>;
+      for (const job of jobs ?? []) {
+        if (!job.streamSessionId) continue;
+        const bound = (job.metaData as Record<string, unknown> | null | undefined)?.encounterSeq;
+        const encounterSeq = typeof bound === 'number' ? bound : consultation.currentEncounterSeq;
+        if (encounterSeq !== consultation.currentEncounterSeq) continue;
+        if (!(await this.redisCache.exists(sttFinalRedisKey(consultation.id, job.streamSessionId)))) return true;
+      }
+      return false;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Could not read whether the encounter still waits for its final transcript — the note keeps its coverage',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  /** Set (pending) or clear (final in) the encounter's "note written before its final" mark. Best-effort. */
+  private async markNoteBeforeFinal(consultation: ConsultationEntity, pending: boolean): Promise<void> {
+    if (!this.redisCache) return;
+    const key = noteBeforeFinalKey(consultation.id, consultation.currentEncounterSeq);
+    try {
+      if (pending) {
+        await this.redisCache.setex(key, NOTE_BEFORE_FINAL_TTL_SECONDS, '1');
+        this.logger.log({
+          message: 'Note written before its encounter delivered the final transcript — coverage reported unchecked; the late final re-finalises it',
+          consultationId: consultation.id,
+          encounterSeq: consultation.currentEncounterSeq,
+        });
+      } else {
+        await this.redisCache.del(key);
+      }
+    } catch (error) {
+      this.logger.warn({
+        message: 'Could not record whether the note was written before its final transcript (best-effort)',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 

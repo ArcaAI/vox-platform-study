@@ -300,7 +300,10 @@ describe('ConsultationLifecycleService — start', () => {
 
     await h.service.start(ID, { sttSessionId: 'stt-a' });
 
-    expect(h.transcriptionJobs.update).toHaveBeenCalledWith('job-a', expect.objectContaining({ metaData: { recordingOffsetMs: 9_000, encounterSeq: 2 } }));
+    expect(h.transcriptionJobs.update).toHaveBeenCalledWith(
+      'job-a',
+      expect.objectContaining({ metaData: { recordingOffsetMs: 9_000, encounterSeq: 2 } }),
+    );
   });
 
   it('stamps the current encounter with the recording cursor as its recording start when it has none', async () => {

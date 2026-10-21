@@ -49,7 +49,54 @@ Runs: scripted two-encounter `01a15f5f-49b0-7177-9b46-03d5ccd3a78f` (full lifecy
 Passed: explicit agentSlug wins over workflow ASR node (no 409); D11 rows completed at close; D15 first segment labelled from byte 0; F13 HoI earlier-record label; F8 opening line complete (scripted + real UI); pre-summary allergy lines; lifecycle (feedback, correction, save, sign-off, reopen refused); 0 Malayalam; 0 guardrail notices.
 
 ## Implementation Summary
-_pending_
+
+### Lane A — N2, N3, N4 (branch `task-1092-a`, `packages/applications` only)
+
+**N2 — late STT speech lands in the encounter that owned the session.** Root cause: every write on the
+session-final path (`TranscriptRecordService.ingestSegments`, the streaming aggregate and run record in
+`SttInternalService`, the recording part) stamped `consultation.currentEncounterSeq`, so a slow encounter-1
+session whose segments landed after the re-visit `open` filed encounter-1 speech under encounter 2. The
+late final then also completed encounter 2's *pending* stop and never announced encounter 1 stopped (no
+fact ledger for it). Fix: the session job is bound to its encounter — `metaData.encounterSeq`, stamped by
+the lifecycle `start` beside `recordingOffsetMs`, or once at the session's first ingest when the start did
+not bind it — and every write reads that binding (current encounter only when the job has none). A final
+whose session belongs to an earlier encounter no longer touches the current encounter's pending stop and
+emits `EncounterStopped` for ITS encounter.
+
+**N3 — a note written before its final never claims coverage complete, and the late final re-finalises it.**
+Root cause: encounter 1's stop returned `pending`; the governing run wrote the note a minute later with
+coverage `complete`; when the final landed, FULL_TRANSCRIPT v1 on encounter 1 classified as `first` ("owned
+by its usual writer" — who had already written), so nothing re-finalised. (In round 17 the final arrived
+after encounter 2 opened: the encounter re-finalisation recorded it as an early final and encounter 2's stop
+re-finalised the whole visit; the "not the newest recording" log came from the resumed-session path
+comparing the FULL_TRANSCRIPT id with per-session aggregates, which is never a match — misleading, not the
+cause.) Fix: `persistDraft` asks whether the encounter still waits for a final (stop `FINALIZING_TRANSCRIPT`,
+or an open session job bound to the encounter without its `stt-final` marker); if so `complete` is reported
+as `unchecked` and the encounter is marked `noteBeforeFinalKey` (cleared by the next note written with the
+final in). A governed `first` session final on a marked encounter is re-finalised (governing run superseded,
+same claim/trigger rules as every re-finalise). The event handler now logs a governed FULL_TRANSCRIPT final
+as "left to the encounter re-finalisation".
+
+**N4 — a section regenerate that joins a pending stop keeps its target.** Root cause: the join branch of
+`EncounterRefinalizeService.refinalize` returned `coalesced` and dropped `sectionKeys`; only the stop's
+whole-note re-finalise ran. Fix: the section request is queued (Redis, union of sections, latest job); on
+`LifecycleChanged` to a written note (IDLE + NOTE_READY, or AWAITING_REVIEW outside a guardrail hold) with
+the stop's final folded, it runs as a section regenerate (governed: `sectionKeys` on the supersede marker;
+harness-doc: a `section_regen` plan).
+
+**Not done (needs an owner decision):** re-writing an OLDER encounter's own note row when its late final
+lands after a newer encounter opened. The governing graph runs one run per consultation and the composer
+writes the note for the current encounter over the whole visit, so a targeted rewrite of encounter N < current
+needs an encounter target through the supersede marker, the note plan and `persistDraft`. Today that late
+speech reaches the current encounter's note (whole-visit re-finalise, now cited to the right encounter) and
+encounter N's row keeps coverage `unchecked`.
+
+Files: `consultation/lifecycle/consultation-lifecycle.service.ts`, `consultation/transcript-record/transcript-record.service.ts`,
+`stt/internal/sttInternal.service.ts`, `consultation/harness/harness-internal.service.ts` (new optional trailing
+`TranscriptionJobRepository`), `consultation/workflow-dispatch/encounter-refinalize{,.service}.ts`,
+`consultation/events/consultation-event.handler.ts`, `common/worker-session.ts` (`note-written-event`). No schema,
+route or DTO change.
 
 ## Change History
 - 2026-10-21 — ticket opened from the TASK-1080 owner review.
+- 2026-10-22 — lane A (N2/N3/N4) implemented on `task-1092-a`; status of those findings: Review.

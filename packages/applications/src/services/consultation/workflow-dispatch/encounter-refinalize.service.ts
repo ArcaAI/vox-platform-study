@@ -9,7 +9,12 @@ import { SecretsService } from '../../baseServices/_meta/secrets';
 import { IRedisCacheService } from '../../baseServices/redis';
 import { ConfigResolver } from '../../config-resolver';
 import { isGuardrailHoldReason } from '@arcaai/types';
-import { ConsultationPipelineEvent, type EncounterStoppedPayload, type TranscriptionCreatedPayload } from '../events/consultation.events';
+import {
+  ConsultationPipelineEvent,
+  type EncounterStoppedPayload,
+  type LifecycleChangedPayload,
+  type TranscriptionCreatedPayload,
+} from '../events/consultation.events';
 import { governingRunOf, readGoverningEngineMarker, tenantWorkflowGoverns } from '../governing-engine';
 import { NOTE_READY_REASON } from '../lifecycle/legacy-status-projection';
 import { HarnessGatewayService } from '../harness/harness-gateway.service';
@@ -20,6 +25,7 @@ import {
   NOTE_REFINALIZE_CLAIM_TTL_SECONDS,
   NOTE_REFINALIZE_FAILED,
   classifySessionFinal,
+  noteBeforeFinalKey,
   noteRefinalizeClaimKey,
   refinalizeStateKey,
   transcriptFinalPending,
@@ -179,6 +185,55 @@ export class EncounterRefinalizeService {
   }
 
   /**
+   * TASK-1092 N4 — a note was written (processing settled on IDLE + NOTE_READY, or AWAITING_REVIEW
+   * outside a guardrail hold): run the section regenerate that joined the stop, once the stop's final
+   * has folded. Before that it stays queued — the stop's whole-note run still has to happen first.
+   */
+  @OnEvent(ConsultationPipelineEvent.LifecycleChanged, { async: true })
+  async onLifecycleChanged(payload: LifecycleChangedPayload): Promise<void> {
+    const event = payload?.event;
+    if (!payload?.tenantId || !event) return;
+    const written =
+      (event.processing === ConsultationProcessing.IDLE && event.processingReason === NOTE_READY_REASON) ||
+      (event.processing === ConsultationProcessing.AWAITING_REVIEW && !isGuardrailHoldReason(event.processingReason));
+    if (!written || !this.redis) return;
+    await this.cls.run(async () => {
+      this.cls.set('tenantId', payload.tenantId);
+      this.cls.set('user', createWorkerSession({ userId: payload.userId, tenantId: payload.tenantId, kind: 'note-written-event' }));
+      try {
+        const raw = await this.redis!.get(pendingSectionKey(payload.consultationId));
+        if (!raw) return;
+        const consultation = await this.consultationRepository.findByIdOrNull(payload.consultationId);
+        if (!consultation || consultation.tenantId !== payload.tenantId) return;
+        const found = await this.contextItemRepository.findFullTranscript(consultation.id);
+        const item = found && found.consultationId === consultation.id ? found : null;
+        if (transcriptFinalPending(consultation, item)) return;
+        await this.redis!.del(pendingSectionKey(consultation.id));
+        const queued = JSON.parse(raw) as QueuedSectionRegenerate;
+        this.logger.log({
+          message: 'Running the section regenerate that joined the stop — the stop’s note is written',
+          consultationId: consultation.id,
+          sectionKeys: queued.sectionKeys,
+        });
+        await this.refinalize({
+          consultationId: consultation.id,
+          tenantId: payload.tenantId,
+          userId: queued.userId,
+          trigger: 'explicit',
+          jobId: queued.jobId,
+          sectionKeys: queued.sectionKeys,
+        });
+      } catch (error) {
+        this.logger.warn({
+          message: 'Queued section regenerate could not be run after the stop’s note (best-effort)',
+          consultationId: payload.consultationId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
+  }
+
+  /**
    * An explicit note request (`POST :id/summary/async`). `not-refinalize` ⇒ the caller's usual
    * path; otherwise this service started, joined or failed the generation and the caller hands
    * back `jobId` (its own `jobId` when `null`).
@@ -210,8 +265,13 @@ export class EncounterRefinalizeService {
     // again). The stop path owns that generation; the request joins it.
     if (input.trigger === 'explicit' && String(consultation.status) === 'STOPPED' && transcriptFinalPending(consultation, item)) {
       const pendingLane: RefinalizeLane = tenantWorkflowGoverns(consultation.metadata) ? 'governed' : 'harness-doc';
+      // TASK-1092 N4 — the stop re-writes the WHOLE note; a section regenerate is not that. Its target
+      // is queued and run, as a section regenerate, once the joined note is written.
+      const queued = input.sectionKeys?.length ? await this.queueSectionRegenerate(consultation.id, input) : false;
       this.logger.log({
-        message: 'Note request joins the stop — its session final has not folded the new speech into the transcript yet',
+        message: queued
+          ? 'Section regenerate joins the stop — queued; it runs for its sections once the stop’s note is written'
+          : 'Note request joins the stop — its session final has not folded the new speech into the transcript yet',
         consultationId: consultation.id,
         lane: pendingLane,
       });
@@ -230,7 +290,24 @@ export class EncounterRefinalizeService {
       }
       firstRegenerate = first.kind === 'regenerate';
     }
-    if (input.trigger === 'stop') await this.markGovernedFirstSummarizing(consultation, item);
+    // TASK-1092 N3 — the governing run already wrote this encounter's note BEFORE its session final
+    // (the stop returned `pending`): the final is not the first note's input any more, it is new
+    // speech for a written note. Re-finalise it through the governing graph like any later stop.
+    if (
+      input.trigger === 'stop' &&
+      kind === 'first' &&
+      item &&
+      tenantWorkflowGoverns(consultation.metadata) &&
+      (await this.noteWrittenBeforeFinal(consultation.id, consultation.currentEncounterSeq))
+    ) {
+      this.logger.log({
+        message: 'Late session final on a note written before it — re-finalising the encounter’s note',
+        consultationId: consultation.id,
+        encounterSeq: consultation.currentEncounterSeq,
+      });
+      firstRegenerate = true;
+    }
+    if (input.trigger === 'stop' && !firstRegenerate) await this.markGovernedFirstSummarizing(consultation, item);
     // A governed session final that re-finalises once stopped, ingested while the consultation is
     // still capturing (the client closed its STT session before the stop): the stop starts it.
     if (
@@ -459,6 +536,49 @@ export class EncounterRefinalizeService {
     }
   }
 
+  /** TASK-1092 N3 — the note writer's mark: this encounter's note was written before its final. Redis down ⇒ `false`. */
+  private async noteWrittenBeforeFinal(consultationId: string, encounterSeq: number): Promise<boolean> {
+    if (!this.redis) return false;
+    try {
+      return Boolean(await this.redis.get(noteBeforeFinalKey(consultationId, encounterSeq)));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * TASK-1092 N4 — remember a section regenerate that joined a pending stop; a second one while it
+   * waits widens the same request (union of sections, latest job). `true` when queued.
+   */
+  private async queueSectionRegenerate(consultationId: string, input: RefinalizeInput): Promise<boolean> {
+    if (!this.redis) return false;
+    try {
+      const key = pendingSectionKey(consultationId);
+      const raw = await this.redis.get(key);
+      const prior = raw ? (JSON.parse(raw) as QueuedSectionRegenerate) : null;
+      const queued: QueuedSectionRegenerate = {
+        sectionKeys: [...new Set([...(prior?.sectionKeys ?? []), ...(input.sectionKeys ?? [])])],
+        jobId: input.jobId ?? prior?.jobId,
+        userId: input.userId ?? prior?.userId,
+      };
+      await this.redis.eval(
+        "return redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])",
+        1,
+        key,
+        JSON.stringify(queued),
+        NOTE_REFINALIZE_CLAIM_TTL_SECONDS,
+      );
+      return true;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Section regenerate could not be queued behind the stop — only the stop’s whole-note run will happen',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
   /** Remember the transcript state an early session final could not re-finalise. Best-effort. */
   private async recordEarlyFinal(consultationId: string, stateKey: string): Promise<void> {
     try {
@@ -557,6 +677,18 @@ function supersededFor(metadata: unknown, stateKey: string): boolean {
   const triggerId = readGoverningEngineMarker(metadata)?.supersedeTriggerId;
   const base = `refinalize:${stateKey}`;
   return triggerId === base || (typeof triggerId === 'string' && triggerId.startsWith(`${base}:`));
+}
+
+/** TASK-1092 N4 — a section regenerate waiting behind a pending stop. */
+interface QueuedSectionRegenerate {
+  sectionKeys: string[];
+  jobId?: string;
+  userId?: string;
+}
+
+/** TASK-1092 N4 — where that request waits (one per consultation). */
+function pendingSectionKey(consultationId: string): string {
+  return `consultation:note-refinalize:pending-section:${consultationId}`;
 }
 
 /** The transcript state a governed session final ingested before its stop left for the stop to re-finalise. */
