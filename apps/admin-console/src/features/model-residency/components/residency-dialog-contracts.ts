@@ -72,6 +72,7 @@ export interface ModelDetailDrawerContractProps {
   model: ResidencyCatalogueModel;
   devices: ResidencyDevice[];
   actionPending: boolean;
+  mode?: 'shadow' | 'enforce';
   onLoad: (service: ResidencyServiceGroup, model: ResidencyCatalogueModel) => void;
   onUnload: (service: ResidencyServiceGroup, model: ResidencyCatalogueModel) => void;
   onReload: (service: ResidencyServiceGroup, model: ResidencyCatalogueModel, options: LmStudioResidencyLoadOptions) => void;

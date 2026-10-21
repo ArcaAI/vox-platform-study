@@ -406,6 +406,7 @@ export function ModelResidencyScreen() {
           model={drawer.model}
           devices={data.devices}
           actionPending={reload.isPending}
+          mode={data.mode}
           onLoad={openLoad}
           onUnload={openUnload}
           onReload={handleReload}

@@ -16,6 +16,7 @@ import type {
   LmStudioResidencyLoadOptions,
   ResidencyCatalogueModel,
   ResidencyDevice,
+  ModelResidencyMode,
   ResidencyKeepPolicyKind,
   ResidencyServiceGroup,
   ResidencyUseRole,
@@ -86,6 +87,8 @@ export interface ModelDetailDrawerProps {
   onLoad: (service: ResidencyServiceGroup, model: ResidencyCatalogueModel) => void;
   onUnload: (service: ResidencyServiceGroup, model: ResidencyCatalogueModel) => void;
   onReload: (service: ResidencyServiceGroup, model: ResidencyCatalogueModel, options: LmStudioResidencyLoadOptions) => void;
+  /** TASK-1080 F03 — the controller mode; in shadow mode a keep policy is recorded but never enforced. */
+  mode?: ModelResidencyMode;
   /** TASK-1051 — opens the link dialog for an unmatched running instance. */
   onLink: (service: ResidencyServiceGroup, model: ResidencyCatalogueModel) => void;
 }
@@ -109,6 +112,7 @@ export function ModelDetailDrawer({
   onUnload,
   onReload,
   onLink,
+  mode,
 }: ModelDetailDrawerProps) {
   const savePolicy = useSaveResidencyPolicy();
   const resetPolicy = useResetResidencyPolicy();
@@ -127,6 +131,7 @@ export function ModelDetailDrawer({
   }
   const contextInvalid = contextLength.trim() !== '' && !POSITIVE_INTEGER.test(contextLength.trim());
   const [confirmReset, setConfirmReset] = useState(false);
+  const [confirmAlways, setConfirmAlways] = useState(false);
 
   // Re-seed the draft when a different model opens, or when the server's policy moved under an UNEDITED draft.
   const serverSig = `${model.aiModelId}|${model.keepPolicy.policyVersion}|${model.keepPolicy.kind}|${model.keepPolicy.idleTtlSeconds}`;
@@ -141,6 +146,12 @@ export function ModelDetailDrawer({
   }
 
   const idleInvalid = kind !== 'always' && idleMinutes.trim() !== '' && !/^\d+$/.test(idleMinutes.trim());
+
+  /** F03 — moving a model to "always" reserves its memory on a shared GPU, so it is confirmed first. */
+  function requestSave() {
+    if (kind === 'always' && model.keepPolicy.kind !== 'always') setConfirmAlways(true);
+    else savePolicyDraft();
+  }
 
   function savePolicyDraft() {
     // The drawer is only opened for a model that has a catalogue entry
@@ -219,7 +230,8 @@ export function ModelDetailDrawer({
   const canPin = service.controllable && resident && model.status === 'loaded';
 
   function togglePin() {
-    const pinned = !pinnedByPolicy;
+    // Only ever pins: a policy-only pin is released through the keep policy, not by sending pinned:false (TASK-1080 F02).
+    const pinned = true;
     pin.mutate(
       { service: service.service, modelRef: model.modelRef, pinned },
       {
@@ -426,11 +438,16 @@ export function ModelDetailDrawer({
               <Fact label="Loaded" value={model.residency ? formatRelativeTime(model.residency.loadedAt) : EM_DASH} />
               <Fact label="Last used" value={model.residency ? formatRelativeTime(model.residency.lastUsedAt) : EM_DASH} />
             </dl>
-            {canPin ? (
+            {canPin && pinnedByPolicy ? (
+              <p className="text-muted-foreground text-xs">
+                Always-loaded policy &mdash; kept loaded by the keep policy below. Change the policy to release it.
+              </p>
+            ) : null}
+            {canPin && !pinnedByPolicy ? (
               <div>
                 <Button size="sm" variant="outline" disabled={pin.isPending} onClick={togglePin}>
                   {pin.isPending ? <Spinner /> : null}
-                  {pinnedByPolicy ? 'Unpin on running service' : 'Pin on running service'}
+                  Pin on running service
                 </Button>
               </div>
             ) : null}
@@ -487,8 +504,13 @@ export function ModelDetailDrawer({
             <p className="text-muted-foreground text-xs">
               Currently: {model.keepPolicy.label} &mdash; {model.keepPolicy.reason}
             </p>
+            {mode === 'shadow' ? (
+              <p className="text-muted-foreground text-xs">
+                Shadow mode: this policy is recorded, not enforced. The controller only recommends until it is switched to enforce.
+              </p>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" disabled={savePolicy.isPending || resetPolicy.isPending || idleInvalid} onClick={savePolicyDraft}>
+              <Button size="sm" disabled={savePolicy.isPending || resetPolicy.isPending || idleInvalid} onClick={requestSave}>
                 {savePolicy.isPending ? <Spinner /> : null}
                 Save keep policy
               </Button>
@@ -598,6 +620,19 @@ export function ModelDetailDrawer({
           </section>
         ) : null}
       </div>
+      <ConfirmDialog
+        open={confirmAlways}
+        onOpenChange={(next) => (savePolicy.isPending ? undefined : setConfirmAlways(next))}
+        title={`Keep ${model.name} always loaded?`}
+        description="An always-loaded model is never unloaded by the controller, so its memory is reserved on the GPU it runs on."
+        body={<p>On a shared GPU this leaves less room for other models. You can switch the policy back at any time.</p>}
+        confirmLabel="Keep it loaded"
+        isPending={savePolicy.isPending}
+        onConfirm={() => {
+          setConfirmAlways(false);
+          savePolicyDraft();
+        }}
+      />
       <ConfirmDialog
         open={confirmReset}
         onOpenChange={(next) => (resetPolicy.isPending ? undefined : setConfirmReset(next))}
