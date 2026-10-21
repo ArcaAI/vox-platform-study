@@ -475,6 +475,40 @@ function withoutTemplateEchoes(text: string, guidance: TemplateGuidance): string
 }
 
 /**
+ * TASK-1092 N6 — a guidance line the model ABBREVIATED. Live: "Menstrual history (menarche, LMP, cycle
+ * regularity…); Record a G-P-L-A string only if the clinician stated it…" — two guidance lines, each cut
+ * short with an ellipsis, so no exact sentence of the template matches it.
+ *
+ * `text` is split where the model cut (`…`, `...`, `;`); it is an echo only when EVERY piece is a run of
+ * words out of a single guidance line:
+ *
+ * - a piece of {@link MIN_GUIDANCE_RUN_WORDS} or more words anywhere inside a guidance line, or
+ * - a piece of three or more words that OPENS a guidance line, when the sentence carries an ellipsis
+ *   (the cut-short marker is the evidence that this is a truncation and not a short clinical remark).
+ *
+ * A sentence carrying a digit is never matched here — a dose, a date or a value is clinical, and an
+ * exact guidance sentence is already handled by {@link TemplateGuidance.sentences}. Loose forms only
+ * drop punctuation and case, so a sentence with one different word is not a run and stays.
+ */
+const MIN_GUIDANCE_RUN_WORDS = 6;
+const MIN_GUIDANCE_PREFIX_WORDS = 3;
+
+function isAbbreviatedGuidance(text: string, guidance: TemplateGuidance): boolean {
+  if (guidance.looseLines.length === 0 || /\d/.test(text)) return false;
+  const truncated = /…|\.{3}/.test(text);
+  const pieces = text
+    .split(/…|\.{3}|;/)
+    .map((piece) => looseGuidanceForm(piece))
+    .filter((piece) => piece.length > 0);
+  if (pieces.length === 0) return false;
+  return pieces.every((piece) => {
+    const words = piece.split(' ').length;
+    if (words >= MIN_GUIDANCE_RUN_WORDS) return guidance.looseLines.some((line) => ` ${line} `.includes(` ${piece} `));
+    return truncated && words >= MIN_GUIDANCE_PREFIX_WORDS && guidance.looseLines.some((line) => line.startsWith(`${piece} `));
+  });
+}
+
+/**
  * TASK-1073 — `line` without the SENTENCES that echo a guidance sentence of any section (see
  * {@link TemplateGuidance.sentences}); `line` itself when there are none, `null` when nothing else
  * is left. The other sentences stay verbatim, in order, and a list marker the line opened with stays
@@ -483,7 +517,7 @@ function withoutTemplateEchoes(text: string, guidance: TemplateGuidance): string
 function withoutEchoedSentences(line: string, guidance: TemplateGuidance): string | null {
   if (guidance.sentences.size === 0) return line;
   const sentences = splitSentences(line);
-  const echoed = sentences.map((sentence) => guidance.sentences.has(looseSentenceForm(sentence.text)));
+  const echoed = sentences.map((sentence) => guidance.sentences.has(looseSentenceForm(sentence.text)) || isAbbreviatedGuidance(sentence.text, guidance));
   if (!echoed.includes(true)) return line;
   const rest = sentences.filter((_, index) => !echoed[index]);
   if (rest.length === 0) return null;
@@ -1346,6 +1380,16 @@ const META_TRANSCRIPT_REF =
   '(?=.*\\b(?:no|not|none|nothing|neither|nor|without|lacks?|lacking|absent|beyond|partial|unclear|unknown|unavailable)\\b)' +
   '.*\\b(?:the|this|current|partial|available|provided|given|full|consultation) (?:transcripts?|transcription|metadata|recording)\\b';
 
+/**
+ * TASK-1092 N6 — "<the consultation> is/was (still) in progress / ongoing / underway / not (yet) concluded
+ * [at this point]". The subject is the consultation itself, never a symptom or finding.
+ */
+const CONSULTATION_STATE_PATTERN = new RegExp(
+  '^(?:[a-z][a-z &/-]{0,40}: )?(?:the |this |current )?(?:consultation|encounter|visit|conversation|session)(?: is| was| remains| has been| has)? ' +
+    '(?:still |currently |now )?(?:in progress|ongoing|underway|continuing|not (?:yet )?(?:been )?(?:complete|completed|finished|concluded|over|ended))' +
+    '(?: (?:at this point|so far|at the moment|currently|right now|when the (?:transcript|recording|audio) (?:ended|stopped|was captured)))?$',
+);
+
 export const META_NARRATION_PATTERNS: readonly RegExp[] = [
   // "The previous note stated no … yet", "The existing section had no reports recorded yet".
   new RegExp(`^(?:the |per the |in the |as per the )?${META_NOTE_SUBJECT} (?:(?:already|also|only) )?${META_NOTE_VERB}\\b`),
@@ -1379,6 +1423,11 @@ export const META_NARRATION_PATTERNS: readonly RegExp[] = [
   new RegExp(`^no .{1,200}? (?:was|were|has been|have been) (?:yet )?${META_DISCUSSION_VERB}\\b`),
   // "No detailed symptom evolution narrative … were provided beyond the current complaint".
   /^no (?:(?:further|more|other|additional|specific|detailed) )+.{1,200}? (?:was|were|has been|have been) (?:provided|given|obtained|described|available|offered)\b/,
+  // TASK-1092 N6 (e2e r17) — "The consultation is still in progress." under Plan: the STATE OF THE
+  // CONSULTATION, not a statement about the patient. Subject and state are both required, so a clinical
+  // sentence that merely mentions the consultation ("Chest pain was ongoing during the consultation")
+  // matches nothing; an optional "Plan: " label is looked through.
+  CONSULTATION_STATE_PATTERN,
   // TASK-1079 r13 lane V (d) — "No vital has been stated in this encounter yet.": the live prompt's own
   // line, copied into the exam. `yet` or an encounter scope is REQUIRED: "No fever has been reported."
   // is a denial.
