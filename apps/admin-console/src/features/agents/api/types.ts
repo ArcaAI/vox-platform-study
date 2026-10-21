@@ -3,6 +3,8 @@
  * registry/template pickers the create wizard needs. Mirrors the gateway DTOs
  * (`packages/applications/src/services/agent/dto`, `agent-assignment/dto`).
  */
+import type { RunMetrics } from '@/shared/run-metrics';
+
 export type AgentTask = 'SPEECH_TO_TEXT' | 'TEXT_GENERATION' | 'TEXT_TO_SPEECH' | 'NAMED_ENTITY_RECOGNITION';
 export type AgentStatus = 'DRAFT' | 'VALIDATED' | 'PUBLISHED' | 'DEPRECATED';
 export type AgentAssignmentScope = 'TENANT' | 'DEPARTMENT' | 'DOCTOR';
@@ -236,6 +238,8 @@ export interface AgentInvocationResponse {
   model: string | null;
   usage: { promptTokens: number | null; completionTokens: number | null } | null;
   promptFragments?: { selected: string[] } | null;
+  /** TASK-1083 — server-measured latency / tokens / cost estimate; absent from an older gateway. */
+  metrics?: RunMetrics | null;
 }
 
 /** `POST media` (201). */
@@ -444,6 +448,8 @@ export interface AgentTestResult {
   provider: string;
   model: string;
   usage: AgentTestUsage | null;
+  /** TASK-1083 — server-measured latency / first token / tokens / cost estimate; absent from an older gateway. */
+  runMetrics?: RunMetrics | null;
 }
 
 export interface Department {

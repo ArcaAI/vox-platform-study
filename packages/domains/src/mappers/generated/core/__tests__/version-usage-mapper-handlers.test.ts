@@ -286,6 +286,7 @@ describe('Version/Usage Mapper Handlers — exclude fields not in Prisma schema'
         updatedAt: overrides.updatedAt ?? new Date('2026-02-18T10:00:00Z'),
         createdBy: overrides.createdBy ?? 'user-1',
         updatedBy: overrides.updatedBy ?? 'user-1',
+        metaData: overrides.metaData,
       });
 
     it('should exclude createdBy, updatedBy, updatedAt from toPersistence output', () => {
@@ -322,6 +323,15 @@ describe('Version/Usage Mapper Handlers — exclude fields not in Prisma schema'
       expect(restored.id).toBe('pu-rt');
       expect(restored.promptVersionNumber).toBe(4);
       expect(restored.promptTemplateId).toBe('pt-1');
+    });
+
+    it('persists and restores the _metadata JSON (TASK-1083 run metrics)', () => {
+      const metaData = { source: 'PROMPT_TEST', runMetrics: { latencyMs: 1500, ttftMs: 220 } };
+      const entity = createPromptUsageEntity({ id: 'pu-meta', metaData });
+      const mapper = new PromptUsageRecordEntityMapper();
+      const persisted = mapper.toPersistence(entity);
+      expect(persisted.metaData).toEqual(metaData);
+      expect(mapper.toDomainEntity(persisted).metaData).toEqual(metaData);
     });
   });
 });

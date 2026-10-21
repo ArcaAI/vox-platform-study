@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PaginatedResponse } from '../../../common/dto/paginated.response';
+import { RunMetricsResponse } from '../../run-metrics/run-metrics.response';
 
 /**
  * One agent/prompt run row for the tenant-detail "Agent Jobs"
@@ -29,6 +30,20 @@ export class PromptUsageRecordResponse {
 
   @ApiProperty({ description: 'Run timestamp (ISO)' })
   createdAt: string;
+
+  @ApiPropertyOptional({
+    description: "What produced the row: 'PROMPT_TEST' for a prompt-template test run, null for a consultation resolution.",
+    nullable: true,
+  })
+  source?: string | null;
+
+  @ApiPropertyOptional({
+    type: RunMetricsResponse,
+    nullable: true,
+    description:
+      'Server-measured metrics of a test run (latency, time to first token, tokens, cost estimate, provider, model). Null when none were recorded.',
+  })
+  runMetrics?: RunMetricsResponse | null;
 }
 
 export class PaginatedPromptUsageRecordResponse extends PaginatedResponse<PromptUsageRecordResponse> {

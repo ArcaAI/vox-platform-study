@@ -10,6 +10,9 @@ export interface IPromptUsageRecordEntity extends IBaseTenantEntity {
   consultationId?: string | null;
   doctorId?: string | null;
   departmentId?: string | null;
+  // TASK-1083 — the row's `_metadata` JSON (a test run's server-measured metrics). Wired locally,
+  // as AiModelEntity does: `IBaseEntity.metaData` is declared but `BaseEntity` never keeps it.
+  metaData?: Record<string, any>;
 }
 
 export class PromptUsageRecordEntity extends BaseTenantEntity {
@@ -18,6 +21,7 @@ export class PromptUsageRecordEntity extends BaseTenantEntity {
   private _consultationId?: IPromptUsageRecordEntity['consultationId'];
   private _doctorId?: IPromptUsageRecordEntity['doctorId'];
   private _departmentId?: IPromptUsageRecordEntity['departmentId'];
+  private _metaData?: IPromptUsageRecordEntity['metaData'];
 
   constructor(init: IPromptUsageRecordEntity) {
     super(init);
@@ -26,6 +30,15 @@ export class PromptUsageRecordEntity extends BaseTenantEntity {
     this._consultationId = init.consultationId;
     this._doctorId = init.doctorId;
     this._departmentId = init.departmentId;
+    this._metaData = init.metaData;
+  }
+
+  get metaData(): IPromptUsageRecordEntity['metaData'] {
+    return this._metaData;
+  }
+
+  set metaData(value: IPromptUsageRecordEntity['metaData']) {
+    this.setProperty('metaData', value);
   }
 
   get promptTemplateId(): IPromptUsageRecordEntity['promptTemplateId'] {

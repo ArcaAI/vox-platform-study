@@ -5,6 +5,7 @@
  */
 
 import type { ResourceStatus } from '@/shared/api';
+import type { RunMetrics } from '@/shared/run-metrics';
 import type { UsageAgentRef, UsageDepartmentRef, UsageWorkflowRef } from '@/shared/where-used';
 
 export type PromptTemplateCategory = 'SYSTEM' | 'SUMMARY' | 'DNA_ANALYSIS' | 'CUSTOM';
@@ -266,6 +267,12 @@ export interface PromptTestResult {
   testedAt: string;
   version: number;
   metrics?: PromptTestMetrics;
+  /**
+   * TASK-1083 — what the run itself cost, as the SERVER measured it (latency and first token from
+   * the TEXT service, billed tokens, a price-book cost estimate). Absent from an older gateway;
+   * individual values are null when unmeasured.
+   */
+  runMetrics?: RunMetrics | null;
 }
 
 /** GET :id/usage (PromptUsageStatsResponse — all-time, not windowed). */
@@ -319,6 +326,10 @@ export interface PromptUsageRecord {
   doctorId?: string | null;
   departmentId?: string | null;
   createdAt: string;
+  /** TASK-1083 — `'PROMPT_TEST'` for a template test run, null for a consultation resolution. */
+  source?: string | null;
+  /** TASK-1083 — the test run's server-measured metrics; null/absent for a row that has none. */
+  runMetrics?: RunMetrics | null;
 }
 
 /** GET usage-records query — ZERO-based page (default 0), unlike the list. */

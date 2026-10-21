@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { RunMetricsResponse } from '../../run-metrics/run-metrics.response';
 
 export class AgentTestUsageResponse {
   @ApiProperty() promptTokens!: number;
@@ -22,4 +23,11 @@ export class AgentTestResultResponse {
   @ApiProperty({ description: 'The provider-native model id that served it.' }) model!: string;
   @ApiPropertyOptional({ nullable: true, type: AgentTestUsageResponse, description: 'Token counts, when TEXT reported them.' })
   usage!: AgentTestUsageResponse | null;
+  @ApiPropertyOptional({
+    type: RunMetricsResponse,
+    description:
+      'TASK-1083 — server-measured run metrics: latency and time to first token from the TEXT service, billed tokens, a price-book cost ESTIMATE, provider and model. ' +
+      'Absent when the metrics service is not wired; individual values are null when unmeasured.',
+  })
+  runMetrics?: RunMetricsResponse;
 }

@@ -20,6 +20,9 @@ import { diffLines, createPatch } from 'diff';
 import type { Readable } from 'node:stream';
 import { TENANTLESS, encryptPhiFields, internalServiceHeaders, resolveInternalAccessToken } from '../../common';
 import { readGenerationId } from '../text-request/text-stream-open';
+import { RUN_METRICS_SOURCE_PROMPT_TEST, readPersistedRunMetrics } from '../run-metrics/persisted-run-metrics';
+import type { RunMetricsResponse } from '../run-metrics/run-metrics.response';
+import { RunMetricsService } from '../run-metrics/run-metrics.service';
 import { EvalPromotionGateService } from '../eval/eval-promotion-gate.service';
 import {
   PromptTemplateRepository,
@@ -29,6 +32,7 @@ import {
   PromptVersionFactory,
   PromptTemplateEntityMapper,
   PromptTemplateEntity,
+  PromptUsageRecordFactory,
   ResourceType,
   ResourceStatusType,
   SysEventType,
@@ -300,6 +304,9 @@ export class PromptManagementService extends BaseService implements IPromptManag
     // reason. TRAILING and @Optional() like every dependency above; the module always wires it,
     // and only a hand-built fixture omits it (absent ⇒ no policy, no stamp).
     @Optional() private readonly confirmations?: ActionConfirmationService,
+    // TASK-1083 — server-measured latency / ttft / tokens / cost estimate for a finalized test run.
+    // TRAILING and @Optional() like every dependency above; absent ⇒ no `runMetrics`, no record.
+    @Optional() private readonly runMetricsService?: RunMetricsService,
   ) {
     super(eventEmitter, clsService, ResourceType.PromptTemplate);
     this.textServiceUrl = this.configService?.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -1304,6 +1311,10 @@ export class PromptManagementService extends BaseService implements IPromptManag
     // write it never blocks (see `recordPromptTestUsage`'s degradation note).
     await this.recordPromptTestUsage(taskOutput, dto.taskId);
 
+    // TASK-1083 — the same run's server-measured metrics, leaving a usage record the "Recent runs"
+    // list reads. Best-effort like the ledger row above: the score is already committed.
+    const runMetrics = await this.measureAndRecordTestRun(id, dto.versionNumber ?? null, taskOutput);
+
     return {
       id: updated.id,
       score,
@@ -1311,7 +1322,59 @@ export class PromptManagementService extends BaseService implements IPromptManag
       testedAt: testedAt.toISOString(),
       version: updated.version,
       metrics,
+      ...(runMetrics ? { runMetrics } : {}),
     };
+  }
+
+  /**
+   * TASK-1083 — measure a finalized test run and persist it as a `PromptUsageRecord`.
+   *
+   * The record is what "Recent runs" reads, so a test run only shows up there (with its latency and
+   * cost estimate) because it writes one. The `_metadata` carries the seven metric keys and a
+   * `source` tag — never the prompt or the generated text — so the blob is safe to list. A failed
+   * write is logged and swallowed: the result the author is waiting for is already committed, and
+   * the metrics are still returned in the response.
+   */
+  private async measureAndRecordTestRun(
+    templateId: string,
+    versionNumber: number | null,
+    taskOutput: { provider: string | null; model: string | null; promptTokens: number; completionTokens: number; usageDetail: unknown },
+  ): Promise<RunMetricsResponse | null> {
+    const tenantId = this.tenantId;
+    if (!this.runMetricsService || !tenantId) return null;
+
+    let runMetrics: RunMetricsResponse;
+    try {
+      runMetrics = await this.runMetricsService.measureFromTextUsage(tenantId, taskOutput.usageDetail, {
+        provider: taskOutput.provider,
+        model: taskOutput.model,
+        inputTokens: taskOutput.promptTokens,
+        outputTokens: taskOutput.completionTokens,
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Run metrics could not be measured for a prompt-template test run',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+
+    try {
+      const record = PromptUsageRecordFactory.CreatePromptUsageRecord({
+        tenantId,
+        promptTemplateId: templateId,
+        promptVersionNumber: versionNumber,
+        doctorId: this.requestUserId ?? null,
+        metaData: { source: RUN_METRICS_SOURCE_PROMPT_TEST, runMetrics },
+      });
+      await this.promptUsageRecordRepository.create(record);
+    } catch (error) {
+      this.logger.warn({
+        message: 'A prompt-template test run finished but its usage record could not be saved; the metrics are still returned',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return runMetrics;
   }
 
   /**
@@ -1368,6 +1431,8 @@ export class PromptManagementService extends BaseService implements IPromptManag
       doctorId: r.doctorId ?? null,
       departmentId: r.departmentId ?? null,
       createdAt: r.createdAt.toISOString(),
+      // TASK-1083 — a test run's server-measured metrics; null for a consultation resolution.
+      ...readPersistedRunMetrics(r.metaData),
     }));
 
     return new Paginated({ count, page, limit, data });

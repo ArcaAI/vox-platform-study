@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { RunMetricsResponse } from '../../run-metrics/run-metrics.response';
 
 /**
  * Per-dimension breakdown behind the composite score so
@@ -43,4 +44,13 @@ export class PromptTestResultResponse {
   // Sub-score breakdown for an honest UI presentation.
   @ApiPropertyOptional({ description: 'Per-dimension breakdown behind the composite score' })
   metrics?: PromptTestMetrics;
+
+  // TASK-1083 — what the run itself cost, as the platform measured it (not the browser).
+  @ApiPropertyOptional({
+    type: RunMetricsResponse,
+    description:
+      'Server-measured run metrics: latency and time to first token from the TEXT service, billed tokens, a price-book cost ESTIMATE, ' +
+      'provider and model. Absent when the metrics service is not wired; individual values are null when unmeasured.',
+  })
+  runMetrics?: RunMetricsResponse;
 }

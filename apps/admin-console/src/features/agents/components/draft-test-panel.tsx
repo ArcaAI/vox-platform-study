@@ -25,7 +25,7 @@ import type { Agent, AgentFinding, AgentTestAck, AgentTestResult } from '../api'
 import { contextWindowCopy } from '../lib/test-error-copy';
 import { describeTestFailure, type TestFailure } from '../lib/test-failure';
 import { JsonField } from './json-field';
-import { RunSummary } from './run-summary';
+import { RunSummary, withServerMetrics } from './run-summary';
 import { TestFailurePanel } from './test-failure-panel';
 
 export interface DraftTestPanelProps {
@@ -310,16 +310,19 @@ export function DraftTestPanel({ agent }: DraftTestPanelProps) {
       {stream.guardrailNotices.length > 0 ? <GuardrailNoticeBanner notices={stream.guardrailNotices} /> : null}
       {result || latency.totalMs !== null ? (
         <RunSummary
-          facts={{
-            firstMs: latency.firstMs,
-            totalMs: latency.totalMs,
-            promptTokens: usage?.promptTokens ?? null,
-            completionTokens: usage?.completionTokens ?? null,
-            provider: result?.provider ?? null,
-            model: result?.model ?? null,
-            versionNumber: agent.versionNumber,
-            finishReason: stream.finishReason,
-          }}
+          facts={withServerMetrics(
+            {
+              firstMs: latency.firstMs,
+              totalMs: latency.totalMs,
+              promptTokens: usage?.promptTokens ?? null,
+              completionTokens: usage?.completionTokens ?? null,
+              provider: result?.provider ?? null,
+              model: result?.model ?? null,
+              versionNumber: agent.versionNumber,
+              finishReason: stream.finishReason,
+            },
+            result?.runMetrics,
+          )}
         />
       ) : null}
     </div>

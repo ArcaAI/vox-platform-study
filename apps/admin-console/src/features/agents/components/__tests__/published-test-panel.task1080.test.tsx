@@ -160,6 +160,81 @@ describe('PublishedTestPanel — text generation', () => {
     expect(await screen.findByText(/stop/)).toBeTruthy();
   });
 
+  it('prefers the server-measured metrics on a blocking answer and labels the cost an estimate (TASK-1083)', async () => {
+    stub(() =>
+      Response.json({
+        ...OK_TEXT,
+        metrics: { latencyMs: 3200, ttftMs: null, inputTokens: 1000, outputTokens: 200, costEstimate: { amount: 0.0042, currency: 'USD' }, provider: 'lm-studio', model: 'gemma-4' },
+      }),
+    );
+    renderWithProviders(<PublishedTestPanel agent={agent({ compiledConfig: null })} />);
+
+    fireEvent.click(screen.getByRole('switch', { name: /stream the answer/i }));
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+
+    const summary = await screen.findByLabelText('Run summary');
+    expect(summary.textContent).toMatch(/3\.2 s/);
+    expect(summary.textContent).toMatch(/1,?000 in · 200 out/);
+    expect(summary.textContent).toMatch(/≈ \$0\.0042/);
+    expect(summary.textContent).toMatch(/estimate/i);
+  });
+
+  it('adds the server cost estimate from the trailing `metrics` frame of a stream (TASK-1083)', async () => {
+    const encoder = new TextEncoder();
+    const metrics = { latencyMs: 2500, ttftMs: 300, inputTokens: 120, outputTokens: 40, costEstimate: { amount: 0.001, currency: 'USD' }, provider: 'lm-studio', model: 'gemma-4' };
+    const frames = [
+      'event: chunk\ndata: {"content":"Hello world"}\n\n',
+      'event: done\ndata: {"finish_reason":"stop"}\n\n',
+      `event: metrics\ndata: ${JSON.stringify(metrics)}\n\n`,
+    ];
+    stub(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              for (const frame of frames) controller.enqueue(encoder.encode(frame));
+              controller.close();
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    renderWithProviders(<PublishedTestPanel agent={agent({ compiledConfig: null })} />);
+
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+
+    const summary = await screen.findByLabelText('Run summary');
+    expect(summary.textContent).toMatch(/2\.5 s/);
+    expect(summary.textContent).toMatch(/first text after 0\.3 s/);
+    expect(summary.textContent).toMatch(/≈ \$0\.001/);
+  });
+
+  it('survives a malformed `metrics` frame by keeping the browser-measured summary (TASK-1083)', async () => {
+    const encoder = new TextEncoder();
+    const frames = ['event: chunk\ndata: {"content":"Hello"}\n\n', 'event: done\ndata: {"finish_reason":"stop"}\n\n', 'event: metrics\ndata: not json\n\n'];
+    stub(
+      () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              for (const frame of frames) controller.enqueue(encoder.encode(frame));
+              controller.close();
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    renderWithProviders(<PublishedTestPanel agent={agent({ compiledConfig: null })} />);
+
+    fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'hi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }));
+
+    const summary = await screen.findByLabelText('Run summary');
+    expect(summary.textContent).not.toMatch(/Cost/);
+  });
+
   it('explains why Run is disabled when there is nothing to send', () => {
     stub(() => Response.json(OK_TEXT));
     renderWithProviders(<PublishedTestPanel agent={agent({ compiledConfig: null })} />);

@@ -17,12 +17,14 @@ import { Separator } from '@arcaai/ui/components/shadcn/separator';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Switch } from '@arcaai/ui/components/shadcn/switch';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@arcaai/ui/components/shadcn/table';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@arcaai/ui/components/shadcn/toggle-group';
 import { GatewayError } from '@/shared/api';
 import { useModelCatalogue } from '@/shared/catalog';
 import { formatDateTime, formatNumber, formatPercent, formatRelativeTime } from '@/shared/format';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
+import { formatCostEstimate, formatLatency } from '@/shared/run-metrics';
 import { useTaskStream } from '@/shared/streams';
 import {
   useAssignDepartment,
@@ -44,6 +46,7 @@ import type {
   PromptTestAck,
   PromptTestResult,
   PromptUsageByDay,
+  PromptUsageRecord,
   PromptVariableDeclaration,
 } from '../api/types';
 
@@ -76,11 +79,6 @@ const SLOT_OPTIONS = [
 
 type SlotField = (typeof SLOT_OPTIONS)[number]['value'];
 
-/** "850 ms" / "2.4 s" — client-measured intervals. */
-function formatInterval(ms: number): string {
-  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
-}
-
 /** Self-hosted engines hold a model in memory; anything else is a hosted API with nothing to load. */
 const SELF_HOSTED_CLASSES = new Set(['engine-served', 'platform-self-host']);
 
@@ -88,6 +86,26 @@ const SELF_HOSTED_CLASSES = new Set(['engine-served', 'platform-self-host']);
 function runsInLast30Days(byDay: PromptUsageByDay[]): number {
   const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   return byDay.filter((bucket) => bucket.day >= cutoff).reduce((sum, bucket) => sum + bucket.count, 0);
+}
+
+/** One "Recent runs" row. Server metrics exist only on test runs; a row without them shows dashes, never zeros. */
+function RecentRunRow({ run }: { run: PromptUsageRecord }) {
+  const runMetrics = run.runMetrics ?? null;
+  const tokens = runMetrics && (runMetrics.inputTokens !== null || runMetrics.outputTokens !== null) ? (runMetrics.inputTokens ?? 0) + (runMetrics.outputTokens ?? 0) : null;
+  return (
+    <TableRow>
+      <TableCell className="font-mono">
+        {run.promptVersionNumber !== null && run.promptVersionNumber !== undefined ? `v${run.promptVersionNumber}` : '\u2014'}
+        {run.source === 'PROMPT_TEST' ? <span className="text-muted-foreground font-sans"> · test</span> : null}
+      </TableCell>
+      <TableCell>{formatRelativeTime(run.createdAt)}</TableCell>
+      <TableCell className="tabular-nums">{formatLatency(runMetrics?.latencyMs)}</TableCell>
+      <TableCell className="tabular-nums" title={runMetrics ? `${formatNumber(runMetrics.inputTokens)} in, ${formatNumber(runMetrics.outputTokens)} out` : undefined}>
+        {formatNumber(tokens)}
+      </TableCell>
+      <TableCell className="tabular-nums">{formatCostEstimate(runMetrics?.costEstimate)}</TableCell>
+    </TableRow>
+  );
 }
 
 function StatRow({ label, loading, children }: { label: string; loading: boolean; children: ReactNode }) {
@@ -376,8 +394,8 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
 
   // One finalize per task, and one error toast per task — the stream's state is
   // re-rendered many times before it settles.
-  // TASK-1080 F15 — timings are measured HERE (click → first chunk → terminal frame): the stream carries no
-  // server-side timing, only the terminal `usage` token counts.
+  // TASK-1080 F15 — browser-side timings (click → first chunk → terminal frame), the FALLBACK for the
+  // server-measured metrics TASK-1083 returns from finalize.
   const runStartedAtRef = useRef<number | null>(null);
   const [metrics, setMetrics] = useState<{ firstTokenMs?: number; durationMs?: number }>({});
   const finalizedTaskRef = useRef<string | null>(null);
@@ -427,6 +445,21 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
     const elapsed = performance.now() - runStartedAtRef.current;
     setMetrics((previous) => (previous.durationMs === undefined ? { ...previous, durationMs: elapsed } : previous));
   }, [streamEnded]);
+
+  // TASK-1083 — the SERVER-measured metrics (finalize answer) are authoritative; each value falls back
+  // to what this browser timed / the stream reported only while the server has not measured it.
+  const serverMetrics = result?.runMetrics ?? null;
+  const shownFirstMs = serverMetrics?.ttftMs ?? metrics.firstTokenMs;
+  const shownDurationMs = serverMetrics?.latencyMs ?? metrics.durationMs;
+  const serverTokens =
+    serverMetrics && (serverMetrics.inputTokens !== null || serverMetrics.outputTokens !== null)
+      ? { input: serverMetrics.inputTokens ?? 0, output: serverMetrics.outputTokens ?? 0 }
+      : null;
+  const shownTokens = serverTokens
+    ? { ...serverTokens, total: serverTokens.input + serverTokens.output }
+    : stream.usage
+      ? { input: stream.usage.prompt_tokens, output: stream.usage.completion_tokens, total: stream.usage.total_tokens }
+      : null;
 
   const streaming = !!taskId && (stream.status === 'connecting' || stream.status === 'streaming');
   const running = runTest.isPending || streaming || finalize.isPending;
@@ -807,27 +840,38 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
             )}
           </div>
         ) : null}
-        {ack?.mode === 'stream' && streamEnded && (metrics.firstTokenMs !== undefined || metrics.durationMs !== undefined || stream.usage) ? (
+        {ack?.mode === 'stream' && streamEnded && (shownFirstMs !== undefined || shownDurationMs !== undefined || shownTokens || serverMetrics) ? (
           <dl role="group" aria-label="Run metrics" className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
-            {metrics.firstTokenMs !== undefined ? (
+            {shownFirstMs !== undefined ? (
               <div className="flex gap-1">
                 <dt>First token</dt>
-                <dd className="text-foreground font-medium tabular-nums">{formatInterval(metrics.firstTokenMs)}</dd>
+                <dd className="text-foreground font-medium tabular-nums">{formatLatency(shownFirstMs)}</dd>
               </div>
             ) : null}
-            {metrics.durationMs !== undefined ? (
+            {shownDurationMs !== undefined ? (
               <div className="flex gap-1">
                 <dt>Duration</dt>
-                <dd className="text-foreground font-medium tabular-nums">{formatInterval(metrics.durationMs)}</dd>
+                <dd className="text-foreground font-medium tabular-nums">{formatLatency(shownDurationMs)}</dd>
               </div>
             ) : null}
-            {stream.usage ? (
+            {shownTokens ? (
               <div className="flex gap-1">
                 <dt>Tokens</dt>
                 <dd className="text-foreground font-medium tabular-nums">
-                  {formatNumber(stream.usage.total_tokens)} tokens ({formatNumber(stream.usage.prompt_tokens)} in,{' '}
-                  {formatNumber(stream.usage.completion_tokens)} out)
+                  {formatNumber(shownTokens.total)} tokens ({formatNumber(shownTokens.input)} in, {formatNumber(shownTokens.output)} out)
                 </dd>
+              </div>
+            ) : null}
+            {serverMetrics?.costEstimate ? (
+              <div className="flex gap-1">
+                <dt>Cost (estimate)</dt>
+                <dd className="text-foreground font-medium tabular-nums">{formatCostEstimate(serverMetrics.costEstimate)}</dd>
+              </div>
+            ) : null}
+            {serverMetrics?.provider || serverMetrics?.model ? (
+              <div className="flex gap-1">
+                <dt>Served by</dt>
+                <dd className="text-foreground font-medium">{[serverMetrics.provider, serverMetrics.model].filter(Boolean).join(' / ')}</dd>
               </div>
             ) : null}
           </dl>
@@ -873,16 +917,22 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
           ) : (recentRuns.data?.data.length ?? 0) === 0 ? (
             <p className="text-muted-foreground text-xs">No runs recorded yet.</p>
           ) : (
-            <ul className="flex flex-col gap-1">
-              {(recentRuns.data?.data ?? []).map((run) => (
-                <li key={run.id} className="text-muted-foreground flex items-center justify-between gap-2 text-xs">
-                  <span className="font-mono">
-                    {run.promptVersionNumber !== null && run.promptVersionNumber !== undefined ? `v${run.promptVersionNumber}` : '\u2014'}
-                  </span>
-                  <span>{formatRelativeTime(run.createdAt)}</span>
-                </li>
-              ))}
-            </ul>
+            <Table aria-label="Recent runs" className="text-xs">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Version</TableHead>
+                  <TableHead>When</TableHead>
+                  <TableHead>Latency</TableHead>
+                  <TableHead>Tokens</TableHead>
+                  <TableHead>Cost (estimate)</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(recentRuns.data?.data ?? []).map((run) => (
+                  <RecentRunRow key={run.id} run={run} />
+                ))}
+              </TableBody>
+            </Table>
           )}
         </div>
       </CardContent>

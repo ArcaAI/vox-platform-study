@@ -6,6 +6,7 @@ import {
   CommonServiceModule,
   EntitlementsServiceModule,
   MediaServiceModule,
+  RunMetricsServiceModule,
   RunPrincipalAccessService,
   TranscriptionJobServiceModule,
   TranscriptionRealtimeServiceModule,
@@ -57,6 +58,8 @@ import { AgentRunService } from './agent-run.service';
     // TASK-1036 §3.2 — `ITenantBucketService`, the tenant AUDIO bucket a `delivery: 'blob'`
     // synthesis is stored in (`IBlobStorageService` itself is @Global).
     TenantBucketServiceModule,
+    // TASK-1083 — `RunMetricsService`: latency / ttft / cost estimate on an invocation's answer and stream.
+    RunMetricsServiceModule,
   ],
   // TASK-1038 OD-35 — `RunPrincipalAccessService` binds agent run reads to the starting principal.
   // Provided LOCALLY (it needs only the global `ClsService` and `UserRoleAssignmentRepository` from

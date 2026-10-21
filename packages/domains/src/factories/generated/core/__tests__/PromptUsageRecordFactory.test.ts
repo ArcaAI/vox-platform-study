@@ -33,6 +33,17 @@ describe('PromptUsageRecordFactory', () => {
     expect(entity.departmentId).toBeNull();
   });
 
+  it('carries metaData onto the entity (TASK-1083 run metrics)', () => {
+    const metaData = { source: 'PROMPT_TEST', runMetrics: { latencyMs: 900 } };
+    const entity = PromptUsageRecordFactory.CreatePromptUsageRecord({ tenantId: TEST_TENANT_ID, metaData });
+    expect(entity.metaData).toEqual(metaData);
+  });
+
+  it('leaves metaData undefined when none is given', () => {
+    const entity = PromptUsageRecordFactory.CreatePromptUsageRecord({ tenantId: TEST_TENANT_ID });
+    expect(entity.metaData).toBeUndefined();
+  });
+
   it('should not overwrite provided values', () => {
     const entity = PromptUsageRecordFactory.CreatePromptUsageRecord({
       tenantId: TEST_TENANT_ID,

@@ -2959,6 +2959,9 @@ describe('PromptManagementService', () => {
         doctorId: 'doc-1',
         departmentId: 'dept-1',
         createdAt: '2026-07-01T09:00:00.000Z',
+        // TASK-1083 — a consultation-resolution row carries no test-run metrics.
+        source: null,
+        runMetrics: null,
       });
       expect(result.data[1].promptVersionNumber).toBeNull();
     });

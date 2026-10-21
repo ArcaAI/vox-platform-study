@@ -169,6 +169,18 @@ export class LlmStreamUsageCollector {
   }
 
   /**
+   * TASK-1083 — the terminal frame's usage block, VERBATIM and WITHOUT consuming it.
+   *
+   * For the one reader that needs the block rather than a ledger batch: the run-metrics frame the
+   * agent route appends after TEXT's `done`. `null` when no terminal frame carried one. The block
+   * sits on the same frame as generated text, so a caller must pass it straight to the metrics
+   * service and never log it.
+   */
+  peekTerminalUsage(): unknown {
+    return this.terminalUsage;
+  }
+
+  /**
    * The ledger `(provider, deployment)` the generation batch WILL carry, read
    * WITHOUT consuming the stream's usage.
    *
