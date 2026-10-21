@@ -4483,6 +4483,12 @@
             "description": "The `CatalogueProviderResponse.id` this model sits under.",
             "type": "string"
           },
+          "providerModelId": {
+            "description": "TASK-1085 — the PROVIDER-NATIVE model id (the routed id the vendor or engine knows the model by): the `model` half of a test override's `{ provider, model }`. NULL when the row declares none — the storage locator is never substituted.",
+            "example": "gpt-4o-mini",
+            "nullable": true,
+            "type": "string"
+          },
           "readiness": {
             "description": "Last OBSERVED serving readiness.",
             "enum": [
@@ -4580,6 +4586,12 @@
           "usable": {
             "description": "Whether an agent bound to this model could publish and run today.",
             "type": "boolean"
+          },
+          "wireProvider": {
+            "description": "TASK-1085 — the provider as a test override's `{ provider, model }` names it: the id apps/text registers for a text model (`azure` → `azure-openai`), the row`s `provider` otherwise. NULL when the row names no provider.",
+            "example": "azure-openai",
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -4591,6 +4603,8 @@
           "pipelineTag",
           "providerId",
           "provider",
+          "wireProvider",
+          "providerModelId",
           "providerClass",
           "deploymentKind",
           "availability",
@@ -12903,6 +12917,14 @@
             "example": 7,
             "type": "number"
           },
+          "inline": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InlinePromptTestOverride"
+              }
+            ],
+            "description": "The `inline` edit the matching `:id/test` call was started with. Scores against it, records the run as an inline test, and leaves the saved row untouched (no `lastTest*` stamp, no version bump). Mutually exclusive with `versionNumber`."
+          },
           "taskId": {
             "description": "TEXT generation task id returned by the `:id/test` ack",
             "example": "0f1c…",
@@ -17145,6 +17167,26 @@
           "partSizeBytes",
           "parts",
           "expiresAt"
+        ],
+        "type": "object"
+      },
+      "InlinePromptTestOverride": {
+        "properties": {
+          "content": {
+            "description": "The unsaved prompt body to test in place of the saved draft.",
+            "maxLength": 50000,
+            "type": "string"
+          },
+          "variables": {
+            "description": "The unsaved edit's typed variable declarations. Omitted ⇒ the edit declares none.",
+            "items": {
+              "$ref": "#/components/schemas/PromptVariableDeclarationDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "content"
         ],
         "type": "object"
       },
@@ -25920,6 +25962,11 @@
             "description": "The fully interpolated prompt that was (or would be) sent to TEXT",
             "type": "string"
           },
+          "inline": {
+            "description": "TASK-1085 — `true` when the run tested an UNSAVED edit (`inline`), not the saved draft. Absent otherwise.",
+            "example": true,
+            "type": "boolean"
+          },
           "mode": {
             "description": "'stream' = a generation job was submitted; 'dry-run' = nothing was generated",
             "enum": [
@@ -25963,6 +26010,11 @@
           "id": {
             "description": "Prompt template ID",
             "type": "string"
+          },
+          "inline": {
+            "description": "TASK-1085 — `true` when the run tested an UNSAVED edit. The row was NOT written: `version` is unchanged and `lastTest*` still describe the last saved-draft run. Absent otherwise.",
+            "example": true,
+            "type": "boolean"
           },
           "metrics": {
             "description": "Per-dimension breakdown behind the composite score",
@@ -26118,6 +26170,11 @@
           "id": {
             "description": "Usage record ID",
             "type": "string"
+          },
+          "inline": {
+            "description": "TASK-1085 — `true` for a test run of an UNSAVED edit. Absent otherwise.",
+            "example": true,
+            "type": "boolean"
           },
           "promptTemplateId": {
             "description": "Prompt template ID that ran",
@@ -32545,6 +32602,14 @@
           "goldenCaseId": {
             "description": "Golden-case id whose decrypted transcript feeds the test run as sample input. Mutually exclusive with `sampleInput`; cross-tenant ids 404.",
             "type": "string"
+          },
+          "inline": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InlinePromptTestOverride"
+              }
+            ],
+            "description": "TASK-1085 — test an UNSAVED edit instead of the saved draft. The body is screened by guardrail SYNCHRONOUSLY before the model is resolved or anything is generated (a refusal is 409 `PROMPT_SCREENING_REFUSED` with `findings`, an unavailable screen 503 `PROMPT_SCREENING_UNAVAILABLE`), and it is never persisted as a version. Mutually exclusive with `versionNumber`. Pass the same `inline` to `:id/test/finalize`."
           },
           "model": {
             "description": "Caller-selected LLM model, forwarded to TEXT verbatim (must be paired with `provider`).",

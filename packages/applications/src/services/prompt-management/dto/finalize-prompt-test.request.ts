@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsOptional, IsString, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional, IsString, Min, ValidateNested } from 'class-validator';
+import { InlinePromptTestOverride } from './inline-prompt-test.dto';
 
 /**
  * Request body for `POST /admin/prompt-templates/:id/test/finalize`.
@@ -42,4 +44,20 @@ export class FinalizePromptTestRequest {
   @IsInt()
   @Min(1)
   versionNumber?: number;
+
+  /**
+   * TASK-1085 — echo of the `inline` edit the matching `:id/test` call ran. Scoring reads the tested
+   * content/declarations, so an inline run is scored against the edit; and because the edit is not
+   * saved, an inline finalize does NOT stamp `lastTest*` onto the row — it records the run only.
+   */
+  @ApiPropertyOptional({
+    type: InlinePromptTestOverride,
+    description:
+      'The `inline` edit the matching `:id/test` call was started with. Scores against it, records the run as an inline ' +
+      'test, and leaves the saved row untouched (no `lastTest*` stamp, no version bump). Mutually exclusive with `versionNumber`.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => InlinePromptTestOverride)
+  inline?: InlinePromptTestOverride;
 }

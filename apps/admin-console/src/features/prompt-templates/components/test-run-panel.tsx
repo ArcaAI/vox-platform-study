@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { IconBuildingCommunity, IconCheck, IconPlayerPlay, IconPlayerStop, IconPlus, IconSelector, IconTrash } from '@tabler/icons-react';
+import { IconBuildingCommunity, IconCheck, IconPlayerPlay, IconPlayerStop, IconPlus, IconRefresh, IconSelector, IconShieldX, IconTrash } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { cn } from '@arcaai/ui';
+import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card, CardContent, CardHeader } from '@arcaai/ui/components/shadcn/card';
 import { Command, CommandGroup, CommandInput, CommandItem, CommandList } from '@arcaai/ui/components/shadcn/command';
@@ -23,6 +24,7 @@ import { ToggleGroup, ToggleGroupItem } from '@arcaai/ui/components/shadcn/toggl
 import { GatewayError } from '@/shared/api';
 import { useModelCatalogue } from '@/shared/catalog';
 import { formatDateTime, formatNumber, formatPercent, formatRelativeTime } from '@/shared/format';
+import { guardrailCategoryLabel, guardrailCheckLabel } from '@/shared/guardrail';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { formatCostEstimate, formatLatency } from '@/shared/run-metrics';
 import { useTaskStream } from '@/shared/streams';
@@ -42,6 +44,7 @@ import {
 import type {
   AssignDepartmentRequest,
   EvalGoldenCase,
+  InlinePromptEdit,
   PromptTemplate,
   PromptTestAck,
   PromptTestResult,
@@ -68,6 +71,8 @@ const INPUT_TYPE: Partial<Record<PromptVariableDeclaration['type'], string>> = {
 /** Sentinel Select values — Radix Select rejects an empty-string item value. */
 const TENANT_DEFAULT = '__tenant_default__';
 const DRAFT_VERSION = '__draft__';
+/** TASK-1085 — the unsaved Overview edit, offered only while one exists. */
+const INLINE_VERSION = '__inline__';
 
 type ExampleSource = 'sample' | 'golden';
 
@@ -96,7 +101,12 @@ function RecentRunRow({ run }: { run: PromptUsageRecord }) {
     <TableRow>
       <TableCell className="font-mono">
         {run.promptVersionNumber !== null && run.promptVersionNumber !== undefined ? `v${run.promptVersionNumber}` : '\u2014'}
-        {run.source === 'PROMPT_TEST' ? <span className="text-muted-foreground font-sans"> · test</span> : null}
+        {run.source === 'PROMPT_TEST' ? (
+          <span className="text-muted-foreground font-sans">
+            {' '}
+            · test{run.inline ? ' · unsaved edit' : ''}
+          </span>
+        ) : null}
       </TableCell>
       <TableCell>{formatRelativeTime(run.createdAt)}</TableCell>
       <TableCell className="tabular-nums">{formatLatency(runMetrics?.latencyMs)}</TableCell>
@@ -113,6 +123,77 @@ function StatRow({ label, loading, children }: { label: string; loading: boolean
     <div className="flex items-baseline justify-between gap-2 text-sm">
       <dt className="text-muted-foreground text-xs">{label}</dt>
       <dd className="tabular-nums">{loading ? <Skeleton className="h-4 w-14" /> : children}</dd>
+    </div>
+  );
+}
+
+/** Plain words for the authoring-time screening codes (TASK-1047), shown beside the check that fired. */
+const SCREENING_CODE_LABELS: Record<string, string> = {
+  PROMPT_SCREENING_INJECTION: 'Instruction-override attempt',
+  PROMPT_SCREENING_UNSAFE: 'Unsafe content',
+  PROMPT_CONTAINS_PII: 'Patient identifiers in the prompt text',
+  PROMPT_SCREENING_UNAVAILABLE: 'Screening could not run',
+};
+
+type ScreeningFinding = { code: string; reason?: string; check?: string };
+
+/**
+ * TASK-1085 — the prompt-screening outcome of an unsaved-edit run (409 `PROMPT_SCREENING_REFUSED` /
+ * 503 `PROMPT_SCREENING_UNAVAILABLE`, the same body approve answers), or `null` for any other error.
+ */
+function screeningOutcome(error: unknown): { unavailable: boolean; findings: ScreeningFinding[] } | null {
+  if (!(error instanceof GatewayError) || typeof error.details !== 'object' || error.details === null) return null;
+  const body = error.details as Record<string, unknown>;
+  const refused = error.status === 409 && body.reason === 'PROMPT_SCREENING_REFUSED';
+  const unavailable = error.status === 503 && body.code === 'PROMPT_SCREENING_UNAVAILABLE';
+  if (!refused && !unavailable) return null;
+  const findings = Array.isArray(body.findings)
+    ? body.findings.filter((entry): entry is ScreeningFinding => typeof entry === 'object' && entry !== null && typeof (entry as ScreeningFinding).code === 'string')
+    : [];
+  return { unavailable, findings };
+}
+
+function checkWords(value: string): string {
+  const label = guardrailCheckLabel(value);
+  return label === value ? guardrailCategoryLabel(value) : label;
+}
+
+/**
+ * A refused (or unscreenable) unsaved edit, as a persistent block rather than a toast — the author
+ * needs to read what tripped the check, fix the text, and try again. Same visual language as the
+ * shared guardrail block panel.
+ */
+function ScreeningRefusalPanel({ outcome, onRetry }: { outcome: { unavailable: boolean; findings: ScreeningFinding[] }; onRetry: () => void }) {
+  const blocking = outcome.findings.filter((finding) => finding.code !== 'PROMPT_SCREENING_UNAVAILABLE');
+  return (
+    <div role="alert" className="bg-destructive/5 border-destructive/30 flex flex-col gap-2 rounded-lg border p-4">
+      <div className="flex items-center gap-2">
+        <IconShieldX aria-hidden className="text-destructive size-4 shrink-0" />
+        <p className="text-destructive text-sm font-medium">
+          {outcome.unavailable ? 'The safety check could not screen your unsaved edit' : 'A safety check stopped your unsaved edit'}
+        </p>
+      </div>
+      <p className="text-sm">
+        {outcome.unavailable
+          ? 'Unsaved edits are screened before they run, and the screen is not answering right now. Nothing ran and nothing was saved. Try again shortly.'
+          : 'Nothing ran and nothing was saved. Change the prompt text the check names below, then test again.'}
+      </p>
+      {blocking.length > 0 ? (
+        <ul className="flex flex-col gap-1">
+          {blocking.map((finding, index) => (
+            <li key={`${finding.code}-${index}`} className="flex flex-wrap items-center gap-1.5 text-sm">
+              <span className="font-medium">{SCREENING_CODE_LABELS[finding.code] ?? checkWords(finding.code)}</span>
+              {finding.check || finding.reason ? <span className="text-muted-foreground">· {checkWords(finding.check ?? finding.reason ?? '')}</span> : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="pt-1">
+        <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+          <IconRefresh aria-hidden />
+          Try again
+        </Button>
+      </div>
     </div>
   );
 }
@@ -311,8 +392,20 @@ function GoldenCasePicker({ goldenSetId, value, onChange }: { goldenSetId: strin
  * Frame 32 panel (c): test the selected template, assign it to a department
  * slot, and summarize usage (analytics/usage
  * + :id/usage + a usage-records peek). Parents key this by template id.
+ *
+ * TASK-1085 — `unsavedEdit` is the Overview form's edit while its content or variables differ from
+ * the saved row; it is offered as "Your unsaved edit" in the Version picker and runs `inline`.
+ * Bumping `testEditRequest` (the Overview's "Test this edit") selects it.
  */
-export function TestRunPanel({ template }: { template: PromptTemplate }) {
+export function TestRunPanel({
+  template,
+  unsavedEdit = null,
+  testEditRequest = 0,
+}: {
+  template: PromptTemplate;
+  unsavedEdit?: InlinePromptEdit | null;
+  testEditRequest?: number;
+}) {
   // Detail read keeps the ETag the finalize step must present as If-Match.
   const detail = useTemplate(template.id);
   const runTest = useTestTemplate();
@@ -326,7 +419,17 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
   // `default` when present. A free-form key/value fallback covers everything
   // the template references that was never declared (or, for a template with
   // no declarations at all, every variable it needs).
-  const declaredVariables = template.declaredVariables ?? [];
+  const [versionChoice, setVersionChoice] = useState(() => (testEditRequest > 0 && unsavedEdit ? INLINE_VERSION : DRAFT_VERSION));
+  // "Test this edit" asks for the unsaved edit — adjust during render, not in an effect.
+  const [seenTestEditRequest, setSeenTestEditRequest] = useState(testEditRequest);
+  if (testEditRequest !== seenTestEditRequest) {
+    setSeenTestEditRequest(testEditRequest);
+    if (unsavedEdit) setVersionChoice(INLINE_VERSION);
+  }
+  // The edit went away (saved, or reverted): the picker falls back to the saved draft.
+  const effectiveVersionChoice = versionChoice === INLINE_VERSION && !unsavedEdit ? DRAFT_VERSION : versionChoice;
+  const testingEdit = effectiveVersionChoice === INLINE_VERSION && unsavedEdit !== null;
+  const declaredVariables = (testingEdit ? unsavedEdit.variables : template.declaredVariables) ?? [];
   const [declaredValues, setDeclaredValues] = useState<Record<string, string>>({});
   const [freeFormVariables, setFreeFormVariables] = useState<{ key: string; value: string }[]>([]);
   const runVariables: Record<string, string> = {
@@ -373,7 +476,6 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
   const modelsForProvider = models.filter((model) => model.providerId === providerChoice);
 
   const [dryRun, setDryRun] = useState(true);
-  const [versionChoice, setVersionChoice] = useState(DRAFT_VERSION);
   const versions = [...(versionsQuery.data ?? [])].sort((a, b) => b.versionNumber - a.versionNumber);
 
   // BUG-018 run state. POST :id/test now ACKS immediately (the blocking call
@@ -405,6 +507,9 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
   // finalized against the same snapshot — the version picker may well have moved
   // on while the stream was running.
   const runVersionRef = useRef<number | undefined>(undefined);
+  // TASK-1085 — the unsaved edit THIS run tested, frozen at Run: finalize scores what ran, even if the
+  // author keeps typing while it streams.
+  const runInlineRef = useRef<InlinePromptEdit | undefined>(undefined);
 
   const finalizeMutate = finalize.mutate;
   useEffect(() => {
@@ -412,7 +517,7 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
     if (finalizedTaskRef.current === taskId || !etag) return;
     finalizedTaskRef.current = taskId;
     finalizeMutate(
-      { id: template.id, taskId, etag, versionNumber: runVersionRef.current },
+      { id: template.id, taskId, etag, versionNumber: runVersionRef.current, inline: runInlineRef.current },
       {
         onSuccess: (persisted) => setResult(persisted),
         onError: (error) => {
@@ -467,8 +572,10 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
   function handleRun() {
     if (missingGoldenCase || running) return;
     const modelId = providerChoice !== TENANT_DEFAULT && modelChoice !== TENANT_DEFAULT ? modelChoice : undefined;
-    const versionNumber = versionChoice !== DRAFT_VERSION ? Number(versionChoice) : undefined;
+    const inline = testingEdit ? unsavedEdit : undefined;
+    const versionNumber = !inline && effectiveVersionChoice !== DRAFT_VERSION ? Number(effectiveVersionChoice) : undefined;
     runVersionRef.current = versionNumber;
+    runInlineRef.current = inline;
     runStartedAtRef.current = performance.now();
     setMetrics({});
     setAck(null);
@@ -483,6 +590,7 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
           dryRun,
           ...(modelId ? { modelId } : {}),
           ...(versionNumber !== undefined ? { versionNumber } : {}),
+          ...(inline ? { inline } : {}),
           ...(Object.keys(runVariables).length > 0 ? { variables: runVariables } : {}),
         },
       },
@@ -492,10 +600,16 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
           // A dry run assembles the prompt only — no task, no stream opened.
           if (received.mode === 'stream' && received.taskId) setTaskId(received.taskId);
         },
-        onError: (error) => toast.error(error instanceof GatewayError ? error.message : 'The test run failed.'),
+        onError: (error) => {
+          // A screening refusal renders the persistent panel below instead of a toast.
+          if (screeningOutcome(error)) return;
+          toast.error(error instanceof GatewayError ? error.message : 'The test run failed.');
+        },
       },
     );
   }
+
+  const screening = screeningOutcome(runTest.error);
 
   function handleStop() {
     stream.close();
@@ -594,11 +708,12 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="test-run-version">Version</Label>
-          <Select value={versionChoice} onValueChange={setVersionChoice}>
+          <Select value={effectiveVersionChoice} onValueChange={setVersionChoice}>
             <SelectTrigger id="test-run-version" className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
+              {unsavedEdit ? <SelectItem value={INLINE_VERSION}>Your unsaved edit</SelectItem> : null}
               <SelectItem value={DRAFT_VERSION}>Draft (current)</SelectItem>
               {versions.map((version) => (
                 <SelectItem key={version.id} value={String(version.versionNumber)}>
@@ -608,6 +723,13 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
               ))}
             </SelectContent>
           </Select>
+          {testingEdit ? (
+            <p className="text-muted-foreground text-xs">
+              Runs the edit you have not saved yet. It is screened by the safety check first, and nothing is saved to the template.
+            </p>
+          ) : unsavedEdit ? (
+            <p className="text-muted-foreground text-xs">The Overview has unsaved changes. Pick &ldquo;Your unsaved edit&rdquo; to test them before saving.</p>
+          ) : null}
         </div>
         <div className="flex flex-col gap-3">
           <span className="text-sm font-medium">Variables</span>
@@ -801,9 +923,15 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
         <p role="status" aria-label="Test run status" className="sr-only">
           {announcement}
         </p>
+        {screening ? <ScreeningRefusalPanel outcome={screening} onRetry={handleRun} /> : null}
         {ack ? (
           <div className="flex flex-col gap-1.5">
             <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
+              {ack.inline ? (
+                <Badge variant="outline" className="text-foreground">
+                  From your unsaved edit
+                </Badge>
+              ) : null}
               <span>
                 {ack.mode === 'dry-run' ? 'Assembled prompt' : 'Model output'} {'\u00b7'}{' '}
                 <span className="text-foreground font-medium">{ack.provider}</span> {'/'}{' '}
@@ -817,6 +945,12 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
                   </span>
                   <span aria-hidden>{'\u00b7'}</span>
                   <span>{formatDateTime(result.testedAt)}</span>
+                  {result.inline ? (
+                    <>
+                      <span aria-hidden>{'\u00b7'}</span>
+                      <span>Not saved to the template</span>
+                    </>
+                  ) : null}
                 </>
               ) : null}
             </div>

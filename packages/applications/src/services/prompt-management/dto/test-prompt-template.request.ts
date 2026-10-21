@@ -1,5 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString, IsInt, IsBoolean, IsUUID, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsOptional, IsString, IsInt, IsBoolean, IsUUID, Min, ValidateNested } from 'class-validator';
+import { InlinePromptTestOverride } from './inline-prompt-test.dto';
 
 /**
  * Request body for `POST /admin/prompt-templates/:id/test`.
@@ -20,6 +22,8 @@ import { IsOptional, IsString, IsInt, IsBoolean, IsUUID, Min } from 'class-valid
  *    instead of the mutable draft.
  *  - `goldenCaseId` — feed a decrypted golden-case transcript as the sample
  *    input instead of free-text `sampleInput` (mutually exclusive with it).
+ *  - `inline` (TASK-1085) — test an UNSAVED edit (`{ content, variables }`) instead of
+ *    the saved draft. Screened by guardrail before anything runs; never persisted.
  */
 export class TestPromptTemplateRequest {
   @ApiPropertyOptional({
@@ -94,4 +98,17 @@ export class TestPromptTemplateRequest {
   @IsOptional()
   @IsUUID()
   goldenCaseId?: string;
+
+  @ApiPropertyOptional({
+    type: InlinePromptTestOverride,
+    description:
+      'TASK-1085 — test an UNSAVED edit instead of the saved draft. The body is screened by guardrail SYNCHRONOUSLY ' +
+      'before the model is resolved or anything is generated (a refusal is 409 `PROMPT_SCREENING_REFUSED` with ' +
+      '`findings`, an unavailable screen 503 `PROMPT_SCREENING_UNAVAILABLE`), and it is never persisted as a version. ' +
+      'Mutually exclusive with `versionNumber`. Pass the same `inline` to `:id/test/finalize`.',
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => InlinePromptTestOverride)
+  inline?: InlinePromptTestOverride;
 }

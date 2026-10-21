@@ -53,4 +53,12 @@ export class PromptTestResultResponse {
       'provider and model. Absent when the metrics service is not wired; individual values are null when unmeasured.',
   })
   runMetrics?: RunMetricsResponse;
+
+  @ApiPropertyOptional({
+    description:
+      'TASK-1085 — `true` when the run tested an UNSAVED edit. The row was NOT written: `version` is unchanged and ' +
+      '`lastTest*` still describe the last saved-draft run. Absent otherwise.',
+    example: true,
+  })
+  inline?: boolean;
 }

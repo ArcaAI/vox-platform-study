@@ -187,6 +187,13 @@ export interface CatalogueModel {
   taskType: string;
   providerId: string;
   provider: string | null;
+  /**
+   * TASK-1085 — how a test override's `{ provider, model }` addresses this model: the provider as
+   * apps/text registers it (`azure` → `azure-openai` for a text model) and the PROVIDER-NATIVE model
+   * id. `providerModelId` is null when the row declares none. Optional: absent from an older gateway.
+   */
+  wireProvider?: string | null;
+  providerModelId?: string | null;
   providerClass: CatalogueProviderClass;
   readiness: CatalogueModelReadiness;
   readinessCheckedAt: string | null;

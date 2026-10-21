@@ -1,9 +1,9 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { deriveVariableDeclarations } from '@arcaai/workflow-contract';
-import { IconEraser, IconPlus, IconTrash, IconWand } from '@tabler/icons-react';
+import { IconEraser, IconPlayerPlay, IconPlus, IconTrash, IconWand } from '@tabler/icons-react';
 import { cn } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -20,7 +20,14 @@ import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { TagsField } from '@/shared/tags-field';
 import { useCreateTemplate, useDepartments, useUpdateTemplate } from '../api/hooks';
-import type { PromptTemplate, PromptTemplateCategory, PromptTemplateStatus, PromptVariableDeclaration, PromptVariableType } from '../api/types';
+import type {
+  InlinePromptEdit,
+  PromptTemplate,
+  PromptTemplateCategory,
+  PromptTemplateStatus,
+  PromptVariableDeclaration,
+  PromptVariableType,
+} from '../api/types';
 
 const VARIABLE_TYPE_OPTIONS: { value: PromptVariableType; label: string }[] = [
   { value: 'string', label: 'String' },
@@ -476,17 +483,26 @@ export function CreateTemplateForm({ onCreated, onCancel }: { onCreated: (templa
  * PATCH /admin/prompt-templates/:id with optimistic concurrency; a content edit
  * bumps currentVersionNumber server-side (new PromptVersion row). 412/428 render
  * the inline OCC alert instead of a toast.
+ *
+ * TASK-1085 — while the content or variables differ from the saved row, the form reports that edit
+ * (`onUnsavedEditChange`, `null` once it matches again) and offers "Test this edit" (`onTestEdit`),
+ * which the drawer turns into a Test-run of the unsaved text. Name, status, description and tags
+ * do not change what a run sends, so they never make an edit "testable".
  */
 export function EditTemplateForm({
   template,
   etag,
   onSaved,
   onReload,
+  onUnsavedEditChange,
+  onTestEdit,
 }: {
   template: PromptTemplate;
   etag: string | null;
   onSaved: () => void;
   onReload: () => void;
+  onUnsavedEditChange?: (edit: InlinePromptEdit | null) => void;
+  onTestEdit?: () => void;
 }) {
   const updateTemplate = useUpdateTemplate();
   const [name, setName] = useState(template.name);
@@ -537,6 +553,14 @@ export function EditTemplateForm({
     }
   }
   const variablesInvalid = variableNameProblems(variables).some(Boolean);
+  const runnableChanged = content !== template.content || JSON.stringify(variables) !== JSON.stringify(template.declaredVariables ?? []);
+  const unsavedEdit = useMemo<InlinePromptEdit | null>(
+    () => (runnableChanged && content && !variablesInvalid ? { content, variables } : null),
+    [runnableChanged, content, variables, variablesInvalid],
+  );
+  useEffect(() => {
+    onUnsavedEditChange?.(unsavedEdit);
+  }, [unsavedEdit, onUnsavedEditChange]);
   const occError =
     updateTemplate.error instanceof GatewayError && (updateTemplate.error.isVersionConflict || updateTemplate.error.isMissingPrecondition)
       ? updateTemplate.error
@@ -643,6 +667,12 @@ export function EditTemplateForm({
         ) : isDirty ? null : (
           <p className="text-sm text-muted-foreground">No changes to save</p>
         )}
+        {unsavedEdit && onTestEdit ? (
+          <Button type="button" variant="outline" onClick={onTestEdit}>
+            <IconPlayerPlay aria-hidden />
+            Test this edit
+          </Button>
+        ) : null}
         <Button type="submit" disabled={!isDirty || !name.trim() || !content || variablesInvalid || !etag || !reasonPolicy.isSatisfied(changeReason) || updateTemplate.isPending}>
           {updateTemplate.isPending ? <Spinner /> : null}
           Save changes

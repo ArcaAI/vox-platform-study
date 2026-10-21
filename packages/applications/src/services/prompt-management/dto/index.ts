@@ -5,6 +5,7 @@ export * from './prompt-template.response';
 export * from './prompt-version.response';
 export * from './prompt-version-diff.response';
 export * from './assign-department-prompt.request';
+export * from './inline-prompt-test.dto';
 export * from './test-prompt-template.request';
 export * from './prompt-test-result.response';
 export * from './prompt-test-ack.response';

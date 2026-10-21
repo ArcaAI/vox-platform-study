@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { IconCircleCheck, IconTrash } from '@tabler/icons-react';
 import { parseAsStringLiteral, useQueryState } from 'nuqs';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -16,7 +16,7 @@ import { ErrorState } from '@/shared/state/error-state';
 import { ResourceStatusBadge } from '@/shared/status/resource-status-badge';
 import { useTemplate, useWhereUsed } from '../api/hooks';
 import { ApprovalPin, TemplateOriginBadge, TemplateStatusBadge } from './approval-pin';
-import type { PromptTemplate, PromptTemplateCategory } from '../api/types';
+import type { InlinePromptEdit, PromptTemplate, PromptTemplateCategory } from '../api/types';
 import { ApprovePanel, canApproveRow } from './governance-tab';
 import { PromptWhereUsed } from './prompt-where-used';
 import { CreateTemplateForm, EditTemplateForm } from './template-form-dialog';
@@ -159,6 +159,14 @@ export function AgentDetailDrawer({
   const session = useSession();
   const permissions = usePermissions();
   const [approving, setApproving] = useState(false);
+  // TASK-1085 — the Overview's unsaved edit (content/variables), offered to the Test run tab, and the
+  // "Test this edit" hand-off counter that tells the tab to select it.
+  const [unsavedEdit, setUnsavedEdit] = useState<InlinePromptEdit | null>(null);
+  const [testEditRequest, setTestEditRequest] = useState(0);
+  const testThisEdit = useCallback(() => {
+    setTestEditRequest((count) => count + 1);
+    void setTab('test');
+  }, [setTab]);
   // TASK-1080 F23 — the header offers Approve exactly when approving would change what clinical flows
   // run, and only to a caller the per-row split gate would let through (hiding beats a dead button).
   const canApprove = template ? servedBehind(template) && canApproveRow(template, session.data?.isElevated ?? false, permissions.data) : false;
@@ -220,6 +228,8 @@ export function AgentDetailDrawer({
                 etag={etag}
                 onSaved={() => void detail.refetch()}
                 onReload={() => void detail.refetch()}
+                onUnsavedEditChange={setUnsavedEdit}
+                onTestEdit={testThisEdit}
               />
             </TabsContent>
             {visited.has('versions') ? (
@@ -229,7 +239,7 @@ export function AgentDetailDrawer({
             ) : null}
             {visited.has('test') ? (
               <TabsContent value="test" forceMount className="mt-0 data-[state=inactive]:hidden">
-                <TestRunPanel template={template} />
+                <TestRunPanel template={template} unsavedEdit={unsavedEdit} testEditRequest={testEditRequest} />
               </TabsContent>
             ) : null}
             <TabsContent value="used-by" className="mt-0">

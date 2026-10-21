@@ -336,6 +336,9 @@ describe('TASK-890 AiModelService.getCatalogue', () => {
         'name',
         'pipelineTag',
         'provider',
+        // TASK-1085 — the provider-native addressing a test override takes (never the storage locator).
+        'providerModelId',
+        'wireProvider',
         'providerClass',
         'providerId',
         'readiness',
