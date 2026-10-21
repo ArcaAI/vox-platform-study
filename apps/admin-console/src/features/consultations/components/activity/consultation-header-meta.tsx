@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { formatDateTime } from '@/shared/format';
 import { useConsultation, visitTypeOf } from '../../api';
+import { isNoteReady } from '@arcaai/types';
 import { ConsultationWorkflowMeta } from '../consultation-workflow-meta';
 import { doctorDisplayName } from '../../lib/doctor-name';
 
@@ -61,7 +62,7 @@ export function ConsultationHeaderMeta({ consultationId }: { consultationId: str
       <Field label="Encounters" loading={loading}>
         {c?.encounters ? String(c.encounters.length) : null}
       </Field>
-      {c ? <ConsultationWorkflowMeta run={c.governingRun} awaitingReview={c.processing === 'AWAITING_REVIEW'} /> : null}
+      {c ? <ConsultationWorkflowMeta run={c.governingRun} awaitingReview={c.processing === 'AWAITING_REVIEW'} noteReady={isNoteReady({ status: c.status ?? '', processing: c.processing ?? '', processingReason: c.processingReason })} /> : null}
     </dl>
   );
 }

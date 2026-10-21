@@ -16,6 +16,7 @@ import type { Consultation } from '../api';
 import { doctorDisplayName } from '../lib/doctor-name';
 import { ConsultationEncountersSection, ConsultationLifecycleMeta } from './consultation-lifecycle-section';
 import { ConsultationStatusBadge } from './consultation-status-badge';
+import { isNoteReady } from '@arcaai/types';
 import { ConsultationWorkflowMeta } from './consultation-workflow-meta';
 import { PromptInspector } from './prompt-inspector';
 import { ConsultationTelemetrySection } from './telemetry/consultation-telemetry-section';
@@ -141,7 +142,7 @@ function DetailBody({ id }: { id: string }) {
           />
         </MetaItem>
         {/* Directly after Status, full width: which workflow governed this, and whether it worked. */}
-        <ConsultationWorkflowMeta run={consultation.governingRun} awaitingReview={consultation.processing === 'AWAITING_REVIEW'} />
+        <ConsultationWorkflowMeta run={consultation.governingRun} awaitingReview={consultation.processing === 'AWAITING_REVIEW'} noteReady={isNoteReady({ status: consultation.status ?? '', processing: consultation.processing ?? '', processingReason: consultation.processingReason })} />
         <MetaItem label="Type">
           <Badge variant="outline">{visitType === 'new' ? 'New' : 'Revisit'}</Badge>
         </MetaItem>

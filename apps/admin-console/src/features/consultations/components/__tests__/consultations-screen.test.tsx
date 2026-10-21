@@ -336,9 +336,8 @@ describe('ConsultationsScreen', () => {
     expect(within(dialog).getByText('Failed')).toBeDefined();
     expect(within(dialog).getByText(/This consultation ran without its workflow/)).toBeDefined();
     expect(within(dialog).getByText('/referral: not declared in the bound version v2')).toBeDefined();
-    // The harness gate is off in this fixture (no `features/effective` answer), so the run is text only.
-    expect(within(dialog).getByText('wr-77')).toBeDefined();
-    expect(within(dialog).queryByRole('link', { name: /View run/ })).toBeNull();
+    // TASK-1080 F-05: the runs screens are no longer feature-gated, so the run always links to its trace.
+    expect(within(dialog).getByRole('link', { name: /View run/ }).getAttribute('href')).toBe('/workflow-runs/wr-77');
   });
 
   it('shows the filtered empty state with a clear-filters action', async () => {
