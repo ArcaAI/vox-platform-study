@@ -71,6 +71,7 @@ from harness.services.note_plan.regen_guard import (
     restore_lost_statements,
     settle_regressions,
 )
+from harness.services.note_plan.stale_doses import drop_closed_gaps, mark_stale_doses
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import EMPTY_SECTION_MARKER, compose_messages
 
@@ -641,7 +642,9 @@ async def execute_plan(
             mine[key] = cite_segment_labels_only(plan, text)
         mine.update(postprocess_note(plan, mine, written).sections)
         restored, _ = restore_missing_facts(plan, {**preserved, **mine}, written)
-        return {**preserved, **mine, **{key: restored[key] for key in written}}
+        stored = {**preserved, **mine, **{key: restored[key] for key in written}}
+        stored.update(mark_stale_doses(plan, stored, written)[0])
+        return stored
 
     coverage = _check(0)
     repair_keys = gap_section_keys(plan, coverage)
@@ -745,9 +748,15 @@ async def execute_plan(
         generated.update(
             restore_lost_statements(plan, previous, {**preserved, **generated}, guarded)
         )
+    # TASK-1079 r17 (F1, SAFETY) — a sentence the coverage check calls stale ("states metformin
+    # 500 mg as current; this visit changed it to 1000 mg") after the repair and the write-backs is
+    # marked as replaced in place (``stale_doses.py``), and the gap it raised closes.
+    marked, closed_stale = mark_stale_doses(plan, {**preserved, **generated}, written)
+    generated.update(marked)
     coverage = settle_coverage(
         plan, coverage, before, {**preserved, **generated}, written, post.gaps
     )
+    coverage = drop_closed_gaps(coverage, closed_stale)
     # TASK-1079 N2-C — the regressions of the note as it is stored (the repair and the post-pass
     # may have restored what the first pass lost).
     coverage = settle_regressions(coverage, _regressions({**preserved, **generated}))
