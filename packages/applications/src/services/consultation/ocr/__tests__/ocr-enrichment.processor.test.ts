@@ -181,6 +181,27 @@ describe('OcrEnrichmentProcessor', () => {
     });
   });
 
+  it('N5: authenticates the NLP /extract hop with X-Service-Token and the job tenant X-Tenant-Id (and leaves Content-Type to the multipart body)', async () => {
+    const secrets = {
+      getSecretOptional: vi.fn(async (key: string) => (key === 'INTERNAL_ACCESS_TOKEN' ? 'shared-internal-token' : undefined)),
+    };
+    processor = build(createMockConfigService(), secrets);
+    contextItemRepository.findById.mockResolvedValue(createMockAttachment());
+    mediaRepository.findById.mockResolvedValue(createMockMediaRow());
+    blobStorage.getObject.mockResolvedValue(Buffer.from('bytes'));
+    httpService.axiosRef.post.mockResolvedValue({ data: { text: 'WBC 11.2', pageCount: 1, ocrUsed: true } });
+    contextItemRepository.update.mockImplementation((_id: string, entity: unknown) => entity);
+
+    await processor.handleContextAdded(createPayload());
+
+    expect(httpService.axiosRef.post).toHaveBeenCalledTimes(1);
+    const config = httpService.axiosRef.post.mock.calls[0][2] as { headers: Record<string, string> };
+    expect(config.headers['X-Service-Token']).toBe('shared-internal-token');
+    expect(config.headers['X-Tenant-Id']).toBe('tenant-1');
+    // multipart: axios must derive the boundary-bearing Content-Type itself.
+    expect(config.headers['Content-Type']).toBeUndefined();
+  });
+
   it('resolves the bucket ENCODED IN the Media row uri, not a fixed default', async () => {
     contextItemRepository.findById.mockResolvedValue(createMockAttachment());
     mediaRepository.findById.mockResolvedValue(createMockMediaRow({ uri: 's3://tenant-uploads/nested/path/scan.pdf' }));
@@ -362,7 +383,7 @@ describe('OcrEnrichmentProcessor', () => {
   // and the plaintext `content` column was dropped, so an unencrypted write
   // would silently lose the text at rest in every environment.
   describe('OCR content encryption-at-rest (F-031)', () => {
-    const secretsStub = { encrypt: vi.fn(), decrypt: vi.fn() };
+    const secretsStub = { encrypt: vi.fn(), decrypt: vi.fn(), getSecretOptional: vi.fn().mockResolvedValue(undefined) };
 
     it('sets ContextItem.content from the OCR text and encrypts it before persisting', async () => {
       processor = build(createMockConfigService(), secretsStub);
