@@ -95,7 +95,8 @@ export class AgentRunHistoryService extends BaseService {
     const input = readAgentRunInput(row.resultRef);
     const result = readPersistedRunResult(row.resultRef);
     const output = result?.kind === 'inline' ? (result.value ?? null) : null;
-    const payload = input.kind === 'expired' || result?.kind === 'expired' ? 'expired' : input.kind === 'present' || output !== null ? 'present' : 'absent';
+    const payload =
+      input.kind === 'expired' || result?.kind === 'expired' ? 'expired' : input.kind === 'present' || output !== null ? 'present' : 'absent';
     const rawInput = input.kind === 'present' ? input.value : null;
 
     if (reveal && payload === 'present') {
@@ -170,7 +171,11 @@ export class AgentRunHistoryService extends BaseService {
     const userIds = ids('user');
     const keyIds = ids('apiKey');
     const accountIds = ids('serviceAccount');
-    const read = async <T>(ids: string[], repo: { findAll(props: unknown): Promise<T[]> } | undefined, where: (ids: string[]) => unknown): Promise<T[]> => {
+    const read = async <T>(
+      ids: string[],
+      repo: { findAll(props: unknown): Promise<T[]> } | undefined,
+      where: (ids: string[]) => unknown,
+    ): Promise<T[]> => {
       if (ids.length === 0 || !repo) return [];
       try {
         return ((await repo.findAll({ where: where(ids) })) ?? []) as T[];
@@ -181,7 +186,9 @@ export class AgentRunHistoryService extends BaseService {
     };
     const [users, profiles, keys, accounts] = await Promise.all([
       read<{ id: string; username?: string | null }>(userIds, this.users as never, (list) => ({ id: { in: list } })),
-      read<{ userId: string; firstName?: string | null; lastName?: string | null }>(userIds, this.profiles as never, (list) => ({ userId: { in: list } })),
+      read<{ userId: string; firstName?: string | null; lastName?: string | null }>(userIds, this.profiles as never, (list) => ({
+        userId: { in: list },
+      })),
       read<{ id: string; keyName?: string | null }>(keyIds, this.apiKeys as never, (list) => ({ id: { in: list } })),
       read<{ id: string; displayName?: string | null }>(accountIds, this.serviceAccounts as never, (list) => ({ id: { in: list } })),
     ]);

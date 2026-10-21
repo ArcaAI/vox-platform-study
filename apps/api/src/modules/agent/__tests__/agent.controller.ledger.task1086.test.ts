@@ -84,7 +84,11 @@ function make(resolved: Record<string, unknown> = RESOLVED) {
     invokeNer: vi.fn(),
   };
   const cls = { get: vi.fn((key: string) => (key === 'tenantId' ? TENANT : key === 'user' ? { id: 'u1' } : undefined)) };
-  const runs = new AgentRunService(repository as never, redis as never, { resolvePlatform: () => ({ value: 24 }), resolve: () => ({ value: 30 }) } as never);
+  const runs = new AgentRunService(
+    repository as never,
+    redis as never,
+    { resolvePlatform: () => ({ value: 24 }), resolve: () => ({ value: 30 }) } as never,
+  );
   const controller = new AgentController(
     {} as never,
     resolver as never,
@@ -128,7 +132,13 @@ beforeEach(() => {
 describe('invocations write the run ledger', () => {
   it('a blocking call records one COMPLETED invocation row with its input and output', async () => {
     const { controller, invocation } = make();
-    invocation.invokeText.mockResolvedValue({ text: 'The note.', provider: 'lm-studio', model: 'gpt-x', usage: { promptTokens: 9, completionTokens: 3 }, guardrailNotices: [] });
+    invocation.invokeText.mockResolvedValue({
+      text: 'The note.',
+      provider: 'lm-studio',
+      model: 'gpt-x',
+      usage: { promptTokens: 9, completionTokens: 3 },
+      guardrailNotices: [],
+    });
     const res = fakeRes();
     await controller.invoke('scribe', { message: 'Summarise.' }, res as never, undefined);
     await flush();

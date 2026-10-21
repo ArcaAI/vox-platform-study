@@ -38,7 +38,15 @@ function row(over: Partial<Row> = {}): Row {
       agentTask: 'TEXT_GENERATION',
       runSource: 'invocation',
       startedBy: { type: 'user', id: 'user-1' },
-      runMetrics: { latencyMs: 812, ttftMs: 140, inputTokens: 12, outputTokens: 4, costEstimate: { amount: 0.002, currency: 'USD' }, provider: 'lm-studio', model: 'gemma' },
+      runMetrics: {
+        latencyMs: 812,
+        ttftMs: 140,
+        inputTokens: 12,
+        outputTokens: 4,
+        costEstimate: { amount: 0.002, currency: 'USD' },
+        provider: 'lm-studio',
+        model: 'gemma',
+      },
       guardrail: { outcome: 'warned', code: null, notices: [{ noticeId: 'n1' }] },
     },
     ...over,
@@ -76,7 +84,10 @@ const runs = {
       .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime() || String(b.id).localeCompare(String(a.id)))
       .slice(0, props.limit ?? 1000);
   }),
-  findAgentRun: vi.fn(async (tenantId: string, runId: string) => rows.find((r) => r.tenantId === tenantId && r.runId === runId && r.kind === WorkflowRunKind.AGENT) ?? null),
+  findAgentRun: vi.fn(
+    async (tenantId: string, runId: string) =>
+      rows.find((r) => r.tenantId === tenantId && r.runId === runId && r.kind === WorkflowRunKind.AGENT) ?? null,
+  ),
 };
 
 function service(): AgentRunHistoryService {

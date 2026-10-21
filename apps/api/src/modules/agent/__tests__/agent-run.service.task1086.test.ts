@@ -41,7 +41,10 @@ const metrics = {
   model: 'gemma',
 };
 
-function startInput(execute: AgentRunOutcome | ((signal: AbortSignal, sink: { textDelta(text: string): void }) => Promise<AgentRunOutcome>), over = {}) {
+function startInput(
+  execute: AgentRunOutcome | ((signal: AbortSignal, sink: { textDelta(text: string): void }) => Promise<AgentRunOutcome>),
+  over = {},
+) {
   return {
     tenantId: TENANT,
     slug: 'scribe',

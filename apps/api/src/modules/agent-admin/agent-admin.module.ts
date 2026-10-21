@@ -1,4 +1,9 @@
-import { AgentAssignmentServiceModule, AgentRunHistoryServiceModule, AgentServiceModule, AsrLanguageCapabilityServiceModule } from '@arcaai/applications';
+import {
+  AgentAssignmentServiceModule,
+  AgentRunHistoryServiceModule,
+  AgentServiceModule,
+  AsrLanguageCapabilityServiceModule,
+} from '@arcaai/applications';
 import { Module } from '@nestjs/common';
 import { AgentAdminController } from './agent-admin.controller';
 import { AgentAssignmentAdminController } from './agent-assignment-admin.controller';

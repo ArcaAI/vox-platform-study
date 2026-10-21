@@ -86,7 +86,9 @@ function make(tenantId: string = TENANT) {
   const invocation = {
     inputProblems: vi.fn(() => [] as string[]),
     // TASK-1086 — a TEXT run now calls TEXT in stream mode (token frames); the fake honours the mode.
-    invokeText: vi.fn(modeAwareInvokeText({ text: 'The note.', provider: 'lm-studio', model: 'gpt-x', usage: { promptTokens: 10, completionTokens: 3 } })),
+    invokeText: vi.fn(
+      modeAwareInvokeText({ text: 'The note.', provider: 'lm-studio', model: 'gpt-x', usage: { promptTokens: 10, completionTokens: 3 } }),
+    ),
     invokeNer: vi.fn(),
   };
   const cls = { get: vi.fn((key: string) => (key === 'tenantId' ? tenantId : key === 'user' ? { id: 'u1' } : undefined)) };

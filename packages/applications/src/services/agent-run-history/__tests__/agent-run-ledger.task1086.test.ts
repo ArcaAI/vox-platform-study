@@ -45,7 +45,11 @@ describe('_metadata readers', () => {
   it('guardrail: passed / warned / blocked, read defensively', () => {
     expect(agentRunGuardrailRecord([], null)).toEqual({ outcome: 'passed', code: null, notices: [] });
     expect(agentRunGuardrailRecord([{ noticeId: 'n1' }], null)).toEqual({ outcome: 'warned', code: null, notices: [{ noticeId: 'n1' }] });
-    expect(agentRunGuardrailRecord([], 'CONTENT_BLOCKED_NOT_MEDICAL')).toEqual({ outcome: 'blocked', code: 'CONTENT_BLOCKED_NOT_MEDICAL', notices: [] });
+    expect(agentRunGuardrailRecord([], 'CONTENT_BLOCKED_NOT_MEDICAL')).toEqual({
+      outcome: 'blocked',
+      code: 'CONTENT_BLOCKED_NOT_MEDICAL',
+      notices: [],
+    });
     expect(readAgentRunGuardrail({ guardrail: { outcome: 'blocked', code: 'X', notices: [{ noticeId: 'n' }, 'junk'] } })).toEqual({
       outcome: 'blocked',
       code: 'X',

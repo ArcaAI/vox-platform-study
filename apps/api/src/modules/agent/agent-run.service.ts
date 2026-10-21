@@ -497,7 +497,13 @@ export class AgentRunService {
         if (!open || controller.signal.aborted || typeof text !== 'string' || text.length === 0) return;
         streamed = true;
         deltas = deltas.then(() =>
-          this.safeAppend({ runId: state.runId, type: 'output.text.delta', ts: new Date().toISOString(), nodeId: AGENT_RUN_NODE_ID, data: { field: 'text', text } }),
+          this.safeAppend({
+            runId: state.runId,
+            type: 'output.text.delta',
+            ts: new Date().toISOString(),
+            nodeId: AGENT_RUN_NODE_ID,
+            data: { field: 'text', text },
+          }),
         );
       },
     };

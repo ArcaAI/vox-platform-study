@@ -5,6 +5,9 @@ import type {
   AgentBundle,
   AgentInvocationResponse,
   AgentLineage,
+  AgentRunDetail,
+  AgentRunHistoryFilters,
+  AgentRunHistoryPage,
   AgentTask,
   AgentTestAck,
   AgentTestResult,
@@ -187,6 +190,19 @@ export function getAgentVersionUsage(slug: string, versionNumber: number): Promi
   return getJson(`${BASE}/${encodeURIComponent(slug)}/versions/${versionNumber}/usage`);
 }
 
+/** TASK-1086 — one keyset page of the lineage's runs, newest first. */
+export function listAgentRuns(slug: string, params: AgentRunHistoryFilters & { cursor?: string | null; limit?: number } = {}): Promise<AgentRunHistoryPage> {
+  return getJson(`${BASE}/${encodeURIComponent(slug)}/runs`, { status: params.status, kind: params.kind, cursor: params.cursor, limit: params.limit });
+}
+
+/**
+ * TASK-1086 — one run. The input and output come back MASKED unless `reveal` is set; a reveal is
+ * written to the audit log by the gateway, so it is only ever sent after the author confirmed.
+ */
+export function getAgentRun(slug: string, runId: string, reveal = false): Promise<AgentRunDetail> {
+  return getJson(`${BASE}/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}`, reveal ? { reveal: true } : undefined);
+}
+
 // ---------------------------------------------------------------------------------------------
 // TASK-1080 C1 — the test of a PUBLISHED agent, on the business plane (`/agents/{slug}/…`). Every
 // route resolves the slug's ACTIVE version: a published-but-inactive version is not reachable
@@ -209,7 +225,15 @@ async function failureOf(response: Response): Promise<GatewayError> {
 
 /** One blocking call — TEXT_GENERATION or NAMED_ENTITY_RECOGNITION (same envelope). */
 export async function invokeAgent(slug: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<AgentInvocationResponse> {
-  return (await request<AgentInvocationResponse>(`${AGENTS}/${encodeURIComponent(slug)}/invocations`, { method: 'POST', body, params: { mode: 'blocking' }, signal })).data;
+  // TASK-1086 — `runKind=test`: the agent's run history lists this call as a TEST run.
+  return (
+    await request<AgentInvocationResponse>(`${AGENTS}/${encodeURIComponent(slug)}/invocations`, {
+      method: 'POST',
+      body,
+      params: { mode: 'blocking', runKind: 'test' },
+      signal,
+    })
+  ).data;
 }
 
 /**
@@ -218,7 +242,7 @@ export async function invokeAgent(slug: string, body: Record<string, unknown>, s
  * destroys the upstream generation (`streamText`'s `close` handler), so Stop really stops.
  */
 export async function openAgentInvocationStream(slug: string, body: Record<string, unknown>, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-  const response = await fetch(hopeUrl(`${AGENTS}/${encodeURIComponent(slug)}/invocations`, { mode: 'stream' }), {
+  const response = await fetch(hopeUrl(`${AGENTS}/${encodeURIComponent(slug)}/invocations`, { mode: 'stream', runKind: 'test' }), {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
     body: JSON.stringify(body),

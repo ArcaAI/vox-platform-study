@@ -92,6 +92,8 @@ function AgentsBody() {
   const [selectedSlug, setSelectedSlug] = useQueryState('slug', parseAsString.withDefault(''));
   // TASK-1080 C1 #25 — the drawer tab is part of the link: `/agents?slug=…&tab=test`.
   const [drawerTab, setDrawerTab] = useQueryState('tab', parseAsString.withDefault(''));
+  // TASK-1086 — the Runs tab's open run is part of the link too: `/agents?slug=…&tab=runs&run=<id>`.
+  const [drawerRun, setDrawerRun] = useQueryState('run', parseAsString.withDefault(''));
   const openDrawer = useCallback(
     (slug: string, tab?: (typeof AGENT_DRAWER_TABS)[number]) => {
       void setSelectedSlug(slug);
@@ -446,11 +448,17 @@ function AgentsBody() {
         slug={selectedSlug || null}
         lineage={selected}
         initialTab={drawerTab || null}
-        onTabChange={(tab) => void setDrawerTab(tab === 'overview' ? null : tab)}
+        onTabChange={(tab) => {
+          void setDrawerTab(tab === 'overview' ? null : tab);
+          if (tab !== 'runs') void setDrawerRun(null);
+        }}
+        runId={drawerRun || null}
+        onRunChange={(runId) => void setDrawerRun(runId)}
         onOpenChange={(open) => {
           if (open) return;
           void setSelectedSlug('');
           void setDrawerTab(null);
+          void setDrawerRun(null);
         }}
       />
     </>

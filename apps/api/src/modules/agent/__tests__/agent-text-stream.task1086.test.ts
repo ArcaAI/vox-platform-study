@@ -35,7 +35,9 @@ describe('AgentTextStreamReader', () => {
 
   it('ignores reasoning, meta and keepalive frames', () => {
     const reader = new AgentTextStreamReader();
-    expect(reader.observe(`:keepalive\n\n${frame('reasoning', { type: 'reasoning', content: 'thinking' })}${frame('meta', { type: 'meta' })}`)).toEqual([]);
+    expect(
+      reader.observe(`:keepalive\n\n${frame('reasoning', { type: 'reasoning', content: 'thinking' })}${frame('meta', { type: 'meta' })}`),
+    ).toEqual([]);
     expect(reader.text).toBe('');
   });
 

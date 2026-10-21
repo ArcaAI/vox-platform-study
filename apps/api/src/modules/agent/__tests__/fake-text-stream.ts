@@ -10,7 +10,11 @@ export function textFrame(event: string, payload: Record<string, unknown>): stri
  * `chunk` frames, then a `usage` frame and a `done` frame. A run's TEXT_GENERATION executor now
  * calls `invokeText(…, 'stream', { signal })` so the run can emit token frames.
  */
-export function fakeTextStream(pieces: string[], usage: { prompt_tokens: number; completion_tokens: number } | null = null, tail: string[] = []): Readable {
+export function fakeTextStream(
+  pieces: string[],
+  usage: { prompt_tokens: number; completion_tokens: number } | null = null,
+  tail: string[] = [],
+): Readable {
   const frames = [
     ...pieces.map((content) => textFrame('chunk', { content })),
     ...(usage ? [textFrame('usage', { data: usage })] : []),
@@ -24,7 +28,12 @@ export function fakeTextStream(pieces: string[], usage: { prompt_tokens: number;
  * call answers `{ stream }` carrying the same text as one chunk (so a run's events are unchanged:
  * one `output.text.delta`).
  */
-export function modeAwareInvokeText(result: { text: string; provider?: string | null; model?: string | null; usage?: { promptTokens: number | null; completionTokens: number | null } | null }) {
+export function modeAwareInvokeText(result: {
+  text: string;
+  provider?: string | null;
+  model?: string | null;
+  usage?: { promptTokens: number | null; completionTokens: number | null } | null;
+}) {
   return async (_resolved: unknown, _tenantId: unknown, _body: unknown, mode: string) =>
     mode === 'stream'
       ? {

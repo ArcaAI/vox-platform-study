@@ -53,7 +53,11 @@ export class AgentRunCallerResponse {
   @ApiProperty({ description: 'The user, API key or service account id.' })
   id: string;
 
-  @ApiProperty({ type: String, nullable: true, description: 'The user’s name, the API key’s name, or the service account’s display name; null when unknown.' })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'The user’s name, the API key’s name, or the service account’s display name; null when unknown.',
+  })
   displayName: string | null;
 }
 
@@ -112,7 +116,12 @@ export class AgentRunHistoryItemResponse {
   @ApiProperty({ type: String, nullable: true })
   model: string | null;
 
-  @ApiProperty({ type: String, nullable: true, enum: AGENT_RUN_GUARDRAIL_OUTCOMES, description: 'Null for a task the guardrail does not screen, or a run recorded before TASK-1086.' })
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    enum: AGENT_RUN_GUARDRAIL_OUTCOMES,
+    description: 'Null for a task the guardrail does not screen, or a run recorded before TASK-1086.',
+  })
   guardrailOutcome: 'passed' | 'warned' | 'blocked' | null;
 
   @ApiProperty({ type: AgentRunCallerResponse, nullable: true })

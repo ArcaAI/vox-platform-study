@@ -23,7 +23,10 @@ function make() {
 describe('AgentRunHistoryController — metadata', () => {
   it('mounts at admin/agents with the sibling admin gates (manage:Agent, ForbidApiKey, svc:admin:agent:manage)', () => {
     expect(Reflect.getMetadata('path', AgentRunHistoryController)).toBe('admin/agents');
-    const permissions = new Reflector().getAllAndOverride(REQUIRED_PERMISSIONS_KEY, [AgentRunHistoryController.prototype.list, AgentRunHistoryController]);
+    const permissions = new Reflector().getAllAndOverride(REQUIRED_PERMISSIONS_KEY, [
+      AgentRunHistoryController.prototype.list,
+      AgentRunHistoryController,
+    ]);
     expect(permissions).toEqual([{ action: 'manage', subject: 'Agent' }]);
     const values = Reflect.getMetadataKeys(AgentRunHistoryController).map((key) => Reflect.getMetadata(key, AgentRunHistoryController));
     expect(values).toContainEqual(['svc:admin:agent:manage']);

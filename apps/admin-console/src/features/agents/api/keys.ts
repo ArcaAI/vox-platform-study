@@ -1,5 +1,5 @@
 import type { ListParams } from '@/shared/api';
-import type { AgentTask } from './types';
+import type { AgentRunHistoryFilters, AgentTask } from './types';
 
 /** Query-key factory — every key roots at ['agent-entities'] (the prompt-template feature owns ['prompt-templates']). */
 export const agentKeys = {
@@ -21,4 +21,8 @@ export const agentKeys = {
   versionUsage: (slug: string, versionNumber: number) => [...agentKeys.root, 'version-usage', slug, versionNumber] as const,
   /** TASK-1080 C1 #2 — a speech-to-text test job, polled until terminal. */
   transcriptionJob: (id: string) => [...agentKeys.root, 'transcription-job', id] as const,
+  /** TASK-1086 — the lineage's run history, per filter set (an infinite query: one entry, many pages). */
+  runs: (slug: string, filters: AgentRunHistoryFilters) => [...agentKeys.root, 'runs', slug, filters] as const,
+  /** TASK-1086 — one run, MASKED. A revealed read is never cached (it is a mutation). */
+  run: (slug: string, runId: string) => [...agentKeys.root, 'run', slug, runId] as const,
 };

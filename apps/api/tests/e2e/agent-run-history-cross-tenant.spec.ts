@@ -96,7 +96,12 @@ test.describe('TASK-1086 — agent run history (admin plane, cross-tenant)', () 
   });
 
   test('owner lists its run, reads it masked, reveals it; the foreign tenant never sees it', async ({ request }) => {
-    const ownerKey = await createScopedApiKey(request, ownerAdminToken, ['agent:definition:read', 'agent:invocation:write'], 'task-1086-history-owner');
+    const ownerKey = await createScopedApiKey(
+      request,
+      ownerAdminToken,
+      ['agent:definition:read', 'agent:invocation:write'],
+      'task-1086-history-owner',
+    );
     ownerKeyIds.push(ownerKey.id);
     const slug = await findTextAgent(request, ownerKey.rawKey);
     test.skip(slug === null, 'the owner tenant has no published TEXT_GENERATION agent; an agent run cannot be created here');
@@ -141,7 +146,12 @@ test.describe('TASK-1086 — agent run history (admin plane, cross-tenant)', () 
   });
 
   test('?runKind=test on an invocation is listed under kind=test', async ({ request }) => {
-    const ownerKey = await createScopedApiKey(request, ownerAdminToken, ['agent:definition:read', 'agent:invocation:write'], 'task-1086-history-test');
+    const ownerKey = await createScopedApiKey(
+      request,
+      ownerAdminToken,
+      ['agent:definition:read', 'agent:invocation:write'],
+      'task-1086-history-test',
+    );
     ownerKeyIds.push(ownerKey.id);
     const slug = await findTextAgent(request, ownerKey.rawKey);
     test.skip(slug === null, 'the owner tenant has no published TEXT_GENERATION agent');

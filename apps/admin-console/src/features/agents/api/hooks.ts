@@ -1,6 +1,6 @@
 'use client';
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   activateAgent,
   cloneAgent,
@@ -11,12 +11,14 @@ import {
   exportAgent,
   finalizeAgentTest,
   getAgent,
+  getAgentRun,
   getAgentTranscriptionJob,
   getAgentVersionUsage,
   getAgentLineageBySlug,
   importAgent,
   listAgentAssignments,
   listAgentLineages,
+  listAgentRuns,
   listAgentVersions,
   listAgents,
   listDepartments,
@@ -33,6 +35,7 @@ import { agentKeys } from './keys';
 import { TERMINAL_TRANSCRIPTION_STATUSES } from './types';
 import type {
   AgentLineage,
+  AgentRunHistoryFilters,
   AgentTask,
   CloneAgentRequest,
   CreateAgentRequest,
@@ -227,4 +230,35 @@ export function useAgentTranscriptionJob(id: string | null) {
     staleTime: 0,
     refetchInterval: (query) => (query.state.data && TERMINAL_TRANSCRIPTION_STATUSES.includes(query.state.data.status) ? false : 1500),
   });
+}
+
+/** TASK-1086 — the page size of the Runs tab (Load more fetches the next one). */
+export const AGENT_RUNS_PAGE_SIZE = 20;
+
+/** TASK-1086 — the lineage's run history, keyset-paged: `fetchNextPage` is Load more. */
+export function useAgentRuns(slug: string | null, filters: AgentRunHistoryFilters) {
+  return useInfiniteQuery({
+    queryKey: agentKeys.runs(slug ?? '', filters),
+    queryFn: ({ pageParam }) => listAgentRuns(slug as string, { ...filters, cursor: pageParam, limit: AGENT_RUNS_PAGE_SIZE }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => (last.hasMore ? last.nextCursor : null),
+    enabled: !!slug,
+  });
+}
+
+/** TASK-1086 — one run, masked. */
+export function useAgentRun(slug: string | null, runId: string | null) {
+  return useQuery({
+    queryKey: agentKeys.run(slug ?? '', runId ?? ''),
+    queryFn: () => getAgentRun(slug as string, runId as string),
+    enabled: !!slug && !!runId,
+  });
+}
+
+/**
+ * TASK-1086 — reveal one run's input and output. A MUTATION, not a query: the unmasked payload lives
+ * only in this component's state (never the shared cache), and every call is one audited read.
+ */
+export function useRevealAgentRun() {
+  return useMutation({ mutationFn: ({ slug, runId }: { slug: string; runId: string }) => getAgentRun(slug, runId, true) });
 }

@@ -80,6 +80,7 @@ import { AgentHiddenBadge, AgentTaskBadge } from './agent-status-badge';
 import { blockingSummary } from '../lib/validation-summary';
 import { AgentPublishDialog } from './agent-publish-dialog';
 import { AgentTestTab } from './agent-test-tab';
+import { AgentRunsTab } from './agent-runs-tab';
 import { InstructionBindingForm, instructionToBinding } from './instruction-binding-form';
 import { buildDraftPatch, draftSaveBlockedReason, isDraftDirty, type DraftForm } from '../lib/draft-patch';
 import { JsonField } from './json-field';
@@ -255,7 +256,7 @@ export function usageSentence(usage: AgentVersionUsage | undefined, versionNumbe
 }
 
 /** The tabs a deep link (`?tab=`) may name. */
-export const AGENT_DRAWER_TABS = ['overview', 'versions', 'draft', 'assignments', 'integration', 'test'] as const;
+export const AGENT_DRAWER_TABS = ['overview', 'versions', 'draft', 'assignments', 'integration', 'test', 'runs'] as const;
 export type AgentDrawerTab = (typeof AGENT_DRAWER_TABS)[number];
 
 function asTab(value: string | null | undefined): AgentDrawerTab {
@@ -284,6 +285,8 @@ export function AgentLineageDrawer({
   onOpenChange,
   initialTab,
   onTabChange,
+  runId = null,
+  onRunChange,
 }: {
   slug: string | null;
   /** The row the grid already holds; omitted (or null) for a deep link to a lineage off the page. */
@@ -293,6 +296,10 @@ export function AgentLineageDrawer({
   initialTab?: string | null;
   /** Told when the author changes tab, so the screen can keep `?tab=` in the URL. */
   onTabChange?: (tab: AgentDrawerTab) => void;
+  /** TASK-1086 — the run the Runs tab shows (`?tab=runs&run=<id>`); `null` lists the runs. */
+  runId?: string | null;
+  /** TASK-1086 — told when a run is opened or closed, so the screen keeps `?run=` in the URL. */
+  onRunChange?: (runId: string | null) => void;
 }) {
   const resolved = useAgentLineageBySlug(slug, { enabled: !!slug && !lineageProp });
   const lineage = lineageProp ?? resolved.data ?? null;
@@ -750,6 +757,7 @@ export function AgentLineageDrawer({
             <TabsTrigger value="assignments">Assignments</TabsTrigger>
             <TabsTrigger value="integration">Integration</TabsTrigger>
             <TabsTrigger value="test">Test run</TabsTrigger>
+            <TabsTrigger value="runs">Runs</TabsTrigger>
           </TabsList>
         }
         footer={
@@ -1273,6 +1281,10 @@ export function AgentLineageDrawer({
 
             <TabsContent value="test" className="flex flex-col gap-3">
               <AgentTestTab lineage={lineage} draftAgent={draftAgent} activeAgent={activeAgent} inspectedAgent={agent} />
+            </TabsContent>
+
+            <TabsContent value="runs" className="flex flex-col gap-3">
+              <AgentRunsTab slug={lineage.slug} runId={runId} onRunChange={(next) => onRunChange?.(next)} />
             </TabsContent>
           </>
         )}
