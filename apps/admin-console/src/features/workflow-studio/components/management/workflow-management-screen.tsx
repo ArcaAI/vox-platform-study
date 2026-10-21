@@ -62,7 +62,7 @@ import { CloneDefinitionDialog, type CloneDefinitionSubmission } from '../clone-
 import { ImportDefinitionDialog, type ImportDefinitionSubmission } from '../import-definition-dialog';
 import { BulkRunDialog, type BulkRun } from './bulk-run-dialog';
 import { BULK_ACTION_LABEL, bulkConsequences, initialItems, runBulk, type BulkAction } from './lineage-bulk';
-import { LineageVersionsPanel, studioHref } from './lineage-versions-panel';
+import { LineageVersionsPanel, assignmentsHref, studioHref } from './lineage-versions-panel';
 
 /** Fold-safe: a slug is identical on every version of a lineage, so narrowing on it drops no version row. */
 const SEARCH_FIELDS = ['slug'];
@@ -403,7 +403,18 @@ function ManagementBody() {
         enableSorting: false,
         size: 200,
         meta: { label: 'Assignments' },
-        cell: ({ row }) => <AssignmentBadges {...row.original.assignment} />,
+        // TASK-1080 F-21 — the badges open the assignment matrix on THIS slug. The row itself opens
+        // the studio, so the link stops the click there.
+        cell: ({ row }) => (
+          <Link
+            href={assignmentsHref(row.original.slug)}
+            onClick={(event) => event.stopPropagation()}
+            aria-label={`See where ${row.original.slug} is assigned`}
+            className="focus-visible:ring-ring inline-flex rounded-md focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <AssignmentBadges {...row.original.assignment} />
+          </Link>
+        ),
       },
       {
         id: 'tags',

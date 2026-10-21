@@ -48,14 +48,17 @@ function departmentLabel(department: DepartmentOption): string {
   return department.name || department.code || department.id;
 }
 
-function MatrixCellButton({ cell, onClick, ariaLabel }: { cell: ResolvedAssignmentCell; onClick: () => void; ariaLabel: string }) {
+function MatrixCellButton({ cell, onClick, ariaLabel, highlighted = false }: { cell: ResolvedAssignmentCell; onClick: () => void; ariaLabel: string; highlighted?: boolean }) {
   const badge = SOURCE_BADGE[cell.source];
   return (
     <button
       type="button"
       onClick={onClick}
       aria-label={ariaLabel}
-      className="hover:bg-muted focus-visible:ring-ring flex min-h-11 w-full min-w-40 flex-col items-start gap-1 rounded-md px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:outline-none"
+      data-highlighted={highlighted || undefined}
+      className={`hover:bg-muted focus-visible:ring-ring flex min-h-11 w-full min-w-40 flex-col items-start gap-1 rounded-md px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:outline-none ${
+        highlighted ? 'bg-primary/10 ring-primary/50 ring-1' : ''
+      }`}
     >
       <span className="w-full truncate font-mono text-xs">{cell.slug ?? <span className="text-muted-foreground">&mdash;</span>}</span>
       <Badge variant={badge.variant} className="text-xs">
@@ -71,9 +74,11 @@ export interface AssignmentMatrixGridProps {
   /** One palette's raw rows per palette key — the matrix derives inheritance client-side. */
   assignmentsByPalette: Record<string, WorkflowAssignment[]>;
   onSelectCell: (target: MatrixCellTarget) => void;
+  /** TASK-1080 F-21 — cells resolving to this slug are highlighted (the "where is it used" view). */
+  highlightSlug?: string | null;
 }
 
-export function AssignmentMatrixGrid({ departments, paletteKeys, assignmentsByPalette, onSelectCell }: AssignmentMatrixGridProps) {
+export function AssignmentMatrixGrid({ departments, paletteKeys, assignmentsByPalette, onSelectCell, highlightSlug = null }: AssignmentMatrixGridProps) {
   const searchId = useId();
   const [query, setQuery] = useState('');
 
@@ -144,9 +149,13 @@ export function AssignmentMatrixGrid({ departments, paletteKeys, assignmentsByPa
           </thead>
           <tbody>
             <tr className="border-b">
-              <th scope="row" className="bg-background sticky left-0 z-10 flex items-center gap-2 px-3 py-2 text-left font-normal">
-                <IconBuilding aria-hidden className="text-muted-foreground size-4 shrink-0" />
-                Tenant default
+              {/* TASK-1080 F-31 — `flex` on a <th> turns it into a block box and breaks the table's
+                  cell semantics; the layout lives on an inner span. */}
+              <th scope="row" className="bg-background sticky left-0 z-10 px-3 py-2 text-left font-normal">
+                <span className="flex items-center gap-2">
+                  <IconBuilding aria-hidden className="text-muted-foreground size-4 shrink-0" />
+                  Tenant default
+                </span>
               </th>
               {paletteKeys.map((paletteKey) => {
                 const rows = assignmentsByPalette[paletteKey] ?? [];
@@ -156,6 +165,7 @@ export function AssignmentMatrixGrid({ departments, paletteKeys, assignmentsByPa
                   <td key={paletteKey} className="p-1">
                     <MatrixCellButton
                       cell={cell}
+                      highlighted={highlightSlug !== null && cell.slug === highlightSlug}
                       ariaLabel={`Tenant default, ${paletteLabel}: ${cell.slug ?? 'platform default'} (${SOURCE_BADGE[cell.source].label})`}
                       onClick={() =>
                         onSelectCell({ scope: 'TENANT', scopeId: null, scopeLabel: 'Tenant default', paletteKey, paletteLabel, cell })
@@ -181,6 +191,7 @@ export function AssignmentMatrixGrid({ departments, paletteKeys, assignmentsByPa
                     <td key={paletteKey} className="p-1">
                       <MatrixCellButton
                         cell={cell}
+                        highlighted={highlightSlug !== null && cell.slug === highlightSlug}
                         ariaLabel={`${departmentLabel(department)}, ${paletteLabel}: ${cell.slug ?? 'platform default'} (${SOURCE_BADGE[cell.source].label})`}
                         onClick={() =>
                           onSelectCell({

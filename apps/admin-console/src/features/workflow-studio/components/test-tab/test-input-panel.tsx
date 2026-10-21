@@ -6,9 +6,9 @@
  * Input shape with `message`, Attach for its file kinds, JSON for any other declared kind — and the
  * run controls: Run / Stop, Pause / Play, Step, Reset and playback speed.
  */
-import { useId, useRef } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { Button, CodeEditor, Label, Spinner, Switch, Textarea, ToggleGroup, ToggleGroupItem } from '@arcaai/ui';
-import { IconPaperclip, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerStopFilled, IconPlayerTrackNextFilled, IconRefresh, IconX } from '@tabler/icons-react';
+import { IconDeviceFloppy, IconPaperclip, IconPlayerPauseFilled, IconPlayerPlayFilled, IconPlayerStopFilled, IconPlayerTrackNextFilled, IconRefresh, IconX } from '@tabler/icons-react';
 import { formatBytes } from '@/shared/format';
 import type { SandboxRecordingStatus } from '@/shared/sandbox/api/use-sandbox-recording';
 import type { TestInputPlan } from './lib/test-inputs';
@@ -32,6 +32,13 @@ export interface TestInputPanelProps {
   attachments: { items: AttachmentItem[]; uploading: boolean; onAdd: (files: File[]) => void; onRemove: (key: string) => void };
   recorder: { status: SandboxRecordingStatus; error: string | null; levels: number[]; onStop: () => void };
   running: boolean;
+  /** TASK-1080 F-14 — the editor has unsaved changes: Run is withheld, "Save and run" is offered. */
+  unsavedChanges?: boolean;
+  onSaveAndRun?: () => void;
+  savingForRun?: boolean;
+  /** TASK-1080 F-06 — the saved-fixture picker; a chosen fixture replaces the typed input. */
+  fixture?: ReactNode;
+  fixtureSelected?: boolean;
   starting: boolean;
   cancelling: boolean;
   hasEvents: boolean;
@@ -81,10 +88,23 @@ export function TestInputPanel(props: TestInputPanelProps) {
             Stop run
           </Button>
         ) : (
-          <Button type="button" onClick={props.onRun} disabled={props.starting || props.inputProblem !== null || props.attachments.uploading}>
-            {props.starting ? <Spinner /> : <IconPlayerPlayFilled aria-hidden="true" />}
-            Run test
-          </Button>
+          <>
+            <Button
+              type="button"
+              onClick={props.onRun}
+              disabled={props.unsavedChanges || props.starting || props.inputProblem !== null || props.attachments.uploading}
+              aria-describedby={props.unsavedChanges ? `${jsonId}-unsaved` : undefined}
+            >
+              {props.starting ? <Spinner /> : <IconPlayerPlayFilled aria-hidden="true" />}
+              Run test
+            </Button>
+            {props.unsavedChanges && props.onSaveAndRun ? (
+              <Button type="button" variant="outline" onClick={props.onSaveAndRun} disabled={props.savingForRun || props.starting || props.inputProblem !== null}>
+                {props.savingForRun ? <Spinner /> : <IconDeviceFloppy aria-hidden="true" />}
+                Save and run
+              </Button>
+            ) : null}
+          </>
         )}
         {props.paused ? (
           <Button type="button" variant="outline" onClick={props.onPlay} disabled={!props.hasEvents}>
@@ -92,9 +112,18 @@ export function TestInputPanel(props: TestInputPanelProps) {
             Play
           </Button>
         ) : (
-          <Button type="button" variant="outline" onClick={props.onPause} disabled={!props.hasEvents}>
+          // TASK-1080 F-16 — this freezes the VIEW; the run itself keeps going. "Pause" read as
+          // pausing the run.
+          <Button
+            type="button"
+            variant="outline"
+            onClick={props.onPause}
+            disabled={!props.hasEvents}
+            title="Freezes what you see here — the run keeps going"
+            aria-describedby={`${jsonId}-playback`}
+          >
             <IconPlayerPauseFilled aria-hidden="true" />
-            Pause
+            Freeze view
           </Button>
         )}
         <Button type="button" variant="outline" onClick={props.onStep} disabled={!props.hasEvents}>
@@ -123,14 +152,19 @@ export function TestInputPanel(props: TestInputPanelProps) {
           </ToggleGroup>
         </div>
       </div>
-      <p className="text-muted-foreground text-xs">
+      {props.unsavedChanges ? (
+        <p id={`${jsonId}-unsaved`} role="status" className="text-warning-strong text-xs">
+          Run test is off until your changes are saved — or use Save and run.
+        </p>
+      ) : null}
+      <p id={`${jsonId}-playback`} className="text-muted-foreground text-xs">
         {props.paused
           ? props.playing
             ? 'Replaying the events up to live.'
-            : 'The view is paused: the run keeps going. Step moves one event, Play catches up.'
+            : 'The view is frozen: the run keeps going. Step moves one event, Play catches up.'
           : props.hasEvents
-            ? 'Pause freezes the view while the run keeps going.'
-            : 'Pause, Step and Reset become available once the run has events.'}
+            ? 'Freeze view holds what you see while the run keeps going.'
+            : 'Freeze view, Step and Reset become available once the run has events.'}
       </p>
       {props.attachments.uploading ? (
         <p role="status" className="text-muted-foreground text-xs">
@@ -141,6 +175,16 @@ export function TestInputPanel(props: TestInputPanelProps) {
         <p role="alert" className="text-destructive text-sm">
           {props.inputProblem}
         </p>
+      ) : null}
+
+      {/* TASK-1080 F-18 — the sandbox is not a place for real patients. */}
+      <p className="text-muted-foreground text-xs">Use synthetic test data only — never real patient details. Test runs are recorded and audited.</p>
+
+      {props.fixture ? (
+        <div className="flex flex-col gap-1.5">
+          {props.fixture}
+          {props.fixtureSelected ? <Reason>The fixture’s saved input replaces anything typed below.</Reason> : null}
+        </div>
       ) : null}
 
       {plan.record ? (

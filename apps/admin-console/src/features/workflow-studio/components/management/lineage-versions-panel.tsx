@@ -34,8 +34,11 @@ import {
   useWorkflowLineageVersions,
 } from '../../api';
 import type { WorkflowDefinition, WorkflowLineage } from '../../api/types';
+import { PublishVersionDialog } from './publish-version-dialog';
 
 export const studioHref = (definitionId: string) => `/workflow-studio/${encodeURIComponent(definitionId)}`;
+/** TASK-1080 F-21 — the assignment matrix, highlighting where this slug is assigned. */
+export const assignmentsHref = (slug: string) => `/workflow-studio/assignments?slug=${encodeURIComponent(slug)}`;
 
 function problemMessage(error: unknown, fallback: string): string {
   return error instanceof GatewayError ? error.message : fallback;
@@ -68,7 +71,7 @@ function toVersionRow(version: WorkflowDefinition): VersionRow {
   };
 }
 
-type Dialog = { kind: 'activate' | 'deprecate' | 'discard' | 'delete'; version: WorkflowDefinition } | null;
+type Dialog = { kind: 'publish' | 'activate' | 'deprecate' | 'discard' | 'delete'; version: WorkflowDefinition } | null;
 
 export interface LineageVersionsPanelProps {
   slug: string;
@@ -143,8 +146,8 @@ export function LineageVersionsPanel({ slug, lineage: lineageProp, anchorId, onN
         icon: IconRocket,
         disabled: !passing,
         disabledReason: passing ? undefined : 'Validate it in the Studio first — no passing validation report is stored.',
-        onSelect: () =>
-          void run(() => publish.mutateAsync({ id: version.id }), `v${version.versionNumber} published and active.`, 'Could not publish that version.'),
+        // TASK-1080 F-10 — Publish freezes the version and moves the active pointer: it asks first.
+        onSelect: () => setDialog({ kind: 'publish', version }),
       });
     }
     if (version.status === 'PUBLISHED' && !version.isActive) {
@@ -186,6 +189,25 @@ export function LineageVersionsPanel({ slug, lineage: lineageProp, anchorId, onN
         emptyTitle="No versions yet"
         emptyDescription="This workflow has no live version rows."
       />
+
+      {dialog?.kind === 'publish' ? (
+        <PublishVersionDialog
+          open
+          onOpenChange={(next) => !next && setDialog(null)}
+          itemLabel={label}
+          slug={slug}
+          versionNumber={dialog.version.versionNumber}
+          currentActiveVersionNumber={activeVersion?.versionNumber ?? null}
+          isPending={publish.isPending}
+          onConfirm={(activateIt) =>
+            run(
+              () => publish.mutateAsync({ id: dialog.version.id, body: { activate: activateIt } }),
+              activateIt ? `v${dialog.version.versionNumber} published and active.` : `v${dialog.version.versionNumber} published — not active.`,
+              'Could not publish that version.',
+            )
+          }
+        />
+      ) : null}
 
       {dialog?.kind === 'activate' ? (
         <ActivateVersionDialog

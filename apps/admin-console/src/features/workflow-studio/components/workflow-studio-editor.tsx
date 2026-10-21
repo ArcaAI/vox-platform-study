@@ -81,6 +81,7 @@ import { layoutWorkflowGraph } from '@arcaai/ui/components/workflow-canvas';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
+import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { GatewayError } from '@/shared/api';
 import { FloatingPane, type FloatingPaneFootprint } from '@/shared/floating-pane';
 import { useStudioShortcuts, useUnsavedChangesGuard } from '../hooks';
@@ -93,11 +94,12 @@ import {
   usePublishWorkflowDefinition,
   useValidateWorkflowDefinition,
   useWorkflowDefinitionVersions,
+  useWorkflowLineageBySlug,
   useWorkflowTemplates,
 } from '../api';
 import { getWorkflowDefinition } from '../api/client';
+import { useEntitledFeatureKeys } from '../api/entitlements';
 import { workflowStudioKeys } from '../api/keys';
-import { confirmLeave } from '../hooks/use-unsaved-changes-guard';
 import { CORE_PALETTE_KEY } from '../lib/palette-keys';
 import { fromWorkflowGraph, toWorkflowGraph } from '../lib/graph-serialization';
 import { layoutClusteredGraph } from '../lib/ensure-canvas-layout';
@@ -108,6 +110,7 @@ import { actionKeyOf } from '../lib/core-ports';
 import { agentNamesOf, nodeDisplayNames } from '../lib/node-identity';
 import { NodeNamingProvider } from './node-naming-context';
 import { planConnection } from '../lib/connection-plan';
+import { connectBranchesOf } from '../lib/connect-branches';
 import { computeStepOrder } from '../lib/step-order';
 import {
   GraphStoreProvider,
@@ -127,7 +130,7 @@ import {
   selectSelectedNode,
   selectSelectedNodeId,
 } from '../store';
-import type { WorkflowDefinition, WorkflowNodeDescriptor, WorkflowValidationReport } from '../api/types';
+import type { WorkflowDefinition, WorkflowFinding, WorkflowNodeDescriptor, WorkflowValidationReport } from '../api/types';
 import { InspectorPanel, type InspectorTab } from './inspector';
 import { ComposerCanvas, runOverlayFromLastRuns, useComposerAgents } from './canvas';
 import { PromptBindingsRail } from './prompt-bindings';
@@ -204,6 +207,20 @@ function lifecycleFailureMessage(cause: unknown, fallback: string, names?: Reado
   const first = findings?.find((finding) => typeof finding?.message === 'string')?.message;
   const text = first ? `${cause.message} ${first}` : cause.message;
   return names ? nameNodesInMessage(text, names) : text;
+}
+
+/** The findings a refused publish carries (`details.findings`), or `null` when it carries none. */
+function publishGateFindings(cause: unknown): WorkflowFinding[] | null {
+  if (!(cause instanceof GatewayError)) return null;
+  const findings = (cause.details as { findings?: unknown } | undefined)?.findings;
+  if (!Array.isArray(findings)) return null;
+  const usable = findings.filter(
+    (finding): finding is WorkflowFinding =>
+      typeof finding === 'object' && finding !== null && typeof (finding as { message?: unknown }).message === 'string',
+  );
+  return usable.length > 0
+    ? usable.map((finding) => ({ ...finding, nodeId: finding.nodeId ?? null, severity: finding.severity ?? 'ERROR', ruleId: finding.ruleId ?? 'PUBLISH_GATE' }))
+    : null;
 }
 
 function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorProps) {
@@ -304,6 +321,10 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
   const [railPinned, setRailPinned] = useState(false);
   const railOpen = selectedNodeId !== null || selectedEdgeId !== null || railPinned;
   const versionsQuery = useWorkflowDefinitionVersions(definition.id);
+  /** TASK-1080 F-21 — the lineage's register row, for "Used by" in the header. */
+  const lineageQuery = useWorkflowLineageBySlug(definition.slug);
+  /** TASK-1080 F-12 — the tenant's plan features, so the palette disables node types it lacks. */
+  const entitledFeatureKeys = useEntitledFeatureKeys();
   const versionCount = Array.isArray(versionsQuery.data) ? versionsQuery.data.length : null;
 
   const readOnly = status === 'PUBLISHED' || status === 'DEPRECATED';
@@ -412,10 +433,19 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
     setMetadataDirty(false);
   }, [definition.id, definition.graph, definition.name, definition.description, descriptorByType, storeApi]);
 
+  /** Counts successful saves, so "Save and run" can tell a save that landed from one that did not. */
+  const savedCountRef = useRef(0);
+  // TASK-1080 F-11 — safety classes FOLLOW the registry: a refetch that changes a node type's
+  // classes reaches nodes already on the canvas (hydrate stamps them once, at load).
+  useEffect(() => {
+    storeApi.getState().applySafetyClasses(new Map(registryNodes.map((descriptor) => [descriptor.type, descriptor.classes])));
+  }, [registryNodes, storeApi]);
+
   const save = useSaveModel({
     definitionId: definition.id,
     getEtag: () => currentEtag,
     onSaved: (saved, nextEtag) => {
+      savedCountRef.current += 1;
       setCurrentEtag(nextEtag ?? etagOf(saved));
       // TASK-965 WS-1 (WF-10) — a graph PATCH rewrites status and report server-side (a VALIDATED
       // row drops back to DRAFT); the header and the publish gate follow the response, not the load.
@@ -490,9 +520,13 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
   useUnsavedChangesGuard(leaveBlocked);
   // TASK-965 WS-1 (WF-7) — every programmatic navigation this editor issues ("New", "Edit as new
   // draft", clone, import, the workflow switcher) asks the same question the anchor guard asks.
+  // TASK-1080 F-30 — the question is an in-page dialog (focus-managed, styled, testable), never the
+  // browser's blocking `window.confirm`. `leaveTarget` is where the admin asked to go.
+  const [leaveTarget, setLeaveTarget] = useState<string | null>(null);
   const navigate = useCallback(
     (href: string) => {
-      if (confirmLeave(leaveBlocked)) router.push(href);
+      if (leaveBlocked) setLeaveTarget(href);
+      else router.push(href);
     },
     [leaveBlocked, router],
   );
@@ -520,6 +554,13 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
 
   const handleSave = useCallback(() => {
     void save.save(buildPatch());
+  }, [save, buildPatch]);
+
+  /** TASK-1080 F-14 — the Test tab's "Save and run": resolves `true` once the buffer is saved. */
+  const saveForTest = useCallback(async () => {
+    const before = savedCountRef.current;
+    await save.save(buildPatch());
+    return savedCountRef.current > before;
   }, [save, buildPatch]);
 
   const handleDiscard = useCallback(() => {
@@ -625,10 +666,20 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
    * available" choice is offered on the canvas, where the second producer is drawn.
    */
   const connectTo = useCallback(
-    (sourceId: string, targetId: string) => {
+    (sourceId: string, targetId: string, sourceHandle?: string) => {
       if (readOnly) return;
       const state = storeApi.getState();
-      const planned = planConnection({ nodes: state.nodes, edges: state.edges, descriptorByType, agents, source: sourceId, target: targetId });
+      // TASK-1080 F-03 — a branch handle (`then`, `approved`, a class key, a loop's `each`) pins the
+      // link's source end, exactly as dragging from that handle does.
+      const planned = planConnection({
+        nodes: state.nodes,
+        edges: state.edges,
+        descriptorByType,
+        agents,
+        source: sourceId,
+        target: targetId,
+        ...(sourceHandle ? { sourceHandle } : {}),
+      });
       if (!planned.ok) {
         toast.error(planned.reason);
         return;
@@ -702,7 +753,8 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
     return {
       nodeLabel: nameOf(selectedNode),
       connectTargets: orderedNodes.filter((node) => node.id !== selectedNode.id).map((node) => ({ id: node.id, label: label(node) })),
-      onConnectTo: (targetId: string) => connectTo(selectedNode.id, targetId),
+      connectBranches: connectBranchesOf(selectedNode.type, selectedNode.config),
+      onConnectTo: (targetId: string, sourceHandle?: string) => connectTo(selectedNode.id, targetId, sourceHandle),
       loopTargets: nodes.filter((node) => node.type === LOOP_NODE_TYPE && node.id !== selectedNode.id).map((node) => ({ id: node.id, label: nameOf(node) })),
       currentParentId: selectedNode.parentId ?? null,
       onMoveToLoop: (loopId: string | null) => {
@@ -810,6 +862,22 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
     toast.success(`Imported ${imported.length} node${imported.length === 1 ? '' : 's'} — validate before publishing.`);
   }
 
+  /**
+   * TASK-1080 F-13 — a finding about a LINK selects that link (the inspector's edge view shows what
+   * it carries and how to delete it); a finding about a step focuses the step.
+   */
+  const activateFinding = useCallback(
+    (finding: WorkflowFinding) => {
+      if (finding.edgeId && storeApi.getState().edges.some((edge) => edge.id === finding.edgeId)) {
+        storeApi.getState().selectEdge(finding.edgeId);
+        setInspectorTab('config');
+        return;
+      }
+      if (finding.nodeId) focusNode(finding.nodeId);
+    },
+    [focusNode, storeApi],
+  );
+
   const problemsByNodeId = useMemo(() => findingsByNodeId(report?.findings ?? []), [report]);
 
   async function handleValidate() {
@@ -853,6 +921,21 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
       setJustPublished(true);
     } catch (cause) {
       toast.error(lifecycleFailureMessage(cause, 'Publish failed.', nodeNames));
+      // TASK-1080 F-08 — the publish gate names what blocks it. Those findings become the Problems
+      // rail (each row focuses its step), and the rail opens, instead of a toast that scrolls away.
+      const refused = publishGateFindings(cause);
+      if (refused) {
+        setReport((previous) => ({
+          reportVersion: 1,
+          ruleSetVersion: previous?.ruleSetVersion ?? 0,
+          registryChecksum: previous?.registryChecksum ?? '',
+          evaluatedAt: new Date().toISOString(),
+          ok: false,
+          findings: refused,
+        }));
+        setPublishOpen(false);
+        openRail('problems');
+      }
     } finally {
       setPublishing(false);
     }
@@ -870,14 +953,19 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
   async function fetchLatestRow() {
     return queryClient.fetchQuery({ queryKey: workflowStudioKeys.detail(definition.id), queryFn: () => getWorkflowDefinition(definition.id), staleTime: 0 });
   }
+  // TASK-1080 F-30 / F-33 — both escapes discard someone's work, so both ask in a dialog first.
+  const [occConfirm, setOccConfirm] = useState<'reload' | 'overwrite' | null>(null);
   async function handleReloadLatest() {
-    if (!window.confirm('Reload the latest version and discard your unsaved edits?')) return;
+    setOccConfirm(null);
     try {
       const fresh = await fetchLatestRow();
-      const { nodes: loadedNodes, edges: loadedEdges } = fromWorkflowGraph(fresh.data.graph);
+      // TASK-1080 F-02 — `graph.settings` comes back WITH the graph. Hydrating without it left the
+      // store's settings empty, and the next Save wiped the workflow's connections and sources.
+      const { nodes: loadedNodes, edges: loadedEdges, settings: loadedSettings } = fromWorkflowGraph(fresh.data.graph);
       storeApi.getState().hydrate(
         loadedNodes.map((node) => ({ ...node, safetyClasses: descriptorByType.get(node.type)?.classes ?? node.safetyClasses })),
         loadedEdges,
+        loadedSettings,
       );
       setName(fresh.data.name);
       setDescription(fresh.data.description ?? '');
@@ -893,6 +981,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
     }
   }
   async function handleOverwriteAnyway() {
+    setOccConfirm(null);
     try {
       const fresh = await fetchLatestRow();
       const latestEtag = fresh.etag ?? etagOf(fresh.data);
@@ -952,6 +1041,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
               publishDisabledReason={publishDisabledReason}
               readOnly={readOnly}
               needsReview={definition.needsReview}
+              assignment={lineageQuery.data?.assignment}
               actions={
                 <>
                   <WorkflowSwitcher current={definition} onNavigate={navigate} />
@@ -990,7 +1080,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
           }
           statusBanner={
             <>
-              {save.paused ? <OccConflictAlert error={save.lastError} onReload={() => void handleReloadLatest()} onOverwrite={() => void handleOverwriteAnyway()} /> : null}
+              {save.paused ? <OccConflictAlert error={save.lastError} onReload={() => setOccConfirm('reload')} onOverwrite={() => setOccConfirm('overwrite')} /> : null}
               {readOnly ? (
                 <div role="status" className="border-warning/40 bg-warning/10 text-warning-strong flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
                   <IconLock aria-hidden="true" className="size-4 shrink-0" />
@@ -1053,11 +1143,6 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                   </button>
                 </>
               }
-              end={
-                <span aria-hidden className="font-mono">
-                  PATCH /admin/workflow-definitions/{definition.id}
-                </span>
-              }
             />
           }
         >
@@ -1086,7 +1171,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                     nothing. The REASON stays announced above it, outside the inert subtree —
                     `handleAddNode`'s own `readOnly` gate is the second layer. */}
                 <div inert={readOnly || undefined} className={readOnly ? 'opacity-60' : undefined}>
-                  <PaletteRail descriptors={registryNodes} onAddNode={handleAddNode} />
+                  <PaletteRail descriptors={registryNodes} entitledFeatureKeys={entitledFeatureKeys} onAddNode={handleAddNode} />
                 </div>
               </FloatingPane>
 
@@ -1151,7 +1236,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                     onOpenTest={() => void setTab('test')}
                     problemsSlot={
                       <div className="flex flex-col gap-4">
-                        <ValidationRail report={report} nodes={nodes} onActivate={(finding) => finding.nodeId && focusNode(finding.nodeId)} />
+                        <ValidationRail report={report} nodes={nodes} onActivate={activateFinding} />
                         {/*
                           DD-11 — the "new prompt version available" affordance, in the editor an admin
                           already has open. An out-of-band prompt edit moves no node's pin by design;
@@ -1174,7 +1259,8 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
 
           {visitedTabs.has('test') ? (
             <TabsContent value="test" forceMount hidden={tab !== 'test'} className={TAB_PANEL_CLASS}>
-              <div className="flex flex-col gap-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
+              {/* TASK-1080 F-17 — `scroll-pb` keeps a focused control clear of the sticky run status bar (WCAG 2.4.11). */}
+              <div className="flex flex-col gap-3 scroll-pb-16 md:min-h-0 md:flex-1 md:overflow-y-auto">
                 {/* A run executes the SERVER's stored graph, not the editor buffer, so unsaved edits
                     are a stated reason to distrust the result rather than a silent mismatch with
                     what is on the canvas. The Save button stays in the toolbar above every tab. */}
@@ -1183,7 +1269,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                     Save your changes first — a test run executes the saved definition, not the unsaved edits on the canvas.
                   </p>
                 ) : null}
-                <TestTab definitionId={definition.id} />
+                <TestTab definitionId={definition.id} slug={definition.slug} unsavedChanges={!readOnly && (dirty || metadataDirty)} onSave={saveForTest} />
               </div>
             </TabsContent>
           ) : null}
@@ -1208,6 +1294,37 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
             activated={publishedActive}
             exposable={definition.paletteKey === CORE_PALETTE_KEY}
             paletteKey={definition.paletteKey}
+          />
+          <ConfirmDialog
+            open={occConfirm === 'reload'}
+            onOpenChange={(next) => !next && setOccConfirm(null)}
+            title="Discard your edits and reload?"
+            description="The latest version — saved by another admin — replaces the canvas, its settings and the details. Your unsaved edits are lost."
+            confirmLabel="Discard and reload"
+            destructive
+            onConfirm={() => handleReloadLatest()}
+          />
+          <ConfirmDialog
+            open={occConfirm === 'overwrite'}
+            onOpenChange={(next) => !next && setOccConfirm(null)}
+            title="Overwrite the other admin’s changes?"
+            description="Your canvas is saved over the newer version. Whatever they changed since you opened this workflow is lost."
+            confirmLabel="Overwrite their changes"
+            destructive
+            onConfirm={() => handleOverwriteAnyway()}
+          />
+          <ConfirmDialog
+            open={leaveTarget !== null}
+            onOpenChange={(next) => !next && setLeaveTarget(null)}
+            title="Leave without saving?"
+            description="This workflow has unsaved changes. Leaving now discards them."
+            confirmLabel="Leave without saving"
+            destructive
+            onConfirm={() => {
+              const target = leaveTarget;
+              setLeaveTarget(null);
+              if (target) router.push(target);
+            }}
           />
           <VersionHistorySheet slug={definition.slug} currentDefinitionId={definition.id} open={historyOpen} onOpenChange={setHistoryOpen} />
           <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} readOnly={readOnly} />

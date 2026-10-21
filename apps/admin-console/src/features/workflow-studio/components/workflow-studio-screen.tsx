@@ -228,7 +228,7 @@ function EmptyStudio() {
   );
 }
 
-function ExistingDefinitionBody({ definitionId }: { definitionId: string }) {
+export function ExistingDefinitionBody({ definitionId }: { definitionId: string }) {
   const definitionQuery = useWorkflowDefinition(definitionId);
   const registryQuery = useWorkflowNodeRegistry();
 
@@ -241,9 +241,18 @@ function ExistingDefinitionBody({ definitionId }: { definitionId: string }) {
       </ScreenTemplate>
     );
   }
+  // TASK-1080 F-11 — without the registry the palette is empty and no node carries its safety
+  // classes; opening the editor anyway looked like "this tenant has no node types".
+  if (registryQuery.error || !registryQuery.data) {
+    return (
+      <ScreenTemplate header={<PageHeader title="Workflow Studio" />}>
+        <ErrorState title="The node registry could not be loaded" error={registryQuery.error} onRetry={() => void registryQuery.refetch()} />
+      </ScreenTemplate>
+    );
+  }
   if (!definitionQuery.data) return null;
 
-  return <WorkflowStudioEditor definition={definitionQuery.data.data} etag={definitionQuery.data.etag} registryNodes={registryQuery.data?.nodes ?? []} />;
+  return <WorkflowStudioEditor definition={definitionQuery.data.data} etag={definitionQuery.data.etag} registryNodes={registryQuery.data.nodes ?? []} />;
 }
 
 export function WorkflowStudioScreen({ definitionId }: { definitionId?: string }) {

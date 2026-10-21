@@ -78,6 +78,12 @@ export interface GraphState extends GraphSnapshot {
 export interface GraphActions {
   hydrate: (nodes: GraphStoreNode[], edges: GraphStoreEdge[], settings?: WorkflowSettings) => void;
   /**
+   * TASK-1080 F-11 — re-derive every node's `safetyClasses` from the registry (by type). Display
+   * bookkeeping, not an edit: the baseline follows too, so `dirty` and undo history are untouched.
+   * A type the map does not name keeps its classes.
+   */
+  applySafetyClasses: (classesByType: ReadonlyMap<string, readonly string[]>) => void;
+  /**
    * An AUTHORED wholesale replacement (JSON import, TASK-864 B1): undoable and dirty, unlike `hydrate`.
    * `settings`, when given, replace `graph.settings` in the SAME undo step (an import is one edit);
    * `undefined` leaves the workflow's own settings alone.
@@ -248,7 +254,8 @@ export function createGraphStore(): GraphStoreApi {
       baseline: null,
       undoStack: [],
       redoStack: [],
-      hidePhi: false,
+      // TASK-1080 F-18 — PHI is masked until the admin chooses to see it (one click, audited read).
+      hidePhi: true,
 
       setHidePhi: (hide) => set({ hidePhi: hide }),
 
@@ -265,6 +272,25 @@ export function createGraphStore(): GraphStoreApi {
           undoStack: [],
           redoStack: [],
         });
+      },
+
+      applySafetyClasses: (classesByType) => {
+        const sameClasses = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((value, index) => value === b[index]);
+        const rederive = (list: GraphStoreNode[]): GraphStoreNode[] => {
+          let changed = false;
+          const next = list.map((node) => {
+            const classes = classesByType.get(node.type);
+            if (!classes || sameClasses(classes, node.safetyClasses)) return node;
+            changed = true;
+            return { ...node, safetyClasses: classes };
+          });
+          return changed ? next : list;
+        };
+        const { nodes, baseline } = get();
+        const nextNodes = rederive(nodes);
+        const nextBaselineNodes = baseline ? rederive(baseline.nodes) : null;
+        if (nextNodes === nodes && (!baseline || nextBaselineNodes === baseline.nodes)) return;
+        set({ nodes: nextNodes, ...(baseline && nextBaselineNodes ? { baseline: { ...baseline, nodes: nextBaselineNodes } } : {}) });
       },
 
       replaceGraph: (nodes, edges, settings) => {

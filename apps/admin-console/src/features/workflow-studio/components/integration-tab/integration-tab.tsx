@@ -30,6 +30,7 @@ import { useWorkflowDefinition } from '../../api/hooks';
 import type { WorkflowDefinition } from '../../api/types';
 import { RunGuideSteps } from './run-guide-steps';
 import { ShapeTables } from './shape-tables';
+import { WebhookSection } from './webhook-section';
 
 export interface IntegrationTabProps {
   definitionId: string;
@@ -166,6 +167,9 @@ export function IntegrationTab({ definitionId, unsavedChanges = false }: Integra
       <LifecycleBanner definition={definition} />
 
       <ShapeTables input={shapes.input} output={shapes.output} loading={reference !== null && fetched.isLoading} />
+
+      {/* TASK-1080 F-09 — the inbound webhook: secret (shown once) and hook URL. */}
+      <WebhookSection slug={definition.slug} enabled={(connections ?? []).includes('webhook')} />
 
       <Tabs value={lane} onValueChange={(next) => setLane(next as RunGuideLane)} className="gap-3">
         <TabsList aria-label="SDK or protocol">

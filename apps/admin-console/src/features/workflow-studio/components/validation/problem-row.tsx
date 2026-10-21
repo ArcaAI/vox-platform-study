@@ -2,6 +2,7 @@
 
 import { Badge } from '@arcaai/ui';
 import type { WorkflowFinding } from '../../api/types';
+import { howToFix } from '../../lib/finding-fixes';
 
 export interface ProblemRowProps {
   finding: WorkflowFinding;
@@ -9,6 +10,7 @@ export interface ProblemRowProps {
 }
 
 export function ProblemRow({ finding, onActivate }: ProblemRowProps) {
+  const fix = howToFix(finding.code);
   return (
     <li>
       <button
@@ -21,6 +23,8 @@ export function ProblemRow({ finding, onActivate }: ProblemRowProps) {
         </Badge>
         <span className="min-w-0 flex-1">
           <span className="block">{finding.message}</span>
+          {/* TASK-1080 F-13 — what to do about it, by finding code. */}
+          {fix ? <span className="text-muted-foreground block text-xs">How to fix: {fix}</span> : null}
           <span className="text-muted-foreground flex flex-wrap items-baseline gap-x-1 font-mono text-xs">
             {finding.code ? <span>{finding.code}</span> : null}
             <span>{finding.ruleId}</span>

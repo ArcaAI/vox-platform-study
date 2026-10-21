@@ -306,20 +306,21 @@ describe('WorkflowStudioEditor — ETag and buffer discipline (TASK-965 WS-1)', 
     expect(body.graph).toBeUndefined();
   });
 
-  it('"New" asks before leaving a dirty buffer, and only navigates on a yes (WF-7)', () => {
+  it('"New" asks before leaving a dirty buffer, and only navigates on a yes (WF-7)', async () => {
     installFetchMock();
-    // `window.confirm` is not implemented in this environment — stubbed, and unstubbed in afterEach.
-    const confirm = vi.fn().mockReturnValue(false);
-    vi.stubGlobal('confirm', confirm);
     renderWithProviders(<WorkflowStudioEditor definition={withNode()} etag='"1"' registryNodes={[NOTE]} />);
 
     moveNode();
     chooseMoreAction('New workflow');
-    expect(confirm).toHaveBeenCalled();
+    // TASK-1080 F-30 — the question is an in-page dialog, not `window.confirm`.
+    let dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(push).not.toHaveBeenCalled();
 
-    confirm.mockReturnValue(true);
     chooseMoreAction('New workflow');
+    dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /leave without saving/i }));
     expect(push).toHaveBeenCalledWith('/workflow-studio/new');
   });
 });
@@ -340,8 +341,6 @@ describe('WorkflowStudioEditor — 412 recovery (TASK-965 WS-1, WF-3)', () => {
   }
 
   it('"Reload latest" re-hydrates the canvas from the server and the next Save carries the fresh ETag', async () => {
-    // Reloading discards the local buffer, so it asks first; the admin says yes here.
-    vi.stubGlobal('confirm', vi.fn().mockReturnValue(true));
     let calls: RecordedCall[] = [];
     calls = installFetchMock((call) => conflictThenFresh(calls)(call));
     renderWithProviders(<WorkflowStudioEditor definition={withNode()} etag='"1"' registryNodes={[NOTE]} />);
@@ -351,6 +350,8 @@ describe('WorkflowStudioEditor — 412 recovery (TASK-965 WS-1, WF-3)', () => {
     await screen.findByText(/412 precondition failed/i);
 
     fireEvent.click(screen.getByRole('button', { name: /reload latest/i }));
+    // Reloading discards the local buffer, so it asks first (TASK-1080 F-30); the admin says yes here.
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /discard and reload/i }));
     await waitFor(() => expect(calls.some((call) => call.method === 'GET' && /\/admin\/workflow-definitions\/d-1$/.test(call.path))).toBe(true));
     // The server's graph replaced the buffer: clean, and positioned where the server says.
     await waitFor(() => expect(screen.getByText('All changes saved.')).toBeTruthy());
@@ -372,6 +373,8 @@ describe('WorkflowStudioEditor — 412 recovery (TASK-965 WS-1, WF-3)', () => {
     await screen.findByText(/412 precondition failed/i);
 
     fireEvent.click(screen.getByRole('button', { name: /overwrite anyway/i }));
+    // TASK-1080 F-33 — overwriting another admin's version asks first.
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /overwrite their changes/i }));
 
     await waitFor(() => expect(patches(calls)).toHaveLength(2));
     const retry = patches(calls)[1];

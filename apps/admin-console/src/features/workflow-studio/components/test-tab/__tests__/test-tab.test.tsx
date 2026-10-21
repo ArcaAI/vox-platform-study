@@ -196,6 +196,8 @@ function mount() {
     </GraphStoreProvider>,
   );
   act(() => holder.api?.getState().hydrate(NODES, EDGES, { connections: ['api'], sources: [], contextSchema: { inline: DEFAULT_IO } }));
+  // TASK-1080 F-18 — PHI is hidden by default; these cases read the values, so they show them.
+  act(() => holder.api?.getState().setHidePhi(false));
   return view;
 }
 
@@ -419,7 +421,7 @@ describe('TestTab — a live run', () => {
     mount();
     await startRun();
     emit('run.started', { kind: 'workflow', slug: 'scribe', versionNumber: 7 });
-    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Freeze view' }));
     emit('node.started', { kind: 'core.agent', label: 'Transcribe', attempt: 1 }, 'asr1');
     expect(canvasNode('asr1')?.runState).toBe('pending');
     fireEvent.click(screen.getByRole('button', { name: 'Step' }));
@@ -470,6 +472,8 @@ describe('TestTab — a live run', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stop run' }));
     await waitFor(() => expect(cancelled).toBe(1));
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    // TASK-1080 F-15 — still running until the stop lands, so Reset asks first.
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stop and reset' }));
     await waitFor(() => expect(screen.getByText(/Press Run test to start/)).toBeTruthy());
   });
 });
@@ -552,5 +556,134 @@ describe('TestTab — E4b: time-travel visibility and announcements', () => {
     mediaStatus = 415;
     attach(pdf('scan.pdf'));
     await waitFor(() => expect(announcer().textContent).toMatch(/scan\.pdf: File type not allowed\./));
+  });
+});
+
+describe('TestTab — TASK-1080 (lane C3a)', () => {
+  const REVIEW_NODES = [...NODES, node('rev', 'core.humanReview', { label: 'Clinician check', instructions: 'Read the draft.' })];
+
+  function mountWithSlug() {
+    renderWithProviders(
+      <GraphStoreProvider>
+        <Capture>
+          <TestTab definitionId="def-1" slug="scribe" />
+        </Capture>
+      </GraphStoreProvider>,
+    );
+    act(() => holder.api?.getState().hydrate(REVIEW_NODES, EDGES, { connections: ['api'], sources: [], contextSchema: { inline: DEFAULT_IO } }));
+  }
+
+  it('F-01: a run parked on a Human-review step shows "Waiting for review"', async () => {
+    mountWithSlug();
+    await startRun();
+    emit('run.started', { kind: 'workflow', slug: 'scribe', versionNumber: 7 });
+    expect(screen.queryByRole('region', { name: /waiting for review/i })).toBeNull();
+    emit('node.started', { kind: 'core.humanReview', label: 'Clinician check', attempt: 1 }, 'rev');
+    expect(screen.getByRole('region', { name: /waiting for review/i })).toBeTruthy();
+    emit('node.completed', { status: 'COMPLETED', durationMs: 10 }, 'rev');
+    expect(screen.queryByRole('region', { name: /waiting for review/i })).toBeNull();
+  });
+
+  /** Wrap the suite's fetch stub: answer a few extra routes, fall through to it otherwise. */
+  function extendFetch(extra: (path: string, method: string, init?: RequestInit) => Response | undefined) {
+    const base = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const path = new URL(String(input), 'http://test.local').pathname;
+        return extra(path, init?.method ?? 'GET', init) ?? base(input, init);
+      }),
+    );
+  }
+
+  it('F-06: opens a recent test run of this workflow and replays its trace from the start', async () => {
+    extendFetch((path) =>
+      path === '/api/hope/admin/workflow-runs'
+        ? Response.json({
+            data: [
+              { runId: 'run-0', status: 'COMPLETED', isSandbox: true, startedAt: '2026-10-21T09:00:00.000Z', endedAt: '2026-10-21T09:00:05.000Z', workflowVersionNumber: 3, trigger: 'workbench sandbox' },
+              { runId: 'live-1', status: 'COMPLETED', isSandbox: false, startedAt: '2026-10-21T08:00:00.000Z', endedAt: null, workflowVersionNumber: 3, trigger: 'api invoke' },
+            ],
+            nextCursor: null,
+            hasMore: false,
+            limit: 10,
+          })
+        : undefined,
+    );
+    mountWithSlug();
+    fireEvent.pointerDown(await screen.findByRole('button', { name: /recent test runs/i }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    const items = await screen.findAllByRole('menuitem');
+    expect(items).toHaveLength(1);
+    fireEvent.click(items[0]!);
+    await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+    const url = new URL(FakeEventSource.instances[0]!.url);
+    expect(url.pathname).toBe('/api/v1/admin/workflow-runs/run-0/trace/stream');
+    expect(url.searchParams.get('after')).toBe('0');
+  });
+
+  it('F-06: runs a saved fixture instead of the typed input', async () => {
+    extendFetch((path) =>
+      path === '/api/hope/admin/workflow-test-fixtures'
+        ? Response.json({ data: [{ id: 'fx-1', name: 'Chest pain visit', workflowDefinitionId: null }], count: 1, limit: 100, page: 1 })
+        : undefined,
+    );
+    mountWithSlug();
+    const picker = await screen.findByRole('combobox', { name: 'Fixture' });
+    fireEvent.keyDown(picker, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('option', { name: 'Chest pain visit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Run test' }));
+    await waitFor(() => expect(runBodies).toHaveLength(1));
+    expect(runBodies[0]).toEqual({ fixtureId: 'fx-1' });
+  });
+
+  it('F-14: withholds Run while the workflow has unsaved changes and offers Save and run', async () => {
+    const onSaveAndRun = vi.fn(async () => true);
+    renderWithProviders(
+      <GraphStoreProvider>
+        <Capture>
+          <TestTab definitionId="def-1" slug="scribe" unsavedChanges onSave={onSaveAndRun} />
+        </Capture>
+      </GraphStoreProvider>,
+    );
+    act(() => holder.api?.getState().hydrate(NODES, EDGES, { connections: ['api'], sources: [], contextSchema: { inline: DEFAULT_IO } }));
+    expect(screen.getByRole('button', { name: 'Run test' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Save and run' }));
+    await waitFor(() => expect(onSaveAndRun).toHaveBeenCalled());
+    await waitFor(() => expect(runBodies).toHaveLength(1));
+  });
+
+  it('F-15: Reset asks before stopping a live run', async () => {
+    mountWithSlug();
+    await startRun();
+    emit('run.started', { kind: 'workflow', slug: 'scribe', versionNumber: 7 });
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(cancelled).toBe(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop and reset' }));
+    await waitFor(() => expect(cancelled).toBe(1));
+    await waitFor(() => expect(screen.getByText(/Press Run test to start/)).toBeTruthy());
+  });
+
+  it('F-16 / F-18: names the view freeze for what it does, says to use synthetic data, and hides PHI by default', async () => {
+    renderWithProviders(
+      <GraphStoreProvider>
+        <Capture>
+          <TestTab definitionId="def-1" slug="scribe" />
+        </Capture>
+      </GraphStoreProvider>,
+    );
+    act(() => holder.api?.getState().hydrate(NODES, EDGES, { connections: ['api'], sources: [], contextSchema: { inline: DEFAULT_IO } }));
+    expect(screen.getByRole('button', { name: 'Freeze view' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull();
+    expect(screen.getByText(/synthetic test data only/i)).toBeTruthy();
+    expect(holder.api?.getState().hidePhi).toBe(true);
+  });
+
+  it('links the run id to its Workflow runs page', async () => {
+    mountWithSlug();
+    await startRun();
+    emit('run.started', { kind: 'workflow', slug: 'scribe', versionNumber: 7 });
+    const link = within(statusBar()).getByRole('link', { name: /open run run-1/i });
+    expect(link.getAttribute('href')).toBe('/workflow-runs/run-1');
   });
 });
