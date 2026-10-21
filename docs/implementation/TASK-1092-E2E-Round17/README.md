@@ -1,6 +1,6 @@
 # TASK-1092 — E2E Round17
 
-**Status:** Pending · **Type:** verification · **Branch:** `dev-2.2` (+ ALaaS `design/web-ui-shadcn-redesign`)
+**Status:** In Progress · **Type:** verification · **Branch:** `dev-2.2` (+ ALaaS `design/web-ui-shadcn-redesign`)
 **Origin:** owner review of TASK-1079 / TASK-1080, 2026-10-21.
 
 ## Requirement Analysis
@@ -21,6 +21,32 @@ Still open going in: F13 HoI clinic history label (not reproduced); F10/F11/F12 
 | Findings triage (root cause) | `hope-reviewer` | opus, medium |
 
 Lane rules: own worktree off `dev-2.2` (sibling dir, node_modules symlinked, never `pnpm install` inside), own test files only, never push, no attribution trailer, no model loads; orchestrator merges and runs `scripts/gate.sh` once after all lanes.
+
+
+## Round 17 run (2026-10-21/22, local ALaaS → local HOPE, owner-approved model load: gemma-4-e2b-it-qat)
+
+Setup: `pnpm setup:dev` (infra was down; reseed), `pnpm stack:dev` (no TTS), LM Studio base URL → localhost, Redis flushed; ALaaS broker from a detached e2e worktree (`../ALaaSv3.0-e2e-r17`, port 4100, `HOPE_STT_AGENT_SLUG_EN=realtime-transcription-en`), ALaaS pg 5433 / redis 6380 containers, broker run with `TZ=UTC` (ALaaS sends `-c timezone=Asia/Saigon`, rejected by stock postgres:15 — setup finding).
+Runs: scripted two-encounter `01a15f5f-49b0-7177-9b46-03d5ccd3a78f` (full lifecycle → CLOSED_COMPLETE, reopen refused); real UI `01a15f6c-8b17-7101-aaf7-e0f5463032db` (start pending state, unplug-detection notice, Listening…, opening line complete, Stop → Undo, Writing-your-note stepper, note ready, inline Regenerate).
+
+**Result: note-quality checks invalid — ASR starved.** `realtime-transcription-en` (faster-whisper large-v3-turbo int8) runs on CPU on Apple silicon (no CTranslate2 Metal backend): inference 75–241 s per second of audio, ~41/44 e1 and ~30/40 e2 utterances dropped, yet notes reported coverage complete.
+
+| # | Sev | Finding | Owner |
+|---|---|---|---|
+| N1 | Critical | English agent unusable locally (CPU-only model); slowness never triggers fallback; dropped audio not flagged | **owner/model decision** |
+| N2 | High | late segments + session aggregate stamped with the consultation's CURRENT encounter (e1 speech landed in e2; no e1 FULL_TRANSCRIPT) | HOPE fix |
+| N3 | High | note finalised before the session final with coverage "complete"; late final skipped as "not the newest recording" — e1 note never re-finalised | HOPE fix |
+| N4 | Medium | SECTION regenerate joining a pending stop becomes a whole-visit re-finalise (v3 lost the stress-test referral) | HOPE fix |
+| N5 | Medium | OCR enrichment calls NLP `/extract` without X-Service-Token / X-Tenant-Id → attachment content never reaches the note | HOPE fix |
+| N6 | Medium | live note streams template guidance as content when transcript is thin | HOPE fix |
+| N7 | Medium | whole-regen cross-encounter fact with wrong citation ([S1 E1] = "Good morning.") | HOPE fix |
+| N8 | Low | DELETE stream session 503 after 30 s while tail-flushing | HOPE |
+| N9 | Low | guardrail outbox XAUTOCLAIM ResponseError spam | HOPE |
+| N10 | Low | Temporal search attribute HarnessTenantId missing after fresh infra | setup script |
+| P1 | Med | pre-summary progressive stream: appended allergy frame repeats previous SSE id | HOPE fix |
+| P2 | High | ALaaS "Cancel writing" never shown (no generation.* frames) and its acks unhandled | ALaaS fix |
+| P3 | Med | HOPE-started post-Stop note run not cancellable (no job id / cancel route) | ALaaS+HOPE |
+| P4 | Med | `HOPE_STT_AGENT_SLUG_EN` not in ALaaS env; tenant-config runbook contradicts D1 | config/docs |
+Passed: explicit agentSlug wins over workflow ASR node (no 409); D11 rows completed at close; D15 first segment labelled from byte 0; F13 HoI earlier-record label; F8 opening line complete (scripted + real UI); pre-summary allergy lines; lifecycle (feedback, correction, save, sign-off, reopen refused); 0 Malayalam; 0 guardrail notices.
 
 ## Implementation Summary
 _pending_
