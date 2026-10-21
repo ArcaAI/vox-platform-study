@@ -47,6 +47,7 @@ from harness.services.note_plan.coverage import (
     strip_repair_directives,
     strip_unknown_citations,
 )
+from harness.services.note_plan.indications import guard_indications
 from harness.services.note_plan.merge import (
     NOT_DISCUSSED_MARKER,
     merge_sections,
@@ -644,6 +645,7 @@ async def execute_plan(
         restored, _ = restore_missing_facts(plan, {**preserved, **mine}, written)
         stored = {**preserved, **mine, **{key: restored[key] for key in written}}
         stored.update(mark_stale_doses(plan, stored, written)[0])
+        stored.update(guard_indications(plan, stored, written))
         return stored
 
     coverage = _check(0)
@@ -753,6 +755,9 @@ async def execute_plan(
     # marked as replaced in place (``stale_doses.py``), and the gap it raised closes.
     marked, closed_stale = mark_stale_doses(plan, {**preserved, **generated}, written)
     generated.update(marked)
+    # TASK-1079 r17 (F6) — a drug written with the indication the sources tie to another drug
+    # ("Increasing Metformin … for the blood pressure") gets its own, or none (``indications.py``).
+    generated.update(guard_indications(plan, generated, written))
     coverage = settle_coverage(
         plan, coverage, before, {**preserved, **generated}, written, post.gaps
     )
