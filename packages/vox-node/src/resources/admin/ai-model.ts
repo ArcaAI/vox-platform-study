@@ -38,7 +38,6 @@ import type {
   RegisterFromPathRequest,
   SetPlatformDefaultRequest,
   TriggerModelDownloadResponse,
-  UnloadLmStudioModelResponse,
   UnregisterModelRequest,
   UnregisterModelResponse,
   UpdateModelRequest,
@@ -56,7 +55,7 @@ import type {
  * the scope above is the one that reaches EVERY route.
  *
  * Backed by controllers AiModelAdminController, AiModelCatalogueController, AiModelDiscoveryController, AiModelJobsController, AiModelRegistrationController, InferenceEnginesController
- * (29 routes). Several controllers sharing one scope share one
+ * (28 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -551,22 +550,6 @@ export class AdminAiModelResource extends AdminResource {
     return this.request<ModelResponse>({
       method: 'GET',
       path: `admin/ai-models/slug/${encodePathSegment(String(slug))}`,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-    });
-  }
-
-  /**
-   * Evict one loaded instance (ADVISORY — JIT reloads it)
-   *
-   * Unloads the named instance and returns its VRAM to the shared cards. `jitReloadPossible` is ALWAYS `true`, and it is a warning rather than a capability: JIT loading cannot be disabled on this build — there is no CLI flag, no REST field and no settings key for it — so the next inference request reloads the model, on the `lmStudio.jit.*` defaults rather than on the profile it was unloaded from. Use it to free memory now, never to keep a model gone.
-   *
-   * `POST /api/v1/admin/inference-engines/lm-studio/models/{identifier}/unload` — `InferenceEnginesController.unload`.
-   */
-  unload(identifier: string, options: AdminRequestOptions = {}): Promise<UnloadLmStudioModelResponse> {
-    return this.request<UnloadLmStudioModelResponse>({
-      method: 'POST',
-      path: `admin/inference-engines/lm-studio/models/${encodePathSegment(String(identifier))}/unload`,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

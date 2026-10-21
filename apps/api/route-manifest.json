@@ -5376,29 +5376,6 @@
     },
     {
       "controller": "InferenceEnginesController",
-      "handler": "unload",
-      "method": "POST",
-      "path": "/api/v1/admin/inference-engines/lm-studio/models/{identifier}/unload",
-      "routePath": "/admin/inference-engines/lm-studio/models/:identifier/unload",
-      "svcScopes": [
-        "svc:admin:ai-model:manage"
-      ],
-      "forbidServiceAccount": false,
-      "apiKeyForbidden": true,
-      "apiKeyScopes": [],
-      "requiredPermissions": [
-        [
-          "manage",
-          "AiModel"
-        ]
-      ],
-      "isPublic": false,
-      "permissionMode": "AND",
-      "requiresIfMatch": false,
-      "apiExcluded": false
-    },
-    {
-      "controller": "InferenceEnginesController",
       "handler": "load",
       "method": "POST",
       "path": "/api/v1/admin/inference-engines/lm-studio/models/{modelKey}/load",

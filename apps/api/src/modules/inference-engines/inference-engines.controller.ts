@@ -3,7 +3,6 @@ import {
   LmStudioRuntimeResponse,
   LoadLmStudioModelRequest,
   LoadLmStudioModelResponse,
-  UnloadLmStudioModelResponse,
 } from '@arcaai/applications';
 import { Body, Controller, Get, HttpCode, Inject, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -99,24 +98,5 @@ export class InferenceEnginesController {
   @ApiResponse({ status: 503, description: '`ENGINE_UNREACHABLE` / `ENGINE_NOT_CONFIGURED` — nothing was loaded.' })
   async load(@Param('modelKey') modelKey: string, @Body() request: LoadLmStudioModelRequest): Promise<LoadLmStudioModelResponse> {
     return this.service.load(modelKey, request);
-  }
-
-  // AUTH-NOTE: super-admin only, imperatively — see the note on `runtime`.
-  @Post('models/:identifier/unload')
-  @HttpCode(202)
-  @ApiOperation({
-    summary: 'Evict one loaded instance (ADVISORY — JIT reloads it)',
-    description:
-      'Unloads the named instance and returns its VRAM to the shared cards. `jitReloadPossible` is ALWAYS `true`, and it is a warning rather than ' +
-      'a capability: JIT loading cannot be disabled on this build — there is no CLI flag, no REST field and no settings key for it — so the next ' +
-      'inference request reloads the model, on the `lmStudio.jit.*` defaults rather than on the profile it was unloaded from. Use it to free ' +
-      'memory now, never to keep a model gone.',
-  })
-  @ApiParam({ name: 'identifier', description: 'The loaded instance handle, as `GET runtime` reports it.', type: String })
-  @ApiResponse({ status: 202, description: 'The engine accepted the unload', type: UnloadLmStudioModelResponse })
-  @ApiResponse({ status: 403, description: 'The caller is not a platform administrator.' })
-  @ApiResponse({ status: 404, description: 'No instance under that identifier is loaded.' })
-  async unload(@Param('identifier') identifier: string): Promise<UnloadLmStudioModelResponse> {
-    return this.service.unload(identifier);
   }
 }

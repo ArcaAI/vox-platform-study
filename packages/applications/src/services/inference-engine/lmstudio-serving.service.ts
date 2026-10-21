@@ -25,7 +25,6 @@ import type {
   LmStudioRuntimeResponse,
   LoadLmStudioModelRequest,
   LoadLmStudioModelResponse,
-  UnloadLmStudioModelResponse,
 } from './dto';
 import type { IInferenceEngineService } from './IInferenceEngineService';
 import { LmStudioEngineClient, LmStudioEngineError, type LmStudioLoadOptions, type LmStudioSnapshot } from './lmstudio-engine.client';
@@ -135,25 +134,6 @@ export class LmStudioServingService extends BaseService implements IInferenceEng
       });
     }
     return { outcome: result.outcome, model };
-  }
-
-  async unload(identifier: string): Promise<UnloadLmStudioModelResponse> {
-    this.assertPlatformAdmin('unload a model');
-
-    const snapshot = await this.engine.snapshot();
-    const known = snapshot.models.some((model) => model.instances.some((instance) => instance.identifier === identifier));
-    if (!known) throw new NotFoundException(`No LM Studio instance named '${identifier}' is loaded.`);
-
-    const result = await this.engine.unload(identifier).catch((error: unknown) => {
-      throw toHttpException(error);
-    });
-    if (result.outcome === 'not_loaded') throw new NotFoundException(`No LM Studio instance named '${identifier}' is loaded.`);
-
-    // A platform-disruptive action on shared, time-sliced cards has to stay
-    // attributable to the administrator who took it.
-    this.broadcastSysEvent(SysEventType.ResourceUpdated, { data: { engine: 'lm-studio', action: 'unload', identifier } });
-
-    return { unloaded: true, jitReloadPossible: true };
   }
 
   // ── gates ─────────────────────────────────────────────────────────────────

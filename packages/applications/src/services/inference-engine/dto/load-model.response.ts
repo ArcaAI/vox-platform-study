@@ -103,15 +103,3 @@ export class LoadLmStudioModelResponse {
   @ApiProperty({ type: LmStudioResidencyModelResponse })
   model!: LmStudioResidencyModelResponse;
 }
-
-/** The 202 body of `POST .../models/{identifier}/unload`. */
-export class UnloadLmStudioModelResponse {
-  @ApiProperty({ description: 'Whether the engine accepted the unload.' })
-  unloaded!: boolean;
-
-  @ApiProperty({
-    description:
-      'ALWAYS `true`, and it is a warning rather than a capability. JIT loading cannot be disabled on this build — there is no CLI flag, no REST field and no settings key for it — so the next inference request reloads the model, on the JIT defaults (`lmStudio.jit.*`) rather than on the profile it was unloaded from. An unload is therefore ADVISORY: it returns VRAM now, it does not keep the model gone.',
-  })
-  jitReloadPossible!: true;
-}

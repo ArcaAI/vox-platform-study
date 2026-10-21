@@ -1,4 +1,4 @@
-import type { LmStudioRuntimeResponse, LoadLmStudioModelRequest, LoadLmStudioModelResponse, UnloadLmStudioModelResponse } from './dto';
+import type { LmStudioRuntimeResponse, LoadLmStudioModelRequest, LoadLmStudioModelResponse } from './dto';
 
 export const IInferenceEngineService = Symbol('IInferenceEngineService');
 
@@ -27,7 +27,4 @@ export interface IInferenceEngineService {
    * engine is 409 `LOAD_IN_PROGRESS`. See `LoadLmStudioModelResponse`.
    */
   load(modelKey: string, request: LoadLmStudioModelRequest): Promise<LoadLmStudioModelResponse>;
-
-  /** Evict one loaded instance. ADVISORY — JIT reloads it on the next request. */
-  unload(identifier: string): Promise<UnloadLmStudioModelResponse>;
 }

@@ -129,11 +129,6 @@ describe('LmStudioServingService (TASK-996 Phase 3)', () => {
       await expect(service.load(MODEL_KEY, {})).rejects.toBeInstanceOf(ForbiddenException);
     });
 
-    it('refuses a tenant admin unloading an instance', async () => {
-      asTenantAdmin();
-      await expect(service.unload('gemma-4-e2b-it-qat')).rejects.toBeInstanceOf(ForbiddenException);
-    });
-
     it('answers 403 for an UNKNOWN model key too — the gate is row-independent, so there is no existence oracle', async () => {
       asTenantAdmin();
       aiModelRepository.findAll.mockResolvedValue([]);
@@ -363,46 +358,6 @@ describe('LmStudioServingService (TASK-996 Phase 3)', () => {
         expect(((error as ConflictException).getResponse() as { code: string }).code).toBe(code);
       });
     }
-  });
-
-  // ── POST .../unload ───────────────────────────────────────────────────────
-
-  describe('unload()', () => {
-    beforeEach(() => {
-      engine.snapshot.mockResolvedValue({
-        reachable: true,
-        models: [{ modelKey: MODEL_KEY, weightsBytes: WEIGHTS_BYTES, instances: [{ identifier: 'gemma-4-e2b-it-qat' }] }],
-      });
-    });
-
-    it('unloads the named instance and states the JIT caveat', async () => {
-      const result = await service.unload('gemma-4-e2b-it-qat');
-      expect(engine.unload).toHaveBeenCalledWith('gemma-4-e2b-it-qat');
-      expect(result).toEqual({ unloaded: true, jitReloadPossible: true });
-    });
-
-    it('404s an identifier that is not loaded', async () => {
-      await expect(service.unload('not-loaded')).rejects.toBeInstanceOf(NotFoundException);
-      expect(engine.unload).not.toHaveBeenCalled();
-    });
-
-    it('broadcasts a sys-event so a platform-disruptive action stays attributable', async () => {
-      await service.unload('gemma-4-e2b-it-qat');
-      expect(eventEmitter.emit).toHaveBeenCalled();
-    });
-
-    it('404s when the engine answers `not_loaded` — the instance went away between the read and the unload', async () => {
-      engine.unload.mockResolvedValue({ outcome: 'not_loaded', instanceId: 'gemma-4-e2b-it-qat' });
-      await expect(service.unload('gemma-4-e2b-it-qat')).rejects.toBeInstanceOf(NotFoundException);
-      expect(eventEmitter.emit).not.toHaveBeenCalled();
-    });
-
-    it('maps an engine refusal to 502 UNLOAD_FAILED rather than claiming the VRAM came back', async () => {
-      engine.unload.mockRejectedValue(new LmStudioEngineError('UNLOAD_FAILED', 'engine said no'));
-      const error = await service.unload('gemma-4-e2b-it-qat').catch((e: unknown) => e);
-      expect(error).toBeInstanceOf(BadGatewayException);
-      expect(((error as BadGatewayException).getResponse() as { code: string }).code).toBe('UNLOAD_FAILED');
-    });
   });
 
   // ── the estimate itself ───────────────────────────────────────────────────

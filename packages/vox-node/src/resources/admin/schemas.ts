@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 642 component schemas the generated surface transitively
+ * Only the 641 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -8629,13 +8629,6 @@ export interface TriggerModelDownloadResponse {
   jobId: string;
   /** Always DOWNLOADING on a successful trigger. */
   status: 'NOT_DOWNLOADED' | 'DOWNLOADING' | 'DOWNLOADED' | 'DOWNLOAD_FAILED' | 'CANCELLED';
-}
-
-export interface UnloadLmStudioModelResponse {
-  /** ALWAYS `true`, and it is a warning rather than a capability. JIT loading cannot be disabled on this build — there is no CLI flag, no REST field and no settings key for it — so the next inference request reloads the model, on the JIT defaults (`lmStudio.jit.*`) rather than on the profile it was unloaded from. An unload is therefore ADVISORY: it returns VRAM now, it does not keep the model gone. */
-  jitReloadPossible: boolean;
-  /** Whether the engine accepted the unload. */
-  unloaded: boolean;
 }
 
 export interface UnloadModelResidencyRequest {
