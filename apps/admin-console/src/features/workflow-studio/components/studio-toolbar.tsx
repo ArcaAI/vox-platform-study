@@ -83,7 +83,13 @@ export interface StudioNodeCommands {
   nodeLabel: string;
   /** Nodes this one may be wired to, in execution order. Empty = nothing to connect to. */
   connectTargets: ReadonlyArray<{ id: string; label: string }>;
-  onConnectTo: (targetId: string) => void;
+  /**
+   * TASK-1080 F-03 — the branch handles the selected step fans out to (a condition's branches,
+   * a classifier's classes, a review's outcomes, a loop's each / done). Each gets its own
+   * "Connect “…” to" entry so a branch link has a non-drag path (WCAG 2.5.7).
+   */
+  connectBranches?: ReadonlyArray<{ handle: string; label: string }>;
+  onConnectTo: (targetId: string, sourceHandle?: string) => void;
   /** The `core.loop` groups on the canvas, for the non-drag re-parent path. */
   loopTargets: ReadonlyArray<{ id: string; label: string }>;
   /** The selected node's current enclosing loop, or `null` at the top level. */
@@ -247,6 +253,22 @@ export function StudioToolbar({
                   )}
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
+              {(nodeCommands.connectBranches ?? []).map((branch) => (
+                <DropdownMenuSub key={branch.handle}>
+                  <DropdownMenuSubTrigger>{`Connect “${branch.label}” to…`}</DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent className="max-h-72 overflow-y-auto">
+                    {nodeCommands.connectTargets.length === 0 ? (
+                      <DropdownMenuItem disabled>No other node to connect to</DropdownMenuItem>
+                    ) : (
+                      nodeCommands.connectTargets.map((target) => (
+                        <DropdownMenuItem key={target.id} onSelect={() => nodeCommands.onConnectTo(target.id, branch.handle)}>
+                          <span className="truncate">{target.label}</span>
+                        </DropdownMenuItem>
+                      ))
+                    )}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              ))}
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>Move into…</DropdownMenuSubTrigger>
                 <DropdownMenuSubContent className="max-h-72 overflow-y-auto">

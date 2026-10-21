@@ -163,6 +163,44 @@ describe('StudioToolbar — node commands are the keyboard path (WCAG 2.5.7)', (
   });
 });
 
+describe('StudioToolbar — branch handles on the keyboard path (TASK-1080 F-03, WCAG 2.5.7)', () => {
+  function openNodeActions() {
+    fireEvent.pointerDown(screen.getByRole('button', { name: /node actions/i }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+  }
+  function openSub(name: RegExp) {
+    const trigger = screen.getByRole('menuitem', { name });
+    fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+  }
+
+  it('offers one “Connect … to” per branch and passes the branch handle', async () => {
+    const onConnectTo = vi.fn();
+    render(
+      <StudioToolbar
+        {...toolbarProps({
+          nodeCommands: nodeCommands({
+            connectBranches: [
+              { handle: 'approved', label: 'Approved' },
+              { handle: 'rejected', label: 'Rejected' },
+            ],
+            onConnectTo,
+          }),
+        })}
+      />,
+    );
+    openNodeActions();
+    expect(screen.getByRole('menuitem', { name: 'Connect “Approved” to…' })).toBeTruthy();
+    openSub(/Connect “Rejected” to/);
+    fireEvent.click(await screen.findByRole('menuitem', { name: '2. Summarize' }));
+    expect(onConnectTo).toHaveBeenCalledWith('n2', 'rejected');
+  });
+
+  it('offers no branch entries for a step without branches', () => {
+    render(<StudioToolbar {...toolbarProps({ nodeCommands: nodeCommands() })} />);
+    openNodeActions();
+    expect(screen.queryByRole('menuitem', { name: /Connect “/ })).toBeNull();
+  });
+});
+
 function stubWorkflowSchemaFetch(overrides: Record<string, unknown> = {}): void {
   vi.stubGlobal(
     'fetch',

@@ -108,6 +108,7 @@ import { actionKeyOf } from '../lib/core-ports';
 import { agentNamesOf, nodeDisplayNames } from '../lib/node-identity';
 import { NodeNamingProvider } from './node-naming-context';
 import { planConnection } from '../lib/connection-plan';
+import { connectBranchesOf } from '../lib/connect-branches';
 import { computeStepOrder } from '../lib/step-order';
 import {
   GraphStoreProvider,
@@ -625,10 +626,20 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
    * available" choice is offered on the canvas, where the second producer is drawn.
    */
   const connectTo = useCallback(
-    (sourceId: string, targetId: string) => {
+    (sourceId: string, targetId: string, sourceHandle?: string) => {
       if (readOnly) return;
       const state = storeApi.getState();
-      const planned = planConnection({ nodes: state.nodes, edges: state.edges, descriptorByType, agents, source: sourceId, target: targetId });
+      // TASK-1080 F-03 — a branch handle (`then`, `approved`, a class key, a loop's `each`) pins the
+      // link's source end, exactly as dragging from that handle does.
+      const planned = planConnection({
+        nodes: state.nodes,
+        edges: state.edges,
+        descriptorByType,
+        agents,
+        source: sourceId,
+        target: targetId,
+        ...(sourceHandle ? { sourceHandle } : {}),
+      });
       if (!planned.ok) {
         toast.error(planned.reason);
         return;
@@ -702,7 +713,8 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
     return {
       nodeLabel: nameOf(selectedNode),
       connectTargets: orderedNodes.filter((node) => node.id !== selectedNode.id).map((node) => ({ id: node.id, label: label(node) })),
-      onConnectTo: (targetId: string) => connectTo(selectedNode.id, targetId),
+      connectBranches: connectBranchesOf(selectedNode.type, selectedNode.config),
+      onConnectTo: (targetId: string, sourceHandle?: string) => connectTo(selectedNode.id, targetId, sourceHandle),
       loopTargets: nodes.filter((node) => node.type === LOOP_NODE_TYPE && node.id !== selectedNode.id).map((node) => ({ id: node.id, label: nameOf(node) })),
       currentParentId: selectedNode.parentId ?? null,
       onMoveToLoop: (loopId: string | null) => {
