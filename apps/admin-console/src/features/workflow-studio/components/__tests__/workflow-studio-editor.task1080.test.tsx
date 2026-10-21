@@ -5,7 +5,7 @@
  *    silently wiped the workflow's connections / sources / context schema (data loss).
  */
 import type { ReactNode } from 'react';
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/render';
 import { WorkflowStudioEditor } from '../workflow-studio-editor';
@@ -189,3 +189,31 @@ async function reloadConfirmed(): Promise<void> {
   if (dialogConfirm) fireEvent.click(dialogConfirm);
   await Promise.resolve();
 }
+
+const OK_REPORT = { reportVersion: 1 as const, ok: true, findings: [], ruleSetVersion: 1, registryChecksum: 'reg', evaluatedAt: '2026-10-21T00:00:00.000Z' };
+
+describe('WorkflowStudioEditor — a refused publish lands in Problems (F-08)', () => {
+  it('adopts the gate’s findings into the Problems rail and opens it', async () => {
+    installFetchMock((call) => {
+      if (call.method === 'POST' && call.path.endsWith('/publish')) {
+        return Response.json(
+          {
+            message: 'The workflow graph does not pass the publish gate.',
+            findings: [{ ruleId: 'WF-AGENT-1', ruleClass: 'reference', severity: 'ERROR', nodeId: 'n1', message: 'The agent is not published.', code: 'AGENT_REF_MISSING' }],
+          },
+          { status: 400 },
+        );
+      }
+      return undefined;
+    });
+    renderWithProviders(<WorkflowStudioEditor definition={withSettings(LOADED_SETTINGS, { validationReport: OK_REPORT })} etag='"1"' registryNodes={[NOTE]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Publish$/ }));
+
+    expect(await screen.findByText('The agent is not published.')).toBeTruthy();
+    expect(inspector.last?.tab).toBe('problems');
+    expect(screen.getByText('1 error, 0 warnings')).toBeTruthy();
+  });
+});

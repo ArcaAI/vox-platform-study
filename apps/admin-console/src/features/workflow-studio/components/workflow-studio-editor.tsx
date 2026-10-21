@@ -128,7 +128,7 @@ import {
   selectSelectedNode,
   selectSelectedNodeId,
 } from '../store';
-import type { WorkflowDefinition, WorkflowNodeDescriptor, WorkflowValidationReport } from '../api/types';
+import type { WorkflowDefinition, WorkflowFinding, WorkflowNodeDescriptor, WorkflowValidationReport } from '../api/types';
 import { InspectorPanel, type InspectorTab } from './inspector';
 import { ComposerCanvas, runOverlayFromLastRuns, useComposerAgents } from './canvas';
 import { PromptBindingsRail } from './prompt-bindings';
@@ -205,6 +205,20 @@ function lifecycleFailureMessage(cause: unknown, fallback: string, names?: Reado
   const first = findings?.find((finding) => typeof finding?.message === 'string')?.message;
   const text = first ? `${cause.message} ${first}` : cause.message;
   return names ? nameNodesInMessage(text, names) : text;
+}
+
+/** The findings a refused publish carries (`details.findings`), or `null` when it carries none. */
+function publishGateFindings(cause: unknown): WorkflowFinding[] | null {
+  if (!(cause instanceof GatewayError)) return null;
+  const findings = (cause.details as { findings?: unknown } | undefined)?.findings;
+  if (!Array.isArray(findings)) return null;
+  const usable = findings.filter(
+    (finding): finding is WorkflowFinding =>
+      typeof finding === 'object' && finding !== null && typeof (finding as { message?: unknown }).message === 'string',
+  );
+  return usable.length > 0
+    ? usable.map((finding) => ({ ...finding, nodeId: finding.nodeId ?? null, severity: finding.severity ?? 'ERROR', ruleId: finding.ruleId ?? 'PUBLISH_GATE' }))
+    : null;
 }
 
 function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorProps) {
@@ -865,6 +879,21 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
       setJustPublished(true);
     } catch (cause) {
       toast.error(lifecycleFailureMessage(cause, 'Publish failed.', nodeNames));
+      // TASK-1080 F-08 — the publish gate names what blocks it. Those findings become the Problems
+      // rail (each row focuses its step), and the rail opens, instead of a toast that scrolls away.
+      const refused = publishGateFindings(cause);
+      if (refused) {
+        setReport((previous) => ({
+          reportVersion: 1,
+          ruleSetVersion: previous?.ruleSetVersion ?? 0,
+          registryChecksum: previous?.registryChecksum ?? '',
+          evaluatedAt: new Date().toISOString(),
+          ok: false,
+          findings: refused,
+        }));
+        setPublishOpen(false);
+        openRail('problems');
+      }
     } finally {
       setPublishing(false);
     }
