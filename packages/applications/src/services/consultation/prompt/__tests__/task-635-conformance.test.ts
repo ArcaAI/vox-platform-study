@@ -90,7 +90,7 @@ describe('R-T1 / R-T2 — the prompt-template test route accepts the full test-b
 
   it('adds no undeclared field beyond the documented test-bench contract', () => {
     expect([...properties].sort()).toEqual(
-      ['dryRun', 'expectedVersion', 'goldenCaseId', 'model', 'modelId', 'provider', 'sampleInput', 'variables', 'versionNumber'].sort(),
+      ['dryRun', 'expectedVersion', 'goldenCaseId', 'inline', 'model', 'modelId', 'provider', 'sampleInput', 'variables', 'versionNumber'].sort(),
     );
   });
 });

@@ -48,6 +48,7 @@ describe('ResidencyAgentClient (TASK-1005)', () => {
       models: [
         {
           modelRef: 'arcaai-whisper-ml-en-ggml',
+          pinExpiresAt: null,
           aiModelId: '0199a1b2-0000-7000-8000-000000000001',
           cache: 'asr',
           state: 'loaded',
