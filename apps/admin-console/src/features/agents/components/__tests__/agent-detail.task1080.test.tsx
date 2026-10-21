@@ -167,7 +167,7 @@ describe('AgentLineageDrawer — TASK-1080', () => {
     await openTab('Assignments');
     fireEvent.click(await screen.findByRole('button', { name: 'Set as tenant default' }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Set assignment' }));
-    expect(await screen.findByText(/changed by another admin/)).toBeTruthy();
+    expect(await screen.findByText(/changed by someone else/i)).toBeTruthy();
   });
 
   it('#13 #14 unsaved edits disable Validate/Publish and Cancel asks before discarding', async () => {

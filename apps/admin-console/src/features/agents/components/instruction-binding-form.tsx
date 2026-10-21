@@ -330,7 +330,12 @@ export function ContextSchemaField({
         <FieldDescription>Governs what {'{{context.*}}'} resolves against for this agent. Leave unset for none.</FieldDescription>
         {/* TASK-1080 C1 #36 — a loading catalogue is a skeleton, never "Loading…" in a select. */}
         {schemas.isLoading ? (
-          <Skeleton className="h-9 w-full" />
+          // The trigger stays rendered (disabled) so the label keeps its control; only its value is a skeleton.
+          <Select disabled>
+            <SelectTrigger id={`${idPrefix}-context-schema`} className="w-full" aria-busy="true">
+              <Skeleton className="h-4 w-24" />
+            </SelectTrigger>
+          </Select>
         ) : (
           <Select
             value={value.contextSchemaId ?? '__none__'}
