@@ -1,17 +1,22 @@
-import { deleteJson, getJson, getWithEtag, patchWithEtag, postJson, request, versionFromEtag, type ListParams, type WithEtag } from '@/shared/api';
+import { GatewayError, deleteJson, getJson, getWithEtag, hopeUrl, patchWithEtag, postJson, request, versionFromEtag, type ListParams, type WithEtag } from '@/shared/api';
 import type {
   Agent,
   AgentAssignment,
   AgentBundle,
+  AgentInvocationResponse,
   AgentLineage,
   AgentTask,
   AgentTestAck,
   AgentTestResult,
+  AgentTranscriptionJob,
+  AgentTranscriptionStart,
+  AgentVersionUsage,
   CloneAgentRequest,
   CreateAgentRequest,
   Department,
   FinalizeAgentTestRequest,
   ImportAgentRequest,
+  MediaUploadResult,
   NewAgentVersionRequest,
   PublishAgentRequest,
   TestAgentRequest,
@@ -172,4 +177,91 @@ export function finalizeAgentTest(id: string, body: FinalizeAgentTestRequest): P
 export async function listDepartments(): Promise<Department[]> {
   const page = await getJson<{ data?: Department[] } | Department[]>('admin/departments', { limit: 200, page: 0 });
   return Array.isArray(page) ? page : (page.data ?? []);
+}
+
+/**
+ * TASK-1080 C1 #15 — the published workflows that PIN one version of this lineage, so Deprecate
+ * and Delete can state a count instead of "check Workflow Studio".
+ */
+export function getAgentVersionUsage(slug: string, versionNumber: number): Promise<AgentVersionUsage> {
+  return getJson(`${BASE}/${encodeURIComponent(slug)}/versions/${versionNumber}/usage`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// TASK-1080 C1 — the test of a PUBLISHED agent, on the business plane (`/agents/{slug}/…`). Every
+// route resolves the slug's ACTIVE version: a published-but-inactive version is not reachable
+// here (activate it first), and a draft is tested on `admin/agents/:id/test` instead.
+// ---------------------------------------------------------------------------------------------
+
+const AGENTS = 'agents';
+
+/** A non-2xx answer read the way the shared core reads one (the BFF error envelope). */
+async function failureOf(response: Response): Promise<GatewayError> {
+  const fallback = `Request failed with status ${response.status}`;
+  try {
+    const body = (await response.json()) as { message?: string | string[]; error?: string };
+    const message = Array.isArray(body.message) ? body.message.join('; ') : body.message;
+    return new GatewayError(response.status, message || fallback, body.error, body);
+  } catch {
+    return new GatewayError(response.status, fallback);
+  }
+}
+
+/** One blocking call — TEXT_GENERATION or NAMED_ENTITY_RECOGNITION (same envelope). */
+export async function invokeAgent(slug: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<AgentInvocationResponse> {
+  return (await request<AgentInvocationResponse>(`${AGENTS}/${encodeURIComponent(slug)}/invocations`, { method: 'POST', body, params: { mode: 'blocking' }, signal })).data;
+}
+
+/**
+ * `?mode=stream` — TEXT agents only (a NER agent answers 400 `MODE_UNSUPPORTED`). Returns the
+ * open body for `readSseFrames`; aborting `signal` closes the connection, and the gateway then
+ * destroys the upstream generation (`streamText`'s `close` handler), so Stop really stops.
+ */
+export async function openAgentInvocationStream(slug: string, body: Record<string, unknown>, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+  const response = await fetch(hopeUrl(`${AGENTS}/${encodeURIComponent(slug)}/invocations`, { mode: 'stream' }), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) throw await failureOf(response);
+  if (!response.body) throw new GatewayError(502, 'The stream closed before it started.');
+  return response.body;
+}
+
+/** TEXT_TO_SPEECH — the audio itself (`delivery: 'stream'`, the default), as a playable Blob. */
+export async function synthesizeAgentSpeech(slug: string, text: string, signal?: AbortSignal): Promise<Blob> {
+  const response = await fetch(hopeUrl(`${AGENTS}/${encodeURIComponent(slug)}/speech`), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text }),
+    signal,
+  });
+  if (!response.ok) throw await failureOf(response);
+  return response.blob();
+}
+
+/** SPEECH_TO_TEXT, step 1 — the audio into the tenant's media store (`POST media`, multipart). */
+export async function uploadAgentTestMedia(file: File, signal?: AbortSignal): Promise<MediaUploadResult> {
+  const form = new FormData();
+  form.append('file', file);
+  return (await request<MediaUploadResult>('media', { method: 'POST', body: form, signal })).data;
+}
+
+/** SPEECH_TO_TEXT, step 2 — a batch job on THIS agent (the transcript arrives on the job). */
+export function startAgentTranscription(slug: string, body: { mediaId: string; languageMode?: string }): Promise<AgentTranscriptionStart> {
+  return postJson(`${AGENTS}/${encodeURIComponent(slug)}/transcriptions`, body);
+}
+
+export function getAgentTranscriptionJob(id: string): Promise<AgentTranscriptionJob> {
+  return getJson(`audio/transcription-jobs/${encodeURIComponent(id)}`);
+}
+
+export function cancelAgentTranscriptionJob(id: string): Promise<AgentTranscriptionJob> {
+  return postJson(`audio/transcription-jobs/${encodeURIComponent(id)}/cancel`);
+}
+
+/** TASK-1080 C1 #7 — Stop on the draft bench: cancel the TEXT task the live run streams from. */
+export function cancelTextTask(taskId: string): Promise<unknown> {
+  return postJson(`text-generations/tasks/${encodeURIComponent(taskId)}/cancel`);
 }

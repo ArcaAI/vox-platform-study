@@ -17,4 +17,8 @@ export const agentKeys = {
   versions: (id: string) => [...agentKeys.root, 'versions', id] as const,
   assignments: (task?: AgentTask) => [...agentKeys.root, 'assignments', task ?? 'all'] as const,
   departments: () => [...agentKeys.root, 'departments'] as const,
+  /** TASK-1080 C1 #15 — which published workflows pin `slug` vN. */
+  versionUsage: (slug: string, versionNumber: number) => [...agentKeys.root, 'version-usage', slug, versionNumber] as const,
+  /** TASK-1080 C1 #2 — a speech-to-text test job, polled until terminal. */
+  transcriptionJob: (id: string) => [...agentKeys.root, 'transcription-job', id] as const,
 };

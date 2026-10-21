@@ -9,12 +9,15 @@
  * That is deliberate — retiring a version must not break a published workflow — but the author
  * should know before retiring something in use.
  *
- * No route answers "which published workflows pin v N" without reading every graph, so the
- * warning is stated without a count rather than guessed at.
+ * TASK-1080 C1 #15 — `GET admin/agents/:slug/versions/:n/usage` now answers exactly that, so the
+ * warning names the count and the workflows; while it loads (or if it fails) the general warning
+ * stands rather than a guessed number.
  */
 import type { ReactNode } from 'react';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
+import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import type { AssignmentSummary } from '@/shared/versioning';
+import type { AgentVersionUsage } from '../api';
 
 export interface AgentDeprecateDialogProps {
   open: boolean;
@@ -25,14 +28,27 @@ export interface AgentDeprecateDialogProps {
   /** Whether the version being retired is the one currently serving. */
   isActive?: boolean;
   assignment?: AssignmentSummary;
+  /** TASK-1080 C1 #15 — the published workflows that pin this version (undefined while unknown). */
+  usage?: AgentVersionUsage;
+  usagePending?: boolean;
   isPending?: boolean;
   onConfirm: () => void | Promise<void>;
 }
 
-export function AgentDeprecateDialog({ open, onOpenChange, itemLabel, slug, versionNumber, isActive = false, assignment, isPending, onConfirm }: AgentDeprecateDialogProps) {
+function pinConsequence(itemLabel: string, versionNumber: number, usage: AgentVersionUsage | undefined, usagePending: boolean): ReactNode {
+  if (usagePending) return <Skeleton className="h-4 w-3/4" />;
+  if (!usage) {
+    return `Any published workflow that pins v${versionNumber} of “${itemLabel}” will keep running v${versionNumber} after it is deprecated. Check Workflow Studio for workflows that use it before you retire it; deprecation only stops new pins and activation.`;
+  }
+  if (usage.count === 0) return `No published workflow pins v${versionNumber}, so no workflow is affected.`;
+  const names = usage.publishedWorkflows.map((workflow) => `${workflow.slug} v${workflow.versionNumber}`).join(', ');
+  return `${usage.count} published workflow${usage.count === 1 ? ' pins' : 's pin'} v${versionNumber} (${names}). They keep running v${versionNumber} after it is deprecated; deprecation only stops new pins and activation.`;
+}
+
+export function AgentDeprecateDialog({ open, onOpenChange, itemLabel, slug, versionNumber, isActive = false, assignment, usage, usagePending = false, isPending, onConfirm }: AgentDeprecateDialogProps) {
   const departments = assignment?.departmentCount ?? 0;
   const consequences: ReactNode[] = [
-    `Any published workflow that pins v${versionNumber} of “${itemLabel}” will keep running v${versionNumber} after it is deprecated. Check Workflow Studio for workflows that use it before you retire it; deprecation only stops new pins and activation.`,
+    pinConsequence(itemLabel, versionNumber, usage, usagePending),
     ...(isActive
       ? [
           `v${versionNumber} is the active version, so “${itemLabel}” will stop resolving until another version is activated.`,

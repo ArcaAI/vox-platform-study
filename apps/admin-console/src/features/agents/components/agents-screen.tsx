@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconFilterOff, IconPlus, IconRobot, IconUpload } from '@tabler/icons-react';
+import { IconFilterOff, IconPlayerPlay, IconPlus, IconRobot, IconUpload } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { parseAsString, useQueryState } from 'nuqs';
 import type { ColumnDef, SortRule } from '@arcaai/ui';
@@ -18,7 +18,7 @@ import { EmptyState } from '@/shared/state/empty-state';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import { ActiveBadge, AssignmentBadges, LifecycleStatusBadge, OriginBadge } from '@/shared/versioning';
 import { AGENT_TASKS, AGENT_TASK_LABEL, useAgent, useAgentLineages, useImportAgent, type AgentLineage, type AgentTask } from '../api';
-import { AgentLineageDrawer, problemToast } from './agent-detail';
+import { AGENT_DRAWER_TABS, AgentLineageDrawer, problemToast } from './agent-detail';
 import { AgentHiddenBadge, AgentTaskBadge } from './agent-status-badge';
 import { CreateAgentWizard } from './create-agent-wizard';
 
@@ -40,11 +40,8 @@ const AGENT_LINEAGE_SEARCH_FIELDS = ['slug'];
  */
 const AGENT_LINEAGE_DEFAULT_SORT: SortRule[] = [{ id: 'name', desc: false }];
 
-const ENDPOINT_HINT = (
-  <span aria-hidden className="font-mono text-xs">
-    GET /admin/agents/lineages
-  </span>
-);
+/** TASK-1080 C1 #34 — the omni search covers the slug only (see above); the screen says so. */
+const SEARCH_SCOPE_HINT = "Search matches the agent's slug.";
 
 /** The active-version cell: which version this slug serves, or the warning that nothing does. */
 function ActiveCell({ lineage }: { lineage: AgentLineage }) {
@@ -80,7 +77,7 @@ function DraftCell({ lineage }: { lineage: AgentLineage }) {
  */
 export function AgentsScreen() {
   return (
-    <WorkingTenantGate title="Agents" meta={ENDPOINT_HINT}>
+    <WorkingTenantGate title="Agents">
       <AgentsBody />
     </WorkingTenantGate>
   );
@@ -93,6 +90,15 @@ function AgentsBody() {
   // a version, so a shared link opened a superseded row the moment the next version was
   // published. `/agents?slug=…` is what the Studio's agent inspector already links to.
   const [selectedSlug, setSelectedSlug] = useQueryState('slug', parseAsString.withDefault(''));
+  // TASK-1080 C1 #25 — the drawer tab is part of the link: `/agents?slug=…&tab=test`.
+  const [drawerTab, setDrawerTab] = useQueryState('tab', parseAsString.withDefault(''));
+  const openDrawer = useCallback(
+    (slug: string, tab?: (typeof AGENT_DRAWER_TABS)[number]) => {
+      void setSelectedSlug(slug);
+      void setDrawerTab(tab ?? null);
+    },
+    [setSelectedSlug, setDrawerTab],
+  );
 
   // One release of grace for the old id link: resolve it to its slug, then drop it from the URL.
   const [legacyAgentParam, setLegacyAgentParam] = useQueryState('agent', parseAsString.withDefault(''));
@@ -302,8 +308,32 @@ function AgentsBody() {
         meta: { label: 'Updated' },
         cell: ({ row }) => <span className="text-muted-foreground text-xs">{formatRelativeTime(row.original.updatedAt)}</span>,
       },
+      {
+        // TASK-1080 C1 #25 — one step from the list to a test run.
+        id: 'test',
+        header: () => <span className="sr-only">Test</span>,
+        enableSorting: false,
+        enableHiding: false,
+        size: 96,
+        meta: { label: 'Test' },
+        cell: ({ row }) => (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-label={`Test ${row.original.name}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              openDrawer(row.original.slug, 'test');
+            }}
+          >
+            <IconPlayerPlay aria-hidden className="size-4" />
+            Test
+          </Button>
+        ),
+      },
     ],
-    [selectedSlug],
+    [selectedSlug, openDrawer],
   );
 
   return (
@@ -322,7 +352,7 @@ function AgentsBody() {
                 ) : (
                   <Skeleton className="h-4 w-40" />
                 )}
-                <span className="text-xs">Open an agent to see its versions, where it is used and how to call it</span>
+                <span className="text-xs">Open an agent to see its versions, where it is used and how to call it. {SEARCH_SCOPE_HINT}</span>
               </>
             }
             actions={
@@ -356,7 +386,6 @@ function AgentsBody() {
         footer={
           <StatusFooter
             start={lineagesQuery.data ? `${formatNumber(rows.length)} of ${formatNumber(total)} agents` : <Skeleton className="h-3 w-32" />}
-            end={ENDPOINT_HINT}
           />
         }
       >
@@ -373,7 +402,7 @@ function AgentsBody() {
           isBusy={lineagesQuery.isFetching && !lineagesQuery.isLoading}
           error={lineagesQuery.error}
           onRetry={() => void lineagesQuery.refetch()}
-          onRowClick={(row) => void setSelectedSlug(row.slug)}
+          onRowClick={(row) => openDrawer(row.slug)}
           emptyState={
             <EmptyState
               icon={IconRobot}
@@ -406,12 +435,24 @@ function AgentsBody() {
       <CreateAgentWizard
         open={creating}
         onOpenChange={setCreating}
-        onCreated={(agent) => {
+        offerTest
+        onCreated={(agent, result) => {
           setCreating(false);
-          void setSelectedSlug(agent.slug);
+          // TASK-1080 C1 #24 — "Create draft and test" lands on the new draft's Test tab.
+          openDrawer(agent.slug, result?.openTest ? 'test' : undefined);
         }}
       />
-      <AgentLineageDrawer slug={selectedSlug || null} lineage={selected} onOpenChange={(open) => !open && void setSelectedSlug('')} />
+      <AgentLineageDrawer
+        slug={selectedSlug || null}
+        lineage={selected}
+        initialTab={drawerTab || null}
+        onTabChange={(tab) => void setDrawerTab(tab === 'overview' ? null : tab)}
+        onOpenChange={(open) => {
+          if (open) return;
+          void setSelectedSlug('');
+          void setDrawerTab(null);
+        }}
+      />
     </>
   );
 }

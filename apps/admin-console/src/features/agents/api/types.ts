@@ -190,6 +190,86 @@ export interface Agent {
   createdByName?: string | null;
   updatedByName?: string | null;
   version: number;
+  /**
+   * TASK-1080 C1 #30 — advisory warnings a WRITE answers with (TASK-1004 §4.5: a spoken-language
+   * mode the SPEECH_TO_TEXT agent's primary engine serves only partially, or not at all). The write
+   * has already succeeded; present only when there is something to say.
+   */
+  warnings?: AgentLanguageWarning[];
+}
+
+/** TASK-1080 C1 #30 — `LanguageCapabilityWarningResponse`. */
+export interface AgentLanguageWarning {
+  code: 'LANGUAGE_MODE_DEGRADED' | 'LANGUAGE_MODE_UNSUPPORTED' | string;
+  agentSlug: string;
+  mode: string;
+  engine: string;
+  level: 'degraded' | 'unsupported' | string;
+  message: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// TASK-1080 C1 — the business-plane test of a PUBLISHED agent (`/agents/{slug}/…`).
+// ---------------------------------------------------------------------------------------------
+
+/** One entity of a NAMED_ENTITY_RECOGNITION answer (the default output schema). */
+export interface AgentNerEntity {
+  text: string;
+  label: string;
+  start: number;
+  end: number;
+  score?: number | null;
+}
+
+/** `POST agents/{slug}/invocations` (blocking) — the TEXT and NER envelopes share one shape. */
+export interface AgentInvocationResponse {
+  agentSlug: string;
+  agentVersionId: string;
+  output: { text?: string; entities?: AgentNerEntity[] } & Record<string, unknown>;
+  provider: string | null;
+  model: string | null;
+  usage: { promptTokens: number | null; completionTokens: number | null } | null;
+  promptFragments?: { selected: string[] } | null;
+}
+
+/** `POST media` (201). */
+export interface MediaUploadResult {
+  mediaId: string;
+  mime: string;
+  sizeBytes: number;
+  sha256?: string;
+}
+
+/** `POST agents/{slug}/transcriptions` (201) — the job, never the transcript. */
+export interface AgentTranscriptionStart {
+  id: string;
+  status: string;
+  agentSlug: string;
+  agentVersionId: string;
+  sseUrl: string;
+}
+
+export type AgentTranscriptionJobStatus = 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'CANCELLED' | 'DEAD';
+
+/** The fields of `GET audio/transcription-jobs/:id` the test reads. */
+export interface AgentTranscriptionJob {
+  id: string;
+  status: AgentTranscriptionJobStatus;
+  progress: number;
+  queuedAt: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  resultText?: string | null;
+  errorMessage?: string | null;
+  errorCode?: string | null;
+}
+
+export const TERMINAL_TRANSCRIPTION_STATUSES: readonly AgentTranscriptionJobStatus[] = ['COMPLETED', 'FAILED', 'CANCELLED', 'DEAD'];
+
+/** `GET admin/agents/{slug}/versions/{n}/usage` — published workflows that PIN this version. */
+export interface AgentVersionUsage {
+  count: number;
+  publishedWorkflows: Array<{ slug: string; versionNumber: number; isActive: boolean }>;
 }
 
 export interface CreateAgentRequest {

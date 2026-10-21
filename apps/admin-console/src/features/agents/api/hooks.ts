@@ -11,6 +11,8 @@ import {
   exportAgent,
   finalizeAgentTest,
   getAgent,
+  getAgentTranscriptionJob,
+  getAgentVersionUsage,
   getAgentLineageBySlug,
   importAgent,
   listAgentAssignments,
@@ -28,6 +30,7 @@ import {
 } from './client';
 import type { AgentLineageListParams } from './client';
 import { agentKeys } from './keys';
+import { TERMINAL_TRANSCRIPTION_STATUSES } from './types';
 import type {
   AgentLineage,
   AgentTask,
@@ -200,4 +203,28 @@ export function useTestAgent() {
 
 export function useFinalizeAgentTest() {
   return useMutation({ mutationFn: ({ id, body }: { id: string; body: FinalizeAgentTestRequest }) => finalizeAgentTest(id, body) });
+}
+
+/**
+ * TASK-1080 C1 #15 — the pin count behind the Deprecate and Delete dialogs. Read only while one of
+ * them is open (`enabled`), fresh each time (a workflow may have been published since).
+ */
+export function useAgentVersionUsage(slug: string | null, versionNumber: number | null, options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: agentKeys.versionUsage(slug ?? '', versionNumber ?? 0),
+    queryFn: () => getAgentVersionUsage(slug as string, versionNumber as number),
+    enabled: !!slug && versionNumber !== null && (options?.enabled ?? true),
+    staleTime: 0,
+  });
+}
+
+/** TASK-1080 C1 #2 — a speech-to-text test job, polled every 1.5 s until it is terminal. */
+export function useAgentTranscriptionJob(id: string | null) {
+  return useQuery({
+    queryKey: agentKeys.transcriptionJob(id ?? ''),
+    queryFn: () => getAgentTranscriptionJob(id as string),
+    enabled: !!id,
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data && TERMINAL_TRANSCRIPTION_STATUSES.includes(query.state.data.status) ? false : 1500),
+  });
 }

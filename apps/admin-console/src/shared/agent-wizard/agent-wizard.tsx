@@ -74,7 +74,19 @@ export function slugify(name: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
+    .slice(0, 80)
+    // TASK-1080 C1 #23 — cutting at 80 can leave a separator at the end, which the slug grammar refuses.
+    .replace(/[-_]+$/, '');
+}
+
+/** TASK-1080 C1 #23 — the slug grammar, and what is wrong with a slug in words (`null` = valid). */
+const SLUG_PATTERN = /^[a-z0-9][a-z0-9_-]{0,78}[a-z0-9]$/;
+function slugProblem(slug: string): string | null {
+  if (slug === '' || SLUG_PATTERN.test(slug)) return null;
+  if (slug.length < 2) return 'A slug needs at least 2 characters.';
+  if (slug.length > 80) return 'A slug can be at most 80 characters.';
+  if (/[^a-z0-9_-]/.test(slug)) return 'Use only lower-case letters, digits, "-" and "_".';
+  return 'A slug must start and end with a letter or digit.';
 }
 
 interface WizardState {
@@ -98,7 +110,7 @@ interface WizardState {
   tags?: string[];
 }
 
-const INITIAL: WizardState = {
+export const INITIAL_WIZARD_STATE: WizardState = {
   task: 'TEXT_GENERATION',
   name: '',
   slug: '',
@@ -116,6 +128,24 @@ const INITIAL: WizardState = {
   documentTemplateSlug: null,
   tags: [],
 };
+
+/**
+ * TASK-1080 C1 #22 — whether switching the task would throw away answers: the model, fallbacks,
+ * prompt, settings and contract all belong to ONE task, so a switch resets them.
+ */
+export function taskSwitchLoses(state: WizardState): boolean {
+  return (
+    state.modelId !== '' ||
+    state.fallbackModelIds.length > 0 ||
+    stableKey(state.binding) !== stableKey(NO_INSTRUCTION) ||
+    Object.keys(state.parameters).length > 0 ||
+    state.initialPrompt !== '' ||
+    state.hotwords !== '' ||
+    state.labels !== '' ||
+    state.inputSchema !== null ||
+    state.outputSchema !== null
+  );
+}
 
 function instructionOf(state: WizardState): Record<string, unknown> | undefined {
   let instruction: Record<string, unknown> | undefined;
@@ -256,6 +286,8 @@ export interface AgentWizardResult {
   blocked: boolean;
   /** The blocking findings that kept the agent DRAFT (publish fails closed; a prompt that is not APPROVED is one). */
   findings: AgentFinding[];
+  /** TASK-1080 C1 #24 — the author chose "… and test": open the saved draft on its Test tab. */
+  openTest?: boolean;
 }
 
 export interface AgentWizardProps {
@@ -269,6 +301,11 @@ export interface AgentWizardProps {
    * re-pins to the new version is affected (TASK-1036 OD-12).
    */
   edit?: { slug: string; versionNumber?: number | null };
+  /**
+   * TASK-1080 C1 #24 — offer "Create draft and test" on Review. Only a caller that can open the
+   * draft's Test tab passes it (the Agents screen); the result then carries `openTest: true`.
+   */
+  offerTest?: boolean;
 }
 
 /**
@@ -285,7 +322,7 @@ export function AgentWizard(props: AgentWizardProps) {
   return <WizardBody {...props} base={null} />;
 }
 
-function EditLoader({ open, onOpenChange, onCreated, edit }: AgentWizardProps & { edit: NonNullable<AgentWizardProps['edit']> }) {
+function EditLoader({ open, onOpenChange, onCreated, edit, offerTest }: AgentWizardProps & { edit: NonNullable<AgentWizardProps['edit']> }) {
   const lineage = useAgentLineageBySlug(edit.slug, { enabled: open });
   const versions = useAgentLineageVersions(lineage.data ?? null);
   const rows = versions.data ?? [];
@@ -307,10 +344,10 @@ function EditLoader({ open, onOpenChange, onCreated, edit }: AgentWizardProps & 
       </DetailDrawer>
     );
   }
-  return <WizardBody open={open} onOpenChange={onOpenChange} onCreated={onCreated} base={base} key={base.id} />;
+  return <WizardBody open={open} onOpenChange={onOpenChange} onCreated={onCreated} base={base} key={base.id} offerTest={offerTest} />;
 }
 
-function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardProps, 'edit'> & { base: Agent | null }) {
+function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: Omit<AgentWizardProps, 'edit'> & { base: Agent | null }) {
   const editing = base !== null;
   const STEPS: readonly Step[] = editing ? (EDIT_STEPS as readonly Step[]) : CREATE_STEPS;
   const [step, setStep] = useState<Step>(STEPS[0]);
@@ -318,7 +355,9 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
   const [stepAnnouncement, setStepAnnouncement] = useState('');
   // `savedDraft`: a draft row already exists server-side (a refused publish leaves one), which changes what discarding means.
   const [confirmDiscard, setConfirmDiscard] = useState<{ savedDraft: boolean } | null>(null);
-  const [state, setState] = useState<WizardState>(() => (base ? stateFromAgent(base) : INITIAL));
+  // TASK-1080 C1 #22 — a task switch that would wipe answers waits here for a confirmation.
+  const [pendingTask, setPendingTask] = useState<AgentTask | null>(null);
+  const [state, setState] = useState<WizardState>(() => (base ? stateFromAgent(base) : INITIAL_WIZARD_STATE));
   const [outcome, setOutcome] = useState<{ agent: Agent; findings: AgentFinding[] } | null>(null);
   // The draft this run has already written. A publish refused for a stated reason leaves it
   // behind; a retry updates THIS row instead of branching or creating a duplicate.
@@ -356,7 +395,7 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
         ? state.binding.systemPrompt.trim().length > 0
         : state.binding.fragments.length > 0);
   const canAdvance: Record<Step, boolean> = {
-    Basics: state.name.trim().length > 0 && /^[a-z0-9][a-z0-9_-]{0,78}[a-z0-9]$/.test(state.slug),
+    Basics: state.name.trim().length > 0 && SLUG_PATTERN.test(state.slug),
     'Model & prompt': hasModel && hasPrompt,
     Settings: true,
     Review: true,
@@ -369,13 +408,18 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
       : []),
   ];
 
+  /** Every answer that belongs to ONE task goes with it (#22 asks first when there is any). */
+  function switchTask(task: AgentTask) {
+    patch({ task, modelId: '', fallbackModelIds: [], binding: NO_INSTRUCTION, parameters: {}, inputSchema: null, outputSchema: null, initialPrompt: '', hotwords: '', labels: '' });
+  }
+
   function goTo(next: Step) {
     setStep(next);
     setStepAnnouncement(`Step ${STEPS.indexOf(next) + 1} of ${STEPS.length}: ${next}`);
   }
 
   function reset() {
-    setState(base ? stateFromAgent(base) : INITIAL);
+    setState(base ? stateFromAgent(base) : INITIAL_WIZARD_STATE);
     setStep(STEPS[0]);
     setStepAnnouncement('');
     setOutcome(null);
@@ -391,21 +435,29 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
     }
     const wanted = buildEditPatch(state);
     if (stableKey(wanted) === stableKey(buildEditPatch(stateFromAgent(draft)))) return draft;
-    const fresh = await getAgent(draft.id);
-    // Compare-and-set on the version just read; the strong ETag is `"<_version>"`.
-    const etag = fresh.etag ?? `"${fresh.data.version}"`;
+    // TASK-1080 C1 #39 — compare-and-set on the version THIS wizard wrote or branched, never on a
+    // fresh read: re-reading first would silently adopt an edit someone else made in between.
+    // The strong ETag is `"<_version>"`.
+    const etag = `"${draft.version}"`;
     try {
       const saved = await update.mutateAsync({ id: draft.id, patch: wanted, etag });
       draftRef.current = saved.data;
       return saved.data;
     } catch (error) {
-      // "No changes to write" — the server saw the same bytes; the draft is already what we want.
-      if (error instanceof GatewayError && error.status === 400 && /no changes/i.test(error.message)) return draft;
+      // "No changes to write" is a plain 400 (ARGUMENT_INVALID); decided by re-reading the row and
+      // comparing it with what was wanted — never by the wording of the message.
+      if (error instanceof GatewayError && error.status === 400) {
+        const fresh = await getAgent(draft.id).catch(() => null);
+        if (fresh && stableKey(buildEditPatch(stateFromAgent(fresh.data))) === stableKey(wanted)) {
+          draftRef.current = fresh.data;
+          return fresh.data;
+        }
+      }
       throw error;
     }
   }
 
-  async function submit(andPublish: boolean) {
+  async function submit(andPublish: boolean, andTest = false) {
     setOutcome(null);
     let draft: Agent;
     try {
@@ -414,9 +466,12 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
       problemToast(error, editing ? 'Could not save the new version.' : 'Could not create the agent.');
       return;
     }
+    // TASK-1080 C1 #30 — advisory warnings a write answers with (e.g. a spoken-language mode the
+    // speech model serves only partially) are said, not dropped; the save itself succeeded.
+    for (const warning of draft.warnings ?? []) toast.warning(warning.message);
     if (!andPublish) {
       toast.success(editing ? `Draft v${draft.versionNumber} saved` : `Agent ${draft.name} created as a draft`);
-      onCreated(draft, { published: false, blocked: false, findings: [] });
+      onCreated(draft, { published: false, blocked: false, findings: [], ...(andTest ? { openTest: true } : {}) });
       reset();
       return;
     }
@@ -437,7 +492,7 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
   const busy = create.isPending || branch.isPending || update.isPending || publish.isPending;
   const title = editing ? `Edit agent — ${base.name}` : 'New agent';
   // Anything the author changed since opening: closing would throw it away, so it is asked first.
-  const dirty = stableKey(state) !== stableKey(base ? stateFromAgent(base) : INITIAL);
+  const dirty = stableKey(state) !== stableKey(base ? stateFromAgent(base) : INITIAL_WIZARD_STATE);
   const nextBlockedReason = canAdvance[step]
     ? undefined
     : step === 'Basics'
@@ -484,7 +539,7 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
           </ol>
         }
         footer={
-          <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <Button type="button" variant="outline" disabled={stepIndex === 0 || busy} onClick={() => goTo(STEPS[stepIndex - 1])}>
               Back
             </Button>
@@ -505,11 +560,16 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
                 </Button>
               </div>
             ) : (
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(false)}>
                   {busy && !publish.isPending ? <Spinner /> : null}
                   {editing ? 'Save draft' : 'Create draft'}
                 </Button>
+                {offerTest ? (
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(false, true)}>
+                    {editing ? 'Save draft and test' : 'Create draft and test'}
+                  </Button>
+                ) : null}
                 <Button type="button" disabled={busy} onClick={() => void submit(true)}>
                   {publish.isPending ? <Spinner /> : null}
                   {editing ? 'Publish new version' : 'Create & publish'}
@@ -531,17 +591,10 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
               <p className="text-muted-foreground -mt-1 text-xs">Each agent does one job. This cannot change after it is created.</p>
               <RadioGroup
                 value={state.task}
-                onValueChange={(task) =>
-                  patch({
-                    task: task as AgentTask,
-                    modelId: '',
-                    fallbackModelIds: [],
-                    binding: NO_INSTRUCTION,
-                    parameters: {},
-                    inputSchema: null,
-                    outputSchema: null,
-                  })
-                }
+                onValueChange={(task) => {
+                  if (taskSwitchLoses(state)) setPendingTask(task as AgentTask);
+                  else switchTask(task as AgentTask);
+                }}
               >
                 {AGENT_TASKS.map((task) => (
                   <div key={task} className="flex items-center gap-2">
@@ -572,11 +625,23 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
                 required
                 className="font-mono"
                 pattern="^[a-z0-9][a-z0-9_-]{0,78}[a-z0-9]$"
+                aria-invalid={slugProblem(state.slug) ? true : undefined}
+                aria-describedby={slugProblem(state.slug) ? 'agent-slug-hint agent-slug-error' : 'agent-slug-hint'}
                 onChange={(event) => patch({ slug: event.target.value, slugTouched: true })}
+                // A trailing separator is the commonest slip (typing "clinic-" then stopping): drop it on leave.
+                onBlur={(event) => {
+                  const trimmed = event.target.value.replace(/^[-_]+|[-_]+$/g, '');
+                  if (trimmed !== event.target.value) patch({ slug: trimmed });
+                }}
               />
-              <p className="text-muted-foreground text-xs">
+              <p id="agent-slug-hint" className="text-muted-foreground text-xs">
                 Used in links and API calls, and shared by every version. 2–80 lower-case letters, digits, “-” or “_”.
               </p>
+              {slugProblem(state.slug) ? (
+                <p id="agent-slug-error" className="text-destructive text-sm">
+                  {slugProblem(state.slug)}
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="agent-description">Description</Label>
@@ -821,6 +886,18 @@ function WizardBody({ open, onOpenChange, onCreated, base }: Omit<AgentWizardPro
           </Alert>
         ) : null}
       </DetailDrawer>
+      <ConfirmDialog
+        open={pendingTask !== null}
+        onOpenChange={(next) => !next && setPendingTask(null)}
+        title={pendingTask ? `Switch to ${AGENT_TASK_LABEL[pendingTask].toLowerCase()}?` : 'Switch task?'}
+        description={`The model, prompt and settings you chose belong to ${AGENT_TASK_LABEL[state.task].toLowerCase()} and will be cleared. The name, slug, description and tags are kept.`}
+        confirmLabel="Switch and clear"
+        destructive
+        onConfirm={() => {
+          if (pendingTask) switchTask(pendingTask);
+          setPendingTask(null);
+        }}
+      />
       <ConfirmDialog
         open={confirmDiscard !== null}
         onOpenChange={(next) => !next && setConfirmDiscard(null)}

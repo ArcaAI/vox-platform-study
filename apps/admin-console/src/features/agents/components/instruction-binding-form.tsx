@@ -23,7 +23,6 @@ import {
   Field,
   FieldDescription,
   FieldLabel,
-  Input,
   Label,
   RadioGroup,
   RadioGroupItem,
@@ -32,6 +31,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Skeleton,
 } from '@arcaai/ui';
 import { withPathSuggestions } from '../lib/path-suggestion';
 import { useContextSchemaDefinition, useContextSchemaOptions } from '@/shared/catalog';
@@ -60,7 +60,7 @@ import {
   type FragmentRow,
 } from './fragment-list-editor';
 import { VariableBindingsFieldset } from './variable-bindings-fieldset';
-import { VersionPinControl } from './version-pin-control';
+import { PinNumberInput, VersionPinControl } from './version-pin-control';
 
 export type InstructionMode = 'template' | 'inline' | 'fragments';
 
@@ -328,23 +328,28 @@ export function ContextSchemaField({
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-context-schema`}>Context schema</FieldLabel>
         <FieldDescription>Governs what {'{{context.*}}'} resolves against for this agent. Leave unset for none.</FieldDescription>
-        <Select
-          value={value.contextSchemaId ?? '__none__'}
-          onValueChange={(next) => patch({ contextSchemaId: next === '__none__' ? null : next, contextSchemaVersionNumber: null })}
-          disabled={disabled}
-        >
-          <SelectTrigger id={`${idPrefix}-context-schema`} className="w-full">
-            <SelectValue placeholder={schemas.isLoading ? 'Loading…' : 'None'} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__none__">None</SelectItem>
-            {schemas.options.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {/* TASK-1080 C1 #36 — a loading catalogue is a skeleton, never "Loading…" in a select. */}
+        {schemas.isLoading ? (
+          <Skeleton className="h-9 w-full" />
+        ) : (
+          <Select
+            value={value.contextSchemaId ?? '__none__'}
+            onValueChange={(next) => patch({ contextSchemaId: next === '__none__' ? null : next, contextSchemaVersionNumber: null })}
+            disabled={disabled}
+          >
+            <SelectTrigger id={`${idPrefix}-context-schema`} className="w-full">
+              <SelectValue placeholder="None" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">None</SelectItem>
+              {schemas.options.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </Field>
       {value.contextSchemaId ? (
         <fieldset className="flex flex-col gap-2">
@@ -361,15 +366,12 @@ export function ContextSchemaField({
               <RadioGroupItem id={`${idPrefix}-schema-pin`} value="pinned" disabled={disabled} />
               <Label htmlFor={`${idPrefix}-schema-pin`}>Pin version</Label>
               {value.contextSchemaVersionNumber !== null ? (
-                <Input
+                <PinNumberInput
                   id={`${idPrefix}-context-schema-version`}
-                  type="number"
-                  min={1}
-                  className="w-20"
-                  aria-label="Pinned schema version number"
+                  label="Pinned schema version number"
                   value={value.contextSchemaVersionNumber}
                   disabled={disabled}
-                  onChange={(event) => patch({ contextSchemaVersionNumber: Number(event.target.value) || 1 })}
+                  onChange={(contextSchemaVersionNumber) => patch({ contextSchemaVersionNumber })}
                 />
               ) : null}
             </div>

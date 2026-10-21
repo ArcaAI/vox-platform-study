@@ -9,6 +9,14 @@ interface PendingRequest {
   description: string;
   confirmLabel: string;
   run: (reason: string) => Promise<unknown>;
+  /**
+   * TASK-1080 C1 #11 / #12 — confirm even when the platform does not require a reason: removing
+   * an assignment, or replacing the agent another one serves, changes what live requests resolve.
+   */
+  alwaysConfirm?: boolean;
+  /** The consequence, stated before the button is armed. */
+  body?: ReactNode;
+  destructive?: boolean;
 }
 
 /**
@@ -22,7 +30,7 @@ export function useReasonGate(actionId: string, defaultReason: string): { reques
   const [busy, setBusy] = useState(false);
 
   function request(next: PendingRequest) {
-    if (policy.isRequired()) setPending(next);
+    if (next.alwaysConfirm || policy.isRequired()) setPending(next);
     else void next.run(defaultReason);
   }
 
@@ -35,6 +43,8 @@ export function useReasonGate(actionId: string, defaultReason: string): { reques
       title={pending.title}
       description={pending.description}
       confirmLabel={pending.confirmLabel}
+      body={pending.body}
+      destructive={pending.destructive}
       reasonActionId={actionId}
       isPending={busy}
       onConfirm={async ({ reason }) => {
