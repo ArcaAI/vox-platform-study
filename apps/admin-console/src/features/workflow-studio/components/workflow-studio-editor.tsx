@@ -836,6 +836,22 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
     toast.success(`Imported ${imported.length} node${imported.length === 1 ? '' : 's'} — validate before publishing.`);
   }
 
+  /**
+   * TASK-1080 F-13 — a finding about a LINK selects that link (the inspector's edge view shows what
+   * it carries and how to delete it); a finding about a step focuses the step.
+   */
+  const activateFinding = useCallback(
+    (finding: WorkflowFinding) => {
+      if (finding.edgeId && storeApi.getState().edges.some((edge) => edge.id === finding.edgeId)) {
+        storeApi.getState().selectEdge(finding.edgeId);
+        setInspectorTab('config');
+        return;
+      }
+      if (finding.nodeId) focusNode(finding.nodeId);
+    },
+    [focusNode, storeApi],
+  );
+
   const problemsByNodeId = useMemo(() => findingsByNodeId(report?.findings ?? []), [report]);
 
   async function handleValidate() {
@@ -1195,7 +1211,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                     onOpenTest={() => void setTab('test')}
                     problemsSlot={
                       <div className="flex flex-col gap-4">
-                        <ValidationRail report={report} nodes={nodes} onActivate={(finding) => finding.nodeId && focusNode(finding.nodeId)} />
+                        <ValidationRail report={report} nodes={nodes} onActivate={activateFinding} />
                         {/*
                           DD-11 — the "new prompt version available" affordance, in the editor an admin
                           already has open. An out-of-band prompt edit moves no node's pin by design;

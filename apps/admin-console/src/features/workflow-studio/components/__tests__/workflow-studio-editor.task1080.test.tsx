@@ -217,3 +217,27 @@ describe('WorkflowStudioEditor — a refused publish lands in Problems (F-08)', 
     expect(screen.getByText('1 error, 0 warnings')).toBeTruthy();
   });
 });
+
+describe('WorkflowStudioEditor — a finding about a link selects the link (F-13)', () => {
+  it('selects the edge named by edgeId', async () => {
+    installFetchMock();
+    const report = {
+      ...OK_REPORT,
+      ok: false,
+      findings: [{ ruleId: 'WF-E-1', ruleClass: 'schema' as const, severity: 'ERROR' as const, nodeId: null, edgeId: 'e1', message: 'This link carries nothing.' }],
+    };
+    const graph = {
+      version: 1,
+      nodes: [
+        { id: 'n1', type: 'core.note', config: {}, position: { x: 0, y: 0 } },
+        { id: 'n2', type: 'core.note', config: {}, position: { x: 200, y: 0 } },
+      ],
+      edges: [{ id: 'e1', from: 'n1', fromPort: 'next', to: 'n2', toPort: 'after' }],
+    } as WorkflowDefinition['graph'];
+    renderWithProviders(<WorkflowStudioEditor definition={definition({ graph, validationReport: report })} etag='"1"' registryNodes={[NOTE]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '1 error, 0 warnings' }));
+    fireEvent.click(await screen.findByRole('button', { name: /This link carries nothing/ }));
+    await waitFor(() => expect((canvas.last as { selectedEdgeId?: string } | null)?.selectedEdgeId).toBe('e1'));
+  });
+});

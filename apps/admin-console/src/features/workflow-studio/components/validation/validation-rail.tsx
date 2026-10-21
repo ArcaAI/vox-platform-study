@@ -82,8 +82,9 @@ export function ValidationRail({ report, nodes, onActivate }: ValidationRailProp
         <div>
           <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Graph</h3>
           <ul className="flex flex-col gap-1">
-            {graphLevel.map((finding) => (
-              <ProblemRow key={`${finding.ruleId}-${finding.message}`} finding={finding} onActivate={onActivate} />
+            {graphLevel.map((finding, index) => (
+              // TASK-1080 F-13 — two findings may share rule and message (one per edge, say); the index keeps keys unique.
+              <ProblemRow key={`${index}-${finding.ruleId}-${finding.message}`} finding={finding} onActivate={onActivate} />
             ))}
           </ul>
         </div>
@@ -92,8 +93,8 @@ export function ValidationRail({ report, nodes, onActivate }: ValidationRailProp
         <div key={nodeId}>
           <h3 className="text-muted-foreground text-xs font-medium tracking-wide uppercase">{labelForNode(nodes, nodeId, naming)}</h3>
           <ul className="flex flex-col gap-1">
-            {nodeFindings.map((finding) => (
-              <ProblemRow key={`${finding.ruleId}-${finding.message}`} finding={finding} onActivate={onActivate} />
+            {nodeFindings.map((finding, index) => (
+              <ProblemRow key={`${index}-${finding.ruleId}-${finding.message}`} finding={finding} onActivate={onActivate} />
             ))}
           </ul>
         </div>
