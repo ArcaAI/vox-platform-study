@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PromptTemplateResponse, PromptTemplateWhereUsedResponse } from '@arcaai/applications';
+import { PromptTemplateResponse } from '@arcaai/applications';
 
 export class PaginatedPromptTemplateResponse {
   @ApiProperty({ description: 'Prompt templates', type: [PromptTemplateResponse] })
@@ -15,8 +15,7 @@ export class PaginatedPromptTemplateResponse {
   page!: number;
 }
 
-/** Run statistics (`totalUsages`, `lastUsedAt`) plus, since TASK-1081, the where-used lookup. */
-export class PromptUsageStatsResponse extends PromptTemplateWhereUsedResponse {
+export class PromptUsageStatsResponse {
   @ApiProperty({ description: 'Total number of usages' })
   totalUsages!: number;
 

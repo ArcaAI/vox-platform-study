@@ -19,6 +19,7 @@ import {
   DepartmentResponse,
   HttpMethod,
   TemplateUsageService,
+  PromptTemplateWhereUsedResponse,
 } from '@arcaai/applications';
 import { Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -64,7 +65,7 @@ export class PromptManagementController {
   constructor(
     @Inject(IPromptManagementService)
     private readonly promptService: IPromptManagementService,
-    // TASK-1081 — the where-used half of `:id/usage`.
+    // TASK-1081 — `:id/where-used`.
     @Inject(TemplateUsageService)
     private readonly templateUsage: TemplateUsageService,
   ) {}
@@ -311,24 +312,33 @@ export class PromptManagementController {
   }
 
   @Get(':id/usage')
-  @ApiOperation({
-    summary: 'Get usage statistics and where-used for a prompt template',
-    description:
-      'Two answers in one response. `totalUsages` / `lastUsedAt` are the all-time run statistics. ' +
-      '`count`, `agents`, `workflows` and `departments` (TASK-1081) say what still depends on the template: ' +
-      'agent versions that bind it (directly or as a composite fragment), workflow versions whose graph pins it, ' +
-      'and departments whose prompt slots point at it. `count` counts distinct agent / workflow lineages plus ' +
-      'departments, so four versions of one agent are one referrer. Read-only; the lookup never blocks an action — ' +
-      'a client that cannot read it should say so and let the admin decide.',
-  })
+  @ApiOperation({ summary: 'Get usage statistics for a prompt template' })
   @ApiParam({ name: 'id', description: 'Prompt template ID', type: String })
-  @ApiResponse({ status: 200, description: 'Usage statistics and where-used', type: PromptUsageStatsResponse })
-  @ApiResponse({ status: 404, description: 'Prompt template not found (or owned by another tenant).' })
+  @ApiResponse({ status: 200, description: 'Usage statistics', type: PromptUsageStatsResponse })
   async getUsageStats(@Param('id') id: string): Promise<PromptUsageStatsResponse> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const svc = this.promptService as any;
-    const [stats, whereUsed] = await Promise.all([svc.getUsageStats(id), this.templateUsage.promptTemplateUsage(id)]);
-    return { ...stats, ...whereUsed };
+    return svc.getUsageStats(id);
+  }
+
+  // TASK-1081 — what still depends on this template. A sibling of `:id/usage` rather than a field
+  // on it: `:id/usage` is the cheap run statistic the console grid reads once PER ROW, while this is
+  // a tenant-wide read of agents and workflows an admin asks for on one template at a time.
+  @Get(':id/where-used')
+  @ApiOperation({
+    summary: 'Where a prompt template is used',
+    description:
+      'What still depends on the template before an admin deletes or changes it: agent versions that bind it (directly or as ' +
+      'a composite fragment), workflow versions whose graph pins it on a node, delegate or policy, and departments whose ' +
+      'prompt slots point at it. `count` counts distinct agent / workflow lineages plus departments, so four versions of ' +
+      'one agent are one referrer. Read-only; a client that cannot read it should say so and let the admin decide. ' +
+      'Cross-tenant ids answer 404, never 403.',
+  })
+  @ApiParam({ name: 'id', description: 'Prompt template ID', type: String })
+  @ApiResponse({ status: 200, description: 'What references the template', type: PromptTemplateWhereUsedResponse })
+  @ApiResponse({ status: 404, description: 'Prompt template not found (or owned by another tenant).' })
+  async getWhereUsed(@Param('id') id: string): Promise<PromptTemplateWhereUsedResponse> {
+    return this.templateUsage.promptTemplateUsage(id);
   }
 
   // ─── Prompt quality/score test run (BUG-018: two calls) ────────

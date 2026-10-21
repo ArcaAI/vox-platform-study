@@ -1,7 +1,7 @@
 /**
  * TASK-1081 — cross-tenant probes against the "where used" lookups:
  *
- *   - `GET /admin/prompt-templates/:id/usage`
+ *   - `GET /admin/prompt-templates/:id/where-used`
  *   - `GET /admin/document-templates/:id/usage`
  *
  * The answer names the agents, workflows and departments that depend on a template, so for a
@@ -22,7 +22,7 @@ import { DEFAULT_TENANT_KEY, SEEDED_API_KEY, SEEDED_USERS, loginUser } from '../
 /** uuidv7-shaped id no tenant has ever held — the 404 SHAPE baseline. */
 const SYNTHETIC_ID = '018f0000-0000-7000-8000-000000001081';
 
-const promptUsage = (id: string): string => `/api/v1/admin/prompt-templates/${id}/usage`;
+const promptUsage = (id: string): string => `/api/v1/admin/prompt-templates/${id}/where-used`;
 const documentUsage = (id: string): string => `/api/v1/admin/document-templates/${id}/usage`;
 
 test.describe('TASK-1081 — template where-used cross-tenant probe', () => {
@@ -72,8 +72,6 @@ test.describe('TASK-1081 — template where-used cross-tenant probe', () => {
     expect(Array.isArray(body.agents)).toBe(true);
     expect(Array.isArray(body.workflows)).toBe(true);
     expect(Array.isArray(body.departments)).toBe(true);
-    // The run statistics the route always answered stay in the same response.
-    expect(typeof body.totalUsages).toBe('number');
   });
 
   test('prompt template: another tenant`s template is 404 — never 403, never 200', async ({ request }) => {
