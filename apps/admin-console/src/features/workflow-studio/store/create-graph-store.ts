@@ -248,7 +248,8 @@ export function createGraphStore(): GraphStoreApi {
       baseline: null,
       undoStack: [],
       redoStack: [],
-      hidePhi: false,
+      // TASK-1080 F-18 — PHI is masked until the admin chooses to see it (one click, audited read).
+      hidePhi: true,
 
       setHidePhi: (hide) => set({ hidePhi: hide }),
 

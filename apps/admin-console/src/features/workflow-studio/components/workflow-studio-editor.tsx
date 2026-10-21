@@ -427,10 +427,13 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
     setMetadataDirty(false);
   }, [definition.id, definition.graph, definition.name, definition.description, descriptorByType, storeApi]);
 
+  /** Counts successful saves, so "Save and run" can tell a save that landed from one that did not. */
+  const savedCountRef = useRef(0);
   const save = useSaveModel({
     definitionId: definition.id,
     getEtag: () => currentEtag,
     onSaved: (saved, nextEtag) => {
+      savedCountRef.current += 1;
       setCurrentEtag(nextEtag ?? etagOf(saved));
       // TASK-965 WS-1 (WF-10) — a graph PATCH rewrites status and report server-side (a VALIDATED
       // row drops back to DRAFT); the header and the publish gate follow the response, not the load.
@@ -535,6 +538,13 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
 
   const handleSave = useCallback(() => {
     void save.save(buildPatch());
+  }, [save, buildPatch]);
+
+  /** TASK-1080 F-14 — the Test tab's "Save and run": resolves `true` once the buffer is saved. */
+  const saveForTest = useCallback(async () => {
+    const before = savedCountRef.current;
+    await save.save(buildPatch());
+    return savedCountRef.current > before;
   }, [save, buildPatch]);
 
   const handleDiscard = useCallback(() => {
@@ -1234,7 +1244,8 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
 
           {visitedTabs.has('test') ? (
             <TabsContent value="test" forceMount hidden={tab !== 'test'} className={TAB_PANEL_CLASS}>
-              <div className="flex flex-col gap-3 md:min-h-0 md:flex-1 md:overflow-y-auto">
+              {/* TASK-1080 F-17 — `scroll-pb` keeps a focused control clear of the sticky run status bar (WCAG 2.4.11). */}
+              <div className="flex flex-col gap-3 scroll-pb-16 md:min-h-0 md:flex-1 md:overflow-y-auto">
                 {/* A run executes the SERVER's stored graph, not the editor buffer, so unsaved edits
                     are a stated reason to distrust the result rather than a silent mismatch with
                     what is on the canvas. The Save button stays in the toolbar above every tab. */}
@@ -1243,7 +1254,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                     Save your changes first — a test run executes the saved definition, not the unsaved edits on the canvas.
                   </p>
                 ) : null}
-                <TestTab definitionId={definition.id} slug={definition.slug} />
+                <TestTab definitionId={definition.id} slug={definition.slug} unsavedChanges={!readOnly && (dirty || metadataDirty)} onSave={saveForTest} />
               </div>
             </TabsContent>
           ) : null}

@@ -50,6 +50,8 @@ export interface TestRunController {
   cancel: () => Promise<void>;
   cancelling: boolean;
   reset: () => void;
+  /** TASK-1080 F-06 — open an earlier run of this workflow: its trace replays from the start. */
+  open: (runId: string) => void;
   pause: () => void;
   play: () => void;
   step: () => void;
@@ -137,6 +139,18 @@ export function useTestRun(definitionId: string): TestRunController {
     rememberLatestSandboxRun(queryClient, definitionId, { runId: null, nodes: previous?.nodes ?? {} });
   }, [definitionId, queryClient]);
 
+  const open = useCallback(
+    (nextRunId: string) => {
+      setRunId(nextRunId);
+      setStartedLocalAt(null);
+      setViewCount(null);
+      setPlaying(false);
+      const previous = queryClient.getQueryData<LatestSandboxRun>(sandboxKeys.latestRun(definitionId));
+      rememberLatestSandboxRun(queryClient, definitionId, { runId: nextRunId, nodes: previous?.nodes ?? {} });
+    },
+    [definitionId, queryClient],
+  );
+
   const pause = useCallback(() => {
     setPlaying(false);
     if (viewCountRef.current === null) {
@@ -193,6 +207,7 @@ export function useTestRun(definitionId: string): TestRunController {
     cancel,
     cancelling: cancelMutation.isPending,
     reset,
+    open,
     pause,
     play,
     step,

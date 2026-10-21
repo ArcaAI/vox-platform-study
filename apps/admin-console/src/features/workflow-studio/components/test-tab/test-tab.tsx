@@ -43,6 +43,10 @@ import { StepPanel, type StepPanelNode } from './step-panel';
 import { TestFlow } from './test-flow';
 import { TestGuardrailPanel } from './test-guardrail-panel';
 import { HumanReviewPanel, waitingReviews } from './human-review-panel';
+import { RecentRunsMenu } from './recent-runs-menu';
+import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
+import { FixturePicker } from '@/shared/sandbox/components/fixture-picker';
+import { useRecentTestRuns } from '../../api/run-actions';
 import { TestInputPanel, type TestInputState } from './test-input-panel';
 import { useAttachments } from './use-attachments';
 import { useTestRun } from './use-test-run';
@@ -51,6 +55,13 @@ export interface TestTabProps {
   definitionId: string;
   /** The workflow's slug — the run API addresses reviews by `(slug, runId, nodeId)` (TASK-1080 F-01). */
   slug?: string;
+  /**
+   * TASK-1080 F-14 — the editor has unsaved changes. A run executes the SAVED definition, so Run is
+   * withheld (with the reason) and "Save and run" is offered instead.
+   */
+  unsavedChanges?: boolean;
+  /** Saves the editor buffer; resolves `true` once the definition is saved. */
+  onSave?: () => Promise<boolean>;
 }
 
 const TERMINAL: ReadonlySet<string> = new Set(['COMPLETED', 'FAILED', 'CANCELED', 'TIMED_OUT']);
@@ -78,7 +89,7 @@ function useNow(active: boolean): number {
   return now;
 }
 
-export function TestTab({ definitionId, slug }: TestTabProps) {
+export function TestTab({ definitionId, slug, unsavedChanges, onSave }: TestTabProps) {
   // The tab is mounted by the Studio inside its graph store; outside one there is no graph to test.
   if (useOptionalGraphStoreApi() === null) {
     return (
@@ -88,10 +99,10 @@ export function TestTab({ definitionId, slug }: TestTabProps) {
       </Empty>
     );
   }
-  return <TestSurface definitionId={definitionId} slug={slug} />;
+  return <TestSurface definitionId={definitionId} slug={slug} unsavedChanges={unsavedChanges} onSave={onSave} />;
 }
 
-function TestSurface({ definitionId, slug }: TestTabProps) {
+function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: TestTabProps) {
   const storeApi = useGraphStoreApi();
   const composer = useComposerData();
   const nodes = useMemo(() => composer?.nodes ?? [], [composer?.nodes]);
@@ -105,6 +116,12 @@ function TestSurface({ definitionId, slug }: TestTabProps) {
   const [input, setInput] = useState<TestInputState>({ message: '', extraJson: '{}', record: false });
   const [sentInput, setSentInput] = useState<Record<string, unknown> | null>(null);
   const [recordedRunId, setRecordedRunId] = useState<string | null>(null);
+  // TASK-1080 F-06 — a saved synthetic fixture REPLACES the typed input (the gateway reads the
+  // fixture only when no input is sent).
+  const [fixtureId, setFixtureId] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [savingForRun, setSavingForRun] = useState(false);
+  const recentRuns = useRecentTestRuns(slug ?? null);
   // One studio-wide "Hide PHI" switch (TASK-1036 E4a): the Test tab and the Composer share the store's state.
   const hidePhi = useGraphStore(selectHidePhi);
   const setHidePhi = useCallback((hide: boolean) => storeApi.getState().setHidePhi(hide), [storeApi]);
@@ -207,7 +224,7 @@ function TestSurface({ definitionId, slug }: TestTabProps) {
   const runTest = useCallback(async () => {
     const payload: Record<string, unknown> = { ...(extra.value ?? {}) };
     if (plan.message && input.message.trim().length > 0) payload.message = input.message;
-    const body: StartSandboxRunBody = Object.keys(payload).length > 0 ? { input: payload } : {};
+    const body: StartSandboxRunBody = fixtureId ? { fixtureId } : Object.keys(payload).length > 0 ? { input: payload } : {};
     // Files were uploaded when attached; the run names them by id.
     if (plan.attach && attachments.mediaIds.length > 0) body.attachments = attachments.mediaIds.map((mediaId) => ({ mediaId }));
 
@@ -219,14 +236,25 @@ function TestSurface({ definitionId, slug }: TestTabProps) {
     }
     try {
       const runId = await controller.start(body);
-      setSentInput(payload);
+      setSentInput(fixtureId ? null : payload);
       setSelectedEventIndex(null);
       setRecordedRunId(sttSessionId ? runId : null);
     } catch (cause) {
       toast.error(errorMessage(cause, 'The test run could not start.'));
       if (sttSessionId) void recorder.stop();
     }
-  }, [attachments.mediaIds, controller, extra.value, input.message, input.record, plan.attach, plan.message, plan.record, recorder, tenantId]);
+  }, [attachments.mediaIds, controller, extra.value, fixtureId, input.message, input.record, plan.attach, plan.message, plan.record, recorder, tenantId]);
+
+  /** TASK-1080 F-14 — save the editor buffer first, then run what was saved. */
+  const saveAndRun = useCallback(async () => {
+    if (!onSave) return;
+    setSavingForRun(true);
+    try {
+      if (await onSave()) await runTest();
+    } finally {
+      setSavingForRun(false);
+    }
+  }, [onSave, runTest]);
 
   // The run ended: release the microphone.
   useEffect(() => {
@@ -242,15 +270,40 @@ function TestSurface({ definitionId, slug }: TestTabProps) {
     }
   }, [controller]);
 
-  const reset = useCallback(() => {
-    if (running) void controller.cancel().catch(() => {});
+  const resetNow = useCallback(() => {
+    const wasRunning = running;
+    if (running) {
+      void controller
+        .cancel()
+        .then(() => toast.success('The run was stopped and the view reset.'))
+        .catch((cause: unknown) => toast.error(errorMessage(cause, 'The view was reset, but the run could not be stopped.')));
+    }
     if (recorder.status === 'recording') void recorder.stop();
     controller.reset();
     clearAttachments();
     setSentInput(null);
     setRecordedRunId(null);
     setSelectedEventIndex(null);
+    setConfirmReset(false);
+    if (!wasRunning) toast.success('Test view reset.');
   }, [clearAttachments, controller, recorder, running]);
+
+  // TASK-1080 F-15 — Reset on a LIVE run also stops it, so it asks first.
+  const reset = useCallback(() => {
+    if (running) setConfirmReset(true);
+    else resetNow();
+  }, [resetNow, running]);
+
+  const openRecentRun = useCallback(
+    (runId: string) => {
+      if (recorder.status === 'recording') void recorder.stop();
+      controller.open(runId);
+      setSentInput(null);
+      setRecordedRunId(null);
+      setSelectedEventIndex(null);
+    },
+    [controller, recorder],
+  );
 
   const selectEvent = useCallback(
     (index: number | null) => {
@@ -296,6 +349,17 @@ function TestSurface({ definitionId, slug }: TestTabProps) {
   return (
     <div className="flex shrink-0 flex-col gap-4" data-slot="workflow-test-tab" data-definition-id={definitionId}>
       <SandboxBanner />
+      {slug ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <RecentRunsMenu
+            runs={recentRuns.data ?? []}
+            loading={recentRuns.isLoading}
+            failed={recentRuns.isError}
+            currentRunId={controller.runId}
+            onOpen={openRecentRun}
+          />
+        </div>
+      ) : null}
       {timeTravelling ? (
         <div role="status" className="border-primary/40 bg-primary/5 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
           <span>
@@ -334,10 +398,21 @@ function TestSurface({ definitionId, slug }: TestTabProps) {
             plan={plan}
             value={input}
             onChange={setInput}
-            inputProblem={extra.problem ?? recordUnavailable}
+            inputProblem={fixtureId ? recordUnavailable : (extra.problem ?? recordUnavailable)}
             attachments={{ items: attachments.items, uploading: attachments.uploading, onAdd: attachments.add, onRemove: attachments.remove }}
             recorder={{ status: recorder.status, error: recorder.error, levels: recorder.levels, onStop: () => void recorder.stop() }}
             running={running}
+            unsavedChanges={unsavedChanges}
+            onSaveAndRun={onSave ? () => void saveAndRun() : undefined}
+            savingForRun={savingForRun}
+            fixture={
+              <FixturePicker
+                workflowDefinitionId={definitionId}
+                value={fixtureId}
+                onChange={setFixtureId}
+              />
+            }
+            fixtureSelected={fixtureId !== null}
             starting={controller.starting || recorder.status === 'starting'}
             cancelling={controller.cancelling}
             hasEvents={events.length > 0}
@@ -385,6 +460,16 @@ function TestSurface({ definitionId, slug }: TestTabProps) {
           />
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title="Stop the run and reset?"
+        description="The run is still going. Resetting stops it at its next step boundary and clears this view. Its trace stays available under Recent test runs."
+        confirmLabel="Stop and reset"
+        destructive
+        onConfirm={resetNow}
+      />
 
       <RunStatusBar
         status={live.status}

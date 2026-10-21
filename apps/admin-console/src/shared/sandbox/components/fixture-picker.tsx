@@ -14,6 +14,7 @@ import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { GatewayError } from '@/shared/api';
 import { useCreateFixture, useDeleteFixture, useFixtures } from '../api/hooks';
 import { DIALOG_SIZE_CLASS } from '@/shared/dialog/dialog-size';
+import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 
 /** Radix Select rejects an empty-string item value. */
 const NONE = '__none__';
@@ -41,6 +42,8 @@ export function FixturePicker({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [name, setName] = useState('');
   const [inputJson, setInputJson] = useState('{\n  \n}');
+  /** TASK-1080 F-25 — the fixture awaiting a delete confirmation (tenant-wide: other workflows may use it). */
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
   const fixtures = fixturesQuery.data?.data ?? [];
   // Tenant-wide fixtures (workflowDefinitionId: null) plus ones scoped to the selected definition.
@@ -79,6 +82,7 @@ export function FixturePicker({
     deleteFixture.mutate(fixtureId, {
       onSuccess: () => {
         toast.success('Fixture deleted.');
+        setPendingDelete(null);
         if (value === fixtureId) onChange(null);
       },
       onError: (error) => toast.error(error instanceof GatewayError ? error.message : 'Could not delete the fixture.'),
@@ -115,7 +119,7 @@ export function FixturePicker({
             size="icon"
             className="shrink-0"
             aria-label="Delete selected fixture"
-            onClick={() => handleDelete(value)}
+            onClick={() => setPendingDelete({ id: value, name: applicable.find((f) => f.id === value)?.name ?? 'this fixture' })}
             disabled={deleteFixture.isPending}
           >
             {deleteFixture.isPending ? <Spinner className="size-4" /> : <IconTrash className="size-4" aria-hidden />}
@@ -126,6 +130,20 @@ export function FixturePicker({
         <IconPlus className="size-4" aria-hidden />
         New fixture
       </Button>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(next) => {
+          if (!next) setPendingDelete(null);
+        }}
+        title="Delete this fixture?"
+        description={`“${pendingDelete?.name ?? ''}” is removed for everyone in this tenant, including other workflows that use it.`}
+        confirmLabel="Delete fixture"
+        destructive
+        isPending={deleteFixture.isPending}
+        onConfirm={() => {
+          if (pendingDelete) handleDelete(pendingDelete.id);
+        }}
+      />
       <Dialog
         open={dialogOpen}
         onOpenChange={(next) => {

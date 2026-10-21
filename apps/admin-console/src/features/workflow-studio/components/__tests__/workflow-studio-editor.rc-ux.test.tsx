@@ -224,9 +224,10 @@ describe('R-C #7 — the toolbar’s Hide PHI is the studio switch', () => {
   it('toggles pressed state', () => {
     renderEditor();
     const toggle = screen.getByRole('button', { name: /hide phi/i });
-    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    // TASK-1080 F-18 — PHI starts hidden.
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: /hide phi/i }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: /hide phi/i }).getAttribute('aria-pressed')).toBe('false');
   });
 
   it('0 axe violations in the decluttered Composer', async () => {
