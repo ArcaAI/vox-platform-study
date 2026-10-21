@@ -179,7 +179,7 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       return { accepted: 0, duplicates: segments.length, lastSegmentSeq: consultation.segmentSeqHead };
     }
 
-    const offsetMs = await this.recordingOffsetFor(consultation, input.sttSessionId);
+    const { offsetMs, encounterSeq } = await this.sessionBinding(consultation, input.sttSessionId);
     const declaredSpans = fresh.some((s) => !s.speaker) ? await this.declaredMicSpans(input.sttSessionId) : [];
     const ciphertexts = await this.encryptTexts(fresh.map((s) => s.text));
     const runKey = sttStreamRunKey(input.sttSessionId);
@@ -190,7 +190,9 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
         const entity = ContextItemFactory.CreateTranscriptSegment({
           tenantId: consultation.tenantId,
           consultationId: consultation.id,
-          encounterSeq: consultation.currentEncounterSeq,
+          // TASK-1092 N2 — the encounter that OWNED the session, never the one the consultation
+          // has moved on to by the time a late segment lands.
+          encounterSeq,
           segmentSeq: range.first + i,
           segmentKey: segmentKeyOf(input.sttSessionId, segment.utteranceIndex),
           content: segment.text,
@@ -285,9 +287,13 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       metaData: { sttRunKey: runKey },
     });
 
+    // TASK-1092 N2 — the encounter that owned this session. A late final of an EARLIER encounter
+    // must neither complete the current encounter's pending stop nor announce it.
+    const sessionEncounterSeq = await this.sessionEncounterSeq(consultation.id, input.sttSessionId);
+
     // Before `TranscriptionCreated`: its listeners may start the note (processing SUMMARIZING),
     // which this restore must never overwrite.
-    await this.completePendingStop(consultation.id);
+    await this.completePendingStop(consultation.id, sessionEncounterSeq);
 
     await this.settleSessionSpan(consultation, input.sttSessionId);
 
@@ -311,7 +317,7 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       } satisfies TranscriptionCreatedPayload);
     }
 
-    await this.emitEncounterStoppedIfPending(consultation.id);
+    await this.emitEncounterStoppedIfPending(consultation.id, sessionEncounterSeq);
     await this.markSessionFinal(consultation.id, input.sttSessionId);
 
     return rebuilt
@@ -601,11 +607,13 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
   }
 
   /**
-   * Where this STT session sits on the consultation recording timeline. The session's
-   * `TranscriptionJob.metaData.recordingOffsetMs` is authoritative; a session row without one
-   * is bound here, once, to the recording cursor as it stands at the session's first final.
+   * Where this STT session sits on the consultation: its offset on the recording timeline and the
+   * encounter that owns it. The session's `TranscriptionJob.metaData` is authoritative
+   * (`recordingOffsetMs` and `encounterSeq`, both stamped by the lifecycle `start` that bound the
+   * session); a job without them is bound here, ONCE, to the recording cursor and the current
+   * encounter as they stand at the session's first ingest (TASK-1092 N2).
    */
-  private async recordingOffsetFor(consultation: ConsultationEntity, sttSessionId: string): Promise<number> {
+  private async sessionBinding(consultation: ConsultationEntity, sttSessionId: string): Promise<{ offsetMs: number; encounterSeq: number }> {
     const [job] = await this.transcriptionJobRepository.findAll({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- repository filters / tx clients are untyped Prisma shapes
       filters: { streamSessionId: sttSessionId } as any,
@@ -613,12 +621,13 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       sort: [{ createdAt: 'desc' }],
     });
     const meta = (job?.metaData ?? {}) as Record<string, unknown>;
-    if (typeof meta.recordingOffsetMs === 'number') return meta.recordingOffsetMs;
-
-    const offset = consultation.recordingCursorMs ?? 0;
-    if (job) {
+    const boundOffset = typeof meta.recordingOffsetMs === 'number' ? meta.recordingOffsetMs : null;
+    const boundEncounter = typeof meta.encounterSeq === 'number' && meta.encounterSeq > 0 ? meta.encounterSeq : null;
+    const offsetMs = boundOffset ?? consultation.recordingCursorMs ?? 0;
+    const encounterSeq = boundEncounter ?? consultation.currentEncounterSeq;
+    if (job && (boundOffset === null || boundEncounter === null)) {
       try {
-        job.metaData = { ...meta, recordingOffsetMs: offset };
+        job.metaData = { ...meta, recordingOffsetMs: offsetMs, encounterSeq };
         await this.transcriptionJobRepository.update(job.id, job);
       } catch (error) {
         this.logger.warn({
@@ -628,7 +637,37 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
         });
       }
     }
-    return offset;
+    return { offsetMs, encounterSeq };
+  }
+
+  /**
+   * The encounter that owns an STT session (TASK-1092 N2): the job's bound `encounterSeq`, else the
+   * encounter its segments were stamped with. `null` when neither says — the caller then treats the
+   * session as the current encounter's, which is what it did before the binding existed.
+   */
+  private async sessionEncounterSeq(consultationId: string, sttSessionId: string): Promise<number | null> {
+    try {
+      const [job] = await this.transcriptionJobRepository.findAll({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- repository filters / tx clients are untyped Prisma shapes
+        filters: { streamSessionId: sttSessionId } as any,
+        limit: 1,
+        sort: [{ createdAt: 'desc' }],
+      });
+      const bound = (job?.metaData as Record<string, unknown> | null | undefined)?.encounterSeq;
+      if (typeof bound === 'number' && bound > 0) return bound;
+      const segment = (await this.contextItemRepository.findSegments(consultationId)).find(
+        (item) => (item.metaData as Record<string, unknown> | undefined)?.sttSessionId === sttSessionId && typeof item.encounterSeq === 'number',
+      );
+      return segment?.encounterSeq ?? null;
+    } catch (error) {
+      this.logger.warn({
+        message: 'transcript_record.session_encounter_unreadable',
+        consultationId,
+        sttSessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
   }
 
   /** One Transit round trip for the whole batch; `null` when encryption is skipped (dev/test). */
@@ -851,10 +890,12 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
    * `transcript_final`, exactly as a `complete` stop does. Skipped while a stop still waits in
    * `awaitFinal` — that stop does both itself. Best-effort: the transcript is already written.
    */
-  private async completePendingStop(consultationId: string): Promise<void> {
+  private async completePendingStop(consultationId: string, sessionEncounterSeq: number | null): Promise<void> {
     try {
       const consultation = await this.consultationRepository.findByIdOrNull(consultationId);
       if (!consultation || consultation.status !== ConsultationStatus.STOPPED) return;
+      // The pending stop is the CURRENT encounter's: an earlier encounter's late final is not its final.
+      if (sessionEncounterSeq !== null && sessionEncounterSeq !== consultation.currentEncounterSeq) return;
       if (consultation.processing !== ConsultationProcessing.FINALIZING_TRANSCRIPT) return;
       if (await this.isStopAwaiting(consultationId)) return;
 
@@ -919,10 +960,14 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
    * consultation is STOPPED and nobody has announced the encounter yet. The Redis claim makes
    * this and the lifecycle's own emission mutually exclusive.
    */
-  private async emitEncounterStoppedIfPending(consultationId: string): Promise<void> {
+  private async emitEncounterStoppedIfPending(consultationId: string, sessionEncounterSeq: number | null): Promise<void> {
     const consultation = await this.consultationRepository.findByIdOrNull(consultationId);
-    if (!consultation || consultation.status !== ConsultationStatus.STOPPED) return;
-    const encounterSeq = consultation.currentEncounterSeq;
+    if (!consultation) return;
+    // TASK-1092 N2 — an encounter before the current one has ended by definition (a later `open`
+    // appended its successor): its late final announces IT, whatever the consultation is doing now.
+    const earlier = sessionEncounterSeq !== null && sessionEncounterSeq < consultation.currentEncounterSeq;
+    if (!earlier && consultation.status !== ConsultationStatus.STOPPED) return;
+    const encounterSeq = earlier ? sessionEncounterSeq : consultation.currentEncounterSeq;
     if (!(await this.claim(encounterStoppedRedisKey(consultationId, encounterSeq)))) return;
     this.eventEmitter.emit(ConsultationPipelineEvent.EncounterStopped, {
       consultationId,

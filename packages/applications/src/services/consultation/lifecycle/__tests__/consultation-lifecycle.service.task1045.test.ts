@@ -285,7 +285,22 @@ describe('ConsultationLifecycleService — start', () => {
     await h.service.start(ID, { sttSessionId: 'stt-a' });
 
     expect(h.transcriptionJobs.update).toHaveBeenCalledTimes(1);
-    expect(h.transcriptionJobs.update).toHaveBeenCalledWith('job-a', expect.objectContaining({ metaData: { agentSlug: 'asr', recordingOffsetMs: 61_500 } }));
+    expect(h.transcriptionJobs.update).toHaveBeenCalledWith(
+      'job-a',
+      expect.objectContaining({ metaData: { agentSlug: 'asr', recordingOffsetMs: 61_500, encounterSeq: 1 } }),
+    );
+  });
+
+  it('TASK-1092 N2 — binds the session job to the encounter it records', async () => {
+    const h = makeHarness(consultation({ status: ConsultationStatus.STOPPED, currentEncounterSeq: 2, recordingCursorMs: 9_000 } as Partial<Row>));
+    const job = { id: 'job-a', streamSessionId: 'stt-a', metaData: { recordingOffsetMs: 9_000 } as Record<string, unknown> };
+    h.transcriptionJobs.findAll.mockImplementation(async (query?: { filters?: { streamSessionId?: string } }) =>
+      query?.filters?.streamSessionId === 'stt-a' ? [job] : [],
+    );
+
+    await h.service.start(ID, { sttSessionId: 'stt-a' });
+
+    expect(h.transcriptionJobs.update).toHaveBeenCalledWith('job-a', expect.objectContaining({ metaData: { recordingOffsetMs: 9_000, encounterSeq: 2 } }));
   });
 
   it('stamps the current encounter with the recording cursor as its recording start when it has none', async () => {
@@ -297,9 +312,9 @@ describe('ConsultationLifecycleService — start', () => {
     expect(h.encounters.update).toHaveBeenCalledWith('enc-2', expect.objectContaining({ recordingStartMs: 61_500 }));
   });
 
-  it('never overwrites a recordingOffsetMs the session job already carries', async () => {
+  it('never overwrites a recordingOffsetMs (or encounterSeq) the session job already carries', async () => {
     const h = makeHarness(consultation({ status: ConsultationStatus.STOPPED, recordingCursorMs: 61_500 } as Partial<Row>));
-    const job = { id: 'job-a', streamSessionId: 'stt-a', metaData: { recordingOffsetMs: 12_000 } };
+    const job = { id: 'job-a', streamSessionId: 'stt-a', metaData: { recordingOffsetMs: 12_000, encounterSeq: 1 } };
     h.transcriptionJobs.findAll.mockImplementation(async (query?: { filters?: { streamSessionId?: string } }) =>
       query?.filters?.streamSessionId === 'stt-a' ? [job] : [],
     );

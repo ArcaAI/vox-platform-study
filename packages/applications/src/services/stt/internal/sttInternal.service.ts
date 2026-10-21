@@ -479,7 +479,10 @@ export class SttInternalService extends BaseService implements ISttInternalServi
       source: ContextItemSource.TRANSCRIPTION,
       content: dto.transcriptText,
     });
-    await this.stampCurrentEncounter(contextItem, consultationId);
+    // TASK-1092 N2 — the session's own encounter (bound at `start`), else the current one.
+    const sessionEncounterSeq = sttSessionId === null ? null : await this.sessionEncounterSeq(sttSessionId);
+    if (sessionEncounterSeq !== null) contextItem.encounterSeq = sessionEncounterSeq;
+    else await this.stampCurrentEncounter(contextItem, consultationId);
 
     contextItem.metaData = sttSessionId === null ? { subType: STT_AGGREGATE_SUBTYPE } : { subType: STT_AGGREGATE_SUBTYPE, sttSessionId };
 
@@ -510,7 +513,7 @@ export class SttInternalService extends BaseService implements ISttInternalServi
     if (sttSessionId !== null && this.transcriptRecord && dto.tenantId) {
       const startedAt = await this.streamSessionStartedAt(sttSessionId);
       const final = await this.transcriptRecord.onSessionFinal({ tenantId: dto.tenantId, consultationId, sttSessionId });
-      const encounterSeq = await this.currentEncounterSeq(consultationId);
+      const encounterSeq = sessionEncounterSeq ?? (await this.currentEncounterSeq(consultationId));
       await this.recordRun({
         tenantId: dto.tenantId,
         runKey: sttStreamRunKey(sttSessionId),
@@ -563,6 +566,27 @@ export class SttInternalService extends BaseService implements ISttInternalServi
       // swallow-ok: bookkeeping only — the run record is written with what is known.
     }
     return { at: new Date(), known: false, servedBy: null };
+  }
+
+  /**
+   * TASK-1092 N2 — the encounter that owns a streaming session: its job's `metaData.encounterSeq`
+   * (stamped by the lifecycle `start`, or by the transcript record at the session's first ingest).
+   * `null` when the job carries none or cannot be read.
+   */
+  private async sessionEncounterSeq(sttSessionId: string): Promise<number | null> {
+    try {
+      const [job] = await this.jobRepository.findAll({
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- streamSessionId is not in the generated filter type
+        filters: { streamSessionId: sttSessionId } as any,
+        limit: 1,
+        sort: [{ createdAt: 'desc' }],
+      });
+      const bound = (job?.metaData as Record<string, unknown> | null | undefined)?.encounterSeq;
+      return typeof bound === 'number' && bound > 0 ? bound : null;
+    } catch {
+      // swallow-ok: the transcript falls back to the current encounter, as it did before the binding.
+      return null;
+    }
   }
 
   /** The consultation's current encounter, for a run record; `null` when it cannot be read. */
@@ -1129,7 +1153,8 @@ export class SttInternalService extends BaseService implements ISttInternalServi
         audioRecordingId,
         mediaId,
         durationMs: dto.durationMs ?? 0,
-        encounterSeq: consultation.currentEncounterSeq,
+        // TASK-1092 N2 — a capture uploaded after the next encounter opened is still its session's.
+        encounterSeq: (dto.sttSessionId ? await this.sessionEncounterSeq(dto.sttSessionId) : null) ?? consultation.currentEncounterSeq,
         sttSessionId: dto.sttSessionId ?? '',
       });
     } catch (error) {
