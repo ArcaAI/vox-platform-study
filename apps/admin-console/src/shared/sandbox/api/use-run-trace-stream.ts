@@ -102,9 +102,9 @@ export function useRunTraceStream(runId: string | null): RunTraceStream {
       }
     };
 
-    const fail = (message: string): void => {
+    const fail = (message: string, retryable = true): void => {
       if (abort.signal.aborted || terminalRef.current) return;
-      if (attempt < MAX_RETRIES) {
+      if (retryable && attempt < MAX_RETRIES) {
         attempt += 1;
         setStatus('connecting');
         retryTimer = setTimeout(() => {
@@ -127,15 +127,27 @@ export function useRunTraceStream(runId: string | null): RunTraceStream {
           body: JSON.stringify({ scope: runTraceStreamScope(runId as string) }),
           signal: abort.signal,
         });
-        if (!response.ok) throw new Error(`Stream ticket request failed (${response.status})`);
+        if (!response.ok) {
+          // A 4xx is a decision (not signed in, no access, bad scope) — retrying cannot change it.
+          // Only a 5xx is worth another try.
+          if (response.status >= 400 && response.status < 500) {
+            fail('You do not have access to this run\u2019s live trace.', false);
+            return;
+          }
+          throw new Error('The trace service is temporarily unavailable.');
+        }
         ticket = ((await response.json()) as { ticket: string }).ticket;
       } catch (mintError) {
         if (abort.signal.aborted) return;
-        fail(mintError instanceof Error ? mintError.message : 'Failed to mint a stream ticket');
+        fail(mintError instanceof Error ? mintError.message : 'The trace connection could not be opened.');
         return;
       }
       if (abort.signal.aborted || terminalRef.current) return;
 
+      if (typeof EventSource === 'undefined') {
+        fail('This browser cannot open a live trace.', false);
+        return;
+      }
       const next = new EventSource(traceUrl(runId as string, cursorRef.current, ticket));
       source = next;
       next.onopen = () => {

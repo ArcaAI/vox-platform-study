@@ -124,6 +124,24 @@ describe('useRunTraceStream', () => {
     expect(result.current.cursor).toBe(3);
   });
 
+  it('fails fast on a 4xx ticket mint — no retry loop, plain-language error', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 403 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { result } = renderHook(() => useRunTraceStream('run-1'));
+    await waitFor(() => expect(result.current.status).toBe('error'));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.current.error).not.toMatch(/\b403\b/);
+    await new Promise((resolve) => setTimeout(resolve, 1_300));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a 5xx ticket mint', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 503 }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderHook(() => useRunTraceStream('run-1'));
+    await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(1), { timeout: 3_000 });
+  });
+
   it('closes on the terminal event and does not reconnect', async () => {
     const { result } = renderHook(() => useRunTraceStream('run-1'));
     await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
