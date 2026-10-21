@@ -148,11 +148,6 @@ function AssignmentMatrixBody() {
       footer={
         <StatusFooter
           start={<span>Department cells override the tenant default; the tenant default overrides the platform default.</span>}
-          end={
-            <span aria-hidden className="font-mono">
-              PATCH requires If-Match
-            </span>
-          }
         />
       }
     >

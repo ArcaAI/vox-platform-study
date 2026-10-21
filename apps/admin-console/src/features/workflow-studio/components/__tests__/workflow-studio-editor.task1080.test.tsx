@@ -253,3 +253,65 @@ describe('WorkflowStudioEditor — entitlements reach the palette (F-12)', () =>
     await waitFor(() => expect(palette.last?.entitledFeatureKeys).toEqual(new Set(['workflow.webhook'])));
   });
 });
+
+describe('WorkflowStudioEditor — confirmations are dialogs, not window.confirm (F-30, F-33)', () => {
+  function conflictThenFresh() {
+    return installFetchMock((call, all) => {
+      if (call.method === 'PATCH' && patches(all).length === 1) return Response.json({ message: 'Precondition Failed' }, { status: 412 });
+      if (call.method === 'PATCH') return Response.json({ id: 'd-1', version: 4 }, { headers: { etag: '"4"' } });
+      if (call.method === 'GET' && /\/admin\/workflow-definitions\/d-1$/.test(call.path)) {
+        return Response.json(withSettings(SERVER_SETTINGS, { version: 3 }), { headers: { etag: '"3"' } });
+      }
+      return undefined;
+    });
+  }
+
+  it('Reload latest asks in a dialog and reloads only on confirm', async () => {
+    const confirm = vi.fn();
+    vi.stubGlobal('confirm', confirm);
+    const calls = conflictThenFresh();
+    renderWithProviders(<WorkflowStudioEditor definition={withSettings(LOADED_SETTINGS)} etag='"1"' registryNodes={[NOTE]} />);
+    moveNode();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: /reload latest/i }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(calls.some((call) => call.method === 'GET' && /\/d-1$/.test(call.path))).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: /discard and reload/i }));
+    await waitFor(() => expect(screen.getByText('All changes saved.')).toBeTruthy());
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('Overwrite anyway asks before replacing the other admin’s version', async () => {
+    const calls = conflictThenFresh();
+    renderWithProviders(<WorkflowStudioEditor definition={withSettings(LOADED_SETTINGS)} etag='"1"' registryNodes={[NOTE]} />);
+    moveNode();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: /overwrite anyway/i }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(patches(calls)).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: /overwrite their changes/i }));
+    await waitFor(() => expect(patches(calls)).toHaveLength(2));
+    expect(patches(calls)[1].headers['if-match']).toBe('"3"');
+  });
+
+  it('leaving a dirty buffer asks in a dialog', async () => {
+    const confirm = vi.fn();
+    vi.stubGlobal('confirm', confirm);
+    installFetchMock();
+    renderWithProviders(<WorkflowStudioEditor definition={withSettings(LOADED_SETTINGS)} etag='"1"' registryNodes={[NOTE]} />);
+    moveNode();
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More workflow actions' }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New workflow' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(push).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: /leave without saving/i }));
+    expect(push).toHaveBeenCalledWith('/workflow-studio/new');
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('F-28: the footer carries no endpoint strings', () => {
+    installFetchMock();
+    renderWithProviders(<WorkflowStudioEditor definition={withSettings(LOADED_SETTINGS)} etag='"1"' registryNodes={[NOTE]} />);
+    expect(screen.queryByText(/PATCH \/admin/)).toBeNull();
+  });
+});

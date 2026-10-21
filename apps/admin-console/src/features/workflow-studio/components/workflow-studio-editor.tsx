@@ -81,6 +81,7 @@ import { layoutWorkflowGraph } from '@arcaai/ui/components/workflow-canvas';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
+import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { GatewayError } from '@/shared/api';
 import { FloatingPane, type FloatingPaneFootprint } from '@/shared/floating-pane';
 import { useStudioShortcuts, useUnsavedChangesGuard } from '../hooks';
@@ -99,7 +100,6 @@ import {
 import { getWorkflowDefinition } from '../api/client';
 import { useEntitledFeatureKeys } from '../api/entitlements';
 import { workflowStudioKeys } from '../api/keys';
-import { confirmLeave } from '../hooks/use-unsaved-changes-guard';
 import { CORE_PALETTE_KEY } from '../lib/palette-keys';
 import { fromWorkflowGraph, toWorkflowGraph } from '../lib/graph-serialization';
 import { layoutClusteredGraph } from '../lib/ensure-canvas-layout';
@@ -520,9 +520,13 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
   useUnsavedChangesGuard(leaveBlocked);
   // TASK-965 WS-1 (WF-7) — every programmatic navigation this editor issues ("New", "Edit as new
   // draft", clone, import, the workflow switcher) asks the same question the anchor guard asks.
+  // TASK-1080 F-30 — the question is an in-page dialog (focus-managed, styled, testable), never the
+  // browser's blocking `window.confirm`. `leaveTarget` is where the admin asked to go.
+  const [leaveTarget, setLeaveTarget] = useState<string | null>(null);
   const navigate = useCallback(
     (href: string) => {
-      if (confirmLeave(leaveBlocked)) router.push(href);
+      if (leaveBlocked) setLeaveTarget(href);
+      else router.push(href);
     },
     [leaveBlocked, router],
   );
@@ -949,8 +953,10 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
   async function fetchLatestRow() {
     return queryClient.fetchQuery({ queryKey: workflowStudioKeys.detail(definition.id), queryFn: () => getWorkflowDefinition(definition.id), staleTime: 0 });
   }
+  // TASK-1080 F-30 / F-33 — both escapes discard someone's work, so both ask in a dialog first.
+  const [occConfirm, setOccConfirm] = useState<'reload' | 'overwrite' | null>(null);
   async function handleReloadLatest() {
-    if (!window.confirm('Reload the latest version and discard your unsaved edits?')) return;
+    setOccConfirm(null);
     try {
       const fresh = await fetchLatestRow();
       // TASK-1080 F-02 — `graph.settings` comes back WITH the graph. Hydrating without it left the
@@ -975,6 +981,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
     }
   }
   async function handleOverwriteAnyway() {
+    setOccConfirm(null);
     try {
       const fresh = await fetchLatestRow();
       const latestEtag = fresh.etag ?? etagOf(fresh.data);
@@ -1073,7 +1080,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
           }
           statusBanner={
             <>
-              {save.paused ? <OccConflictAlert error={save.lastError} onReload={() => void handleReloadLatest()} onOverwrite={() => void handleOverwriteAnyway()} /> : null}
+              {save.paused ? <OccConflictAlert error={save.lastError} onReload={() => setOccConfirm('reload')} onOverwrite={() => setOccConfirm('overwrite')} /> : null}
               {readOnly ? (
                 <div role="status" className="border-warning/40 bg-warning/10 text-warning-strong flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
                   <IconLock aria-hidden="true" className="size-4 shrink-0" />
@@ -1135,11 +1142,6 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                     {report ? `${errorCount} error${errorCount === 1 ? '' : 's'}, ${warningCount} warning${warningCount === 1 ? '' : 's'}` : 'Not yet validated'}
                   </button>
                 </>
-              }
-              end={
-                <span aria-hidden className="font-mono">
-                  PATCH /admin/workflow-definitions/{definition.id}
-                </span>
               }
             />
           }
@@ -1292,6 +1294,37 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
             activated={publishedActive}
             exposable={definition.paletteKey === CORE_PALETTE_KEY}
             paletteKey={definition.paletteKey}
+          />
+          <ConfirmDialog
+            open={occConfirm === 'reload'}
+            onOpenChange={(next) => !next && setOccConfirm(null)}
+            title="Discard your edits and reload?"
+            description="The latest version — saved by another admin — replaces the canvas, its settings and the details. Your unsaved edits are lost."
+            confirmLabel="Discard and reload"
+            destructive
+            onConfirm={() => handleReloadLatest()}
+          />
+          <ConfirmDialog
+            open={occConfirm === 'overwrite'}
+            onOpenChange={(next) => !next && setOccConfirm(null)}
+            title="Overwrite the other admin’s changes?"
+            description="Your canvas is saved over the newer version. Whatever they changed since you opened this workflow is lost."
+            confirmLabel="Overwrite their changes"
+            destructive
+            onConfirm={() => handleOverwriteAnyway()}
+          />
+          <ConfirmDialog
+            open={leaveTarget !== null}
+            onOpenChange={(next) => !next && setLeaveTarget(null)}
+            title="Leave without saving?"
+            description="This workflow has unsaved changes. Leaving now discards them."
+            confirmLabel="Leave without saving"
+            destructive
+            onConfirm={() => {
+              const target = leaveTarget;
+              setLeaveTarget(null);
+              if (target) router.push(target);
+            }}
           />
           <VersionHistorySheet slug={definition.slug} currentDefinitionId={definition.id} open={historyOpen} onOpenChange={setHistoryOpen} />
           <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} readOnly={readOnly} />
