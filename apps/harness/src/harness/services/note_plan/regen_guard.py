@@ -573,7 +573,7 @@ class _Statement:
     dated: bool
 
 
-def _without_fact_ids(text: str) -> str:
+def without_fact_ids(text: str) -> str:
     """``text`` without a ledger fact id or row prefix ("E1-F24 plan: ") outside its citations."""
     out: list[str] = []
     at = 0
@@ -589,7 +589,7 @@ def _statements(section: str) -> list[_Statement]:
     and the sentence's closing citations when it carries none of its own. A ledger fact id copied
     into the prose is never part of one (TASK-1079 r17)."""
     found: list[_Statement] = []
-    for sentence in _SENTENCE_STOP.split(_without_fact_ids(section).strip()):
+    for sentence in _SENTENCE_STOP.split(without_fact_ids(section).strip()):
         sentence = sentence.strip()
         if not sentence:
             continue
