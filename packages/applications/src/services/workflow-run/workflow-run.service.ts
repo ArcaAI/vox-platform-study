@@ -2,7 +2,15 @@ import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Opt
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import { OptimisticConcurrencyException } from '@arcaai/exceptions';
-import { ResourceType, SysEventType, WorkflowRunEntity, WorkflowRunFactory, WorkflowRunKind, WorkflowRunRepository, WorkflowRunStatus } from '@arcaai/domains';
+import {
+  ResourceType,
+  SysEventType,
+  WorkflowRunEntity,
+  WorkflowRunFactory,
+  WorkflowRunKind,
+  WorkflowRunRepository,
+  WorkflowRunStatus,
+} from '@arcaai/domains';
 import { BaseService } from '../../common';
 import { buildCursorFindAllProps, clampCursorLimit, CursorPage, decodeCursor, MAX_CURSOR_LIMIT, toCursorPage } from '../../common/cursorPagination';
 import { IActiveUserContext } from '../../interfaces';
@@ -130,7 +138,7 @@ export function foldStepsIntoNodeRollups(steps: AgentTrajectoryStepResponse[]): 
   const groups: RunNodeRollupResponse[] = [];
   for (const step of steps) {
     const previous = groups[groups.length - 1];
-    if (previous && previous.nodeType === step.name) {
+    if (previous && previous.nodeType === step.name && previous.nodeId === (step.nodeId ?? null)) {
       previous.status = step.status;
       previous.endedAt = step.endedAt;
       previous.durationMs = step.durationMs;
@@ -141,6 +149,7 @@ export function foldStepsIntoNodeRollups(steps: AgentTrajectoryStepResponse[]): 
     }
     const group = new RunNodeRollupResponse();
     group.nodeType = step.name;
+    group.nodeId = step.nodeId ?? null;
     group.order = groups.length;
     group.status = step.status;
     group.startedAt = step.startedAt;
@@ -237,9 +246,16 @@ export class WorkflowRunService extends BaseService implements IWorkflowRunServi
     return WorkflowRunDtoMapper.toResponse(entity);
   }
 
-  async getRunForReader(tenantId: string, runId: string): Promise<{ run: WorkflowRunResponse; startedBy: RunPrincipal | null; onBehalfOf: RunPrincipal | null }> {
+  async getRunForReader(
+    tenantId: string,
+    runId: string,
+  ): Promise<{ run: WorkflowRunResponse; startedBy: RunPrincipal | null; onBehalfOf: RunPrincipal | null }> {
     const entity = await this.findRunOrThrow(tenantId, runId);
-    return { run: WorkflowRunDtoMapper.toResponse(entity), startedBy: readRunStartedBy(entity.metaData), onBehalfOf: readRunOnBehalfOf(entity.metaData) };
+    return {
+      run: WorkflowRunDtoMapper.toResponse(entity),
+      startedBy: readRunStartedBy(entity.metaData),
+      onBehalfOf: readRunOnBehalfOf(entity.metaData),
+    };
   }
 
   async getRunRequestBodyHash(tenantId: string, runId: string): Promise<string | null> {

@@ -220,6 +220,8 @@ export class AgentTrajectoryService extends BaseService implements IAgentTraject
         payloadRef: step.payloadRef ?? undefined,
         errorCode: step.errorCode ?? undefined,
         correlationId: step.correlationId ?? undefined,
+        // TASK-1088 — the authored node id rides `_metadata` (no column): the run rollup reads it back.
+        metaData: step.nodeId ? { nodeId: step.nodeId } : undefined,
       }),
     );
 

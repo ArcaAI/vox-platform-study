@@ -29,6 +29,7 @@ export class AgentTrajectoryDtoMapper {
       stats: (e.stats ?? null) as JsonValue | null,
       errorCode: e.errorCode ?? null,
       correlationId: e.correlationId ?? null,
+      nodeId: typeof e.metaData?.nodeId === 'string' ? e.metaData.nodeId : null,
       createdAt: toIso(e.createdAt),
     };
   }

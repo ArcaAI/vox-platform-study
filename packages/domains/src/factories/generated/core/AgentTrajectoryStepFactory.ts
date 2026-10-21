@@ -25,6 +25,7 @@ export interface CreateAgentTrajectoryStepProps extends BaseEntityFactoryCreateP
   errorCode?: IAgentTrajectoryStepEntity['errorCode'];
   correlationId?: IAgentTrajectoryStepEntity['correlationId'];
   Tenant?: IAgentTrajectoryStepEntity['Tenant'];
+  metaData?: IAgentTrajectoryStepEntity['metaData'];
 
   createdAt?: IAgentTrajectoryStepEntity['createdAt'];
   createdBy?: IAgentTrajectoryStepEntity['createdBy'];
@@ -43,6 +44,7 @@ export class AgentTrajectoryStepFactory {
 
     return new AgentTrajectoryStepEntity({
       id,
+      metaData: props.metaData,
 
       createdAt: now,
       updatedAt: now,

@@ -61,6 +61,9 @@ export class AgentTrajectoryStepEntity extends BaseTenantEntity {
   private _payloadRef?: IAgentTrajectoryStepEntity['payloadRef'];
   private _errorCode?: IAgentTrajectoryStepEntity['errorCode'];
   private _correlationId?: IAgentTrajectoryStepEntity['correlationId'];
+  // TASK-1088 — `IBaseEntity.metaData` is not wired on BaseEntity; wired locally (AiModelEntity pattern)
+  // so the step's authored `nodeId` survives the DB round-trip.
+  private _metaData?: IAgentTrajectoryStepEntity['metaData'];
 
   constructor(init: IAgentTrajectoryStepEntity) {
     super(init);
@@ -79,6 +82,15 @@ export class AgentTrajectoryStepEntity extends BaseTenantEntity {
     this._payloadRef = init.payloadRef;
     this._errorCode = init.errorCode;
     this._correlationId = init.correlationId;
+    this._metaData = init.metaData;
+  }
+
+  get metaData(): IAgentTrajectoryStepEntity['metaData'] {
+    return this._metaData;
+  }
+
+  set metaData(value: IAgentTrajectoryStepEntity['metaData']) {
+    this.setProperty('metaData', value);
   }
 
   get consultationId(): IAgentTrajectoryStepEntity['consultationId'] {

@@ -1895,6 +1895,11 @@
           "name": {
             "type": "string"
           },
+          "nodeId": {
+            "description": "The authored graph node id this step ran for (null on steps recorded before TASK-1088).",
+            "nullable": true,
+            "type": "string"
+          },
           "runId": {
             "description": "Empty-string sentinel for non-Temporal sessions.",
             "type": "string"
@@ -28311,6 +28316,11 @@
             "type": "string"
           },
           "errorCode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "nodeId": {
+            "description": "The authored graph node id of this group (exact identity); null on runs recorded before TASK-1088 — callers fall back to a derived correlation.",
             "nullable": true,
             "type": "string"
           },

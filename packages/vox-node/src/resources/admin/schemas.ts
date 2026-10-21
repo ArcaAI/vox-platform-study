@@ -475,6 +475,8 @@ export interface AgentTrajectoryStepResponse {
   errorCode?: string | null;
   id: string;
   name: string;
+  /** The authored graph node id this step ran for (null on steps recorded before TASK-1088). */
+  nodeId?: string | null;
   /** Empty-string sentinel for non-Temporal sessions. */
   runId: string;
   /** Per-(sessionId, runId) monotonic sequence. */
@@ -7642,6 +7644,8 @@ export interface RunNodeRollupResponse {
   /** Last attempt's end (ISO-8601), null while in-flight. */
   endedAt?: string | null;
   errorCode?: string | null;
+  /** The authored graph node id of this group (exact identity); null on runs recorded before TASK-1088 — callers fall back to a derived correlation. */
+  nodeId?: string | null;
   /** The trajectory step name (node TYPE) — see class doc: not a per-node id. */
   nodeType: string;
   /** 0-based position of this node group in the run's step order. */
