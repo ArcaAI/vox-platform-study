@@ -83,7 +83,7 @@ import { IUsageLedgerService } from '../usageLedger/IUsageLedgerService';
 import { IComputeDeviceResolver } from '../usageLedger/compute-device.resolver';
 import { ActionConfirmationService } from '../settings-registry/action-confirmation.service';
 import { IGovernedPromptRegistry } from '../governed-prompt/IGovernedPromptRegistry';
-import type { IGovernedPromptRegistry as IGovernedPromptRegistryPort } from '../governed-prompt/IGovernedPromptRegistry';
+import type { GovernedScreeningResult, IGovernedPromptRegistry as IGovernedPromptRegistryPort } from '../governed-prompt/IGovernedPromptRegistry';
 import { templateBodyPieces } from '../governed-prompt/governed-pieces';
 import type { ComputeAugmentedBatch } from '../usageLedger/compute-units';
 import type { UsageEventBatchInput } from '../usageLedger/dto';
@@ -1198,12 +1198,21 @@ export class PromptManagementService extends BaseService implements IPromptManag
     this.assertOwnedByTenant(template, id);
     this.assertCanMutate(template);
 
+    // TASK-1085 — an UNSAVED edit replaces the draft for this run only. It is not a version, so it
+    // cannot also pin one.
+    if (dto.inline !== undefined && dto.versionNumber !== undefined) {
+      throw new ArgumentInvalidException('Provide either inline or versionNumber, not both.');
+    }
+
     // B2 — an immutable PromptVersion snapshot instead of the mutable draft
     // when `versionNumber` is supplied. Variable declarations follow the
     // version's own `variables` when present, else the template's.
     let content = template.content ?? '';
     let declaredVariables = template.variables as Record<string, unknown> | null;
-    if (dto.versionNumber !== undefined) {
+    if (dto.inline !== undefined) {
+      content = dto.inline.content;
+      declaredVariables = (dto.inline.variables ?? []) as unknown as Record<string, unknown>;
+    } else if (dto.versionNumber !== undefined) {
       const version = await this.promptVersionRepository.findByVersionNumber(id, dto.versionNumber);
       if (!version) {
         throw new NotFoundException(`Prompt version ${dto.versionNumber} not found for template ${id}`);
@@ -1218,6 +1227,12 @@ export class PromptManagementService extends BaseService implements IPromptManag
     const sampleInput = dto.goldenCaseId ? await this.loadGoldenCaseSampleInput(dto.goldenCaseId) : dto.sampleInput;
 
     const prompt = this.renderTestPrompt(content, dto.variables, sampleInput, declaredVariables, id);
+    // TASK-1085 R1 — an unsaved body is authored text no screen has seen. It is screened HERE,
+    // synchronously, before the model is resolved or anything is generated (a dry run included, so
+    // the author learns of a refusal before spending a real run). Validate only: it is not a version.
+    if (dto.inline !== undefined) {
+      await this.assertInlineBodyScreened(template, content);
+    }
     const { provider, model, generation, agentSlug } = await this.resolveTestTextTarget({
       provider: dto.provider,
       model: dto.model,
@@ -1226,8 +1241,9 @@ export class PromptManagementService extends BaseService implements IPromptManag
 
     // Defect 4 — a dry run generates NOTHING. The author gets the exact prompt
     // that would have been sent; no job, no tokens, no cost.
+    const inlineFlag = dto.inline !== undefined ? { inline: true } : {};
     if (dto.dryRun) {
-      return { mode: 'dry-run', provider, model, assembledPrompt: prompt };
+      return { mode: 'dry-run', provider, model, assembledPrompt: prompt, ...inlineFlag };
     }
 
     // TASK-890 §3.13 (OD-E) — a prompt-bench run is a production inference
@@ -1239,7 +1255,7 @@ export class PromptManagementService extends BaseService implements IPromptManag
     }
 
     const { taskId, streamUrl } = await this.submitTextGenerationJob(prompt, provider, model, generation, agentSlug);
-    return { mode: 'stream', provider, model, assembledPrompt: prompt, taskId, streamUrl };
+    return { mode: 'stream', provider, model, assembledPrompt: prompt, taskId, streamUrl, ...inlineFlag };
   }
 
   /**
@@ -1271,8 +1287,16 @@ export class PromptManagementService extends BaseService implements IPromptManag
     // dimensions (`jsonExpected` from the content, `variableCoverage` from the
     // declared variables) are properties of what ran — not of whatever the
     // mutable draft happens to say by the time the stream finishes.
+    if (dto.inline !== undefined && dto.versionNumber !== undefined) {
+      throw new ArgumentInvalidException('Provide either inline or versionNumber, not both.');
+    }
     let scoredContent = template.content;
     let scoredVariables = template.variables as Record<string, unknown> | null;
+    if (dto.inline !== undefined) {
+      // TASK-1085 — the run tested an unsaved edit: score THAT, then record the run without
+      // touching the saved row (see `finalizeInlineTest`).
+      return this.finalizeInlineTest(id, template, dto.taskId, dto.inline.content, dto.inline.variables ?? []);
+    }
     if (dto.versionNumber !== undefined) {
       const version = await this.promptVersionRepository.findByVersionNumber(id, dto.versionNumber);
       if (!version) {
@@ -1327,6 +1351,51 @@ export class PromptManagementService extends BaseService implements IPromptManag
   }
 
   /**
+   * TASK-1085 — finalize a run of an UNSAVED edit.
+   *
+   * Scored against the edit that ran, metered and recorded exactly like any test run — but the row
+   * is NOT written: `lastTestScore/lastTestOutput/lastTestAt` describe the saved draft, and stamping
+   * an unsaved edit's output there would misreport what the saved prompt does. Nothing changed, so
+   * the audit is a forced-audit READ of the template marked `inline`, never a `ResourceUpdated`.
+   */
+  private async finalizeInlineTest(
+    id: string,
+    template: PromptTemplateEntity,
+    taskId: string,
+    content: string,
+    variables: readonly unknown[],
+  ): Promise<PromptTestResultResponse> {
+    const taskOutput = await this.fetchTextTaskOutput(taskId);
+    const output = taskOutput.content;
+    const { score, metrics } = this.scoreOutput(output, {
+      category: template.category,
+      content,
+      variables: variables as unknown as Record<string, unknown>,
+    });
+    const testedAt = new Date();
+
+    this.broadcastSysEvent(SysEventType.ResourceViewed, {
+      resourceId: id,
+      forceAuditLog: true,
+      data: { action: 'test', inline: true, score },
+    });
+
+    await this.recordPromptTestUsage(taskOutput, taskId);
+    const runMetrics = await this.measureAndRecordTestRun(id, null, taskOutput, true);
+
+    return {
+      id: template.id,
+      score,
+      output,
+      testedAt: testedAt.toISOString(),
+      version: template.version,
+      metrics,
+      inline: true,
+      ...(runMetrics ? { runMetrics } : {}),
+    };
+  }
+
+  /**
    * TASK-1083 — measure a finalized test run and persist it as a `PromptUsageRecord`.
    *
    * The record is what "Recent runs" reads, so a test run only shows up there (with its latency and
@@ -1339,6 +1408,8 @@ export class PromptManagementService extends BaseService implements IPromptManag
     templateId: string,
     versionNumber: number | null,
     taskOutput: { provider: string | null; model: string | null; promptTokens: number; completionTokens: number; usageDetail: unknown },
+    // TASK-1085 — the run tested an unsaved edit; the record says so.
+    inline = false,
   ): Promise<RunMetricsResponse | null> {
     const tenantId = this.tenantId;
     if (!this.runMetricsService || !tenantId) return null;
@@ -1365,7 +1436,7 @@ export class PromptManagementService extends BaseService implements IPromptManag
         promptTemplateId: templateId,
         promptVersionNumber: versionNumber,
         doctorId: this.requestUserId ?? null,
-        metaData: { source: RUN_METRICS_SOURCE_PROMPT_TEST, runMetrics },
+        metaData: { source: RUN_METRICS_SOURCE_PROMPT_TEST, ...(inline ? { inline: true } : {}), runMetrics },
       });
       await this.promptUsageRecordRepository.create(record);
     } catch (error) {
@@ -1433,6 +1504,8 @@ export class PromptManagementService extends BaseService implements IPromptManag
       createdAt: r.createdAt.toISOString(),
       // TASK-1083 — a test run's server-measured metrics; null for a consultation resolution.
       ...readPersistedRunMetrics(r.metaData),
+      // TASK-1085 — a test run of an unsaved edit.
+      ...((r.metaData as { inline?: unknown } | null)?.inline === true ? { inline: true } : {}),
     }));
 
     return new Paginated({ count, page, limit, data });
@@ -2105,6 +2178,35 @@ export class PromptManagementService extends BaseService implements IPromptManag
     const result = await this.governedPrompts.screenAndRegister(template.tenantId, templateBodyPieces(template.content, template.id), {
       judgeMedicalScope: true,
     });
+    this.throwIfScreeningFailed(result, {
+      unavailable: 'Prompt screening is unavailable, so the template cannot be approved yet.',
+      refused: 'Prompt screening refused the template — approval blocked.',
+    });
+  }
+
+  /**
+   * TASK-1085 R1 — screen an UNSAVED body before it runs, under the template's tenant, in the same
+   * pointer mode as an approved body. VALIDATE, never register: the edit is not a version, and a
+   * registered PASS would govern a body nobody saved. Fail-closed: with no screening capability wired
+   * the run is refused (503), never sent unscreened. Same refusal shape as approve.
+   */
+  private async assertInlineBodyScreened(template: PromptTemplateEntity, content: string): Promise<void> {
+    if (!this.governedPrompts?.validateAuthoredPieces) {
+      throw new ServiceUnavailableException({
+        message: 'Prompt screening is unavailable, so an unsaved edit cannot be tested. Save it, or try again later.',
+        code: 'PROMPT_SCREENING_UNAVAILABLE',
+        findings: [],
+      });
+    }
+    const result = await this.governedPrompts.validateAuthoredPieces(template.tenantId, templateBodyPieces(content, template.id));
+    this.throwIfScreeningFailed(result, {
+      unavailable: 'Prompt screening is unavailable, so this unsaved edit cannot be tested yet.',
+      refused: 'Prompt screening refused this edit — the test did not run.',
+    });
+  }
+
+  /** A content verdict is 409 `PROMPT_SCREENING_REFUSED`; a guardrail that could not answer is 503. */
+  private throwIfScreeningFailed(result: GovernedScreeningResult, messages: { unavailable: string; refused: string }): void {
     if (result.passed) return;
     const findings = result.findings.map(({ code, reason, digest, check, regions }) => ({
       code,
@@ -2115,14 +2217,14 @@ export class PromptManagementService extends BaseService implements IPromptManag
     }));
     if (findings.every((finding) => finding.code === 'PROMPT_SCREENING_UNAVAILABLE')) {
       throw new ServiceUnavailableException({
-        message: 'Prompt screening is unavailable, so the template cannot be approved yet.',
+        message: messages.unavailable,
         code: 'PROMPT_SCREENING_UNAVAILABLE',
         findings,
       });
     }
     const first = findings.find((finding) => finding.code !== 'PROMPT_SCREENING_UNAVAILABLE') ?? findings[0];
     throw new ConflictException({
-      message: 'Prompt screening refused the template — approval blocked.',
+      message: messages.refused,
       reason: 'PROMPT_SCREENING_REFUSED',
       code: first?.code,
       findings,

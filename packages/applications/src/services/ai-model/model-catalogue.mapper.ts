@@ -1,4 +1,5 @@
-import { AiModelEntity } from '@arcaai/domains';
+import { AiModelEntity, ModelTaskType } from '@arcaai/domains';
+import { textWireProvider } from '../agent/text-generation-spec';
 import type { ProviderClass } from '../ai-provider-connection/constants';
 import { MODEL_TASK_TYPE_TO_PIPELINE_TAG } from './constants';
 import type { CatalogueModelResponse, ModelReadiness } from './dto/model-catalogue.response';
@@ -55,6 +56,19 @@ function capabilitiesOf(entity: AiModelEntity): CatalogueModelResponse['capabili
   };
 }
 
+/** Task types apps/text serves — the ones whose provider id apps/text registers under its own name. */
+const TEXT_TASK_TYPES: ReadonlySet<string> = new Set([ModelTaskType.TEXT_GENERATION, ModelTaskType.SUMMARIZATION]);
+
+/**
+ * TASK-1085 — the provider as a test override's `{ provider, model }` names it: the id apps/text
+ * registers for a text model (`azure` → `azure-openai`, the agent bench's own mapping), the row's
+ * provider otherwise.
+ */
+function wireProviderOf(entity: AiModelEntity): string | null {
+  if (!entity.provider) return null;
+  return TEXT_TASK_TYPES.has(entity.taskType) ? textWireProvider(entity.provider) : entity.provider;
+}
+
 /**
  * The TENANT projection of a catalogue row (TASK-890 §3.7).
  *
@@ -64,6 +78,12 @@ function capabilitiesOf(entity: AiModelEntity): CatalogueModelResponse['capabili
  * `updatedBy`, `tenantId` — none of which is a tenant's business and several of
  * which name where the weights live. A spread-then-delete would leak the next
  * field somebody adds; this cannot, and the key set is pinned by a unit test.
+ *
+ * TASK-1085 (owner review of TASK-1080 C1 #28) — the PROVIDER-NATIVE id (`wireModelId`) is now
+ * projected as `providerModelId`, beside `wireProvider`, so a "try with another model" picker can
+ * fill a test override's `{ provider, model }`. It names the model to its vendor/engine, not where
+ * the weights live; the locator (`sourceUri`) stays unprojected, so a row without a `wireModelId`
+ * answers `null` rather than fall back to it.
  */
 export function toCatalogueModel(entity: AiModelEntity, context: CatalogueModelContext): CatalogueModelResponse {
   return {
@@ -75,6 +95,8 @@ export function toCatalogueModel(entity: AiModelEntity, context: CatalogueModelC
     pipelineTag: MODEL_TASK_TYPE_TO_PIPELINE_TAG[entity.taskType] ?? 'other',
     providerId: context.providerId,
     provider: entity.provider ?? null,
+    wireProvider: wireProviderOf(entity),
+    providerModelId: entity.wireModelId ?? null,
     providerClass: context.providerClass,
     deploymentKind: entity.deploymentKind,
     availability: entity.availability,

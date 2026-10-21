@@ -42,4 +42,10 @@ export class PromptTestAckResponse {
     example: 'text-generations/tasks/0f1c…/stream',
   })
   streamUrl?: string;
+
+  @ApiPropertyOptional({
+    description: 'TASK-1085 — `true` when the run tested an UNSAVED edit (`inline`), not the saved draft. Absent otherwise.',
+    example: true,
+  })
+  inline?: boolean;
 }

@@ -95,6 +95,22 @@ export class CatalogueModelResponse {
   @ApiProperty({ description: 'The `CatalogueProviderResponse.id` this model sits under.' }) providerId: string;
   @ApiProperty({ description: 'The engine / vendor id — what routing and the usage ledger are keyed on.', nullable: true })
   provider: string | null;
+  @ApiProperty({
+    description:
+      "TASK-1085 — the provider as a test override's `{ provider, model }` names it: the id apps/text registers for a text " +
+      'model (`azure` → `azure-openai`), the row`s `provider` otherwise. NULL when the row names no provider.',
+    nullable: true,
+    example: 'azure-openai',
+  })
+  wireProvider: string | null;
+  @ApiProperty({
+    description:
+      'TASK-1085 — the PROVIDER-NATIVE model id (the routed id the vendor or engine knows the model by): the `model` half of a ' +
+      "test override's `{ provider, model }`. NULL when the row declares none — the storage locator is never substituted.",
+    nullable: true,
+    example: 'gpt-4o-mini',
+  })
+  providerModelId: string | null;
   @ApiProperty({ enum: ['cloud-byo', 'cloud-platform', 'engine-served', 'platform-self-host'] }) providerClass: ProviderClass;
   @ApiProperty({ enum: AiDeploymentKind }) deploymentKind: AiDeploymentKind;
   @ApiProperty({ description: 'MEASURED presence of the weights (inventory job).', enum: AiModelAvailability }) availability: AiModelAvailability;

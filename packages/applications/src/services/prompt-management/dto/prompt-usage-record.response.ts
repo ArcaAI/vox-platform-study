@@ -37,6 +37,9 @@ export class PromptUsageRecordResponse {
   })
   source?: string | null;
 
+  @ApiPropertyOptional({ description: 'TASK-1085 — `true` for a test run of an UNSAVED edit. Absent otherwise.', example: true })
+  inline?: boolean;
+
   @ApiPropertyOptional({
     type: RunMetricsResponse,
     nullable: true,
