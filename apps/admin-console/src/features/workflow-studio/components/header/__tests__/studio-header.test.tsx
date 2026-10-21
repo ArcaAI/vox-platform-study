@@ -230,3 +230,18 @@ describe('collectAgentPins', () => {
     ]);
   });
 });
+
+describe('StudioHeader — TASK-1080', () => {
+  it('F-21: says where the workflow is used, linking to the assignment matrix for its slug', () => {
+    render(<StudioHeader {...props({ assignment: { tenantDefault: true, departmentCount: 0, selectorCount: 0 } })} />);
+    const link = screen.getByRole('link', { name: /used by/i });
+    expect(link.getAttribute('href')).toBe('/workflow-studio/assignments?slug=discharge_summary');
+    expect(within(link).getByText('Tenant default')).toBeTruthy();
+  });
+
+  it('F-29: the needs-review badge tells the admin how to clear it on a locked version', () => {
+    render(<StudioHeader {...props({ status: 'PUBLISHED', readOnly: true, needsReview: true })} />);
+    expect(screen.getByText(/edit as new draft, then publish/i)).toBeTruthy();
+    expect(screen.queryByText(/re-publish to clear/i)).toBeNull();
+  });
+});

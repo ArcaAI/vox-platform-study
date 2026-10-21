@@ -37,6 +37,8 @@ import type { WorkflowDefinition, WorkflowLineage } from '../../api/types';
 import { PublishVersionDialog } from './publish-version-dialog';
 
 export const studioHref = (definitionId: string) => `/workflow-studio/${encodeURIComponent(definitionId)}`;
+/** TASK-1080 F-21 — the assignment matrix, highlighting where this slug is assigned. */
+export const assignmentsHref = (slug: string) => `/workflow-studio/assignments?slug=${encodeURIComponent(slug)}`;
 
 function problemMessage(error: unknown, fallback: string): string {
   return error instanceof GatewayError ? error.message : fallback;

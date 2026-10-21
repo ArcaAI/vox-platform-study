@@ -15,9 +15,10 @@
  * left to validate or publish.
  */
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { IconHistory, IconLock, IconSettings } from '@tabler/icons-react';
 import { Badge, Button } from '@arcaai/ui';
-import { LifecycleStatusBadge } from '@/shared/versioning';
+import { AssignmentBadges, LifecycleStatusBadge, type AssignmentSummary } from '@/shared/versioning';
 import type { AgentPin } from './agent-pins';
 import { InlineName } from './inline-name';
 import { PinsRail } from './pins-rail';
@@ -43,6 +44,8 @@ export interface StudioHeaderProps {
   publishDisabledReason: string | null;
   readOnly?: boolean;
   needsReview?: boolean;
+  /** TASK-1080 F-21 — where this lineage is assigned ("Used by"); absent while it loads. */
+  assignment?: AssignmentSummary;
   /** Left-to-right extra controls ahead of the lifecycle ones (switcher, New, Edit details, ⋯). */
   actions?: ReactNode;
 }
@@ -64,6 +67,7 @@ export function StudioHeader({
   publishDisabledReason,
   readOnly,
   needsReview,
+  assignment,
   actions,
 }: StudioHeaderProps) {
   const historyLabel = versionCount === null ? 'Version history' : `${versionCount} ${versionCount === 1 ? 'version' : 'versions'}`;
@@ -82,9 +86,20 @@ export function StudioHeader({
             </Badge>
           ) : null}
           {needsReview ? (
-            <Badge variant="destructive" title="Published against an older node registry — re-publish to clear.">
-              Needs review
-            </Badge>
+            // TASK-1080 F-29 — a published version cannot be re-published; the way out is a new draft.
+            <>
+              <Badge variant="destructive">Needs review</Badge>
+              <span className="text-xs">Published against an older node registry — Edit as new draft, then publish to clear it.</span>
+            </>
+          ) : null}
+          {assignment ? (
+            <Link
+              href={`/workflow-studio/assignments?slug=${encodeURIComponent(slug)}`}
+              className="hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-1.5 rounded-md text-xs focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <span>Used by</span>
+              <AssignmentBadges {...assignment} />
+            </Link>
           ) : null}
           <Button type="button" variant="ghost" size="sm" aria-label={`Version history, ${historyLabel}`} onClick={onOpenHistory}>
             <IconHistory aria-hidden="true" />

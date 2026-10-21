@@ -93,6 +93,7 @@ import {
   usePublishWorkflowDefinition,
   useValidateWorkflowDefinition,
   useWorkflowDefinitionVersions,
+  useWorkflowLineageBySlug,
   useWorkflowTemplates,
 } from '../api';
 import { getWorkflowDefinition } from '../api/client';
@@ -320,6 +321,8 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
   const [railPinned, setRailPinned] = useState(false);
   const railOpen = selectedNodeId !== null || selectedEdgeId !== null || railPinned;
   const versionsQuery = useWorkflowDefinitionVersions(definition.id);
+  /** TASK-1080 F-21 — the lineage's register row, for "Used by" in the header. */
+  const lineageQuery = useWorkflowLineageBySlug(definition.slug);
   /** TASK-1080 F-12 — the tenant's plan features, so the palette disables node types it lacks. */
   const entitledFeatureKeys = useEntitledFeatureKeys();
   const versionCount = Array.isArray(versionsQuery.data) ? versionsQuery.data.length : null;
@@ -1031,6 +1034,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
               publishDisabledReason={publishDisabledReason}
               readOnly={readOnly}
               needsReview={definition.needsReview}
+              assignment={lineageQuery.data?.assignment}
               actions={
                 <>
                   <WorkflowSwitcher current={definition} onNavigate={navigate} />

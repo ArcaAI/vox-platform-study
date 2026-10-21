@@ -19,6 +19,7 @@ import { useMemo, useState } from 'react';
 import { IconArrowLeft, IconRefresh } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
+import { parseAsString, useQueryState } from 'nuqs';
 import { Button, Skeleton } from '@arcaai/ui';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
@@ -27,7 +28,7 @@ import { ErrorState } from '@/shared/state/error-state';
 import { TenantScopeBanner } from '@/shared/tenant-scope/tenant-scope-banner';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import { findDepartmentAssignment, findTenantAssignment } from '../../lib/assignment-cascade';
-import { workflowStudioKeys, useDepartmentOptions, useWorkflowAssignmentsForPalettes, useWorkflowDefinitions, useWorkflowNodeRegistry } from '../../api';
+import { workflowStudioKeys, useDepartmentOptions, useWorkflowAssignmentsForPalettes, useWorkflowLineages, useWorkflowNodeRegistry } from '../../api';
 import type { WorkflowAssignment } from '../../api/types';
 import { AssignmentEditDrawer, INHERIT_SENTINEL } from './assignment-edit-drawer';
 import { AssignmentMatrixGrid, type MatrixCellTarget } from './assignment-matrix-grid';
@@ -50,7 +51,9 @@ function AssignmentMatrixBody() {
   const queryClient = useQueryClient();
   const departmentsQuery = useDepartmentOptions();
   const registryQuery = useWorkflowNodeRegistry();
-  const definitionsQuery = useWorkflowDefinitions({ page: 0, limit: 200 });
+  // TASK-1080 F-20 — the register (one row per slug, carrying its ACTIVE version): a page of 200
+  // VERSION rows silently dropped any lineage whose active version fell past the cap.
+  const definitionsQuery = useWorkflowLineages({ page: 0, limit: 200 });
 
   const paletteKeys = useMemo(() => {
     const nodes = registryQuery.data?.nodes ?? [];
@@ -71,6 +74,7 @@ function AssignmentMatrixBody() {
   }, [paletteKeys, assignmentQueries]);
 
   const [selected, setSelected] = useState<MatrixCellTarget | null>(null);
+  const [highlightSlug, setHighlightSlug] = useQueryState('slug', parseAsString);
 
   function refetchAll() {
     void departmentsQuery.refetch();
@@ -89,13 +93,11 @@ function AssignmentMatrixBody() {
   const definitionOptionsByPalette = useMemo(() => {
     const rows = definitionsQuery.data?.data ?? [];
     const map: Record<string, { slug: string; name: string }[]> = {};
-    for (const definition of rows) {
-      if (definition.status !== 'PUBLISHED' || !definition.isActive) continue;
-      const bucket = map[definition.paletteKey] ?? [];
-      if (!bucket.some((entry) => entry.slug === definition.slug)) {
-        bucket.push({ slug: definition.slug, name: definition.name });
-      }
-      map[definition.paletteKey] = bucket;
+    for (const lineage of rows) {
+      if (!lineage.active) continue;
+      const bucket = map[lineage.paletteKey] ?? [];
+      if (!bucket.some((entry) => entry.slug === lineage.slug)) bucket.push({ slug: lineage.slug, name: lineage.name });
+      map[lineage.paletteKey] = bucket;
     }
     return map;
   }, [definitionsQuery.data]);
@@ -127,7 +129,22 @@ function AssignmentMatrixBody() {
           }
         />
       }
-      statusBanner={<TenantScopeBanner />}
+      statusBanner={
+        <>
+          <TenantScopeBanner />
+          {/* TASK-1080 F-21 — reached from a workflow's assignment badges ("Used by"). */}
+          {highlightSlug ? (
+            <div role="status" className="border-primary/40 bg-primary/5 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
+              <span>
+                Highlighting where <code className="font-mono">{highlightSlug}</code> is assigned.
+              </span>
+              <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={() => void setHighlightSlug(null)}>
+                Clear
+              </Button>
+            </div>
+          ) : null}
+        </>
+      }
       footer={
         <StatusFooter
           start={<span>Department cells override the tenant default; the tenant default overrides the platform default.</span>}
@@ -149,6 +166,7 @@ function AssignmentMatrixBody() {
           paletteKeys={paletteKeys}
           assignmentsByPalette={assignmentsByPalette}
           onSelectCell={setSelected}
+          highlightSlug={highlightSlug}
         />
       )}
 

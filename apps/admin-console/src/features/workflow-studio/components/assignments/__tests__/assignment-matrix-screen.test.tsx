@@ -107,6 +107,38 @@ const DEFINITIONS = [
   definition({ id: 'def-3', slug: 'default-summary', name: 'Default Summary', paletteKey: 'summarization' }),
 ];
 
+/** The register: the three active lineages, plus one with NO active version (never assignable). */
+const LINEAGE_ROWS = [
+  ...DEFINITIONS.map((row) => ({
+    slug: row.slug,
+    name: row.name,
+    paletteKey: row.paletteKey,
+    versionCount: 1,
+    latestVersionNumber: 1,
+    deprecatedCount: 0,
+    active: { id: row.id, versionNumber: 1, publishedAt: row.publishedAt, publishedBy: null, registryChecksum: null, compiledConfigChecksum: null },
+    draft: null,
+    assignment: { tenantDefault: false, departmentCount: 0, selectorCount: 0 },
+    origin: { sourceTemplateSlug: null, templateLocked: false },
+    tags: [],
+    updatedAt: row.updatedAt,
+  })),
+  {
+    slug: 'unpublished-draft',
+    name: 'Unpublished Draft',
+    paletteKey: 'consultation',
+    versionCount: 1,
+    latestVersionNumber: 1,
+    deprecatedCount: 0,
+    active: null,
+    draft: { id: 'def-9', versionNumber: 1, status: 'DRAFT' },
+    assignment: { tenantDefault: false, departmentCount: 0, selectorCount: 0 },
+    origin: { sourceTemplateSlug: null, templateLocked: false },
+    tags: [],
+    updatedAt: '2026-08-01T00:00:00.000Z',
+  },
+];
+
 const SESSION = {
   user: { id: 'u-1', username: 'super_admin', email: 'admin@arca.ai', roles: ['SUPER_ADMIN'] },
   isElevated: true,
@@ -152,8 +184,10 @@ function stubFetch({ session = SESSION, assignments = {}, custom }: StubOptions 
       if (call.method === 'GET' && call.url === '/api/hope/admin/workflow-nodes') {
         return Response.json({ nodes: NODES, registryChecksum: 'chk-registry' });
       }
-      if (call.method === 'GET' && call.url === '/api/hope/admin/workflow-definitions?page=0&limit=200') {
-        return Response.json({ data: DEFINITIONS, count: DEFINITIONS.length, limit: 200, page: 0 });
+      // TASK-1080 F-20 — the drawer's options come from the lineage register (one row per slug,
+      // with its ACTIVE version), not from a capped page of version rows.
+      if (call.method === 'GET' && call.url === '/api/hope/admin/workflow-definitions/lineages?page=0&limit=200') {
+        return Response.json({ data: LINEAGE_ROWS, count: LINEAGE_ROWS.length, limit: 200, page: 0 });
       }
       if (call.method === 'GET' && call.url.startsWith('/api/hope/admin/workflow-assignments?paletteKey=')) {
         const paletteKey = new URL(call.url, 'http://localhost').searchParams.get('paletteKey') ?? '';
@@ -312,5 +346,25 @@ describe('AssignmentMatrixScreen', () => {
     const { container } = renderWithProviders(<AssignmentMatrixScreen />);
     await screen.findByRole('columnheader', { name: 'Consultation' });
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('AssignmentMatrixScreen — TASK-1080', () => {
+  it('F-21: highlights the cells that resolve to the slug named in the URL, and says so', async () => {
+    stubFetch({ assignments: { consultation: [assignmentRow({ id: 'wa-tenant', workflowDefinitionSlug: 'default-note' })] } });
+    renderWithProviders(<AssignmentMatrixScreen />, { searchParams: '?slug=default-note' });
+    await waitFor(() =>
+      expect(screen.getAllByRole('status').some((element) => /where default-note is assigned/i.test(element.textContent ?? ''))).toBe(true),
+    );
+    await waitFor(() => expect(document.querySelectorAll('[data-highlighted="true"]').length).toBeGreaterThan(0));
+    const highlighted = Array.from(document.querySelectorAll('[data-highlighted="true"]'));
+    expect(highlighted.every((cell) => cell.textContent?.includes('default-note'))).toBe(true);
+  });
+
+  it('F-31: a row header keeps table semantics (no flex on the th itself)', async () => {
+    stubFetch();
+    renderWithProviders(<AssignmentMatrixScreen />);
+    const header = await screen.findByRole('rowheader', { name: /Tenant default/ });
+    expect(header.className).not.toMatch(/(^|\s)flex(\s|$)/);
   });
 });

@@ -159,7 +159,10 @@ describe('versions drawer — per-version verbs', () => {
 
     await openRowMenu('v3');
     fireEvent.click(await screen.findByRole('menuitem', { name: /^publish/i }));
+    // TASK-1080 F-10 — Publish asks first, naming what it does to the active version.
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Publish v3' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && urlPath(c) === '/d-v3/publish')).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 
     await openRowMenu('v1');
     fireEvent.click(await screen.findByRole('menuitem', { name: /unpublish/i }));
@@ -267,5 +270,18 @@ describe('guards on the fixtures', () => {
     expect(lineage().active?.id).toBe('d-v2');
     expect(DRAFT_ONLY.active).toBeNull();
     expect(ALL_DEPRECATED.draft).toBeNull();
+  });
+});
+
+describe('WorkflowManagementScreen — TASK-1080 F-21', () => {
+  beforeEach(() => push.mockClear());
+
+  it('links each row’s assignments to the assignment matrix for that slug, without opening the row', async () => {
+    stubFetch();
+    renderWithProviders(<WorkflowManagementScreen />);
+    const link = await screen.findByRole('link', { name: /where discharge is assigned/i });
+    expect(link.getAttribute('href')).toBe('/workflow-studio/assignments?slug=discharge');
+    fireEvent.click(link);
+    expect(push).not.toHaveBeenCalled();
   });
 });
