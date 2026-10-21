@@ -10948,6 +10948,40 @@
         ],
         "type": "object"
       },
+      "DocumentTemplateUsageResponse": {
+        "properties": {
+          "agents": {
+            "description": "Agent versions whose `instruction.documentTemplate.slug` names the template.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateUsageAgentResponse"
+            },
+            "type": "array"
+          },
+          "count": {
+            "description": "How many distinct things depend on this template: agent lineages + workflow lineages, plus one when it is the tenant default. Versions of one agent or workflow count once.",
+            "example": 2,
+            "type": "number"
+          },
+          "isTenantDefault": {
+            "description": "True when generation falls back to this template because a node/agent names none.",
+            "type": "boolean"
+          },
+          "workflows": {
+            "description": "Workflow versions with a node bound to the template by `documentTemplateId` or `documentTemplateSlug`.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateUsageWorkflowResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "isTenantDefault",
+          "agents",
+          "workflows"
+        ],
+        "type": "object"
+      },
       "DocumentTemplateVersionResponse": {
         "properties": {
           "changeReason": {
@@ -25598,6 +25632,43 @@
         ],
         "type": "object"
       },
+      "PromptTemplateWhereUsedResponse": {
+        "properties": {
+          "agents": {
+            "description": "Agent versions (any non-deleted status) that bind the template, directly or as a composite fragment.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateUsageAgentResponse"
+            },
+            "type": "array"
+          },
+          "count": {
+            "description": "How many distinct things depend on this template: agent lineages + workflow lineages + departments. Versions of one agent or workflow count once.",
+            "example": 3,
+            "type": "number"
+          },
+          "departments": {
+            "description": "Departments whose prompt slots point at the template.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateUsageDepartmentResponse"
+            },
+            "type": "array"
+          },
+          "workflows": {
+            "description": "Workflow versions (any non-deleted status) whose graph pins the template on a node, delegate or policy.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateUsageWorkflowResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "agents",
+          "workflows",
+          "departments"
+        ],
+        "type": "object"
+      },
       "PromptTestAckResponse": {
         "properties": {
           "assembledPrompt": {
@@ -31010,6 +31081,90 @@
         "required": [
           "available",
           "source"
+        ],
+        "type": "object"
+      },
+      "TemplateUsageAgentResponse": {
+        "properties": {
+          "slug": {
+            "description": "The agent lineage slug.",
+            "example": "soap-scribe",
+            "type": "string"
+          },
+          "status": {
+            "description": "Lifecycle status of that version.",
+            "enum": [
+              "DRAFT",
+              "VALIDATED",
+              "PUBLISHED",
+              "DEPRECATED"
+            ],
+            "example": "PUBLISHED",
+            "type": "string"
+          },
+          "versionNumber": {
+            "description": "The agent version number.",
+            "example": 2,
+            "type": "number"
+          }
+        },
+        "required": [
+          "slug",
+          "versionNumber",
+          "status"
+        ],
+        "type": "object"
+      },
+      "TemplateUsageDepartmentResponse": {
+        "properties": {
+          "id": {
+            "description": "The department id.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The department name (its code when it has no name).",
+            "example": "Cardiology",
+            "type": "string"
+          },
+          "slots": {
+            "description": "Which slot(s) of the department point at the template: `preSummary`, `newPatient`, `revisit`, `dnaWritingStyle`, or `default` (the department this template is itself the default for).",
+            "example": [
+              "revisit"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slots"
+        ],
+        "type": "object"
+      },
+      "TemplateUsageWorkflowResponse": {
+        "properties": {
+          "id": {
+            "description": "The workflow definition version id — what Workflow Studio addresses (`/workflow-studio/:id`).",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The workflow lineage slug.",
+            "example": "general-medicine-intake",
+            "type": "string"
+          },
+          "versionNumber": {
+            "description": "The workflow version number.",
+            "example": 4,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "versionNumber"
         ],
         "type": "object"
       },

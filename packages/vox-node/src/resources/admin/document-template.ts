@@ -14,6 +14,7 @@ import type { AdminRequestOptions, IfMatchPrecondition } from './admin-resource'
 import type {
   CreateDocumentTemplateRequest,
   DocumentTemplateResponse,
+  DocumentTemplateUsageResponse,
   DocumentTemplateVersionResponse,
   PinDocumentTemplateVersionRequest,
   PublishDocumentTemplateRequest,
@@ -28,7 +29,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controller DocumentTemplateAdminController
- * (8 routes). Several controllers sharing one scope share one
+ * (9 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -153,6 +154,22 @@ export class AdminDocumentTemplateResource extends AdminResource {
       method: 'POST',
       path: `admin/document-templates/${encodePathSegment(String(id))}/publish`,
       body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Where a document template is used
+   *
+   * What still depends on the template before an admin deletes or changes it: agent versions whose `instruction.documentTemplate.slug` names it, workflow versions with a node bound to it (by id or by slug), and whether it is the tenant default. `count` counts distinct agent / workflow lineages (+1 for the default), so several versions of one agent are one referrer. Read-only. Cross-tenant ids answer 404, never 403.
+   *
+   * `GET /api/v1/admin/document-templates/{id}/usage` — `DocumentTemplateAdminController.getUsage`.
+   */
+  getUsage(id: string, options: AdminRequestOptions = {}): Promise<DocumentTemplateUsageResponse> {
+    return this.request<DocumentTemplateUsageResponse>({
+      method: 'GET',
+      path: `admin/document-templates/${encodePathSegment(String(id))}/usage`,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

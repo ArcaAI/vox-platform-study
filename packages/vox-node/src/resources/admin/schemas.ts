@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 642 component schemas the generated surface transitively
+ * Only the 647 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -2747,6 +2747,17 @@ export interface DocumentTemplateResponse {
   updatedAt: string;
   /** Optimistic-concurrency counter; rendered as the strong `ETag` by the global interceptor. */
   version: number;
+}
+
+export interface DocumentTemplateUsageResponse {
+  /** Agent versions whose `instruction.documentTemplate.slug` names the template. */
+  agents: TemplateUsageAgentResponse[];
+  /** How many distinct things depend on this template: agent lineages + workflow lineages, plus one when it is the tenant default. Versions of one agent or workflow count once. */
+  count: number;
+  /** True when generation falls back to this template because a node/agent names none. */
+  isTenantDefault: boolean;
+  /** Workflow versions with a node bound to the template by `documentTemplateId` or `documentTemplateSlug`. */
+  workflows: TemplateUsageWorkflowResponse[];
 }
 
 export interface DocumentTemplateVersionResponse {
@@ -6773,6 +6784,17 @@ export interface PromptTemplateResponse {
   version: number;
 }
 
+export interface PromptTemplateWhereUsedResponse {
+  /** Agent versions (any non-deleted status) that bind the template, directly or as a composite fragment. */
+  agents: TemplateUsageAgentResponse[];
+  /** How many distinct things depend on this template: agent lineages + workflow lineages + departments. Versions of one agent or workflow count once. */
+  count: number;
+  /** Departments whose prompt slots point at the template. */
+  departments: TemplateUsageDepartmentResponse[];
+  /** Workflow versions (any non-deleted status) whose graph pins the template on a node, delegate or policy. */
+  workflows: TemplateUsageWorkflowResponse[];
+}
+
 export interface PromptTestAckResponse {
   /** The fully interpolated prompt that was (or would be) sent to TEXT */
   assembledPrompt: string;
@@ -8179,6 +8201,33 @@ export interface TelemetryBlock {
     | 'transcription-job'
     | 'consultation'
     | null;
+}
+
+export interface TemplateUsageAgentResponse {
+  /** The agent lineage slug. */
+  slug: string;
+  /** Lifecycle status of that version. */
+  status: 'DRAFT' | 'VALIDATED' | 'PUBLISHED' | 'DEPRECATED';
+  /** The agent version number. */
+  versionNumber: number;
+}
+
+export interface TemplateUsageDepartmentResponse {
+  /** The department id. */
+  id: string;
+  /** The department name (its code when it has no name). */
+  name: string;
+  /** Which slot(s) of the department point at the template: `preSummary`, `newPatient`, `revisit`, `dnaWritingStyle`, or `default` (the department this template is itself the default for). */
+  slots: string[];
+}
+
+export interface TemplateUsageWorkflowResponse {
+  /** The workflow definition version id — what Workflow Studio addresses (`/workflow-studio/:id`). */
+  id: string;
+  /** The workflow lineage slug. */
+  slug: string;
+  /** The workflow version number. */
+  versionNumber: number;
 }
 
 export interface TenantAllowedOriginResponse {

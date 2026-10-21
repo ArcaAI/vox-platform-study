@@ -10948,6 +10948,40 @@
         ],
         "type": "object"
       },
+      "DocumentTemplateUsageResponse": {
+        "properties": {
+          "agents": {
+            "description": "Agent versions whose `instruction.documentTemplate.slug` names the template.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateUsageAgentResponse"
+            },
+            "type": "array"
+          },
+          "count": {
+            "description": "How many distinct things depend on this template: agent lineages + workflow lineages, plus one when it is the tenant default. Versions of one agent or workflow count once.",
+            "example": 2,
+            "type": "number"
+          },
+          "isTenantDefault": {
+            "description": "True when generation falls back to this template because a node/agent names none.",
+            "type": "boolean"
+          },
+          "workflows": {
+            "description": "Workflow versions with a node bound to the template by `documentTemplateId` or `documentTemplateSlug`.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateUsageWorkflowResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "isTenantDefault",
+          "agents",
+          "workflows"
+        ],
+        "type": "object"
+      },
       "DocumentTemplateVersionResponse": {
         "properties": {
           "changeReason": {
@@ -25598,6 +25632,43 @@
         ],
         "type": "object"
       },
+      "PromptTemplateWhereUsedResponse": {
+        "properties": {
+          "agents": {
+            "description": "Agent versions (any non-deleted status) that bind the template, directly or as a composite fragment.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateUsageAgentResponse"
+            },
+            "type": "array"
+          },
+          "count": {
+            "description": "How many distinct things depend on this template: agent lineages + workflow lineages + departments. Versions of one agent or workflow count once.",
+            "example": 3,
+            "type": "number"
+          },
+          "departments": {
+            "description": "Departments whose prompt slots point at the template.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateUsageDepartmentResponse"
+            },
+            "type": "array"
+          },
+          "workflows": {
+            "description": "Workflow versions (any non-deleted status) whose graph pins the template on a node, delegate or policy.",
+            "items": {
+              "$ref": "#/components/schemas/TemplateUsageWorkflowResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "agents",
+          "workflows",
+          "departments"
+        ],
+        "type": "object"
+      },
       "PromptTestAckResponse": {
         "properties": {
           "assembledPrompt": {
@@ -31010,6 +31081,90 @@
         "required": [
           "available",
           "source"
+        ],
+        "type": "object"
+      },
+      "TemplateUsageAgentResponse": {
+        "properties": {
+          "slug": {
+            "description": "The agent lineage slug.",
+            "example": "soap-scribe",
+            "type": "string"
+          },
+          "status": {
+            "description": "Lifecycle status of that version.",
+            "enum": [
+              "DRAFT",
+              "VALIDATED",
+              "PUBLISHED",
+              "DEPRECATED"
+            ],
+            "example": "PUBLISHED",
+            "type": "string"
+          },
+          "versionNumber": {
+            "description": "The agent version number.",
+            "example": 2,
+            "type": "number"
+          }
+        },
+        "required": [
+          "slug",
+          "versionNumber",
+          "status"
+        ],
+        "type": "object"
+      },
+      "TemplateUsageDepartmentResponse": {
+        "properties": {
+          "id": {
+            "description": "The department id.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The department name (its code when it has no name).",
+            "example": "Cardiology",
+            "type": "string"
+          },
+          "slots": {
+            "description": "Which slot(s) of the department point at the template: `preSummary`, `newPatient`, `revisit`, `dnaWritingStyle`, or `default` (the department this template is itself the default for).",
+            "example": [
+              "revisit"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slots"
+        ],
+        "type": "object"
+      },
+      "TemplateUsageWorkflowResponse": {
+        "properties": {
+          "id": {
+            "description": "The workflow definition version id — what Workflow Studio addresses (`/workflow-studio/:id`).",
+            "type": "string"
+          },
+          "slug": {
+            "description": "The workflow lineage slug.",
+            "example": "general-medicine-intake",
+            "type": "string"
+          },
+          "versionNumber": {
+            "description": "The workflow version number.",
+            "example": 4,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "versionNumber"
         ],
         "type": "object"
       },
@@ -50622,6 +50777,63 @@
         ]
       }
     },
+    "/api/v1/admin/document-templates/{id}/usage": {
+      "get": {
+        "description": "What still depends on the template before an admin deletes or changes it: agent versions whose `instruction.documentTemplate.slug` names it, workflow versions with a node bound to it (by id or by slug), and whether it is the tenant default. `count` counts distinct agent / workflow lineages (+1 for the default), so several versions of one agent are one referrer. Read-only. Cross-tenant ids answer 404, never 403.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:document-template:manage`).\n\n**Abilities** — `manage:DocumentTemplate`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DocumentTemplateAdminController_getUsage",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentTemplateUsageResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "Not found (or owned by another tenant)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Where a document template is used",
+        "tags": [
+          "admin-document-templates"
+        ],
+        "x-hope-abilities": [
+          "manage:DocumentTemplate"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:document-template:manage"
+        ]
+      }
+    },
     "/api/v1/admin/document-templates/{id}/versions": {
       "get": {
         "description": "Versions are never edited or deleted — a correction is a new version, and a database trigger refuses any UPDATE or DELETE on the version table (OD-13). Each entry carries the shape, the artifacts compiled from it, and `versionSkew`: whether a reader still pinned to that version would keep working against the template’s CURRENT pin.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:document-template:manage`).\n\n**Abilities** — `manage:DocumentTemplate`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
@@ -58886,6 +59098,64 @@
         ],
         "x-hope-abilities": [
           "update:PromptTemplate"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:prompt-template:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/prompt-templates/{id}/where-used": {
+      "get": {
+        "description": "What still depends on the template before an admin deletes or changes it: agent versions that bind it (directly or as a composite fragment), workflow versions whose graph pins it on a node, delegate or policy, and departments whose prompt slots point at it. `count` counts distinct agent / workflow lineages plus departments, so four versions of one agent are one referrer. Read-only; a client that cannot read it should say so and let the admin decide. Cross-tenant ids answer 404, never 403.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:prompt-template:manage`).\n\n**Abilities** — `manage:PromptTemplate`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "PromptManagementController_getWhereUsed",
+        "parameters": [
+          {
+            "description": "Prompt template ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromptTemplateWhereUsedResponse"
+                }
+              }
+            },
+            "description": "What references the template"
+          },
+          "404": {
+            "description": "Prompt template not found (or owned by another tenant)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Where a prompt template is used",
+        "tags": [
+          "admin-prompt-templates"
+        ],
+        "x-hope-abilities": [
+          "manage:PromptTemplate"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [

@@ -20,6 +20,7 @@ import type {
   PaginatedResponse,
   PromptTagSuggestionResponse,
   PromptTemplateResponse,
+  PromptTemplateWhereUsedResponse,
   PromptTestAckResponse,
   PromptTestResultResponse,
   PromptUsageAnalyticsResponse,
@@ -39,7 +40,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controller PromptManagementController
- * (17 routes). Several controllers sharing one scope share one
+ * (18 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -275,6 +276,22 @@ export class AdminPromptTemplateResource extends AdminResource {
     return this.request<PromptTemplateResponse>({
       method: 'POST',
       path: `admin/prompt-templates/${encodePathSegment(String(id))}/versions/${encodePathSegment(String(versionNumber))}/activate`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Where a prompt template is used
+   *
+   * What still depends on the template before an admin deletes or changes it: agent versions that bind it (directly or as a composite fragment), workflow versions whose graph pins it on a node, delegate or policy, and departments whose prompt slots point at it. `count` counts distinct agent / workflow lineages plus departments, so four versions of one agent are one referrer. Read-only; a client that cannot read it should say so and let the admin decide. Cross-tenant ids answer 404, never 403.
+   *
+   * `GET /api/v1/admin/prompt-templates/{id}/where-used` — `PromptManagementController.getWhereUsed`.
+   */
+  getWhereUsed(id: string, options: AdminRequestOptions = {}): Promise<PromptTemplateWhereUsedResponse> {
+    return this.request<PromptTemplateWhereUsedResponse>({
+      method: 'GET',
+      path: `admin/prompt-templates/${encodePathSegment(String(id))}/where-used`,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

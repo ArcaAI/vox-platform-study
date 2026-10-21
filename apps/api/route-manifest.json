@@ -3822,6 +3822,29 @@
     },
     {
       "controller": "DocumentTemplateAdminController",
+      "handler": "getUsage",
+      "method": "GET",
+      "path": "/api/v1/admin/document-templates/{id}/usage",
+      "routePath": "/admin/document-templates/:id/usage",
+      "svcScopes": [
+        "svc:admin:document-template:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DocumentTemplate"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DocumentTemplateAdminController",
       "handler": "listVersions",
       "method": "GET",
       "path": "/api/v1/admin/document-templates/{id}/versions",
@@ -6570,6 +6593,29 @@
       "requiredPermissions": [
         [
           "update",
+          "PromptTemplate"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "PromptManagementController",
+      "handler": "getWhereUsed",
+      "method": "GET",
+      "path": "/api/v1/admin/prompt-templates/{id}/where-used",
+      "routePath": "/admin/prompt-templates/:id/where-used",
+      "svcScopes": [
+        "svc:admin:prompt-template:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
           "PromptTemplate"
         ]
       ],
