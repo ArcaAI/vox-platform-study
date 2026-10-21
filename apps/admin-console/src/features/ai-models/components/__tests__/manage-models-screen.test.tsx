@@ -282,7 +282,8 @@ describe('AiModelsScreen — inventory + "in bucket, not registered"', () => {
     const unregisteredButton = screen.getByRole('button', { name: /in bucket, not registered/i }) as HTMLButtonElement;
     await waitFor(() => expect(unregisteredButton.disabled).toBe(true));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Run inventory' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: /more actions/i }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Run inventory' }));
     await waitFor(() => expect(calls.some((call) => call.url.endsWith('/admin/ai-models/inventory') && call.method === 'POST')).toBe(true));
 
     // The report had an orphan prefix → the panel opens by itself.
@@ -387,5 +388,30 @@ describe('AiModelsScreen accessibility', () => {
     const { container } = renderWithProviders(<AiModelsScreen />);
     await screen.findByText('ArcaAI Whisper ML-EN (GGUF)');
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('AiModelsScreen — sort and counts honesty (TASK-1080 F25)', () => {
+  const A = { ...MODEL, id: 'a', name: 'A model', slug: 'a', pipelineTag: 'text-generation', updatedAt: '2026-08-01T00:00:00.000Z' };
+  const B = { ...MODEL, id: 'b', name: 'B model', slug: 'b', pipelineTag: 'automatic-speech-recognition', updatedAt: '2026-07-01T00:00:00.000Z' };
+  const order = () =>
+    screen
+      .getAllByRole('row')
+      .map((row) => row.textContent ?? '')
+      .filter((text) => /[AB] model/.test(text))
+      .map((text) => (text.includes('A model') ? 'A' : 'B'));
+
+  it('groups by task while the default sort is active', async () => {
+    stubFetch((url) => (url.includes('inventory') ? Response.json(null) : Response.json({ data: [A, B], total: 2, page: 1, limit: 25 })));
+    renderWithProviders(<AiModelsScreen />);
+    await screen.findByText('A model');
+    expect(order()).toEqual(['B', 'A']);
+  });
+
+  it('keeps the server order once the operator sorts a column', async () => {
+    stubFetch((url) => (url.includes('inventory') ? Response.json(null) : Response.json({ data: [A, B], total: 2, page: 1, limit: 25 })));
+    renderWithProviders(<AiModelsScreen />, { searchParams: '?sort=updatedAt:desc' });
+    await screen.findByText('A model');
+    expect(order()).toEqual(['A', 'B']);
   });
 });

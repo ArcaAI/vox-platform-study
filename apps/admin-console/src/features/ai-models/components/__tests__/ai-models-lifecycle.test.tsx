@@ -107,9 +107,13 @@ describe('LM Studio restart hint (C4)', () => {
   });
 });
 
+function openMoreMenu() {
+  fireEvent.keyDown(screen.getByRole('button', { name: /more actions/i }), { key: 'Enter' });
+}
+
 describe('Download missing', () => {
-  it('POSTs download-missing and toasts the enqueued / skipped counts', async () => {
-    const calls = stubFetch((url, method) => {
+  const stub = () =>
+    stubFetch((url, method) => {
       if (url.endsWith('/admin/ai-models/download-missing') && method === 'POST') {
         return Response.json({
           enqueued: [
@@ -119,12 +123,29 @@ describe('Download missing', () => {
           skipped: [{ id: 'c', slug: 'c', reason: 'already downloading' }],
         });
       }
-      return Response.json(envelope([modelWith('m-1', 'Solo model', 'SERVING')]));
+      return Response.json(
+        envelope([
+          modelWith('m-1', 'Solo model', 'SERVING'),
+          modelWith('m-2', 'Gone model', 'NOT_DOWNLOADED', { availability: 'MISSING', memorySizeMb: 2048 }),
+        ]),
+      );
     });
+
+  it('asks first: lists the missing models, a size total and the disk warning, then POSTs on confirm (TASK-1080 F05)', async () => {
+    const calls = stub();
     renderWithProviders(<AiModelsScreen />);
     await screen.findByText('Solo model');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Download missing' }));
+    openMoreMenu();
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Download missing' }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText('Gone model')).toBeDefined();
+    expect(within(dialog).queryByText('Solo model')).toBeNull();
+    expect(within(dialog).getByText(/2(\.0)? GB|2,048 MB/i)).toBeDefined();
+    expect(within(dialog).getByText(/disk pressure/i)).toBeDefined();
+    expect(calls.some((call) => call.url.endsWith('/download-missing'))).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Download missing' }));
     await waitFor(() => expect(calls.some((call) => call.url.endsWith('/download-missing') && call.method === 'POST')).toBe(true));
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Download missing: 2 enqueued · 1 skipped'));
   });
