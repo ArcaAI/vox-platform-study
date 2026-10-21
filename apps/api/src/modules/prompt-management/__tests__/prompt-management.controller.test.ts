@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { PATH_METADATA } from '@nestjs/common/constants';
-import { REQUIRED_PERMISSIONS_KEY } from '@arcaai/applications';
+import { API_KEY_FORBIDDEN, REQUIRED_PERMISSIONS_KEY } from '@arcaai/applications';
+import { Reflector } from '@nestjs/core';
 import { REQUIRES_IF_MATCH_KEY } from '../../../decorators';
 import { PromptManagementController } from '../prompt-management.controller';
 
@@ -58,11 +59,13 @@ const createMockService = () => ({
 describe('PromptManagementController', () => {
   let controller: PromptManagementController;
   let mockService: ReturnType<typeof createMockService>;
+  let mockTemplateUsage: { promptTemplateUsage: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
     vi.clearAllMocks();
     mockService = createMockService();
-    controller = new PromptManagementController(mockService as any);
+    mockTemplateUsage = { promptTemplateUsage: vi.fn() };
+    controller = new PromptManagementController(mockService as any, mockTemplateUsage as any);
   });
 
   describe('POST /prompt-templates (create)', () => {
@@ -344,6 +347,54 @@ describe('PromptManagementController', () => {
 
       expect(mockService.getUsageStats).toHaveBeenCalledWith('tpl-1');
       expect(result.totalUsages).toBe(42);
+    });
+
+    it('stays the cheap per-row run statistic: it never triggers the where-used scan (the grid calls it once per row)', async () => {
+      mockService.getUsageStats.mockResolvedValue({ totalUsages: 1, lastUsedAt: null });
+
+      await controller.getUsageStats('tpl-1');
+
+      expect(mockTemplateUsage.promptTemplateUsage).not.toHaveBeenCalled();
+    });
+  });
+
+  // TASK-1081 — `:id/usage` was already taken by the run statistics above, which the grid calls once
+  // per row, so the where-used lookup (a tenant-wide read of agents and workflows) lives beside it.
+  describe('GET /prompt-templates/:id/where-used (getWhereUsed, TASK-1081)', () => {
+    const whereUsed = {
+      count: 2,
+      agents: [{ slug: 'scribe', versionNumber: 2, status: 'PUBLISHED' }],
+      workflows: [{ id: 'wf-1', slug: 'soap', versionNumber: 1 }],
+      departments: [],
+    };
+
+    it('is a GET mounted at :id/where-used', () => {
+      const handler = PromptManagementController.prototype.getWhereUsed;
+      expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(':id/where-used');
+      expect(Reflect.getMetadata('method', handler)).toBe(0);
+    });
+
+    it('delegates to the template usage service with the id and returns its answer', async () => {
+      mockTemplateUsage.promptTemplateUsage.mockResolvedValue(whereUsed);
+
+      const result = await controller.getWhereUsed('tpl-1');
+
+      expect(mockTemplateUsage.promptTemplateUsage).toHaveBeenCalledWith('tpl-1');
+      expect(result).toBe(whereUsed);
+    });
+
+    it('lets the 404 for a foreign / unknown id through unchanged', async () => {
+      mockTemplateUsage.promptTemplateUsage.mockRejectedValue(new NotFoundException('Prompt template tpl-x not found'));
+
+      await expect(controller.getWhereUsed('tpl-x')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('stays on the admin plane: inherits manage:PromptTemplate, forbids API keys', () => {
+      const handler = PromptManagementController.prototype.getWhereUsed;
+      expect(new Reflector().getAllAndOverride(REQUIRED_PERMISSIONS_KEY, [handler, PromptManagementController])).toEqual([
+        { action: 'manage', subject: 'PromptTemplate' },
+      ]);
+      expect(Reflect.getMetadata(API_KEY_FORBIDDEN, PromptManagementController)).toBe(true);
     });
   });
 

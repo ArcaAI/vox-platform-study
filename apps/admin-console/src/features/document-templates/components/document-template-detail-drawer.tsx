@@ -22,15 +22,16 @@ import { CopyButton } from '@/shared/copy-button';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { ErrorState } from '@/shared/state/error-state';
-import { useDocumentTemplate, useDocumentTemplateVersions } from '../api/hooks';
+import { useDocumentTemplate, useDocumentTemplateUsage, useDocumentTemplateVersions } from '../api/hooks';
 import { emptyShape, type DocumentTemplate, type DocumentTemplateShape, type DocumentTemplateVersion } from '../api/types';
 import { CreateTemplateForm } from './create-template-form';
+import { DocumentTemplateUsage } from './document-template-usage';
 import { ShapeEditor } from './shape-editor';
 import { TemplateSettingsForm } from './template-settings-form';
 import { TemplateVersionsPanel } from './template-versions-panel';
 
-type DocumentTemplateTab = 'settings' | 'shape' | 'versions';
-const DOCUMENT_TEMPLATE_TABS = ['settings', 'shape', 'versions'] as const;
+type DocumentTemplateTab = 'settings' | 'shape' | 'versions' | 'used-by';
+const DOCUMENT_TEMPLATE_TABS = ['settings', 'shape', 'versions', 'used-by'] as const;
 
 function useDocumentTemplateTab() {
   return useQueryState('dttab', parseAsStringLiteral(DOCUMENT_TEMPLATE_TABS).withDefault('shape'));
@@ -73,6 +74,8 @@ export function DocumentTemplateDetailDrawer({
   const [tab, setTab] = useDocumentTemplateTab();
   const detail = useDocumentTemplate(templateId ?? '');
   const versionsQuery = useDocumentTemplateVersions(templateId ?? '');
+  // TASK-1081 — the count rides in the tab label; the tab body reads the same cached query.
+  const usageQuery = useDocumentTemplateUsage(templateId ?? '');
   const template = templateId ? (detail.data?.data ?? null) : null;
   const etag = detail.data?.etag ?? null;
   const versions = versionsQuery.data ?? [];
@@ -177,6 +180,7 @@ export function DocumentTemplateDetailDrawer({
                 {dirty ? <span className="sr-only"> (unpublished changes)</span> : null}
               </TabsTrigger>
               <TabsTrigger value="versions">Versions ({versions.length})</TabsTrigger>
+              <TabsTrigger value="used-by">{usageQuery.data ? `Used by (${usageQuery.data.count})` : 'Used by'}</TabsTrigger>
             </TabsList>
           ) : null
         }
@@ -237,6 +241,9 @@ export function DocumentTemplateDetailDrawer({
                   void versionsQuery.refetch();
                 }}
               />
+            </TabsContent>
+            <TabsContent value="used-by" className="mt-0">
+              <DocumentTemplateUsage templateId={template.id} />
             </TabsContent>
           </>
         )}

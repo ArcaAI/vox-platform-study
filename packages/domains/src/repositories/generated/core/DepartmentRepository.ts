@@ -82,4 +82,27 @@ export class DepartmentRepository extends Repository<DepartmentEntity, Departmen
       sort: [{ name: 'asc' }, { id: 'asc' }],
     });
   }
+
+  /**
+   * TASK-1081 — the tenant's live departments that point at one prompt template: any of the four
+   * scalar prompt slots (pre-summary, new patient, revisit, DNA writing style), plus the department
+   * the template is itself the default for (`PromptTemplate.departmentId`, when it has one).
+   *
+   * One query with an `OR`, never one per slot.
+   */
+  async findReferencingPromptTemplate(tenantId: string, templateId: string, ownDepartmentId: string | null): Promise<DepartmentEntity[]> {
+    const or: Record<string, unknown>[] = [
+      { preSummaryPromptId: templateId },
+      { newPatientPromptId: templateId },
+      { revisitPromptId: templateId },
+      { dnaWritingStylePromptId: templateId },
+    ];
+    if (ownDepartmentId) or.push({ id: ownDepartmentId });
+    const rows: Department[] = await this.db.findMany({
+      where: { tenantId, resourceStatus: ResourceStatusType.ENABLED, OR: or },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    const mapper = DepartmentEntityMapper.getInstance();
+    return rows.filter((row) => row.tenantId === tenantId).map((row) => mapper.toDomainEntity(row));
+  }
 }

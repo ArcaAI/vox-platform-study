@@ -15,6 +15,7 @@ export const promptTemplateKeys = {
   version: (id: string, versionNumber: number) => [...promptTemplateKeys.root, 'version', id, versionNumber] as const,
   diff: (id: string, from: number, to: number) => [...promptTemplateKeys.root, 'diff', id, from, to] as const,
   usage: (id: string) => [...promptTemplateKeys.root, 'usage', id] as const,
+  whereUsed: (id: string) => [...promptTemplateKeys.root, 'where-used', id] as const,
   analytics: (promptTemplateId?: string) => [...promptTemplateKeys.root, 'analytics', promptTemplateId ?? null] as const,
   usageRecords: (params?: ListUsageRecordsParams) => [...promptTemplateKeys.root, 'usage-records', params ?? {}] as const,
   departments: () => [...promptTemplateKeys.root, 'departments'] as const,

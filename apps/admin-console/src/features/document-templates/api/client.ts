@@ -16,6 +16,7 @@ import type { WithEtag } from '@/shared/api';
 import type {
   CreateDocumentTemplateRequest,
   DocumentTemplate,
+  DocumentTemplateUsage,
   DocumentTemplateVersion,
   EffectiveDocumentTemplateBundle,
   PinDocumentTemplateVersionRequest,
@@ -49,6 +50,11 @@ export function updateDocumentTemplate(id: string, patch: UpdateDocumentTemplate
 /** Soft delete. Published versions are NOT removed — a document generated against one must resolve it forever. */
 export function deleteDocumentTemplate(id: string): Promise<DocumentTemplate> {
   return deleteJson(templatePath(id));
+}
+
+/** TASK-1081 — the agents and workflows that produce this document, and whether it is the tenant default. */
+export function getDocumentTemplateUsage(id: string): Promise<DocumentTemplateUsage> {
+  return getJson(`${templatePath(id)}/usage`);
 }
 
 /** Immutable published versions, newest first. */

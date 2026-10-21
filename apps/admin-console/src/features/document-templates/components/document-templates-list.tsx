@@ -22,6 +22,7 @@ import { useDeleteDocumentTemplate, useDocumentTemplates, useEffectiveDocumentTe
 import type { DocumentTemplate } from '../api/types';
 import { reconcileEffective } from '../lib/effective-template';
 import { DocumentTemplateDetailDrawer } from './document-template-detail-drawer';
+import { DocumentTemplateUsage } from './document-template-usage';
 import { EffectiveTemplateBanner } from './effective-template-banner';
 
 function TemplateRow({ template, onSelect }: { template: DocumentTemplate; onSelect: () => void }) {
@@ -156,6 +157,7 @@ export function DocumentTemplatesList() {
             ? `Soft-deletes "${deleting.name}". Its published versions are kept — a document generated against one must resolve it forever.`
             : ''
         }
+        body={deleting ? <DocumentTemplateUsage templateId={deleting.id} errorHint="You can still delete it; check Workflow Studio and the agents first." /> : null}
         confirmLabel="Delete template"
         destructive
         typeToConfirm={deleting?.name}

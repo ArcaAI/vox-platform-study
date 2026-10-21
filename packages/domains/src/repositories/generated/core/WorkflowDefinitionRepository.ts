@@ -134,6 +134,20 @@ export function foldWorkflowLineage(rows: readonly WorkflowLineageRow[]): Workfl
 }
 
 /**
+ * TASK-1081 — one version row projected for the "where is this template used" read: identity plus
+ * the authored `graph`, the only place a node's `promptTemplateId` / `documentTemplateId` lives
+ * for a DRAFT (which has no compiled artifact yet).
+ */
+export interface WorkflowGraphRow {
+  /** The version row id — what the Studio addresses (`/workflow-studio/:id`). */
+  id: string;
+  slug: string;
+  versionNumber: number;
+  status: WorkflowDefinitionStatus;
+  graph: unknown;
+}
+
+/**
  * `WorkflowDefinition` — a single table whose rows ARE versions (see the
  * Prisma model's file header). Ordinary tenant-scoped, soft-deletable model
  * (in `TENANT_SCOPED_MODELS`, not in `MODELS_WITHOUT_SOFT_DELETE`).
@@ -293,6 +307,24 @@ export class WorkflowDefinitionRepository extends Repository<WorkflowDefinitionE
       filters: { tenantId, contextSchemaId, resourceStatus: ResourceStatusType.ENABLED },
       sort: [{ slug: 'asc' }, { versionNumber: 'desc' }],
     });
+  }
+
+  /**
+   * TASK-1081 — every live version row of the caller's tenant, projected to identity + `graph`.
+   *
+   * Template bindings (`promptTemplateId`, `documentTemplateId`, `documentTemplateSlug`) sit in node
+   * configs and policies at varying depths, so the caller walks the graph in memory. ONE query for
+   * the tenant, not one per template; the compiled artifact and checksums are not read.
+   */
+  async findGraphRowsForTenant(tenantId: string): Promise<WorkflowGraphRow[]> {
+    const rows: Array<WorkflowGraphRow & { tenantId: string }> = await this.db.findMany({
+      where: { tenantId, resourceStatus: ResourceStatusType.ENABLED },
+      select: { id: true, tenantId: true, slug: true, versionNumber: true, status: true, graph: true },
+      orderBy: [{ slug: 'asc' }, { versionNumber: 'desc' }],
+    });
+    return rows
+      .filter((row) => row.tenantId === tenantId)
+      .map(({ id, slug, versionNumber, status, graph }) => ({ id, slug, versionNumber, status, graph }));
   }
 
   /**

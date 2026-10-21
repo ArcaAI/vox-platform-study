@@ -14,22 +14,25 @@ import { DetailDrawer } from '@/shared/detail/detail-drawer';
 import { formatDateTime } from '@/shared/format';
 import { ErrorState } from '@/shared/state/error-state';
 import { ResourceStatusBadge } from '@/shared/status/resource-status-badge';
-import { useTemplate } from '../api/hooks';
+import { useTemplate, useWhereUsed } from '../api/hooks';
 import { ApprovalPin, TemplateOriginBadge, TemplateStatusBadge } from './approval-pin';
 import type { PromptTemplate, PromptTemplateCategory } from '../api/types';
 import { ApprovePanel, canApproveRow } from './governance-tab';
+import { PromptWhereUsed } from './prompt-where-used';
 import { CreateTemplateForm, EditTemplateForm } from './template-form-dialog';
 import { TestRunPanel } from './test-run-panel';
 import { VersionsPanel } from './version-diff-panel';
 
-type AgentTab = 'overview' | 'versions' | 'test';
+type AgentTab = 'overview' | 'versions' | 'test' | 'used-by';
 
-const AGENT_TABS = ['overview', 'versions', 'test'] as const;
+const AGENT_TABS = ['overview', 'versions', 'test', 'used-by'] as const;
 
 const TAB_DEFS: { value: AgentTab; label: string }[] = [
   { value: 'overview', label: 'Overview' },
   { value: 'versions', label: 'Versions' },
   { value: 'test', label: 'Test run' },
+  // TASK-1081 — what still depends on this prompt.
+  { value: 'used-by', label: 'Used by' },
 ];
 
 const CATEGORY_LABELS: Record<PromptTemplateCategory, string> = {
@@ -60,12 +63,12 @@ function StatusBadge({ template }: { template: PromptTemplate }) {
   );
 }
 
-function AgentTabsList() {
+function AgentTabsList({ usedByCount }: { usedByCount: number | undefined }) {
   return (
     <TabsList variant="line">
       {TAB_DEFS.map((tab) => (
         <TabsTrigger key={tab.value} value={tab.value}>
-          {tab.label}
+          {tab.value === 'used-by' && usedByCount !== undefined ? `${tab.label} (${usedByCount})` : tab.label}
         </TabsTrigger>
       ))}
     </TabsList>
@@ -151,6 +154,8 @@ export function AgentDetailDrawer({
   const detail = useTemplate(templateId ?? '');
   const template = templateId ? (detail.data?.data ?? null) : null;
   const etag = detail.data?.etag ?? null;
+  // TASK-1081 — the count rides in the tab label; the tab body reads the same cached query.
+  const whereUsed = useWhereUsed(creating ? '' : (templateId ?? ''));
   const session = useSession();
   const permissions = usePermissions();
   const [approving, setApproving] = useState(false);
@@ -189,7 +194,7 @@ export function AgentDetailDrawer({
           ) : null
         }
         meta={template ? <AgentMeta template={template} departmentLabel={departmentLabel} /> : null}
-        tabs={template ? <AgentTabsList /> : null}
+        tabs={template ? <AgentTabsList usedByCount={whereUsed.data?.count} /> : null}
         footer={
           template ? (
             <Button variant="destructive" size="sm" onClick={() => onRequestDelete(template)}>
@@ -227,6 +232,9 @@ export function AgentDetailDrawer({
                 <TestRunPanel template={template} />
               </TabsContent>
             ) : null}
+            <TabsContent value="used-by" className="mt-0">
+              <PromptWhereUsed templateId={template.id} />
+            </TabsContent>
           </>
         )}
       </DetailDrawer>

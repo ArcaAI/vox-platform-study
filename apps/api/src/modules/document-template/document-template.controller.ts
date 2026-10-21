@@ -2,10 +2,12 @@ import {
   CreateDocumentTemplateRequest,
   DocumentTemplateBundleResponse,
   DocumentTemplateResponse,
+  DocumentTemplateUsageResponse,
   DocumentTemplateVersionResponse,
   IDocumentTemplateService,
   PinDocumentTemplateVersionRequest,
   PublishDocumentTemplateRequest,
+  TemplateUsageService,
   UpdateDocumentTemplateRequest,
 } from '@arcaai/applications';
 import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query, Res } from '@nestjs/common';
@@ -44,6 +46,9 @@ export class DocumentTemplateAdminController {
   constructor(
     @Inject(IDocumentTemplateService)
     private readonly service: IDocumentTemplateService,
+    // TASK-1081 — the read-only "where is this template used" lookup.
+    @Inject(TemplateUsageService)
+    private readonly templateUsage: TemplateUsageService,
   ) {}
 
   @Get()
@@ -69,6 +74,22 @@ export class DocumentTemplateAdminController {
   @ApiResponse({ status: 404, description: 'Not found (or owned by another tenant).' })
   async getById(@Param('id') id: string): Promise<DocumentTemplateResponse> {
     return this.service.getById(id);
+  }
+
+  @Get(':id/usage')
+  @ApiOperation({
+    summary: 'Where a document template is used',
+    description:
+      'What still depends on the template before an admin deletes or changes it: agent versions whose ' +
+      '`instruction.documentTemplate.slug` names it, workflow versions with a node bound to it (by id or by slug), and ' +
+      'whether it is the tenant default. `count` counts distinct agent / workflow lineages (+1 for the default), so ' +
+      'several versions of one agent are one referrer. Read-only. Cross-tenant ids answer 404, never 403.',
+  })
+  @ApiParam({ name: 'id', type: String })
+  @ApiResponse({ status: 200, type: DocumentTemplateUsageResponse })
+  @ApiResponse({ status: 404, description: 'Not found (or owned by another tenant).' })
+  async getUsage(@Param('id') id: string): Promise<DocumentTemplateUsageResponse> {
+    return this.templateUsage.documentTemplateUsage(id);
   }
 
   @Get(':id/versions')

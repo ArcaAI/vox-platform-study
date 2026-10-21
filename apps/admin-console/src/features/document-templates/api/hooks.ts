@@ -12,6 +12,7 @@ import {
   deleteDocumentTemplate,
   getEffectiveDocumentTemplate,
   getDocumentTemplate,
+  getDocumentTemplateUsage,
   listDocumentTemplateVersions,
   listDocumentTemplates,
   pinDocumentTemplateVersion,
@@ -37,6 +38,14 @@ export function useEffectiveDocumentTemplate() {
 
 export function useDocumentTemplateVersions(id: string) {
   return useQuery({ queryKey: documentTemplateKeys.versions(id), queryFn: () => listDocumentTemplateVersions(id), enabled: !!id });
+}
+
+/**
+ * TASK-1081 — what still uses the template. Always re-read when a consumer mounts (`staleTime: 0`):
+ * it backs a destructive confirm, and a consequence list that is minutes old is worse than none.
+ */
+export function useDocumentTemplateUsage(id: string) {
+  return useQuery({ queryKey: documentTemplateKeys.usage(id), queryFn: () => getDocumentTemplateUsage(id), enabled: !!id, staleTime: 0, retry: false });
 }
 
 function useInvalidateDocumentTemplates() {
