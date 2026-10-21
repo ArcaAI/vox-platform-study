@@ -42,6 +42,7 @@ import type {
   ListTemplatesParams,
   ListUsageRecordsParams,
   TestTemplateRequest,
+  InlinePromptEdit,
   UpdateTemplateRequest,
 } from './types';
 
@@ -154,8 +155,19 @@ export function useTestTemplate() {
  */
 export function useFinalizeTemplateTest() {
   return useMutation({
-    mutationFn: ({ id, taskId, etag, versionNumber }: { id: string; taskId: string; etag: string; versionNumber?: number }) =>
-      finalizeTemplateTest(id, taskId, etag, versionNumber),
+    mutationFn: ({
+      id,
+      taskId,
+      etag,
+      versionNumber,
+      inline,
+    }: {
+      id: string;
+      taskId: string;
+      etag: string;
+      versionNumber?: number;
+      inline?: InlinePromptEdit;
+    }) => finalizeTemplateTest(id, taskId, etag, versionNumber, inline),
   });
 }
 

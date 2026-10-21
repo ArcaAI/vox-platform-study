@@ -217,6 +217,18 @@ export interface TestTemplateRequest {
   dryRun?: boolean;
   /** Test a specific pinned PromptVersion instead of the current draft content. */
   versionNumber?: number;
+  /**
+   * TASK-1085 — test the UNSAVED edit instead of the saved draft. Screened by guardrail before
+   * anything runs (409 `PROMPT_SCREENING_REFUSED` / 503 `PROMPT_SCREENING_UNAVAILABLE`), never
+   * saved. Mutually exclusive with `versionNumber`.
+   */
+  inline?: InlinePromptEdit;
+}
+
+/** TASK-1085 — the content + declarations of an unsaved Overview edit, as the test route takes them. */
+export interface InlinePromptEdit {
+  content: string;
+  variables: PromptVariableDeclaration[];
 }
 
 /** Per-dimension breakdown behind the composite test score. */
@@ -246,12 +258,16 @@ export interface PromptTestAck {
   taskId?: string;
   /** Gateway SSE path (`text-generations/tasks/<taskId>/stream`); `mode: 'stream'` only. */
   streamUrl?: string;
+  /** TASK-1085 — `true` when the run tested an unsaved edit. */
+  inline?: boolean;
 }
 
 /** POST :id/test/finalize body — persists the score once the stream is done. */
 export interface FinalizeTestRequest {
   taskId: string;
   expectedVersion: number;
+  /** TASK-1085 — the unsaved edit the run was started with; finalize then records the run without writing the row. */
+  inline?: InlinePromptEdit;
 }
 
 /**
@@ -273,6 +289,8 @@ export interface PromptTestResult {
    * individual values are null when unmeasured.
    */
   runMetrics?: RunMetrics | null;
+  /** TASK-1085 — `true` for a run of an unsaved edit: nothing was written, `version` is unchanged. */
+  inline?: boolean;
 }
 
 /** GET :id/usage (PromptUsageStatsResponse — all-time, not windowed). */
@@ -330,6 +348,8 @@ export interface PromptUsageRecord {
   source?: string | null;
   /** TASK-1083 — the test run's server-measured metrics; null/absent for a row that has none. */
   runMetrics?: RunMetrics | null;
+  /** TASK-1085 — `true` for a test run of an unsaved edit. */
+  inline?: boolean;
 }
 
 /** GET usage-records query — ZERO-based page (default 0), unlike the list. */

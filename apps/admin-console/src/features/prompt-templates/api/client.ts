@@ -34,6 +34,7 @@ import type {
   PromptVersion,
   PromptVersionDiff,
   TestTemplateRequest,
+  InlinePromptEdit,
   UpdateTemplateRequest,
 } from './types';
 
@@ -127,10 +128,17 @@ export async function finalizeTemplateTest(
   // tested content/variables, so a pinned-version run must be finalized against
   // the same snapshot — omitting it scores the run against the mutable draft.
   versionNumber?: number,
+  // TASK-1085 — echo of the unsaved edit the run was started with (mutually exclusive with `versionNumber`).
+  inline?: InlinePromptEdit,
 ): Promise<PromptTestResult> {
   const response = await request<PromptTestResult>(`${templatePath(id)}/test/finalize`, {
     method: 'POST',
-    body: { taskId, expectedVersion: versionFromEtag(etag), ...(versionNumber !== undefined ? { versionNumber } : {}) },
+    body: {
+      taskId,
+      expectedVersion: versionFromEtag(etag),
+      ...(versionNumber !== undefined ? { versionNumber } : {}),
+      ...(inline !== undefined ? { inline } : {}),
+    },
     etag,
   });
   return response.data;
