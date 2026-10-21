@@ -140,11 +140,8 @@ def test_numbers_cited_by_a_block_name_are_checked_against_that_block() -> None:
     gaps = _gaps(ENC1_PLAN, ENC1, ENC1_SOURCES)
 
     assert [g for g in gaps if g[0] == "number_mismatch"] == []
-    # The two block names resolve; only the invented fact id is still unresolved.
-    assert [g[2] for g in gaps] == [
-        "Citation [E1-F19 investigations] in Investigations does not resolve.",
-        "Citation [E1-F19 investigations] in Plan of Care does not resolve.",
-    ]
+    # The two block names resolve; the invented fact id is stripped silently (TASK-1079 r17 D7).
+    assert [g[2] for g in gaps] == []
 
 
 def test_display_names_and_spellings_of_a_block_resolve_to_it() -> None:

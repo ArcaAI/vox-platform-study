@@ -220,10 +220,9 @@ def test_5_a_known_fact_id_resolves_to_the_lines_it_cites() -> None:
     assert cite_segment_labels_only(GARBLED_PLAN, stripped).endswith("with meals [S82 E2].")
 
 
-def test_5_an_invented_fact_id_standing_alone_is_still_reported_and_stripped() -> None:
+def test_5_an_invented_fact_id_standing_alone_is_stripped_silently() -> None:
+    # TASK-1079 r17 D7 (owner decision 2026-10-21): no longer reported, still stripped.
     text = "Stress test planned [E2-F99]."
-    assert _citation_gaps(GARBLED_PLAN, _key(PLAN_OF_CARE), text) == [
-        f"Citation E2-F99 in {PLAN_OF_CARE} does not resolve."
-    ]
+    assert _citation_gaps(GARBLED_PLAN, _key(PLAN_OF_CARE), text) == []
     stripped, removed = strip_unknown_citations(GARBLED_PLAN, text)
     assert (stripped, removed) == ("Stress test planned.", ["E2-F99"])
