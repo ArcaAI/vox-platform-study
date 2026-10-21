@@ -338,7 +338,6 @@ describe('visibleNavEntries', () => {
       ['/harness/policy', 'console.workflowHarness.enabled'],
       ['/harness/observability', 'console.workflowHarness.enabled'],
       ['/harness/workflows', 'console.workflowHarness.enabled'],
-      ['/workflow-runs', 'console.workflowHarness.enabled'],
     ];
 
     it.each(GATED_ROUTES)('carries the %s -> %s gate contract', (route, key) => {
@@ -360,6 +359,12 @@ describe('visibleNavEntries', () => {
     it('shows a gated entry once its key resolves true', () => {
       const gates: FeatureGateMap = { 'console.mlflow.enabled': true };
       expect(visibleNavEntries(SUPER_ADMIN_RULES, ['SUPER_ADMIN'], gates).map((entry) => entry.route)).toContain('/ai-services/mlflow');
+    });
+
+    it('keeps /workflow-runs visible with no gate map — the runs screens are not behind the harness gate (F-05)', () => {
+      expect(NAV_ENTRIES.find((entry) => entry.route === '/workflow-runs')?.gate).toBeUndefined();
+      const visible = visibleNavEntries(SUPER_ADMIN_RULES, ['SUPER_ADMIN']).map((entry) => entry.route);
+      expect(visible).toContain('/workflow-runs');
     });
 
     it('never affects an ungated entry — the gate map is additive, not a global switch', () => {
@@ -607,7 +612,7 @@ const EXPECTED_NAV_ENTRIES: readonly PinnedEntry[] = [
     ],
     'console.workflowHarness.enabled',
   ],
-  ['/workflow-runs', 'workflow-harness', '30-49', 4, [['read', 'WorkflowRun']], 'console.workflowHarness.enabled'],
+  ['/workflow-runs', 'workflow-harness', '30-49', 4, [['read', 'WorkflowRun']]],
   // Identity & Access
   ['/security-policy', 'identity-access', '10-19', 1, [['manage', 'all']]],
   ['/service-accounts', 'identity-access', '10-19', 2, [['manage', 'all']]],
@@ -823,9 +828,11 @@ describe('visibleNavDomains (AC-3)', () => {
     );
   });
 
-  it('hides a domain whose every entry is gated closed (Workflow & Harness)', () => {
+  it('closing the harness gate hides the harness entries but keeps Workflow Runs (F-05)', () => {
     const gates: FeatureGateMap = { 'console.workflowHarness.enabled': false };
-    expect(visibleNavDomains(SUPER_ADMIN_RULES, ['SUPER_ADMIN'], gates).map((domain) => domain.id)).not.toContain('workflow-harness');
+    expect(visibleNavDomains(SUPER_ADMIN_RULES, ['SUPER_ADMIN'], gates).map((domain) => domain.id)).toContain('workflow-harness');
+    const routes = visibleNavEntries(SUPER_ADMIN_RULES, ['SUPER_ADMIN'], gates).filter((entry) => entry.domain === 'workflow-harness').map((entry) => entry.route);
+    expect(routes).toEqual(['/workflow-runs']);
     // Platform Ops keeps showing — most of its entries are ungated.
     expect(visibleNavDomains(SUPER_ADMIN_RULES, ['SUPER_ADMIN'], gates).map((domain) => domain.id)).toContain('platform-ops');
   });
@@ -1024,7 +1031,7 @@ describe('nav inventory (TASK-932 §3.1) — rendered per domain, per tier', () 
     expect(inventory['platform-ops']?.['10-19']).not.toContain('Agentic policy');
     expect(inventory['platform-ops']?.['10-19']).not.toContain('MLflow');
     expect(inventory['platform-ops']?.['20-29']).not.toContain('Tools & MCP');
-    expect(inventory['workflow-harness']).toBeUndefined();
+    expect(inventory['workflow-harness']).toEqual({ '30-49': ['Workflow Runs'] });
   });
 
   it('renders the tenant-admin-visible subset — no tier-10-19 entry at all, whatever the ability says (TASK-954)', () => {

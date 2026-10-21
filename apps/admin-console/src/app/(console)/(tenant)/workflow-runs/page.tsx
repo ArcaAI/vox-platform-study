@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { FeatureGateBoundary } from '@/shared/feature-gates/feature-gate-boundary';
 import { WorkflowRunsScreen } from '@/features/workflow-runs/components/workflow-runs-screen';
 
 export const metadata: Metadata = { title: 'Workflow Runs' };
@@ -7,13 +6,9 @@ export const metadata: Metadata = { title: 'Workflow Runs' };
 /**
  * Frame N — Workflow Runs list (tier 30-49).
  *
- * TASK-932 §3.2: wrapped in `console.workflowHarness.enabled` — see
- * `harness/policy/page.tsx` for the domain-wide gate rationale.
+ * TASK-1080 F-05: deliberately NOT behind `console.workflowHarness.enabled` — the run history is
+ * how a clinician or admin sees what a workflow did, whatever the harness tooling gate says.
  */
 export default function WorkflowRunsPage() {
-  return (
-    <FeatureGateBoundary gate="console.workflowHarness.enabled">
-      <WorkflowRunsScreen />
-    </FeatureGateBoundary>
-  );
+  return <WorkflowRunsScreen />;
 }
