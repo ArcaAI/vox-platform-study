@@ -267,7 +267,7 @@ describe('DepartmentsScreen', () => {
     fireEvent.change(await screen.findByRole('textbox', { name: 'Name' }), { target: { value: 'Renamed' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    expect(await screen.findByText(/412 Precondition Failed/)).toBeDefined();
+    expect(await screen.findByText(/changed by someone else/i)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Reload latest' })).toBeDefined();
   });
 

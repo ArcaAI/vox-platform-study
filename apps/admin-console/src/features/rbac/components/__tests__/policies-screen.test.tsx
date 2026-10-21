@@ -290,7 +290,7 @@ describe('PoliciesScreen', () => {
     fireEvent.change(within(sheet).getByLabelText(/^name/i), { target: { value: 'tenant.manage.v2' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
 
-    expect(await screen.findByText(/412 Precondition Failed/)).toBeDefined();
+    expect(await screen.findByText(/changed by someone else/i)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Reload latest' })).toBeDefined();
   });
 

@@ -193,7 +193,7 @@ describe('AgenticPolicyScreen', () => {
     fireEvent.change(await screen.findByLabelText('Max edit re-runs'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: /Save · If-Match/ }));
 
-    expect(await screen.findByText(/412 Precondition Failed/)).toBeDefined();
+    expect(await screen.findByText(/changed by someone else/i)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Reload latest' })).toBeDefined();
     // Local edits are kept for the reload-merge.
     expect((screen.getByLabelText('Max edit re-runs') as HTMLInputElement).value).toBe('3');

@@ -195,7 +195,7 @@ describe('HarnessPolicyScreen', () => {
     fireEvent.change(await screen.findByLabelText('Max regen budget'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: /Save · If-Match/ }));
 
-    expect(await screen.findByText(/412 Precondition Failed/)).toBeDefined();
+    expect(await screen.findByText(/changed by someone else/i)).toBeDefined();
     expect(screen.getByRole('button', { name: 'Reload latest' })).toBeDefined();
     // Local edits are kept for the reload-merge.
     expect((screen.getByLabelText('Max regen budget') as HTMLInputElement).value).toBe('5');

@@ -548,7 +548,7 @@ describe('SettingRegistryDrawer — optimistic concurrency', () => {
     fireEvent.change(await within(dialog).findByLabelText('New value'), { target: { value: '250' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(await within(dialog).findByText(/412 Precondition Failed/)).toBeDefined();
+    expect(await within(dialog).findByText(/changed by someone else/i)).toBeDefined();
     expect(putCalls(calls)).toHaveLength(1);
   });
 
@@ -560,7 +560,7 @@ describe('SettingRegistryDrawer — optimistic concurrency', () => {
     fireEvent.change(await within(dialog).findByLabelText('New value'), { target: { value: '250' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    await within(dialog).findByText(/412 Precondition Failed/);
+    await within(dialog).findByText(/changed by someone else/i);
     expect(putCalls(calls)).toHaveLength(1);
     expect((within(dialog).getByLabelText('New value') as HTMLInputElement).value).toBe('250');
   });
@@ -573,7 +573,7 @@ describe('SettingRegistryDrawer — optimistic concurrency', () => {
     fireEvent.change(await within(dialog).findByLabelText('New value'), { target: { value: '250' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(await within(dialog).findByText(/428 Precondition Required/)).toBeDefined();
+    expect(await within(dialog).findByText(/out of date/i)).toBeDefined();
     expect(putCalls(calls)).toHaveLength(1);
   });
 

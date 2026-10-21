@@ -313,7 +313,7 @@ describe('RolesScreen (two-pane redesign)', () => {
     fireEvent.change(nameInput, { target: { value: 'Billing Ops' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
-    expect(await screen.findByText(/412 Precondition Failed/i)).toBeDefined();
+    expect(await screen.findByText(/changed by someone else/i)).toBeDefined();
     // The user's edit is preserved after the conflict.
     expect(nameInput.value).toBe('Billing Ops');
   });
