@@ -475,6 +475,7 @@ export const arcaaiAgentId = (n: number) => `9c000000-0000-0000-0005-${String(n)
 /** The lineage keys, in seed order. */
 export const SEEDED_AGENT_SLUGS = [
   'realtime-transcription',
+  'realtime-transcription-en',
   'medical-ner',
   'case-notes-pre-summary',
   'general-medicine-summarization',
@@ -511,6 +512,14 @@ export const PRE_SUMMARY_AGENT_SLUG = 'case-notes-pre-summary';
 
 /** The ONE ASR lineage key — Global and SYSTEM both carry it (§8.3); `09-consultation.ts` names it. */
 export const ASR_AGENT_SLUG = 'realtime-transcription';
+
+/**
+ * TASK-1079 D1(a) — the ENGLISH-ONLY ASR agent. ALaaS passes this slug as `agentSlug` when a
+ * consultation's `languageMode` is `en`. Seeded like `realtime-transcription` (Global authors,
+ * SYSTEM is the promoted copy, tenants receive it through the reference-set clone) but NEVER
+ * assigned: the tenant default ASR assignment stays `realtime-transcription`.
+ */
+export const EN_ASR_AGENT_SLUG = 'realtime-transcription-en';
 
 /**
  * TASK-1001 (OD-8) — the agents that WRITE THE NOTE, and therefore carry the tenant's output-language
@@ -1041,6 +1050,26 @@ function catalogue(
       status: 'PUBLISHED',
       isActive: true,
       tags: [tier, 'task:stt', 'capability:transcription'],
+      provenance: null,
+    },
+    {
+      id: ids(9),
+      tenantId,
+      slug: EN_ASR_AGENT_SLUG,
+      name: 'Realtime transcription (English)',
+      description:
+        'Realtime + batch speech-to-text for English-only consultations on the CTranslate2 faster-whisper large-v3-turbo (int8), energy segmentation (Silero VAD bound but OFF), Cadence punctuation. No fallback chain, no Malayalam code-switching. Selected by name (`agentSlug`), never by default assignment.',
+      task: 'SPEECH_TO_TEXT',
+      modelSlug: 'faster-whisper-large-v3-turbo-int8',
+      fallbackModelSlugs: [],
+      instruction: ASR_INSTRUCTION,
+      // The ml-en agent's streaming / endpointer / VAD / front-end shape, with the language
+      // declaration pinned to English: a pinned `en` is also what lets word timestamps stay on.
+      parameters: { ...ASR_PARAMETERS, decoding: { ...ASR_PARAMETERS.decoding, languageMode: 'en', codeSwitching: false } },
+      outputSchema: null,
+      status: 'PUBLISHED',
+      isActive: true,
+      tags: [tier, 'task:stt', 'capability:transcription', 'language:en'],
       provenance: null,
     },
     {
