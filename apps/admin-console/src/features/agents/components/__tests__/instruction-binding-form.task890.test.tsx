@@ -122,7 +122,9 @@ describe('InstructionBindingForm', () => {
   it('the context-schema picker lists tenant schemas only and writes contextSchemaId + contextSchemaVersionNumber', async () => {
     const onChange = vi.fn();
     renderWithProviders(<Host onChange={onChange} />);
-    fireEvent.click(await screen.findByLabelText('Context schema'));
+    // The trigger is rendered (disabled, busy) while the catalogue loads; open it once it is ready.
+    await waitFor(() => expect(screen.getByLabelText('Context schema').hasAttribute('disabled')).toBe(false));
+    fireEvent.click(screen.getByLabelText('Context schema'));
     fireEvent.click(await screen.findByRole('option', { name: 'Legacy consultation' }));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ contextSchemaId: 'schema-1', contextSchemaVersionNumber: null }));
     fireEvent.click(await screen.findByLabelText('Pin version'));
