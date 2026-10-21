@@ -337,6 +337,10 @@ describe('AiModelsScreen — platform-default election', () => {
   it('PATCHes :id/platform-default with the ticked tasks from the row action', async () => {
     const calls = stubFetch((url, _method) => {
       if (url.endsWith('/platform-default')) return Response.json({ ...MODEL, isPlatformDefaultFor: ['SPEECH_TO_TEXT', 'TEXT_GENERATION'] });
+      // TASK-1080 F26 — the un-paginated read names who holds a task today.
+      if (url.endsWith('/api/hope/admin/ai-models')) {
+        return Response.json([MODEL, { ...CLOUD_MODEL, id: 'm-holder', name: 'Current text default', isPlatformDefaultFor: ['TEXT_GENERATION'] }]);
+      }
       return Response.json(envelope([MODEL]));
     });
     renderWithProviders(<AiModelsScreen />);
@@ -350,7 +354,13 @@ describe('AiModelsScreen — platform-default election', () => {
         (within(dialog).getByLabelText('Speech to text') as HTMLInputElement).checked,
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByLabelText('Text generation'));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save defaults' }));
+    // F26 — the current holder is named, and the move must be acknowledged before Save arms.
+    expect(await within(dialog).findByText(/Current text default/)).toBeDefined();
+    const save = within(dialog).getByRole('button', { name: 'Save defaults' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /every tenant/i }));
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
 
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true));
     const patch = calls.find((call) => call.method === 'PATCH')!;

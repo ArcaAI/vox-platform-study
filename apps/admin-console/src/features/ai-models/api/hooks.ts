@@ -31,8 +31,8 @@ import { aiModelKeys } from './keys';
 import { editLockReason, hasActiveJobs, isTransientLifecycle, LIFECYCLE_POLL_MS, listRefetchInterval } from './lifecycle';
 import type { AiTaskKind, CancelModelDownloadRequest, RegisterFromPathRequest, ModelInventoryReport, RegisterFromHubRequest, UnregisterModelRequest, UpdateModelRequest } from './types';
 
-export function useModels() {
-  return useQuery({ queryKey: aiModelKeys.all(), queryFn: listModels });
+export function useModels(enabled = true) {
+  return useQuery({ queryKey: aiModelKeys.all(), queryFn: listModels, enabled });
 }
 
 /**
