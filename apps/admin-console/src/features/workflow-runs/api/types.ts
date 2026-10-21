@@ -90,13 +90,14 @@ export type TrajectoryStepStatus = 'STARTED' | 'OK' | 'ERROR' | 'SKIPPED' | 'TIM
 
 /**
  * One node-execution rollup within a run's trace (RunNodeRollupResponse).
- * `nodeType` is the trajectory step's `name` — NOT a per-node id (the
- * interpreter never stamps one onto the persisted row); `order` is the
- * closest thing to node identity this rollup offers. `attemptGroupingIsDerived`
+ * `nodeType` is the trajectory step's `name`; `nodeId` is the authored graph node id (TASK-1088),
+ * absent on older runs — then `order` + type is the only (derived) identity. `attemptGroupingIsDerived`
  * is always `true` today — render the grouping as derived, never authoritative.
  */
 export interface RunNodeRollup {
   nodeType: string;
+  /** The authored graph node id (exact identity). `null`/absent on runs recorded before TASK-1088. */
+  nodeId?: string | null;
   order: number;
   status: TrajectoryStepStatus;
   startedAt: string;

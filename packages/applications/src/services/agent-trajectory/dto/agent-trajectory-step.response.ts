@@ -56,6 +56,9 @@ export class AgentTrajectoryStepResponse {
   @ApiPropertyOptional({ nullable: true })
   correlationId: string | null;
 
+  @ApiPropertyOptional({ nullable: true, description: 'The authored graph node id this step ran for (null on steps recorded before TASK-1088).' })
+  nodeId: string | null;
+
   @ApiProperty({ description: 'Row creation instant (ISO-8601).' })
   createdAt: string;
 }

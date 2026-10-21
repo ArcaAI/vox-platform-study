@@ -1,7 +1,7 @@
 import type { RunNodeRollup, WorkflowGraphNode } from '../api/types';
 
 /**
- * Best-effort correlation of a run's per-node rollups onto the AUTHORED graph
+ * LEGACY fallback (rollups without a `nodeId`): best-effort correlation of a run's per-node rollups onto the AUTHORED graph
  * nodes that (most likely) produced them.
  *
  * The trajectory row carries no per-node id (Task 1 contract — the
@@ -64,6 +64,42 @@ export function correlateRollupsByExecution(
     claimed.add(nodeId);
     result.set(nodeId, rollup);
   }
+  return result;
+}
+
+/**
+ * TASK-1088 — the single entry point. Rollups that carry the authored `nodeId` are attributed
+ * EXACTLY (the id must exist in the graph; a later group of the same node, e.g. a loop re-entry,
+ * supersedes an earlier one). Only rollups WITHOUT a nodeId (runs recorded before the id was
+ * persisted) go through the heuristics — execution order when the protocol-v2 trace delivered it,
+ * the authored-order zip otherwise — and only onto graph nodes the exact pass did not claim.
+ */
+export function correlateRollups(
+  graphNodes: readonly WorkflowGraphNode[],
+  rollups: readonly RunNodeRollup[],
+  executedNodeIds: readonly string[],
+): Map<string, RunNodeRollup> {
+  const graphIds = new Set(graphNodes.map((node) => node.id));
+  const result = new Map<string, RunNodeRollup>();
+  const legacy: RunNodeRollup[] = [];
+  for (const rollup of [...rollups].sort((a, b) => a.order - b.order)) {
+    if (rollup.nodeId) {
+      if (graphIds.has(rollup.nodeId)) result.set(rollup.nodeId, rollup);
+    } else {
+      legacy.push(rollup);
+    }
+  }
+  if (legacy.length === 0) return result;
+  const unclaimed = graphNodes.filter((node) => !result.has(node.id));
+  const fallback =
+    executedNodeIds.length > 0
+      ? correlateRollupsByExecution(
+          unclaimed,
+          legacy,
+          executedNodeIds.filter((id) => !result.has(id)),
+        )
+      : correlateRollupsToGraphNodes(unclaimed, legacy);
+  for (const [id, rollup] of fallback) result.set(id, rollup);
   return result;
 }
 

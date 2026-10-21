@@ -23,7 +23,7 @@ import { isNonTerminalRunStatus } from '../api/polling';
 import type { RunNodeRollup, WorkflowGraph } from '../api/types';
 import { humanizeNodeType, toCanvasGraph } from '../lib/graph-layout';
 import { problemForLiveNode, problemForRollup } from '../lib/node-problem';
-import { correlateRollupsByExecution, correlateRollupsToGraphNodes, loopIterationsFromEvents } from '../lib/rollup-correlation';
+import { correlateRollups, loopIterationsFromEvents } from '../lib/rollup-correlation';
 import { FailurePanel } from './failure-panel';
 import { GateApprovalPanel } from './gate-approval-panel';
 import { NodeRunBadge } from './node-run-badge';
@@ -110,11 +110,9 @@ function TraceBody({ runId }: { runId: string }) {
   const canvasGraph = useMemo(() => (graph ? toCanvasGraph(graph) : null), [graph]);
   const correlation = useMemo(() => {
     if (!graph) return new Map<string, RunNodeRollup>();
-    // Exact attribution by execution order when the node-id trace is available; the authored-order
-    // zip only as a fallback, because it swaps two same-type nodes the run executed out of order.
-    return adminView && adminView.nodeOrder.length > 0
-      ? correlateRollupsByExecution(graph.nodes, effectiveRollups, adminView.nodeOrder)
-      : correlateRollupsToGraphNodes(graph.nodes, effectiveRollups);
+    // Exact attribution by the rollup's own nodeId; the execution-order / authored-order
+    // heuristics only serve old runs whose rollups carry none.
+    return correlateRollups(graph.nodes, effectiveRollups, adminView?.nodeOrder ?? []);
   }, [graph, effectiveRollups, adminView]);
   // Per-graph-node canvas border (lane C step 6): the durable rollup first, then the
   // LIVE control frame for that exact `nodeId` overrides it — the live frame can arrive before

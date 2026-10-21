@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { correlateRollupsByExecution, loopIterationsFromEvents, correlateRollupsToGraphNodes } from '../rollup-correlation';
+import { correlateRollups, correlateRollupsByExecution, loopIterationsFromEvents, correlateRollupsToGraphNodes } from '../rollup-correlation';
 import type { RunNodeRollup, WorkflowGraphNode } from '../../api/types';
 
 function rollup(overrides: Partial<RunNodeRollup> = {}): RunNodeRollup {
@@ -14,6 +14,7 @@ function rollup(overrides: Partial<RunNodeRollup> = {}): RunNodeRollup {
     attemptSeqs: [0],
     attemptCount: 1,
     attemptGroupingIsDerived: true,
+    nodeId: null,
     ...overrides,
   };
 }
@@ -92,5 +93,51 @@ describe('loopIterationsFromEvents (F-22)', () => {
   it('is null when nothing was emitted', () => {
     expect(loopIterationsFromEvents([], 'loop')).toBeNull();
     expect(loopIterationsFromEvents([frame('loop', 1)], null)).toBeNull();
+  });
+});
+
+describe('correlateRollups (TASK-1088 — exact nodeId first, heuristic only for old runs)', () => {
+  const nodes: WorkflowGraphNode[] = [
+    { id: 'a', type: 'core.agent' },
+    { id: 'b', type: 'core.agent' },
+  ];
+
+  it('matches by nodeId exactly, even when the run executed the nodes out of authored order', () => {
+    const rollups = [
+      rollup({ nodeType: 'core.agent', order: 0, nodeId: 'b', attemptSeqs: [0] }),
+      rollup({ nodeType: 'core.agent', order: 1, nodeId: 'a', attemptSeqs: [3] }),
+    ];
+    const map = correlateRollups(nodes, rollups, []);
+    expect(map.get('b')?.attemptSeqs).toEqual([0]);
+    expect(map.get('a')?.attemptSeqs).toEqual([3]);
+  });
+
+  it('ignores the execution order when nodeId is present', () => {
+    const map = correlateRollups(nodes, [rollup({ nodeType: 'core.agent', nodeId: 'b' })], ['a', 'b']);
+    expect(map.has('a')).toBe(false);
+    expect(map.get('b')).toBeDefined();
+  });
+
+  it('does not guess for a nodeId absent from the graph', () => {
+    expect(correlateRollups(nodes, [rollup({ nodeType: 'core.agent', nodeId: 'gone' })], []).size).toBe(0);
+  });
+
+  it('falls back to execution order when no rollup carries a nodeId (old runs)', () => {
+    const rollups = [rollup({ nodeType: 'core.agent', order: 0 }), rollup({ nodeType: 'core.agent', order: 1 })];
+    const map = correlateRollups(nodes, rollups, ['b', 'a']);
+    expect(map.get('b')?.order).toBe(0);
+    expect(map.get('a')?.order).toBe(1);
+  });
+
+  it('falls back to the authored-order zip when there is neither nodeId nor an execution trace', () => {
+    const map = correlateRollups(nodes, [rollup({ nodeType: 'core.agent' })], []);
+    expect(map.get('a')).toBeDefined();
+  });
+
+  it('keeps the fallback away from nodes already claimed by an exact match', () => {
+    const rollups = [rollup({ nodeType: 'core.agent', order: 0, nodeId: 'a' }), rollup({ nodeType: 'core.agent', order: 1 })];
+    const map = correlateRollups(nodes, rollups, []);
+    expect(map.get('a')?.order).toBe(0);
+    expect(map.get('b')?.order).toBe(1);
   });
 });

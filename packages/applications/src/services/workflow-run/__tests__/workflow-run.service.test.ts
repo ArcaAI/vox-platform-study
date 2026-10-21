@@ -305,6 +305,24 @@ describe('WorkflowRunService', () => {
     });
   });
 
+  describe('foldStepsIntoNodeRollups — nodeId (TASK-1088)', () => {
+    it('carries the step nodeId and splits consecutive same-type steps of different nodes', () => {
+      const nodes = foldStepsIntoNodeRollups([
+        makeStep({ seq: 0, name: 'core.agent', nodeId: 'n-1' }),
+        makeStep({ seq: 1, name: 'core.agent', nodeId: 'n-1' }),
+        makeStep({ seq: 2, name: 'core.agent', nodeId: 'n-2' }),
+      ]);
+      expect(nodes.map((n) => n.nodeId)).toEqual(['n-1', 'n-2']);
+      expect(nodes[0].attemptCount).toBe(2);
+    });
+
+    it('nodeId is null for old steps without one (grouping unchanged)', () => {
+      const nodes = foldStepsIntoNodeRollups([makeStep({ seq: 0, name: 'a' }), makeStep({ seq: 1, name: 'a' })]);
+      expect(nodes).toHaveLength(1);
+      expect(nodes[0].nodeId).toBeNull();
+    });
+  });
+
   describe('recordRunStarted', () => {
     it('creates a new RUNNING run row when none exists for the key', async () => {
       const { service, repository } = buildDeps();
