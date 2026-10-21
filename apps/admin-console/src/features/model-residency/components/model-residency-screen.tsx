@@ -42,6 +42,21 @@ type RowKey = { service: string; modelRef: string };
 type Resolved = { service: ResidencyServiceGroup; model: ResidencyCatalogueModel };
 type PendingOperation = { operationId: string; name: string; action: 'load' | 'reload' };
 
+/** F28 — admitted load operations survive leaving and re-entering the screen (per browser tab). */
+const STATUS_WORDS: Record<string, string> = { loaded: 'loaded', loading: 'loading', unloading: 'unloading', not_loaded: 'not loaded', failed: 'failed' };
+
+const PENDING_STORAGE_KEY = 'residency-pending-ops';
+
+function readStoredPending(): Record<string, PendingOperation> {
+  try {
+    const raw = typeof window === 'undefined' ? null : window.sessionStorage.getItem(PENDING_STORAGE_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, PendingOperation>) : {};
+  } catch {
+    return {};
+  }
+}
+
 const READINESS_HREF = '/model-residency/readiness';
 const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 
@@ -202,7 +217,14 @@ export function ModelResidencyScreen() {
   const [linkKey, setLinkKey] = useState<RowKey | null>(null);
 
   // C-a: pending operations keyed per model; C-b: ids already toasted.
-  const [pending, setPending] = useState<Record<string, PendingOperation>>({});
+  const [pending, setPending] = useState<Record<string, PendingOperation>>(readStoredPending);
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(PENDING_STORAGE_KEY, JSON.stringify(pending));
+    } catch {
+      // Storage can be unavailable (private window); the catalogue's own `loading` state still marks the row busy.
+    }
+  }, [pending]);
   const toasted = useRef(new Set<string>());
 
   const track = useCallback((service: string, modelRef: string, operationId: string, name: string, action: 'load' | 'reload' = 'load') => {
@@ -231,10 +253,10 @@ export function ModelResidencyScreen() {
   );
 
   const handleLost = useCallback(
-    (key: string, name: string, operationId: string) => {
+    (key: string, name: string, operationId: string, action: 'load' | 'reload') => {
       if (toasted.current.has(operationId)) return;
       toasted.current.add(operationId);
-      toast.error(`Lost track of the load of ${name} — refreshing.`);
+      toast.error(`Couldn’t confirm the ${action} of ${name}. Check its row below — the list is refreshing.`);
       setPending((current) => {
         if (current[key]?.operationId !== operationId) return current;
         return Object.fromEntries(Object.entries(current).filter(([candidate]) => candidate !== key));
@@ -243,6 +265,26 @@ export function ModelResidencyScreen() {
     },
     [queryClient],
   );
+
+  // F29 — announce state transitions to assistive tech. Derived during render from the previous catalogue read.
+  const statusSnapshot = useMemo(() => {
+    const map: Record<string, { name: string; status: string }> = {};
+    for (const service of catalogue.data?.services ?? []) {
+      for (const model of service.models) map[pendingKey(service.service, model.modelRef)] = { name: model.name, status: model.status };
+    }
+    return map;
+  }, [catalogue.data]);
+  const [announcedFrom, setAnnouncedFrom] = useState<typeof statusSnapshot | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  if (catalogue.data && announcedFrom !== statusSnapshot) {
+    setAnnouncedFrom(statusSnapshot);
+    if (announcedFrom) {
+      const changes = Object.entries(statusSnapshot)
+        .filter(([key, now]) => announcedFrom[key] && announcedFrom[key].status !== now.status)
+        .map(([, now]) => `${now.name} is now ${STATUS_WORDS[now.status] ?? now.status}.`);
+      if (changes.length > 0) setAnnouncement(changes.join(' '));
+    }
+  }
 
   const pendingKeys = useMemo(() => new Set(Object.keys(pending)), [pending]);
 
@@ -367,6 +409,9 @@ export function ModelResidencyScreen() {
         }
       >
         <div className="flex flex-col gap-4">
+          <div role="status" aria-live="polite" data-testid="residency-announcer" className="sr-only">
+            {announcement}
+          </div>
           <AttentionStrip items={deriveAttentionItems(data)} onLink={openLink} onLoad={openLoad} />
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="flex min-w-0 flex-col gap-4">
@@ -392,7 +437,7 @@ export function ModelResidencyScreen() {
           key={operation.operationId}
           operationId={operation.operationId}
           onTerminal={(result) => handleTerminal(key, operation, result)}
-          onLost={() => handleLost(key, operation.name, operation.operationId)}
+          onLost={() => handleLost(key, operation.name, operation.operationId, operation.action)}
         />
       ))}
 
