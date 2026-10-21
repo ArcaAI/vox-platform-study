@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { IconBuildingCommunity, IconCheck, IconPlayerPlay, IconPlus, IconSelector, IconTrash } from '@tabler/icons-react';
+import { IconBuildingCommunity, IconCheck, IconPlayerPlay, IconPlayerStop, IconPlus, IconSelector, IconTrash } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { cn } from '@arcaai/ui';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -75,6 +75,14 @@ const SLOT_OPTIONS = [
 ] as const;
 
 type SlotField = (typeof SLOT_OPTIONS)[number]['value'];
+
+/** "850 ms" / "2.4 s" — client-measured intervals. */
+function formatInterval(ms: number): string {
+  return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+/** Self-hosted engines hold a model in memory; anything else is a hosted API with nothing to load. */
+const SELF_HOSTED_CLASSES = new Set(['engine-served', 'platform-self-host']);
 
 /** Sum of the analytics day buckets falling in the trailing 30-day window. */
 function runsInLast30Days(byDay: PromptUsageByDay[]): number {
@@ -209,15 +217,7 @@ function AssignDepartmentDialog({
  * (`GoldenCaseListParams` carries no `search` param upstream); disabled until
  * a golden set is picked.
  */
-function GoldenCasePicker({
-  goldenSetId,
-  value,
-  onChange,
-}: {
-  goldenSetId: string;
-  value: string;
-  onChange: (id: string) => void;
-}) {
+function GoldenCasePicker({ goldenSetId, value, onChange }: { goldenSetId: string; value: string; onChange: (id: string) => void }) {
   const [open, setOpen] = useState(false);
   const casesQuery = useEvalGoldenCases(goldenSetId || null, { limit: 200 });
   const cases = casesQuery.data?.items ?? [];
@@ -312,7 +312,11 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
   const [declaredValues, setDeclaredValues] = useState<Record<string, string>>({});
   const [freeFormVariables, setFreeFormVariables] = useState<{ key: string; value: string }[]>([]);
   const runVariables: Record<string, string> = {
-    ...Object.fromEntries(declaredVariables.map((declaration) => [declaration.name, declaredValues[declaration.name] ?? declaration.default ?? '']).filter(([, value]) => value !== '')),
+    ...Object.fromEntries(
+      declaredVariables
+        .map((declaration) => [declaration.name, declaredValues[declaration.name] ?? declaration.default ?? ''])
+        .filter(([, value]) => value !== ''),
+    ),
     ...Object.fromEntries(freeFormVariables.filter((row) => row.key.trim()).map((row) => [row.key.trim(), row.value])),
   };
 
@@ -372,6 +376,10 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
 
   // One finalize per task, and one error toast per task — the stream's state is
   // re-rendered many times before it settles.
+  // TASK-1080 F15 — timings are measured HERE (click → first chunk → terminal frame): the stream carries no
+  // server-side timing, only the terminal `usage` token counts.
+  const runStartedAtRef = useRef<number | null>(null);
+  const [metrics, setMetrics] = useState<{ firstTokenMs?: number; durationMs?: number }>({});
   const finalizedTaskRef = useRef<string | null>(null);
   const notifiedTaskRef = useRef<string | null>(null);
   // The `versionNumber` THIS run was started with. Scoring happens at finalize
@@ -407,6 +415,19 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
     toast.error(stream.error ?? 'The test run stream failed.');
   }, [taskId, stream.status, stream.error]);
 
+  const hasContent = stream.content.length > 0;
+  const streamEnded = !!taskId && ['done', 'failed', 'error', 'closed'].includes(stream.status);
+  useEffect(() => {
+    if (!taskId || !hasContent || runStartedAtRef.current === null) return;
+    const elapsed = performance.now() - runStartedAtRef.current;
+    setMetrics((previous) => (previous.firstTokenMs === undefined ? { ...previous, firstTokenMs: elapsed } : previous));
+  }, [taskId, hasContent]);
+  useEffect(() => {
+    if (!streamEnded || runStartedAtRef.current === null) return;
+    const elapsed = performance.now() - runStartedAtRef.current;
+    setMetrics((previous) => (previous.durationMs === undefined ? { ...previous, durationMs: elapsed } : previous));
+  }, [streamEnded]);
+
   const streaming = !!taskId && (stream.status === 'connecting' || stream.status === 'streaming');
   const running = runTest.isPending || streaming || finalize.isPending;
 
@@ -415,6 +436,8 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
     const modelId = providerChoice !== TENANT_DEFAULT && modelChoice !== TENANT_DEFAULT ? modelChoice : undefined;
     const versionNumber = versionChoice !== DRAFT_VERSION ? Number(versionChoice) : undefined;
     runVersionRef.current = versionNumber;
+    runStartedAtRef.current = performance.now();
+    setMetrics({});
     setAck(null);
     setTaskId(null);
     setResult(null);
@@ -440,6 +463,38 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
       },
     );
   }
+
+  function handleStop() {
+    stream.close();
+    toast.info('Test run stopped. The partial output is kept and nothing was saved.');
+  }
+
+  // F14 — the streamed <pre> is NOT a live region (a token-per-announcement firehose); this polite
+  // status announces only the transitions.
+  const announcement = !ack
+    ? ''
+    : ack.mode === 'dry-run'
+      ? 'Dry run complete. The assembled prompt is shown below.'
+      : stream.status === 'done' || result
+        ? 'Test run finished.'
+        : stream.status === 'failed' || stream.status === 'error'
+          ? 'Test run failed.'
+          : stream.status === 'closed'
+            ? 'Test run stopped.'
+            : 'Test run running.';
+
+  // F16 — read-only: the catalogue already says whether a self-hosted model is resident.
+  const chosenModel =
+    providerChoice !== TENANT_DEFAULT && modelChoice !== TENANT_DEFAULT ? (models.find((model) => model.id === modelChoice) ?? null) : null;
+  const coldLoad = !dryRun && chosenModel !== null && SELF_HOSTED_CLASSES.has(chosenModel.providerClass) && chosenModel.readiness === 'loadable';
+
+  // F38 — a free-form row wins over a declared variable of the same name (spread order in `runVariables`).
+  const declaredNames = new Set(declaredVariables.map((declaration) => declaration.name));
+  const freeFormNameCounts = freeFormVariables.reduce<Record<string, number>>((counts, row) => {
+    const key = row.key.trim();
+    if (key) counts[key] = (counts[key] ?? 0) + 1;
+    return counts;
+  }, {});
 
   return (
     <Card className="gap-4 py-4">
@@ -563,39 +618,52 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
             <p className="text-muted-foreground text-xs">No declared variables — add any this template references below.</p>
           )}
           <div className="flex flex-col gap-2">
-            {freeFormVariables.map((row, index) => (
-              <div key={index} className="flex items-center gap-2">
-                <Input
-                  aria-label="Variable name"
-                  value={row.key}
-                  onChange={(event) =>
-                    setFreeFormVariables((prev) => prev.map((entry, i) => (i === index ? { ...entry, key: event.target.value } : entry)))
-                  }
-                  placeholder="name"
-                  className="font-mono text-xs"
-                  autoComplete="off"
-                />
-                <Input
-                  aria-label="Variable value"
-                  value={row.value}
-                  onChange={(event) =>
-                    setFreeFormVariables((prev) => prev.map((entry, i) => (i === index ? { ...entry, value: event.target.value } : entry)))
-                  }
-                  placeholder="value"
-                  className="font-mono text-xs"
-                  autoComplete="off"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Remove variable"
-                  onClick={() => setFreeFormVariables((prev) => prev.filter((_, i) => i !== index))}
-                >
-                  <IconTrash aria-hidden />
-                </Button>
-              </div>
-            ))}
+            {freeFormVariables.map((row, index) => {
+              const rowName = row.key.trim();
+              const warning = !rowName
+                ? null
+                : declaredNames.has(rowName)
+                  ? `“${rowName}” overrides the declared variable of the same name for this run.`
+                  : (freeFormNameCounts[rowName] ?? 0) > 1
+                    ? `“${rowName}” is listed more than once; the last value wins.`
+                    : null;
+              return (
+                <div key={index} className="flex flex-col gap-1">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      aria-label="Variable name"
+                      value={row.key}
+                      onChange={(event) =>
+                        setFreeFormVariables((prev) => prev.map((entry, i) => (i === index ? { ...entry, key: event.target.value } : entry)))
+                      }
+                      placeholder="name"
+                      className="font-mono text-xs"
+                      autoComplete="off"
+                    />
+                    <Input
+                      aria-label="Variable value"
+                      value={row.value}
+                      onChange={(event) =>
+                        setFreeFormVariables((prev) => prev.map((entry, i) => (i === index ? { ...entry, value: event.target.value } : entry)))
+                      }
+                      placeholder="value"
+                      className="font-mono text-xs"
+                      autoComplete="off"
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Remove variable"
+                      onClick={() => setFreeFormVariables((prev) => prev.filter((_, i) => i !== index))}
+                    >
+                      <IconTrash aria-hidden />
+                    </Button>
+                  </div>
+                  {warning ? <p className="text-warning-strong text-xs">{warning}</p> : null}
+                </div>
+              );
+            })}
             <Button
               type="button"
               variant="outline"
@@ -679,16 +747,34 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
         <p className="text-muted-foreground text-xs">
           {dryRun ? 'Dry run — no tokens are billed.' : "This run counts against the tenant's monthly LLM token quota."}
         </p>
-        <Button size="sm" className="self-start" disabled={!etag || running || missingGoldenCase} onClick={handleRun}>
-          {running ? <Spinner /> : <IconPlayerPlay aria-hidden />}
-          Run test
-        </Button>
+        {coldLoad && chosenModel ? (
+          <p role="status" className="text-warning-strong text-xs">
+            &ldquo;{chosenModel.name}&rdquo; is not loaded. The first real run will cold-load it, which can take a minute or more before any output
+            appears.
+          </p>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" disabled={!etag || running || missingGoldenCase} onClick={handleRun}>
+            {running ? <Spinner /> : <IconPlayerPlay aria-hidden />}
+            Run test
+          </Button>
+          {streaming ? (
+            <Button size="sm" variant="outline" onClick={handleStop}>
+              <IconPlayerStop aria-hidden />
+              Stop
+            </Button>
+          ) : null}
+        </div>
+        <p role="status" aria-label="Test run status" className="sr-only">
+          {announcement}
+        </p>
         {ack ? (
           <div className="flex flex-col gap-1.5">
             <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 text-xs">
               <span>
-                {ack.mode === 'dry-run' ? 'Assembled prompt' : 'Model output'} {'\u00b7'} <span className="text-foreground font-medium">{ack.provider}</span>{' '}
-                {'/'} <span className="text-foreground font-medium font-mono">{ack.model}</span>
+                {ack.mode === 'dry-run' ? 'Assembled prompt' : 'Model output'} {'\u00b7'}{' '}
+                <span className="text-foreground font-medium">{ack.provider}</span> {'/'}{' '}
+                <span className="text-foreground font-medium font-mono">{ack.model}</span>
               </span>
               {result ? (
                 <>
@@ -715,14 +801,36 @@ export function TestRunPanel({ template }: { template: PromptTemplate }) {
                 <Skeleton className="h-4 w-3/5" />
               </div>
             ) : (
-              <pre
-                aria-live="polite"
-                className="bg-muted/40 max-h-56 overflow-y-auto rounded-md border p-2 font-mono text-xs break-words whitespace-pre-wrap"
-              >
+              <pre className="bg-muted/40 max-h-56 overflow-y-auto rounded-md border p-2 font-mono text-xs break-words whitespace-pre-wrap">
                 {ack.mode === 'dry-run' ? ack.assembledPrompt : (result?.output ?? stream.content)}
               </pre>
             )}
           </div>
+        ) : null}
+        {ack?.mode === 'stream' && streamEnded && (metrics.firstTokenMs !== undefined || metrics.durationMs !== undefined || stream.usage) ? (
+          <dl role="group" aria-label="Run metrics" className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs">
+            {metrics.firstTokenMs !== undefined ? (
+              <div className="flex gap-1">
+                <dt>First token</dt>
+                <dd className="text-foreground font-medium tabular-nums">{formatInterval(metrics.firstTokenMs)}</dd>
+              </div>
+            ) : null}
+            {metrics.durationMs !== undefined ? (
+              <div className="flex gap-1">
+                <dt>Duration</dt>
+                <dd className="text-foreground font-medium tabular-nums">{formatInterval(metrics.durationMs)}</dd>
+              </div>
+            ) : null}
+            {stream.usage ? (
+              <div className="flex gap-1">
+                <dt>Tokens</dt>
+                <dd className="text-foreground font-medium tabular-nums">
+                  {formatNumber(stream.usage.total_tokens)} tokens ({formatNumber(stream.usage.prompt_tokens)} in,{' '}
+                  {formatNumber(stream.usage.completion_tokens)} out)
+                </dd>
+              </div>
+            ) : null}
+          </dl>
         ) : null}
         <Separator />
         <div className="flex flex-col gap-2">
