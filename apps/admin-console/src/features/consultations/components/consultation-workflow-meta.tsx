@@ -21,7 +21,6 @@ import Link from 'next/link';
 import { IconArrowRight } from '@tabler/icons-react';
 import { StatusDot } from '@arcaai/ui/components/metrics/status-dot';
 import { StatusBadge, type StatusColorRole } from '@arcaai/ui/components/shared/status-badge';
-import { useFeatureGates } from '@/shared/feature-gates/use-feature-gates';
 import type { GoverningRun } from '../api/types';
 
 const RUN_STATUS_META: Record<GoverningRun['status'], { label: string; role: StatusColorRole }> = {
@@ -51,7 +50,7 @@ function failureSentence(reason: string | null): string {
   return "the context didn't match what the workflow accepts.";
 }
 
-function chipFor(run: GoverningRun, awaitingReview: boolean): { label: string; role: StatusColorRole } {
+function chipFor(run: GoverningRun, awaitingReview: boolean, noteReady: boolean): { label: string; role: StatusColorRole } {
   // A run parked at the clinician review gate is RUNNING by status; beside an "Awaiting review"
   // consultation a bare "Running" reads as a contradiction, so say what it is waiting for.
   // TASK-1068 — the run's own `waitingOn` first; the processing inference is the fallback for a
@@ -59,15 +58,25 @@ function chipFor(run: GoverningRun, awaitingReview: boolean): { label: string; r
   if (run.status === 'RUNNING' && run.waitingOn === 'GUARDRAIL_HOLD') return { label: 'Held by safety check', role: 'warning' };
   if (run.status === 'RUNNING' && run.waitingOn === 'HUMAN_REVIEW') return { label: 'Awaiting review gate', role: 'warning' };
   if (run.status === 'RUNNING' && run.waitingOn === undefined && awaitingReview) return { label: 'Awaiting review gate', role: 'warning' };
+  // TASK-1080 D12 — the note is ready but the run is still parked (the doctor-review node): same
+  // warning semantics as the review gate, in the words a clinician uses.
+  if (run.status === 'RUNNING' && noteReady) return { label: 'Waiting on review', role: 'warning' };
   if (run.status === 'COMPLETED' && run.degraded) return { label: 'Completed with warnings', role: 'warning' };
   return RUN_STATUS_META[run.status] ?? { label: run.status, role: 'neutral' as StatusColorRole };
 }
 
-export function ConsultationWorkflowMeta({ run, awaitingReview = false }: { run: GoverningRun | null | undefined; awaitingReview?: boolean }) {
-  // `/workflow-runs/*` is a 404 unless the Workflow & Harness domain is on: link only then, otherwise
-  // the run id is plain text (TASK-1059 C-05).
-  const { gates } = useFeatureGates();
-  const runLinkable = gates['console.workflowHarness.enabled'] === true;
+export function ConsultationWorkflowMeta({
+  run,
+  awaitingReview = false,
+  noteReady = false,
+}: {
+  run: GoverningRun | null | undefined;
+  awaitingReview?: boolean;
+  /** The consultation's note is ready (`isNoteReady`): `STOPPED` + `processing` `IDLE` + `NOTE_READY`. */
+  noteReady?: boolean;
+}) {
+  // TASK-1080 F-05: `/workflow-runs/*` is no longer behind the Workflow & Harness gate, so the run
+  // is always linkable (TASK-1059 C-05 had to hide the link while the route could 404).
   return (
     <div className="col-span-2 flex flex-col gap-0.5">
       <dt className="text-muted-foreground text-xs">Workflow</dt>
@@ -79,22 +88,16 @@ export function ConsultationWorkflowMeta({ run, awaitingReview = false }: { run:
             <span className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs">{run.workflowDefinitionSlug}</span>
               {(() => {
-                const chip = chipFor(run, awaitingReview);
+                const chip = chipFor(run, awaitingReview, noteReady);
                 return <StatusBadge label={chip.label} colorRole={chip.role} icon={<StatusDot colorRole={chip.role} size="sm" />} />;
               })()}
-              {runLinkable ? (
-                <Link
-                  href={`/workflow-runs/${encodeURIComponent(run.workflowRunId)}`}
-                  className="inline-flex items-center gap-1 underline underline-offset-4"
-                >
-                  View run
-                  <IconArrowRight aria-hidden className="size-3" />
-                </Link>
-              ) : (
-                <span className="text-muted-foreground text-xs">
-                  Run <span className="font-mono">{run.workflowRunId}</span>
-                </span>
-              )}
+              <Link
+                href={`/workflow-runs/${encodeURIComponent(run.workflowRunId)}`}
+                className="inline-flex items-center gap-1 underline underline-offset-4"
+              >
+                View run
+                <IconArrowRight aria-hidden className="size-3" />
+              </Link>
             </span>
             {run.status === 'FAILED' ? (
               <>
