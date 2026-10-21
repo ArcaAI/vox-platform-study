@@ -49,7 +49,14 @@ Runs: scripted two-encounter `01a15f5f-49b0-7177-9b46-03d5ccd3a78f` (full lifecy
 Passed: explicit agentSlug wins over workflow ASR node (no 409); D11 rows completed at close; D15 first segment labelled from byte 0; F13 HoI earlier-record label; F8 opening line complete (scripted + real UI); pre-summary allergy lines; lifecycle (feedback, correction, save, sign-off, reopen refused); 0 Malayalam; 0 guardrail notices.
 
 ## Implementation Summary
-_pending_
+
+### Lane B (branch `task-1092-b`): N5, N6, P1
+
+- **N5** root cause: `OcrEnrichmentProcessor.callNlpExtract` posted to NLP `/api/v1/extract` with no headers, so NLP's service-auth middleware rejected it (`nlp.auth.rejected`) and attachment text never became `extractedText`. It now uses the shared peer contract (`internalServiceHeaders` + `resolveInternalAccessToken(secrets, 'NLP_SERVICE_TOKEN')`, tenant = the event's `tenantId`); `Content-Type` is left to axios because the body is multipart.
+- **N6** root cause: the template-echo guard (TASK-1066/1068/1073/1074) matched only whole guidance lines/sentences, so a guidance line the model abbreviated with an ellipsis survived; and "The consultation is still in progress." is a statement about the consultation, not guidance. `turn-contract.ts`: new `isAbbreviatedGuidance` (every piece, split on ellipsis / `;`, is a 6+ word run of one guidance line, or a 3+ word opening of one when the sentence carries an ellipsis; sentences with digits never match) and `CONSULTATION_STATE_PATTERN` in `META_NARRATION_PATTERNS`.
+- **P1** root cause: `guardPreSummaryStream` re-used the completing upstream frame's `id:` for every chunk released from it, and the final allergy append re-used the last one, so an id-deduping consumer dropped the append. A synthesized frame now keeps the upstream id once; later frames, including the append, carry no `id:`.
+- Tests: `ocr-enrichment.processor.test.ts` (N5), `turn-contract.guidance-echo.task1092.test.ts` (N6), `pre-summary-stream.ids.task1092.test.ts` (P1).
 
 ## Change History
 - 2026-10-21 — ticket opened from the TASK-1080 owner review.
+- 2026-10-22 — lane B: N5, N6, P1 fixed (status Review for these items).
