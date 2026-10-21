@@ -16,6 +16,8 @@ import type {
   AgentBundleResponse,
   AgentLineageResponse,
   AgentResponse,
+  AgentRunDetailResponse,
+  AgentRunHistoryPageResponse,
   AgentSyncResponse,
   AgentTagSuggestionResponse,
   AgentTestAckResponse,
@@ -42,8 +44,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controllers AgentAdminController, AgentAssignmentAdminController, AgentPromoteToSystemController
- * (26 routes). Several controllers sharing one scope share one
+ * Backed by controllers AgentAdminController, AgentAssignmentAdminController, AgentPromoteToSystemController, AgentRunHistoryController
+ * (28 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -370,6 +372,45 @@ export class AdminAgentResource extends AdminResource {
     return this.request<AgentBundleResponse>({
       method: 'GET',
       path: `admin/agents/${encodePathSegment(String(slug))}/export`,
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * List an agent’s runs (newest first, keyset-paginated)
+   *
+   * Every run of the lineage in the caller tenant — `POST /agents/{slug}/runs` and every synchronous invocation — with its version, status, server-measured latency and tokens, the price-book cost estimate, the guardrail outcome and the caller. `kind=test` narrows to the console’s test runs, `kind=real` to every other caller. A row carries NO input or output; read one run for those.
+   *
+   * `GET /api/v1/admin/agents/{slug}/runs` — `AgentRunHistoryController.list`.
+   */
+  list(
+    slug: string,
+    options: AdminRequestOptions & {
+      query?: { cursor?: string; kind?: 'test' | 'real'; limit?: number; status?: 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELED' | 'TIMED_OUT' };
+    } = {},
+  ): Promise<AgentRunHistoryPageResponse> {
+    return this.request<AgentRunHistoryPageResponse>({
+      method: 'GET',
+      path: `admin/agents/${encodePathSegment(String(slug))}/runs`,
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * One agent run, with its input and output (masked unless revealed)
+   *
+   * The input and output are PHI: by default every value is replaced by a placeholder that keeps only the structure and string lengths. `reveal=true` returns them unmasked and writes the read to the audit log. `payload` says whether they are present, expired by the result-retention window, or were never recorded.
+   *
+   * `GET /api/v1/admin/agents/{slug}/runs/{runId}` — `AgentRunHistoryController.get`.
+   */
+  get(slug: string, runId: string, options: AdminRequestOptions & { query?: { reveal?: boolean } } = {}): Promise<AgentRunDetailResponse> {
+    return this.request<AgentRunDetailResponse>({
+      method: 'GET',
+      path: `admin/agents/${encodePathSegment(String(slug))}/runs/${encodePathSegment(String(runId))}`,
       query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,

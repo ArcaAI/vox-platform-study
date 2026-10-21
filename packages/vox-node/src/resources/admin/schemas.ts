@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 653 component schemas the generated surface transitively
+ * Only the 659 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -364,6 +364,104 @@ export interface AgentResponse {
   versionNumber: number;
   /** TASK-1004 — advisory: spoken-language modes the SPEECH_TO_TEXT agent’s primary engine serves only partially (`degraded`) or not at all. Never blocks; nothing is re-routed. Absent when there is nothing to report. */
   warnings?: LanguageCapabilityWarningResponse[];
+}
+
+export interface AgentRunCallerResponse {
+  /** The user’s name, the API key’s name, or the service account’s display name; null when unknown. */
+  displayName: string | null;
+  /** The user, API key or service account id. */
+  id: string;
+  /** The credential class that started the run. */
+  type: 'user' | 'apiKey' | 'serviceAccount';
+}
+
+export interface AgentRunDetailResponse {
+  agentVersionId: string;
+  /** When the run started (ISO-8601). */
+  at: string;
+  caller: AgentRunCallerResponse;
+  /** Price-book estimate — never an invoice line. */
+  costEstimate: RunCostEstimateResponse;
+  /** When it ended (ISO-8601); null while running. */
+  endedAt: string | null;
+  /** The fixed error code of a failed run (`GUARDRAIL_BLOCKED`, `MODEL_ERROR`, …). */
+  errorCode: string | null;
+  guardrail: AgentRunGuardrailResponse;
+  /** Null for a task the guardrail does not screen, or a run recorded before TASK-1086. */
+  guardrailOutcome: 'passed' | 'warned' | 'blocked' | null;
+  /** The request body (masked unless revealed). */
+  input: Record<string, unknown> | null;
+  kind: 'test' | 'real';
+  /** Server-measured latency (TEXT’s own clock when reported, else the run’s duration). */
+  latencyMs: number | null;
+  /** True unless `reveal=true` was asked: the input and output are then structural placeholders. */
+  masked: boolean;
+  model: string | null;
+  /** The agent output (masked unless revealed); null while running or when the run failed. */
+  output: Record<string, unknown> | null;
+  /** `expired` — removed by the result-retention window; `absent` — never recorded (a run older than the ledger). */
+  payload: 'present' | 'expired' | 'absent';
+  provider: string | null;
+  runId: string;
+  /** `run` — `POST /agents/{slug}/runs`; `invocation` — `POST /agents/{slug}/invocations`. */
+  source: 'run' | 'invocation';
+  status: 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELED' | 'TIMED_OUT';
+  task: 'TEXT_GENERATION' | 'NAMED_ENTITY_RECOGNITION' | null;
+  tokens: AgentRunTokensResponse;
+  /** Time to the first streamed token; null for a blocking call or when unmeasured. */
+  ttftMs: number | null;
+  /** The published version the run resolved. */
+  versionNumber: number;
+}
+
+export interface AgentRunGuardrailResponse {
+  /** The block’s fixed code (`CONTENT_BLOCKED…`). */
+  code: string | null;
+  /** PHI-free `GuardrailNotice` v1 objects (check ids, categories, fixed message keys). */
+  notices: Array<Record<string, unknown>>;
+  outcome: 'passed' | 'warned' | 'blocked';
+}
+
+export interface AgentRunHistoryItemResponse {
+  /** When the run started (ISO-8601). */
+  at: string;
+  caller: AgentRunCallerResponse;
+  /** Price-book estimate — never an invoice line. */
+  costEstimate: RunCostEstimateResponse;
+  /** When it ended (ISO-8601); null while running. */
+  endedAt: string | null;
+  /** The fixed error code of a failed run (`GUARDRAIL_BLOCKED`, `MODEL_ERROR`, …). */
+  errorCode: string | null;
+  /** Null for a task the guardrail does not screen, or a run recorded before TASK-1086. */
+  guardrailOutcome: 'passed' | 'warned' | 'blocked' | null;
+  kind: 'test' | 'real';
+  /** Server-measured latency (TEXT’s own clock when reported, else the run’s duration). */
+  latencyMs: number | null;
+  model: string | null;
+  provider: string | null;
+  runId: string;
+  /** `run` — `POST /agents/{slug}/runs`; `invocation` — `POST /agents/{slug}/invocations`. */
+  source: 'run' | 'invocation';
+  status: 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELED' | 'TIMED_OUT';
+  task: 'TEXT_GENERATION' | 'NAMED_ENTITY_RECOGNITION' | null;
+  tokens: AgentRunTokensResponse;
+  /** Time to the first streamed token; null for a blocking call or when unmeasured. */
+  ttftMs: number | null;
+  /** The published version the run resolved. */
+  versionNumber: number;
+}
+
+export interface AgentRunHistoryPageResponse {
+  data: AgentRunHistoryItemResponse[];
+  hasMore: boolean;
+  limit: number;
+  /** Opaque cursor for the next page, or null at the end. */
+  nextCursor?: string | null;
+}
+
+export interface AgentRunTokensResponse {
+  input: number | null;
+  output: number | null;
 }
 
 export interface AgentSyncResponse {
