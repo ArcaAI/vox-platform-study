@@ -242,7 +242,13 @@ describe('durable run record (lane B6a) — Postgres, not Redis', () => {
       }),
     );
     await flush();
-    expect(repository.rowOf(state.runId)).toMatchObject({ status: 'FAILED', firstErrorCode: 'MODEL_UNAVAILABLE', failedNodeCount: 1, resultRef: null });
+    // TASK-1086 — the run ledger keeps the caller's input (inside resultRef, purged with it); no output.
+    expect(repository.rowOf(state.runId)).toMatchObject({
+      status: 'FAILED',
+      firstErrorCode: 'MODEL_UNAVAILABLE',
+      failedNodeCount: 1,
+      resultRef: { kind: 'inline', value: null, input: { message: 'Summarise.' } },
+    });
     expect(JSON.stringify(repository.rowOf(state.runId))).not.toContain('John Doe');
   });
 

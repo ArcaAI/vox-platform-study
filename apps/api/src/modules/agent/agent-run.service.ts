@@ -12,7 +12,14 @@ import {
   principalScopedIdempotencyKey,
   readRunStartedBy,
   RUN_STARTED_BY_KEY,
+  AGENT_RUN_GUARDRAIL_KEY,
+  AGENT_RUN_METRICS_KEY,
+  AGENT_RUN_SOURCE_KEY,
+  agentRunGuardrailRecord,
+  inlineRunResultWithInput,
+  type AgentRunSource,
   type PersistedRunResult,
+  type RunMetricsResponse,
   type RunPrincipal,
 } from '@arcaai/applications';
 import { WorkflowRunEntity, WorkflowRunFactory, WorkflowRunKind, WorkflowRunRepository, WorkflowRunStatus, generateId } from '@arcaai/domains';
@@ -27,6 +34,8 @@ import {
   type RunTokens,
 } from '@arcaai/async-contract';
 import { AgentRunEventStream, deterministicAgentRunId } from './agent-run.events';
+import { AgentRunStreamFailedError, agentRunGuardrailBlock } from './agent-run-guardrail';
+import { isRelayableGuardrailNotice } from '../streaming/text-proxy.guardrail-relay';
 
 export type AgentRunTask = 'TEXT_GENERATION' | 'NAMED_ENTITY_RECOGNITION';
 
@@ -60,10 +69,32 @@ export interface AgentRunState {
   startedBy: RunPrincipal | null;
 }
 
+/**
+ * TASK-1086 — how the call was screened: the warn / unverified notices it raised (PHI-free
+ * `GuardrailNotice` v1), and the block's own code when the guardrail stopped it.
+ */
+export interface AgentRunGuardrailOutcome {
+  notices: Record<string, unknown>[];
+  blockedCode: string | null;
+}
+
 /** What one execution of the agent produced. */
 export interface AgentRunOutcome {
   output: Record<string, unknown>;
   tokens: RunTokens;
+  /** TASK-1083 / TASK-1086 — server-measured metrics, persisted on the run row for the history. */
+  metrics?: RunMetricsResponse | null;
+  /** TASK-1086 — `null`/absent for a task the guardrail does not screen (NER). */
+  guardrail?: AgentRunGuardrailOutcome | null;
+}
+
+/**
+ * TASK-1086 — where an executor hands the run what it produces WHILE it runs. `textDelta` appends one
+ * `output.text.delta` (field `text`) at once, in order — the token frames of a streamed generation.
+ * A piece handed over after the run left RUNNING (cancelled, timed out) is dropped.
+ */
+export interface AgentRunSink {
+  textDelta(text: string): void;
 }
 
 /**
@@ -71,7 +102,7 @@ export interface AgentRunOutcome {
  * TASK-1038 E2 (fix 4, R2) — `signal` aborts when the run is cancelled or reaches its ceiling; the
  * executor passes it to the model call so in-flight work actually stops.
  */
-export type AgentRunExecutor = (signal: AbortSignal) => Promise<AgentRunOutcome>;
+export type AgentRunExecutor = (signal: AbortSignal, sink: AgentRunSink) => Promise<AgentRunOutcome>;
 
 export interface StartAgentRunInput {
   tenantId: string;
@@ -87,7 +118,33 @@ export interface StartAgentRunInput {
    * key start two runs.
    */
   principal?: RunPrincipal | null;
+  /** TASK-1086 — a console TEST run (`runKind=test`): recorded with `isSandbox = true`. */
+  test?: boolean;
   execute: AgentRunExecutor;
+}
+
+/** TASK-1086 — how a synchronous invocation ended, for {@link AgentRunService.record}. */
+export type RecordedAgentRunOutcome =
+  | {
+      status: 'COMPLETED' | 'CANCELED';
+      output?: Record<string, unknown> | null;
+      metrics?: RunMetricsResponse | null;
+      guardrail?: AgentRunGuardrailOutcome | null;
+    }
+  | { status: 'FAILED'; error: unknown; metrics?: RunMetricsResponse | null; guardrail?: AgentRunGuardrailOutcome | null };
+
+/** TASK-1086 — one synchronous invocation (`POST /agents/:slug/invocations`), written to the run ledger once it ended. */
+export interface RecordAgentRunInput {
+  tenantId: string;
+  slug: string;
+  agentVersionId: string;
+  versionNumber: number;
+  task: AgentRunTask;
+  body: unknown;
+  principal: RunPrincipal | null;
+  test?: boolean;
+  startedAt: Date;
+  outcome: RecordedAgentRunOutcome;
 }
 
 /** The run resource's links (OD-26) — the same four on every answer about a run. */
@@ -120,6 +177,9 @@ export function agentRunBodyHash(body: unknown): string {
  * text, which may echo a model error or a patient value.
  */
 export function agentRunErrorCode(error: unknown): string {
+  // TASK-1086 — a guardrail block is named as one; it used to surface as `INPUT_INVALID`.
+  if (agentRunGuardrailBlock(error)) return 'GUARDRAIL_BLOCKED';
+  if (error instanceof AgentRunStreamFailedError) return error.upstreamCode === 'RATE_LIMITED' ? 'MODEL_UNAVAILABLE' : 'MODEL_ERROR';
   if (error instanceof HttpException) {
     const status = error.getStatus();
     const response = error.getResponse();
@@ -286,8 +346,13 @@ export class AgentRunService {
         agentTask: input.task,
         ...(bodyHash !== null ? { requestBodyHash: bodyHash } : {}),
         ...(principal ? { [RUN_STARTED_BY_KEY]: principal } : {}),
+        [AGENT_RUN_SOURCE_KEY]: 'run' satisfies AgentRunSource,
       },
     });
+    // TASK-1086 — the run LEDGER: the input rides inside `resultRef` (beside the output once there
+    // is one) so the OD-25 purge expires both; a test run is a sandbox row.
+    entity.resultRef = inlineRunResultWithInput(null, input.body ?? {}) as never;
+    if (input.test) entity.isSandbox = true;
     let saved: WorkflowRunEntity;
     try {
       saved = await this.runs.create(entity);
@@ -316,7 +381,7 @@ export class AgentRunService {
       data: { kind: 'core.agent', label: input.slug, attempt: 1 },
       dedupeKey: `wf:run:${runId}:node:${AGENT_RUN_NODE_ID}:1:started`,
     });
-    void this.execute(state, input.execute).catch((error) =>
+    void this.execute(state, input.execute, input.body ?? {}).catch((error) =>
       this.logger.error({
         message: 'Agent run could not record its outcome',
         runId,
@@ -412,7 +477,7 @@ export class AgentRunService {
 
   // ---------------------------------------------------------------------------------------------
 
-  private async execute(state: AgentRunState, execute: AgentRunExecutor): Promise<void> {
+  private async execute(state: AgentRunState, execute: AgentRunExecutor, body: unknown): Promise<void> {
     const startedAt = Date.parse(state.createdAt);
     const controller = new AbortController();
     this.inFlight.set(state.runId, controller);
@@ -422,34 +487,60 @@ export class AgentRunService {
     const recheck = setInterval(() => void this.stopIfNoLongerRunning(state), this.recheckSeconds() * 1000);
     deadline.unref?.();
     recheck.unref?.();
+    // TASK-1086 — token frames: each piece is appended the moment the executor hands it over, in
+    // order (one chain), and never after the run left RUNNING here.
+    let open = true;
+    let streamed = false;
+    let deltas: Promise<void> = Promise.resolve();
+    const sink: AgentRunSink = {
+      textDelta: (text: string) => {
+        if (!open || controller.signal.aborted || typeof text !== 'string' || text.length === 0) return;
+        streamed = true;
+        deltas = deltas.then(() =>
+          this.safeAppend({ runId: state.runId, type: 'output.text.delta', ts: new Date().toISOString(), nodeId: AGENT_RUN_NODE_ID, data: { field: 'text', text } }),
+        );
+      },
+    };
     let outcome: AgentRunOutcome;
     try {
-      outcome = await execute(controller.signal);
+      outcome = await execute(controller.signal, sink);
     } catch (error) {
+      open = false;
+      await deltas;
       const reason = controller.signal.aborted ? (controller.signal.reason as AbortReason | undefined) : undefined;
       // Cancelled (here or elsewhere): the row already says so — nothing to record, nothing to warn.
       if (reason === 'cancelled') return;
       await this.fail(state, error, startedAt, reason === 'timeout' ? { code: 'RUN_TIMED_OUT' } : undefined);
       return;
     } finally {
+      open = false;
       clearTimeout(deadline);
       clearInterval(recheck);
       if (this.inFlight.get(state.runId) === controller) this.inFlight.delete(state.runId);
     }
+    await deltas;
     const endedAt = new Date();
     const durationMs = Math.max(0, endedAt.getTime() - startedAt);
+    const notices = this.relayable(outcome.guardrail?.notices);
     const saved = await this.transition(state.tenantId, state.runId, (entity) => {
       entity.status = WorkflowRunStatus.COMPLETED;
       entity.endedAt = endedAt;
       entity.durationMs = durationMs;
-      // The run's result, in the shape workflow results use, so the OD-25 purge expires it.
-      entity.resultRef = { kind: 'inline', value: outcome.output } as never;
+      // The run's result, in the shape workflow results use, so the OD-25 purge expires it — with
+      // the input beside it (TASK-1086).
+      entity.resultRef = inlineRunResultWithInput(outcome.output, body) as never;
+      entity.metaData = {
+        ...(entity.metaData ?? {}),
+        ...(outcome.metrics ? { [AGENT_RUN_METRICS_KEY]: outcome.metrics } : {}),
+        ...(outcome.guardrail ? { [AGENT_RUN_GUARDRAIL_KEY]: agentRunGuardrailRecord(notices, null) } : {}),
+      };
     });
     if (!saved) return; // cancelled first: the output is discarded.
 
     const ts = endedAt.toISOString();
     const text = outcome.output.text;
-    if (typeof text === 'string' && text.length > 0) {
+    // A streaming executor already delivered the text as token frames; a blocking one delivers it here, whole.
+    if (!streamed && typeof text === 'string' && text.length > 0) {
       await this.safeAppend({ runId: state.runId, type: 'output.text.delta', ts, nodeId: AGENT_RUN_NODE_ID, data: { field: 'text', text } });
     }
     for (const [field, value] of Object.entries(outcome.output)) {
@@ -481,6 +572,7 @@ export class AgentRunService {
         tokens: outcome.tokens,
         // ≤ 64 KiB rides inline; a larger output is read from `GET …/result`, never truncated here.
         ...(this.fitsInline(outcome.output) ? { result: { kind: 'inline', value: outcome.output } } : {}),
+        ...(notices.length > 0 ? { guardrailNotices: notices } : {}),
       },
       dedupeKey: `wf:run:${state.runId}:completed`,
       retentionSeconds: this.eventRetentionSeconds(),
@@ -493,6 +585,9 @@ export class AgentRunService {
    * the transition.
    */
   private async fail(state: AgentRunState, cause: unknown, startedAt: number, override?: { code?: string; endedAt?: Date }): Promise<boolean> {
+    // TASK-1086 — a guardrail block is `GUARDRAIL_BLOCKED`, and its notices ride on `run.failed`.
+    const block = override?.code ? null : agentRunGuardrailBlock(cause);
+    const notices = this.relayable(block?.notices);
     const code = override?.code ?? agentRunErrorCode(cause);
     const status = code === 'RUN_TIMED_OUT' ? WorkflowRunStatus.TIMED_OUT : WorkflowRunStatus.FAILED;
     const error: RunError = { code, message: runErrorMessage(code) };
@@ -512,6 +607,7 @@ export class AgentRunService {
       // The fixed-label code only — the public message is `runErrorMessage(code)`; never the cause.
       entity.firstErrorCode = code;
       entity.failedNodeCount = 1;
+      if (block) entity.metaData = { ...(entity.metaData ?? {}), [AGENT_RUN_GUARDRAIL_KEY]: agentRunGuardrailRecord(notices, block.code ?? code) };
     });
     if (!saved) return false;
     const ts = endedAt.toISOString();
@@ -527,11 +623,81 @@ export class AgentRunService {
       runId: state.runId,
       type: 'run.failed',
       ts,
-      data: { status, durationMs, error },
+      data: { status, durationMs, error, ...(notices.length > 0 ? { guardrailNotices: notices } : {}) },
       dedupeKey: `wf:run:${state.runId}:failed`,
       retentionSeconds: this.eventRetentionSeconds(),
     });
     return true;
+  }
+
+  /**
+   * TASK-1086 — write one synchronous invocation (`POST /agents/:slug/invocations`) to the run
+   * ledger: ONE terminal `kind = AGENT` row, the same shape a run leaves (input and output in
+   * `resultRef`, source / metrics / guardrail in `_metadata`, `isSandbox` for a test), so the
+   * history lists both. No stream events — the caller already had its answer. Best effort: answers
+   * the new run id, or `null` when the write failed (logged, never thrown — an invocation that
+   * succeeded must not fail over its record).
+   */
+  async record(input: RecordAgentRunInput): Promise<string | null> {
+    try {
+      const runId = generateId();
+      const endedAt = new Date();
+      const { outcome } = input;
+      const failed = outcome.status === 'FAILED';
+      const block = failed ? agentRunGuardrailBlock(outcome.error) : null;
+      const code = failed ? agentRunErrorCode(outcome.error) : null;
+      const notices = this.relayable([...(outcome.guardrail?.notices ?? []), ...(block?.notices ?? [])]);
+      const guardrail = block
+        ? agentRunGuardrailRecord(notices, block.code ?? 'GUARDRAIL_BLOCKED')
+        : outcome.guardrail
+          ? agentRunGuardrailRecord(notices, outcome.guardrail.blockedCode)
+          : null;
+      const entity = WorkflowRunFactory.CreateAgentRun({
+        tenantId: input.tenantId,
+        runId,
+        agentSlug: input.slug,
+        agentVersionId: input.agentVersionId,
+        agentVersionNumber: input.versionNumber,
+        startedAt: input.startedAt,
+        metaData: {
+          agentTask: input.task,
+          ...(input.principal ? { [RUN_STARTED_BY_KEY]: input.principal } : {}),
+          [AGENT_RUN_SOURCE_KEY]: 'invocation' satisfies AgentRunSource,
+          ...(outcome.metrics ? { [AGENT_RUN_METRICS_KEY]: outcome.metrics } : {}),
+          ...(guardrail ? { [AGENT_RUN_GUARDRAIL_KEY]: guardrail } : {}),
+        },
+      });
+      entity.status = failed ? WorkflowRunStatus.FAILED : outcome.status === 'CANCELED' ? WorkflowRunStatus.CANCELED : WorkflowRunStatus.COMPLETED;
+      entity.endedAt = endedAt;
+      entity.durationMs = Math.max(0, endedAt.getTime() - input.startedAt.getTime());
+      entity.resultRef = inlineRunResultWithInput(failed ? null : (outcome.output ?? null), input.body ?? {}) as never;
+      if (failed) {
+        entity.firstErrorCode = code;
+        entity.failedNodeCount = 1;
+      }
+      if (input.test) entity.isSandbox = true;
+      await this.runs.create(entity);
+      return runId;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Agent invocation could not be written to the run ledger',
+        agentSlug: input.slug,
+        error: error instanceof Error ? error.name : 'unknown',
+      });
+      return null;
+    }
+  }
+
+  /** Only notices the frozen contract accepts ride on an event or a row (a bad one would cost the terminal event). */
+  private relayable(notices: readonly Record<string, unknown>[] | undefined): Record<string, unknown>[] {
+    const seen = new Set<string>();
+    return (notices ?? []).filter((notice) => {
+      if (!isRelayableGuardrailNotice(notice)) return false;
+      const id = String(notice.noticeId);
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
   }
 
   /** Abort the execution THIS instance runs for `runId`, if any. */
