@@ -44,7 +44,7 @@ Runs: scripted two-encounter `01a15f5f-49b0-7177-9b46-03d5ccd3a78f` (full lifecy
 | N10 | Low | Temporal search attribute HarnessTenantId missing after fresh infra | setup script |
 | P1 | Med | pre-summary progressive stream: appended allergy frame repeats previous SSE id | HOPE fix |
 | P2 | High | ALaaS "Cancel writing" never shown (no generation.* frames) and its acks unhandled | ALaaS fix |
-| P3 | Med | HOPE-started post-Stop note run not cancellable (no job id / cancel route) | ALaaS+HOPE |
+| P3 | Med | HOPE-started post-Stop note run not cancellable (no job id / cancel route) | ALaaS+HOPE. Lane C: ALaaS hides Cancel for the post-Stop run. HOPE-side need: expose the job id of a note run HOPE starts itself (e.g. on the consultation state or `processing` payload while SUMMARIZING) so the broker can call `jobs.cancel`; until then that run completes. |
 | P4 | Med | `HOPE_STT_AGENT_SLUG_EN` not in ALaaS env; tenant-config runbook contradicts D1 | config/docs |
 Passed: explicit agentSlug wins over workflow ASR node (no 409); D11 rows completed at close; D15 first segment labelled from byte 0; F13 HoI earlier-record label; F8 opening line complete (scripted + real UI); pre-summary allergy lines; lifecycle (feedback, correction, save, sign-off, reopen refused); 0 Malayalam; 0 guardrail notices.
 
