@@ -211,7 +211,9 @@ export function VersionTimeline({
   return (
     <ol aria-label={`Versions of ${template.name}`} className="flex flex-col gap-1">
       {versions.map((version) => {
-        const who = version.changedBy ? (labels.get(version.changedBy) ?? (version.changedBy.length > 24 ? version.changedBy.slice(0, 8) : version.changedBy)) : '—';
+        const who = version.changedBy
+          ? (labels.get(version.changedBy) ?? (version.changedBy.length > 24 ? version.changedBy.slice(0, 8) : version.changedBy))
+          : '—';
         return (
           <li key={version.id} className="flex flex-col gap-0.5 py-1 text-sm">
             <div className="flex min-h-8 items-center gap-3">

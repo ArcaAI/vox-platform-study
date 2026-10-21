@@ -67,8 +67,8 @@ export function VersionsPanel({ template }: { template: PromptTemplate }) {
         ) : (
           <>
             <p className="text-muted-foreground text-xs">
-              <span className="text-foreground font-medium">Activate</span> re-applies an older version&apos;s content as a new draft. It does not approve it
-              &mdash; clinical flows keep serving the approved version until a new one is approved on the Governance tab.
+              <span className="text-foreground font-medium">Activate</span> re-applies an older version&apos;s content as a new draft. It does not
+              approve it &mdash; clinical flows keep serving the approved version until a new one is approved on the Governance tab.
             </p>
             <VersionTimeline
               template={template}

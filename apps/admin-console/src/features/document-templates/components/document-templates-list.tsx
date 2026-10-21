@@ -18,9 +18,9 @@ import { GatewayError } from '@/shared/api';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
-import { useDeleteDocumentTemplate, useDocumentTemplates } from '../api/hooks';
+import { useDeleteDocumentTemplate, useDocumentTemplates, useEffectiveDocumentTemplate } from '../api/hooks';
 import type { DocumentTemplate } from '../api/types';
-import { effectiveTemplate } from '../lib/effective-template';
+import { reconcileEffective } from '../lib/effective-template';
 import { DocumentTemplateDetailDrawer } from './document-template-detail-drawer';
 import { EffectiveTemplateBanner } from './effective-template-banner';
 
@@ -66,6 +66,7 @@ export function DocumentTemplatesList() {
 
   const templatesQuery = useDocumentTemplates();
   const deleteTemplate = useDeleteDocumentTemplate();
+  const serverEffective = useEffectiveDocumentTemplate();
 
   const templates = templatesQuery.data ?? [];
   const selected = templates.find((template) => template.id === selectedParam) ?? null;
@@ -88,11 +89,11 @@ export function DocumentTemplatesList() {
   if (templatesQuery.isPending) return <DocumentTemplatesListSkeleton />;
   if (templatesQuery.error) return <ErrorState error={templatesQuery.error} onRetry={() => void templatesQuery.refetch()} />;
 
-  const effective = effectiveTemplate(templates);
+  const { effective, mismatch, serverUnavailable } = reconcileEffective(templates, serverEffective);
 
   return (
     <div className="flex flex-col gap-4">
-      <EffectiveTemplateBanner effective={effective} />
+      <EffectiveTemplateBanner effective={effective} mismatch={mismatch} serverUnavailable={serverUnavailable} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-col gap-1">

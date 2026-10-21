@@ -26,6 +26,12 @@ beforeAll(() => {
   if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
 });
 
+/** Publish is confirmed first (TASK-1080 F10): press Publish, then the dialog's confirm. */
+async function publishThroughConfirm(): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /publish and pin/i }));
+}
+
 /** Expand a section's collapsed Accordion item so its `SectionForm` fields render. */
 async function expandSection(keyPattern: RegExp): Promise<void> {
   fireEvent.click(await screen.findByRole('button', { name: keyPattern }));
@@ -249,7 +255,7 @@ describe('DocumentTemplatesScreen', () => {
     // A single-pointer, keyboard-native alternative to dragging (WCAG 2.5.7).
     fireEvent.click(await screen.findByRole('button', { name: /Move Discharge Medications up/ }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await publishThroughConfirm();
 
     await waitFor(() => expect(calls.some((call) => call.method === 'POST' && pathOf(call).endsWith('/publish'))).toBe(true));
     const publishCall = calls.find((call) => call.method === 'POST' && pathOf(call).endsWith('/publish'));
@@ -267,7 +273,7 @@ describe('DocumentTemplatesScreen', () => {
     renderWithProviders(<DocumentTemplatesScreen />, { searchParams: '?template=t-1&dttab=shape' });
 
     fireEvent.click(await screen.findByRole('button', { name: /Add section/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    await publishThroughConfirm();
 
     await waitFor(() => expect(calls.some((call) => call.method === 'POST' && pathOf(call).endsWith('/publish'))).toBe(true));
     const publishCall = calls.find((call) => call.method === 'POST' && pathOf(call).endsWith('/publish'));
@@ -291,7 +297,7 @@ describe('DocumentTemplatesScreen', () => {
     });
     renderWithProviders(<DocumentTemplatesScreen />, { searchParams: '?template=t-1&dttab=shape' });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    await publishThroughConfirm();
 
     expect(await screen.findByText('The shape is not publishable')).toBeDefined();
     expect(await screen.findByText(/duplicate key `discharge_medications`/)).toBeDefined();
@@ -319,7 +325,7 @@ describe('DocumentTemplatesScreen', () => {
     });
     renderWithProviders(<DocumentTemplatesScreen />, { searchParams: '?template=t-1&dttab=shape' });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+    await publishThroughConfirm();
 
     expect(await screen.findByText('This change breaks readers built against the current version')).toBeDefined();
     expect(await screen.findByText('section `reason_for_admission` removed')).toBeDefined();
@@ -340,6 +346,7 @@ describe('DocumentTemplatesScreen', () => {
     renderWithProviders(<DocumentTemplatesScreen />, { searchParams: '?template=t-1&dttab=versions' });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Pin version 1' }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Pin v1' }));
 
     await waitFor(() => expect(calls.some((call) => call.method === 'POST' && pathOf(call).endsWith('/pin'))).toBe(true));
     const pinCall = calls.find((call) => call.method === 'POST' && pathOf(call).endsWith('/pin'));

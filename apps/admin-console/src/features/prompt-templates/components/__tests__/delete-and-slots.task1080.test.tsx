@@ -48,11 +48,14 @@ function stub() {
           effectiveIsElevated: true,
           effectiveTenantId: 'tnt-1',
         });
-      if (path.includes('/users/me/permission-checks')) return Response.json({ userId: 'u', tenantId: 't', permissions: [{ action: 'manage', subject: 'all' }] });
+      if (path.includes('/users/me/permission-checks'))
+        return Response.json({ userId: 'u', tenantId: 't', permissions: [{ action: 'manage', subject: 'all' }] });
       if (path.includes('/users/me/settings')) return Response.json([]);
       if (path === '/api/hope/admin/departments') {
         departmentReads += 1;
-        return Response.json([{ id: 'd-1', code: 'CARD', name: 'Cardiology', isRootDepartment: true, createdAt: 'x', updatedAt: 'x', version: departmentVersion }]);
+        return Response.json([
+          { id: 'd-1', code: 'CARD', name: 'Cardiology', isRootDepartment: true, createdAt: 'x', updatedAt: 'x', version: departmentVersion },
+        ]);
       }
       if (method === 'POST' && path.endsWith('/assign-department')) return Response.json({ message: 'stale' }, { status: 412 });
       if (path === '/api/hope/admin/prompt-templates') return Response.json({ data: [TPL], count: 1, limit: 10, page: 1 });

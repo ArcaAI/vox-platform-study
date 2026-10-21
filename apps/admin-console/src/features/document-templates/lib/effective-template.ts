@@ -1,4 +1,4 @@
-import type { DocumentTemplate } from '../api/types';
+import type { DocumentTemplate, EffectiveDocumentTemplateBundle } from '../api/types';
 
 /**
  * WHICH template a generation node actually resolves right now — and, when the
@@ -63,4 +63,82 @@ export function effectiveTemplate(templates: DocumentTemplate[]): EffectiveTempl
   // deliberate. An admin needs to know which one is in front of them.
   const reason: EffectiveTemplateReason = preferred.pinnedVersionNumber == null ? 'NEVER_PUBLISHED' : 'NOT_SERVABLE_STATUS';
   return { kind: 'PLATFORM_FALLBACK', template: preferred, versionNumber: null, reason };
+}
+
+/** Plain-language reason a tenant gets the platform shape. Shared by the banner and the save-confirm. */
+export const FALLBACK_EXPLANATION: Record<EffectiveTemplateReason, string> = {
+  NO_TEMPLATES: 'This tenant has not authored a document template yet.',
+  NO_DEFAULT: 'None of this tenant’s templates is marked as the default, and a generation node that names no template resolves the default only.',
+  NEVER_PUBLISHED: 'The default template has never been published, so it has no version to serve. Publish a shape from its Shape tab.',
+  NOT_SERVABLE_STATUS: 'The default template has a published version but its status is DRAFT, so it is not served. Move it to PUBLISHED or APPROVED.',
+};
+
+/**
+ * What saving a template's `isDefault` / `status` would make generation do, derived with the same rules
+ * the server uses (TASK-1080 F30). Making a template the default un-defaults the others.
+ */
+export function predictEffective(
+  all: DocumentTemplate[],
+  template: DocumentTemplate,
+  edits: Pick<DocumentTemplate, 'isDefault' | 'status'>,
+): EffectiveTemplate {
+  const others = all.filter((row) => row.id !== template.id).map((row) => (edits.isDefault ? { ...row, isDefault: false } : row));
+  return effectiveTemplate([...others, { ...template, ...edits }]);
+}
+
+/** One sentence: what a generation node that names no template produces. */
+export function describeEffective(effective: EffectiveTemplate): string {
+  if (effective.kind === 'SERVING' && effective.template) {
+    return `generation nodes that name no template will produce “${effective.template.name}” from its pinned v${effective.versionNumber}`;
+  }
+  return `generation nodes that name no template will fall back to the platform SOAP Note shape${effective.reason ? ` (${FALLBACK_EXPLANATION[effective.reason]})` : ''}`;
+}
+
+export interface ReconciledEffective {
+  effective: EffectiveTemplate;
+  /** The console's derivation disagreed with the server's answer. */
+  mismatch: boolean;
+  /** The server could not be asked; the banner is the console's estimate. */
+  serverUnavailable: boolean;
+}
+
+/**
+ * Prefer the SERVER's answer (`GET tenants/me/document-template`) over the console's derivation (TASK-1080
+ * F31). While it loads the estimate is shown without a warning; if it fails the estimate stands and says so;
+ * if the two disagree the server wins and the banner warns.
+ */
+export function reconcileEffective(
+  templates: DocumentTemplate[],
+  server: { data?: EffectiveDocumentTemplateBundle; isError: boolean },
+): ReconciledEffective {
+  const client = effectiveTemplate(templates);
+  if (server.isError) return { effective: client, mismatch: false, serverUnavailable: true };
+  const bundle = server.data;
+  if (!bundle) return { effective: client, mismatch: false, serverUnavailable: false };
+
+  if (bundle.templateId) {
+    const known = templates.find((row) => row.id === bundle.templateId);
+    const template: DocumentTemplate = known ?? {
+      id: bundle.templateId,
+      tenantId: '',
+      slug: bundle.slug ?? '',
+      name: bundle.name ?? bundle.slug ?? 'Document template',
+      description: null,
+      status: 'PUBLISHED',
+      pinnedVersionNumber: bundle.versionNumber,
+      isDefault: true,
+      sourceTemplateSlug: null,
+      templateLocked: false,
+      version: 0,
+      createdAt: '',
+      updatedAt: '',
+    };
+    const effective: EffectiveTemplate = { kind: 'SERVING', template, versionNumber: bundle.versionNumber, reason: null };
+    const mismatch = client.kind !== 'SERVING' || client.template?.id !== bundle.templateId || client.versionNumber !== bundle.versionNumber;
+    return { effective, mismatch, serverUnavailable: false };
+  }
+
+  const effective: EffectiveTemplate =
+    client.kind === 'PLATFORM_FALLBACK' ? client : { kind: 'PLATFORM_FALLBACK', template: client.template, versionNumber: null, reason: null };
+  return { effective, mismatch: client.kind === 'SERVING', serverUnavailable: false };
 }

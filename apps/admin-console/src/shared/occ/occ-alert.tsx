@@ -60,9 +60,7 @@ export function OccConflictAlert({
       <Alert>
         <IconInfoCircle aria-hidden />
         <AlertTitle>This page is out of date</AlertTitle>
-        <AlertDescription>
-          This tab is out of sync with the server, so the save was not sent. Refresh the page and try again.
-        </AlertDescription>
+        <AlertDescription>This tab is out of sync with the server, so the save was not sent. Refresh the page and try again.</AlertDescription>
       </Alert>
     );
   }

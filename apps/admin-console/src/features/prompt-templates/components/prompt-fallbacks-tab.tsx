@@ -241,7 +241,7 @@ function AssignSlotDialog({
     };
     assign.mutate(body, {
       onSuccess: () => {
-        toast.success(templateId ? `${SLOT_LABEL[slot]} assigned for ${departmentLabel(department)}` : `${SLOT_LABEL[slot]} cleared`);
+        toast.success(templateId ? `${SLOT_LABEL[slot]} assigned for ${departmentLabel(liveDepartment)}` : `${SLOT_LABEL[slot]} cleared`);
         handleOpenChange(false);
       },
       onError: (error) => {

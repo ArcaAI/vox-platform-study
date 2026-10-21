@@ -42,8 +42,18 @@ const DIFF = {
   fromVersion: 3,
   toVersion: 5,
   fields: [
-    { field: 'content', changed: true, changes: [{ value: 'Same\n' }, { value: 'Old line\n', removed: true }, { value: 'New line\n', added: true }], stats: { additions: 1, deletions: 1, unchanged: 1 } },
-    { field: 'variables', changed: true, changes: [{ value: '[{"name":"topic"}]\n', added: true }], stats: { additions: 1, deletions: 0, unchanged: 0 } },
+    {
+      field: 'content',
+      changed: true,
+      changes: [{ value: 'Same\n' }, { value: 'Old line\n', removed: true }, { value: 'New line\n', added: true }],
+      stats: { additions: 1, deletions: 1, unchanged: 1 },
+    },
+    {
+      field: 'variables',
+      changed: true,
+      changes: [{ value: '[{"name":"topic"}]\n', added: true }],
+      stats: { additions: 1, deletions: 0, unchanged: 0 },
+    },
   ],
   changes: [],
   patch: '',

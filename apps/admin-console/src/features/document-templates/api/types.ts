@@ -55,6 +55,22 @@ export interface DocumentTemplateVersion {
   versionSkew?: DocumentTemplateVersionSkew;
 }
 
+/**
+ * `GET tenants/me/document-template` — what the SERVER resolves for the caller's tenant right now
+ * (TASK-1080 F31). Every field is null for a tenant with nothing servable: that is a 200, not a 404.
+ */
+export interface EffectiveDocumentTemplateBundle {
+  templateId: string | null;
+  slug: string | null;
+  name: string | null;
+  versionNumber: number | null;
+  documentTemplateVersionId: string | null;
+  checksum: string | null;
+  shape: Record<string, unknown> | null;
+  compiled: Record<string, unknown> | null;
+  etag: string;
+}
+
 // ---------------------------------------------------------------------------
 // The `shape` document
 // ---------------------------------------------------------------------------

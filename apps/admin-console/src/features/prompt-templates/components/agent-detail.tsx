@@ -235,15 +235,12 @@ export function AgentDetailDrawer({
           <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-[50vw]">
             <DialogHeader>
               <DialogTitle>Approve &ldquo;{template.name}&rdquo;</DialogTitle>
-              <DialogDescription>Review what changed, add a reason, then approve v{template.currentVersionNumber} for clinical use.</DialogDescription>
+              <DialogDescription>
+                Review what changed, add a reason, then approve v{template.currentVersionNumber} for clinical use.
+              </DialogDescription>
             </DialogHeader>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <ApprovePanel
-                template={template}
-                etag={etag}
-                onReload={() => void detail.refetch()}
-                onApproved={() => setApproving(false)}
-              />
+              <ApprovePanel template={template} etag={etag} onReload={() => void detail.refetch()} onApproved={() => setApproving(false)} />
             </div>
           </DialogContent>
         </Dialog>

@@ -25,15 +25,37 @@ const TEMPLATE: PromptTemplate = {
 };
 
 const CATALOGUE = {
-  providers: [{ id: 'hope', group: 'hope', name: 'Hope provider', providerClass: null, connectionId: null, usable: true, reason: null, modelCount: 2 }],
+  providers: [
+    { id: 'hope', group: 'hope', name: 'Hope provider', providerClass: null, connectionId: null, usable: true, reason: null, modelCount: 2 },
+  ],
   models: [
     {
-      id: 'm-cold', slug: 'cold', name: 'MedGemma cold', description: null, taskType: 'TEXT_GENERATION', providerId: 'hope', provider: 'lm-studio',
-      providerClass: 'engine-served', readiness: 'loadable', readinessCheckedAt: null, readinessDetail: null, usable: true,
+      id: 'm-cold',
+      slug: 'cold',
+      name: 'MedGemma cold',
+      description: null,
+      taskType: 'TEXT_GENERATION',
+      providerId: 'hope',
+      provider: 'lm-studio',
+      providerClass: 'engine-served',
+      readiness: 'loadable',
+      readinessCheckedAt: null,
+      readinessDetail: null,
+      usable: true,
     },
     {
-      id: 'm-warm', slug: 'warm', name: 'MedGemma warm', description: null, taskType: 'TEXT_GENERATION', providerId: 'hope', provider: 'lm-studio',
-      providerClass: 'engine-served', readiness: 'ready', readinessCheckedAt: null, readinessDetail: null, usable: true,
+      id: 'm-warm',
+      slug: 'warm',
+      name: 'MedGemma warm',
+      description: null,
+      taskType: 'TEXT_GENERATION',
+      providerId: 'hope',
+      provider: 'lm-studio',
+      providerClass: 'engine-served',
+      readiness: 'ready',
+      readinessCheckedAt: null,
+      readinessDetail: null,
+      usable: true,
     },
   ],
 };
@@ -67,12 +89,14 @@ function stub() {
       const method = init?.method ?? 'GET';
       if (path === '/api/hope/admin/prompt-templates/pt-1') return Response.json(TEMPLATE, { headers: { etag: '"2"' } });
       if (path === '/api/hope/admin/prompt-templates/pt-1/usage') return Response.json({ totalUsages: 0, lastUsedAt: null });
-      if (path === '/api/hope/admin/prompt-templates/analytics/usage') return Response.json({ totalUsages: 0, byDepartment: [], byDoctor: [], byDay: [] });
+      if (path === '/api/hope/admin/prompt-templates/analytics/usage')
+        return Response.json({ totalUsages: 0, byDepartment: [], byDoctor: [], byDay: [] });
       if (path === '/api/hope/admin/prompt-templates/usage-records') return Response.json({ data: [], count: 0, limit: 5, page: 0 });
       if (path.endsWith('/versions')) return Response.json([]);
       if (path === '/api/hope/admin/departments') return Response.json([]);
       if (path === '/api/hope/admin/ai-models/catalogue') return Response.json(CATALOGUE);
-      if (method === 'POST' && path.endsWith('/test/finalize')) return Response.json({ id: 'tr', score: 0.9, output: 'note', testedAt: '2026-08-01T00:00:00.000Z', version: 3 });
+      if (method === 'POST' && path.endsWith('/test/finalize'))
+        return Response.json({ id: 'tr', score: 0.9, output: 'note', testedAt: '2026-08-01T00:00:00.000Z', version: 3 });
       if (method === 'POST' && path.endsWith('/test'))
         return Response.json({ mode: 'stream', provider: 'lm-studio', model: 'medgemma', assembledPrompt: 'P', taskId: 'task-9', streamUrl: 'x' });
       if (path === '/api/auth/stream-ticket') return Response.json({ ticket: 't', expiresAt: Date.now() + 30000, scope: 'text_task:task-9' });

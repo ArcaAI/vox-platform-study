@@ -43,7 +43,17 @@ const DIFF = {
   promptTemplateId: 'pt-1',
   fromVersion: 3,
   toVersion: 5,
-  fields: [{ field: 'content', changed: true, changes: [{ value: 'Dropped\n', removed: true }, { value: 'Added\n', added: true }], stats: { additions: 1, deletions: 1, unchanged: 0 } }],
+  fields: [
+    {
+      field: 'content',
+      changed: true,
+      changes: [
+        { value: 'Dropped\n', removed: true },
+        { value: 'Added\n', added: true },
+      ],
+      stats: { additions: 1, deletions: 1, unchanged: 0 },
+    },
+  ],
   changes: [],
   patch: '',
   stats: { additions: 1, deletions: 1, unchanged: 0 },
@@ -64,7 +74,8 @@ function stub(overrides: (path: string, method: string) => Response | undefined 
       if (custom) return custom;
       const path = url.pathname;
       if (path === '/api/auth/session') return Response.json(SESSION);
-      if (path.includes('/users/me/permission-checks')) return Response.json({ userId: 'u', tenantId: 't', permissions: [{ action: 'manage', subject: 'all' }] });
+      if (path.includes('/users/me/permission-checks'))
+        return Response.json({ userId: 'u', tenantId: 't', permissions: [{ action: 'manage', subject: 'all' }] });
       if (path.includes('/diff/')) return Response.json(DIFF);
       if (path === '/api/hope/admin/prompt-templates') {
         const rows = Array.from({ length: listRows }, (_, i) => ({ ...DRIFTED, id: `pt-${i + 1}`, name: `Prompt ${i + 1}` }));
@@ -107,9 +118,7 @@ describe('ApprovePanel (F08 F09)', () => {
   });
 
   it('Reload latest refetches via onReload instead of only clearing the error', async () => {
-    stub((path, method) =>
-      method === 'POST' && path.endsWith('/approve') ? Response.json({ message: 'stale' }, { status: 412 }) : undefined,
-    );
+    stub((path, method) => (method === 'POST' && path.endsWith('/approve') ? Response.json({ message: 'stale' }, { status: 412 }) : undefined));
     const onReload = vi.fn();
     renderWithProviders(<ApprovePanel template={DRIFTED} etag='"5"' onReload={onReload} />);
 
@@ -150,7 +159,14 @@ describe('ApprovalPin (F37)', () => {
 describe('Drawer header Approve CTA (F23)', () => {
   function drawer() {
     renderWithProviders(
-      <AgentDetailDrawer templateId="pt-1" creating={false} departmentLabel={null} onOpenChange={vi.fn()} onCreated={vi.fn()} onRequestDelete={vi.fn()} />,
+      <AgentDetailDrawer
+        templateId="pt-1"
+        creating={false}
+        departmentLabel={null}
+        onOpenChange={vi.fn()}
+        onCreated={vi.fn()}
+        onRequestDelete={vi.fn()}
+      />,
     );
   }
 
@@ -163,7 +179,11 @@ describe('Drawer header Approve CTA (F23)', () => {
   });
 
   it('does not offer it when serving already equals the draft', async () => {
-    stub((path) => (path === '/api/hope/admin/prompt-templates/pt-1' ? Response.json({ ...DRIFTED, approvedVersionNumber: 5 }, { headers: { etag: '"5"' } }) : undefined));
+    stub((path) =>
+      path === '/api/hope/admin/prompt-templates/pt-1'
+        ? Response.json({ ...DRIFTED, approvedVersionNumber: 5 }, { headers: { etag: '"5"' } })
+        : undefined,
+    );
     drawer();
     await screen.findByRole('textbox', { name: 'Name' });
     expect(screen.queryByRole('button', { name: /approve v5/i })).toBeNull();
