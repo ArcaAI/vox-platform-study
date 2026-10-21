@@ -184,7 +184,7 @@ export function ManageModelsScreen() {
   };
 
   // F05 — what the registry on screen says is missing; the server decides the final list, so this is a preview, not a promise.
-  const missingModels = useMemo(() => pageRows.filter((row) => row.availability === 'MISSING' && row.deploymentKind === 'SELF_HOSTED'), [pageRows]);
+  const missingModels = pageRows.filter((row) => row.availability === 'MISSING' && row.deploymentKind === 'SELF_HOSTED');
   const missingBytes = missingModels.reduce((sum, row) => sum + (row.memorySizeMb ?? 0) * 1024 * 1024, 0);
 
   const clearFilters = useCallback(() => query.setQueryState({ ...query.queryState, globalSearch: undefined, filters: [] }), [query]);

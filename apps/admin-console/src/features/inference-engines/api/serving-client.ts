@@ -11,7 +11,7 @@
  * precheck, exactly as it owns the discovery probe this feature already reads.
  */
 
-import { getJson, postJson } from '@/shared/api';
+import { getJson } from '@/shared/api';
 import type { LmStudioRuntimeResponse } from './serving-types';
 
 /** Base path of the serving-control plane, relative to `/api/v1`. */
