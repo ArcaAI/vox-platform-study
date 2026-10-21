@@ -199,3 +199,8 @@ export function runGoldenSetEval(goldenSetId: string): Promise<EvalRunTrigger> {
 // ticket's scope; only the audit trail it writes is surfaced here.
 // ---------------------------------------------------------------------------
 
+
+/** One user, for resolving a version's `changedBy` id to a name (TASK-1080 F17). */
+export function getUserLabel(userId: string): Promise<{ id: string; username: string }> {
+  return getJson(`admin/users/${encodeURIComponent(userId)}`);
+}
