@@ -19,7 +19,7 @@
  * loaded (or not) by the platform exactly as for any caller.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { IconPlayerPlay, IconPlayerStop } from '@tabler/icons-react';
+import { IconPlayerPlay, IconPlayerStop, IconShieldCheck } from '@tabler/icons-react';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
@@ -44,6 +44,7 @@ import {
   type AgentNerEntity,
 } from '../api';
 import { buildInvocationBody, planInvocation, valueKey } from '../lib/invocation-body';
+import { isPreSummaryAgent, recordsStateAllergy } from '../lib/pre-summary';
 import { readSseFrames } from '../lib/sse-frames';
 import { contextWindowCopy } from '../lib/test-error-copy';
 import { describeTestFailure, type TestFailure } from '../lib/test-failure';
@@ -98,9 +99,9 @@ function RunControls({ running, disabledReason, onRun, onStop, reasonId }: { run
   );
 }
 
-function OutputBlock({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+function OutputBlock({ id, title, children, busy, className }: { id: string; title: string; children: React.ReactNode; busy?: boolean; className?: string }) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-1">
+    <section aria-labelledby={id} aria-busy={busy} className={className ? `flex flex-col gap-1 ${className}` : 'flex flex-col gap-1'}>
       <h4 id={id} className="text-sm font-medium">
         {title}
       </h4>
@@ -141,6 +142,8 @@ function numberOrNull(value: unknown): number | null {
 function InvocationTest({ agent }: { agent: Agent }) {
   const ids = useId();
   const isText = agent.task === 'TEXT_GENERATION';
+  // TASK-1091 — a pre-summary streams guarded line by line: reserve its space, mark it busy, announce once.
+  const preSummary = isText && isPreSummaryAgent(agent);
   const plan = useMemo(() => planInvocation(agent), [agent]);
   const [text, setText] = useState('');
   const [values, setValues] = useState<Record<string, string>>({});
@@ -156,6 +159,8 @@ function InvocationTest({ agent }: { agent: Agent }) {
   const [notices, setNotices] = useState<readonly GuardrailNotice[]>([]);
   const [failure, setFailure] = useState<TestFailure | null>(null);
   const [status, setStatus] = useState('');
+  const [streaming, setStreaming] = useState(false);
+  const [allergiesChecked, setAllergiesChecked] = useState(false);
   const controller = useRef<AbortController | null>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
@@ -181,6 +186,7 @@ function InvocationTest({ agent }: { agent: Agent }) {
     setFacts(null);
     setNotices([]);
     setFailure(null);
+    setAllergiesChecked(false);
   }
 
   async function runBlocking(body: Record<string, unknown>, signal: AbortSignal, startedAt: number) {
@@ -204,6 +210,7 @@ function InvocationTest({ agent }: { agent: Agent }) {
     );
     setFacts(facts);
     setStatus(`Finished in ${((facts.totalMs ?? totalMs) / 1000).toFixed(1)} seconds.`);
+    if (preSummary) setAllergiesChecked(recordsStateAllergy(body));
   }
 
   async function runStream(body: Record<string, unknown>, signal: AbortSignal, startedAt: number) {
@@ -212,6 +219,7 @@ function InvocationTest({ agent }: { agent: Agent }) {
     let firstMs: number | null = null;
     const summary: RunSummaryFacts = { versionNumber: agent.versionNumber };
     let serverMetrics: RunMetrics | null = null;
+    let ready = false;
     setOutput('');
     for await (const frame of readSseFrames(stream)) {
       const payload = parseJson(frame.data);
@@ -235,6 +243,13 @@ function InvocationTest({ agent }: { agent: Agent }) {
         const reason = field(payload, 'finish_reason');
         summary.finishReason = typeof reason === 'string' ? reason : null;
         if (payload) setNotices((previous) => mergeGuardrailNotices(previous, toGuardrailNotices(payload)));
+        if (preSummary && !ready) {
+          // The whole guarded text has arrived: announce it ONCE (never per line, WCAG 4.1.3).
+          ready = true;
+          setStreaming(false);
+          setStatus('Pre-summary ready.');
+          setAllergiesChecked(recordsStateAllergy(body));
+        }
       } else if (frame.event === 'metrics') {
         // TASK-1083 — the gateway's trailing frame: server latency, first token and the cost estimate.
         serverMetrics = parseRunMetrics(payload);
@@ -251,7 +266,7 @@ function InvocationTest({ agent }: { agent: Agent }) {
     const totalMs = Math.round(performance.now() - startedAt);
     const facts = withServerMetrics({ ...summary, firstMs, totalMs }, serverMetrics);
     setFacts(facts);
-    setStatus(`Finished in ${((facts.totalMs ?? totalMs) / 1000).toFixed(1)} seconds.`);
+    if (!ready) setStatus(`Finished in ${((facts.totalMs ?? totalMs) / 1000).toFixed(1)} seconds.`);
   }
 
   async function run() {
@@ -263,8 +278,10 @@ function InvocationTest({ agent }: { agent: Agent }) {
     setStatus('Running the agent.');
     const startedAt = performance.now();
     const body = buildInvocationBody(plan, { text, values, context });
+    const streamed = isText && stream;
+    setStreaming(streamed);
     try {
-      if (isText && stream) await runStream(body, current.signal, startedAt);
+      if (streamed) await runStream(body, current.signal, startedAt);
       else await runBlocking(body, current.signal, startedAt);
     } catch (error) {
       if (isAbort(error)) {
@@ -275,14 +292,22 @@ function InvocationTest({ agent }: { agent: Agent }) {
         setStatus('The run failed.');
       }
     } finally {
-      if (controller.current === current) setRunning(false);
+      if (controller.current === current) {
+        setRunning(false);
+        setStreaming(false);
+      }
     }
   }
 
   function stop() {
     controller.current?.abort();
     setRunning(false);
+    setStreaming(false);
   }
+
+  // TASK-1091 — while a pre-summary streams, its output block is on screen from the start with its space
+  // reserved, so lines arriving one by one grow it downward only.
+  const reserveOutput = preSummary && streaming;
 
   return (
     <div className="flex flex-col gap-3">
@@ -343,7 +368,7 @@ function InvocationTest({ agent }: { agent: Agent }) {
 
       {failure ? <TestFailurePanel failure={failure} onRetry={running ? undefined : () => void run()} /> : null}
       {notices.length ? <GuardrailNoticeBanner notices={notices} /> : null}
-      {running && !output && !entities ? <Skeleton className="h-16 w-full" /> : null}
+      {running && !output && !entities && !reserveOutput ? <Skeleton className="h-16 w-full" /> : null}
       {reasoning ? (
         <details className="rounded-md border px-3 py-2">
           <summary className="cursor-pointer text-sm font-medium">Model reasoning</summary>
@@ -352,11 +377,26 @@ function InvocationTest({ agent }: { agent: Agent }) {
           </pre>
         </details>
       ) : null}
-      {output !== null && output !== '' ? (
-        <OutputBlock id={`${ids}-output`} title="Output">
-          <pre tabIndex={0} aria-labelledby={`${ids}-output`} className="bg-muted max-h-80 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">
-            {output}
-          </pre>
+      {(output !== null && output !== '') || reserveOutput ? (
+        <OutputBlock id={`${ids}-output`} title="Output" busy={preSummary ? reserveOutput : undefined} className={preSummary ? 'min-h-40' : undefined}>
+          {output ? (
+            <pre tabIndex={0} aria-labelledby={`${ids}-output`} className="bg-muted max-h-80 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">
+              {output}
+            </pre>
+          ) : (
+            <div className="flex flex-col gap-2 rounded-md p-3">
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-5/6" />
+              <Skeleton className="h-4 w-2/3" />
+            </div>
+          )}
+          {allergiesChecked ? (
+            <p className="text-muted-foreground flex items-center gap-1 text-xs">
+              <IconShieldCheck aria-hidden className="size-4" />
+              Allergies checked against prior records
+            </p>
+          ) : null}
         </OutputBlock>
       ) : null}
       {entities ? (
