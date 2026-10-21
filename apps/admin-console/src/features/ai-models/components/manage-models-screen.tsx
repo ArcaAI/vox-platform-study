@@ -1,19 +1,21 @@
 'use client';
 
 import { useCallback, useMemo, useState } from 'react';
-import { IconCloudDownload, IconCpu, IconDatabaseSearch, IconFilterOff, IconListDetails, IconPencil, IconPlayerStop, IconPlus, IconRadar, IconStar, IconTrash } from '@tabler/icons-react';
+import { IconCloudDownload, IconCpu, IconDots, IconDatabaseSearch, IconFilterOff, IconListDetails, IconPencil, IconPlayerStop, IconPlus, IconRadar, IconStar, IconTrash } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { type ColumnDef, type FilterRule, type SortRule } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@arcaai/ui/components/shadcn/dropdown-menu';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { useModelCatalogue } from '@/shared/catalog';
 import { AdminDataGrid, useAdminGridParams } from '@/shared/data/admin-data-grid';
 import { normalizeList } from '@/shared/data/envelopes';
 import { toListParams } from '@/shared/data/grid-url-state';
 import type { FilterOption } from '@/shared/data/filter-bar';
+import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { CopyButton } from '@/shared/copy-button';
-import { formatNumber, formatRelativeTime } from '@/shared/format';
+import { formatBytes, formatNumber, formatRelativeTime } from '@/shared/format';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
@@ -45,6 +47,7 @@ import { UnregisterModelDialog } from './unregister-model-dialog';
 /** Omni search targets (→ gateway `searchFields`) and the implicit sort — stable refs for the hook. */
 const AI_MODEL_SEARCH_FIELDS = ['name', 'slug'];
 const AI_MODEL_DEFAULT_SORT: SortRule[] = [{ id: 'name', desc: false }];
+const DEFAULT_SORT_KEY = 'name:asc';
 
 const LIBRARY_FILTER_OPTIONS: FilterOption[] = LIBRARY_OPTIONS.map((library) => ({ value: library, label: library }));
 const SERVED_BY_FILTER_OPTIONS: FilterOption[] = SERVED_BY_OPTIONS.map((workload) => ({ value: workload, label: workload }));
@@ -144,8 +147,11 @@ export function ManageModelsScreen() {
   );
   const { data, isLoading, isFetching, error, refetch } = useModelsPaginated(serverParams);
   const { rows: pageRows, total } = normalizeList<AiModel>(data);
-  const rows = orderByPipelineTag(pageRows).filter((row) => lifecycleRules.every((rule) => matchesLifecycleFilter(rule, row.lifecycle?.status)));
-  const totalCount = lifecycleRules.length > 0 ? rows.length : (total ?? 0);
+  // The task grouping is the reading of the DEFAULT sort only; once the operator sorts a column the server order stands (TASK-1080 F25).
+  const defaultSortActive = query.queryState.sorting.map((rule) => `${rule.id}:${rule.desc ? 'desc' : 'asc'}`).join(',') === DEFAULT_SORT_KEY;
+  const rows = (defaultSortActive ? orderByPipelineTag(pageRows) : pageRows).filter((row) => lifecycleRules.every((rule) => matchesLifecycleFilter(rule, row.lifecycle?.status)));
+  const lifecycleFiltered = lifecycleRules.length > 0;
+  const totalCount = lifecycleFiltered ? rows.length : (total ?? 0);
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [discoveryOpen, setDiscoveryOpen] = useState(false);
@@ -161,6 +167,7 @@ export function ManageModelsScreen() {
   const [jobsOpen, setJobsOpen] = useState(false);
   const activeJobCount = (usePublisherJobs().data ?? []).filter(isActiveJob).length;
   const downloadMissing = useDownloadMissingModels();
+  const [downloadConfirmOpen, setDownloadConfirmOpen] = useState(false);
   const inventoryMutation = useRunModelInventory();
   const lastInventory = useLastInventoryReport();
   // TASK-890 §3.7 Risk 6 — a catalogue row naming no provider this platform can
@@ -176,9 +183,14 @@ export function ManageModelsScreen() {
     setRegisterOpen(true);
   };
 
+  // F05 — what the registry on screen says is missing; the server decides the final list, so this is a preview, not a promise.
+  const missingModels = useMemo(() => pageRows.filter((row) => row.availability === 'MISSING' && row.deploymentKind === 'SELF_HOSTED'), [pageRows]);
+  const missingBytes = missingModels.reduce((sum, row) => sum + (row.memorySizeMb ?? 0) * 1024 * 1024, 0);
+
   const clearFilters = useCallback(() => query.setQueryState({ ...query.queryState, globalSearch: undefined, filters: [] }), [query]);
 
   function runDownloadMissing() {
+    setDownloadConfirmOpen(false);
     downloadMissing.mutate(undefined, {
       onSuccess: ({ enqueued, skipped }) => {
         toast.success(
@@ -367,7 +379,11 @@ export function ManageModelsScreen() {
             meta={
               data ? (
                 <span className="flex flex-wrap items-center gap-2">
-                  <span>{formatNumber(totalCount)} models in the platform catalogue</span>
+                  <span>
+                    {lifecycleFiltered
+                      ? `${formatNumber(rows.length)} of ${formatNumber(pageRows.length)} models on this page match the lifecycle filter`
+                      : `${formatNumber(totalCount)} models in the platform catalogue`}
+                  </span>
                   {unassignedProviderCount > 0 ? (
                     <Badge
                       variant="outline"
@@ -386,10 +402,6 @@ export function ManageModelsScreen() {
                   Download jobs
                   {activeJobCount > 0 ? <Badge variant="secondary">{activeJobCount}</Badge> : null}
                 </Button>
-                <Button variant="outline" onClick={() => setDiscoveryOpen(true)}>
-                  <IconRadar aria-hidden />
-                  Loaded on engines
-                </Button>
                 {/*
                   The report is FETCHED on mount (TASK-890 J1 MINOR-7), so this
                   is actionable on a fresh load; it used to be disabled until the
@@ -404,14 +416,29 @@ export function ManageModelsScreen() {
                     <Badge variant="secondary">{lastInventory.data!.unregistered.length}</Badge>
                   ) : null}
                 </Button>
-                <Button variant="outline" onClick={runInventory} disabled={inventoryMutation.isPending}>
-                  {inventoryMutation.isPending ? <Spinner /> : <IconCpu aria-hidden />}
-                  Run inventory
-                </Button>
-                <Button variant="outline" onClick={runDownloadMissing} disabled={downloadMissing.isPending}>
-                  {downloadMissing.isPending ? <Spinner /> : <IconCloudDownload aria-hidden />}
-                  Download missing
-                </Button>
+                {/* TASK-1080 F41 — the less frequent actions live in one overflow menu. */}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" aria-label="More actions">
+                      {inventoryMutation.isPending || downloadMissing.isPending ? <Spinner /> : <IconDots aria-hidden />}
+                      More
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => setDiscoveryOpen(true)}>
+                      <IconRadar aria-hidden />
+                      Loaded on engines
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={inventoryMutation.isPending} onSelect={runInventory}>
+                      <IconCpu aria-hidden />
+                      Run inventory
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={downloadMissing.isPending} onSelect={() => setDownloadConfirmOpen(true)}>
+                      <IconCloudDownload aria-hidden />
+                      Download missing
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <Button onClick={() => openRegister()}>
                   <IconPlus aria-hidden />
                   Register model
@@ -471,6 +498,38 @@ export function ManageModelsScreen() {
           }
         />
       </ScreenTemplate>
+      <ConfirmDialog
+        open={downloadConfirmOpen}
+        onOpenChange={setDownloadConfirmOpen}
+        title="Download missing models?"
+        description="Queues a download for every self-hosted model whose weights are not in the bucket."
+        body={
+          <div className="flex flex-col gap-2 text-sm">
+            {missingModels.length > 0 ? (
+              <>
+                <p>
+                  {formatNumber(missingModels.length)} model{missingModels.length === 1 ? '' : 's'} on this page {missingModels.length === 1 ? 'is' : 'are'} missing
+                  {missingBytes > 0 ? ` (about ${formatBytes(missingBytes)} in total)` : ''}:
+                </p>
+                <ul aria-label="Missing models" className="flex max-h-40 flex-col gap-1 overflow-y-auto rounded-md border p-2">
+                  {missingModels.map((row) => (
+                    <li key={row.id}>{row.name}</li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p>No model on this page is marked missing; the server may still find some on other pages.</p>
+            )}
+            <p className="text-muted-foreground">
+              Downloads share the node disk with the database and the image store. A large batch can put the node under disk pressure, so run it when
+              there is room.
+            </p>
+          </div>
+        }
+        confirmLabel="Download missing"
+        isPending={downloadMissing.isPending}
+        onConfirm={runDownloadMissing}
+      />
       <DiscoveryDrawer open={discoveryOpen} onOpenChange={setDiscoveryOpen} />
       <DownloadJobsDrawer open={jobsOpen} onOpenChange={setJobsOpen} />
       <CancelDownloadDialog target={cancelTarget} open={cancelTarget !== null} onOpenChange={(open) => !open && setCancelTarget(null)} />

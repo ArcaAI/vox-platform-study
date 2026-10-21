@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Checkbox } from '@arcaai/ui/components/shadcn/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@arcaai/ui/components/shadcn/dialog';
+import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
@@ -23,14 +24,16 @@ const WEIGHTS_OUTCOME: Record<UnregisterModelResponse['weights'], string> = {
  * Replaces the row-only "Retire" (TASK-1019 OD-2/OD-3, D-10). Loads who still
  * references the model BEFORE offering the confirm: a referrer blocks it, with
  * the list shown and the reason stated beside the disabled button (rule 11 §5).
- * "Delete weights" defaults ON; "Purge all versions" defaults OFF because
- * without it the bucket keeps the old versions recoverable for 30 days.
+ * "Delete weights" defaults OFF (TASK-1080 F04) and, once ticked, needs the slug typed;
+ * "Purge all versions" defaults OFF because without it the bucket keeps the old
+ * versions recoverable for 30 days.
  */
 export function UnregisterModelDialog({ model, open, onOpenChange }: { model: AiModel | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   const uid = useId();
   const usage = useModelUsage(model?.id ?? '', open && model !== null);
   const mutation = useUnregisterModel();
-  const [deleteWeights, setDeleteWeights] = useState(true);
+  const [deleteWeights, setDeleteWeights] = useState(false);
+  const [typedSlug, setTypedSlug] = useState('');
   const [purge, setPurge] = useState(false);
   const [seededFor, setSeededFor] = useState<string | null>(null);
 
@@ -38,7 +41,8 @@ export function UnregisterModelDialog({ model, open, onOpenChange }: { model: Ai
   const seedKey = open && model ? model.id : null;
   if (seedKey !== seededFor) {
     setSeededFor(seedKey);
-    setDeleteWeights(true);
+    setDeleteWeights(false);
+    setTypedSlug('');
     setPurge(false);
     mutation.reset();
   }
@@ -51,7 +55,9 @@ export function UnregisterModelDialog({ model, open, onOpenChange }: { model: Ai
       ? 'Could not check what uses this model — retry before unregistering.'
       : blocked
         ? 'Remove or repoint these references first — the model cannot be unregistered while they exist.'
-        : null;
+        : deleteWeights && typedSlug.trim() !== model?.slug
+          ? 'Type the model slug to confirm deleting its weights.'
+          : null;
   const reasonId = `${uid}-reason`;
 
   function confirm() {
@@ -85,7 +91,7 @@ export function UnregisterModelDialog({ model, open, onOpenChange }: { model: Ai
           <DialogTitle>Unregister model</DialogTitle>
           <DialogDescription>
             Unregisters <span className="text-foreground font-medium">{model?.name}</span> (<span className="font-mono">{model?.slug}</span>) from the
-            platform catalogue and unloads it from every serving engine.
+            platform catalogue and unloads it from every serving engine — including a live-consultation path, if one still has it loaded.
           </DialogDescription>
         </DialogHeader>
 
@@ -120,6 +126,12 @@ export function UnregisterModelDialog({ model, open, onOpenChange }: { model: Ai
               <Checkbox id={`${uid}-weights`} checked={deleteWeights} onCheckedChange={(checked) => setDeleteWeights(checked === true)} />
               <Label htmlFor={`${uid}-weights`}>Delete weights from the bucket</Label>
             </div>
+            {deleteWeights ? (
+              <div className="flex flex-col gap-1 pl-6">
+                <Label htmlFor={`${uid}-slug`}>Type {model?.slug} to confirm</Label>
+                <Input id={`${uid}-slug`} value={typedSlug} onChange={(event) => setTypedSlug(event.target.value)} autoComplete="off" className="font-mono" />
+              </div>
+            ) : null}
             <div className="flex flex-col gap-1">
               <div className="flex items-start gap-2">
                 <Checkbox

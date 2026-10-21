@@ -17,7 +17,12 @@ vi.mock('../../api/hooks', () => ({
 
 import { ModelDetailDrawer } from '../model-detail-drawer';
 
-function renderDrawer(model = makeLoaded(), serviceOverrides = {}, handlers: Partial<Record<'onLink' | 'onUnload' | 'onLoad', () => void>> = {}) {
+function renderDrawer(
+  model = makeLoaded(),
+  serviceOverrides = {},
+  handlers: Partial<Record<'onLink' | 'onUnload' | 'onLoad', () => void>> = {},
+  mode?: 'shadow' | 'enforce',
+) {
   const props = { onLink: vi.fn(), onUnload: vi.fn(), onLoad: vi.fn(), ...handlers };
   const view = renderWithProviders(
     <ModelDetailDrawer
@@ -27,6 +32,7 @@ function renderDrawer(model = makeLoaded(), serviceOverrides = {}, handlers: Par
       model={model}
       devices={[DEVICE]}
       actionPending={false}
+      mode={mode}
       onReload={vi.fn()}
       {...props}
     />,
@@ -226,5 +232,46 @@ describe('ModelDetailDrawer', () => {
   it('has no axe violations', async () => {
     renderDrawer();
     expect((await axe(screen.getByRole('dialog'))).violations).toEqual([]);
+  });
+});
+
+describe('ModelDetailDrawer — TASK-1080 F02/F03', () => {
+  const alwaysModel = () =>
+    makeLoaded({
+      keepPolicy: { kind: 'always', label: 'Always loaded', reason: 'Set by an admin', source: 'policy', policyId: 'p1', policyVersion: 2, idleTtlSeconds: null },
+    });
+
+  it('F02: a policy-only pin shows an honest label and never offers an unpin that sends pinned:false', () => {
+    renderDrawer(alwaysModel());
+    expect(screen.getByText(/always-loaded policy/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /unpin/i })).toBeNull();
+    expect(pinMutate).not.toHaveBeenCalled();
+  });
+
+  it('F03: switching the keep policy to Always loaded asks for confirmation before saving', () => {
+    renderDrawer(makeLoaded());
+    fireEvent.click(screen.getByLabelText(/always loaded/i));
+    fireEvent.click(screen.getByRole('button', { name: /save keep policy/i }));
+    expect(saveMutate).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('alertdialog');
+    expect(dialog.textContent).toMatch(/reserve/i);
+    fireEvent.click(screen.getByRole('button', { name: /keep it loaded/i }));
+    expect(saveMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('F03: other keep-policy saves need no confirmation', () => {
+    renderDrawer(makeLoaded());
+    fireEvent.click(screen.getByRole('button', { name: /save keep policy/i }));
+    expect(saveMutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('F03: shadow mode says the policy is recorded, not enforced', () => {
+    renderDrawer(makeLoaded(), {}, {}, 'shadow');
+    expect(screen.getByText(/recorded, not enforced/i)).toBeTruthy();
+  });
+
+  it('F03: no shadow note in enforce mode', () => {
+    renderDrawer(makeLoaded(), {}, {}, 'enforce');
+    expect(screen.queryByText(/recorded, not enforced/i)).toBeNull();
   });
 });

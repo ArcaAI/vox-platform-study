@@ -13,7 +13,7 @@
  *    admin has to decode, and the form already knows.
  *  - The declared list round-trips: what the connection returns is what renders.
  */
-import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
@@ -23,12 +23,13 @@ const DECLARED = [
   { id: 'm-1', slug: 'azure-gpt-4o-mini', name: 'GPT-4o mini', wireModelId: 'gpt-4o-mini', taskType: 'TEXT_GENERATION', capabilities: {} },
 ];
 
-function stubFetch(capture: { body?: unknown } = {}) {
+function stubFetch(capture: { body?: unknown } = {}, referrers: { kind: string; tenantId: string; id: string; name: string }[] = []) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/auth/session') return Response.json({ user: { id: 'u-1', roles: ['TENANT_ADMIN'] }, isElevated: false });
+      if (url.endsWith('/usage')) return Response.json({ referrers });
       if (url.includes('/models')) {
         capture.body = init?.body ? JSON.parse(String(init.body)) : undefined;
         return Response.json({ provider: 'azure', models: DECLARED });
@@ -111,10 +112,46 @@ describe('ConnectionModelsEditor', () => {
     renderWithProviders(<ConnectionModelsEditor service="llm" slug="azure" label="Azure OpenAI" tenantId="t-1" models={DECLARED} />);
 
     fireEvent.click(screen.getByRole('button', { name: /remove gpt-4o-mini/i }));
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /^remove model$/i }));
     fireEvent.click(screen.getByRole('button', { name: /save the azure openai model list/i }));
 
     await waitFor(() => expect(capture.body).toBeDefined());
     expect(capture.body).toEqual({ models: [] });
+  });
+
+  it('names who still uses a declared model before removing it (TASK-1080 F27)', async () => {
+    stubFetch({}, [{ kind: 'agent', tenantId: 't-1', id: 'ag-1', name: 'Scribe agent' }]);
+    renderWithProviders(<ConnectionModelsEditor service="llm" slug="azure" label="Azure OpenAI" tenantId="t-1" models={DECLARED} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /remove gpt-4o-mini/i }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(await within(dialog).findByText('Scribe agent')).toBeDefined();
+    expect(within(dialog).getByText(/fails its next publish/i)).toBeDefined();
+    // Cancelling keeps the row.
+    fireEvent.click(within(dialog).getByRole('button', { name: /cancel/i }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.getByDisplayValue('gpt-4o-mini')).toBeDefined();
+  });
+
+  it('removes a not-yet-saved row without asking', () => {
+    stubFetch();
+    renderWithProviders(<ConnectionModelsEditor service="llm" slug="azure" label="Azure OpenAI" tenantId="t-1" models={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: /add model/i }));
+    fireEvent.click(screen.getByRole('button', { name: /remove this model/i }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryAllByLabelText(/model \/ deployment id/i)).toHaveLength(0);
+  });
+
+  it('keeps the same input element for a surviving row when a sibling is removed (stable keys)', () => {
+    stubFetch();
+    renderWithProviders(<ConnectionModelsEditor service="llm" slug="azure" label="Azure OpenAI" tenantId="t-1" models={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: /add model/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add model/i }));
+    const ids = screen.getAllByLabelText(/model \/ deployment id/i) as HTMLInputElement[];
+    fireEvent.change(ids[1]!, { target: { value: 'keep-me' } });
+    const survivor = screen.getByDisplayValue('keep-me');
+    fireEvent.click(screen.getAllByRole('button', { name: /remove this model/i })[0]!);
+    expect(screen.getByDisplayValue('keep-me')).toBe(survivor);
   });
 
   /**

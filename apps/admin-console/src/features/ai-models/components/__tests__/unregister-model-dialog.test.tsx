@@ -52,7 +52,7 @@ describe('UnregisterModelDialog (C3)', () => {
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
   });
 
-  it('with no referrers: weights deletion is on, purge is OFF by default, and confirm posts unregister', async () => {
+  it('with no referrers: weights are KEPT and purge is off by default, and confirm posts unregister (TASK-1080 F04)', async () => {
     const calls = usageStub([], (url, method) =>
       url.endsWith('/m-1/unregister') && method === 'POST' ? Response.json({ jobId: 'job-7', weights: 'deleting' }, { status: 202 }) : undefined,
     );
@@ -62,9 +62,10 @@ describe('UnregisterModelDialog (C3)', () => {
 
     const weights = within(dialog).getByRole('checkbox', { name: 'Delete weights from the bucket' });
     const purge = within(dialog).getByRole('checkbox', { name: 'Purge all versions now' });
-    expect(weights.getAttribute('aria-checked')).toBe('true');
+    expect(weights.getAttribute('aria-checked')).toBe('false');
     expect(purge.getAttribute('aria-checked')).toBe('false');
     expect(within(dialog).getByText(/recoverable for 30 days/i)).toBeDefined();
+    expect(within(dialog).queryByLabelText(/type .* to confirm/i)).toBeNull();
 
     await waitFor(() => expect(confirmButton(dialog).disabled).toBe(false));
     fireEvent.click(confirmButton(dialog));
@@ -72,7 +73,7 @@ describe('UnregisterModelDialog (C3)', () => {
     await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
     const post = calls.find((call) => call.method === 'POST')!;
     expect(post.url).toBe('/api/hope/admin/ai-models/m-1/unregister');
-    expect(post.body).toEqual({ deleteWeights: true, purge: false });
+    expect(post.body).toEqual({ deleteWeights: false, purge: false });
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
     expect(toastSuccess).toHaveBeenCalled();
   });
@@ -85,12 +86,26 @@ describe('UnregisterModelDialog (C3)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Unregister model' });
     await waitFor(() => expect(confirmButton(dialog).disabled).toBe(false));
 
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Purge all versions now' }));
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Delete weights from the bucket' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Purge all versions now' }));
+    fireEvent.change(within(dialog).getByLabelText(/type .* to confirm/i), { target: { value: BASE_MODEL.slug } });
     fireEvent.click(confirmButton(dialog));
 
     await waitFor(() => expect(calls.some((call) => call.method === 'POST')).toBe(true));
-    expect(calls.find((call) => call.method === 'POST')!.body).toEqual({ deleteWeights: false, purge: false });
+    expect(calls.find((call) => call.method === 'POST')!.body).toEqual({ deleteWeights: true, purge: true });
+  });
+
+  it('deleting weights needs the slug typed first, and says why the button is disabled (F04)', async () => {
+    usageStub([]);
+    renderWithProviders(<UnregisterModelDialog model={BASE_MODEL} open onOpenChange={() => {}} />);
+    const dialog = await screen.findByRole('dialog', { name: 'Unregister model' });
+    await waitFor(() => expect(confirmButton(dialog).disabled).toBe(false));
+
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Delete weights from the bucket' }));
+    expect(confirmButton(dialog).disabled).toBe(true);
+    expect(within(dialog).getByText(/type the model slug/i)).toBeDefined();
+    fireEvent.change(within(dialog).getByLabelText(/type .* to confirm/i), { target: { value: BASE_MODEL.slug } });
+    expect(confirmButton(dialog).disabled).toBe(false);
   });
 
   it('a 409 MODEL_IN_USE and a 409 MODEL_UNLOAD_FAILED each get their own toast', async () => {

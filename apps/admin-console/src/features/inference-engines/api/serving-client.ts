@@ -12,7 +12,7 @@
  */
 
 import { getJson, postJson } from '@/shared/api';
-import type { LmStudioRuntimeResponse, UnloadModelResponse } from './serving-types';
+import type { LmStudioRuntimeResponse } from './serving-types';
 
 /** Base path of the serving-control plane, relative to `/api/v1`. */
 export const LM_STUDIO_SERVING_BASE = 'admin/inference-engines/lm-studio';
@@ -29,15 +29,3 @@ export function getLmStudioRuntime(): Promise<LmStudioRuntimeResponse> {
 // (`useLoadLmStudioModelViaResidency`, `serving-hooks.ts`) — async, and this
 // engine's own `/runtime` read (below) is still how the drawer sees the
 // result once the operation settles.
-
-/**
- * Unload one running instance, addressed by its `identifier`.
- *
- * Advisory by nature — see `UnloadModelResponse`. Callers must carry the JIT
- * caveat into the confirmation and into the success message; a console that
- * reports "unloaded" and stops there has told the operator something that will
- * stop being true at the next inference request.
- */
-export function unloadLmStudioModel(identifier: string): Promise<UnloadModelResponse> {
-  return postJson(`${LM_STUDIO_SERVING_BASE}/models/${encodeURIComponent(identifier)}/unload`);
-}

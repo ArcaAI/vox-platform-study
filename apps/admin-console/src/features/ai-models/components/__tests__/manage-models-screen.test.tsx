@@ -282,7 +282,8 @@ describe('AiModelsScreen — inventory + "in bucket, not registered"', () => {
     const unregisteredButton = screen.getByRole('button', { name: /in bucket, not registered/i }) as HTMLButtonElement;
     await waitFor(() => expect(unregisteredButton.disabled).toBe(true));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Run inventory' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: /more actions/i }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Run inventory' }));
     await waitFor(() => expect(calls.some((call) => call.url.endsWith('/admin/ai-models/inventory') && call.method === 'POST')).toBe(true));
 
     // The report had an orphan prefix → the panel opens by itself.
@@ -336,6 +337,10 @@ describe('AiModelsScreen — platform-default election', () => {
   it('PATCHes :id/platform-default with the ticked tasks from the row action', async () => {
     const calls = stubFetch((url, _method) => {
       if (url.endsWith('/platform-default')) return Response.json({ ...MODEL, isPlatformDefaultFor: ['SPEECH_TO_TEXT', 'TEXT_GENERATION'] });
+      // TASK-1080 F26 — the un-paginated read names who holds a task today.
+      if (url.endsWith('/api/hope/admin/ai-models')) {
+        return Response.json([MODEL, { ...CLOUD_MODEL, id: 'm-holder', name: 'Current text default', isPlatformDefaultFor: ['TEXT_GENERATION'] }]);
+      }
       return Response.json(envelope([MODEL]));
     });
     renderWithProviders(<AiModelsScreen />);
@@ -349,7 +354,13 @@ describe('AiModelsScreen — platform-default election', () => {
         (within(dialog).getByLabelText('Speech to text') as HTMLInputElement).checked,
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByLabelText('Text generation'));
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save defaults' }));
+    // F26 — the current holder is named, and the move must be acknowledged before Save arms.
+    expect(await within(dialog).findByText(/Current text default/)).toBeDefined();
+    const save = within(dialog).getByRole('button', { name: 'Save defaults' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /every tenant/i }));
+    expect(save.disabled).toBe(false);
+    fireEvent.click(save);
 
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true));
     const patch = calls.find((call) => call.method === 'PATCH')!;
@@ -387,5 +398,30 @@ describe('AiModelsScreen accessibility', () => {
     const { container } = renderWithProviders(<AiModelsScreen />);
     await screen.findByText('ArcaAI Whisper ML-EN (GGUF)');
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('AiModelsScreen — sort and counts honesty (TASK-1080 F25)', () => {
+  const A = { ...MODEL, id: 'a', name: 'A model', slug: 'a', pipelineTag: 'text-generation', updatedAt: '2026-08-01T00:00:00.000Z' };
+  const B = { ...MODEL, id: 'b', name: 'B model', slug: 'b', pipelineTag: 'automatic-speech-recognition', updatedAt: '2026-07-01T00:00:00.000Z' };
+  const order = () =>
+    screen
+      .getAllByRole('row')
+      .map((row) => row.textContent ?? '')
+      .filter((text) => /[AB] model/.test(text))
+      .map((text) => (text.includes('A model') ? 'A' : 'B'));
+
+  it('groups by task while the default sort is active', async () => {
+    stubFetch((url) => (url.includes('inventory') ? Response.json(null) : Response.json({ data: [A, B], total: 2, page: 1, limit: 25 })));
+    renderWithProviders(<AiModelsScreen />);
+    await screen.findByText('A model');
+    expect(order()).toEqual(['B', 'A']);
+  });
+
+  it('keeps the server order once the operator sorts a column', async () => {
+    stubFetch((url) => (url.includes('inventory') ? Response.json(null) : Response.json({ data: [A, B], total: 2, page: 1, limit: 25 })));
+    renderWithProviders(<AiModelsScreen />, { searchParams: '?sort=updatedAt:desc' });
+    await screen.findByText('A model');
+    expect(order()).toEqual(['A', 'B']);
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { IconPlus, IconSparkles, IconTrash } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
@@ -9,16 +9,22 @@ import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
-import { useDeclareConnectionModels } from '../api/hooks';
+import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
+import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
+import { useDeclareConnectionModels, useDeclaredModelUsage } from '../api/hooks';
 import { MODEL_TASK_TYPES_BY_SERVICE, type ConnectionModel, type DeclaredConnectionModel, type ProviderService } from '../api/types';
 
 /** A row being edited. `slug` is present only on a row the server already named. */
 interface DraftModel extends DeclaredConnectionModel {
   slug?: string;
+  /** Stable React key — the registry id for a saved row, a client-minted one for a new row (TASK-1080 F27). */
+  rowKey: string;
+  /** The registry id of a row the server already holds; absent on a row added in this session. */
+  modelId?: string;
 }
 
 function toDraft(model: ConnectionModel): DraftModel {
-  return { wireModelId: model.wireModelId, name: model.name, taskType: model.taskType };
+  return { wireModelId: model.wireModelId, name: model.name, taskType: model.taskType, rowKey: model.id, modelId: model.id };
 }
 
 /**
@@ -59,6 +65,10 @@ export function ConnectionModelsEditor({
   const taskTypes = MODEL_TASK_TYPES_BY_SERVICE[service] ?? [];
   const declare = useDeclareConnectionModels();
   const [draft, setDraft] = useState<DraftModel[] | null>(null);
+  const [removing, setRemoving] = useState<DraftModel | null>(null);
+  const usage = useDeclaredModelUsage(removing?.modelId ?? null);
+  const keyCounter = useRef(0);
+  const newKey = () => `new-${(keyCounter.current += 1)}`;
 
   const rows = draft ?? models.map(toDraft);
   const defaultTaskType = taskTypes[0]?.value ?? '';
@@ -73,7 +83,7 @@ export function ConnectionModelsEditor({
     const known = new Set(rows.map((row) => row.wireModelId.trim()));
     const added = (discoveredModels ?? [])
       .filter((id) => !known.has(id))
-      .map((id) => ({ wireModelId: id, name: id, taskType: defaultTaskType }) satisfies DraftModel);
+      .map((id) => ({ wireModelId: id, name: id, taskType: defaultTaskType, rowKey: newKey() }) satisfies DraftModel);
     if (added.length === 0) {
       toast.info(`No new models to add — the provider listed nothing this connection does not already declare.`);
       return;
@@ -124,7 +134,7 @@ export function ConnectionModelsEditor({
       ) : null}
 
       {rows.map((row, index) => (
-        <div key={`${uid}-row-${index}`} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+        <div key={row.rowKey} className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${uid}-wire-${index}`} className="text-muted-foreground text-xs">
               Model / deployment id
@@ -151,7 +161,7 @@ export function ConnectionModelsEditor({
           </div>
           <div className="flex items-center gap-1">
             <Select value={row.taskType} onValueChange={(value) => edit(rows.map((r, i) => (i === index ? { ...r, taskType: value } : r)))}>
-              <SelectTrigger id={`${uid}-task-${index}`} aria-label={`Task for ${row.wireModelId || 'this model'}`} className="h-8 w-44 text-xs">
+              <SelectTrigger id={`${uid}-task-${index}`} aria-label={`Task for ${row.wireModelId || 'this model'}`} className="h-8 w-full text-xs sm:w-44">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -165,7 +175,7 @@ export function ConnectionModelsEditor({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => edit(rows.filter((_, i) => i !== index))}
+              onClick={() => (row.modelId ? setRemoving(row) : edit(rows.filter((_, i) => i !== index)))}
               aria-label={`Remove ${row.wireModelId || 'this model'}`}
             >
               <IconTrash aria-hidden />
@@ -187,7 +197,7 @@ export function ConnectionModelsEditor({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => edit([...rows, { wireModelId: '', name: '', taskType: defaultTaskType }])}
+          onClick={() => edit([...rows, { wireModelId: '', name: '', taskType: defaultTaskType, rowKey: newKey() }])}
           aria-label={`Add model to ${label}`}
         >
           <IconPlus aria-hidden />
@@ -222,6 +232,45 @@ export function ConnectionModelsEditor({
           Every model needs an id, a display name and a task.
         </p>
       ) : null}
+      <ConfirmDialog
+        open={removing !== null}
+        onOpenChange={(next) => {
+          if (!next) setRemoving(null);
+        }}
+        destructive
+        title={`Remove ${removing?.wireModelId || 'this model'}?`}
+        description="The model leaves this connection when you save the list, and an agent still bound to it fails its next publish."
+        body={
+          usage.isPending ? (
+            <div role="status" aria-label="Checking what uses this model" className="flex flex-col gap-2">
+              <Skeleton className="h-4 w-1/2" />
+              <Skeleton className="h-8 w-full" />
+            </div>
+          ) : usage.error ? (
+            <p className="text-sm">Couldn’t check what uses this model. Removing it may break an agent bound to it.</p>
+          ) : usage.data && usage.data.referrers.length > 0 ? (
+            <div className="flex flex-col gap-1 text-sm">
+              <p className="font-medium">Still used by ({usage.data.referrers.length})</p>
+              <ul aria-label="Referrers" className="flex flex-col gap-1 rounded-md border p-2">
+                {usage.data.referrers.map((referrer) => (
+                  <li key={`${referrer.kind}:${referrer.id}`} className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="text-muted-foreground font-mono text-xs">{referrer.kind}</span>
+                    <span>{referrer.name}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="text-sm">Nothing references this model.</p>
+          )
+        }
+        confirmLabel="Remove model"
+        onConfirm={() => {
+          const target = removing;
+          setRemoving(null);
+          if (target) edit(rows.filter((row) => row.rowKey !== target.rowKey));
+        }}
+      />
     </fieldset>
   );
 }

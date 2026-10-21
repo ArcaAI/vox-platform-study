@@ -14,7 +14,7 @@ import {
 } from '@arcaai/ui/components/shadcn/dialog';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
-import { useSetModelPlatformDefault } from '../api/hooks';
+import { useModels, useSetModelPlatformDefault } from '../api/hooks';
 import type { AiModel, AiTaskKind } from '../api/types';
 import { TASK_KIND_LABELS, TASK_KIND_OPTIONS } from './model-meta';
 
@@ -29,16 +29,32 @@ export function PlatformDefaultDialog({ model, open, onOpenChange }: { model: Ai
   const mutation = useSetModelPlatformDefault();
   const [seededFor, setSeededFor] = useState<string | null>(null);
   const [tasks, setTasks] = useState<AiTaskKind[]>([]);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const everyModel = useModels(open && model !== null);
 
   // Seed during render from the row the dialog was opened for.
   const seedKey = open && model ? model.id : null;
   if (seedKey !== seededFor) {
     setSeededFor(seedKey);
     setTasks(model?.isPlatformDefaultFor ?? []);
+    setAcknowledged(false);
   }
+
+  // F26 — what this save changes for everyone else: who holds each newly ticked task today, and which tasks are being given up.
+  const before = model?.isPlatformDefaultFor ?? [];
+  const added = tasks.filter((task) => !before.includes(task));
+  const removed = before.filter((task) => !tasks.includes(task));
+  const changed = added.length > 0 || removed.length > 0;
+  const holders = added.flatMap((task) => {
+    const holder = (Array.isArray(everyModel.data) ? everyModel.data : []).find((row) => row.id !== model?.id && row.isPlatformDefaultFor.includes(task));
+    return holder ? [{ task, name: holder.name }] : [];
+  });
+  const ackId = `${uid}-ack`;
+  const blockReason = changed && !acknowledged ? 'Confirm the change affects every tenant without its own selection.' : null;
 
   function toggle(task: AiTaskKind, checked: boolean) {
     setTasks((current) => (checked ? [...new Set([...current, task])] : current.filter((t) => t !== task)));
+    setAcknowledged(false);
   }
 
   function save() {
@@ -76,11 +92,31 @@ export function PlatformDefaultDialog({ model, open, onOpenChange }: { model: Ai
             );
           })}
         </ul>
-        <DialogFooter>
+        {changed ? (
+          <div className="flex flex-col gap-2 rounded-md border p-3 text-sm">
+            {holders.length > 0 ? (
+              <ul aria-label="Current holders" className="flex flex-col gap-1">
+                {holders.map((holder) => (
+                  <li key={holder.task}>
+                    {TASK_KIND_LABELS[holder.task]} moves from <span className="font-medium">{holder.name}</span> to{' '}
+                    <span className="font-medium">{model?.name}</span>.
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {removed.length > 0 ? <p>Withdrawn for: {removed.map((task) => TASK_KIND_LABELS[task]).join(', ')}.</p> : null}
+            <div className="flex items-start gap-2">
+              <Checkbox id={ackId} checked={acknowledged} onCheckedChange={(checked) => setAcknowledged(checked === true)} />
+              <Label htmlFor={ackId}>I understand every tenant without its own selection switches to this default.</Label>
+            </div>
+          </div>
+        ) : null}
+        <DialogFooter className="sm:items-center">
+          {blockReason ? <p className="text-muted-foreground mr-auto text-xs">{blockReason}</p> : null}
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
             Cancel
           </Button>
-          <Button type="button" onClick={save} disabled={mutation.isPending || model?.resourceStatus !== 'ENABLED'}>
+          <Button type="button" onClick={save} disabled={mutation.isPending || model?.resourceStatus !== 'ENABLED' || blockReason !== null}>
             {mutation.isPending ? <Spinner /> : null}
             Save defaults
           </Button>

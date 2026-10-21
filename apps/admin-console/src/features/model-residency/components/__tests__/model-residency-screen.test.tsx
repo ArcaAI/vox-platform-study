@@ -132,14 +132,19 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   vi.useRealTimers();
 });
 
-async function renderScreen(catalogue: ModelResidencyCatalogueResponse = makeCatalogue(), extra?: (call: Call) => Response | unknown) {
+async function renderScreen(
+  catalogue: ModelResidencyCatalogueResponse = makeCatalogue(),
+  extra?: (call: Call) => Response | unknown,
+  searchParams?: string,
+) {
   const calls = stubFetch((call) => (call.url === CATALOGUE_URL ? catalogue : extra?.(call)));
-  const view = renderWithProviders(<ModelResidencyScreen />);
+  const view = renderWithProviders(<ModelResidencyScreen />, { searchParams });
   await screen.findByRole('table', { name: 'Models' });
   return { calls, ...view };
 }
@@ -333,7 +338,7 @@ describe('ModelResidencyScreen — lost operations, readiness header', () => {
     fireEvent.click(within(row(/Whisper Large Code-Switch/)).getByRole('button', { name: /Load…/ }));
     const reads = calls.filter((call) => call.url === CATALOGUE_URL).length;
     act(() => lastProps<LoadPreviewDialogProps>(spies.load).onAdmitted(accepted('op-lost', 'whisper-large-cs')));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Lost track of the load of Whisper Large Code-Switch — refreshing.'));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/Couldn.t confirm the load of Whisper Large Code-Switch/)));
     await waitFor(() => expect(within(row(/Whisper Large Code-Switch/)).queryByText('Load in progress')).toBeNull());
     await waitFor(() => expect(calls.filter((call) => call.url === CATALOGUE_URL).length).toBeGreaterThan(reads));
   });
@@ -392,5 +397,68 @@ describe('ModelResidencyScreen — accessibility', () => {
     const over = makeDevice({ overHeadroom: true });
     const { container } = await renderScreen(makeCatalogue({ devices: [over] }));
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('ModelResidencyScreen — unload deep link (TASK-1080 F01)', () => {
+  it('opens the unload dialog for the model named by ?unload= once the catalogue is in', async () => {
+    await renderScreen(makeCatalogue(), undefined, '?service=lm-studio&unload=granite-guardian');
+    const dialog = await screen.findByTestId('unload-dialog');
+    expect(dialog.textContent).toBe('Granite Guardian 4.1 8B');
+  });
+
+  it('opens nothing for a model the catalogue does not know', async () => {
+    await renderScreen(makeCatalogue(), undefined, '?unload=no-such-model');
+    expect(screen.queryByTestId('unload-dialog')).toBeNull();
+  });
+});
+
+describe('ModelResidencyScreen — pending operations survive navigation (TASK-1080 F28)', () => {
+  it('resumes polling an operation remembered from before the screen was left, and toasts its result', async () => {
+    window.sessionStorage.setItem(
+      'residency-pending-ops',
+      JSON.stringify({ 'stt::whisper-large-cs': { operationId: 'op-back', name: 'Whisper Large Code-Switch', action: 'load' } }),
+    );
+    await renderScreen(makeCatalogue(), (call) =>
+      call.url === `${BASE}/operations/op-back` ? operation('op-back', 'whisper-large-cs', 'succeeded') : undefined,
+    );
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Whisper Large Code-Switch loaded.'));
+    expect(window.sessionStorage.getItem('residency-pending-ops')).toBe('{}');
+  });
+
+  it('remembers an admitted load, and uses calm copy when it is lost', async () => {
+    await renderScreen(makeCatalogue(), (call) =>
+      call.url === `${BASE}/operations/op-lost` ? Response.json({ message: 'gone' }, { status: 404 }) : undefined,
+    );
+    fireEvent.click(within(row(/Whisper Large Code-Switch/)).getByRole('button', { name: /Load…/ }));
+    act(() => lastProps<LoadPreviewDialogProps>(spies.load).onAdmitted(accepted('op-lost', 'whisper-large-cs')));
+    expect(window.sessionStorage.getItem('residency-pending-ops')).toContain('op-lost');
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/couldn.t confirm|check .* below/i)));
+    expect(vi.mocked(toast.error).mock.calls[0]![0]).not.toMatch(/lost track/i);
+  });
+});
+
+describe('ModelResidencyScreen — state changes are announced (TASK-1080 F29)', () => {
+  it('has a polite status live region that says when a model changes state', async () => {
+    const first = makeCatalogue();
+    let current = first;
+    stubFetch((call) => (call.url === CATALOGUE_URL ? current : undefined));
+    const { queryClient } = renderWithProviders(<ModelResidencyScreen />);
+    await screen.findByRole('table', { name: 'Models' });
+    const region = screen.getByTestId('residency-announcer');
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toBe('');
+
+    current = makeCatalogue({
+      services: [
+        { ...STT, models: [LIVE_WHISPER, { ...PINNED_NOT_LOADED, status: 'loaded' }, ...STT.models.slice(2)] },
+        LMS,
+      ],
+    });
+    await act(async () => {
+      await queryClient.invalidateQueries();
+    });
+    await waitFor(() => expect(region.textContent).toMatch(/Whisper Large Code-Switch is now loaded/));
   });
 });
