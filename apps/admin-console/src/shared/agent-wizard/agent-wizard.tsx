@@ -466,6 +466,9 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
       problemToast(error, editing ? 'Could not save the new version.' : 'Could not create the agent.');
       return;
     }
+    // TASK-1080 C1 #30 — advisory warnings a write answers with (e.g. a spoken-language mode the
+    // speech model serves only partially) are said, not dropped; the save itself succeeded.
+    for (const warning of draft.warnings ?? []) toast.warning(warning.message);
     if (!andPublish) {
       toast.success(editing ? `Draft v${draft.versionNumber} saved` : `Agent ${draft.name} created as a draft`);
       onCreated(draft, { published: false, blocked: false, findings: [], ...(andTest ? { openTest: true } : {}) });

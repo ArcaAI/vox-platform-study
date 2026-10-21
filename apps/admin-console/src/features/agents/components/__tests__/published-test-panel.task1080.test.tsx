@@ -4,6 +4,7 @@
  */
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
 import type { Agent } from '../../api/types';
 import { PublishedTestPanel } from '../published-test-panel';
@@ -212,4 +213,14 @@ describe('PublishedTestPanel — the other tasks', () => {
     expect(await screen.findByText('The patient reports a cough.')).toBeTruthy();
     expect(calls.find((call) => call.path === '/api/hope/agents/asr/transcriptions')?.body).toEqual({ mediaId: 'med-1' });
   });
+});
+
+describe('PublishedTestPanel — accessibility', () => {
+  for (const task of ['TEXT_GENERATION', 'NAMED_ENTITY_RECOGNITION', 'TEXT_TO_SPEECH', 'SPEECH_TO_TEXT'] as const) {
+    it(`has no axe violations for ${task}`, async () => {
+      stub(() => Response.json({}));
+      const { container } = renderWithProviders(<PublishedTestPanel agent={agent({ task })} />);
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  }
 });

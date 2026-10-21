@@ -6,6 +6,7 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
+import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
 import type { TaskStreamState } from '@/shared/streams';
 import type { Agent } from '../../api/types';
@@ -169,5 +170,12 @@ describe('DraftTestPanel — TASK-1080', () => {
     fireEvent.change(screen.getByLabelText('Override model id'), { target: { value: 'gpt-4o-mini' } });
     fireEvent.click(screen.getByRole('button', { name: 'Run' }));
     await waitFor(() => expect(calls[0]?.body).toMatchObject({ provider: 'openai', model: 'gpt-4o-mini' }));
+  });
+
+  it('has no axe violations with the overrides open', async () => {
+    stubFetch(() => undefined);
+    const { container } = renderWithProviders(<DraftTestPanel agent={agent()} />);
+    fireEvent.click(screen.getByText('More test inputs'));
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
