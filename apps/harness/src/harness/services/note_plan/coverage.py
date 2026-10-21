@@ -2129,7 +2129,15 @@ def check_coverage(
             if label not in named and label not in known_labels
         )
         garbled = _garbled_fact_tags(sections.get(key, ""), known_labels)
-        cites = [(label, written) for label, written in cites if label not in garbled]
+        # TASK-1079 r17 D7 (owner decision 2026-10-21) — a fact id no ledger carries ("[E1-F19]")
+        # names no source, alone or beside a valid label: it is stripped from the stored note
+        # silently (`strip_unknown_citations`), never reported. An invented segment label is.
+        cites = [
+            (label, written)
+            for label, written in cites
+            if label not in garbled
+            and not (_FACT_TOKEN.fullmatch(label) and label not in known_labels)
+        ]
         # A label-shaped citation that names nothing ("[E1 E1]"), once, however it was written.
         named_keys = {_name_key(label) for label, _ in cites}
         cites.extend(

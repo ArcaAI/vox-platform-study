@@ -309,14 +309,14 @@ def test_a_missing_fact_no_heading_fits_names_no_section() -> None:
 # --- Y1-3: a citation no input carries ----------------------------------------------------------
 
 
-def test_an_inline_citation_to_an_unknown_fact_id_is_unresolved_even_without_a_ref() -> None:
+def test_an_inline_citation_to_an_unknown_fact_id_is_not_a_gap() -> None:
+    # TASK-1079 r17 D7 (owner decision 2026-10-21): a lone invented fact id is stripped from the
+    # stored note silently (below) — it is no longer an `unresolved_citation` gap.
     sections = {**ENC1, "investigations": "Order ECG and troponin [E1-F19]."}
     result = check_coverage(ENC1_PLAN, sections, {}, repair_passes=1)
 
-    assert "E1-F19" in result.citations.unresolved
-    assert "investigations" in [
-        g.section_key for g in result.gaps if g.kind == "unresolved_citation"
-    ]
+    assert "E1-F19" not in result.citations.unresolved
+    assert [g for g in result.gaps if g.kind == "unresolved_citation"] == []
 
 
 def test_unknown_citations_are_stripped_and_known_ones_kept() -> None:

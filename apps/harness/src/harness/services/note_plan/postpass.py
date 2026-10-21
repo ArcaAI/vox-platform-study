@@ -689,6 +689,44 @@ def _cites_support(clause: str, support: str) -> bool:
     )
 
 
+#: Round 17 F3 — a line that keeps a medicine going: "Continue the aspirin and the … as before".
+_CONTINUED = re.compile(
+    r"\bcontinu\w*|\bas before\b|\bkeep (?:on )?taking\b|\bsame (?:dose|tablets?|medicines?)\b"
+)
+
+
+def _continued_today(
+    cited: Collection[str],
+    numbers: Sequence[str],
+    words: Sequence[str],
+    spoken_lines: Sequence[_SpokenLine],
+) -> list[str] | None:
+    """Round 17 F3 (e2e r16 section-regenerated plan: "Earlier record (2026-06-20): Atorvastatin
+    10 mg at night" — the doctor said "Continue the aspirin and the at a vastet in as before" [S76
+    E2]). A clause citing a line of the CURRENT encounter that continues medicines, whose every
+    number a line of that encounter states, is today's: the labels to add for its numbers (none when
+    its cited lines state them), else ``None``. An earlier encounter's line never makes it today's,
+    and a dose today's lines never state (a dose changed today) stays the record's."""
+    seqs = [line.seq for line in spoken_lines if line.seq is not None]
+    if not seqs:
+        return None
+    last = max(seqs)
+    today = [line for line in spoken_lines if line.seq == last]
+    cited_today = [line for line in today if line.label.split()[0] in cited]
+    if not numbers or not any(_CONTINUED.search(line.text) for line in cited_today):
+        return None
+    extras: list[str] = []
+    for number in numbers:
+        if any(number in line.vocab.words for line in cited_today):
+            continue
+        extra = _line_stating([number], words, today, cited)
+        if extra is None:
+            return None
+        if extra not in extras:
+            extras.append(extra)
+    return extras
+
+
 def _supported_citations(
     body: str,
     plan: NotePlanV1,
@@ -754,6 +792,19 @@ def _supported_citations(
                     if all(contains(entry.text, drug) for drug in missing)
                 ]
                 stated_by: str | None = None
+                # Round 17 F3 — the current encounter's "continue … as before" (its drug name
+                # garbled by the ASR) continues a recorded medicine today: with every number
+                # stated by today's lines, the clause is this visit's and keeps its citation.
+                if (
+                    holders
+                    and (extras := _continued_today(cited, numbers, words, spoken_lines))
+                    is not None
+                ):
+                    for number_line in extras:
+                        run = _with_label(run, number_line)
+                        changed = True
+                    current += text + run
+                    continue
             elif (
                 words
                 and not any(vocab.has(w) for w in words)
@@ -2404,7 +2455,40 @@ def _without_ledger_prefixes(body: str) -> str:
                 )
         sentence.text = f"{head}{rest}"
         changed = True
-    return _render(sentences, line_count) if changed else body
+    out = _render(sentences, line_count) if changed else body
+    return _without_inline_ledger_prefixes(out)
+
+
+#: Round 17 F2 — a ledger row's ``E<n>-F<n> <kind>:`` where no sentence starts (e2e r16 v1: "E1-F24
+#: plan: …" after an encounter lead, a ";" or a ", and"); its kind may be capitalised ("Plan:").
+_INLINE_LEDGER_PREFIX = re.compile(r"(?<![\w\[-])E\d+-F\d+(?:[ \t]+[A-Za-z][a-z_]*)?[ \t]*:[ \t]*")
+_SENTENCE_START = re.compile(r"(?:^|[.!?:][ \t]+|\n)(?:[ \t]*(?:[-*•–—]+|\d+[.)])[ \t]+)?$")
+
+
+def _without_inline_ledger_prefixes(body: str) -> str:
+    """The ledger row prefixes left anywhere outside a citation bracket; the text after one that
+    starts a sentence starts with a capital."""
+    if not _INLINE_LEDGER_PREFIX.search(body):
+        return body
+    parts: list[str] = []
+    at = 0
+    for bracket in _CITATION.finditer(body):
+        parts.append(_strip_inline_prefixes(body[at : bracket.start()], "".join(parts)))
+        parts.append(bracket.group(0))
+        at = bracket.end()
+    parts.append(_strip_inline_prefixes(body[at:], "".join(parts)))
+    return "".join(parts)
+
+
+def _strip_inline_prefixes(text: str, before: str) -> str:
+    out = ""
+    at = 0
+    for m in _INLINE_LEDGER_PREFIX.finditer(text):
+        out += text[at : m.start()]
+        at = m.end()
+        if at < len(text) and _SENTENCE_START.search(before + out):
+            text = f"{text[:at]}{text[at].upper()}{text[at + 1 :]}"
+    return out + text[at:]
 
 
 #: Item 4 — LaTeX as plain text: "$0.81 \text{ mg/dL}$" → "0.81 mg/dL". The "\t" of "\text" is
@@ -3594,6 +3678,95 @@ def _only_reading(text: str) -> bool:
     return all(word.strip("'") in _READING_WORDS for word in words)
 
 
+#: Round 17 F5 — the words of a reading set of several vitals ("HR 82, BP 146/90").
+_READING_SET_WORDS = _READING_WORDS | frozenset(
+    "hr pulse heart rate rr respiratory resp spo2 spo sat sats saturation oxygen o2 temperature "
+    "temp beats per minute min".split()
+)
+
+
+def _reading_set(text: str) -> frozenset[str]:
+    """The values of a sentence that states vitals and nothing else, else none."""
+    bare = _ANY_BRACKET.sub(" ", text)
+    prose = _normalise(bare)
+    values = _reading_values(text)
+    if not values:
+        return frozenset()
+    words = re.findall(r"[a-z0-9']+", re.sub(r"\d+(?:\.\d+)?(?:/\d+)?", " ", prose))
+    if all(word.strip("'") in _READING_SET_WORDS for word in words):
+        return frozenset(values)
+    return frozenset()
+
+
+def _one_reading_set(body: str) -> str:
+    """Round 17 F5 — within a section one statement of a reading set (e2e r16 revisit examination:
+    "HR 82, BP 146/90 [S67 E2]. BP 146/90, HR 82 [R3]." — the spoken set and the clinic's
+    measured set, the same values in another order): the statement citing the transcript stays,
+    else the first; an earlier encounter's or record's reading is never one of them."""
+    if not body.strip():
+        return body
+    sentences = _sentences(body)
+    seen: dict[frozenset[str], int] = {}
+    dropped: set[int] = set()
+    for at, sentence in enumerate(sentences):
+        if _RECORD_OR_ENCOUNTER_LEAD.match(sentence.text) or EARLIER_RECORD_LEAD.match(
+            sentence.text
+        ):
+            continue
+        values = _reading_set(sentence.text)
+        if not values:
+            continue
+        if values not in seen:
+            seen[values] = at
+            continue
+        first = seen[values]
+        spoken = " ".join(_CITATION.findall(sentence.text))
+        if _TRANSCRIPT_LABEL.search(spoken) and not _TRANSCRIPT_LABEL.search(
+            " ".join(_CITATION.findall(sentences[first].text))
+        ):
+            dropped.add(first)
+            seen[values] = at
+        else:
+            dropped.add(at)
+    if not dropped:
+        return body
+    kept = [s for i, s in enumerate(sentences) if i not in dropped]
+    return _render(kept, len(body.split("\n")), emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+#: Round 17 F13 — a sentence that opens with a lower-case conjunction is the rest of the sentence
+#: before it ("… until the results [S44 E1]. and tell us if it continues.", e2e r16 education).
+_DANGLING_CONJUNCTION = re.compile(r"^(?P<lead>\s*)(?:and|or|but|so|then)\s+(?=[a-z])")
+
+
+def _without_dangling_fragments(body: str) -> str:
+    """Round 17 F13 — the fragment joins the sentence before it on its line as its last clause
+    (", and tell us if it continues"), the citation where the model wrote it; with no sentence
+    before it, it starts with its own word, capitalised. Nothing is dropped."""
+    if not body.strip() or not re.search(r"(?:^|[.!?]\s+)(?:and|or|but|so|then)\s+[a-z]", body):
+        return body
+    sentences = _sentences(body)
+    kept: list[_Sentence] = []
+    changed = False
+    for sentence in sentences:
+        m = _DANGLING_CONJUNCTION.match(sentence.text)
+        if m is None:
+            kept.append(sentence)
+            continue
+        changed = True
+        previous = kept[-1] if kept and kept[-1].line == sentence.line else None
+        if previous is None:
+            sentence.text = _capitalised(sentence.text[m.end() :])
+            kept.append(sentence)
+            continue
+        head = re.sub(r"[.!?]+\s*$", "", previous.text.rstrip())
+        previous.text = f"{head}, {sentence.text.strip()}"
+        previous.separator = sentence.separator
+    if not changed:
+        return body
+    return _render(kept, len(body.split("\n")))
+
+
 def _reading_values(text: str) -> set[str]:
     prose = _normalise(_ANY_BRACKET.sub(" ", text))
     found = {value for values in _readings(prose).values() for value in values}
@@ -3884,6 +4057,90 @@ def _conversational_quotes_out(plan: NotePlanV1, out: dict[str, str], keys: Sequ
             out[key] = _without_conversational_quotes(
                 out[key], patient, bool(_PLAN_TITLE.search(title))
             )
+
+
+#: Round 17 F4 — an answer word or acknowledgement a doctor's utterance opens with ("Fine, at a
+#: vastet in ten milligrams …", "Yes, it is safe with …"), alone or before its statement.
+_ANSWER_LEAD = re.compile(
+    r"^\s*(?:yes|yeah|yep|okay|ok|fine|good|right|alright|sure|great|no)\b\s*[,!.:;]\s*",
+    re.IGNORECASE,
+)
+#: A reply's subject is the question it answers: "it is safe with …".
+_REPLY_SUBJECT = re.compile(r"^\s*(?:it|that|this|they|those)\b", re.IGNORECASE)
+#: How much of a statement its cited line says word for word for it to be that line's echo.
+_ECHO_COPY = 0.8
+
+
+def _echo_of(text: str, labels: Collection[str], lines: Mapping[str, _SpokenLine]) -> bool:
+    """``text`` is its cited lines word for word (four in five of its words)."""
+    tokens = _tokens(_normalise(_ANY_BRACKET.sub(" ", text)))
+    said = {word for label in labels if label in lines for word in lines[label].vocab.words}
+    return len(tokens) >= 2 and sum(token in said for token in tokens) >= _ECHO_COPY * len(tokens)
+
+
+def _without_answer_echoes(body: str, lines: Mapping[str, _SpokenLine]) -> str:
+    """Round 17 F4 — speech copied as clinical text (e2e r16 e1 Medications: "Fine. At a vastet in
+    ten milligrams at night [S22 E1]", "Yes, it is safe with Metformin and Atorvastatin [S41 E1]").
+    An answer word ("Fine.", "Yes,") before a cited statement — the doctor's too, round 15 took the
+    patient's — goes. The statement it opened is the transcript's words: when it is a reply ("it
+    is safe with …", its subject the question it answers), or every number it states another
+    sentence of the section states (the ASR's "at a vastet in ten milligrams" beside "Atorvastatin
+    10 mg at night [S19 E1]"), it goes with it; otherwise it stays, its citation with it."""
+    if not body.strip() or not any(
+        _ANSWER_LEAD.match(piece) for piece in _SENTENCE_SPLIT.split(body) if piece
+    ):
+        return body
+    sentences = _sentences(body)
+    dropped: set[int] = set()
+    changed = False
+    for at, sentence in enumerate(sentences):
+        lead = _ANSWER_LEAD.match(sentence.text)
+        if lead is None:
+            continue
+        rest = sentence.text[lead.end() :]
+        target = at
+        if not _ANY_BRACKET.sub(" ", rest).strip(" .!"):
+            # A bare "Fine." answers what the next sentence of its line states.
+            following = at + 1
+            if (
+                _CITATION.search(rest)
+                or following >= len(sentences)
+                or sentences[following].line != sentence.line
+            ):
+                continue
+            target, rest = following, sentences[following].text
+        labels = {
+            label for body_ in _CITATION.findall(rest) for label in _TRANSCRIPT_LABEL.findall(body_)
+        }
+        if not labels:
+            continue
+        if target != at:
+            dropped.add(at)
+        others = [
+            s.text for i, s in enumerate(sentences) if i not in (at, target) and i not in dropped
+        ]
+        numbers = [t for t in _tokens(_normalise(_ANY_BRACKET.sub(" ", rest))) if _NUMBER.match(t)]
+        stated = {t for text in others for t in _tokens(_normalise(_ANY_BRACKET.sub(" ", text)))}
+        if _echo_of(rest, labels, lines) and (
+            _REPLY_SUBJECT.match(rest) or (numbers and all(n in stated for n in numbers))
+        ):
+            dropped.add(target)
+        else:
+            sentences[target].text = _capitalised(rest)
+        changed = True
+    if not changed:
+        return body
+    kept = [s for i, s in enumerate(sentences) if i not in dropped]
+    return _render(kept, len(body.split("\n")), emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+def _answer_echoes_out(
+    plan: NotePlanV1, out: dict[str, str], keys: Sequence[str], texts: Mapping[str, list[str]]
+) -> None:
+    lines = {line.label.split()[0]: line for line in _spoken_lines(plan, texts)}
+    for key in keys:
+        if key in out:
+            out[key] = _without_answer_echoes(out[key], lines)
 
 
 @dataclass
@@ -4490,6 +4747,8 @@ def postprocess_note(
     _clinic_records_in_home(plan, out, [key for key in keys if key in out])
     # Round 15 #2 — a patient's quoted utterance and a copied question are not note text.
     _conversational_quotes_out(plan, out, [key for key in keys if key in out])
+    # Round 17 F4 — and the doctor's answer word, with the transcript echo it opened.
+    _answer_echoes_out(plan, out, [key for key in keys if key in out], texts)
     for key in keys:
         if key in out:
             # TASK-1079 items 8, 7, 10, 11 — every record dated, its label once per block, one
@@ -4499,6 +4758,8 @@ def postprocess_note(
             text = _record_label_once(text)
             # Round 9 D3 — an earlier record's medicine is not current.
             text = _record_not_current(text)
+            # Round 17 F5, F13 — a reading set once, a dangling "and …" fragment joined.
+            text = _without_dangling_fragments(_one_reading_set(text))
             out[key] = _corrected_misspellings(_one_not_discussed(text))
     return PostPassResult(out, gaps)
 
@@ -4818,6 +5079,14 @@ def _restore_return_with_results(
         if _RETURN_WITH.search(line.text) and not _resulted_later(line, spoken)
     ]
     if not lines:
+        # Round 17 D14 — a return a later encounter resulted is stale, its safety net is not.
+        _restore_safety_net(
+            plan,
+            out,
+            wanted,
+            texts,
+            [line for line in spoken if _RETURN_WITH.search(line.text)],
+        )
         return
     # TASK-1079 — read on what the note states of THIS visit: an earlier record's "review with
     # reports" (a 2025 clinic plan) never stands in for today's "come back with the results".
@@ -4835,6 +5104,52 @@ def _restore_return_with_results(
     labels = list(dict.fromkeys(line.label for line in lines))[:_MAX_STORED_CITATION_LABELS]
     sentence = _third_person_sentence(raw)
     _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
+
+
+#: Round 17 D14 — an emergency safety net: "go to the emergency department if …", "go straight to
+#: casualty".
+_SAFETY_NET = re.compile(
+    r"\b(?:emergency|casualty|a\s*&\s*e|ambulance|(?:call|dial)\s+(?:108|112|911|999))\b",
+    re.IGNORECASE,
+)
+#: The clauses of a spoken sentence: ", and …", "; …".
+_SPOKEN_CLAUSE = re.compile(r"\s*(?:;|,\s*(?:and|but|or)\b|\band\s+(?=go\b|come\b|call\b))\s*")
+
+
+def _restore_safety_net(
+    plan: NotePlanV1,
+    out: dict[str, str],
+    wanted: Sequence[str],
+    texts: Mapping[str, list[str]],
+    returns: Sequence[_SpokenLine],
+) -> None:
+    """Round 17 D14 (owner decision 2026-10-21) — "Please come back to me today with the results,
+    and go to the emergency department if the pain comes at rest" [S51 E1]: once a later encounter
+    resulted the tests the return is stale and is not restored (decision 10), but the safety net in
+    the same line still holds. When no sentence of this visit states an emergency safety net, the
+    clause is written on its own into the follow-up section (else the plan), cited to its line."""
+    if any(_SAFETY_NET.search(_ANY_BRACKET.sub(" ", _current_only(out[key]))) for key in wanted):
+        return
+    home = _home(plan, wanted, (r"\bfollow", r"^plan\b", r"\bplan\b(?!.*\bprevious)"))
+    if home is None:
+        return
+    for line in returns:
+        label = line.label.split()[0]
+        raw = next((_strip_lead_label(row) for row in texts.get(label, ()) if row), "").strip()
+        pieces = [
+            clause
+            for sentence in re.split(r"(?<=[.!?])\s+", raw)
+            for clause in _SPOKEN_CLAUSE.split(sentence)
+        ]
+        net = next((piece for piece in pieces if _SAFETY_NET.search(piece)), None)
+        if net is None or _RETURN_WITH.search(_normalise(net)):
+            continue
+        net = _INTERJECTION.sub("", net.strip()).rstrip(" .")
+        if not net:
+            continue
+        sentence = _third_person_sentence(net)
+        _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{line.label}].")
+        return
 
 
 #: Round 15 #3 — the doctor's own referral or order of a test, read off a normalised line ("i am
