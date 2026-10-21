@@ -65,3 +65,15 @@ export function refinalizeStateKey(item: { id: string; currentVersionNumber: num
 export function noteRefinalizeClaimKey(consultationId: string, stateKey: string): string {
   return `consultation:note-refinalize:${consultationId}:${stateKey}`;
 }
+
+/**
+ * TASK-1092 N3 — set while encounter `encounterSeq`'s current note was written BEFORE its STT
+ * session delivered the final transcript (the note then reports coverage `unchecked`). The late
+ * final re-finalises that note; a note written once the final is in clears the mark.
+ */
+export function noteBeforeFinalKey(consultationId: string, encounterSeq: number): string {
+  return `consultation:note-before-final:${consultationId}:${encounterSeq}`;
+}
+
+/** How long the mark lives: as long as a session final may still arrive (the transcript-record marker TTL). */
+export const NOTE_BEFORE_FINAL_TTL_SECONDS = 86_400;

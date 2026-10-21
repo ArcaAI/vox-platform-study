@@ -22,6 +22,8 @@ export type WorkerSessionKind =
   | 'transcription-created-event'
   // The stop's EncounterStopped announcement (note re-finalisation / processing report).
   | 'encounter-stopped-event'
+  // TASK-1092 N4 — a note was written: run the section regenerate that joined the stop.
+  | 'note-written-event'
   | 'summary-generated-event'
   | 'ner-extracted-event'
   // Inbound harness gate adapter (entities/assemble/draft).

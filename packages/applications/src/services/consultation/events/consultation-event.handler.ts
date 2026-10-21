@@ -176,6 +176,15 @@ export class ConsultationEventHandler {
           });
           return;
         }
+        if (resumed?.kind === 'refinalize-owned') {
+          this.logger.log({
+            message: 'Governed session final (FULL_TRANSCRIPT) — left to the encounter re-finalisation',
+            consultationId,
+            contextItemId,
+            correlationId,
+          });
+          return;
+        }
         if (resumed?.kind === 'stale') {
           this.logger.log({
             message: 'Resumed recording transcript is not the newest recording of this governed consultation — the newest one re-finalises',
@@ -505,6 +514,8 @@ export class ConsultationEventHandler {
    *    whole-visit handoff).
    *  - `stale` — `contextItemId` is not the NEWEST recording's aggregate: a newer stop re-finalises,
    *    and superseding here would only start a run that is replaced a moment later.
+   *  - `refinalize-owned` — `contextItemId` is the derived FULL_TRANSCRIPT, not an aggregate: the
+   *    encounter re-finalisation owns it (TASK-1092).
    *
    *  - `read_failed` — the check could not read what it needs. NOT `null`: falling back to the
    *    first-session path would start a note over a partial view of the visit (or replace a signed
@@ -518,6 +529,7 @@ export class ConsultationEventHandler {
     | { kind: 'supersede'; transcriptText: string; sessions: number }
     | { kind: 'governed' }
     | { kind: 'stale' }
+    | { kind: 'refinalize-owned' }
     | { kind: 'read_failed'; error: string }
     | null
   > {
@@ -543,6 +555,9 @@ export class ConsultationEventHandler {
       const approvals = draft ? ((await this.contextItemVersionRepository?.getVersionsByChangeReason(draft.id, 'approved')) ?? []) : [];
       if (signedStatuses.includes(String(consultation?.status)) || approvals.length > 0) return { kind: 'signed' };
 
+      // TASK-1092 — the derived FULL_TRANSCRIPT is no session's aggregate: its finals belong to the
+      // encounter re-finalisation (`EncounterRefinalizeService`), never to this resumed-session path.
+      if (governed && !aggregates.some((aggregate) => aggregate.id === contextItemId)) return { kind: 'refinalize-owned' };
       if (governed) return aggregates[aggregates.length - 1]?.id === contextItemId ? { kind: 'governed' } : { kind: 'stale' };
 
       const transcriptText = aggregates

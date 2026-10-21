@@ -481,7 +481,8 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
   /**
    * Bind the STT session to the recording timeline: its job's `metaData.recordingOffsetMs` is the
    * recording cursor as it stands at `start`, so its session-relative times land after the audio
-   * already captured. An offset the job already carries is kept. Never throws.
+   * already captured; `metaData.encounterSeq` is the encounter it records (TASK-1092 N2). Values
+   * the job already carries are kept. Never throws.
    */
   private async stampRecordingOffset(consultation: ConsultationEntity, sttSessionId: string): Promise<void> {
     if (!this.transcriptionJobs) return;
@@ -494,8 +495,16 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       });
       if (!job) return;
       const meta = (job.metaData ?? {}) as Record<string, unknown>;
-      if (typeof meta.recordingOffsetMs === 'number') return;
-      job.metaData = { ...meta, recordingOffsetMs: consultation.recordingCursorMs ?? 0 };
+      // TASK-1092 N2 — the session also binds to the encounter it records: its speech belongs there
+      // even when it lands after a later `open` appended the next encounter.
+      const hasOffset = typeof meta.recordingOffsetMs === 'number';
+      const hasEncounter = typeof meta.encounterSeq === 'number';
+      if (hasOffset && hasEncounter) return;
+      job.metaData = {
+        ...meta,
+        ...(hasOffset ? {} : { recordingOffsetMs: consultation.recordingCursorMs ?? 0 }),
+        ...(hasEncounter ? {} : { encounterSeq: consultation.currentEncounterSeq }),
+      };
       await this.transcriptionJobs.update(job.id, job);
     } catch (error) {
       this.logger.warn({

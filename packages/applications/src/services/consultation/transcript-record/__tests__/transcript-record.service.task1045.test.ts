@@ -331,7 +331,10 @@ describe('TranscriptRecordService.ingestSegments', () => {
     await w.service.ingestSegments({ tenantId: TENANT, consultationId: CID, sttSessionId: SID, audioOffsetMs: 0, segments: [seg(0, 'a', 500)] });
     const [s] = await w.contextItemRepository.findSegments(CID);
     expect(s.t0Ms).toBe(30_500);
-    expect(w.transcriptionJobRepository.update).toHaveBeenCalledWith('job-2', expect.objectContaining({ metaData: { recordingOffsetMs: 30_000 } }));
+    expect(w.transcriptionJobRepository.update).toHaveBeenCalledWith(
+      'job-2',
+      expect.objectContaining({ metaData: { recordingOffsetMs: 30_000, encounterSeq: 1 } }),
+    );
   });
 
   it('404s a consultation of another tenant', async () => {
