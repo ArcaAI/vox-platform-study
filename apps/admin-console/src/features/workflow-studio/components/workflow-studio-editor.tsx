@@ -429,6 +429,12 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
 
   /** Counts successful saves, so "Save and run" can tell a save that landed from one that did not. */
   const savedCountRef = useRef(0);
+  // TASK-1080 F-11 — safety classes FOLLOW the registry: a refetch that changes a node type's
+  // classes reaches nodes already on the canvas (hydrate stamps them once, at load).
+  useEffect(() => {
+    storeApi.getState().applySafetyClasses(new Map(registryNodes.map((descriptor) => [descriptor.type, descriptor.classes])));
+  }, [registryNodes, storeApi]);
+
   const save = useSaveModel({
     definitionId: definition.id,
     getEtag: () => currentEtag,
