@@ -22,9 +22,11 @@ import { IDocumentTemplateService, ResolvedDocumentTemplate } from './IDocumentT
 import {
   CreateDocumentTemplateRequest,
   DocumentTemplateBundleResponse,
+  DocumentTemplatePreviewResponse,
   DocumentTemplateResponse,
   DocumentTemplateVersionResponse,
   PinDocumentTemplateVersionRequest,
+  PreviewDocumentTemplateRequest,
   PublishDocumentTemplateRequest,
   UpdateDocumentTemplateRequest,
 } from './dto';
@@ -32,6 +34,7 @@ import { DocumentTemplateDtoMapper } from './document-template.dto.mapper';
 import { documentTemplateShapeProblems, DocumentTemplateShape } from './document-template-shape';
 import { CompiledDocumentTemplate, compileDocumentTemplate, DOCUMENT_TEMPLATE_COMPILER_VERSION } from './document-template-compiler';
 import { classifyShapeChange, computeShapeChecksum, type ShapeChangeClassification } from './document-shape-diff';
+import { buildDocumentTemplatePreview } from './document-template-preview';
 import { SOAP_NOTE_SHAPE, SOAP_NOTE_SLUG } from './platform-document-shapes';
 
 /** ETag served for a tenant that has configured no document template. */
@@ -197,6 +200,26 @@ export class DocumentTemplateService extends BaseService implements IDocumentTem
         pinned && pinned.id !== version.id ? classifyShapeChange(version.shape, pinned.shape).classification : undefined;
       return DocumentTemplateDtoMapper.toVersionResponse(version, versionSkew);
     });
+  }
+
+  /**
+   * TASK-1082 — dry-run preview of one version (default: the pin, else the latest). Reads only: no
+   * version row, no pin move, no sys-event, no model. Ownership is checked first (404-over-403).
+   */
+  async preview(id: string, dto: PreviewDocumentTemplateRequest): Promise<DocumentTemplatePreviewResponse> {
+    const tenantId = this.requireTenantId();
+    const entity = await this.findOwnedOrThrow(id, tenantId);
+
+    const wanted = dto.versionNumber ?? entity.pinnedVersionNumber ?? null;
+    const version =
+      wanted !== null ? await this.versionRepository.findByTemplateAndVersionNumber(id, wanted) : await this.versionRepository.findLatestForTemplate(id);
+    if (!version) {
+      throw new NotFoundException(
+        wanted !== null ? `Document template ${id} has no version ${wanted}` : `Document template ${id} has no published version to preview`,
+      );
+    }
+
+    return { versionNumber: version.versionNumber, ...buildDocumentTemplatePreview(version.shape as unknown as DocumentTemplateShape) };
   }
 
   // ============================================================

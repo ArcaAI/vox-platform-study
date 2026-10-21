@@ -2,9 +2,11 @@ import type { CompiledDocumentTemplate } from './document-template-compiler';
 import type {
   CreateDocumentTemplateRequest,
   DocumentTemplateBundleResponse,
+  DocumentTemplatePreviewResponse,
   DocumentTemplateResponse,
   DocumentTemplateVersionResponse,
   PinDocumentTemplateVersionRequest,
+  PreviewDocumentTemplateRequest,
   PublishDocumentTemplateRequest,
   UpdateDocumentTemplateRequest,
 } from './dto';
@@ -79,6 +81,9 @@ export interface IDocumentTemplateService {
 
   /** Soft-delete the head row. Published versions are never deleted. */
   deleteById(id: string): Promise<DocumentTemplateResponse>;
+
+  /** Dry-run preview of one version: compiled schema, section outline, placeholder example. Read-only, no model. */
+  preview(id: string, dto: PreviewDocumentTemplateRequest): Promise<DocumentTemplatePreviewResponse>;
 
   /** Immutable version history, newest first. */
   listVersions(id: string): Promise<DocumentTemplateVersionResponse[]>;

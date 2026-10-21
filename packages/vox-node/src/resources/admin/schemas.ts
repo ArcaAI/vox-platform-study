@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 647 component schemas the generated surface transitively
+ * Only the 651 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -2729,6 +2729,30 @@ export interface DoctorInfo {
   lastName?: string;
   /** Doctor username */
   username: string;
+}
+
+export interface DocumentTemplatePreviewFieldResponse {
+  description?: string;
+  /** Dotted path from the section key; `[]` marks an array element. */
+  path: string;
+  required: boolean;
+  type: string;
+}
+
+export interface DocumentTemplatePreviewResponse {
+  /** The strict json_schema the publish compiler produces for the version shape. */
+  compiledSchema: Record<string, unknown>;
+  /** Deterministic placeholder document generated from the schema (no model). */
+  example: Record<string, unknown>;
+  sections: DocumentTemplatePreviewSectionResponse[];
+  versionNumber: number;
+}
+
+export interface DocumentTemplatePreviewSectionResponse {
+  fields: DocumentTemplatePreviewFieldResponse[];
+  key: string;
+  required: boolean;
+  title: string;
 }
 
 export interface DocumentTemplateResponse {
@@ -6546,6 +6570,11 @@ export interface PolicyValidationResponse {
   valid: boolean;
   /** Validation warnings */
   warnings?: string[];
+}
+
+export interface PreviewDocumentTemplateRequest {
+  /** The version to preview. Defaults to the pinned version (else the latest). */
+  versionNumber?: number;
 }
 
 export interface PrismaStudioStatusResponse {
