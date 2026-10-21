@@ -525,7 +525,11 @@ export class AgentService extends BaseService implements IAgentService {
     // TASK-1036 W2 — before any read, so a refused create touches nothing.
     this.guardPlatformManagedParameters(dto.task, dto.parameters, undefined);
     const model = await this.loadModelOrThrow(dto.modelId, tenantId);
-    const fallbackModels = await this.loadFallbackModelsOrThrow(dto.fallbackModelIds ?? [], tenantId);
+    const fallbackEntries = this.fallbackEntriesOf(dto) ?? [];
+    const fallbackModels = await this.loadFallbackModelsOrThrow(
+      fallbackEntries.map((entry) => entry.modelId),
+      tenantId,
+    );
 
     // TASK-1036 W3 — a library prompt bound without a pin gets the template's approved version.
     const instruction = await this.stampPromptPins(dto.instruction);
@@ -555,7 +559,12 @@ export class AgentService extends BaseService implements IAgentService {
       });
       entity.validate();
       const created = await this.agentRepository.create(entity, tx);
-      await this.writeFallbacks(created, fallbackModels, tx);
+      await this.writeFallbacks(
+        created,
+        fallbackModels,
+        tx,
+        fallbackEntries.map((entry) => entry.enabled),
+      );
       return created;
     });
 
@@ -578,9 +587,13 @@ export class AgentService extends BaseService implements IAgentService {
 
     const model = await this.loadModelOrThrow(dto.modelId ?? entity.modelId, entity.tenantId);
     const currentFallbacks = await this.fallbackRepository.findByAgentId(entity.id);
+    const requestedFallbacks = this.fallbackEntriesOf(dto);
     const fallbackModels =
-      dto.fallbackModelIds !== undefined
-        ? await this.loadFallbackModelsOrThrow(dto.fallbackModelIds, entity.tenantId)
+      requestedFallbacks !== undefined
+        ? await this.loadFallbackModelsOrThrow(
+            requestedFallbacks.map((entry) => entry.modelId),
+            entity.tenantId,
+          )
         : await this.loadFallbackModelsOrThrow(
             currentFallbacks.map((row) => row.modelId),
             entity.tenantId,
@@ -609,7 +622,7 @@ export class AgentService extends BaseService implements IAgentService {
     }
 
     this.assertExpectedVersion(entity, expectedVersion ?? dto.expectedVersion);
-    const replaceFallbacks = dto.fallbackModelIds !== undefined;
+    const replaceFallbacks = requestedFallbacks !== undefined;
     if (!entity.hasChanges && !replaceFallbacks) {
       throw new ArgumentInvalidException('No changes to write.');
     }
@@ -620,7 +633,12 @@ export class AgentService extends BaseService implements IAgentService {
     const updated = await this.databaseService.baseClient.$transaction(async (tx) => {
       if (replaceFallbacks) {
         await this.fallbackRepository.deleteAllForAgent(entity.id, tx);
-        await this.writeFallbacks(entity, fallbackModels, tx);
+        await this.writeFallbacks(
+          entity,
+          fallbackModels,
+          tx,
+          (requestedFallbacks ?? []).map((entry) => entry.enabled),
+        );
       }
       return this.agentRepository.updateWithVersion(entity.id, entity, casVersion, tx);
     });
@@ -3103,13 +3121,34 @@ export class AgentService extends BaseService implements IAgentService {
     return models;
   }
 
-  private async writeFallbacks(agent: AgentEntity, models: readonly { id: string }[], tx: unknown): Promise<void> {
+  /**
+   * TASK-1087 — the request's ordered chain as `{ modelId, enabled }[]`, or `undefined` when the
+   * request names no chain. `fallbacks` is the contract; `fallbackModelIds` is the deprecated
+   * one-release alias (every entry enabled). Sending both is ambiguous, so it is a 400.
+   */
+  private fallbackEntriesOf(dto: {
+    fallbacks?: readonly { modelId: string; enabled?: boolean }[];
+    fallbackModelIds?: readonly string[];
+  }): { modelId: string; enabled: boolean }[] | undefined {
+    if (dto.fallbacks !== undefined && dto.fallbackModelIds !== undefined) {
+      throw new BadRequestException({
+        message: 'Send either `fallbacks` or the deprecated `fallbackModelIds`, not both.',
+        code: 'FALLBACKS_AMBIGUOUS',
+      });
+    }
+    if (dto.fallbacks !== undefined) return dto.fallbacks.map((entry) => ({ modelId: entry.modelId, enabled: entry.enabled !== false }));
+    if (dto.fallbackModelIds !== undefined) return dto.fallbackModelIds.map((modelId) => ({ modelId, enabled: true }));
+    return undefined;
+  }
+
+  private async writeFallbacks(agent: AgentEntity, models: readonly { id: string }[], tx: unknown, enabled: readonly boolean[] = []): Promise<void> {
     for (const [priority, model] of models.entries()) {
       const link = AgentModelFallbackFactory.CreateAgentModelFallback({
         tenantId: agent.tenantId,
         agentId: agent.id,
         priority,
         modelId: model.id,
+        enabled: enabled[priority] ?? true,
         createdBy: this.requestUserId ?? undefined,
       });
       link.validate();

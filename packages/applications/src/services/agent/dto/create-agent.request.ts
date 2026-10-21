@@ -1,7 +1,20 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsEnum, IsInt, IsObject, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsNotEmpty, ValidateNested, IsEnum, IsInt, IsObject, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
 import { AgentTask } from '@arcaai/domains';
 import { WORKFLOW_DEFINITION_SLUG_PATTERN } from '@arcaai/workflow-contract';
+
+/** TASK-1087 — one entry of the ordered fallback chain. */
+export class AgentFallbackEntryRequest {
+  @ApiProperty({ description: 'Fallback model id (same task as the agent).' })
+  @IsString()
+  @IsNotEmpty()
+  modelId!: string;
+
+  @ApiProperty({ description: 'false keeps the entry in the chain (and its order) but the resolver skips it.' })
+  @IsBoolean()
+  enabled!: boolean;
+}
 
 /**
  * `tenantId` is NEVER a field here — read from CLS. Server-owned columns
@@ -51,7 +64,22 @@ export class CreateAgentRequest {
   @Min(1)
   contextSchemaVersionNumber?: number | null;
 
-  @ApiPropertyOptional({ description: 'Ordered fallback model ids of the same task (priority = array position).', type: [String] })
+  @ApiPropertyOptional({
+    description: 'Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`.',
+    type: () => [AgentFallbackEntryRequest],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(8)
+  @ValidateNested({ each: true })
+  @Type(() => AgentFallbackEntryRequest)
+  fallbacks?: AgentFallbackEntryRequest[];
+
+  @ApiPropertyOptional({
+    description: 'DEPRECATED (removed next release) — use `fallbacks`. Ordered fallback model ids of the same task (priority = array position). Every entry is enabled. Mutually exclusive with `fallbacks`.',
+    deprecated: true,
+    type: [String],
+  })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(8)

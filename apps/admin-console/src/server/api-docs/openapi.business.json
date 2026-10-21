@@ -929,6 +929,23 @@
         ],
         "type": "object"
       },
+      "AgentFallbackEntryRequest": {
+        "properties": {
+          "enabled": {
+            "description": "false keeps the entry in the chain (and its order) but the resolver skips it.",
+            "type": "boolean"
+          },
+          "modelId": {
+            "description": "Fallback model id (same task as the agent).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "modelId",
+          "enabled"
+        ],
+        "type": "object"
+      },
       "AgentFallbackResponse": {
         "properties": {
           "enabled": {
@@ -7105,9 +7122,17 @@
             "type": "string"
           },
           "fallbackModelIds": {
-            "description": "Ordered fallback model ids of the same task (priority = array position).",
+            "deprecated": true,
+            "description": "DEPRECATED (removed next release) — use `fallbacks`. Ordered fallback model ids of the same task (priority = array position). Every entry is enabled. Mutually exclusive with `fallbacks`.",
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "fallbacks": {
+            "description": "Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`.",
+            "items": {
+              "$ref": "#/components/schemas/AgentFallbackEntryRequest"
             },
             "type": "array"
           },
@@ -32703,9 +32728,17 @@
             "type": "number"
           },
           "fallbackModelIds": {
-            "description": "Replaces the whole fallback chain.",
+            "deprecated": true,
+            "description": "DEPRECATED (removed next release) — use `fallbacks`. Replaces the whole fallback chain. Every entry is enabled. Mutually exclusive with `fallbacks`.",
             "items": {
               "type": "string"
+            },
+            "type": "array"
+          },
+          "fallbacks": {
+            "description": "Ordered fallback chain with a per-entry on/off switch (priority = array position); replaces the whole chain. Mutually exclusive with `fallbackModelIds`.",
+            "items": {
+              "$ref": "#/components/schemas/AgentFallbackEntryRequest"
             },
             "type": "array"
           },
