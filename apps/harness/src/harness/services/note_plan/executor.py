@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -455,27 +456,43 @@ def _user(prefix: str, directive: str) -> str:
     return f"{prefix}\n\n{directive}" if prefix else directive
 
 
+#: A ledger fact id ("E2-F68").
+_LEDGER_ID = re.compile(r"(?<![\w-])E\d+-F\d+(?![\w-])")
+#: One citation with the spaces before it — one nested citation inside it (a ledger line quoted as
+#: the citation), or left unclosed at the end of its line, included.
+_DRAFT_CITATION = re.compile(r"[ \t]*\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*(?:\]|(?=\n|$))", re.MULTILINE)
+
+
 def _repair_draft(plan: NotePlanV1, text: str) -> str:
-    """TASK-1079 r17 (F2) — the draft the ONE repair edits, as it would be stored: a fact-id
-    citation that resolves cites its transcript label, one that resolves to nothing is gone, and a
-    ledger row prefix copied into the prose ("E1-F24 plan: ") is gone. e2e r16: the repair is told
-    to keep every sentence of its draft, so a ledger id left in it was echoed into the note."""
-    text, _ = strip_unknown_citations(plan, text)
-    return without_fact_ids(cite_segment_labels_only(plan, text))
+    """TASK-1079 r17 (F2) — the draft the ONE repair edits: the section's first-pass text
+    (TASK-1045) with its ledger ids out. A citation carrying a fact id is written as it would be
+    stored — a fact id that resolves cites its transcript label, one that resolves to nothing is
+    gone — and a ledger row prefix copied into the prose ("E1-F24 plan: ") is gone. e2e r16: the
+    repair is told to keep every sentence of its draft, so a ledger id left in it was echoed into
+    the note. Every other citation is handed back as the model wrote it, an invented segment label
+    included: the repair review names it (TASK-1066)."""
+
+    def _citation(match: re.Match[str]) -> str:
+        written = match.group(0)
+        if not _LEDGER_ID.search(written):
+            return written
+        cited = written.lstrip(" \t")
+        stored = cite_segment_labels_only(plan, strip_unknown_citations(plan, cited)[0])
+        return f"{written[: len(written) - len(cited)]}{stored}" if stored else ""
+
+    return without_fact_ids(_DRAFT_CITATION.sub(_citation, text))
 
 
-def _repair_view(
-    plan: NotePlanV1, coverage: CoverageResultV1, drafts: Mapping[str, str]
-) -> CoverageResultV1:
-    """TASK-1079 r17 (F2) — the coverage the repair review is built from: without the
-    unresolved-citation gaps of a section whose draft (:func:`_repair_draft`) no longer carries
-    one. Their Fix line quotes the invented id ("Citation E2-F68 … does not resolve") and would
-    hand it back for nothing; the stored coverage still reports them."""
-    clean = {key for key, text in drafts.items() if not strip_unknown_citations(plan, text)[1]}
+def _repair_view(coverage: CoverageResultV1) -> CoverageResultV1:
+    """TASK-1079 r17 (F2) — the coverage the repair review is built from: without an
+    unresolved-citation gap that quotes a ledger fact id ("Citation E2-F68 … does not resolve"),
+    which would hand the id back for nothing — :func:`_repair_draft` no longer carries it. Since
+    D7 (owner decision 2026-10-21) the coverage reports no such gap; this keeps the repair's
+    guarantee its own. An invented segment label's gap is kept: the repair is asked to fix it."""
     gaps = [
         gap
         for gap in coverage.gaps
-        if not (gap.kind == "unresolved_citation" and gap.section_key in clean)
+        if not (gap.kind == "unresolved_citation" and _LEDGER_ID.search(gap.detail))
     ]
     return (
         coverage if len(gaps) == len(coverage.gaps) else coverage.model_copy(update={"gaps": gaps})
@@ -699,7 +716,7 @@ async def execute_plan(
             system=system,
             user=_user(
                 user_prefix,
-                repair_directive(plan, _repair_view(plan, coverage, drafts), repair_keys, drafts),
+                repair_directive(plan, _repair_view(coverage), repair_keys, drafts),
             ),
             max_tokens=max(
                 call.max_tokens for call in plan.calls if set(call.section_keys) & set(repair_keys)

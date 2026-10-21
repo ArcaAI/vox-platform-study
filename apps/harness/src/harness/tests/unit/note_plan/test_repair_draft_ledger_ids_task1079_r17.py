@@ -9,8 +9,12 @@ lost content is ``test_regen_guard_task1079_r17``.)
 
 The draft a repair edits is the text as it would be stored: a citation that resolves cites its
 transcript label, one that resolves to nothing is gone, and a ledger row prefix copied into the
-prose is gone; the review sent with it no longer quotes a citation the draft no longer carries. No
-model is called.
+prose is gone; the review sent with it never quotes a ledger id. No model is called.
+
+Gate fix (round 17, H1 + H2 merged): under owner decision D7 an invented fact id is stripped silently
+and is no gap, so it no longer triggers the repair on its own. The first pass here also cites an
+invented SEGMENT label in each section (``S999``, ``S998``), which D7 still reports and repairs for — the repair then runs, and
+every label that is not a ledger id reaches the draft as the model wrote it (TASK-1045).
 """
 
 from __future__ import annotations
@@ -50,16 +54,18 @@ class _Same:
 
 
 #: The first pass, with the round's ledger ids: a row prefix in the prose, a fact id that resolves
-#: (E2-F9 — amlodipine, S82) and three that resolve to nothing.
+#: (E2-F9 — amlodipine, S82) and three that resolve to nothing; and, in each section, an invented
+#: segment label (S999, S998) — the gaps the repair runs for.
 FIRST_PASS = {
     **dict.fromkeys(r16.KEYS, "Not discussed"),
     r16.REVIEW: (
         "E1-F24 plan: It could also be something less serious [E1-F99]. But we must rule out the "
-        "heart first [S36 E1]."
+        "heart first [S36 E1, S999]."
     ),
     r16.PLAN_KEY: (
         "Increasing Metformin to 1000mg twice daily [E2-F68]. Starting amlodipine 5mg once daily "
-        "for the blood pressure [E2-F69]. Amlodipine 5mg once in the morning [E2-F9]."
+        "for the blood pressure [E2-F69]. Amlodipine 5mg once in the morning [E2-F9]. Recheck the "
+        "sugars [S998]."
     ),
 }
 
@@ -75,16 +81,24 @@ async def test_the_repair_draft_carries_no_ledger_id() -> None:
     assert not FACT_ID.search(draft.group("body"))
     assert "Amlodipine 5mg once in the morning [S82 E2]" in draft.group("body")
     assert "It could also be something less serious." in draft.group("body")
+    # A citation with no ledger id in it is handed back as written.
+    assert "But we must rule out the heart first [S36 E1, S999]." in draft.group("body")
 
 
 async def test_the_repair_review_never_quotes_an_id_the_draft_no_longer_cites() -> None:
-    """The draft's unresolvable citations are gone, so a Fix line naming one ("Citation E2-F68 …
-    does not resolve") would hand the model the id for nothing — it is not sent."""
+    """The draft's unresolvable fact ids are gone, so a Fix line naming one ("Citation E2-F68 …
+    does not resolve") would hand the model the id for nothing — it is not sent. The invented
+    segment label the repair runs for is still quoted."""
     generate = _Same(r16.answer(FIRST_PASS))
 
     execution = await execute_plan(r16.plan(), system=None, user_prefix="P", generate=generate)
 
     [repair] = [request for request in generate.requests if request.kind == "repair"]
     assert not FACT_ID.search(repair.user)
-    # The stored coverage still reports what was removed.
-    assert [gap for gap in execution.coverage.gaps if "E2-F68" in gap.detail]
+    assert "Citation S999 in" in repair.user
+    assert "Citation S998 in" in repair.user
+    # D7 (owner decision 2026-10-21): an invented fact id is stripped from the stored note silently,
+    # never reported; the invented segment label is reported, removed.
+    assert not [gap for gap in execution.coverage.gaps if FACT_ID.search(gap.detail)]
+    assert not FACT_ID.search(execution.document["case_note"])
+    assert sorted(execution.coverage.citations.unresolved) == ["S998", "S999"]

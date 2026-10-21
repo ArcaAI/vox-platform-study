@@ -254,9 +254,13 @@ async def test_the_executor_stores_the_note_without_the_instructions_and_reports
     ):
         assert leaked not in note, leaked
     # TASK-1079 P restored "come back with the test results" (encounter 1) from any encounter;
-    # TASK-1079 decision 10 skips it here — encounters 2 and 3 state the ECG and troponin results —
-    # so it stays a missing fact (below) and the note goes to review.
+    # TASK-1079 decision 10 skips it here — encounters 2 and 3 state the ECG and troponin results.
     assert "come back with the test results" not in note
+    # Round 17 D14 (owner decision 2026-10-21): the same line's emergency safety net still holds and
+    # is written on its own, cited to it — so E1-F22 (anchor "emergency department") is present.
+    assert (
+        "Go to the emergency department if the pain lasts more than 50 15 minutes [S24 E1]." in note
+    )
     assert (
         "## Prepared By & Signatories\nPrepared By: Dr. Menon. Signatories: Not specified." in note
     )
@@ -264,7 +268,7 @@ async def test_the_executor_stores_the_note_without_the_instructions_and_reports
     gaps = execution.coverage.gaps
     missing = {g.fact_id for g in gaps if g.kind == "missing_fact"}
     assert ORDER_S18["factId"] in missing
-    assert PLAN_S24["factId"] in missing
+    assert PLAN_S24["factId"] not in missing
     [leak] = [g for g in gaps if g.kind == "ungrounded" and "instructions" in g.detail]
     assert leak.section_key == "prepared_by_signatories"
     assert leak.detail == (
