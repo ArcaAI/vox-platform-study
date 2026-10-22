@@ -245,7 +245,9 @@ def test_f4_the_reworded_safety_answer_leaves_treatment_history_for_education() 
     assert "safe with Aspirin [S42 E1]" in out[r18.E1_EDUCATION], out[r18.E1_EDUCATION]
 
 
-def test_f4_without_an_education_section_the_safety_answer_goes() -> None:
+def test_f4_without_an_education_section_the_safety_answer_stays() -> None:
+    # TASK-1092 w6a F4 (owner rule) — the answer is moved word for word, never dropped: with no
+    # education / counselling section among the sections written, it stays where it is.
     out = _post({r18.E1_TH: r18.E1_TH_TEXT}, r18.plan_e1())[r18.E1_TH]
-    assert "safe with" not in out, out
+    assert "Metformin and Atorvastatin are safe with Aspirin [S42 E1]" in out, out
     assert "Atorvastatin 10 mg HS started" in out

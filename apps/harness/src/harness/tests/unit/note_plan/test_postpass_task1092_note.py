@@ -42,23 +42,33 @@ def _final(sections: dict[str, str], plan=None) -> dict[str, str]:  # type: igno
 # --- F4 — the doctor's reply is not a medication fact --------------------------------------------
 
 
+#: TASK-1092 w6a F4 (owner rule) — the reply leaves the medications / treatment section for the
+#: education section word for word (its answer word aside), never dropped.
+_MOVED_REPLY = "It is safe with Metformin and Atorvastatin. Take it after breakfast [S42 E1]."
+
+
 def test_f4_the_reply_and_its_instruction_go_from_treatment_history() -> None:
-    out = _final({r17.TH: r17.V1_TH})[r17.TH]
-    assert "Yes" not in out, out
-    assert "it is safe with" not in out
-    assert "Take it after breakfast" not in out
-    assert "[S42 E1]" not in out
+    out = _final({r17.TH: r17.V1_TH, r17.EDUCATION: "Not discussed"})
+    th = out[r17.TH]
+    assert "Yes" not in th, th
+    assert "it is safe with" not in th.lower()
+    assert "Take it after breakfast" not in th
+    assert "[S42 E1]" not in th
     # The rest of the section is untouched.
-    assert "Current medications include Metformin 1,000 milligrams twice daily" in out
-    assert "Atorvastatin 10 mg at night [S79 E2]." in out
+    assert "Current medications include Metformin 1,000 milligrams twice daily" in th
+    assert "Atorvastatin 10 mg at night [S79 E2]." in th
+    assert _MOVED_REPLY in out[r17.EDUCATION], out[r17.EDUCATION]
 
 
 def test_f4_the_reply_goes_from_encounter_1s_medications() -> None:
-    out = _post({r17.MEDS: r17.E1_MEDS}, r17.plan_e1())[r17.MEDS]
-    assert "it is safe with" not in out, out
-    assert "Take it after breakfast" not in out
-    assert out.startswith("Allergies: Penicillin, rash [S19 E1].")
-    assert "Atorvastatin ten milligrams at night [S21 E1]." in out
+    education = "patient_education_consent"
+    out = _post({r17.MEDS: r17.E1_MEDS, education: "Not discussed"}, r17.plan_e1())
+    meds = out[r17.MEDS]
+    assert "it is safe with" not in meds.lower(), meds
+    assert "Take it after breakfast" not in meds
+    assert meds.startswith("Allergies: Penicillin, rash [S19 E1].")
+    assert "Atorvastatin ten milligrams at night [S21 E1]." in meds
+    assert _MOVED_REPLY in out[education], out[education]
 
 
 def test_f4_an_answer_shaped_reply_without_the_yes_goes_from_a_medications_section() -> None:
@@ -66,8 +76,10 @@ def test_f4_an_answer_shaped_reply_without_the_yes_goes_from_a_medications_secti
         "Allergies: Penicillin, rash [S19 E1]. It is safe with Metformin and Atorvastatin. Take "
         "it after breakfast [S42 E1]."
     )
-    out = _post({r17.MEDS: text}, r17.plan_e1())[r17.MEDS]
-    assert out == "Allergies: Penicillin, rash [S19 E1].", out
+    education = "patient_education_consent"
+    out = _post({r17.MEDS: text, education: "Not discussed"}, r17.plan_e1())
+    assert out[r17.MEDS] == "Allergies: Penicillin, rash [S19 E1].", out
+    assert out[education] == _MOVED_REPLY, out
 
 
 def test_f4_the_same_advice_written_as_education_stays() -> None:

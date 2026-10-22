@@ -80,6 +80,7 @@ from harness.services.note_plan.stale_doses import (
     mark_stale_doses,
     settle_unchecked_stale_doses,
 )
+from harness.services.note_plan.template_rules import enforce_template_rules
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import EMPTY_SECTION_MARKER, compose_messages
 
@@ -583,6 +584,12 @@ async def execute_plan(
     previous = dict(previous_sections or {})
     if previous and not await regression_guard_enabled():
         previous = {}
+    # TASK-1092 w6a — the Document template's content rules, read from the template text the note
+    # is written with (``template_rules``). What a rule takes out of the previous version (an
+    # earlier encounter's block in a today-only section) is no regression to restore.
+    template = system or plan.system
+    if previous:
+        previous = enforce_template_rules(plan, previous, list(previous), template, dates=False)
     if plan.preserve is not None:
         missing = sorted(set(plan.preserve.section_keys) - set(preserved))
         if missing:
@@ -699,6 +706,8 @@ async def execute_plan(
         stored = {**preserved, **mine, **{key: restored[key] for key in written}}
         stored.update(mark_stale_doses(plan, stored, written)[0])
         stored.update(guard_indications(plan, stored, written, previous))
+        rules = enforce_template_rules(plan, stored, written, template, dates=False)
+        stored.update({key: rules[key] for key in written})
         return stored
 
     coverage = _check(0)
@@ -811,6 +820,10 @@ async def execute_plan(
     # ("Increasing Metformin … for the blood pressure") gets its own, or none (``indications.py``).
     # TASK-1092 w4a D5 — on a regenerate, the indication the previous version gave the drug.
     generated.update(guard_indications(plan, generated, written, previous))
+    # TASK-1092 w6a — the template's content rules (a today-only section carries only the current
+    # encounter; the interval names its date) on the note as it is stored, before it is checked.
+    ruled = enforce_template_rules(plan, {**preserved, **generated}, written, template, dates=False)
+    generated.update({key: ruled[key] for key in written})
     coverage = settle_coverage(
         plan, coverage, before, {**preserved, **generated}, written, post.gaps
     )
@@ -821,6 +834,13 @@ async def execute_plan(
     # TASK-1079 N2-C — the regressions of the note as it is stored (the repair and the post-pass
     # may have restored what the first pass lost).
     coverage = settle_regressions(coverage, _regressions({**preserved, **generated}))
+
+    # TASK-1092 w6a — "Every value carries its date": dated after the checks, which read the values
+    # as this visit's (a dated sentence reads as an earlier record's to the coverage check).
+    dated = enforce_template_rules(
+        plan, {**preserved, **generated}, written, template, content=False
+    )
+    generated.update({key: dated[key] for key in written})
 
     # TASK-1069 P-5 — what still has no text after the repair is stored as the placeholder line.
     unwritten = tuple(key for key in failed_keys if not _written(generated.get(key)))

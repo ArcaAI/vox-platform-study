@@ -217,13 +217,17 @@ MEDICATIONS = (
 
 
 def test_f4_the_doctors_answer_words_and_the_asr_echo_go() -> None:
-    out = _post(ENC1, {"Medications": MEDICATIONS})["Medications"]
+    # TASK-1092 w6a F4 (owner rule) — the drug-safety reply is counselling: it moves to the
+    # education section word for word (its answer word aside), never dropped.
+    both = _post(ENC1, {"Medications": MEDICATIONS, "Patient Education": "Not discussed"})
+    out = both["Medications"]
     assert "Fine" not in out, out
     assert "vastet" not in out
-    assert "Yes" not in out and "it is safe" not in out
+    assert "Yes" not in out and "it is safe" not in out.lower()
     assert out == (
         "Metformin 500 mg twice a day for diabetes and Atorvastatin 10 mg at night [S19 E1]."
     )
+    assert "It is safe with Metformin and Atorvastatin [S41 E1]." in both["Patient Education"]
 
 
 def test_f4_an_echo_whose_fact_nothing_else_states_keeps_the_fact() -> None:
