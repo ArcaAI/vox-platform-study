@@ -893,7 +893,7 @@ export function TestRunPanel({
               Assemble the prompt only &mdash; no generation is run and nothing is saved to the template.
             </p>
           </div>
-          <Switch id="test-run-dry-run" checked={dryRun} onCheckedChange={setDryRun} />
+          <Switch id="test-run-dry-run" aria-label="Dry run" checked={dryRun} onCheckedChange={setDryRun} />
         </div>
         {/* TASK-890 §3.13 (OD-E) — a non-dry run counts against the tenant's LLM quota, same as any other generation. */}
         <p className="text-muted-foreground text-xs">
