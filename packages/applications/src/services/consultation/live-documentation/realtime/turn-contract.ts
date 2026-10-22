@@ -3454,8 +3454,19 @@ interface PlanForm {
   readonly numbers: ReadonlySet<string>;
 }
 
+/**
+ * TASK-1092 gfix — "one thousand milligrams" is the dose "1000 mg": the stated order lane N2 restates
+ * from the transcript keeps the doctor's words, and a moved sentence with the dose in digits read as a
+ * different dose ("1" + "thousand"), so the order was written into the plan twice.
+ */
+function withSpokenMagnitudes(text: string): string {
+  return text.replace(/\b(\d+)\s+(hundred|thousand)\b/gi, (_, value: string, magnitude: string) =>
+    String(Number(value) * (magnitude.toLowerCase() === 'thousand' ? 1000 : 100)),
+  );
+}
+
 function planForm(sentence: string): PlanForm {
-  const content = contentTokens(withSpokenNumbersAsDigits(stripMarkdownEmphasis(sentence)));
+  const content = contentTokens(withSpokenMagnitudes(withSpokenNumbersAsDigits(stripMarkdownEmphasis(sentence))));
   return {
     stems: new Set(content.filter((token) => !NUMBER_TOKEN.test(token)).map(nearStem)),
     numbers: new Set(content.filter((token) => NUMBER_TOKEN.test(token))),
@@ -4066,6 +4077,11 @@ function withoutUnspokenNarration(turn: ParsedTurn, grounding: TurnGrounding): P
     .map((text) => withSpokenNumbersAsDigits(text).toLowerCase());
 
   const reportedQuestion = (form: string): boolean => {
+    // TASK-1092 gfix — only with the utterances' own boundaries: ASR finals carry no closing stop, so a
+    // joined transcript runs the statements before a question into one "sentence" ending in "?" ("… The
+    // tightness is a bit better today … should I come back?"), and a plain third-person restatement of
+    // the patient's words read as a question. Nothing is guessed without them.
+    if (!grounding.utterances?.length) return false;
     const lead = REPORTED_LEAD.exec(form);
     if (!lead) return false;
     const stems = claimStems(form.slice(lead[0].length));

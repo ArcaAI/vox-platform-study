@@ -202,6 +202,8 @@ describe('(d) safety-net / return advice is written in the plan, not under Medic
     expect(e1Body(applied.sections, 'plan_of_care')).toBe(PLAN);
   });
 
+  // TASK-1092 gfix — since lane N2 (F9 e) the stated orders reach the plan on every turn that writes, so
+  // the plan carries this encounter's orders before the moved safety net; the advice is written once.
   it('moved to the plan when the plan does not hold it', () => {
     const applied = applyTurn(
       e1Note(),
@@ -214,7 +216,8 @@ describe('(d) safety-net / return advice is written in the plan, not under Medic
     );
     expect(e1Body(applied.sections, 'medications_allergies')).toBe('Aspirin 75mg once daily after food.');
     expect(e1Body(applied.sections, 'plan_of_care')).toBe(
-      'Go straight to the emergency department if the chest pain comes at rest or lasts more than 15 minutes.',
+      'Ordering an ECG and a troponin blood test today, and an HbA1c for diabetes. Starting Aspirin 75mg once daily after food. ' +
+        'Go straight to the emergency department if the chest pain comes at rest or lasts more than 15 minutes.',
     );
   });
 

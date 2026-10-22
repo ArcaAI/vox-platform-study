@@ -351,6 +351,10 @@ describe('(e) a live sentence stands in its best section only', () => {
     expect(e2Body(applied.sections, 'treatment_history_response')).toBe('Metformin was increased to one thousand milligrams twice daily.');
   });
 
+  // TASK-1092 gfix — since lane N2 (F9 e) every turn that writes restates the transcript's stated orders
+  // into the plan, not only a turn that writes the plan: the plan now also carries the metformin order
+  // this encounter stated. What this case pins is unchanged — the sentence leaves Presenting Complaints
+  // and the plan states it ONCE.
   it('a plan sentence in Presenting Complaints the plan does not hold moves to the plan', () => {
     const applied = applyTurn(
       e2Note(E2_AFTER_TURN1),
@@ -359,7 +363,24 @@ describe('(e) a live sentence stands in its best section only', () => {
       e2Turn2Grounding,
     );
     expect(e2Body(applied.sections, 'presenting_complaints_updates')).toBe('The chest tightness is a bit better today.');
-    expect(e2Body(applied.sections, 'plan_of_care_current')).toBe('Starting amlodipine 5mg once daily for the blood pressure.');
+    expect(e2Body(applied.sections, 'plan_of_care_current')).toBe(
+      'Increasing Metformin to one thousand milligrams twice daily, sugars are high. Starting amlodipine 5mg once daily for the blood pressure.',
+    );
+  });
+
+  // TASK-1092 gfix — the N2 order restated from the transcript says "one thousand milligrams"; the moved
+  // sentence says "1000 mg". The two are one order: the move must not write it a second time.
+  it('a moved plan sentence with its dose in digits is not written beside the stated order in words', () => {
+    const applied = applyTurn(
+      e2Note(E2_AFTER_TURN1),
+      e2Turn({ presenting_complaints_updates: 'Metformin was increased to 1000 mg twice daily. Amlodipine 5mg daily was started.' }),
+      e2Compiled,
+      e2Turn2Grounding,
+    );
+    expect(e2Body(applied.sections, 'presenting_complaints_updates')).toBe('The chest tightness is a bit better today.');
+    expect(e2Body(applied.sections, 'plan_of_care_current')).toBe(
+      'Increasing Metformin to one thousand milligrams twice daily, sugars are high. Starting amlodipine 5mg once daily for the blood pressure.',
+    );
   });
 
   it('a patient-reported medicine in Presenting Complaints is not a plan', () => {

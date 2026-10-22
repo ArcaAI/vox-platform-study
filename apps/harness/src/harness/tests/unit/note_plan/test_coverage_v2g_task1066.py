@@ -331,5 +331,11 @@ async def test_the_executor_stores_segment_labels_only() -> None:
     )
 
     note = execution.document["case_note"]
-    assert "Continue Metformin 1000mg/d/ -twice daily [S63 E3, S67 E3]. Review." in note
+    # TASK-1092 gfix — since lane N2 X3 a "Continue" on a drug this visit changed is written as the
+    # change (S63 E3 raised metformin to 1000mg), and the dose origin then names the 500 mg it came
+    # from (S9 E1). What this case pins is unchanged: the stored note keeps segment labels only.
+    assert (
+        "Metformin increased from 500 mg to 1000mg/d/ -twice daily [S63 E3, S67 E3, S9 E1]. Review."
+        in note
+    )
     assert "E3-F2" not in note and "Today]" not in note
