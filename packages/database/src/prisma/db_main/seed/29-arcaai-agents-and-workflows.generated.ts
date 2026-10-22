@@ -14,7 +14,7 @@ export const REGISTRY_CHECKSUM: string = "52a0cfd5613bd1b9f708908a5ac6d62c819367
 
 export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> = {
   "ARCAAI:arcaai-gen-consultation": {
-    "graphChecksum": "818d23dc7caace020cffccdef2ac857db7d809f4299bc40079630b9e27681d75",
+    "graphChecksum": "1f664069fda1ccb6150e4dae3ca209a1022bfa9781158c5b5dd8fc5574c33ae1",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -521,7 +521,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -536,7 +536,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -1060,11 +1060,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "6b4af0d0aeb9910adaee0394f8e842121fd3f545464cc7c880766579e8426828"
+      "checksum": "35ac9c7c79b683a2890f0b02ff0cf5379bcaec7799ee59ef3cb95ee6a4e54e83"
     }
   },
   "ARCAAI:arcaai-surg-consultation": {
-    "graphChecksum": "01d9857a012bd297b5c9c6eea8cf3abba82a36511cf58c79beeb7d1ff1954fbf",
+    "graphChecksum": "ea82028739c297f33ebb2aaffe9b533f0523c8e85c5dde91d04c8a3720798352",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -1571,7 +1571,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -1586,7 +1586,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -2110,11 +2110,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "c7d13c376ebe5175d16a9d2302a905a43e573df20d95622189cf19361884dab9"
+      "checksum": "501f4146ffdebdc591e6b104ad7df49a1ab073ff2feefa208c08454042adc440"
     }
   },
   "ARCAAI:arcaai-rheum-consultation": {
-    "graphChecksum": "deb34f010f19bd861838011cf279108b26bd6c14f7562d89d06a0533f2eb7ad1",
+    "graphChecksum": "db505819153f81191fcdbead31cd2efa45894571ea8ae7bcff08fe7f0fd25577",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -2621,7 +2621,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -2636,7 +2636,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -3160,11 +3160,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "d66338dd052fb4271d65eb60b838ae22efc5dbaefd97132117a88617643e19e6"
+      "checksum": "7b50bdfb611ad97a3a33e2053d1af70dd3cc41d30838f8f69ab808148cdd3d7f"
     }
   },
   "ARCAAI:arcaai-neur-consultation": {
-    "graphChecksum": "b966b75dfc4ff53f75c8bce9334b9094a84b016764e1ded325df23e80218e911",
+    "graphChecksum": "121fb83c8dd23737427039191f86b8b289acc49f40159f663a3e6a6cfdc301ec",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -3671,7 +3671,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -3686,7 +3686,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -4210,11 +4210,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "b78952f97a904c72a87662aea4f44dd83bc8ab97c4a9476d9d9d30f28e2d72f0"
+      "checksum": "29b2baa4d002d765bcb9eab33126662247f64aa275eda9419a6a379cacbe15bf"
     }
   },
   "ARCAAI:arcaai-orth-consultation": {
-    "graphChecksum": "46d6c846ba8141b82cdef13a0f3d6c92d1904ad81b386a4b80440a2d0ef0dc3a",
+    "graphChecksum": "fde705881f7d83486284d921a34a07164b285ee1101d5a967ee80bd4d73dc089",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -4721,7 +4721,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -4736,7 +4736,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -5260,11 +5260,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "19924cac13842ed6d499d90d28d19f609df650f33a0d7ea135e2066e39682b66"
+      "checksum": "31e4871f7d9ce46e40b52a2db0705a8d4728f14f5aa385d17fde1eb2e7fc06e9"
     }
   },
   "ARCAAI:arcaai-heme-consultation": {
-    "graphChecksum": "45f4b774908ee7318a2404fa5f6f087b9a92a5742884b86fade7332452bcb9d3",
+    "graphChecksum": "5b67a0e82f435c583bda884437f854c401384d3a876be473b94096be6b4d98c7",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -5771,7 +5771,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -5786,7 +5786,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -6310,11 +6310,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "b49007a76dad24b83014c2567b11a23cd27564f109beedd8a48c5dafbe1f6ebc"
+      "checksum": "07c097c9749300e0f060f38ab6fa973cea451c9c60c672fe21c4b1796fde675f"
     }
   },
   "ARCAAI:arcaai-bren-consultation": {
-    "graphChecksum": "44788ecb5e932caa724d3a25e08b515f86577bd8b9096ed4c5e629b214e80625",
+    "graphChecksum": "7c5cec024169e4e6da555ac03bfdb3da886d7baa3db301581cf47b92372ee2b4",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -6821,7 +6821,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -6836,7 +6836,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -7360,11 +7360,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "7b8b0dffd37f8e9e134aa6362ba7abf391b986e73cb08676173e1f12c77853c7"
+      "checksum": "d48ab697ee753e80f2953a79e3cc067eb8b03b3da75569cf73a533677056878c"
     }
   },
   "ARCAAI:arcaai-derm-consultation": {
-    "graphChecksum": "79e140fc8d8ef38168b0aeeea56d372dcccf95f78ddab3c3e74fab52f275ff44",
+    "graphChecksum": "5aa499e5dbb2fe9c474210165853fe969b12f30abb9083be16aa51850fe625d4",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -7871,7 +7871,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -7886,7 +7886,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -8410,11 +8410,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "569d693ba502191812a5679431959c39c4186df2e028b457aca2e879662a64a7"
+      "checksum": "aeefcd2e9a7206b2588a0a37d5b0d8ffd6830f1bd4165077427e2cf93e6d89a6"
     }
   },
   "ARCAAI:arcaai-diet-consultation": {
-    "graphChecksum": "0230dc31ea13baad88727d83afe4624369430d4c064264eafe7859f8b90c0886",
+    "graphChecksum": "d1eb03fd911a2e68f35bc43e0e1dc9e0b2f7c5763c9c7b2c355baf3c0f0b62fd",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -8921,7 +8921,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -8936,7 +8936,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -9460,11 +9460,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "572fb4bea31cb39e204c3e7bcbb9727e0072c893f66f0f2d6f55afe25392f19e"
+      "checksum": "b25895319ca5b2832b41a20db5d61096db45b99eb5df3af57e0a0ae93c9aa9e7"
     }
   },
   "ARCAAI:arcaai-neph-consultation": {
-    "graphChecksum": "25c96a775a05f22b8646ab28f2d890d2f79f9c6cd6011aeb3c181b6538670271",
+    "graphChecksum": "b4439722a017e1f93977c50ea2b1282dd160cb67f3a85e677c47f3efb4a9cdd2",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -9971,7 +9971,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -9986,7 +9986,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -10510,11 +10510,11 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "391b4760e8610603cd47950fe1bdbc4680703129ec6215778384b83f3b34cca7"
+      "checksum": "d15a42b944bb0866c67f599cfe6f4962d58d44dec587a7ff6f1302230672c271"
     }
   },
   "ARCAAI:arcaai-sonc-consultation": {
-    "graphChecksum": "cdf5501c31be6c8499a3f99897ee33a5c2cd2ce8313e06206709c5c82b1f35d6",
+    "graphChecksum": "c30604702dc8f3366142d3235a6146716df35f74e97a9f9bcc9adba859e62c66",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -11021,7 +11021,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -11036,7 +11036,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -11560,7 +11560,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "d35dc512b243ea804ccf4ced4ab9c109f0753aec5a97454f618c902d784a11d1"
+      "checksum": "273070abb7caceeced178450fef1e3656af28f828cdf7a33da0323a284612f7a"
     }
   }
 };

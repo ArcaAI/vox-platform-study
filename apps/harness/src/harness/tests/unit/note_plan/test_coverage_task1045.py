@@ -216,6 +216,11 @@ def test_the_repair_directive_text_is_the_one_measured_to_restore_an_omitted_fac
 # ---------------------------------------------------------------------------------------------
 
 
+#: A plan that names the medicine but not its new dose: TASK-1094 M3 restores a spoken medication
+#: change only when no section names the medicine, so the dose (E2-F2) stays a coverage gap.
+_DOSELESS_PLAN = "Increase metformin. Review in four weeks."
+
+
 def _answer(sections: dict[str, str], refs: dict[str, list[str]]) -> str:
     note = "\n\n".join(f"## {k.title()}\n{v}" for k, v in sections.items())
     return json.dumps(
@@ -262,9 +267,11 @@ async def test_gaps_trigger_exactly_one_repair_of_only_the_gap_sections() -> Non
 
 async def test_gaps_that_survive_the_repair_are_reported_not_repaired_again() -> None:
     # TASK-1077 item 5 — a follow-up the transcript states is restored from its line after the
-    # repair, so the gap that survives here is the metformin dose (no ledger line to restore from).
-    gappy = _answer({**COMPLETE_SECTIONS, "plan": "Review in four weeks."}, COMPLETE_SOURCES)
-    still_gappy = _answer({"plan": "Review in four weeks."}, {"plan": ["S5"]})
+    # repair, so the gap that survives here is the metformin dose. TASK-1094 M3 writes a spoken
+    # medication change back from its line only when NO section names the medicine, so the note
+    # names metformin without its dose: the dose is the gap that survives, and is reported.
+    gappy = _answer({**COMPLETE_SECTIONS, "plan": _DOSELESS_PLAN}, COMPLETE_SOURCES)
+    still_gappy = _answer({"plan": _DOSELESS_PLAN}, {"plan": ["S5"]})
     stub = _Scripted(gappy, still_gappy)
 
     execution = await execute_plan(_plan(SINGLE), system="sys", user_prefix="P", generate=stub)
@@ -279,6 +286,22 @@ async def test_a_plan_that_allows_no_repair_reports_its_gaps_directly() -> None:
     raw = _plan(SINGLE).to_wire()
     raw["coverage"]["repairPasses"] = 0
     plan = NotePlanV1.model_validate(raw)
+    stub = _Scripted(_answer({**COMPLETE_SECTIONS, "plan": _DOSELESS_PLAN}, COMPLETE_SOURCES))
+
+    execution = await execute_plan(plan, system=None, user_prefix="P", generate=stub)
+
+    assert len(stub.requests) == 1
+    assert execution.coverage.status == "gaps"
+    assert execution.coverage.repair_passes == 0
+    assert execution.coverage.critical_facts.missing == ["E2-F2"]
+
+
+async def test_a_spoken_medication_change_no_section_names_is_restored_without_a_repair() -> None:
+    """TASK-1094 M3 — the doctor's "Increase metformin to 1000 mg twice daily" (S5) that no section
+    names is written back into the plan from its line, cited, by the post-pass: no text call."""
+    raw = _plan(SINGLE).to_wire()
+    raw["coverage"]["repairPasses"] = 0
+    plan = NotePlanV1.model_validate(raw)
     stub = _Scripted(
         _answer({**COMPLETE_SECTIONS, "plan": "Review in four weeks."}, COMPLETE_SOURCES)
     )
@@ -286,8 +309,9 @@ async def test_a_plan_that_allows_no_repair_reports_its_gaps_directly() -> None:
     execution = await execute_plan(plan, system=None, user_prefix="P", generate=stub)
 
     assert len(stub.requests) == 1
-    assert execution.coverage.status == "gaps"
+    assert execution.coverage.status == "complete"
     assert execution.coverage.repair_passes == 0
+    assert "metformin to 1000 mg twice daily" in execution.document["case_note"]
 
 
 async def test_unchecked_coverage_never_repairs() -> None:
@@ -304,9 +328,7 @@ async def test_unchecked_coverage_never_repairs() -> None:
 
 @pytest.mark.parametrize("allowed", [False])
 async def test_no_repair_when_the_budget_cannot_fit_another_call(allowed: bool) -> None:
-    stub = _Scripted(
-        _answer({**COMPLETE_SECTIONS, "plan": "Review in four weeks."}, COMPLETE_SOURCES)
-    )
+    stub = _Scripted(_answer({**COMPLETE_SECTIONS, "plan": _DOSELESS_PLAN}, COMPLETE_SOURCES))
     execution = await execute_plan(
         _plan(SINGLE), system=None, user_prefix="P", generate=stub, allow_repair=lambda: allowed
     )
