@@ -18,6 +18,7 @@
  * workflow's slug, so the same ownership check answers for it; when the tenant has the workflow
  * API turned off the gateway answers "not found" for every run, and the panel says so.
  */
+import { useCallback } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { HoldResolution } from '@arcaai/types';
 import { getJson, getWithEtag, postJson, request, versionFromEtag, type CursorPaginated } from '@/shared/api';
@@ -134,6 +135,17 @@ export function useRecentTestRuns(slug: string | null) {
     enabled: Boolean(slug),
     select: (page) => page.data.filter((run) => run.isSandbox),
   });
+}
+
+/**
+ * TASK-1094 — the "Recent test runs" list is read once per mount; a run the admin just made (or one
+ * that just finished) must show in it without leaving the tab. Returns a stable-per-slug function.
+ */
+export function useInvalidateRecentTestRuns(slug: string | null) {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    if (slug) void queryClient.invalidateQueries({ queryKey: runActionKeys.recentRuns(slug) });
+  }, [queryClient, slug]);
 }
 
 export function useRotateWebhookSecret() {

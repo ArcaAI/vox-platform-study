@@ -46,7 +46,7 @@ import { HumanReviewPanel, waitingReviews } from './human-review-panel';
 import { RecentRunsMenu } from './recent-runs-menu';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { FixturePicker } from '@/shared/sandbox/components/fixture-picker';
-import { useRecentTestRuns } from '../../api/run-actions';
+import { useInvalidateRecentTestRuns, useRecentTestRuns } from '../../api/run-actions';
 import { TestInputPanel, type TestInputState } from './test-input-panel';
 import { useAttachments } from './use-attachments';
 import { useTestRun } from './use-test-run';
@@ -122,6 +122,7 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
   const [confirmReset, setConfirmReset] = useState(false);
   const [savingForRun, setSavingForRun] = useState(false);
   const recentRuns = useRecentTestRuns(slug ?? null);
+  const refreshRecentRuns = useInvalidateRecentTestRuns(slug ?? null);
   // One studio-wide "Hide PHI" switch (TASK-1036 E4a): the Test tab and the Composer share the store's state.
   const hidePhi = useGraphStore(selectHidePhi);
   const setHidePhi = useCallback((hide: boolean) => storeApi.getState().setHidePhi(hide), [storeApi]);
@@ -236,6 +237,7 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
     }
     try {
       const runId = await controller.start(body);
+      refreshRecentRuns();
       setSentInput(fixtureId ? null : payload);
       setSelectedEventIndex(null);
       setRecordedRunId(sttSessionId ? runId : null);
@@ -243,7 +245,7 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
       toast.error(errorMessage(cause, 'The test run could not start.'));
       if (sttSessionId) void recorder.stop();
     }
-  }, [attachments.mediaIds, controller, extra.value, fixtureId, input.message, input.record, plan.attach, plan.message, plan.record, recorder, tenantId]);
+  }, [attachments.mediaIds, controller, extra.value, fixtureId, input.message, input.record, plan.attach, plan.message, plan.record, recorder, refreshRecentRuns, tenantId]);
 
   /** TASK-1080 F-14 — save the editor buffer first, then run what was saved. */
   const saveAndRun = useCallback(async () => {
@@ -255,6 +257,12 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
       setSavingForRun(false);
     }
   }, [onSave, runTest]);
+
+  // TASK-1094 — the run ended: its row in "Recent test runs" now has a final status.
+  const finishedRunId = terminal ? controller.runId : null;
+  useEffect(() => {
+    if (finishedRunId) refreshRecentRuns();
+  }, [finishedRunId, refreshRecentRuns]);
 
   // The run ended: release the microphone.
   useEffect(() => {
