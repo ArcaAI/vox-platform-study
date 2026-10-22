@@ -185,6 +185,11 @@ describe('(b) a labelled "Not discussed" placeholder does not stand beside a rea
 describe('(d) safety-net / return advice is written in the plan, not under Medications & Allergies', () => {
   const PLAN =
     'Ordering an ECG and a troponin blood test today, and an HbA1c for diabetes. Starting Aspirin 75mg once daily after food. Very important if the chest pain comes at rest.';
+  // TASK-1092 gfix2 — since wave-3 lane W3C (F9, owner: "the safety net cut mid-sentence") a safety-net
+  // lead written without its destination clause is written whole from the transcript, in its place.
+  const PLAN_WHOLE =
+    'Ordering an ECG and a troponin blood test today, and an HbA1c for diabetes. Starting Aspirin 75mg once daily after food. ' +
+    'Advised: very important if the chest pain comes at rest; lasts more than 15 minutes, or the patient feels sweaty or faint, go straight to the emergency department.';
 
   it('the r14 turn: dropped from Medications when the plan holds it', () => {
     const applied = applyTurn(
@@ -199,7 +204,7 @@ describe('(d) safety-net / return advice is written in the plan, not under Medic
     expect(e1Body(applied.sections, 'medications_allergies')).toBe(
       'Allergy stated today: penicillin.\n\nIt is safe with Metformin and Atorvastatin. Take it after breakfast.',
     );
-    expect(e1Body(applied.sections, 'plan_of_care')).toBe(PLAN);
+    expect(e1Body(applied.sections, 'plan_of_care')).toBe(PLAN_WHOLE);
   });
 
   // TASK-1092 gfix — since lane N2 (F9 e) the stated orders reach the plan on every turn that writes, so
