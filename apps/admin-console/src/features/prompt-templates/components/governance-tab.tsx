@@ -42,6 +42,7 @@ import { useAgentEvalRuns, useApproveTemplate, useEvalGoldenSets, useRunGoldenSe
 import type { PromptTemplate, PromptTemplateStatus } from '../api';
 import type { PermissionRule } from '@/shared/auth';
 import { ApprovalPin, TemplateStatusBadge } from './approval-pin';
+import { SYNTAX_PROBLEM_REASON, hasTemplateSyntaxError } from './template-form-dialog';
 import { PromptDiffView } from './version-timeline';
 import { VersionsPanel } from './versions-panel';
 
@@ -366,6 +367,9 @@ export function ApprovePanel({
   const permissions = usePermissions();
   const allowed = canApproveRow(template, session.data?.isElevated ?? false, permissions.data);
   const reasonPolicy = useActionConfirmation('promptTemplate.approve');
+  // TASK-1094 M12 — what is approved is the saved body; one that does not parse is refused by the
+  // server too (400), so the button says why instead of failing after the click.
+  const syntaxInvalid = hasTemplateSyntaxError(template.content);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -425,8 +429,9 @@ export function ApprovePanel({
             onReload?.();
           }}
         />
-        <div className="flex justify-end">
-          <Button type="submit" disabled={!allowed || !etag || !reasonPolicy.isSatisfied(reason) || approve.isPending}>
+        <div className="flex items-center justify-end gap-3">
+          {syntaxInvalid ? <p className="text-destructive text-sm">{SYNTAX_PROBLEM_REASON}</p> : null}
+          <Button type="submit" disabled={!allowed || syntaxInvalid || !etag || !reasonPolicy.isSatisfied(reason) || approve.isPending}>
             {approve.isPending ? <Spinner /> : <IconCircleCheck aria-hidden />}
             Approve for clinical use
           </Button>

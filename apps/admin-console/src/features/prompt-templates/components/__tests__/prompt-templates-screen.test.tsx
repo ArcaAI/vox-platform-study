@@ -389,6 +389,18 @@ describe('PromptTemplatesScreen', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it('singularises the header count for one prompt (TASK-1094)', async () => {
+    stubTemplates((call) => {
+      if (call.method === 'GET' && pathOf(call) === '/api/hope/admin/prompt-templates') {
+        return Response.json({ data: [TEMPLATES[0]], count: 1, limit: 10, page: 1 });
+      }
+      return undefined;
+    });
+    renderWithProviders(<PromptTemplatesScreen />, { searchParams: '?tab=templates' });
+    await screen.findByText('Cardiology Notes');
+    expect(screen.getByText(/^1 Prompt$/)).toBeDefined();
+  });
+
   it('renders the fill-height template grid with scope, department, type and usage columns', async () => {
     stubTemplates();
     renderWithProviders(<PromptTemplatesScreen />, { searchParams: '?tab=templates' });

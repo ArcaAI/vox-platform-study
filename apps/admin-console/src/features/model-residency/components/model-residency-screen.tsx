@@ -43,7 +43,7 @@ type Resolved = { service: ResidencyServiceGroup; model: ResidencyCatalogueModel
 type PendingOperation = { operationId: string; name: string; action: 'load' | 'reload' };
 
 /** F28 — admitted load operations survive leaving and re-entering the screen (per browser tab). */
-const STATUS_WORDS: Record<string, string> = { loaded: 'loaded', loading: 'loading', unloading: 'unloading', not_loaded: 'not loaded', failed: 'failed' };
+const STATUS_WORDS: Record<string, string> = { loaded: 'loaded', loading: 'loading', unloading: 'unloading', not_loaded: 'not loaded', failed: 'failed', unknown: 'unknown' };
 
 const PENDING_STORAGE_KEY = 'residency-pending-ops';
 

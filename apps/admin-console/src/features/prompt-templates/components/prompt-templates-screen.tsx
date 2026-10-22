@@ -118,7 +118,9 @@ function PromptTemplatesScreenBody() {
             meta={
               tab === 'templates' ? (
                 gridState.loaded ? (
-                  <span>{formatNumber(gridState.count)} Prompts</span>
+                  <span>
+                    {formatNumber(gridState.count)} {gridState.count === 1 ? 'Prompt' : 'Prompts'}
+                  </span>
                 ) : (
                   <Skeleton className="h-4 w-24" />
                 )

@@ -90,12 +90,9 @@ function RowActions({
   const handler: Record<'load' | 'unload' | 'reload' | 'link', RowHandler> = { load: onLoad, unload: onUnload, reload: onOpenDrawer, link: onLink };
 
   return (
-    <span className="flex items-center justify-end gap-2">
-      {busy ? (
-        <span id={busyId} role="status" className="text-muted-foreground text-xs">
-          {model.status === 'unloading' ? 'Unload in progress' : 'Load in progress'}
-        </span>
-      ) : null}
+    // The in-progress note sits UNDER the buttons (TASK-1094 M13): beside them it pushed Load / Unload sideways under the cursor.
+    <span className="flex flex-col items-end gap-1">
+      <span className="flex items-center justify-end gap-2">
       {action ? (
         <Button
           size="sm"
@@ -114,6 +111,12 @@ function RowActions({
           Details<span className="sr-only"> {name}</span>
         </Button>
       ) : null}
+      </span>
+      {busy ? (
+        <span id={busyId} role="status" className="text-muted-foreground text-xs">
+          {model.status === 'unloading' ? 'Unload in progress' : 'Load in progress'}
+        </span>
+      ) : null}
     </span>
   );
 }
@@ -128,7 +131,7 @@ function ModelRow({
   ModelsTableProps,
   'services' | 'devices' | 'pendingKeys'
 >) {
-  const state = formatStateWhere(model, devices);
+  const state = formatStateWhere(model, devices, service.service);
   const policy = formatKeepPolicy(model);
   const usedNote = formatUsedByNote(model.usage);
   return (
@@ -184,13 +187,14 @@ function GroupHeader({ service }: { service: ResidencyServiceGroup }) {
             {service.loadedCount} loaded
           </span>
           {!service.controllable ? <Badge variant="outline">Read-only &middot; no control API</Badge> : null}
+          {/* On the header's own line (TASK-1094 M13): a banner row under it pushed every model row down when a service stopped answering. */}
+          {!service.reachable ? (
+            <span role="alert" className="text-destructive flex items-center gap-1.5 text-xs">
+              <IconAlertTriangle aria-hidden className="size-4 shrink-0" />
+              {service.label} did not answer. Its residency may be out of date.
+            </span>
+          ) : null}
         </div>
-        {!service.reachable ? (
-          <div role="alert" className="border-destructive/40 bg-destructive/10 mt-2 flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
-            <IconAlertTriangle aria-hidden className="text-destructive size-4 shrink-0" />
-            <span className="text-destructive">{service.label} did not answer. Its residency may be out of date.</span>
-          </div>
-        ) : null}
       </th>
     </TableRow>
   );

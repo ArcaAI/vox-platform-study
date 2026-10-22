@@ -36,7 +36,9 @@ describe('Prompt content — TemplateEditor', () => {
     expect(templateEditorValue(editor)).toBe('Summarise {{topic}}.');
     setTemplateEditorValue(editor, 'Summarise {{ topic');
     await waitFor(() => expect(screen.getByText(/unterminated placeholder/)).toBeTruthy(), { timeout: 2000 });
-    expect((screen.getByRole('button', { name: /save changes/i }) as HTMLButtonElement).disabled).toBe(false);
+    // TASK-1094 M12 — a body that does not parse cannot be saved, and the reason is visible.
+    expect((screen.getByRole('button', { name: /save changes/i }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/fix the template syntax/i)).toBeTruthy();
   });
 
   it('has no axe violations', async () => {

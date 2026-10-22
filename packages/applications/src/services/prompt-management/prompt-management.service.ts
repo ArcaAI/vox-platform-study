@@ -78,7 +78,7 @@ import { runInTenantContext } from '../agentPromotion/tenant-context';
 import { BaseService } from '../../common';
 import { isSuperAdmin } from '../../common/tenant-guards';
 import { IActiveUserContext } from '../../interfaces';
-import { renderTemplate, PromptVariableUnresolvedError, PromptTemplateSyntaxError } from '@arcaai/workflow-contract';
+import { renderTemplate, templateSyntaxProblems, PromptVariableUnresolvedError, PromptTemplateSyntaxError } from '@arcaai/workflow-contract';
 import { IUsageLedgerService } from '../usageLedger/IUsageLedgerService';
 import { IComputeDeviceResolver } from '../usageLedger/compute-device.resolver';
 import { ActionConfirmationService } from '../settings-registry/action-confirmation.service';
@@ -325,6 +325,23 @@ export class PromptManagementService extends BaseService implements IPromptManag
     await this.entitlements.assertQuantityQuota(tenantId, 'maxPromptTemplates', currentCount);
   }
 
+  /**
+   * TASK-1094 M12 — refuse a body that does not parse, with 400 and the parser's own words. The
+   * SAME function the console editor's lint and the runtime renderer use (`templateSyntaxProblems`),
+   * so "the editor shows no squiggle" and "the server accepts it" cannot disagree. A syntactically
+   * broken template saved or approved here would only fail later, at run time, in front of a clinician.
+   */
+  private assertTemplateSyntax(content: string | null | undefined): void {
+    if (content === undefined || content === null) return;
+    const problems = templateSyntaxProblems(content);
+    if (problems.length === 0) return;
+    throw new BadRequestException({
+      message: `Prompt template has a syntax error: ${problems.join('; ')}`,
+      reason: 'PROMPT_TEMPLATE_SYNTAX',
+      problems,
+    });
+  }
+
   private readonly logger = new Logger(PromptManagementService.name);
 
   /**
@@ -343,6 +360,7 @@ export class PromptManagementService extends BaseService implements IPromptManag
     if (!this.callerCanManageTemplates()) {
       throw new ForbiddenException('Caller cannot create tenant-default prompt templates');
     }
+    this.assertTemplateSyntax(dto.content);
     const confirmation = this.confirmations?.assert('promptTemplate.create', { value: dto.changeReason });
     await this.assertPromptTemplateQuota(tenantId);
 
@@ -507,6 +525,7 @@ export class PromptManagementService extends BaseService implements IPromptManag
     const userId = this.requestUserId;
     if (!tenantId) throw new BadRequestException('Tenant ID is required');
     if (!userId) throw new BadRequestException('Caller user ID is required');
+    this.assertTemplateSyntax(dto.content);
     await this.assertPromptTemplateQuota(tenantId);
 
     const template = PromptTemplateFactory.CreatePromptTemplate({
@@ -570,6 +589,7 @@ export class PromptManagementService extends BaseService implements IPromptManag
     this.assertOwnedByTenant(template, id);
     this.assertCanMutate(template);
     const confirmation = this.confirmations?.assert('promptTemplate.update', { value: dto.changeReason });
+    this.assertTemplateSyntax(dto.content);
 
     // A field is a change only when its VALUE differs from the stored one — the
     // console resubmits every field on each save. Only content and variables are
@@ -717,6 +737,10 @@ export class PromptManagementService extends BaseService implements IPromptManag
     if (template.status === 'APPROVED' && template.approvedVersionNumber != null) {
       return PromptManagementDtoMapper.toTemplateResponse(template);
     }
+
+    // TASK-1094 M12 — the pinned snapshot is what clinical generation serves, so a body that does
+    // not parse is refused before it is screened, gated or written.
+    this.assertTemplateSyntax(template.content);
 
     // TASK-1047 D2 — the body is screened ONCE, here, before anything is written; the approved text
     // is then governed and is not re-screened per call. Before the eval gate: it is the cheaper check.

@@ -160,7 +160,11 @@ export function residencyServiceOf(model: ServingIdentity): ResidencyServiceName
 /** The catalogue view's service groups, in their FIXED display order. */
 export const CATALOGUE_SERVICES = ['stt', 'stt-worker', 'lm-studio', 'nlp', 'tts'] as const satisfies readonly ResidencyServiceName[];
 export type CatalogueRunsOn = 'gpu' | 'cpu';
-export type CatalogueModelStatus = ResidencyModelState | 'not_loaded' | 'failed';
+/**
+ * `unknown` (TASK-1094 M13) = the service's agent did not answer, so nothing is known about this row —
+ * distinct from `not_loaded`, which the agent REPORTED. Never rendered as "not loaded", never offered a Load.
+ */
+export type CatalogueModelStatus = ResidencyModelState | 'not_loaded' | 'failed' | 'unknown';
 export type CatalogueSizeSource = 'measured' | 'catalogue' | 'unknown';
 export type CatalogueUseRole = 'primary' | 'fallback' | 'routing' | 'pipeline_stage' | 'workflow_node';
 /** TASK-1051 — what HOPE can do with a catalogue row: hold it in memory (`resident`), nothing (a cloud API = `remote`; compiled into a library = `builtin`). */

@@ -58,12 +58,20 @@ export function splitDeviceLabel(label: string): { title: string; subtitle: stri
   return { title, subtitle: subtitle || null };
 }
 
+/** The short host name for "did not report" — the agent that owns the service, not the service's long group label. */
+const HOST_NAME: Record<string, string> = { 'lm-studio': 'LM Studio', stt: 'STT', 'stt-worker': 'STT worker', nlp: 'NLP', tts: 'TTS' };
+
+function didNotReport(service: string | undefined): string {
+  return `${(service && HOST_NAME[service]) || 'The host agent'} did not report`;
+}
+
 /** One plain sentence for the model's current residency (the drawer's status line). */
-export function formatModelStatus(model: ResidencyCatalogueModel, devices: ResidencyDevice[]): string {
+export function formatModelStatus(model: ResidencyCatalogueModel, devices: ResidencyDevice[], service?: string): string {
   if (model.kind === 'remote') return 'Remote API · no GPU memory';
   if (model.kind === 'builtin') return 'Built in · nothing to load';
   if (model.status === 'loading') return 'Loading…';
   if (model.status === 'unloading') return 'Unloading…';
+  if (model.status === 'unknown') return `Unknown — ${didNotReport(service)}`;
 
   // Text, never colour alone (WCAG 1.4.1): the generic code only repeats the sentence, so it is dropped.
   if (model.status === 'failed') return failedLabel(model);
@@ -111,11 +119,12 @@ export interface StateWhere {
 }
 
 /** The "State · where" column (artboard 01). */
-export function formatStateWhere(model: ResidencyCatalogueModel, devices: ResidencyDevice[]): StateWhere {
+export function formatStateWhere(model: ResidencyCatalogueModel, devices: ResidencyDevice[], service?: string): StateWhere {
   if (model.kind === 'remote') return { state: 'Remote API', tone: 'neutral', where: 'Cloud · no GPU memory' };
   if (model.kind === 'builtin') return { state: 'Built in', tone: 'neutral', where: 'Compiled into its library · nothing to load' };
   if (model.status === 'loading') return { state: 'Loading…', tone: 'busy', where: needsText(model) };
   if (model.status === 'unloading') return { state: 'Unloading…', tone: 'busy', where: residentWhere(model, devices) };
+  if (model.status === 'unknown') return { state: 'Unknown', tone: 'neutral', where: didNotReport(service) };
   if (model.status === 'failed') return { state: failedLabel(model), tone: 'critical', where: model.error?.message || needsText(model) };
   if (model.status === 'loaded') {
     const unmatched = model.identity.matched === false;

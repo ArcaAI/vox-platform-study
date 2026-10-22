@@ -32,7 +32,7 @@ export interface ResidencyIndex {
   bySlug: Map<string, ModelServiceStatus[]>;
 }
 
-const SERVICE_STATES: ReadonlySet<string> = new Set<ModelServiceState>(['loaded', 'loading', 'unloading', 'not_loaded', 'failed']);
+const SERVICE_STATES: ReadonlySet<string> = new Set<ModelServiceState>(['loaded', 'loading', 'unloading', 'not_loaded', 'failed', 'unknown']);
 
 function num(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
@@ -161,6 +161,9 @@ export function deriveModelLifecycle(
   // carry no `bucketPrefix` and measure MISSING while loaded).
   const weightsPresent =
     row.availability === AiModelAvailability.AVAILABLE || row.availability === AiModelAvailability.NOT_APPLICABLE || resident || loading;
+  // TASK-1094 M13 — a service whose agent did not answer holds no evidence either way, so the bucket inventory alone must not
+  // claim "not downloaded": an LM Studio model keeps its weights in LM Studio's own store, which the bucket never measures.
+  if (!weightsPresent && services.length > 0 && services.every((s) => s.state === 'unknown')) return lifecycle('NOT_OBSERVED');
   if (!weightsPresent) return lifecycle('NOT_DOWNLOADED');
   if (services.some((s) => s.state === 'failed')) return lifecycle('LOAD_FAILED');
   if (loading) return lifecycle('LOADING');

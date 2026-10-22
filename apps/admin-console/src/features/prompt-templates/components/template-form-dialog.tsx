@@ -80,6 +80,16 @@ export function variableNameProblems(variables: PromptVariableDeclaration[]): (s
 const VARIABLE_PROBLEM_REASON = 'Fix the variable names to save.';
 
 /**
+ * TASK-1094 M12 — the reason shown beside a disabled Create / Save / Approve while the body does
+ * not parse. Same predicate as the editor's squiggle (`templateSyntaxLint`) and the server's 400.
+ */
+export const SYNTAX_PROBLEM_REASON = 'Fix the template syntax error in the prompt content first.';
+
+export function hasTemplateSyntaxError(content: string | null | undefined): boolean {
+  return content ? templateSyntaxLint(content).length > 0 : false;
+}
+
+/**
  * The variable-declarations repeater (TASK-890 §3.6, "Derive v2" TASK-1036 §3.1) — shared by the
  * create and edit forms. "Derive from content" calls `deriveVariableDeclarations`
  * (`@arcaai/workflow-contract`), the SAME function the server runs on create/update, so the list
@@ -234,6 +244,7 @@ function PromptVariablesEditor({
           <div className="flex items-center gap-1.5 sm:col-span-1">
             <Switch
               id={`variable-required-${index}`}
+              aria-label={`Required: ${variable.name || 'new variable'}`}
               checked={variable.required}
               onCheckedChange={(checked) => updateAt(index, { required: checked })}
             />
@@ -346,7 +357,10 @@ export function CreateTemplateForm({ onCreated, onCancel }: { onCreated: (templa
   const [changeReason, setChangeReason] = useState('');
   const reasonPolicy = useActionConfirmation('promptTemplate.create');
   const variablesInvalid = variableNameProblems(variables).some(Boolean);
-  const createBlockedReason = variablesInvalid
+  const syntaxInvalid = hasTemplateSyntaxError(content);
+  const createBlockedReason = syntaxInvalid
+    ? SYNTAX_PROBLEM_REASON
+    : variablesInvalid
     ? VARIABLE_PROBLEM_REASON
     : !name.trim()
     ? 'Enter a name to create the prompt.'
@@ -451,7 +465,7 @@ export function CreateTemplateForm({ onCreated, onCancel }: { onCreated: (templa
           id="create-template-description"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
-          placeholder="What this agent produces"
+          placeholder="What this prompt is for"
           autoComplete="off"
         />
       </div>
@@ -469,7 +483,7 @@ export function CreateTemplateForm({ onCreated, onCancel }: { onCreated: (templa
         <Button type="button" variant="outline" onClick={onCancel} disabled={createTemplate.isPending}>
           Cancel
         </Button>
-        <Button type="submit" disabled={!name.trim() || !content || variablesInvalid || !reasonPolicy.isSatisfied(changeReason) || createTemplate.isPending}>
+        <Button type="submit" disabled={!name.trim() || !content || syntaxInvalid || variablesInvalid || !reasonPolicy.isSatisfied(changeReason) || createTemplate.isPending}>
           {createTemplate.isPending ? <Spinner /> : null}
           Create Prompt
         </Button>
@@ -553,6 +567,7 @@ export function EditTemplateForm({
     }
   }
   const variablesInvalid = variableNameProblems(variables).some(Boolean);
+  const syntaxInvalid = hasTemplateSyntaxError(content);
   const runnableChanged = content !== template.content || JSON.stringify(variables) !== JSON.stringify(template.declaredVariables ?? []);
   const unsavedEdit = useMemo<InlinePromptEdit | null>(
     () => (runnableChanged && content && !variablesInvalid ? { content, variables } : null),
@@ -662,7 +677,9 @@ export function EditTemplateForm({
         disabled={updateTemplate.isPending}
       />
       <FormActions>
-        {variablesInvalid ? (
+        {syntaxInvalid ? (
+          <p className="text-destructive text-sm">{SYNTAX_PROBLEM_REASON}</p>
+        ) : variablesInvalid ? (
           <p className="text-destructive text-sm">{VARIABLE_PROBLEM_REASON}</p>
         ) : isDirty ? null : (
           <p className="text-sm text-muted-foreground">No changes to save</p>
@@ -673,7 +690,7 @@ export function EditTemplateForm({
             Test this edit
           </Button>
         ) : null}
-        <Button type="submit" disabled={!isDirty || !name.trim() || !content || variablesInvalid || !etag || !reasonPolicy.isSatisfied(changeReason) || updateTemplate.isPending}>
+        <Button type="submit" disabled={!isDirty || !name.trim() || !content || syntaxInvalid || variablesInvalid || !etag || !reasonPolicy.isSatisfied(changeReason) || updateTemplate.isPending}>
           {updateTemplate.isPending ? <Spinner /> : null}
           Save changes
         </Button>
