@@ -112,10 +112,15 @@ describe('Today’s Recorded Facts — V1i encounter 2', () => {
     expect(block).toContain('\nVitals: BP 150/94 mmHg [S16 E1] · HR 88 bpm [S16 E1]\n');
   });
 
-  it('keeps the dose_change adherence remark on the metformin line as a note', () => {
+  // TASK-1092 X8 — the stored ledger cites S9 ("I take Metformin 500 milligrams twice daily…") for the
+  // remark, a line that does not say it. A remark is listed only with the line that carries its words,
+  // so this one is left out (the folding of a `dose_change`-typed remark onto its drug's line is pinned
+  // by `groupMedicationLines` and the task1066 medication-notes suite, with citations that support it).
+  it('leaves out the dose_change adherence remark whose cited line does not say it, and lists metformin once', () => {
     expect(block).toContain(
-      '\n- Metformin increased to 1000mg/d twice daily [S33 E2, S37 E2, S42 E2] — note: Patient sometimes forgets the evening Metformin dose. [S9 E1] — previously: Metformin continued at 500mg twice daily. [S19 E1]\n',
+      '\n- Metformin increased to 1000mg/d twice daily [S33 E2, S37 E2, S42 E2] — previously: Metformin continued at 500mg twice daily. [S19 E1]\n',
     );
+    expect(block).not.toContain('forgets the evening Metformin dose');
     expect(block.split('\n').filter((line) => /metformin/i.test(line))).toHaveLength(1);
   });
 

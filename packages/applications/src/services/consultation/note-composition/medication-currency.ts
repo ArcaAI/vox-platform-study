@@ -329,6 +329,15 @@ function perDrugEntries<E extends SubstanceFactEntry>(entries: readonly E[]): E[
 const STOPS = /\b(?:stop(?:ped|ping|s)?|discontinu\w*|hold|held|withh[eo]ld\w*|omit\w*|cease[ds]?|ceasing)\b/i;
 
 /**
+ * A medication / dose-change statement that carries no dose and does not stop or hold the drug — a
+ * remark about it (an adherence remark), which {@link groupMedicationLines} keeps as a note rather than
+ * a statement of its own. TASK-1079 r14: a dose spelled in words ("ten milligrams") is a dose too.
+ */
+export function isUndosedStatement(statement: string): boolean {
+  return !/\d/.test(statement) && numbersFromStatement('medication', statement).length === 0 && !STOPS.test(statement);
+}
+
+/**
  * One drug's line: its {@link SubstanceGroup}, plus `notes` — statements about the drug that carry
  * no dose (an adherence remark such as "forgets the evening dose"), newest first, each with its
  * restatements. A note is never the drug's current statement and never a line of its own.
@@ -348,11 +357,7 @@ export interface MedicationLine<E> extends SubstanceGroup<E> {
  */
 export function groupMedicationLines<E extends SubstanceFactEntry>(entries: readonly E[]): Array<MedicationLine<E>> {
   entries = perDrugEntries(entries);
-  // TASK-1079 r14 — a dose spelled in words ("ten milligrams") is a dose too.
-  const isNote = (statements: readonly E[]) => {
-    const statement = statements[0]!.fact.statement;
-    return !/\d/.test(statement) && numbersFromStatement('medication', statement).length === 0 && !STOPS.test(statement);
-  };
+  const isNote = (statements: readonly E[]) => isUndosedStatement(statements[0]!.fact.statement);
   const lines: Array<MedicationLine<E>> = groupMedications(entries).map((group) => {
     const statements = [group.current, ...group.earlier];
     const dosed = statements.filter((restatements) => !isNote(restatements));
