@@ -630,8 +630,11 @@ export class StreamingSessionService implements IStreamingSessionService {
     // aggregate: a rate that tracks session starts is a metering outage, an occasional one is
     // the idempotent path.
     sttStreamTeardownSummaryMissingTotal.inc({ status: teardownStatus });
-    // BUG-042 — a no-op when an earlier teardown already closed the row (the idempotent 204).
-    await this.failStreamJob(sessionId, `STT answered ${teardownStatus} at teardown with no usage summary.`);
+    // TASK-1092 X7 — NOT a close path. This branch is the LOSER of two concurrent DELETEs for one
+    // session (STT hands the 200 + summary to one and a bare 204 to the other), so the row is, or is
+    // about to be, completed by the request that holds the summary; failing it here raced that write
+    // and flipped a clean, metered stop to FAILED/STT_SESSION_GONE. A row nobody ever summarises is
+    // the reaper's (stt-job-reaper), and a 404 — the session truly gone — still fails it above.
     this.logger.warn({
       message: 'Streaming teardown returned no usage summary — no transcribe.stream row was emitted for this session',
       sessionId,

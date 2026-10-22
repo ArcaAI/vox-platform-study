@@ -1,7 +1,8 @@
 /**
  * BUG-042 — `removeSession` returned early on an STT 404 and did nothing on a 204, so the
- * session's STREAMING row stayed PROCESSING ("Running") forever. Both now close it as
- * FAILED/STT_SESSION_GONE (owner OD-1); neither invents a usage row (OD-2).
+ * session's STREAMING row stayed PROCESSING ("Running") forever. The 404 closes it as
+ * FAILED/STT_SESSION_GONE (owner OD-1); no path invents a usage row (OD-2). TASK-1092 X7: the 204 no
+ * longer fails the row — it is the loser of a concurrent double DELETE, and the 200 owns the close.
  */
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,12 +42,16 @@ describe('BUG-042 — teardown without a summary closes the row', () => {
     expect(ledger.recordUsage).not.toHaveBeenCalled();
   });
 
-  it('fails the row when STT answers 204 with no summary', async () => {
+  // TASK-1092 X7 — a 204 means ANOTHER finalizer already tore the session down (and, with the stash,
+  // a concurrent DELETE holds the 200 summary that completes the row). It must leave the row alone:
+  // failing it raced the completion and flipped a clean, metered stop to FAILED/STT_SESSION_GONE.
+  it('leaves the row alone when STT answers 204 with no summary', async () => {
     httpService.delete.mockReturnValue(of({ status: 204, data: undefined }));
 
     await build().removeSession('sess-1');
 
-    expect(jobs.failStreamSessionJob).toHaveBeenCalledWith('sess-1', expect.stringContaining('204'));
+    expect(jobs.failStreamSessionJob).not.toHaveBeenCalled();
+    expect(jobs.completeStreamSessionJob).not.toHaveBeenCalled();
     expect(ledger.recordUsage).not.toHaveBeenCalled();
   });
 
