@@ -65,6 +65,13 @@ drug at a dose this visit replaced is never written back and its words are never
 "Metformin 1,000 milligrams" supersedes nothing but metformin. A ledger fact id ("E1-F24", a row
 prefix "E1-F24 plan:") is never content: v3's gap named "E1-F24" as lost and the repair echoed it.
 
+TASK-1092 lane N2 X3 — e2e r17 rerun, section regenerate of Plan of Care – Current: the guard reported
+"increased, Referral, ground" lost. "Referral" is the action ``refer`` (the regenerate still wrote
+"referring the patient for a treadmill stress test"), never a lost term; and v1's diet / walking advice
+("… walk 30 minutes daily on flat ground …") was never written back because the regenerate's "Lasts more
+than 15 minutes" made it read as already stated — a duration's unit word is no term, as a dose's is not.
+("increased" is the post-pass's: "Continue … Metformin 1000 milligrams" is reworded to the change.)
+
 TASK-1092 lane NOTE X2 — e2e r17 rerun: v1 / v2 stated "No changes to the plan were made based on
 Encounter 2." though this visit raised metformin and started amlodipine; the whole regenerate dropped
 it and the guard asked for it back ("… from the earlier records: changes"). A claim that the plan did
@@ -162,6 +169,9 @@ _FILLER = frozenset(
         # TASK-1079 r17 — a unit written as a word is the value's unit, never a term of its own.
         "milligram", "milligrams", "microgram", "micrograms", "millilitre", "millilitres",
         "milliliter", "milliliters",
+        # TASK-1092 lane N2 X3 — so is a duration's ("walk 30 minutes"): the section regenerate's
+        # "Lasts more than 15 minutes" made v1's dropped diet advice read as already stated.
+        "minute", "minutes", "second", "seconds", "months",
     }
 )  # fmt: skip
 
@@ -182,7 +192,16 @@ _NON_CONTENT = frozenset(
 #: TASK-1079 r13 — words that state the same fact as another stem: "allergic to penicillin" is the
 #: allergy "Allergies: Penicillin" states (e2e r13 v2 wrote the allergy back three times because
 #: "allergic" read as lost). A lexicon of the check, not a setting.
-_SAME_FACT_STEMS = {"allergic": "allergy", "hypertensiv": "hypertension", "diabetic": "diabet"}
+_SAME_FACT_STEMS = {
+    "allergic": "allergy",
+    "hypertensiv": "hypertension",
+    "diabetic": "diabet",
+    # TASK-1092 lane N2 X3 — "Referral" is "referring" / "referred": the action ``refer``
+    # (:data:`_NON_CONTENT`), like "order" / "ordering". e2e r17 rerun: the section regenerate wrote
+    # "referring the patient for a treadmill stress test" and the guard reported "Referral" lost.
+    "referral": "refer",
+    "referr": "refer",
+}
 #: TASK-1079 r13 — a vital named in words is its code: "Blood pressure 142/90" states the BP.
 _VITAL_NAMES = (
     (re.compile(r"\bblood[\s-]+pressures?\b", re.IGNORECASE), "BP"),

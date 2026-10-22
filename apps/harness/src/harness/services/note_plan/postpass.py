@@ -4892,6 +4892,178 @@ def _clinic_allergies_in_home(plan: NotePlanV1, out: dict[str, str], keys: Seque
             )
 
 
+# --- TASK-1092 lane N2 (e2e round 17 rerun: X3, X6) ---------------------------------------------
+
+#: X3 — a spoken change of a drug's dose: "I am increasing Metformin to 1000mg twice daily".
+_SPOKEN_DOSE_CHANGE = re.compile(
+    r"\b(?P<verb>increas|decreas|reduc|rais|lower|chang|switch)\w*\s+(?:the\s+)?(?:dose\s+of\s+)?"
+    r"(?:(?:your|his|her|the)\s+)?(?P<drug>[a-z][a-z-]{2,})\s+(?:to|from|up|down)\b"
+)
+#: X3 — a spoken start of a drug at a dose: "I am starting amlodipine 5mg once daily".
+_SPOKEN_START = re.compile(
+    r"\b(?:start|initiat|begin|began|commenc|add)\w*\s+(?:(?:you|him|her|the patient)\s+on\s+|on\s+)?"
+    r"(?P<drug>[a-z][a-z-]{2,})\s+\d"
+)
+_CHANGE_WORD = {
+    "increas": "increased",
+    "rais": "increased",
+    "decreas": "decreased",
+    "reduc": "reduced",
+    "lower": "reduced",
+    "chang": "changed",
+    "switch": "changed",
+}
+#: X3 — a sentence that continues a list of drugs: "Continue Aspirin 75mg …, Metformin …, and …".
+_CONTINUE_LIST = re.compile(
+    r"^(?P<head>\s*(?:[-*•–—]+\s*)?)(?:continue|continued|continuing)(?:\s+(?:with|on))?\s+"
+    r"(?P<list>[^\[]+?)(?P<cites>(?:\s*\[[^\]]*\])*)\s*(?P<stop>[.;]?)\s*$",
+    re.IGNORECASE,
+)
+_LIST_ITEM_SPLIT = re.compile(r"\s*,\s*(?:and\s+)?|\s+and\s+(?=[A-Za-z]+\s+\d)", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class _TodayChange:
+    """A drug the current encounter changed or started: how, and the line that said it."""
+
+    word: str  # "increased", "reduced", "changed", "started"
+    label: str  # stored form, ``S69 E2``
+
+
+def _changed_or_started_today(
+    plan: NotePlanV1, texts: Mapping[str, list[str]]
+) -> dict[str, _TodayChange]:
+    """X3 — per drug (lower-case), what the CURRENT encounter's own lines did to it: a dose change
+    ("I am increasing Metformin to 1000mg") or a start at a dose ("I am starting amlodipine 5mg").
+    A clinician's line, never a question; an earlier encounter's start is that visit's."""
+    times, _ = _encounters(plan)
+    last = max(times) if times else None
+    clinician = _clinician_labels(plan)
+    found: dict[str, _TodayChange] = {}
+    for line in _spoken_lines(plan, texts):
+        label = line.label.split()[0]
+        if (last is not None and line.seq not in (None, last)) or (
+            clinician and label not in clinician
+        ):
+            continue
+        for sentence in re.split(r"(?<=[.!?])\s+", line.text):
+            if sentence.rstrip().endswith("?"):
+                continue
+            for m in _SPOKEN_DOSE_CHANGE.finditer(sentence):
+                found.setdefault(
+                    m.group("drug"), _TodayChange(_CHANGE_WORD[m.group("verb")], line.label)
+                )
+            for m in _SPOKEN_START.finditer(sentence):
+                found.setdefault(m.group("drug"), _TodayChange("started", line.label))
+    return found
+
+
+def _cite_with(cites: str, label: str) -> str:
+    if not cites.strip():
+        return f" [{label}]"
+    return f" {_with_label(cites.strip(), label)}"
+
+
+def _continued_changes_reworded(body: str, today: Mapping[str, _TodayChange]) -> str:
+    """X3 (e2e r17 rerun, section regenerate of Plan of Care – Current): "Continue Aspirin 75mg once
+    daily after breakfast, Metformin 1000 milligrams twice daily with meals, Amlodipine 5mg once in the
+    morning, and Atorvastatin 10 milligrams at night [S79 E2]." though this visit raised metformin and
+    started amlodipine. In a "Continue <drug list>" sentence, a drug the current encounter changed or
+    started is written as the change — "Metformin increased to 1000 milligrams …", "Amlodipine started
+    at 5mg …", each also cited to the line that said it — and the drugs really continued keep
+    "Continue"."""
+    if not today or not body.strip():
+        return body
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        m = _CONTINUE_LIST.match(sentence.text)
+        if not m:
+            continue
+        items = [item.strip() for item in _LIST_ITEM_SPLIT.split(m.group("list")) if item.strip()]
+        drug_of = [re.sub(r"[^a-z-]", "", item.split()[0].lower()) for item in items]
+        if not any(drug in today for drug in drug_of):
+            continue
+        cites = m.group("cites").strip()
+        parts: list[str] = []
+        kept: list[str] = []
+        for item, drug in zip(items, drug_of, strict=True):
+            change = today.get(drug)
+            if change is None:
+                kept.append(item)
+                continue
+            name, _, rest = item.partition(" ")
+            rest = rest.strip()
+            if change.word == "started":
+                lead = (
+                    f"{name} started at {rest}" if rest[:1].isdigit() else f"{name} started {rest}"
+                )
+            else:
+                lead = f"{name} {change.word} to {rest}" if rest else f"{name} {change.word}"
+            parts.append(f"{lead.rstrip()}{_cite_with(cites, change.label)}.")
+        if kept:
+            listed = kept[0] if len(kept) == 1 else f"{', '.join(kept[:-1])} and {kept[-1]}"
+            parts.append(f"Continue {listed}{(' ' + cites) if cites else ''}.")
+        sentence.text = m.group("head") + " ".join(parts)
+        changed = True
+    if not changed:
+        return body
+    return _render(sentences, len(body.split("\n")))
+
+
+#: X6 — a condition claimed "ruled out" / "excluded", with the time / pending words that follow it.
+_RULED_OUT = re.compile(
+    r"\s*(?:,\s*)?(?:(?:has|have) been |(?:was|were|is|are) (?:now )?)?(?:ruled out|excluded)"
+    r"(?:\s+(?:at (?:this|the) (?:time|stage|point|moment)|for now|currently|now|today))?"
+    r"(?:\s*,?\s*pending\s+(?:the\s+|further\s+)?(?:tests?|investigations?|results?|work-?up))?",
+    re.IGNORECASE,
+)
+#: X6 — a line that rules a condition out on a result: "No signs of a heart attack", "ruled out".
+_RULES_OUT = re.compile(
+    r"\b(?:ruled out|excluded|no signs? of|no evidence of|negative for)\b", re.IGNORECASE
+)
+#: X6 — a line that only doubts a condition, or defers it to tests: "I do not think you are having a
+#: heart attack now, but we need tests", "we must rule out the heart first".
+_DOUBT_PENDING_TESTS = re.compile(
+    r"\b(?:do not|don't|dont) think\b|\bneed (?:some |more |further )?tests?\b|"
+    r"\b(?:must|need to|have to|want to|will) rule out\b|\bto rule out\b",
+    re.IGNORECASE,
+)
+_NOT_SUSPECTED = " not suspected at this time; tests ordered"
+
+
+def _ruled_out_as_not_suspected(body: str, texts: Mapping[str, list[str]]) -> str:
+    """X6 (e2e r17 rerun, encounter 1 Diagnosis): "… heart attack ruled out at this time pending tests
+    [S35 E1, S38 E1, S5 E1]." — the doctor said "I do not think you are having a heart attack now, but
+    we need tests". A "ruled out" no cited line supports with a result, while a cited line only doubts
+    it or orders the tests (or the claim itself says "pending"), is written "not suspected at this
+    time; tests ordered". A result that rules it out ("No signs of a heart attack") keeps the claim.
+    """
+    if not body.strip() or not _RULED_OUT.search(body):
+        return body
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        bare = _ANY_BRACKET.sub(" ", sentence.text)
+        claim = _RULED_OUT.search(bare)
+        if claim is None:
+            continue
+        labels = [
+            label for cites in _CITATION.findall(sentence.text) for label in _labels_in(cites)
+        ]
+        cited = [_strip_lead_label(row) for label in labels for row in texts.get(label, ())]
+        if any(_RULES_OUT.search(line) for line in cited):
+            continue
+        pending = "pending" in claim.group(0).lower()
+        if not pending and not any(_DOUBT_PENDING_TESTS.search(line) for line in cited):
+            continue
+        sentence.text = _RULED_OUT.sub(_NOT_SUSPECTED, sentence.text, count=1)
+        changed = True
+    if not changed:
+        return body
+    return _render(sentences, len(body.split("\n")))
+
+
 def postprocess_note(
     plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
 ) -> PostPassResult:
@@ -4903,6 +5075,7 @@ def postprocess_note(
     texts, _ = _source_texts(plan)
     spoken_lines = _spoken_lines(plan, texts)
     changes = _dose_changes(plan, texts)
+    today = _changed_or_started_today(plan, texts)
 
     def _flagger(key: str) -> Callable[[str], None]:
         def _flag(detail: str) -> None:
@@ -4986,7 +5159,11 @@ def postprocess_note(
                 _flagger(key),
                 inference=bool(_INFERENCE_TITLE.search(plan.heading_title(key))),
             )
+            # TASK-1092 lane N2 X3 — "Continue" on a drug this visit changed or started is the change.
+            text = _continued_changes_reworded(text, today)
             text = _superseded_dose_as_earlier(_with_dose_origin(text, changes), changes)
+            # TASK-1092 lane N2 X6 — "ruled out" with only doubt or pending tests behind it.
+            text = _ruled_out_as_not_suspected(text, texts)
             out[key] = collapse_repeats(text)
             out[key] = _without_empty_labels(out[key])
     keys_of = {key: {_key(s.text) for s in _sentences(text)} for key, text in out.items()}

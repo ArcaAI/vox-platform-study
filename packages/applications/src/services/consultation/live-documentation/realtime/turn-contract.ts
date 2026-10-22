@@ -643,11 +643,19 @@ export function wholeDocumentAsTurn(
   compiled: CompiledDocumentTemplate,
   grounding?: TurnGrounding,
 ): AppliedTurn {
+  // TASK-1092 lane N2 — the template's own guidance echoed into a section is not content on this path
+  // either (the turn path drops it in `parseTurnJson`); judged per section, as there, by its key.
+  const guidance = templateGuidance(compiled);
+  const echoFree = input.map((section, idx) =>
+    section.title.trim() === RUNNING_SUMMARY_TITLE
+      ? section
+      : { ...section, content: withoutTemplateEchoes(section.content ?? '', guidance, compiled.sectionKeys[idx]) },
+  );
   // TASK-1077 — with the turn's grounding, each section's body gets the turn path's own body hygiene
   // (transcript copies, placeholders / change-narration, clinic-record labels, each sentence once):
   // a degraded flush is still a live-note write, and none of those guards reached it before.
   const parsed = grounding
-    ? input.map((section, idx) =>
+    ? echoFree.map((section, idx) =>
         section.title.trim() === RUNNING_SUMMARY_TITLE
           ? section
           : {
@@ -659,7 +667,7 @@ export function wholeDocumentAsTurn(
               ),
             },
       )
-    : input;
+    : echoFree;
   // The parsed list is passed through VERBATIM rather than re-keyed onto `sectionKeys`. The prose
   // parser has its own fallback — a single `Running Summary` section carrying the whole output when
   // no heading matched — and re-keying would silently discard it, publishing an empty note for a
@@ -1074,12 +1082,26 @@ function nearForm(sentence: string): NearForm {
   };
 }
 
-function isNearRepeat(candidate: NearForm, held: readonly NearForm[]): boolean {
+/**
+ * TASK-1092 lane N2 (F9 d) — the verbs a model puts in front of the same remark ("Patient reports being a
+ * bit tired." / "Patient reports feeling a bit tired."): how it was reported, not what. Ignored only by
+ * the complaint-repeat rule of {@link withSentencesInBestSection}.
+ */
+const REPORTING_VERB_FILLER: ReadonlySet<string> = new Set(
+  (
+    'feel feeling feels seem seems report reports reported describe describes described complain complains complained ' +
+    'mention mentions mentioned state states stated say says said experience experiences experienced'
+  )
+    .split(' ')
+    .map(nearStem),
+);
+
+function isNearRepeat(candidate: NearForm, held: readonly NearForm[], extraFiller: ReadonlySet<string> = new Set()): boolean {
   if (candidate.stems.size + candidate.numbers.size < NEAR_REPEAT_MIN_TOKENS) return false;
   return held.some((form) => {
     if (![...candidate.numbers].every((number) => form.numbers.has(number))) return false;
     if (![...candidate.negations].every((word) => form.negations.has(word))) return false;
-    const added = [...candidate.stems].filter((stem) => !form.stems.has(stem) && !NEAR_REPEAT_FILLER.has(stem));
+    const added = [...candidate.stems].filter((stem) => !form.stems.has(stem) && !NEAR_REPEAT_FILLER.has(stem) && !extraFiller.has(stem));
     return candidate.stems.size > 0 && added.length === 0 && form.negations.size <= candidate.negations.size;
   });
 }
@@ -1555,6 +1577,23 @@ const GREETING_ONLY =
  */
 const QUESTION_NARRATION =
   /^(?:the )?(?:(?:patient|doctor|clinician|physician|provider|nurse|consultant)(?: was| has been| had been)? (?:asked|enquired|inquired|questioned) (?:about|regarding)\b|(?:doctor|clinician|physician|provider|nurse|consultant) (?:asked|enquired|inquired|questioned) (?:if|whether)\b|patient (?:was|has been|had been) (?:asked|questioned) (?:if|whether)\b)/;
+/**
+ * TASK-1092 lane N2 (F9 c) — e2e r17 rerun, encounter 1: Family History read "- Family history of heart
+ * disease: Asked about parents or brothers having heart attacks." — the same narrated question with NO
+ * subject, which the rule above (it names who asked) let through. A subject-less "Asked about / whether /
+ * if …" is a narrated question too, unless the sentence carries the answer ("Asked about chest pain at
+ * rest, which the patient denied.").
+ */
+const BARE_QUESTION_NARRATION =
+  /^(?:also )?(?:asked|enquired|inquired|questioned)(?: (?:the patient|him|her|them))? (?:about|whether|if|regarding)\b/;
+const ANSWER_IN_SENTENCE =
+  /\b(?:which|who|denie[sd]|deny|denying|confirm\w*|report\w*|said|says|stated?|answer\w*|repl\w*|respond\w*|admit\w*|negative|positive|yes|no)\b/;
+
+function isNarratedQuestion(form: string): boolean {
+  if (QUESTION_NARRATION.test(form)) return true;
+  const bare = BARE_QUESTION_NARRATION.exec(form);
+  return bare !== null && !ANSWER_IN_SENTENCE.test(form.slice(bare[0].length));
+}
 const SENTENCE_LABEL = /^[^:]{1,60}: /;
 /**
  * TASK-1079 r15 lane V (e) — e2e r15 (UI15A): Presenting Complaints read "Patient reported being okay and
@@ -1610,7 +1649,7 @@ function withoutNonAnswers(
       const survivors = sentences.filter((sentence) => {
         const form = placeholderForm(sentence.text);
         // TASK-1079 r15 lane V (a, e) — a narrated question, and small talk, are no note text.
-        if (QUESTION_NARRATION.test(form.replace(SENTENCE_LABEL, ''))) {
+        if (isNarratedQuestion(form.replace(SENTENCE_LABEL, ''))) {
           questionDropped = true;
           return false;
         }
@@ -2775,33 +2814,174 @@ function withStatedOrdersInPlan(
   turn: ParsedTurn,
   compiled: CompiledDocumentTemplate,
   existing: ReadonlyMap<string, string>,
-  transcript: string,
+  grounding: TurnGrounding,
 ): ParsedTurn {
   const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
-  const home = compiled.sectionKeys.find((key) => isCurrentPlanSection(key, titles.get(key) ?? key));
-  const section = home ? turn[home] : undefined;
-  if (!home || !section || (section.addition === undefined && section.revision === undefined)) return turn;
+  const titleOf = (key: string) => titles.get(key) ?? key;
+  const home = compiled.sectionKeys.find((key) => isCurrentPlanSection(key, titleOf(key)));
+  if (!home) return turn;
+  // TASK-1092 lane N2 (F9 e) — every turn that writes something, not only one that writes the plan: e2e
+  // r17 rerun encounter 2's last turns wrote Treatment History and Education, and the amlodipine, the
+  // stress test, the diet advice, the follow-up and the safety net never reached the live note. A quiet
+  // turn stays quiet.
+  if (!Object.values(turn).some((section) => section.addition !== undefined || section.revision !== undefined)) return turn;
   const planKeys = compiled.sectionKeys.filter(
-    (key) => key === home || (routableSectionKind(key, titles.get(key) ?? key) !== undefined && !NOT_CURRENT_PLAN_SECTION.test(sectionWords(key, titles.get(key) ?? key))),
+    (key) => key === home || (routableSectionKind(key, titleOf(key)) !== undefined && !NOT_CURRENT_PLAN_SECTION.test(sectionWords(key, titleOf(key)))),
   );
-  const planText = planKeys.flatMap((key) => [existing.get(key) ?? '', turn[key]?.addition ?? '', turn[key]?.revision ?? '']).join('\n');
+  const followUp = planKeys.find((key) => routableSectionKind(key, titleOf(key)) === 'follow-up') ?? home;
+  const educationKeys = compiled.sectionKeys.filter((key) => EDUCATION_SECTION.test(sectionWords(key, titleOf(key))) && !planKeys.includes(key));
+  const textsOf = (keys: readonly string[]) => keys.flatMap((key) => [existing.get(key) ?? '', turn[key]?.addition ?? '', turn[key]?.revision ?? '']);
+  const planText = textsOf(planKeys).join('\n');
   // One item per ORDER: a run-together utterance ("… an HbA1c for diabetes I am also starting Aspirin …")
   // restates as one item, and one order of it already in the plan must not hide the other.
-  const items = statedPlanItems(transcript)
+  // TASK-1092 lane N2 (F9 e) — utterance by utterance when the caller supplied them: ASR finals carry no
+  // closing stop, so the joined transcript ran "… starting amlodipine 5mg once daily Will the amlodipine
+  // make me dizzy?" into ONE sentence, which ends in "?" and was read as a question.
+  const orderSources = grounding.utterances?.length ? grounding.utterances.map((utterance) => utterance.text) : [grounding.transcript];
+  const orders = orderSources
+    .flatMap((source) => statedPlanItems(source))
     .flatMap((item) => splitSentences(item).map((sentence) => sentence.text.trim()))
     .filter((item) => item.length > 0)
+    // TASK-1092 lane N2 (F9 e) — "Because the sugars are high, increasing Metformin …": the order behind
+    // a lead clause opens the item, the clause follows it.
+    .map(withOrderFirst)
     // A run-together utterance leaves sentences that are not orders ("And pulse is 88."): only a
     // sentence that opens with the ordering verb itself (note voice: "Ordering …", "Starting …") is one.
     .filter((item) => new RegExp(`^${CLINICIAN_ACTION}[a-z]*\\b`, 'i').test(item))
     .map((item) => (/[.!]$/.test(item) ? item : `${item}.`))
     .filter((item) => !orderAlreadyWritten(item, planText));
-  if (items.length === 0) return turn;
-  const line = items.join(' ');
-  const contribution: TurnSection =
-    section.revision !== undefined && section.addition === undefined
-      ? { ...section, revision: `${section.revision.trim()} ${line}` }
-      : { ...section, addition: section.addition?.trim() ? `${section.addition.trim()} ${line}` : line };
-  return { ...turn, [home]: contribution };
+  // TASK-1092 lane N2 (F9 a, e) — and the doctor's advice, follow-up and safety net, which the plan and
+  // the education (stored and this turn) do not already carry.
+  const held = new Set(stemsOf(textsOf([...planKeys, ...educationKeys]).join('\n')));
+  const heldEmergency = textsOf([...planKeys, ...educationKeys]).some((text) => EMERGENCY_DESTINATION.test(text));
+  for (const item of orders) for (const stem of stemsOf(item)) held.add(stem);
+  const toHome: string[] = [...orders];
+  const toFollowUp: string[] = [];
+  for (const advice of statedAdvice(grounding)) {
+    if (adviceAlreadyWritten(advice, held, heldEmergency)) continue;
+    (advice.kind === 'advice' ? toHome : toFollowUp).push(advice.text);
+    for (const stem of stemsOf(advice.text)) held.add(stem);
+  }
+  let next: ParsedTurn = turn;
+  for (const [key, lines] of [
+    [home, toHome],
+    [followUp, toFollowUp],
+  ] as const) {
+    if (lines.length === 0) continue;
+    const section = next[key] ?? {};
+    const line = lines.join(' ');
+    const contribution: TurnSection =
+      section.revision !== undefined && section.addition === undefined
+        ? { ...section, revision: `${section.revision.trim()} ${line}` }
+        : { ...section, addition: section.addition?.trim() ? `${section.addition.trim()} ${line}` : line };
+    next = { ...next, [key]: contribution };
+  }
+  return next;
+}
+
+/** `Because the sugars are high, increasing X …` → `Increasing X …, because the sugars are high.` */
+function withOrderFirst(item: string): string {
+  if (new RegExp(`^${CLINICIAN_ACTION}[a-z]*\\b`, 'i').test(item)) return item;
+  const order = new RegExp(`^([^,;]{3,80}),\\s+(${CLINICIAN_ACTION}[a-z]*\\b.*?)[.!]?$`, 'i').exec(item);
+  if (!order) return item;
+  const lead = order[1]!.trim();
+  const leadVoiced = /^\p{Lu}\p{Lu}/u.test(lead) ? lead : lead.replace(/^\p{Lu}/u, (letter) => letter.toLowerCase());
+  return `${capitalised(order[2]!.trim())}, ${leadVoiced}.`;
+}
+
+/**
+ * TASK-1092 lane N2 (F9 a, e) — the doctor's own advice, follow-up and safety net, in note voice. Read
+ * only from the utterances the CLINICIAN spoke ({@link TurnGrounding.utterances}): without speaker labels
+ * a "please …" could be anyone's, and nothing is guessed. Question sentences of an utterance are not part
+ * of it. Kinds:
+ *  - `safety-net` — {@link SAFETY_NET_ADVICE} ("go straight to the emergency department", "very important
+ *    if …");
+ *  - `follow-up` — {@link ROUTING_ORDER} ("review in 4 weeks", "come back with the results");
+ *  - `advice` — "please <do something>" ("Please cut down on sweets and rice and walk 30 minutes daily").
+ * Courtesies ("please sit down", "please have a seat") are none of them. An utterance that still speaks
+ * after restating (`I`, `me`, `my`, `we` …) is not written.
+ */
+type AdviceKind = 'safety-net' | 'follow-up' | 'advice';
+interface StatedAdvice {
+  readonly kind: AdviceKind;
+  readonly text: string;
+}
+const ADVICE_PLEASE = /^please\s+(?!(?:sit|have a seat|take a seat|come in|lie down|wait|tell me|let me|go ahead)\b)/i;
+const ADVICE_LEAD = /^(?:(?:but|and|so|also|now|then|okay|ok|alright|right|good|fine)\b[\s,.!]*)+/i;
+const ADVICE_IMPERATIVE = /^(?:come|go|call|return|avoid|walk|use|cut|stop|keep|bring|attend|seek|do not|don't)\b/i;
+const EMERGENCY_DESTINATION = /\b(?:emergency|casualty|ambulance)\b/i;
+const SECOND_PERSON_VERB: Readonly<Record<string, string>> = {
+  feel: 'feels',
+  get: 'gets',
+  have: 'has',
+  need: 'needs',
+  are: 'is',
+  notice: 'notices',
+  develop: 'develops',
+  experience: 'experiences',
+};
+/** Words an advice line shares with any other advice: never what decides it is already written. */
+const ADVICE_FILLER: ReadonlySet<string> = new Set(['advised', 'advise', 'advice', 'patient', 'please'].map(nearStem));
+const ADVICE_HELD_SHARE = 0.6;
+
+function inAdviceVoice(text: string): string {
+  return text
+    .replace(/\s+to me\b/gi, '')
+    .replace(
+      /\byou (feel|get|have|need|are|notice|develop|experience)\b/gi,
+      (_, verb: string) => `the patient ${SECOND_PERSON_VERB[verb.toLowerCase()]}`,
+    )
+    .replace(/\byour\s+/gi, '')
+    .replace(/\byou\b/gi, 'the patient')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function statedAdvice(grounding: TurnGrounding): StatedAdvice[] {
+  const utterances = grounding.utterances;
+  if (!utterances || !utterances.some((utterance) => utterance.speaker)) return [];
+  const found: StatedAdvice[] = [];
+  for (const utterance of utterances) {
+    if (!utterance.speaker || !CLINICIAN_SPEAKER.test(utterance.speaker)) continue;
+    const parts = splitSentences(utterance.text)
+      .map((sentence) => sentence.text.trim())
+      // "Do not wait" opens like a question ("Do …") and is the instruction itself.
+      .filter((text) => text.length > 0 && (!isQuestionUtterance(text) || (!/\?/.test(text) && /^(?:do not|don't)\b/i.test(text))))
+      .map((text, index) => (index === 0 ? text.replace(CONVERSATIONAL_LEAD, '').replace(ADVICE_LEAD, '').trim() : text))
+      .map((text) => text.replace(/[.!;,\s]+$/, ''))
+      .filter((text) => text.length > 0);
+    if (parts.length === 0) continue;
+    const whole = parts.join(' ');
+    const kind: AdviceKind | undefined = SAFETY_NET_ADVICE.test(whole)
+      ? 'safety-net'
+      : ROUTING_ORDER.test(whole) || /^review\b/i.test(parts[0]!)
+        ? 'follow-up'
+        : ADVICE_PLEASE.test(parts[0]!)
+          ? 'advice'
+          : undefined;
+    if (!kind) continue;
+    const [first, ...rest] = parts.map(inAdviceVoice);
+    const joined = [first!, ...rest.map((part) => part.replace(/^\p{Lu}(?!\p{Lu})/u, (letter) => letter.toLowerCase()))].join('; ');
+    let text: string;
+    if (ADVICE_PLEASE.test(joined)) text = `Advised to ${joined.replace(/^please\s+/i, '')}`;
+    else if (ADVICE_IMPERATIVE.test(joined) && !/^review\b/i.test(joined)) text = `Advised to ${joined.replace(/^\p{Lu}/u, (l) => l.toLowerCase())}`;
+    else if (kind === 'follow-up') text = capitalised(joined);
+    else text = `Advised: ${joined.replace(/^\p{Lu}(?!\p{Lu})/u, (letter) => letter.toLowerCase())}`;
+    if (STILL_SPEAKING.test(text)) continue;
+    found.push({ kind, text: `${text}.` });
+  }
+  return found;
+}
+
+function stemsOf(text: string): string[] {
+  return contentTokens(withSpokenNumbersAsDigits(stripMarkdownEmphasis(text))).map((token) => (NUMBER_TOKEN.test(token) ? token : nearStem(token)));
+}
+
+function adviceAlreadyWritten(advice: StatedAdvice, held: ReadonlySet<string>, heldEmergency: boolean): boolean {
+  if (advice.kind === 'safety-net' && heldEmergency && EMERGENCY_DESTINATION.test(advice.text)) return true;
+  const stems = stemsOf(advice.text).filter((stem) => !ADVICE_FILLER.has(stem));
+  if (stems.length === 0) return true;
+  return stems.filter((stem) => held.has(stem)).length / stems.length >= ADVICE_HELD_SHARE;
 }
 
 /**
@@ -3387,7 +3567,8 @@ function withSentencesInBestSection(turn: ParsedTurn, compiled: CompiledDocument
         const repeat =
           heldKeys.has(normaliseForComparison(sentence.text)) ||
           heldMatch.some((candidate) => sentencesMatch(form, candidate)) ||
-          isNearRepeat(nearForm(sentence.text), heldNear);
+          // TASK-1092 lane N2 (F9 d) — "feeling a bit tired" repeats "being a bit tired".
+          isNearRepeat(nearForm(sentence.text), heldNear, REPORTING_VERB_FILLER);
         return !repeat;
       });
       if (kept.length !== sentences.length) write(key, field, rejoin(kept));
@@ -3779,6 +3960,142 @@ function withoutClinicianQuestionsNarratedAsPatients(turn: ParsedTurn, grounding
   return changed ? next : turn;
 }
 
+// =================================================================================================
+// TASK-1092 lane N2 (e2e r17 rerun, F9) — what the consultation did not say is not written as if it had
+// =================================================================================================
+
+/** `turn` without the sentences `drop` answers true for (additions and revisions alike). */
+function withoutSentencesWhere(turn: ParsedTurn, drop: (sentence: string) => boolean): ParsedTurn {
+  const next: Record<string, TurnSection> = {};
+  let changed = false;
+  for (const [key, section] of Object.entries(turn)) {
+    const kept: MutableTurnSection = { ...section };
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      const sentences = splitSentences(value);
+      const survivors = sentences.filter((sentence) => !isEligibleSentence(sentence.text) || !drop(sentence.text));
+      if (survivors.length === sentences.length) continue;
+      changed = true;
+      const text = survivors
+        .map((sentence) => `${sentence.text}${sentence.separator}`)
+        .join('')
+        .trim();
+      if (text.length > 0) kept[field] = text;
+      else delete kept[field];
+    }
+    if (kept.revision === undefined) delete kept.contradiction;
+    if (kept.addition !== undefined || kept.revision !== undefined) next[key] = kept;
+    else changed = true;
+  }
+  return changed ? next : turn;
+}
+
+/** A sentence's comparison form without its bullet and its "<label>: " lead. */
+function narrationForm(sentence: string): string {
+  return placeholderForm(sentence).replace(SENTENCE_LABEL, '');
+}
+
+/**
+ * (b) e2e r17 rerun, encounter 1: Patient Education & Consent read "Consent obtained for discussion of
+ * allergies." — nobody in the consultation spoke of consent. A sentence claiming consent stands only
+ * when a line the clinician said (the whole transcript, without speaker labels) speaks of consent,
+ * agreement or permission.
+ */
+const CONSENT_CLAIM = /\bconsent(?:s|ed|ing)?\b/i;
+const CONSENT_SPOKEN = /\b(?:consent\w*|agree\w*|permission)\b/i;
+
+/**
+ * (g) e2e r17 rerun, encounter 2: Plan of Care – Current read "The patient reported that he should stop
+ * going to the office if he climbs those stairs every day …" — the wife's QUESTION ("Doctor, Should he
+ * stop going to the office he climbs those stairs every day", on the patient's microphone). A "the
+ * patient reported / said / stated …" sentence whose words a QUESTION of the transcript carries
+ * ({@link REPORTED_QUESTION_MATCH}, more than any statement does) is a question, not a report.
+ */
+const REPORTED_LEAD =
+  /^(?:the )?patient (?:also |then )?(?:reported|reports|said|says|stated|states|mentioned|mentions|told|tells|explained)(?: (?:the doctor|us))?(?: that)?\b/;
+/** A vocative before a question ("Doctor, should he …"). */
+const VOCATIVE_LEAD = /^(?:(?:doctor|dr|sir|madam|ma'am|nurse)\.?\s*,?\s+)/i;
+const REPORTED_QUESTION_MATCH = 0.5;
+
+/**
+ * (f) e2e r17 rerun, encounter 2: Treatment History & Response read "The patient confirmed taking
+ * Metformin 1000mg twice daily in the morning." — this visit RAISED metformin to 1000 mg ("I am
+ * increasing Metformin to 1000mg twice daily"). A sentence saying the patient takes a drug at a dose the
+ * transcript changes or starts it at (a non-question line naming the drug, the dose and a change verb)
+ * states a dose nobody was taking yet; it is not written.
+ */
+const TAKING_CLAIM = /\b(?:taking|takes|took|is on|was on|has been on|have been on|uses|using)\b/i;
+const NOTE_DRUG_DOSE = /\b([a-z][a-z-]{2,})\s+(\d[\d,]*(?:\.\d+)?)\s*(?:mg|mcg|µg|g|ml|iu|units?|milligrams?|micrograms?)\b/gi;
+const DOSE_CHANGE_VERB = /\b(?:increas|decreas|reduc|rais|lower|chang|switch|titrat|doubl|halv|start)\w*/i;
+
+function digitsOf(value: string): string {
+  return value.replace(/,/g, '');
+}
+
+function clinicianLines(grounding: TurnGrounding): string[] {
+  const utterances = grounding.utterances;
+  if (utterances && utterances.some((utterance) => utterance.speaker)) {
+    return utterances.filter((utterance) => utterance.speaker && CLINICIAN_SPEAKER.test(utterance.speaker)).map((utterance) => utterance.text);
+  }
+  return [grounding.transcript];
+}
+
+/** Every transcript sentence, from the utterances when the caller supplied them. */
+function transcriptSentences(grounding: TurnGrounding): string[] {
+  const texts = grounding.utterances?.map((utterance) => utterance.text) ?? [grounding.transcript];
+  return texts.flatMap((text) => splitSentences(text).map((sentence) => sentence.text));
+}
+
+function isAskedLine(text: string): boolean {
+  return isQuestionUtterance(text.trim().replace(VOCATIVE_LEAD, ''));
+}
+
+function claimStems(text: string): string[] {
+  return contentTokens(text)
+    .filter((token) => !NUMBER_TOKEN.test(token))
+    .map(nearStem)
+    .filter((stem) => !NEAR_REPEAT_FILLER.has(stem));
+}
+
+function withoutUnspokenNarration(turn: ParsedTurn, grounding: TurnGrounding): ParsedTurn {
+  const consentSpoken = clinicianLines(grounding).some((line) => CONSENT_SPOKEN.test(line));
+  const lines = transcriptSentences(grounding).map((text) => ({ asked: isAskedLine(text), stems: new Set(claimStems(text)) }));
+  const changedDoses = transcriptSentences(grounding)
+    .filter((text) => !/\?\s*$/.test(text) && DOSE_CHANGE_VERB.test(text))
+    .map((text) => withSpokenNumbersAsDigits(text).toLowerCase());
+
+  const reportedQuestion = (form: string): boolean => {
+    const lead = REPORTED_LEAD.exec(form);
+    if (!lead) return false;
+    const stems = claimStems(form.slice(lead[0].length));
+    if (stems.length === 0) return false;
+    let asked = 0;
+    let stated = 0;
+    for (const line of lines) {
+      const share = stems.filter((stem) => line.stems.has(stem)).length / stems.length;
+      if (line.asked) asked = Math.max(asked, share);
+      else stated = Math.max(stated, share);
+    }
+    return asked >= REPORTED_QUESTION_MATCH && asked > stated;
+  };
+  const changedDoseTaken = (sentence: string): boolean => {
+    if (!TAKING_CLAIM.test(sentence)) return false;
+    for (const match of sentence.matchAll(NOTE_DRUG_DOSE)) {
+      const drug = new RegExp(`\\b${match[1]!.toLowerCase()}\\b`);
+      const dose = new RegExp(`(?<![\\d.,])${digitsOf(match[2]!).replace('.', '\\.')}(?![\\d.])`);
+      if (changedDoses.some((line) => drug.test(line) && dose.test(digitsOf(line)))) return true;
+    }
+    return false;
+  };
+
+  return withoutSentencesWhere(turn, (sentence) => {
+    const form = narrationForm(sentence);
+    if (CONSENT_CLAIM.test(form) && !consentSpoken) return true;
+    return reportedQuestion(form) || changedDoseTaken(sentence);
+  });
+}
+
 /**
  * A `revision` without a `contradiction` set aside when the same section also carries an `addition`.
  *
@@ -4125,7 +4442,8 @@ export function applyTurn(
   const nonAnswers = withoutNonAnswers(withoutPlaceholders(copies?.turn ?? cleanTurn(rawTurn)), compiled, grounding?.transcript, existing);
   const justified = withoutUnjustifiedRevisions(
     // TASK-1079 r17 lane L (f) — a clinician's question narrated as the patient's is no note text.
-    grounding ? withoutClinicianQuestionsNarratedAsPatients(nonAnswers, grounding) : nonAnswers,
+    // TASK-1092 lane N2 (F9 b, f, g) — nor a consent, a question, or a dose the consultation never stated as such.
+    grounding ? withoutUnspokenNarration(withoutClinicianQuestionsNarratedAsPatients(nonAnswers, grounding), grounding) : nonAnswers,
     existing,
   );
   // TASK-1074 item 4 — then repeats routed to their home section (owner decision 2026-10-18).
@@ -4169,7 +4487,7 @@ export function applyTurn(
     : undefined;
   // TASK-1079 r15 lane V (c) — the stated orders in a plan the turn wrote without one.
   const ordersGuarded = grounding
-    ? withStatedOrdersInPlan(familyGuarded ?? planGuarded?.turn ?? grounded?.turn ?? routed, compiled, existing, grounding.transcript)
+    ? withStatedOrdersInPlan(familyGuarded ?? planGuarded?.turn ?? grounded?.turn ?? routed, compiled, existing, grounding)
     : undefined;
   // TASK-1079 r13 lane V (e) — each live sentence in its best section only; r14 lane V (d) — and
   // safety-net advice in the plan; r15 lane V (d) — and a result once, in the results.

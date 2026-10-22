@@ -191,3 +191,27 @@ route or DTO change.
 
 Change History: 2026-10-22 — lane UI.
 - 2026-10-22 — lane NOTE (N6, N7, F4, F13, X2, X4, X5) implemented on `task-1092-note`; status of those findings: Review.
+
+### Lane N2 (branch `task-1092-n2`): F9, X3, X6, the degrade-path guidance echo
+
+Fixtures are the rerun's own frames (`.e2e-tools/t1079/r14/out/{e1-R17CA,e2-R17CB}.jsonl`: finals with `speaker_label`, `section.patch` turns, each turn's transcript cut at its `summary.snapshot` `lastSegmentId`) and notes (`note-R17CA-v1.md`, `note-R17CB-v1.md`, `note-R17CB-section-regen.md`). Templates untouched; no model call.
+
+**F9 (live note, `turn-contract.ts`)**
+- (a, e) Root cause, three parts: the stated-orders rule ran only on a turn that wrote the plan (e2's last turns wrote Treatment History / Education); it read the JOINED transcript, where ASR finals carry no closing stop, so "…starting amlodipine 5mg once daily Will the amlodipine make me dizzy?" was one sentence ending in "?" and skipped as a question; and an order behind a lead clause ("Because the sugars are high, I am increasing …") was filtered out. Now: every non-quiet turn; per utterance when the speakers are known; the order is put first ("Starting amlodipine 5mg once daily, for the blood pressure."). It also covers the clinician's advice ("please …" → "Advised to …"), follow-up ("Review in 4 weeks …", to the follow-up section when the template has one) and safety net ("Advised: very important if …; … go straight to the emergency department; do not wait.") — from CLINICIAN utterances only (without speaker labels nothing is guessed), when the plan / follow-up / education (stored + turn) do not already carry ≥60% of its words (a safety net: any emergency destination already written).
+- (b) A consent claim stands only when a clinician line (the transcript, without labels) speaks of consent / agreement / permission.
+- (c) The r15 narrated-question rule needed a subject ("the doctor asked about"); a subject-less "Asked about / whether / if …" with no answer in the sentence is a narrated question too (the family denial is then written by the r15 rule).
+- (d) The complaint-repeat rule in narrative sections now ignores reporting verbs ("being" / "feeling" / "reports"), so "Patient reports feeling a bit tired." does not repeat "… being a bit tired." under History of Illness.
+- (f) "The patient confirmed taking Metformin 1000mg …": a "taking" claim for a drug at a dose a non-question line changes or starts it at is not written.
+- (g) A "the patient reported / said …" sentence whose words a QUESTION of the transcript carries (≥50%, more than any statement; a vocative "Doctor," is read past) is not written.
+- Degrade path: `wholeDocumentAsTurn` applies `withoutTemplateEchoes` per section (by its key), with or without grounding.
+
+**X3 (harness, section regenerate)**
+- Post-pass `_continued_changes_reworded`: in a "Continue <drug list>" sentence, a drug the CURRENT encounter's clinician lines changed ("increasing Metformin to …") or started at a dose ("starting amlodipine 5mg") is written as the change ("Metformin increased to 1000 milligrams … [S79 E2, S69 E2]", "Amlodipine started at 5mg … [S79 E2, S70 E2]"); the rest keep "Continue". This also clears the guard's "increased".
+- Guard: "Referral" / "referring" / "referred" share the action stem `refer` (non-content), so a present referral line is no lost "Referral". The diet advice was not written back because "minutes" (the regenerate's "Lasts more than 15 minutes") made it read as already stated: duration unit words are filler, like "milligrams"; the advice is now restored.
+- The run's "Referral" was grounded by encounter 2's clinician case note ("stress test referral to cardiology; diet counselling booked", `script.json`); the test adds it as the [R2] results row.
+
+**X6 (harness post-pass)** `_ruled_out_as_not_suspected`: a "<condition> ruled out / excluded" whose cited lines state no result that rules it out ("no signs of", "ruled out", "negative for") and either the claim says "pending" or a cited line only doubts it / defers to tests ("I do not think …", "we need tests", "must rule out") becomes "<condition> not suspected at this time; tests ordered".
+
+Tests: `realtime/__tests__/turn-contract.e2e-r17c.task1092-n2.test.ts` (20), `harness/tests/unit/note_plan/test_postpass_task1092_n2.py` (10).
+
+Change History: 2026-10-22 — lane N2 (F9 rerun items, X3, X6, degrade-path echo filter) implemented on `task-1092-n2`; status of those findings: Review.
