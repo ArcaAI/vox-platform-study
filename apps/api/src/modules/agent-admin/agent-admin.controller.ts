@@ -1,5 +1,6 @@
 import {
   AsrLanguageCapabilityService,
+  AgentArchiveResponse,
   AgentBundleResponse,
   AgentResponse,
   AgentTagSuggestionResponse,
@@ -294,6 +295,43 @@ export class AgentAdminController {
   @ApiResponse({ status: 404, description: 'Not found (or cross-tenant).' })
   async deprecate(@Param('id') id: string): Promise<AgentResponse> {
     return this.agentService.deprecate(id);
+  }
+
+  /**
+   * TASK-1094 M11 (OD-1) — archive a whole agent LINEAGE (every live version of the slug): hidden
+   * from the register, the invocation plane and the resolvers, reversible with `:slug/restore`.
+   * A state transition on a lineage (no single `_version`), so no If-Match — the `deprecate` call.
+   */
+  @Post(':slug/archive')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Archive an agent lineage (all versions of the slug)',
+    description:
+      'Soft and reversible: every live version row of the slug is set ARCHIVED, so the lineage leaves the register (list it with ' +
+      '`GET admin/agents/lineages?archived=true`), the invocation plane and assignment resolution. Refused with 409 `AGENT_IN_USE` ' +
+      'while the slug is assigned in this tenant or named by a `core.agent` node of a PUBLISHED workflow version; the body lists ' +
+      '`blockers.assignments` and `blockers.workflows`.',
+  })
+  @ApiParam({ name: 'slug', type: String, description: 'The caller tenant’s own agent lineage slug.' })
+  @ApiResponse({ status: 200, type: AgentArchiveResponse })
+  @ApiResponse({ status: 404, description: 'No live lineage with this slug in the caller tenant (also returned for another tenant’s agent).' })
+  @ApiResponse({ status: 409, description: '`AGENT_IN_USE` — still assigned or referenced by a PUBLISHED workflow; `blockers` lists both.' })
+  async archiveLineage(@Param('slug') slug: string): Promise<AgentArchiveResponse> {
+    return this.agentService.archiveLineage(slug);
+  }
+
+  /** TASK-1094 M11 (OD-1) — restore an archived lineage (every ARCHIVED version back to ENABLED). */
+  @Post(':slug/restore')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Restore an archived agent lineage',
+    description: 'Every ARCHIVED version row of the slug returns to ENABLED, with its publish state and ACTIVE version unchanged.',
+  })
+  @ApiParam({ name: 'slug', type: String, description: 'The caller tenant’s own archived agent lineage slug.' })
+  @ApiResponse({ status: 200, type: AgentArchiveResponse })
+  @ApiResponse({ status: 404, description: 'No archived lineage with this slug in the caller tenant (also returned for another tenant’s agent).' })
+  async restoreLineage(@Param('slug') slug: string): Promise<AgentArchiveResponse> {
+    return this.agentService.restoreLineage(slug);
   }
 
   // =========================================================================

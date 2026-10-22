@@ -12,6 +12,7 @@ import { encodePathSegment } from '../../core/url';
 import { AdminResource } from './admin-resource';
 import type { AdminListOptions, AdminListQuery, AdminRequestOptions, IfMatchPrecondition, PaginatedPage } from './admin-resource';
 import type {
+  AgentArchiveResponse,
   AgentAssignmentResponse,
   AgentBundleResponse,
   AgentLineageResponse,
@@ -45,7 +46,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controllers AgentAdminController, AgentAssignmentAdminController, AgentPromoteToSystemController, AgentRunHistoryController
- * (28 routes). Several controllers sharing one scope share one
+ * (30 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -345,6 +346,22 @@ export class AdminAgentResource extends AdminResource {
   }
 
   /**
+   * Archive an agent lineage (all versions of the slug)
+   *
+   * Soft and reversible: every live version row of the slug is set ARCHIVED, so the lineage leaves the register (list it with `GET admin/agents/lineages?archived=true`), the invocation plane and assignment resolution. Refused with 409 `AGENT_IN_USE` while the slug is assigned in this tenant or named by a `core.agent` node of a PUBLISHED workflow version; the body lists `blockers.assignments` and `blockers.workflows`.
+   *
+   * `POST /api/v1/admin/agents/{slug}/archive` — `AgentAdminController.archiveLineage`.
+   */
+  archiveLineage(slug: string, options: AdminRequestOptions = {}): Promise<AgentArchiveResponse> {
+    return this.request<AgentArchiveResponse>({
+      method: 'POST',
+      path: `admin/agents/${encodePathSegment(String(slug))}/archive`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
    * Clone a SYSTEM template or any visible agent into a NEW lineage
    *
    * Creates a DRAFT under `newSlug`, copying the source’s configuration and recording where it came from. Reusing the source slug in the same tenant is refused — that would be a new VERSION, which `POST {id}/versions` already is. A same-tenant clone keeps every binding, eval gate included; a clone into ANOTHER tenant (SUPER_ADMIN only) re-resolves the model by slug there and refuses a tenant-owned template or MCP binding rather than writing one the target cannot read.
@@ -373,6 +390,22 @@ export class AdminAgentResource extends AdminResource {
       method: 'GET',
       path: `admin/agents/${encodePathSegment(String(slug))}/export`,
       query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Restore an archived agent lineage
+   *
+   * Every ARCHIVED version row of the slug returns to ENABLED, with its publish state and ACTIVE version unchanged.
+   *
+   * `POST /api/v1/admin/agents/{slug}/restore` — `AgentAdminController.restoreLineage`.
+   */
+  restoreLineage(slug: string, options: AdminRequestOptions = {}): Promise<AgentArchiveResponse> {
+    return this.request<AgentArchiveResponse>({
+      method: 'POST',
+      path: `admin/agents/${encodePathSegment(String(slug))}/restore`,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });
@@ -478,7 +511,7 @@ export class AdminAgentResource extends AdminResource {
    */
   fetchLineages(
     options: AdminListOptions & {
-      query?: AdminListQuery & { task?: 'SPEECH_TO_TEXT' | 'TEXT_GENERATION' | 'TEXT_TO_SPEECH' | 'NAMED_ENTITY_RECOGNITION' };
+      query?: AdminListQuery & { archived?: boolean; task?: 'SPEECH_TO_TEXT' | 'TEXT_GENERATION' | 'TEXT_TO_SPEECH' | 'NAMED_ENTITY_RECOGNITION' };
     } = {},
   ): Promise<PaginatedPage<AgentLineageResponse>> {
     return this.listPage<AgentLineageResponse>('admin/agents/lineages', options);
@@ -495,7 +528,7 @@ export class AdminAgentResource extends AdminResource {
    */
   fetchLineagesIterate(
     options: AdminListOptions & {
-      query?: AdminListQuery & { task?: 'SPEECH_TO_TEXT' | 'TEXT_GENERATION' | 'TEXT_TO_SPEECH' | 'NAMED_ENTITY_RECOGNITION' };
+      query?: AdminListQuery & { archived?: boolean; task?: 'SPEECH_TO_TEXT' | 'TEXT_GENERATION' | 'TEXT_TO_SPEECH' | 'NAMED_ENTITY_RECOGNITION' };
     } = {},
   ): AsyncGenerator<AgentLineageResponse, void, undefined> {
     return this.listAll<AgentLineageResponse>('admin/agents/lineages', options);

@@ -578,6 +578,29 @@
     },
     {
       "controller": "AgentAdminController",
+      "handler": "archiveLineage",
+      "method": "POST",
+      "path": "/api/v1/admin/agents/{slug}/archive",
+      "routePath": "/admin/agents/:slug/archive",
+      "svcScopes": [
+        "svc:admin:agent:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Agent"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AgentAdminController",
       "handler": "clone",
       "method": "POST",
       "path": "/api/v1/admin/agents/{slug}/clone",
@@ -605,6 +628,29 @@
       "method": "GET",
       "path": "/api/v1/admin/agents/{slug}/export",
       "routePath": "/admin/agents/:slug/export",
+      "svcScopes": [
+        "svc:admin:agent:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Agent"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AgentAdminController",
+      "handler": "restoreLineage",
+      "method": "POST",
+      "path": "/api/v1/admin/agents/{slug}/restore",
+      "routePath": "/admin/agents/:slug/restore",
       "svcScopes": [
         "svc:admin:agent:manage"
       ],

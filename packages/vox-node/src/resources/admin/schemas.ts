@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 663 component schemas the generated surface transitively
+ * Only the 664 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -155,6 +155,14 @@ export interface AdoptTenantBucketRequest {
   tenantId: string;
 }
 
+export interface AgentArchiveResponse {
+  /** true after archive, false after restore. */
+  archived: boolean;
+  slug: string;
+  /** How many version rows of the lineage changed state. */
+  versionCount: number;
+}
+
 export interface AgentAssignmentResponse {
   agentSlug: string;
   /** ISO timestamp */
@@ -255,6 +263,8 @@ export interface AgentLineageOriginResponse {
 
 export interface AgentLineageResponse {
   active?: AgentLineageActiveResponse;
+  /** TASK-1094 — true when the lineage is ARCHIVED (listed only with `archived=true`). */
+  archived?: boolean;
   assignment: AgentLineageAssignmentResponse;
   deprecatedCount: number;
   draft?: AgentLineageDraftResponse;

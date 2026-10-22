@@ -776,6 +776,27 @@
         ],
         "type": "object"
       },
+      "AgentArchiveResponse": {
+        "properties": {
+          "archived": {
+            "description": "true after archive, false after restore.",
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "versionCount": {
+            "description": "How many version rows of the lineage changed state.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "slug",
+          "archived",
+          "versionCount"
+        ],
+        "type": "object"
+      },
       "AgentAssignmentResponse": {
         "properties": {
           "agentSlug": {
@@ -1102,6 +1123,10 @@
             ],
             "nullable": true,
             "type": "object"
+          },
+          "archived": {
+            "description": "TASK-1094 — true when the lineage is ARCHIVED (listed only with `archived=true`).",
+            "type": "boolean"
           },
           "assignment": {
             "$ref": "#/components/schemas/AgentLineageAssignmentResponse"
