@@ -37,7 +37,7 @@ export function ActiveBadge({ active, pinnedVersionNumber, noneActive, className
     return (
       <Badge
         variant="outline"
-        className={cn('text-warning border-warning/40 gap-1', className)}
+        className={cn('text-warning-strong border-warning/40 gap-1', className)}
         title="No published version of this lineage is active, so nothing it is assigned to can resolve."
       >
         <IconAlertTriangle aria-hidden className="size-3" />
@@ -94,7 +94,7 @@ export function AssignmentBadges({ tenantDefault, departmentCount = 0, selectorC
       <span className={cn('inline-flex flex-wrap items-center gap-1', className)}>
         <Badge
           variant="outline"
-          className="text-warning border-warning/40 gap-1"
+          className="text-warning-strong border-warning/40 gap-1"
           title="Nothing resolves to this slug: assignment is department then tenant, and an unresolved chain fails closed rather than falling back."
         >
           <IconAlertTriangle aria-hidden className="size-3" />

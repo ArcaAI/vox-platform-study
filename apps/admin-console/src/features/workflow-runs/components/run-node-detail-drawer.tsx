@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { IconBolt } from '@tabler/icons-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
-import { formatDateTime, formatNumber } from '@/shared/format';
+import { formatDateTime, formatDurationMs, formatNumber } from '@/shared/format';
 import { AttemptGroup } from './attempt-group';
 import { humanizeNodeType } from '../lib/graph-layout';
 import { LoopIterationDrilldown, type LoopIterationState } from './loop-iteration-drilldown';
@@ -127,7 +127,7 @@ export function RunNodeDetailDrawer({
               <dt className="text-muted-foreground">Ended</dt>
               <dd>{rollup.endedAt ? formatDateTime(rollup.endedAt) : 'In progress'}</dd>
               <dt className="text-muted-foreground">Duration</dt>
-              <dd>{rollup.durationMs !== null ? `${formatNumber(rollup.durationMs)} ms` : '—'}</dd>
+              <dd>{rollup.durationMs !== null ? formatDurationMs(rollup.durationMs) : '—'}</dd>
             </dl>
 
             <AttemptGroup rollup={rollup} />

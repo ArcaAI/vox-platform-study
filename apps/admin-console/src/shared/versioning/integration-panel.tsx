@@ -277,7 +277,7 @@ function CodeBlock({ label, caption, code }: { label: string; caption?: string; 
     <div>
       {caption ? <FieldDescription>{caption}</FieldDescription> : null}
       <div className="group/code relative mt-1" role="group" aria-label={label}>
-        <pre className="bg-muted text-foreground overflow-x-auto rounded-md border p-3 font-mono text-xs leading-relaxed">
+        <pre tabIndex={0} role="region" aria-label={`${label} code`} className="bg-muted text-foreground overflow-x-auto rounded-md border p-3 font-mono text-xs leading-relaxed">
           <code>{code}</code>
         </pre>
         <div className="absolute top-2 right-2">

@@ -140,6 +140,17 @@ describe('IntegrationPanel — agent', () => {
     expect(await axe(screen.getByRole('main'))).toHaveNoViolations();
   });
 
+  it('TASK-1092: every code block is a keyboard-focusable named region (scrollable content, WCAG 2.1.1)', () => {
+    renderWithProviders(
+      <main>
+        <IntegrationPanel kind="agent" slug="clinic-summarizer" task="TEXT_GENERATION" versionNumber={2} isActive />
+      </main>,
+    );
+    const block = screen.getByRole('region', { name: 'Node.js (@arcaai/vox-node) snippet code' });
+    expect(block.tagName).toBe('PRE');
+    expect(block.getAttribute('tabindex')).toBe('0');
+  });
+
   it('a speech agent gets the transcriptions route; NER shares the invocations route without the stream note', () => {
     const { unmount } = renderWithProviders(<IntegrationPanel kind="agent" slug="asr" task="SPEECH_TO_TEXT" />);
     expect(screen.getByText('POST /agents/asr/transcriptions')).toBeTruthy();

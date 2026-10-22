@@ -135,3 +135,13 @@ route or DTO change.
 ## Change History
 - 2026-10-21 — ticket opened from the TASK-1080 owner review.
 - 2026-10-22 — lane A (N2/N3/N4) implemented on `task-1092-a`; status of those findings: Review.
+
+### Lane UI (branch `task-1092-ui`)
+
+- **N5 (2nd half)**: `OcrEnrichmentProcessor` now sends the Media row's `mimeType` as the multipart part's content type to NLP `/extract`; plain-text attachments (`text/*`, or `.txt/.md/.csv/.log` with a generic type) are read directly and skip NLP (its extractor handles PDF/images only), so the text reaches `extractedText`.
+- **Run trace 404**: backend root cause — `WorkflowRunService.getRunTrace` called `listSteps`, which 404s on an empty first page ("Trajectory session not found"); a run that exists but has no recorded steps therefore 404'd instead of returning an empty / pruned trace. It now treats that 404 as zero steps. Console: when the trace read is 403/404 the page shows the run header (h1) from `GET admin/workflow-runs/:id` plus "Step details aren't available for this run"; the live trace stream is no longer opened/retried; the generic error path also carries an h1.
+- **Contrast**: `--warning` is a FILL token (yellow with dark foreground); darkening it would break fills. The existing text token `--warning-strong` (5.40:1) is used on the "Unassigned"/state badges instead.
+- Integration code blocks: `tabIndex=0`, `role=region`, `aria-label`. `/ai-models` inventory query resolves `null`, never `undefined`.
+- Small UI: shared `formatDurationMs` (workflow runs list/trace/node drawer/badge, trajectory timeline); runs list no longer shows a second "Showing N of N" next to the header count; developer route strings removed from the prompt Test run panel and the assign-department dialogs; the document-template Preview heading is screen-reader-only beside the version picker.
+
+Change History: 2026-10-22 — lane UI.

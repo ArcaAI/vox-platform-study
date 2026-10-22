@@ -48,6 +48,16 @@ afterEach(() => {
 });
 
 describe('useLastInventoryReport', () => {
+  it('TASK-1092: resolves null (never undefined) when the gateway has no stored report', async () => {
+    const { getLastModelInventory } = await import('../client');
+    vi.mocked(getLastModelInventory).mockResolvedValue(undefined as never);
+
+    const { result } = renderHook(() => useLastInventoryReport(), { wrapper: wrapper(makeClient()) });
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data).toBeNull();
+  });
+
   it('fetches the stored report on mount, so a fresh load has it', async () => {
     const { getLastModelInventory } = await import('../client');
     vi.mocked(getLastModelInventory).mockResolvedValue(REPORT as never);

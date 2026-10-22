@@ -258,8 +258,7 @@ function AssignSlotDialog({
         <DialogHeader>
           <DialogTitle>{department ? `${SLOT_LABEL[slot]} — ${departmentLabel(department)}` : SLOT_LABEL[slot]}</DialogTitle>
           <DialogDescription>
-            Writes the department&apos;s prompt slot. <span className="font-mono text-xs">POST assign-department</span> carries the department row&apos;s
-            version, so a concurrent edit is rejected rather than silently overwritten.
+            Writes the department&apos;s prompt slot. A concurrent edit is rejected rather than silently overwritten.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">

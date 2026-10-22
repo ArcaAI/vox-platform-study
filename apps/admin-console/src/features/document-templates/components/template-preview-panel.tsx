@@ -62,12 +62,15 @@ function jsonText(value: unknown): string {
 
 function PreviewColumn({
   heading,
+  hideHeading = false,
   sections,
   example,
   compiledSchema,
   schemaNote,
 }: {
   heading: string;
+  /** Visually hidden (kept as the region's accessible name) when a picker above already names the version. */
+  hideHeading?: boolean;
   sections: DocumentTemplatePreviewSection[];
   example: Record<string, unknown>;
   compiledSchema?: Record<string, unknown>;
@@ -76,7 +79,7 @@ function PreviewColumn({
   const headingId = `preview-${heading.replace(/\W+/g, '-').toLowerCase()}`;
   return (
     <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-4">
-      <h3 id={headingId} className="text-sm font-semibold">
+      <h3 id={headingId} className={hideHeading ? 'sr-only' : 'text-sm font-semibold'}>
         {heading}
       </h3>
       <Outline id={headingId} sections={sections} />
@@ -153,7 +156,7 @@ export function TemplatePreviewPanel({
           ) : query.error || !query.data ? (
             <ErrorState title="Couldn’t load the preview" error={query.error} onRetry={() => void query.refetch()} />
           ) : (
-            <PreviewColumn heading={pinnedLabel} sections={query.data.sections} example={query.data.example} compiledSchema={query.data.compiledSchema} />
+            <PreviewColumn heading={pinnedLabel} hideHeading={!dirty && ordered.length > 0} sections={query.data.sections} example={query.data.example} compiledSchema={query.data.compiledSchema} />
           )
         ) : null}
         {draftPreview ? (

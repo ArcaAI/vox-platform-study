@@ -348,7 +348,16 @@ export class WorkflowRunService extends BaseService implements IWorkflowRunServi
 
     // ONE bounded trajectory read per run — no per-node query (README
     // acceptance criteria / R8's hard cap).
-    const page = await this.agentTrajectoryService.listSteps(tenantId, entity.sessionId, { limit: maxSteps });
+    // `listSteps` answers 404 for an empty first page (404-over-403 for a session id that
+    // does not exist). The run row was already resolved for THIS tenant above, so here an
+    // empty page just means "no steps recorded" (trajectory capture off, or pruned) — a
+    // valid trace, never a 404 for a run that exists (TASK-1092).
+    const page = await this.agentTrajectoryService
+      .listSteps(tenantId, entity.sessionId, { limit: maxSteps })
+      .catch((error: unknown) => {
+        if (error instanceof NotFoundException) return { items: [], nextCursor: null, hasMore: false, limit: maxSteps };
+        throw error;
+      });
     const steps = page.items;
     const nodes = foldStepsIntoNodeRollups(steps);
 

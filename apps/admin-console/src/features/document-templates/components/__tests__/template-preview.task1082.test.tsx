@@ -151,6 +151,14 @@ describe('Document template detail drawer — Preview tab (TASK-1082)', () => {
     expect(writes).toEqual([]);
   });
 
+  it('TASK-1092: does not repeat the version label beside the version picker (heading stays for assistive tech only)', async () => {
+    stub();
+    renderWithProviders(<DocumentTemplatesScreen />, { searchParams: '?template=t-1&dttab=preview' });
+
+    const heading = await screen.findByRole('heading', { name: 'Version 2 (pinned)' });
+    expect(heading.className).toContain('sr-only');
+  });
+
   it('re-previews when another version is picked', async () => {
     stub();
     renderWithProviders(<DocumentTemplatesScreen />, { searchParams: '?template=t-1&dttab=preview' });

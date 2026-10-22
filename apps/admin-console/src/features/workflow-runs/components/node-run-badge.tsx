@@ -2,7 +2,7 @@
 
 import { IconAlertTriangle, IconCircleCheck, IconCircleMinus, IconCircleX, IconClockExclamation, IconLoader2 } from '@tabler/icons-react';
 import { StatusBadge, type StatusColorRole } from '@arcaai/ui/components/shared/status-badge';
-import { formatNumber } from '@/shared/format';
+import { formatDurationMs, formatNumber } from '@/shared/format';
 import type { RunNodeRollup, TrajectoryStepStatus } from '../api/types';
 
 /**
@@ -56,7 +56,7 @@ export function NodeRunBadge({ rollup, degraded, className }: NodeRunBadgeProps)
           </span>
         ) : null}
       </div>
-      {rollup.durationMs !== null ? <p className="text-muted-foreground mt-0.5 text-xs">{formatNumber(rollup.durationMs)} ms</p> : null}
+      {rollup.durationMs !== null ? <p className="text-muted-foreground mt-0.5 text-xs">{formatDurationMs(rollup.durationMs)}</p> : null}
     </div>
   );
 }
