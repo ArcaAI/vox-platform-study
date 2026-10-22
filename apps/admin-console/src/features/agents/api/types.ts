@@ -184,6 +184,8 @@ export interface Agent {
   tools: Array<Record<string, unknown>> | null;
   compiledConfig: Record<string, unknown> | null;
   compiledConfigChecksum: string | null;
+  /** TASK-1094 M9 — placeholder paths an invocation must supply (recomputed for older artifacts). */
+  requiredVariables?: string[];
   validationReport: AgentValidationReport | null;
   validatedAt: string | null;
   publishedAt: string | null;

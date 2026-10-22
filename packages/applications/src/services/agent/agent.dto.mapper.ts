@@ -52,6 +52,8 @@ export class AgentDtoMapper {
       tools: asArray(entity.tools),
       compiledConfig: asObject(entity.compiledConfig),
       compiledConfigChecksum: entity.compiledConfigChecksum ?? null,
+      // TASK-1094 M9 — the same projection the business summary serves (recomputed for older artifacts).
+      requiredVariables: AgentDtoMapper.requiredVariablesOf(entity),
       validationReport: (asObject(entity.validationReport) as unknown as AgentValidationReportResponse | null) ?? null,
       validatedAt: entity.validatedAt ? entity.validatedAt.toISOString() : null,
       publishedAt: entity.publishedAt ? entity.publishedAt.toISOString() : null,

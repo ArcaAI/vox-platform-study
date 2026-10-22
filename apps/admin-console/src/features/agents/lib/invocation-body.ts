@@ -24,6 +24,8 @@ export interface InvocationPlan {
   variableNames: string[];
   /** Dotted paths UNDER the request's `context` object (root stripped). */
   contextPaths: string[];
+  /** TASK-1094 M9 — each context path's label: the path exactly as the prompt names it (`trigger.context.x`). */
+  contextLabels: Record<string, string>;
   /** Top-level body fields an `input.*` placeholder reads. */
   inputFields: string[];
 }
@@ -41,8 +43,18 @@ function pushUnique(list: string[], value: string): void {
   if (value && !list.includes(value)) list.push(value);
 }
 
-export function planInvocation(agent: { task: AgentTask; inputSchema: Record<string, unknown> | null; compiledConfig: Record<string, unknown> | null }): InvocationPlan {
-  const plan: InvocationPlan = { textField: 'message', variableNames: [], contextPaths: [], inputFields: [] };
+/**
+ * TASK-1094 M9 — `requiredVariables` on the admin response wins: the gateway recomputes it for a row
+ * whose artifact predates the publish-time stamp (every seeded agent), where the raw
+ * `compiledConfig.requiredVariables` is absent and the tab used to render no field at all.
+ */
+export function planInvocation(agent: {
+  task: AgentTask;
+  inputSchema: Record<string, unknown> | null;
+  compiledConfig: Record<string, unknown> | null;
+  requiredVariables?: readonly string[] | null;
+}): InvocationPlan {
+  const plan: InvocationPlan = { textField: 'message', variableNames: [], contextPaths: [], contextLabels: {}, inputFields: [] };
   if (agent.task === 'NAMED_ENTITY_RECOGNITION') {
     plan.textField = 'text';
   } else {
@@ -50,12 +62,18 @@ export function planInvocation(agent: { task: AgentTask; inputSchema: Record<str
     if (properties) plan.textField = 'message' in properties ? 'message' : 'text' in properties ? 'text' : null;
   }
 
-  for (const path of requiredVariablesOf(agent.compiledConfig)) {
+  const required = Array.isArray(agent.requiredVariables)
+    ? agent.requiredVariables.filter((name) => typeof name === 'string' && name.length > 0)
+    : requiredVariablesOf(agent.compiledConfig);
+  for (const path of required) {
     const [root, ...rest] = path.split('.');
     if (rest.length === 0) pushUnique(plan.variableNames, root);
     else if (root === 'variables') pushUnique(plan.variableNames, rest.join('.'));
-    else if (root === 'trigger' || root === 'context') pushUnique(plan.contextPaths, rest.join('.'));
-    else if (root === 'input') pushUnique(plan.inputFields, rest.join('.'));
+    else if (root === 'trigger' || root === 'context') {
+      const under = rest.join('.');
+      pushUnique(plan.contextPaths, under);
+      plan.contextLabels[under] ??= path;
+    } else if (root === 'input') pushUnique(plan.inputFields, rest.join('.'));
     // A dotted path on a root the agent BINDS is still a caller prompt value under that root's name.
     else pushUnique(plan.variableNames, root);
   }

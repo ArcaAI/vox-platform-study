@@ -75,7 +75,19 @@ function LiveStatus({ message }: { message: string }) {
   );
 }
 
-function RunControls({ running, disabledReason, onRun, onStop, reasonId }: { running: boolean; disabledReason: string | null; onRun: () => void; onStop: () => void; reasonId: string }) {
+function RunControls({
+  running,
+  disabledReason,
+  onRun,
+  onStop,
+  reasonId,
+}: {
+  running: boolean;
+  disabledReason: string | null;
+  onRun: () => void;
+  onStop: () => void;
+  reasonId: string;
+}) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {running ? (
@@ -99,7 +111,19 @@ function RunControls({ running, disabledReason, onRun, onStop, reasonId }: { run
   );
 }
 
-function OutputBlock({ id, title, children, busy, className }: { id: string; title: string; children: React.ReactNode; busy?: boolean; className?: string }) {
+function OutputBlock({
+  id,
+  title,
+  children,
+  busy,
+  className,
+}: {
+  id: string;
+  title: string;
+  children: React.ReactNode;
+  busy?: boolean;
+  className?: string;
+}) {
   return (
     <section aria-labelledby={id} aria-busy={busy} className={className ? `flex flex-col gap-1 ${className}` : 'flex flex-col gap-1'}>
       <h4 id={id} className="text-sm font-medium">
@@ -167,7 +191,11 @@ function InvocationTest({ agent }: { agent: Agent }) {
 
   const fields = [
     ...plan.variableNames.map((name) => ({ key: valueKey('variable', name), label: name, hint: 'Prompt value' })),
-    ...plan.contextPaths.map((path) => ({ key: valueKey('context', path), label: `context.${path}`, hint: 'Context the prompt reads' })),
+    ...plan.contextPaths.map((path) => ({
+      key: valueKey('context', path),
+      label: plan.contextLabels[path] ?? `context.${path}`,
+      hint: 'Consultation context the prompt reads',
+    })),
     ...plan.inputFields.map((name) => ({ key: valueKey('input', name), label: name, hint: 'Input field' })),
   ];
   const anyValue = Object.values(values).some((value) => value.trim()) || !!context;
@@ -259,7 +287,13 @@ function InvocationTest({ agent }: { agent: Agent }) {
         setFailure(
           notice
             ? { kind: 'guardrail', outcome: { kind: 'blocked', code: null, notice, evaluationIds: [] }, title: '', detail: '' }
-            : { kind: 'message', title: 'The generation failed part-way', detail: contextWindowCopy(typeof message === 'string' ? message : null) ?? (typeof message === 'string' ? message : 'The model stopped with an error.') },
+            : {
+                kind: 'message',
+                title: 'The generation failed part-way',
+                detail:
+                  contextWindowCopy(typeof message === 'string' ? message : null) ??
+                  (typeof message === 'string' ? message : 'The model stopped with an error.'),
+              },
         );
       }
     }
@@ -321,7 +355,9 @@ function InvocationTest({ agent }: { agent: Agent }) {
       {fields.length ? (
         <fieldset className="flex flex-col gap-2 rounded-md border p-3">
           <legend className="px-1 text-sm font-medium">Prompt values</legend>
-          <p className="text-muted-foreground text-xs">The live version&apos;s prompt reads these. Leave one empty to see what the agent says is missing.</p>
+          <p className="text-muted-foreground text-xs">
+            The live version&apos;s prompt reads these. Leave one empty to see what the agent says is missing.
+          </p>
           {fields.map((entry) => (
             <div key={entry.key} className="flex flex-col gap-1">
               <Label htmlFor={`${ids}-${entry.key}`} className="font-mono text-xs">
@@ -358,7 +394,11 @@ function InvocationTest({ agent }: { agent: Agent }) {
           <div className="flex items-center gap-2">
             <Switch id={`${ids}-stream`} checked={stream} onCheckedChange={setStream} disabled={running} />
             <Label htmlFor={`${ids}-stream`}>Stream the answer</Label>
-            <span className="text-muted-foreground text-xs">{stream ? 'Text appears as it is generated; Stop cancels the generation.' : 'Waits for the whole answer, then shows the served model and tokens.'}</span>
+            <span className="text-muted-foreground text-xs">
+              {stream
+                ? 'Text appears as it is generated; Stop cancels the generation.'
+                : 'Waits for the whole answer, then shows the served model and tokens.'}
+            </span>
           </div>
         </>
       ) : null}
@@ -378,9 +418,18 @@ function InvocationTest({ agent }: { agent: Agent }) {
         </details>
       ) : null}
       {(output !== null && output !== '') || reserveOutput ? (
-        <OutputBlock id={`${ids}-output`} title="Output" busy={preSummary ? reserveOutput : undefined} className={preSummary ? 'min-h-40' : undefined}>
+        <OutputBlock
+          id={`${ids}-output`}
+          title="Output"
+          busy={preSummary ? reserveOutput : undefined}
+          className={preSummary ? 'min-h-40' : undefined}
+        >
           {output ? (
-            <pre tabIndex={0} aria-labelledby={`${ids}-output`} className="bg-muted max-h-80 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">
+            <pre
+              tabIndex={0}
+              aria-labelledby={`${ids}-output`}
+              className="bg-muted max-h-80 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap"
+            >
               {output}
             </pre>
           ) : (
@@ -586,7 +635,8 @@ function TranscriptionTest({ agent }: { agent: Agent }) {
     }
   }
 
-  const completedMs = job.data?.completedAt && job.data.queuedAt ? new Date(job.data.completedAt).getTime() - new Date(job.data.queuedAt).getTime() : null;
+  const completedMs =
+    job.data?.completedAt && job.data.queuedAt ? new Date(job.data.completedAt).getTime() - new Date(job.data.queuedAt).getTime() : null;
 
   return (
     <div className="flex flex-col gap-3">
@@ -601,28 +651,45 @@ function TranscriptionTest({ agent }: { agent: Agent }) {
           onChange={(event) => setFile(event.target.files?.[0] ?? null)}
         />
         <p id={`${ids}-file-hint`} className="text-muted-foreground text-xs">
-          {file ? `${file.name} · ${(file.size / 1024).toFixed(0)} KB. ` : ''}A recording (wav, mp3, m4a, ogg, flac, webm). It is stored in the tenant&apos;s audio bucket like any upload, then transcribed by this agent in its own default language.
+          {file ? `${file.name} · ${(file.size / 1024).toFixed(0)} KB. ` : ''}A recording (wav, mp3, m4a, ogg, flac, webm). It is stored in the
+          tenant&apos;s audio bucket like any upload, then transcribed by this agent in its own default language.
         </p>
       </div>
-      <RunControls running={running || stopping} disabledReason={file ? null : 'Choose an audio file to run.'} onRun={() => void run()} onStop={() => void stop()} reasonId={`${ids}-reason`} />
+      <RunControls
+        running={running || stopping}
+        disabledReason={file ? null : 'Choose an audio file to run.'}
+        onRun={() => void run()}
+        onStop={() => void stop()}
+        reasonId={`${ids}-reason`}
+      />
       <LiveStatus message={status} />
       {jobRunning ? (
         <div className="flex flex-col gap-1">
           <Progress value={job.data?.progress ?? 0} aria-label="Transcription progress" />
-          <span className="text-muted-foreground text-xs">{jobStatus === 'QUEUED' || !jobStatus ? 'Queued' : `Transcribing — ${job.data?.progress ?? 0}%`}</span>
+          <span className="text-muted-foreground text-xs">
+            {jobStatus === 'QUEUED' || !jobStatus ? 'Queued' : `Transcribing — ${job.data?.progress ?? 0}%`}
+          </span>
         </div>
       ) : null}
       {failure ? <TestFailurePanel failure={failure} onRetry={running ? undefined : () => void run()} /> : null}
       {job.error ? <TestFailurePanel failure={describeTestFailure(job.error)} onRetry={() => void job.refetch()} /> : null}
       {jobStatus === 'FAILED' || jobStatus === 'DEAD' ? (
         <TestFailurePanel
-          failure={{ kind: 'message', title: 'The transcription failed', detail: job.data?.errorMessage ?? 'The speech service could not transcribe this recording.' }}
+          failure={{
+            kind: 'message',
+            title: 'The transcription failed',
+            detail: job.data?.errorMessage ?? 'The speech service could not transcribe this recording.',
+          }}
           onRetry={() => void run()}
         />
       ) : null}
       {jobStatus === 'COMPLETED' ? (
         <OutputBlock id={`${ids}-transcript`} title="Transcript">
-          <pre tabIndex={0} aria-labelledby={`${ids}-transcript`} className="bg-muted max-h-80 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">
+          <pre
+            tabIndex={0}
+            aria-labelledby={`${ids}-transcript`}
+            className="bg-muted max-h-80 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap"
+          >
             {job.data?.resultText?.trim() ? job.data.resultText : 'No speech was recognised in this recording.'}
           </pre>
         </OutputBlock>

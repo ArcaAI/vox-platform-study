@@ -350,6 +350,8 @@ export interface AgentResponse {
   parameters?: Record<string, unknown> | null;
   parentVersionId?: string | null;
   publishedAt?: string | null;
+  /** TASK-1094 M9 — placeholder paths an invocation of this (published) version must supply: frozen at publish, recomputed from the artifact for rows published before the stamp; `[]` for a draft. */
+  requiredVariables?: string[];
   resourceStatus: string;
   slug: string;
   /** TASK-884 — the agent version this row was CLONED or SYNCED from (a different lineage, possibly another tenant). */
