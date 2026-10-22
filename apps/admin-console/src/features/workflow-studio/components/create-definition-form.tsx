@@ -36,6 +36,9 @@ import { paletteKeyOptions } from '../lib/palette-keys';
 import { humanizeKey } from '../lib/schema-form';
 
 const SLUG_PATTERN = /^[a-z0-9_]{2,48}$/;
+const SLUG_RULE = 'Slug must be 2-48 lowercase letters, digits or underscores.';
+const SLUG_HELP_ID = 'new-definition-slug-help';
+const SLUG_ERROR_ID = 'new-definition-slug-error';
 
 export function CreateDefinitionForm() {
   const router = useRouter();
@@ -45,6 +48,10 @@ export function CreateDefinitionForm() {
   const [name, setName] = useState('');
   const [paletteKey, setPaletteKey] = useState('');
   const [error, setError] = useState<string | null>(null);
+  /** The gateway refused the slug itself (taken, reserved…): shown under the Slug field, not the form. */
+  const [slugRefusal, setSlugRefusal] = useState<string | null>(null);
+  // TASK-1094 — the rule is judged as the value is typed, not discovered by submitting.
+  const slugProblem = slug !== '' && !SLUG_PATTERN.test(slug) ? SLUG_RULE : (slugRefusal ?? null);
 
   const paletteOptions = useMemo(() => paletteKeyOptions(registry.data?.nodes ?? []), [registry.data]);
   // Only a read that RESOLVED with no palettes, or one that failed, falls back to free text.
@@ -53,17 +60,16 @@ export function CreateDefinitionForm() {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError(null);
-    if (!SLUG_PATTERN.test(slug)) {
-      setError('Slug must be 2-48 lowercase letters, digits or underscores.');
-      return;
-    }
+    setSlugRefusal(null);
+    if (!SLUG_PATTERN.test(slug)) return;
     try {
       const created = await createMutation.mutateAsync({ slug, name, paletteKey, graph: { version: 1, nodes: [], edges: [] } });
       toast.success('Draft created.');
       router.replace(`/workflow-studio/${encodeURIComponent(created.id)}`);
     } catch (cause) {
       const message = cause instanceof GatewayError ? cause.message : 'Failed to create the definition.';
-      setError(message);
+      if (cause instanceof GatewayError && /slug/i.test(message)) setSlugRefusal(message);
+      else setError(message);
       toast.error(message);
     }
   }
@@ -71,10 +77,24 @@ export function CreateDefinitionForm() {
   return (
     <form onSubmit={(event) => void handleSubmit(event)} className="mx-auto flex w-full max-w-md flex-col gap-6">
       <FieldGroup>
-        <Field data-invalid={error ? 'true' : undefined}>
+        <Field data-invalid={slugProblem ? 'true' : undefined}>
           <FieldLabel htmlFor="new-definition-slug">Slug *</FieldLabel>
-          <FieldDescription>Stable lineage key, e.g. discharge_summary. Cannot be changed later.</FieldDescription>
-          <Input id="new-definition-slug" value={slug} onChange={(event) => setSlug(event.target.value)} required maxLength={48} />
+          <FieldDescription id={SLUG_HELP_ID}>
+            Stable lineage key, e.g. discharge_summary: 2-48 lowercase letters, digits or underscores. Cannot be changed later.
+          </FieldDescription>
+          <Input
+            id="new-definition-slug"
+            value={slug}
+            onChange={(event) => {
+              setSlug(event.target.value);
+              setSlugRefusal(null);
+            }}
+            required
+            maxLength={48}
+            aria-invalid={slugProblem ? true : undefined}
+            aria-describedby={slugProblem ? `${SLUG_HELP_ID} ${SLUG_ERROR_ID}` : SLUG_HELP_ID}
+          />
+          {slugProblem ? <FieldError id={SLUG_ERROR_ID}>{slugProblem}</FieldError> : null}
         </Field>
         <Field>
           <FieldLabel htmlFor="new-definition-name">Name *</FieldLabel>
