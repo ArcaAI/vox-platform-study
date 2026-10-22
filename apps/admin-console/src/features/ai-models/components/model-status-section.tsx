@@ -22,6 +22,7 @@ const SERVICE_STATE_LABELS: Record<ModelServiceState, string> = {
   unloading: 'Unloading',
   not_loaded: 'Not loaded',
   failed: 'Failed',
+  unknown: 'Unknown — did not report',
 };
 
 /**

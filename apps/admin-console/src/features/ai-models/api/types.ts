@@ -454,7 +454,8 @@ export const MODEL_LIFECYCLE_STATUSES = [
 export type ModelLifecycleStatus = (typeof MODEL_LIFECYCLE_STATUSES)[number];
 
 /** Residency states a service reports for one model. */
-export type ModelServiceState = 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed';
+/** `unknown` (TASK-1094 M13) = the service's host agent did not answer — not the same as `not_loaded`. */
+export type ModelServiceState = 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed' | 'unknown';
 
 export interface ModelServiceStatus {
   /** `stt` | `stt-worker` | `nlp` | `lm-studio` */

@@ -67,6 +67,25 @@ export function needsLmStudioRestart(model: Pick<AiModel, 'format' | 'servedBy' 
   return model.format === 'GGUF' && servedByLmStudio && model.lifecycle?.status === 'DOWNLOADED';
 }
 
+const HOST_NAME: Record<string, string> = { 'lm-studio': 'LM Studio', stt: 'STT', 'stt-worker': 'STT worker', nlp: 'NLP', tts: 'TTS' };
+
+const isLmStudio = (model: Pick<AiModel, 'servedBy' | 'provider'>) =>
+  [model.servedBy, model.provider].some((value) => value === 'lm-studio' || value === 'lmstudio');
+
+/**
+ * TASK-1094 M13 — the one line that explains a status the badge alone would mislead on: a host that
+ * did not answer is "unknown", and for an LM Studio model "Not downloaded" only reflects the bucket,
+ * which is not where LM Studio keeps its weights. `null` when the badge says enough.
+ */
+export function lifecycleNote(model: Pick<AiModel, 'servedBy' | 'provider' | 'lifecycle'>): string | null {
+  const lifecycle = model.lifecycle;
+  if (!lifecycle) return null;
+  const silent = lifecycle.services.find((service) => service.state === 'unknown');
+  if (silent && lifecycle.status === 'NOT_OBSERVED') return `Unknown — ${HOST_NAME[silent.service] ?? 'the host agent'} did not report`;
+  if (lifecycle.status === 'NOT_DOWNLOADED' && isLmStudio(model)) return 'Bucket check only — LM Studio keeps its own copy of the weights.';
+  return null;
+}
+
 export function LifecycleBadge({ status }: { status: ModelLifecycleStatus }) {
   const meta = LIFECYCLE_META[status];
   return <StatusBadge label={meta.label} colorRole={meta.role} icon={meta.icon} />;
@@ -93,9 +112,15 @@ export function LifecycleCell({ model }: { model: AiModel }) {
   const lifecycle = model.lifecycle;
   if (!lifecycle) return <span className="text-muted-foreground">—</span>;
   const percent = downloadPercent(lifecycle.download);
+  const note = lifecycleNote(model);
   return (
     <span className="flex min-w-0 items-center gap-2">
       <LifecycleBadge status={lifecycle.status} />
+      {note ? (
+        <span className="text-muted-foreground truncate text-xs" title={note}>
+          {note}
+        </span>
+      ) : null}
       {lifecycle.status === 'DOWNLOADING' && lifecycle.download ? (
         <span className="flex min-w-0 items-center gap-1.5">
           <Progress
