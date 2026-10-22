@@ -208,7 +208,10 @@ describe('(b) the safety net stands once, in the plan', () => {
       e1Compiled,
       { transcript: joined(E1_R16, 42) },
     );
-    expect(e1Body(applied.sections, 'plan_of_care')).toContain('Very important if the chest pain comes at rest.');
+    // TASK-1092 gfix2 — since wave-3 lane W3C (F9, owner: "the safety net cut mid-sentence") a safety-net
+    // lead written without its destination clause is written whole from the transcript, in its place.
+    expect(e1Body(applied.sections, 'plan_of_care')).toMatch(/very important if the chest pain comes at rest.*go straight to the emergency department/i);
+    expect(applied.sections.map((s) => s.content ?? '').join('\n').match(/very important/gi)).toHaveLength(1);
     expect(e1Body(applied.sections, 'patient_education_consent')).toBe('');
   });
 

@@ -293,3 +293,10 @@ Status of these findings: Review. Fixture: `r18_fixture_task1092.py` (round-18 t
 - Tests updated deliberately: r13 `changed_from_dose_stated_as_current…`: the stale TH dose is still never restored, but the plan's dropped metformin order is now restored (N2). r9 `genuinely_dropped_word`: two gaps, one of them the order gap (N2). r17 `ledger_row_prefix`: the previous version now also carries an encounter-2 section, so it is encounter 2's own note (N10).
 
 Change History: 2026-10-22: wave-3 lane B on `task-1092-w3b`.
+
+### Gate-fix lane 2 (branch `task-1092-gfix2`): older tests the wave-3 lane C merge broke
+
+Status: Review. Four old tests (r14 (d), r15 (c) ×2, r16 (b)) pinned the plan's safety net as the cut sentence "Very important if the chest pain comes at rest.". Since W3-C's `withWholeSafetyNet` (F9: "the safety net cut mid-sentence"), that sentence is completed from the transcript up to its emergency-department clause. That is a deliberate owner-decided change, so these expectations now assert the whole safety net. No duplicate was found: the net is still written once, Education still does not repeat it, and orders the plan already names are not added again.
+- Code defect found and fixed (`withWholeSafetyNet`): when the lead was in the plan section itself, it was removed and the completion appended at the END. That left the doctor's next words ("Do not wait.") orphaned ahead of the orders. A lead the target section writes is now completed in its place; a lead in Education / another section still moves to the plan.
+
+Change History: 2026-10-22: gate-fix lane 2 on `task-1092-gfix2`.

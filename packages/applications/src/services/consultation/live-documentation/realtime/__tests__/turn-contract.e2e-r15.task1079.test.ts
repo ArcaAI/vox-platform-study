@@ -245,6 +245,10 @@ describe('(b) the clinic record stands once, in its home section', () => {
 
 describe('(c) the doctor’s orders reach the plan; an acknowledgement is not note text', () => {
   const ORDERS = 'Ordering an ECG and a troponin blood test today, and an HbA1c for diabetes. Starting Aspirin 75mg once daily after food.';
+  // TASK-1092 gfix2 — since wave-3 lane W3C (F9, owner: "the safety net cut mid-sentence") a safety-net
+  // lead written without its destination clause is written whole from the transcript, in its place.
+  const WHOLE_NET =
+    'Advised: very important if the chest pain comes at rest; lasts more than 15 minutes, or the patient feels sweaty or faint, go straight to the emergency department.';
 
   it('the r15 frame: the plan held only the safety net — the stated orders are added, "Understood" comes off', () => {
     const applied = applyTurn(
@@ -253,7 +257,7 @@ describe('(c) the doctor’s orders reach the plan; an acknowledgement is not no
       e1Compiled,
       e1Grounding,
     );
-    expect(e1Body(applied.sections, 'plan_of_care')).toBe(`Very important if the chest pain comes at rest. Do not wait. ${ORDERS}`);
+    expect(e1Body(applied.sections, 'plan_of_care')).toBe(`${WHOLE_NET} Do not wait. ${ORDERS}`);
   });
 
   // TASK-1079 r17 lane L (a) — was "a plan that already holds an order is left to the model": that
@@ -267,7 +271,7 @@ describe('(c) the doctor’s orders reach the plan; an acknowledgement is not no
       e1Grounding,
     );
     expect(e1Body(applied.sections, 'plan_of_care')).toBe(
-      'ECG, troponin and HbA1c ordered today.\n\nVery important if the chest pain comes at rest. Starting Aspirin 75mg once daily after food.',
+      `ECG, troponin and HbA1c ordered today.\n\n${WHOLE_NET} Starting Aspirin 75mg once daily after food.`,
     );
   });
 

@@ -4022,7 +4022,10 @@ function withWholeSafetyNet(
               .replace(/[.!?]*$/, '.')}${sentence.separator || ' '}`,
           );
         if (!carried) {
-          completed.push(completion);
+          // TASK-1092 gfix2 — a lead the plan itself writes is completed in its place: moved to the end it
+          // left "Do not wait." (the doctor's next words) orphaned ahead of the orders (e2e r15 frame).
+          if (key === target) parts.push(`${completion}${sentence.separator || ' '}`);
+          else completed.push(completion);
           carried = true;
         }
       }
