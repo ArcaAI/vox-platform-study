@@ -79,7 +79,13 @@ import {
   clientClinicalContextReaderFor,
   contextItemDecryptor,
 } from '../context/client-clinical-context';
-import { loadOpenVitals, loadRecordedFactsEncounters, renderRecordedFacts, withRecordedFacts } from './recorded-facts';
+import {
+  loadOpenVitals,
+  loadRecordedFactsEncounters,
+  renderRecordedFacts,
+  withRecordedFacts,
+  type OmittedRecordedFact,
+} from './recorded-facts';
 import {
   NoteCompositionRequestError,
   NoteInputComposerService,
@@ -3187,7 +3193,16 @@ export class HarnessInternalService extends BaseService {
         });
       }
       // TASK-1077: name the current encounter, so an earlier encounter's facts go under "Earlier today".
-      return renderRecordedFacts(encounters, current, openVitals);
+      const omitted: OmittedRecordedFact[] = [];
+      const block = renderRecordedFacts(encounters, current, openVitals, omitted);
+      if (omitted.length > 0) {
+        this.logger.warn({
+          message: 'Facts left out of the recorded-facts block — mostly non-Latin script and no English statement of them',
+          consultationId,
+          omittedFactIds: omitted.map((entry) => entry.factId),
+        });
+      }
+      return block;
     } catch (error) {
       this.logger.warn({
         message: 'Recorded-facts block skipped — the fact ledger could not be read; the note is stored as generated',

@@ -376,3 +376,15 @@ Owner decision (2026-10-22): keep fail-closed (no note without the guardrail jud
 - Not done / unverified: nothing run live. The judge outage start is measured per consultation, not per encounter.
 
 Change History: 2026-10-22: lane D1 on `task-1092-d1`.
+
+### Lane W5-B (branch `task-1092-w5b`): N-R19-1, X8, F7 (status Review)
+
+Frames: round 19 rerun, `.e2e-tools/t1079/r14/out/{e1-R19BA,e2-R19BB}.jsonl` (the Malayalam metformin line S16, the aspirin/question pair S55/S74, the encounter-1 recap sections).
+
+- **N-R19-1** (`harness/recorded-facts.ts`): the block is English, so a medication / allergy statement whose letters are mostly non-Latin is never printed. The rule is the recap's, now shared (`fact-ledger/non-latin.ts` `isMostlyNonLatin`; `encounter-recap.renderer.ts` imports it). Order: another listable ledger fact that states the same substance in English (listed on its own); else an English sentence of a cited line that names the substance with a dose (no non-Latin letter in it; cited to that line); else the fact is left out and reported through the new optional out-parameter `omitted` of `renderRecordedFacts` (`harness-internal.service.ts` logs the fact ids at warn). On the R19 frame S16 has no English sentence for metformin, so the line is omitted. The block has no output-language input (its heading and subtitle are English), so the English rule is unconditional.
+- **X8** (same file, `remarkCitations`): a question is never listed for a drug, dosed or not - ends with "?", opens with an interrogative word, or opens with an auxiliary followed by its subject ("Did you…", "Have you…", "Is the…"). "Did not take the aspirin" stays a note.
+- **F7** (`fact-ledger/encounter-recap.renderer.ts`): Findings also takes an examination finding the extractor filed as `other` / `negation` (key `exam:`/`vital:`/`result:` or an examiner phrase: heart sounds, murmur, chest clear, swelling in legs, air entry, oedema, …; a patient-reported symptom filed as history stays under Reason). A medicine stated in another script is named in English from its key (`medication:metformin` -> "Metformin", with a dose only from the fact's own `numbers`), unless an English fact already states it; the statement is still recorded in `omitted`. An `order` fact that is an administration instruction ("Take it after breakfast") and names no test, scan, sample or referral moves to Medicines.
+- Tests (each seen RED first): `recorded-facts.non-latin.task1092-w5b.test.ts` (8), `encounter-recap.renderer.task1092-w5b.test.ts` (7).
+- Not done / unverified: nothing run live. R19 showed an empty Findings and a Recorded Facts block with no Vitals line for encounter 1 even though the BP/pulse were spoken (S26); if the stored ledger holds no vital/exam fact at all (extractor miss, not a kind drift) the renderer cannot recover it - the fact ledger itself was not available in the frames.
+
+Change History: 2026-10-22: lane W5-B on `task-1092-w5b`.
