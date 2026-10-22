@@ -144,6 +144,23 @@ Heads: HOPE `dev-2.2` (this commit), ALaaS `design/web-ui-shadcn-redesign` `99f6
 - Round 20 not run yet (wave-5 fixes unverified live). e2e script T1 updated (copy = saved text).
 - Env/setup: `apps/stt/.env` HUGGINGFACE_CACHE_DIR points at ~/.cache/hope-hf (overridden at launch); Temporal `HarnessTenantId` not created by setup:dev; ALaaS needs `TZ`/timezone mapping (fixed in code) and migration `add-hope-base-version.sql`.
 
+
+## Round 20 (2026-10-22, after lanes NL + DT; models loaded by owner, both stayed loaded; HF_HOME only)
+Run `01a16342-fae6-7e4b-851b-c46d439c2956` — full lifecycle PASSED end to end: notes for both encounters, section + whole regenerate, correction v4, save v5, signed v6 with the correction and the save text, CLOSED_COMPLETE, reopen refused. 0 errors, 0 guardrail notices.
+Owner rules: (3) no HF downloads — PASS. (2) template headings — PASS on every version (14/14 new, 12/12 revisit, exact text/order); template CONTENT rules not enforced (today-only sections carry Encounter-1 blocks; metadata sections "Not discussed"; interval without date; dates on investigations). (1) no filtering — code PASS, but the ArcaAI `fact-ledger-extraction` agent prompt says "the statement is always English", so Recorded Facts/recap show English paraphrase of Malayalam lines (R20-3) — conflicts with the English-only note policy: **owner decision**.
+FIXED: N5 (signed), F1, F2, F3 (signed), F5, F6, F8, N-R19-2/3/4/5/7/10. Still failing: N8/F9 (e2 live froze at 155 s), F4, F7 (ledger missed vitals), F10/F12 (ASR noise accepted by owner), F13 partly, X8 (recap/live), D9 filler gaps.
+| # | Sev | Defect | Where |
+|---|---|---|---|
+| R20-1 | High | e1 Diagnosis inverts the doctor ("heart must be not suspected…" for "we must rule out the heart first"), plus undated meta line | harness postpass (X6 rewrite) |
+| R20-2 | High | live note asserts a denied symptom (sweating) | turn-contract (no negation check) |
+| R20-3 | Med | ledger agent prompt forces English statements (rule 1 conflict) | seed 25-agents.ts:929 + tenant agent |
+| R20-4 | Med | whole regenerate lost today's advice (lift/stairs, work, amlodipine side effects, metformin GI, aspirin tolerance) | regen_guard / coverage |
+| R20-5 | Med | e2 clinician case note never reached the AI note | composer inputs |
+| R20-6 | Med | wrong citation not flagged ([S51] for breathlessness) | coverage grounding |
+| R20-7 | Low | N9 regressed ("come back to them") | postpass pronoun rewrite |
+| R20-8 | Low | metadata sections "Not discussed" though regNo/clinician supplied; interval without date | composer / template metadata |
+| R20-9 | Low | key findings list negated items | key-findings builder |
+
 ## Implementation Summary
 
 ### Lane B (branch `task-1092-b`): N5, N6, P1
