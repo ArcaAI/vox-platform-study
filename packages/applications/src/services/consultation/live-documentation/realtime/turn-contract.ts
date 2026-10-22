@@ -485,15 +485,30 @@ const LIST_MARKER = /^\s*(?:[-*•]|\d+[.)])\s+/;
  * `line` without a guidance line used as its lead-in — "Time elapsed and interim events (…): The
  * previous visit was …" → "The previous visit was …" (TASK-1068 D-2) — or `line` itself. Only a lead-in
  * that IS a guidance line of the template, closed by a colon, is taken off; the list marker stays.
+ *
+ * TASK-1092 wave-5 lane C — or SEVERAL of the section's guidance lines run together as one lead-in (e2e
+ * r19 rerun, encounter 1: "Current medications (name, dose, route, frequency, duration),
+ * adherence/tolerance; Drug/contrast allergies; reactions - Metformin 500 mg BD."): no single guidance
+ * line matches it, and the whole sentence is only ~76% guidance words, under the
+ * {@link GUIDANCE_OVERLAP_SHARE} sentence rule. A lead-in of {@link MIN_GUIDANCE_LEAD_WORDS} words or
+ * more that is itself the section's guidance by that share goes; the clinical tail stays. A short label
+ * ("Current medications:") is never judged here.
  */
-function withoutEchoedLeadIn(line: string, guidance: TemplateGuidance): string {
+const MIN_GUIDANCE_LEAD_WORDS = 6;
+
+function withoutEchoedLeadIn(line: string, guidance: TemplateGuidance, sectionKey?: string): string {
   const marker = LIST_MARKER.exec(line)?.[0] ?? '';
   const body = line.slice(marker.length);
   // TASK-1077 item 5 — a spaced dash closes a lead-in as a colon does ("Time elapsed … (…) - 1 minute").
   for (const separator of body.matchAll(/:|\s[-–—]\s/g)) {
     const rest = body.slice(separator.index + separator[0].length).trim();
     const lead = body.slice(0, separator.index);
-    if (rest.length > 0 && (guidance.lines.has(guidanceForm(lead)) || isHeadingGuidanceEcho(lead, guidance, true)))
+    if (
+      rest.length > 0 &&
+      (guidance.lines.has(guidanceForm(lead)) ||
+        isHeadingGuidanceEcho(lead, guidance, true) ||
+        (looseGuidanceForm(lead).split(' ').length >= MIN_GUIDANCE_LEAD_WORDS && isSectionGuidanceOverlap(lead, guidance, sectionKey)))
+    )
       return `${marker.trimStart()}${rest}`;
   }
   return line;
@@ -509,7 +524,7 @@ function withoutTemplateEchoes(text: string, guidance: TemplateGuidance, section
     // guidance line that no longer matches), then a lead-in, then the sentences of what is left.
     .map((line) => {
       const sentences = withoutEchoedSentences(line, guidance, sectionKey);
-      return sentences === null ? null : withoutEchoedSentences(withoutEchoedLeadIn(sentences, guidance), guidance, sectionKey);
+      return sentences === null ? null : withoutEchoedSentences(withoutEchoedLeadIn(sentences, guidance, sectionKey), guidance, sectionKey);
     })
     .filter((line): line is string => line !== null);
   if (kept.length === lines.length && kept.every((line, index) => line === lines[index])) return text;
@@ -2882,6 +2897,40 @@ function withStatedOrdersInPlan(
   return next;
 }
 
+/**
+ * TASK-1092 wave-5 lane C (N8/F9) — e2e r19 rerun: encounter 2's live note froze at 1171 chars from utt-34
+ * to utt-45 (flushes 8-10: `appended=0 refused=10 dropped=19`, repetition pressure) with no metformin
+ * increase, no 4-week review and no emergency-department advice, and encounter 1's plan never got the
+ * stairs advice, the return visit or the safety net. {@link withStatedOrdersInPlan} judged "already
+ * written" against the RAW turn: a plan the model rewrote without a contradiction counted as naming the
+ * orders, and the restated orders appended to that rewrite were then refused with it. Here the same
+ * coverage is judged against the note the fold actually left (`folded`); what it still lacks is added to
+ * the turn as an ADDITION (beside a refused rewrite, which the fold salvages), or to a justified revision,
+ * and the caller folds again. `undefined` when there is nothing to add.
+ */
+function withCoverageTopUp(
+  turn: ParsedTurn,
+  folded: readonly LiveSummarySectionDto[],
+  compiled: CompiledDocumentTemplate,
+  grounding: TurnGrounding,
+): ParsedTurn | undefined {
+  const missing = withStatedOrdersInPlan({}, compiled, priorByKey(folded, compiled), grounding);
+  const keys = Object.keys(missing);
+  if (keys.length === 0) return undefined;
+  let next: ParsedTurn = turn;
+  for (const key of keys) {
+    const line = missing[key]?.addition?.trim();
+    if (!line) continue;
+    const own = next[key] ?? {};
+    const contribution: TurnSection =
+      own.revision !== undefined && own.contradiction
+        ? { ...own, revision: `${own.revision.trim()} ${line}` }
+        : { ...own, addition: own.addition?.trim() ? `${own.addition.trim()} ${line}` : line };
+    next = { ...next, [key]: contribution };
+  }
+  return next === turn ? undefined : next;
+}
+
 /** `Because the sugars are high, increasing X …` → `Increasing X …, because the sugars are high.` */
 function withOrderFirst(item: string): string {
   if (new RegExp(`^${CLINICIAN_ACTION}[a-z]*\\b`, 'i').test(item)) return item;
@@ -2927,9 +2976,11 @@ const SECOND_PERSON_VERB: Readonly<Record<string, string>> = {
 const ADVICE_FILLER: ReadonlySet<string> = new Set(['advised', 'advise', 'advice', 'patient', 'please'].map(nearStem));
 const ADVICE_HELD_SHARE = 0.6;
 
+/** TASK-1092 wave-5 lane C (F9) — "until we have the results" is the doctor speaking: the note says "until the results are available". */
 function inAdviceVoice(text: string): string {
   return text
     .replace(/\s+to me\b/gi, '')
+    .replace(/\buntil we (?:have|get|see) (?:the )?results\b/gi, 'until the results are available')
     .replace(
       /\byou (feel|get|have|need|are|notice|develop|experience)\b/gi,
       (_, verb: string) => `the patient ${SECOND_PERSON_VERB[verb.toLowerCase()]}`,
@@ -4131,8 +4182,11 @@ function withoutClinicianQuestionsNarratedAsPatients(turn: ParsedTurn, grounding
 // TASK-1092 lane N2 (e2e r17 rerun, F9) — what the consultation did not say is not written as if it had
 // =================================================================================================
 
-/** `turn` without the sentences `drop` answers true for (additions and revisions alike). */
-function withoutSentencesWhere(turn: ParsedTurn, drop: (sentence: string) => boolean): ParsedTurn {
+/**
+ * `turn` with each eligible sentence replaced by what `rewrite` returns for it (`null` drops it), in
+ * additions and revisions alike; `turn` itself when nothing changed.
+ */
+function withSentencesRewritten(turn: ParsedTurn, rewrite: (sentence: string) => string | null): ParsedTurn {
   const next: Record<string, TurnSection> = {};
   let changed = false;
   for (const [key, section] of Object.entries(turn)) {
@@ -4141,8 +4195,15 @@ function withoutSentencesWhere(turn: ParsedTurn, drop: (sentence: string) => boo
       const value = section[field];
       if (value === undefined) continue;
       const sentences = splitSentences(value);
-      const survivors = sentences.filter((sentence) => !isEligibleSentence(sentence.text) || !drop(sentence.text));
-      if (survivors.length === sentences.length) continue;
+      let fieldChanged = false;
+      const survivors = sentences.flatMap((sentence) => {
+        if (!isEligibleSentence(sentence.text)) return [sentence];
+        const text = rewrite(sentence.text);
+        if (text === sentence.text) return [sentence];
+        fieldChanged = true;
+        return text === null || text.trim().length === 0 ? [] : [{ ...sentence, text }];
+      });
+      if (!fieldChanged) continue;
       changed = true;
       const text = survivors
         .map((sentence) => `${sentence.text}${sentence.separator}`)
@@ -4301,11 +4362,140 @@ function withoutUnspokenNarration(turn: ParsedTurn, grounding: TurnGrounding): P
     return false;
   };
 
-  return withoutSentencesWhere(turn, (sentence) => {
+  const speakers = speakerLines(grounding);
+  return withSentencesRewritten(turn, (sentence) => {
     const form = narrationForm(sentence);
-    if (CONSENT_CLAIM.test(form) && !consentSpoken) return true;
-    return reportedQuestion(form) || changedDoseTaken(sentence) || speechAttributionUnsupported(form, grounding);
+    if (CONSENT_CLAIM.test(form) && !consentSpoken) return null;
+    if (reportedQuestion(form) || changedDoseTaken(sentence) || speechAttributionUnsupported(form, grounding)) return null;
+    if (speakers && (adviceFromOthersQuestion(form, speakers) || echoedQuestion(sentence, speakers))) return null;
+    return speakers ? withSpeechAttributionFollowingSpeakers(sentence, form, speakers) : sentence;
   });
+}
+
+// =================================================================================================
+// TASK-1092 wave-5 lane C (e2e r19 rerun) — who spoke a line decides how the note may report it
+// =================================================================================================
+
+/** One transcript sentence with whether a clinician spoke it and whether it asks. */
+interface SpokenLine {
+  readonly clinician: boolean;
+  readonly asked: boolean;
+  readonly stems: ReadonlySet<string>;
+}
+
+/** The labelled transcript sentences, or `undefined` when no utterance carries a speaker (nothing is guessed then). */
+function speakerLines(grounding: TurnGrounding): SpokenLine[] | undefined {
+  const utterances = grounding.utterances;
+  if (!utterances || !utterances.some((utterance) => utterance.speaker)) return undefined;
+  return utterances
+    .filter((utterance) => utterance.speaker)
+    .flatMap((utterance) =>
+      splitSentences(utterance.text).map((sentence) => ({
+        clinician: CLINICIAN_SPEAKER.test(utterance.speaker!),
+        asked: isAskedLine(sentence.text),
+        stems: new Set(claimStems(sentence.text)),
+      })),
+    );
+}
+
+/** The best share of `stems` one of `lines` carries. */
+function bestShare(stems: readonly string[], lines: readonly SpokenLine[]): number {
+  if (stems.length === 0) return 0;
+  return Math.max(0, ...lines.map((line) => stems.filter((stem) => line.stems.has(stem)).length / stems.length));
+}
+
+/**
+ * N-R19-4 — encounter 2's plan read "The patient was advised to stop going to the office if he climbs
+ * those stairs every day." The wife ASKED it ("Doctor, should he stop going to the office he climbs those
+ * stairs every day", on the patient's microphone); the doctor answered "He can go to work". Advice whose
+ * words a NON-clinician's question carries ({@link ADVICE_QUESTION_MATCH}) better than any clinician line
+ * is the question, inverted, and is not written.
+ */
+const ADVICE_CLAIM_LEAD =
+  /^(?:(?:the )?patient (?:was|is|has been) (?:also )?(?:advised|told|instructed|recommended|counsell?ed)|(?:the )?(?:doctor|clinician|physician|consultant) (?:also )?(?:advised|told|instructed|recommended)(?: the patient)?|advised)(?: (?:not )?to| that)?\b/;
+const ADVICE_QUESTION_MATCH = 0.5;
+
+function adviceFromOthersQuestion(form: string, lines: readonly SpokenLine[]): boolean {
+  const lead = ADVICE_CLAIM_LEAD.exec(form);
+  if (!lead) return false;
+  const stems = claimStems(form.slice(lead[0].length));
+  if (stems.length === 0) return false;
+  const asked = bestShare(
+    stems,
+    lines.filter((line) => !line.clinician && line.asked),
+  );
+  return (
+    asked >= ADVICE_QUESTION_MATCH &&
+    asked >
+      bestShare(
+        stems,
+        lines.filter((line) => line.clinician),
+      )
+  );
+}
+
+/**
+ * N-R19-4 — "Yes! Any black stools or bleeding gums since starting it?": the doctor's QUESTION, copied
+ * into Presenting Complaints. A sentence that is itself a question (a closing `?` after an interrogative
+ * opener) and that a spoken question carries ({@link ECHOED_QUESTION_MATCH}) is not note text.
+ */
+const ECHOED_QUESTION_MATCH = 0.75;
+
+function echoedQuestion(sentence: string, lines: readonly SpokenLine[]): boolean {
+  const body = sentence.trim().replace(/^\s*(?:[-*•–—]+|\d+[.)])\s+/, '');
+  if (!/\?\s*$/.test(body) || !INTERROGATIVE_OPENER.test(body)) return false;
+  const stems = claimStems(body);
+  return (
+    stems.length > 0 &&
+    bestShare(
+      stems,
+      lines.filter((line) => line.asked),
+    ) >= ECHOED_QUESTION_MATCH
+  );
+}
+
+/**
+ * F4 (live) — "The patient confirmed Aspirin is safe with Metformin and Atorvastatin.": the DOCTOR said
+ * it ("Yes, it is safe with Metformin and Atorvastatin"); the patient only asked. A "the patient
+ * confirmed / reported / said …" sentence whose words a clinician's statement carries
+ * ({@link ATTRIBUTION_MATCH}) better than anything the other speakers stated is written as the
+ * statement, without the patient as its speaker.
+ *
+ * And the clinician narrated (encounter 1: "The clinician stated that they must rule out a heart
+ * attack."): a note is the clinician's own record, so "The clinician stated that …" is not how it reports
+ * the clinician — the statement is written ("Rule out a heart attack."). Only the speech verbs; "The
+ * doctor suggested …" (a hedge) and "The clinician ordered …" (an action) are left as written.
+ */
+const PATIENT_ATTRIBUTION_LEAD =
+  /^(?:the )?patient (?:also |then )?(?:confirmed|confirms|reported|reports|said|says|stated|states|mentioned|mentions|told|tells|explained|explains|agreed|agrees|acknowledged|acknowledges)(?: (?:the doctor|us))?(?: that)?\s+/i;
+const CLINICIAN_NARRATION_LEAD =
+  /^(?:the )?(?:clinician|doctor|physician|consultant) (?:also |then )?(?:stated|states|said|says|mentioned|mentions|explained|explains|noted|notes|indicated|indicates|emphasi[sz]ed|emphasi[sz]es)(?: (?:to )?the patient)?(?: that)?\s+/i;
+const NARRATED_MODAL_SUBJECT =
+  /^(?:they|he|she|we) (?:must|need to|needs to|will need to|have to|has to|should|will|would|plan to|plans to|are going to|is going to)\s+/i;
+const ATTRIBUTION_MATCH = 0.5;
+
+function withSpeechAttributionFollowingSpeakers(sentence: string, form: string, lines: readonly SpokenLine[]): string {
+  const bullet = /^\s*(?:[-*•–—]+|\d+[.)])\s+/.exec(sentence)?.[0] ?? '';
+  const body = sentence.slice(bullet.length);
+  const clinicianLead = CLINICIAN_NARRATION_LEAD.exec(body);
+  if (clinicianLead) {
+    const rest = body.slice(clinicianLead[0].length).replace(NARRATED_MODAL_SUBJECT, '').trim();
+    return rest.length > 0 && WHITESPACE.test(rest) ? `${bullet}${capitalised(rest)}` : sentence;
+  }
+  const patientLead = PATIENT_ATTRIBUTION_LEAD.exec(body);
+  if (!patientLead || !PATIENT_ATTRIBUTION_LEAD.test(form)) return sentence;
+  const rest = body.slice(patientLead[0].length).trim();
+  const stems = claimStems(rest);
+  if (stems.length === 0) return sentence;
+  const said = bestShare(
+    stems,
+    lines.filter((line) => line.clinician && !line.asked),
+  );
+  const others = bestShare(
+    stems,
+    lines.filter((line) => !line.clinician && !line.asked),
+  );
+  return said >= ATTRIBUTION_MATCH && said > others ? `${bullet}${capitalised(rest)}` : sentence;
 }
 
 /**
@@ -4384,6 +4574,14 @@ function withoutDanglingFragment(sentence: string): string {
  */
 const TRAILING_ACKNOWLEDGEMENT = /(?<=[\p{L}\p{N}%)])[ \t]+(?:Understood|Okay|OK|Ok|Alright|All right|Thank you|Thanks|Noted)[.!]*$/u;
 
+/**
+ * TASK-1092 wave-5 lane C (N-R19-4) — e2e r19 rerun, encounter 2: Presenting Complaints gained "Yes!"
+ * three times — the patient's replies, copied as sentences. A sentence that is only an interjection
+ * (bullet and punctuation aside) says nothing on its own; a labelled one ("Smoking: No.") is not bare.
+ */
+const BARE_INTERJECTION =
+  /^\s*(?:[-*•–—]+\s*)?(?:yes|yeah|yep|no|nope|okay|ok|alright|all right|sure|right|fine|good|great|understood|noted|thank you|thanks|hmm+|mm+)[\s.!?,…]*$/i;
+
 /** Items c, d, e over one contribution's text. Pure; returns the text unchanged when nothing applies. */
 function cleanLiveContent(text: string): string {
   const sentences = splitSentences(stripMarkdownEmphasis(text));
@@ -4398,7 +4596,8 @@ function cleanLiveContent(text: string): string {
       if (index === sentences.length - 1) body = withoutDanglingFragment(body);
       return { ...sentence, text: body };
     })
-    .filter((sentence) => sentence.text.length > 0);
+    // TASK-1092 wave-5 lane C (N-R19-4) — "Yes!" on its own: the other speaker's reply, not note text.
+    .filter((sentence) => sentence.text.length > 0 && !BARE_INTERJECTION.test(sentence.text));
   return out
     .map((sentence) => `${sentence.text}${sentence.separator}`)
     .join('')
@@ -4724,157 +4923,163 @@ export function applyTurn(
   // TASK-1092 lane W3C (F9) — last: a safety-net lead the turn still carries without its destination clause is written whole.
   const turn = grounding ? withWholeSafetyNet(wholeNetted, compiled, existing, grounding) : wholeNetted;
 
-  const sections: LiveSummarySectionDto[] = [];
-  const writes: TurnSectionWrite[] = [];
-  const refusals: TurnRefusal[] = [];
-  let droppedSentenceCount = 0;
+  // TASK-1092 wave-5 lane C (N8/F9) — the fold, as a function of the turn: run once, and once more when
+  // the stated-orders coverage finds what the folded note still lacks (see `withCoverageTopUp`).
+  const fold = (folding: ParsedTurn) => {
+    const sections: LiveSummarySectionDto[] = [];
+    const writes: TurnSectionWrite[] = [];
+    const refusals: TurnRefusal[] = [];
+    let droppedSentenceCount = 0;
 
-  // TASK-1001 (wave 2) — what every section holds AT THIS POINT of the fold, for the cross-section
-  // flag: its stored text until the fold reaches it, its post-turn text from then on. A write is
-  // therefore compared against every other section's stored text AND against what this turn wrote
-  // EARLIER in template order — so a paragraph written into two sections in one turn is flagged on
-  // the LATER one only, pointing at the earlier one, and never on both.
-  const current = new Map(existing);
-  const formCache = new Map<string, MatchForm[]>();
-  const referencesFor = (sectionKey: string): SectionReference[] =>
-    compiled.sectionKeys
-      .filter((key) => key !== sectionKey)
-      .map((key) => {
-        let forms = formCache.get(key);
-        if (!forms) {
-          forms = splitSentences(current.get(key) ?? '').map((sentence) => matchForm(sentence.text));
-          formCache.set(key, forms);
+    // TASK-1001 (wave 2) — what every section holds AT THIS POINT of the fold, for the cross-section
+    // flag: its stored text until the fold reaches it, its post-turn text from then on. A write is
+    // therefore compared against every other section's stored text AND against what this turn wrote
+    // EARLIER in template order — so a paragraph written into two sections in one turn is flagged on
+    // the LATER one only, pointing at the earlier one, and never on both.
+    const current = new Map(existing);
+    const formCache = new Map<string, MatchForm[]>();
+    const referencesFor = (sectionKey: string): SectionReference[] =>
+      compiled.sectionKeys
+        .filter((key) => key !== sectionKey)
+        .map((key) => {
+          let forms = formCache.get(key);
+          if (!forms) {
+            forms = splitSentences(current.get(key) ?? '').map((sentence) => matchForm(sentence.text));
+            formCache.set(key, forms);
+          }
+          return { sectionKey: key, title: titles.get(key) ?? key, forms };
+        });
+    let crossSectionDuplicateCount = 0;
+    /**
+     * Attach the flag to a write that APPENDS or FIRST writes a section. It returns the SAME write
+     * when nothing is flagged, and otherwise the same write plus `duplicates` — `content` is never
+     * read for anything but the comparison, so the write is byte-for-byte what it was without it.
+     */
+    const flagged = (write: TurnSectionWrite): TurnSectionWrite => {
+      const duplicates = crossSectionDuplicates(write.content, referencesFor(write.sectionKey));
+      crossSectionDuplicateCount += duplicates.length;
+      return duplicates.length > 0 ? { ...write, duplicates } : write;
+    };
+
+    for (const [idx, sectionKey] of compiled.sectionKeys.entries()) {
+      const title = titles.get(sectionKey) ?? sectionKey;
+      const before = existing.get(sectionKey) ?? '';
+      const contribution = folding[sectionKey];
+      let after = before;
+      // TASK-1022 — a body that is ONLY an older turn's "nothing stated" placeholder is not content:
+      // real text REPLACES it (a deterministic cleanup, not a model revision, so no contradiction is
+      // needed) instead of being appended beside it. A clinician-confirmed body is still protected —
+      // the store refuses a machine `replace` on it.
+      // TASK-1079 r9 lane V (a) — likewise a stored "no plan" negative the stated plan replaces.
+      const placeholderOnly = isNothingStatedPlaceholder(before) || planGuarded?.cleanedBases.get(sectionKey) === '';
+      // TASK-1079 r14 lane V (b, c) — deterministic cleanups of the STORED text: a "no plan" negative
+      // beside a plan, and a labelled "Not discussed" line beside a real statement. Like the placeholder
+      // above, the cleaned body is then written with `replace`.
+      // TASK-1092 lane W3C (F9) — and a "None stated" the note's other sections contradict by listing them.
+      const elsewhere = compiled.sectionKeys
+        .filter((key) => key !== sectionKey)
+        .flatMap((key) => [existing.get(key) ?? '', folding[key]?.addition ?? '', folding[key]?.revision ?? '']);
+      const base = placeholderOnly
+        ? ''
+        : withoutSupersededLabelledPlaceholders(
+            planGuarded?.cleanedBases.get(sectionKey) ?? before,
+            [contribution?.addition ?? '', contribution?.revision ?? ''],
+            elsewhere,
+          );
+      const rewritesBase = !placeholderOnly && base !== before;
+      // A revision set aside before the fold (no contradiction, an addition beside it) is still a
+      // refusal of the rewrite it asked for; the addition then folds below as the ordinary case.
+      if (justified.refusedKeys.has(sectionKey)) refusals.push({ sectionKey, reason: 'revision-without-contradiction' });
+
+      // `revision` wins over `addition` when a turn supplies both: a contradiction is the stronger
+      // claim about the same text, and applying the append too would re-add content the revision has
+      // just reworded.
+      if (contribution?.revision !== undefined) {
+        const hadContent = base.trim().length > 0;
+        if (!hadContent) {
+          // Nothing to contradict — on an empty section a "revision" is just the first content.
+          // TASK-1074 item 4 — with its own verbatim repeats collapsed, like any addition.
+          const collapsed = withoutSentencesAlreadyPresent('', withoutSupersededLabelledPlaceholders(contribution.revision.trim(), []));
+          droppedSentenceCount += collapsed.dropped;
+          after = collapsed.text;
+          writes.push(flagged({ sectionKey, title, idx, mode: 'replace', content: after }));
+        } else if (contribution.contradiction) {
+          // TASK-1077 item 2 — a justified rewrite still carries each sentence once.
+          const collapsed = withoutSentencesAlreadyPresent('', withoutSupersededLabelledPlaceholders(contribution.revision.trim(), []));
+          droppedSentenceCount += collapsed.dropped;
+          after = collapsed.text;
+          writes.push({ sectionKey, title, idx, mode: 'replace', content: after, contradiction: { reason: contribution.contradiction } });
+        } else {
+          // THE GUARD. The prior text stands and the rewrite is dropped — an unjustified replace is
+          // the defect this contract exists to prevent.
+          refusals.push({ sectionKey, reason: 'revision-without-contradiction' });
+          // TASK-1078 V-1 — but a guard never freezes the note: the sentences the refused rewrite ADDS
+          // to the text it kept, and an addition beside it, still append like any addition.
+          const salvage = [newSentencesOfRefusedRewrite(base, contribution.revision), contribution.addition?.trim() ?? '']
+            .filter((text) => text.length > 0)
+            .join(' ');
+          if (salvage.length > 0) {
+            const novel = withoutSentencesAlreadyPresent(base, salvage);
+            droppedSentenceCount += novel.dropped;
+            if (novel.text.length > 0) {
+              after = `${base.trim()}\n\n${novel.text}`;
+              writes.push(flagged({ sectionKey, title, idx, mode: rewritesBase ? 'replace' : 'append', content: rewritesBase ? after : novel.text }));
+            }
+          }
         }
-        return { sectionKey: key, title: titles.get(key) ?? key, forms };
-      });
-  let crossSectionDuplicateCount = 0;
-  /**
-   * Attach the flag to a write that APPENDS or FIRST writes a section. It returns the SAME write
-   * when nothing is flagged, and otherwise the same write plus `duplicates` — `content` is never
-   * read for anything but the comparison, so the write is byte-for-byte what it was without it.
-   */
-  const flagged = (write: TurnSectionWrite): TurnSectionWrite => {
-    const duplicates = crossSectionDuplicates(write.content, referencesFor(write.sectionKey));
-    crossSectionDuplicateCount += duplicates.length;
-    return duplicates.length > 0 ? { ...write, duplicates } : write;
-  };
-
-  for (const [idx, sectionKey] of compiled.sectionKeys.entries()) {
-    const title = titles.get(sectionKey) ?? sectionKey;
-    const before = existing.get(sectionKey) ?? '';
-    const contribution = turn[sectionKey];
-    let after = before;
-    // TASK-1022 — a body that is ONLY an older turn's "nothing stated" placeholder is not content:
-    // real text REPLACES it (a deterministic cleanup, not a model revision, so no contradiction is
-    // needed) instead of being appended beside it. A clinician-confirmed body is still protected —
-    // the store refuses a machine `replace` on it.
-    // TASK-1079 r9 lane V (a) — likewise a stored "no plan" negative the stated plan replaces.
-    const placeholderOnly = isNothingStatedPlaceholder(before) || planGuarded?.cleanedBases.get(sectionKey) === '';
-    // TASK-1079 r14 lane V (b, c) — deterministic cleanups of the STORED text: a "no plan" negative
-    // beside a plan, and a labelled "Not discussed" line beside a real statement. Like the placeholder
-    // above, the cleaned body is then written with `replace`.
-    // TASK-1092 lane W3C (F9) — and a "None stated" the note's other sections contradict by listing them.
-    const elsewhere = compiled.sectionKeys
-      .filter((key) => key !== sectionKey)
-      .flatMap((key) => [existing.get(key) ?? '', turn[key]?.addition ?? '', turn[key]?.revision ?? '']);
-    const base = placeholderOnly
-      ? ''
-      : withoutSupersededLabelledPlaceholders(
-          planGuarded?.cleanedBases.get(sectionKey) ?? before,
-          [contribution?.addition ?? '', contribution?.revision ?? ''],
-          elsewhere,
-        );
-    const rewritesBase = !placeholderOnly && base !== before;
-    // A revision set aside before the fold (no contradiction, an addition beside it) is still a
-    // refusal of the rewrite it asked for; the addition then folds below as the ordinary case.
-    if (justified.refusedKeys.has(sectionKey)) refusals.push({ sectionKey, reason: 'revision-without-contradiction' });
-
-    // `revision` wins over `addition` when a turn supplies both: a contradiction is the stronger
-    // claim about the same text, and applying the append too would re-add content the revision has
-    // just reworded.
-    if (contribution?.revision !== undefined) {
-      const hadContent = base.trim().length > 0;
-      if (!hadContent) {
-        // Nothing to contradict — on an empty section a "revision" is just the first content.
-        // TASK-1074 item 4 — with its own verbatim repeats collapsed, like any addition.
-        const collapsed = withoutSentencesAlreadyPresent('', withoutSupersededLabelledPlaceholders(contribution.revision.trim(), []));
-        droppedSentenceCount += collapsed.dropped;
-        after = collapsed.text;
-        writes.push(flagged({ sectionKey, title, idx, mode: 'replace', content: after }));
-      } else if (contribution.contradiction) {
-        // TASK-1077 item 2 — a justified rewrite still carries each sentence once.
-        const collapsed = withoutSentencesAlreadyPresent('', withoutSupersededLabelledPlaceholders(contribution.revision.trim(), []));
-        droppedSentenceCount += collapsed.dropped;
-        after = collapsed.text;
-        writes.push({ sectionKey, title, idx, mode: 'replace', content: after, contradiction: { reason: contribution.contradiction } });
-      } else {
-        // THE GUARD. The prior text stands and the rewrite is dropped — an unjustified replace is
-        // the defect this contract exists to prevent.
-        refusals.push({ sectionKey, reason: 'revision-without-contradiction' });
-        // TASK-1078 V-1 — but a guard never freezes the note: the sentences the refused rewrite ADDS
-        // to the text it kept, and an addition beside it, still append like any addition.
-        const salvage = [newSentencesOfRefusedRewrite(base, contribution.revision), contribution.addition?.trim() ?? '']
-          .filter((text) => text.length > 0)
-          .join(' ');
-        if (salvage.length > 0) {
-          const novel = withoutSentencesAlreadyPresent(base, salvage);
+      } else if (contribution?.addition) {
+        // TASK-1079 r14 lane V (b) — a labelled "Not discussed" line beside the section's real statement is not added.
+        const addition = withoutSupersededLabelledPlaceholders(contribution.addition.trim(), [base], elsewhere);
+        // A model restating something it already wrote must not duplicate it. Checked on the stored
+        // text rather than trusted from the instruction, because "never repeat" is advice and this
+        // is the only place it can be enforced. TASK-1001: per SENTENCE, because a restatement that
+        // merges, respaces or reorders what is already written is not a substring of it.
+        if (addition.length > 0) {
+          const novel = withoutSentencesAlreadyPresent(base, addition);
           droppedSentenceCount += novel.dropped;
+
           if (novel.text.length > 0) {
-            after = `${base.trim()}\n\n${novel.text}`;
-            writes.push(flagged({ sectionKey, title, idx, mode: rewritesBase ? 'replace' : 'append', content: rewritesBase ? after : novel.text }));
+            after = base.trim().length > 0 ? `${base.trim()}\n\n${novel.text}` : novel.text;
+            writes.push(
+              flagged({
+                sectionKey,
+                title,
+                idx,
+                mode: placeholderOnly || rewritesBase ? 'replace' : 'append',
+                content: rewritesBase ? after : novel.text,
+              }),
+            );
+          } else if (!rewritesBase) {
+            // Nothing in the addition was new. No write at all — the section is byte-stable — and the
+            // refusal is what makes the pressure countable instead of invisible.
+            refusals.push({ sectionKey, reason: 'addition-already-present' });
           }
         }
       }
-    } else if (contribution?.addition) {
-      // TASK-1079 r14 lane V (b) — a labelled "Not discussed" line beside the section's real statement is not added.
-      const addition = withoutSupersededLabelledPlaceholders(contribution.addition.trim(), [base], elsewhere);
-      // A model restating something it already wrote must not duplicate it. Checked on the stored
-      // text rather than trusted from the instruction, because "never repeat" is advice and this
-      // is the only place it can be enforced. TASK-1001: per SENTENCE, because a restatement that
-      // merges, respaces or reorders what is already written is not a substring of it.
-      if (addition.length > 0) {
-        const novel = withoutSentencesAlreadyPresent(base, addition);
-        droppedSentenceCount += novel.dropped;
 
-        if (novel.text.length > 0) {
-          after = base.trim().length > 0 ? `${base.trim()}\n\n${novel.text}` : novel.text;
-          writes.push(
-            flagged({
-              sectionKey,
-              title,
-              idx,
-              mode: placeholderOnly || rewritesBase ? 'replace' : 'append',
-              content: rewritesBase ? after : novel.text,
-            }),
-          );
-        } else if (!rewritesBase) {
-          // Nothing in the addition was new. No write at all — the section is byte-stable — and the
-          // refusal is what makes the pressure countable instead of invisible.
-          refusals.push({ sectionKey, reason: 'addition-already-present' });
-        }
+      // TASK-1079 r14 lane V (b, c) — a cleanup of the stored text the contribution did not otherwise
+      // write (nothing new in it, or no contribution at all) is still written, as the cleaned body.
+      if (rewritesBase && after === before && base.trim().length > 0 && !writes.some((write) => write.sectionKey === sectionKey)) {
+        after = base.trim();
+        writes.push(flagged({ sectionKey, title, idx, mode: 'replace', content: after }));
+      }
+
+      sections.push({ title, content: after });
+      if (after !== before) {
+        current.set(sectionKey, after);
+        formCache.delete(sectionKey);
       }
     }
+    return { sections, writes, refusals, droppedSentenceCount, crossSectionDuplicateCount };
+  };
 
-    // TASK-1079 r14 lane V (b, c) — a cleanup of the stored text the contribution did not otherwise
-    // write (nothing new in it, or no contribution at all) is still written, as the cleaned body.
-    if (rewritesBase && after === before && base.trim().length > 0 && !writes.some((write) => write.sectionKey === sectionKey)) {
-      after = base.trim();
-      writes.push(flagged({ sectionKey, title, idx, mode: 'replace', content: after }));
-    }
-
-    sections.push({ title, content: after });
-    if (after !== before) {
-      current.set(sectionKey, after);
-      formCache.delete(sectionKey);
-    }
-  }
+  const first = fold(turn);
+  // TASK-1092 wave-5 lane C (N8/F9) — the coverage judged against the note the fold actually left.
+  const topped = grounding ? withCoverageTopUp(turn, first.sections, compiled, grounding) : undefined;
+  const folded = topped ? fold(topped) : first;
 
   return {
-    sections,
-    writes,
-    refusals,
-    droppedSentenceCount,
-    crossSectionDuplicateCount,
+    ...folded,
     ...(grounded ? { ungroundedSentenceCount: grounded.dropped } : {}),
     ...(copies ? { transcriptCopySentenceCount: copies.dropped } : {}),
   };
