@@ -95,6 +95,22 @@ X1: the copy-to-EMR `version_conflict` was CORRECT protection — but it protect
 | N11 | Low | e2 pre-summary omits aspirin started in e1 | pre-summary input |
 | T1 | Test | lifecycle.mjs save/copy/correction base texts | .e2e-tools/t1079/r14/lifecycle.mjs |
 
+
+## Round 19 (2026-10-22, after wave 3; machine kept awake)
+Run `01a16217-f102-7cf8-9bb5-276eddbac820`. **Environment:** the guardrail judge model (granite-guardian-4.1-8b on LM Studio) was unloaded/unavailable 05:33–06:15 UTC (LM Studio connection errors, settings rewritten ≈06:15 — likely an LM Studio restart); NLP breaker open 05:33–06:21. Live note, fact ledger and encounter-1 note never produced; e2 note produced after recovery.
+FIXED: N1 splice, N4, F2, F5, F8, X7, N2 stamping, OCR. Still failing: N5 variant, N6 (HOPE side; ALaaS derives from headings), N11, F1 ("Current medications: Metformin 500 mg BD…"), F3, F12 (transcript), F13 partly, T1.
+| # | Sev | Defect | Where |
+|---|---|---|---|
+| D1 | High | guardrail judge down after Stop → note waits up to 2 h as RUNNING/SUMMARIZING, no note.failed, never FAILED (**owner decision**: fail-closed policy vs bounded wait + visible failure) | note-input-composer.service.ts:1814; harness workflow.py:1316, caps.py:55 |
+| D2 | High | X1 via copy-to-EMR: copied text matching no saved row is signed against the current version → correction overwritten | ALaaS hope-consultation-finish.service.ts:382; updated-summary.service.ts markCopiedToEmr |
+| D3 | Med | section regenerate during an in-flight re-finalise is folded in, sectionKeys dropped | encounter-refinalize.service.ts:332-342 |
+| D4 | Med | fact-ledger jobs exhausted during the outage are never re-run | fact-ledger.processor.ts / ledger wait |
+| D5 | High | F6 regression in whole regenerate ("Metformin … for blood pressure control"), not flagged | harness post-pass / regen guard |
+| D6 | Low | job/notification timing mismatch (30 min vs 540 s) — e1 got no ALaaS row | ALaaS broker |
+| D7 | Low | stale failure notification after success; signed noteVersion wrong | ALaaS notifications |
+| D8 | Low | SECTION correction body containing other ## headings accepted (nested note) | replaceNoteSection |
+| D9 | Low | false "earlier records: episode" gap; leaked "Review of previous plan:" lead | regen_guard / postpass |
+
 ## Implementation Summary
 
 ### Lane B (branch `task-1092-b`): N5, N6, P1
