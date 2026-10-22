@@ -65,6 +65,8 @@ function harness(row: ConsultationEntity) {
       return { consultation: saved, encounter: { seq: saved.currentEncounterSeq } };
     }),
   };
+  // Owner decision (TASK-1094): consent is recorded PER ENCOUNTER, when the encounter starts.
+  const consent = { ensureConsultationConsent: vi.fn(async () => undefined) };
   const clsService = {
     get: vi.fn((key: string) => (key === 'tenantId' ? TENANT : key === 'user' ? { id: DOCTOR, roles: [] } : undefined)),
     set: vi.fn(),
@@ -89,8 +91,14 @@ function harness(row: ConsultationEntity) {
     undefined,
     undefined,
     encounterService as never,
+    undefined, // markers
+    undefined, // harnessAudit
+    undefined, // userRoleAssignmentRepository
+    undefined, // userDepartmentRepository
+    undefined, // userRepository
+    consent as never,
   );
-  return { service, encounterService, appendSnapshots, current: () => current };
+  return { service, encounterService, consent, appendSnapshots, current: () => current };
 }
 
 describe('ConsultationLifecycleService.start — TASK-1094 staged encounter', () => {
@@ -108,6 +116,8 @@ describe('ConsultationLifecycleService.start — TASK-1094 staged encounter', ()
     expect(h.current().currentEncounterSeq).toBe(2);
     expect(h.current().status).toBe(ConsultationStatus.RECORDING);
     expect(state.status).toBe(ConsultationStatus.RECORDING);
+    expect(h.consent.ensureConsultationConsent).toHaveBeenCalledTimes(1);
+    expect(h.consent.ensureConsultationConsent).toHaveBeenCalledWith('patient-1');
   });
 
   it('without a staged encounter, start appends nothing', async () => {
@@ -115,6 +125,7 @@ describe('ConsultationLifecycleService.start — TASK-1094 staged encounter', ()
     await h.service.start(ID);
     expect(h.encounterService.appendEncounter).not.toHaveBeenCalled();
     expect(h.current().currentEncounterSeq).toBe(1);
+    expect(h.consent.ensureConsultationConsent).not.toHaveBeenCalled();
   });
 
   it('a PAUSED capture resumed by start never appends', async () => {

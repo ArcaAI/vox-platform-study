@@ -1,3 +1,4 @@
+import { ConsentServiceModule } from '../../consent/consent-grant.service.module';
 import { Module } from '@nestjs/common';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { CommonServiceModule } from '../../baseServices';
@@ -57,6 +58,8 @@ export class ConsultationLifecycleGateModule {}
     // The episode view for responses. NOT ConsultationServiceModule: that one injects the
     // lifecycle token, so importing it here would be a cycle.
     ConsultationEncounterServiceModule,
+    // TASK-1094 — per-encounter consent on a staged encounter's start.
+    ConsentServiceModule,
   ],
   providers: [
     ConsultationApprovalService,

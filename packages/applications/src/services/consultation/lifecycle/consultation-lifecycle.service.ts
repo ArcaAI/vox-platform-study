@@ -36,6 +36,7 @@ import { ITranscriptRecordService, ITranscriptRecordServiceToken } from '../tran
 import { TRANSCRIPT_RECORD_MARKER_TTL_SECONDS, encounterStoppedRedisKey } from '../transcript-record/transcript-record.keys';
 import { IConsultationEncounterService, IConsultationEncounterServiceToken } from '../encounter/IConsultationEncounterService';
 import { readPendingEncounter, withPendingEncounter, withVisitTypeMarker } from '../consultation/open-markers';
+import { IConsentGrantService } from '../../consent/IConsentGrantService';
 import { resolveAttributedActor } from './attributed-actor';
 import { guardrailHoldPausedCapture, toCaptureState, withGuardrailHoldPausedCapture } from './capture-state';
 import { ConsultationApprovalService, toSignerCaller, type ApproveOptions } from './consultation-approval.service';
@@ -107,6 +108,8 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     @Optional() private readonly userRoleAssignmentRepository?: UserRoleAssignmentRepository,
     @Optional() private readonly userDepartmentRepository?: UserDepartmentRepository,
     @Optional() private readonly userRepository?: UserRepository,
+    // TASK-1094 (owner): consent is recorded PER ENCOUNTER, when a staged encounter starts.
+    @Optional() @Inject(IConsentGrantService) private readonly consentGrantService?: IConsentGrantService,
   ) {
     super();
   }
@@ -191,6 +194,12 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       actor: this.actor(),
     });
     await this.events.publish(appended, 'encounter_appended');
+    // Starting an encounter is the consent event, as opening one used to be (owner, TASK-1094).
+    if (this.consentGrantService) {
+      await this.consentGrantService.ensureConsultationConsent(appended.patientId);
+    } else {
+      this.logger.warn({ message: 'Consent grant service is NOT WIRED — the appended encounter recorded no consent', consultationId: appended.id });
+    }
     return appended;
   }
 
