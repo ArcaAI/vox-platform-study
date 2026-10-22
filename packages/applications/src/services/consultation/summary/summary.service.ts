@@ -92,7 +92,7 @@ import { BaseService, TENANTLESS, assertParentInScope, encryptPhiFields, interna
 import { IActiveUserContext } from '../../../interfaces';
 import { PromptAssemblyService, type AssembledPrompt } from '../prompt/prompt-assembly.service';
 import { clientCaseNoteRenderings, clientClinicalContextReaderFor, type ClientClinicalContext } from '../context/client-clinical-context';
-import { resolveSameDayPrequel, resolveSameDayPrequelTimeZone } from '../harness/same-day-prequel';
+import { resolveEarlierEncounters, resolveSameDayPrequel, resolveSameDayPrequelTimeZone } from '../harness/same-day-prequel';
 import { SecretsService } from '../../baseServices/_meta/secrets';
 import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { IBillingService } from '../../billing/IBillingService';
@@ -532,16 +532,22 @@ export class SummaryService extends BaseService implements ISummaryService {
     // TASK-1020 — the client's lab results and the same-day prequel (the patient's EARLIER visits
     // today): at a same-day return this briefing is exactly where the morning's note and the labs
     // taken in between belong. Both never throw; both are spread only when present.
-    const [testResults, sameDayPrequel] = await Promise.all([
+    const prequelTimeZone = await resolveSameDayPrequelTimeZone(this.effectiveSettings, tenantId);
+    const [testResults, chainedPrequel, earlierEncounters] = await Promise.all([
       clientClinicalContextReaderFor(this.contextItemRepository, this.secretsService).readTestResults(consultationId),
       resolveSameDayPrequel(
         { consultationRepository: this.consultationRepository, contextItemRepository: this.contextItemRepository },
         consultation,
-        {
-          timeZone: await resolveSameDayPrequelTimeZone(this.effectiveSettings, tenantId),
-        },
+        { timeZone: prequelTimeZone },
       ),
+      // TASK-1092 w3c (N11, e2e r18) — and this consultation's OWN earlier encounters: a revisit's
+      // briefing otherwise lists the clinic's record ("Medications prescribed: Metformin, Atorvastatin")
+      // and leaves out what encounter 1 of the same consultation just started (Aspirin). The live prompt
+      // (`loadCarryContext`) reads the same recaps. Never throws.
+      resolveEarlierEncounters(this.contextItemRepository, consultation, { timeZone: prequelTimeZone }),
     ]);
+    const prequelSummary = [chainedPrequel.summary, earlierEncounters].filter((part) => part.trim().length > 0).join('\n\n');
+    const sameDayPrequel = { summary: prequelSummary, hasSameDayPrequel: prequelSummary.trim().length > 0 };
 
     // A note the client sent under `previous_case_notes` is persisted TWICE at open — once as the
     // structured kind, once as a `CASE_NOTE` row per entry — and `client.previousVisits` already

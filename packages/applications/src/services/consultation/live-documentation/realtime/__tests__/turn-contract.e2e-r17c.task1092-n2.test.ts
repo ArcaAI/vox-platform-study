@@ -429,8 +429,14 @@ describe('(e) encounter 2: the orders, advice, follow-up and safety net the doct
     expect(e2Body(applied.sections, 'plan_of_care_current')).toBe(stated);
   });
 
-  it('a quiet turn stays quiet', () => {
-    const applied = applyTurn(e2Note(BEFORE_223(STAIRS_ADVICE)), {}, e2Compiled, grounding(E2_R17, 43, { sameDayPrequel: PREQUEL }));
+  // TASK-1092 w3c (N8): a quiet turn no longer stands down — the orders are restated (see
+  // `turn-contract.e2e-r18.task1092-w3c.test.ts`) — but it stays quiet when the plan states everything.
+  it('a quiet turn over a plan that states everything stays quiet', () => {
+    const stated =
+      'He was advised not to rush on the stairs until the stress test. Increasing Metformin to 1000mg twice daily. Starting amlodipine 5mg once daily. ' +
+      'Referring the patient for a treadmill stress test next week. Advised to cut down on sweets and rice and walk 30 minutes daily on flat ground, not stairs. ' +
+      'Review in 4 weeks with a fasting sugar. Advised to come earlier if the chest pain gets worse, and go to the emergency department if it comes at rest.';
+    const applied = applyTurn(e2Note(BEFORE_223(stated)), {}, e2Compiled, grounding(E2_R17, 43, { sameDayPrequel: PREQUEL }));
     expect(applied.writes).toHaveLength(0);
   });
 });

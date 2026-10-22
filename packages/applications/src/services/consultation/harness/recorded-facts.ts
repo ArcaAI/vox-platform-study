@@ -360,6 +360,14 @@ function isCurrent(fact: LedgerFact, encounter: RecordedFactsEncounter): boolean
 
 /** A reply that opens with an affirmation or a refusal: the clinician answering the patient, not a remark about a drug. */
 const REPLY_LEAD = /^\s*(?:(?:yes|yeah|yep|yup|sure|okay|ok|alright|of course|certainly|absolutely|correct|exactly)\b|no\s*[,.!])/i;
+/**
+ * TASK-1092 w3c (X8, round 18) — a safety / permission JUDGEMENT ("Aspirin is safe with Metformin …", "the
+ * patient can take it with food", "it is fine to continue"): the clinician's answer to "is it safe?" /
+ * "can I?", restated by the ledger without the "Yes" {@link REPLY_LEAD} looks for. Advice, never a remark
+ * the patient made about the drug.
+ */
+const ANSWER_CLAIM =
+  /\b(?:(?:is|are|was|were|it's|that's)\s+(?:not\s+)?(?:safe|unsafe|fine|okay|ok|alright|harmless)\b|safe\s+(?:to|with|for|alongside)\b|(?:can|could|may|should)\s+(?:safely\s+)?(?:take|taking|continue|keep|stop|have|use|eat|drink)\b|(?:okay|ok|fine)\s+to\b)/i;
 /** The share of a remark's content words its cited line must say for the line to be where the remark came from. */
 const REMARK_SUPPORT = 0.5;
 
@@ -375,7 +383,7 @@ const REMARK_SUPPORT = 0.5;
  */
 function remarkCitations(fact: LedgerFact, encounter: RecordedFactsEncounter): string[] | null {
   if (!isUndosedStatement(fact.statement)) return [...fact.citations];
-  if (REPLY_LEAD.test(fact.statement)) return null;
+  if (REPLY_LEAD.test(fact.statement) || ANSWER_CLAIM.test(fact.statement)) return null;
   const wanted = contentWords(fact.statement);
   if (wanted.length === 0) return [...fact.citations];
   const supported = fact.citations.filter((id) => {

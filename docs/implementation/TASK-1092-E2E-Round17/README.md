@@ -148,6 +148,18 @@ Fixtures are the rerun's own (`.e2e-tools/t1079/r14/out/{e1-R17CA,e2-R17CB}.json
 - Tests: `test_postpass_task1092_note.py`, `test_regen_guard_task1092_note.py` (fixture `r17c_fixture_task1092.py`), `turn-contract.guidance-overlap.task1092-note.test.ts`.
 - Not done (not this lane's files): the code-built "Today's Recorded Facts" still prints "— note: Yes, it is safe with Metformin and Atorvastatin …" (X8, `recorded-facts.ts`); the whole-document degrade path (`wholeDocumentAsTurn`) still applies no guidance-echo filter.
 
+### Lane W3-C (branch `task-1092-w3c`): N8, F9, X8, N11, T1 (status Review)
+
+Fixtures are round 18's own (`.e2e-tools/t1079/r14/out/{e1-R18AA,e2-R18AB}.jsonl`: finals with speaker labels, `summary.snapshot` sections).
+
+- **N8** (`turn-contract.ts` `withStatedOrdersInPlan`): the early return on a turn that wrote nothing is gone. The coverage still adds only the orders / advice / follow-up / safety net the plan and education do not already carry, so a turn with nothing to restate stays empty. e2 R18's note froze after utt-18 (28 quiet flushes); replayed at utt-46 the plan now gets the metformin increase, amlodipine, stress-test referral, review in 4 weeks and the emergency-department net. The r17c "quiet turn stays quiet" test now asserts it over a plan that states everything.
+- **F9** (same file): (a) new last pass `withWholeSafetyNet` - a safety-net lead written without its destination clause ("Take it after breakfast Very important if the chest pain comes at rest.") is split off the sentence it was fused to and, when the transcript completes it within 3 sentences, replaced by the whole advice in the plan (shared `adviceInNoteVoice`, extracted from `statedAdvice`); nothing is guessed when the transcript has no completion. Works with and without speaker labels. (b) `speechAttributionUnsupported` in `withoutUnspokenNarration`: "The nurse suggested / advised ..." is dropped unless a line that role spoke (labelled utterances, else transcript sentences naming the role; a doctor/patient attribution is only judged with labels) states >= half of its words. (c) `withoutSupersededLabelledPlaceholders` takes the note's other sections: a labelled "Current medications: None stated." goes (stored: replaced; new: not added) when another section states the same label.
+- **X8** (`harness/recorded-facts.ts`): `ANSWER_CLAIM` - a safety / permission judgement ("is safe with", "can take", "fine to") is the clinician's answer, never a note on the drug line (the round-17 rule only caught a leading "Yes").
+- **N11** (`summary/summary.service.ts` `generatePreSummary`): root cause - the pre-summary prompt carried the chained same-day consultations only; the consultation's own earlier encounters (`resolveEarlierEncounters`, which the live prompt already used) were missing, so a revisit's briefing listed the clinic record and not encounter 1's Aspirin. Their recaps are appended to `sameDayPrequelSummary`. Whether the pre-summary agent then keeps the aspirin line is a model matter, not verified here.
+- **T1** (`.e2e-tools/t1079/r14/lifecycle.mjs`, untracked): save posts `update_summary_by_session/:sessionId/:eventId` with `baseHopeVersion` of the note it copies; the text copied is the latest note.final after any correction (waits / resumes for a higher version); a section correction's base text is cut from the FINAL note's `summary` headings, not `document.sections` (provisional live rows).
+- Tests: `turn-contract.e2e-r18.task1092-w3c.test.ts` (16), `recorded-facts.safety-answer.task1092-w3c.test.ts`, `summary.pre-summary.earlier-encounters.task1092-w3c.test.ts`; `turn-contract.e2e-r17c.task1092-n2.test.ts` quiet-turn test updated.
+- Not done / unverified: the exact model turn behind F9(a) at 244.5 s is not recorded in the jsonl, so the test replays the closest turn (education = the fused sentence) and shows the fix on it; the live run has not been repeated.
+
 ## Change History
 - 2026-10-21 — ticket opened from the TASK-1080 owner review.
 - 2026-10-22 — lane B: N5, N6, P1 fixed (status Review for these items).
@@ -266,3 +278,4 @@ Change History: 2026-10-22: gate-fix lane on `task-1092-gfix`.
 - Tests: `consultation-feedback.service.section-correction.task1092.test.ts` (12), `consultation-history.metadata.task1092.test.ts` (2). `consultation-feedback.service.task1045.test.ts` "writes a correction…" pinned the N1 bug (a SECTION correction stored as the whole note). It now expects the merged note.
 
 Change History: 2026-10-22: lane W3A (N1, N7) on `task-1092-w3a`; N1 and N7 status: Review.
+- 2026-10-22 - lane W3-C: N8, F9, X8, N11 fixed, T1 script fixed (status Review for these items).
