@@ -34,7 +34,19 @@ export const NOTE_TOKENIZER_MODES = ['exact', 'estimate'] as const;
 export type NoteTokenizerMode = (typeof NOTE_TOKENIZER_MODES)[number];
 
 export const NOTE_COVERAGE_STATUSES = ['complete', 'gaps', 'unchecked'] as const;
-export const NOTE_GAP_KINDS = ['missing_fact', 'number_mismatch', 'unresolved_citation', 'ungrounded', 'ledger_unavailable'] as const;
+/**
+ * TASK-1092 lane DT — `template_conformance` is raised by the GATEWAY, never the harness: the stored
+ * note was not in the consultation's Document template (written against another one, or text that
+ * matched no template section) — see `summary/note-template-conformance.ts`.
+ */
+export const NOTE_GAP_KINDS = [
+  'missing_fact',
+  'number_mismatch',
+  'unresolved_citation',
+  'ungrounded',
+  'ledger_unavailable',
+  'template_conformance',
+] as const;
 
 /** Hard ceiling on calls per plan (the harness sequence stride caps section groups at ten). */
 export const NOTE_PLAN_MAX_CALLS = 10;
