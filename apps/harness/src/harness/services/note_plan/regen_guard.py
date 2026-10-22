@@ -78,6 +78,22 @@ it and the guard asked for it back ("… from the earlier records: changes"). A 
 not change, contradicted by this visit's own dose changes (``no_change_claims``), is never part of
 what the previous version "stated": it is neither a gap nor written back.
 
+TASK-1092 wave-3 lane B N2 — e2e r18, section regenerate of Plan of Care – Current: v2 dropped all
+four medication orders (the metformin increase, amlodipine started, aspirin and atorvastatin
+continued) and kept the diet / fruit / referral lines. Every drug was still named in Treatment History,
+so the whole-note term diff read nothing as lost but "control", as a history-only check. A plan's
+order is not "still stated" because another section names the drug: a drug the previous plan
+ordered WITH A DOSE (current, never superseded) that the plan no longer names is a lost order — a
+``with a dose`` gap (the gateway reads that as a medication gap, safety-critical) asked to be
+restored, and :func:`restore_lost_statements` writes the order back as the previous version wrote
+it.
+
+TASK-1092 wave-3 lane B N10 — e2e r18: encounter 2's FIRST note was guarded against encounter 1's
+note (the gateway cuts ``previousSections`` from the consultation's latest note version), and asked
+for encounter 1's safety net back ("… important, sweaty, straight"). A previous version that cites
+only earlier encounters while this plan has a later current one is an earlier encounter's note,
+never this encounter's baseline: nothing is compared or written back.
+
 The guard has a kill switch, ``notePlan.regenerate.regressionGuard`` (default ON), read like the
 other ``notePlan.regenerate.*`` keys (``regen_sampling.py``).
 """
@@ -91,6 +107,8 @@ from typing import Literal
 
 from harness.services.note_plan import regen_sampling
 from harness.services.note_plan.coverage import (
+    _DOSE_CHANGE,
+    _DOSE_UNITS,
     _DRUG_DOSE,
     NumberKey,
     _current_doses,
@@ -218,6 +236,13 @@ _CHANGED_FROM = re.compile(r"\bfrom\s+(?P<span>[^.;,]*?)(?=\s+to\b|[.;,]|$)", re
 _CITED_ENCOUNTER = re.compile(r"\bE(?P<seq>\d+)\b(?!-F)")
 #: TASK-1079 r17 — a ledger fact id, with the row kind a copied ledger row carries ("E1-F24 plan:").
 _FACT_ID = re.compile(r"\bE\d+-F\d+\b(?:\s+[a-z_]+:)?\s*")
+
+#: TASK-1092 w3b N2 — the current plan of care: the section the visit's orders belong in.
+_PLAN_TITLE = re.compile(r"\bplan\b", re.IGNORECASE)
+_NOT_CURRENT_PLAN_TITLE = re.compile(r"\bprevious|\bfollow", re.IGNORECASE)
+#: Every lost-order gap's detail carries this phrase: the gateway's coverage-gap categoriser reads
+#: an ``ungrounded`` gap "with a dose" as a medication gap (safety-critical).
+ORDER_PHRASE = "with a dose"
 
 Tier = Literal["current", "history"]
 
@@ -376,6 +401,8 @@ class _Grounding:
     #: TASK-1079 r17 — per drug, the doses its current statement states (the coverage check's own
     #: reading, ``coverage._current_doses``): any other dose of that drug is a superseded one.
     current_doses: Mapping[str, frozenset[NumberKey]]
+    #: TASK-1092 w3b N2 — every drug an input states with a dose ("atorvastatin 10 mg"), normalised.
+    drugs: frozenset[str] = frozenset()
 
     def term(self, stem: str) -> Tier | None:
         if stem in self.current_words:
@@ -451,6 +478,9 @@ def _grounding(plan: NotePlanV1) -> _Grounding:
     }
     facts = [whole_numbers(fact, texts) for fact in plan.coverage.critical_facts or []]
     current_doses = _current_doses(plan, superseded_facts(facts, texts), texts)
+    drugs = set(current_doses)
+    for text in (current_text, history_text):
+        drugs.update(m.group("drug") for m in _DRUG_DOSE.finditer(_normalise(text)))
     return _Grounding(
         current_words=_words(current_text),
         history_words=_words(history_text),
@@ -458,6 +488,22 @@ def _grounding(plan: NotePlanV1) -> _Grounding:
         history_numbers=set(_numbers(history_text)),
         superseded=superseded,
         current_doses={drug: frozenset(entry.doses) for drug, entry in current_doses.items()},
+        drugs=frozenset(drug for drug in drugs if _is_drug_name(drug)),
+    )
+
+
+def _is_drug_name(word: str) -> bool:
+    """A word ``_DRUG_DOSE`` read before a dose that can name a drug: not a filler, action or change
+    word ("taking 500 mg", "increased 1000 mg"), nor a number word."""
+    stem = _stem(word)
+    return (
+        len(word) >= 4
+        and word.isalpha()
+        and stem not in _FILLER
+        and stem not in _NON_CONTENT
+        and word not in _FILLER
+        and word not in _NUMBER_WORDS
+        and not _DOSE_CHANGE.match(word)
     )
 
 
@@ -547,6 +593,84 @@ def _lost(
     return terms, numbers
 
 
+def _earlier_encounters_note(plan: NotePlanV1, previous: Mapping[str, str]) -> bool:
+    """TASK-1092 w3b N10 — ``previous`` is an EARLIER encounter's note, not this encounter's previous
+    version: it cites encounters, none of them this plan's current (later) one (e2e r18: encounter
+    2's first note, guarded against encounter 1's)."""
+    current = _current_encounter(plan)
+    if current is None or current < 2:
+        return False
+    cited = {
+        int(m.group("seq"))
+        for text in previous.values()
+        for bracket in _BRACKET.findall(text)
+        for m in _CITED_ENCOUNTER.finditer(bracket)
+    }
+    return bool(cited) and max(cited) < current
+
+
+def _is_current_plan(plan: NotePlanV1, key: str) -> bool:
+    title = plan.heading_title(key)
+    return bool(_PLAN_TITLE.search(title)) and not _NOT_CURRENT_PLAN_TITLE.search(title)
+
+
+def _names(text: str, drug: str) -> bool:
+    return re.search(rf"(?<![\w-]){re.escape(drug)}(?![\w-])", text) is not None
+
+
+def _order_drugs(statement: _Statement, ground: _Grounding) -> list[str]:
+    """TASK-1092 w3b N2 — the drugs ``statement`` orders with a dose that still holds: each named
+    drug, the statement stating a grounded dose and no dose this visit replaced. The dose a change
+    names as changed FROM ("increased from 500 mg to 1000 mg") is not the order's."""
+    if ground.stale_doses(statement.body):
+        return []
+    plain = _without_changed_from(_plain(_affirmed(statement.body)))
+    doses = [n for n in _numbers(plain) if n[1] in _DOSE_UNITS]
+    if not doses or any(ground.number(n) is None for n in doses):
+        return []
+    text = _normalise(plain)
+    return [drug for drug in sorted(ground.drugs) if _names(text, drug)]
+
+
+def _lost_orders(before: str, now: str, ground: _Grounding) -> list[tuple[_Statement, list[str]]]:
+    """The previous plan's order statements whose drug the plan no longer names, with those drugs.
+    Another section naming the drug ("Current medications include …") does not keep the order."""
+    text = _normalise(_plain(now))
+    lost: list[tuple[_Statement, list[str]]] = []
+    for statement in _statements(before):
+        drugs = [drug for drug in _order_drugs(statement, ground) if not _names(text, drug)]
+        if drugs:
+            lost.append((statement, drugs))
+    return lost
+
+
+def _order_gap(plan: NotePlanV1, key: str, drugs: Sequence[str]) -> CoverageGap:
+    title = plan.heading_title(key)
+    named = ", ".join(drug.capitalize() for drug in drugs)
+    return CoverageGap(
+        kind="ungrounded",
+        section_key=key,
+        detail=(
+            f"{title} no longer states the medication orders {REGRESSION_PHRASE} stated "
+            f"{ORDER_PHRASE}: {named}. Restore them from the consultation before signing."
+        ),
+    )
+
+
+def _order_tiers(statement: _Statement, ground: _Grounding) -> list[Tier] | None:
+    """:func:`_statement_tiers` for an order: the dose it changed FROM is not stated as current."""
+    tiers: list[Tier] = []
+    for stem in _terms(statement.body):
+        if (tier := ground.term(stem)) is None:
+            return None
+        tiers.append(tier)
+    for number in _numbers(_without_changed_from(_plain(statement.body))):
+        if (tier := ground.number(number)) is None:
+            return None
+        tiers.append(tier)
+    return tiers
+
+
 def _without_false_claims(plan: NotePlanV1, previous: Mapping[str, str]) -> Mapping[str, str]:
     """TASK-1092 lane NOTE X2 — the previous version without a "no changes to the plan" this visit's
     own dose changes contradict: a correction that drops it loses nothing."""
@@ -563,7 +687,7 @@ def regression_gaps(
 ) -> list[CoverageGap]:
     """One gap per section of ``keys`` (template order) that lost grounded content the previous
     version stated. ``current`` is the WHOLE note (preserved sections included)."""
-    if not previous:
+    if not previous or _earlier_encounters_note(plan, previous):
         return []
     ground = _grounding(plan)
     note_words, note_numbers = _note_terms(current)
@@ -581,6 +705,11 @@ def regression_gaps(
         if named:
             emptied = _unwritten(current.get(key, ""))
             gaps.append(_gap(plan, key, named, emptied=emptied, check_only=check_only))
+        if _is_current_plan(plan, key):
+            lost = _lost_orders(before, current.get(key, ""), ground)
+            drugs = list(dict.fromkeys(drug for _, found in lost for drug in found))
+            if drugs:
+                gaps.append(_order_gap(plan, key, drugs))
     return gaps
 
 
@@ -689,7 +818,7 @@ def restore_lost_statements(
     (never draft-only, never a superseded value), each citation names a label the inputs carry, and
     — when anything in it is grounded only in the history — it carries its dated label.
     """
-    if not previous:
+    if not previous or _earlier_encounters_note(plan, previous):
         return {}
     ground = _grounding(plan)
     note_words, note_numbers = _note_terms(current)
@@ -709,7 +838,17 @@ def restore_lost_statements(
         section_words = _words(text)
         section_numbers = set(_numbers(_plain(text)))
         added: list[str] = []
+        if _is_current_plan(plan, key):
+            # TASK-1092 w3b N2 — a lost order goes back first, whatever else the section states.
+            added.extend(_restorable_orders(plan, before, text, ground))
+            for back in added:
+                section_words |= _words(back)
+                section_numbers |= set(_numbers(_plain(back)))
+                lost_terms -= set(_terms(back))
+                lost_numbers -= set(_numbers(_plain(back)))
         for statement in _statements(before):
+            if statement.text in added:
+                continue
             affirmed = _affirmed(statement.body)
             stated_terms = set(_terms(affirmed))
             stated_numbers = set(_numbers(_plain(affirmed)))
@@ -740,6 +879,30 @@ def restore_lost_statements(
         note_words |= _words(back)
         note_numbers |= set(_numbers(_plain(back)))
     return restored
+
+
+def _restorable_orders(plan: NotePlanV1, before: str, now: str, ground: _Grounding) -> list[str]:
+    """The previous plan's lost order statements that can be written back as that version wrote
+    them: every term and value grounded (an indication only the history words, "for blood pressure
+    control", may stay when the order cites this encounter) and every citation one the inputs
+    carry. A statement at a dose this visit replaced is never one (:func:`_order_drugs`)."""
+    current = _current_encounter(plan)
+    out: list[str] = []
+    for statement, _drugs in _lost_orders(before, now, ground):
+        tiers = _order_tiers(statement, ground)
+        if tiers is None:
+            continue
+        cites_current = current is None or any(
+            int(m.group("seq")) == current
+            for bracket in _BRACKET.findall(statement.body)
+            for m in _CITED_ENCOUNTER.finditer(bracket)
+        )
+        if "history" in tiers and not (statement.dated or cites_current):
+            continue
+        if strip_unknown_citations(plan, statement.text)[1]:
+            continue
+        out.append(statement.text)
+    return out
 
 
 async def regression_guard_enabled() -> bool:

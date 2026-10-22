@@ -247,4 +247,13 @@ def test_the_changed_from_dose_stated_as_current_is_never_written_back() -> None
         _key("Plan of Care – Current"): "Starting amlodipine 5mg once daily [S17 E2].",
     }
 
-    assert restore_lost_statements(plan, previous, current, KEYS) == {}
+    restored = restore_lost_statements(plan, previous, current, KEYS)
+
+    # The stale "Metformin 500 mg twice daily" is never written back.
+    assert TH not in restored
+    # TASK-1092 w3b N2 — the plan's own metformin order, dropped by the regenerate, IS written back:
+    # its 500 mg is the dose it changed FROM, never stated as current.
+    plan_key = _key("Plan of Care – Current")
+    assert set(restored) <= {plan_key}
+    assert "Metformin from 500 mg to one thousand milligrams" in restored.get(plan_key, "")
+    assert "Metformin 500 mg twice daily" not in json.dumps(restored)

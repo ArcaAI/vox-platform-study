@@ -129,7 +129,10 @@ def test_a_regression_gap_never_names_a_ledger_id() -> None:
 
 def test_a_written_back_statement_never_carries_a_ledger_row_prefix() -> None:
     previous = {
-        r16.REVIEW: f"{r16.E1_LEAD}: E1-F24 plan: It could also be something less serious [S36 E1]."
+        r16.REVIEW: f"{r16.E1_LEAD}: E1-F24 plan: It could also be something less serious [S36 E1].",
+        # TASK-1092 w3b N10 — the previous version is encounter 2's own note (it cites encounter
+        # 2); one citing only encounter 1 would be encounter 1's note, never this one's baseline.
+        r16.EXAM: "Your ECG is normal, no signs of a heart attack [S50 E2].",
     }
     current = _whole(**{r16.REVIEW: r16.V2[r16.REVIEW]})
 

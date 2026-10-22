@@ -1079,7 +1079,7 @@ _WORD_PARTS = re.compile(
 #: A word before which a capital "I" is a numeral ("type I", "stage I").
 _ROMAN_BEFORE = frozenset(
     "type stage grade class phase level lead part schedule tier cn nerve degree factor category "
-    "mobitz".split()
+    "mobitz troponin collagen complex".split()
 )
 _ADVERBS = frozenset(
     "also just only usually still now then really already never always often sometimes mostly "
@@ -1112,7 +1112,23 @@ def _third(verb: str) -> str:
     return f"{verb}s"
 
 
-def _convert_person(text: str, doctor: bool, starts: bool) -> str:
+#: TASK-1092 w3b N4 — a word in brackets of its own ("(hs)", "(rarely)").
+_PARENTHESISED = re.compile(r"^\(.*\)[.,;:!?]*$")
+#: TASK-1092 w3b N9 — the doctor's "come back to me" is "come back": the note names no "me".
+_BACK_TO_ME = re.compile(r"\b(back)\s+to\s+me\b", re.IGNORECASE)
+
+
+def _numeral_i(words: Sequence[str], at: int) -> bool:
+    """TASK-1092 w3b N4 — a capital "I" after a capitalised name and before a bracket, a colon or a
+    number is a numeral (e2e r18: "Troponin I (hs): 12 ng/L" → "Troponin the patient (hses)")."""
+    previous = words[at - 1] if at else ""
+    following = words[at + 1] if at + 1 < len(words) else ""
+    named = bool(re.fullmatch(r"[A-Z][a-z]+", previous))
+    shaped = words[at].startswith("I:") or following[:1] in ("(", ":") or following[:1].isdigit()
+    return named and shaped
+
+
+def _convert_person(text: str, doctor: bool, starts: bool, keep_me: bool = False) -> str:
     pieces = re.split(r"(\s+)", text)
     words = pieces[0::2]
     out = list(words)
@@ -1134,7 +1150,7 @@ def _convert_person(text: str, doctor: bool, starts: bool) -> str:
         replacement: str | None = None
         verb_after = False
         if core in ("I", "I'm", "I’m", "I've", "I’ve", "I'll", "I’ll", "I'd", "I’d"):
-            if prev_core in _ROMAN_BEFORE:
+            if prev_core in _ROMAN_BEFORE or (core == "I" and _numeral_i(words, at)):
                 continue
             tail = low[1:]
             replacement = subject + {
@@ -1146,6 +1162,8 @@ def _convert_person(text: str, doctor: bool, starts: bool) -> str:
             verb_after = not tail and not match.group("post")
         elif low == "my":
             replacement = "the doctor's" if doctor else "their"
+        elif low in ("me", "myself") and keep_me:
+            continue
         elif low in ("me", "myself"):
             replacement = "the doctor" if doctor else ("them" if low == "me" else "themselves")
         elif low == "mine":
@@ -1173,7 +1191,10 @@ def _convert_person(text: str, doctor: bool, starts: bool) -> str:
         out[at] = f"{match.group('pre')}{replacement}{match.group('post')}"
         if verb_after:
             nxt = at + 1
-            while nxt < len(words) and words[nxt].lower() in _ADVERBS:
+            # TASK-1092 w3b N4 — a parenthesised word ("(hs)", "(rarely)") is never the verb.
+            while nxt < len(words) and (
+                words[nxt].lower() in _ADVERBS or _PARENTHESISED.match(words[nxt])
+            ):
                 nxt += 1
             if nxt < len(words):
                 verb = _WORD_PARTS.match(words[nxt])
@@ -1186,19 +1207,34 @@ def _convert_person(text: str, doctor: bool, starts: bool) -> str:
     return "".join(pieces)
 
 
-def _third_person_sentence(sentence: str) -> str:
+def _third_person_sentence(sentence: str, clinician: Collection[str] = ()) -> str:
     prose = _CITATION.sub(" ", sentence)
     if not _PERSON_WORD.search(prose):
         return sentence
+    cited = [label for body in _CITATION.findall(sentence) for label in _SOURCE_LABEL.findall(body)]
+    # TASK-1092 w3b N4 — a sentence a report states ([R…]) is the report's text, never speech.
+    if any(label.startswith("R") for label in cited):
+        return sentence
+    spoken = [label for label in cited if label[0] in "SA"]
+    # TASK-1092 w3b N9 — a sentence citing only the clinician's lines is the clinician's: its "me" is
+    # the doctor, never the patient. "Come back to me" is written neutrally ("come back today"); any
+    # other "me" of the clinician is kept (e2e r18: "Please come back to them today").
+    by_clinician = bool(spoken) and all(label in clinician for label in spoken)
     doctor = bool(_SECOND_PERSON.search(prose))
+    if doctor or by_clinician:
+        sentence = _BACK_TO_ME.sub(r"\1", sentence)
     parts = re.split(r"(\[[^\]]*\])", sentence)
     return "".join(
-        part if part.startswith("[") else _convert_person(part, doctor, index == 0)
+        (
+            part
+            if part.startswith("[")
+            else _convert_person(part, doctor, index == 0, keep_me=by_clinician and not doctor)
+        )
         for index, part in enumerate(parts)
     )
 
 
-def _third_person(body: str) -> str:
+def _third_person(body: str, clinician: Collection[str] = ()) -> str:
     """First person copied from the transcript, in the third person: a sentence with "you" is the
     doctor's ("I am sending you" → "The doctor is sending the patient"), any other the patient's
     ("when I climb the stairs" → "when the patient climbs the stairs")."""
@@ -1208,7 +1244,7 @@ def _third_person(body: str) -> str:
     sentences = _sentences(body)
     changed = False
     for sentence in sentences:
-        converted = _third_person_sentence(sentence.text)
+        converted = _third_person_sentence(sentence.text, clinician)
         changed = changed or converted != sentence.text
         sentence.text = converted
     return _render(sentences, line_count) if changed else body
@@ -1322,12 +1358,25 @@ def _with_dose_origin(body: str, changes: Mapping[str, _DoseChange]) -> str:
             ):
                 current += text + run
                 continue
+            origin = f" ({change.verb} from {_dose_text(change.earlier)})"
+            # TASK-1092 w3b N3 — in a list of dosed drugs the origin follows the changed drug's own
+            # part, never the clause's end (the last drug); unplaceable, it is left out.
+            if len({m.group("drug") for m in _DRUG_DOSE.finditer(clause)}) > 1:
+                end = _drug_part_end(text, change)
+                if end is None:
+                    current += text + run
+                    continue
+                changed = True
+                cite = _with_label(run, change.earlier_label) if run else ""
+                if not run:
+                    origin = f"{origin} [{change.earlier_label}]"
+                current += f"{text[:end]}{origin}{text[end:]}{cite}"
+                continue
             changed = True
             body_text = text.rstrip()
             punct = re.search(r"[.;,!?]+$", body_text)
             stop = punct.group(0) if punct else ""
             body_text = body_text[: len(body_text) - len(stop)]
-            origin = f" ({change.verb} from {_dose_text(change.earlier)})"
             if run:
                 current += f"{body_text}{origin}{stop} {_with_label(run, change.earlier_label)}"
             else:
@@ -1336,6 +1385,31 @@ def _with_dose_origin(body: str, changes: Mapping[str, _DoseChange]) -> str:
                     current += text[len(text.rstrip()) :]
         rendered.append(current)
     return "\n".join(rendered) if changed else body
+
+
+#: TASK-1092 w3b N3 — where one drug's part of a medication list ends: "; ", ", ", ", and ", " and ".
+_DRUG_PART_BREAK = re.compile(r"\s*;\s*|,\s+(?:and\s+)?|\s+and\s+", re.IGNORECASE)
+
+
+def _drug_part_end(text: str, change: _DoseChange) -> int | None:
+    """Where the part of a list clause ``text`` stating ``change``'s drug at its current dose ends
+    (before its own stop), or ``None`` unless exactly one part does (e2e r18: "…; Atorvastatin 10
+    milligrams at night (increased from 500 mg)" — metformin's origin on the last drug)."""
+    breaks = list(_DRUG_PART_BREAK.finditer(text))
+    starts = [0, *(m.end() for m in breaks)]
+    ends = [*(m.start() for m in breaks), len(text)]
+    hits: list[int] = []
+    for start, end in zip(starts, ends, strict=True):
+        part = _normalise(_ANY_BRACKET.sub(" ", text[start:end]))
+        if any(
+            m.group("drug") == change.drug
+            and (canonical_number(m.group("value")), canonical_unit(m.group("unit")))
+            in change.current
+            for m in _DRUG_DOSE.finditer(part)
+        ):
+            stop = re.search(r"[\s.;,!?]+$", text[start:end])
+            hits.append(end - len(stop.group(0)) if stop else end)
+    return hits[0] if len(hits) == 1 else None
 
 
 #: TASK-1078 V-2 — a drug and its dose, a colon allowed between ("Metformin: 500 mg").
@@ -4245,6 +4319,80 @@ def _answer_echoes_out(
             out[key] = _without_answer_echoes(out[key], lines, medication)
 
 
+#: TASK-1092 w3b F4 — a statement about whether drugs may be taken together.
+_DRUG_SAFETY = re.compile(
+    r"\b(?:un)?safe\b[^.]*?\b(?:with|together|to\s+take)\b|\binteract\w*", re.IGNORECASE
+)
+
+
+def _answers_a_patient_question(
+    labels: Collection[str],
+    order: Sequence[str],
+    spoken: Mapping[str, _SpokenLine],
+    patient: Collection[str],
+) -> bool:
+    """A cited line is a patient-side question, or the line right after one (its answer)."""
+    for label in labels:
+        if label not in spoken:
+            continue
+        at = order.index(label)
+        candidates = [label, order[at - 1]] if at else [label]
+        for candidate in candidates:
+            if candidate in patient and "?" in spoken[candidate].text:
+                return True
+    return False
+
+
+def _safety_answers_to_counselling(
+    plan: NotePlanV1, out: dict[str, str], keys: Sequence[str], texts: Mapping[str, list[str]]
+) -> None:
+    """TASK-1092 w3b F4 — e2e r18 encounter 1 Treatment History: "Metformin and Atorvastatin are
+    safe with Aspirin [S42 E1]", the doctor's answer to "Is Aspirin safe with my other tablets?",
+    reworded so no answer-echo rule saw it. An answer to the patient's question about drug safety is
+    counselling, not a medication fact: in a medications / treatment section it moves to the
+    education / counselling section (written once), or goes when the note has none."""
+    lines = _spoken_lines(plan, texts)
+    spoken = {line.label.split()[0]: line for line in lines}
+    order = [line.label.split()[0] for line in lines]
+    patient = _patient_side_labels(plan)
+    home = next((k for k in keys if _CONSENT_TITLE.search(plan.heading_title(k))), None)
+    moved: list[str] = []
+    for key in keys:
+        title = plan.heading_title(key)
+        if key == home or not _MEDICATION_TITLE.search(title) or not out.get(key, "").strip():
+            continue
+        sentences = _sentences(out[key])
+        gone = []
+        for sentence in sentences:
+            if not _DRUG_SAFETY.search(_ANY_BRACKET.sub(" ", sentence.text)):
+                continue
+            labels = {
+                label
+                for body_ in _CITATION.findall(sentence.text)
+                for label in _TRANSCRIPT_LABEL.findall(body_)
+            }
+            if labels and _answers_a_patient_question(labels, order, spoken, patient):
+                gone.append(sentence)
+        if not gone:
+            continue
+        kept = [s for s in sentences if s not in gone]
+        out[key] = _render(kept, len(out[key].split("\n")), emptied=_emptied(out[key], kept)) or (
+            _NOT_DISCUSSED
+        )
+        moved.extend(s.text.strip() for s in gone if s.text.strip() not in moved)
+    if not moved or home is None:
+        return
+    body = out.get(home, "")
+    stated = {_key(s.text) for s in _sentences(body)}
+    new = [text for text in moved if _key(text) not in stated]
+    if not new:
+        return
+    lead = " ".join(new)
+    out[home] = (
+        lead if not body.strip() or _PLACEHOLDER_TEXT.match(body) else f"{body.rstrip()} {lead}"
+    )
+
+
 # --- TASK-1092 lane NOTE (e2e round 17 rerun) ------------------------------------------------------
 
 #: X5 — a patient-report lead: "Patient reports …", "The patient complained of …".
@@ -4427,7 +4575,11 @@ def _recited_earlier_encounter(
     cited lines state less than a third of its content words, while lines of an EARLIER encounter
     state 60% or more, is that encounter's: re-cited to those lines (the stored cap) and labelled
     ``Encounter N (<time>): …``. A clause its lines do support, one of the same encounter (an
-    answer cited to its question), and one already naming an encounter or a record stay."""
+    answer cited to its question), and one already naming an encounter or a record stay.
+
+    TASK-1092 w3b N5 — the cited encounter is searched FIRST: when its own other lines state 60% or
+    more, the clause is re-cited to them with no lead; only a clause no line of it supports is an
+    earlier encounter's."""
     last = max(times, default=0)
     if last < 2 or not body.strip():
         return body
@@ -4461,15 +4613,24 @@ def _recited_earlier_encounter(
             if sum(support.has(t) for t in tokens) >= _RECITE_SUPPORTED * len(tokens):
                 current += text + run
                 continue
+            opening = _CLAUSE_OPENING.match(text)
+            prefix = opening.group(0) if opening else ""
+            core = text[len(prefix) :]
+            # TASK-1092 w3b N5 — the cited encounter's own lines first: a line of today cited to
+            # the wrong line of today is re-cited, never labelled as an earlier encounter (e2e r18:
+            # "There was only a little tightness when walking fast …" is S58 E2, not encounter 1).
+            own = [c for c in spoken_lines if c.seq == max(seqs) and all(c is not d for d in cited)]
+            mine, held = _supporting_lines(tokens, own)
+            if mine and held >= _RECITE_HELD * len(tokens):
+                current += prefix + _cited_by_sentence(core.rstrip(), own)
+                changed = True
+                continue
             earlier = [c for c in spoken_lines if c.seq is not None and c.seq < min(seqs)]
             chosen, held = _supporting_lines(tokens, earlier)
             if not chosen or held < _RECITE_HELD * len(tokens):
                 current += text + run
                 continue
             seq = max(c.seq for c in chosen if c.seq is not None)
-            opening = _CLAUSE_OPENING.match(text)
-            prefix = opening.group(0) if opening else ""
-            core = text[len(prefix) :]
             current += prefix + _with_lead(
                 _cited_by_sentence(core.rstrip(), [c for c in earlier if c.seq == seq]),
                 _encounter_lead(seq, times),
@@ -5112,6 +5273,7 @@ def postprocess_note(
     entries = _history_entries(plan)
     texts, _ = _source_texts(plan)
     spoken_lines = _spoken_lines(plan, texts)
+    clinician = _clinician_labels(plan)
     changes = _dose_changes(plan, texts)
     today = _changed_or_started_today(plan, texts)
 
@@ -5187,7 +5349,7 @@ def postprocess_note(
             # TASK-1075 items 5 + 3 — a block's title out, and a citation only where it supports;
             # TASK-1076 item 5 — third person, and a dose change says what it changed from.
             text = _without_block_titles(text, titles) if titles else text
-            text = _third_person(text)
+            text = _third_person(text, clinician)
             text = _supported_citations(
                 text,
                 plan,
@@ -5304,6 +5466,8 @@ def postprocess_note(
     _conversational_quotes_out(plan, out, [key for key in keys if key in out])
     # Round 17 F4 — and the doctor's answer word, with the transcript echo it opened.
     _answer_echoes_out(plan, out, [key for key in keys if key in out], texts)
+    # TASK-1092 w3b F4 — the doctor's answer about drug safety is counselling, reworded or not.
+    _safety_answers_to_counselling(plan, out, [key for key in keys if key in out], texts)
     # TASK-1092 lane NOTE X5 — the doctor's side-effect counselling is not a reported symptom.
     _counselling_out_of_symptoms(plan, out, [key for key in keys if key in out])
     # TASK-1092 lane NOTE X2 — "no changes to the plan" is false when this visit changed a dose.
