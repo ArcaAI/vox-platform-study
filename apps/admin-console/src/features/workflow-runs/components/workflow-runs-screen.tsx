@@ -19,6 +19,7 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
+import { useSession } from '@/shared/auth/hooks';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import { workflowRunsKeys, useWorkflowDefinitionOptions, useWorkflowRuns } from '../api';
 import type { WorkflowRun } from '../api/types';
@@ -61,6 +62,9 @@ function WorkflowRunsBody() {
   const cursor = rawCursor || null;
   const setCursor = (next: string | null) => void setParams({ cursor: next });
   const definitionOptions = useWorkflowDefinitionOptions();
+  // The platform-ops runs screen is tier 10-19: a tenant admin following the link would meet a 404.
+  const session = useSession();
+  const canSeePlatformRuns = session.data?.effectiveIsElevated === true;
 
   const params = {
     workflowSlug: workflowSlug || undefined,
@@ -68,7 +72,9 @@ function WorkflowRunsBody() {
     trigger: trigger || undefined,
     from: from ? new Date(from).toISOString() : undefined,
     to: to ? new Date(to).toISOString() : undefined,
-    includeSandbox,
+    // The gateway coerces the query string with `Boolean(...)`, so the literal "false" arrives as
+    // true and the toggle would show sandbox runs while it reads off: send the param only when on.
+    includeSandbox: includeSandbox || undefined,
     limit: PAGE_SIZE,
     cursor: cursor ?? undefined,
   };
@@ -101,7 +107,23 @@ function WorkflowRunsBody() {
         </div>
       ),
     },
-    { accessorKey: 'status', header: 'Status', meta: { label: 'Status' }, cell: ({ row }) => <RunStatusBadge status={row.original.status} /> },
+    {
+      accessorKey: 'status',
+      header: 'Status',
+      meta: { label: 'Status' },
+      cell: ({ row }) => (
+        <div className="flex flex-col items-start gap-0.5">
+          <RunStatusBadge status={row.original.status} />
+          {/* Degradation is a flag on the row, never a run status (pitfall 6) — but a "Completed" that
+              hides skipped-over steps reads as clean, so the count rides under the badge. */}
+          {row.original.status.toUpperCase() === 'COMPLETED' && row.original.degradedNodeCount > 0 ? (
+            <span className="text-warning-strong text-xs">
+              {formatNumber(row.original.degradedNodeCount)} degraded {row.original.degradedNodeCount === 1 ? 'step' : 'steps'}
+            </span>
+          ) : null}
+        </div>
+      ),
+    },
     { accessorKey: 'trigger', header: 'Trigger', meta: { label: 'Trigger' } },
     {
       accessorKey: 'startedAt',
@@ -173,9 +195,11 @@ function WorkflowRunsBody() {
               ) : (
                 <Skeleton className="h-4 w-32" />
               )}
-              <Link href="/ai-operations/runs" className="text-foreground underline underline-offset-2">
-                See all agentic runs (cross-tenant platform ops) →
-              </Link>
+              {canSeePlatformRuns ? (
+                <Link href="/ai-operations/runs" className="text-foreground underline underline-offset-2">
+                  See all agentic runs (cross-tenant platform ops) →
+                </Link>
+              ) : null}
             </>
           }
           actions={
