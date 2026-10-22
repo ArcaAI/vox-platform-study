@@ -73,6 +73,28 @@ Runs (all ArcaAI tenant `50000000-…0001`; workflow `arcaai-bren-consultation`)
 New defects: **X1 (High)** clinician section correction lost in the signed note — save from a stale base overwrites v4 (also in round 16); X2 false "no changes to the plan" defended by the regen guard; X3 section-regen Plan turns changes into continuations; X4 e1 exam shown as today's in e2; X5 counselling recorded as symptom; X6 diagnosis wording "heart attack ruled out"; X7 STT jobs end FAILED on clean stop (double DELETE); X8 Recorded Facts cross-links; X9 pre-summary prompt record attribution; X10 stop result returns the previous encounter's transcript ref; X11 live snapshot sent as `presummary` on open; X12 wording; X13 env (orphan governing run, service-releases 400 in dev, LM Studio `/tokenize` 501, gateway probing TTS). Console walkthrough: run trace page 404 (High), `text-warning` contrast 2.96:1, Integration code blocks not keyboard-focusable, `/ai-models` inventory query error, minor UI items.
 Not covered: TTS (owner rule), ml-en run, UI section regenerate, cancel flows live, tenant-admin console pass.
 
+
+## Round 18 (2026-10-22, after the wave-2 fix lanes; ArcaAI tenant; `realtime-transcription`; HF offline)
+Run `01a16183-30fc-7187-b802-841b7757fd0b`. Note: the laptop slept 474 s during encounter 2 (02:58:42–03:06:36 UTC), which invalidates the e2 live note and timings.
+
+FIXED: N2, N5 (lab text reaches the note), N6, F2, F5, F6, F8, F13, X4, X6, X7, X10, X2 (final note). Still failing: F4/X8 (doctor's "safe with…" answer), F9 (live note: safety net cut, invented narration; e2 frozen — sleep + N8), N7 variant (N5 below), X5 partly, X11 (root cause N7 below), F3 partly.
+X1: the copy-to-EMR `version_conflict` was CORRECT protection — but it protected a corrupted v4 (N1). The test script (T1) uses the dead `save_summary` route and stale text.
+
+| # | Sev | Defect | Where |
+|---|---|---|---|
+| N1 | High | a SECTION correction replaces the whole note (v4 = 199 chars) | consultation-feedback.service.ts:204-213 |
+| N2 | High | Plan section regenerate dropped all four medication orders; guard didn't flag safety-critical | harness section regen / regen_guard.py |
+| N3 | High | "Atorvastatin 10 mg at night (increased from 500 mg)" — dose origin appended to the last drug in a list | postpass.py `_with_dose_origin` ~1325 |
+| N4 | Med | "Troponin I (hs)" → "Troponin the patient (hses)" — pronoun rewrite applied to lab text | postpass.py ~1080-1183 |
+| N5 | Med | N7 fix relabels a today's line as Encounter 1 instead of re-citing the current-encounter line | postpass.py ~4464 |
+| N6 | Med | note.final.document carries provisional live rows (no final DocumentSection rows) | ALaaS buildFinalDocument / HOPE |
+| N7 | Med | history items carry no metadata → ALaaS snapshot filter never matches (X11) | consultation-history.service.ts:524-552 |
+| N8 | Med | stated-orders rule skips quiet turns → orders never restated | turn-contract.ts:2832 |
+| N9 | Low | "come back to them today" pronoun rewrite | postpass.py ~1150 |
+| N10 | Low | e2 v1 coverage compares against encounter 1's note | coverage baseline |
+| N11 | Low | e2 pre-summary omits aspirin started in e1 | pre-summary input |
+| T1 | Test | lifecycle.mjs save/copy/correction base texts | .e2e-tools/t1079/r14/lifecycle.mjs |
+
 ## Implementation Summary
 
 ### Lane B (branch `task-1092-b`): N5, N6, P1
