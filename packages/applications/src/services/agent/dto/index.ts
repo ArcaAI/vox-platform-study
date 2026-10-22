@@ -15,3 +15,4 @@ export * from './agent-test-ack.response';
 export * from './agent-test-result.response';
 export * from './agent-tag-suggestion.response';
 export * from './agent-usage.response';
+export * from './agent-archive.response';

@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsBoolean, IsEnum, IsOptional } from 'class-validator';
 import { AgentTask } from '@arcaai/domains';
 import { PaginatedQuery } from '../../../common/dto';
 
@@ -16,4 +17,14 @@ export class ListAgentLineagesQuery extends PaginatedQuery {
   @IsOptional()
   @IsEnum(AgentTask)
   task?: AgentTask;
+
+  /**
+   * TASK-1094 M11 (OD-1) — `true` lists the ARCHIVED lineages instead of the live ones. Archived
+   * lineages are hidden by default; the console's "Show archived" filter sets this.
+   */
+  @ApiPropertyOptional({ type: Boolean, description: 'List ARCHIVED lineages instead of live ones (default false).' })
+  @IsOptional()
+  @Transform(({ value }) => (value === 'true' || value === true ? true : value === 'false' || value === false ? false : value))
+  @IsBoolean()
+  archived?: boolean;
 }
