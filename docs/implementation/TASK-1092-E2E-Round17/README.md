@@ -126,6 +126,24 @@ Still failing: N5 (today's lines under the Encounter 1 label), N8/F9 (live note 
 | N-R19-6 | Low | range citations [S71-S73 E2] dropped instead of expanded | coverage.py:2216 |
 | N-R19-7..10 | Low | false "fruit frequency" gap; orphan "Do not wait"; coverage not rechecked after correction; toxicity false positive | coverage / postpass / guardrail |
 
+
+## Review checkpoint (2026-10-22) — owner review requested; work held
+Heads: HOPE `dev-2.2` (this commit), ALaaS `design/web-ui-shadcn-redesign` `99f6f50`. Nothing pushed. TASK-1090 on hold, untouched. All lane worktrees merged and removed.
+
+**Gate after wave 5:** ruff, api typecheck, lint, 5 API artifacts, db, text-py, harness-py (4654) green; TS unit 35906 passed. Only known failures: async-contract `run-protocol.test.ts` (moved TASK-1038 doc, pre-existing) and guardrail observability (parallel-load flake, passes alone).
+
+**Waves:** wave 2 (round 17: X1–X11, N5–N7, F4/F9/F13, console) · wave 3 (round 18: N1–N11, T1) · wave 4 + D1 (round 19: D1–D9) · wave 5 (round 19 rerun: N-R19-1..8, N5, F3, D9, X8, F7, N8/F9 live).
+
+**Owner decisions taken:** D1 bounded fail-closed (default 300 s → FAILED `SAFETY_CHECK_UNAVAILABLE`, "Safety check unavailable — retry"); N1 English via `realtime-transcription`; HF cache offline.
+
+**Open for owner review / next round:**
+- Earlier-record rule extended to medicines only (allergies/results keep clinic-record label) — confirm or extend.
+- Live note: near-duplicate safety net (model's "Come earlier…" + coverage's full net); "Drug/contrast allergies" label inside an Earlier-record block.
+- Recap Findings depend on the ledger capturing vitals (extraction miss suspected in r19).
+- F10/F12: `realtime-transcription` is the ml-en model — English sessions still produce Malayalam-script / garbled drug names in the transcript (notes now filter them). Long-term: a proper English ASR on Apple GPU.
+- Round 20 not run yet (wave-5 fixes unverified live). e2e script T1 updated (copy = saved text).
+- Env/setup: `apps/stt/.env` HUGGINGFACE_CACHE_DIR points at ~/.cache/hope-hf (overridden at launch); Temporal `HarnessTenantId` not created by setup:dev; ALaaS needs `TZ`/timezone mapping (fixed in code) and migration `add-hope-base-version.sql`.
+
 ## Implementation Summary
 
 ### Lane B (branch `task-1092-b`): N5, N6, P1
