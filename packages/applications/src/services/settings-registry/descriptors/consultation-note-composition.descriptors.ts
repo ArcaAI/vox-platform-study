@@ -45,6 +45,15 @@ export const NOTE_REGENERATE_TOP_P_KEY = 'notePlan.regenerate.topP';
  * `false` turns it off. PARITY: mirrored as `REGRESSION_GUARD_KEY` in `regen_guard.py`.
  */
 export const NOTE_REGENERATE_REGRESSION_GUARD_KEY = 'notePlan.regenerate.regressionGuard';
+/**
+ * TASK-1092 D1 (owner decision 2026-10-22) — how long a consultation's note composition waits for an
+ * unavailable guardrail judge before the note path fails with `SAFETY_CHECK_UNAVAILABLE` (fail-closed,
+ * never an opt-out). Tenant → SYSTEM; an absent or out-of-range value is the default.
+ */
+export const NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_KEY = 'consultation.note.safetyCheck.unavailableMaxWaitSeconds';
+export const NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MIN = 30;
+/** Below the harness's live-handoff ceiling (7200 s), so the bound always ends the wait first. */
+export const NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MAX = 3600;
 /** Read by the fact-ledger producer (`FACT_LEDGER_CHUNK_INPUT_TOKENS_KEY`); declared here with its siblings. */
 export const NOTE_LEDGER_CHUNK_INPUT_TOKENS_KEY = 'consultation.note.ledger.chunkInputTokens';
 
@@ -58,6 +67,7 @@ export const NOTE_COMPOSITION_DEFAULTS = {
   maxSectionGroups: 10,
   repairPasses: 1,
   ledgerWaitSeconds: 120,
+  safetyCheckUnavailableMaxWaitSeconds: 300,
   allowEstimate: true,
   ledgerChunkInputTokens: 12000,
   parallelEnabled: false,
@@ -171,6 +181,23 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
     description: "How long note composition waits for an encounter's fact ledger to be current before planning without it. Default 120.",
     default: NOTE_COMPOSITION_DEFAULTS.ledgerWaitSeconds,
     validate: intBetween('Fact-ledger wait', 0, 600),
+  },
+  {
+    ...PLATFORM,
+    // A tenant may hold its own opinion of how long its clinicians wait before "Safety check
+    // unavailable — retry"; absent ⇒ the SYSTEM row, then the default.
+    maxScope: 'tenant',
+    globalOnly: false,
+    key: NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_KEY,
+    dataType: 'number',
+    label: 'Safety check unavailable: note wait (seconds)',
+    description: `How long a consultation's note waits for an unavailable guardrail safety check before the note fails with SAFETY_CHECK_UNAVAILABLE ("Safety check unavailable — retry"). No note is ever written without the safety check; a retry after the failure composes again. Default 300, ${NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MIN}–${NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MAX}.`,
+    default: NOTE_COMPOSITION_DEFAULTS.safetyCheckUnavailableMaxWaitSeconds,
+    validate: intBetween(
+      'Safety check unavailable note wait',
+      NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MIN,
+      NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MAX,
+    ),
   },
   {
     ...PLATFORM,

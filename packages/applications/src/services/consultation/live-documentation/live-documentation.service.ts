@@ -334,7 +334,7 @@ import { LIVE_DOC_GROUNDEDNESS_ENABLED_KEY } from '../../settings-registry/descr
 import { TextRequestEnrichmentService } from '../../text-request/text-request-enrichment.service';
 import { HarnessInternalService } from '../harness/harness-internal.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
-import { NOTE_INPUT_EXCEEDS_CONTEXT, type NotePlanRef } from '../note-composition/note-plan.types';
+import { NOTE_INPUT_EXCEEDS_CONTEXT, SAFETY_CHECK_UNAVAILABLE, type NotePlanRef } from '../note-composition/note-plan.types';
 import { clinicReadingTexts, dedupeHistoryTexts, estimatePromptTokens, historyLabel } from '../note-composition/prompt-hygiene';
 import { liveVitalsStatedToday, vitalsAreHistory } from './live-vitals-stated-today';
 import { fitLiveHistory, withoutRepeatedInstruction } from './live-prompt-fit';
@@ -1491,7 +1491,12 @@ const LIVE_CAPTURE_STATUSES: ReadonlySet<string> = new Set(['OPEN', 'RECORDING',
  * model's declared window, or the model declares none. Anything else the composer refuses is
  * treated as "not ready yet" (the durable lane reads the handoff again).
  */
-const NOTE_PLAN_FAIL_CLOSED_CODES: ReadonlySet<string> = new Set([NOTE_INPUT_EXCEEDS_CONTEXT, 'NOTE_MODEL_CONTEXT_UNDECLARED']);
+const NOTE_PLAN_FAIL_CLOSED_CODES: ReadonlySet<string> = new Set([
+  NOTE_INPUT_EXCEEDS_CONTEXT,
+  'NOTE_MODEL_CONTEXT_UNDECLARED',
+  // TASK-1092 D1 — the guardrail judge unavailable for longer than the governed bound.
+  SAFETY_CHECK_UNAVAILABLE,
+]);
 /** TASK-1079 r14 — a governed section regenerate's target the note cannot serve (unknown section, no note). */
 const SECTION_REQUEST_REFUSALS: ReadonlySet<string> = new Set(['NOTE_SECTION_UNKNOWN', 'NOTE_SECTION_REGEN_NO_DRAFT']);
 

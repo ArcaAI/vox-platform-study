@@ -11,7 +11,7 @@ import { ConfigResolver } from '../../config-resolver';
 import { HarnessGatewayService } from '../harness/harness-gateway.service';
 import { HarnessInternalService } from '../harness/harness-internal.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
-import { NOTE_INPUT_EXCEEDS_CONTEXT, type NotePlanRef } from '../note-composition/note-plan.types';
+import { NOTE_INPUT_EXCEEDS_CONTEXT, SAFETY_CHECK_UNAVAILABLE, type NotePlanRef } from '../note-composition/note-plan.types';
 import {
   ConsultationPipelineConfig,
   ConsultationPipelineEvent,
@@ -287,7 +287,8 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
     } catch (error) {
       const body = error instanceof HttpException ? error.getResponse() : null;
       const code = typeof body === 'object' && body !== null ? (body as Record<string, unknown>).code : undefined;
-      if (code === NOTE_INPUT_EXCEEDS_CONTEXT || code === 'NOTE_MODEL_CONTEXT_UNDECLARED') {
+      // TASK-1092 D1 — SAFETY_CHECK_UNAVAILABLE: the guardrail judge was unavailable past the governed bound.
+      if (code === NOTE_INPUT_EXCEEDS_CONTEXT || code === 'NOTE_MODEL_CONTEXT_UNDECLARED' || code === SAFETY_CHECK_UNAVAILABLE) {
         await this.lifecycleGate?.setProcessing(params.consultationId, ConsultationProcessing.FAILED, code);
         throw error;
       }

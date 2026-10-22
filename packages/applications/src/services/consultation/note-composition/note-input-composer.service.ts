@@ -35,6 +35,9 @@ import {
   NOTE_LEDGER_WAIT_SECONDS_KEY,
   NOTE_PARALLEL_ENABLED_KEY,
   NOTE_PARALLEL_MAX_GROUPS_KEY,
+  NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_KEY,
+  NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MAX,
+  NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MIN,
   NOTE_TOKENIZER_ALLOW_ESTIMATE_KEY,
 } from '../../settings-registry/descriptors/consultation-note-composition.descriptors';
 import {
@@ -101,6 +104,7 @@ import {
   NOTE_PLAN_REDIS_PREFIX,
   NOTE_PLAN_SCHEMA,
   NOTE_PLAN_TTL_SECONDS,
+  SAFETY_CHECK_UNAVAILABLE,
   notePlanEnvelopeSchema,
   type NoteBlock,
   type NoteBlockItem,
@@ -1590,6 +1594,13 @@ export interface NotePlanRecipe {
 }
 
 export const NOTE_PLAN_RECIPE_REDIS_PREFIX = 'note-plan-recipe:';
+
+/** TASK-1092 D1 — where a consultation's guardrail-judge outage start (epoch ms) is remembered. */
+function safetyCheckOutageKey(tenantId: string, consultationId: string): string {
+  return `note-safety-check:outage:${tenantId}:${consultationId}`;
+}
+/** A quiet gap this much longer than the bound (no composition saw the judge fail) starts a new outage. */
+const SAFETY_CHECK_OUTAGE_GAP_SECONDS = 600;
 /** The recipe outlives the plan so a late fetch can still recompose the plan it was handed. */
 export const NOTE_PLAN_RECIPE_TTL_SECONDS = NOTE_PLAN_TTL_SECONDS * 12;
 
@@ -1811,6 +1822,13 @@ export class NoteInputComposerService {
       });
     } catch (error) {
       if (error instanceof ContextJudgeUnavailableError) {
+        if (request.cache !== false && (await this.safetyCheckOutageExceeded(request.tenantId, request.consultationId))) {
+          throw new ServiceUnavailableException({
+            code: SAFETY_CHECK_UNAVAILABLE,
+            message: 'The safety check has been unavailable for too long, so the note was not written. Retry once it is back.',
+            retryable: true,
+          });
+        }
         throw new ServiceUnavailableException({
           code: error.code,
           message: 'The safety guardrail is temporarily unavailable. Please retry shortly.',
@@ -1819,6 +1837,7 @@ export class NoteInputComposerService {
       }
       throw error;
     }
+    if (request.cache !== false) await this.forgetSafetyCheckOutage(request.tenantId, request.consultationId);
     if (result.refused) {
       throw new UnprocessableEntityException({
         code: CONTENT_BLOCKED_NOT_MEDICAL,
@@ -1827,6 +1846,73 @@ export class NoteInputComposerService {
       });
     }
     return withoutExcludedContext(snapshot, new Set(result.excludedIds));
+  }
+
+  /**
+   * TASK-1092 D1 — record this failure of the judge for the consultation's note and answer whether
+   * the outage has now lasted at least the governed bound. The outage starts at the first failure
+   * and is kept while failures keep coming (the marker's TTL is refreshed on each, so a quiet gap
+   * longer than the bound plus ten minutes starts a new one); a verdict forgets it. Never throws: an
+   * unreadable marker or bound means "keep waiting" — the retryable answer, never a failure on a guess.
+   */
+  private async safetyCheckOutageExceeded(tenantId: string, consultationId: string): Promise<boolean> {
+    if (!this.redisCache) return false;
+    const key = safetyCheckOutageKey(tenantId, consultationId);
+    const now = Date.now();
+    const boundSeconds = await this.resolveSafetyCheckBoundSeconds(tenantId);
+    try {
+      const raw = await this.redisCache.get(key);
+      const recorded = raw === null ? Number.NaN : Number(raw);
+      const since = Number.isFinite(recorded) && recorded <= now ? recorded : now;
+      await this.redisCache.setex(key, boundSeconds + SAFETY_CHECK_OUTAGE_GAP_SECONDS, String(since));
+      const exceeded = now - since >= boundSeconds * 1000;
+      if (exceeded) {
+        this.logger.warn({
+          message: 'Guardrail judge unavailable for longer than the bound — the note fails closed with SAFETY_CHECK_UNAVAILABLE',
+          consultationId,
+          unavailableForSeconds: Math.round((now - since) / 1000),
+          boundSeconds,
+        });
+      }
+      return exceeded;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Safety-check outage marker unreadable — the note keeps waiting',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  private async forgetSafetyCheckOutage(tenantId: string, consultationId: string): Promise<void> {
+    if (!this.redisCache) return;
+    try {
+      await this.redisCache.del(safetyCheckOutageKey(tenantId, consultationId));
+    } catch {
+      // swallow-ok: a stale marker expires on its own TTL; at worst one later outage is measured from it
+    }
+  }
+
+  /** The governed bound (tenant → SYSTEM); absent, out of range or unresolvable ⇒ the default. */
+  private async resolveSafetyCheckBoundSeconds(tenantId: string): Promise<number> {
+    const fallback = NOTE_COMPOSITION_DEFAULTS.safetyCheckUnavailableMaxWaitSeconds;
+    if (!this.effectiveSettings) return fallback;
+    try {
+      const { value } = await this.effectiveSettings.resolveEffective(NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_KEY, { tenantId });
+      return typeof value === 'number' &&
+        Number.isInteger(value) &&
+        value >= NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MIN &&
+        value <= NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MAX
+        ? value
+        : fallback;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Safety-check wait setting unresolved — using its default',
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return fallback;
+    }
   }
 
   /**
