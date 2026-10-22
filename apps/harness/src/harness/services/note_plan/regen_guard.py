@@ -194,6 +194,16 @@ _FILLER = frozenset(
     }
 )  # fmt: skip
 
+#: TASK-1092 w5a D9 — generic words a writer adds around a record's statement ("until results are
+#: available from recent tests", "diet control"): never an earlier record's term of its own. A gap
+#: asking the clinician to "check against the earlier records: control, available, recent" checks
+#: nothing (e2e r19 rerun). Read as stems (:data:`_GENERIC_RECORD_STEMS`); a lexicon of the check,
+#: not a setting.
+_GENERIC_RECORD_WORDS = (
+    "available", "availability", "control", "controlled", "recent", "recently", "overall",
+    "general", "usual",
+)  # fmt: skip
+
 #: Action verbs (stems) and section-label vocabulary: a clinician or the writer rephrases these
 #: freely ("Sending for ECG" → "ECG was ordered"), and a heading word names a place in the note, not
 #: a clinical statement. Only clinical nouns and values count as content.
@@ -260,6 +270,9 @@ def _stem(word: str) -> str:
     if len(word) > 4 and word.endswith("e"):
         word = word[:-1]
     return _SAME_FACT_STEMS.get(word, word)
+
+
+_GENERIC_RECORD_STEMS = frozenset(_stem(word) for word in _GENERIC_RECORD_WORDS)
 
 
 def _is_code(token: str) -> bool:
@@ -629,6 +642,7 @@ def _lost(
         and stem not in stale_terms
         and (tier := ground.term(stem)) is not None
         and not (tier == "history" and stem in todays)
+        and not (tier == "history" and stem in _GENERIC_RECORD_STEMS)
     }
     numbers = [
         (n, tier)

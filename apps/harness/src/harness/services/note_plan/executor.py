@@ -40,6 +40,7 @@ from harness.services.note_plan.coverage import (
     cite_segment_labels_only,
     cited_labels,
     directive_leak_gap,
+    expand_citation_ranges,
     gap_section_keys,
     mark_stripped_citations,
     redaction_placeholders,
@@ -647,7 +648,10 @@ async def execute_plan(
             continue
         assert record.result is not None  # noqa: S101 — every errorless record has a result
         answer = parse_answer(record.result.content, plan, record.request.section_keys)
-        generated.update(answer.sections)
+        # TASK-1092 w5a N-R19-6 — "[S71-S73 E2]" cites each line of the range.
+        generated.update(
+            {key: expand_citation_ranges(plan, text) for key, text in answer.sections.items()}
+        )
 
     regenerated = tuple(key for call in plan.calls for key in call.section_keys)
 
@@ -738,7 +742,7 @@ async def execute_plan(
             answer = parse_answer(repaired.result.content, plan, repair.section_keys)
             for key in repair_keys:
                 if key in answer.sections:
-                    generated[key] = answer.sections[key]
+                    generated[key] = expand_citation_ranges(plan, answer.sections[key])
             coverage = _check(1)
         else:
             # The repair itself failed: the note keeps the gaps it had, and says one was tried.

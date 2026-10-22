@@ -174,8 +174,10 @@ def test_an_earlier_encounters_reading_in_the_current_examination_is_named_as_it
         "Clinical Examination Updates",
         "Vitals stated in this consultation: BP 150/95 mmHg [S8 E1]. ECG is normal [S57 E2].",
     )
+    # TASK-1092 w5a N5 — today's line is written before the earlier encounter's block, never
+    # under its label.
     assert out == (
-        "Encounter 1 (2026-10-18 11:29 UTC): BP 150/95 mmHg [S8 E1]. ECG is normal [S57 E2]."
+        "ECG is normal [S57 E2]. Encounter 1 (2026-10-18 11:29 UTC): BP 150/95 mmHg [S8 E1]."
     )
 
 

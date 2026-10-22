@@ -873,6 +873,116 @@ def _continued_today_unlabelled(
     return _render(sentences, line_count) if changed else body
 
 
+#: TASK-1092 w5a N-R19-2 — the fewest words a statement needs before a line can be said to state it.
+_CONSULTATION_MIN_TOKENS = 2
+_PART_STOP = re.compile(r"\s*;\s*")
+
+
+def _line_stating_statement(text: str, spoken_lines: Sequence[_SpokenLine]) -> _SpokenLine | None:
+    """TASK-1092 w5a N-R19-2 — the transcript line of this consultation (the latest first) that
+    states ``text``: it names every dosed drug of ``text`` and holds every number and three quarters
+    of its words. ``None`` when no line does."""
+    plain = _normalise(_CITATION.sub(" ", text))
+    tokens = _restating_tokens(plain)
+    if len(tokens) < _CONSULTATION_MIN_TOKENS:
+        return None
+    drugs = _dosed_drugs(plain)
+    for line in reversed(spoken_lines):
+        if all(contains(line.text, drug) for drug in drugs) and line.vocab.covers(tokens):
+            return line
+    return None
+
+
+def _lines_stating_part(part: str, spoken_lines: Sequence[_SpokenLine]) -> list[_SpokenLine] | None:
+    """The lines that state one ``;``-part of a MEDICINE statement (one naming a dosed drug) — each
+    dosed drug's own item read alone ("Atorvastatin ten milligrams at night, and Aspirin 75mg after
+    breakfast" is S16 E1 and S74 E2) — or ``None`` when any of it is no consultation line's, or the
+    part names no dosed drug."""
+    plain = _normalise(_CITATION.sub(" ", part))
+    if not _dosed_drugs(plain):
+        # A medicine statement only: a clinic sheet's allergy or result the transcript repeats keeps
+        # its record label (round 11 follow-up; TASK-1078 round 10 #2).
+        return None
+    items = [item for item in _DRUG_PART_BREAK.split(plain) if item.strip()]
+    if len(items) < 2 or not all(_dosed_drugs(item) for item in items):
+        items = [plain]
+    lines: list[_SpokenLine] = []
+    for item in items:
+        line = _line_stating_statement(item, spoken_lines)
+        if line is None:
+            return None
+        lines.append(line)
+    return lines
+
+
+def _consultation_statements_not_records(
+    body: str, spoken_lines: Sequence[_SpokenLine], times: Mapping[int, str | None]
+) -> str:
+    """TASK-1092 w5a N-R19-2, F3 (e2e r19 rerun): "Earlier record (2025-11-14): Take Aspirin 75mg
+    once daily after food." — aspirin was STARTED at encounter 1 (S33 E1) — and "Earlier record
+    (2026-06-20): Atorvastatin ten milligrams at night, and Aspirin 75mg after breakfast [S74 E2];
+    Type 2 diabetes on metformin 500 mg BD; Advised diet control.": a medicine statement a
+    transcript line of THIS consultation states (any encounter) is never an earlier record's,
+    whatever labelled it.
+    Each ``;``-part of an earlier-record sentence is read alone: a part a consultation line states
+    leaves the label — cited to that line, under "Encounter N (…):" when only an earlier encounter
+    of this consultation states it — and is written before the record's own parts, which keep the
+    label. A sentence no part of which a consultation line states is left as written."""
+    if not body.strip() or not spoken_lines or "earlier record" not in body.lower():
+        return body
+    last = max((line.seq or 0 for line in spoken_lines), default=0)
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    out: list[_Sentence] = []
+    changed = False
+    for sentence in sentences:
+        m = _RECORD_LABEL_PARTS.match(sentence.text)
+        if m is None:
+            out.append(sentence)
+            continue
+        rest = sentence.text[m.end() :]
+        stop_m = re.search(r"[.!?]+$", rest.rstrip())
+        stop = stop_m.group(0) if stop_m else "."
+        rest = rest.rstrip()[: stop_m.start()] if stop_m else rest.rstrip()
+        parts = [part for part in _PART_STOP.split(rest) if part.strip()]
+        ours: list[tuple[str, list[_SpokenLine]]] = []
+        record: list[str] = []
+        for part in parts:
+            stated = _lines_stating_part(part, spoken_lines)
+            if stated is None:
+                record.append(part)
+            else:
+                ours.append((part, stated))
+        if not ours:
+            out.append(sentence)
+            continue
+        changed = True
+        marker = m.group("marker")
+        written: list[str] = []
+        for part, stated in ours:
+            seqs = [line.seq for line in stated if line.seq is not None]
+            earlier = len(seqs) == len(stated) and last >= 2 and max(seqs) < last
+            lead = _encounter_lead(max(seqs), times) if earlier else ""
+            core = re.sub(r"\s+", " ", _CITATION.sub(" ", part)).strip(" ,;")
+            core = re.sub(r"\s+([,;:])", r"\1", core)
+            labels = [*_labels(part), *(line.label for line in stated)]
+            merged = list(dict.fromkeys(labels))[:_MAX_STORED_CITATION_LABELS]
+            text = f"{lead}{_capitalised(core)} [{', '.join(merged)}]{stop}"
+            written.append(text)
+        if record:
+            label = m.group(0)[len(marker) :]
+            written.append(f"{label}{'; '.join(p.strip() for p in record)}{stop}")
+        for at, text in enumerate(written):
+            out.append(
+                _Sentence(
+                    f"{marker}{text}" if at == 0 and marker else text,
+                    " " if at < len(written) - 1 else sentence.separator,
+                    sentence.line,
+                )
+            )
+    return _render(out, line_count) if changed else body
+
+
 def _supported_citations(
     body: str,
     plan: NotePlanV1,
@@ -3359,6 +3469,73 @@ def _joined(previous: str) -> str | None:
     return text + ";"
 
 
+#: TASK-1092 w5a N-R19-3 — a stray colon a merge left after a part's separator: ";: ", "; : ".
+_STRAY_COLON = re.compile(r"(?P<sep>[;,])[ \t]*:[ \t]*")
+#: A part's own field label: "Medications: …", "Current regimen: …".
+_PART_FIELD = re.compile(r"^(?P<field>[A-Z][a-z]+(?:\s+[a-z]+)?):\s+(?=\S)")
+_PART_MIN_WORDS = 2
+
+
+def _one_part_per_statement(body: str) -> str:
+    """TASK-1092 w5a N-R19-3 (e2e r19 rerun whole regenerate, Treatment History): "Earlier record
+    (2026-06-20): Medications: Metformin 500 mg BD;: Metformin 500 mg BD for diabetes." — a merge
+    of two record sentences left ";:" and the same statement twice. A colon right after a ``;`` / ``,``
+    goes, and within one sentence a ``;``-part whose every word another part states (two words at
+    least) goes; the part kept takes its field label ("Medications:") when it has none."""
+    if not body.strip() or ";" not in body:
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        text = _STRAY_COLON.sub(lambda m: f"{m.group('sep')} ", sentence.text)
+        lead_m = _RECORD_OR_ENCOUNTER_LEAD.match(text)
+        lead = lead_m.group(0) if lead_m else ""
+        rest = text[len(lead) :]
+        stop_m = re.search(r"[.!?]+$", rest.rstrip())
+        stop = stop_m.group(0) if stop_m else ""
+        core = rest.rstrip()[: stop_m.start()] if stop_m else rest.rstrip()
+        parts = [part.strip() for part in _PART_STOP.split(core) if part.strip()]
+        if len(parts) >= 2:
+            words = [_fact_words(part) for part in parts]
+            dropped: set[int] = set()
+            for at, mine in enumerate(words):
+                if len(mine) < _PART_MIN_WORDS:
+                    continue
+                holder = next(
+                    (
+                        other
+                        for other, theirs in enumerate(words)
+                        if other != at
+                        and other not in dropped
+                        and mine <= theirs
+                        and (mine != theirs or other < at)
+                    ),
+                    None,
+                )
+                if holder is None:
+                    continue
+                dropped.add(at)
+                field = _PART_FIELD.match(parts[at])
+                if field and not _PART_FIELD.match(parts[holder]):
+                    parts[holder] = f"{field.group(0)}{parts[holder]}"
+                extra = [
+                    label for label in _labels(parts[at]) if label not in _labels(parts[holder])
+                ]
+                if extra:
+                    parts[holder] = _cite_sentence(
+                        _CITATION.sub("", parts[holder]).rstrip() + ".",
+                        [*_labels(parts[holder]), *extra],
+                    ).removesuffix(".")
+            if dropped:
+                kept = [part for at, part in enumerate(parts) if at not in dropped]
+                text = f"{lead}{'; '.join(kept)}{stop}"
+        if text != sentence.text:
+            sentence.text = text
+            changed = True
+    return _render(sentences, line_count) if changed else body
+
+
 def _record_label_once(body: str) -> str:
     """Item 7 — consecutive sentences carrying the same record or encounter label are one block:
     the label is written on its first sentence, and the block is one line. TASK-1079 L3 — and one
@@ -4831,6 +5008,150 @@ def _uncited_into_encounter_block(
     return _render(sentences, line_count) if changed else body
 
 
+#: TASK-1092 w5a N-R19-8 — the most words an orphan fragment of a line has ("Do not wait").
+_FRAGMENT_MAX_WORDS = 4
+
+
+def _fragment_lines(text: str, by_label: Mapping[str, _SpokenLine]) -> list[_SpokenLine] | None:
+    """The transcript lines a short sentence cites, when it is a FRAGMENT of each (its words written
+    in the line, the line saying more); ``None`` otherwise."""
+    labels = _labels(text)
+    if not labels or not all(label in by_label for label in labels):
+        return None
+    core = _normalise(_CITATION.sub(" ", text)).strip(" .!?;,")
+    words = re.findall(r"[a-z0-9']+", core)
+    if not words or len(words) > _FRAGMENT_MAX_WORDS:
+        return None
+    lines = [by_label[label] for label in labels]
+    if not all(contains(line.text, core) and len(line.text) > len(core) + 10 for line in lines):
+        return None
+    return lines
+
+
+def _orphan_fragments_joined(
+    plan: NotePlanV1,
+    out: dict[str, str],
+    keys: Sequence[str],
+    spoken_lines: Sequence[_SpokenLine],
+) -> None:
+    """TASK-1092 w5a N-R19-8 (e2e r19 rerun, encounter 1): the plan wrote the safety net "… go
+    straight to the emergency department [S36 E1]." and Patient Education & Consent was left with
+    "Do not wait [S36 E1]." — the rest of S36, orphaned when its sentence went to the plan. A short
+    sentence (four words at most) that is only a fragment of the line it cites, when another
+    section's sentence cites that same line, joins that sentence ("… department. Do not wait [S36
+    E1].") and leaves its own section; nothing else of the section changes."""
+    by_label = {line.label: line for line in spoken_lines}
+    if not by_label:
+        return
+    for key in keys:
+        if key not in out or not out[key].strip():
+            continue
+        line_count = len(out[key].split("\n"))
+        sentences = _sentences(out[key])
+        kept: list[_Sentence] = []
+        moved = False
+        for sentence in sentences:
+            lines = _fragment_lines(sentence.text, by_label)
+            if lines is None or not _join_fragment(out, keys, key, sentence.text, lines):
+                kept.append(sentence)
+                continue
+            moved = True
+        if moved:
+            out[key] = _render(kept, line_count, emptied=_emptied(out[key], kept)) or _NOT_DISCUSSED
+
+
+def _join_fragment(
+    out: dict[str, str],
+    keys: Sequence[str],
+    own: str,
+    fragment: str,
+    lines: Sequence[_SpokenLine],
+) -> bool:
+    """Writes ``fragment`` onto the first sentence of ANOTHER section (of ``keys``) citing every one
+    of its lines whose words those lines state; whether one was found."""
+    labels = {line.label for line in lines}
+    core = re.sub(r"\s+", " ", _CITATION.sub(" ", fragment)).strip(" .!?;,")
+    for key in keys:
+        text = out.get(key, "")
+        if key == own or not text.strip() or contains(_normalise(text), _normalise(core)):
+            continue
+        line_count = len(text.split("\n"))
+        sentences = _sentences(text)
+        for sentence in sentences:
+            if not labels <= set(_labels(sentence.text)):
+                continue
+            tokens = _restating_tokens(sentence.text)
+            if not tokens or not all(line.vocab.covers(tokens) for line in lines):
+                continue
+            cited = _CITED_TAIL.match(sentence.text)
+            if cited is None or not cited.group("cites"):
+                continue
+            head = cited.group("text").rstrip().rstrip(".;,")
+            sentence.text = f"{head}. {_capitalised(core)} {cited.group('cites').strip()}" + (
+                cited.group("tail") or "."
+            )
+            out[key] = _render(sentences, line_count)
+            return True
+    return False
+
+
+def _todays_lines_out_of_encounter_block(
+    body: str, spoken_lines: Sequence[_SpokenLine], times: Mapping[int, str | None]
+) -> str:
+    """TASK-1092 w5a N5 (e2e r19 rerun whole regenerate, Presenting Complaints & Updates):
+    "Encounter 1 (…): For the last two days … [S5 E1]. It lasts … [S5 E1, S7 E1]. A little better
+    since not climbing stairs since this morning, … [S52 E2], but still noted some chest tightness
+    [S51 E2]." — today's lines read as encounter 1's, under its label. After an ``Encounter N (…):``
+    lead, a sentence on its line citing only the CURRENT encounter's transcript lines leaves the
+    block and is written before the lead — so does one whose FIRST citation is today's (a dose
+    change today, "… increased from 500 mg to 1000mg [S63 E2, S16 E1]", cites the earlier line only
+    for the dose it changed FROM). One that encounter N's own line states whole (the miscited "Very
+    important if the chest pain comes at rest [S85 E2]" of S36 E1) stays, re-cited to that line.
+    The block ends at the line's end or the next record / encounter label."""
+    last = max(times, default=0)
+    if last < 2 or not body.strip() or "encounter" not in body.lower():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    out: list[_Sentence] = []
+    changed = False
+    block_at: int | None = None  # index in ``out`` of the open block's lead sentence
+    block_seq = 0
+    line_of_block = -1
+    for sentence in sentences:
+        if sentence.line != line_of_block:
+            block_at = None
+        lead = _ENCOUNTER_SENTENCE_LEAD.match(sentence.text)
+        if lead is not None and int(lead.group("seq")) < last:
+            block_at, block_seq, line_of_block = len(out), int(lead.group("seq")), sentence.line
+            out.append(sentence)
+            continue
+        if lead is not None or _RECORD_OR_ENCOUNTER_LEAD.match(sentence.text):
+            block_at = None
+            out.append(sentence)
+            continue
+        labels = [label for label in _labels(sentence.text) if _TRANSCRIPT_LABEL.match(label)]
+        first = re.search(r"\bE(\d+)$", labels[0]) if labels else None
+        if block_at is None or first is None or int(first.group(1)) != last:
+            out.append(sentence)
+            continue
+        theirs = _lines_restating(sentence.text, [ln for ln in spoken_lines if ln.seq == block_seq])
+        if theirs:
+            cited = _CITED_TAIL.match(sentence.text)
+            core = _CITATION.sub("", cited.group("text") if cited else sentence.text).rstrip()
+            tail = (cited.group("tail") if cited else "") or "."
+            sentence.text = f"{core} [{', '.join(theirs)}]{tail}"
+            out.append(sentence)
+            changed = True
+            continue
+        # Before the block's lead, on its line; the sentence before it (if any) ends the same.
+        sentence.separator = " "
+        out.insert(block_at, sentence)
+        block_at += 1
+        changed = True
+    return _render(out, line_count) if changed else body
+
+
 @dataclass
 class PostPassResult:
     sections: dict[str, str]
@@ -4890,21 +5211,43 @@ _HEADING_ENCOUNTER_LABEL = re.compile(
 )
 
 
+#: TASK-1092 w5a D9 — the same echo with the encounter in brackets: "Review of previous plan
+#: (Encounter 1, 2026-10-22 07:20 UTC): …".
+_HEADING_BRACKETED_ENCOUNTER = re.compile(
+    r"(?:^|(?<=[.!?;]))(?P<lead>[ \t]*(?:[-*•–—]+[ \t]*)?)[*_#]*"
+    r"(?P<label>[A-Za-z][A-Za-z&/'’ -]{0,80}?)\s*\(\s*(?P<seq>encounter\s+\d+)"
+    r"(?:\s*[,;]\s*(?P<time>[^()]*?))?\s*\)[*_]*[ \t]*:[ \t]*",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
 def _without_heading_encounter_echo(body: str, title: str) -> str:
     """Round 12 a — a heading echo with a "from Encounter N (…)" suffix keeps the encounter lead
-    only: "Encounter 1 (<time>): ECG was ordered …"."""
+    only: "Encounter 1 (<time>): ECG was ordered …". TASK-1092 w5a D9 — also when the encounter is
+    written in brackets after it ("Review of previous plan (Encounter 1, <time>): …")."""
     heading = _heading_words(title)
     if len(heading) < 2 or not body.strip() or "encounter" not in body.lower():
         return body
 
-    def _strip(m: re.Match[str]) -> str:
+    def _echo(m: re.Match[str]) -> bool:
         words = _heading_words(m.group("label"))
-        if len(words) < 2 or not _contiguous_in(words, heading):
+        return len(words) >= 2 and _contiguous_in(words, heading)
+
+    def _strip(m: re.Match[str]) -> str:
+        if not _echo(m):
             return m.group(0)
         encounter = re.sub(r"\s+", " ", m.group("encounter"))
         return f"{m.group('lead')}{encounter[0].upper()}{encounter[1:]}: "
 
-    return _HEADING_ENCOUNTER_LABEL.sub(_strip, body)
+    def _strip_bracketed(m: re.Match[str]) -> str:
+        if not _echo(m):
+            return m.group(0)
+        seq = re.sub(r"\s+", " ", m.group("seq"))
+        time = (m.group("time") or "").strip()
+        return f"{m.group('lead')}{seq[0].upper()}{seq[1:]}{f' ({time})' if time else ''}: "
+
+    body = _HEADING_ENCOUNTER_LABEL.sub(_strip, body)
+    return _HEADING_BRACKETED_ENCOUNTER.sub(_strip_bracketed, body)
 
 
 def _without_current_encounter_mention(body: str, times: Mapping[int, str | None]) -> str:
@@ -5401,6 +5744,82 @@ def _continued_changes_reworded(body: str, today: Mapping[str, _TodayChange]) ->
     return _render(sentences, len(body.split("\n")))
 
 
+#: TASK-1092 w5a N-R19-5 — a sentence that says its medicines were started: "Started X …",
+#: "X … started [S16 E1].", "X … was started".
+_STARTED_LEAD = re.compile(
+    r"^(?P<marker>\s*(?:[-*•–—]+\s*)?)(?:started|starting|start|initiated|commenced)\s+(?=\S)",
+    re.IGNORECASE,
+)
+_STARTED_TAIL = re.compile(
+    r"\s+(?:(?:was|were|has been|have been)\s+)?(?:started|initiated|commenced)"
+    r"(?P<tail>(?:\s*\[[^\]]*\])*\s*[.!?]?\s*)$",
+    re.IGNORECASE,
+)
+_START_WORD = re.compile(r"\b(?:start|initiat|begin|began|commenc|add(?:ing|ed)?\b)\w*")
+
+
+def _started_in_consultation(drug: str, spoken_lines: Sequence[_SpokenLine]) -> bool:
+    """A line of this consultation that starts ``drug`` (not a question)."""
+    return any(
+        contains(line.text, drug)
+        and not line.text.rstrip().endswith("?")
+        and _START_WORD.search(line.text) is not None
+        for line in spoken_lines
+    )
+
+
+def _existing_medicines_not_started(body: str, spoken_lines: Sequence[_SpokenLine]) -> str:
+    """TASK-1092 w5a N-R19-5 (e2e r19 rerun, encounter 1's Treatment History): "Metformin 500 mg BD
+    for type 2 diabetes and Atorvastatin 10 mg at night started [S16 E1]." — S16 is the patient's
+    answer to "What medicines are you taking at the moment?". A sentence saying its dosed medicines
+    were started, citing transcript lines that name every one of them, when no line of this
+    consultation starts any of them, says what the patient already takes: "Already taking …". A
+    medicine a line starts ("I am also starting Aspirin 75mg …") keeps "started"; an earlier record's
+    sentence is the record's wording."""
+    if (
+        not body.strip()
+        or not spoken_lines
+        or not re.search(r"\b(?:start|initiat|commenc)", body, re.I)
+    ):
+        return body
+    by_label = {line.label: line for line in spoken_lines}
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        if _RECORD_LABEL_PARTS.match(sentence.text):
+            continue
+        enc = _ENCOUNTER_SENTENCE_LEAD.match(sentence.text)
+        lead = enc.group(0) if enc else ""
+        rest = sentence.text[len(lead) :]
+        head = _STARTED_LEAD.match(rest)
+        tail = None if head else _STARTED_TAIL.search(rest)
+        if head is None and tail is None:
+            continue
+        drugs = _dosed_drugs(_normalise(_CITATION.sub(" ", rest)))
+        cited = [by_label[label] for label in _labels(rest) if label in by_label]
+        if (
+            not drugs
+            or not cited
+            or not all(any(contains(line.text, drug) for line in cited) for drug in drugs)
+            or any(_started_in_consultation(drug, spoken_lines) for drug in drugs)
+        ):
+            continue
+        if head is not None:
+            body_text = rest[head.end() :]
+            marker = head.group("marker")
+        else:
+            assert tail is not None
+            body_text = rest[: tail.start()] + tail.group("tail").rstrip()
+            marker = ""
+        body_text = body_text.strip()
+        if not body_text.endswith((".", "!", "?")):
+            body_text += "."
+        sentence.text = f"{lead}{marker}Already taking {body_text}"
+        changed = True
+    return _render(sentences, line_count) if changed else body
+
+
 #: X6 — a condition claimed "ruled out" / "excluded", with the time / pending words that follow it.
 _RULED_OUT = re.compile(
     r"\s*(?:,\s*)?(?:(?:has|have) been |(?:was|were|is|are) (?:now )?)?(?:ruled out|excluded)"
@@ -5499,6 +5918,8 @@ def postprocess_note(
             text = _record_verb_label(_one_record_label(text), entries)
             # Round 13 #3 — a clinic sheet's "Chief Complaints:" field name is not note text.
             text = _without_record_field_names(text)
+            # TASK-1092 w5a N-R19-2, F3 — what this consultation's lines state is no record's.
+            text = _consultation_statements_not_records(text, spoken_lines, times)
             # Round 10 #2 — "Earlier record" only on what a dated clinic record states.
             text = _checked_record_labels(
                 text,
@@ -5663,6 +6084,8 @@ def postprocess_note(
     _safety_answers_to_counselling(plan, out, [key for key in keys if key in out], texts)
     # TASK-1092 lane NOTE X5 — the doctor's side-effect counselling is not a reported symptom.
     _counselling_out_of_symptoms(plan, out, [key for key in keys if key in out])
+    # TASK-1092 w5a N-R19-8 — a line's orphaned fragment rejoins the sentence that cites the line.
+    _orphan_fragments_joined(plan, out, [key for key in keys if key in out], spoken_lines)
     # TASK-1092 lane NOTE X2 — "no changes to the plan" is false when this visit changed a dose.
     if plan_changed_today(plan):
         for key in keys:
@@ -5674,7 +6097,8 @@ def postprocess_note(
             # "Not discussed", the clinic's misspellings corrected.
             # Round 12 e — one statement per fact within the section.
             text = _one_statement_per_fact(_dated_records(out[key], entries))
-            text = _record_label_once(text)
+            # TASK-1092 w5a N-R19-3 — the merged block without ";:" and without a part twice.
+            text = _one_part_per_statement(_record_label_once(text))
             # Round 9 D3 — an earlier record's medicine is not current.
             text = _record_not_current(text)
             # Round 17 F5, F13 — a reading set once, a dangling "and …" fragment joined.
@@ -5682,6 +6106,12 @@ def postprocess_note(
             out[key] = _corrected_misspellings(_one_not_discussed(text))
             # TASK-1092 w4a F3 — a medicine today's clinician line continues is today's.
             out[key] = _continued_today_unlabelled(out[key], spoken_lines, clinician, today)
+            # TASK-1092 w5a N-R19-5 — a medicine the patient already takes was not "started".
+            out[key] = _existing_medicines_not_started(out[key], spoken_lines)
+            # TASK-1092 w5a N-R19-2 — and whatever step labelled it, never an earlier record.
+            out[key] = _consultation_statements_not_records(out[key], spoken_lines, times)
+            # TASK-1092 w5a N5 — today's lines never sit under an earlier encounter's label.
+            out[key] = _todays_lines_out_of_encounter_block(out[key], spoken_lines, times)
     return PostPassResult(out, gaps)
 
 

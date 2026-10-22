@@ -320,7 +320,11 @@ def test_a_complaint_another_section_states_is_dropped_from_the_investigations()
         "ECG was normal and troponin was 12, which is normal [S13 E2]."
     )
     assert out["Presenting Complaints & Updates"] == "Tightness is a bit better today [S15 E2]."
-    assert out["New Findings & Complications"] == findings
+    # TASK-1092 w5a N5 — today's line leaves encounter 1's block: it is written before the label.
+    assert out["New Findings & Complications"] == (
+        f"The tightness is a bit better today [S15 E2]. {E1_TIME}: Chest tightness was reported for "
+        "two days, mostly when climbing stairs [S2 E1]."
+    )
 
 
 def test_a_complaint_under_the_investigations_no_section_states_moves_to_the_illness() -> None:

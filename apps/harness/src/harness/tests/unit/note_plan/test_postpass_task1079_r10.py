@@ -442,7 +442,8 @@ def test_an_encounter_states_lead_in_mid_line_is_taken_off() -> None:
         PLAN_E2,
     )
     assert "states" not in out
-    assert out.endswith("The ECG is normal and the troponin is 12, which is normal [S13 E2].")
+    # TASK-1092 w5a N5 — today's statement leaves encounter 1's block: it is written first.
+    assert out.startswith("The ECG is normal and the troponin is 12, which is normal [S13 E2].")
 
 
 def test_an_earlier_encounters_states_lead_in_is_that_encounters_label() -> None:
