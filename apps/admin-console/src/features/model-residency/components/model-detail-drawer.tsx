@@ -272,7 +272,7 @@ function ModelDetailDrawerBody({
       badges={
         <>
           <Badge variant="outline">{service.label}</Badge>
-          {resident ? <Badge variant="secondary">{formatStateWhere(model, devices).state}</Badge> : null}
+          {resident ? <Badge variant="secondary">{formatStateWhere(model, devices, service.service).state}</Badge> : null}
           {pinnedByPolicy ? <Badge variant="outline">{model.usage.liveConsultation ? 'Pinned · live path' : 'Pinned'}</Badge> : null}
         </>
       }
@@ -438,7 +438,7 @@ function ModelDetailDrawerBody({
         {resident ? (
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-medium">Residency</h3>
-            <p className="text-muted-foreground text-sm">{formatModelStatus(model, devices)}</p>
+            <p className="text-muted-foreground text-sm">{formatModelStatus(model, devices, service.service)}</p>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
               <Fact label="Device" value={model.residency ? deviceShortLabel(model.residency.device, devices) : EM_DASH} />
               <Fact

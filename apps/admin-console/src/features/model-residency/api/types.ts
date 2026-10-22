@@ -24,7 +24,8 @@ export type ResidencyServiceId = 'stt' | 'stt-worker' | 'lm-studio' | 'nlp' | 't
 
 export type ResidencyRunsOn = 'gpu' | 'cpu';
 
-export type ResidencyModelStatus = 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed';
+/** `unknown` (TASK-1094 M13) = the service's host agent did not answer — nothing is known, which is not "not loaded". */
+export type ResidencyModelStatus = 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed' | 'unknown';
 
 /** Why a load failed (TASK-1019) — present while `status` is `failed`. `at` is null when the source carries no time. */
 export interface ResidencyLoadError {
