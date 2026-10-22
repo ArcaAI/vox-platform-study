@@ -130,6 +130,7 @@ from harness.services.note_plan.models import (
     CriticalFact,
     NotePlanV1,
 )
+from harness.services.note_plan.no_change_claims import is_no_change_claim, plan_changed_today
 from harness.services.note_plan.normalise import canonical_number, canonical_unit, contains
 
 #: A sentence ends after ``.``/``!``/``?`` — never after a lone capital ("T. NEBICARD", TASK-1076).
@@ -374,6 +375,7 @@ def _label_history(
     history: Sequence[_HistoryLine],
     entries: Sequence[_Entry] = (),
     spoken: _Vocab | None = None,
+    spoken_lines: Sequence[_SpokenLine] = (),
 ) -> str:
     """Rule 3: an uncited sentence restating a history line (TASK-1076: or one earlier record's
     entry as a whole) is labelled ``Earlier record (<date>): …``; a sentence the transcript states
@@ -391,7 +393,15 @@ def _label_history(
             changed = changed or tailed != sentence.text
             sentence.text = tailed
             continue
-        if _ALREADY_HISTORY.search(sentence.text) or _PLACEHOLDER_TEXT.match(sentence.text):
+        if _PLACEHOLDER_TEXT.match(sentence.text):
+            continue
+        if _ALREADY_HISTORY.search(sentence.text):
+            # TASK-1092 lane NOTE F13 — "previously" is not a record's label.
+            reported = _previously_reported(sentence.text, entries, spoken_lines)
+            if reported is None:
+                continue
+            sentence.text = _with_lead(sentence.text, f"Earlier record ({reported}): ")
+            changed = True
             continue
         # TASK-1079 L1 — a target ("Target BP 130/80") is what is intended, never a record's reading.
         if _TARGET_WORDING.search(sentence.text):
@@ -414,6 +424,44 @@ def _label_history(
         sentence.text = f"{lead}Earlier record{f' ({date})' if date else ''}: {rest}"
         changed = True
     return _render(sentences, line_count) if changed else body
+
+
+#: A label naming a record ("Earlier record", "clinic record"): the sentence is labelled already.
+_RECORD_NAMED = re.compile(r"\b(?:earlier|previous|prior|clinic) record\b", re.IGNORECASE)
+_PREVIOUSLY_MIN_WORDS = 2
+
+
+def _previously_reported(
+    text: str, entries: Sequence[_Entry], spoken_lines: Sequence[_SpokenLine]
+) -> str | None:
+    """TASK-1092 lane NOTE F13 (e2e r17 rerun, encounter 1's History of Illness): "Occasional
+    palpitations reported previously." is the 2025-11-14 case sheet's "ocassional palpitations", yet
+    it stayed unlabelled: "previously" read as a record label. An uncited sentence that says
+    "previously" without naming a record, whose every content word (two at least) one dated clinic
+    record states and no transcript line states, is that record's: the date of the latest such
+    record. Line by line, not the transcript's whole vocabulary: "palpitations, no" and "only
+    occasionally at weddings" are two lines, neither of which states occasional palpitations.
+    """
+    if _RECORD_NAMED.search(text) or _CITATION.search(text) or not entries:
+        return None
+    tokens = [
+        token
+        for token in _tokens(_normalise(_ANY_BRACKET.sub(" ", text)))
+        if _NUMBER.match(token) or _content_word(token)
+    ]
+    if len(tokens) < _PREVIOUSLY_MIN_WORDS:
+        return None
+    if any(line.vocab.covers(tokens) for line in spoken_lines):
+        return None
+    dates = sorted(
+        (
+            entry.date
+            for entry in entries
+            if entry.date and all(_Vocab(entry.tokens).has(token) for token in tokens)
+        ),
+        reverse=True,
+    )
+    return dates[0] if dates else None
 
 
 def _with_record_tail(
@@ -1737,12 +1785,16 @@ def _cite_named_encounters(
     lines: Sequence[_SpokenLine],
     times: Mapping[int, str | None],
     complaints: bool = False,
+    exam: bool = False,
 ) -> str:
     """Item 3 — "(Encounter N)" in place of a citation becomes the citation of the line of that
     encounter that states the sentence; an earlier encounter's sentence is ``Encounter N (<time>):
     …``, the label every other earlier-encounter sentence carries. Round 9 D8 — in a
     ``complaints`` section, an uncited statement only an earlier encounter states is that
-    encounter's, cited (a reading is :func:`_label_uncited_earlier_readings`')."""
+    encounter's, cited (a reading is :func:`_label_uncited_earlier_readings`'). TASK-1092 lane NOTE
+    X4 — likewise in an ``exam`` section (e2e r17 rerun, encounter 2's Clinical Examination
+    Updates: "Heart sounds were normal, no murmur. Chest clear on both sides." — encounter 1's
+    examination [S34 E1], written uncited as today's)."""
     last = max(times) if times else 0
     if not body.strip() or (last < 2 and not _ENCOUNTER_MARK.search(body)):
         return body
@@ -1762,7 +1814,12 @@ def _cite_named_encounters(
             ):
                 labels = _lines_restating(sentence.text, current)
                 prose = _normalise(_ANY_BRACKET.sub(" ", sentence.text))
-                if labels or not complaints or _readings(prose) or _BP_VALUE.search(prose):
+                if (
+                    labels
+                    or not (complaints or exam)
+                    or _readings(prose)
+                    or _BP_VALUE.search(prose)
+                ):
                     sentence.text = _cite_sentence(sentence.text, labels)
                     continue
                 # Round 9 D8 — "Patient reports chest tightness for two days …" uncited under an
@@ -4078,26 +4135,46 @@ def _echo_of(text: str, labels: Collection[str], lines: Mapping[str, _SpokenLine
     return len(tokens) >= 2 and sum(token in said for token in tokens) >= _ECHO_COPY * len(tokens)
 
 
-def _without_answer_echoes(body: str, lines: Mapping[str, _SpokenLine]) -> str:
+#: TASK-1092 lane NOTE F4 — a medications / treatment section: a reply there is read as a drug fact.
+_MEDICATION_TITLE = re.compile(r"\bmedications?\b|\bmedicines?\b|\btreatment\b", re.IGNORECASE)
+#: How many sentences of one line an utterance reaches to the citation that closes it.
+_UTTERANCE_MAX_SENTENCES = 3
+
+
+def _without_answer_echoes(
+    body: str, lines: Mapping[str, _SpokenLine], medication_section: bool = False
+) -> str:
     """Round 17 F4 — speech copied as clinical text (e2e r16 e1 Medications: "Fine. At a vastet in
     ten milligrams at night [S22 E1]", "Yes, it is safe with Metformin and Atorvastatin [S41 E1]").
     An answer word ("Fine.", "Yes,") before a cited statement — the doctor's too, round 15 took the
     patient's — goes. The statement it opened is the transcript's words: when it is a reply ("it
     is safe with …", its subject the question it answers), or every number it states another
     sentence of the section states (the ASR's "at a vastet in ten milligrams" beside "Atorvastatin
-    10 mg at night [S19 E1]"), it goes with it; otherwise it stays, its citation with it."""
+    10 mg at night [S19 E1]"), it goes with it; otherwise it stays, its citation with it.
+
+    TASK-1092 lane NOTE F4 (e2e r17 rerun) — "Yes, it is safe with Metformin and Atorvastatin. Take
+    it after breakfast [S42 E1]." under Treatment History: the citation closes the utterance's LAST
+    sentence, so the reply's own sentence cited nothing and stayed. An utterance is read up to the
+    citation that closes it (its line's next sentences, at most three in all) and goes whole when it
+    echoes its line. In a medications / treatment section a reply without its answer word ("It is
+    safe with …") is the same echo and goes too."""
     if not body.strip() or not any(
-        _ANSWER_LEAD.match(piece) for piece in _SENTENCE_SPLIT.split(body) if piece
+        _ANSWER_LEAD.match(piece) or (medication_section and _REPLY_SUBJECT.match(piece))
+        for piece in _SENTENCE_SPLIT.split(body)
+        if piece
     ):
         return body
     sentences = _sentences(body)
     dropped: set[int] = set()
     changed = False
     for at, sentence in enumerate(sentences):
-        lead = _ANSWER_LEAD.match(sentence.text)
-        if lead is None:
+        if at in dropped:
             continue
-        rest = sentence.text[lead.end() :]
+        lead = _ANSWER_LEAD.match(sentence.text)
+        bare_reply = lead is None and medication_section and _REPLY_SUBJECT.match(sentence.text)
+        if lead is None and not bare_reply:
+            continue
+        rest = sentence.text[lead.end() :] if lead is not None else sentence.text
         target = at
         if not _ANY_BRACKET.sub(" ", rest).strip(" .!"):
             # A bare "Fine." answers what the next sentence of its line states.
@@ -4112,21 +4189,45 @@ def _without_answer_echoes(body: str, lines: Mapping[str, _SpokenLine]) -> str:
         labels = {
             label for body_ in _CITATION.findall(rest) for label in _TRANSCRIPT_LABEL.findall(body_)
         }
+        group = [target]
+        utterance = rest
+        if not labels and not _CITATION.search(rest):
+            # Lane NOTE F4 — the citation closes a later sentence of the same utterance.
+            following = target + 1
+            while (
+                following < len(sentences)
+                and sentences[following].line == sentence.line
+                and len(group) < _UTTERANCE_MAX_SENTENCES
+            ):
+                group.append(following)
+                utterance = f"{utterance} {sentences[following].text}"
+                if _CITATION.search(sentences[following].text):
+                    labels = {
+                        label
+                        for body_ in _CITATION.findall(sentences[following].text)
+                        for label in _TRANSCRIPT_LABEL.findall(body_)
+                    }
+                    break
+                following += 1
         if not labels:
+            continue
+        if bare_reply and not _echo_of(utterance, labels, lines):
             continue
         if target != at:
             dropped.add(at)
         others = [
-            s.text for i, s in enumerate(sentences) if i not in (at, target) and i not in dropped
+            s.text for i, s in enumerate(sentences) if i not in (at, *group) and i not in dropped
         ]
         numbers = [t for t in _tokens(_normalise(_ANY_BRACKET.sub(" ", rest))) if _NUMBER.match(t)]
         stated = {t for text in others for t in _tokens(_normalise(_ANY_BRACKET.sub(" ", text)))}
-        if _echo_of(rest, labels, lines) and (
+        if _echo_of(utterance, labels, lines) and (
             _REPLY_SUBJECT.match(rest) or (numbers and all(n in stated for n in numbers))
         ):
-            dropped.add(target)
-        else:
+            dropped.update(group)
+        elif lead is not None:
             sentences[target].text = _capitalised(rest)
+        else:
+            continue
         changed = True
     if not changed:
         return body
@@ -4140,7 +4241,242 @@ def _answer_echoes_out(
     lines = {line.label.split()[0]: line for line in _spoken_lines(plan, texts)}
     for key in keys:
         if key in out:
-            out[key] = _without_answer_echoes(out[key], lines)
+            medication = bool(_MEDICATION_TITLE.search(plan.heading_title(key)))
+            out[key] = _without_answer_echoes(out[key], lines, medication)
+
+
+# --- TASK-1092 lane NOTE (e2e round 17 rerun) ------------------------------------------------------
+
+#: X5 — a patient-report lead: "Patient reports …", "The patient complained of …".
+_PATIENT_REPORT_LEAD = re.compile(
+    r"^(?:the\s+)?patient\s+(?:reports?|reported|complains?\s+of|complained\s+of|"
+    r"experiences?|experienced|describes?|described|notes?|noted|has|had)\s+",
+    re.IGNORECASE,
+)
+#: X5 — wording that makes a statement a WARNING about a drug, not an observed event.
+_SIDE_EFFECT_WARNING = re.compile(
+    r"\b(?:side[\s-]?effects?|adverse\s+(?:effects?|reactions?)|potential(?:ly)?|possible|"
+    r"possibly|may\s+(?:cause|occur|happen)|can\s+(?:cause|occur|happen)|expected)\b",
+    re.IGNORECASE,
+)
+#: X5 — a transcript line a clinician said.
+_CLINICIAN_LINE = re.compile(
+    r"^\s*\[(?P<label>[SA]\d+)[^\]]*\b(?:doctor|dr|clinician|physician|consultant|nurse)\b",
+    re.IGNORECASE,
+)
+#: X5 — where counselling is written: education first, then the plan.
+_COUNSELLING_HOMES = (r"\beducation\b|\bcounsel", r"\bconsent\b", r"\bplan\b(?!.*\bprevious)")
+
+
+def _clinician_labels(plan: NotePlanV1) -> frozenset[str]:
+    return frozenset(
+        m.group("label")
+        for block in plan.blocks
+        if block.role in ("encounter_transcript", "attachment_transcript")
+        for row in block.content.splitlines()
+        if (m := _CLINICIAN_LINE.match(row))
+    )
+
+
+def _counselling_out_of_symptoms(
+    plan: NotePlanV1, out: dict[str, str], keys: Sequence[str]
+) -> None:
+    """X5 (e2e r17 rerun, New Findings & Complications): "Patient reports mild ankle swelling or
+    dizziness as a potential side effect of amlodipine, which is expected initially [S72 E2]." — the
+    doctor's counselling ("Some people get mild ankle swelling or dizziness at first. If it is bad,
+    call the clinic") recorded as a symptom. A "Patient reports …" sentence worded as a side-effect
+    warning, every cited line of which a clinician said, is advice: written "Patient counselled
+    about …" and moved to the education / consent section (else the plan), or rephrased in place
+    when the template has neither. A side effect the PATIENT's own line reports stays a finding."""
+    clinician = _clinician_labels(plan)
+    if not clinician:
+        return
+    home = _home(plan, keys, _COUNSELLING_HOMES)
+    for key in keys:
+        title = plan.heading_title(key)
+        if (
+            not out.get(key, "").strip()
+            or not (_FINDINGS_TITLE.search(title) or _ILLNESS_TITLE.search(title))
+            or _CONSENT_TITLE.search(title)
+            or _PLAN_TITLE.search(title)
+        ):
+            continue
+        body = out[key]
+        line_count = len(body.split("\n"))
+        sentences = _sentences(body)
+        kept: list[_Sentence] = []
+        moved: list[str] = []
+        for sentence in sentences:
+            marker = _LIST_MARKER.match(sentence.text)
+            head = marker.group(0) if marker else ""
+            text = sentence.text[len(head) :]
+            lead = _PATIENT_REPORT_LEAD.match(text)
+            cites = {
+                label
+                for body_ in _CITATION.findall(text)
+                for label in _TRANSCRIPT_LABEL.findall(body_)
+            }
+            if (
+                lead is None
+                or not _SIDE_EFFECT_WARNING.search(_ANY_BRACKET.sub(" ", text))
+                or not cites
+                or not cites <= clinician
+            ):
+                kept.append(sentence)
+                continue
+            advice = f"Patient counselled about {text[lead.end() :]}"
+            if home is None or home == key:
+                sentence.text = f"{head}{advice}"
+                kept.append(sentence)
+            else:
+                moved.append(advice)
+        if not moved and kept == sentences and all(s.text for s in kept):
+            out[key] = _render(kept, line_count)
+            continue
+        out[key] = _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+        if home is not None and moved:
+            for advice in moved:
+                out[home] = _insert(out.get(home, ""), advice)
+
+
+def _without_false_no_change_claims(body: str) -> str:
+    """X2 (e2e r17 rerun, Review of Previous Plan & Adherence): "No changes to the plan were made
+    based on Encounter 2." though this visit raised metformin and started amlodipine. Called only
+    when this visit changed a dose (``no_change_claims.plan_changed_today``): the claim goes."""
+    if not body.strip():
+        return body
+    sentences = _sentences(body)
+    kept = [s for s in sentences if not is_no_change_claim(s.text)]
+    if len(kept) == len(sentences):
+        return body
+    return _render(kept, len(body.split("\n")), emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+#: N7 — a clause's cited lines state less than this share of its content words …
+_RECITE_SUPPORTED = 1 / 3
+#: … and lines of an EARLIER encounter state at least this share.
+_RECITE_HELD = 0.6
+_RECITE_MIN_WORDS = 4
+#: A line adds itself to the new citation only when it states this many more of the clause's words.
+_RECITE_MIN_GAIN = 2
+_CLAUSE_OPENING = re.compile(r"^[\s.!?;,]*")
+
+
+def _content_tokens(text: str) -> list[str]:
+    return [
+        token
+        for token in _tokens(_normalise(_ANY_BRACKET.sub(" ", text)))
+        if _NUMBER.match(token) or _content_word(token)
+    ]
+
+
+def _supporting_lines(
+    tokens: Sequence[str], lines: Sequence[_SpokenLine]
+) -> tuple[list[_SpokenLine], int]:
+    """The lines (at most the stored cap, greedy, each adding two words or more) that state the most
+    of ``tokens``, in transcript order, and how many of ``tokens`` they state."""
+    uncovered = set(range(len(tokens)))
+    pool = list(lines)
+    chosen: list[_SpokenLine] = []
+    while pool and len(chosen) < _MAX_STORED_CITATION_LABELS:
+        gains = [(sum(c.vocab.has(tokens[i]) for i in uncovered), c) for c in pool]
+        best_gain, best = max(gains, key=lambda pair: pair[0])
+        if best_gain < _RECITE_MIN_GAIN:
+            break
+        chosen.append(best)
+        pool = [c for c in pool if c is not best]
+        uncovered = {i for i in uncovered if not best.vocab.has(tokens[i])}
+    order = {id(line): at for at, line in enumerate(lines)}
+    chosen.sort(key=lambda c: order[id(c)])
+    return chosen, len(tokens) - len(uncovered)
+
+
+def _cited_by_sentence(core: str, lines: Sequence[_SpokenLine]) -> str:
+    """``core`` (a run of sentences, its old citation taken off) with each sentence citing the lines
+    that state it; a sentence no line states takes the next sentence's citation, and the last
+    sentence carries what is left, so every sentence stays cited. Stops are kept as written."""
+    stop = re.search(r"(?<![A-Z])[.!?]+$", core)
+    tail = stop.group(0) if stop else ""
+    body = core[: len(core) - len(tail)].rstrip()
+    pieces: list[tuple[str, str]] = []  # (sentence, the stop and space written after it)
+    start = 0
+    for end in _CLAUSE_SENTENCE_END.finditer(body):
+        pieces.append((body[start : end.start()], end.group(0)))
+        start = end.end()
+    pieces.append((body[start:], tail))
+    out = ""
+    labels: list[str] = []
+    for at, (piece, after) in enumerate(pieces):
+        chosen, _held = _supporting_lines(_content_tokens(piece), lines)
+        labels.extend(c.label for c in chosen if c.label not in labels)
+        if (chosen or at == len(pieces) - 1) and labels:
+            out += f"{piece} [{', '.join(labels[:_MAX_STORED_CITATION_LABELS])}]{after}"
+            labels = []
+        else:
+            out += f"{piece}{after}"
+    return out
+
+
+def _recited_earlier_encounter(
+    body: str, spoken_lines: Sequence[_SpokenLine], times: Mapping[int, str | None]
+) -> str:
+    """N7 (e2e r17 rerun, the whole regenerate's Presenting Complaints & Updates): "The patient
+    reported a tightness in the chest for the last two days … Sometimes they felt a little short of
+    breath with it [S58 E2]." — encounter 1's complaint, cited to encounter 2's "A little better. I
+    have not climbed stairs since then". A cited clause (the text since the previous citation) whose
+    cited lines state less than a third of its content words, while lines of an EARLIER encounter
+    state 60% or more, is that encounter's: re-cited to those lines (the stored cap) and labelled
+    ``Encounter N (<time>): …``. A clause its lines do support, one of the same encounter (an
+    answer cited to its question), and one already naming an encounter or a record stay."""
+    last = max(times, default=0)
+    if last < 2 or not body.strip():
+        return body
+    by_label = {line.label.split()[0]: line for line in spoken_lines}
+    changed = False
+    rendered: list[str] = []
+    for line in body.split("\n"):
+        current = ""
+        for text, run, _labels in _clauses(line):
+            if not run:
+                current += text
+                continue
+            cited = [
+                by_label[label]
+                for body_ in _CITATION.findall(run)
+                for label in _TRANSCRIPT_LABEL.findall(body_)
+                if label in by_label
+            ]
+            seqs = [c.seq for c in cited if c.seq is not None]
+            tokens = _content_tokens(text)
+            if (
+                not cited
+                or len(seqs) != len(cited)
+                or len(tokens) < _RECITE_MIN_WORDS
+                or _NAMES_ENCOUNTER.search(text)
+                or _RECORD_OR_ENCOUNTER_LEAD.search(text)
+            ):
+                current += text + run
+                continue
+            support = _Vocab(token for c in cited for token in c.vocab.words)
+            if sum(support.has(t) for t in tokens) >= _RECITE_SUPPORTED * len(tokens):
+                current += text + run
+                continue
+            earlier = [c for c in spoken_lines if c.seq is not None and c.seq < min(seqs)]
+            chosen, held = _supporting_lines(tokens, earlier)
+            if not chosen or held < _RECITE_HELD * len(tokens):
+                current += text + run
+                continue
+            seq = max(c.seq for c in chosen if c.seq is not None)
+            opening = _CLAUSE_OPENING.match(text)
+            prefix = opening.group(0) if opening else ""
+            core = text[len(prefix) :]
+            current += prefix + _with_lead(
+                _cited_by_sentence(core.rstrip(), [c for c in earlier if c.seq == seq]),
+                _encounter_lead(seq, times),
+            )
+            changed = True
+        rendered.append(current)
+    return "\n".join(rendered) if changed else body
 
 
 @dataclass
@@ -4630,6 +4966,7 @@ def postprocess_note(
                 spoken_lines,
                 times,
                 complaints=bool(_ILLNESS_TITLE.search(title)) and not _PAST_TITLE.search(title),
+                exam=bool(_EXAM_TITLE.search(title)) and not _PAST_TITLE.search(title),
             )
             if _FINDINGS_TITLE.search(plan.heading_title(key)):
                 text = _label_uncited_earlier_readings(text, spoken_lines, times)
@@ -4680,7 +5017,7 @@ def postprocess_note(
         if _PAST_TITLE.search(title):
             # TASK-1078 item 2 — past history copied from a clinic sheet carries that record's label
             # and date too (e2e r7: the allopurinol allergy, surgeries, thyroid histology).
-            out[key] = _label_history(out[key], history, entries, spoken_vocab)
+            out[key] = _label_history(out[key], history, entries, spoken_vocab, spoken_lines)
             out[key] = _label_short_history(out[key], phrases, spoken_vocab)
             # Round 13 #2, #3 — the pre-summary's absence out, a short clinic fact dated.
             out[key] = _without_unheld_absences(out[key], entries, spoken_lines, _flagger(key))
@@ -4691,7 +5028,7 @@ def postprocess_note(
             out[key] = _label_earlier_exam(out[key], entries, spoken)
         # TASK-1076 item 1 — every section but a past-history one: an uncited sentence an earlier
         # record carries is that record's.
-        out[key] = _label_history(out[key], history, entries, spoken_vocab)
+        out[key] = _label_history(out[key], history, entries, spoken_vocab, spoken_lines)
         out[key] = _label_short_history(out[key], phrases, spoken_vocab)
         # Round 13 #2, #3 — the pre-summary's absence out, a short clinic fact dated (a diagnosis
         # section's own statement is the diagnosis rule's).
@@ -4704,6 +5041,9 @@ def postprocess_note(
             out[key] = _diagnosis_as_finding(out[key], texts)
         if _FINDINGS_TITLE.search(title):
             out[key] = _label_earlier_encounter(out[key], times, segment_encounters)
+        # TASK-1092 lane NOTE N7 — an earlier encounter's statement cited to today's line is that
+        # encounter's, re-cited.
+        out[key] = _recited_earlier_encounter(out[key], spoken_lines, times)
         out[key] = _without_unsupported_negatives(
             out[key], history, entries, spoken_vocab, _flagger(key)
         )
@@ -4749,6 +5089,13 @@ def postprocess_note(
     _conversational_quotes_out(plan, out, [key for key in keys if key in out])
     # Round 17 F4 — and the doctor's answer word, with the transcript echo it opened.
     _answer_echoes_out(plan, out, [key for key in keys if key in out], texts)
+    # TASK-1092 lane NOTE X5 — the doctor's side-effect counselling is not a reported symptom.
+    _counselling_out_of_symptoms(plan, out, [key for key in keys if key in out])
+    # TASK-1092 lane NOTE X2 — "no changes to the plan" is false when this visit changed a dose.
+    if plan_changed_today(plan):
+        for key in keys:
+            if key in out:
+                out[key] = _without_false_no_change_claims(out[key])
     for key in keys:
         if key in out:
             # TASK-1079 items 8, 7, 10, 11 — every record dated, its label once per block, one

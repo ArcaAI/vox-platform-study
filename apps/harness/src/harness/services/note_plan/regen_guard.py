@@ -65,6 +65,12 @@ drug at a dose this visit replaced is never written back and its words are never
 "Metformin 1,000 milligrams" supersedes nothing but metformin. A ledger fact id ("E1-F24", a row
 prefix "E1-F24 plan:") is never content: v3's gap named "E1-F24" as lost and the repair echoed it.
 
+TASK-1092 lane NOTE X2 — e2e r17 rerun: v1 / v2 stated "No changes to the plan were made based on
+Encounter 2." though this visit raised metformin and started amlodipine; the whole regenerate dropped
+it and the guard asked for it back ("… from the earlier records: changes"). A claim that the plan did
+not change, contradicted by this visit's own dose changes (``no_change_claims``), is never part of
+what the previous version "stated": it is neither a gap nor written back.
+
 The guard has a kill switch, ``notePlan.regenerate.regressionGuard`` (default ON), read like the
 other ``notePlan.regenerate.*`` keys (``regen_sampling.py``).
 """
@@ -94,6 +100,10 @@ from harness.services.note_plan.models import (
     CoverageResultV1,
     NotePlanBlock,
     NotePlanV1,
+)
+from harness.services.note_plan.no_change_claims import (
+    plan_changed_today,
+    without_no_change_claims,
 )
 from harness.services.note_plan.normalise import canonical_number, canonical_unit
 from harness.services.note_plan.number_words import NUMBER_WORDS as _NUMBER_WORDS
@@ -518,6 +528,14 @@ def _lost(
     return terms, numbers
 
 
+def _without_false_claims(plan: NotePlanV1, previous: Mapping[str, str]) -> Mapping[str, str]:
+    """TASK-1092 lane NOTE X2 — the previous version without a "no changes to the plan" this visit's
+    own dose changes contradict: a correction that drops it loses nothing."""
+    if not plan_changed_today(plan):
+        return previous
+    return {key: without_no_change_claims(text) for key, text in previous.items()}
+
+
 def regression_gaps(
     plan: NotePlanV1,
     previous: Mapping[str, str],
@@ -532,6 +550,7 @@ def regression_gaps(
     note_words, note_numbers = _note_terms(current)
     wanted = set(keys)
     gaps: list[CoverageGap] = []
+    previous = _without_false_claims(plan, previous)
     for heading in plan.headings:
         key = heading.key
         before = previous.get(key)
@@ -657,6 +676,7 @@ def restore_lost_statements(
     note_words, note_numbers = _note_terms(current)
     wanted = set(keys)
     restored: dict[str, str] = {}
+    previous = _without_false_claims(plan, previous)
     for heading in plan.headings:
         key = heading.key
         before = previous.get(key)

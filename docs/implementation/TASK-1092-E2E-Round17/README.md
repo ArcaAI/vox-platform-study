@@ -82,6 +82,20 @@ Not covered: TTS (owner rule), ml-en run, UI section regenerate, cancel flows li
 - **P1** root cause: `guardPreSummaryStream` re-used the completing upstream frame's `id:` for every chunk released from it, and the final allergy append re-used the last one, so an id-deduping consumer dropped the append. A synthesized frame now keeps the upstream id once; later frames, including the append, carry no `id:`.
 - Tests: `ocr-enrichment.processor.test.ts` (N5), `turn-contract.guidance-echo.task1092.test.ts` (N6), `pre-summary-stream.ids.task1092.test.ts` (P1).
 
+### Lane NOTE (branch `task-1092-note`): N6, N7, F4, F13, X2, X4, X5
+
+Fixtures are the rerun's own (`.e2e-tools/t1079/r14/out/{e1-R17CA,e2-R17CB}.jsonl`, `note-R17C*.md`; N6 from run A `e1-R17AA.jsonl`); templates untouched — every fix is a post-pass rewrite, re-citation, label or move between existing sections.
+
+- **N6** (live note, `turn-contract.ts`) root cause: the echo guard matched exact guidance sentences, or `;`/ellipsis pieces that are each a 6+ word run of one guidance line. Run A streamed five full guidance lines run into one sentence, the last cut after "never derive or complete it" (5 words), so nothing matched. Now a sentence whose words (loose form, punctuation ignored, 4+ words) are 80% or more words of its OWN section's guidance is dropped. Checked against all 192 distinct live-note sentences of rounds 14–17 under the seeded BREN guidance: the 16 it flags are all guidance or meta text.
+- **N7** root cause: rule 5 (`_supported_citations`) keeps a citation when ANY content word of the clause is the cited line's; the regen's encounter-1 complaint shared "little/stairs/climb" with S58 E2. New `_recited_earlier_encounter`: a cited clause whose lines state < 1/3 of its content words while an EARLIER encounter's lines state ≥ 60% is re-cited sentence by sentence to those lines and led `Encounter N (<time>): …`.
+- **F4** root cause: round 17's `_without_answer_echoes` read the citation on the reply's own sentence only; "Yes, it is safe with … . Take it after breakfast [S42 E1]." carries it on the second. The utterance is now read to the citation that closes it (≤ 3 sentences of one line) and goes whole when it echoes its line; in a medications / treatment section a reply without "Yes" ("It is safe with …") goes too.
+- **F13** root cause: `_label_history` skipped any sentence matching `_ALREADY_HISTORY`, and "previously" alone matches it. A "previously" sentence naming no record whose content words (≥ 2) one dated clinic entry states and no single transcript line states now gets `Earlier record (<date>): `.
+- **X2** root cause: nothing checked a "no changes to the plan" claim against this visit's changes, and the regen guard's term diff counted "changes" as lost (v3 gap: "… from the earlier records: changes"). New `no_change_claims.py`: a whole-plan no-change claim is dropped by the post-pass and stripped from the previous version before the guard diffs / restores, when the current encounter changed or started a dosed drug (ledger `dose_change`, a critical dose-change fact, or a non-question transcript sentence with a dose and a change/start/stop verb).
+- **X4** root cause: `_cite_named_encounters` cited/labelled uncited earlier-encounter statements only in complaints sections. Examination sections now get the same treatment (`Encounter 1 (…): Heart sounds were normal, no murmur [S34 E1]. …`, one label per block).
+- **X5** root cause: no rule told counselling from a reported symptom. New `_counselling_out_of_symptoms`: a "Patient reports …" sentence worded as a side-effect warning, every cited line of which a clinician said, becomes "Patient counselled about …" in the education / consent section (else plan, else in place).
+- Tests: `test_postpass_task1092_note.py`, `test_regen_guard_task1092_note.py` (fixture `r17c_fixture_task1092.py`), `turn-contract.guidance-overlap.task1092-note.test.ts`.
+- Not done (not this lane's files): the code-built "Today's Recorded Facts" still prints "— note: Yes, it is safe with Metformin and Atorvastatin …" (X8, `recorded-facts.ts`); the whole-document degrade path (`wholeDocumentAsTurn`) still applies no guidance-echo filter.
+
 ## Change History
 - 2026-10-21 — ticket opened from the TASK-1080 owner review.
 - 2026-10-22 — lane B: N5, N6, P1 fixed (status Review for these items).
@@ -135,3 +149,4 @@ route or DTO change.
 ## Change History
 - 2026-10-21 — ticket opened from the TASK-1080 owner review.
 - 2026-10-22 — lane A (N2/N3/N4) implemented on `task-1092-a`; status of those findings: Review.
+- 2026-10-22 — lane NOTE (N6, N7, F4, F13, X2, X4, X5) implemented on `task-1092-note`; status of those findings: Review.
