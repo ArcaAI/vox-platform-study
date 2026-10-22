@@ -1,8 +1,9 @@
 /**
- * TASK-1079 round-15 lane V (f) — Malayalam-script chips in the ml-en run (`mlen-R15ML.jsonl`, the
- * `entities` frames: "ാധി", "ാപ്പ", "വിരുത്താടുക" …) beside an English note. The session's entity hygiene
- * sets `latinScriptOnly` while the platform output language (`consultation.summary.outputLanguage`) is
- * English — the owner's English-only rule — so a chip in another script is not published.
+ * TASK-1079 round-15 lane V (f) dropped Malayalam-script chips in the ml-en run (`mlen-R15ML.jsonl`, the
+ * `entities` frames: "ാധി", "ാപ്പ", "വിരുത്താടുക" …) while the platform output language was English.
+ * TASK-1092 NL (owner directive 2026-10-22: "For English transcription, we accept the Malayalam-mixed
+ * text as a model limitation. Do NOT filter any words.") retires that rule: the session's entity
+ * hygiene carries no script rule, and the chips are published whatever the output language.
  */
 import { describe, expect, it, vi } from 'vitest';
 
@@ -58,17 +59,17 @@ async function hygieneOf(service: LiveDocumentationService) {
   return { internals, hygiene: await internals.entityHygieneFor(internals.sessions.get(CID)!) };
 }
 
-describe('(f) an English note publishes no other script’s chip', () => {
-  it('English (the code default): the Malayalam-script chips are dropped', async () => {
+describe('TASK-1092 NL — Malayalam-script chips are published like any other', () => {
+  it('English (the code default): the Malayalam-script chips stay', async () => {
     const { internals, hygiene } = await hygieneOf(buildService());
-    expect(hygiene).toMatchObject({ latinScriptOnly: true });
-    expect(internals.publishableEntities(ENTITIES, '', true, hygiene).map((e) => e.text)).toEqual(['chest pain']);
+    expect(hygiene).not.toHaveProperty('latinScriptOnly');
+    expect(internals.publishableEntities(ENTITIES, '', true, hygiene).map((e) => e.text)).toEqual(['ാധി', 'വിരുത്താടുക', 'chest pain']);
   });
 
-  it('a non-English platform output language: script is not judged', async () => {
-    const resolveEffective = vi.fn(async (key: string) => ({ value: key === CONSULTATION_OUTPUT_LANGUAGE_KEY ? 'ml' : undefined }));
+  it('an explicit English platform output language changes nothing', async () => {
+    const resolveEffective = vi.fn(async (key: string) => ({ value: key === CONSULTATION_OUTPUT_LANGUAGE_KEY ? 'en' : undefined }));
     const { internals, hygiene } = await hygieneOf(buildService({ resolveEffective }));
-    expect(hygiene.latinScriptOnly).toBeFalsy();
+    expect(hygiene).not.toHaveProperty('latinScriptOnly');
     expect(internals.publishableEntities(ENTITIES, '', true, hygiene).map((e) => e.text)).toEqual(['ാധി', 'വിരുത്താടുക', 'chest pain']);
   });
 });

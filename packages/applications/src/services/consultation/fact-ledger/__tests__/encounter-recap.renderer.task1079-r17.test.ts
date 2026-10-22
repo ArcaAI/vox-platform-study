@@ -1,4 +1,7 @@
-/** TASK-1079 r17 lane R (F7) — the encounter recap reads from ledger facts, capped, de-duplicated, English-only. */
+/**
+ * TASK-1079 r17 lane R (F7) — the encounter recap reads from ledger facts, capped, de-duplicated.
+ * Its English-only script rule is retired by TASK-1092 NL (owner: "Do NOT filter any words").
+ */
 import { describe, it, expect } from 'vitest';
 import { FACT_LEDGER_SCHEMA, type FactLedgerV1, type LedgerFact } from '../fact-ledger.schema';
 import { renderEncounterRecap } from '../encounter-recap.renderer';
@@ -41,19 +44,14 @@ describe('encounter recap (F7)', () => {
     expect(lines(r, 'medicines')).toHaveLength(1);
   });
 
-  it('drops predominantly non-Latin facts for English output and records them as omitted', () => {
+  it('lists a predominantly non-Latin fact verbatim beside the English ones (TASK-1092 NL)', () => {
     const r = renderEncounterRecap(
       ledger([
         fact('medication', 'medication:x', 'മെറ്റ്ഫോർമിൻ കഴിക്കുന്നു ദിവസവും'),
         fact('medication', 'medication:amlodipine', 'Takes amlodipine 5 mg daily.'),
       ]),
     );
-    expect(lines(r, 'medicines')).toEqual(['Takes amlodipine 5 mg daily.']);
-    expect(r.omitted).toEqual([expect.objectContaining({ reason: 'non_latin_script' })]);
-  });
-
-  it('keeps non-Latin facts when the output language is not English', () => {
-    const r = renderEncounterRecap(ledger([fact('medication', 'medication:x', 'മെറ്റ്ഫോർമിൻ കഴിക്കുന്നു ദിവസവും')]), { outputLanguage: 'ml' });
-    expect(lines(r, 'medicines')).toHaveLength(1);
+    expect(lines(r, 'medicines')).toEqual(['മെറ്റ്ഫോർമിൻ കഴിക്കുന്നു ദിവസവും', 'Takes amlodipine 5 mg daily.']);
+    expect(r).not.toHaveProperty('omitted');
   });
 });

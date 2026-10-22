@@ -1,6 +1,5 @@
 import type { FactKind, FactLedgerV1, LedgerFact } from './fact-ledger.schema';
 import { normaliseFactKind } from './fact-ledger-normalise';
-import { isMostlyNonLatin } from './non-latin';
 
 /** Recorded on every ENCOUNTER_RECAP version (`metaData.renderer`). */
 export const ENCOUNTER_RECAP_RENDERER = 'recap.v2';
@@ -36,16 +35,7 @@ export interface RecapSection {
 export interface EncounterRecapV2 {
   schema: typeof ENCOUNTER_RECAP_SCHEMA;
   sections: RecapSection[];
-  /** Facts left out of the recap (never translated): predominantly non-Latin text for an English note. */
-  omitted?: Array<{ factId: string; reason: 'non_latin_script' }>;
 }
-
-export interface RenderRecapOptions {
-  /** The note's output language; English (the default) drops facts that are mostly non-Latin script. */
-  outputLanguage?: string;
-}
-
-const MEDICINE_KINDS: ReadonlySet<FactKind> = new Set<FactKind>(['medication', 'dose_change']);
 
 /** Most lines one recap section shows; the ledger keeps every fact, the recap is a glance. */
 export const RECAP_MAX_LINES_PER_SECTION = 6;
@@ -83,10 +73,13 @@ const SECTIONS: ReadonlyArray<{ key: RecapSectionKey; label: string; kinds: Read
  * under the six fixed sections (empty ones kept with `lines: []`).
  *
  * A pure template — no model call, no I/O, no clock. Display-only: a recap is never a note input.
+ *
+ * TASK-1092 NL (owner directive 2026-10-22: "For English transcription, we accept the Malayalam-mixed
+ * text as a model limitation. Do NOT filter any words."): every statement is shown as the ledger states
+ * it, whatever its script. The r17 / w5b rule that left a mostly non-Latin fact out (`omitted`,
+ * `non_latin_script`) or re-wrote a medicine from its key in English words is retired.
  */
-export function renderEncounterRecap(ledger: FactLedgerV1, options: RenderRecapOptions = {}): EncounterRecapV2 {
-  const english = (options.outputLanguage ?? 'en').toLowerCase().startsWith('en');
-  const omitted: NonNullable<EncounterRecapV2['omitted']> = [];
+export function renderEncounterRecap(ledger: FactLedgerV1): EncounterRecapV2 {
   const seen = new Set<string>();
   const citationsById = new Map<string, RecapCitation>();
   const late = new Set<string>();
@@ -109,15 +102,7 @@ export function renderEncounterRecap(ledger: FactLedgerV1, options: RenderRecapO
 
   for (const fact of [...ledger.facts].sort(byKindGroup)) {
     if (fact.supersededBy) continue;
-    let text = fact.statement;
-    if (english && isMostlyNonLatin(fact.statement)) {
-      omitted.push({ factId: fact.factId, reason: 'non_latin_script' });
-      // TASK-1092 w5b (F7): a medicine stated in another script is still a medicine stated at the
-      // encounter. The recap names it (and its dose, when the fact carries one) in English words only.
-      const named = englishMedicineLine(fact, ledger);
-      if (!named) continue;
-      text = named;
-    }
+    const text = fact.statement;
     const key = sectionFor(fact, late);
     if (!key) continue;
     const dedupe = `${key}|${text.toLowerCase().replace(/\s+/g, ' ').replace(/[.\s]+$/, '')}`;
@@ -133,7 +118,7 @@ export function renderEncounterRecap(ledger: FactLedgerV1, options: RenderRecapO
     byKey.get(key)!.lines.push({ text, citations });
   }
 
-  return { schema: ENCOUNTER_RECAP_SCHEMA, sections, ...(omitted.length > 0 ? { omitted } : {}) };
+  return { schema: ENCOUNTER_RECAP_SCHEMA, sections };
 }
 
 /** The derived plain text for the console: one `## Label` block per section, in order. */
@@ -179,38 +164,6 @@ function compareCitations(a: RecapCitation, b: RecapCitation): number {
 
 function isExamFinding(fact: LedgerFact): boolean {
   return FINDING_KEY.test(fact.key.toLowerCase()) || EXAM_PHRASE.test(fact.statement);
-}
-
-/**
- * The English line for a medicine whose statement is not English: the drug's name from its key
- * (`medication:metformin`) and the dose the fact's own `numbers` carry. `null` when the key names no
- * drug, or when an English fact of the ledger already states it.
- */
-function englishMedicineLine(fact: LedgerFact, ledger: FactLedgerV1): string | null {
-  if (!MEDICINE_KINDS.has(normaliseFactKind(fact.key, fact.kind))) return null;
-  const term = fact.key.includes(':')
-    ? fact.key
-        .slice(fact.key.indexOf(':') + 1)
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '')
-    : '';
-  if (!/^[a-z]{4,}$/.test(term)) return null;
-  const stated = new RegExp(`\\b${term}`, 'i');
-  const alreadyStated = ledger.facts.some(
-    (other) =>
-      other.factId !== fact.factId &&
-      !other.supersededBy &&
-      MEDICINE_KINDS.has(normaliseFactKind(other.key, other.kind)) &&
-      !isMostlyNonLatin(other.statement) &&
-      (stated.test(other.statement) || stated.test(other.key)),
-  );
-  if (alreadyStated) return null;
-  const dose = fact.numbers
-    .filter((number) => number.unit)
-    .map((number) => `${number.value} ${number.unit}`)
-    .join(' ');
-  return `${term[0]!.toUpperCase()}${term.slice(1)}${dose ? ` ${dose}` : ''}`;
 }
 
 function isVitalReading(fact: LedgerFact): boolean {

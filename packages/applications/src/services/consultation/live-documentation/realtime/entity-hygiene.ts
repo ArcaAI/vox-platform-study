@@ -68,8 +68,10 @@
  *    label; the allergy relabel then reads it like any medication. With no lexicon nothing changes.
  *  - BARE UNIT / TIME / MEASUREMENT WORDS — a span with no digit made only of unit, time or measurement
  *    names ("years", "second", "time", "pulse") carries no value and is no finding (unless lexicon-labelled).
- *  - SCRIPT — per call, `latinScriptOnly` (set while the note's output language is English, the owner's
- *    English-only rule): a span carrying a letter outside the Latin script is no chip.
+ *
+ * TASK-1092 NL (owner directive 2026-10-22: "For English transcription, we accept the Malayalam-mixed
+ * text as a model limitation. Do NOT filter any words."): no chip is judged by its script — the r15
+ * `latinScriptOnly` rule is retired.
  */
 import type { LiveSummaryEntityDto } from '../dto';
 
@@ -122,11 +124,6 @@ export interface EntityHygieneOptions {
   vitalPrefix?: string;
   /** TASK-1077 — per call, never config: the text the mentions are read in (the note). Enables ALLERGY and BARE VALUES context. */
   contextText?: string;
-  /**
-   * TASK-1079 r15 lane V (f) — per call, never config: the note is written in a Latin-script language
-   * (English, the owner's rule), so a span carrying another script's letters is no chip.
-   */
-  latinScriptOnly?: boolean;
 }
 
 /**
@@ -414,8 +411,6 @@ function isBareValueWord(norm: string, filler: ReadonlySet<string>): boolean {
   return words.every((word) => BARE_VALUE_WORDS.has(word)) || (words.length === 1 && BARE_MEASUREMENT_NAMES.has(words[0]!));
 }
 
-/** TASK-1079 r15 lane V (f) — a letter (or combining mark) of a script other than Latin. */
-const NON_LATIN_LETTER = /(?![\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])[\p{L}\p{M}]/u;
 /** TASK-1079 r15 lane V (f) — the NER label family for what is PERFORMED (DIAGNOSTIC_PROCEDURE, THERAPEUTIC_PROCEDURE). */
 const PROCEDURE_LABEL = /(?:^|_)procedures?$/i;
 
@@ -500,8 +495,6 @@ export function sanitizeLiveEntities<T extends Pick<LiveSummaryEntityDto, 'text'
     if (text.length > maxChars || text.split(/\s+/).length > maxWords) return;
     if (isSentenceShaped(text)) return;
 
-    // TASK-1079 r15 lane V (f) — an English note shows no other script's chip.
-    if (options.latinScriptOnly && NON_LATIN_LETTER.test(text)) return;
     let norm = normalizeEntityText(text);
     if (!norm) return;
     // TASK-1079 r15 lane V (f) — a lexicon drug under a procedure label is the lexicon's, whatever `from` lists.

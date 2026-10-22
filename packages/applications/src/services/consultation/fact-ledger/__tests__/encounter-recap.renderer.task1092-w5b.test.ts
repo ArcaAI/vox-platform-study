@@ -1,7 +1,8 @@
 /**
  * TASK-1092 w5b (F7, round 19 rerun) — the encounter-1 recap of run R19BB:
  *   Findings: empty, though the nurse measured BP 152/94 and the heart/chest/legs were examined;
- *   Medicines: Metformin missing (its statement is Malayalam script, so the whole line was dropped);
+ *   Medicines: Metformin missing (its statement is Malayalam script, so the whole line was dropped) —
+ *     since TASK-1092 NL (owner: "Do NOT filter any words") the statement is listed verbatim;
  *   Sent for: "ordering an ECG …" (right) and "Take it after breakfast" (an administration instruction).
  */
 import { describe, it, expect } from 'vitest';
@@ -54,28 +55,21 @@ describe('F7 — vitals and examination reach Findings whatever kind the extract
   });
 });
 
-describe('F7 — Medicines keeps a medicine stated in non-Latin script, in English words only', () => {
+describe('TASK-1092 NL — Medicines lists a Malayalam-mixed medicine statement verbatim', () => {
   const MALAYALAM = 'metformin ഫിവ് ഹൺഡ്രഡ് മില്ലഗ്രാംസ് ട്വൈസ് എ ഡേ ഫോർ ഡയബറ്റീസ്.';
 
-  it('lists the drug by name (no Malayalam) and still records the statement as omitted', () => {
+  it('the statement keeps its Malayalam words, and nothing is recorded as omitted', () => {
     const r = renderEncounterRecap(
       ledger([fact('medication', 'medication:metformin', MALAYALAM), fact('medication', 'medication:atorvastatin', 'Atorvastatin ten milligrams at night')]),
     );
 
-    expect(lines(r, 'medicines')).toEqual(['Metformin', 'Atorvastatin ten milligrams at night']);
-    expect(r.omitted).toEqual([expect.objectContaining({ reason: 'non_latin_script' })]);
+    expect(lines(r, 'medicines')).toEqual([MALAYALAM, 'Atorvastatin ten milligrams at night']);
+    expect(r).not.toHaveProperty('omitted');
   });
 
-  it('takes the dose from the fact`s own numbers when it has them', () => {
+  it('the fact`s own numbers never replace its words', () => {
     const r = renderEncounterRecap(ledger([fact('medication', 'medication:metformin', MALAYALAM, { numbers: [{ value: '500', unit: 'mg' }] })]));
-    expect(lines(r, 'medicines')).toEqual(['Metformin 500 mg']);
-  });
-
-  it('adds nothing when an English fact already states the drug', () => {
-    const r = renderEncounterRecap(
-      ledger([fact('medication', 'medication:metformin', MALAYALAM), fact('medication', 'medication:metformin', 'Metformin 500 mg twice a day')]),
-    );
-    expect(lines(r, 'medicines')).toEqual(['Metformin 500 mg twice a day']);
+    expect(lines(r, 'medicines')).toEqual([MALAYALAM]);
   });
 });
 
