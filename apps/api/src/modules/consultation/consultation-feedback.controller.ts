@@ -85,7 +85,7 @@ export class ConsultationFeedbackController {
   @ApiOperation({
     summary: 'Record feedback: rating, reasons, comment, media or a correction',
     description:
-      'At least one of rating / comment / attachmentIds / correction. A rating needs a target; reasons only with `down`. A correction after approval is 409 CONSULTATION_APPROVED; version drift is 412.',
+      'At least one of rating / comment / attachmentIds / correction. A rating needs a target; reasons only with `down`. A correction after approval is 409 CONSULTATION_APPROVED; version drift is 412. A SECTION correction replaces only that section of the note (located by `target.sectionKey`, the key the latest summary`s `sections` report) and keeps the rest; a section the note does not carry is 422 SECTION_NOT_FOUND.',
   })
   @ApiParam({ name: 'id', description: 'Consultation ID' })
   @ApiHeader({ name: 'Idempotency-Key', required: false, description: 'Replays with the same key and body return the same entry.' })
@@ -95,6 +95,7 @@ export class ConsultationFeedbackController {
   @ApiResponse({ status: 409, description: 'CONSULTATION_APPROVED, or Idempotency-Key conflict.' })
   @ApiResponse({ status: 412, description: 'The corrected item changed since `expectedVersion`.' })
   @ApiResponse({ status: 413, description: 'Comment too long.' })
+  @ApiResponse({ status: 422, description: 'SECTION_NOT_FOUND — a SECTION correction whose section the note does not carry; nothing is written.' })
   async create(
     @Param('id') id: string,
     @Body() body: CreateFeedbackRequest,

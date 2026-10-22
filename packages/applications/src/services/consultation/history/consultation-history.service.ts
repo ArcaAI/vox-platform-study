@@ -557,6 +557,8 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       entry.segment = { seq: row.segmentSeq, speaker: row.speaker ?? null, t0Ms: row.t0Ms ?? 0, t1Ms: row.t1Ms ?? 0 };
     }
     if (row.mediaId) entry.media = { mediaId: row.mediaId };
+    const subType = (row.metaData as { subType?: unknown } | null | undefined)?.subType;
+    if (typeof subType === 'string' && subType) entry.metadata = { subType };
     return entry;
   }
 

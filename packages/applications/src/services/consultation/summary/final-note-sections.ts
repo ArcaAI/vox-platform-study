@@ -103,6 +103,42 @@ export function sectionKeysByTitle(rows: Iterable<{ readonly sectionKey: string;
   return keys;
 }
 
+/** The note's headed sections, each with the `sectionKey` {@link finalNoteSections} reports for it. */
+export function keyedNoteSections(
+  content: string,
+  keysByTitle: ReadonlyMap<string, string> = new Map(),
+): Array<HeadedNoteSpan & { readonly sectionKey: string }> {
+  return splitHeadedNote(content).map((span, index) => ({
+    ...span,
+    sectionKey: keysByTitle.get(titleKey(span.title)) ?? derivedSectionKey(span.title, index),
+  }));
+}
+
+/**
+ * TASK-1092 N1 — the note with ONE section's body replaced: the section `sectionKey` names (the key
+ * {@link finalNoteSections} reports; the first one when two share it), its body swapped for `body`
+ * (whitespace-trimmed), every other character of the note kept as it was. `undefined` when no
+ * section carries that key — the caller refuses rather than guess.
+ */
+export function replaceNoteSection(
+  content: string,
+  sectionKey: string,
+  body: string,
+  keysByTitle: ReadonlyMap<string, string> = new Map(),
+): string | undefined {
+  const section = keyedNoteSections(content, keysByTitle).find((candidate) => candidate.sectionKey === sectionKey);
+  if (!section) return undefined;
+  const text = body.trim();
+  if (section.start < section.end) return content.slice(0, section.start) + text + content.slice(section.end);
+
+  // An empty section sits at the next heading (or the note's end): put the body on the line after
+  // its own heading, and keep a blank line before whatever follows.
+  if (!text) return content;
+  const head = content.slice(0, section.start).replace(/\s+$/, '');
+  const tail = content.slice(section.start);
+  return `${head}\n${text}${tail ? `\n\n${tail}` : content.endsWith('\n') ? '\n' : ''}`;
+}
+
 function toFinalAnnotation(annotation: SectionAnnotationDto): SummaryDuplicateAnnotationDto {
   return {
     kind: 'duplicate',
@@ -121,13 +157,9 @@ function toFinalAnnotation(annotation: SectionAnnotationDto): SummaryDuplicateAn
  * and "no sections" is then the honest answer rather than one section wrapping the whole note.
  */
 export function finalNoteSections(content: string, keysByTitle: ReadonlyMap<string, string> = new Map()): SummaryNoteSectionDto[] | undefined {
-  const spans = splitHeadedNote(content);
-  if (spans.length < 2) return undefined;
+  const sections = keyedNoteSections(content, keysByTitle);
+  if (sections.length < 2) return undefined;
 
-  const sections = spans.map((span, index) => ({
-    ...span,
-    sectionKey: keysByTitle.get(titleKey(span.title)) ?? derivedSectionKey(span.title, index),
-  }));
   const flags = crossSectionDuplicateAnnotations(
     sections.map((section) => ({ sectionKey: section.sectionKey, title: section.title, content: content.slice(section.start, section.end) })),
   );
