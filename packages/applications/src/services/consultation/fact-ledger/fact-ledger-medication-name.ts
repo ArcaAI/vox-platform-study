@@ -73,11 +73,14 @@ const COMMON_WORDS: ReadonlySet<string> = new Set(
   ).split(/\s+/),
 );
 
-/** Lower-case word tokens. */
+/**
+ * Lower-case word tokens, in any script: a drug the ml-en ASR wrote in Malayalam letters is a word like
+ * any other (TASK-1092 NL — owner, 2026-10-22: "Do NOT filter any words"), never a gap that drops the fact.
+ */
 function words(text: string): string[] {
   return text
     .toLowerCase()
-    .split(/[^a-z0-9]+/)
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
 }
 

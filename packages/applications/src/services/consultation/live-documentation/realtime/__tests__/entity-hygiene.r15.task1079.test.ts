@@ -93,7 +93,7 @@ describe('(f) a bare unit, time word or measurement name is no finding', () => {
   });
 });
 
-describe('(f) a non-Latin-script chip is dropped when the note is English', () => {
+describe('TASK-1092 NL — a Malayalam-script chip is never dropped for its script', () => {
   const MLEN = [
     { text: 'ാധി', type: 'THERAPEUTIC_PROCEDURE' },
     { text: 'ാപ്പ', type: 'SIGN_SYMPTOM' },
@@ -104,11 +104,15 @@ describe('(f) a non-Latin-script chip is dropped when the note is English', () =
     { text: 'café au lait', type: 'SIGN_SYMPTOM' },
   ];
 
-  it('the r15 ml-en chips go; Latin text (with diacritics) stays', () => {
-    expect(sanitizeLiveEntities(MLEN, { latinScriptOnly: true }).map((entity) => entity.text)).toEqual(['metformin', 'chest pain', 'café au lait']);
-  });
-
-  it('not set: script is not judged', () => {
-    expect(sanitizeLiveEntities(MLEN).map((entity) => entity.text)).toEqual(expect.arrayContaining(['ാധി', 'ാപ്പ', 'വിരുത്താടുക']));
+  it('the r15 ml-en chips stay beside the Latin ones (owner: "Do NOT filter any words")', () => {
+    // "metformin" alone folds into the longer mention "metformin ഫിവ്" (span de-duplication, not script).
+    expect(sanitizeLiveEntities(MLEN).map((entity) => entity.text)).toEqual([
+      'ാധി',
+      'ാപ്പ',
+      'വിരുത്താടുക',
+      'metformin ഫിവ്',
+      'chest pain',
+      'café au lait',
+    ]);
   });
 });

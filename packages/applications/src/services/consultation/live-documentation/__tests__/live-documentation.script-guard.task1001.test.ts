@@ -1,13 +1,11 @@
 /**
- * TASK-1001 wave 4 (owner decisions D-1/D-2, 2026-09-23) — the live note's output check, end to end
- * through the real flush.
- *
- * On `hope-v2-dev` consultation `01a0cd63` the live note's Plan carried a doctor instruction copied
- * verbatim from the code-switched transcript, Malayalam script and all, although every instruction
- * said English. The pure rule is pinned in `realtime/__tests__/script-guard.task1001.test.ts`; this
- * file pins what only the whole flush shows: the published `section.patch`, the persisted row and the
- * whole-document snapshot all carry the translation; a failed retry keeps the original; the check
- * applies on BOTH engines; and it stands down when the platform output language is not English.
+ * TASK-1001 wave 4 (owner decisions D-1/D-2, 2026-09-23) gave the live note a translate-only retry for a
+ * section the model wrote with Malayalam script in it. TASK-1092 NL reverses that on the owner's
+ * directive (2026-10-22): "For English transcription, we accept the Malayalam-mixed text as a model
+ * limitation. Do NOT filter any words." End to end through the real flush, this file pins that a
+ * Malayalam-mixed section write is published, persisted and snapshotted VERBATIM, that no translate
+ * call is ever made, and that the detection survives as a count on the flush log line only
+ * (`turnScriptWrites`, never the text).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
@@ -175,8 +173,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('TASK-1001 wave 4 — the live note is held to English', () => {
-  it('graph engine: translates the leaked section once, and publishes + persists the translation', async () => {
+describe('TASK-1092 NL — the live note keeps Malayalam-mixed text as written', () => {
+  it('graph engine: publishes and persists the Malayalam-mixed section verbatim, with no translate call', async () => {
     const logSpy = vi.spyOn(Logger.prototype, 'log');
     const { patches, sections } = await drive(
       [turn({ assessment: { addition: CLEAN }, plan: { addition: LEAKED } }), QUIET],
@@ -188,48 +186,37 @@ describe('TASK-1001 wave 4 — the live note is held to English', () => {
       },
     );
 
-    expect(translateCalls).toEqual([LEAKED]);
-    expect(patches.find((patch) => patch.sectionKey === 'plan')?.content).toBe(TRANSLATED);
+    expect(translateCalls).toEqual([]);
+    expect(patches.find((patch) => patch.sectionKey === 'plan')?.content).toBe(LEAKED);
     expect(patches.find((patch) => patch.sectionKey === 'assessment')?.content).toBe(CLEAN);
     const row = [...sections.rows.values()].find((entry) => entry.sectionKey === 'plan')!;
-    expect(row.entity.content).toBe(TRANSLATED);
+    expect(row.entity.content).toBe(LEAKED);
 
-    const line = flushLines(logSpy).find((fields) => fields.turnScriptRepairs === 1);
-    expect(line, 'no flush line reported the repair').toBeDefined();
-    expect(line!.turnScriptRepairsUnresolved).toBe(0);
+    // Detection only: the count of writes carrying Indic script, never the text.
+    const line = flushLines(logSpy).find((fields) => fields.turnScriptWrites === 1);
+    expect(line, 'no flush line reported the script count').toBeDefined();
+    expect(line).not.toHaveProperty('turnScriptRepairs');
     expect(JSON.stringify(line)).not.toContain('Folic');
   });
 
-  it('legacy engine: the whole-document snapshot carries the translation', async () => {
+  it('legacy engine: the whole-document snapshot carries the Malayalam words', async () => {
     const { published } = await drive([turn({ plan: { addition: LEAKED } }), QUIET], ['the doctor explains the plan'], {
       graph: false,
       outputLanguage: 'en',
       translation: TRANSLATED,
     });
 
-    expect(translateCalls).toEqual([LEAKED]);
+    expect(translateCalls).toEqual([]);
     const snapshots = published.filter((p) => Array.isArray((p as { sections?: unknown }).sections)) as Array<{
       sections: Array<{ content: string }>;
     }>;
     expect(snapshots.length).toBeGreaterThan(0);
     const text = JSON.stringify(snapshots.at(-1)!.sections);
-    expect(text).toContain(TRANSLATED);
-    expect(text).not.toMatch(/[\u0D00-\u0D7F]/);
+    expect(text).toContain(LEAKED);
+    expect(text).not.toContain(TRANSLATED);
   });
 
-  it('a retry that still leaks keeps the model’s original text and counts it unresolved (D-2)', async () => {
-    const logSpy = vi.spyOn(Logger.prototype, 'log');
-    const { patches } = await drive([turn({ plan: { addition: LEAKED } }), QUIET], ['the doctor explains the plan'], {
-      graph: true,
-      outputLanguage: 'en',
-      translation: 'still ഓട്',
-    });
-
-    expect(patches.find((patch) => patch.sectionKey === 'plan')?.content).toBe(LEAKED);
-    expect(flushLines(logSpy).some((fields) => fields.turnScriptRepairsUnresolved === 1)).toBe(true);
-  });
-
-  it('stands down when the platform output language is not English (D-1)', async () => {
+  it('a non-English platform output language: also verbatim, also no call', async () => {
     const { patches } = await drive([turn({ plan: { addition: LEAKED } }), QUIET], ['the doctor explains the plan'], {
       graph: true,
       outputLanguage: 'ml',
@@ -240,12 +227,14 @@ describe('TASK-1001 wave 4 — the live note is held to English', () => {
     expect(patches.find((patch) => patch.sectionKey === 'plan')?.content).toBe(LEAKED);
   });
 
-  it('a clean turn costs no extra model call', async () => {
+  it('a clean turn reports no script write', async () => {
+    const logSpy = vi.spyOn(Logger.prototype, 'log');
     await drive([turn({ plan: { addition: CLEAN } }), QUIET], ['the doctor explains the plan'], {
       graph: true,
       outputLanguage: 'en',
       translation: TRANSLATED,
     });
     expect(translateCalls).toEqual([]);
+    expect(flushLines(logSpy).some((fields) => (fields.turnScriptWrites as number) > 0)).toBe(false);
   });
 });

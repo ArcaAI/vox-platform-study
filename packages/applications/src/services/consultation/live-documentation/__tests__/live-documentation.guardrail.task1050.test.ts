@@ -1,7 +1,7 @@
 /**
  * TASK-1050 W2g — the live lane under guardrail enforcement (README §9.7.2–§9.7.4, §9.8.1; TASK-1049 F3/F7).
  *
- *   - F3: the grammar, findings and translate calls send clinical text as DATA regions through the
+ *   - F3: the grammar and findings calls send clinical text as DATA regions through the
  *     governed composer (EXTERNAL_DATA blocks + `system_governance` hint), never as raw prompt text;
  *   - F7: the live lane's own previous note travels ONLY as the `current_note` region, tagged with the
  *     PRE_SUMMARY snapshot item;
@@ -214,7 +214,7 @@ function sessionOf(service: LiveDocumentationService): Record<string, unknown> {
   return (service as unknown as { sessions: Map<string, Record<string, unknown>> }).sessions.get(CID)!;
 }
 
-describe('F3 — grammar, findings and translate send clinical text as DATA through the governed composer', () => {
+describe('F3 — grammar and findings send clinical text as DATA through the governed composer', () => {
   it('grammar: the transcript is an EXTERNAL_DATA block, the system is governed, correlation is set', async () => {
     const h = harness({ promptTemplate: { status: 'APPROVED', content: 'Propose spelling corrections as JSON.' } });
     const service = begin(h);
@@ -274,32 +274,6 @@ describe('F3 — grammar, findings and translate send clinical text as DATA thro
     ).toBeDefined();
   });
 
-  it('translate: the section text is an EXTERNAL_DATA block tagged with the snapshot item, the instruction is a governed contract part', async () => {
-    const h = harness();
-    const service = begin(h);
-    const session = sessionOf(service);
-    session.snapshotId = 'snap-1';
-    session.snapshotEntity = { id: 'snap-1', currentVersionNumber: 3 };
-    h.setReply(() => ({ summary: 'translated' }));
-    await (
-      service as unknown as { translateSectionText: (text: string, language: string, session: unknown) => Promise<string> }
-    ).translateSectionText('രോഗിക്ക് പനി ഉണ്ട്', 'English', session);
-
-    const call = h.generates().at(-1)!;
-    const prompt = String(call.body.prompt);
-    expect(outsideBlocks(prompt)).toBe('');
-    expect(blockBody(prompt, 'section_text')).toContain('രോഗിക്ക് പനി ഉണ്ട്');
-    expect(String(call.body.system_prompt)).not.toContain('രോഗിക്ക്');
-    expect(call.body.region_items).toEqual({ section_text: [{ itemId: 'snap-1', itemVersion: 3 }] });
-    expect(call.body.response_items, 'the translation is spliced back into the snapshot').toEqual([{ itemId: 'snap-1', itemVersion: 3 }]);
-    expect(call.headers['X-Hope-Item-Id']).toBe('snap-1');
-    const hint = (
-      h.enrichment.applyTenantProviderOverrides.mock.calls.at(-1)?.[1] as {
-        systemGovernance?: { platformPieces: Array<{ kind: string; sourceKey: string }> };
-      }
-    ).systemGovernance;
-    expect(hint?.platformPieces.map((piece) => piece.kind)).toEqual(['PLATFORM', 'CONTRACT']);
-  });
 });
 
 describe('F7 — the previous note travels only as the `current_note` region', () => {

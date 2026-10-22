@@ -1,17 +1,12 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
-import { ContextItemRepository, NamedEntityRepository, SYSTEM_TENANT_ID } from '@arcaai/domains';
+import { ContextItemRepository, NamedEntityRepository } from '@arcaai/domains';
 import type { IActiveUserContext } from '../../../interfaces';
 import { IAiRoutingPolicyService } from '../../ai-routing-policy/IAiRoutingPolicyService';
 import type { EntityHygieneConfig } from '../live-documentation/realtime/entity-hygiene';
 import { NLP_NER_TASK_KEY, readNerEntityHygiene, resolveSystemTaskModel } from '../shared/resolveNerModelSelection';
-import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
-import { resolvePlatformOutputLanguage } from '../summary/platform-output-language';
-import { buildKeyFindings, type BuildKeyFindingsOptions, type KeyFindingSectionSpan } from './build-key-findings';
+import { buildKeyFindings, type KeyFindingSectionSpan } from './build-key-findings';
 import type { KeyFindingDto } from './dto/key-finding.dto';
-
-/** The row's hygiene config plus the per-call script rule (TASK-1079 r15). */
-type BuildKeyFindingsHygiene = Omit<BuildKeyFindingsOptions, 'sections'>;
 
 /** The `metaData.subType` of the live note's durable snapshot — one row per encounter. */
 const LIVE_SNAPSHOT_SUBTYPE = 'LIVE_SOAP_SNAPSHOT';
@@ -54,8 +49,6 @@ export class EncounterKeyFindingsService {
     private readonly namedEntityRepository: NamedEntityRepository,
     private readonly cls: ClsService<IActiveUserContext>,
     @Optional() @Inject(IAiRoutingPolicyService) private readonly routingPolicies?: IAiRoutingPolicyService,
-    // TASK-1079 r15 (lane K2) — the note's output language, for the script rule (`latinScriptOnly`).
-    @Optional() @Inject(EffectiveSettingsService) private readonly effectiveSettings?: EffectiveSettingsService,
   ) {}
 
   async forNote(note: KeyFindingsNote): Promise<EncounterKeyFindings | null> {
@@ -70,7 +63,7 @@ export class EncounterKeyFindingsService {
   async forNotes(notes: readonly KeyFindingsNote[]): Promise<Array<EncounterKeyFindings | null>> {
     const snapshotsByConsultation = new Map<string, Promise<Array<{ id: string; encounterSeq: number }>>>();
     const entitiesBySnapshot = new Map<string, Promise<Array<{ text: string; type: string }>>>();
-    let hygiene: Promise<BuildKeyFindingsHygiene> | null = null;
+    let hygiene: Promise<EntityHygieneConfig> | null = null;
 
     const snapshotsOf = (consultationId: string) => {
       let found = snapshotsByConsultation.get(consultationId);
@@ -114,9 +107,9 @@ export class EncounterKeyFindingsService {
           });
           return null;
         }
-        let config: BuildKeyFindingsHygiene = {};
+        let config: EntityHygieneConfig = {};
         if (entities.length > 0) {
-          hygiene ??= this.hygiene();
+          hygiene ??= this.rowHygiene();
           config = await hygiene;
         }
         return {
@@ -125,19 +118,6 @@ export class EncounterKeyFindingsService {
         };
       }),
     );
-  }
-
-  /**
-   * The selected `nlp.ner` row's hygiene (TASK-1075) beside the script rule: while the note's output
-   * language is English (the owner's English-only rule), no finding in another script — the same
-   * `latinScriptOnly` the live lane passes (`LiveDocumentationService.entityHygieneFor`, TASK-1079 r15).
-   */
-  private async hygiene(): Promise<BuildKeyFindingsHygiene> {
-    const [row, outputLanguage] = await Promise.all([
-      this.rowHygiene(),
-      resolvePlatformOutputLanguage(this.effectiveSettings, this.cls.get('tenantId') || SYSTEM_TENANT_ID, this.logger),
-    ]);
-    return { ...row, latinScriptOnly: outputLanguage.tag.split('-')[0]!.toLowerCase() === 'en' };
   }
 
   /** The selected `nlp.ner` row's `labelTaxonomy` hygiene config (TASK-1075); `{}` when the election cannot be read. */

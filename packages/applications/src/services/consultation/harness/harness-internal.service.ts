@@ -84,7 +84,6 @@ import {
   loadRecordedFactsEncounters,
   renderRecordedFacts,
   withRecordedFacts,
-  type OmittedRecordedFact,
 } from './recorded-facts';
 import {
   NoteCompositionRequestError,
@@ -3193,16 +3192,7 @@ export class HarnessInternalService extends BaseService {
         });
       }
       // TASK-1077: name the current encounter, so an earlier encounter's facts go under "Earlier today".
-      const omitted: OmittedRecordedFact[] = [];
-      const block = renderRecordedFacts(encounters, current, openVitals, omitted);
-      if (omitted.length > 0) {
-        this.logger.warn({
-          message: 'Facts left out of the recorded-facts block — mostly non-Latin script and no English statement of them',
-          consultationId,
-          omittedFactIds: omitted.map((entry) => entry.factId),
-        });
-      }
-      return block;
+      return renderRecordedFacts(encounters, current, openVitals);
     } catch (error) {
       this.logger.warn({
         message: 'Recorded-facts block skipped — the fact ledger could not be read; the note is stored as generated',

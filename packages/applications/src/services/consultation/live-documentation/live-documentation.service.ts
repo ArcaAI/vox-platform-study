@@ -103,7 +103,6 @@ import {
   EMPTY_LIVE_EXCLUSION,
   LIVE_CLINICIAN_NOTES_REGION_KEY,
   LIVE_GUARDRAIL_NOTICE_EVENT,
-  LIVE_SECTION_TEXT_REGION_KEY,
   LIVE_SELF_NOTE_REGION_KEY,
   LIVE_TRANSCRIPT_REGION_KEY,
   liveCorrelationHeaders,
@@ -190,14 +189,13 @@ import {
   type TurnRefusal,
   type TurnSectionWrite,
 } from './realtime/turn-contract';
-import { repairTurnScript, type ScriptRepairOutcome } from './realtime/script-guard';
+import { countScriptWrites } from './realtime/script-guard';
 import {
   OUTPUT_LANGUAGE_DEFAULT,
   defaultOutputLanguageInstruction,
   platformOutputLanguage,
   readSpokenLanguageMode,
   resolveOutputLanguage,
-  translateOnlyInstruction,
   type OutputLanguage,
 } from '../consultation/summary-language';
 // TASK-951 D-3 — the visit type the CLIENT recorded at `open`, which wins over the parent-link
@@ -749,8 +747,8 @@ export function composeLivePromptParts(
 }
 
 /**
- * TASK-1049 F3 (TASK-1050 W2g) — ONE composition for the live lane's side calls (grammar, findings,
- * translate-only retry): platform rules → the governed instruction (a node's approved template body,
+ * TASK-1049 F3 (TASK-1050 W2g) — ONE composition for the live lane's side calls (grammar, findings):
+ * platform rules → the governed instruction (a node's approved template body,
  * or static CONTRACT parts) in the SYSTEM message, the clinical text as EXTERNAL_DATA blocks in the
  * USER message. These calls used to send the clinical text as the raw prompt, which TEXT screens as a
  * blocking INSTRUCTION region on every call; a data block is screened as DATA.
@@ -1077,9 +1075,11 @@ interface GraphFlushProjection {
    * blocks supported them (`applyTurn`'s grounding guard). A count, never the text.
    */
   turnUngroundedSentences: number;
-  /** TASK-1001 wave 4 — section writes whose non-English script the translate-only retry repaired / could not. */
-  turnScriptRepairs: number;
-  turnScriptRepairsUnresolved: number;
+  /**
+   * TASK-1092 NL — section writes this turn that carry Indic script (detection only: the text is never
+   * translated or dropped — owner, 2026-10-22: "Do NOT filter any words"). A count, never the text.
+   */
+  turnScriptWrites: number;
   /** True when the generation could not be read as a turn and fell back to a whole-document rewrite. */
   turnDegraded: boolean;
   /**
@@ -1442,8 +1442,8 @@ interface LiveGuardrailTurn {
   /** Every notice TEXT returned on this flush's calls (200 bodies and stop bodies), in arrival order. */
   notices: GuardrailNotice[];
   /**
-   * TASK-1050 finding D — the notices of the calls whose OUTPUT becomes the note (the flush's note call,
-   * the translate-only splice), never a side call's (grammar, findings). A snapshot item first created
+   * TASK-1050 finding D — the notices of the calls whose OUTPUT becomes the note (the flush's note call),
+   * never a side call's (grammar, findings). A snapshot item first created
    * by this flush is marked from them: it did not exist to be named in `response_items`.
    */
   outputNotices?: GuardrailNotice[];
@@ -4632,9 +4632,8 @@ return 0`;
     let turnCrossSectionDuplicates = 0;
     // TASK-1022 (D-GROUND) — reference-only sentences the grounding guard dropped this turn.
     let turnUngroundedSentences = 0;
-    // TASK-1001 wave 4 — the script guard's counts for this turn (see `guardTurnScript`).
-    let turnScriptRepairs = 0;
-    let turnScriptRepairsUnresolved = 0;
+    // TASK-1092 NL — section writes carrying Indic script this turn (detection only).
+    let turnScriptWrites = 0;
     /** True when the turn contract could not be honoured and this flush fell back to a full rewrite. */
     let turnDegraded = false;
     /**
@@ -4746,8 +4745,7 @@ return 0`;
         turnDroppedSentences = graph.turnDroppedSentences;
         turnCrossSectionDuplicates = graph.turnCrossSectionDuplicates;
         turnUngroundedSentences = graph.turnUngroundedSentences;
-        turnScriptRepairs = graph.turnScriptRepairs;
-        turnScriptRepairsUnresolved = graph.turnScriptRepairsUnresolved;
+        turnScriptWrites = graph.turnScriptWrites;
         turnDegraded = graph.turnDegraded;
         cursorAdvanceTo = deltaEnd;
       }
@@ -4839,13 +4837,10 @@ return 0`;
           repairStats = repairCall.stats;
         }
 
-        // TASK-1001 wave 4 (D-1/D-2) — the output check, BEFORE anything reads the note: NER grounding
-        // below anchors entities to this text, and the writes are what the section store persists.
-        const guarded = await this.guardTurnScript(session, outcome.value.sections, outcome.value.writes, signal);
-        if (isStale()) return this.dropStale(session);
-        const applied = { ...outcome.value, sections: guarded.sections, writes: guarded.writes };
-        turnScriptRepairs = guarded.repaired;
-        turnScriptRepairsUnresolved = guarded.unresolved;
+        // TASK-1092 NL — the writes stand as the model wrote them, Malayalam-mixed text included (owner,
+        // 2026-10-22: "Do NOT filter any words"); only their script is counted.
+        const applied = outcome.value;
+        turnScriptWrites = countScriptWrites(applied.writes);
         // A turn that changed NOTHING is a real outcome, not a failure: the new transcript may have
         // carried no clinical content. The cursor must still advance — the delta WAS consumed — but
         // nothing is written or published, which is the whole point of an additive contract.
@@ -5213,9 +5208,8 @@ return 0`;
       turnCrossSectionDuplicates,
       // TASK-1022 (D-GROUND) — reference-only sentences dropped from current-visit sections. Count only.
       turnUngroundedSentences,
-      // TASK-1001 wave 4 — section writes the script guard repaired / left unresolved. Counts only.
-      turnScriptRepairs,
-      turnScriptRepairsUnresolved,
+      // TASK-1092 NL — section writes carrying Indic script (detection only). A count, never the text.
+      turnScriptWrites,
       // `turnDegraded` stays what it was (the turn contract fell back to a whole-document
       // rewrite); pressure is reported as its own code so the two cannot be confused.
       turnDegraded,
@@ -5370,9 +5364,8 @@ return 0`;
     let turnCrossSectionDuplicates = 0;
     // TASK-1022 (D-GROUND) — see the flush's own local.
     let turnUngroundedSentences = 0;
-    // TASK-1001 wave 4 — the script guard's counts for this turn (see `guardTurnScript`).
-    let turnScriptRepairs = 0;
-    let turnScriptRepairsUnresolved = 0;
+    // TASK-1092 NL — section writes carrying Indic script this turn (detection only).
+    let turnScriptWrites = 0;
     let turnDegraded = false;
     /**
      * A3 — the candidates the document node was allowed to run this turn, captured for PROVENANCE.
@@ -5492,13 +5485,10 @@ return 0`;
           repairLatencyMs = repairCall.latencyMs;
           repairStats = repairCall.stats;
         }
-        // TASK-1001 wave 4 (D-1/D-2) — the output check, inside the node: the lane's downstream
-        // nodes ground entities against the text this handler returns.
-        const guarded = await this.guardTurnScript(session, outcome.value.sections, outcome.value.writes, signal);
-        parsedSections = guarded.sections;
-        turnWrites = guarded.writes;
-        turnScriptRepairs = guarded.repaired;
-        turnScriptRepairsUnresolved = guarded.unresolved;
+        // TASK-1092 NL — the writes stand as the model wrote them (detection only, see the flush).
+        parsedSections = outcome.value.sections;
+        turnWrites = outcome.value.writes;
+        turnScriptWrites = countScriptWrites(turnWrites);
         turnRefusals = outcome.value.refusals;
         turnDroppedSentences = outcome.value.droppedSentenceCount;
         turnCrossSectionDuplicates = outcome.value.crossSectionDuplicateCount;
@@ -5624,8 +5614,7 @@ return 0`;
       turnDroppedSentences: summarize?.status === 'succeeded' ? turnDroppedSentences : 0,
       turnCrossSectionDuplicates: summarize?.status === 'succeeded' ? turnCrossSectionDuplicates : 0,
       turnUngroundedSentences: summarize?.status === 'succeeded' ? turnUngroundedSentences : 0,
-      turnScriptRepairs: summarize?.status === 'succeeded' ? turnScriptRepairs : 0,
-      turnScriptRepairsUnresolved: summarize?.status === 'succeeded' ? turnScriptRepairsUnresolved : 0,
+      turnScriptWrites: summarize?.status === 'succeeded' ? turnScriptWrites : 0,
       turnDegraded: summarize?.status === 'succeeded' ? turnDegraded : false,
       textFailed: summarize !== undefined && summarize.status !== 'succeeded' && summarize.status !== 'skipped',
       textLatencyMs,
@@ -9010,93 +8999,6 @@ return 0`;
   }
 
   /**
-   * TASK-1001 wave 4 (owner decisions D-1/D-2, 2026-09-23) — the live note's output check.
-   *
-   * Applies only while the platform output language (`consultation.summary.outputLanguage`) is
-   * English — the owner's "for now, all pre-summary and summary must be in English" — whether or not
-   * the tenant's agent carries its own output-language policy fragment (D-1: ArcaAI's does, and the
-   * leak happened anyway). Each section write that carries Indic script gets ONE translate-only
-   * retry; a failed or still-leaking retry keeps the original text (D-2). See `realtime/script-guard.ts`.
-   */
-  private async guardTurnScript(
-    session: LiveSession,
-    sections: LiveSummarySectionDto[],
-    writes: TurnSectionWrite[],
-    signal?: AbortSignal,
-  ): Promise<ScriptRepairOutcome> {
-    const language = platformOutputLanguage(await this.sessionPlatformOutputLanguage(session));
-    if (language.tag.split('-')[0]!.toLowerCase() !== 'en') return { sections, writes, repaired: 0, unresolved: 0 };
-    const outcome = await repairTurnScript({ sections, writes }, (text) => this.translateSectionText(text, language.name, session, signal));
-    if (outcome.repaired > 0 || outcome.unresolved > 0) {
-      // PHI-safe: counts only, never the text.
-      this.logger.warn({
-        message: 'Live note section carried non-English script — translate-only retry applied',
-        consultationId: session.consultationId,
-        repaired: outcome.repaired,
-        unresolved: outcome.unresolved,
-      });
-    }
-    return outcome;
-  }
-
-  /**
-   * The translate-only call behind {@link guardTurnScript}: one TEXT generation on the same LIVE
-   * selection, quota and tenant headers the grammar pass uses ({@link proposeCorrections}), with no
-   * `response_format` — the answer is plain text spliced back in place of what was sent.
-   */
-  private async translateSectionText(text: string, languageName: string, session: LiveSession, signal?: AbortSignal): Promise<string> {
-    const { tenantId, consultationId } = session;
-    let provider: string | undefined;
-    let model: string | undefined;
-    let generation: unknown;
-    let deploymentKind: string | undefined;
-    let agentSlug: string | undefined;
-    if (this.harnessPolicyService)
-      ({ provider, model, generation, deploymentKind, agentSlug } = await this.harnessPolicyService.resolveTextSelection(tenantId, 'live'));
-    // TASK-1049 F3 (TASK-1050 W2g) — the section text is DATA: one EXTERNAL_DATA block, never the raw
-    // prompt, which TEXT screens as an INSTRUCTION. The translate-only rule is a static CONTRACT part
-    // beside the platform rules, so the system is governed once its pieces are registered.
-    const composed = composeLiveDataCall({
-      tenantId,
-      templateRef: 'live:translate-only',
-      contractParts: [{ key: `live-translate-only:${languageName}`, text: translateOnlyInstruction(languageName) }],
-      blocks: [{ key: LIVE_SECTION_TEXT_REGION_KEY, label: 'Clinical note text', content: text }],
-    });
-    const payload = {
-      prompt: composed.prompt,
-      system_prompt: composed.system,
-      provider,
-      model,
-      max_tokens: this.realtimeBudgets.textMaxTokens,
-      stream: false as const,
-    };
-    await this.textRequestEnrichment?.applyTextRuntimeProfile(payload as { provider?: string; model?: string }, generation);
-    await this.textRequestEnrichment?.applyTenantProviderOverrides(payload as { provider?: string }, {
-      deploymentKind: deploymentKind ?? null,
-      consultationId,
-      phase: 'live',
-      systemGovernance: composed.systemGovernance,
-      agentSlug: agentSlug ?? null,
-    });
-    await this.assertLlmQuota(tenantId);
-    // The section text is the snapshot's own content, and the translation is spliced back into it:
-    // the region and the response both name that item.
-    const snapshotRefs = this.snapshotItemRefs(session);
-    const response = await this.postLiveText(
-      payload,
-      tenantId,
-      consultationId,
-      signal,
-      { [LIVE_SECTION_TEXT_REGION_KEY]: snapshotRefs },
-      snapshotRefs,
-    );
-    // TASK-1050 finding D — the translation is spliced into the note: its notices speak for the snapshot.
-    session.guardrailTurn?.outputNotices?.push(...textResponseNotices(response.data));
-    this.recordLlmUsage(tenantId, response.data, consultationId);
-    return mapTextGenerateResponse(response.data).summary;
-  }
-
-  /**
    * Lane R (R1) — PROPOSE spelling / medical-term / drug-name corrections over the RAW PARTIAL
    * transcript. Applies none of them.
    *
@@ -9628,15 +9530,13 @@ return 0`;
     const entry: { generation: number; value: Promise<EntityHygieneOptions>; settled?: EntityHygieneOptions } = {
       generation: session.generation,
       // TASK-1079 r14 lane V (e) — the live chip filter (settings) beside the row's own hygiene.
-      // TASK-1079 r15 lane V (f) — and, while the note's output language is English (the owner's
-      // English-only rule), no chip in another script (the ml-en run's Malayalam-script chips).
-      value: Promise.all([row, this.resolveLiveChipFilter(session.tenantId), this.sessionPlatformOutputLanguage(session)]).then(
-        ([hygiene, chips, outputLanguage]): EntityHygieneOptions =>
+      // TASK-1092 NL — no chip is judged by its script (owner, 2026-10-22: "Do NOT filter any words").
+      value: Promise.all([row, this.resolveLiveChipFilter(session.tenantId)]).then(
+        ([hygiene, chips]): EntityHygieneOptions =>
           (entry.settled = {
             ...hygiene,
             stoplist: [...new Set([...(hygiene.stoplist ?? []), ...chips.stoplist])],
             minConfidence: chips.minConfidence,
-            latinScriptOnly: platformOutputLanguage(outputLanguage).tag.split('-')[0]!.toLowerCase() === 'en',
           }),
       ),
     };

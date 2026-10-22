@@ -2,8 +2,10 @@
  * TASK-1092 w5b — round 19 rerun, from the real frames.
  *
  * N-R19-1: the encounter-1 note's Recorded Facts block printed `- metformin ഫിവ് ഹൺഡ്രഡ് മില്ലഗ്രാംസ്… [S16 E1]`
- * (Malayalam script in an English note): the content-word checks only saw "metformin". A fact whose letters
- * are mostly non-Latin is never printed; an English statement of the same fact is, when one exists.
+ * (Malayalam script in an English note). w5b left such a statement out (or swapped in an English one);
+ * TASK-1092 NL reverses that on the owner's directive (2026-10-22: "For English transcription, we accept
+ * the Malayalam-mixed text as a model limitation. Do NOT filter any words."): the statement is listed
+ * verbatim, like any other.
  *
  * X8: `Aspirin 75mg after breakfast [S74 E2] — note: Did you take the aspirin this morning? [S55 E2]` — the
  * clinician's question listed as a note on the drug.
@@ -37,7 +39,7 @@ function encounter(lines: Record<number, string>, facts: LedgerFact[], encounter
   return { ledger, current: new Map(segments.map((segment) => [segment.id, { versionNumber: 1, text: segment.text }])) };
 }
 
-describe('N-R19-1 — no Malayalam script in an English note`s Recorded Facts', () => {
+describe('TASK-1092 NL — a Malayalam-mixed statement is listed verbatim in Recorded Facts', () => {
   const LINES = {
     16: `${MALAYALAM_METFORMIN} and Atorvastatin ten milligrams at night`,
     33: 'I am also starting Aspirin 75mg once daily after food',
@@ -45,18 +47,17 @@ describe('N-R19-1 — no Malayalam script in an English note`s Recorded Facts', 
   const ATORVASTATIN = fact('F2', 'medication:atorvastatin', 'medication', 'Atorvastatin ten milligrams at night', 'seg-16');
   const ASPIRIN = fact('F3', 'medication:aspirin', 'medication', 'Aspirin 75mg once daily after food', 'seg-33');
 
-  it('leaves out a medication statement that is mostly Malayalam, keeps the rest, and counts it as omitted', () => {
+  it('lists the mostly-Malayalam medication statement, words unchanged, beside the rest', () => {
     const metformin = fact('F1', 'medication:metformin', 'medication', MALAYALAM_METFORMIN, 'seg-16');
-    const omitted: unknown[] = [];
-    const block = renderRecordedFacts([encounter(LINES, [metformin, ATORVASTATIN, ASPIRIN])], 1, null, omitted as never)!;
+    const block = renderRecordedFacts([encounter(LINES, [metformin, ATORVASTATIN, ASPIRIN])], 1)!;
 
-    expect(block).not.toMatch(/\p{Script=Malayalam}/u);
+    expect(block).toContain(MALAYALAM_METFORMIN);
+    expect(block).toContain('[S16 E1]');
     expect(block).toContain('- Atorvastatin ten milligrams at night [S16 E1]');
     expect(block).toContain('- Aspirin 75mg once daily after food [S33 E1]');
-    expect(omitted).toEqual([{ factId: 'F1', reason: 'non_latin_script' }]);
   });
 
-  it('prints another ledger fact that states the same drug in English instead', () => {
+  it('keeps the Malayalam statement even when another fact states the same drug in English', () => {
     const metformin = fact('F1', 'medication:metformin', 'medication', MALAYALAM_METFORMIN, 'seg-16');
     const english = fact('F4', 'medication:metformin', 'medication', 'Metformin 500 mg twice a day for diabetes', 'seg-34');
     const block = renderRecordedFacts(
@@ -64,24 +65,31 @@ describe('N-R19-1 — no Malayalam script in an English note`s Recorded Facts', 
       1,
     )!;
 
-    expect(block).not.toMatch(/\p{Script=Malayalam}/u);
-    expect(block).toContain('- Metformin 500 mg twice a day for diabetes [S34 E1]');
+    expect(block).toContain(MALAYALAM_METFORMIN);
+    expect(block).toContain('Metformin 500 mg twice a day for diabetes');
   });
 
-  it('prints the English sentence of a cited transcript line that states the drug and its dose', () => {
+  it('never swaps in an English sentence of the cited line for the statement', () => {
     const lines = { 16: `${MALAYALAM_METFORMIN} Metformin 500 mg twice a day for diabetes. And Atorvastatin ten milligrams at night` };
     const metformin = fact('F1', 'medication:metformin', 'medication', MALAYALAM_METFORMIN, 'seg-16');
     const block = renderRecordedFacts([encounter(lines, [metformin])], 1)!;
 
-    expect(block).not.toMatch(/\p{Script=Malayalam}/u);
-    expect(block).toContain('- Metformin 500 mg twice a day for diabetes. [S16 E1]');
+    expect(block).toContain(MALAYALAM_METFORMIN);
+    expect(block).not.toContain('- Metformin 500 mg twice a day for diabetes. [S16 E1]');
+  });
+
+  it('a wholly Malayalam allergy statement is listed too', () => {
+    const allergy = fact('F6', 'allergy:penicillin', 'allergy', 'പെൻസിലിൻ അലർജി ഉണ്ട്', 'seg-40');
+    const block = renderRecordedFacts([encounter({ 40: 'പെൻസിലിൻ അലർജി ഉണ്ട്' }, [allergy])], 1)!;
+
+    expect(block).toContain('പെൻസിലിൻ അലർജി ഉണ്ട്');
   });
 
   it('keeps a mostly-English statement that carries a little foreign script', () => {
     const mixed = fact('F5', 'medication:aspirin', 'medication', 'Aspirin 75mg once daily after food ഡോക്ടർ', 'seg-33');
     const block = renderRecordedFacts([encounter(LINES, [mixed])], 1)!;
 
-    expect(block).toContain('Aspirin 75mg once daily after food');
+    expect(block).toContain('Aspirin 75mg once daily after food ഡോക്ടർ');
   });
 });
 

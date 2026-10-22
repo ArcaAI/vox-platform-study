@@ -196,7 +196,6 @@ describe('live side calls — agent and consultation on the egress hints', () =>
   type Private = {
     proposeCorrections: (input: unknown, consultationId: string) => Promise<unknown>;
     extractImportantFindings: (input: unknown, signal: AbortSignal | undefined, consultationId?: string) => Promise<unknown>;
-    translateSectionText: (text: string, language: string, session: unknown) => Promise<string>;
   };
 
   it('grammar corrections', async () => {
@@ -215,12 +214,6 @@ describe('live side calls — agent and consultation on the egress hints', () =>
       undefined,
       CID,
     );
-    expect(hintsOf(-1)).toMatchObject({ agentSlug: 'platform-summarization-live', consultationId: CID });
-  });
-
-  it('translate-only', async () => {
-    const { service } = buildService({ graph: false, generate: () => 'translated' });
-    await (service as unknown as Private).translateSectionText('text', 'English', { tenantId: TENANT, consultationId: CID });
     expect(hintsOf(-1)).toMatchObject({ agentSlug: 'platform-summarization-live', consultationId: CID });
   });
 });

@@ -7,9 +7,7 @@ import {
   type ClientVitalsPayload,
   type ContextItemDecrypt,
 } from '../context/client-clinical-context';
-import { numbersFromStatement } from '../fact-ledger/fact-ledger-normalise';
 import { parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
-import { isMostlyNonLatin } from '../fact-ledger/non-latin';
 import { cutOffLineId } from '../note-composition/cut-off-line';
 import {
   groupAllergies,
@@ -55,12 +53,10 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  * only encounter 1's spoken 150/95. A vital the current encounter's transcript states supersedes the
  * clinic's; a first encounter's set keeps the note composer's rule (the clinic's record, not listed).
  *
- * TASK-1092 w5b (N-R19-1): the block is English (its heading and subtitle are), so a medication or allergy
- * statement whose letters are mostly non-Latin ({@link isMostlyNonLatin}, the rule the encounter recap
- * uses) is never printed — `- metformin ഫിവ് ഹൺഡ്രഡ് മില്ലഗ്രാംസ്… [S16 E1]` passed the content-word checks on the
- * one word "metformin". Another ledger fact that states the same substance in English is listed instead;
- * failing that, an English sentence of a cited line that names the substance with a dose; failing that
- * the fact is left out and reported through `omitted`.
+ * TASK-1092 NL (owner directive 2026-10-22: "For English transcription, we accept the Malayalam-mixed
+ * text as a model limitation. Do NOT filter any words."): a statement is listed as the ledger states it,
+ * whatever its script — `- metformin ഫിവ് ഹൺഡ്രഡ് മില്ലഗ്രാംസ്… [S16 E1]` included. The w5b rule (N-R19-1)
+ * that left a mostly non-Latin statement out, or swapped in an English one, is retired.
  */
 
 export const RECORDED_FACTS_HEADING = "Today's Recorded Facts";
@@ -78,12 +74,6 @@ const WEIGHT = /(?<![a-z])(?:weight|wt)(?![a-z])[^.;!?\d]{0,30}?(\d{2,3}(?:\.\d)
 export interface RecordedFactsEncounter {
   ledger: FactLedgerV1;
   current: ReadonlyMap<string, { versionNumber: number; text: string | null }>;
-}
-
-/** A fact the block leaves out (never translated): predominantly non-Latin text for an English note. */
-export interface OmittedRecordedFact {
-  factId: string;
-  reason: 'non_latin_script';
 }
 
 interface Reading {
@@ -108,8 +98,6 @@ export function renderRecordedFacts(
   encounters: readonly RecordedFactsEncounter[],
   currentEncounterSeq?: number | null,
   openVitals?: OpenVitals | null,
-  /** Out-parameter: every fact left out because it is not English and nothing English states it. */
-  omitted?: OmittedRecordedFact[],
 ): string | null {
   const ordered = [...encounters].sort((a, b) => a.ledger.encounterSeq - b.ledger.encounterSeq);
   const superseded = supersededFactIds(ordered);
@@ -126,25 +114,14 @@ export function renderRecordedFacts(
       if (fact.citations.length > 0 && fact.citations.every((id) => cutOff.has(id))) continue;
       const isAllergy = fact.kind === 'allergy' || (fact.kind === 'negation' && fact.key.toLowerCase().startsWith('allerg'));
       if (!isAllergy && !MEDICATION_KINDS.has(fact.kind)) continue;
-      // TASK-1092 N-R19-1 — an English note never prints a statement that is mostly non-Latin script.
-      let listed = fact;
-      if (isMostlyNonLatin(fact.statement)) {
-        const english = englishStatementOf(fact, encounter, ordered, (other, home) => isListable(other, home, superseded, cutOff));
-        if (english === 'covered') continue;
-        if (english === null) {
-          omitted?.push({ factId: fact.factId, reason: 'non_latin_script' });
-          continue;
-        }
-        listed = { ...fact, ...english };
-      }
       // TASK-1092 X8 — a remark about a drug is cited to the line(s) that SAY it; an answer is no remark.
-      const citations = MEDICATION_KINDS.has(listed.kind) ? remarkCitations(listed, encounter) : [...listed.citations];
+      const citations = MEDICATION_KINDS.has(fact.kind) ? remarkCitations(fact, encounter) : [...fact.citations];
       if (citations === null) continue;
       const entry: BlockFact = {
-        fact: listed,
+        fact,
         encounterSeq: encounter.ledger.encounterSeq,
         position: Math.min(...citations.map((id) => positions.get(id) ?? Number.MAX_SAFE_INTEGER)),
-        labels: citationLabels({ ...listed, citations }, encounter.ledger),
+        labels: citationLabels({ ...fact, citations }, encounter.ledger),
       };
       if (isAllergy) allergyFacts.push(entry);
       else medicationFacts.push(entry);
@@ -451,60 +428,6 @@ function contentWords(text: string): string[] {
 /** Same word, allowing an inflection ("forgets" / "forget"): a shared four-letter stem. */
 function sameWord(a: string, b: string): boolean {
   return a === b || (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5)) || a.startsWith(b) || b.startsWith(a);
-}
-
-/** The fact would be listed by the block's own filters: current, not superseded, not the cut-off last line. */
-function isListable(fact: LedgerFact, encounter: RecordedFactsEncounter, superseded: ReadonlySet<string>, cutOff: ReadonlySet<string>): boolean {
-  if (superseded.has(fact.factId) || !isCurrent(fact, encounter)) return false;
-  return !(fact.citations.length > 0 && fact.citations.every((id) => cutOff.has(id)));
-}
-
-/** The substance a medication / allergy fact is about: its key's term, else the statement's first Latin word. */
-function substanceOf(fact: LedgerFact): string | null {
-  const term = fact.key.includes(':') ? fact.key.slice(fact.key.indexOf(':') + 1) : '';
-  const fromKey = term
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .find((word) => word.length >= 4);
-  if (fromKey && /^[a-z_ ]+$/i.test(term)) return fromKey;
-  return fact.statement.toLowerCase().match(/[a-z]{4,}/)?.[0] ?? null;
-}
-
-/**
- * What the block prints for a fact whose statement is not English: `'covered'` when another listable
- * ledger fact of the visit states the same substance in English (it is listed on its own), a statement
- * and citation read off a cited line when that line has an English sentence naming the substance with a
- * dose, or `null` — nothing English says it, so it is left out.
- */
-function englishStatementOf(
-  fact: LedgerFact,
-  encounter: RecordedFactsEncounter,
-  all: readonly RecordedFactsEncounter[],
-  listable: (fact: LedgerFact, encounter: RecordedFactsEncounter) => boolean,
-): 'covered' | { statement: string; citations: string[] } | null {
-  const substance = substanceOf(fact);
-  if (!substance) return null;
-  const word = new RegExp(`\\b${substance}`, 'i');
-  const sameGroup = (other: LedgerFact) =>
-    fact.kind === 'allergy' || fact.kind === 'negation' ? other.kind === 'allergy' || other.kind === 'negation' : MEDICATION_KINDS.has(other.kind);
-  for (const home of all) {
-    for (const other of home.ledger.facts) {
-      if (other.factId === fact.factId || !sameGroup(other) || isMostlyNonLatin(other.statement)) continue;
-      if (!word.test(other.statement) && !word.test(other.key)) continue;
-      if (listable(other, home)) return 'covered';
-    }
-  }
-  for (const id of fact.citations) {
-    const line = encounter.current.get(id)?.text;
-    if (!line) continue;
-    for (const sentence of line.split(/(?<=[.!?])\s+/)) {
-      const text = sentence.trim();
-      if (!text || /[^\P{L}\p{Script=Latin}]/u.test(text) || !word.test(text) || isQuestion(text)) continue;
-      if (MEDICATION_KINDS.has(fact.kind) && numbersFromStatement('medication', text).length === 0) continue;
-      return { statement: text, citations: [id] };
-    }
-  }
-  return null;
 }
 
 function citationLabels(fact: LedgerFact, ledger: FactLedgerV1): string[] {

@@ -49,9 +49,6 @@ export const LIVE_TRANSCRIPT_REGION_KEY = 'transcript';
 /** The region the clinician's notes / labs / files travel under. */
 export const LIVE_CLINICIAN_NOTES_REGION_KEY = 'clinician_notes';
 
-/** The region a translate-only retry's section text travels under (the snapshot's own content). */
-export const LIVE_SECTION_TEXT_REGION_KEY = 'section_text';
-
 /** The live-summary channel frame a notice travels in (a named SSE frame, `tagFrameTypeFromPayload`). */
 export const LIVE_GUARDRAIL_NOTICE_EVENT = 'guardrail.notice';
 
