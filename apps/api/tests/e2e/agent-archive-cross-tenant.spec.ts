@@ -80,7 +80,9 @@ test.describe('Agent lineage archive / restore', () => {
     for (const route of ['archive', 'restore']) {
       const foreign = await request.post(`/api/v1/admin/agents/${own.slug}/${route}`, { headers: { Authorization: `Bearer ${foreignToken}` } });
       expect(foreign.status(), `foreign ${route}`).toBe(404);
-      const unknown = await request.post(`/api/v1/admin/agents/no-such-agent-${Date.now()}/${route}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+      const unknown = await request.post(`/api/v1/admin/agents/no-such-agent-${Date.now()}/${route}`, {
+        headers: { Authorization: `Bearer ${ownerToken}` },
+      });
       expect(unknown.status(), `unknown ${route}`).toBe(404);
     }
   });
