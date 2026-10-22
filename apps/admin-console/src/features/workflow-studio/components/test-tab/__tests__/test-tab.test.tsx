@@ -687,3 +687,47 @@ describe('TestTab — TASK-1080 (lane C3a)', () => {
     expect(link.getAttribute('href')).toBe('/workflow-runs/run-1');
   });
 });
+
+describe('TestTab — TASK-1094 (recent test runs stay current)', () => {
+  /** Count the GETs of the recent-runs list the menu reads. */
+  function countRecentRunReads(): { count: () => number } {
+    const base = globalThis.fetch;
+    let reads = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const path = new URL(String(input), 'http://test.local').pathname;
+        if (path === '/api/hope/admin/workflow-runs' && (init?.method ?? 'GET') === 'GET') {
+          reads += 1;
+          return Response.json({ data: [], nextCursor: null, hasMore: false, limit: 10 });
+        }
+        return base(input, init);
+      }),
+    );
+    return { count: () => reads };
+  }
+
+  function mountWithSlug() {
+    renderWithProviders(
+      <GraphStoreProvider>
+        <Capture>
+          <TestTab definitionId="def-1" slug="scribe" />
+        </Capture>
+      </GraphStoreProvider>,
+    );
+    act(() => holder.api?.getState().hydrate(NODES, EDGES, { connections: ['api'], sources: [], contextSchema: { inline: DEFAULT_IO } }));
+  }
+
+  it('re-reads the list when a run starts and again when it ends, so the menu never lags the run just made', async () => {
+    const reads = countRecentRunReads();
+    mountWithSlug();
+    await waitFor(() => expect(reads.count()).toBe(1));
+
+    await startRun();
+    await waitFor(() => expect(reads.count()).toBe(2));
+
+    emit('run.started', { kind: 'workflow', slug: 'scribe', versionNumber: 7 });
+    emit('run.completed', { status: 'COMPLETED', durationMs: 5000, tokens: { in: 1, out: 1 } });
+    await waitFor(() => expect(reads.count()).toBe(3));
+  });
+});

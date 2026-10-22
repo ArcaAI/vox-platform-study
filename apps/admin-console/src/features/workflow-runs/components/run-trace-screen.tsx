@@ -374,7 +374,14 @@ function TraceBody({ runId }: { runId: string }) {
         // React Flow's internal pane; the list needs an explicit scroll
         // container of its own so it never grows the page instead.
         <div className="h-full min-h-0 overflow-y-auto">
-          <RunTraceListView nodes={replayActive ? effectiveRollups : nodes} onSelect={(rollup) => void setSelectedKey(rollupKey(rollup))} />
+          <RunTraceListView
+            nodes={replayActive ? effectiveRollups : nodes}
+            onSelect={(rollup) => void setSelectedKey(rollupKey(rollup))}
+            nodeViewFor={(rollup) => {
+              const graphNodeId = graphNodeIdByRollupKey.get(rollupKey(rollup));
+              return graphNodeId ? (adminView?.nodes[graphNodeId] ?? null) : null;
+            }}
+          />
         </div>
       ) : (
         <WorkflowCanvas

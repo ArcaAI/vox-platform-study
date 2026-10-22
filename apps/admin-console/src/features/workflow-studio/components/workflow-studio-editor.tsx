@@ -482,7 +482,14 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
   useEffect(() => {
     const { nodes: current, edges: currentEdges, settings: currentSettings } = storeApi.getState();
     const needsInitialLayout = current.length > 1 && current.every((node) => node.position.x === 0 && node.position.y === 0);
-    if (!needsInitialLayout) return;
+    if (!needsInitialLayout) {
+      // TASK-1094 — a saved graph arrives AFTER the canvas mounted (hydrate runs in an effect), so the
+      // canvas's own first fit saw an empty pane and a fresh draft opened off-centre. Re-fit once,
+      // next frame, with the graph in place (a callback, not a synchronous setState in the effect).
+      if (current.length === 0) return;
+      const frame = requestAnimationFrame(() => setFitViewKey((key) => key + 1));
+      return () => cancelAnimationFrame(frame);
+    }
     let cancelled = false;
     void layoutClusteredGraph(current, currentEdges).then((positions) => {
       if (cancelled || !positions) return;
@@ -1009,6 +1016,11 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
   const errorCount = findings.filter((finding) => finding.severity === 'ERROR').length;
   const warningCount = findings.filter((finding) => finding.severity === 'WARNING').length;
 
+  // TASK-1094 M7 — Validate checks the SAVED definition server-side, never the canvas, so a dirty
+  // buffer is a stated reason to withhold it (the same rule, and the same wording, as Publish).
+  const validateDisabledReason =
+    !readOnly && (dirty || metadataDirty) ? 'Save your changes first — Validate and Publish check the saved definition, not the unsaved canvas.' : null;
+
   const publishDisabledReason = readOnly
     ? 'This version is already published.'
     : // TASK-965 WS-1 (WF-5) — publish freezes the SAVED definition, so a dirty buffer is a stated
@@ -1036,6 +1048,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
               onOpenSettings={() => setSettingsOpen(true)}
               onValidate={() => void handleValidate()}
               validating={validating}
+              validateDisabledReason={validateDisabledReason}
               onPublish={() => setPublishOpen(true)}
               publishing={publishing}
               publishDisabledReason={publishDisabledReason}

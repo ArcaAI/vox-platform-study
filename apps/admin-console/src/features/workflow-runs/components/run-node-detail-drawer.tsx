@@ -168,14 +168,26 @@ export function RunNodeDetailDrawer({
             </TabsContent>
             <TabsContent value="error" className="mt-0">
               {rollup.errorCode || rollup.status.toUpperCase() === 'ERROR' || rollup.status.toUpperCase() === 'TIMEOUT' ? (
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-                  <dt className="text-muted-foreground">Error code</dt>
-                  <dd className="font-mono">{rollup.errorCode ?? '—'}</dd>
-                  <dt className="text-muted-foreground">Status</dt>
-                  <dd>{rollup.status}</dd>
-                </dl>
+                <div className="flex flex-col gap-3">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                    <dt className="text-muted-foreground">Error code</dt>
+                    <dd className="font-mono">{rollup.errorCode ?? nodeView?.error?.code ?? '—'}</dd>
+                    <dt className="text-muted-foreground">Status</dt>
+                    <dd>{rollup.status}</dd>
+                  </dl>
+                  {/* TASK-1094 M8 — the run's own account of the failure, beside the code. */}
+                  {nodeView?.error ? (
+                    <div className="flex flex-col gap-1 text-sm">
+                      <p>{nodeView.error.message}</p>
+                      {nodeView.error.detail ? <p className="text-muted-foreground font-mono text-xs break-words">{nodeView.error.detail}</p> : null}
+                    </div>
+                  ) : null}
+                </div>
               ) : nodeView?.error ? (
-                <p className="text-sm">{nodeView.error.message}</p>
+                <div className="flex flex-col gap-1 text-sm">
+                  <p>{nodeView.error.message}</p>
+                  {nodeView.error.detail ? <p className="text-muted-foreground font-mono text-xs break-words">{nodeView.error.detail}</p> : null}
+                </div>
               ) : (
                 <p className="text-muted-foreground text-sm">No error was recorded for this node.</p>
               )}

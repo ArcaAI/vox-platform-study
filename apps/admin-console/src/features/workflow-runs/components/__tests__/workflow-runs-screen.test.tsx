@@ -156,3 +156,60 @@ describe('WorkflowRunsScreen', () => {
     await waitFor(() => expect(calls.some((call) => call.url.startsWith('/api/hope/admin/workflow-runs?') && call.url.includes('cursor=abc123'))).toBe(true));
   });
 });
+
+describe('WorkflowRunsScreen — TASK-1094', () => {
+  function stubAs(options: { isElevated: boolean; runs?: WorkflowRunsPage }) {
+    return installFetchStub(({ url, method }: RecordedCall) => {
+      if (url === '/api/auth/session') return sessionPayload({ isElevated: options.isElevated });
+      if (url.includes('/users/me/settings')) return method === 'GET' ? [] : { ok: true };
+      if (url.startsWith('/api/hope/admin/workflow-runs?')) return options.runs ?? RUNS_PAGE;
+      if (url.startsWith('/api/hope/admin/workflow-definitions/lineages')) return { data: [], count: 0, limit: 50, page: 1 };
+      return { success: true };
+    });
+  }
+
+  it('does not send includeSandbox at all while the toggle is off (the gateway reads the string "false" as true)', async () => {
+    const calls = stubRoutes();
+    renderWithProviders(<WorkflowRunsScreen />);
+    await waitFor(() => expect(screen.getByRole('grid', { name: 'Workflow runs' })).toBeDefined());
+    const listCall = calls.find((call) => call.url.startsWith('/api/hope/admin/workflow-runs?'));
+    expect(listCall?.url).not.toContain('includeSandbox');
+  });
+
+  it('hides the cross-tenant platform-ops link from a tenant admin, who would only reach a 404', async () => {
+    stubAs({ isElevated: false });
+    renderWithProviders(<WorkflowRunsScreen />);
+    await screen.findByText('Triage Workflow');
+    expect(screen.queryByRole('link', { name: /See all agentic runs/ })).toBeNull();
+  });
+
+  it('keeps the cross-tenant link for a super admin', async () => {
+    stubAs({ isElevated: true });
+    renderWithProviders(<WorkflowRunsScreen />);
+    await screen.findByText('Triage Workflow');
+    expect(await screen.findByRole('link', { name: /See all agentic runs/ })).toBeDefined();
+  });
+
+  it('shows durations as readable times, never raw floats', async () => {
+    stubAs({
+      isElevated: true,
+      runs: {
+        ...RUNS_PAGE,
+        data: [run({ id: 'a', runId: 'ra', durationMs: 4231.987654 }), run({ id: 'b', runId: 'rb', definitionName: 'Slow', durationMs: 125400.5 }), run({ id: 'c', runId: 'rc', definitionName: 'Quick', durationMs: 87.6 })],
+      },
+    });
+    renderWithProviders(<WorkflowRunsScreen />);
+    await screen.findByText('Slow');
+    expect(screen.getByText('4.2 s')).toBeDefined();
+    expect(screen.getByText('2 min 5 s')).toBeDefined();
+    expect(screen.getByText('88 ms')).toBeDefined();
+    expect(screen.queryByText(/\d\.\d{3,}/)).toBeNull();
+  });
+
+  it('flags a completed run that carries degraded steps, so its status is not read as clean', async () => {
+    stubAs({ isElevated: true, runs: { ...RUNS_PAGE, data: [run({ degradedNodeCount: 2 })] } });
+    renderWithProviders(<WorkflowRunsScreen />);
+    await screen.findByText('Triage Workflow');
+    expect(screen.getByText(/2 degraded steps/i)).toBeDefined();
+  });
+});

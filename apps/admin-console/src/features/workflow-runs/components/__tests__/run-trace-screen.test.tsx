@@ -11,7 +11,7 @@
  * getBoundingClientRect polyfill that suite uses, since happy-dom has no
  * layout engine) proves the overlay wiring end-to-end in the real composite.
  */
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
@@ -405,6 +405,7 @@ describe('RunTraceScreen — live stream (RUNNING run)', () => {
     const inputTab = await screen.findByRole('tab', { name: 'Input' });
     fireEvent.mouseDown(inputTab);
     fireEvent.click(inputTab);
-    expect(await screen.findByText(/bound-value-123/)).toBeDefined();
+    // The List view now previews recorded input too (TASK-1094), so read the drawer's own copy.
+    expect(await within(await screen.findByRole('dialog')).findByText(/bound-value-123/)).toBeDefined();
   });
 });

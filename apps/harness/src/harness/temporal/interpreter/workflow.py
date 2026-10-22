@@ -244,6 +244,14 @@ NON_RETRYABLE_NODE_ERROR_TYPES: tuple[str, ...] = (
 # is gated. The cheap operand (the degraded result CARRIES an output) is checked first.
 _KEEP_DEGRADED_PATCH = "task-1038-keep-degraded-output"
 
+# TASK-1094 M8 — a REQUIRED node (`onError: 'fail'`, the compiler's default) whose activity RAISED,
+# or degraded having produced nothing, settles FAILED and fails the run (the execution-semantics
+# contract). Before this only a code-critical node type was promoted, so the author's `onError`
+# was ignored and the run ended "Completed (degraded)" on a dead agent step. It changes which
+# stages are scheduled after the node (none, once it fails), so it is gated. The cheap operand
+# (`on_error == "fail"`) is checked first.
+_REQUIRED_NODE_PATCH = "task-1094-required-node-fails-run"
+
 # TASK-1038 R-3 — payloads by REFERENCE. The run payload travels once per activity input (or as
 # a claim-check reference once the trigger offloaded it) and the run context names it
 # symbolically; an activity input above the run's ceiling fails the run by name before anything
@@ -1672,7 +1680,13 @@ class WorkflowInterpreter:
                 self._taken_handles[node.node_id] = {result.taken_handle}
             return NodeResult(node_id=node.node_id, node_type=node.type, status="SUCCEEDED")
         if result.status == "DEGRADED":
-            promoted_status: NodeStatus = "FAILED" if spec.critical else "DEGRADED"
+            # A degraded result that KEPT an output (D-H) is still review material, whatever the
+            # node's `onError`; one that produced nothing on a required node fails it (M8).
+            promoted_status: NodeStatus = (
+                "FAILED"
+                if spec.critical
+                else self._required_status(node) if result.output is None else "DEGRADED"
+            )
             reason = result.reason or "activity_error"
             if result.output is not None and workflow.patched(_KEEP_DEGRADED_PATCH):
                 # TASK-1038 D-H — the work this node DID produce (a generated, billed note whose
@@ -1733,9 +1747,22 @@ class WorkflowInterpreter:
         return None
 
     @staticmethod
+    def _required_status(node: CompiledNode) -> NodeStatus:
+        """TASK-1094 M8 — where a failing node settles when its type is not code-critical (pure).
+
+        ``FAILED`` for a REQUIRED node (``onError: 'fail'``), ``DEGRADED`` for one the author
+        allowed to degrade. Gated: the answer decides whether a later stage runs.
+        """
+        if node.on_error == "fail" and workflow.patched(_REQUIRED_NODE_PATCH):
+            return "FAILED"
+        return "DEGRADED"
+
+    @staticmethod
     def _activity_failure(node: CompiledNode, spec: Any, exc: ActivityError) -> NodeResult:
         """The settled record of a node activity that raised (pure)."""
-        degraded_status: NodeStatus = "FAILED" if spec.critical else "DEGRADED"
+        degraded_status: NodeStatus = (
+            "FAILED" if spec.critical else WorkflowInterpreter._required_status(node)
+        )
         return NodeResult(
             node_id=node.node_id,
             node_type=node.type,
