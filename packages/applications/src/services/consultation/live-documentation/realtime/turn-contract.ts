@@ -293,10 +293,10 @@ function asText(value: unknown): string | undefined {
  * "nothing stated" placeholder sentence (see `withoutPlaceholderSentences`). `contradiction` is a
  * reason, not content, and keeps plain `asText`.
  */
-function asContent(value: unknown, guidance: TemplateGuidance = NO_GUIDANCE): string | undefined {
+function asContent(value: unknown, guidance: TemplateGuidance = NO_GUIDANCE, sectionKey?: string): string | undefined {
   const text = asText(value);
   if (text === undefined) return undefined;
-  const kept = withoutPlaceholderSentences(withoutTemplateEchoes(text, guidance));
+  const kept = withoutPlaceholderSentences(withoutTemplateEchoes(text, guidance, sectionKey));
   return kept.length > 0 ? kept : undefined;
 }
 
@@ -327,9 +327,18 @@ interface TemplateGuidance {
   titles: ReadonlySet<string>;
   /** TASK-1074 item 3 — every guidance line in {@link looseGuidanceForm}, three words or more, for the fragment match. */
   looseLines: readonly string[];
+  /** TASK-1092 lane NOTE N6 — per section key, every word of that section's guidance in {@link looseGuidanceForm}. */
+  sectionWords: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
-const NO_GUIDANCE: TemplateGuidance = { lines: new Set(), placeholders: new Set(), sentences: new Set(), titles: new Set(), looseLines: [] };
+const NO_GUIDANCE: TemplateGuidance = {
+  lines: new Set(),
+  placeholders: new Set(),
+  sentences: new Set(),
+  titles: new Set(),
+  looseLines: [],
+  sectionWords: new Map(),
+};
 
 /** A guidance line shorter than this is a label ("Breast:"), not an echoable sentence. */
 const MIN_GUIDANCE_LINE_CHARS = 12;
@@ -375,6 +384,7 @@ function templateGuidance(compiled: CompiledDocumentTemplate): TemplateGuidance 
   const sentences = new Set<string>();
   const titles = new Set<string>();
   const looseLines: string[] = [];
+  const sectionWords = new Map<string, Set<string>>();
   const addSentence = (text: string) => {
     const loose = looseGuidanceForm(text);
     if (loose.length >= MIN_GUIDANCE_LINE_CHARS && loose.split(' ').length >= 3) sentences.add(loose);
@@ -383,6 +393,12 @@ function templateGuidance(compiled: CompiledDocumentTemplate): TemplateGuidance 
     const title = looseGuidanceForm(entry.title ?? '');
     if (title.length > 0) titles.add(title);
     const instruction = entry.instruction ?? '';
+    const words = new Set(
+      looseGuidanceForm(instruction.replace(/\n/g, ' '))
+        .split(' ')
+        .filter((word) => word.length > 0),
+    );
+    if (entry.key && words.size > 0) sectionWords.set(entry.key, words);
     for (const line of instruction.split('\n')) {
       const form = guidanceForm(line);
       if (form.length >= MIN_GUIDANCE_LINE_CHARS) lines.add(form);
@@ -395,7 +411,33 @@ function templateGuidance(compiled: CompiledDocumentTemplate): TemplateGuidance 
       if (/[a-z]{2}/i.test(match[1]!)) placeholders.add(match[1]!.trim().toLowerCase());
     }
   }
-  return { lines, placeholders, sentences, titles, looseLines };
+  return { lines, placeholders, sentences, titles, looseLines, sectionWords };
+}
+
+/**
+ * TASK-1092 lane NOTE N6 — a sentence made of the SECTION's own guidance words (judged per sentence, so a
+ * line that also carries a clinical sentence keeps it; a list line is one sentence). Round 17 run A
+ * streamed five guidance lines of Personal & Reproductive History run into one sentence, the last cut
+ * after its first clause ("…; Record a G-P-L-A string only if the clinician stated it or all four values
+ * were given; never derive or complete it."): no exact guidance sentence matches it, and the abbreviation
+ * rule needs every piece to be a six-word run. Words are compared in {@link looseGuidanceForm} (case and
+ * punctuation ignored); `text` is an echo when {@link GUIDANCE_OVERLAP_SHARE} of its words or more are
+ * words of the section's own guidance. Below {@link MIN_GUIDANCE_OVERLAP_WORDS} words a text is a label or
+ * a short finding, never judged here. Only the section's own guidance counts, so a clinical sentence
+ * that merely names a guidance topic ("Menstrual history is unremarkable, LMP last month.") stays.
+ */
+const GUIDANCE_OVERLAP_SHARE = 0.8;
+const MIN_GUIDANCE_OVERLAP_WORDS = 4;
+
+function isSectionGuidanceOverlap(text: string, guidance: TemplateGuidance, sectionKey: string | undefined): boolean {
+  if (sectionKey === undefined) return false;
+  const words = guidance.sectionWords.get(sectionKey);
+  if (words === undefined) return false;
+  const tokens = looseGuidanceForm(text)
+    .split(' ')
+    .filter((token) => token.length > 0);
+  if (tokens.length < MIN_GUIDANCE_OVERLAP_WORDS) return false;
+  return tokens.filter((token) => words.has(token)).length >= GUIDANCE_OVERLAP_SHARE * tokens.length;
 }
 
 /** A guidance FRAGMENT long enough to be one: the shortest run of a guidance line's words that is matched. */
@@ -458,7 +500,7 @@ function withoutEchoedLeadIn(line: string, guidance: TemplateGuidance): string {
 }
 
 /** `text` without the lines (and lead-ins) that echo the template's guidance; `text` itself when there are none. */
-function withoutTemplateEchoes(text: string, guidance: TemplateGuidance): string {
+function withoutTemplateEchoes(text: string, guidance: TemplateGuidance, sectionKey?: string): string {
   if (guidance.lines.size === 0 && guidance.placeholders.size === 0 && guidance.titles.size === 0) return text;
   const lines = text.split('\n');
   const kept = lines
@@ -466,8 +508,8 @@ function withoutTemplateEchoes(text: string, guidance: TemplateGuidance): string
     // TASK-1074 — whole guidance sentences first (a lead-in taken off first would leave the rest of a
     // guidance line that no longer matches), then a lead-in, then the sentences of what is left.
     .map((line) => {
-      const sentences = withoutEchoedSentences(line, guidance);
-      return sentences === null ? null : withoutEchoedSentences(withoutEchoedLeadIn(sentences, guidance), guidance);
+      const sentences = withoutEchoedSentences(line, guidance, sectionKey);
+      return sentences === null ? null : withoutEchoedSentences(withoutEchoedLeadIn(sentences, guidance), guidance, sectionKey);
     })
     .filter((line): line is string => line !== null);
   if (kept.length === lines.length && kept.every((line, index) => line === lines[index])) return text;
@@ -514,10 +556,15 @@ function isAbbreviatedGuidance(text: string, guidance: TemplateGuidance): boolea
  * is left. The other sentences stay verbatim, in order, and a list marker the line opened with stays
  * on what is left of it.
  */
-function withoutEchoedSentences(line: string, guidance: TemplateGuidance): string | null {
+function withoutEchoedSentences(line: string, guidance: TemplateGuidance, sectionKey?: string): string | null {
   if (guidance.sentences.size === 0) return line;
   const sentences = splitSentences(line);
-  const echoed = sentences.map((sentence) => guidance.sentences.has(looseSentenceForm(sentence.text)) || isAbbreviatedGuidance(sentence.text, guidance));
+  const echoed = sentences.map(
+    (sentence) =>
+      guidance.sentences.has(looseSentenceForm(sentence.text)) ||
+      isAbbreviatedGuidance(sentence.text, guidance) ||
+      isSectionGuidanceOverlap(sentence.text, guidance, sectionKey),
+  );
   if (!echoed.includes(true)) return line;
   const rest = sentences.filter((_, index) => !echoed[index]);
   if (rest.length === 0) return null;
@@ -564,8 +611,8 @@ export function parseTurnJson(raw: string, compiled: CompiledDocumentTemplate): 
 
     const entry = value as Record<string, unknown>;
     const section: TurnSection = {
-      ...(asContent(entry.addition, guidance) ? { addition: asContent(entry.addition, guidance)! } : {}),
-      ...(asContent(entry.revision, guidance) ? { revision: asContent(entry.revision, guidance)! } : {}),
+      ...(asContent(entry.addition, guidance, key) ? { addition: asContent(entry.addition, guidance, key)! } : {}),
+      ...(asContent(entry.revision, guidance, key) ? { revision: asContent(entry.revision, guidance, key)! } : {}),
       ...(asText(entry.contradiction) ? { contradiction: asText(entry.contradiction)! } : {}),
     };
     if (Object.keys(section).length > 0) turn[key] = section;
