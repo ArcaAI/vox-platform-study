@@ -20,7 +20,7 @@ import { NOTE_READY_REASON } from '../lifecycle/legacy-status-projection';
 import { HarnessGatewayService } from '../harness/harness-gateway.service';
 import { HarnessInternalService } from '../harness/harness-internal.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
-import { NOTE_INPUT_EXCEEDS_CONTEXT, type NotePlanRef } from '../note-composition/note-plan.types';
+import { NOTE_INPUT_EXCEEDS_CONTEXT, SAFETY_CHECK_UNAVAILABLE, type NotePlanRef } from '../note-composition/note-plan.types';
 import {
   NOTE_REFINALIZE_CLAIM_TTL_SECONDS,
   NOTE_REFINALIZE_FAILED,
@@ -70,7 +70,12 @@ interface RefinalizeInput {
 }
 
 /** Composer refusals that fail the note path closed (never a run over truncated input). */
-const PLAN_FAIL_CLOSED_CODES: ReadonlySet<string> = new Set([NOTE_INPUT_EXCEEDS_CONTEXT, 'NOTE_MODEL_CONTEXT_UNDECLARED']);
+const PLAN_FAIL_CLOSED_CODES: ReadonlySet<string> = new Set([
+  NOTE_INPUT_EXCEEDS_CONTEXT,
+  'NOTE_MODEL_CONTEXT_UNDECLARED',
+  // TASK-1092 D1 — the guardrail judge unavailable for longer than the governed bound.
+  SAFETY_CHECK_UNAVAILABLE,
+]);
 /** Section-regenerate refusals: the target cannot be served, so the request fails — never widened to the whole note. */
 const SECTION_REQUEST_REFUSALS: ReadonlySet<string> = new Set(['NOTE_SECTION_UNKNOWN', 'NOTE_SECTION_REGEN_NO_DRAFT']);
 

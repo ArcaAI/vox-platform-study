@@ -45,6 +45,14 @@ export const NOTE_PLAN_EXCLUDED_ITEM_TYPES = ['ENCOUNTER_RECAP', 'LIVE_SOAP_SNAP
 /** The non-retryable refusal when the inputs cannot fit the model's window under any strategy. */
 export const NOTE_INPUT_EXCEEDS_CONTEXT = 'NOTE_INPUT_EXCEEDS_CONTEXT';
 
+/**
+ * TASK-1092 D1 — the guardrail judge has been unavailable for a consultation's note composition for
+ * longer than `consultation.note.safetyCheck.unavailableMaxWaitSeconds`. Fail-closed (no note is
+ * written without the judge) and bounded: every note path fails the consultation's processing with
+ * this reason instead of waiting on, and a later note request (retry) composes again.
+ */
+export const SAFETY_CHECK_UNAVAILABLE = 'SAFETY_CHECK_UNAVAILABLE';
+
 /** Where a composed plan is cached for the harness, and for how long. */
 export const NOTE_PLAN_REDIS_PREFIX = 'note-plan:';
 export const NOTE_PLAN_TTL_SECONDS = 7200;

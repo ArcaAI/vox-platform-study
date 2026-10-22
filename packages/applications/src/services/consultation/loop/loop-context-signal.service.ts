@@ -11,10 +11,15 @@ import { ConsultationPipelineEvent, type ContextAddedPayload } from '../events';
 import { HarnessGatewayService, type HarnessConsultationEndingSignal, type HarnessLoopCancelSignal } from '../harness/harness-gateway.service';
 import { HarnessInternalService } from '../harness/harness-internal.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
-import { NOTE_INPUT_EXCEEDS_CONTEXT, type NotePlanRef } from '../note-composition/note-plan.types';
+import { NOTE_INPUT_EXCEEDS_CONTEXT, SAFETY_CHECK_UNAVAILABLE, type NotePlanRef } from '../note-composition/note-plan.types';
 
 /** Composer refusals that fail the note path by name: the loop still ends, with no plan. */
-const NOTE_PLAN_FAIL_CLOSED_CODES: ReadonlySet<string> = new Set([NOTE_INPUT_EXCEEDS_CONTEXT, 'NOTE_MODEL_CONTEXT_UNDECLARED']);
+const NOTE_PLAN_FAIL_CLOSED_CODES: ReadonlySet<string> = new Set([
+  NOTE_INPUT_EXCEEDS_CONTEXT,
+  'NOTE_MODEL_CONTEXT_UNDECLARED',
+  // TASK-1092 D1 — the guardrail judge unavailable for longer than the governed bound.
+  SAFETY_CHECK_UNAVAILABLE,
+]);
 
 /**
  * LoopContextSignalService — the `@OnEvent(ContextAdded)` consumer that
