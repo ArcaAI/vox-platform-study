@@ -81,6 +81,7 @@ __all__ = [
     "run_inbound_gate",
     "source_regions",
     "system_prompt_is_governed",
+    "system_trust_for",
     "verify_system_governance",
 ]
 
@@ -120,7 +121,10 @@ _DATA_FINDING_CHECKS = frozenset(
 #: How segment 0 is treated: ``absent`` (no system prompt in ``segments`` at all —
 #: ``/translate``), ``governed`` (verified by digest — never screened) or
 #: ``untrusted`` (screened as region :data:`SYSTEM_REGION`).
-SystemTrust = Literal["absent", "governed", "untrusted"]
+#: TASK-1094 M10: ``authored`` = an untrusted system prompt the caller declares AUTHORED (the
+#: draft-agent bench). Screened exactly like ``untrusted`` but marked ``authored`` on the wire,
+#: so guardrail skips only the injection classifier for it.
+SystemTrust = Literal["absent", "governed", "untrusted", "authored"]
 
 #: TASK-1050: the context items behind each region, ``{region key: [{itemId,
 #: itemVersion}, ...]}``, as the caller supplied them (``GenerateRequest.region_items``).
@@ -162,6 +166,14 @@ def _governance_outcome(request: Any) -> str:
         return "absent"
     digest = hashlib.sha256(system.encode("utf-8")).hexdigest()
     return "governed" if digest == governance.composed_digest else "mismatch"
+
+
+def system_trust_for(request: Any, governed: bool) -> SystemTrust:
+    """TASK-1094 M10 — how the system prompt is screened: verified governance wins, then the
+    caller's ``system_trust: "authored"`` claim, otherwise untrusted."""
+    if governed:
+        return "governed"
+    return "authored" if getattr(request, "system_trust", None) == "authored" else "untrusted"
 
 
 def governed_directive_digest(request: Any) -> str | None:
@@ -239,6 +251,7 @@ class _ScreenRegion:
     text: str = ""
     stretches: list[_Stretch] = field(default_factory=list)
     trust: str = TRUST_DATA
+    authored: bool = False
 
     def add(self, segment: int, source: str, start: int, end: int, *, trust: str) -> None:
         # One key, one trust: a stitched region is DATA only if every stretch is.
@@ -303,7 +316,10 @@ def _screen_regions(
                 key, trust = SYSTEM_REGION, TRUST_INSTRUCTION
             elif key == _OUTSIDE:
                 key, trust = USER_REGION, outside_trust
-            regions.setdefault(key, _ScreenRegion(key)).add(index, text, start, end, trust=trust)
+            region = regions.setdefault(key, _ScreenRegion(key))
+            region.add(index, text, start, end, trust=trust)
+            if is_system and system == "authored":
+                region.authored = True
     return list(regions.values())
 
 
@@ -325,7 +341,15 @@ def _screen_wire(
 ) -> list[dict[str, Any]]:
     """Regions for the inbound screen: each with its explicit ``trust`` (FC-5b) (+ items)."""
     return [
-        _with_items({"key": region.key, "text": region.text, "trust": region.trust}, items)
+        _with_items(
+            {
+                "key": region.key,
+                "text": region.text,
+                "trust": region.trust,
+                **({"authored": True} if region.authored else {}),
+            },
+            items,
+        )
         for region in regions
     ]
 

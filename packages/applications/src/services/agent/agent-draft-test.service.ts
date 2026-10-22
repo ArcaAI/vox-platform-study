@@ -166,7 +166,13 @@ export class AgentDraftTestService {
       provider: input.provider,
       model: input.model,
     };
-    if (input.systemPrompt) body.system_prompt = input.systemPrompt;
+    if (input.systemPrompt) {
+      body.system_prompt = input.systemPrompt;
+      // TASK-1094 M10 (OD-5) — the bench's system prompt is the agent's own AUTHORED instruction,
+      // never caller input. TEXT still screens it, but guardrail skips the injection classifier
+      // (Prompt Guard 2 scores authored instructions as injections). Live runs carry governance.
+      body.system_trust = 'authored';
+    }
 
     if (this.textRequestEnrichment) {
       await this.textRequestEnrichment.applyTextRuntimeProfile(body as { provider?: string; model?: string }, input.generation);

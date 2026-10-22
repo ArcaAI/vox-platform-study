@@ -59,7 +59,7 @@ import inspect
 import re
 import time
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -134,6 +134,8 @@ REASON_JUDGE_PRIMARY: Final = "judge_primary"
 #: The injection classifier screened nothing because every region it would have seen was a
 #: DATA region below `injectionDataRegionMinWords` (TASK-1079 r11).
 REASON_DATA_REGION_BELOW_MIN_WORDS: Final = "data_region_below_min_words"
+#: TASK-1094 M10 (OD-5): every region the injection classifier would have seen was AUTHORED.
+REASON_AUTHORED_REGION: Final = "authored_region"
 #: An outbound judge whose trigger (the `response_safety` band) did not fire.
 REASON_NOT_IN_BAND: Final = "not_in_band"
 #: The judge lane could not answer (no runner, an error, a missing window).
@@ -1045,6 +1047,7 @@ class Screener:
         data_tasks: tuple[str, ...] | None = None,
         items: Mapping[str, tuple[ItemRef, ...]] | None = None,
         tiny_data: frozenset[int] = frozenset(),
+        authored: frozenset[int] = frozenset(),
     ) -> tuple[list[CheckOutcome], list[tuple[int, tuple[str, ...]]]]:
         """Run the SELECTED moderation tasks and decide each one per region trust.
 
@@ -1055,6 +1058,8 @@ class Screener:
         texts are sent for; ``None`` sends every selected task (today's behaviour).
         ``tiny_data`` (TASK-1079 r11) names the DATA texts below
         `injectionDataRegionMinWords`: they are never sent for the injection classifier.
+        ``authored`` (TASK-1094 M10) names INSTRUCTION texts the caller declared authored
+        (a draft agent's own instruction): likewise never sent for the injection classifier.
         An outage makes the affected checks undetermined (→ `unverified`).
 
         Only the selected tasks reach the delegated classifier (via
@@ -1092,7 +1097,7 @@ class Screener:
             plan: dict[tuple[bool, tuple[str, ...]], list[int]] = {}
             for index in sorted(range(len(texts)), key=lambda i: mask[i]):
                 tasks = data_selected if mask[index] else tuple(selected)
-                if mask[index] and index in tiny_data:
+                if (mask[index] and index in tiny_data) or index in authored:
                     tasks = tuple(t for t in tasks if t not in _TINY_DATA_SKIPPED_TASKS)
                 if tasks:
                     plan.setdefault((split and mask[index], tasks), []).append(index)
@@ -1114,7 +1119,12 @@ class Screener:
                     and name in _TINY_DATA_SKIPPED_TASKS
                     and (data_tasks is None or name in data_tasks)
                 )
-                reason = REASON_DATA_REGION_BELOW_MIN_WORDS if tiny_only else REASON_JUDGE_PRIMARY
+                authored_only = bool(authored) and name in _TINY_DATA_SKIPPED_TASKS
+                reason = (
+                    REASON_DATA_REGION_BELOW_MIN_WORDS
+                    if tiny_only
+                    else REASON_AUTHORED_REGION if authored_only else REASON_JUDGE_PRIMARY
+                )
                 outcomes.append(self._skipped(name, reason, self._model(name)))
                 continue
             covered = sorted({index for run in covering for index in run.indices})
@@ -1708,13 +1718,15 @@ class Screener:
         kind: str = "content",
         items: Mapping[str, Sequence[ItemRef]] | None = None,
         include_medical: bool = True,
+        authored: Collection[str] = (),
     ) -> GuardrailDecision:
         """Screen untrusted inbound REGIONS (TASK-1047 FC-5) — each windowed on its own.
 
         A region is ``(key, text)`` or ``(key, text, trust)`` (FC-5b); trust
         defaults to `instruction`. ``items`` maps a region key to the context items
         (at the screened version) behind it — they travel onto the evaluation record
-        and the notices.
+        and the notices. ``authored`` (TASK-1094 M10) names INSTRUCTION region keys the caller
+        declared authored: they skip only the injection classifier.
         """
         keys: list[str] = []
         data_mask: list[bool] = []
@@ -1790,6 +1802,11 @@ class Screener:
                 data_tasks=data_tasks,
                 items=item_map,
                 tiny_data=tiny_data,
+                authored=frozenset(
+                    index
+                    for index, (key, is_data) in enumerate(zip(keys, data_mask, strict=True))
+                    if key in authored and not is_data
+                ),
             ),
             self._inbound_judges(
                 trusted, item_map, has_content=True, include_medical=include_medical

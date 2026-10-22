@@ -92,12 +92,24 @@ class ScreenRegion(BaseModel):
         "classified exactly the same way, but a flag takes the check's DATA-region action "
         "(platform default `ignore`: reported in `data_findings`, never blocking).",
     )
+    authored: bool = Field(
+        default=False,
+        description="TASK-1094 M10: an INSTRUCTION region the caller declares authored (a "
+        "draft agent's own instruction on the test bench). Every inbound check still screens "
+        "it except `jailbreak_detection`. Refused on a `data` region.",
+    )
     items: list[ItemRefModel] | None = Field(
         default=None,
         description="TASK-1050: the context items (at the screened version) behind this "
         "region. They travel onto the evaluation record and the notices, so the gateway "
         "can mark the right item version.",
     )
+
+    @model_validator(mode="after")
+    def _authored_is_instruction_only(self) -> ScreenRegion:
+        if self.authored and self.trust != "instruction":
+            raise ValueError("`authored` is valid on an `instruction` region only")
+        return self
 
 
 class InboundScreenRequest(BaseModel):
@@ -496,6 +508,7 @@ async def screen_inbound(request: InboundScreenRequest, http_request: Request) -
                     # context is judged in the gateway before composition, authored prompts at
                     # save time (`/api/medical/validate`). The exemption is still recorded.
                     include_medical=False,
+                    authored=[region.key for region in request.regions if region.authored],
                 )
             else:
                 screen = screener.screen_inbound(request.text, kind=request.kind)
