@@ -354,9 +354,13 @@ function previousVisitLines(block: {
   // TASK-1075 item 5 — the interval itself, never the clock time: e2e r4 copied "runs from this
   // encounter, 2026-10-18 08:25 UTC" into the note as "runs from 2026-10-18 08:25 UTC".
   const interval = block.elapsedMs !== null && block.elapsedMs >= 0 ? duration(block.elapsedMs) : null;
+  // TASK-1092 w6c (R20-8) — the template asks for the date the interval runs from: the calendar DATE
+  // of the previous encounter (never its clock time) rides the interval it writes.
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(block.when ?? '')?.[0];
+  const written = day ? `${interval} since the previous visit on ${day}` : interval;
   const lines = interval
     ? [
-        `Interval since last visit: ${interval} (Encounter ${block.seq} ${block.fromStart ? 'began' : 'ended'} ${interval} before this visit began) — write the interval as "${interval}", never as a clock time.`,
+        `Interval since last visit: ${interval} (Encounter ${block.seq} ${block.fromStart ? 'began' : 'ended'} ${interval} before this visit began) — write the interval as "${written}", never as a clock time.`,
       ]
     : block.when
       ? [`Interval since last visit: runs from this encounter, ${block.when}.`]

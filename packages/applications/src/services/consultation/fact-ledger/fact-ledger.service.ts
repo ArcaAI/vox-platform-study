@@ -32,6 +32,7 @@ import {
 import { applySupersession } from './fact-ledger-supersession';
 import { reconcileDoseChanges } from './fact-ledger-dose-change';
 import { withoutUnnamedMedications } from './fact-ledger-medication-name';
+import { statedVitalFacts } from './fact-ledger-stated-vitals';
 import { normaliseFactKey, normaliseFactKind, numbersFromStatement } from './fact-ledger-normalise';
 import { ENCOUNTER_RECAP_RENDERER, ENCOUNTER_RECAP_SCHEMA, renderEncounterRecap } from './encounter-recap.renderer';
 import type { GuardrailNotice } from '@arcaai/types';
@@ -68,6 +69,8 @@ interface LabelledLine {
   text: string;
   /** Index in render order — "later" for supersession. */
   position: number;
+  /** Who said it (`Doctor`, `Patient`, …); absent for an uploaded document. */
+  speaker?: string | null;
 }
 
 interface EncounterInput {
@@ -362,7 +365,14 @@ export class FactLedgerService {
       const text = (await decrypt(segment))?.trim();
       if (!text) continue;
       const label = `${segmentLabel(segment)} E${segment.encounterSeq} ${segment.speaker?.trim() || 'Unknown'} ${mmss(segment.t0Ms ?? 0)}`;
-      lines.push({ label, itemId: segment.id, versionNumber: segment.currentVersionNumber, text: oneLine(text), position: lines.length });
+      lines.push({
+        label,
+        itemId: segment.id,
+        versionNumber: segment.currentVersionNumber,
+        text: oneLine(text),
+        position: lines.length,
+        speaker: segment.speaker ?? null,
+      });
     }
     for (const [index, attachment] of encounter.attachments.entries()) {
       const text = (await decrypt(attachment))?.trim();
@@ -671,6 +681,13 @@ function mapFacts(
         order: order++,
       });
     }
+  }
+  // TASK-1092 w6c (F7) — a reading the clinician states that the extractor left out is recorded by code.
+  for (const added of statedVitalFacts(
+    chunks.flat(),
+    resolved.map((entry) => entry.fact),
+  )) {
+    resolved.push({ fact: added.fact, position: added.position, order: order++ });
   }
   resolved.sort((a, b) => a.position - b.position || a.order - b.order);
   return {

@@ -38,7 +38,7 @@ describe('the most recent previous encounter states the interval and the plan to
 
     expect(text.split('\n').slice(-6)).toEqual([
       '- Come back with the results.',
-      'Interval since last visit: 12 minutes (Encounter 1 ended 12 minutes before this visit began) — write the interval as "12 minutes", never as a clock time.',
+      'Interval since last visit: 12 minutes (Encounter 1 ended 12 minutes before this visit began) — write the interval as "12 minutes since the previous visit on 2026-10-18", never as a clock time.',
       'Previous plan to review at this visit (from this encounter):',
       '- Sending for an ECG.',
       '- Sending for a troponin blood test.',
@@ -54,7 +54,7 @@ describe('the most recent previous encounter states the interval and the plan to
     const text = await resolveEarlierEncounters(reader(recap), { id: 'c-1', currentEncounterSeq: 2 }, { timeZone: 'UTC', now: NOW });
 
     expect(text).toContain(
-      'Interval since last visit: 12 minutes (Encounter 1 ended 12 minutes before this visit began) — write the interval as "12 minutes", never as a clock time.',
+      'Interval since last visit: 12 minutes (Encounter 1 ended 12 minutes before this visit began) — write the interval as "12 minutes since the previous visit on 2026-10-18", never as a clock time.',
     );
     expect(text).not.toContain('Previous plan to review');
   });

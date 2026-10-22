@@ -1,5 +1,6 @@
 import type { FactKind, FactLedgerV1, LedgerFact } from './fact-ledger.schema';
 import { normaliseFactKind } from './fact-ledger-normalise';
+import { isQuestionStatement } from './fact-statement-question';
 
 /** Recorded on every ENCOUNTER_RECAP version (`metaData.renderer`). */
 export const ENCOUNTER_RECAP_RENDERER = 'recap.v2';
@@ -103,6 +104,8 @@ export function renderEncounterRecap(ledger: FactLedgerV1): EncounterRecapV2 {
   for (const fact of [...ledger.facts].sort(byKindGroup)) {
     if (fact.supersededBy) continue;
     const text = fact.statement;
+    // TASK-1092 w6c (X8) — a question the clinician asked states nothing: never a reason, a finding or any line.
+    if (isQuestionStatement(text)) continue;
     const key = sectionFor(fact, late);
     if (!key) continue;
     const dedupe = `${key}|${text.toLowerCase().replace(/\s+/g, ' ').replace(/[.\s]+$/, '')}`;

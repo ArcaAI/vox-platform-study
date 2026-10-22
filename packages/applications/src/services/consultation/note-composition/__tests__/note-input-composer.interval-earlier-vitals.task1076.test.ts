@@ -146,7 +146,7 @@ describe('item 4 — the interval since the last visit is stated in the final pr
   it('the Today block states the minutes since the previous encounter and that the follow-up interval is not it', async () => {
     const today = (await compose(twoEncounters())).blocks.find((entry) => entry.key === 'today')?.content ?? '';
     expect(today.split('\n')).toContain(
-      'Interval since last visit: 5 minutes — from Encounter 1 (2026-10-18 06:04 UTC) to Encounter 2 (2026-10-18 06:09 UTC) of this consultation. Under Interval Since Last Visit write "5 minutes". A review or follow-up interval the doctor states (for example "review in four weeks") is when the next visit is due: write it under the follow-up or plan heading, never as this interval.',
+      'Interval since last visit: 5 minutes — from Encounter 1 (2026-10-18 06:04 UTC) to Encounter 2 (2026-10-18 06:09 UTC) of this consultation. Under Interval Since Last Visit write "5 minutes since the previous visit on 2026-10-18". A review or follow-up interval the doctor states (for example "review in four weeks") is when the next visit is due: write it under the follow-up or plan heading, never as this interval.',
     );
   });
 

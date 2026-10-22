@@ -22,7 +22,7 @@ const intervalLine = async (now: Date) =>
 describe('the interval since the last visit is stated as a duration', () => {
   it('minutes', async () => {
     expect(await intervalLine(new Date('2026-10-18T08:36:50Z'))).toBe(
-      'Interval since last visit: 11 minutes (Encounter 1 ended 11 minutes before this visit began) — write the interval as "11 minutes", never as a clock time.',
+      'Interval since last visit: 11 minutes (Encounter 1 ended 11 minutes before this visit began) — write the interval as "11 minutes since the previous visit on 2026-10-18", never as a clock time.',
     );
   });
 
