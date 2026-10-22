@@ -111,6 +111,21 @@ FIXED: N1 splice, N4, F2, F5, F8, X7, N2 stamping, OCR. Still failing: N5 varian
 | D8 | Low | SECTION correction body containing other ## headings accepted (nested note) | replaceNoteSection |
 | D9 | Low | false "earlier records: episode" gap; leaked "Review of previous plan:" lead | regen_guard / postpass |
 
+
+## Round 19 rerun (2026-10-22, after wave 4 + D1; both LM Studio models stayed loaded; machine awake)
+Run `01a1627b-9766-7215-b294-2a75806dfaad`. Both encounters got notes; fact ledgers built. Copy-to-EMR `version_conflict` was CORRECT protection — test-script bug (T1: copied the pre-save text with base 4 after the save made v5).
+FIXED: N1, N2, N4, N6, N7/X11, N9, N10, N11, D2, D5, D6, F1 (final), F2, F5, F6, F8. Not exercised: D1, D3, D4, D8, N3.
+Still failing: N5 (today's lines under the Encounter 1 label), N8/F9 (live note frozen/incomplete), D9 variant ("Review of previous plan (Encounter 1, …):" lead; filler-word gaps), F3 (worse), F4 (live), F10, F12 (now in Recorded Facts), F13 partly, X8 (doctor's question as a note), F7 partly.
+| # | Sev | Defect | Where |
+|---|---|---|---|
+| N-R19-1 | High | Malayalam-script ledger statement printed in Recorded Facts | recorded-facts.ts:384 |
+| N-R19-2 | High | medicines started today/at e1 labelled as old clinic records (aspirin "2025-11-14", amlodipine "2026-06-20") | postpass.py _label_history / _framed_record / _continued_today_unlabelled |
+| N-R19-3 | Med | "Medications: Metformin 500 mg BD;: Metformin 500 mg BD for diabetes." garble | postpass label merge |
+| N-R19-4 | Med | live note inverts advice ("advised to stop going to the office"); "Yes!" fragments | turn-contract.ts |
+| N-R19-5 | Med | existing meds written as "started" in e1 | postpass / model |
+| N-R19-6 | Low | range citations [S71-S73 E2] dropped instead of expanded | coverage.py:2216 |
+| N-R19-7..10 | Low | false "fruit frequency" gap; orphan "Do not wait"; coverage not rechecked after correction; toxicity false positive | coverage / postpass / guardrail |
+
 ## Implementation Summary
 
 ### Lane B (branch `task-1092-b`): N5, N6, P1
