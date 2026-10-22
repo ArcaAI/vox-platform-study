@@ -2447,6 +2447,16 @@ export class NoteInputComposerService {
         retriedFailed = true;
         await this.retryFailedLedgerJobs(tenantId, consultationId, expectedDigests);
       }
+      // TASK-1094 B2 — a ledger job that failed on the extractor's output is terminal (never retried,
+      // never re-run): no ledger is coming, so the note does not wait for it.
+      if (waitSeconds > 0 && (await this.allLedgerJobsFailedOnOutput(consultationId, expectedDigests))) {
+        this.logger.warn({
+          message: 'Fact ledger job failed on its output — not waiting; those encounters stay verbatim and uncovered',
+          consultationId,
+          encounterSeqs: missing,
+        });
+        return;
+      }
       const now = Date.now();
       let until = deadline;
       if (now >= deadline && now < liveDeadline && (await this.anyLedgerJobLive(consultationId, expectedDigests))) {
@@ -2485,6 +2495,15 @@ export class NoteInputComposerService {
         // swallow-ok: a failed re-run only leaves the encounter without a ledger, as before
       }
     }
+  }
+
+  /** TASK-1094 B2 — whether EVERY missing ledger's job failed on its output (nothing left to wait for). */
+  private async allLedgerJobsFailedOnOutput(consultationId: string, expectedDigests: ReadonlyMap<number, string>): Promise<boolean> {
+    if (!this.ledgerJobs?.failedOnOutput || expectedDigests.size === 0) return false;
+    for (const [encounterSeq, inputDigest] of expectedDigests) {
+      if (!(await this.ledgerJobs.failedOnOutput({ consultationId, encounterSeq, inputDigest }))) return false;
+    }
+    return true;
   }
 
   /** TASK-1079 r10 (#7) — whether any missing ledger's job (for the digest expected now) is still live. */

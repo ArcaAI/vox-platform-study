@@ -274,9 +274,10 @@ describe('fact ledger — citation mapping and drop', () => {
     expect(JSON.stringify(run, (_k, v) => (typeof v === 'bigint' ? String(v) : v)).toLowerCase()).not.toContain('metformin');
   });
 
-  it('records an ERROR run and rethrows when the model output is not JSON', async () => {
+  it('records an ERROR run and rethrows when the model output is not JSON (after the one repair call, TASK-1094)', async () => {
     const h = harness({ segments: E1_SEGMENTS });
     h.invokeText.mockResolvedValueOnce({ text: 'not json', model: 'm', provider: 'p', usage: null, promptFragments: null });
+    h.invokeText.mockResolvedValueOnce({ text: 'still not json', model: 'm', provider: 'p', usage: null, promptFragments: null });
     await expect(h.service.buildForEncounter({ tenantId: TENANT, consultationId: CID, encounterSeq: 1 })).rejects.toThrow();
     expect(h.upsert).not.toHaveBeenCalled();
     expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ status: AiActivityRunStatus.ERROR, errorCode: 'FACT_LEDGER_OUTPUT_INVALID' }));

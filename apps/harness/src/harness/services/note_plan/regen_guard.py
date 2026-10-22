@@ -134,7 +134,11 @@ from harness.services.note_plan.no_change_claims import (
 from harness.services.note_plan.normalise import canonical_number, canonical_unit
 from harness.services.note_plan.number_words import NUMBER_WORDS as _NUMBER_WORDS
 from harness.services.note_plan.number_words import digits as _digits
-from harness.services.note_plan.postpass import _corrected_misspellings
+from harness.services.note_plan.postpass import (
+    _DEMOGRAPHICS_TITLE,
+    _IDENTITY_TEXT,
+    _corrected_misspellings,
+)
 
 #: Every regression gap's detail carries this phrase; it is how one is told from the other gaps,
 #: and the repair-instruction strip (``coverage.strip_repair_directives``) removes a copy of it.
@@ -1058,6 +1062,9 @@ def restore_lost_statements(
     note_words, note_numbers = _note_terms(current)
     wanted = set(keys)
     restored: dict[str, str] = {}
+    # TASK-1094 M2 — statements a demographics section held that belong to another section, by the
+    # section of the note that cites their lines (written after the loop, in that section).
+    elsewhere: dict[str, list[str]] = {}
     previous = _without_false_claims(plan, previous)
     for heading in plan.headings:
         key = heading.key
@@ -1065,6 +1072,7 @@ def restore_lost_statements(
         if key not in wanted or _unwritten(before):
             continue
         assert before is not None  # noqa: S101 — _unwritten(None) is True
+        demographics = bool(_DEMOGRAPHICS_TITLE.search(heading.title))
         terms, numbers = _lost(
             before,
             ground,
@@ -1112,7 +1120,15 @@ def restore_lost_statements(
                 continue
             if strip_unknown_citations(plan, statement.text)[1]:
                 continue
-            added.append(statement.text)
+            if demographics and not _IDENTITY_TEXT.search(statement.body):
+                # TASK-1094 M2 — a clinical statement is never written back into a demographics
+                # section: it goes to the section that cites its lines, or stays a gap for review.
+                anchor = _anchor_section(plan, statement, {**current, **restored}, wanted)
+                if anchor is None:
+                    continue
+                elsewhere.setdefault(anchor, []).append(statement.text)
+            else:
+                added.append(statement.text)
             lost_terms -= set(_terms(statement.body))
             lost_numbers -= set(_numbers(_plain(statement.body)))
             section_words |= _words(statement.body)
@@ -1123,7 +1139,40 @@ def restore_lost_statements(
         restored[key] = back if _unwritten(text) else f"{text.rstrip()} {back}"
         note_words |= _words(back)
         note_numbers |= set(_numbers(_plain(back)))
+    for key, statements in elsewhere.items():
+        text = restored.get(key, current.get(key, ""))
+        fresh = [statement for statement in statements if statement not in text]
+        if not fresh:
+            continue
+        back = " ".join(fresh)
+        restored[key] = back if _unwritten(text) else f"{text.rstrip()} {back}"
     return restored
+
+
+def _anchor_section(
+    plan: NotePlanV1, statement: _Statement, current: Mapping[str, str], wanted: set[str]
+) -> str | None:
+    """TASK-1094 M2 — the section a statement a demographics section held belongs in: the written,
+    regenerated section that cites most of its source lines (ties: the most words it shares with
+    the statement), else none — a statement nothing anchors stays a gap for review."""
+    labels = {
+        m.group("label") for m in _CITED_LABEL.finditer(" ".join(_BRACKET.findall(statement.body)))
+    }
+    if not labels:
+        return None
+    words = set(_terms(_affirmed(statement.body)))
+    best: tuple[int, int] = (0, 0)
+    found: str | None = None
+    for heading in plan.headings:
+        key = heading.key
+        text = current.get(key, "")
+        if key not in wanted or _DEMOGRAPHICS_TITLE.search(heading.title) or _unwritten(text):
+            continue
+        cited = {m.group("label") for m in _CITED_LABEL.finditer(" ".join(_BRACKET.findall(text)))}
+        score = (len(labels & cited), len(words & _words(text)))
+        if score[0] > 0 and score > best:
+            best, found = score, key
+    return found
 
 
 def _restorable_orders(plan: NotePlanV1, before: str, now: str, ground: _Grounding) -> list[str]:

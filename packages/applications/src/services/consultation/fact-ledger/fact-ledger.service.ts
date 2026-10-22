@@ -87,9 +87,28 @@ interface CallOutcome {
   endedAt: Date;
 }
 
-class FactLedgerOutputError extends Error {
-  readonly code = 'FACT_LEDGER_OUTPUT_INVALID';
+/** The code a terminal extractor-output failure carries (on the run, the error and the failed job). */
+export const FACT_LEDGER_OUTPUT_INVALID = 'FACT_LEDGER_OUTPUT_INVALID';
+
+/**
+ * TASK-1094 B2 — the extractor's answer is not the declared `{ facts: [...] }` object even after the
+ * code salvage and the one repair call. Deterministic at temperature 0, so it is TERMINAL: the worker
+ * never retries it and the composer never re-runs it (it stops waiting and the note says it was not
+ * checked) — a retry only repeated the same answer for minutes.
+ */
+export class FactLedgerOutputError extends Error {
+  readonly code = FACT_LEDGER_OUTPUT_INVALID;
 }
+
+/**
+ * TASK-1094 B2 — the ONE repair call's message: the same labelled lines, then the shape the answer
+ * must take. The agent's declared `outputSchema` already rides on every call as a `json_schema`
+ * constraint (`AgentInvocationService.invokeText`); this is for the engine/model that ignored it.
+ */
+const REPAIR_INSTRUCTION =
+  'Your previous answer was not a valid JSON object. Answer again for the transcript above: return ONLY a JSON object ' +
+  '{ "facts": [ { "key": "...", "kind": "...", "statement": "...", "numbers": [], "citations": ["S1"] } ] } — ' +
+  'no prose, no code fences, nothing before or after it. Keep it short: one fact per distinct clinical statement.';
 
 /**
  * Builds the FACT_LEDGER of one encounter from its latest segment versions (plus its uploaded-audio
@@ -184,17 +203,28 @@ export class FactLedgerService {
         // TASK-1050 — the guardrail attribution: the consultation, the items this chunk renders (the
         // `input` region) at their rendered version, and the run key the call's run is recorded under.
         // The FACT_LEDGER item the output becomes is written only after every chunk, so none is named.
-        const result = await this.agentInvocation.invokeText(agent, tenantId, { message: chunk.map(renderLine).join('\n') }, 'blocking', {
-          attribution: {
-            consultationId,
-            regionItems: { input: chunkItemRefs(chunk) },
-            correlation: { runKey: runKeyOf(callIndex) },
-            // TASK-1078 — the ledger is an internal extraction: its outbound classifier warnings are
-            // recorded, not noticed; the note built from it is screened (and warns) on its own.
-            responseUse: 'extraction',
-          },
-        });
-        outcomes.push({ ...parseModelOutput(result.text), result, startedAt, endedAt: new Date() });
+        const message = chunk.map(renderLine).join('\n');
+        const invoke = (text: string) =>
+          this.agentInvocation.invokeText(agent, tenantId, { message: text }, 'blocking', {
+            attribution: {
+              consultationId,
+              regionItems: { input: chunkItemRefs(chunk) },
+              correlation: { runKey: runKeyOf(callIndex) },
+              // TASK-1078 — the ledger is an internal extraction: its outbound classifier warnings are
+              // recorded, not noticed; the note built from it is screened (and warns) on its own.
+              responseUse: 'extraction',
+            },
+          });
+        let result = await invoke(message);
+        let parsed = readModelOutput(result.text);
+        if (!parsed) {
+          // TASK-1094 B2 — nothing salvageable: ONE repair call, then a terminal output failure.
+          this.logger.warn({ message: 'Fact-ledger extractor output invalid — one repair call', consultationId, encounterSeq, callIndex });
+          result = await invoke(`${message}\n\n${REPAIR_INSTRUCTION}`);
+          parsed = readModelOutput(result.text);
+        }
+        if (!parsed) throw new FactLedgerOutputError('Fact-ledger extractor returned no JSON object with a facts array after one repair');
+        outcomes.push({ ...parsed, result, startedAt, endedAt: new Date() });
       } catch (error) {
         const endedAt = new Date();
         await this.recordRun({
@@ -568,23 +598,72 @@ export function chunkLines<T extends { label: string; text: string }>(lines: Rea
   return chunks;
 }
 
-function parseModelOutput(text: string): { facts: ModelFact[]; droppedInvalid: number } {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(stripFences(text));
-  } catch {
-    throw new FactLedgerOutputError('Fact-ledger extractor returned no JSON object');
+/**
+ * The extractor's answer as facts, or `null` when no `{ facts: [...] }` object can be read from it.
+ * TASK-1094 B2 — read in code before any repair call: the JSON object inside surrounding prose, and
+ * a TRUNCATED answer (the token budget ran out mid-array) keeps every fact that was complete.
+ */
+function readModelOutput(text: string): { facts: ModelFact[]; droppedInvalid: number } | null {
+  const body = stripFences(text);
+  for (const candidate of [body, objectSpan(body), completeFactsPrefix(body)]) {
+    if (candidate === null) continue;
+    let raw: unknown;
+    try {
+      raw = JSON.parse(candidate);
+    } catch {
+      continue;
+    }
+    const envelope = modelOutputEnvelopeSchema.safeParse(raw);
+    if (!envelope.success) continue;
+    const facts: ModelFact[] = [];
+    let droppedInvalid = 0;
+    for (const fact of envelope.data.facts) {
+      const parsed = modelFactSchema.safeParse(normaliseDrift(fact));
+      if (parsed.success) facts.push(parsed.data);
+      else droppedInvalid++;
+    }
+    return { facts, droppedInvalid };
   }
-  const envelope = modelOutputEnvelopeSchema.safeParse(raw);
-  if (!envelope.success) throw new FactLedgerOutputError('Fact-ledger extractor output has no facts array');
-  const facts: ModelFact[] = [];
-  let droppedInvalid = 0;
-  for (const candidate of envelope.data.facts) {
-    const parsed = modelFactSchema.safeParse(normaliseDrift(candidate));
-    if (parsed.success) facts.push(parsed.data);
-    else droppedInvalid++;
+  return null;
+}
+
+/** The text from its first `{` to its last `}` — a JSON object a model wrapped in prose. */
+function objectSpan(text: string): string | null {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  return start >= 0 && end > start ? text.slice(start, end + 1) : null;
+}
+
+/**
+ * A truncated `{ "facts": [ {...}, {...}, {"key": "x", "sta` as `{ "facts": [ <the complete
+ * elements> ] }`: the array is scanned (strings and nesting respected) and cut after its last
+ * complete element. `null` when there is no facts array or no complete element in it.
+ */
+function completeFactsPrefix(text: string): string | null {
+  const key = /"facts"\s*:\s*\[/.exec(text);
+  if (!key) return null;
+  const open = key.index + key[0].length;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let lastEnd = -1;
+  for (let i = open; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') {
+      if (depth === 0) break; // the array closed: the answer was not truncated
+      depth--;
+      if (depth === 0) lastEnd = i + 1;
+    }
   }
-  return { facts, droppedInvalid };
+  return lastEnd > 0 ? `{"facts":[${text.slice(open, lastEnd)}]}` : null;
 }
 
 /**

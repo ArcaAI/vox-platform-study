@@ -12,6 +12,11 @@ export interface FactLedgerJobProbe {
    * unreadable queue. Optional: an older probe simply cannot re-run.
    */
   retryIfFailed?(job: { tenantId: string; consultationId: string; encounterSeq: number; inputDigest: string }): Promise<boolean>;
+  /**
+   * TASK-1094 B2 — the job FAILED on the extractor's output (`FACT_LEDGER_OUTPUT_INVALID`): terminal,
+   * never retried nor re-run, so no ledger is coming and the composer stops waiting. Never throws.
+   */
+  failedOnOutput?(job: { consultationId: string; encounterSeq: number; inputDigest: string }): Promise<boolean>;
 }
 
 export const FactLedgerJobProbeToken = Symbol('FactLedgerJobProbe');

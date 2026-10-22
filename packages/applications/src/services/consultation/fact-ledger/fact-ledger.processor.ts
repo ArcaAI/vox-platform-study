@@ -1,6 +1,6 @@
 import { InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { Job, Queue } from 'bullmq';
+import { Job, Queue, UnrecoverableError } from 'bullmq';
 import { ClsService } from 'nestjs-cls';
 import { JobQueue } from '@arcaai/domains';
 import { createWorkerSession } from '../../../common';
@@ -9,7 +9,7 @@ import { IActiveUserContext } from '../../../interfaces';
 import { QUEUE_CONCURRENCY } from '../../baseServices/redis/queue-concurrency';
 import { runJobInContext } from '../../baseServices/observability/job-context';
 import { ITenantLockService } from '../../tenant-checkpoint/contracts';
-import { FactLedgerService } from './fact-ledger.service';
+import { FACT_LEDGER_OUTPUT_INVALID, FactLedgerOutputError, FactLedgerService } from './fact-ledger.service';
 import type { FactLedgerJobProbe } from './fact-ledger-job-probe';
 
 export interface FactLedgerJob {
@@ -55,6 +55,9 @@ export class FactLedgerQueue implements FactLedgerJobProbe {
       const found = await this.queue.getJob(factLedgerJobId(job));
       if (!found || (await found.getState()) !== 'failed') return false;
       if ((found.data as FactLedgerJob | undefined)?.retried) return false;
+      // TASK-1094 B2 — an extractor-output failure is deterministic (temperature 0): a re-run only
+      // repeats it while the note waits. Re-run only what a dependency outage failed.
+      if (String((found as { failedReason?: unknown }).failedReason ?? '').includes(FACT_LEDGER_OUTPUT_INVALID)) return false;
       await found.remove();
       await this.enqueue({
         tenantId: job.tenantId,
@@ -66,6 +69,17 @@ export class FactLedgerQueue implements FactLedgerJobProbe {
       return true;
     } catch {
       return false; // swallow-ok: the caller's own bounded wait still applies
+    }
+  }
+
+  /** TASK-1094 B2 — see {@link FactLedgerJobProbe.failedOnOutput}. Never throws: unreadable ⇒ `false`. */
+  async failedOnOutput(job: Pick<FactLedgerJob, 'consultationId' | 'encounterSeq' | 'inputDigest'>): Promise<boolean> {
+    try {
+      const found = await this.queue.getJob(factLedgerJobId(job));
+      if (!found || (await found.getState()) !== 'failed') return false;
+      return String((found as { failedReason?: unknown }).failedReason ?? '').includes(FACT_LEDGER_OUTPUT_INVALID);
+    } catch {
+      return false; // swallow-ok: a probe; the caller's own bounded wait still applies
     }
   }
 
@@ -113,7 +127,15 @@ export class FactLedgerProcessor extends WorkerHost {
     return runJobInContext(this.cls, job, async () => {
       this.cls.set('tenantId', tenantId);
       this.cls.set('user', createWorkerSession({ tenantId, kind: 'fact-ledger' }));
-      const result = await this.factLedger.buildForEncounter({ tenantId, consultationId, encounterSeq });
+      let result: Awaited<ReturnType<FactLedgerService['buildForEncounter']>>;
+      try {
+        result = await this.factLedger.buildForEncounter({ tenantId, consultationId, encounterSeq });
+      } catch (error) {
+        // TASK-1094 B2 — terminal: BullMQ skips the remaining attempts, and the failed job's reason
+        // carries the code, so the composer neither re-runs it nor waits on it (it is not live).
+        if (error instanceof FactLedgerOutputError) throw new UnrecoverableError(`${FACT_LEDGER_OUTPUT_INVALID}: ${error.message}`);
+        throw error;
+      }
       this.logger.log({
         message: 'Fact ledger processed',
         consultationId,
