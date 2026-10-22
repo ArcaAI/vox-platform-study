@@ -85,7 +85,12 @@ import {
   renderRecordedFacts,
   withRecordedFacts,
 } from './recorded-facts';
-import { conformanceLogFields, conformNoteForConsultation, ExpectedNoteTemplateService } from '../note-composition/expected-note-template.service';
+import {
+  conformanceLogFields,
+  conformNoteForConsultation,
+  ExpectedNoteTemplateService,
+  type NoteTemplateResolver,
+} from '../note-composition/expected-note-template.service';
 import { withTemplateConformanceGaps } from '../summary/note-template-conformance';
 import {
   NoteCompositionRequestError,
@@ -490,7 +495,7 @@ export class HarnessInternalService extends BaseService {
     @Optional() @Inject(TranscriptionJobRepository) private readonly transcriptionJobs?: Pick<TranscriptionJobRepository, 'findAll'>,
     // TASK-1092 lane DT — the consultation's Document template, enforced on every delivered note.
     // Optional + trailing; absent ⇒ the note is stored as delivered (the previous behaviour).
-    @Optional() @Inject(ExpectedNoteTemplateService) private readonly expectedNoteTemplates?: Pick<ExpectedNoteTemplateService, 'forConsultation'>,
+    @Optional() @Inject(ExpectedNoteTemplateService) private readonly expectedNoteTemplates?: NoteTemplateResolver,
   ) {
     super(eventEmitter as EventEmitter2, cls, ResourceType.Consultation);
   }
@@ -2279,9 +2284,11 @@ export class HarnessInternalService extends BaseService {
         if (templated.conformance && (templated.conformance.changed || templated.gaps.length > 0)) {
           this.logger.warn({ message: 'Harness note conformed to its document template', consultationId, ...conformanceLogFields(templated) });
         }
+        // TASK-1092 w6d — the block is a per-workflow ADD-ON (`graph.settings.noteAddons.recordedFacts`,
+        // absent = on). Off: none is appended and a copy the model wrote is not kept (`null` strips it).
         const strippedContent = withRecordedFacts(
           templated.content,
-          await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq),
+          templated.recordedFacts ? await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq) : null,
         );
         // TASK-1092 N3 — a note written before its encounter's final transcript has not seen all of
         // the encounter's speech: it never claims coverage `complete`, and the late final re-finalises it.

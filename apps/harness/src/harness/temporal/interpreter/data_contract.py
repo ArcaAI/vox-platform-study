@@ -524,6 +524,7 @@ def end_wired_fields(
 
 WORKFLOW_CONNECTIONS = ("api", "webhook", "sse", "socket")
 WORKFLOW_SOURCES = ("consultation", "schedule")
+WORKFLOW_NOTE_ADDONS = ("recordedFacts",)
 _LEGACY_PROTOCOL_CONNECTION = {"http": "api", "http-sse": "sse", "socket": "socket"}
 
 
@@ -554,13 +555,23 @@ def _valid_context_schema(value: Any) -> bool:
     )
 
 
+def _valid_note_addons(value: Any) -> bool:
+    """TASK-1092 w6d — ``noteAddons``: ``{ recordedFacts?: bool }`` (the case-note add-ons)."""
+    return (
+        isinstance(value, Mapping)
+        and set(value) <= set(WORKFLOW_NOTE_ADDONS)
+        and all(isinstance(flag, bool) for flag in value.values())
+    )
+
+
 def _valid_settings(raw: Any) -> bool:
     return (
         isinstance(raw, Mapping)
-        and set(raw) <= {"connections", "sources", "contextSchema"}
+        and set(raw) <= {"connections", "sources", "contextSchema", "noteAddons"}
         and _valid_enum_list(raw.get("connections"), WORKFLOW_CONNECTIONS)
         and _valid_enum_list(raw.get("sources"), WORKFLOW_SOURCES)
         and ("contextSchema" not in raw or _valid_context_schema(raw["contextSchema"]))
+        and ("noteAddons" not in raw or _valid_note_addons(raw["noteAddons"]))
     )
 
 

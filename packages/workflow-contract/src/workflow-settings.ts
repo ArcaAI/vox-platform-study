@@ -15,6 +15,9 @@
  *  - `sources` — the platform's own entry points: `consultation` (session open) and `schedule`.
  *  - `contextSchema` — the Input shape: a reference `{ contextSchemaId, versionNumber | null }`
  *    (`null` = follow latest, TASK-982) or `{ inline }`.
+ *  - `noteAddons` (TASK-1092 w6d) — the platform blocks a tenant admin switches on or off for the
+ *    case note this workflow writes: `{ recordedFacts?: boolean }` ("Today's Recorded Facts").
+ *    Absent = enabled; only an explicit `false` turns an add-on off. Routing never reads it.
  *
  * ## One release of legacy (D-4)
  *
@@ -55,10 +58,19 @@ export type WorkflowSource = (typeof WORKFLOW_SOURCES)[number];
 export type WorkflowContextSchemaSetting =
   { readonly contextSchemaId: string; readonly versionNumber: number | null } | { readonly inline: Readonly<Record<string, unknown>> };
 
+/** The case-note add-ons a workflow carries (TASK-1092 w6d). Absent / `true` = on; `false` = off. */
+export interface WorkflowNoteAddons {
+  readonly recordedFacts?: boolean;
+}
+
+/** The add-on keys `noteAddons` admits. */
+export const WORKFLOW_NOTE_ADDONS = Object.freeze(['recordedFacts'] as const);
+
 export interface WorkflowSettings {
   readonly connections: readonly WorkflowConnection[];
   readonly sources: readonly WorkflowSource[];
   readonly contextSchema?: WorkflowContextSchemaSetting;
+  readonly noteAddons?: WorkflowNoteAddons;
 }
 
 export interface EffectiveWorkflowSettings {
@@ -127,11 +139,24 @@ export function workflowSettingsProblems(value: unknown): string[] {
   if (object === undefined) return ['/settings: must be an object'];
   const problems: string[] = [];
   for (const key of Object.keys(object)) {
-    if (key !== 'connections' && key !== 'sources' && key !== 'contextSchema') problems.push(`/settings/${key}: is not a workflow setting`);
+    if (key !== 'connections' && key !== 'sources' && key !== 'contextSchema' && key !== 'noteAddons')
+      problems.push(`/settings/${key}: is not a workflow setting`);
   }
   problems.push(...enumListProblems(object.connections, '/settings/connections', WORKFLOW_CONNECTIONS));
   problems.push(...enumListProblems(object.sources, '/settings/sources', WORKFLOW_SOURCES));
   if (object.contextSchema !== undefined) problems.push(...contextSchemaProblems(object.contextSchema, '/settings/contextSchema'));
+  if (object.noteAddons !== undefined) problems.push(...noteAddonsProblems(object.noteAddons, '/settings/noteAddons'));
+  return problems;
+}
+
+function noteAddonsProblems(value: unknown, pointer: string): string[] {
+  const object = asObject(value);
+  if (object === undefined) return [`${pointer}: must be an object`];
+  const problems: string[] = [];
+  for (const [key, flag] of Object.entries(object)) {
+    if (!(WORKFLOW_NOTE_ADDONS as readonly string[]).includes(key)) problems.push(`${pointer}/${key}: is not a note add-on`);
+    else if (typeof flag !== 'boolean') problems.push(`${pointer}/${key}: must be true or false`);
+  }
   return problems;
 }
 

@@ -12,6 +12,9 @@
  * consultation-sourced ASR step does not need the socket (its audio arrives on the consultation
  * session, Q6).
  *
+ * TASK-1092 w6d — "Case note" add-ons: a switch for "Today's Recorded Facts" (on by default;
+ * `graph.settings.noteAddons.recordedFacts`), written with the rest of the settings.
+ *
  * The header (lane C2a) opens it; keep the props contract stable.
  */
 import { useId, useState } from 'react';
@@ -28,6 +31,7 @@ import {
   FieldLegend,
   FieldSet,
   Label,
+  Switch,
 } from '@arcaai/ui';
 import { toast } from 'sonner';
 import { IconLock } from '@tabler/icons-react';
@@ -108,7 +112,7 @@ export function SettingsDialog({ open, onOpenChange, readOnly }: SettingsDialogP
       <DialogContent className={`${DIALOG_SIZE_CLASS.lg}`}>
         <DialogHeader className="shrink-0">
           <DialogTitle>Workflow settings</DialogTitle>
-          <DialogDescription>How callers reach this workflow, what starts it, and the shape of its input. Saved with the graph and frozen when you publish.</DialogDescription>
+          <DialogDescription>How callers reach this workflow, what starts it, what its case note carries, and the shape of its input. Saved with the graph and frozen when you publish.</DialogDescription>
         </DialogHeader>
         {/* Focusable so it scrolls by keyboard when every control is disabled (a published version) — WCAG 2.1.1. */}
         <div tabIndex={0} aria-label="Workflow settings" className="focus-visible:ring-ring flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto rounded-md pr-1 outline-none focus-visible:ring-2">
@@ -162,6 +166,28 @@ export function SettingsDialog({ open, onOpenChange, readOnly }: SettingsDialogP
                 );
               })}
             </ul>
+          </FieldSet>
+
+          {/* TASK-1092 w6d — case-note add-ons: platform blocks that are not Document-template sections. */}
+          <FieldSet disabled={readOnly}>
+            <FieldLegend>Case note</FieldLegend>
+            <FieldDescription>Platform additions to the note this workflow writes. They are not sections of its Document template.</FieldDescription>
+            <div className="flex items-start gap-3">
+              <Switch
+                id={`${uid}-addon-recorded-facts`}
+                checked={draft.recordedFacts !== false}
+                disabled={readOnly}
+                aria-describedby={`${uid}-addon-recorded-facts-description`}
+                onCheckedChange={(checked) => update({ recordedFacts: checked })}
+              />
+              <div className="flex flex-col gap-0.5">
+                <Label htmlFor={`${uid}-addon-recorded-facts`}>{"Add 'Today's Recorded Facts' to the case note"}</Label>
+                <span id={`${uid}-addon-recorded-facts-description`} className="text-muted-foreground text-xs">
+                  Appends a code-built list of the visit’s vitals, allergies and medications after the template’s sections. Turned off, nothing
+                  else in the note changes — those facts still go into the template’s own sections.
+                </span>
+              </div>
+            </div>
           </FieldSet>
 
           <section aria-labelledby={`${uid}-shape`} className="flex flex-col gap-2">

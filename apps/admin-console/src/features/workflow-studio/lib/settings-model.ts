@@ -6,6 +6,10 @@
  *
  * An implied connection is shown CHECKED and LOCKED with its reason, and `withImpliedConnections`
  * (the closure) is what is written — the author can never save a set publish refuses.
+ *
+ * TASK-1092 w6d — the case-note add-ons (`noteAddons`) ride along: read straight off the stored
+ * settings (`effectiveSettings` is about routing and does not carry them) and written back only
+ * when an add-on is OFF, so a workflow on the default keeps its graph byte-identical.
  */
 import {
   WORKFLOW_CONNECTIONS,
@@ -25,7 +29,20 @@ export interface SettingsDraft {
   connections: WorkflowConnection[];
   sources: WorkflowSource[];
   contextSchema?: WorkflowContextSchemaSetting;
+  /**
+   * TASK-1092 w6d — append "Today's Recorded Facts" to the case note this workflow writes
+   * (`graph.settings.noteAddons.recordedFacts`). Absent / `true` = on; only `false` is written.
+   */
+  recordedFacts?: boolean;
 }
+
+/** The case-note add-ons in `graph.settings` (TASK-1092 w6d; absent = every add-on on). */
+interface NoteAddonsSetting {
+  noteAddons?: { recordedFacts?: boolean };
+}
+
+/** `graph.settings` as this dialog reads and writes it. */
+export type WorkflowSettingsWithAddons = WorkflowSettings & NoteAddonsSetting;
 
 export const CONNECTION_COPY: Readonly<Record<WorkflowConnection, { label: string; description: string }>> = {
   api: { label: 'API', description: 'Start runs with a POST and read the result.' },
@@ -46,6 +63,7 @@ export function settingsDraftOf(nodes: readonly GraphStoreNode[], settings: Work
     connections: effective.connections,
     sources: effective.sources,
     ...(effective.contextSchema ? { contextSchema: effective.contextSchema } : {}),
+    recordedFacts: (settings as WorkflowSettingsWithAddons | undefined)?.noteAddons?.recordedFacts !== false,
   };
 }
 
@@ -89,11 +107,12 @@ export function connectionOptions(draft: SettingsDraft, nodes: readonly GraphSto
   });
 }
 
-/** The object written to `graph.settings`: vocabulary order, no duplicates. */
-export function toWorkflowSettings(draft: SettingsDraft): WorkflowSettings {
+/** The object written to `graph.settings`: vocabulary order, no duplicates; an add-on only when it is off. */
+export function toWorkflowSettings(draft: SettingsDraft): WorkflowSettingsWithAddons {
   return {
     connections: WORKFLOW_CONNECTIONS.filter((name) => draft.connections.includes(name)),
     sources: WORKFLOW_SOURCES.filter((name) => draft.sources.includes(name)),
     ...(draft.contextSchema ? { contextSchema: draft.contextSchema } : {}),
+    ...(draft.recordedFacts === false ? { noteAddons: { recordedFacts: false } } : {}),
   };
 }
