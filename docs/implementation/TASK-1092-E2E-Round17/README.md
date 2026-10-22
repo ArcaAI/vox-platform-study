@@ -82,6 +82,37 @@ Not covered: TTS (owner rule), ml-en run, UI section regenerate, cancel flows li
 - **P1** root cause: `guardPreSummaryStream` re-used the completing upstream frame's `id:` for every chunk released from it, and the final allergy append re-used the last one, so an id-deduping consumer dropped the append. A synthesized frame now keeps the upstream id once; later frames, including the append, carry no `id:`.
 - Tests: `ocr-enrichment.processor.test.ts` (N5), `turn-contract.guidance-echo.task1092.test.ts` (N6), `pre-summary-stream.ids.task1092.test.ts` (P1).
 
+### Lane X1 (branch `task-1092-x1`): clinician correction lost to a stale Save
+
+**Trace.** ALaaS Save → `POST summary/update_summary_by_session/:sessionId/:eventId`
+(`updated-summary.service.ts#updateSummaryBySession`) → `HopeSummaryCacheService.pushEdit` →
+`write()` → vox-node `handle.sendFeedback({ kind: 'correction', target: NOTE })` → HOPE
+`POST consultations/:id/feedback` with `correction.expectedVersion = target.versionNumber`.
+**Root cause:** `write()` takes `target.versionNumber` from a FRESH read of HOPE's current note
+(`currentNote()`), not from the version the clinician's editor was opened on, and on
+`VERSION_CONFLICT` re-reads and re-sends against the newest version. So the Save edited from v3
+always arrived as "edited from v4" and HOPE's existing If-Match check could never fire: v4 (the
+section correction) was overwritten by v5, and the EMR copy signed v6 without it. The Save request
+from the browser carries no base version at all (`UpdateSummaryDto` = summary, updatedBy,
+updatedById), so ALaaS has nothing correct to send.
+
+**HOPE change** (`ConsultationFeedbackService.assertCorrectionBase`, `packages/applications` only):
+- A correction's base is `correction.expectedVersion`, else the explicit `target.versionNumber`
+  (previously the target version was only the version "rated" and did not guard the write). A base
+  behind the item's current version is a 412 `PERSISTENCE.CONCURRENCY_CONFLICT` with
+  `metadata: { expectedVersion, currentVersion }` raised BEFORE anything is written (no version, no
+  feedback row, no mining job); the idempotency claim is released so the reloaded Save can retry.
+  The same base is passed to `appendVersion`, whose own check + `_version` CAS still covers the race.
+- A correction naming no base keeps working (additive) and logs `feedback.correction_unguarded`
+  (consultationId, contextItemId, currentVersion, credentialClass, clientApp, clientSurface).
+- No route, DTO or schema change; no generated artifact changes.
+- Test: `feedback/__tests__/consultation-feedback.service.stale-correction.task1092.test.ts` (7 cases).
+
+**ALaaS change still required** (HOPE alone cannot tell a stale Save from a fresh one while ALaaS
+sends the current version): see the lane report — the browser must send the HOPE version it edited,
+`pushEdit` must use it as `target.versionNumber`, and a `VERSION_CONFLICT` on a Save must surface as
+a conflict (reload the latest version) instead of being re-sent against the fresh version.
+
 ## Change History
 - 2026-10-21 — ticket opened from the TASK-1080 owner review.
 - 2026-10-22 — lane B: N5, N6, P1 fixed (status Review for these items).
@@ -135,3 +166,4 @@ route or DTO change.
 ## Change History
 - 2026-10-21 — ticket opened from the TASK-1080 owner review.
 - 2026-10-22 — lane A (N2/N3/N4) implemented on `task-1092-a`; status of those findings: Review.
+- 2026-10-22 — lane X1: stale-base corrections refused with 412 in HOPE (`task-1092-x1`); ALaaS client change specified, not made (status Review).
