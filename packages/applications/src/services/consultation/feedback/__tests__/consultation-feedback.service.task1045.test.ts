@@ -295,6 +295,8 @@ describe('ConsultationFeedbackService.create', () => {
       expect(feedbackRepository.appendWithSupersede).toHaveBeenCalled();
       return out;
     });
+    // TASK-1092 N1: a SECTION correction replaces that section inside the note, not the whole note.
+    contextItemRepository.findByIdOrNull.mockResolvedValue(makeItem({ content: '## Assessment\nOtitis media.\n\n## Plan\nObserve.\n' }));
     const res = await build().create(
       CONSULTATION,
       body({
@@ -309,7 +311,7 @@ describe('ConsultationFeedbackService.create', () => {
     const [entity] = feedbackRepository.appendWithSupersede.mock.calls[0];
     expect(contextService.appendVersion).toHaveBeenCalledWith({
       contextItemId: ITEM,
-      content: 'Amoxicillin 500 mg',
+      content: '## Assessment\nOtitis media.\n\n## Plan\nAmoxicillin 500 mg\n',
       expectedVersion: 3,
       changeSource: 'feedback',
       changeReason: 'feedback',

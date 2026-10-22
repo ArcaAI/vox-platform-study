@@ -39,7 +39,10 @@ export class FeedbackTargetRequest {
 }
 
 export class FeedbackCorrectionRequest {
-  @ApiProperty({ description: 'The replacement text; becomes a new version of the target item.' })
+  @ApiProperty({
+    description:
+      'The replacement text. For a SECTION target, that section`s new body: it replaces the section inside the note and the rest of the note is kept. For any other target, the item`s whole new content. Either way the result becomes a new version of the target item.',
+  })
   @IsString()
   @MaxLength(200_000)
   content!: string;

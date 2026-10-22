@@ -467,6 +467,17 @@ export interface ActivityItemEntry {
   keyFindings?: KeyFinding[];
   /** TASK-1074 — the encounter `keyFindings` belong to (= this item's `encounterSeq`). */
   keyFindingsEncounterSeq?: number;
+  /**
+   * TASK-1092 N7 — the item's metadata markers; absent when it carries none (or on an older gateway).
+   * `subType: 'LIVE_SOAP_SNAPSHOT'` marks the live-note snapshot, which is filed as a PRE_SUMMARY item
+   * but is the note, not a pre-summary.
+   */
+  metadata?: ActivityItemMetadata;
+}
+
+/** TASK-1092 N7 — the metadata markers a history item entry serves (a fixed subset, never the whole `_metadata`). */
+export interface ActivityItemMetadata {
+  subType?: string;
 }
 
 export interface ActivitySegmentRunEntry {

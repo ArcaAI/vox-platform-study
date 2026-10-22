@@ -19,6 +19,8 @@ export interface HistoryItemRow {
   mediaId: string | null;
   createdBy: string | null;
   createdAt: Date;
+  /** TASK-1092 N7 — the item's `_metadata` (read for `subType`; never served whole). */
+  metaData?: unknown;
 }
 
 /** One durable lifecycle moment of a consultation, read from its `lifecycle` audit rows. */
@@ -98,6 +100,8 @@ const ITEM_COLUMNS = {
   createdAt: true,
   // TASK-1050: the denormalised guardrail marker (no ciphertext), for activity badges.
   guardrailStatus: true,
+  // TASK-1092 N7: the item's metadata, for the entry's `metadata.subType`.
+  metaData: true,
 } as const;
 
 /**

@@ -154,7 +154,8 @@ export class ConsultationActivityPageResponse implements ConsultationActivityPag
     description:
       'Oldest first. Each entry is discriminated by `entryType`: `item` (a context item with its latest version), `segment_run` (consecutive transcript segments of one encounter), `feedback`, or `lifecycle`. ' +
       'An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050), and on the admin plane `guardrailNotices` (`ActivityItemGuardrailNoticeResponse[]`, the notices marking it with their acknowledgement, TASK-1078) and `run` (`RunSummaryResponse`). ' +
-      'A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable.',
+      'A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable. ' +
+      'An `item` whose metadata names a sub-type carries `metadata: { subType }` (TASK-1092) — `LIVE_SOAP_SNAPSHOT` marks the live-note snapshot, filed as a `PRE_SUMMARY` item but not a pre-summary; absent otherwise.',
   })
   items!: ActivityEntry[];
   @ApiProperty({ type: String, nullable: true }) nextCursor!: string | null;

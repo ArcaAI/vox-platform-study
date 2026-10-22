@@ -9,6 +9,7 @@ import {
   ConsultationRepository,
   ContextItemRepository,
   CoreUnitOfWorkService,
+  DocumentSectionRepository,
   FeedbackCursor,
   FeedbackRating,
   FeedbackTargetKind,
@@ -17,7 +18,16 @@ import {
   SysEventType,
 } from '@arcaai/domains';
 import { OptimisticConcurrencyException } from '@arcaai/exceptions';
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional, PayloadTooLargeException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+  PayloadTooLargeException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import { BaseService, assertParentInScope, encryptPhiFields } from '../../../common';
@@ -32,6 +42,7 @@ import { TenantSettingsService } from '../../settings-registry/tenant-settings.s
 import { IContextService } from '../context/IContextService';
 import { JobIdempotencyService } from '../jobs/job-idempotency.service';
 import { ClinicalCaller, IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
+import { replaceNoteSection, sectionKeysByTitle } from '../summary/final-note-sections';
 import { CreateFeedbackRequest, FeedbackPageResponse, FeedbackReasonCodesResponse, FeedbackResponse } from './dto';
 import { FeedbackProvenanceResolver, provenanceColumns } from './feedback-provenance';
 import {
@@ -75,6 +86,8 @@ interface ResolvedTarget {
   entityLabel: string | null;
   /** The item's current version when the target was resolved. */
   currentVersionNumber: number;
+  /** The item's content at {@link currentVersionNumber} — what a SECTION correction is spliced into. */
+  content: string | null;
 }
 
 @Injectable()
@@ -99,6 +112,8 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
     @Optional() @Inject(IGateEditMiningQueue) private readonly miningQueue?: { enqueue(job: GateEditMiningJob): Promise<void> },
     // Unwired ⇒ the shared PHI guard decides (soft in dev, fail-closed under Vault).
     @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
+    // Unwired ⇒ a SECTION correction's key is matched against keys derived from the note's headings.
+    @Optional() @Inject(DocumentSectionRepository) private readonly documentSectionRepository?: DocumentSectionRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.ConsultationFeedback);
   }
@@ -158,6 +173,8 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
     const mediaIds = await this.resolveFeedbackMedia(consultationId, tenantId, body.attachmentIds ?? []);
     if (body.correction) await this.lifecycleGate.assertContentWritable(consultationId);
     const correctionBase = body.correction && target ? this.assertCorrectionBase(consultationId, body, target, actor) : undefined;
+    const correction =
+      body.correction && target ? await this.correctionWrite(tenantId, consultationId, body.correction, target, correctionBase) : undefined;
 
     const snapshot = target
       ? await this.provenance.resolve({ tenantId, consultationId, contextItemId: target.ref.contextItemId, versionNumber: target.ref.versionNumber })
@@ -201,11 +218,11 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
     }
 
     const { saved } = await this.unitOfWork.runInTransaction(async (tx) => {
-      if (body.correction && target) {
+      if (correction && target) {
         const { versionNumber } = await this.contextService.appendVersion({
           contextItemId: target.ref.contextItemId,
-          content: body.correction.content,
-          expectedVersion: correctionBase,
+          content: correction.content,
+          expectedVersion: correction.expectedVersion,
           changeSource: 'feedback',
           changeReason: 'feedback',
           changedBy: actor.userId,
@@ -356,6 +373,7 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
       encounterSeq: item.encounterSeq ?? null,
       entityLabel,
       currentVersionNumber: item.currentVersionNumber,
+      content: item.content ?? null,
     };
   }
 
@@ -392,6 +410,52 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
       throw new OptimisticConcurrencyException('ContextItem', target.ref.contextItemId, { expectedVersion: base, currentVersion });
     }
     return base;
+  }
+
+  /**
+   * The content and guard a correction is written with (TASK-1092 N1).
+   *
+   * NOTE / SEGMENT / TRANSCRIPT: the correction IS the item's new content, guarded by the caller's
+   * base. SECTION: the correction is that section's new body — it is spliced into the note the item
+   * holds now (the section located by the same heading split and keys as the final note's
+   * `sections`), every other character kept, and the write is guarded by the version the merge was
+   * built from, base or not, so a concurrent version is never overwritten by a stale merge. A
+   * section that cannot be located is a 422 `SECTION_NOT_FOUND`; nothing is written.
+   */
+  private async correctionWrite(
+    tenantId: string,
+    consultationId: string,
+    correction: NonNullable<CreateFeedbackRequest['correction']>,
+    target: ResolvedTarget,
+    base: number | undefined,
+  ): Promise<{ content: string; expectedVersion: number | undefined }> {
+    if (target.ref.kind !== 'SECTION') return { content: correction.content, expectedVersion: base };
+    const sectionKey = target.ref.sectionKey ?? null;
+    const merged =
+      sectionKey && target.content
+        ? replaceNoteSection(target.content, sectionKey, correction.content, await this.documentSectionKeysByTitle(tenantId, consultationId))
+        : undefined;
+    if (merged === undefined) {
+      throw new UnprocessableEntityException({
+        code: FEEDBACK_ERROR_CODES.SECTION_NOT_FOUND,
+        message: 'The corrected section is not in the note; reload the note and correct it again.',
+        sectionKey,
+        contextItemId: target.ref.contextItemId,
+        currentVersion: target.currentVersionNumber,
+      });
+    }
+    return { content: merged, expectedVersion: target.currentVersionNumber };
+  }
+
+  /** The consultation's document-section keys by title; empty (keys derive from headings) when unavailable. */
+  private async documentSectionKeysByTitle(tenantId: string, consultationId: string): Promise<Map<string, string>> {
+    if (!this.documentSectionRepository) return new Map();
+    try {
+      return sectionKeysByTitle(await this.documentSectionRepository.findByConsultation(tenantId, consultationId));
+    } catch (error) {
+      this.logger.warn({ message: 'feedback.section_keys_unreadable', consultationId, error: errorText(error) });
+      return new Map();
+    }
   }
 
   /** Each id must be a READY `purpose=feedback` attachment of this consultation; answers its Media ids. */
