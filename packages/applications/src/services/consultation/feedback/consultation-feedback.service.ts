@@ -16,6 +16,7 @@ import {
   ResourceType,
   SysEventType,
 } from '@arcaai/domains';
+import { OptimisticConcurrencyException } from '@arcaai/exceptions';
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional, PayloadTooLargeException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
@@ -72,6 +73,8 @@ interface ResolvedTarget {
   ref: FeedbackTargetRef & { versionNumber: number };
   encounterSeq: number | null;
   entityLabel: string | null;
+  /** The item's current version when the target was resolved. */
+  currentVersionNumber: number;
 }
 
 @Injectable()
@@ -154,6 +157,7 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
     const target = body.target ? await this.resolveTarget(consultationId, tenantId, body.target) : null;
     const mediaIds = await this.resolveFeedbackMedia(consultationId, tenantId, body.attachmentIds ?? []);
     if (body.correction) await this.lifecycleGate.assertContentWritable(consultationId);
+    const correctionBase = body.correction && target ? this.assertCorrectionBase(consultationId, body, target, actor) : undefined;
 
     const snapshot = target
       ? await this.provenance.resolve({ tenantId, consultationId, contextItemId: target.ref.contextItemId, versionNumber: target.ref.versionNumber })
@@ -201,7 +205,7 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
         const { versionNumber } = await this.contextService.appendVersion({
           contextItemId: target.ref.contextItemId,
           content: body.correction.content,
-          expectedVersion: body.correction.expectedVersion,
+          expectedVersion: correctionBase,
           changeSource: 'feedback',
           changeReason: 'feedback',
           changedBy: actor.userId,
@@ -351,7 +355,43 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
       },
       encounterSeq: item.encounterSeq ?? null,
       entityLabel,
+      currentVersionNumber: item.currentVersionNumber,
     };
+  }
+
+  /**
+   * The version a correction was edited from, checked against the item now (TASK-1092 X1).
+   *
+   * The base is `correction.expectedVersion`, else the `target.versionNumber` the caller named;
+   * a correction behind the current version would overwrite a newer one (a clinician's section
+   * correction lost to a Save edited from the older text), so it is a 412 carrying
+   * `currentVersion` and nothing is written. A correction naming no base still writes — the
+   * contract stays additive — but is logged, because it cannot be told from a stale one.
+   */
+  private assertCorrectionBase(
+    consultationId: string,
+    body: CreateFeedbackRequest,
+    target: ResolvedTarget,
+    actor: FeedbackActor,
+  ): number | undefined {
+    const base = body.correction?.expectedVersion ?? body.target?.versionNumber;
+    const currentVersion = target.currentVersionNumber;
+    if (base === undefined) {
+      this.logger.warn({
+        message: 'feedback.correction_unguarded',
+        consultationId,
+        contextItemId: target.ref.contextItemId,
+        currentVersion,
+        credentialClass: actor.credentialClass,
+        clientApp: body.client?.app ?? null,
+        clientSurface: body.client?.surface ?? null,
+      });
+      return undefined;
+    }
+    if (base !== currentVersion) {
+      throw new OptimisticConcurrencyException('ContextItem', target.ref.contextItemId, { expectedVersion: base, currentVersion });
+    }
+    return base;
   }
 
   /** Each id must be a READY `purpose=feedback` attachment of this consultation; answers its Media ids. */
