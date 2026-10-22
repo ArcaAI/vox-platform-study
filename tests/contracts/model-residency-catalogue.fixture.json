@@ -409,7 +409,7 @@
   "enums": {
     "service": ["stt", "stt-worker", "lm-studio", "nlp"],
     "runsOn": ["gpu", "cpu"],
-    "status": ["loaded", "loading", "unloading", "not_loaded", "failed"],
+    "status": ["loaded", "loading", "unloading", "not_loaded", "failed", "unknown"],
     "sizeSource": ["measured", "catalogue", "unknown"],
     "useRole": ["primary", "fallback", "routing", "pipeline_stage", "workflow_node"],
     "keepPolicyKind": ["always", "warm", "on_demand"],
