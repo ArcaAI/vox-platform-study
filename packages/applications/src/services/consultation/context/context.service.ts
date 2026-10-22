@@ -1672,7 +1672,11 @@ export class ContextService extends BaseService implements IContextService {
    * Get pre-summaries for consultation
    */
   async getPreSummaries(consultationId: string): Promise<ContextItemResponse[]> {
-    const items = await this.contextItemRepository.findPreSummaries(consultationId);
+    // TASK-1092 X11 — the live note's durable snapshot is stored as a PRE_SUMMARY (`subType`
+    // LIVE_SOAP_SNAPSHOT) but is the note, not a pre-summary; every other pre-summary reader excludes it.
+    const items = (await this.contextItemRepository.findPreSummaries(consultationId)).filter(
+      (item) => (item.metaData as Record<string, unknown> | null | undefined)?.subType !== 'LIVE_SOAP_SNAPSHOT',
+    );
     return items.map(ContextDtoMapper.toResponse);
   }
 
