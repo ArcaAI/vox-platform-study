@@ -2822,11 +2822,14 @@ function withStatedOrdersInPlan(
   if (!home) return turn;
   // TASK-1092 lane N2 (F9 e) — every turn that writes something, not only one that writes the plan: e2e
   // r17 rerun encounter 2's last turns wrote Treatment History and Education, and the amlodipine, the
-  // stress test, the diet advice, the follow-up and the safety net never reached the live note. A quiet
-  // turn stays quiet.
-  if (!Object.values(turn).some((section) => section.addition !== undefined || section.revision !== undefined)) return turn;
+  // stress test, the diet advice, the follow-up and the safety net never reached the live note.
+  // TASK-1092 lane W3C (N8) — and a turn that writes nothing at all: e2e r18 encounter 2's model stayed
+  // quiet for its last 28 flushes (repetition pressure) and no order was ever restated. The coverage
+  // below still adds only what the plan and education do not already carry, so a turn with nothing to
+  // restate stays an empty turn (`next === turn`, no write).
   const planKeys = compiled.sectionKeys.filter(
-    (key) => key === home || (routableSectionKind(key, titleOf(key)) !== undefined && !NOT_CURRENT_PLAN_SECTION.test(sectionWords(key, titleOf(key)))),
+    (key) =>
+      key === home || (routableSectionKind(key, titleOf(key)) !== undefined && !NOT_CURRENT_PLAN_SECTION.test(sectionWords(key, titleOf(key)))),
   );
   const followUp = planKeys.find((key) => routableSectionKind(key, titleOf(key)) === 'follow-up') ?? home;
   const educationKeys = compiled.sectionKeys.filter((key) => EDUCATION_SECTION.test(sectionWords(key, titleOf(key))) && !planKeys.includes(key));
@@ -2960,17 +2963,22 @@ function statedAdvice(grounding: TurnGrounding): StatedAdvice[] {
           ? 'advice'
           : undefined;
     if (!kind) continue;
-    const [first, ...rest] = parts.map(inAdviceVoice);
-    const joined = [first!, ...rest.map((part) => part.replace(/^\p{Lu}(?!\p{Lu})/u, (letter) => letter.toLowerCase()))].join('; ');
-    let text: string;
-    if (ADVICE_PLEASE.test(joined)) text = `Advised to ${joined.replace(/^please\s+/i, '')}`;
-    else if (ADVICE_IMPERATIVE.test(joined) && !/^review\b/i.test(joined)) text = `Advised to ${joined.replace(/^\p{Lu}/u, (l) => l.toLowerCase())}`;
-    else if (kind === 'follow-up') text = capitalised(joined);
-    else text = `Advised: ${joined.replace(/^\p{Lu}(?!\p{Lu})/u, (letter) => letter.toLowerCase())}`;
-    if (STILL_SPEAKING.test(text)) continue;
-    found.push({ kind, text: `${text}.` });
+    const text = adviceInNoteVoice(kind, parts);
+    if (text) found.push({ kind, text });
   }
   return found;
+}
+
+/** The clinician's advice sentences in note voice, one line; `undefined` when it still speaks (`I`, `me`, `we` …). */
+function adviceInNoteVoice(kind: AdviceKind, parts: readonly string[]): string | undefined {
+  const [first, ...rest] = parts.map(inAdviceVoice);
+  const joined = [first!, ...rest.map((part) => part.replace(/^\p{Lu}(?!\p{Lu})/u, (letter) => letter.toLowerCase()))].join('; ');
+  let text: string;
+  if (ADVICE_PLEASE.test(joined)) text = `Advised to ${joined.replace(/^please\s+/i, '')}`;
+  else if (ADVICE_IMPERATIVE.test(joined) && !/^review\b/i.test(joined)) text = `Advised to ${joined.replace(/^\p{Lu}/u, (l) => l.toLowerCase())}`;
+  else if (kind === 'follow-up') text = capitalised(joined);
+  else text = `Advised: ${joined.replace(/^\p{Lu}(?!\p{Lu})/u, (letter) => letter.toLowerCase())}`;
+  return STILL_SPEAKING.test(text) ? undefined : `${text}.`;
 }
 
 function stemsOf(text: string): string[] {
@@ -3023,18 +3031,38 @@ function labelledLine(sentence: string): LabelledLine {
   };
 }
 
-function withoutSupersededLabelledPlaceholders(text: string, others: readonly string[]): string {
+/**
+ * TASK-1092 lane W3C (F9, e2e r18) — and a placeholder one of the note's OTHER sections states for the same
+ * label: "Current medications: None stated." in Medications & Allergies beside "Current medications:
+ * Metformin … Atorvastatin …" in Treatment History. `elsewhere` is those other sections' text; only a
+ * LABELLED real statement counts there (an unlabelled sentence of another section says nothing about this
+ * label), and the labels must name the same thing: equal, or one the other's words plus more.
+ */
+function labelsNameTheSame(a: string, b: string): boolean {
+  const left = new Set(contentTokens(a).map(nearStem));
+  const right = new Set(contentTokens(b).map(nearStem));
+  if (left.size === 0 || right.size === 0) return false;
+  const [small, large] = left.size <= right.size ? [left, right] : [right, left];
+  return [...small].every((stem) => large.has(stem));
+}
+
+function withoutSupersededLabelledPlaceholders(text: string, others: readonly string[], elsewhere: readonly string[] = []): string {
   const sentences = splitSentences(text);
   const lines = sentences.map((sentence) => labelledLine(sentence.text));
   if (!lines.some((line) => line.placeholder)) return text;
   const statements = [...lines, ...others.flatMap((other) => splitSentences(other).map((sentence) => labelledLine(sentence.text)))].filter(
     (line) => line.real,
   );
+  const listedElsewhere = elsewhere
+    .flatMap((other) => splitSentences(other).map((sentence) => labelledLine(sentence.text)))
+    .filter((line) => line.real && line.label !== undefined);
   const superseded = (line: LabelledLine): boolean => {
     if (!line.placeholder || !line.label) return false;
     const labelStems = contentTokens(line.label).map(nearStem);
-    return statements.some((statement) =>
-      statement.label !== undefined ? statement.label === line.label : labelStems.some((stem) => statement.stems.has(stem)),
+    return (
+      statements.some((statement) =>
+        statement.label !== undefined ? statement.label === line.label : labelStems.some((stem) => statement.stems.has(stem)),
+      ) || listedElsewhere.some((statement) => labelsNameTheSame(statement.label!, line.label!))
     );
   };
   const kept = sentences.filter((_, index) => !superseded(lines[index]!));
@@ -3893,6 +3921,131 @@ function withEducationRepeatsOutOfPlan(turn: ParsedTurn, compiled: CompiledDocum
 }
 
 // =================================================================================================
+// TASK-1092 lane W3C (F9, e2e r18) — a safety net is written whole, up to its terminal clause
+// =================================================================================================
+
+/**
+ * e2e r18 (encounter 1): the doctor's safety net ran "… Take it after breakfast / Very important if the
+ * chest pain comes at rest. Lasts more than 15 minutes, or you feel sweaty or faint, go straight to the
+ * emergency department. Do not wait" over two utterances, and the live note kept "Take it after breakfast
+ * Very important if the chest pain comes at rest." — the two utterances run into one sentence and the
+ * "go to the emergency department" clause, the point of it, gone (the copy guard dropped the sentence
+ * that still spoke in the doctor's voice). A safety-net lead ({@link SAFETY_NET_ADVICE}) a section of the
+ * turn writes WITHOUT its destination clause, while the transcript completes it within the next three
+ * sentences, is written whole in the plan instead: split off the sentence it was fused to, completed
+ * from the transcript in advice voice ({@link adviceInNoteVoice}), carried by the plan once. Nothing is
+ * guessed: no completion in the transcript (or one that still speaks, or asks) leaves the sentence as written.
+ */
+const SAFETY_NET_COMPLETION_REACH = 3;
+
+function withWholeSafetyNet(
+  turn: ParsedTurn,
+  compiled: CompiledDocumentTemplate,
+  existing: ReadonlyMap<string, string>,
+  grounding: TurnGrounding,
+): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const titleOf = (key: string) => titles.get(key) ?? key;
+  const planKeys = compiled.sectionKeys.filter(
+    (key) =>
+      isCurrentPlanSection(key, titleOf(key)) ||
+      (routableSectionKind(key, titleOf(key)) !== undefined && !NOT_CURRENT_PLAN_SECTION.test(sectionWords(key, titleOf(key)))),
+  );
+  const target =
+    planKeys.find((key) => routableSectionKind(key, titleOf(key)) === 'follow-up') ??
+    compiled.sectionKeys.find((key) => isCurrentPlanSection(key, titleOf(key)));
+  if (!target) return turn;
+  const scope = [
+    ...planKeys,
+    ...compiled.sectionKeys.filter((key) => EDUCATION_SECTION.test(sectionWords(key, titleOf(key))) && !planKeys.includes(key)),
+  ];
+  const written = scope.filter((key) => turn[key] !== undefined);
+  if (written.length === 0) return turn;
+  // The transcript's sentences, utterance by utterance when the caller supplied them (the join of two
+  // utterances is exactly where the stop is missing).
+  const sources = grounding.utterances?.length ? grounding.utterances.map((utterance) => utterance.text) : [grounding.transcript];
+  const lines = sources.map((source) =>
+    splitSentences(source)
+      .map((sentence) => sentence.text.trim())
+      .filter((text) => text.length > 0),
+  );
+  const tokensOf = (text: string): string => (text.toLowerCase().match(MATCH_TOKEN) ?? []).join(' ');
+
+  const completionOf = (segment: string): string | undefined => {
+    const wanted = tokensOf(segment.replace(/[.!;,\s]+$/, ''));
+    if (wanted.length === 0) return undefined;
+    for (const sentences of lines) {
+      const at = sentences.findIndex((sentence) => tokensOf(sentence).includes(wanted));
+      if (at < 0) continue;
+      const tail: string[] = [];
+      for (const following of sentences.slice(at + 1, at + 1 + SAFETY_NET_COMPLETION_REACH)) {
+        if (isQuestionUtterance(following)) return undefined;
+        tail.push(following.replace(/[.!;,\s]+$/, ''));
+        if (EMERGENCY_DESTINATION.test(following)) return adviceInNoteVoice('safety-net', [segment.replace(/[.!;,\s]+$/, ''), ...tail]);
+      }
+    }
+    return undefined;
+  };
+
+  let carried = scope.some(
+    (key) =>
+      EMERGENCY_DESTINATION.test(existing.get(key) ?? '') ||
+      [turn[key]?.addition, turn[key]?.revision].some((text) => text !== undefined && EMERGENCY_DESTINATION.test(text)),
+  );
+  const next: Record<string, TurnSection> = { ...turn };
+  const completed: string[] = [];
+  let changed = false;
+  for (const key of written) {
+    const section: MutableTurnSection = { ...next[key] };
+    for (const field of ['addition', 'revision'] as const) {
+      const value = section[field];
+      if (value === undefined) continue;
+      let rewritten = false;
+      const parts: string[] = [];
+      for (const sentence of splitSentences(value)) {
+        const lead = isEligibleSentence(sentence.text) && !EMERGENCY_DESTINATION.test(sentence.text) ? SAFETY_NET_ADVICE.exec(sentence.text) : null;
+        // The lead opens a clause: a capitalised word the previous sentence ran into without a stop.
+        const at = lead?.index ?? 0;
+        const fused = lead !== null && at > 0 && /^\p{Lu}/u.test(sentence.text.slice(at)) && /[\p{L}\p{N}]\s+$/u.test(sentence.text.slice(0, at));
+        const segment = lead ? (fused ? sentence.text.slice(at) : sentence.text) : '';
+        const completion = lead && !EMERGENCY_DESTINATION.test(segment) ? completionOf(segment) : undefined;
+        if (!lead || !completion) {
+          parts.push(`${sentence.text}${sentence.separator}`);
+          continue;
+        }
+        rewritten = true;
+        if (fused)
+          parts.push(
+            `${sentence.text
+              .slice(0, at)
+              .trim()
+              .replace(/[.!?]*$/, '.')}${sentence.separator || ' '}`,
+          );
+        if (!carried) {
+          completed.push(completion);
+          carried = true;
+        }
+      }
+      if (!rewritten) continue;
+      changed = true;
+      const text = parts.join('').trim();
+      if (text.length > 0) section[field] = text;
+      else delete section[field];
+    }
+    if (section.revision === undefined) delete section.contradiction;
+    if (section.addition !== undefined || section.revision !== undefined) next[key] = section;
+    else delete next[key];
+  }
+  if (!changed) return turn;
+  if (completed.length > 0) {
+    const section = next[target] ?? {};
+    const line = completed.join(' ');
+    next[target] = section.addition?.trim() ? { ...section, addition: `${section.addition.trim()} ${line}` } : { ...section, addition: line };
+  }
+  return next;
+}
+
+// =================================================================================================
 // TASK-1079 r17 lane L (f) — a question the clinician asked is not narrated as the patient's
 // =================================================================================================
 
@@ -4044,6 +4197,46 @@ function digitsOf(value: string): string {
   return value.replace(/,/g, '');
 }
 
+/**
+ * TASK-1092 lane W3C (F9, e2e r18) — "The nurse suggested that the tightness on exertion could be
+ * angina …" (Diagnosis) and "The nurse advised to rule out the heart first …" (Plan): the DOCTOR said it;
+ * the nurse's only line was measuring the blood pressure. A sentence that attributes speech to someone
+ * ("The <role> suggested / said / advised …") stands only when a line that role spoke states its words
+ * ({@link REPORTED_SPEECH_MATCH}). With speaker labels a role's lines are the utterances labelled with
+ * it; without them only a third party's attribution can be judged (a doctor's or patient's cannot), by
+ * the transcript sentences that name the role. The patient's own reports are {@link REPORTED_LEAD}'s.
+ */
+const REPORTED_SPEECH_LEAD =
+  /^(?:the )?(doctor|physician|clinician|consultant|nurse|wife|husband|daughter|son|mother|father|companion|caregiver|carer|relative) (?:also |then )?(?:suggested|suggests|said|says|stated|states|mentioned|mentions|explained|explains|advised|advises|told|tells|recommended|recommends|thought|believed|noted|indicated)(?: (?:the patient|us|him|her|them))?(?: that| to)?\b/i;
+const REPORTED_SPEECH_MATCH = 0.5;
+const CLINICIAN_ROLE = /^(?:doctor|physician|clinician|consultant)$/;
+
+function speechAttributionUnsupported(form: string, grounding: TurnGrounding): boolean {
+  const lead = REPORTED_SPEECH_LEAD.exec(form);
+  if (!lead) return false;
+  const role = lead[1]!.toLowerCase();
+  const stems = claimStems(form.slice(lead[0].length));
+  if (stems.length === 0) return false;
+  const labelled = grounding.utterances?.some((utterance) => utterance.speaker) === true;
+  let lines: string[];
+  if (labelled) {
+    const speaks = (speaker: string): boolean =>
+      CLINICIAN_ROLE.test(role) ? /\b(?:doctor|dr|clinician|physician|consultant)\b/i.test(speaker) : new RegExp(`\\b${role}\\b`, 'i').test(speaker);
+    lines = grounding
+      .utterances!.filter((utterance) => utterance.speaker && speaks(utterance.speaker))
+      .flatMap((utterance) => splitSentences(utterance.text).map((s) => s.text));
+  } else {
+    // Without labels who spoke a doctor's or patient's line is unknowable; a third party is judged by the transcript naming them.
+    if (CLINICIAN_ROLE.test(role)) return false;
+    const named = new RegExp(`\\b${role}\\b`, 'i');
+    lines = transcriptSentences(grounding).filter((sentence) => named.test(sentence));
+  }
+  return !lines.some((line) => {
+    const held = new Set(claimStems(line));
+    return stems.filter((stem) => held.has(stem)).length / stems.length >= REPORTED_SPEECH_MATCH;
+  });
+}
+
 function clinicianLines(grounding: TurnGrounding): string[] {
   const utterances = grounding.utterances;
   if (utterances && utterances.some((utterance) => utterance.speaker)) {
@@ -4108,7 +4301,7 @@ function withoutUnspokenNarration(turn: ParsedTurn, grounding: TurnGrounding): P
   return withoutSentencesWhere(turn, (sentence) => {
     const form = narrationForm(sentence);
     if (CONSENT_CLAIM.test(form) && !consentSpoken) return true;
-    return reportedQuestion(form) || changedDoseTaken(sentence);
+    return reportedQuestion(form) || changedDoseTaken(sentence) || speechAttributionUnsupported(form, grounding);
   });
 }
 
@@ -4508,7 +4701,7 @@ export function applyTurn(
   // TASK-1079 r13 lane V (e) — each live sentence in its best section only; r14 lane V (d) — and
   // safety-net advice in the plan; r15 lane V (d) — and a result once, in the results.
   // TASK-1079 r17 lane L (b, e) — and advice the plan carries is not written again under education.
-  const turn = withEducationRepeatsOutOfPlan(
+  const wholeNetted = withEducationRepeatsOutOfPlan(
     withSafetyNetInPlan(
       withSentencesInBestSection(
         withResultsOnceInResults(
@@ -4525,6 +4718,8 @@ export function applyTurn(
     compiled,
     existing,
   );
+  // TASK-1092 lane W3C (F9) — last: a safety-net lead the turn still carries without its destination clause is written whole.
+  const turn = grounding ? withWholeSafetyNet(wholeNetted, compiled, existing, grounding) : wholeNetted;
 
   const sections: LiveSummarySectionDto[] = [];
   const writes: TurnSectionWrite[] = [];
@@ -4575,12 +4770,17 @@ export function applyTurn(
     // TASK-1079 r14 lane V (b, c) — deterministic cleanups of the STORED text: a "no plan" negative
     // beside a plan, and a labelled "Not discussed" line beside a real statement. Like the placeholder
     // above, the cleaned body is then written with `replace`.
+    // TASK-1092 lane W3C (F9) — and a "None stated" the note's other sections contradict by listing them.
+    const elsewhere = compiled.sectionKeys
+      .filter((key) => key !== sectionKey)
+      .flatMap((key) => [existing.get(key) ?? '', turn[key]?.addition ?? '', turn[key]?.revision ?? '']);
     const base = placeholderOnly
       ? ''
-      : withoutSupersededLabelledPlaceholders(planGuarded?.cleanedBases.get(sectionKey) ?? before, [
-          contribution?.addition ?? '',
-          contribution?.revision ?? '',
-        ]);
+      : withoutSupersededLabelledPlaceholders(
+          planGuarded?.cleanedBases.get(sectionKey) ?? before,
+          [contribution?.addition ?? '', contribution?.revision ?? ''],
+          elsewhere,
+        );
     const rewritesBase = !placeholderOnly && base !== before;
     // A revision set aside before the fold (no contradiction, an addition beside it) is still a
     // refusal of the rewrite it asked for; the addition then folds below as the ordinary case.
@@ -4624,7 +4824,7 @@ export function applyTurn(
       }
     } else if (contribution?.addition) {
       // TASK-1079 r14 lane V (b) — a labelled "Not discussed" line beside the section's real statement is not added.
-      const addition = withoutSupersededLabelledPlaceholders(contribution.addition.trim(), [base]);
+      const addition = withoutSupersededLabelledPlaceholders(contribution.addition.trim(), [base], elsewhere);
       // A model restating something it already wrote must not duplicate it. Checked on the stored
       // text rather than trusted from the instruction, because "never repeat" is advice and this
       // is the only place it can be enforced. TASK-1001: per SENTENCE, because a restatement that
