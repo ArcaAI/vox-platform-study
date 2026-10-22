@@ -527,9 +527,47 @@ def _anchor_present(
     if grounded:
         if not any(contains(note, word) for word in grounded):
             return False
-    elif not cited:
+    elif not cited and not _advice_paraphrased(fact, anchors, note, source_text):
         return False
     return _numbers_present(_source_numbers(source), note, note_numbers)
+
+
+#: TASK-1092 w5a N-R19-7 — the fact kinds that are advice: worded freely by the note.
+_ADVICE_KINDS = frozenset({"plan"})
+#: Words of a spoken line that carry none of its advice ("so keep THEM occasional"). A lexicon of
+#: the checker, not a setting.
+_ADVICE_FILLER = frozenset(
+    "them they this that these those with from your very just also then there here what when "
+    "well okay sure".split()
+)
+
+
+def _advice_paraphrased(
+    fact: CriticalFact, anchors: Sequence[str], note: str, source_text: str
+) -> bool:
+    """TASK-1092 w5a N-R19-7 (e2e r19 rerun: "plan fact is not stated in the note: fruit frequency"
+    beside "Small portions of fruit are fine, one serving at a time; keep them occasional"): an
+    advice fact whose ledger term the cited line never says (S73: "So keep them occasional") is
+    stated when the note names one of the term's words AND says what the line says — every content
+    word of the line — in its own sentence, cited or not."""
+    if fact.kind not in _ADVICE_KINDS or not source_text:
+        return False
+    named = [
+        word
+        for anchor in anchors
+        for word in _ANCHOR_WORD.findall(_normalise(anchor))
+        if len(word) >= 4 and word not in _GENERIC_TERM_WORDS and word not in _EMPTY_TERM_WORDS
+    ]
+    said = [
+        word
+        for word in _ANCHOR_WORD.findall(_strip_lead_label(source_text))
+        if len(word) >= 4 and word not in _EMPTY_TERM_WORDS and word not in _ADVICE_FILLER
+    ]
+    return (
+        bool(said)
+        and any(contains(note, word) for word in named)
+        and all(contains(note, word) for word in said)
+    )
 
 
 #: A drug's name as the ASR heard it can carry a merged article or a misspelling ("a statin" →
@@ -2298,6 +2336,43 @@ def _join_citation_runs(text: str) -> str:
         text = joined
 
 
+#: TASK-1092 w5a N-R19-6 — a range of segment labels in one citation part: "S71-S73 E2",
+#: "S71–73 E2", "S71 E2-S73 E2".
+_LABEL_RANGE = re.compile(
+    r"(?<![\w-])(?P<kind>[SA])(?P<a>\d+)(?:\s+(?P<enc_a>E\d+))?\s*[-–—]\s*(?:(?P=kind))?(?P<b>\d+)"
+    r"(?:\s+(?P<enc>E\d+))?(?![\w-])"
+)
+#: The most labels one range is read as: a wider "range" is no citation of lines.
+_MAX_RANGE_LABELS = 8
+
+
+def expand_citation_ranges(plan: NotePlanV1, text: str) -> str:
+    """TASK-1092 w5a N-R19-6 (e2e r19 rerun: "Citation [S71-S73 E2] … does not resolve; it was
+    removed from the note"): a citation of a RANGE of lines cites each of them — "[S71-S73 E2]" is
+    "[S71 E2, S72 E2, S73 E2]" — when every label in it is an input's (and the range is short and
+    ascending); otherwise it is left as written, for the strip to take out as before."""
+    if "[" not in text or not _LABEL_RANGE.search(text):
+        return text
+    known = set(plan.coverage.source_ids)
+
+    def _expand(part: re.Match[str]) -> str:
+        a, b = int(part.group("a")), int(part.group("b"))
+        enc_a, enc = part.group("enc_a"), part.group("enc")
+        if b <= a or b - a + 1 > _MAX_RANGE_LABELS or (enc_a and enc and enc_a != enc):
+            return part.group(0)
+        labels = [f"{part.group('kind')}{n}" for n in range(a, b + 1)]
+        if not all(label in known for label in labels):
+            return part.group(0)
+        tag = enc or enc_a
+        return ", ".join(f"{label} {tag}" if tag else label for label in labels)
+
+    def _bracket(m: re.Match[str]) -> str:
+        expanded = _LABEL_RANGE.sub(_expand, m.group("body"))
+        return f"[{expanded}]" if expanded != m.group("body") else m.group(0)
+
+    return _BRACKET.sub(_bracket, text)
+
+
 def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]]:
     """The text without the citations to a label no input carries (a fact id or segment the model
     made up), and those labels. A citation naming a known label keeps it; so does one naming an
@@ -2355,6 +2430,7 @@ def strip_unknown_citations(plan: NotePlanV1, text: str) -> tuple[str, list[str]
     # the unknown labels are taken out — so neither a raw "[S27" nor a ",," is left behind.
     text = _NESTED_CITATION.sub(_flatten_nested, text)
     text = _join_citation_runs(_UNCLOSED_CITATION.sub(_close_unclosed, text))
+    text = expand_citation_ranges(plan, text)
     cleaned = _BRACKET.sub(_clean, text)
     if removed:
         cleaned = re.sub(r"[ \t]+([.,;:!?])", r"\1", cleaned)

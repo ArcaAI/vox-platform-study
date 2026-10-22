@@ -194,7 +194,10 @@ def test_f3_a_superseded_dose_cited_to_the_continue_line_is_still_the_record() -
     # Metformin went up to 1000 mg today; "500 mg" is the clinic record's, never today's.
     plan = "Increasing Metformin to 1000mg twice daily [S72 E2]. Metformin 500 mg BD [S76 E2]."
     out = _post(ENC2, {"Plan of Care – Current": plan})["Plan of Care – Current"]
-    assert "Earlier record (2026-06-20): Metformin 500 mg BD" in out, out
+    # TASK-1092 w5a N-R19-2 — encounter 1's line S19 states it ("metformin 500 … twice a day"), so
+    # it is encounter 1's statement, not the clinic record's; still never today's.
+    assert "Encounter 1 (2026-10-19 13:02 UTC): Metformin 500 mg BD [S19 E1]" in out, out
+    assert "Earlier record" not in out, out
 
 
 def test_f3_an_earlier_encounters_line_never_makes_it_today() -> None:

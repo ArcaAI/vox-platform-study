@@ -194,7 +194,10 @@ def test_x2_a_finding_unchanged_is_no_plan_claim() -> None:
 
 def test_n7_encounter_1s_complaint_is_re_cited_and_labelled_as_encounter_1() -> None:
     out = _final({r17.COMPLAINTS: r17.V3_COMPLAINTS})[r17.COMPLAINTS]
-    head, _, rest = out.partition("Since this morning")
+    # TASK-1092 w5a N5 — today's lines are written before encounter 1's block, never under its label.
+    rest, _, head = out.partition(f"{r17.E1_LEAD}: ")
+    head = f"{r17.E1_LEAD}: {head}"
+    assert rest.startswith("Since this morning"), out
     assert head.startswith(f"{r17.E1_LEAD}: The patient reported a tightness"), out
     assert "[S58 E2]" not in head, head
     assert "S11 E1" in head  # "Sometimes I feel a little shot of breath with it"
