@@ -16,11 +16,15 @@ const reader = { findEncounterArtifact: async () => ({ content: RECAP, createdAt
 const STARTS: Record<number, Date> = { 1: new Date('2026-10-18T14:36:58Z'), 2: new Date('2026-10-18T14:43:40Z') };
 const intervalLine = async () =>
   (
-    await resolveEarlierEncounters(reader, { id: 'c-1', currentEncounterSeq: 2 }, {
-      timeZone: 'UTC',
-      now: new Date('2026-10-18T14:43:40Z'),
-      encounterStartedAt: async (seq) => STARTS[seq] ?? null,
-    })
+    await resolveEarlierEncounters(
+      reader,
+      { id: 'c-1', currentEncounterSeq: 2 },
+      {
+        timeZone: 'UTC',
+        now: new Date('2026-10-18T14:43:40Z'),
+        encounterStartedAt: async (seq) => STARTS[seq] ?? null,
+      },
+    )
   )
     .split('\n')
     .find((line) => line.startsWith('Interval since last visit'));
@@ -28,7 +32,7 @@ const intervalLine = async () =>
 describe('the live interval rounds exactly as the final note does', () => {
   it('6 min 42 s start to start is 7 minutes, not 6', async () => {
     expect(await intervalLine()).toBe(
-      'Interval since last visit: 7 minutes (Encounter 1 began 7 minutes before this visit began) — write the interval as "7 minutes", never as a clock time.',
+      'Interval since last visit: 7 minutes (Encounter 1 began 7 minutes before this visit began) — write the interval as "7 minutes since the previous visit on 2026-10-18", never as a clock time.',
     );
   });
 

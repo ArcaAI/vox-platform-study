@@ -942,7 +942,7 @@ describe('HarnessInternalService — assemble / composeNotePlan / getNotePlan th
     expect(request).toMatchObject({ tenantId: 't1', consultationId: 'c1', mode: 'final', cache: true, waitForLedgers: false });
     // the clinician's own items and the clinic's readings become cited results; nothing is cut
     expect(request.extras.results).toEqual([
-      { itemId: 'cn-1', versionNumber: 2, text: 'Case note: Patient brought a glucose diary.' },
+      { itemId: 'cn-1', versionNumber: 2, text: 'Case note: Patient brought a glucose diary.', clinicianNote: true, encounterSeq: null },
       { itemId: 'vit-1', versionNumber: 1, text: 'Measured vitals: BP 150/95 mmHg' },
     ]);
     const params = promptAssemblyService.assemble.mock.calls.at(-1)![0] as Record<string, unknown>;

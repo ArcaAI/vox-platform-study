@@ -8,6 +8,7 @@ import {
   type ContextItemDecrypt,
 } from '../context/client-clinical-context';
 import { parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
+import { isQuestionStatement } from '../fact-ledger/fact-statement-question';
 import { cutOffLineId } from '../note-composition/cut-off-line';
 import {
   groupAllergies,
@@ -391,7 +392,7 @@ const REMARK_SUPPORT = 0.5;
 function remarkCitations(fact: LedgerFact, encounter: RecordedFactsEncounter): string[] | null {
   // TASK-1092 w5b (X8, round 19) — a question the clinician asked ("Did you take the aspirin this morning?")
   // states nothing about the drug: never a note on it, dosed or not.
-  if (isQuestion(fact.statement)) return null;
+  if (isQuestionStatement(fact.statement)) return null;
   if (!isUndosedStatement(fact.statement)) return [...fact.citations];
   if (REPLY_LEAD.test(fact.statement) || ANSWER_CLAIM.test(fact.statement)) return null;
   const wanted = contentWords(fact.statement);
@@ -401,17 +402,6 @@ function remarkCitations(fact: LedgerFact, encounter: RecordedFactsEncounter): s
     return wanted.filter((word) => said.some((other) => sameWord(word, other))).length / wanted.length >= REMARK_SUPPORT;
   });
   return supported.length > 0 ? supported : null;
-}
-
-const QUESTION_WORD = /^\s*(?:what|when|where|why|how|which|who|whose|whom)\b/i;
-/** An auxiliary opening a sentence, followed by its subject: "Did you …", "Have you …", "Is the …". "Did not …" is a statement. */
-const QUESTION_AUXILIARY =
-  /^\s*(?:did|do|does|are|is|was|were|have|has|had|can|could|will|would|should|shall|may|might)\s+(?:you|we|i|he|she|they|it|the|your|any|there|this|that|these|those)\b/i;
-
-/** A sentence ending in "?" or opening as one (an interrogative word, or an auxiliary and its subject). */
-function isQuestion(statement: string): boolean {
-  const text = statement.trim();
-  return text.endsWith('?') || QUESTION_WORD.test(text) || QUESTION_AUXILIARY.test(text);
 }
 
 function contentWords(text: string): string[] {

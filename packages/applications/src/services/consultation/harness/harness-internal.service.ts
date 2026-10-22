@@ -39,6 +39,7 @@ import {
   TranscriptionJobType,
   McpServerRepository,
   AiModelRepository,
+  UserRepository,
   type AiModelEntity,
   SYSTEM_TENANT_ID,
   ResourceStatusType,
@@ -70,6 +71,7 @@ import { ConfigResolver } from '../../config-resolver';
 import { HarnessPolicyService } from '../../harness-policy/harness-policy.service';
 import { selectAuthoritativeNoteText } from './prior-visit-summary';
 import { resolveSameDayPrequel, resolveSameDayPrequelTimeZone } from './same-day-prequel';
+import { clinicianNameOf, clinicianNoteResults, noteIdentityOf } from './note-inputs';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
 import { PromptAssemblyService, type AssembledPrompt, type NerEntityForPrompt, type PromptAssemblyParams } from '../prompt/prompt-assembly.service';
 import {
@@ -94,7 +96,8 @@ import {
   NoteModelUnavailableError,
   NoteTemplateUnresolvedError,
   type NoteComposeRequest,
-  type NoteSnapshotText,
+  type NoteIdentity,
+  type NoteSnapshotResult,
   type NoteSourceSnapshot,
 } from '../note-composition/note-input-composer.service';
 import { NoteTokenizerUnavailableError } from '../note-composition/text-token-count.client';
@@ -491,6 +494,9 @@ export class HarnessInternalService extends BaseService {
     // TASK-1092 lane DT — the consultation's Document template, enforced on every delivered note.
     // Optional + trailing; absent ⇒ the note is stored as delivered (the previous behaviour).
     @Optional() @Inject(ExpectedNoteTemplateService) private readonly expectedNoteTemplates?: Pick<ExpectedNoteTemplateService, 'forConsultation'>,
+    // TASK-1092 w6c (R20-8) — the consultation's clinician, named in the note's "prepared by" metadata.
+    // Optional + trailing; absent ⇒ the clinician's name is not stated.
+    @Optional() @Inject(UserRepository) private readonly userRepository?: Pick<UserRepository, 'findById'>,
   ) {
     super(eventEmitter as EventEmitter2, cls, ResourceType.Consultation);
   }
@@ -1963,7 +1969,7 @@ export class HarnessInternalService extends BaseService {
     params: PromptAssemblyParams;
     transcripts: Awaited<ReturnType<ContextItemRepository['findTranscripts']>>;
     caseNoteTexts: string[];
-    noteExtras: { background: NoteSourceSnapshot['background']; results: NoteSnapshotText[] };
+    noteExtras: { background: NoteSourceSnapshot['background']; results: NoteSnapshotResult[]; identity: NoteIdentity | null };
   }> {
     const consultation = await this.consultationRepository.findById(consultationId);
     assertEqualTenants(consultation, { tenantId });
@@ -2115,13 +2121,9 @@ export class HarnessInternalService extends BaseService {
       ...(sameDayPrequel.hasSameDayPrequel ? [{ key: 'same_day_prequel', label: 'Earlier visit(s) today', text: sameDayPrequel.summary }] : []),
     ];
     const materialised = clientCaseNoteRenderings(client.raw.previousVisits);
-    const results: NoteSnapshotText[] = [
-      ...caseNotes
-        .filter((note) => note.content?.trim() && !materialised.has(note.content.trim()))
-        .map((note) => ({ itemId: note.id, versionNumber: note.currentVersionNumber, text: `Case note: ${note.content!.trim()}` })),
-      ...workNotes
-        .filter((note) => note.content?.trim())
-        .map((note) => ({ itemId: note.id, versionNumber: note.currentVersionNumber, text: `Work note: ${note.content!.trim()}` })),
+    const results: NoteSnapshotResult[] = [
+      // TASK-1092 w6c (R20-5) — marked as the clinician's, with the encounter each was written in.
+      ...clinicianNoteResults(caseNotes, workNotes, materialised),
       ...highlightEntities
         .filter((h) => h.exact?.trim())
         .map((h) => ({ itemId: h.id, versionNumber: h.version ?? 1, text: `Highlighted by the clinician: "${h.exact.trim()}"` })),
@@ -2153,7 +2155,10 @@ export class HarnessInternalService extends BaseService {
       ),
     );
 
-    return { consultation: consultation ?? null, params, transcripts, caseNoteTexts, noteExtras: { background, results } };
+    // TASK-1092 w6c (R20-8) — the encounter metadata the template's metadata sections are sourced from.
+    const identity = consultation ? noteIdentityOf(consultation, await clinicianNameOf(this.userRepository, consultation.doctorId)) : null;
+
+    return { consultation: consultation ?? null, params, transcripts, caseNoteTexts, noteExtras: { background, results, identity } };
   }
 
   /**

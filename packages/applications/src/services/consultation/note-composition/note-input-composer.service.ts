@@ -182,6 +182,23 @@ export interface NoteSnapshotText {
   text: string;
 }
 
+/**
+ * One cited `R<n>` result. `clinicianNote` marks the clinician's own case / work note; its `encounterSeq`
+ * is the encounter it was written in (TASK-1092 w6c — the current encounter's notes ride the Today block).
+ */
+export type NoteSnapshotResult = NoteSnapshotText & { clinicVitals?: boolean; encounterSeq?: number | null; clinicianNote?: boolean };
+
+/**
+ * TASK-1092 w6c (R20-8) — the encounter metadata the template's metadata sections use (SOURCE: encounter
+ * metadata only). Each field is stated only when the consultation carries it; none is ever constructed.
+ */
+export interface NoteIdentity {
+  /** The hospital registration / visit number the client supplied at open. */
+  patientRegNo?: string | null;
+  /** The clinician the consultation is attributed to. */
+  clinicianName?: string | null;
+}
+
 export interface NoteSourceSnapshot {
   consultationId: string;
   tenantId: string;
@@ -199,7 +216,7 @@ export interface NoteSourceSnapshot {
    * states supersede for that encounter. `encounterSeq` is the encounter whose `open` stored that
    * set (TASK-1079 r9 D5): a reading spoken in an EARLIER encounter is older and never supersedes it.
    */
-  results: Array<NoteSnapshotText & { clinicVitals?: boolean; encounterSeq?: number | null }>;
+  results: NoteSnapshotResult[];
   /** Uploaded-audio transcripts (`A<n>`), oldest first, with the encounter they were attached in. */
   attachmentTranscripts: Array<NoteSnapshotText & { encounterSeq: number | null }>;
   /** The latest note and its latest AI version, for the clinician / AI split. */
@@ -209,6 +226,8 @@ export interface NoteSourceSnapshot {
    * every line is dated before it is labelled as history. Absent ⇒ never relabelled.
    */
   consultationDay?: string | null;
+  /** TASK-1092 w6c (R20-8) — the encounter metadata (registration number, clinician); absent ⇒ none supplied. */
+  identity?: NoteIdentity | null;
 }
 
 export interface NoteCompositionSettings extends NoteBudgetSettings {
@@ -753,6 +772,10 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   // transcript label, the final note wrote the doctor's follow-up interval ("4 weeks") in its place.
   const intervalLine = intervalSinceLastVisitLine(encounters, snapshot.headings);
   if (intervalLine) todayLines.unshift(intervalLine);
+  // TASK-1092 w6c (R20-8) — the encounter metadata the template's metadata sections are sourced from.
+  todayLines.push(...encounterMetadataLines(snapshot.identity, snapshot.consultationDay, snapshot.headings));
+  // TASK-1092 w6c (R20-5) — the clinician's own notes of the CURRENT encounter are this visit's facts.
+  todayLines.push(...currentClinicianNoteLines(snapshot.results, currentEncounter?.seq ?? Math.max(1, ...encounters.map((e) => e.seq)), labelOf));
   const todayItems = [...new Map(todayFacts.map((entry) => [entry.ledgerItemId, ref(entry.ledgerItemId, entry.ledgerVersion)])).values()];
   const today: BlockDraft | null =
     todayLines.length > 0
@@ -898,11 +921,68 @@ function intervalSinceLastVisitLine(encounters: readonly NoteSnapshotEncounter[]
     return `Encounter ${encounter.seq}${time ? ` (${time})` : ''}`;
   };
   const heading = headings.find((entry) => /\binterval\b/i.test(entry.title));
+  // TASK-1092 w6c (R20-8) — the template asks for the date the interval runs from, never its clock time.
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(previous.startedAt ?? '')?.[0];
+  const written = day ? `${elapsed} since the previous visit on ${day}` : elapsed;
   return (
     `Interval since last visit: ${elapsed} — from ${at(previous)} to ${at(current)} of this consultation. ` +
-    `${heading ? `Under ${heading.title} write` : 'Write the interval as'} "${elapsed}". ` +
+    `${heading ? `Under ${heading.title} write` : 'Write the interval as'} "${written}". ` +
     'A review or follow-up interval the doctor states (for example "review in four weeks") is when the next visit is due: write it under the follow-up or plan heading, never as this interval.'
   );
+}
+
+/** The headings a template gives its metadata sections (SOURCE: encounter metadata). */
+const IDENTIFIER_HEADING = /\bidentifiers?\b|\bdemographics?\b|\bpatient (?:details|information)\b/i;
+const PREPARER_HEADING = /\bprepared by\b|\bsignator(?:y|ies)\b|\bsigned by\b/i;
+
+/**
+ * TASK-1092 w6c (R20-8) — the encounter metadata, stated and routed to the heading that is sourced from
+ * it. Only what the consultation carries is stated; "Not discussed" stays right for the rest.
+ */
+function encounterMetadataLines(
+  identity: NoteIdentity | null | undefined,
+  consultationDay: string | null | undefined,
+  headings: readonly NoteHeading[],
+): string[] {
+  if (!identity) return [];
+  const lines: string[] = [];
+  const regNo = identity.patientRegNo?.trim();
+  if (regNo) {
+    const owner = headings.find((heading) => IDENTIFIER_HEADING.test(heading.title));
+    lines.push(
+      `Encounter metadata (supplied when the consultation opened, not from the transcript) — Hospital/visit number: ${regNo}${consultationDay ? `; Date of review: ${consultationDay}` : ''}. ` +
+        `${owner ? `Under ${owner.title} write` : 'Where the note states the patient identifiers, write'} these exactly, and no identifier this metadata does not supply.`,
+    );
+  }
+  const clinician = identity.clinicianName?.trim();
+  if (clinician) {
+    const owner = headings.find((heading) => PREPARER_HEADING.test(heading.title));
+    lines.push(
+      `Prepared by: ${clinician} (the clinician of this consultation, from the encounter metadata). ` +
+        `${owner ? `Under ${owner.title} write` : 'Where the note names who prepared it, write'} "${clinician}" as the preparer; it is not a signature.`,
+    );
+  }
+  return lines;
+}
+
+const NOTE_SOURCE_PREFIX = /^(?:case|work) note:\s*/i;
+
+/**
+ * TASK-1092 w6c (R20-5) — the clinician's own case / work notes written in the CURRENT encounter (a note
+ * with no encounter stamp is the current one's), each cited to its `R<n>`. Round 20's encounter 2 note
+ * ("stress test referral to cardiology; diet counselling booked") sat as one more line of the Results
+ * block and reached no version of the AI note.
+ */
+function currentClinicianNoteLines(results: readonly NoteSnapshotResult[], current: number, labelOf: ReadonlyMap<string, string>): string[] {
+  return results.flatMap((result) => {
+    if (!result.clinicianNote || !result.text.trim()) return [];
+    if (typeof result.encounterSeq === 'number' && result.encounterSeq !== current) return [];
+    const label = labelOf.get(result.itemId);
+    const text = result.text.trim().replace(NOTE_SOURCE_PREFIX, '');
+    return [
+      `Clinician's note for this visit (Encounter ${current})${label ? ` [${label}]` : ''}: ${text} — part of this visit's record; write it under the heading it belongs to.`,
+    ];
+  });
 }
 
 /** TASK-1076 item 1 — how to write a stated reading an earlier encounter of the consultation carries. `null` when none. */
@@ -1237,6 +1317,8 @@ function digestOf(snapshot: NoteSourceSnapshot, mode: NotePlanMode, sections: re
     `model:${snapshot.model.slug}:${snapshot.model.contextWindow}`,
     `background:${sha256(JSON.stringify(snapshot.background))}`,
     `results:${sha256(JSON.stringify(snapshot.results.map((r) => r.text)))}`,
+    // Only when supplied, so a plan composed without identity keeps its digest.
+    ...(snapshot.identity ? [`identity:${sha256(JSON.stringify(snapshot.identity))}`] : []),
     `system:${sha256(system)}`,
     // Only when withheld, so a carried plan's digest is unchanged.
     ...(carryAiDraft ? [] : ['ai_draft:withheld']),
@@ -1560,7 +1642,7 @@ export interface NoteComposeRequest {
    */
   documentTemplateSlug?: string | null;
   /** Inputs the caller has already rendered: background history and extra cited items. */
-  extras?: { background?: NoteSourceSnapshot['background']; results?: NoteSnapshotText[] };
+  extras?: { background?: NoteSourceSnapshot['background']; results?: NoteSnapshotResult[]; identity?: NoteIdentity | null };
   /**
    * The system message, or a function composing it beside the (uncounted) verbatim blocks. The
    * function may also return the composer's governance of it (TASK-1047 FC-2).
@@ -2311,6 +2393,7 @@ export class NoteInputComposerService {
       attachmentTranscripts,
       draft,
       consultationDay,
+      ...(request.extras?.identity ? { identity: request.extras.identity } : {}),
     };
   }
 

@@ -63,7 +63,7 @@ describe('resolveEarlierEncounters', () => {
         '- ECG and troponin today.',
         // TASK-1073 D-1 — the most recent previous encounter states the interval and the plan to review.
         // TASK-1075 item 5 — as a duration, never a clock time.
-        'Interval since last visit: 30 minutes (Encounter 2 ended 30 minutes before this visit began) — write the interval as "30 minutes", never as a clock time.',
+        'Interval since last visit: 30 minutes (Encounter 2 ended 30 minutes before this visit began) — write the interval as "30 minutes since the previous visit on 2026-10-14", never as a clock time.',
         'Previous plan to review at this visit (from this encounter):',
         '- ECG and troponin today.',
       ].join('\n'),

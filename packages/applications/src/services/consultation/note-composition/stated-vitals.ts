@@ -103,7 +103,8 @@ export function readingsStatedIn(lines: ReadonlyArray<{ label: string; text: str
 }
 
 const BP_NAMED = new RegExp(`${NO_LETTER_BEFORE}(?:bp|b\\.p\\.?|blood pressure)${NO_LETTER_AFTER}`);
-const PAIRED_VALUE = /(?<![\d/.])(\d{2,3})\s*\/\s*(\d{2,3})(?![\d/]|\.\d)/g;
+// TASK-1092 w6c — "152 over 94" reads out the same pair as "152/94" (the BP pattern above already accepts `over`).
+const PAIRED_VALUE = /(?<![\d/.])(\d{2,3})\s*(?:\/|\bover\b)\s*(\d{2,3})(?![\d/]|\.\d)/g;
 
 /**
  * TASK-1079 r14 — a line that names the blood pressure and reads its value out in a later sentence

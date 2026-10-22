@@ -25,7 +25,7 @@ describe('the live interval is measured start to start, like the final note', ()
     expect(
       await intervalLine({ timeZone: 'UTC', now: new Date('2026-10-18T14:42:19Z'), encounterStartedAt: async (seq) => STARTS[seq] ?? null }),
     ).toBe(
-      'Interval since last visit: 5 minutes (Encounter 1 began 5 minutes before this visit began) — write the interval as "5 minutes", never as a clock time.',
+      'Interval since last visit: 5 minutes (Encounter 1 began 5 minutes before this visit began) — write the interval as "5 minutes since the previous visit on 2026-10-18", never as a clock time.',
     );
   });
 
