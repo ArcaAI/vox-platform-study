@@ -94,7 +94,7 @@ function needsResidency(row: LifecycleRow): boolean {
   return residencyServiceOf({ servedBy: row.servedBy ?? '', provider: row.provider ?? null }) !== null;
 }
 
-const SERVICE_STATES: ReadonlySet<string> = new Set<ModelServiceState>(['loaded', 'loading', 'unloading', 'not_loaded', 'failed']);
+const SERVICE_STATES: ReadonlySet<string> = new Set<ModelServiceState>(['loaded', 'loading', 'unloading', 'not_loaded', 'failed', 'unknown']);
 
 /** Index the status-only snapshot the way `indexResidencyCatalogue` indexes the full catalogue — state only, no placement. */
 function indexResidencyStates(snapshot: ModelResidencyStateSnapshot): ResidencyIndex {

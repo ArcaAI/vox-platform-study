@@ -24,7 +24,7 @@ export const MODEL_LIFECYCLE_STATUSES = [
 export type ModelLifecycleStatus = (typeof MODEL_LIFECYCLE_STATUSES)[number];
 
 /** Residency states a service reports for one model (TASK-1005 + TASK-1019 `failed`). */
-export type ModelServiceState = 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed';
+export type ModelServiceState = 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed' | 'unknown';
 
 export interface ModelServiceStatus {
   /** `stt` | `stt-worker` | `nlp` | `lm-studio` */

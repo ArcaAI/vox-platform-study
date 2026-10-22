@@ -283,8 +283,10 @@ export class ModelResidencyCatalogueModel {
   modelRef!: string | null;
   @ApiProperty({ nullable: true, type: String }) format!: string | null;
   @ApiProperty({
-    enum: ['loaded', 'loading', 'unloading', 'not_loaded', 'failed'],
-    description: '`failed` = the last load of this model raised and nothing has cleared it yet (a later load or unload does). `error` says why.',
+    enum: ['loaded', 'loading', 'unloading', 'not_loaded', 'failed', 'unknown'],
+    description:
+      '`failed` = the last load of this model raised and nothing has cleared it yet (a later load or unload does). `error` says why. ' +
+      '`unknown` = the service\'s host agent did not answer (its report is stale or never arrived) and nothing else is known about this row.',
   })
   status!: CatalogueModelStatus;
   @ApiProperty({ type: ModelResidencyLoadError, nullable: true, description: 'Set only while `status` is `failed`.' })

@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { MODEL_LIFECYCLE_STATUSES, type ModelLifecycleStatus, type ModelServiceState } from '../lifecycle/model-lifecycle.types';
 
-const SERVICE_STATES: ModelServiceState[] = ['loaded', 'loading', 'unloading', 'not_loaded', 'failed'];
+const SERVICE_STATES: ModelServiceState[] = ['loaded', 'loading', 'unloading', 'not_loaded', 'failed', 'unknown'];
 
 export class ModelServiceErrorResponse {
   @ApiProperty({ description: 'Stable failure code the service reported (for example `CUDA_OOM`).', example: 'CUDA_OOM' })

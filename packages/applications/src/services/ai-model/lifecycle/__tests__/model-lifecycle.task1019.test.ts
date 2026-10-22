@@ -232,3 +232,18 @@ describe('ModelLifecycleService.forRows', () => {
     expect(out.get('m-1')?.status).toBe('NOT_APPLICABLE');
   });
 });
+
+describe('TASK-1094 M13 — a host agent that did not answer is not "Not downloaded"', () => {
+  const lmStudioRow = () => row({ servedBy: 'lm-studio', provider: 'lm-studio', availability: AiModelAvailability.MISSING });
+
+  it('an LM Studio row whose service state is unknown reads NOT_OBSERVED, not NOT_DOWNLOADED', () => {
+    const lc = deriveModelLifecycle(lmStudioRow(), idx([{ service: 'lm-studio', status: 'unknown' }]), OPTS);
+    expect(lc.status).toBe('NOT_OBSERVED');
+    expect(lc.services[0].state).toBe('unknown');
+  });
+
+  it('a resident LM Studio row is SERVING whatever the bucket inventory says', () => {
+    const lc = deriveModelLifecycle(lmStudioRow(), idx([{ service: 'lm-studio', status: 'loaded' }]), OPTS);
+    expect(lc.status).toBe('SERVING');
+  });
+});

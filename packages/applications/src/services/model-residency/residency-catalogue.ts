@@ -182,7 +182,7 @@ export interface CpuReading {
 const CPU_SEGMENTS: readonly ResidencyCpuServiceName[] = [...CATALOGUE_SERVICES, 'gateway', 'other'];
 const CPU_SEGMENT_LABELS: Record<'gateway' | 'other', string> = { gateway: 'Gateway', other: 'Other workloads & system' };
 
-const STATUS_ORDER: Record<CatalogueModelStatus, number> = { loaded: 0, loading: 1, unloading: 2, failed: 3, not_loaded: 4 };
+const STATUS_ORDER: Record<CatalogueModelStatus, number> = { loaded: 0, loading: 1, unloading: 2, failed: 3, not_loaded: 4, unknown: 5 };
 const SUGGESTION_LIMIT = 20;
 const EMPTY_USAGE: ModelResidencyUsage = {
   agentCount: 0,
@@ -526,7 +526,10 @@ function modelRow(
   const primary = entries[0];
   const loading = modelRef !== null && input.loading.some((op) => op.service === service && op.modelRef === modelRef);
   // A resident instance or a load in progress outranks an old failure: the failure is only news while nothing else is going on.
-  const status: CatalogueModelStatus = primary ? primary.state : loading ? 'loading' : failure ? 'failed' : 'not_loaded';
+  // TASK-1094 M13 — no resident entry, load or failure is "not loaded" only when the service's agent ANSWERED; a stale or
+  // never-arrived report says nothing, so the row is `unknown` (the agent's own last-known entries above still win).
+  const agentSilent = isControlled(service) && input.staleServices.includes(service);
+  const status: CatalogueModelStatus = primary ? primary.state : loading ? 'loading' : failure ? 'failed' : agentSilent ? 'unknown' : 'not_loaded';
   const aiModelId = model?.id ?? primary?.aiModelId ?? failure?.aiModelId ?? null;
 
   const measuredEntries = entries.filter((e) => e.bytesSource === 'measured' && e.bytes !== null);
