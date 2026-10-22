@@ -167,7 +167,7 @@ function InvocationTest({ agent }: { agent: Agent }) {
 
   const fields = [
     ...plan.variableNames.map((name) => ({ key: valueKey('variable', name), label: name, hint: 'Prompt value' })),
-    ...plan.contextPaths.map((path) => ({ key: valueKey('context', path), label: `context.${path}`, hint: 'Context the prompt reads' })),
+    ...plan.contextPaths.map((path) => ({ key: valueKey('context', path), label: plan.contextLabels[path] ?? `context.${path}`, hint: 'Consultation context the prompt reads' })),
     ...plan.inputFields.map((name) => ({ key: valueKey('input', name), label: name, hint: 'Input field' })),
   ];
   const anyValue = Object.values(values).some((value) => value.trim()) || !!context;

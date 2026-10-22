@@ -32,6 +32,9 @@ export interface AgentPublishDialogProps {
   onOpenTest?: () => void;
 }
 
+/** TASK-1094 — one frame for both steps (rule 11 §3 large dialog): only the body scrolls, the footer never moves. */
+const PUBLISH_DIALOG_FRAME = 'flex h-[70vh] flex-col sm:max-w-[70vw]';
+
 export function AgentPublishDialog({ open, onOpenChange, onConfirm, confirming, agent, published, activeAgent, onOpenTest }: AgentPublishDialogProps) {
   const [activate, setActivate] = useState(true);
   // TASK-965 WS-1 (AG-6) — the switch is a per-open decision, never remembered across opens: the
@@ -51,7 +54,7 @@ export function AgentPublishDialog({ open, onOpenChange, onConfirm, confirming, 
       // only thing that scrolls. The confirm step below stays a short dialog, because it still is
       // one.
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex h-[70vh] flex-col sm:max-w-[70vw]">
+        <DialogContent className={PUBLISH_DIALOG_FRAME}>
           <DialogHeader className="shrink-0">
             <DialogTitle>{published.name} is published</DialogTitle>
             <DialogDescription>
@@ -84,21 +87,25 @@ export function AgentPublishDialog({ open, onOpenChange, onConfirm, confirming, 
   }
 
   return (
+    // TASK-1094 — the confirm step uses the SAME fixed frame as the published step, so on success the
+    // footer does not jump: "Done" lands exactly where "Publish" was, never on a different control.
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent className={PUBLISH_DIALOG_FRAME}>
+        <DialogHeader className="shrink-0">
           <DialogTitle>Publish {agent.name}?</DialogTitle>
           <DialogDescription>Publishing compiles and freezes this version — it can no longer be edited. Further changes create a new version.</DialogDescription>
         </DialogHeader>
-        <PublishChanges agent={agent} activeAgent={activeAgent ?? null} onOpenTest={onOpenTest} />
-        <Field orientation="horizontal">
-          <FieldContent>
-            <FieldLabel htmlFor="agent-publish-activate">Make this the active version</FieldLabel>
-            <FieldDescription>New invocations resolve this version immediately, demoting the current active version.</FieldDescription>
-          </FieldContent>
-          <Switch id="agent-publish-activate" checked={activate} onCheckedChange={setActivate} />
-        </Field>
-        <DialogFooter>
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+          <PublishChanges agent={agent} activeAgent={activeAgent ?? null} onOpenTest={onOpenTest} />
+          <Field orientation="horizontal">
+            <FieldContent>
+              <FieldLabel htmlFor="agent-publish-activate">Make this the active version</FieldLabel>
+              <FieldDescription>New invocations resolve this version immediately, demoting the current active version.</FieldDescription>
+            </FieldContent>
+            <Switch id="agent-publish-activate" checked={activate} onCheckedChange={setActivate} />
+          </Field>
+        </div>
+        <DialogFooter className="shrink-0">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={confirming}>
             Cancel
           </Button>

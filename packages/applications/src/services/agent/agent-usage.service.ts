@@ -37,6 +37,15 @@ function pinsAgentVersion(compiledConfig: unknown, slug: string, versionNumber: 
   return false;
 }
 
+/** TASK-1094 M11 — does this artifact name `slug` in any `core.agent` node (pinned or unpinned)? */
+export function referencesAgentSlug(compiledConfig: unknown, slug: string): boolean {
+  for (const node of compiledNodes(compiledConfig)) {
+    if (node.type !== 'core.agent') continue;
+    if (asRecord(asRecord(node.config)?.agentRef)?.slug === slug) return true;
+  }
+  return false;
+}
+
 /**
  * TASK-1036 OD-21 — "used by N published workflows".
  *

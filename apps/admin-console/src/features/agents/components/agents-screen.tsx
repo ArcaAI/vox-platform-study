@@ -1,13 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconFilterOff, IconPlayerPlay, IconPlus, IconRobot, IconUpload } from '@tabler/icons-react';
+import { IconArchive, IconArrowBackUp, IconFilterOff, IconPlayerPlay, IconPlus, IconRobot, IconUpload } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { parseAsString, useQueryState } from 'nuqs';
 import type { ColumnDef, SortRule } from '@arcaai/ui';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
+import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
+import { Switch } from '@arcaai/ui/components/shadcn/switch';
 import { AdminDataGrid, useAdminGridParams } from '@/shared/data/admin-data-grid';
 import type { FilterOption } from '@/shared/data/filter-bar';
 import { formatNumber, formatRelativeTime } from '@/shared/format';
@@ -17,7 +19,20 @@ import { StatusFooter } from '@/shared/page/status-footer';
 import { EmptyState } from '@/shared/state/empty-state';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import { ActiveBadge, AssignmentBadges, LifecycleStatusBadge, OriginBadge } from '@/shared/versioning';
-import { AGENT_TASKS, AGENT_TASK_LABEL, useAgent, useAgentLineages, useImportAgent, type AgentLineage, type AgentTask } from '../api';
+import {
+  AGENT_TASKS,
+  AGENT_TASK_LABEL,
+  archiveBlockersFrom,
+  useAgent,
+  useAgentLineages,
+  useArchiveAgentLineage,
+  useImportAgent,
+  useRestoreAgentLineage,
+  type AgentArchiveBlockers,
+  type AgentLineage,
+  type AgentTask,
+} from '../api';
+import { AgentArchiveDialog } from './agent-archive-dialog';
 import { AGENT_DRAWER_TABS, AgentLineageDrawer, problemToast } from './agent-detail';
 import { AgentHiddenBadge, AgentTaskBadge } from './agent-status-badge';
 import { CreateAgentWizard } from './create-agent-wizard';
@@ -153,10 +168,12 @@ function AgentsBody() {
   const taskValue = Array.isArray(taskFilter?.value) ? taskFilter?.value.map(String)[0] : taskFilter?.value ? String(taskFilter.value) : undefined;
   const task = (AGENT_TASKS as readonly string[]).includes(taskValue ?? '') ? (taskValue as AgentTask) : undefined;
 
+  // TASK-1094 M11 (OD-1) — archived lineages are hidden by default; this swaps the register.
+  const [showArchived, setShowArchived] = useState(false);
   const listParams = useMemo(() => {
     const { filters: _filters, sort: _sort, ...rest } = query.listParams;
-    return { ...rest, ...(task ? { task } : {}) };
-  }, [query.listParams, task]);
+    return { ...rest, ...(task ? { task } : {}), ...(showArchived ? { archived: true } : {}) };
+  }, [query.listParams, task, showArchived]);
 
   const lineagesQuery = useAgentLineages(listParams);
   const rows = useMemo(() => lineagesQuery.data?.data ?? [], [lineagesQuery.data]);
@@ -164,6 +181,40 @@ function AgentsBody() {
   const versionsOnPage = rows.reduce((sum, lineage) => sum + lineage.versionCount, 0);
 
   const selected = useMemo(() => rows.find((lineage) => lineage.slug === selectedSlug) ?? null, [rows, selectedSlug]);
+
+  const { mutateAsync: archiveAsync, isPending: archivePending } = useArchiveAgentLineage();
+  const { mutateAsync: restoreAsync, isPending: restorePending } = useRestoreAgentLineage();
+  const [archiveTarget, setArchiveTarget] = useState<AgentLineage | null>(null);
+  const [archiveBlockers, setArchiveBlockers] = useState<AgentArchiveBlockers | null>(null);
+  const openArchive = useCallback(
+    (lineage: AgentLineage) => {
+      setArchiveBlockers(null);
+      setArchiveTarget(lineage);
+    },
+    [setArchiveBlockers, setArchiveTarget],
+  );
+  async function confirmArchive() {
+    if (!archiveTarget) return;
+    try {
+      await archiveAsync(archiveTarget.slug);
+      toast.success(`Archived ${archiveTarget.name}. Restore it from “Show archived”.`);
+      setArchiveTarget(null);
+    } catch (error) {
+      // A 409 AGENT_IN_USE keeps the dialog open and lists what the gateway named.
+      const blockers = archiveBlockersFrom(error);
+      if (blockers) setArchiveBlockers(blockers);
+      else problemToast(error, `Could not archive ${archiveTarget.name}.`);
+    }
+  }
+  const handleRestore = useCallback(
+    (lineage: AgentLineage) => {
+      restoreAsync(lineage.slug).then(
+        () => toast.success(`Restored ${lineage.name}.`),
+        (error: unknown) => problemToast(error, `Could not restore ${lineage.name}.`),
+      );
+    },
+    [restoreAsync],
+  );
 
   const importAgent = useImportAgent();
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -318,24 +369,65 @@ function AgentsBody() {
         enableHiding: false,
         size: 96,
         meta: { label: 'Test' },
-        cell: ({ row }) => (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-label={`Test ${row.original.name}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              openDrawer(row.original.slug, 'test');
-            }}
-          >
-            <IconPlayerPlay aria-hidden className="size-4" />
-            Test
-          </Button>
-        ),
+        cell: ({ row }) =>
+          showArchived ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label={`Restore ${row.original.name}`}
+              disabled={restorePending}
+              onClick={(event) => {
+                event.stopPropagation();
+                handleRestore(row.original);
+              }}
+            >
+              <IconArrowBackUp aria-hidden className="size-4" />
+              Restore
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-label={`Test ${row.original.name}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                openDrawer(row.original.slug, 'test');
+              }}
+            >
+              <IconPlayerPlay aria-hidden className="size-4" />
+              Test
+            </Button>
+          ),
+      },
+      {
+        // TASK-1094 M11 (OD-1) — archive the whole lineage (confirm dialog; refused while in use).
+        id: 'archive',
+        header: () => <span className="sr-only">Archive</span>,
+        enableSorting: false,
+        enableHiding: false,
+        size: 56,
+        meta: { label: 'Archive' },
+        cell: ({ row }) =>
+          showArchived || row.original.hidden ? null : (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label={`Archive ${row.original.name}`}
+              title="Archive"
+              onClick={(event) => {
+                event.stopPropagation();
+                openArchive(row.original);
+              }}
+            >
+              <IconArchive aria-hidden className="size-4" />
+            </Button>
+          ),
       },
     ],
-    [selectedSlug, openDrawer],
+    [selectedSlug, openDrawer, showArchived, restorePending, handleRestore, openArchive],
   );
 
   return (
@@ -359,6 +451,12 @@ function AgentsBody() {
             }
             actions={
               <>
+                <div className="flex items-center gap-2">
+                  <Switch id="agents-show-archived" checked={showArchived} onCheckedChange={setShowArchived} aria-label="Show archived" />
+                  <Label htmlFor="agents-show-archived" className="text-sm font-normal">
+                    Show archived
+                  </Label>
+                </div>
                 {/* The file input is the control; the button is its visible label — the
                     workflow-studio toolbar pattern. */}
                 <input
@@ -404,8 +502,11 @@ function AgentsBody() {
           isBusy={lineagesQuery.isFetching && !lineagesQuery.isLoading}
           error={lineagesQuery.error}
           onRetry={() => void lineagesQuery.refetch()}
-          onRowClick={(row) => openDrawer(row.slug)}
+          onRowClick={showArchived ? undefined : (row) => openDrawer(row.slug)}
           emptyState={
+            showArchived ? (
+              <EmptyState icon={IconArchive} title="No archived agents" description="Archived agents appear here and can be restored. Turn off “Show archived” to see the live list." />
+            ) : (
             <EmptyState
               icon={IconRobot}
               title="No agents yet"
@@ -417,6 +518,7 @@ function AgentsBody() {
                 </Button>
               }
             />
+            )
           }
           emptyFilteredState={
             <EmptyState
@@ -434,6 +536,18 @@ function AgentsBody() {
         />
       </ScreenTemplate>
 
+      <AgentArchiveDialog
+        open={archiveTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setArchiveTarget(null);
+        }}
+        name={archiveTarget?.name ?? ''}
+        slug={archiveTarget?.slug ?? ''}
+        assignment={archiveTarget?.assignment}
+        blockers={archiveBlockers}
+        isPending={archivePending}
+        onConfirm={confirmArchive}
+      />
       <CreateAgentWizard
         open={creating}
         onOpenChange={setCreating}

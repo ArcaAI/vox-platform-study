@@ -776,6 +776,27 @@
         ],
         "type": "object"
       },
+      "AgentArchiveResponse": {
+        "properties": {
+          "archived": {
+            "description": "true after archive, false after restore.",
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "versionCount": {
+            "description": "How many version rows of the lineage changed state.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "slug",
+          "archived",
+          "versionCount"
+        ],
+        "type": "object"
+      },
       "AgentAssignmentResponse": {
         "properties": {
           "agentSlug": {
@@ -1103,6 +1124,10 @@
             "nullable": true,
             "type": "object"
           },
+          "archived": {
+            "description": "TASK-1094 — true when the lineage is ARCHIVED (listed only with `archived=true`).",
+            "type": "boolean"
+          },
           "assignment": {
             "$ref": "#/components/schemas/AgentLineageAssignmentResponse"
           },
@@ -1373,6 +1398,13 @@
           "publishedAt": {
             "nullable": true,
             "type": "string"
+          },
+          "requiredVariables": {
+            "description": "TASK-1094 M9 — placeholder paths an invocation of this (published) version must supply: frozen at publish, recomputed from the artifact for rows published before the stamp; `[]` for a draft.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "resourceStatus": {
             "type": "string"
@@ -40161,6 +40193,15 @@
               ],
               "type": "string"
             }
+          },
+          {
+            "description": "List ARCHIVED lineages instead of live ones (default false).",
+            "in": "query",
+            "name": "archived",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -40858,6 +40899,53 @@
         ]
       }
     },
+    "/api/v1/admin/agents/{slug}/archive": {
+      "post": {
+        "description": "Soft and reversible: every live version row of the slug is set ARCHIVED, so the lineage leaves the register (list it with `GET admin/agents/lineages?archived=true`), the invocation plane and assignment resolution. Refused with 409 `AGENT_IN_USE` while the slug is assigned in this tenant or named by a `core.agent` node of a PUBLISHED workflow version; the body lists `blockers.assignments` and `blockers.workflows`.",
+        "operationId": "AgentAdminController_archiveLineage",
+        "parameters": [
+          {
+            "description": "The caller tenant’s own agent lineage slug.",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentArchiveResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "No live lineage with this slug in the caller tenant (also returned for another tenant’s agent)."
+          },
+          "409": {
+            "description": "`AGENT_IN_USE` — still assigned or referenced by a PUBLISHED workflow; `blockers` lists both."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Archive an agent lineage (all versions of the slug)",
+        "tags": [
+          "admin-agents"
+        ]
+      }
+    },
     "/api/v1/admin/agents/{slug}/clone": {
       "post": {
         "description": "Creates a DRAFT under `newSlug`, copying the source’s configuration and recording where it came from. Reusing the source slug in the same tenant is refused — that would be a new VERSION, which `POST {id}/versions` already is. A same-tenant clone keeps every binding, eval gate included; a clone into ANOTHER tenant (SUPER_ADMIN only) re-resolves the model by slug there and refuses a tenant-owned template or MCP binding rather than writing one the target cannot read.",
@@ -40972,6 +41060,50 @@
           }
         ],
         "summary": "Export one agent version as a portable JSON bundle",
+        "tags": [
+          "admin-agents"
+        ]
+      }
+    },
+    "/api/v1/admin/agents/{slug}/restore": {
+      "post": {
+        "description": "Every ARCHIVED version row of the slug returns to ENABLED, with its publish state and ACTIVE version unchanged.",
+        "operationId": "AgentAdminController_restoreLineage",
+        "parameters": [
+          {
+            "description": "The caller tenant’s own archived agent lineage slug.",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentArchiveResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "No archived lineage with this slug in the caller tenant (also returned for another tenant’s agent)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Restore an archived agent lineage",
         "tags": [
           "admin-agents"
         ]

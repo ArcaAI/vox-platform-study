@@ -9,6 +9,7 @@ import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
 import { Switch } from '@arcaai/ui/components/shadcn/switch';
 import { useModelCatalogue, type CatalogueAsrProfile } from '@/shared/catalog';
+import { numberRangeProblem } from '@/shared/agent-wizard/number-range';
 // TASK-949 L1 — the schema walk moved to `shared/` so the workflow studio's read-only
 // `AgentParametersView` reads the same per-task contract this editor does. A feature may not
 // import another feature, and two copies of `setPath` would be two ways to drop a knob.
@@ -184,6 +185,9 @@ function ScalarField({
     );
   }
   if (type === 'number' || type === 'integer') {
+    // TASK-1094 — an out-of-range value is named inline (the min/max attributes alone show nothing).
+    const problem = numberRangeProblem(schema, value);
+    const describedBy = [combinedDescription ? `${id}-desc` : null, problem ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
     return (
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={id}>{labelOf(name)}</Label>
@@ -196,12 +200,18 @@ function ScalarField({
           max={typeof schema.maximum === 'number' ? schema.maximum : undefined}
           step={type === 'integer' ? 1 : 'any'}
           readOnly={readOnly}
-          aria-describedby={combinedDescription ? `${id}-desc` : undefined}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={describedBy}
           onChange={(event) => onChange(event.target.value === '' ? undefined : Number(event.target.value))}
         />
         {combinedDescription ? (
           <p id={`${id}-desc`} className="text-muted-foreground text-xs">
             {combinedDescription}
+          </p>
+        ) : null}
+        {problem ? (
+          <p id={`${id}-error`} className="text-destructive text-sm">
+            {problem}
           </p>
         ) : null}
       </div>

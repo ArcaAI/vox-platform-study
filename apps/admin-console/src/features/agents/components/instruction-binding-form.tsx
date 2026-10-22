@@ -191,6 +191,12 @@ export function InstructionBindingForm({ value, onChange, disabled, findings = N
     onChange({ ...value, ...next });
   }
 
+  // TASK-1094 — an inline system prompt that HAD text and was emptied says so inline. A fresh,
+  // never-typed prompt stays quiet: the wizard already holds Next until one is written.
+  const promptEmpty = value.mode === 'inline' && value.systemPrompt.trim().length === 0;
+  const [promptSeen, setPromptSeen] = useState(!promptEmpty);
+  if (!promptEmpty && !promptSeen) setPromptSeen(true);
+
   // TASK-1036 W3 — the approved version is stamped when a template is CHOSEN (never when a stored
   // agent merely loads it), so a saved `null` is not rewritten behind the author's back. Read from
   // the picker's own cached list (same query key), so no second fetch.
@@ -268,6 +274,11 @@ export function InstructionBindingForm({ value, onChange, disabled, findings = N
           minLines={8}
           disabled={disabled}
         />
+      ) : null}
+      {promptEmpty && promptSeen ? (
+        <p role="alert" className="text-destructive text-sm">
+          Enter a system prompt.
+        </p>
       ) : null}
 
       {value.mode === 'fragments' ? (

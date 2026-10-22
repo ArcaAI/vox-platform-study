@@ -184,6 +184,8 @@ export interface Agent {
   tools: Array<Record<string, unknown>> | null;
   compiledConfig: Record<string, unknown> | null;
   compiledConfigChecksum: string | null;
+  /** TASK-1094 M9 — placeholder paths an invocation must supply (recomputed for older artifacts). */
+  requiredVariables?: string[];
   validationReport: AgentValidationReport | null;
   validatedAt: string | null;
   publishedAt: string | null;
@@ -525,6 +527,21 @@ export interface AgentLineage {
    * business plane never lists. Admin surfaces render it flagged, never as a tenant's own lineage.
    */
   hidden?: boolean;
+  /** TASK-1094 M11 — true on rows listed with `archived=true`. */
+  archived?: boolean;
+}
+
+/** TASK-1094 M11 (OD-1) — `POST admin/agents/:slug/{archive,restore}`. */
+export interface AgentArchiveResult {
+  slug: string;
+  archived: boolean;
+  versionCount: number;
+}
+
+/** The `blockers` of a 409 `AGENT_IN_USE` archive refusal. */
+export interface AgentArchiveBlockers {
+  assignments: Array<{ scope: string; scopeId: string | null; task: string; selectorKey: string | null }>;
+  workflows: Array<{ slug: string; versionNumber: number }>;
 }
 
 // ---------------------------------------------------------------------------------------------

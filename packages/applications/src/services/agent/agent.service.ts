@@ -12,6 +12,7 @@ import {
   AgentRepository,
   AgentTask,
   AiModelAvailability,
+  foldAgentLineage,
   AiModelEntity,
   AiModelRepository,
   CoreDatabaseService,
@@ -117,6 +118,7 @@ import { redactConditionDetail } from './agent-condition-detail';
 import { textWireProvider } from './text-generation-spec';
 import type { CompiledModelRef } from './agent-wire-model';
 import { AgentDtoMapper } from './agent.dto.mapper';
+import { referencesAgentSlug } from './agent-usage.service';
 import { codeForConfigProblem, hasBlocking, type AgentFinding, type AgentValidationReport } from './agent-findings';
 import { agentReasoningProblems } from './agent-reasoning';
 import { ActionConfirmationService } from '../settings-registry/action-confirmation.service';
@@ -153,6 +155,8 @@ import {
   SyncAgentRequest,
   TestAgentRequest,
   UpdateAgentRequest,
+  AgentArchiveBlockers,
+  AgentArchiveResponse,
 } from './dto';
 import { agentInputBlock } from './agent-input-block';
 import { IAgentService } from './IAgentService';
@@ -368,6 +372,7 @@ export class AgentService extends BaseService implements IAgentService {
    */
   async listLineages(query: ListAgentLineagesQuery): Promise<PaginatedAgentLineageResponse> {
     const tenantId = this.requireTenant();
+    if (query.archived === true) return this.listArchivedLineages(tenantId, query);
     const props = withFormattedPaginatedProps(query, AGENT_FILTER_MODEL);
     const { data, count } = await this.agentRepository.findLineagesForTenant(tenantId, {
       page: props.page,
@@ -420,6 +425,107 @@ export class AgentService extends BaseService implements IAgentService {
       .map(([tag, slugs]) => ({ tag, count: slugs.size }))
       .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
       .slice(0, limit);
+  }
+
+  /**
+   * TASK-1094 M11 (OD-1) — archive a whole agent LINEAGE (every live version of the slug).
+   *
+   * Soft and reversible: each version row goes to `resourceStatus = ARCHIVED`, which every live
+   * read (`findLineagesForTenant`, `findAllVersionsBySlug`, `findAllForTenant`) already excludes,
+   * so the slug disappears from the register, the invocation plane and the resolvers at once.
+   * Refused (409 `AGENT_IN_USE`, blockers listed) while the slug is assigned in this tenant or is
+   * named by a `core.agent` node of a PUBLISHED workflow version — archiving either would break a
+   * live consultation path. A lineage carries no single `_version`, so this is a state transition
+   * with no If-Match (the `deprecate` precedent). Unknown or foreign slug ⇒ 404 (404-over-403).
+   */
+  async archiveLineage(slug: string): Promise<AgentArchiveResponse> {
+    const tenantId = this.requireTenant();
+    const versions = (await this.agentRepository.findAllVersionsBySlug(tenantId, slug)).filter((row) => row.tenantId === tenantId);
+    if (versions.length === 0) throw new NotFoundException('Agent not found');
+
+    const blockers = await this.archiveBlockers(tenantId, slug);
+    if (blockers.assignments.length > 0 || blockers.workflows.length > 0) {
+      throw new ConflictException({
+        code: 'AGENT_IN_USE',
+        message: `Agent \`${slug}\` is still in use — remove its ${blockers.assignments.length} assignment(s) and ${blockers.workflows.length} published workflow reference(s) before archiving it.`,
+        blockers,
+      });
+    }
+
+    const by = this.requestUserId ?? undefined;
+    for (const version of versions) {
+      version.archive(by);
+      await this.agentRepository.update(version.id, version);
+    }
+    this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+      resourceId: versions[0].id,
+      data: { action: 'archive', slug, versionCount: versions.length },
+    });
+    return { slug, archived: true, versionCount: versions.length };
+  }
+
+  /** TASK-1094 M11 (OD-1) — restore an archived lineage: every ARCHIVED version back to ENABLED. */
+  async restoreLineage(slug: string): Promise<AgentArchiveResponse> {
+    const tenantId = this.requireTenant();
+    const rows = await this.agentRepository.findAll({ filters: { tenantId, slug, resourceStatus: ResourceStatusType.ARCHIVED } } as never);
+    const versions = rows.filter((row) => row.tenantId === tenantId && row.slug === slug);
+    if (versions.length === 0) throw new NotFoundException('Archived agent not found');
+
+    const by = this.requestUserId ?? undefined;
+    for (const version of versions) {
+      version.enable(by);
+      await this.agentRepository.update(version.id, version);
+    }
+    this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+      resourceId: versions[0].id,
+      data: { action: 'restore', slug, versionCount: versions.length },
+    });
+    return { slug, archived: false, versionCount: versions.length };
+  }
+
+  /** What keeps `slug` from being archived: this tenant's assignments + PUBLISHED workflows naming it. */
+  private async archiveBlockers(tenantId: string, slug: string): Promise<AgentArchiveBlockers> {
+    const assignmentRows = this.assignmentRepository ? await this.assignmentRepository.findAllVisible(tenantId) : [];
+    const assignments = assignmentRows
+      .filter((row) => row.tenantId === tenantId && row.agentSlug === slug)
+      .map((row) => ({ scope: row.scope, scopeId: row.scopeId ?? null, task: row.task as AgentTask, selectorKey: row.selectorKey ? row.selectorKey : null }));
+
+    const workflowRows = this.workflowDefinitionRepository
+      ? await this.workflowDefinitionRepository.findAll({
+          filters: { tenantId, status: WorkflowDefinitionStatus.PUBLISHED, resourceStatus: ResourceStatusType.ENABLED },
+        } as never)
+      : [];
+    const workflows = workflowRows
+      .filter((row) => row.tenantId === tenantId && referencesAgentSlug(row.compiledConfig, slug))
+      .map((row) => ({ slug: row.slug, versionNumber: row.versionNumber }))
+      .sort((a, b) => a.slug.localeCompare(b.slug) || a.versionNumber - b.versionNumber);
+    return { assignments, workflows };
+  }
+
+  /** `listLineages({ archived: true })` — ARCHIVED lineages, folded and paginated in memory. */
+  private async listArchivedLineages(tenantId: string, query: ListAgentLineagesQuery): Promise<PaginatedAgentLineageResponse> {
+    const rows = await this.agentRepository.findAll({
+      filters: { tenantId, ...(query.task ? { task: query.task } : {}), resourceStatus: ResourceStatusType.ARCHIVED },
+    } as never);
+    const bySlug = new Map<string, AgentEntity[]>();
+    for (const row of rows) {
+      if (row.tenantId !== tenantId) continue;
+      bySlug.set(row.slug, [...(bySlug.get(row.slug) ?? []), row]);
+    }
+    const lineages = [...bySlug.values()]
+      .map((group) => foldAgentLineage(group as never))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug));
+    const limit = query.limit && query.limit > 0 ? query.limit : DEFAULT_PAGE_SIZE;
+    const page = query.page && query.page > 0 ? query.page : DEFAULT_PAGE; // 0-based, as everywhere
+    const slice = lineages.slice(page * limit, (page + 1) * limit);
+    const slugs = await this.modelSlugMap(slice.map((lineage) => lineage.task));
+    this.broadcastSysEvent(SysEventType.ResourceViewed, { data: { action: 'listLineages', archived: true, count: slice.length } });
+    return new PaginatedAgentLineageResponse({
+      count: lineages.length,
+      limit,
+      page,
+      data: slice.map((lineage) => ({ ...AgentDtoMapper.toLineageResponse(lineage, NO_ASSIGNMENT, slugs), archived: true })),
+    });
   }
 
   async getById(id: string): Promise<AgentResponse> {

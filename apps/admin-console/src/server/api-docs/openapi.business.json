@@ -776,6 +776,27 @@
         ],
         "type": "object"
       },
+      "AgentArchiveResponse": {
+        "properties": {
+          "archived": {
+            "description": "true after archive, false after restore.",
+            "type": "boolean"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "versionCount": {
+            "description": "How many version rows of the lineage changed state.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "slug",
+          "archived",
+          "versionCount"
+        ],
+        "type": "object"
+      },
       "AgentAssignmentResponse": {
         "properties": {
           "agentSlug": {
@@ -1103,6 +1124,10 @@
             "nullable": true,
             "type": "object"
           },
+          "archived": {
+            "description": "TASK-1094 — true when the lineage is ARCHIVED (listed only with `archived=true`).",
+            "type": "boolean"
+          },
           "assignment": {
             "$ref": "#/components/schemas/AgentLineageAssignmentResponse"
           },
@@ -1373,6 +1398,13 @@
           "publishedAt": {
             "nullable": true,
             "type": "string"
+          },
+          "requiredVariables": {
+            "description": "TASK-1094 M9 — placeholder paths an invocation of this (published) version must supply: frozen at publish, recomputed from the artifact for rows published before the stamp; `[]` for a draft.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "resourceStatus": {
             "type": "string"

@@ -74,6 +74,12 @@ export class AgentResponse {
   @ApiPropertyOptional({ nullable: true, type: 'object', additionalProperties: true, description: 'Server-stamped at publish; null until then.' })
   compiledConfig!: Record<string, unknown> | null;
   @ApiPropertyOptional({ nullable: true }) compiledConfigChecksum!: string | null;
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'TASK-1094 M9 — placeholder paths an invocation of this (published) version must supply: frozen at publish, recomputed from the artifact for rows published before the stamp; `[]` for a draft.',
+  })
+  requiredVariables?: string[];
   @ApiPropertyOptional({ nullable: true, type: AgentValidationReportResponse }) validationReport!: AgentValidationReportResponse | null;
   @ApiPropertyOptional({ nullable: true }) validatedAt!: string | null;
   @ApiPropertyOptional({ nullable: true }) publishedAt!: string | null;

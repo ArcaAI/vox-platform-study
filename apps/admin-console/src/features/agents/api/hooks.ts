@@ -7,7 +7,9 @@ import {
   createAgent,
   createAgentAssignment,
   deleteAgent,
+  archiveAgentLineage,
   deprecateAgent,
+  restoreAgentLineage,
   exportAgent,
   finalizeAgentTest,
   getAgent,
@@ -149,6 +151,17 @@ export function usePublishAgent() {
 export function useNewAgentVersion() {
   const invalidate = useInvalidateAgents();
   return useMutation({ mutationFn: ({ id, body }: { id: string; body?: NewAgentVersionRequest }) => newAgentVersion(id, body ?? {}), onSuccess: invalidate });
+}
+
+/** TASK-1094 M11 (OD-1) — archive / restore a lineage; both move rows between the live and archived registers. */
+export function useArchiveAgentLineage() {
+  const invalidate = useInvalidateAgents();
+  return useMutation({ mutationFn: (slug: string) => archiveAgentLineage(slug), onSuccess: invalidate });
+}
+
+export function useRestoreAgentLineage() {
+  const invalidate = useInvalidateAgents();
+  return useMutation({ mutationFn: (slug: string) => restoreAgentLineage(slug), onSuccess: invalidate });
 }
 
 export function useDeprecateAgent() {

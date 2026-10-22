@@ -18,6 +18,7 @@ import {
   SyncAgentRequest,
   TestAgentRequest,
   UpdateAgentRequest,
+  AgentArchiveResponse,
 } from './dto';
 
 export const IAgentService = Symbol('IAgentService');
@@ -55,6 +56,10 @@ export interface IAgentService {
    */
   activate(id: string): Promise<AgentResponse>;
   deprecate(id: string): Promise<AgentResponse>;
+  /** TASK-1094 M11 (OD-1) — archive a whole lineage; 409 `AGENT_IN_USE` while assigned or used by a PUBLISHED workflow. */
+  archiveLineage(slug: string): Promise<AgentArchiveResponse>;
+  /** TASK-1094 M11 (OD-1) — restore an archived lineage. */
+  restoreLineage(slug: string): Promise<AgentArchiveResponse>;
 
   /**
    * TASK-884 portability (owner decisions #2 and #4). All four land a DRAFT, never an active

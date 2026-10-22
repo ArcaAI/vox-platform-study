@@ -65,6 +65,7 @@ export class AgentLineageResponse {
   @ApiProperty({ type: [String] }) tags!: string[];
   @ApiProperty({ description: 'A platform service agent (allow-listed slug) the business plane never lists; admin surfaces render it flagged, never as a tenant’s own lineage.' }) hidden!: boolean;
   @ApiProperty({ description: 'ISO timestamp — the newest touch anywhere in the lineage.' }) updatedAt!: string;
+  @ApiPropertyOptional({ description: 'TASK-1094 — true when the lineage is ARCHIVED (listed only with `archived=true`).' }) archived?: boolean;
 }
 
 export class PaginatedAgentLineageResponse extends PaginatedResponse<AgentLineageResponse> {

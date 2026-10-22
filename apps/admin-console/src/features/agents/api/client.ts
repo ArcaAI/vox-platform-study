@@ -1,6 +1,8 @@
 import { GatewayError, deleteJson, getJson, getWithEtag, hopeUrl, patchWithEtag, postJson, request, versionFromEtag, type ListParams, type WithEtag } from '@/shared/api';
 import type {
   Agent,
+  AgentArchiveBlockers,
+  AgentArchiveResult,
   AgentAssignment,
   AgentBundle,
   AgentInvocationResponse,
@@ -37,7 +39,7 @@ const BASE = 'admin/agents';
  * as the membership. Only fold-safe predicates — `task`, `slug`, and a `search` over `slug` —
  * are wired into the screen's facets for that reason.
  */
-export type AgentLineageListParams = ListParams & { task?: AgentTask };
+export type AgentLineageListParams = ListParams & { task?: AgentTask; archived?: boolean };
 
 /** The standard `{ count, page, limit, data }` envelope, where `count` counts LINEAGES. */
 export interface AgentLineagePage {
@@ -115,6 +117,27 @@ export function publishAgent(id: string, body: PublishAgentRequest = {}): Promis
 
 export function newAgentVersion(id: string, body: NewAgentVersionRequest = {}): Promise<Agent> {
   return postJson(`${BASE}/${encodeURIComponent(id)}/versions`, body);
+}
+
+/**
+ * TASK-1094 M11 (OD-1) — archive / restore a whole lineage by slug. A state transition (no
+ * If-Match): a lineage has no single `_version`. Archive answers 409 `AGENT_IN_USE` with
+ * `blockers` while the slug is assigned or used by a PUBLISHED workflow (`archiveBlockersFrom`).
+ */
+export function archiveAgentLineage(slug: string): Promise<AgentArchiveResult> {
+  return postJson(`${BASE}/${encodeURIComponent(slug)}/archive`, {});
+}
+
+export function restoreAgentLineage(slug: string): Promise<AgentArchiveResult> {
+  return postJson(`${BASE}/${encodeURIComponent(slug)}/restore`, {});
+}
+
+/** The blockers of a 409 `AGENT_IN_USE` refusal, or `null` for any other error. */
+export function archiveBlockersFrom(error: unknown): AgentArchiveBlockers | null {
+  if (!(error instanceof GatewayError) || error.status !== 409) return null;
+  const details = error.details as { code?: unknown; blockers?: AgentArchiveBlockers } | undefined;
+  if (details?.code !== 'AGENT_IN_USE' || !details.blockers) return null;
+  return { assignments: details.blockers.assignments ?? [], workflows: details.blockers.workflows ?? [] };
 }
 
 export function deprecateAgent(id: string): Promise<Agent> {
