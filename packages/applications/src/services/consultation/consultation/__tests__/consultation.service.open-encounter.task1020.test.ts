@@ -299,14 +299,14 @@ describe('ConsultationService — TASK-1020 open guarantees on the episode model
     expect(consentGrantService.ensureConsultationConsent).not.toHaveBeenCalled();
   });
 
-  it('a NEW encounter (a new ref on an open consultation) records consent, as every new visit does', async () => {
+  it('TASK-1094 OD-4: a new ref on an open consultation only STAGES the encounter — no append, no consent at open', async () => {
     const morning = row();
     consultationRepository.findOpenByKey.mockResolvedValue(morning);
 
     await open({ metadata: { externalRef: 'EVT-9' } });
 
-    expect(encounters.appendEncounter).toHaveBeenCalledWith(morning, expect.objectContaining({ externalRef: 'EVT-9' }));
-    expect(consentGrantService.ensureConsultationConsent).toHaveBeenCalledWith(PATIENT);
+    expect(encounters.appendEncounter).not.toHaveBeenCalled();
+    expect(consentGrantService.ensureConsultationConsent).not.toHaveBeenCalled();
   });
 
   it('the default appointmentDate is TODAY in the tenant time zone (Asia/Kolkata at 19:00Z → the next day)', async () => {

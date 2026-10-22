@@ -174,6 +174,19 @@ export class ConsultationEncounterService extends BaseService implements IConsul
     return this.encounterRepository.findBySeq(consultation.id, consultation.currentEncounterSeq);
   }
 
+  isPastAutoClose(consultation: ConsultationEntity, now: Date = new Date()): boolean {
+    if (consultation.isClosed) return false;
+    const policy = this.tenantPolicy(consultation.tenantId);
+    // Evaluated FROM the last activity: idle mode is `lastActivityAt + idleMinutes`, daily mode is the
+    // first `dailyAt` after the last activity — either one at or before `now` means the sweep is due.
+    const at = computeAutoCloseAt(readAutoClosePolicy(policy.autoClose), {
+      lastActivityAt: consultation.lastActivityAt,
+      now: consultation.lastActivityAt,
+      timeZone: policy.timeZone,
+    });
+    return at !== null && at.getTime() <= now.getTime();
+  }
+
   async listForConsultation(consultationId: string): Promise<EncounterResponse[]> {
     const tenantId = this.tenantId;
     const consultation = await this.consultationRepository.findById(consultationId);

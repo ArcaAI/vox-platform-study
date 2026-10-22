@@ -127,3 +127,34 @@ export function resolveVisitTypeKey(
   // `forConsultation` returns a catalogue ENTRY, so its key is one of the vocabulary's own.
   return entry.key as ConsultationVisitTypeKey;
 }
+
+/**
+ * TASK-1094 (owner OD-4) — the encounter an `open` STAGED instead of appending. Opening the screen
+ * must not start an encounter or end the previous one; the encounter is appended by the first
+ * recording start (`ConsultationLifecycleService.start`), which clears this marker in the same
+ * versioned write. No PHI: the caller's encounter id and the visit type only.
+ */
+export const CONSULTATION_PENDING_ENCOUNTER_MARKER = 'pendingEncounter';
+
+export interface PendingEncounterMarker {
+  externalRef: string | null;
+  visitType: ConsultationVisitTypeKey;
+}
+
+/** The staged encounter, or `null` when none (or a malformed value) is recorded. */
+export function readPendingEncounter(metadata: unknown): PendingEncounterMarker | null {
+  if (!isPlainObject(metadata)) return null;
+  const value = metadata[CONSULTATION_PENDING_ENCOUNTER_MARKER];
+  if (!isPlainObject(value)) return null;
+  const externalRef = typeof value.externalRef === 'string' && value.externalRef.length > 0 ? value.externalRef : null;
+  const visitType = value.visitType === 'new-visit' ? 'new-visit' : 'revisit';
+  return { externalRef, visitType };
+}
+
+/** Set (or, with `null`, remove) the staged encounter, preserving every other key. */
+export function withPendingEncounter(metadata: unknown, pending: PendingEncounterMarker | null): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...(isPlainObject(metadata) ? metadata : {}) };
+  if (pending) next[CONSULTATION_PENDING_ENCOUNTER_MARKER] = { externalRef: pending.externalRef, visitType: pending.visitType };
+  else delete next[CONSULTATION_PENDING_ENCOUNTER_MARKER];
+  return next;
+}

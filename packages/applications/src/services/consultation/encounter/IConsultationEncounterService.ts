@@ -44,6 +44,12 @@ export abstract class IConsultationEncounterService {
   /** The consultation's current (open) encounter, or `null`. */
   abstract currentEncounter(consultation: ConsultationEntity): Promise<ConsultationEncounterEntity | null>;
 
+  /**
+   * TASK-1094 — true when the tenant's auto-close policy would already have closed this non-closed
+   * consultation (the sweep has simply not run yet). `false` when the policy does not resolve.
+   */
+  abstract isPastAutoClose(consultation: ConsultationEntity, now?: Date): boolean;
+
   /** Every encounter of a consultation of the caller's tenant (404 otherwise), in order. */
   abstract listForConsultation(consultationId: string): Promise<EncounterResponse[]>;
 

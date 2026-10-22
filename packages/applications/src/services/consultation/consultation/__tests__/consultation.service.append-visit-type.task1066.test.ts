@@ -158,6 +158,8 @@ describe('ConsultationService.getOrCreate — the visit type of an appended enco
       findLatestClosedByKey: vi.fn().mockResolvedValue(null),
       findWithRelations: vi.fn().mockResolvedValue(null),
       create: vi.fn(async (entity: unknown) => entity),
+      // TASK-1094 — staging the next encounter writes the marker on the open consultation.
+      updateWithVersion: vi.fn(async (_id: string, entity: unknown) => entity),
     };
     // The encounters of the episode: a payload carrying `event_id` is matched by its encounter ref
     // first. Default: no encounter carries it.
@@ -227,13 +229,8 @@ describe('ConsultationService.getOrCreate — the visit type of an appended enco
       .filter(([, request]: [string, any]) => request.type === ContextItemType.STRUCTURED)
       .map(([, request]: [string, any]) => request);
 
-  it('records `revisit` for an appended encounter although the caller stated `new-visit`', async () => {
+  it('TASK-1094 OD-4: stages `revisit` for the next encounter although the caller stated `new-visit` (appended on start)', async () => {
     consultationRepository.findOpenByKey.mockResolvedValue(openConsultation(1));
-    let passed: ConsultationEntity | undefined;
-    encounters.appendEncounter.mockImplementation(async (open: ConsultationEntity) => {
-      passed = open;
-      return { consultation: openConsultation(2), encounter: { seq: 2 } };
-    });
     contextService.getContextItems = vi.fn().mockResolvedValue([]);
 
     await buildService().getOrCreate(
@@ -241,9 +238,9 @@ describe('ConsultationService.getOrCreate — the visit type of an appended enco
       null as unknown as string,
     );
 
-    expect(encounters.appendEncounter).toHaveBeenCalledTimes(1);
-    expect((encounters.appendEncounter.mock.calls[0] as any[])[1]).toMatchObject({ visitType: 'revisit' });
-    expect((passed?.metadata as Record<string, unknown> | null)?.visitType).toBe('revisit');
+    expect(encounters.appendEncounter).not.toHaveBeenCalled();
+    const written = consultationRepository.updateWithVersion.mock.calls[0][1] as ConsultationEntity;
+    expect((written.metadata as Record<string, unknown>).pendingEncounter).toEqual({ externalRef: 'EVT-2', visitType: 'revisit' });
     const stored = structuredWrites().find((request: any) => request.kindKey === ENCOUNTER);
     expect(stored).toMatchObject({ encounterSeq: 2, payload: { visit_type: 'revisit', event_id: 'EVT-2' } });
   });
