@@ -72,6 +72,17 @@ export class FactLedgerQueue implements FactLedgerJobProbe {
     }
   }
 
+  /** TASK-1094 B2 — see {@link FactLedgerJobProbe.failedOnOutput}. Never throws: unreadable ⇒ `false`. */
+  async failedOnOutput(job: Pick<FactLedgerJob, 'consultationId' | 'encounterSeq' | 'inputDigest'>): Promise<boolean> {
+    try {
+      const found = await this.queue.getJob(factLedgerJobId(job));
+      if (!found || (await found.getState()) !== 'failed') return false;
+      return String((found as { failedReason?: unknown }).failedReason ?? '').includes(FACT_LEDGER_OUTPUT_INVALID);
+    } catch {
+      return false; // swallow-ok: a probe; the caller's own bounded wait still applies
+    }
+  }
+
   /**
    * TASK-1079 r10 (#7) — whether the job for `(consultation, encounter, digest)` is still being worked:
    * waiting, running, or delayed for a retry. A note composer waiting for that ledger keeps waiting

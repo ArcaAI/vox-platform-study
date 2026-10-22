@@ -170,4 +170,17 @@ describe('TASK-1094 B2 — a terminal output failure is never retried', () => {
     expect(found.remove).not.toHaveBeenCalled();
     expect(add).not.toHaveBeenCalled();
   });
+
+  it('the probe reports a job failed on its output (and nothing else) to the composer', async () => {
+    const ref = { consultationId: CID, encounterSeq: 1, inputDigest: 'sha256:abc' };
+    const probe = (state: string, failedReason?: string) =>
+      new FactLedgerQueue({ getJob: vi.fn(async () => ({ getState: async () => state, failedReason })) } as never);
+
+    await expect(probe('failed', 'FACT_LEDGER_OUTPUT_INVALID: no JSON').failedOnOutput(ref)).resolves.toBe(true);
+    await expect(probe('failed', 'text service unavailable').failedOnOutput(ref)).resolves.toBe(false);
+    await expect(probe('active').failedOnOutput(ref)).resolves.toBe(false);
+    await expect(
+      new FactLedgerQueue({ getJob: vi.fn(async () => Promise.reject(new Error('redis down'))) } as never).failedOnOutput(ref),
+    ).resolves.toBe(false);
+  });
 });
