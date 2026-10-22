@@ -1,6 +1,20 @@
-import { GatewayError, deleteJson, getJson, getWithEtag, hopeUrl, patchWithEtag, postJson, request, versionFromEtag, type ListParams, type WithEtag } from '@/shared/api';
+import {
+  GatewayError,
+  deleteJson,
+  getJson,
+  getWithEtag,
+  hopeUrl,
+  patchWithEtag,
+  postJson,
+  request,
+  versionFromEtag,
+  type ListParams,
+  type WithEtag,
+} from '@/shared/api';
 import type {
   Agent,
+  AgentArchiveBlockers,
+  AgentArchiveResult,
   AgentAssignment,
   AgentBundle,
   AgentInvocationResponse,
@@ -37,7 +51,7 @@ const BASE = 'admin/agents';
  * as the membership. Only fold-safe predicates — `task`, `slug`, and a `search` over `slug` —
  * are wired into the screen's facets for that reason.
  */
-export type AgentLineageListParams = ListParams & { task?: AgentTask };
+export type AgentLineageListParams = ListParams & { task?: AgentTask; archived?: boolean };
 
 /** The standard `{ count, page, limit, data }` envelope, where `count` counts LINEAGES. */
 export interface AgentLineagePage {
@@ -117,6 +131,27 @@ export function newAgentVersion(id: string, body: NewAgentVersionRequest = {}): 
   return postJson(`${BASE}/${encodeURIComponent(id)}/versions`, body);
 }
 
+/**
+ * TASK-1094 M11 (OD-1) — archive / restore a whole lineage by slug. A state transition (no
+ * If-Match): a lineage has no single `_version`. Archive answers 409 `AGENT_IN_USE` with
+ * `blockers` while the slug is assigned or used by a PUBLISHED workflow (`archiveBlockersFrom`).
+ */
+export function archiveAgentLineage(slug: string): Promise<AgentArchiveResult> {
+  return postJson(`${BASE}/${encodeURIComponent(slug)}/archive`, {});
+}
+
+export function restoreAgentLineage(slug: string): Promise<AgentArchiveResult> {
+  return postJson(`${BASE}/${encodeURIComponent(slug)}/restore`, {});
+}
+
+/** The blockers of a 409 `AGENT_IN_USE` refusal, or `null` for any other error. */
+export function archiveBlockersFrom(error: unknown): AgentArchiveBlockers | null {
+  if (!(error instanceof GatewayError) || error.status !== 409) return null;
+  const details = error.details as { code?: unknown; blockers?: AgentArchiveBlockers } | undefined;
+  if (details?.code !== 'AGENT_IN_USE' || !details.blockers) return null;
+  return { assignments: details.blockers.assignments ?? [], workflows: details.blockers.workflows ?? [] };
+}
+
 export function deprecateAgent(id: string): Promise<Agent> {
   return postJson(`${BASE}/${encodeURIComponent(id)}/deprecate`, {});
 }
@@ -161,7 +196,11 @@ export function updateAgentAssignment(body: UpsertAgentAssignmentRequest, etag: 
 
 /** DELETE carries `If-Match` (the row version the client read) — a 428 without it. */
 export async function removeAgentAssignment(id: string, version: number, reason?: string): Promise<AgentAssignment> {
-  const result = await request<AgentAssignment>(`${ASSIGNMENTS}/${encodeURIComponent(id)}`, { method: 'DELETE', etag: `"${version}"`, params: reason ? { reason } : undefined });
+  const result = await request<AgentAssignment>(`${ASSIGNMENTS}/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    etag: `"${version}"`,
+    params: reason ? { reason } : undefined,
+  });
   return result.data;
 }
 
@@ -191,8 +230,16 @@ export function getAgentVersionUsage(slug: string, versionNumber: number): Promi
 }
 
 /** TASK-1086 — one keyset page of the lineage's runs, newest first. */
-export function listAgentRuns(slug: string, params: AgentRunHistoryFilters & { cursor?: string | null; limit?: number } = {}): Promise<AgentRunHistoryPage> {
-  return getJson(`${BASE}/${encodeURIComponent(slug)}/runs`, { status: params.status, kind: params.kind, cursor: params.cursor, limit: params.limit });
+export function listAgentRuns(
+  slug: string,
+  params: AgentRunHistoryFilters & { cursor?: string | null; limit?: number } = {},
+): Promise<AgentRunHistoryPage> {
+  return getJson(`${BASE}/${encodeURIComponent(slug)}/runs`, {
+    status: params.status,
+    kind: params.kind,
+    cursor: params.cursor,
+    limit: params.limit,
+  });
 }
 
 /**
@@ -241,7 +288,11 @@ export async function invokeAgent(slug: string, body: Record<string, unknown>, s
  * open body for `readSseFrames`; aborting `signal` closes the connection, and the gateway then
  * destroys the upstream generation (`streamText`'s `close` handler), so Stop really stops.
  */
-export async function openAgentInvocationStream(slug: string, body: Record<string, unknown>, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+export async function openAgentInvocationStream(
+  slug: string,
+  body: Record<string, unknown>,
+  signal: AbortSignal,
+): Promise<ReadableStream<Uint8Array>> {
   const response = await fetch(hopeUrl(`${AGENTS}/${encodeURIComponent(slug)}/invocations`, { mode: 'stream', runKind: 'test' }), {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'text/event-stream' },

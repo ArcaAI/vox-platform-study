@@ -7,7 +7,9 @@ import {
   createAgent,
   createAgentAssignment,
   deleteAgent,
+  archiveAgentLineage,
   deprecateAgent,
+  restoreAgentLineage,
   exportAgent,
   finalizeAgentTest,
   getAgent,
@@ -128,7 +130,10 @@ export function useCreateAgent() {
 
 export function useUpdateAgent() {
   const invalidate = useInvalidateAgents();
-  return useMutation({ mutationFn: ({ id, patch, etag }: { id: string; patch: UpdateAgentRequest; etag: string }) => updateAgent(id, patch, etag), onSuccess: invalidate });
+  return useMutation({
+    mutationFn: ({ id, patch, etag }: { id: string; patch: UpdateAgentRequest; etag: string }) => updateAgent(id, patch, etag),
+    onSuccess: invalidate,
+  });
 }
 
 export function useDeleteAgent() {
@@ -143,12 +148,29 @@ export function useValidateAgent() {
 
 export function usePublishAgent() {
   const invalidate = useInvalidateAgents();
-  return useMutation({ mutationFn: ({ id, body }: { id: string; body?: PublishAgentRequest }) => publishAgent(id, body ?? {}), onSuccess: invalidate });
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body?: PublishAgentRequest }) => publishAgent(id, body ?? {}),
+    onSuccess: invalidate,
+  });
 }
 
 export function useNewAgentVersion() {
   const invalidate = useInvalidateAgents();
-  return useMutation({ mutationFn: ({ id, body }: { id: string; body?: NewAgentVersionRequest }) => newAgentVersion(id, body ?? {}), onSuccess: invalidate });
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body?: NewAgentVersionRequest }) => newAgentVersion(id, body ?? {}),
+    onSuccess: invalidate,
+  });
+}
+
+/** TASK-1094 M11 (OD-1) — archive / restore a lineage; both move rows between the live and archived registers. */
+export function useArchiveAgentLineage() {
+  const invalidate = useInvalidateAgents();
+  return useMutation({ mutationFn: (slug: string) => archiveAgentLineage(slug), onSuccess: invalidate });
+}
+
+export function useRestoreAgentLineage() {
+  const invalidate = useInvalidateAgents();
+  return useMutation({ mutationFn: (slug: string) => restoreAgentLineage(slug), onSuccess: invalidate });
 }
 
 export function useDeprecateAgent() {
@@ -187,14 +209,18 @@ export function useImportAgent() {
 export function useUpsertAgentAssignment() {
   const invalidate = useInvalidateAgents();
   return useMutation({
-    mutationFn: ({ body, etag }: { body: UpsertAgentAssignmentRequest; etag?: string }) => (etag ? updateAgentAssignment(body, etag).then((r) => r.data) : createAgentAssignment(body)),
+    mutationFn: ({ body, etag }: { body: UpsertAgentAssignmentRequest; etag?: string }) =>
+      etag ? updateAgentAssignment(body, etag).then((r) => r.data) : createAgentAssignment(body),
     onSuccess: invalidate,
   });
 }
 
 export function useRemoveAgentAssignment() {
   const invalidate = useInvalidateAgents();
-  return useMutation({ mutationFn: ({ id, version, reason }: { id: string; version: number; reason?: string }) => removeAgentAssignment(id, version, reason), onSuccess: invalidate });
+  return useMutation({
+    mutationFn: ({ id, version, reason }: { id: string; version: number; reason?: string }) => removeAgentAssignment(id, version, reason),
+    onSuccess: invalidate,
+  });
 }
 
 // TASK-890 §3.8 — the draft-agent test bench. Neither mutation invalidates the agent list: a
