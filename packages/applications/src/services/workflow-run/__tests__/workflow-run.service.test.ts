@@ -249,6 +249,18 @@ describe('WorkflowRunService', () => {
       await expect(service.getRunTrace(OTHER_TENANT, RUN_ID)).rejects.toThrow(NotFoundException);
     });
 
+    it('TASK-1092: a run with no recorded steps returns an empty trace, not the trajectory reader\'s 404', async () => {
+      // The real listSteps 404s on an empty first page (404-over-403 for a missing session);
+      // for a run that exists, "no steps" is a valid answer.
+      const { service, repository, agentTrajectoryService } = buildDeps();
+      repository.findByRunKey.mockResolvedValue(buildRun());
+      agentTrajectoryService.listSteps.mockRejectedValueOnce(new NotFoundException('Trajectory session not found'));
+      const trace = await service.getRunTrace(TENANT, RUN_ID);
+      expect(trace.nodes).toEqual([]);
+      expect(trace.stepCount).toBe(0);
+      expect(trace.run.runId).toBe(RUN_ID);
+    });
+
     describe('tracePruned (Task 9)', () => {
       it('is false when no AppSettings service is wired (unit fixture) — never a false positive', async () => {
         const { service, repository } = buildDeps(); // no settings arg => appSettingsService undefined

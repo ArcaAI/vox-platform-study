@@ -11,7 +11,7 @@ import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Switch } from '@arcaai/ui/components/shadcn/switch';
 import { GatewayError } from '@/shared/api';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
-import { formatRelativeTime } from '@/shared/format';
+import { formatDurationMs, formatRelativeTime } from '@/shared/format';
 import { ErrorState } from '@/shared/state/error-state';
 import { useEventStream } from '@/shared/streams';
 import { trajectoryStreamPath, trajectoryStreamScope, useCancelWorkflow, useSteps } from '../api';
@@ -44,7 +44,7 @@ function StepRow({ step }: { step: TrajectoryStep }) {
           {step.status}
         </Badge>
         {step.durationMs !== null ? (
-          <span className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">{step.durationMs} ms</span>
+          <span className="text-muted-foreground shrink-0 font-mono text-xs tabular-nums">{formatDurationMs(step.durationMs)}</span>
         ) : null}
       </div>
       {step.errorCode ? <p className="text-destructive text-xs">error: {step.errorCode}</p> : null}

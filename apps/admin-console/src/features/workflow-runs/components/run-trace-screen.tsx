@@ -7,12 +7,13 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { WorkflowCanvas, type WorkflowCanvasNodeProblem } from '@arcaai/ui/components/workflow-canvas';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
-import { formatDateTime, formatNumber, formatRelativeTime } from '@/shared/format';
+import { formatDateTime, formatDurationMs, formatNumber, formatRelativeTime } from '@/shared/format';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
+import { GatewayError } from '@/shared/api';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import { foldRunEvents, type RunView } from '@/shared/sandbox/api/run-fold';
 import { useRunTraceStream } from '@/shared/sandbox/api/use-run-trace-stream';
@@ -20,7 +21,7 @@ import { NodeGuardrailBadge } from '@/shared/sandbox/components/run-guardrail-su
 import { useRunLiveEvents } from '../api/live-events';
 import { useRunTrace, useWorkflowDefinitionVersion, useWorkflowRun } from '../api/hooks';
 import { isNonTerminalRunStatus } from '../api/polling';
-import type { RunNodeRollup, WorkflowGraph } from '../api/types';
+import type { RunNodeRollup, WorkflowGraph, WorkflowRunDetail } from '../api/types';
 import { humanizeNodeType, toCanvasGraph } from '../lib/graph-layout';
 import { problemForLiveNode, problemForRollup } from '../lib/node-problem';
 import { correlateRollups, loopIterationsFromEvents } from '../lib/rollup-correlation';
@@ -53,6 +54,41 @@ function isWorkflowGraph(value: unknown): value is WorkflowGraph {
   return typeof value === 'object' && value !== null && Array.isArray((value as { nodes?: unknown }).nodes);
 }
 
+/** The step trajectory could not be read (aged out, never captured, or not visible): the run row itself is still worth showing. */
+function TraceUnavailable({ run }: { run: WorkflowRunDetail }) {
+  return (
+    <ScreenTemplate
+      header={
+        <PageHeader
+          title={
+            <span className="flex flex-wrap items-center gap-2">
+              {run.definitionName}
+              <RunStatusBadge status={run.status} />
+            </span>
+          }
+          meta={
+            <>
+              <span>
+                v{run.workflowVersionNumber} &middot; {run.workflowSlug}
+              </span>
+              <span>{run.trigger}</span>
+              <span title={formatDateTime(run.startedAt)}>Started {formatRelativeTime(run.startedAt)}</span>
+              {run.durationMs !== null ? <span>{formatDurationMs(run.durationMs)}</span> : null}
+            </>
+          }
+        />
+      }
+      footer={<StatusFooter start={<span>Finished &mdash; no longer updating</span>} />}
+    >
+      <EmptyState
+        icon={IconRoute}
+        title="Step details aren’t available for this run"
+        description="The run record is shown above, but its step-by-step trace could not be loaded. It may not have been captured or may have aged out."
+      />
+    </ScreenTemplate>
+  );
+}
+
 function TraceBody({ runId }: { runId: string }) {
   // Fed back by the SSE hook below once it knows its own status — see that hook's own doc
   // comment for why this two-hook wiring can't be collapsed into one call.
@@ -63,7 +99,9 @@ function TraceBody({ runId }: { runId: string }) {
   // F-04 — the protocol-v2 admin trace is the only source that names the exact node a step belongs
   // to (and carries each node's bound inputs/outputs). It is read once here and shared with the
   // guardrail panel. Empty (aged out, no access, offline) falls back to the REST rollup alone.
-  const adminTrace = useRunTraceStream(runId);
+  // A 403/404 on the trace read is a decision, not a blip: do not open (and retry) the live stream.
+  const traceUnavailable = traceQuery.error instanceof GatewayError && (traceQuery.error.isNotFound || traceQuery.error.status === 403);
+  const adminTrace = useRunTraceStream(runId, !traceUnavailable);
   const adminView = useMemo(() => (adminTrace.events.length > 0 ? foldRunEvents(adminTrace.events, undefined, runId) : null), [adminTrace.events, runId]);
   const trace = traceQuery.data;
   const isLiveRun = isNonTerminalRunStatus(trace?.run.status);
@@ -172,8 +210,17 @@ function TraceBody({ runId }: { runId: string }) {
     );
   }
 
+  if (traceUnavailable && runDetailQuery.data) {
+    return <TraceUnavailable run={runDetailQuery.data} />;
+  }
+
   if (traceQuery.isError || !trace) {
-    return <ErrorState error={traceQuery.error} onRetry={() => void traceQuery.refetch()} />;
+    return (
+      <div className="flex flex-col gap-4">
+        <h1 className="text-2xl font-medium tracking-tight">Run trace</h1>
+        <ErrorState error={traceQuery.error} onRetry={() => void traceQuery.refetch()} />
+      </div>
+    );
   }
 
   const { run, nodes, truncated, tracePruned } = trace;
@@ -200,7 +247,7 @@ function TraceBody({ runId }: { runId: string }) {
               </Link>
               <span>{run.trigger}</span>
               <span title={formatDateTime(run.startedAt)}>Started {formatRelativeTime(run.startedAt)}</span>
-              {run.durationMs !== null ? <span>{formatNumber(run.durationMs)} ms</span> : null}
+              {run.durationMs !== null ? <span>{formatDurationMs(run.durationMs)}</span> : null}
               {run.isSandbox ? <span className="text-warning-strong font-medium">Sandbox run</span> : null}
               {runDetailQuery.data ? (
                 <span className="inline-flex items-center gap-1">

@@ -21,6 +21,16 @@ import { CONSULTATION_OCR_ENABLED_KEY } from '../consultation-gates.constants';
 import { ConsultationPipelineEvent, ContextAddedPayload } from '../events';
 import { LOOP_SIGNAL_CONTENT_MAX_LENGTH } from '../context/context.service';
 
+const PLAIN_TEXT_EXTENSIONS = new Set(['txt', 'text', 'md', 'csv', 'log']);
+
+/** True when the attachment is plain text, by its recorded media type or (for generic types) its extension. */
+function isPlainTextAttachment(contentType: string, fileName: string): boolean {
+  const ct = contentType.toLowerCase().split(';', 1)[0].trim();
+  if (ct.startsWith('text/')) return true;
+  const ext = fileName.includes('.') ? fileName.split('.').pop()!.toLowerCase() : '';
+  return (ct === '' || ct === 'application/octet-stream') && PLAIN_TEXT_EXTENSIONS.has(ext);
+}
+
 /** NLP `/extract` response shape. */
 interface NlpExtractResult {
   text: string;
@@ -178,7 +188,12 @@ export class OcrEnrichmentProcessor {
 
         const bytes = await this.blobStorage.getObject({ bucket: location.bucket, key: location.key });
         const fileName = typeof meta.fileName === 'string' ? meta.fileName : 'upload';
-        const extracted = await this.callNlpExtract(bytes, fileName, tenantId);
+        const contentType = typeof media.mimeType === 'string' ? media.mimeType : '';
+        // NLP's extractor handles PDFs and images only; plain text needs no OCR, so
+        // read it directly instead of sending it to a service that would refuse it (N5).
+        const extracted = isPlainTextAttachment(contentType, fileName)
+          ? { text: bytes.toString('utf8'), pageCount: 1, ocrUsed: false }
+          : await this.callNlpExtract(bytes, fileName, tenantId, contentType);
         const text = (extracted.text ?? '').trim();
         if (!text) {
           // OCR yielded nothing (truly unreadable scan) → keep the filename label.
@@ -246,11 +261,11 @@ export class OcrEnrichmentProcessor {
     });
   }
 
-  private async callNlpExtract(bytes: Buffer, fileName: string, tenantId: string): Promise<NlpExtractResult> {
+  private async callNlpExtract(bytes: Buffer, fileName: string, tenantId: string, contentType: string): Promise<NlpExtractResult> {
     // Multipart upload — bytes are sent directly so the NLP service never needs
     // storage credentials (keeps the PHI path in-cluster, no third-party egress).
     const form = new FormData();
-    form.append('file', new Blob([new Uint8Array(bytes)]), fileName);
+    form.append('file', new Blob([new Uint8Array(bytes)], contentType ? { type: contentType } : undefined), fileName);
 
     // Same internal peer-call contract as every other gateway -> python hop
     // (`common/internal-service-headers.ts`): `X-Service-Token` says WHO is calling,

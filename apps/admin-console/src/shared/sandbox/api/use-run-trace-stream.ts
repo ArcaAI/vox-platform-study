@@ -54,7 +54,8 @@ interface TraceState {
   cursor: number;
 }
 
-export function useRunTraceStream(runId: string | null): RunTraceStream {
+/** `enabled: false` keeps the stream idle (e.g. the run's trace read already answered 403/404 — retrying cannot change that). */
+export function useRunTraceStream(runId: string | null, enabled = true): RunTraceStream {
   const [trace, setTrace] = useState<TraceState>({ runId, events: [], cursor: 0 });
   const [status, setStatus] = useState<RunTraceStreamStatus>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -78,7 +79,7 @@ export function useRunTraceStream(runId: string | null): RunTraceStream {
   }, [runId]);
 
   useEffect(() => {
-    if (!runId || terminalRef.current) return;
+    if (!runId || !enabled || terminalRef.current) return;
     const abort = new AbortController();
     let source: EventSource | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -172,8 +173,8 @@ export function useRunTraceStream(runId: string | null): RunTraceStream {
       source?.close();
       source = null;
     };
-  }, [runId, epoch]);
+  }, [runId, epoch, enabled]);
 
   const current = trace.runId === runId ? trace : { runId, events: [], cursor: 0 };
-  return { status: runId ? status : 'idle', events: current.events, cursor: current.cursor, error, reconnect };
+  return { status: runId && enabled ? status : 'idle', events: current.events, cursor: current.cursor, error, reconnect };
 }

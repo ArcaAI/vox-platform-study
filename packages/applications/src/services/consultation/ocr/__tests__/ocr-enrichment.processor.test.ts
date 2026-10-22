@@ -202,6 +202,44 @@ describe('OcrEnrichmentProcessor', () => {
     expect(config.headers['Content-Type']).toBeUndefined();
   });
 
+  it('N5: plain-text attachments are read directly (no NLP call) and reach extractedText', async () => {
+    contextItemRepository.findById.mockResolvedValue(createMockAttachment({ metaData: { subType: 'LAB_RESULT', fileName: 'labs.txt' } }));
+    mediaRepository.findById.mockResolvedValue(createMockMediaRow({ uri: 's3://attachments/labs.txt', mimeType: 'text/plain', name: 'labs.txt' }));
+    blobStorage.getObject.mockResolvedValue(Buffer.from('Potassium 5.9 mmol/L (high)', 'utf8'));
+    contextItemRepository.update.mockImplementation((_id: string, entity: unknown) => entity);
+
+    await processor.handleContextAdded(createPayload());
+
+    expect(httpService.axiosRef.post).not.toHaveBeenCalled();
+    const [, entity] = contextItemRepository.update.mock.calls[0];
+    expect((entity as { metaData: Record<string, unknown> }).metaData.extractedText).toBe('Potassium 5.9 mmol/L (high)');
+  });
+
+  it('N5: a .txt filename with an octet-stream media type is still read directly', async () => {
+    contextItemRepository.findById.mockResolvedValue(createMockAttachment({ metaData: { fileName: 'labs.TXT' } }));
+    mediaRepository.findById.mockResolvedValue(createMockMediaRow({ uri: 's3://attachments/k', mimeType: 'application/octet-stream' }));
+    blobStorage.getObject.mockResolvedValue(Buffer.from('Hb 9.8'));
+    contextItemRepository.update.mockImplementation((_id: string, entity: unknown) => entity);
+
+    await processor.handleContextAdded(createPayload());
+
+    expect(httpService.axiosRef.post).not.toHaveBeenCalled();
+    expect((contextItemRepository.update.mock.calls[0][1] as { metaData: Record<string, unknown> }).metaData.extractedText).toBe('Hb 9.8');
+  });
+
+  it('N5: sends the attachment real content type to NLP for binary documents', async () => {
+    contextItemRepository.findById.mockResolvedValue(createMockAttachment());
+    mediaRepository.findById.mockResolvedValue(createMockMediaRow({ mimeType: 'application/pdf' }));
+    blobStorage.getObject.mockResolvedValue(Buffer.from('bytes'));
+    httpService.axiosRef.post.mockResolvedValue({ data: { text: 'x', pageCount: 1, ocrUsed: true } });
+    contextItemRepository.update.mockImplementation((_id: string, entity: unknown) => entity);
+
+    await processor.handleContextAdded(createPayload());
+
+    const form = httpService.axiosRef.post.mock.calls[0][1] as FormData;
+    expect((form.get('file') as File).type).toBe('application/pdf');
+  });
+
   it('resolves the bucket ENCODED IN the Media row uri, not a fixed default', async () => {
     contextItemRepository.findById.mockResolvedValue(createMockAttachment());
     mediaRepository.findById.mockResolvedValue(createMockMediaRow({ uri: 's3://tenant-uploads/nested/path/scan.pdf' }));

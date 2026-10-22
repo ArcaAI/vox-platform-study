@@ -13,7 +13,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { FilterBar, FilterSearch, FilterSelect, type FilterOption } from '@/shared/data/filter-bar';
 import { gridPersistence } from '@/shared/data/grid-persistence';
-import { formatDateTime, formatNumber, formatRelativeTime } from '@/shared/format';
+import { formatDateTime, formatDurationMs, formatNumber, formatRelativeTime } from '@/shared/format';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
@@ -117,7 +117,7 @@ function WorkflowRunsBody() {
       accessorKey: 'durationMs',
       header: 'Duration',
       meta: { label: 'Duration' },
-      cell: ({ row }) => (row.original.durationMs !== null ? `${formatNumber(row.original.durationMs)} ms` : '—'),
+      cell: ({ row }) => (row.original.durationMs !== null ? formatDurationMs(row.original.durationMs) : '—'),
     },
     {
       id: 'nodeCounts',
@@ -187,7 +187,7 @@ function WorkflowRunsBody() {
         />
       }
       toolbar={
-        <FilterBar shown={rows.length} total={rows.length}>
+        <FilterBar>
           {definitionOptions.isError ? (
             // The picker's list could not be read (e.g. no access to the definition register): keep
             // the filter usable with the slug typed by hand rather than dropping it.

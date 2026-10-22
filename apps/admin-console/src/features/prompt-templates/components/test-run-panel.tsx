@@ -253,7 +253,7 @@ function AssignDepartmentDialog({
           <DialogTitle>Assign to department</DialogTitle>
           <DialogDescription>
             Pins <span className="text-foreground font-medium">{template.name}</span> into a department prompt slot.{' '}
-            <span className="font-mono text-xs">POST assign-department</span> (requires manage:Department).
+            Requires permission to manage departments.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
@@ -648,9 +648,6 @@ export function TestRunPanel({
       <CardHeader className="px-4">
         <h2 className="flex flex-wrap items-baseline gap-x-2 text-sm leading-none font-medium">
           Test run
-          <span aria-hidden className="text-muted-foreground font-mono text-xs font-normal">
-            POST :id/test {'\u2192'} SSE
-          </span>
         </h2>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 px-4">

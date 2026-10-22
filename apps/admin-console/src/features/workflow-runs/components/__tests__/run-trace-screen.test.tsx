@@ -165,6 +165,22 @@ describe('RunTraceScreen — list view (?view=list)', () => {
     expect(screen.queryByText('Noop')).toBeNull();
   });
 
+  it('TASK-1092: when the trace read is 404, shows the run metadata, a notice and a page h1 instead of a hard Not-found', async () => {
+    installFetchStub(({ url, method }: RecordedCall) => {
+      if (url === '/api/auth/session') return sessionPayload({});
+      if (url.includes('/users/me/settings')) return method === 'GET' ? [] : { ok: true };
+      if (url.startsWith(`/api/hope/admin/workflow-runs/${RUN_ID}/trace`)) {
+        return Response.json({ statusCode: 404, message: 'Trajectory session not found' }, { status: 404 });
+      }
+      if (url === `/api/hope/admin/workflow-runs/${RUN_ID}`) return RUN_DETAIL;
+      return { success: true };
+    });
+    renderWithProviders(<RunTraceScreen runId={RUN_ID} />, { searchParams: '?view=list' });
+    expect(await screen.findByText(/Step details aren.t available for this run/)).toBeDefined();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Triage Workflow');
+    expect(screen.queryByText('Not found')).toBeNull();
+  });
+
   it('has no axe violations', async () => {
     stubRoutes();
     const { container } = renderWithProviders(<RunTraceScreen runId={RUN_ID} />, { searchParams: '?view=list' });

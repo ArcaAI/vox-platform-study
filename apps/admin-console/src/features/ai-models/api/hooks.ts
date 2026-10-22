@@ -144,7 +144,8 @@ export function useRunModelInventory() {
 export function useLastInventoryReport() {
   return useQuery<ModelInventoryReport | null>({
     queryKey: aiModelKeys.inventory(),
-    queryFn: () => getLastModelInventory(),
+    // A query function must never resolve `undefined` (TanStack errors on it); "no stored report" is `null`.
+    queryFn: async () => (await getLastModelInventory()) ?? null,
     staleTime: Infinity,
     retry: false,
   });

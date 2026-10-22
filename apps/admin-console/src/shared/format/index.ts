@@ -116,3 +116,17 @@ export function formatUnitRate(micros: string | null | undefined, currency = 'US
   if (Number.isNaN(n)) return EM_DASH;
   return new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 6 }).format(n / 1_000_000);
 }
+
+/** Human run duration from milliseconds: "850 ms", "4.2 s", "3 min 12 s", "1 h 5 min". */
+export function formatDurationMs(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || Number.isNaN(ms)) return EM_DASH;
+  if (ms < 1_000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${Number((ms / 1_000).toFixed(1))} s`;
+  const totalSeconds = Math.round(ms / 1_000);
+  if (totalSeconds < 3_600) {
+    const seconds = totalSeconds % 60;
+    return seconds ? `${Math.floor(totalSeconds / 60)} min ${seconds} s` : `${totalSeconds / 60} min`;
+  }
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  return minutes ? `${Math.floor(totalSeconds / 3_600)} h ${minutes} min` : `${totalSeconds / 3_600} h`;
+}
