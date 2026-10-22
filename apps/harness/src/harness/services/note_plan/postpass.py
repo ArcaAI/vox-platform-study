@@ -5366,6 +5366,97 @@ def _todays_lines_out_of_encounter_block(
     return _render(out, line_count) if changed else body
 
 
+# --- TASK-1094 B2 (local e2e, 2026-10-22): a person no source names ----------------------------
+
+#: A signatory: "Prepared by: Sophia Lee", "Signed by Dr. Sophia Lee.", "Attending physician – Dr X".
+#: Read at a line start or after a sentence end, up to the end of its sentence or line.
+_SIGNATORY = re.compile(
+    r"(?:(?<=^)|(?<=\n)|(?<=[.!?]\s))[ \t]*\**[ \t]*"
+    r"(?i:(?:electronically\s+)?(?:prepared|written|signed|reviewed|dictated|documented|authored|"
+    r"attested|completed|compiled|recorded|approved|verified)(?:\s+and\s+\w+)?(?:\s+by)?|"
+    r"signature|attending(?:\s+(?:physician|doctor|clinician))?|treating\s+(?:physician|doctor)|"
+    r"physician|clinician|consultant|provider|doctor)"
+    r"[ \t]*\**[ \t]*[:\-\u2013\u2014]?[ \t]*\**[ \t]*"
+    r"(?P<who>(?:Dr|Prof|Mr|Mrs|Ms)\.?\s+[A-Z][A-Za-z'\u2019-]+(?:\s+[A-Z][A-Za-z'\u2019-]+){0,3}|"
+    r"[A-Z][A-Za-z'\u2019-]+(?:\s+[A-Z][A-Za-z'\u2019-]+){1,3})"
+    r"[ \t]*\**[ \t]*\.?[ \t]*(?=\n|$)",
+)
+#: A titled name in a sentence: "Dr. Sophia Lee", "Mrs Anitha".
+_TITLED_NAME = re.compile(
+    r"\b(?P<title>Dr|Doctor|Prof|Professor|Mr|Mrs|Ms|Miss|Nurse|Sister)\.?\s+"
+    r"(?P<name>[A-Z][A-Za-z'\u2019-]+(?:\s+[A-Z][A-Za-z'\u2019-]+){0,2})"
+)
+_TITLE_ROLE = {
+    "dr": "the doctor",
+    "doctor": "the doctor",
+    "prof": "the doctor",
+    "professor": "the doctor",
+    "nurse": "the nurse",
+    "sister": "the nurse",
+}
+_NAME_TITLES = frozenset({"dr", "doctor", "prof", "professor", "mr", "mrs", "ms", "miss"})
+#: A signatory naming a place or a service, not a person ("Consultant: Cardiology Clinic").
+_INSTITUTION_WORD = re.compile(
+    r"\b(?:clinic|hospital|department|dept|unit|centre|center|team|ward|services?|medicine|"
+    r"surgery|cardiology|endocrinology|opd|ipd|emergency|laboratory|lab)\b",
+    re.IGNORECASE,
+)
+
+
+def _source_name_words(plan: NotePlanV1) -> frozenset[str]:
+    """Every word a source states, lower-cased: the transcripts, the clinic records, the results,
+    the encounter metadata the gateway composed — never the previous AI draft, whose words are the
+    model's own (TASK-1093: "Prepared by: Sophia Lee" carried from one version to the next)."""
+    return frozenset(
+        word.lower()
+        for block in plan.blocks
+        if block.role != "draft_ai"
+        for word in re.findall(r"[A-Za-z][A-Za-z'\u2019-]*", f"{block.label}\n{block.content}")
+    )
+
+
+def _named_by_sources(who: str, known: Collection[str]) -> bool:
+    words = [w.lower() for w in re.findall(r"[A-Za-z][A-Za-z'\u2019-]*", who)]
+    names = [w for w in words if w.rstrip(".") not in _NAME_TITLES]
+    return bool(names) and all(w in known for w in names)
+
+
+def _without_invented_people(body: str, known: Collection[str], flag: Callable[[str], None]) -> str:
+    """TASK-1094 B2 — a person the note names that no source names (TASK-1093 revisit note:
+    "Prepared by: Sophia Lee"). A signatory goes whole; a titled name in a sentence becomes its
+    role ("the doctor", "the nurse", "the patient"). A name a transcript line, clinic record or the
+    encounter metadata states stays. The section says what was taken out."""
+    if not body.strip():
+        return body
+    removed = False
+
+    def _signatory(m: re.Match[str]) -> str:
+        nonlocal removed
+        if _INSTITUTION_WORD.search(m.group("who")) or _named_by_sources(m.group("who"), known):
+            return m.group(0)
+        removed = True
+        return ""
+
+    text = _SIGNATORY.sub(_signatory, body)
+
+    def _titled(m: re.Match[str]) -> str:
+        nonlocal removed
+        if _named_by_sources(m.group("name"), known):
+            return m.group(0)
+        removed = True
+        role = _TITLE_ROLE.get(m.group("title").lower(), "the patient")
+        start = m.start() == 0 or bool(re.search(r"(?:^|[.!?\n])\s*$", m.string[: m.start()]))
+        return role[0].upper() + role[1:] if start else role
+
+    text = _TITLED_NAME.sub(_titled, text)
+    if not removed:
+        return body
+    flag("a person's name no transcript line, record or encounter detail states was removed.")
+    text = re.sub(r"[ \t]+\n", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    return text or _NOT_DISCUSSED
+
+
 @dataclass
 class PostPassResult:
     sections: dict[str, str]
@@ -6136,11 +6227,14 @@ def postprocess_note(
     current_results = _current_result_labels(plan)
     spoken = _transcript_corpus(plan)
     spoken_vocab = _Vocab(spoken[1])
+    people = _source_name_words(plan)
     for key in keys:
         if key in out:
+            # TASK-1094 B2 — a signatory or titled name no source states is not note text.
+            text = _without_invented_people(out[key], people, _flagger(key))
             # TASK-1079 items 1, 3, 8 — a model's note on its draft out, a greeting out and a bare
             # label a citation, every clinic label "Earlier record".
-            text = _without_greetings(_bracketed_bare_labels(_without_model_notes(out[key])))
+            text = _without_greetings(_bracketed_bare_labels(_without_model_notes(text)))
             # Round 9 D1 — a ledger row's "E1-F6 order:" out, a citation at its sentence's end.
             text = _without_ledger_prefixes(text)
             # Round 12 b, d — an earlier record in parentheses is its own sentence.
@@ -6816,6 +6910,117 @@ def _restore_spoken_orders(
             stated.append(own)
 
 
+# --- TASK-1094 M3 (local e2e, 2026-10-22): a new prescription and the patient's denials ----------
+
+_START_HOMES = (r"\bprescri", r"\btreatment\s+plan\b", r"^plan\b", r"\bplan\b(?!.*\bprevious)")
+
+
+def _restore_spoken_medication_starts(
+    plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
+) -> None:
+    """TASK-1094 M3 — a medicine the current encounter's clinician started or changed at a dose
+    ("I am starting you on aspirin 75 mg once daily", TASK-1093 new visit: in no section of the
+    note, and no ledger fact to restore it from) is written into the plan from its line, cited,
+    when no section names the medicine (read without its earlier-record sentences) and no sentence
+    of this visit cites the line. The lines are :func:`_changed_or_started_today`'s: a clinician's,
+    never a question, never an earlier encounter's."""
+    home = _home(plan, wanted, _START_HOMES)
+    if home is None:
+        return
+    stated = [s.text for text in out.values() for s in _sentences(_current_only(text))]
+    for drug, change in _changed_or_started_today(plan, texts).items():
+        if change.dose is None:
+            continue
+        label = change.label.split()[0]
+        if any(label in _labels(" ".join(_CITATION.findall(s))) for s in stated) or any(
+            _Vocab(_tokens(_normalise(_ANY_BRACKET.sub(" ", s)))).has(drug) for s in stated
+        ):
+            continue
+        raw = next((_strip_lead_label(row) for row in texts.get(label, ()) if row), "").strip()
+        own = next(
+            (
+                piece
+                for piece in re.split(r"(?<=[.!?])\s+", raw)
+                if re.search(rf"\b{re.escape(drug)}\b", _normalise(piece))
+            ),
+            None,
+        )
+        if own is None:
+            continue
+        own = _INTERJECTION.sub("", own.strip()).rstrip(" .")
+        if not own:
+            continue
+        sentence = _spoken_third_person(plan, own, [change.label])
+        if _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{change.label}]."):
+            stated.append(own)
+
+
+#: A patient's denial on a normalised line: "no chest pain", "no, no breathlessness", "i do not
+#: have any fever", "never smoked". Each negated thing runs to a clause end.
+_DENIAL = re.compile(
+    r"(?:^|[,.;!?]\s*|\band\s+)(?:no,?\s+)?(?:i\s+(?:do not|don't|have not|haven't|did not|"
+    r"didn't)\s+(?:have|had|get|got|feel|felt|notice|noticed|experience)\s+(?:any\s+)?|"
+    r"i\s+have\s+no\s+|no\s+)"
+    r"(?P<thing>[a-z][a-z' -]{2,40}?)\s*(?=[,.;!?]|\band\b|\bor\b|$)"
+)
+#: Words a denial names that are no clinical finding ("no problem", "no thanks").
+_NOT_A_FINDING = frozenset(
+    "problem problems issue issues worries worry idea thanks thank doctor sir madam need change "
+    "changes time one more other questions question".split()
+)
+_DENIAL_HOMES = (r"\breview of systems\b", r"\billness\b", r"\bpresenting\b", r"\bsubjective\b")
+
+
+def _restore_spoken_negatives(
+    plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
+) -> None:
+    """TASK-1094 M3 — the pertinent negatives the patient states in the current encounter ("No
+    chest pain, no breathlessness", TASK-1093 new visit: the denials were in no section) are written
+    into the illness history (a review of systems first) from their line, cited, when no sentence of
+    this visit cites the line and the note names none of the things denied. A bare "No" answers a
+    question nothing here can read, and is never one."""
+    times, _ = _encounters(plan)
+    last = max(times) if times else None
+    patient = _patient_side_labels(plan)
+    home = next(
+        (
+            key
+            for pattern in _DENIAL_HOMES
+            for key in wanted
+            if re.search(pattern, plan.heading_title(key), re.IGNORECASE)
+            and not _PAST_TITLE.search(plan.heading_title(key))
+        ),
+        None,
+    )
+    if home is None or not patient:
+        return
+    stated = [s.text for text in out.values() for s in _sentences(_current_only(text))]
+    vocab = _Vocab(_tokens(_normalise(_ANY_BRACKET.sub(" ", " ".join(stated)))))
+    for line in _spoken_lines(plan, texts):
+        label = line.label.split()[0]
+        if (last is not None and line.seq not in (None, last)) or label not in patient:
+            continue
+        things: list[str] = []
+        for m in _DENIAL.finditer(line.text):
+            thing = m.group("thing").strip()
+            words = [w for w in _tokens(thing) if _content_word(w)]
+            if not words or any(w in _NOT_A_FINDING for w in words):
+                continue
+            if any(vocab.has(w) for w in words):
+                continue
+            things.append(thing)
+        if not things:
+            continue
+        if any(label in _labels(" ".join(_CITATION.findall(s))) for s in stated):
+            continue
+        sentence = _spoken_third_person(
+            plan, ", ".join(f"no {thing}" for thing in dict.fromkeys(things)), [line.label]
+        )
+        if _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{line.label}]."):
+            stated.append(sentence)
+            vocab = _Vocab(_tokens(_normalise(" ".join(stated))))
+
+
 def restore_missing_facts(
     plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
 ) -> tuple[dict[str, str], list[str]]:
@@ -6858,6 +7063,9 @@ def restore_missing_facts(
     _restore_return_with_results(plan, out, wanted, texts)
     # Round 15 #3 — and today's spoken referral / test order.
     _restore_spoken_orders(plan, out, wanted, texts)
+    # TASK-1094 M3 — today's spoken prescription start, and the patient's pertinent negatives.
+    _restore_spoken_medication_starts(plan, out, wanted, texts)
+    _restore_spoken_negatives(plan, out, wanted, texts)
     times, _ = _encounters(plan)
     last = max(times) if times else None
     exam = next(
