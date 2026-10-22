@@ -39,8 +39,24 @@ Orchestrator after full merge: affected package builds/tests/lint, `pnpm api:rou
 | OD-5 | Guardrail fix decided after lane H reports |
 | OD-6 | gemma-4-e2b stays the baseline (bigger model later); fix with structured output + guards, no model change |
 
-## Implementation Summary
-_(pending)_
+## Implementation Summary (round 1, 2026-10-22)
+Lanes A–H merged locally (not pushed). hope dev-2.2 `f85df08d2` + `5c1a2a00a`; ALaaS `design/web-ui-shadcn-redesign` `1aaecde`.
+Extra owner decisions taken mid-round: OD-5 = option 2 (draft system prompt `system_trust: authored` skips only jailbreak; gateway strips the field from public bodies); M8 run-failure semantic kept (seeded live ASR now `onError: degrade`; existing tenants need reference-set re-sync); consent per encounter; encounter 1 of a new consultation still created at open; archive blocks on PUBLISHED workflow refs only.
+
+**Gates:** hope `scripts/gate.sh` green except 2 pre-existing failures that also fail on base af566b3cc (guardrail `test_task987_observability` order flake; `async-contract` protocol-v2.md bytes). ALaaS svc build + 1689 jest, web_ui 1200 tests + vite build green; svc lint back to baseline for changed files.
+
+**Local e2e re-run (ALaaS → local HOPE, ArcaAI, patient 790094):**
+| Fix | Result |
+|---|---|
+| B1 sign-off | PASS — HOPE approves first, one EMR post after accept, edited sign also PASS |
+| OD-3/M4 sign confirm | PASS on Sign to EMR; **skipped on "Save, sign & copy" (D3)** |
+| B2 stall | PASS — ledger built, stop→note 67 s (was 4m44s); "Prepared by Sophia Lee" = HOPE doctor of record for staffId 1004, ALaaS shows Dr. Aneesh Sugunan (D4) |
+| M1 save draft | FAIL — citations + heading styling lost, version labels disagree (D2) |
+| M2 regenerate | edit no longer misplaced, but **silently lost** (D1) |
+| M3 aspirin / negatives | FAIL — aspirin only in education without dose; denials missing |
+| M5 / OD-4 | FAIL in realistic flow — new consultation (and post-sign revisit = new chained consultation) still creates encounter at open; no consent for revisit consultation |
+| Admin console | Workflow validate/slug/sandbox/link PASS; failed test run still generic INTERNAL_ERROR and list stays RUNNING; Agent archive/Test tab/jailbreak/temperature PASS (archived list page bug fixed 5c1a2a00a); prompt syntax block PASS; ai-models + residency Unknown PASS; residency host-memory rows still shift Load buttons ~134 px |
+
 
 ## Change History
 - 2026-10-22 — ticket created from TASK-1093 findings; plan + ODs drafted.
