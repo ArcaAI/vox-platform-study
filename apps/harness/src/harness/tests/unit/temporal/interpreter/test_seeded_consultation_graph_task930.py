@@ -294,6 +294,15 @@ class TestTheSeededGraphIsWhatItClaims:
             for binding in output["inputs"]
         )
 
+    def test_live_audio_is_an_optional_transcript_source(self) -> None:
+        # TASK-1094 (M8 gate): since a required node that degrades with no output fails the run,
+        # `n_asr` must be declared optional — an API-plane run, or one carrying a supplied
+        # transcript, has no audio, and that is not a failure of the run.
+        for key, blob in _seeded_blobs().items():
+            if not key.endswith("-consultation"):
+                continue
+            assert _node_config(blob["compiledConfig"], "n_asr")["onError"] == "degrade", key
+
     def test_entities_are_not_claimed_as_a_required_output(self) -> None:
         schema = _node_config(_seeded_consultation_config(), "n_output")["config"]["outputSchema"]
         assert schema["required"] == ["case_note"]
@@ -386,7 +395,7 @@ class TestTheConsultationPlaneFinalizes:
         assert result.status != "FAILED"
 
     @pytest.mark.asyncio
-    async def test_a_consultation_that_never_recorded_still_degrades_with_the_named_reason(
+    async def test_a_consultation_that_never_recorded_fails_on_the_finalizer_s_named_reason(
         self,
     ) -> None:
         """Nothing is invented for a session with no live output — the §6.9 line stands.
@@ -406,13 +415,15 @@ class TestTheConsultationPlaneFinalizes:
             subject=RunSubject(consultationId="01a0816f-0000-7000-8000-000000000001"),
             review=None,
         )
-        assert nodes["n_finalize"].status == "DEGRADED"
+        # TASK-1094 M8 (owner-approved, patch `task-1094-required-node-fails-run`): `n_finalize`
+        # is REQUIRED (`onError: 'fail'`) and produced nothing, so it settles FAILED — with the
+        # SAME named reason — and the walk stops there. The clinician gate is still never opened
+        # (this run is never signalled and still completes), nothing is invented, and the run
+        # fails on the finalizer's own cause instead of `n_output`'s schema violation.
+        assert nodes["n_finalize"].status == "FAILED"
         assert nodes["n_finalize"].reason == (
             "core.agent: nothing bound on `in`/`context` to generate from"
         )
-        assert nodes["n_review"].status == "DEGRADED"
-        assert nodes["n_review"].reason == "review_skipped_empty_payload"
-        # The run still fails, and on the honest cause: `core.output` carries
-        # `onSchemaViolation: 'fail'` and there is no `case_note` to publish.
-        assert nodes["n_output"].status == "FAILED"
+        assert "n_review" not in nodes
+        assert "n_output" not in nodes
         assert result.status == "FAILED"

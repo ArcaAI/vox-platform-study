@@ -18,7 +18,7 @@ export const REGISTRY_CHECKSUM: string = "52a0cfd5613bd1b9f708908a5ac6d62c819367
 
 export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> = {
   "GLOBAL:general-medicine-consultation": {
-    "graphChecksum": "bc19ac3e20f5903f004d65d7c4a3e7f064ef69b00e06be0f9dcaf7c5b3f6bcc4",
+    "graphChecksum": "9184a7bdf5765b90feee40ad8beb392a4fed8357eaac8f869bb8b2175223ea13",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -359,7 +359,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -374,7 +374,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -764,7 +764,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           "consultation"
         ]
       },
-      "checksum": "042dbb3ac6489a66fdfc46fff88b4ef72a9893982f728ddad700c1c17cdacfc2"
+      "checksum": "c079efd2098011cc59dea969fdbaa607b512aac7fed305d146798911a302a1a3"
     }
   },
   "GLOBAL:platform-default-summarization": {
@@ -1216,7 +1216,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
     }
   },
   "SYSTEM:general-medicine-consultation": {
-    "graphChecksum": "c520a0f7b89d782cf22ffa82688066b488092f2731e6b3236577881243c13d74",
+    "graphChecksum": "ee24001b47c79cedb26b62aef834e01d99bc922cf0ed0e98b0b36f0ca2bca539",
     "validationReport": {
       "reportVersion": 1,
       "ok": true,
@@ -1557,7 +1557,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
                   "lane": "realtime",
                   "cadence": "perTurn"
                 },
-                "onError": "fail"
+                "onError": "degrade"
               },
               "timeoutSeconds": 300,
               "retry": {
@@ -1572,7 +1572,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
                   "toPort": "after"
                 }
               ],
-              "onError": "fail",
+              "onError": "degrade",
               "emitsTrajectory": true
             },
             {
@@ -1962,7 +1962,7 @@ export const WORKFLOW_LIBRARY_GENERATED: Readonly<Record<string, GeneratedWorkfl
           "consultation"
         ]
       },
-      "checksum": "ef0dc3ad8428a73fd3cc804be3cbf00286705caee5476ea093e7ae65efa49cec"
+      "checksum": "9041cb7608a4e11eb2450d3eb0b624f61fc094361395c0a1b7a0c31f1c9fb0b7"
     }
   },
   "SYSTEM:platform-default-summarization": {

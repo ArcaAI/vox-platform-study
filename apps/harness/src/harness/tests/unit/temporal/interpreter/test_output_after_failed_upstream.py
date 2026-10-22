@@ -64,13 +64,16 @@ def _graph(*, finalize_on_error: str, stub: str = "client_error") -> dict:
 async def test_the_output_is_not_run_when_its_required_producer_failed() -> None:
     result, nodes, history = await h.run_graph(_graph(finalize_on_error="fail"))
 
-    assert nodes["n_finalize"].status == "DEGRADED"
+    # TASK-1094 M8 (owner-approved, patch `task-1094-required-node-fails-run`): a REQUIRED node
+    # whose activity raised settles FAILED and the walk stops there, so the output stage is never
+    # reached at all — the `upstream_failed` short-circuit below it is now the pre-M8 (replay)
+    # path, pinned by the replay fixtures further down.
+    finalize = nodes["n_finalize"]
+    assert finalize.status == "FAILED"
     assert not _scheduled(history, "interpreter.core_output")
-    output = nodes["n_output"]
-    assert output.status == "FAILED"
-    reason = output.reason or ""
-    assert reason.startswith("upstream_failed: n_finalize: ")
-    # The producer's own cause rides along, so the run's error code is not OUTPUT_INVALID.
+    assert "n_output" not in nodes
+    reason = finalize.reason or ""
+    # The producer's own cause is the run's cause, so the run's error code is not OUTPUT_INVALID.
     assert "ApiClientError" in reason
     assert run_error_code_of(reason) != "OUTPUT_INVALID"
     assert result.status == "FAILED"

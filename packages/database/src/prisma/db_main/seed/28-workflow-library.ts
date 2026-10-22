@@ -185,7 +185,11 @@ export function buildConsultationGraph(options: ConsultationGraphOptions): SeedG
         type: 'core.agent',
         config: { agentRef: { slug: PRE_SUMMARY_AGENT_SLUG }, execution: REALTIME_ON_START, onError: 'degrade' },
       },
-      { id: 'n_asr', type: 'core.agent', config: { agentRef: { slug: 'realtime-transcription' }, execution: REALTIME_PER_TURN, onError: 'fail' } },
+      // TASK-1094 (M8 gate) — `degrade`: live audio is ONE of the graph's two transcript sources
+      // (`n_transcript` is the other), so a durable run with no audio — the API plane, a supplied
+      // transcript — must go on without it. Since M8 a required (`fail`) node that degrades with
+      // no output fails the run; the realtime lane never reads `onError`.
+      { id: 'n_asr', type: 'core.agent', config: { agentRef: { slug: 'realtime-transcription' }, execution: REALTIME_PER_TURN, onError: 'degrade' } },
       {
         // TASK-1006 — the SECOND transcript source: a finished transcript the caller supplies
         // on the trigger's `transcript` kind (`{ text }`), for a recording it transcribed itself
