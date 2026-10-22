@@ -43,10 +43,15 @@ export function markSystemPromptDeprecated(res?: { setHeader(name: string, value
   }
 }
 
-/** Deletes every spelling of `system_governance` (snake, camel, any case) — a caller can never claim governance. */
+/**
+ * Deletes every spelling of `system_governance` and (TASK-1094 M10) `system_trust` (snake, camel, any
+ * case) — a caller can never claim governance, nor an AUTHORED system prompt (which would skip the
+ * injection classifier). Only the draft-agent bench sets `system_trust`, server-side.
+ */
 export function stripCallerGovernance(body: object): void {
   const record = body as Record<string, unknown>;
   for (const key of Object.keys(record)) {
-    if (key.toLowerCase().replace(/_/g, '') === 'systemgovernance') delete record[key];
+    const normalised = key.toLowerCase().replace(/_/g, '');
+    if (normalised === 'systemgovernance' || normalised === 'systemtrust') delete record[key];
   }
 }
