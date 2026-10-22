@@ -41,7 +41,7 @@ from harness.services.note_plan.coverage import (
     superseded_facts,
     whole_numbers,
 )
-from harness.services.note_plan.models import CoverageResultV1, NotePlanV1
+from harness.services.note_plan.models import CoverageGap, CoverageResultV1, NotePlanV1
 from harness.services.note_plan.normalise import canonical_number, canonical_unit
 
 #: A sentence ends at a stop before the next one (the coverage check's own split, line by line).
@@ -74,9 +74,8 @@ def _facts_context(plan: NotePlanV1) -> tuple[dict[str, list[str]], dict[str, st
 def stale_dose_details(
     plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
 ) -> list[str]:
-    """The details of the coverage check's "states <drug> <dose> as current" gaps on ``keys``."""
-    if plan.coverage.critical_facts is None:
-        return []
+    """The details of the coverage check's "states <drug> <dose> as current" gaps on ``keys``.
+    Without a fact ledger the current doses are the transcripts' (``coverage._current_doses``)."""
     texts, superseded = _facts_context(plan)
     checked = _ordered(plan, [key for key in keys if key in sections])
     gaps = _stale_dose_gaps(plan, sections, checked, texts, superseded, _block_names(plan))
@@ -168,8 +167,6 @@ def mark_stale_doses(
 ) -> tuple[dict[str, str], set[str]]:
     """The sections of ``keys`` whose stale-dose sentences were marked as replaced, and the details
     of the coverage gaps that marking closed. A section is changed only when a gap closes."""
-    if plan.coverage.critical_facts is None:
-        return {}, set()
     doses: _Doses | None = None
     changed: dict[str, str] = {}
     closed: set[str] = set()
@@ -198,3 +195,31 @@ def drop_closed_gaps(coverage: CoverageResultV1, closed: Collection[str]) -> Cov
     if status != "unchecked":
         status = "gaps" if gaps else "complete"
     return coverage.model_copy(update={"status": status, "gaps": gaps})
+
+
+#: Every stale-dose gap's detail carries this phrase (``coverage._stale_dose_gaps``); the gateway's
+#: coverage-gap categoriser reads it as a medication gap.
+STALE_PHRASE = "as current; this visit changed it to"
+
+
+def settle_unchecked_stale_doses(
+    plan: NotePlanV1, coverage: CoverageResultV1, sections: Mapping[str, str], keys: Sequence[str]
+) -> CoverageResultV1:
+    """TASK-1092 w4a F1 — an UNCHECKED coverage (no fact ledger) is never re-checked after the
+    post-pass, so its stale-dose gaps are settled here on the note as it is stored: a gap the stored
+    note no longer has goes, one it has is reported once."""
+    if coverage.status != "unchecked":
+        return coverage
+    now = stale_dose_details(plan, sections, keys)
+    kept = [gap for gap in coverage.gaps if STALE_PHRASE not in gap.detail or gap.detail in now]
+    reported = {gap.detail for gap in kept}
+    added = [
+        CoverageGap(kind="ungrounded", section_key=key, detail=detail)
+        for key in keys
+        for detail in stale_dose_details(plan, sections, [key])
+        if detail not in reported
+    ]
+    gaps = [*kept, *added]
+    if gaps == list(coverage.gaps):
+        return coverage
+    return coverage.model_copy(update={"gaps": gaps})

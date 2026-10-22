@@ -119,6 +119,7 @@ from harness.services.note_plan.coverage import (
     superseded_facts,
     whole_numbers,
 )
+from harness.services.note_plan.indications import IndicationRegression, indication_regressions
 from harness.services.note_plan.merge import NOT_DISCUSSED_MARKER
 from harness.services.note_plan.models import (
     CoverageGap,
@@ -569,19 +570,65 @@ def _stale_only(before: str, ground: _Grounding) -> tuple[set[str], set[NumberKe
     return stale_terms - fresh_terms, stale_numbers - fresh_numbers
 
 
+def _todays_wording(
+    before: str, current: int | None, ground: _Grounding, note_words: set[str]
+) -> set[str]:
+    """TASK-1092 w4a D9 — the history-only terms ``before`` states only in statements citing nothing
+    but the current encounter's lines, each of which the note still states in other words (e2e r19:
+    v1's "The chest tightness has improved, but there was a brief episode when walking fast from the
+    parking area [S55 E2]"; v2 still wrote "only a little when walking fast from the parking area").
+    Such a word is the writer's wording of today's line; that an earlier encounter happens to say it
+    too ("… with these episodes" [S11 E1]) does not make it an earlier record's, and asking the
+    repair to "check it against the earlier records" (r19 v2's false "… stated from the earlier
+    records: episode") is wrong. A statement survives when its today-grounded terms (one at least)
+    are all still in the note; one that did not survive keeps every term it lost."""
+    if current is None:
+        return set()
+    today: set[str] = set()
+    other: set[str] = set()
+    for statement in _statements(before):
+        seqs = {
+            int(m.group("seq"))
+            for bracket in _BRACKET.findall(statement.body)
+            for m in _CITED_ENCOUNTER.finditer(bracket)
+        }
+        terms = set(_terms(statement.body))
+        grounded_today = {term for term in terms if ground.term(term) == "current"}
+        if (
+            seqs == {current}
+            and not statement.dated
+            and grounded_today
+            and grounded_today <= note_words
+        ):
+            today |= terms
+        else:
+            other |= terms
+    return today - other
+
+
 def _lost(
-    before: str, ground: _Grounding, note_words: set[str], note_numbers: set[NumberKey]
+    before: str,
+    ground: _Grounding,
+    note_words: set[str],
+    note_numbers: set[NumberKey],
+    current: int | None = None,
+    emptied: bool = False,
 ) -> tuple[dict[str, tuple[str, Tier]], list[tuple[NumberKey, Tier]]]:
     """The grounded terms and values ``before`` stated that are gone from the WHOLE note: a term
     still stated elsewhere was moved (the post-pass rehomes and dedupes), not lost. What ``before``
-    states only beside a superseded dose is never lost (TASK-1079 r17)."""
+    states only beside a superseded dose is never lost (TASK-1079 r17), and a history-only term it
+    states only in today's cited statements is today's wording, not a record's (TASK-1092 w4a D9).
+    """
     stale_terms, stale_numbers = _stale_only(before, ground)
+    # An emptied section lost its statements whatever words survive elsewhere.
+    todays = set() if emptied else _todays_wording(before, current, ground, note_words)
     terms = {
         stem: (shown, tier)
         for stem, shown in _terms(before).items()
         if stem not in note_words
         and stem not in stale_terms
         and (tier := ground.term(stem)) is not None
+        and not (tier == "history" and stem in todays)
     }
     numbers = [
         (n, tier)
@@ -690,6 +737,7 @@ def regression_gaps(
     if not previous or _earlier_encounters_note(plan, previous):
         return []
     ground = _grounding(plan)
+    current_seq = _current_encounter(plan)
     note_words, note_numbers = _note_terms(current)
     wanted = set(keys)
     gaps: list[CoverageGap] = []
@@ -700,17 +748,35 @@ def regression_gaps(
         if key not in wanted or _unwritten(before):
             continue
         assert before is not None  # noqa: S101 — _unwritten(None) is True
-        terms, numbers = _lost(before, ground, note_words, note_numbers)
+        emptied = _unwritten(current.get(key, ""))
+        terms, numbers = _lost(before, ground, note_words, note_numbers, current_seq, emptied)
         named, check_only = _named(terms, numbers)
         if named:
-            emptied = _unwritten(current.get(key, ""))
             gaps.append(_gap(plan, key, named, emptied=emptied, check_only=check_only))
         if _is_current_plan(plan, key):
             lost = _lost_orders(before, current.get(key, ""), ground)
             drugs = list(dict.fromkeys(drug for _, found in lost for drug in found))
             if drugs:
                 gaps.append(_order_gap(plan, key, drugs))
+        for regression in indication_regressions(plan, previous, current, [key]):
+            gaps.append(_indication_gap(plan, regression))
     return gaps
+
+
+def _indication_gap(plan: NotePlanV1, regression: IndicationRegression) -> CoverageGap:
+    """TASK-1092 w4a D5 — a drug the regenerate gave another drug's indication (e2e r19: "Metformin
+    increased to 1000mg twice daily for blood pressure control"). ``with a dose`` makes it a
+    medication gap at the gateway (safety-critical)."""
+    title = plan.heading_title(regression.key)
+    return CoverageGap(
+        kind="ungrounded",
+        section_key=regression.key,
+        detail=(
+            f"{title} gives {regression.drug.capitalize()} (an order {ORDER_PHRASE}) the indication "
+            f'"{regression.written}", which its sources do not state; {REGRESSION_PHRASE} stated '
+            f'"{regression.previous}". Restore the drug\'s own indication before signing.'
+        ),
+    )
 
 
 # --- the deterministic restore (TASK-1079 round 12) ---------------------------------------------
@@ -821,6 +887,7 @@ def restore_lost_statements(
     if not previous or _earlier_encounters_note(plan, previous):
         return {}
     ground = _grounding(plan)
+    current_seq = _current_encounter(plan)
     note_words, note_numbers = _note_terms(current)
     wanted = set(keys)
     restored: dict[str, str] = {}
@@ -831,7 +898,14 @@ def restore_lost_statements(
         if key not in wanted or _unwritten(before):
             continue
         assert before is not None  # noqa: S101 — _unwritten(None) is True
-        terms, numbers = _lost(before, ground, note_words, note_numbers)
+        terms, numbers = _lost(
+            before,
+            ground,
+            note_words,
+            note_numbers,
+            current_seq,
+            _unwritten(current.get(key, "")),
+        )
         lost_terms, lost_numbers = set(terms), {n for n, _ in numbers}
         all_lost = (frozenset(lost_terms), frozenset(lost_numbers))
         text = current.get(key, "")
