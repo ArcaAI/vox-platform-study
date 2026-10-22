@@ -27,6 +27,7 @@ import {
   UserRepository,
   UserRoleAssignmentRepository,
   WorkflowDefinitionRepository,
+  ConsultationLifecycleErrorCode,
 } from '@arcaai/domains';
 import type { ConsultationOpenKey } from '@arcaai/domains';
 import type { LifecycleEventType } from '@arcaai/types';
@@ -72,9 +73,11 @@ import { readSpokenLanguageMode, withSummaryLanguage } from './summary-language'
 import {
   type ConsultationVisitTypeKey,
   readExternalRef,
+  readPendingEncounter,
   readRecordedVisitType,
   resolveVisitTypeKey,
   withExternalRefMarker,
+  withPendingEncounter,
   withVisitTypeMarker,
 } from './open-markers';
 import { DEFAULT_VISIT_TYPE_SERVICE, VisitTypeService } from '../visit-type/visit-type.service';
@@ -952,12 +955,13 @@ export class ConsultationService extends BaseService implements IConsultationSer
     consultation: ConsultationEntity,
     context: Record<string, unknown>,
     resolved: ResolvedOpenContext,
-    options: { skipUnchanged?: boolean } = {},
+    options: { skipUnchanged?: boolean; encounterSeq?: number } = {},
   ): Promise<void> {
     if (resolved.validatedKindKeys.length === 0) return;
     const consultationId = consultation.id;
-    // The visit the context was sent for: encounter 1 for a new consultation, the appended one otherwise.
-    const encounterSeq = consultation.currentEncounterSeq;
+    // The visit the context was sent for: encounter 1 for a new consultation, the appended one, or
+    // (TASK-1094) the staged one that the first recording start will append.
+    const encounterSeq = options.encounterSeq ?? consultation.currentEncounterSeq;
 
     if (!this.contextService) {
       this.logger.warn({
@@ -1357,6 +1361,14 @@ export class ConsultationService extends BaseService implements IConsultationSer
     }
 
     const open = await this.consultationRepository.findOpenByKey(openKey);
+    if (open && this.isStale(open)) {
+      // TASK-1094 — the tenant's auto-close policy has already expired this consultation; the
+      // sweep simply has not run yet. Close it as the sweep would and open the visit as a new
+      // consultation chained to it (TASK-1020: a late return after a close is a new, chained
+      // consultation). Never folded into the stale row as a revisit.
+      await this.lifecycle.close(open.id, { auto: true });
+      return this.createEpisode({ ...input, request: { ...request, parentConsultationId: request.parentConsultationId ?? open.id } as OpenConsultationRequest });
+    }
     if (open && this.closesForNextVisit(open, request.parentConsultationId ?? null, externalRef)) {
       // BUG-009 (OD-1, OD-4) — the next visit gets its OWN consultation chained to this one. The
       // open-key unique index admits one non-closed row per key, so the parent is closed first
@@ -1370,7 +1382,7 @@ export class ConsultationService extends BaseService implements IConsultationSer
       const append = externalRef !== null || (statedVisitType === 'revisit' && Boolean((await this.encounters.currentEncounter(open))?.endedAt));
       if (!append) return this.answerExisting(open, input);
       try {
-        return await this.appendEncounter(open, input);
+        return await this.stageEncounter(open, input);
       } catch (error) {
         if (mayRetry && (error instanceof OptimisticConcurrencyException || isUniqueViolation(error))) {
           return this.openEpisode(input, false);
@@ -1387,6 +1399,58 @@ export class ConsultationService extends BaseService implements IConsultationSer
       }
       throw error;
     }
+  }
+
+  /**
+   * TASK-1094 — a non-closed, non-capturing consultation the tenant's auto-close policy has already
+   * expired. A capture in progress is never closed from `open` (the stale-recording sweep pauses it
+   * first).
+   */
+  private isStale(open: ConsultationEntity): boolean {
+    if (open.status === ConsultationStatus.RECORDING || open.status === ConsultationStatus.PAUSED) return false;
+    return this.encounters.isPastAutoClose(open);
+  }
+
+  /**
+   * TASK-1094 (owner OD-4) — the next encounter of the open consultation, STAGED rather than
+   * appended: opening the screen must not start an encounter nor end the previous one. The
+   * encounter is appended by the first recording start (`ConsultationLifecycleService.start`).
+   * The context the caller sent is written now, stamped with the encounter it is for, so the
+   * patient's earlier case notes reach the pre-summary before recording; consent is recorded when
+   * the encounter actually starts. Capture in progress or a signed consultation still refuses (409),
+   * exactly as an append did.
+   */
+  private async stageEncounter(open: ConsultationEntity, input: OpenEpisodeInput): Promise<ConsultationResponse> {
+    const { tenantId, request, openContext, declaredLanguageMode, externalRef } = input;
+    if (open.status !== ConsultationStatus.OPEN && open.status !== ConsultationStatus.STOPPED) {
+      const code =
+        open.status === ConsultationStatus.APPROVED ? ConsultationLifecycleErrorCode.CONSULTATION_APPROVED
+        : open.status === ConsultationStatus.RECORDING || open.status === ConsultationStatus.PAUSED ? ConsultationLifecycleErrorCode.ENCOUNTER_CAPTURE_ACTIVE
+        : ConsultationLifecycleErrorCode.TRANSITION_ILLEGAL;
+      throw new ConflictException({ code, message: `A new encounter cannot be staged while the consultation is ${open.status}.`, status: open.status });
+    }
+    // A second encounter is a return visit by definition (see `appendEncounter`).
+    const visitType = (this.visitTypes ?? DEFAULT_VISIT_TYPE_SERVICE).forConsultation(tenantId, { isFollowUp: true }).key as ConsultationVisitTypeKey;
+    const staged = readPendingEncounter(open.metadata);
+    let consultation = open;
+    if (!staged || staged.externalRef !== externalRef || staged.visitType !== visitType) {
+      open.metadata = withPendingEncounter(open.metadata, { externalRef, visitType }) as typeof open.metadata;
+      consultation = await this.consultationRepository.updateWithVersion(open.id, open, open.version);
+    }
+    if (request.context) {
+      await this.persistOpenContext(consultation, withStatedVisitType(request.context, openContext, visitType), openContext, {
+        skipUnchanged: true,
+        encounterSeq: consultation.currentEncounterSeq + 1,
+      });
+    }
+    if (declaredLanguageMode && normalizeStoredMode(readSpokenLanguageMode(consultation)) !== declaredLanguageMode) {
+      await this.reopenWithSpokenLanguageMode(consultation, declaredLanguageMode);
+    }
+    this.broadcastSysEvent(SysEventType.ResourceViewed, {
+      resourceId: consultation.id,
+      data: { action: 'getOrCreate', found: true, encounterStaged: true },
+    });
+    return this.respond(consultation, false, false);
   }
 
   /**
@@ -1431,38 +1495,6 @@ export class ConsultationService extends BaseService implements IConsultationSer
       data: { action: 'getOrCreate', found: true },
     });
     return this.respond(existing, false, false);
-  }
-
-  /**
-   * Append the next encounter to the open consultation of the key. Opening a new encounter is the
-   * consent event, as creating a consultation is, and the context the caller sent belongs to this
-   * visit, so both happen here; no workflow is dispatched (the consultation's governing run was
-   * decided at its own open).
-   */
-  private async appendEncounter(open: ConsultationEntity, input: OpenEpisodeInput): Promise<ConsultationResponse> {
-    const { tenantId, request, openContext, declaredLanguageMode, externalRef } = input;
-    // A second encounter is a return visit by definition, whatever the caller stated: a broker
-    // sends `visit_type` before HOPE answers, so it cannot know the open lands on an episode that
-    // is already open. The encounter row, the consultation's recorded marker (what every
-    // agent-input reader resolves the visit type from) and the stored open context all say so.
-    const visitType = (this.visitTypes ?? DEFAULT_VISIT_TYPE_SERVICE).forConsultation(tenantId, { isFollowUp: true }).key as ConsultationVisitTypeKey;
-    open.metadata = withVisitTypeMarker(open.metadata, visitType) as typeof open.metadata;
-    const { consultation } = await this.encounters.appendEncounter(open, {
-      visitType,
-      externalRef,
-      actor: input.userId ?? 'system',
-    });
-
-    this.emitLifecycle(consultation, 'encounter_appended');
-
-    await this.recordOpenConsent(consultation);
-    if (request.context) {
-      await this.persistOpenContext(consultation, withStatedVisitType(request.context, openContext, visitType), openContext, { skipUnchanged: true });
-    }
-    if (declaredLanguageMode && normalizeStoredMode(readSpokenLanguageMode(consultation)) !== declaredLanguageMode) {
-      await this.reopenWithSpokenLanguageMode(consultation, declaredLanguageMode);
-    }
-    return this.respond(consultation, false, true);
   }
 
   /** No non-closed consultation for the key: a new one, with encounter 1. */

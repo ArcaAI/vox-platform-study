@@ -17,6 +17,7 @@ export interface EncounterServiceDouble {
   matchExternalRef: ReturnType<typeof vi.fn>;
   createConsultation: ReturnType<typeof vi.fn>;
   appendEncounter: ReturnType<typeof vi.fn>;
+  isPastAutoClose: ReturnType<typeof vi.fn>;
   currentEncounter: ReturnType<typeof vi.fn>;
   listForConsultation: ReturnType<typeof vi.fn>;
   lifecycleView: ReturnType<typeof vi.fn>;
@@ -62,6 +63,8 @@ export function encounterServiceDouble(consultationRepository: {
       encounter: encounterOf(consultation, (consultation?.currentEncounterSeq ?? 1) + 1, next),
     })),
     currentEncounter: vi.fn().mockResolvedValue(null),
+    // TASK-1094 — no consultation is past its auto-close deadline unless a spec says so.
+    isPastAutoClose: vi.fn().mockReturnValue(false),
     listForConsultation: vi.fn().mockResolvedValue([]),
     lifecycleView: vi.fn().mockResolvedValue({ encounters: [], approval: null, autoCloseAt: null, allowClosedCompleteReopen: false }),
     lifecycleViews: vi.fn(async () => new Map()),

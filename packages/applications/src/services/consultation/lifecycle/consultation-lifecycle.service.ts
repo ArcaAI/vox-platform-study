@@ -35,6 +35,7 @@ import { ConsultationPipelineEvent, type EncounterStoppedPayload } from '../even
 import { ITranscriptRecordService, ITranscriptRecordServiceToken } from '../transcript-record/ITranscriptRecordService';
 import { TRANSCRIPT_RECORD_MARKER_TTL_SECONDS, encounterStoppedRedisKey } from '../transcript-record/transcript-record.keys';
 import { IConsultationEncounterService, IConsultationEncounterServiceToken } from '../encounter/IConsultationEncounterService';
+import { readPendingEncounter, withPendingEncounter, withVisitTypeMarker } from '../consultation/open-markers';
 import { resolveAttributedActor } from './attributed-actor';
 import { guardrailHoldPausedCapture, toCaptureState, withGuardrailHoldPausedCapture } from './capture-state';
 import { ConsultationApprovalService, toSignerCaller, type ApproveOptions } from './consultation-approval.service';
@@ -96,7 +97,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     // The episode facts a consultation response carries; unwired ⇒ the row alone.
     @Optional()
     @Inject(IConsultationEncounterServiceToken)
-    private readonly encounterService?: Pick<IConsultationEncounterService, 'lifecycleView'>,
+    private readonly encounterService?: Pick<IConsultationEncounterService, 'lifecycleView' | 'appendEncounter'>,
     // The once-only claim on `EncounterStopped` (SET NX), shared with the transcript record's
     // session-final path. Unwired ⇒ `stop` announces the encounter unconditionally.
     @Optional() @Inject(IRedisCacheService) private readonly markers?: Pick<IRedisCacheService, 'eval'>,
@@ -113,7 +114,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
   // ── start / pause ──────────────────────────────────────────────────────────────────────────
 
   async start(consultationId: string, options: { sttSessionId?: string; supersedeByDurableBinding?: boolean } = {}): Promise<CaptureState> {
-    const consultation = await this.load(consultationId);
+    let consultation = await this.load(consultationId);
     if (!consultation.isRecordable) {
       throw lifecycleConflict(
         LifecycleConflictCode.CONSULTATION_NOT_RECORDABLE,
@@ -133,6 +134,8 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     if (options.sttSessionId) {
       await this.assertSttSessionLive(consultation, options.sttSessionId);
     }
+
+    consultation = await this.appendStagedEncounter(consultation);
 
     const from = consultation.status;
     const changed = applyLifecycleTransition(consultation, ConsultationStatus.RECORDING, this.actor(), 'start');
@@ -160,6 +163,32 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       await this.events.publish(current, 'started');
     }
     return toCaptureState(current, options.sttSessionId);
+  }
+
+  /**
+   * TASK-1094 (owner OD-4) — `open` STAGES the next encounter (`metadata.pendingEncounter`) instead
+   * of appending it, so opening the screen neither starts an encounter nor ends the previous one.
+   * The first recording start is where the encounter begins: append it here, clearing the marker in
+   * the same versioned write. A PAUSED capture being resumed is the current encounter, never a new
+   * one. Unwired encounter service ⇒ the marker is left alone and the current encounter records.
+   */
+  private async appendStagedEncounter(consultation: ConsultationEntity): Promise<ConsultationEntity> {
+    const staged = readPendingEncounter(consultation.metadata);
+    if (!staged) return consultation;
+    if (consultation.status !== ConsultationStatus.OPEN && consultation.status !== ConsultationStatus.STOPPED) return consultation;
+    if (!this.encounterService?.appendEncounter) {
+      this.logger.warn({ message: 'A staged encounter was not appended: the encounter service is not wired', consultationId: consultation.id });
+      return consultation;
+    }
+    // The consultation's visit-type marker is what every agent-input reader resolves the visit type from.
+    consultation.metadata = withVisitTypeMarker(withPendingEncounter(consultation.metadata, null), staged.visitType) as ConsultationEntity['metadata'];
+    const { consultation: appended } = await this.encounterService.appendEncounter(consultation, {
+      visitType: staged.visitType,
+      externalRef: staged.externalRef,
+      actor: this.actor(),
+    });
+    await this.events.publish(appended, 'encounter_appended');
+    return appended;
   }
 
   async pause(

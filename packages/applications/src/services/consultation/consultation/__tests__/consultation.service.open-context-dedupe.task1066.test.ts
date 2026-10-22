@@ -161,6 +161,8 @@ describe('ConsultationService.getOrCreate — open context on an encounter appen
       findLatestClosedByKey: vi.fn().mockResolvedValue(null),
       findWithRelations: vi.fn().mockResolvedValue(null),
       create: vi.fn(async (entity: unknown) => entity),
+      // TASK-1094 — staging the next encounter writes the marker on the open consultation.
+      updateWithVersion: vi.fn(async (_id: string, entity: unknown) => entity),
     };
     // The encounters of the episode: a payload carrying `event_id` is matched by its encounter ref
     // first. Default: no encounter carries it.
@@ -255,7 +257,8 @@ describe('ConsultationService.getOrCreate — open context on an encounter appen
   it('an append that re-sends IDENTICAL context stores no new STRUCTURED row for it', async () => {
     await appendWith({ heartRate: 72 });
 
-    expect(encounters.appendEncounter).toHaveBeenCalledTimes(1);
+    // TASK-1094 OD-4 — staged, not appended: the context is stamped with the encounter-to-be.
+    expect(encounters.appendEncounter).not.toHaveBeenCalled();
     expect(contextService.getContextItems).toHaveBeenCalledWith('open-consultation-id', { type: ContextItemType.STRUCTURED });
     // Vitals are unchanged: nothing. The encounter kind carries the new visit's id: one row.
     expect(structuredWrites().map((request: any) => request.kindKey)).toEqual([ENCOUNTER]);
