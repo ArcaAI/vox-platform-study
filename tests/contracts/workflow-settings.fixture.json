@@ -1,5 +1,5 @@
 {
-  "_comment": "TASK-1036 §3.5 — the CROSS-LANGUAGE fixture for workflow settings (@arcaai/workflow-contract `workflow-settings.ts`; Python mirror: lane B1): the shape validator (problem pointers), effectiveSettings (settings first, legacy kinds/protocols fallback), the WF-SET-001..004 implications and (TASK-1042) WF-SET-005 `liveAudio`: a stream-delivery Input kind no speech-to-text step's `audio` input reads. Asserted from packages/workflow-contract/src/__tests__/data-contract-fixtures.task1036.test.ts.",
+  "_comment": "TASK-1036 §3.5 — the CROSS-LANGUAGE fixture for workflow settings (@arcaai/workflow-contract `workflow-settings.ts`; Python mirror: lane B1): the shape validator (problem pointers), effectiveSettings (settings first, legacy kinds/protocols fallback), the WF-SET-001..004 implications and (TASK-1042) WF-SET-005 `liveAudio`: a stream-delivery Input kind no speech-to-text step's `audio` input reads. TASK-1092 w6d — `noteAddons` (`{ recordedFacts?: boolean }`): the case-note add-ons a tenant admin switches per workflow; absent = enabled. Asserted from packages/workflow-contract/src/__tests__/data-contract-fixtures.task1036.test.ts.",
   "connections": ["api", "webhook", "sse", "socket"],
   "sources": ["consultation", "schedule"],
   "shape": [
@@ -34,8 +34,54 @@
       "expectedPointers": []
     },
     {
+      "value": {
+        "connections": ["api"],
+        "sources": ["consultation"],
+        "noteAddons": {
+          "recordedFacts": false
+        }
+      },
+      "expectedPointers": []
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": [],
+        "noteAddons": {}
+      },
+      "expectedPointers": []
+    },
+    {
       "value": null,
       "expectedPointers": ["/settings"]
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": [],
+        "noteAddons": "off"
+      },
+      "expectedPointers": ["/settings/noteAddons"]
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": [],
+        "noteAddons": {
+          "recordedFacts": "no"
+        }
+      },
+      "expectedPointers": ["/settings/noteAddons/recordedFacts"]
+    },
+    {
+      "value": {
+        "connections": ["api"],
+        "sources": [],
+        "noteAddons": {
+          "vitalsTable": true
+        }
+      },
+      "expectedPointers": ["/settings/noteAddons/vitalsTable"]
     },
     {
       "value": {
@@ -98,6 +144,19 @@
     }
   ],
   "effective": [
+    {
+      "name": "declared-settings-with-note-addons",
+      "graph": {
+        "version": 1,
+        "nodes": [
+          { "id": "n_trigger", "type": "core.trigger", "config": { "kinds": ["consultation"] } },
+          { "id": "n_output", "type": "core.output", "config": {} }
+        ],
+        "edges": [],
+        "settings": { "connections": ["api"], "sources": ["consultation"], "noteAddons": { "recordedFacts": false } }
+      },
+      "expected": { "connections": ["api"], "sources": ["consultation"], "contextSchema": null, "origin": "settings" }
+    },
     {
       "name": "declared-settings",
       "graph": {

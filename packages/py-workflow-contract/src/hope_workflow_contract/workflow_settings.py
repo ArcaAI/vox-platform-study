@@ -15,6 +15,7 @@ from hope_workflow_contract.node_io import agent_task_of
 
 WORKFLOW_CONNECTIONS: tuple[str, ...] = ("api", "webhook", "sse", "socket")
 WORKFLOW_SOURCES: tuple[str, ...] = ("consultation", "schedule")
+WORKFLOW_NOTE_ADDONS: tuple[str, ...] = ("recordedFacts",)
 
 _LEGACY_PROTOCOL_CONNECTION = {"http": "api", "http-sse": "sse", "socket": "socket"}
 _LEGACY_DEFAULT_PROTOCOLS = ("http-sse",)
@@ -90,7 +91,7 @@ def workflow_settings_problems(value: Any) -> list[str]:
         return ["/settings: must be an object"]
     problems: list[str] = []
     for key in obj:
-        if key not in ("connections", "sources", "contextSchema"):
+        if key not in ("connections", "sources", "contextSchema", "noteAddons"):
             problems.append(f"/settings/{key}: is not a workflow setting")
     problems.extend(
         _enum_list_problems(obj.get("connections"), "/settings/connections", WORKFLOW_CONNECTIONS)
@@ -98,6 +99,22 @@ def workflow_settings_problems(value: Any) -> list[str]:
     problems.extend(_enum_list_problems(obj.get("sources"), "/settings/sources", WORKFLOW_SOURCES))
     if "contextSchema" in obj:
         problems.extend(_context_schema_problems(obj["contextSchema"], "/settings/contextSchema"))
+    if "noteAddons" in obj:
+        problems.extend(_note_addons_problems(obj["noteAddons"], "/settings/noteAddons"))
+    return problems
+
+
+def _note_addons_problems(value: Any, pointer: str) -> list[str]:
+    """TASK-1092 w6d — ``noteAddons``: ``{ recordedFacts?: bool }``; absent = enabled."""
+    obj = _obj(value)
+    if obj is None:
+        return [f"{pointer}: must be an object"]
+    problems: list[str] = []
+    for key, flag in obj.items():
+        if key not in WORKFLOW_NOTE_ADDONS:
+            problems.append(f"{pointer}/{key}: is not a note add-on")
+        elif not isinstance(flag, bool):
+            problems.append(f"{pointer}/{key}: must be true or false")
     return problems
 
 

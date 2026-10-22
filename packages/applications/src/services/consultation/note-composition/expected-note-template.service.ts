@@ -17,6 +17,8 @@ import {
   type TemplateSection,
 } from '../summary/note-template-conformance';
 import { DEFAULT_VISIT_TYPE_SERVICE } from '../visit-type/visit-type.service';
+import { withRecordedFacts } from '../harness/recorded-facts';
+import { DEFAULT_NOTE_ADDONS, noteAddonsOf, type NoteAddons } from './note-addons';
 
 /** The Document template a consultation's note must follow. */
 export interface ExpectedNoteTemplate {
@@ -70,19 +72,9 @@ export class ExpectedNoteTemplateService {
 
   async forConsultation(consultation: ExpectedNoteTemplateSubject): Promise<ExpectedNoteTemplate | null> {
     try {
-      const visitType = DEFAULT_VISIT_TYPE_SERVICE.forConsultation(consultation.tenantId, {
-        isFollowUp: Boolean(consultation.parentConsultationId),
-        recorded: readRecordedVisitType(consultation.metadata),
-      }).key;
-
-      const workflowDefinitionSlug =
-        readGoverningEngineMarker(consultation.metadata)?.workflowDefinitionSlug ||
-        readWorkflowSelectionMarker(consultation.metadata)?.workflowDefinitionSlug ||
-        (await this.assignments.resolve(consultation.tenantId, CORE_PALETTE_KEY, consultation.departmentId ?? null, [`visit-type:${visitType}`]))
-          .workflowDefinitionSlug;
-      if (!workflowDefinitionSlug) return null;
-
-      const definition = await this.definitions.findPublishedBySlug(consultation.tenantId, workflowDefinitionSlug);
+      const governing = await this.governingWorkflow(consultation);
+      if (!governing) return null;
+      const { visitType, workflowDefinitionSlug, definition } = governing;
       const lane = definition?.compiledConfig ? buildRealtimeLane(definition.compiledConfig as never) : null;
       if (!lane) return null;
       const handles =
@@ -115,6 +107,48 @@ export class ExpectedNoteTemplateService {
       return null;
     }
   }
+
+  /**
+   * TASK-1092 w6d — the case-note add-ons (`graph.settings.noteAddons`) of the consultation's
+   * governing workflow — the SAME workflow {@link forConsultation} derives the template from, read
+   * off its published version. No workflow, an unpublished slug, or a failed lookup ⇒ every add-on
+   * on (the note as it was before add-ons were switchable). NEVER throws.
+   */
+  async noteAddonsForConsultation(consultation: ExpectedNoteTemplateSubject): Promise<NoteAddons> {
+    try {
+      const governing = await this.governingWorkflow(consultation);
+      return governing ? noteAddonsOf(governing.definition) : { ...DEFAULT_NOTE_ADDONS };
+    } catch (error) {
+      this.logger.warn({
+        message: 'Note add-ons could not be resolved — every add-on stays on for this write',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { ...DEFAULT_NOTE_ADDONS };
+    }
+  }
+
+  /** The consultation's visit type and governing workflow (its published version, or `null`). Throws on a failed lookup. */
+  private async governingWorkflow(consultation: ExpectedNoteTemplateSubject): Promise<{
+    visitType: string;
+    workflowDefinitionSlug: string;
+    definition: Awaited<ReturnType<WorkflowDefinitionRepository['findPublishedBySlug']>>;
+  } | null> {
+    const visitType = DEFAULT_VISIT_TYPE_SERVICE.forConsultation(consultation.tenantId, {
+      isFollowUp: Boolean(consultation.parentConsultationId),
+      recorded: readRecordedVisitType(consultation.metadata),
+    }).key;
+
+    const workflowDefinitionSlug =
+      readGoverningEngineMarker(consultation.metadata)?.workflowDefinitionSlug ||
+      readWorkflowSelectionMarker(consultation.metadata)?.workflowDefinitionSlug ||
+      (await this.assignments.resolve(consultation.tenantId, CORE_PALETTE_KEY, consultation.departmentId ?? null, [`visit-type:${visitType}`]))
+        .workflowDefinitionSlug;
+    if (!workflowDefinitionSlug) return null;
+
+    const definition = await this.definitions.findPublishedBySlug(consultation.tenantId, workflowDefinitionSlug);
+    return { visitType, workflowDefinitionSlug, definition };
+  }
 }
 
 /** What a write path stores, and why. */
@@ -124,6 +158,11 @@ export interface ConsultationNoteConformance {
   /** `null` when no template applies (nothing was enforced). */
   expected: ExpectedNoteTemplate | null;
   conformance: NoteTemplateConformance | null;
+  /**
+   * TASK-1092 w6d — the workflow's "Today's Recorded Facts" add-on. `false` ⇒ `content` carries no
+   * recorded-facts block, and the harness delivery appends none.
+   */
+  recordedFacts: boolean;
 }
 
 /**
@@ -133,23 +172,39 @@ export interface ConsultationNoteConformance {
  * content unchanged and no gap. Never throws.
  */
 export async function conformNoteForConsultation(
-  resolver: Pick<ExpectedNoteTemplateService, 'forConsultation'> | undefined,
+  resolver: NoteTemplateResolver | undefined,
   consultation: ExpectedNoteTemplateSubject | null | undefined,
   content: string,
 ): Promise<ConsultationNoteConformance> {
-  if (!resolver || !consultation || !content.trim()) return { content, gaps: [], expected: null, conformance: null };
+  if (!resolver || !consultation || !content.trim()) return { content, gaps: [], expected: null, conformance: null, recordedFacts: true };
+  // TASK-1092 w6d — the workflow's add-ons. A resolver without the method (an older host) or one
+  // that throws keeps every add-on on: the note as it was before add-ons were switchable.
+  // swallow-ok: `noteAddonsForConsultation` never throws (it logs and answers the defaults).
+  const addons =
+    typeof resolver.noteAddonsForConsultation === 'function'
+      ? await resolver.noteAddonsForConsultation(consultation).catch(() => DEFAULT_NOTE_ADDONS)
+      : DEFAULT_NOTE_ADDONS;
+  const recordedFacts = addons.recordedFacts;
+  // Add-on off: a recorded-facts block already in the note (a version written while it was on, or a
+  // copy the model wrote) is not kept. Nothing else changes; a note without one is returned as is.
+  const withAddons = (note: string): string => (recordedFacts ? note : withRecordedFacts(note, null));
   // A resolver that throws is treated like one that answers null — the note is stored as written.
   // swallow-ok: `forConsultation` never throws (it logs and answers null); never lose a note to a lookup.
   const expected = await resolver.forConsultation(consultation).catch(() => null);
-  if (!expected) return { content, gaps: [], expected: null, conformance: null };
+  if (!expected) return { content: withAddons(content), gaps: [], expected: null, conformance: null, recordedFacts };
   const conformance = conformNoteToTemplate(content, expected.sections);
   return {
-    content: conformance.content,
+    content: withAddons(conformance.content),
     gaps: templateConformanceGaps(conformance, { templateSlug: expected.slug, visitType: expected.visitType }),
     expected,
     conformance,
+    recordedFacts,
   };
 }
+
+/** What a note write path needs of {@link ExpectedNoteTemplateService}; the add-on read is optional (older hosts / test doubles). */
+export type NoteTemplateResolver = Pick<ExpectedNoteTemplateService, 'forConsultation'> &
+  Partial<Pick<ExpectedNoteTemplateService, 'noteAddonsForConsultation'>>;
 
 /** PHI-free log fields of a conformance: counts, flags, and HEADINGS (template / model titles, never body text). */
 export function conformanceLogFields(result: ConsultationNoteConformance): Record<string, unknown> {
