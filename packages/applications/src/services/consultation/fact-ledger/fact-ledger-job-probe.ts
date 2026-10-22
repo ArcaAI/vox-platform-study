@@ -5,6 +5,13 @@
  */
 export interface FactLedgerJobProbe {
   isLive(job: { consultationId: string; encounterSeq: number; inputDigest: string }): Promise<boolean>;
+  /**
+   * TASK-1092 D4 — a job that exhausted its retries (FAILED) while a dependency was down is re-run
+   * once, so a note composed after the dependency recovered is not `ledger_unavailable` for good.
+   * `true` when it was re-enqueued; `false` for any other state, a job already re-run, or an
+   * unreadable queue. Optional: an older probe simply cannot re-run.
+   */
+  retryIfFailed?(job: { tenantId: string; consultationId: string; encounterSeq: number; inputDigest: string }): Promise<boolean>;
 }
 
 export const FactLedgerJobProbeToken = Symbol('FactLedgerJobProbe');

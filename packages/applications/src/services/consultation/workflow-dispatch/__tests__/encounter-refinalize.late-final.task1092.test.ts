@@ -257,3 +257,51 @@ describe('TASK-1092 N4 — a section regenerate that joins a pending stop keeps 
     expect(ConsultationPipelineEvent.LifecycleChanged).toBe('consultation.lifecycle.changed');
   });
 });
+
+describe('TASK-1092 D3 — a section regenerate that arrives while a re-finalise is IN FLIGHT keeps its section target', () => {
+  const sectionRequest = { consultationId: CID, tenantId: TENANT, userId: 'doctor-1', jobId: 'job-section', sectionKeys: ['plan'] };
+
+  async function inFlight(metadata: Row['metadata'] = GOVERNED_META) {
+    // The stop's final has folded and its re-finalise is running (claimed, SUMMARIZING).
+    const h = build({
+      consultation: row({ metadata, currentEncounterSeq: 2, segmentSeqHead: 21, processing: 'FINALIZING_TRANSCRIPT', processingReason: null }),
+      item: transcript(2, 21),
+    });
+    await h.service.onTranscriptionCreated(stopEvent);
+    Object.assign(h.consultation, { processing: 'SUMMARIZING', processingReason: null });
+    return h;
+  }
+
+  it('governed: the request is queued, then runs as a section regenerate once the in-flight note is written', async () => {
+    const h = await inFlight();
+    expect(h.dispatch.supersedeGoverningRun).toHaveBeenCalledTimes(1);
+
+    const outcome = await h.service.onExplicitRequest(sectionRequest);
+    expect(outcome).toMatchObject({ kind: 'coalesced', lane: 'governed' });
+    expect(h.dispatch.supersedeGoverningRun).toHaveBeenCalledTimes(1);
+
+    await h.noteWritten();
+
+    expect(h.dispatch.supersedeGoverningRun).toHaveBeenCalledTimes(2);
+    expect(h.dispatch.supersedeGoverningRun.mock.calls[1]![0].sectionKeys).toEqual(['plan']);
+    await h.noteWritten();
+    expect(h.dispatch.supersedeGoverningRun).toHaveBeenCalledTimes(2);
+  });
+
+  it('harness-doc: the queued request composes a section_regen plan after the in-flight note', async () => {
+    const h = await inFlight(null);
+    await h.service.onExplicitRequest(sectionRequest);
+    await h.noteWritten();
+
+    expect(h.harnessGateway.start).toHaveBeenCalledTimes(2);
+    expect(h.composer.composeNotePlan).toHaveBeenLastCalledWith(CID, expect.objectContaining({ mode: 'section_regen', sectionKeys: ['plan'] }));
+  });
+
+  it('a whole-note request that joins the in-flight run queues nothing (unchanged)', async () => {
+    const h = await inFlight();
+    await h.service.onExplicitRequest({ ...sectionRequest, sectionKeys: undefined });
+    await h.noteWritten();
+
+    expect(h.dispatch.supersedeGoverningRun).toHaveBeenCalledTimes(1);
+  });
+});

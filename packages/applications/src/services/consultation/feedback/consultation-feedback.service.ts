@@ -42,7 +42,7 @@ import { TenantSettingsService } from '../../settings-registry/tenant-settings.s
 import { IContextService } from '../context/IContextService';
 import { JobIdempotencyService } from '../jobs/job-idempotency.service';
 import { ClinicalCaller, IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
-import { replaceNoteSection, sectionKeysByTitle } from '../summary/final-note-sections';
+import { containsNoteHeading, replaceNoteSection, sectionKeysByTitle } from '../summary/final-note-sections';
 import { CreateFeedbackRequest, FeedbackPageResponse, FeedbackReasonCodesResponse, FeedbackResponse } from './dto';
 import { FeedbackProvenanceResolver, provenanceColumns } from './feedback-provenance';
 import {
@@ -420,7 +420,8 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
    * holds now (the section located by the same heading split and keys as the final note's
    * `sections`), every other character kept, and the write is guarded by the version the merge was
    * built from, base or not, so a concurrent version is never overwritten by a stale merge. A
-   * section that cannot be located is a 422 `SECTION_NOT_FOUND`; nothing is written.
+   * section that cannot be located is a 422 `SECTION_NOT_FOUND`, a body carrying another note heading
+   * a 422 `SECTION_CONTENT_INVALID`; nothing is written.
    */
   private async correctionWrite(
     tenantId: string,
@@ -431,6 +432,17 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
   ): Promise<{ content: string; expectedVersion: number | undefined }> {
     if (target.ref.kind !== 'SECTION') return { content: correction.content, expectedVersion: base };
     const sectionKey = target.ref.sectionKey ?? null;
+    // TASK-1092 D8 — a section's new body is that section's text; one carrying another note heading
+    // (round 19: the whole note, twelve `##` headings) would nest a note inside the section.
+    if (containsNoteHeading(correction.content)) {
+      throw new UnprocessableEntityException({
+        code: FEEDBACK_ERROR_CODES.SECTION_CONTENT_INVALID,
+        message: 'A section correction is the section’s text only; it must not contain another note heading.',
+        sectionKey,
+        contextItemId: target.ref.contextItemId,
+        currentVersion: target.currentVersionNumber,
+      });
+    }
     const merged =
       sectionKey && target.content
         ? replaceNoteSection(target.content, sectionKey, correction.content, await this.documentSectionKeysByTitle(tenantId, consultationId))

@@ -18,6 +18,8 @@ export interface FactLedgerJob {
   encounterSeq: number;
   /** The digest the job was enqueued for; the worker recomputes and skips when unchanged. */
   inputDigest: string;
+  /** TASK-1092 D4 — set on the one re-run of a job that exhausted its retries; never re-run twice. */
+  retried?: boolean;
 }
 
 /**
@@ -39,6 +41,32 @@ export class FactLedgerQueue implements FactLedgerJobProbe {
       removeOnComplete: 100,
       removeOnFail: 100,
     });
+  }
+
+  /**
+   * TASK-1092 D4 — a job that exhausted its retries stays in the queue as FAILED under the same id,
+   * so every later trigger for that input collapses onto it and nothing ever re-ran it (round 19: the
+   * ledger jobs failed during an outage, every note afterwards was `ledger_unavailable`). A FAILED job
+   * is replaced by a fresh one, ONCE (`retried` rides the new job's data): a second failure is final.
+   * Never throws: an unreadable queue is "not re-run".
+   */
+  async retryIfFailed(job: FactLedgerJob): Promise<boolean> {
+    try {
+      const found = await this.queue.getJob(factLedgerJobId(job));
+      if (!found || (await found.getState()) !== 'failed') return false;
+      if ((found.data as FactLedgerJob | undefined)?.retried) return false;
+      await found.remove();
+      await this.enqueue({
+        tenantId: job.tenantId,
+        consultationId: job.consultationId,
+        encounterSeq: job.encounterSeq,
+        inputDigest: job.inputDigest,
+        retried: true,
+      });
+      return true;
+    } catch {
+      return false; // swallow-ok: the caller's own bounded wait still applies
+    }
   }
 
   /**

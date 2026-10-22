@@ -333,8 +333,14 @@ export class EncounterRefinalizeService {
       const existing = await this.readClaim(claimKey);
       const inFlight = consultation.processing === ConsultationProcessing.SUMMARIZING;
       if (input.trigger === 'stop' || inFlight) {
+        // TASK-1092 D3 — a SECTION regenerate that joins a generation already running is not that
+        // generation (it rewrites the whole note): its target is queued and runs, as a section
+        // regenerate, once the in-flight note is written (the note-ready handler above).
+        const queued = input.trigger === 'explicit' && input.sectionKeys?.length ? await this.queueSectionRegenerate(consultation.id, input) : false;
         this.logger.log({
-          message: 'Note re-finalisation coalesced onto the generation already claimed for this transcript',
+          message: queued
+            ? 'Section regenerate joins the generation in flight — queued; it runs for its sections once that note is written'
+            : 'Note re-finalisation coalesced onto the generation already claimed for this transcript',
           consultationId: consultation.id,
           stateKey,
           trigger: input.trigger,
