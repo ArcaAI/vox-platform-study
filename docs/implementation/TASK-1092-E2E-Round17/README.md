@@ -1,6 +1,6 @@
 # TASK-1092 — E2E Round17
 
-**Status:** In Progress · **Type:** verification · **Branch:** `dev-2.2` (+ ALaaS `design/web-ui-shadcn-redesign`)
+**Status:** Review (round 17 complete; follow-up defects listed) · **Type:** verification · **Branch:** `dev-2.2` (+ ALaaS `design/web-ui-shadcn-redesign`)
 **Origin:** owner review of TASK-1079 / TASK-1080, 2026-10-21.
 
 ## Requirement Analysis
@@ -47,6 +47,31 @@ Runs: scripted two-encounter `01a15f5f-49b0-7177-9b46-03d5ccd3a78f` (full lifecy
 | P3 | Med | HOPE-started post-Stop note run not cancellable (no job id / cancel route) | ALaaS+HOPE. Lane C: ALaaS hides Cancel for the post-Stop run. HOPE-side need: expose the job id of a note run HOPE starts itself (e.g. on the consultation state or `processing` payload while SUMMARIZING) so the broker can call `jobs.cancel`; until then that run completes. |
 | P4 | Med | `HOPE_STT_AGENT_SLUG_EN` not in ALaaS env; tenant-config runbook contradicts D1 | config/docs |
 Passed: explicit agentSlug wins over workflow ASR node (no 409); D11 rows completed at close; D15 first segment labelled from byte 0; F13 HoI earlier-record label; F8 opening line complete (scripted + real UI); pre-summary allergy lines; lifecycle (feedback, correction, save, sign-off, reopen refused); 0 Malayalam; 0 guardrail notices.
+
+
+## Round 17 rerun (2026-10-22, owner N1: English via `realtime-transcription`; HF cache offline; ArcaAI tenant)
+
+Setup notes: STT had downloaded two models into `~/.cache/hope-hf` (the local `apps/stt/.env` sets `HUGGINGFACE_CACHE_DIR` there) — removed on owner instruction; the stack now runs with `HF_HOME`/`HUGGINGFACE_CACHE_DIR=/Volumes/aillusion/huggingface`, `HF_HUB_OFFLINE=1`. Temporal `HarnessTenantId` search attribute registered by hand (N10). Web UI JSX syntax error from lane C fixed (ALaaS `68a7537`).
+Runs (all ArcaAI tenant `50000000-…0001`; workflow `arcaai-bren-consultation`): scripted `01a16126-1317-7dab-821f-74ec2d7066cd` (full lifecycle → CLOSED_COMPLETE, reopen refused; 47 + 44 segments, none dropped); real UI `01a16132-dac0-7196-b185-027661e55d44` (start → live → Stop/Undo → note ready ≈2 min → safety-check notice → Versions → copy-to-EMR confirm; sign blocked with a clear "No EMR window is connected" because the pane opened the page directly).
+
+| Item | Result |
+|---|---|
+| N2 encounter stamping | FIXED (segments + transcript on the right encounter; late race not triggered) |
+| N3 note before final | not exercised (final arrived first) |
+| N4 section regen scope | FIXED standalone; join-a-stop case not exercised |
+| N5 OCR → note | auth FIXED; **still failing**: NLP rejects `.txt` as `application/octet-stream`, no extracted text |
+| N6 guidance echo | FIXED in the scripted run; **still seen in the real-UI live note** (full un-abbreviated guidance lines) |
+| N7 cross-encounter citation | **still failing** |
+| P1 | fixed as observed |
+| F1, F2, F3, F5, F6, F8, F10 | FIXED |
+| F4 doctor answer in note | **still failing** ("Yes, it is safe with Metformin and Atorvastatin") |
+| F7 recap | partly (findings fixed; doctor questions under Reason, meds missing) |
+| F9 live note | **still failing** (missing safety net/plan items, invented consent line, speaker mix-ups) |
+| F12 | notes clean; transcript still contains Malayalam script (ml-en model on English) |
+| F13 | HoI clinic line unlabelled again (regressed vs run A) |
+
+New defects: **X1 (High)** clinician section correction lost in the signed note — save from a stale base overwrites v4 (also in round 16); X2 false "no changes to the plan" defended by the regen guard; X3 section-regen Plan turns changes into continuations; X4 e1 exam shown as today's in e2; X5 counselling recorded as symptom; X6 diagnosis wording "heart attack ruled out"; X7 STT jobs end FAILED on clean stop (double DELETE); X8 Recorded Facts cross-links; X9 pre-summary prompt record attribution; X10 stop result returns the previous encounter's transcript ref; X11 live snapshot sent as `presummary` on open; X12 wording; X13 env (orphan governing run, service-releases 400 in dev, LM Studio `/tokenize` 501, gateway probing TTS). Console walkthrough: run trace page 404 (High), `text-warning` contrast 2.96:1, Integration code blocks not keyboard-focusable, `/ai-models` inventory query error, minor UI items.
+Not covered: TTS (owner rule), ml-en run, UI section regenerate, cancel flows live, tenant-admin console pass.
 
 ## Implementation Summary
 
