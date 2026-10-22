@@ -217,6 +217,8 @@ interface TextCallPayload {
   regionItems?: GuardrailRegionItems | null;
   /** TASK-1062 D-5.1 — the composed-prompt record's phase; absent = `finalize`. */
   phase?: 'pre-summary' | 'finalize';
+  /** TASK-1092 X9 — the agent the caller says is running; recorded in place of the finalize selection's. */
+  agentSlug?: string;
 }
 
 type TextCallResult = LegacyTextSummaryResponse & {
@@ -470,7 +472,11 @@ export class SummaryService extends BaseService implements ISummaryService {
   /**
    * Generate pre-summary from historical case notes
    */
-  async generatePreSummary(consultationId: string, request: GeneratePreSummaryRequest): Promise<SummaryResponse> {
+  async generatePreSummary(
+    consultationId: string,
+    request: GeneratePreSummaryRequest,
+    options: { agentSlug?: string | null } = {},
+  ): Promise<SummaryResponse> {
     const tenantId = this.tenantId;
     const userId = this.requestUserId;
 
@@ -579,6 +585,8 @@ export class SummaryService extends BaseService implements ISummaryService {
       departmentId: consultation.departmentId,
       consultationId: consultation.id,
       phase: 'pre-summary',
+      // TASK-1092 X9 — the agent the caller says is running (the warm-start node's), for the prompt record.
+      ...(options.agentSlug ? { agentSlug: options.agentSlug } : {}),
       regionItems: caseNoteRegionItems(caseNotes, duplicated),
       context: {
         dnaStyleId: request.dnaStyleId,
@@ -1776,7 +1784,8 @@ export class SummaryService extends BaseService implements ISummaryService {
       options = { ...callerOptions, textProvider: selection.provider, textModel: selection.model };
       generation = selection.generation;
       deploymentKind = selection.deploymentKind;
-      agentSlug = selection.agentSlug;
+      // TASK-1092 X9 — a caller that names the agent running (the warm-start node) is the one recorded.
+      agentSlug = payload.agentSlug ?? selection.agentSlug;
     }
 
     try {
@@ -1790,7 +1799,13 @@ export class SummaryService extends BaseService implements ISummaryService {
           try {
             // TASK-891 — the FALLBACK selection's own `generation`, not the primary's: a
             // different agent may serve, and it carries its own reasoning posture.
-            const result = await this.executeTextGenerate(payload, fallbackOptions, fallback.generation, fallback.deploymentKind, fallback.agentSlug);
+            const result = await this.executeTextGenerate(
+              payload,
+              fallbackOptions,
+              fallback.generation,
+              fallback.deploymentKind,
+              payload.agentSlug ?? fallback.agentSlug,
+            );
             this.logger.warn({
               message: 'Primary TEXT finalize call failed; served via tenant-configured fallback',
               fallbackProvider: fallback.provider,

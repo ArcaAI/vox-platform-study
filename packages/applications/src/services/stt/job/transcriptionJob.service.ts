@@ -238,7 +238,11 @@ export class TranscriptionJobService extends BaseService implements ITranscripti
     if (!job) return null;
 
     const resolvedSpec = job.resolvedSpec ?? null;
-    if (job.completedAt) {
+    // TASK-1092 X7 — a row an earlier STT-gone verdict FAILED is reopened by a real teardown summary:
+    // the summary is measured proof the session ended cleanly, the verdict was inferred from an
+    // absence. Any other terminal state (a different error code, COMPLETED) stands.
+    const wronglyGone = job.status === TranscriptionJobStatus.FAILED && job.errorCode === STT_SESSION_GONE_ERROR_CODE;
+    if (job.completedAt && !wronglyGone) {
       // Already closed by whichever teardown path got here first. Hand back what
       // the row records so the caller can still stamp its usage rows, but write
       // nothing — a second completion would only move `updatedAt`.
@@ -255,6 +259,10 @@ export class TranscriptionJobService extends BaseService implements ITranscripti
     job.status = TranscriptionJobStatus.COMPLETED;
     job.completedAt = new Date();
     job.progress = 100;
+    if (wronglyGone) {
+      job.errorCode = null;
+      job.errorMessage = null;
+    }
     if (servedBy) job.servedBy = servedBy as unknown as JsonValue;
     // NULL means never measured; only write a number when one was actually taken.
     if (input.resultWordCount != null) job.resultWordCount = input.resultWordCount;
@@ -286,7 +294,8 @@ export class TranscriptionJobService extends BaseService implements ITranscripti
       sort: [{ createdAt: 'desc' }],
     });
     if (!job) return null;
-    if (job.completedAt) return { jobId: job.id, alreadyCompleted: true };
+    // TASK-1092 X7 — status as well as `completedAt`: a completion in flight must never be flipped.
+    if (job.completedAt || job.status === TranscriptionJobStatus.COMPLETED) return { jobId: job.id, alreadyCompleted: true };
 
     job.fail(message, STT_SESSION_GONE_ERROR_CODE);
     await this.jobRepository.update(job.id, job);

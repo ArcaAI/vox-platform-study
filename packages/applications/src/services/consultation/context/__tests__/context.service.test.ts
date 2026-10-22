@@ -135,8 +135,10 @@ const createMockContextItemEntity = (
     updatedAt: Date;
     updatedBy: string | null;
     changes: Record<string, unknown>;
+    metaData: Record<string, unknown>;
   }> = {},
 ) => ({
+  metaData: overrides.metaData,
   id: overrides.id ?? 'context-item-id-1',
   tenantId: overrides.tenantId ?? 'tenant-1',
   consultationId: overrides.consultationId ?? 'consultation-1',
@@ -2395,6 +2397,25 @@ describe('ContextService', () => {
       expect(result[0].isPreSummary).toBe(true);
       expect(result[1].isPreSummary).toBe(true);
       expect(mockContextItemRepository.findPreSummaries).toHaveBeenCalledWith('consultation-1');
+    });
+
+    // TASK-1092 X11 — the live note's durable snapshot is stored as a PRE_SUMMARY too (subType
+    // LIVE_SOAP_SNAPSHOT). It is the note, not a pre-summary: opening a closed consultation handed it to
+    // the client as `presummary`. The other pre-summary readers already exclude it (BUG-025).
+    it('X11: excludes the live note snapshot — it is the note, not a pre-summary', async () => {
+      const preSummary = createMockContextItemEntity({ id: 'pre-summary-1', type: 'PRE_SUMMARY' as any, source: 'AI' as any, isPreSummary: true });
+      const snapshot = createMockContextItemEntity({
+        id: 'live-snapshot-1',
+        type: 'PRE_SUMMARY' as any,
+        source: 'AI' as any,
+        isPreSummary: true,
+        metaData: { subType: 'LIVE_SOAP_SNAPSHOT' },
+      });
+      mockContextItemRepository.findPreSummaries.mockResolvedValue([snapshot, preSummary]);
+
+      const result = await service.getPreSummaries('consultation-1');
+
+      expect(result.map((item) => item.id)).toEqual(['pre-summary-1']);
     });
 
     it('should return empty array when no pre-summaries exist', async () => {

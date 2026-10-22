@@ -571,7 +571,11 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     if (state === 'complete') {
       try {
         const full = await this.contextItemRepository.findFullTranscript(entity.id);
-        if (full) {
+        // TASK-1092 X10 — the consultation's single FULL_TRANSCRIPT moves to the newest encounter its
+        // segments reach, so until this encounter's rebuild lands it still belongs to an earlier one:
+        // that item (and its segment count) is the previous encounter's, never this stop's.
+        const itemEncounter = typeof full?.encounterSeq === 'number' ? full.encounterSeq : null;
+        if (full && (itemEncounter === null || itemEncounter >= entity.currentEncounterSeq)) {
           contextItemId = full.id;
           versionNumber = Number(full.currentVersionNumber ?? 1);
           const counted = (full.metaData as { segmentCount?: unknown } | null | undefined)?.segmentCount;

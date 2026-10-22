@@ -9,7 +9,13 @@ import {
 } from '../context/client-clinical-context';
 import { parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
 import { cutOffLineId } from '../note-composition/cut-off-line';
-import { groupAllergies, groupMedicationLines, type MedicationLine, type SubstanceGroup } from '../note-composition/medication-currency';
+import {
+  groupAllergies,
+  groupMedicationLines,
+  isUndosedStatement,
+  type MedicationLine,
+  type SubstanceGroup,
+} from '../note-composition/medication-currency';
 import { latestReadings, readingsStatedIn, type StatedReading } from '../note-composition/stated-vitals';
 import { splitHeadedNote } from '../summary/final-note-sections';
 
@@ -101,11 +107,14 @@ export function renderRecordedFacts(
     for (const fact of encounter.ledger.facts) {
       if (superseded.has(fact.factId) || !isCurrent(fact, encounter)) continue;
       if (fact.citations.length > 0 && fact.citations.every((id) => cutOff.has(id))) continue;
+      // TASK-1092 X8 — a remark about a drug is cited to the line(s) that SAY it; an answer is no remark.
+      const citations = MEDICATION_KINDS.has(fact.kind) ? remarkCitations(fact, encounter) : [...fact.citations];
+      if (citations === null) continue;
       const entry: BlockFact = {
         fact,
         encounterSeq: encounter.ledger.encounterSeq,
-        position: Math.min(...fact.citations.map((id) => positions.get(id) ?? Number.MAX_SAFE_INTEGER)),
-        labels: citationLabels(fact, encounter.ledger),
+        position: Math.min(...citations.map((id) => positions.get(id) ?? Number.MAX_SAFE_INTEGER)),
+        labels: citationLabels({ ...fact, citations }, encounter.ledger),
       };
       if (fact.kind === 'allergy' || (fact.kind === 'negation' && fact.key.toLowerCase().startsWith('allerg'))) allergyFacts.push(entry);
       else if (MEDICATION_KINDS.has(fact.kind)) medicationFacts.push(entry);
@@ -347,6 +356,49 @@ function isCurrent(fact: LedgerFact, encounter: RecordedFactsEncounter): boolean
     const now = encounter.current.get(id);
     return !!source && !!now && now.versionNumber === source.versionNumber;
   });
+}
+
+/** A reply that opens with an affirmation or a refusal: the clinician answering the patient, not a remark about a drug. */
+const REPLY_LEAD = /^\s*(?:(?:yes|yeah|yep|yup|sure|okay|ok|alright|of course|certainly|absolutely|correct|exactly)\b|no\s*[,.!])/i;
+/** The share of a remark's content words its cited line must say for the line to be where the remark came from. */
+const REMARK_SUPPORT = 0.5;
+
+/**
+ * TASK-1092 X8 — the citations a medication fact is listed with, or `null` when it is not listed.
+ *
+ * A dosed or stopping statement is a medication statement and keeps its citations as the ledger gave
+ * them. A statement with NO dose is a remark about the drug (a "note" on its line); it is listed only
+ * when it is no reply (round 17 listed the clinician's "Yes, it is safe to continue…" as a note on
+ * metformin) and only with the cited line(s) whose words it actually repeats — the aspirin note whose
+ * words were line 80's cited line 79, the question. A remark no cited line says is left out rather than
+ * shown with a cite that does not carry its quote.
+ */
+function remarkCitations(fact: LedgerFact, encounter: RecordedFactsEncounter): string[] | null {
+  if (!isUndosedStatement(fact.statement)) return [...fact.citations];
+  if (REPLY_LEAD.test(fact.statement)) return null;
+  const wanted = contentWords(fact.statement);
+  if (wanted.length === 0) return [...fact.citations];
+  const supported = fact.citations.filter((id) => {
+    const said = contentWords(encounter.current.get(id)?.text ?? '');
+    return wanted.filter((word) => said.some((other) => sameWord(word, other))).length / wanted.length >= REMARK_SUPPORT;
+  });
+  return supported.length > 0 ? supported : null;
+}
+
+function contentWords(text: string): string[] {
+  return [
+    ...new Set(
+      text
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((word) => word.length >= 4),
+    ),
+  ];
+}
+
+/** Same word, allowing an inflection ("forgets" / "forget"): a shared four-letter stem. */
+function sameWord(a: string, b: string): boolean {
+  return a === b || (a.length >= 5 && b.length >= 5 && a.slice(0, 5) === b.slice(0, 5)) || a.startsWith(b) || b.startsWith(a);
 }
 
 function citationLabels(fact: LedgerFact, ledger: FactLedgerV1): string[] {

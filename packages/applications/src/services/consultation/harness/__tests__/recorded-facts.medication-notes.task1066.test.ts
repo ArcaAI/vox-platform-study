@@ -35,6 +35,9 @@ const LINES: Record<number, [number, string]> = {
   64: [3, 'Continue Amlodipine 10mg. review in 4 weeks'],
   67: [3, 'Your HbA1c is 8.2. So I am increasing Metformin to 1000mg. -twice daily'],
   68: [3, 'Continue Amlodipine 10ml'],
+  // TASK-1092 X8 — remarks are listed only with a line that says them.
+  39: [1, 'I sometimes skip the Metformin and the Amlodipine'],
+  69: [3, 'Metformin is sometimes missed in the evening'],
 };
 const id = (seq: number) => `seg-${seq}`;
 
@@ -114,19 +117,19 @@ describe('Today’s Recorded Facts — one line per drug, a remark about it kept
   });
 
   it('a later remark grouped under the drug never displaces its dose as the current statement', () => {
-    const remark = fact('E3-F9', 'medication:metformin_adherence', 'medication', 'Metformin is sometimes missed in the evening.', 67);
+    const remark = fact('E3-F9', 'medication:metformin_adherence', 'medication', 'Metformin is sometimes missed in the evening.', 69);
     const block = renderRecordedFacts([encounter(1, E1_FACTS.slice(3, 5)), encounter(3, [E3_FACTS[0]!, remark])])!;
 
     expect(block).toContain(
-      '\n- increasing Metformin to 1000mg/d/ -twice daily [S63 E3, S67 E3] — note: Metformin is sometimes missed in the evening. [S67 E3] — previously: Continue Metformin 500mg twice daily. [S20 E1, S43 E1]\n',
+      '\n- increasing Metformin to 1000mg/d/ -twice daily [S63 E3, S67 E3] — note: Metformin is sometimes missed in the evening. [S69 E3] — previously: Continue Metformin 500mg twice daily. [S20 E1, S43 E1]\n',
     );
   });
 
   it('a remark naming two dosed drugs is not pinned to either', () => {
-    const both = fact('E1-F30', 'medication:adherence', 'medication', 'Patient sometimes skips the Metformin and the Amlodipine.', 38);
+    const both = fact('E1-F30', 'medication:adherence', 'medication', 'Patient sometimes skips the Metformin and the Amlodipine.', 39);
     const block = renderRecordedFacts([encounter(1, [...E1_FACTS.slice(3, 5), both])])!;
 
-    expect(block).toContain('\n- Patient sometimes skips the Metformin and the Amlodipine. [S38 E1]');
+    expect(block).toContain('\n- Patient sometimes skips the Metformin and the Amlodipine. [S39 E1]');
   });
 });
 

@@ -2,7 +2,15 @@ import { GeneratePreSummaryRequest, UpdateSummaryRequest, SummaryResponse, Summa
 import type { ClinicalCaller } from './clinician-attribution';
 
 export abstract class ISummaryService {
-  abstract generatePreSummary(consultationId: string, request: GeneratePreSummaryRequest): Promise<SummaryResponse>;
+  /**
+   * `options.agentSlug` (TASK-1092 X9) is the agent the caller says is running — the warm-start node's —
+   * recorded on the call's prompt record and guardrail attribution in place of the finalize selection's.
+   */
+  abstract generatePreSummary(
+    consultationId: string,
+    request: GeneratePreSummaryRequest,
+    options?: { agentSlug?: string | null },
+  ): Promise<SummaryResponse>;
   /**
    * TASK-972 Lane 1 — `options.caller` is the CREDENTIAL CLASS, resolved by the controller and
    * never read from a body. Absent ⇒ derived from CLS (service account, else human JWT); only

@@ -496,6 +496,42 @@ describe('ConsultationLifecycleService — stop', () => {
     expect(h.lifecycleEvents().map((e) => e.type)).toEqual(['stopped', 'transcript_final']);
   });
 
+  // TASK-1092 X10 — the consultation holds ONE FULL_TRANSCRIPT item that moves to the newest encounter
+  // its segments reach. Encounter 2's stop answered the previous encounter's item (segmentCount 47 vs
+  // 44) while the rebuild for encounter 2 had not landed yet.
+  it('X10: a stop answers the stopping encounter`s own FULL_TRANSCRIPT, not the previous encounter`s', async () => {
+    const h = makeHarness(consultation({ status: ConsultationStatus.RECORDING, currentEncounterSeq: 2, segmentSeqHead: 44 }));
+    h.contextItems.findFullTranscript.mockResolvedValue({
+      id: 'ft-enc1',
+      encounterSeq: 1,
+      currentVersionNumber: 3,
+      metaData: { segmentCount: 47 },
+    });
+
+    const result = await h.service.stop(ID);
+
+    expect(result.finalTranscript).toMatchObject({ contextItemId: null, versionNumber: null, segmentCount: 44, lastSegmentSeq: 44 });
+  });
+
+  it('X10: once the item has moved to the stopping encounter it is returned with its own counts', async () => {
+    const h = makeHarness(consultation({ status: ConsultationStatus.RECORDING, currentEncounterSeq: 2, segmentSeqHead: 44 }));
+    h.contextItems.findFullTranscript.mockResolvedValue({ id: 'ft-1', encounterSeq: 2, currentVersionNumber: 5, metaData: { segmentCount: 44 } });
+
+    const result = await h.service.stop(ID);
+
+    expect(result.finalTranscript).toMatchObject({ contextItemId: 'ft-1', versionNumber: 5, segmentCount: 44 });
+  });
+
+  it('X10: no FULL_TRANSCRIPT yet reports a null ref, never an empty id', async () => {
+    const h = makeHarness(consultation({ status: ConsultationStatus.RECORDING, currentEncounterSeq: 1, segmentSeqHead: 12 }));
+    h.contextItems.findFullTranscript.mockResolvedValue(null);
+
+    const result = await h.service.stop(ID);
+
+    expect(result.finalTranscript.contextItemId).toBeNull();
+    expect(result.finalTranscript.versionNumber).toBeNull();
+  });
+
   it('waitForFinal=false never waits and answers pending', async () => {
     const h = makeHarness(consultation({ status: ConsultationStatus.RECORDING }));
     const result = await h.service.stop(ID, { waitForFinal: false });
