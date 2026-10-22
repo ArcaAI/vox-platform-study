@@ -5,3 +5,5 @@ export * from './draft-split';
 export * from './text-token-count.client';
 export * from './note-input-composer.service';
 export * from './note-composition.service.module';
+export * from './expected-note-template.service';
+export * from './expected-note-template.module';

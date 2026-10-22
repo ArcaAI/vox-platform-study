@@ -37,8 +37,15 @@ BlockRole = Literal[
     "draft_ai",
 ]
 CoverageStatus = Literal["complete", "gaps", "unchecked"]
+#: ``template_conformance`` is raised by the GATEWAY on persist, never here (TASK-1092 lane DT): the
+#: stored note was not in the consultation's Document template. Declared so a report read back parses.
 GapKind = Literal[
-    "missing_fact", "number_mismatch", "unresolved_citation", "ungrounded", "ledger_unavailable"
+    "missing_fact",
+    "number_mismatch",
+    "unresolved_citation",
+    "ungrounded",
+    "ledger_unavailable",
+    "template_conformance",
 ]
 
 

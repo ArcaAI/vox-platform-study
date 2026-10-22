@@ -8,6 +8,7 @@ import {
   ConsultationFeedbackRepository,
   ConsultationRepository,
   ContextItemRepository,
+  ContextItemType,
   CoreUnitOfWorkService,
   DocumentSectionRepository,
   FeedbackCursor,
@@ -30,6 +31,8 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
+import { ModuleRef } from '@nestjs/core';
+import { conformanceLogFields, conformNoteForConsultation, ExpectedNoteTemplateService } from '../note-composition/expected-note-template.service';
 import { BaseService, assertParentInScope, encryptPhiFields } from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
 import { SecretsService } from '../../baseServices/_meta/secrets';
@@ -80,6 +83,9 @@ interface FeedbackActor {
   principalId: string | null;
 }
 
+/** TASK-1092 lane DT — the item types that hold the case note the Document template governs. */
+const CASE_NOTE_TYPES: ReadonlySet<ContextItemType> = new Set([ContextItemType.RAW_SUMMARY, ContextItemType.MODIFIED_SUMMARY]);
+
 interface ResolvedTarget {
   ref: FeedbackTargetRef & { versionNumber: number };
   encounterSeq: number | null;
@@ -88,6 +94,8 @@ interface ResolvedTarget {
   currentVersionNumber: number;
   /** The item's content at {@link currentVersionNumber} — what a SECTION correction is spliced into. */
   content: string | null;
+  /** TASK-1092 lane DT — the item is the consultation's case note (a summary, never the pre-summary). */
+  caseNote: boolean;
 }
 
 @Injectable()
@@ -114,6 +122,9 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
     @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
     // Unwired ⇒ a SECTION correction's key is matched against keys derived from the note's headings.
     @Optional() @Inject(DocumentSectionRepository) private readonly documentSectionRepository?: DocumentSectionRepository,
+    // TASK-1092 lane DT — resolves `ExpectedNoteTemplateService` lazily (strict: false), so this module
+    // takes no import on the template / workflow-assignment modules. Absent ⇒ no conformance.
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {
     super(eventEmitter, clsService, ResourceType.ConsultationFeedback);
   }
@@ -174,7 +185,7 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
     if (body.correction) await this.lifecycleGate.assertContentWritable(consultationId);
     const correctionBase = body.correction && target ? this.assertCorrectionBase(consultationId, body, target, actor) : undefined;
     const correction =
-      body.correction && target ? await this.correctionWrite(tenantId, consultationId, body.correction, target, correctionBase) : undefined;
+      body.correction && target ? await this.correctionWrite(tenantId, consultation, body.correction, target, correctionBase) : undefined;
 
     const snapshot = target
       ? await this.provenance.resolve({ tenantId, consultationId, contextItemId: target.ref.contextItemId, versionNumber: target.ref.versionNumber })
@@ -374,6 +385,7 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
       entityLabel,
       currentVersionNumber: item.currentVersionNumber,
       content: item.content ?? null,
+      caseNote: CASE_NOTE_TYPES.has(item.type as ContextItemType),
     };
   }
 
@@ -425,11 +437,15 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
    */
   private async correctionWrite(
     tenantId: string,
-    consultationId: string,
+    consultation: ConsultationEntity,
     correction: NonNullable<CreateFeedbackRequest['correction']>,
     target: ResolvedTarget,
     base: number | undefined,
   ): Promise<{ content: string; expectedVersion: number | undefined }> {
+    const consultationId = consultation.id;
+    if (target.ref.kind === 'NOTE' && target.caseNote) {
+      return { content: await this.inNoteTemplate(consultation, correction.content), expectedVersion: base };
+    }
     if (target.ref.kind !== 'SECTION') return { content: correction.content, expectedVersion: base };
     const sectionKey = target.ref.sectionKey ?? null;
     // TASK-1092 D8 — a section's new body is that section's text; one carrying another note heading
@@ -456,7 +472,28 @@ export class ConsultationFeedbackService extends BaseService implements IConsult
         currentVersion: target.currentVersionNumber,
       });
     }
-    return { content: merged, expectedVersion: target.currentVersionNumber };
+    return { content: target.caseNote ? await this.inNoteTemplate(consultation, merged) : merged, expectedVersion: target.currentVersionNumber };
+  }
+
+  /**
+   * TASK-1092 lane DT — a corrected note in the consultation's Document template (its department and
+   * visit type): the template's sections, order and exact headings, like every other note write.
+   * Never throws; no template ⇒ the content as given.
+   */
+  private async inNoteTemplate(consultation: ConsultationEntity, content: string): Promise<string> {
+    let resolver: ExpectedNoteTemplateService | undefined;
+    try {
+      resolver = this.moduleRef?.get(ExpectedNoteTemplateService, { strict: false });
+    } catch {
+      resolver = undefined;
+    }
+    // A host that resolves another provider for the token (or none) enforces nothing.
+    if (typeof resolver?.forConsultation !== 'function') resolver = undefined;
+    const templated = await conformNoteForConsultation(resolver, consultation, content);
+    if (templated.conformance?.changed) {
+      this.logger.warn({ message: 'feedback.correction_conformed_to_template', consultationId: consultation.id, ...conformanceLogFields(templated) });
+    }
+    return templated.content;
   }
 
   /** The consultation's document-section keys by title; empty (keys derive from headings) when unavailable. */

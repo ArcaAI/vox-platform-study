@@ -4,6 +4,7 @@ import {
   AiModelRepository,
   AiTaskKind,
   ConsultationEncounterRepository,
+  ConsultationRepository,
   ContextItemRepository,
   ContextItemType,
   ContextItemVersionRepository,
@@ -14,6 +15,7 @@ import {
   type AiModelEntity,
   type ContextItemEntity,
 } from '@arcaai/domains';
+import { ExpectedNoteTemplateService } from './expected-note-template.service';
 import { composeMessages, type SystemGovernance } from '@arcaai/workflow-contract';
 import { IGovernedPromptRegistry, type GovernedPieceInput } from '../../governed-prompt/IGovernedPromptRegistry';
 import { governedSystemWire, type SystemGovernanceWire } from '../../text-request/system-governance';
@@ -1716,6 +1718,10 @@ export class NoteInputComposerService {
     // TASK-1079 r10 (#7) — whether an encounter's ledger job is still live (retrying). Unwired ⇒ the
     // configured wait alone bounds the wait (the earlier behaviour).
     @Optional() @Inject(FactLedgerJobProbeToken) private readonly ledgerJobs?: FactLedgerJobProbe,
+    // TASK-1092 lane DT — with no slug named, the plan follows the consultation's OWN Document
+    // template (department + visit type), never the tenant default / platform SOAP shape.
+    @Optional() @Inject(ConsultationRepository) private readonly consultationRepository?: Pick<ConsultationRepository, 'findById'>,
+    @Optional() @Inject(ExpectedNoteTemplateService) private readonly expectedNoteTemplates?: Pick<ExpectedNoteTemplateService, 'forConsultation'>,
   ) {}
 
   /**
@@ -1755,6 +1761,11 @@ export class NoteInputComposerService {
 
   /** Compose (and, unless a preview, cache) the plan plus the preserved section text a regenerate needs. */
   async compose(request: NoteComposeRequest): Promise<NotePlanEnvelope> {
+    // TASK-1092 lane DT — a request naming no template plans against the consultation's own one.
+    if (!request.documentTemplateSlug) {
+      const expected = await this.expectedTemplateSlug(request.consultationId);
+      if (expected) request = { ...request, documentTemplateSlug: expected };
+    }
     const settings = await this.resolveSettings(request.tenantId);
     const model = await this.resolveModel(request.tenantId, request.model ?? null);
     const planId = request.planId ?? generateId();
@@ -2130,6 +2141,23 @@ export class NoteInputComposerService {
   private async platformDefaultTextModel(): Promise<AiModelEntity | null> {
     const rows = await this.aiModelRepository.findPlatformDefaultsFor(SYSTEM_TENANT_ID, AiTaskKind.TEXT_GENERATION);
     return rows[0] ?? null;
+  }
+
+  /** The consultation's own Document template slug (department + visit type), or `null`. Never throws. */
+  private async expectedTemplateSlug(consultationId: string): Promise<string | null> {
+    if (!this.expectedNoteTemplates || !this.consultationRepository) return null;
+    try {
+      const consultation = await this.consultationRepository.findById(consultationId);
+      if (!consultation) return null;
+      return (await this.expectedNoteTemplates.forConsultation(consultation))?.slug ?? null;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Consultation document template unresolved — planning against the tenant default',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
   }
 
   private async resolveHeadings(tenantId: string, slug?: string | null): Promise<NoteHeading[]> {

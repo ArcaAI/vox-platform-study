@@ -10,6 +10,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
+import { conformanceLogFields, conformNoteForConsultation, ExpectedNoteTemplateService } from '../note-composition/expected-note-template.service';
 import { BusinessException } from '@arcaai/exceptions';
 import { HttpService } from '@nestjs/axios';
 import type { AxiosError } from 'axios';
@@ -36,6 +37,7 @@ import {
   SysEventType,
   ConsultationEntity,
   ConsultationProcessing,
+  ContextItemType,
   AiActivityKind,
   JsonValue,
   AgentSessionKind,
@@ -931,9 +933,15 @@ export class SummaryService extends BaseService implements ISummaryService {
     // (request.content is applied below), so diff(previous, new). A metadata-only
     // edit (no `content`) leaves both columns null. This runs BEFORE the
     // `signalEdit` hook below — order preserved.
+    // TASK-1092 lane DT — the saved CASE NOTE is stored in the consultation's Document template (its
+    // department and visit type), like every other note write. A pre-summary is never conformed.
+    const content =
+      request.content !== undefined && (contextItem.type === ContextItemType.RAW_SUMMARY || contextItem.type === ContextItemType.MODIFIED_SUMMARY)
+        ? await this.inNoteTemplate(contextItem.consultationId, request.content)
+        : request.content;
     const editDelta =
-      request.content !== undefined
-        ? diffContent(contextItem.content, request.content, await this.resolveDiffTemplate(tenantId))
+      content !== undefined
+        ? diffContent(contextItem.content, content, await this.resolveDiffTemplate(tenantId))
         : { contentDiff: null, fieldChanges: null };
     version.contentDiff = editDelta.contentDiff;
     version.fieldChanges = editDelta.fieldChanges as unknown as JsonValue | null;
@@ -943,8 +951,8 @@ export class SummaryService extends BaseService implements ISummaryService {
     );
     contextItem.currentVersionNumber = versionNumber;
 
-    if (request.content !== undefined) {
-      contextItem.content = request.content;
+    if (content !== undefined) {
+      contextItem.content = content;
     }
 
     contextItem.updatedBy = editedBy;
@@ -1018,6 +1026,30 @@ export class SummaryService extends BaseService implements ISummaryService {
     }
 
     return SummaryDtoMapper.toResponse(updated);
+  }
+
+  /**
+   * TASK-1092 lane DT — `content` in the consultation's Document template. The resolver is read
+   * lazily (strict: false) so this module takes no import on the template / workflow-assignment
+   * modules. Never throws; no template ⇒ the content as written.
+   */
+  private async inNoteTemplate(consultationId: string, content: string): Promise<string> {
+    let resolver: ExpectedNoteTemplateService | undefined;
+    try {
+      resolver = this.moduleRef?.get(ExpectedNoteTemplateService, { strict: false }) ?? undefined;
+    } catch {
+      resolver = undefined;
+    }
+    // A host that resolves another provider for the token (or none) enforces nothing.
+    if (typeof resolver?.forConsultation !== 'function') resolver = undefined;
+    if (!resolver) return content;
+    // swallow-ok: the save is never refused over the template lookup; no row ⇒ the note as written.
+    const consultation = await this.consultationRepository.findById(consultationId).catch(() => null);
+    const templated = await conformNoteForConsultation(resolver, consultation, content);
+    if (templated.conformance?.changed) {
+      this.logger.warn({ message: 'Saved note conformed to its document template', consultationId, ...conformanceLogFields(templated) });
+    }
+    return templated.content;
   }
 
   /**

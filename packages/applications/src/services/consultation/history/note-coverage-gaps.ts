@@ -1,5 +1,6 @@
 import { coverageResultV1Schema, type CoverageResultV1 } from '../note-composition/note-plan.types';
 import { splitHeadedNote } from '../summary/final-note-sections';
+import { TEMPLATE_MISMATCH_DETAIL } from '../summary/note-template-conformance';
 
 /**
  * A generated note's coverage gaps, shaped for the clinician or administrator reviewing it.
@@ -22,7 +23,8 @@ import { splitHeadedNote } from '../summary/final-note-sections';
  * not sign past. So is an `ungrounded` gap saying a section repeated the repair instructions as note
  * text (category `other`): the facts those instructions asked for were never written — and, since
  * TASK-1069 P-5, one saying a section could not be generated (its group failed; the note carries a
- * placeholder line there and the section is to be regenerated).
+ * placeholder line there and the section is to be regenerated). TASK-1092 lane DT: so is a
+ * `template_conformance` gap saying the note was written against another Document template.
  */
 
 export const COVERAGE_GAP_CATEGORIES = ['allergy', 'medication', 'vital', 'other'] as const;
@@ -171,7 +173,9 @@ export function buildNoteCoverageGaps(input: {
       category,
       safetyCritical:
         category !== 'other' ||
-        (gap.kind === 'ungrounded' && (UNGROUNDED_DIRECTIVE_LEAK.test(gap.detail) || UNGROUNDED_NOT_GENERATED.test(gap.detail))),
+        (gap.kind === 'ungrounded' && (UNGROUNDED_DIRECTIVE_LEAK.test(gap.detail) || UNGROUNDED_NOT_GENERATED.test(gap.detail))) ||
+        // TASK-1092 lane DT — written against another template: any section may hold the wrong content.
+        (gap.kind === 'template_conformance' && TEMPLATE_MISMATCH_DETAIL.test(gap.detail)),
       sectionKey: gap.sectionKey ?? null,
       sectionTitle: gap.sectionKey ? (heading?.title ?? titleFromKey(gap.sectionKey)) : null,
       detail: gap.detail,

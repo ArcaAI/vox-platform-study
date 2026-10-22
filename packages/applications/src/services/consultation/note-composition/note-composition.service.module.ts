@@ -10,6 +10,7 @@ import { EffectiveSettingsModule } from '../../settings-registry/effective-setti
 import { DocumentTemplateServiceModule } from '../../document-template/document-template.service.module';
 import { HarnessPolicyServiceModule } from '../../harness-policy/harness-policy.service.module';
 import { NoteInputComposerService } from './note-input-composer.service';
+import { ExpectedNoteTemplateModule } from './expected-note-template.module';
 import { NoteTokenCounterToken, TextTokenCountClient } from './text-token-count.client';
 import { GovernedPromptServiceModule } from '../../governed-prompt/governed-prompt.service.module';
 import { ContextMedicalJudgeServiceModule } from '../../guardrail-context-judge/context-medical-judge.service.module';
@@ -38,6 +39,8 @@ import { FactLedgerJobProbeToken } from '../fact-ledger/fact-ledger-job-probe';
     // TASK-1059 C-0 — the runtime context medical judge (a leaf module: no cycle).
     ContextMedicalJudgeServiceModule,
     BullModule.registerQueue({ name: JobQueue.ExtractFactLedger }),
+    // TASK-1092 lane DT — the consultation's own Document template for a plan that names none.
+    ExpectedNoteTemplateModule,
   ],
   providers: [
     NoteInputComposerService,
@@ -50,6 +53,6 @@ import { FactLedgerJobProbeToken } from '../fact-ledger/fact-ledger-job-probe';
       inject: [getQueueToken(JobQueue.ExtractFactLedger)],
     },
   ],
-  exports: [NoteInputComposerService, NoteTokenCounterToken],
+  exports: [NoteInputComposerService, NoteTokenCounterToken, ExpectedNoteTemplateModule],
 })
 export class NoteCompositionServiceModule {}

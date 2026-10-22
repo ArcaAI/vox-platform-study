@@ -32,7 +32,8 @@ import { HarnessGatewayServiceModule } from './harness-gateway.service.module';
  */
 @Module({
   imports: [
-    // Composes the note plan (inputs + budget) the harness executes.
+    // Composes the note plan (inputs + budget) the harness executes. Re-exports
+    // ExpectedNoteTemplateModule (TASK-1092 lane DT): persistDraft stores the note in its template.
     NoteCompositionServiceModule,
     // The processing axis (summarizing / awaiting review) and the content lock.
     ConsultationLifecycleGateModule,

@@ -85,6 +85,8 @@ import {
   renderRecordedFacts,
   withRecordedFacts,
 } from './recorded-facts';
+import { conformanceLogFields, conformNoteForConsultation, ExpectedNoteTemplateService } from '../note-composition/expected-note-template.service';
+import { withTemplateConformanceGaps } from '../summary/note-template-conformance';
 import {
   NoteCompositionRequestError,
   NoteInputComposerService,
@@ -486,6 +488,9 @@ export class HarnessInternalService extends BaseService {
     // written for still waits for a session's final transcript. Optional + trailing so every positional
     // fixture keeps its arity; absent ⇒ only the stop's own FINALIZING_TRANSCRIPT marker says so.
     @Optional() @Inject(TranscriptionJobRepository) private readonly transcriptionJobs?: Pick<TranscriptionJobRepository, 'findAll'>,
+    // TASK-1092 lane DT — the consultation's Document template, enforced on every delivered note.
+    // Optional + trailing; absent ⇒ the note is stored as delivered (the previous behaviour).
+    @Optional() @Inject(ExpectedNoteTemplateService) private readonly expectedNoteTemplates?: Pick<ExpectedNoteTemplateService, 'forConsultation'>,
   ) {
     super(eventEmitter as EventEmitter2, cls, ResourceType.Consultation);
   }
@@ -2267,14 +2272,21 @@ export class HarnessInternalService extends BaseService {
         const { content: markerFreeContent, citedSegmentIds } = await this.stripSegmentCitationMarkers(consultationId, tenantId, dto.content);
         // Every delivery of the note — first draft, repaired draft, re-delivery — passes here, so the
         // recorded-facts block is added in exactly one place, after the model has finished with it.
+        // TASK-1092 lane DT — the note in the consultation's Document template (its department and
+        // visit type): the template's sections, order and exact headings; text under a non-template
+        // heading moved, never dropped; a note written against another template held for review.
+        const templated = await conformNoteForConsultation(this.expectedNoteTemplates, consultation, markerFreeContent);
+        if (templated.conformance && (templated.conformance.changed || templated.gaps.length > 0)) {
+          this.logger.warn({ message: 'Harness note conformed to its document template', consultationId, ...conformanceLogFields(templated) });
+        }
         const strippedContent = withRecordedFacts(
-          markerFreeContent,
+          templated.content,
           await this.recordedFactsBlock(consultationId, consultation?.currentEncounterSeq),
         );
         // TASK-1092 N3 — a note written before its encounter's final transcript has not seen all of
         // the encounter's speech: it never claims coverage `complete`, and the late final re-finalises it.
         const finalPending = consultation ? await this.transcriptFinalPending(consultation) : false;
-        const reportedCoverage = this.readDraftCoverage(consultationId, dto.coverage);
+        const reportedCoverage = withTemplateConformanceGaps(this.readDraftCoverage(consultationId, dto.coverage), templated.gaps);
         const coverage =
           finalPending && reportedCoverage?.status === 'complete' ? { ...reportedCoverage, status: 'unchecked' as const } : reportedCoverage;
         if (consultation) await this.markNoteBeforeFinal(consultation, finalPending);

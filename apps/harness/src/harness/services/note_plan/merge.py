@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from harness.services.note_plan.models import NotePlanV1
+from harness.services.note_plan.template_match import match_section, squash
 
 #: The literal body of a template heading nothing was written under — the same marker the
 #: governed finalizer is told never to paraphrase.
@@ -22,6 +23,8 @@ NOT_DISCUSSED_MARKER = "Not discussed"
 _HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(?P<title>.+?)\s*#*\s*$")
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(?P<body>.*?)\s*```\s*$", re.DOTALL)
 _BULLET = re.compile(r"^\s*(?:[-*\u2022]\s+)")
+#: The code-built block the gateway appends to every delivered note (never a template section).
+_RECORDED_FACTS = squash("Today's Recorded Facts")
 
 
 @dataclass
@@ -45,35 +48,89 @@ def _title_index(plan: NotePlanV1) -> dict[str, str]:
     return index
 
 
+def _labelled(label: str | None, body: str) -> str:
+    if not label:
+        return body
+    if "\n" in body or _BULLET.match(body):
+        return f"{label}:\n{body}"
+    return f"{label}: {body}"
+
+
 def split_sections(text: str, plan: NotePlanV1, section_keys: Sequence[str]) -> dict[str, str]:
     """``text`` split on Markdown headings into ``{sectionKey: body}`` for ``section_keys`` only.
 
     Text before the first heading belongs to the call's section when the call has exactly one;
     an answer with no recognised heading at all is the call's first section.
+
+    TASK-1092 lane DT — text under a heading the TEMPLATE does not have is moved, never dropped
+    (owner directive 2026-10-22): into the call's section it matches by name (unlabelled) or by
+    meaning (labelled with the heading), else kept with the section before it, labelled
+    (``template_match.match_section``). A heading of ANOTHER call's section is still not written
+    by this call, and an echo of the code-built recorded-facts block is left out (the gateway
+    rebuilds it).
     """
     allowed = list(section_keys)
     titles = _title_index(plan)
-    buffers: dict[str, list[str]] = {}
+    pairs = [(heading.key, heading.title) for heading in plan.headings]
+    blocks: dict[str, list[str]] = {}
     preamble: list[str] = []
     current: str | None = None
+    label: str | None = None
+    lines: list[str] = []
     skipping = False
     matched_any = False
+    last_key: str | None = None
+
+    def flush() -> None:
+        if current is None:
+            return
+        body = "\n".join(lines).strip()
+        if body and not (label and body == NOT_DISCUSSED_MARKER):
+            blocks.setdefault(current, []).append(_labelled(label, body))
+        elif not body and label:
+            # The heading may itself be the content (`Encounter 1 (2026-10-22 07:20 UTC)`).
+            blocks.setdefault(current, []).append(label)
+        else:
+            blocks.setdefault(current, [])
+
     for line in text.splitlines():
         heading = _HEADING.match(line)
         if heading:
-            key = titles.get(_norm_title(heading.group("title")))
-            if key is not None and key in allowed:
-                current, skipping, matched_any = key, False, True
-                buffers.setdefault(key, [])
+            flush()
+            lines = []
+            title = heading.group("title")
+            key = titles.get(_norm_title(title))
+            match = match_section(title, pairs)
+            if key is None and match is not None and match[1] == "exact":
+                key = match[0]
+            if key is not None:
+                if key in allowed:
+                    current, label, skipping, matched_any, last_key = key, None, False, True, key
+                    blocks.setdefault(key, [])
+                else:
+                    current, label, skipping = None, None, True
+                continue
+            if squash(title).startswith(_RECORDED_FACTS):
+                current, label, skipping = None, None, True
+                continue
+            if match is not None and match[0] in allowed:
+                target, how = match[0], match[1]
             else:
-                current, skipping = None, True
+                target, how = (last_key or allowed[0]), "adjacent"
+            current, skipping, matched_any = target, False, True
+            label = None if how == "name" else title
+            if how != "adjacent":
+                last_key = target
             continue
         if current is not None:
-            buffers[current].append(line)
+            lines.append(line)
         elif not skipping:
             preamble.append(line)
+    flush()
 
-    sections = {key: "\n".join(lines).strip() for key, lines in buffers.items()}
+    sections = {
+        key: "\n".join(part for part in parts if part).strip() for key, parts in blocks.items()
+    }
     lead = "\n".join(preamble).strip()
     if lead and (len(allowed) == 1 or not matched_any):
         target = allowed[0]
