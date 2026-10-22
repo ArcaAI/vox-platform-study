@@ -5194,8 +5194,8 @@ export interface ModelResidencyCatalogueModel {
   residency: ModelResidencyPlacement;
   size: ModelResidencySize;
   slug: string | null;
-  /** `failed` = the last load of this model raised and nothing has cleared it yet (a later load or unload does). `error` says why. */
-  status: 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed';
+  /** `failed` = the last load of this model raised and nothing has cleared it yet (a later load or unload does). `error` says why. `unknown` = the service's host agent did not answer (its report is stale or never arrived) and nothing else is known about this row. */
+  status: 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed' | 'unknown';
   usage: ModelResidencyUsage;
 }
 
@@ -5915,7 +5915,7 @@ export interface ModelServiceStatusResponse {
   /** The workload reporting this model: `stt`, `stt-worker`, `nlp` or `lm-studio`. */
   service: string;
   /** What the service holds right now. */
-  state: 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed';
+  state: 'loaded' | 'loading' | 'unloading' | 'not_loaded' | 'failed' | 'unknown';
 }
 
 export interface ModelServingFactsRequest {

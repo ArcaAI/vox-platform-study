@@ -20428,13 +20428,14 @@
             "type": "string"
           },
           "status": {
-            "description": "`failed` = the last load of this model raised and nothing has cleared it yet (a later load or unload does). `error` says why.",
+            "description": "`failed` = the last load of this model raised and nothing has cleared it yet (a later load or unload does). `error` says why. `unknown` = the service's host agent did not answer (its report is stale or never arrived) and nothing else is known about this row.",
             "enum": [
               "loaded",
               "loading",
               "unloading",
               "not_loaded",
-              "failed"
+              "failed",
+              "unknown"
             ],
             "type": "string"
           },
@@ -22698,7 +22699,8 @@
               "loading",
               "unloading",
               "not_loaded",
-              "failed"
+              "failed",
+              "unknown"
             ],
             "type": "string"
           }
