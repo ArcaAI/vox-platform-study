@@ -167,6 +167,29 @@ describe('SummaryService (pre-summary) — guardrail attribution on the TEXT cal
     expect(lastPost(httpService)[1].agent_slug).toBe('fallback-agent');
   });
 
+  // TASK-1092 X9 — the warm start is the graph's `case-notes-pre-summary` node: the prompt record and
+  // the guardrail attribution named the tenant's finalize agent (`general-medicine-summarization`)
+  // while the live stream named the node's agent. A caller that names the agent is recorded under it,
+  // on the primary attempt and on a fallback retry alike.
+  it('X9: records the agent the caller names (the warm-start node`s), not the finalize selection`s', async () => {
+    const { service, httpService } = buildService({});
+    httpService.axiosRef.post.mockResolvedValue({ data: { summary: 'S', modelName: 'm' } });
+
+    await service.generatePreSummary('c-1', {} as any, { agentSlug: 'case-notes-pre-summary' });
+
+    expect(lastPost(httpService)[1].agent_slug).toBe('case-notes-pre-summary');
+  });
+
+  it('X9: a fallback retry of a named-agent pre-summary still records the named agent', async () => {
+    const { service, httpService } = buildService({ fallbackGeneration: { temperature: 0.1 } });
+    const err = Object.assign(new Error('TEXT provider error'), { response: { status: 502, data: {} } });
+    httpService.axiosRef.post.mockRejectedValueOnce(err).mockResolvedValueOnce({ data: { summary: 'S', modelName: 'fb' } });
+
+    await service.generatePreSummary('c-1', {} as any, { agentSlug: 'case-notes-pre-summary' });
+
+    expect(lastPost(httpService)[1].agent_slug).toBe('case-notes-pre-summary');
+  });
+
   it('marks the PRE_SUMMARY it creates WARNED when the generation raised an outbound warning', async () => {
     const { service, httpService, contextItemRepository } = buildService({});
     const warning = {

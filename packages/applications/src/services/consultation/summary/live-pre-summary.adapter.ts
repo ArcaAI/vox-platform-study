@@ -87,7 +87,7 @@ export class LivePreSummaryAdapter implements ILivePreSummaryRunner {
           // deliberately absent too — DNA is a FINALIZE-time concern (TASK-891 F-1 / TASK-932
           // D-10); a background summary of someone else's notes is not the clinician's own
           // writing.
-          const response = await this.summaryService.generatePreSummary(input.consultationId, {});
+          const response = await this.summaryService.generatePreSummary(input.consultationId, {}, { agentSlug: input.agentSlug });
           const content = typeof response?.content === 'string' ? response.content : '';
           return content.trim().length > 0 ? { status: 'ready', content } : { status: 'degraded', reason: 'empty_pre_summary' };
         };
