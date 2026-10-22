@@ -118,7 +118,9 @@ describe('ConsultationLifecycleService.start — TASK-1094 staged encounter', ()
   });
 
   it('a PAUSED capture resumed by start never appends', async () => {
-    const h = harness(consultation({ status: ConsultationStatus.PAUSED, metadata: { pendingEncounter: { externalRef: 'EVT-2', visitType: 'revisit' } } as never }));
+    const h = harness(
+      consultation({ status: ConsultationStatus.PAUSED, metadata: { pendingEncounter: { externalRef: 'EVT-2', visitType: 'revisit' } } as never }),
+    );
     await h.service.start(ID);
     expect(h.encounterService.appendEncounter).not.toHaveBeenCalled();
   });

@@ -1367,7 +1367,10 @@ export class ConsultationService extends BaseService implements IConsultationSer
       // consultation chained to it (TASK-1020: a late return after a close is a new, chained
       // consultation). Never folded into the stale row as a revisit.
       await this.lifecycle.close(open.id, { auto: true });
-      return this.createEpisode({ ...input, request: { ...request, parentConsultationId: request.parentConsultationId ?? open.id } as OpenConsultationRequest });
+      return this.createEpisode({
+        ...input,
+        request: { ...request, parentConsultationId: request.parentConsultationId ?? open.id } as OpenConsultationRequest,
+      });
     }
     if (open && this.closesForNextVisit(open, request.parentConsultationId ?? null, externalRef)) {
       // BUG-009 (OD-1, OD-4) — the next visit gets its OWN consultation chained to this one. The
@@ -1424,10 +1427,16 @@ export class ConsultationService extends BaseService implements IConsultationSer
     const { tenantId, request, openContext, declaredLanguageMode, externalRef } = input;
     if (open.status !== ConsultationStatus.OPEN && open.status !== ConsultationStatus.STOPPED) {
       const code =
-        open.status === ConsultationStatus.APPROVED ? ConsultationLifecycleErrorCode.CONSULTATION_APPROVED
-        : open.status === ConsultationStatus.RECORDING || open.status === ConsultationStatus.PAUSED ? ConsultationLifecycleErrorCode.ENCOUNTER_CAPTURE_ACTIVE
-        : ConsultationLifecycleErrorCode.TRANSITION_ILLEGAL;
-      throw new ConflictException({ code, message: `A new encounter cannot be staged while the consultation is ${open.status}.`, status: open.status });
+        open.status === ConsultationStatus.APPROVED
+          ? ConsultationLifecycleErrorCode.CONSULTATION_APPROVED
+          : open.status === ConsultationStatus.RECORDING || open.status === ConsultationStatus.PAUSED
+            ? ConsultationLifecycleErrorCode.ENCOUNTER_CAPTURE_ACTIVE
+            : ConsultationLifecycleErrorCode.TRANSITION_ILLEGAL;
+      throw new ConflictException({
+        code,
+        message: `A new encounter cannot be staged while the consultation is ${open.status}.`,
+        status: open.status,
+      });
     }
     // A second encounter is a return visit by definition (see `appendEncounter`).
     const visitType = (this.visitTypes ?? DEFAULT_VISIT_TYPE_SERVICE).forConsultation(tenantId, { isFollowUp: true }).key as ConsultationVisitTypeKey;

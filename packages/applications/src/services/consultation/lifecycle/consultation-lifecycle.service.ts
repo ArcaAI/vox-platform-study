@@ -181,7 +181,10 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       return consultation;
     }
     // The consultation's visit-type marker is what every agent-input reader resolves the visit type from.
-    consultation.metadata = withVisitTypeMarker(withPendingEncounter(consultation.metadata, null), staged.visitType) as ConsultationEntity['metadata'];
+    consultation.metadata = withVisitTypeMarker(
+      withPendingEncounter(consultation.metadata, null),
+      staged.visitType,
+    ) as ConsultationEntity['metadata'];
     const { consultation: appended } = await this.encounterService.appendEncounter(consultation, {
       visitType: staged.visitType,
       externalRef: staged.externalRef,

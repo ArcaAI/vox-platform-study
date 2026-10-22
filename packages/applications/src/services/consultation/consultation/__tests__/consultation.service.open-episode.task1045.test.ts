@@ -290,7 +290,9 @@ describe('ConsultationService — TASK-1045 open resolves the encounter of an ep
     });
 
     it('TASK-1094 OD-4: re-opening the same staged ref writes nothing again', async () => {
-      const c = seed(consultation({ status: ConsultationStatus.STOPPED, metadata: { pendingEncounter: { externalRef: 'EVT-2', visitType: 'revisit' } } }));
+      const c = seed(
+        consultation({ status: ConsultationStatus.STOPPED, metadata: { pendingEncounter: { externalRef: 'EVT-2', visitType: 'revisit' } } }),
+      );
       encountersByConsultation.set(c.id, [encounter(c, { externalRef: 'EVT-1' })]);
       consultationRepository.findOpenByKey.mockResolvedValue(c);
 
