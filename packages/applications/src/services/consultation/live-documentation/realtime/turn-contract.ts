@@ -329,6 +329,11 @@ interface TemplateGuidance {
   looseLines: readonly string[];
   /** TASK-1092 lane NOTE N6 — per section key, every word of that section's guidance in {@link looseGuidanceForm}. */
   sectionWords: ReadonlyMap<string, ReadonlySet<string>>;
+  /**
+   * TASK-1092 wave-6 lane B — every `;`-part of a guidance line that names alternatives with a slash
+   * ("Drug/contrast allergies"), in {@link looseGuidanceForm}: what a model copies as a line's label.
+   */
+  slashLabels: ReadonlySet<string>;
 }
 
 const NO_GUIDANCE: TemplateGuidance = {
@@ -338,6 +343,7 @@ const NO_GUIDANCE: TemplateGuidance = {
   titles: new Set(),
   looseLines: [],
   sectionWords: new Map(),
+  slashLabels: new Set(),
 };
 
 /** A guidance line shorter than this is a label ("Breast:"), not an echoable sentence. */
@@ -385,6 +391,7 @@ function templateGuidance(compiled: CompiledDocumentTemplate): TemplateGuidance 
   const titles = new Set<string>();
   const looseLines: string[] = [];
   const sectionWords = new Map<string, Set<string>>();
+  const slashLabels = new Set<string>();
   const addSentence = (text: string) => {
     const loose = looseGuidanceForm(text);
     if (loose.length >= MIN_GUIDANCE_LINE_CHARS && loose.split(' ').length >= 3) sentences.add(loose);
@@ -406,12 +413,17 @@ function templateGuidance(compiled: CompiledDocumentTemplate): TemplateGuidance 
       if (loose.split(' ').length >= 3) looseLines.push(loose);
       addSentence(line);
       for (const sentence of splitSentences(line)) addSentence(sentence.text);
+      for (const part of guidanceForm(line).split(';')) {
+        const label = looseGuidanceForm(part);
+        // A label is short: "Drug/contrast allergies", never a whole guidance sentence.
+        if (/\p{L}\/\p{L}/u.test(part) && !/[()]/.test(part) && label.split(' ').length >= 2 && label.split(' ').length <= 4) slashLabels.add(label);
+      }
     }
     for (const match of instruction.matchAll(BRACKET_PLACEHOLDER)) {
       if (/[a-z]{2}/i.test(match[1]!)) placeholders.add(match[1]!.trim().toLowerCase());
     }
   }
-  return { lines, placeholders, sentences, titles, looseLines, sectionWords };
+  return { lines, placeholders, sentences, titles, looseLines, sectionWords, slashLabels };
 }
 
 /**
@@ -510,6 +522,19 @@ function withoutEchoedLeadIn(line: string, guidance: TemplateGuidance, sectionKe
         (looseGuidanceForm(lead).split(' ').length >= MIN_GUIDANCE_LEAD_WORDS && isSectionGuidanceOverlap(lead, guidance, sectionKey)))
     )
       return `${marker.trimStart()}${rest}`;
+    // TASK-1092 wave-6 lane B (e2e r20) — "- Drug/contrast allergies: Penicillin with a rash.": the
+    // guidance's own alternatives used as the label. The clinical part stays under what is left of the
+    // label once the slashed alternatives go ("Allergies:"), or under no label when nothing specific is
+    // left ("Tobacco/alcohol use:" → the statement alone).
+    if (rest.length > 0 && separator[0] === ':' && guidance.slashLabels.has(looseGuidanceForm(lead))) {
+      const remaining = lead
+        .split(/\s+/)
+        .filter((word) => !/\p{L}\/\p{L}/u.test(word))
+        .join(' ')
+        .trim();
+      const specific = /\p{L}{5,}/u.test(remaining);
+      return `${marker.trimStart()}${specific ? `${capitalised(remaining)}: ` : ''}${specific ? rest : capitalised(rest)}`;
+    }
   }
   return line;
 }
@@ -1402,7 +1427,9 @@ const PLACEHOLDER_STATE_VERB = '(?:stated|mentioned|discussed|reported|documente
 const PLACEHOLDER_COPULA = '(?:(?:was|were|is|are|has been|have been) )?';
 const PLACEHOLDER_TRANSCRIPT =
   '(?:in|during|from|by|for) (?:the |this )?(?:current |new |latest |partial )?(?:transcript|turn|segment|update)(?: so far)?';
-const PLACEHOLDER_SCOPE = `(?: ${PLACEHOLDER_TRANSCRIPT})?(?: so far| yet)?`;
+// TASK-1092 wave-6 lane B (e2e r20) — "none discussed today" opened encounter 1's Plan above the orders:
+// a visit scope ("today", "at this visit") is the same "nothing stated" marker.
+const PLACEHOLDER_SCOPE = `(?: ${PLACEHOLDER_TRANSCRIPT})?(?: so far| yet)?(?: today| at this visit| this visit| during this visit)?`;
 const PLACEHOLDER_QUALIFIER = '(?:(?:new|further|additional|other|specific|relevant) )*';
 const PLACEHOLDER_DOC_NOUN = '(?:instructions?|orders?|information|details?|data|content|updates?)';
 
@@ -1516,6 +1543,14 @@ export const META_NARRATION_PATTERNS: readonly RegExp[] = [
   // line, copied into the exam. `yet` or an encounter scope is REQUIRED: "No fever has been reported."
   // is a denial.
   /^no .{1,60}? (?:has|have) (?:yet )?been (?:stated|mentioned|given|provided|documented|recorded|measured|taken)\b.{0,40}?\b(?:yet|in (?:this|the current) (?:encounter|visit|consultation))$/,
+  // TASK-1092 wave-6 lane B (e2e r20) — "Systemic findings not detailed beyond vitals." (Physical
+  // Examination): how much the NOTE says, not a finding. "detailed" / "elaborated" only — "Pain not
+  // described as radiating" is the patient's description and stays.
+  /\bnot (?:further |otherwise )?(?:detailed|elaborated)\b/,
+  /\bnot (?:further )?described beyond\b/,
+  // "No new history recorded today." (History of Illness): the record's state. A qualifier (new / further /
+  // additional) and a RECORD verb are both required, so "No new symptoms reported." stays a denial.
+  /^no (?:(?:new|further|additional|other) )+.{1,60}? (?:(?:was|were|has been|have been) )?(?:recorded|documented|captured|entered|written)(?: (?:today|so far|yet|at this visit))?$/,
 ];
 
 function isMetaNarrationForm(form: string): boolean {
@@ -1529,7 +1564,15 @@ function isMetaNarrationForm(form: string): boolean {
 function isPlaceholderSentence(sentence: string): boolean {
   const form = placeholderForm(sentence);
   // A "sentence" of punctuation alone (a stray `-`) carries nothing either.
-  return form.length === 0 || PLACEHOLDER_SENTENCE_PATTERNS.some((pattern) => pattern.test(form)) || isMetaNarrationForm(form);
+  if (form.length === 0 || PLACEHOLDER_SENTENCE_PATTERNS.some((pattern) => pattern.test(form)) || isMetaNarrationForm(form)) return true;
+  // TASK-1092 wave-6 lane B (e2e r20) — and a LABELLED one: "Name: Not stated", "Menstrual history: Not
+  // discussed." were written into the live note as content. The label names what is missing; the line
+  // still states nothing (it was kept by TASK-1079 r14 lane V (b); the owner's round-20 review lists it
+  // as a leftover).
+  const labelled = SENTENCE_LABEL.exec(form);
+  if (!labelled) return false;
+  const rest = form.slice(labelled[0].length).trim();
+  return rest.length > 0 && PLACEHOLDER_SENTENCE_PATTERNS.some((pattern) => pattern.test(rest));
 }
 
 /**
@@ -4029,10 +4072,16 @@ function withWholeSafetyNet(
       const at = sentences.findIndex((sentence) => tokensOf(sentence).includes(wanted));
       if (at < 0) continue;
       const tail: string[] = [];
-      for (const following of sentences.slice(at + 1, at + 1 + SAFETY_NET_COMPLETION_REACH)) {
+      for (const [offset, following] of sentences.slice(at + 1, at + 1 + SAFETY_NET_COMPLETION_REACH).entries()) {
         if (isQuestionUtterance(following)) return undefined;
         tail.push(following.replace(/[.!;,\s]+$/, ''));
-        if (EMERGENCY_DESTINATION.test(following)) return adviceInNoteVoice('safety-net', [segment.replace(/[.!;,\s]+$/, ''), ...tail]);
+        if (EMERGENCY_DESTINATION.test(following)) {
+          // TASK-1092 wave-6 lane B (e2e r20) — and the short instruction that closes it ("Do not wait"),
+          // which was otherwise written alone under Patient Education.
+          const closing = sentences[at + 2 + offset];
+          if (closing && isSafetyNetCloser(closing)) tail.push(safetyNetCloserText(closing));
+          return adviceInNoteVoice('safety-net', [segment.replace(/[.!;,\s]+$/, ''), ...tail]);
+        }
       }
     }
     return undefined;
@@ -4097,6 +4146,57 @@ function withWholeSafetyNet(
     next[target] = section.addition?.trim() ? { ...section, addition: `${section.addition.trim()} ${line}` } : { ...section, addition: line };
   }
   return next;
+}
+
+/** The closer without its end punctuation and a reply the ASR ran into it ("Do not wait Understood"). */
+function safetyNetCloserText(text: string): string {
+  return text
+    .trim()
+    .replace(/[.!;,\s]+$/, '')
+    .replace(TRAILING_ACKNOWLEDGEMENT, '')
+    .replace(/[.!;,\s]+$/, '');
+}
+
+/** A safety net's closing instruction: "Do not wait", "Don't delay" — four words at most. */
+const SAFETY_NET_CLOSER = /^(?:do not|don't|never)\b/i;
+const SAFETY_NET_CLOSER_MAX_WORDS = 4;
+
+function isSafetyNetCloser(text: string): boolean {
+  const body = safetyNetCloserText(text);
+  return SAFETY_NET_CLOSER.test(body) && body.split(/\s+/).length <= SAFETY_NET_CLOSER_MAX_WORDS && !/\?/.test(text);
+}
+
+/**
+ * TASK-1092 wave-6 lane B (e2e r20, encounter 1) — Patient Education & Consent read "Do not wait." on its
+ * own: the closing words of the doctor's safety net, whose body the plan carried. A sentence of
+ * {@link SAFETY_NET_CLOSER_MAX_WORDS} words or fewer (no digits) that a LONGER safety-net sentence of the
+ * plan / follow-up / education sections (stored or this turn) already contains, word for word, is that
+ * sentence's fragment and is not written again anywhere.
+ */
+function withoutOrphanSafetyNetFragments(turn: ParsedTurn, compiled: CompiledDocumentTemplate, existing: ReadonlyMap<string, string>): ParsedTurn {
+  const titles = new Map(compiled.checklist.map((entry) => [entry.key, entry.title]));
+  const titleOf = (key: string) => titles.get(key) ?? key;
+  const scope = compiled.sectionKeys.filter(
+    (key) =>
+      isCurrentPlanSection(key, titleOf(key)) ||
+      routableSectionKind(key, titleOf(key)) !== undefined ||
+      EDUCATION_SECTION.test(sectionWords(key, titleOf(key))),
+  );
+  const words = (text: string) =>
+    ` ${spacedForm(text)
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()} `;
+  const nets = scope
+    .flatMap((key) => [existing.get(key) ?? '', turn[key]?.addition ?? '', turn[key]?.revision ?? ''])
+    .flatMap((text) => splitSentences(text).map((sentence) => sentence.text))
+    .filter((text) => EMERGENCY_DESTINATION.test(text) || SAFETY_NET_ADVICE.test(text))
+    .map(words);
+  if (nets.length === 0) return turn;
+  return withSentencesRewritten(turn, (sentence) => {
+    if (/\d/.test(sentence) || sentence.trim().split(/\s+/).length > SAFETY_NET_CLOSER_MAX_WORDS) return sentence;
+    const form = words(sentence);
+    return form.trim().length > 0 && nets.some((net) => net !== form && net.includes(form)) ? null : sentence;
+  });
 }
 
 // =================================================================================================
@@ -4373,6 +4473,239 @@ function withoutUnspokenNarration(turn: ParsedTurn, grounding: TurnGrounding): P
 }
 
 // =================================================================================================
+// TASK-1092 wave-6 lane B (e2e r20) — a statement the later transcript contradicts is corrected
+// =================================================================================================
+
+/**
+ * R20-2 — encounter 1's live note read "Associated symptoms include feeling a little short of breath and
+ * some sweating." The doctor asked "Any sweating, palpitations, or fainting", and the patient answered "No
+ * sweating and no fainting, palpitations, no". A symptom a transcript line DENIES ("no X", "denies X",
+ * "without X", "X, no"), which no later line affirms, is not written as present: the clause that asserts
+ * it goes and the denial is written ("Denies sweating." — "No swelling." when a clinician's line stated
+ * the negative). Only symptom-like words are judged (an -ing / -ness / -ache word, or {@link SYMPTOM_WORDS}),
+ * so "No, only when I walk fast" denies nothing. A later line affirms only when it is no question, no
+ * condition or advice ("… or you feel sweaty or faint, go straight to the emergency department" is a
+ * safety net, not a symptom) and the word is not negated there.
+ */
+const SYMPTOM_WORDS: ReadonlySet<string> = new Set(
+  (
+    'pain fever cough nausea palpitations palpitation rash sweats sweat swelling faint dizziness breathlessness vomiting ' +
+    'diarrhoea diarrhea bleeding chills wheeze syncope orthopnoea orthopnea oedema edema itching numbness weakness ' +
+    'fatigue tiredness cramps cramp murmur discharge lump tenderness headache headaches'
+  ).split(' '),
+);
+const DENIAL_LEAD = /\b(?:no|denies|denied|without|never had|not had|negative for)\s+(?:any\s+)?([\p{L}]{4,})/giu;
+const DENIAL_TAIL = /([\p{L}]{4,})\s*,?\s+no\s*[.!]?\s*$/iu;
+/** A line that states no fact about the patient: a condition, advice, or a safety net. */
+const NOT_A_REPORT = /\b(?:if|in case|unless|whenever|please|emergency)\b/i;
+const NEGATOR = /^(?:no|not|denies|denied|deny|without|never|nor|negative|absent|none)$/;
+const NEGATION_REACH = 4;
+/** A note sentence that reports the patient's symptoms (the only kind R20-2 corrects). */
+const SYMPTOM_ASSERTION =
+  /\b(?:reports?|reported|complain\w*|symptoms?|feels?|feeling|felt|experienc\w*|has|have|had|having|with|includ\w*|associated|presents?|presenting|describes?|described|notes?|noted)\b/i;
+const CLAUSE_SEPARATOR = /\s*;\s*|,\s*(?:and|or)\s+|,\s*|\s+(?:and|or)\s+/g;
+const ASSERTION_FILLER =
+  /^(?:associated|symptoms?|include|includes|including|patient|also|some|little|reports?|reported|feels?|feeling|has|have|with)$/;
+
+interface StatedDenial {
+  readonly stem: string;
+  readonly word: string;
+  readonly byClinician: boolean;
+}
+
+function isSymptomWord(word: string): boolean {
+  return SYMPTOM_WORDS.has(word) || /(?:ing|ness|aches?|itis)$/.test(word);
+}
+
+/** The words of `text` in order, lower-cased (any script). */
+function wordsOf(text: string): string[] {
+  return text.toLowerCase().match(/[\p{L}\p{M}']+/gu) ?? [];
+}
+
+/** True when `text` names `stem` with no negator in the {@link NEGATION_REACH} words before it. */
+function namesUnnegated(text: string, stem: string): boolean {
+  const words = wordsOf(text);
+  return words.some(
+    (word, at) => nearStem(word) === stem && !words.slice(Math.max(0, at - NEGATION_REACH), at).some((before) => NEGATOR.test(before)),
+  );
+}
+
+function statedDenials(grounding: TurnGrounding): StatedDenial[] {
+  const lines = grounding.utterances?.length
+    ? grounding.utterances.flatMap((utterance) =>
+        splitSentences(utterance.text).map((sentence) => ({
+          text: sentence.text,
+          clinician: utterance.speaker !== undefined && CLINICIAN_SPEAKER.test(utterance.speaker),
+        })),
+      )
+    : // Without utterance boundaries the ASR finals run together ("… with these episodes No sweating …"):
+      // a capitalised word right after a lower-case one is read as where the next utterance starts.
+      transcriptSentences(grounding)
+        .flatMap((text) => text.split(/(?<=[\p{Ll}\p{N}])\s+(?=\p{Lu}\p{Ll})/u))
+        .map((text) => ({ text, clinician: false }));
+  const reports = lines.map((line) => !isAskedLine(line.text) && !NOT_A_REPORT.test(line.text));
+  const denied = new Map<string, { word: string; at: number; byClinician: boolean }>();
+  lines.forEach((line, at) => {
+    if (!reports[at]) return;
+    const words = [...line.text.matchAll(DENIAL_LEAD)].map((match) => match[1]!.toLowerCase());
+    const tail = DENIAL_TAIL.exec(line.text);
+    if (tail) words.push(tail[1]!.toLowerCase());
+    for (const word of words) if (isSymptomWord(word)) denied.set(nearStem(word), { word, at, byClinician: line.clinician });
+  });
+  return [...denied.entries()]
+    .filter(([stem, denial]) => !lines.some((line, at) => at > denial.at && reports[at] && namesUnnegated(line.text, stem)))
+    .map(([stem, denial]) => ({ stem, word: denial.word, byClinician: denial.byClinician }));
+}
+
+/** A sentence about an earlier time: today's denial does not contradict "palpitations reported previously". */
+const EARLIER_TIME = /\b(?:previously|in the past|history of|prior|earlier|last visit|before|years? ago|months? ago)\b/i;
+
+function withoutDeniedSymptoms(sentence: string, denials: readonly StatedDenial[]): string {
+  if (denials.length === 0 || !SYMPTOM_ASSERTION.test(sentence) || NOT_A_REPORT.test(sentence) || EARLIER_TIME.test(sentence)) return sentence;
+  const bullet = /^\s*(?:[-*•–—]+|\d+[.)])\s+/.exec(sentence)?.[0] ?? '';
+  const body = sentence.slice(bullet.length).replace(/[.!;,\s]+$/, '');
+  // The clauses, each with the separator before it.
+  const clauses: { text: string; separator: string }[] = [];
+  let from = 0;
+  let separator = '';
+  for (const match of body.matchAll(CLAUSE_SEPARATOR)) {
+    clauses.push({ text: body.slice(from, match.index), separator });
+    separator = match[0];
+    from = match.index + match[0].length;
+  }
+  clauses.push({ text: body.slice(from), separator });
+  // Negation is read across the whole sentence: in "No sweating or fainting" the `no` governs both.
+  const asserted = denials.filter((denial) => namesUnnegated(body, denial.stem));
+  if (asserted.length === 0) return sentence;
+  const removed: StatedDenial[] = [];
+  const kept = clauses.filter((clause) => {
+    const hit = asserted.find((denial) => namesUnnegated(clause.text, denial.stem));
+    if (!hit) return true;
+    if (!removed.includes(hit)) removed.push(hit);
+    return false;
+  });
+  if (removed.length === 0) return sentence;
+  const rest = kept
+    .map((clause, index) => (index === 0 ? clause.text : `${clause.separator}${clause.text}`))
+    .join('')
+    .trim()
+    .replace(/^[,;\s]+|[,;\s]+$/g, '');
+  const lead = removed.every((denial) => denial.byClinician) ? 'No' : 'Denies';
+  const denialSentence = `${lead} ${removed.map((denial) => denial.word).join(' or ')}.`;
+  const specific = contentTokens(rest).filter((token) => !ASSERTION_FILLER.test(token));
+  return specific.length >= 2 ? `${bullet}${capitalised(rest)}. ${denialSentence}` : `${bullet}${denialSentence}`;
+}
+
+/**
+ * Stale dose — encounter 2's Treatment History & Response kept "The patient is on metformin 500
+ * milligrams twice a day" after the doctor said "I am increasing Metformin to 1000mg twice daily". A
+ * sentence that states a drug at another dose as CURRENT ("is on", "takes", "current", "continues") once
+ * a clinician order changed that drug's dose is corrected: its present tense becomes past ("was on") and
+ * the change follows it, in note voice ("Metformin increased to 1000mg twice daily."), unless the section
+ * already states the new dose. An earlier record, a previous visit, a past-tense sentence and the order
+ * itself are left as written.
+ */
+const DOSE_CHANGE_ORDER =
+  /^(increas|decreas|reduc|rais|lower|chang|switch|titrat)\w*\s+(?:the\s+)?(?:dose\s+of\s+)?([a-z][a-z-]{2,})(?:\s+dose)?\s+(?:from\s+[^,;]*?\s+)?to\s+(\d[\d,]*(?:\.\d+)?)(\s*)(mg|mcg|µg|g|ml|iu|units?|milligrams?|micrograms?)\b([^,;.]*)/i;
+const DOSE_CHANGE_PAST: Readonly<Record<string, string>> = {
+  increas: 'increased',
+  decreas: 'decreased',
+  reduc: 'reduced',
+  rais: 'raised',
+  lower: 'lowered',
+  chang: 'changed',
+  switch: 'switched',
+  titrat: 'titrated',
+};
+const DOSE_CHANGE_WORD = /\b(?:increas|decreas|reduc|rais|lower|chang|switch|titrat)\w*/i;
+const CURRENT_DOSE_CLAIM =
+  /\b(?:is|are)\s+(?:currently\s+|still\s+|already\s+)?(?:on|taking)\b|\btakes\b|\bcurrent(?:ly)?\b|\bcontinu\w*|\bremains? on\b/i;
+const EARLIER_STATEMENT = /\b(?:earlier record|clinic record|previous (?:visit|plan|record)|last visit|prior (?:visit|record)|encounter \d)/i;
+
+interface DoseChange {
+  readonly drug: string;
+  readonly dose: string;
+  readonly update: string;
+}
+
+function statedDoseChanges(grounding: TurnGrounding): DoseChange[] {
+  const sources = grounding.utterances?.some((utterance) => utterance.speaker)
+    ? grounding.utterances.filter((utterance) => utterance.speaker && CLINICIAN_SPEAKER.test(utterance.speaker)).map((utterance) => utterance.text)
+    : grounding.utterances?.length
+      ? grounding.utterances.map((utterance) => utterance.text)
+      : [grounding.transcript];
+  const changes = new Map<string, DoseChange>();
+  for (const item of sources.flatMap((source) => statedPlanItems(source)).flatMap((item) => splitSentences(item).map((s) => s.text))) {
+    const order = DOSE_CHANGE_ORDER.exec(withOrderFirst(item.trim()));
+    if (!order) continue;
+    const drug = order[2]!.toLowerCase();
+    const dose = digitsOf(order[3]!);
+    const tail = order[6]!.replace(/\s+$/, '');
+    changes.set(drug, {
+      drug,
+      dose,
+      update: `${capitalised(drug)} ${DOSE_CHANGE_PAST[order[1]!.toLowerCase()] ?? 'changed'} to ${order[3]}${order[4]}${order[5]}${tail}.`,
+    });
+  }
+  return [...changes.values()];
+}
+
+function withCurrentDoses(sentence: string, changes: readonly DoseChange[], held: string): string {
+  if (changes.length === 0 || DOSE_CHANGE_WORD.test(sentence) || EARLIER_STATEMENT.test(sentence) || CLINIC_RECORD_LABEL_LEAD.test(sentence))
+    return sentence;
+  if (!CURRENT_DOSE_CLAIM.test(sentence)) return sentence;
+  const spoken = withSpokenNumbersAsDigits(sentence);
+  const stale = changes.filter((change) =>
+    [...spoken.matchAll(NOTE_DRUG_DOSE)].some((match) => match[1]!.toLowerCase() === change.drug && digitsOf(match[2]!) !== change.dose),
+  );
+  if (stale.length === 0) return sentence;
+  const tensed = sentence
+    .replace(/\bis\s+(?:currently\s+|still\s+|already\s+)?on\b/i, 'was on')
+    .replace(/\bare\s+(?:currently\s+|still\s+|already\s+)?on\b/i, 'were on')
+    .replace(/\b(?:is|are)\s+(?:currently\s+|still\s+)?taking\b/i, 'was taking')
+    .replace(/\btakes\b/i, 'was taking');
+  const heldForm = digitsOf(withSpokenNumbersAsDigits(`${held} ${sentence}`)).toLowerCase();
+  const updates = stale
+    .filter((change) => !(new RegExp(`\\b${change.drug}\\b`).test(heldForm) && new RegExp(`(?<![\\d.])${change.dose}(?![\\d.])`).test(heldForm)))
+    .map((change) => change.update);
+  const closed = /[.!]$/.test(tensed.trim()) ? tensed.trim() : `${tensed.trim()}.`;
+  return updates.length === 0 ? tensed : [closed, ...updates].join(' ');
+}
+
+/** The R20-2 and stale-dose corrections, as one sentence rewrite over `held` (the section's other text). */
+type StatementCorrector = (sentence: string, held: string) => string;
+
+function statementCorrector(grounding: TurnGrounding): StatementCorrector | undefined {
+  const denials = statedDenials(grounding);
+  const changes = statedDoseChanges(grounding);
+  if (denials.length === 0 && changes.length === 0) return undefined;
+  return (sentence, held) => withCurrentDoses(withoutDeniedSymptoms(sentence, denials), changes, held);
+}
+
+/**
+ * `text` with every eligible sentence corrected; `text` itself when nothing changed. A line that opens as
+ * an earlier record or an earlier visit ("Earlier record (2026-06-20): … Occasional palpitations reported
+ * previously.") is the record's, every sentence of it, and is left as written. `held` is the section's
+ * other text (the stale-dose rule's "already stated" check); `text` itself when omitted.
+ */
+function withCorrectedStatements(text: string, correct: StatementCorrector, held: string = text): string {
+  let changed = false;
+  const lines = text.split('\n').map((line) => {
+    if (CLINIC_RECORD_LABEL_LEAD.test(line) || EARLIER_STATEMENT.test(line.slice(0, 60))) return line;
+    const sentences = splitSentences(line);
+    const lead = line.slice(0, line.length - line.trimStart().length);
+    const out = sentences.map((sentence) => {
+      if (!isEligibleSentence(sentence.text)) return `${sentence.text}${sentence.separator}`;
+      const next = correct(sentence.text, held);
+      if (next !== sentence.text) changed = true;
+      return `${next}${sentence.separator}`;
+    });
+    return `${lead}${out.join('')}`.trimEnd();
+  });
+  return changed ? lines.join('\n').trim() : text;
+}
+
+// =================================================================================================
 // TASK-1092 wave-5 lane C (e2e r19 rerun) — who spoke a line decides how the note may report it
 // =================================================================================================
 
@@ -4443,16 +4776,24 @@ const ECHOED_QUESTION_MATCH = 0.75;
 
 function echoedQuestion(sentence: string, lines: readonly SpokenLine[]): boolean {
   const body = sentence.trim().replace(/^\s*(?:[-*•–—]+|\d+[.)])\s+/, '');
-  if (!/\?\s*$/.test(body) || !INTERROGATIVE_OPENER.test(body)) return false;
+  const closed = /\?\s*$/.test(body);
+  // TASK-1092 wave-6 lane B (X8, e2e r20) — "Any tightness at all while walking from the lab to here.":
+  // the ASR closed the doctor's question with a stop, and the model copied it so. Without the `?` only an
+  // opener no declarative note sentence starts with counts ("Has had chest pain" is a statement), and
+  // only a CLINICIAN's question may carry it.
+  if (closed ? !INTERROGATIVE_OPENER.test(body) : !UNCLOSED_QUESTION_OPENER.test(body)) return false;
   const stems = claimStems(body);
   return (
     stems.length > 0 &&
     bestShare(
       stems,
-      lines.filter((line) => line.asked),
+      lines.filter((line) => line.asked && (closed || line.clinician)),
     ) >= ECHOED_QUESTION_MATCH
   );
 }
+
+/** The question openers a declarative note sentence never starts with (an unclosed question, see {@link echoedQuestion}). */
+const UNCLOSED_QUESTION_OPENER = /^(?:any|how|what|why|when|where|which|do|does|did|can|could|would|should)\b/i;
 
 /**
  * F4 (live) — "The patient confirmed Aspirin is safe with Metformin and Atorvastatin.": the DOCTOR said
@@ -4851,10 +5192,26 @@ export function applyTurn(
   // item b — sentences copied verbatim from the transcript, when the caller supplied it.
   const copies = grounding ? withoutTranscriptCopies(cleanTurn(rawTurn), grounding.transcript, { compiled, existing }) : undefined;
   const nonAnswers = withoutNonAnswers(withoutPlaceholders(copies?.turn ?? cleanTurn(rawTurn)), compiled, grounding?.transcript, existing);
+  // TASK-1092 wave-6 lane B (e2e r20) — a symptom the patient denied, or a dose a later order changed, is
+  // corrected: in this turn's text, and in the stored text the fold writes onto (see `fold`).
+  const corrector = grounding ? statementCorrector(grounding) : undefined;
+  const corrected = (turn: ParsedTurn): ParsedTurn => {
+    if (!corrector) return turn;
+    let changed = false;
+    const next: Record<string, TurnSection> = {};
+    for (const [key, section] of Object.entries(turn)) {
+      const held = [existing.get(key) ?? '', section.addition ?? '', section.revision ?? ''].join('\n');
+      const addition = section.addition === undefined ? undefined : withCorrectedStatements(section.addition, corrector, held);
+      const revision = section.revision === undefined ? undefined : withCorrectedStatements(section.revision, corrector, held);
+      if (addition !== section.addition || revision !== section.revision) changed = true;
+      next[key] = { ...section, ...(addition === undefined ? {} : { addition }), ...(revision === undefined ? {} : { revision }) };
+    }
+    return changed ? next : turn;
+  };
   const justified = withoutUnjustifiedRevisions(
     // TASK-1079 r17 lane L (f) — a clinician's question narrated as the patient's is no note text.
     // TASK-1092 lane N2 (F9 b, f, g) — nor a consent, a question, or a dose the consultation never stated as such.
-    grounding ? withoutUnspokenNarration(withoutClinicianQuestionsNarratedAsPatients(nonAnswers, grounding), grounding) : nonAnswers,
+    grounding ? corrected(withoutUnspokenNarration(withoutClinicianQuestionsNarratedAsPatients(nonAnswers, grounding), grounding)) : nonAnswers,
     existing,
   );
   // TASK-1074 item 4 — then repeats routed to their home section (owner decision 2026-10-18).
@@ -4921,7 +5278,10 @@ export function applyTurn(
     existing,
   );
   // TASK-1092 lane W3C (F9) — last: a safety-net lead the turn still carries without its destination clause is written whole.
-  const turn = grounding ? withWholeSafetyNet(wholeNetted, compiled, existing, grounding) : wholeNetted;
+  // TASK-1092 wave-6 lane B (e2e r20) — and a fragment of a safety net the note carries is not written alone.
+  const turn = grounding
+    ? withoutOrphanSafetyNetFragments(withWholeSafetyNet(wholeNetted, compiled, existing, grounding), compiled, existing)
+    : wholeNetted;
 
   // TASK-1092 wave-5 lane C (N8/F9) — the fold, as a function of the turn: run once, and once more when
   // the stated-orders coverage finds what the folded note still lacks (see `withCoverageTopUp`).
@@ -4979,10 +5339,11 @@ export function applyTurn(
       const elsewhere = compiled.sectionKeys
         .filter((key) => key !== sectionKey)
         .flatMap((key) => [existing.get(key) ?? '', folding[key]?.addition ?? '', folding[key]?.revision ?? '']);
+      const stored = planGuarded?.cleanedBases.get(sectionKey) ?? before;
       const base = placeholderOnly
         ? ''
         : withoutSupersededLabelledPlaceholders(
-            planGuarded?.cleanedBases.get(sectionKey) ?? before,
+            corrector ? withCorrectedStatements(stored, corrector) : stored,
             [contribution?.addition ?? '', contribution?.revision ?? ''],
             elsewhere,
           );

@@ -61,6 +61,11 @@ import {
 import { IActiveUserContext } from '../../../interfaces';
 import { RedisSubscriberService } from '../../stt/realtime/redisSubscriber.service';
 import { StreamingAudioBridgeService } from '../../stt/streaming/streamingAudioBridge.service';
+import {
+  declaredSpeakerLabel as declaredSpeakerOverAudio,
+  parseMetadataMarks,
+  STREAM_SESSION_MARKS_KEY_PREFIX,
+} from '../../stt/streaming/stream-metadata-timeline';
 import { validateRedactionRuleSet } from '../../dna-writing-style/redaction-rules';
 import { renderDnaRedactionRulesText } from '../../dna-writing-style/redaction-rules-text';
 import { mapTextGenerateResponse } from '../summary/text-generate';
@@ -1018,6 +1023,17 @@ export interface LiveTranscriptSegment {
    * Absent for a session that never declared any, which is every pre-TASK-951 client.
    */
   metadata?: Record<string, unknown>;
+  /**
+   * TASK-1092 wave-6 lane B — the STT session this final came from: the key of the client's metadata
+   * timeline (`stream-session-marks:<id>`) its `startTime`/`endTime` are measured against.
+   */
+  sttSessionId?: string;
+  /**
+   * TASK-1092 wave-6 lane B — the `speaker_label` the client declared over this final's audio, read from
+   * that timeline by {@link LiveDocumentationService.resolveDeclaredSpeakers} (this service's STT
+   * subscription carries no `metadata`: the gateway echoes it on the captions subscription only).
+   */
+  declaredSpeaker?: string;
 }
 
 /**
@@ -4566,6 +4582,12 @@ return 0`;
     // transcript so far (not the delta) plus the clinician's context notes, against the same two
     // reference blocks the prompt appends. Built from the same values the prompt is, so the guard
     // judges exactly what the model was shown.
+    // TASK-1092 wave-6 lane B (N8/F9) — who spoke each utterance, from the client's metadata timeline.
+    const speakersResolving = this.resolveDeclaredSpeakers(session);
+    if (speakersResolving) {
+      await speakersResolving;
+      if (isStale()) return this.dropStale(session);
+    }
     const turnGrounding: TurnGrounding = {
       transcript: notes ? `${transcript}\n${notes}` : transcript,
       sameDayPrequel: carryBlocks.sameDayPrequel,
@@ -6756,6 +6778,8 @@ return 0`;
               // empty on every utterance of every consultation, which is why the finalizer had no
               // speaker turns to work from.
               speaker: msg.speakerLabel ?? msg.speakerId ?? declaredSpeakerLabel(msg.metadata),
+              // TASK-1092 wave-6 lane B — the timeline its times are measured against (see `resolveDeclaredSpeakers`).
+              sttSessionId: sessionId,
               // A5 — the declaration itself, carried whole and uninterpreted. `speaker` above is
               // one reading of it; a consumer that wants the mic id (or anything else the tenant
               // declared) needs the object, not this service's opinion of it.
@@ -9431,11 +9455,59 @@ return 0`;
     for (let i = 0; i < session.transcriptParts.length; i++) {
       const text = session.transcriptParts[i];
       if (!text) continue;
-      const speaker = session.transcriptSegments[i]?.speaker;
+      // TASK-1092 wave-6 lane B — the ROLE the client declared wins over an anonymous diarizer cluster
+      // ("Speaker 0"): the turn contract judges by role (clinician or not), which only the declaration states.
+      const segment = session.transcriptSegments[i];
+      const speaker = declaredSpeakerLabel(segment?.metadata) ?? segment?.declaredSpeaker ?? segment?.speaker;
       if (speaker) labelled = true;
       utterances.push(speaker ? { text, speaker } : { text });
     }
     return labelled ? { utterances } : {};
+  }
+
+  /**
+   * TASK-1092 wave-6 lane B (N8/F9, e2e r20) — attribute each final to the `speaker_label` the client
+   * declared over its audio. This service's STT subscription carries no `metadata` (the gateway echoes the
+   * timeline on the captions subscription only), and ArcaAI's ASR runs without diarization, so before
+   * this every utterance reached the turn contract unlabelled and every speaker-judged rule stood down:
+   * the doctor's advice, review and safety net never reached the plan, and a doctor's question was
+   * written as content. The gateway mirrors the timeline to Redis (`stream-session-marks:<sessionId>`,
+   * which the transcript record already reads); one GET per STT session that still has an unresolved
+   * final, per flush. A resolved final keeps its label; an unresolved one is asked again next flush (a
+   * late first declaration applies from the start of the audio). Never rejects: a missing, corrupt or
+   * unreachable record costs the labels, never the flush. `null` (synchronously) when no final waits for
+   * a label, so a session without a timeline adds no await to the flush.
+   */
+  private resolveDeclaredSpeakers(session: LiveSession): Promise<void> | null {
+    const pending = new Map<string, LiveTranscriptSegment[]>();
+    for (const segment of session.transcriptSegments) {
+      if (!segment?.sttSessionId || segment.declaredSpeaker || declaredSpeakerLabel(segment.metadata)) continue;
+      if (segment.startTime === undefined || segment.endTime === undefined) continue;
+      const list = pending.get(segment.sttSessionId) ?? [];
+      list.push(segment);
+      pending.set(segment.sttSessionId, list);
+    }
+    if (pending.size === 0) return null;
+    return Promise.all(
+      [...pending.entries()].map(async ([sttSessionId, segments]) => {
+        try {
+          const raw = await this.cacheService.get(`${STREAM_SESSION_MARKS_KEY_PREFIX}${sttSessionId}`);
+          if (typeof raw !== 'string' || raw.length === 0) return;
+          const { spans } = parseMetadataMarks(JSON.parse(raw));
+          if (spans.length === 0) return;
+          for (const segment of segments) {
+            const label = declaredSpeakerOverAudio(spans, segment.startTime!, segment.endTime!);
+            if (label) segment.declaredSpeaker = label;
+          }
+        } catch (error) {
+          this.logger.warn({
+            message: 'Declared speaker timeline could not be read — the flush runs without speaker labels',
+            consultationId: session.consultationId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }),
+    ).then(() => undefined);
   }
 
   /**
