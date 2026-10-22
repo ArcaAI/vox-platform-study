@@ -38,6 +38,8 @@ export interface StudioHeaderProps {
   onOpenSettings: () => void;
   onValidate: () => void;
   validating?: boolean;
+  /** TASK-1094 M7 — why Validate is unavailable (a dirty buffer), or `null`/absent when it is. */
+  validateDisabledReason?: string | null;
   onPublish: () => void;
   publishing?: boolean;
   /** Why Publish is unavailable, or `null` when it is. */
@@ -62,6 +64,7 @@ export function StudioHeader({
   onOpenSettings,
   onValidate,
   validating,
+  validateDisabledReason = null,
   onPublish,
   publishing,
   publishDisabledReason,
@@ -116,15 +119,20 @@ export function StudioHeader({
         </Button>
         {!readOnly ? (
           <>
-            <Button type="button" variant="outline" size="sm" onClick={onValidate} disabled={validating}>
-              {validating ? 'Validating…' : 'Validate'}
-            </Button>
+            <span title={validateDisabledReason ?? undefined}>
+              <Button type="button" variant="outline" size="sm" onClick={onValidate} disabled={validating || validateDisabledReason !== null}>
+                {validating ? 'Validating…' : 'Validate'}
+              </Button>
+            </span>
             <span title={publishDisabledReason ?? undefined}>
               <Button type="button" size="sm" onClick={onPublish} disabled={publishDisabledReason !== null || publishing}>
                 {publishing ? 'Publishing…' : 'Publish'}
               </Button>
             </span>
-            {publishDisabledReason ? <span className="text-muted-foreground max-w-64 text-xs">{publishDisabledReason}</span> : null}
+            {/* One visible reason: when the buffer is dirty the Validate wording already covers Publish. */}
+            {validateDisabledReason ?? publishDisabledReason ? (
+              <span className="text-muted-foreground max-w-64 text-xs">{validateDisabledReason ?? publishDisabledReason}</span>
+            ) : null}
           </>
         ) : null}
       </div>
