@@ -174,4 +174,14 @@ describe('AgentService.listLineages({ archived: true })', () => {
     expect(page.data[0]).toMatchObject({ slug: 'scribe', versionCount: 2, archived: true });
     expect(mockAgentRepository.findAll).toHaveBeenCalledWith({ filters: { tenantId: TENANT, resourceStatus: ResourceStatusType.ARCHIVED } });
   });
+
+  it('pages 1-based like every other list route (page=1 is the first page)', async () => {
+    mockAgentRepository.findAll.mockResolvedValue([version(1, { resourceStatus: ResourceStatusType.ARCHIVED })]);
+
+    const first = await makeService().listLineages({ archived: true, page: 1, limit: 25 } as never);
+    const second = await makeService().listLineages({ archived: true, page: 2, limit: 25 } as never);
+
+    expect(first.data.map((l) => l.slug)).toEqual(['scribe']);
+    expect(second.data).toEqual([]);
+  });
 });

@@ -516,8 +516,10 @@ export class AgentService extends BaseService implements IAgentService {
       .map((group) => foldAgentLineage(group as never))
       .sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug));
     const limit = query.limit && query.limit > 0 ? query.limit : DEFAULT_PAGE_SIZE;
-    const page = query.page && query.page > 0 ? query.page : DEFAULT_PAGE; // 0-based, as everywhere
-    const slice = lineages.slice(page * limit, (page + 1) * limit);
+    const page = query.page && query.page > 0 ? query.page : DEFAULT_PAGE;
+    // Same skip derivation as formatFindAllProps: page is 1-based, and 0 also means the first page.
+    const skip = Math.max(0, (page - 1) * limit);
+    const slice = lineages.slice(skip, skip + limit);
     const slugs = await this.modelSlugMap(slice.map((lineage) => lineage.task));
     this.broadcastSysEvent(SysEventType.ResourceViewed, { data: { action: 'listLineages', archived: true, count: slice.length } });
     return new PaginatedAgentLineageResponse({
