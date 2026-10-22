@@ -415,6 +415,10 @@ class GenerateRequest(BaseModel):
     # `system_prompt` against the governed-prompt registry. Verified by digest in
     # `services/egress.verify_system_governance`; never trusted on presence alone.
     system_governance: SystemGovernance | None = None
+    # TASK-1094 M10 (OD-5) — `authored`: the system prompt is the caller's own AUTHORED
+    # instruction (the draft-agent test bench). Still screened, but guardrail skips only the
+    # injection classifier for it. Verified `system_governance` wins. Absent ⇒ untrusted.
+    system_trust: Literal["authored"] | None = None
     # TASK-1050 — the context items behind each guardrail region, keyed by region key
     # (an ``EXTERNAL_DATA`` section name, ``user`` or ``system``). Passed through on the
     # screen / validate regions; absent ⇒ regions carry no items.

@@ -177,6 +177,8 @@ export class TextRequestEnrichmentService {
     stampProviderLocality(body, hints);
 
     delete body.system_governance;
+    // TASK-1094 M10 — `system_trust: 'authored'` is the draft bench's claim alone; live egress never carries it.
+    delete body.system_trust;
     await this.attachSystemGovernance(body, hints.systemGovernance ?? null);
 
     // TASK-1050 — guardrail ATTRIBUTION is stated from the gateway's own context only, never passed

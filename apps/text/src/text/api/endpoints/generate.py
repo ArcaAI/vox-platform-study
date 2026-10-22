@@ -102,6 +102,7 @@ from text.services.egress import (
     prepare_egress,
     request_segments,
     run_inbound_gate,
+    system_trust_for,
     verify_system_governance,
 )
 from text.services.external_guardrail import ExternalGuardrailClient
@@ -464,7 +465,7 @@ async def generate(
         guardrail_client,
         segments=request_segments(request_body),
         prompt=request_body.prompt,
-        system="governed" if system_governed else "untrusted",
+        system=system_trust_for(request_body, system_governed),
         tenant_id=x_tenant_id,
         tenant_policy=request_body.guardrail_policy,
         provider_overrides=request_body.provider_overrides,
