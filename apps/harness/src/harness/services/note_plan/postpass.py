@@ -416,6 +416,8 @@ def _label_history(
         else:
             holder = _covering_entry(tokens, entries)
             if holder is None:
+                holder = _framed_record(tokens, entries, spoken)
+            if holder is None:
                 continue
             date = holder.date
         marker = _LIST_MARKER.match(sentence.text)
@@ -424,6 +426,27 @@ def _label_history(
         sentence.text = f"{lead}Earlier record{f' ({date})' if date else ''}: {rest}"
         changed = True
     return _render(sentences, line_count) if changed else body
+
+
+#: TASK-1092 w4a F13 — words a restatement of a clinic record frames it with ("History of
+#: hypertension was noted, and the patient stopped taking amlodipine …"): they say THAT it is on
+#: record, not what. A lexicon of the post-pass, not a setting.
+_RECORD_FRAMING = frozenset({"history", "noted", "taking"})
+
+
+def _framed_record(
+    tokens: Sequence[str], entries: Sequence[_Entry], spoken: _Vocab | None
+) -> _Entry | None:
+    """TASK-1092 w4a F13 (e2e r19 whole regenerate, Treatment History): "History of hypertension was
+    noted, and the patient stopped taking amlodipine 5 mg once daily in 2026." is the 2025-11-14 case
+    sheet ("Known hypertension, currently on amlodipine 5 mg once daily (stopped by patient in
+    2026)"), but its framing words kept it under three quarters of the record's words, so it stayed
+    unlabelled where v1 had the label. Read without them, the earlier record that carries it — never
+    one the transcript states too."""
+    framed = [token for token in tokens if token not in _RECORD_FRAMING]
+    if len(framed) == len(tokens) or (spoken is not None and spoken.covers(framed)):
+        return None
+    return _covering_entry(framed, entries)
 
 
 #: A label naming a record ("Earlier record", "clinic record"): the sentence is labelled already.
@@ -773,6 +796,81 @@ def _continued_today(
         if extra not in extras:
             extras.append(extra)
     return extras
+
+
+#: TASK-1092 w4a F3 — a sentence's dated record / encounter label, as the post-pass writes it.
+_DATED_SENTENCE_LEAD = re.compile(
+    r"^(?P<marker>\s*(?:[-*•–—]+\s*)?)(?:earlier record|from the clinic record|encounter \d+)"
+    r"\s*(?:\([^)]*\))?\s*:\s*",
+    re.IGNORECASE,
+)
+
+
+def _continued_today_unlabelled(
+    body: str,
+    spoken_lines: Sequence[_SpokenLine],
+    clinician: Collection[str],
+    today: Mapping[str, _TodayChange],
+) -> str:
+    """TASK-1092 w4a F3 (e2e r19 whole regenerate, Plan of Care – Current): "Earlier record
+    (2026-06-20): Atorvastatin 10 mg at night continued." — the doctor said "Continue the aspirin
+    and the atorvastatin as before" [S68 E2], with no dose on that line, so the round-17 rule (which
+    reads a CITED continue line and its numbers) never ran. A sentence saying a dosed drug is
+    continued, that the current encounter's own clinician line continues by name ("continue … the
+    atorvastatin as before", not a question) and did not change or start today, is this visit's: it
+    loses its earlier-record / encounter label and cites that line first (and today's line stating
+    its dose, when one does)."""
+    seqs = [line.seq for line in spoken_lines if line.seq is not None]
+    if not seqs or not body.strip():
+        return body
+    last = max(seqs)
+    today_lines = [line for line in spoken_lines if line.seq == last]
+    continuing = [
+        line
+        for line in today_lines
+        if _CONTINUED.search(line.text)
+        and not line.text.rstrip().endswith("?")
+        and (not clinician or line.label.split()[0] in clinician)
+    ]
+    if not continuing:
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        lead = _DATED_SENTENCE_LEAD.match(sentence.text)
+        rest = sentence.text[lead.end() :] if lead else sentence.text
+        plain = _normalise(_ANY_BRACKET.sub(" ", rest))
+        if not _CONTINUED.search(plain):
+            continue
+        drugs = _dosed_drugs(plain)
+        if not drugs or any(drug in today for drug in drugs):
+            continue
+        line = next((ln for ln in continuing if all(ln.vocab.has(d) for d in drugs)), None)
+        if line is None:
+            continue
+        cited = _labels(rest)
+        # Unlabelled and already citing a line of today: today's already, cited as written.
+        if lead is None and any(label.endswith(f" E{last}") for label in cited):
+            continue
+        labels = [line.label, *cited]
+        tokens = _tokens(plain)
+        numbers = [t for t in tokens if _NUMBER.match(t)]
+        if numbers and not all(n in line.vocab.words for n in numbers):
+            words = [t for t in tokens if not _NUMBER.match(t) and _content_word(t)]
+            extra = _line_stating(numbers, words, today_lines, {lb.split()[0] for lb in labels})
+            if extra is not None:
+                labels.insert(1, extra)
+        core = re.sub(r"\s+", " ", _ANY_BRACKET.sub(" ", rest)).strip()
+        stop = re.search(r"[.!?]+$", core)
+        core = core[: stop.start()].rstrip() if stop else core
+        marker = lead.group("marker") if lead else ""
+        merged = list(dict.fromkeys(labels))[:_MAX_STORED_CITATION_LABELS]
+        sentence.text = f"{marker}{core[:1].upper()}{core[1:]} [{', '.join(merged)}]" + (
+            stop.group(0) if stop else "."
+        )
+        changed = True
+    return _render(sentences, line_count) if changed else body
 
 
 def _supported_citations(
@@ -3754,19 +3852,31 @@ def _without_heading_echo(body: str, title: str) -> str:
     if len(heading) < 2:
         return body
 
-    def _strip(m: re.Match[str]) -> str:
-        words = _heading_words(m.group("label"))
-        if len(words) < 2 or not _contiguous_in(words, heading):
-            return m.group(0)
-        # A proper prefix of a compound heading is the template's own field label ("Prepared
-        # By: Dr. Menon" under "Prepared By & Signatories") — content, not an echo.
-        if len(words) < len(heading) and heading[: len(words)] == words:
-            return m.group(0)
-        rest = body[m.end() :]
-        lead = m.group("lead")
-        return lead if not rest[:1].islower() else lead + "\x00"
+    def _stripper(text: str) -> Callable[[re.Match[str]], str]:
+        def _strip(m: re.Match[str]) -> str:
+            words = _heading_words(m.group("label"))
+            if len(words) < 2 or not _contiguous_in(words, heading):
+                return m.group(0)
+            # A short proper prefix of a compound heading is the template's own field label
+            # ("Prepared By: Dr. Menon" under "Prepared By & Signatories") — content, not an echo.
+            # TASK-1092 w4a D9 — a long one is the heading echoed ("Review of previous plan:"
+            # under "Review of Previous Plan & Adherence", e2e r19 v2).
+            if (
+                len(words) <= _FIELD_LABEL_MAX_WORDS
+                and len(words) < len(heading)
+                and heading[: len(words)] == words
+            ):
+                return m.group(0)
+            rest = text[m.end() :]
+            lead = m.group("lead")
+            return lead if not rest[:1].islower() else lead + "\x00"
 
-    out = _HEADING_LABEL.sub(_strip, body)
+        return _strip
+
+    out = _HEADING_LABEL.sub(_stripper(body), body)
+    # TASK-1092 w4a D9 — the echo behind a dated record / encounter label ("Earlier record
+    # (2026-06-20): Review of previous plan: Advised diet control …").
+    out = _DATED_HEADING_LABEL.sub(_stripper(out), out)
     if out == body:
         return body
     out = re.sub(r"\x00(.)", lambda m: m.group(1).upper(), out)
@@ -3778,6 +3888,16 @@ _HEADING_LABEL = re.compile(
     r"(?:^|(?<=[.!?;]))(?P<lead>[ \t]*(?:[-*•–—]+[ \t]*)?)[*_#]*"
     r"(?P<label>[A-Za-z][A-Za-z&/'’ -]{0,80}?)[*_]*[ \t]*:[ \t]*",
     re.MULTILINE,
+)
+
+
+#: TASK-1092 w4a D9 — a compound heading's first part this short is a field label ("Prepared By").
+_FIELD_LABEL_MAX_WORDS = 2
+#: TASK-1092 w4a D9 — a heading label right after a dated record / encounter label.
+_DATED_HEADING_LABEL = re.compile(
+    r"(?P<lead>(?:^|(?<=[.!?;]))[ \t]*(?:[-*•–—]+[ \t]*)?(?:earlier record|encounter \d+)"
+    r"\s*\([^)]*\)\s*:[ \t]*)[*_#]*(?P<label>[A-Za-z][A-Za-z&/'’ -]{0,80}?)[*_]*[ \t]*:[ \t]*",
+    re.IGNORECASE | re.MULTILINE,
 )
 
 
@@ -4609,13 +4729,32 @@ def _recited_earlier_encounter(
             ):
                 current += text + run
                 continue
+            opening = _CLAUSE_OPENING.match(text)
+            prefix = opening.group(0) if opening else ""
+            core = text[len(prefix) :]
+            # TASK-1092 w4a N5 — a clause citing today's line AND an earlier encounter's (e2e r19
+            # v2: "Patient reports tightness in chest when climbing stairs to the second floor,
+            # lasting maybe five minutes and going away when sitting down [S53 E2, S9 E1]") is read
+            # on today's cited lines alone: when they state less than a third of it and the earlier
+            # encounter's lines hold it, it is that encounter's — re-cited and labelled.
+            if len(set(seqs)) > 1:
+                today_cited = [c for c in cited if c.seq == max(seqs)]
+                today_support = _Vocab(token for c in today_cited for token in c.vocab.words)
+                if sum(today_support.has(t) for t in tokens) < _RECITE_SUPPORTED * len(tokens):
+                    earlier = [c for c in spoken_lines if c.seq is not None and c.seq < max(seqs)]
+                    chosen, held = _supporting_lines(tokens, earlier)
+                    if chosen and held >= _RECITE_HELD * len(tokens):
+                        seq = max(c.seq for c in chosen if c.seq is not None)
+                        current += prefix + _with_lead(
+                            _cited_by_sentence(core.rstrip(), [c for c in earlier if c.seq == seq]),
+                            _encounter_lead(seq, times),
+                        )
+                        changed = True
+                        continue
             support = _Vocab(token for c in cited for token in c.vocab.words)
             if sum(support.has(t) for t in tokens) >= _RECITE_SUPPORTED * len(tokens):
                 current += text + run
                 continue
-            opening = _CLAUSE_OPENING.match(text)
-            prefix = opening.group(0) if opening else ""
-            core = text[len(prefix) :]
             # TASK-1092 w3b N5 — the cited encounter's own lines first: a line of today cited to
             # the wrong line of today is re-cited, never labelled as an earlier encounter (e2e r18:
             # "There was only a little tightness when walking fast …" is S58 E2, not encounter 1).
@@ -4638,6 +4777,58 @@ def _recited_earlier_encounter(
             changed = True
         rendered.append(current)
     return "\n".join(rendered) if changed else body
+
+
+#: TASK-1092 w4a N5 — an encounter lead at a sentence's start: ``Encounter 1 (<time>): ``.
+_ENCOUNTER_SENTENCE_LEAD = re.compile(
+    r"^(?P<marker>\s*(?:[-*•–—]+\s*)?)encounter\s+(?P<seq>\d+)(?:\s*\([^)]*\))?\s*:\s*",
+    re.IGNORECASE,
+)
+
+
+def _uncited_into_encounter_block(
+    body: str, spoken_lines: Sequence[_SpokenLine], times: Mapping[int, str | None]
+) -> str:
+    """TASK-1092 w4a N5 (e2e r19 v1, Presenting Complaints & Updates): "For the last two days the
+    patient has had a tightness in their chest, which comes when the patient climbed the stairs to
+    their office on the second floor. Encounter 1 (…): It lasts maybe five minutes …" — encounter
+    1's opening, uncited, written BEFORE its encounter's label, so it read as today's. An uncited
+    sentence right before an ``Encounter N (…):`` sentence, that encounter's lines hold (60% or more
+    of its words) and more than today's lines do, is that encounter's: it goes under the label,
+    first, cited to the lines that state it."""
+    last = max(times, default=0)
+    if last < 2 or not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    changed = False
+    for at, sentence in enumerate(sentences):
+        after = sentences[at + 1] if at + 1 < len(sentences) else None
+        lead = _ENCOUNTER_SENTENCE_LEAD.match(after.text) if after is not None else None
+        tokens = _content_tokens(sentence.text)
+        if (
+            after is None
+            or lead is None
+            or after.line != sentence.line
+            or _CITATION.search(sentence.text)
+            or _RECORD_OR_ENCOUNTER_LEAD.match(sentence.text)
+            or int(lead.group("seq")) >= last
+            or len(tokens) < _RECITE_MIN_WORDS
+        ):
+            continue
+        seq = int(lead.group("seq"))
+        theirs = [line for line in spoken_lines if line.seq == seq]
+        chosen, held = _supporting_lines(tokens, theirs)
+        _today, held_today = _supporting_lines(
+            tokens, [line for line in spoken_lines if line.seq == last]
+        )
+        if not chosen or held < _RECITE_HELD * len(tokens) or held <= held_today:
+            continue
+        # Labelled like the sentence after it: the one-label-per-block rule
+        # (``_record_label_once``) then writes the label once, on this sentence.
+        sentence.text = f"{lead.group(0)}{_cited_by_sentence(sentence.text.rstrip(), chosen)}"
+        changed = True
+    return _render(sentences, line_count) if changed else body
 
 
 @dataclass
@@ -5421,6 +5612,8 @@ def postprocess_note(
         # TASK-1092 lane NOTE N7 — an earlier encounter's statement cited to today's line is that
         # encounter's, re-cited.
         out[key] = _recited_earlier_encounter(out[key], spoken_lines, times)
+        # TASK-1092 w4a N5 — and an uncited sentence of that encounter goes under its label.
+        out[key] = _uncited_into_encounter_block(out[key], spoken_lines, times)
         out[key] = _without_unsupported_negatives(
             out[key], history, entries, spoken_vocab, _flagger(key)
         )
@@ -5487,6 +5680,8 @@ def postprocess_note(
             # Round 17 F5, F13 — a reading set once, a dangling "and …" fragment joined.
             text = _without_dangling_fragments(_one_reading_set(text))
             out[key] = _corrected_misspellings(_one_not_discussed(text))
+            # TASK-1092 w4a F3 — a medicine today's clinician line continues is today's.
+            out[key] = _continued_today_unlabelled(out[key], spoken_lines, clinician, today)
     return PostPassResult(out, gaps)
 
 

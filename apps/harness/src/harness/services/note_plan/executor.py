@@ -74,7 +74,11 @@ from harness.services.note_plan.regen_guard import (
     settle_regressions,
     without_fact_ids,
 )
-from harness.services.note_plan.stale_doses import drop_closed_gaps, mark_stale_doses
+from harness.services.note_plan.stale_doses import (
+    drop_closed_gaps,
+    mark_stale_doses,
+    settle_unchecked_stale_doses,
+)
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import EMPTY_SECTION_MARKER, compose_messages
 
@@ -690,7 +694,7 @@ async def execute_plan(
         restored, _ = restore_missing_facts(plan, {**preserved, **mine}, written)
         stored = {**preserved, **mine, **{key: restored[key] for key in written}}
         stored.update(mark_stale_doses(plan, stored, written)[0])
-        stored.update(guard_indications(plan, stored, written))
+        stored.update(guard_indications(plan, stored, written, previous))
         return stored
 
     coverage = _check(0)
@@ -801,11 +805,15 @@ async def execute_plan(
     generated.update(marked)
     # TASK-1079 r17 (F6) — a drug written with the indication the sources tie to another drug
     # ("Increasing Metformin … for the blood pressure") gets its own, or none (``indications.py``).
-    generated.update(guard_indications(plan, generated, written))
+    # TASK-1092 w4a D5 — on a regenerate, the indication the previous version gave the drug.
+    generated.update(guard_indications(plan, generated, written, previous))
     coverage = settle_coverage(
         plan, coverage, before, {**preserved, **generated}, written, post.gaps
     )
     coverage = drop_closed_gaps(coverage, closed_stale)
+    # TASK-1092 w4a F1 — without a fact ledger the coverage is never re-checked: its stale-dose
+    # gaps are the stored note's.
+    coverage = settle_unchecked_stale_doses(plan, coverage, {**preserved, **generated}, written)
     # TASK-1079 N2-C — the regressions of the note as it is stored (the repair and the post-pass
     # may have restored what the first pass lost).
     coverage = settle_regressions(coverage, _regressions({**preserved, **generated}))

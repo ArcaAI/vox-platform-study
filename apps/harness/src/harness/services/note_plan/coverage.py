@@ -1693,6 +1693,9 @@ def _current_doses(
                 labels,
             )
 
+    if not statements and plan.coverage.critical_facts is None:
+        statements.extend(_transcript_dose_statements(plan))
+
     latest: dict[str, tuple[int, int, int]] = {}
     for drug, rank, _, _, _ in statements:
         latest[drug] = max(latest.get(drug, rank), rank)
@@ -1705,6 +1708,64 @@ def _current_doses(
         entry.doses.update(dict.fromkeys(doses))
         entry.labels.extend(label for label in labels if label not in entry.labels)
     return current
+
+
+#: "increased from 500 mg to 1000 mg": the dose a change names as the one it changed FROM.
+_CHANGED_FROM_DOSE = re.compile(r"\bfrom\s+[^.;,]*?(?=\s+to\b)", re.IGNORECASE)
+_SPOKEN_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+
+
+def _transcript_dose_statements(
+    plan: NotePlanV1,
+) -> list[tuple[str, tuple[int, int, int], list[NumberKey], list[str], str]]:
+    """TASK-1092 w4a (e2e r19, F1 / D5) — the statements :func:`_current_doses` reads when the fact
+    ledger was NOT produced (``criticalFacts`` absent, no ledger rows): the gateway then sends the
+    transcripts verbatim, and every dose check read nothing ("Current medications: Metformin 500 mg
+    BD" stored after "I am increasing Metformin to 1000mg"). Each transcript sentence that is no
+    question, per drug it names — a word some input states right before a dose ("metformin
+    500 mg") — with the doses of that drug's own part of the sentence (up to the next drug named),
+    the dose a change names as changed FROM excepted. Ranked like a ledger row: encounter, line,
+    a change before a plain statement."""
+    drugs: set[str] = set()
+    for block in plan.blocks:
+        if block.role in ("draft_ai", "draft_clinician"):
+            continue
+        drugs.update(
+            drug
+            for drug in _dosed_drugs(_normalise(block.content))
+            if drug not in _NAME_FILLER and drug.isalpha()
+        )
+    if not drugs:
+        return []
+    named = re.compile(
+        r"(?<![\w-])(?:" + "|".join(re.escape(d) for d in sorted(drugs)) + r")(?![\w-])"
+    )
+    found: list[tuple[str, tuple[int, int, int], list[NumberKey], list[str], str]] = []
+    for block in plan.blocks:
+        if block.role != "encounter_transcript":
+            continue
+        block_seq = re.search(r"(\d+)$", block.key)
+        for line in block.content.splitlines():
+            lead = _LINE_LABEL.match(line)
+            if lead is None:
+                continue
+            label = lead.group("label")
+            encounter = lead.group("encounter")
+            seq = int(encounter[1:]) if encounter else int(block_seq.group(1)) if block_seq else 0
+            for sentence in _SPOKEN_SENTENCE.split(_strip_lead_label(line)):
+                if sentence.rstrip().endswith("?"):
+                    continue
+                text = _normalise(_CHANGED_FROM_DOSE.sub(" ", sentence))
+                hits = list(named.finditer(text))
+                change = 1 if _DOSE_CHANGE.search(text) else 0
+                for index, hit in enumerate(hits):
+                    end = hits[index + 1].start() if index + 1 < len(hits) else len(text)
+                    part = text[hit.start() : end]
+                    doses = _dose_numbers(part)
+                    if doses:
+                        rank = (seq, int(label[1:]), change)
+                        found.append((hit.group(0), rank, doses, [label], " ".join(_words(part))))
+    return found
 
 
 def _earlier_doses(
@@ -1962,6 +2023,12 @@ def check_coverage(
     so a fact a clinician already wrote counts as present); numbers and citations are checked
     only in ``checked_keys`` — the sections this run wrote (all headings by default)."""
     if plan.coverage.critical_facts is None:
+        # TASK-1092 w4a F1 (e2e r19) — without a ledger the note is not checked, but a dose this
+        # visit's own transcript changed and the note still states as current is a medication gap
+        # (the transcripts' current doses, ``_transcript_dose_statements``).
+        unchecked = _ordered(plan, checked_keys if checked_keys is not None else sections.keys())
+        texts, _ = _source_texts(plan)
+        stale = _stale_dose_gaps(plan, sections, unchecked, texts, {}, _block_names(plan))
         return CoverageResultV1(
             status="unchecked",
             repair_passes=repair_passes,
@@ -1969,7 +2036,8 @@ def check_coverage(
                 CoverageGap(
                     kind="ledger_unavailable",
                     detail="The fact ledger was not available, so the note was not checked.",
-                )
+                ),
+                *stale,
             ],
         )
 
