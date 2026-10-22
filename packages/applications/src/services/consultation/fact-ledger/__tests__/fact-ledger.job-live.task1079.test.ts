@@ -43,3 +43,55 @@ describe('FactLedgerQueue.isLive', () => {
     await expect(queueWith(new Error('redis down')).queue.isLive(JOB)).resolves.toBe(false);
   });
 });
+
+describe('TASK-1092 D4 — FactLedgerQueue.retryIfFailed', () => {
+  const REF = { tenantId: 't1', ...JOB };
+
+  function failedJob(data: Record<string, unknown> = { ...REF }, state = 'failed') {
+    return { data, getState: vi.fn(async () => state), remove: vi.fn(async () => undefined) };
+  }
+  function queueOf(job: ReturnType<typeof failedJob> | null | Error) {
+    const getJob = vi.fn(async () => {
+      if (job instanceof Error) throw job;
+      return job;
+    });
+    const add = vi.fn(async () => undefined);
+    return { queue: new FactLedgerQueue({ getJob, add } as never), add, getJob };
+  }
+
+  it('a failed job is removed and enqueued afresh under the same job id, flagged as the one re-run', async () => {
+    const job = failedJob();
+    const { queue, add } = queueOf(job);
+
+    await expect(queue.retryIfFailed(REF)).resolves.toBe(true);
+
+    expect(job.remove).toHaveBeenCalledTimes(1);
+    expect(add).toHaveBeenCalledTimes(1);
+    const [, data, opts] = add.mock.calls[0] as unknown as [string, Record<string, unknown>, { jobId: string }];
+    expect(data).toMatchObject({ ...REF, retried: true });
+    expect(opts.jobId).toBe(factLedgerJobId(JOB));
+  });
+
+  it('a job already re-run once is not re-run again (idempotent per encounter and input)', async () => {
+    const job = failedJob({ ...REF, retried: true });
+    const { queue, add } = queueOf(job);
+
+    await expect(queue.retryIfFailed(REF)).resolves.toBe(false);
+
+    expect(job.remove).not.toHaveBeenCalled();
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it.each(['waiting', 'active', 'delayed', 'completed'])('a %s job is left alone', async (state) => {
+    const job = failedJob({ ...REF }, state);
+    const { queue, add } = queueOf(job);
+
+    await expect(queue.retryIfFailed(REF)).resolves.toBe(false);
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('no such job, or an unreadable queue: false, never throws', async () => {
+    await expect(queueOf(null).queue.retryIfFailed(REF)).resolves.toBe(false);
+    await expect(queueOf(new Error('redis down')).queue.retryIfFailed(REF)).resolves.toBe(false);
+  });
+});

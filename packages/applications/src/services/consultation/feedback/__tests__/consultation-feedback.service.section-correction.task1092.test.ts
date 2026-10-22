@@ -209,7 +209,6 @@ beforeEach(() => {
   warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 });
 
-
 function appended(): { content: string; expectedVersion?: number } {
   expect(contextService.appendVersion).toHaveBeenCalledTimes(1);
   return contextService.appendVersion.mock.calls[0]![0] as { content: string; expectedVersion?: number };
@@ -224,7 +223,12 @@ function sectionCorrection(sectionKey: string | undefined, content: string, expe
 
 describe('ConsultationFeedbackService.create — SECTION correction (TASK-1092 N1)', () => {
   it('replaces only that section and keeps the rest of the note byte-for-byte', async () => {
-    const res = await build().create(CONSULTATION, sectionCorrection('plan', 'Start aspirin 75 mg daily.\nRefer to cardiology.', 3), undefined, human);
+    const res = await build().create(
+      CONSULTATION,
+      sectionCorrection('plan', 'Start aspirin 75 mg daily.\nRefer to cardiology.', 3),
+      undefined,
+      human,
+    );
 
     const { content, expectedVersion } = appended();
     expect(content).toBe(NOTE.replace(PLAN_BODY, 'Start aspirin 75 mg daily.\nRefer to cardiology.'));
@@ -274,11 +278,15 @@ describe('ConsultationFeedbackService.create — SECTION correction (TASK-1092 N
   });
 
   it('a SECTION correction with no sectionKey, or on an item with no headed sections, is 422', async () => {
-    const noKey = await build().create(CONSULTATION, sectionCorrection(undefined, 'x', 3), undefined, human).catch((e: unknown) => e);
+    const noKey = await build()
+      .create(CONSULTATION, sectionCorrection(undefined, 'x', 3), undefined, human)
+      .catch((e: unknown) => e);
     expect(noKey).toBeInstanceOf(UnprocessableEntityException);
 
     contextItemRepository.findByIdOrNull.mockResolvedValue(makeItem({ content: 'A plain paragraph, no headings.' }));
-    const flat = await build().create(CONSULTATION, sectionCorrection('plan', 'x', 3), undefined, human).catch((e: unknown) => e);
+    const flat = await build()
+      .create(CONSULTATION, sectionCorrection('plan', 'x', 3), undefined, human)
+      .catch((e: unknown) => e);
     expect(flat).toBeInstanceOf(UnprocessableEntityException);
     expect(contextService.appendVersion).not.toHaveBeenCalled();
   });
@@ -304,9 +312,65 @@ describe('ConsultationFeedbackService.create — SECTION correction (TASK-1092 N
   });
 });
 
+describe('ConsultationFeedbackService.create — SECTION correction body must be one section (TASK-1092 D8)', () => {
+  async function refused(content: string) {
+    const err = await build()
+      .create(CONSULTATION, sectionCorrection('plan', content, 3), 'k-d8', human)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UnprocessableEntityException);
+    expect((err as UnprocessableEntityException).getResponse()).toMatchObject({
+      code: 'SECTION_CONTENT_INVALID',
+      sectionKey: 'plan',
+      contextItemId: ITEM,
+    });
+    expect(contextService.appendVersion).not.toHaveBeenCalled();
+    expect(feedbackRepository.appendWithSupersede).not.toHaveBeenCalled();
+    expect(miningQueue.enqueue).not.toHaveBeenCalled();
+  }
+
+  it('round 19: a body that is the whole note (twelve `##` headings) is 422 and nothing is written', async () => {
+    await refused(NOTE);
+  });
+
+  it('a single other `##` heading, a bold heading line or a `**Title:**` line is refused', async () => {
+    await refused('Start aspirin 75 mg daily.\n\n## Safety Net\nReturn if worse.');
+    await refused('Start aspirin 75 mg daily.\n**Assessment**\nStable.');
+    await refused('Start aspirin 75 mg daily.\n**Assessment:**\nStable.');
+  });
+
+  it('the section’s own heading repeated at the top is refused too (it would nest)', async () => {
+    await refused('## Plan\nStart aspirin 75 mg daily.');
+  });
+
+  it('ordinary section text is accepted: bullets, a bold word inside a line, a numbered list, a # in a sentence', async () => {
+    await build().create(
+      CONSULTATION,
+      sectionCorrection('plan', '- Start **aspirin** 75 mg daily.\n1. Review in 1 week (ref #12).\n**Important** if pain recurs, call.', 3),
+      undefined,
+      human,
+    );
+    expect(appended().content).toContain('- Start **aspirin** 75 mg daily.');
+  });
+
+  it('a NOTE correction may carry any headings (unchanged)', async () => {
+    await build().create(
+      CONSULTATION,
+      body({ target: { kind: 'NOTE', contextItemId: ITEM }, correction: { content: NOTE, expectedVersion: 3 } }),
+      undefined,
+      human,
+    );
+    expect(appended()).toMatchObject({ content: NOTE });
+  });
+});
+
 describe('ConsultationFeedbackService.create — NOTE and SEGMENT corrections are unchanged (TASK-1092 N1)', () => {
   it('a NOTE correction still replaces the whole note', async () => {
-    await build().create(CONSULTATION, body({ target: { kind: 'NOTE', contextItemId: ITEM }, correction: { content: 'Whole new note.', expectedVersion: 3 } }), undefined, human);
+    await build().create(
+      CONSULTATION,
+      body({ target: { kind: 'NOTE', contextItemId: ITEM }, correction: { content: 'Whole new note.', expectedVersion: 3 } }),
+      undefined,
+      human,
+    );
     expect(appended()).toMatchObject({ content: 'Whole new note.', expectedVersion: 3 });
     expect(documentSections.findByConsultation).not.toHaveBeenCalled();
   });

@@ -2136,7 +2136,15 @@ export class NoteInputComposerService {
       }
       encounters.push({ seq, visitType: visitTypes.get(seq) ?? null, segments, ledger: null, startedAt: startedAts.get(seq) ?? null });
     }
-    await this.attachCurrentLedgers(consultationId, encounters, bySeq, audioItems, request.waitForLedgers === false ? 0 : ledgerWaitSeconds, decrypt);
+    await this.attachCurrentLedgers(
+      tenantId,
+      consultationId,
+      encounters,
+      bySeq,
+      audioItems,
+      request.waitForLedgers === false ? 0 : ledgerWaitSeconds,
+      decrypt,
+    );
 
     const legacyTranscripts: NoteSnapshotText[] = [];
     if (segmentItems.length === 0) {
@@ -2203,6 +2211,7 @@ export class NoteInputComposerService {
    * built the ledger 14 s after the 120 s wait ran out, and the note went out "not checked".
    */
   private async attachCurrentLedgers(
+    tenantId: string,
     consultationId: string,
     encounters: NoteSnapshotEncounter[],
     segmentsBySeq: ReadonlyMap<number, ContextItemEntity[]>,
@@ -2213,6 +2222,7 @@ export class NoteInputComposerService {
     const deadline = Date.now() + waitSeconds * 1000;
     const liveDeadline = deadline + waitSeconds * 1000;
     let extended = false;
+    let retriedFailed = false;
     for (;;) {
       const missing: number[] = [];
       const expectedDigests = new Map<number, string>();
@@ -2234,6 +2244,12 @@ export class NoteInputComposerService {
         }
       }
       if (missing.length === 0) return;
+      // TASK-1092 D4 — a ledger job that exhausted its retries (a dependency was down) is re-run once;
+      // from then on it is live, so the wait below goes on for it like for any pending ledger.
+      if (!retriedFailed && waitSeconds > 0) {
+        retriedFailed = true;
+        await this.retryFailedLedgerJobs(tenantId, consultationId, expectedDigests);
+      }
       const now = Date.now();
       let until = deadline;
       if (now >= deadline && now < liveDeadline && (await this.anyLedgerJobLive(consultationId, expectedDigests))) {
@@ -2257,6 +2273,20 @@ export class NoteInputComposerService {
         return;
       }
       await this.sleep(Math.min(LEDGER_POLL_INTERVAL_MS, Math.max(0, until - now)));
+    }
+  }
+
+  /** TASK-1092 D4 — re-run each missing ledger's job that FAILED (once per encounter and input). Never throws. */
+  private async retryFailedLedgerJobs(tenantId: string, consultationId: string, expectedDigests: ReadonlyMap<number, string>): Promise<void> {
+    if (!this.ledgerJobs?.retryIfFailed) return;
+    for (const [encounterSeq, inputDigest] of expectedDigests) {
+      try {
+        if (await this.ledgerJobs.retryIfFailed({ tenantId, consultationId, encounterSeq, inputDigest })) {
+          this.logger.log({ message: 'Fact ledger job had failed — re-run once for this note', consultationId, encounterSeq });
+        }
+      } catch {
+        // swallow-ok: a failed re-run only leaves the encounter without a ledger, as before
+      }
     }
   }
 

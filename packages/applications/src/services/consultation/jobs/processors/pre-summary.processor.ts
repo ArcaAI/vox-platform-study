@@ -28,6 +28,8 @@ import { TextRequestEnrichmentService } from '../../../text-request/text-request
 import { guardrailCorrelationHeaders, type GuardrailRegionItems } from '../../../text-request/guardrail-correlation';
 import { caseNoteRegionItems } from '../../summary/case-note-region-items';
 import { guardPreSummaryAllergies, recordedAllergies } from '../../summary/pre-summary-allergy-guard';
+import { guardPreSummaryStartedMedications, resolveStartedMedications } from '../../summary/pre-summary-started-medications';
+import { resolveEarlierEncounters, resolveSameDayPrequelTimeZone } from '../../harness/same-day-prequel';
 import { markGeneratedItemFromNotices, textGenerationNotices } from '../../../guardrail-notice/guardrail-generated-item';
 import type { GuardrailNotice } from '@arcaai/types';
 import { ConfigResolver } from '../../../config-resolver';
@@ -252,8 +254,16 @@ export class PreSummaryProcessor extends WorkerHost {
         caseNoteRecords = caseNoteRecords.filter((record) => !record || !excluded.has(record.id));
         const previousVisits = excluded.has(PREVIOUS_VISITS_JUDGE_ID) ? undefined : client.previousVisits;
 
+        // TASK-1092 W4-B (N11) — the consultation's OWN earlier encounters (their recaps): a revisit's
+        // briefing otherwise lists the clinic's record and leaves out what encounter 1 just started. The
+        // direct path (`SummaryService.generatePreSummary`) carries the same block. Never throws.
+        const earlierEncounters = await resolveEarlierEncounters(this.contextItemRepository, consultation, {
+          timeZone: await resolveSameDayPrequelTimeZone(this.effectiveSettings, tenantId),
+        });
+
         const assembledPrompt = await this.promptAssemblyService.assemble({
           departmentId: consultation.departmentId ?? undefined,
+          ...(earlierEncounters.trim() ? { sameDayPrequelSummary: earlierEncounters } : {}),
           vitals: client.vitals,
           previousVisits,
           // Same reason as the resolve() above — assemble() runs its OWN
@@ -304,10 +314,15 @@ export class PreSummaryProcessor extends WorkerHost {
         // TASK-1079 r15 (lane K2) — SAFETY: the pre-summary never says "no known allergies" over a prior
         // record that states one; a recorded allergy the output never names is added. The same guard the
         // direct path (`SummaryService.generatePreSummary`) applies.
-        const preSummaryText = guardPreSummaryAllergies(textResponse.summary, [
+        const allergyGuarded = guardPreSummaryAllergies(textResponse.summary, [
           ...client.raw.previousVisits,
           ...caseNoteTexts.map((text) => ({ text })),
         ]);
+        // TASK-1092 W4-B (N11) — a medicine an earlier encounter of this consultation started is never left out.
+        const preSummaryText = guardPreSummaryStartedMedications(
+          allergyGuarded,
+          await resolveStartedMedications(this.contextItemRepository, consultation),
+        );
 
         const contextItem = ContextItemFactory.CreatePreSummary(tenantId, consultationId, preSummaryText, dnaStyleId, userId);
         // The pre-summary belongs to the encounter it was generated in.

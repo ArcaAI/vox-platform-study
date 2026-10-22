@@ -39,6 +39,24 @@ const MAX_HEADING_LENGTH = 80;
 /** Non-global on purpose: a `g` regex carries `lastIndex` between `.test()` calls. */
 const WHITESPACE = /\s/;
 
+/** A `##` line, or a line that is nothing but one bold phrase (`**Title**` / `**Title:**`) — unambiguously a heading. */
+const UNAMBIGUOUS_HEADING = /^\s{0,3}(?:#{1,6}\s+\S.*|\*\*[^*\n]+?:?\*\*\s*:?)\s*$/;
+
+/**
+ * TASK-1092 D8 — whether `text` has a line the note's split would read as a section heading. A
+ * section's body cannot: spliced into a note it would split that section into several, or nest a
+ * whole note inside one. Only unambiguous headings count (a bold word inside a sentence does not).
+ */
+export function containsNoteHeading(text: string): boolean {
+  return text.split(/\r?\n/).some((line) => {
+    if (!UNAMBIGUOUS_HEADING.test(line)) return false;
+    const title = NOTE_HEADING.exec(line)?.[1]
+      ?.trim()
+      .replace(/[\s:]+$/, '');
+    return Boolean(title) && title!.length <= MAX_HEADING_LENGTH;
+  });
+}
+
 /** One headed section of a note: its heading, and where its body sits in the note. */
 export interface HeadedNoteSpan {
   readonly title: string;

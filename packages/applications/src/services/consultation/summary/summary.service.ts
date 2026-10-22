@@ -69,6 +69,7 @@ import { EncounterKeyFindingsService } from '../key-findings/encounter-key-findi
 import { ISummaryService } from './ISummaryService';
 import { GeneratePreSummaryRequest, UpdateSummaryRequest, SummaryResponse, SummaryProvenanceResponse, CitedSegmentResponse } from './dto';
 import { guardPreSummaryAllergies } from './pre-summary-allergy-guard';
+import { guardPreSummaryStartedMedications, resolveStartedMedications } from './pre-summary-started-medications';
 import { SummaryDtoMapper } from './summary.dto.mapper';
 import { buildTextGeneratePayload, mapTextGenerateResponse, withoutCallerModelSelection, type LegacyTextSummaryResponse } from './text-generate';
 import {
@@ -604,10 +605,15 @@ export class SummaryService extends BaseService implements ISummaryService {
 
     // TASK-1079 r15 — SAFETY: the pre-summary never says "no known allergies" over a prior record that
     // states one; a recorded allergy the output never names is added (`pre-summary-allergy-guard`).
-    const preSummaryText = guardPreSummaryAllergies(textResponse.summary, [
+    const allergyGuarded = guardPreSummaryAllergies(textResponse.summary, [
       ...client.raw.previousVisits,
       ...promptCaseNotes.map((text) => ({ text })),
     ]);
+    // TASK-1092 W4-B (N11) — a medicine an earlier encounter of this consultation started is never left out.
+    const preSummaryText = guardPreSummaryStartedMedications(
+      allergyGuarded,
+      await resolveStartedMedications(this.contextItemRepository, consultation),
+    );
 
     // Create pre-summary context item
     const contextItem = ContextItemFactory.CreatePreSummary(tenantId, consultationId, preSummaryText, request.dnaStyleId, userId ?? 'system');

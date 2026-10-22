@@ -72,7 +72,12 @@ class ClockedComposer extends NoteInputComposerService {
   }
 }
 
-function composer(options: { ledgerReadyAtMs: number; live?: (job: unknown) => boolean; wired?: boolean }) {
+function composer(options: {
+  ledgerReadyAtMs: number;
+  live?: (job: unknown) => boolean;
+  wired?: boolean;
+  retryIfFailed?: (job: unknown) => boolean;
+}) {
   now = 0;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   const contextItemRepository = {
@@ -101,6 +106,7 @@ function composer(options: { ledgerReadyAtMs: number; live?: (job: unknown) => b
   };
   const encounterRepository = { findByConsultation: vi.fn(async () => [{ seq: 1, visitType: 'new-visit', startedAt: at(51) }]) };
   const isLive = vi.fn(async (job: unknown) => (options.live ? options.live(job) : false));
+  const retryIfFailed = vi.fn(async (job: unknown) => (options.retryIfFailed ? options.retryIfFailed(job) : false));
   const svc = new ClockedComposer(
     contextItemRepository as never,
     aiModelRepository as never,
@@ -115,9 +121,9 @@ function composer(options: { ledgerReadyAtMs: number; live?: (job: unknown) => b
     undefined,
     undefined,
     undefined,
-    options.wired === false ? undefined : ({ isLive } as never),
+    options.wired === false ? undefined : ({ isLive, retryIfFailed } as never),
   );
-  return { svc, isLive };
+  return { svc, isLive, retryIfFailed };
 }
 
 const composeFinal = (svc: NoteInputComposerService) =>
@@ -167,5 +173,41 @@ describe('#7 — a ledger whose job is still live is waited for past the configu
     const { plan } = await composeFinal(svc);
 
     expect(plan.coverage.criticalFacts).toBeNull();
+  });
+});
+
+describe('TASK-1092 D4 — a ledger job that exhausted its retries is re-run once, and the note waits for it', () => {
+  it('a FAILED job is re-enqueued once; the rebuilt ledger lands after the configured wait and the plan carries it', async () => {
+    let retried = false;
+    const { svc, retryIfFailed } = composer({
+      ledgerReadyAtMs: 134_000,
+      retryIfFailed: () => !retried && (retried = true),
+      live: () => retried,
+    });
+
+    const { plan } = await composeFinal(svc);
+
+    expect(plan.coverage.criticalFacts).toEqual([]);
+    expect(retryIfFailed).toHaveBeenCalledTimes(1);
+    expect(retryIfFailed).toHaveBeenCalledWith({ tenantId: 't1', consultationId: 'c1', encounterSeq: 1, inputDigest: DIGEST });
+  });
+
+  it('nothing failed (no such job, or already re-run): no retry takes effect and the configured wait ends it', async () => {
+    const { svc, retryIfFailed } = composer({ ledgerReadyAtMs: 134_000, retryIfFailed: () => false, live: () => false });
+
+    const { plan } = await composeFinal(svc);
+
+    expect(plan.coverage.criticalFacts).toBeNull();
+    expect(retryIfFailed).toHaveBeenCalledTimes(1);
+    expect(now).toBeLessThanOrEqual(120_000);
+  });
+
+  it('a probe without retryIfFailed (older wiring) still waits as before', async () => {
+    const { svc } = composer({ ledgerReadyAtMs: 134_000, live: () => true });
+    (svc as unknown as { ledgerJobs: Record<string, unknown> }).ledgerJobs = { isLive: async () => true };
+
+    const { plan } = await composeFinal(svc);
+
+    expect(plan.coverage.criticalFacts).toEqual([]);
   });
 });

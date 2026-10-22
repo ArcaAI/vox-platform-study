@@ -17,6 +17,8 @@ export const FEEDBACK_ERROR_CODES = {
   COMMENT_TOO_LONG: 'FEEDBACK_COMMENT_TOO_LONG',
   /** TASK-1092 N1 — a SECTION correction whose section the note does not carry (422). */
   SECTION_NOT_FOUND: 'SECTION_NOT_FOUND',
+  /** TASK-1092 D8 — a SECTION correction whose body carries another note heading (it would nest a note) (422). */
+  SECTION_CONTENT_INVALID: 'SECTION_CONTENT_INVALID',
 } as const;
 export type FeedbackErrorCode = (typeof FEEDBACK_ERROR_CODES)[keyof typeof FEEDBACK_ERROR_CODES];
 
