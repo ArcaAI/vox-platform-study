@@ -150,10 +150,7 @@ function AgentsBody() {
     if (taskParam && (AGENT_TASKS as readonly string[]).includes(taskParam)) {
       query.setQueryState({
         ...query.queryState,
-        filters: [
-          ...query.queryState.filters.filter((rule) => rule.id !== 'task'),
-          { id: 'task', operator: 'inArray', variant: 'multiSelect', value: [taskParam] },
-        ],
+        filters: [...query.queryState.filters.filter((rule) => rule.id !== 'task'), { id: 'task', operator: 'inArray', variant: 'multiSelect', value: [taskParam] }],
       });
     }
     if (taskParam) void setTaskParam(null);
@@ -185,36 +182,38 @@ function AgentsBody() {
 
   const selected = useMemo(() => rows.find((lineage) => lineage.slug === selectedSlug) ?? null, [rows, selectedSlug]);
 
-  const archiveLineage = useArchiveAgentLineage();
-  const restoreLineage = useRestoreAgentLineage();
+  const { mutateAsync: archiveAsync, isPending: archivePending } = useArchiveAgentLineage();
+  const { mutateAsync: restoreAsync, isPending: restorePending } = useRestoreAgentLineage();
   const [archiveTarget, setArchiveTarget] = useState<AgentLineage | null>(null);
   const [archiveBlockers, setArchiveBlockers] = useState<AgentArchiveBlockers | null>(null);
-  const openArchive = useCallback((lineage: AgentLineage) => {
-    setArchiveBlockers(null);
-    setArchiveTarget(lineage);
-  }, []);
-  const confirmArchive = useCallback(async () => {
+  const openArchive = useCallback(
+    (lineage: AgentLineage) => {
+      setArchiveBlockers(null);
+      setArchiveTarget(lineage);
+    },
+    [setArchiveBlockers, setArchiveTarget],
+  );
+  async function confirmArchive() {
     if (!archiveTarget) return;
     try {
-      await archiveLineage.mutateAsync(archiveTarget.slug);
+      await archiveAsync(archiveTarget.slug);
       toast.success(`Archived ${archiveTarget.name}. Restore it from “Show archived”.`);
       setArchiveTarget(null);
     } catch (error) {
+      // A 409 AGENT_IN_USE keeps the dialog open and lists what the gateway named.
       const blockers = archiveBlockersFrom(error);
       if (blockers) setArchiveBlockers(blockers);
       else problemToast(error, `Could not archive ${archiveTarget.name}.`);
     }
-  }, [archiveTarget, archiveLineage]);
+  }
   const handleRestore = useCallback(
-    async (lineage: AgentLineage) => {
-      try {
-        await restoreLineage.mutateAsync(lineage.slug);
-        toast.success(`Restored ${lineage.name}.`);
-      } catch (error) {
-        problemToast(error, `Could not restore ${lineage.name}.`);
-      }
+    (lineage: AgentLineage) => {
+      restoreAsync(lineage.slug).then(
+        () => toast.success(`Restored ${lineage.name}.`),
+        (error: unknown) => problemToast(error, `Could not restore ${lineage.name}.`),
+      );
     },
-    [restoreLineage],
+    [restoreAsync],
   );
 
   const importAgent = useImportAgent();
@@ -312,9 +311,7 @@ function AgentsBody() {
         cell: ({ row }) => (
           <span className="flex flex-wrap items-center gap-1 text-xs">
             <span className="font-mono">{formatNumber(row.original.versionCount)}</span>
-            {row.original.deprecatedCount > 0 ? (
-              <span className="text-muted-foreground">({formatNumber(row.original.deprecatedCount)} deprecated)</span>
-            ) : null}
+            {row.original.deprecatedCount > 0 ? <span className="text-muted-foreground">({formatNumber(row.original.deprecatedCount)} deprecated)</span> : null}
           </span>
         ),
       },
@@ -379,10 +376,10 @@ function AgentsBody() {
               size="sm"
               variant="outline"
               aria-label={`Restore ${row.original.name}`}
-              disabled={restoreLineage.isPending}
+              disabled={restorePending}
               onClick={(event) => {
                 event.stopPropagation();
-                void handleRestore(row.original);
+                handleRestore(row.original);
               }}
             >
               <IconArrowBackUp aria-hidden className="size-4" />
@@ -430,7 +427,7 @@ function AgentsBody() {
           ),
       },
     ],
-    [selectedSlug, openDrawer, showArchived, restoreLineage.isPending, handleRestore, openArchive],
+    [selectedSlug, openDrawer, showArchived, restorePending, handleRestore, openArchive],
   );
 
   return (
@@ -508,23 +505,19 @@ function AgentsBody() {
           onRowClick={showArchived ? undefined : (row) => openDrawer(row.slug)}
           emptyState={
             showArchived ? (
-              <EmptyState
-                icon={IconArchive}
-                title="No archived agents"
-                description="Archived agents appear here and can be restored. Turn off “Show archived” to see the live list."
-              />
+              <EmptyState icon={IconArchive} title="No archived agents" description="Archived agents appear here and can be restored. Turn off “Show archived” to see the live list." />
             ) : (
-              <EmptyState
-                icon={IconRobot}
-                title="No agents yet"
-                description="Create an agent: choose what it does, pick a model, give it a prompt, then publish it. A new tenant starts with the platform's default agents already copied in — you can edit them like any other."
-                action={
-                  <Button onClick={() => setCreating(true)}>
-                    <IconPlus aria-hidden className="size-4" />
-                    New agent
-                  </Button>
-                }
-              />
+            <EmptyState
+              icon={IconRobot}
+              title="No agents yet"
+              description="Create an agent: choose what it does, pick a model, give it a prompt, then publish it. A new tenant starts with the platform's default agents already copied in — you can edit them like any other."
+              action={
+                <Button onClick={() => setCreating(true)}>
+                  <IconPlus aria-hidden className="size-4" />
+                  New agent
+                </Button>
+              }
+            />
             )
           }
           emptyFilteredState={
@@ -552,7 +545,7 @@ function AgentsBody() {
         slug={archiveTarget?.slug ?? ''}
         assignment={archiveTarget?.assignment}
         blockers={archiveBlockers}
-        isPending={archiveLineage.isPending}
+        isPending={archivePending}
         onConfirm={confirmArchive}
       />
       <CreateAgentWizard

@@ -37,6 +37,7 @@ import { AsrPrerequisiteNotices, JsonField, ParametersForm, useTaskModelCatalogu
 import { ReasoningChoiceField } from '@/shared/reasoning/reasoning-choice';
 import { reasoningSupportFor } from '@/shared/reasoning/reasoning-support';
 import { capabilitiesOf, hasEditablePath, type WithCapabilities } from './capabilities';
+import { numberRangeProblem } from './number-range';
 
 const NO_TEMPLATE = '__none__';
 const VOICE_PROFILES_HREF = '/playground/voice-profiles';
@@ -98,6 +99,9 @@ function NumberField({
   onChange: (next: number | undefined) => void;
   disabled?: boolean;
 }) {
+  // TASK-1094 — an out-of-range value is named inline (the min/max attributes alone show nothing).
+  const problem = numberRangeProblem(schema, value);
+  const describedBy = [description ? `${id}-desc` : null, problem ? `${id}-error` : null].filter(Boolean).join(' ') || undefined;
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -110,12 +114,18 @@ function NumberField({
         max={typeof schema.maximum === 'number' ? schema.maximum : undefined}
         step={schema.type === 'integer' ? 1 : 'any'}
         disabled={disabled}
-        aria-describedby={description ? `${id}-desc` : undefined}
+        aria-invalid={problem ? true : undefined}
+        aria-describedby={describedBy}
         onChange={(event) => onChange(event.target.value === '' ? undefined : Number(event.target.value))}
       />
       {description ? (
         <p id={`${id}-desc`} className="text-muted-foreground text-xs">
           {description}
+        </p>
+      ) : null}
+      {problem ? (
+        <p id={`${id}-error`} className="text-destructive text-sm">
+          {problem}
         </p>
       ) : null}
     </div>

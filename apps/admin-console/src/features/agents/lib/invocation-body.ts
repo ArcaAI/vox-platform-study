@@ -73,7 +73,8 @@ export function planInvocation(agent: {
       const under = rest.join('.');
       pushUnique(plan.contextPaths, under);
       plan.contextLabels[under] ??= path;
-    } else if (root === 'input') pushUnique(plan.inputFields, rest.join('.'));
+    }
+    else if (root === 'input') pushUnique(plan.inputFields, rest.join('.'));
     // A dotted path on a root the agent BINDS is still a caller prompt value under that root's name.
     else pushUnique(plan.variableNames, root);
   }

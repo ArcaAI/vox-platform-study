@@ -82,7 +82,13 @@ export function slugify(name: string): string {
 }
 
 /** TASK-1080 C1 #23 — the slug grammar, and what is wrong with a slug in words (`null` = valid). */
-const SLUG_PATTERN = /^[a-z0-9][a-z0-9_-]{0,78}[a-z0-9]$/;
+const SLUG_PATTERN = /^[a-z0-9][a-z0-9_\-]{0,78}[a-z0-9]$/;
+/**
+ * TASK-1094 — the same grammar for the input's `pattern` attribute. Browsers compile `pattern` with
+ * the `v` flag, where an unescaped `-` inside a class is a SyntaxError, so the attribute was
+ * silently ignored. The `-` is escaped here (and above, so the one rule has one spelling).
+ */
+export const SLUG_INPUT_PATTERN = '[a-z0-9][a-z0-9_\\-]{0,78}[a-z0-9]';
 function slugProblem(slug: string): string | null {
   if (slug === '' || SLUG_PATTERN.test(slug)) return null;
   if (slug.length < 2) return 'A slug needs at least 2 characters.';
@@ -626,7 +632,7 @@ function WizardBody({ open, onOpenChange, onCreated, base, offerTest = false }: 
                 value={state.slug}
                 required
                 className="font-mono"
-                pattern="^[a-z0-9][a-z0-9_-]{0,78}[a-z0-9]$"
+                pattern={SLUG_INPUT_PATTERN}
                 aria-invalid={slugProblem(state.slug) ? true : undefined}
                 aria-describedby={slugProblem(state.slug) ? 'agent-slug-hint agent-slug-error' : 'agent-slug-hint'}
                 onChange={(event) => patch({ slug: event.target.value, slugTouched: true })}

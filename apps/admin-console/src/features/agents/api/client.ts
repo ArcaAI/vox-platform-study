@@ -1,16 +1,4 @@
-import {
-  GatewayError,
-  deleteJson,
-  getJson,
-  getWithEtag,
-  hopeUrl,
-  patchWithEtag,
-  postJson,
-  request,
-  versionFromEtag,
-  type ListParams,
-  type WithEtag,
-} from '@/shared/api';
+import { GatewayError, deleteJson, getJson, getWithEtag, hopeUrl, patchWithEtag, postJson, request, versionFromEtag, type ListParams, type WithEtag } from '@/shared/api';
 import type {
   Agent,
   AgentArchiveBlockers,
@@ -196,11 +184,7 @@ export function updateAgentAssignment(body: UpsertAgentAssignmentRequest, etag: 
 
 /** DELETE carries `If-Match` (the row version the client read) — a 428 without it. */
 export async function removeAgentAssignment(id: string, version: number, reason?: string): Promise<AgentAssignment> {
-  const result = await request<AgentAssignment>(`${ASSIGNMENTS}/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-    etag: `"${version}"`,
-    params: reason ? { reason } : undefined,
-  });
+  const result = await request<AgentAssignment>(`${ASSIGNMENTS}/${encodeURIComponent(id)}`, { method: 'DELETE', etag: `"${version}"`, params: reason ? { reason } : undefined });
   return result.data;
 }
 
@@ -230,16 +214,8 @@ export function getAgentVersionUsage(slug: string, versionNumber: number): Promi
 }
 
 /** TASK-1086 — one keyset page of the lineage's runs, newest first. */
-export function listAgentRuns(
-  slug: string,
-  params: AgentRunHistoryFilters & { cursor?: string | null; limit?: number } = {},
-): Promise<AgentRunHistoryPage> {
-  return getJson(`${BASE}/${encodeURIComponent(slug)}/runs`, {
-    status: params.status,
-    kind: params.kind,
-    cursor: params.cursor,
-    limit: params.limit,
-  });
+export function listAgentRuns(slug: string, params: AgentRunHistoryFilters & { cursor?: string | null; limit?: number } = {}): Promise<AgentRunHistoryPage> {
+  return getJson(`${BASE}/${encodeURIComponent(slug)}/runs`, { status: params.status, kind: params.kind, cursor: params.cursor, limit: params.limit });
 }
 
 /**
@@ -288,11 +264,7 @@ export async function invokeAgent(slug: string, body: Record<string, unknown>, s
  * open body for `readSseFrames`; aborting `signal` closes the connection, and the gateway then
  * destroys the upstream generation (`streamText`'s `close` handler), so Stop really stops.
  */
-export async function openAgentInvocationStream(
-  slug: string,
-  body: Record<string, unknown>,
-  signal: AbortSignal,
-): Promise<ReadableStream<Uint8Array>> {
+export async function openAgentInvocationStream(slug: string, body: Record<string, unknown>, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
   const response = await fetch(hopeUrl(`${AGENTS}/${encodeURIComponent(slug)}/invocations`, { mode: 'stream', runKind: 'test' }), {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
