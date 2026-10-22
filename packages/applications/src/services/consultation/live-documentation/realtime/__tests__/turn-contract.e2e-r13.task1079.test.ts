@@ -150,7 +150,9 @@ describe('(b) a reading today states is today’s exam reading, without "Earlier
       e1Compiled,
       { transcript: E1_FINALS.join(' '), previousVisits: PREVIOUS_VISITS },
     );
-    expect(e1Body(applied.sections, 'physical_examination')).toBe('Systemic findings: Not discussed.\n\nBP 150/95 mmHg.');
+    // TASK-1092 wave-6 lane B (e2e r20, owner round-20 review) — a labelled "Not discussed" placeholder is no
+    // note text: alone in its section it is replaced by the first real statement.
+    expect(e1Body(applied.sections, 'physical_examination')).toBe('BP 150/95 mmHg.');
   });
 
   it('a reading the earlier record DOES carry keeps its label', () => {
@@ -175,9 +177,9 @@ describe('(c) a history sentence never goes into the plan', () => {
       e1Compiled,
       e1Turn2Grounding,
     );
-    expect(e1Body(applied.sections, 'plan_of_care')).toBe(
-      'Surgical/Procedural: Not discussed.\n\nThe clinician ordered an ECG and a troponin blood test.',
-    );
+    // TASK-1092 wave-6 lane B (e2e r20, owner round-20 review) — a labelled "Not discussed" placeholder is no
+    // note text: alone in its section it is replaced by the first real statement.
+    expect(e1Body(applied.sections, 'plan_of_care')).toBe('The clinician ordered an ECG and a troponin blood test.');
     expect(e1Body(applied.sections, 'past_medical_surgical_history')).toBe(`${HISTORY_LABELLED}\n\n${MRI_LABELLED}`);
     expect(applied.writes.map((write) => write.sectionKey)).not.toContain('past_medical_surgical_history');
   });
@@ -206,7 +208,10 @@ describe('r13 encounter 1, turn 1 as the run wrote it', () => {
     );
     expect(e1Body(applied.sections, 'past_medical_surgical_history')).toBe(`${HISTORY_LABELLED} ${MRI_LABELLED}`);
     expect(e1Body(applied.sections, 'investigations')).toBe('');
-    expect(e1Body(applied.sections, 'physical_examination')).toBe('Systemic findings: Not discussed. BP 150/95 mmHg, HR 84 bpm.');
+    // TASK-1092 wave-6 lane B (e2e r20, owner round-20 review) — a labelled "Not discussed" placeholder is no
+    // note text: alone in its section it is replaced by the first real statement.
+    expect(e1Body(applied.sections, 'physical_examination')).toBe('BP 150/95 mmHg, HR 84 bpm.');
+    expect(e1Body(applied.sections, 'patient_demographics')).toBe('');
     expect(e1Body(applied.sections, 'presenting_complaints')).toBe('Chest tightness for two days, mostly when climbing stairs.');
   });
 });

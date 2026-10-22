@@ -166,19 +166,22 @@ describe('(b) a labelled "Not discussed" placeholder does not stand beside a rea
     expect(applied.writes.filter((write) => write.sectionKey === 'risk_factors_exposures')).toEqual([]);
   });
 
-  it('a placeholder for ANOTHER label stands beside a statement', () => {
+  // TASK-1092 wave-6 lane B (e2e r20, owner round-20 review: "Menstrual history: Not discussed.", "Name: Not
+  // stated" are leftovers) — a labelled placeholder is no note text, alone or beside a statement: the
+  // first real statement replaces it, and it is never written.
+  it('a placeholder for ANOTHER label gives way to the first real statement', () => {
     const applied = applyTurn(
       e1Note({ physical_examination: 'Systemic findings: Not discussed.' }),
       e1Turn({ physical_examination: 'Heart sounds are normal, no murmur.' }),
       e1Compiled,
       e1Grounding,
     );
-    expect(e1Body(applied.sections, 'physical_examination')).toBe('Systemic findings: Not discussed.\n\nHeart sounds are normal, no murmur.');
+    expect(e1Body(applied.sections, 'physical_examination')).toBe('Heart sounds are normal, no murmur.');
   });
 
-  it('a placeholder with nothing else in its section stands', () => {
+  it('a placeholder with nothing else in its section is not written', () => {
     const applied = applyTurn(e1Note(), e1Turn({ personal_reproductive_history: 'Menstrual history: Not discussed.' }), e1Compiled, e1Grounding);
-    expect(e1Body(applied.sections, 'personal_reproductive_history')).toBe('Menstrual history: Not discussed.');
+    expect(e1Body(applied.sections, 'personal_reproductive_history')).toBe('');
   });
 });
 
@@ -189,7 +192,8 @@ describe('(d) safety-net / return advice is written in the plan, not under Medic
   // lead written without its destination clause is written whole from the transcript, in its place.
   const PLAN_WHOLE =
     'Ordering an ECG and a troponin blood test today, and an HbA1c for diabetes. Starting Aspirin 75mg once daily after food. ' +
-    'Advised: very important if the chest pain comes at rest; lasts more than 15 minutes, or the patient feels sweaty or faint, go straight to the emergency department.';
+    'Advised: very important if the chest pain comes at rest; lasts more than 15 minutes, or the patient feels sweaty or faint, go straight to the emergency department; do not wait.';
+  // TASK-1092 wave-6 lane B (e2e r20) — and the net's closing "Do not wait" with it (it stood alone in Education).
 
   it('the r14 turn: dropped from Medications when the plan holds it', () => {
     const applied = applyTurn(
