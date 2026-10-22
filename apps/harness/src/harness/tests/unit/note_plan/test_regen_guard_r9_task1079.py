@@ -37,8 +37,10 @@ def test_a_genuinely_dropped_word_is_still_a_gap() -> None:
     previous = {**V1, "plan": "Increasing metformin to 1000 mg twice daily [S5 E2]."}
     current = {**V1, "plan": "Twice daily dosing [S5]."}
 
-    [gap] = regression_gaps(_plan(SINGLE), previous, current, KEYS)
-    assert "metformin" in gap.detail.lower()
+    gaps = regression_gaps(_plan(SINGLE), previous, current, KEYS)
+    assert any("metformin" in gap.detail.lower() for gap in gaps)
+    # TASK-1092 w3b N2 — a dosed order the plan dropped is also its medication ("with a dose") gap.
+    assert any("with a dose" in gap.detail for gap in gaps), [gap.detail for gap in gaps]
 
 
 def test_a_number_word_dose_superseded_today_is_no_gap() -> None:
