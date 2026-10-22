@@ -7,7 +7,7 @@ import { parseAsString, useQueryState } from 'nuqs';
 import { WorkflowCanvas, type WorkflowCanvasNodeProblem } from '@arcaai/ui/components/workflow-canvas';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
-import { formatDateTime, formatDurationMs, formatNumber, formatRelativeTime } from '@/shared/format';
+import { formatDateTime, formatDurationMs, formatRelativeTime } from '@/shared/format';
 import { PageHeader } from '@/shared/page/page-header';
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';

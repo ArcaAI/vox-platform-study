@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { IconBolt } from '@tabler/icons-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { DetailDrawer } from '@/shared/detail/detail-drawer';
-import { formatDateTime, formatDurationMs, formatNumber } from '@/shared/format';
+import { formatDateTime, formatDurationMs } from '@/shared/format';
 import { AttemptGroup } from './attempt-group';
 import { humanizeNodeType } from '../lib/graph-layout';
 import { LoopIterationDrilldown, type LoopIterationState } from './loop-iteration-drilldown';
