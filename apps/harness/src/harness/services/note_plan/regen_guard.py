@@ -619,6 +619,46 @@ def _todays_wording(
     return today - other
 
 
+def _survived_wording(
+    before: str, note_words: set[str], note_numbers: set[NumberKey], ground: _Grounding
+) -> set[str]:
+    """TASK-1092 w6a D9 — the plain words ``before`` lost only from statements the note still
+    states (e2e r20 v3: "… to the second floor of the office [S5 E1, S6 E1]" written again without
+    "of the office"; "Fine, at a vastet in ten milligrams at night" — the doctor's acknowledgement —
+    beside "Atorvastatin 10 milligrams at night"). The gap named "office" and "vastet", checking
+    nothing. A statement survived when every value of it is still in the note and either it is an
+    acknowledgement (it opens with an answer word) or it lost one word and keeps three in four of its
+    terms and values. A word lost from any statement that did not survive stays a lost term ("… ;
+    sugars are high" beside a kept "tightness … better" did not survive); a code (ECG, HbA1c) is
+    never mere wording."""
+    survived: set[str] = set()
+    lost_whole: set[str] = set()
+    for statement in _statements(before):
+        # Only what the sources state counts: an ungrounded word is never a lost term either.
+        terms = {stem: shown for stem, shown in _terms(statement.body).items() if ground.term(stem)}
+        numbers = set(_numbers(_plain(statement.body)))
+        gone = {stem for stem in terms if stem not in note_words}
+        if not gone:
+            continue
+        plain_words = all(not _is_code(terms[stem]) for stem in gone)
+        kept = len(set(terms) - gone) + len(numbers & note_numbers)
+        acknowledgement = bool(_ANSWER_WORD.match(statement.body)) and bool(numbers)
+        reworded = len(gone) == 1 and kept >= _SURVIVED_SHARE * (kept + len(gone))
+        if plain_words and numbers <= note_numbers and (acknowledgement or reworded):
+            survived |= gone
+        else:
+            lost_whole |= gone
+    return survived - lost_whole
+
+
+#: D9 — an acknowledgement's answer word ("Fine, …", "Yes, …").
+_ANSWER_WORD = re.compile(
+    r"^\s*(?:yes|yeah|okay|ok|fine|good|right|alright|sure)\b\s*[,!.:;]", re.I
+)
+#: D9 — the share of its terms and values a reworded statement keeps.
+_SURVIVED_SHARE = 0.75
+
+
 def _lost(
     before: str,
     ground: _Grounding,
@@ -635,11 +675,13 @@ def _lost(
     stale_terms, stale_numbers = _stale_only(before, ground)
     # An emptied section lost its statements whatever words survive elsewhere.
     todays = set() if emptied else _todays_wording(before, current, ground, note_words)
+    survived = set() if emptied else _survived_wording(before, note_words, note_numbers, ground)
     terms = {
         stem: (shown, tier)
         for stem, shown in _terms(before).items()
         if stem not in note_words
         and stem not in stale_terms
+        and stem not in survived
         and (tier := ground.term(stem)) is not None
         and not (tier == "history" and stem in todays)
         and not (tier == "history" and stem in _GENERIC_RECORD_STEMS)
@@ -774,7 +816,118 @@ def regression_gaps(
                 gaps.append(_order_gap(plan, key, drugs))
         for regression in indication_regressions(plan, previous, current, [key]):
             gaps.append(_indication_gap(plan, regression))
+        # An emptied section's gap already says it lost everything it stated.
+        if not emptied and (advice := _lost_advice(plan, key, before, current)):
+            gaps.append(_advice_gap(plan, key, advice))
     return gaps
+
+
+# --- lost advice (TASK-1092 w6a R20-4) ----------------------------------------------------------
+
+#: Sections that carry the visit's advice, counselling, instructions and the patient's adherence.
+_ADVICE_TITLE = re.compile(
+    r"\bplan\b|\beducation\b|\bcounsel|\bconsent\b|\badvice\b|\binstruction|\bfollow|"
+    r"\badherence\b",
+    re.IGNORECASE,
+)
+#: The labels a citation bracket names, each with its encounter ("S72 E2").
+_CITED_LABEL = re.compile(r"(?<![\w-])(?P<label>[SA]\d+)(?:\s+E(?P<seq>\d+))?(?![\w-])")
+#: Words too common to say whether a line's advice is still stated. A lexicon of the check.
+_ADVICE_STOP = frozenset(
+    {
+        "please", "until", "then", "that", "this", "with", "from", "have", "your", "will", "some",
+        "what", "when", "very", "just", "also", "about", "like", "they", "them", "there", "their",
+        "been", "were", "more", "only", "into", "does", "should", "could", "would", "after",
+        "before", "doctor", "okay", "yes",
+    }
+)  # fmt: skip
+#: A line's advice is still stated when the note states this share of its words.
+_ADVICE_STATED_SHARE = 2 / 3
+#: How much of a lost statement a gap quotes.
+_ADVICE_QUOTE_MAX = 240
+
+
+def _cited_current_labels(body: str, current: int | None) -> list[str] | None:
+    """The transcript labels ``body`` cites when every one of them is the current encounter's;
+    ``None`` when it cites none, or any other."""
+    labels: list[str] = []
+    for bracket in _BRACKET.findall(body):
+        for m in _CITED_LABEL.finditer(bracket):
+            if current is None or m.group("seq") is None or int(m.group("seq")) != current:
+                return None
+            labels.append(m.group("label"))
+    return labels or None
+
+
+def _line_texts(plan: NotePlanV1) -> dict[str, str]:
+    """Each transcript label → its line's words (lead label off)."""
+    found: dict[str, str] = {}
+    for block in plan.blocks:
+        if block.role not in ("encounter_transcript", "attachment_transcript"):
+            continue
+        for row in block.content.splitlines():
+            if m := re.match(r"^\s*\[(?P<label>[SA]\d+)[^\]]*\]\s*(?P<text>.*)$", row):
+                found.setdefault(m.group("label"), m.group("text"))
+    return found
+
+
+def _line_stated(text: str, note_words: set[str]) -> bool:
+    words = {
+        _stem(token)
+        for token in _TOKEN.findall(_plain(text))
+        if len(token) >= 4 and token.lower() not in _ADVICE_STOP and token.lower() not in _FILLER
+    }
+    if not words:
+        return True
+    return sum(word in note_words for word in words) >= _ADVICE_STATED_SHARE * len(words)
+
+
+def _lost_advice(
+    plan: NotePlanV1, key: str, before: str, current: Mapping[str, str]
+) -> list[_Statement]:
+    """TASK-1092 w6a R20-4 — e2e r20, whole regenerate: v3 lost the advice the previous version
+    stated ("use lift for now, and no rushing on the stairs until the stress test [S72 E2]"; in the
+    live note also "He can go to work", the amlodipine side-effect counselling, the metformin GI
+    advice, the aspirin tolerance) and the term diff named only "office" / "vastet": "lift" is a
+    short word and "no rushing" a negation, neither a term. Read per statement instead: a statement of
+    an advice / counselling / plan / follow-up / adherence section, citing only the current
+    encounter's lines, is lost when no sentence of the note cites any of those lines and the note
+    states less than two thirds of their words."""
+    if not _ADVICE_TITLE.search(plan.heading_title(key)):
+        return []
+    current_seq = _current_encounter(plan)
+    lines = _line_texts(plan)
+    note_words = set().union(*(_words(text) for text in current.values())) if current else set()
+    cited_now = {
+        m.group("label")
+        for text in current.values()
+        for bracket in _BRACKET.findall(text)
+        for m in _CITED_LABEL.finditer(bracket)
+    }
+    lost: list[_Statement] = []
+    for statement in _statements(before):
+        if statement.dated:
+            continue
+        labels = _cited_current_labels(statement.body, current_seq)
+        if labels is None or any(label in cited_now for label in labels):
+            continue
+        said = " ".join(lines.get(label, "") for label in labels)
+        if said.strip() and not _line_stated(said, note_words):
+            lost.append(statement)
+    return lost
+
+
+def _advice_gap(plan: NotePlanV1, key: str, statements: Sequence[_Statement]) -> CoverageGap:
+    title = plan.heading_title(key)
+    quoted = "; ".join(f'"{statement.body[:_ADVICE_QUOTE_MAX]}"' for statement in statements)
+    return CoverageGap(
+        kind="ungrounded",
+        section_key=key,
+        detail=(
+            f"{title} no longer states the advice {REGRESSION_PHRASE} stated from the sources: "
+            f"{quoted}. Restore it from the consultation before signing."
+        ),
+    )
 
 
 def _indication_gap(plan: NotePlanV1, regression: IndicationRegression) -> CoverageGap:
@@ -929,11 +1082,15 @@ def restore_lost_statements(
         if _is_current_plan(plan, key):
             # TASK-1092 w3b N2 — a lost order goes back first, whatever else the section states.
             added.extend(_restorable_orders(plan, before, text, ground))
-            for back in added:
-                section_words |= _words(back)
-                section_numbers |= set(_numbers(_plain(back)))
-                lost_terms -= set(_terms(back))
-                lost_numbers -= set(_numbers(_plain(back)))
+        # TASK-1092 w6a R20-4 — today's lost advice goes back as the previous version wrote it.
+        for statement in _lost_advice(plan, key, before, {**current, **restored}):
+            if statement.text not in added and not strip_unknown_citations(plan, statement.text)[1]:
+                added.append(statement.text)
+        for back in added:
+            section_words |= _words(back)
+            section_numbers |= set(_numbers(_plain(back)))
+            lost_terms -= set(_terms(back))
+            lost_numbers -= set(_numbers(_plain(back)))
         for statement in _statements(before):
             if statement.text in added:
                 continue

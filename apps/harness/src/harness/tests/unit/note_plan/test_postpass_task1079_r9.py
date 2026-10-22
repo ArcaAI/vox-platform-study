@@ -436,7 +436,10 @@ def test_the_round_9_new_visit_note() -> None:
     )
     assert "currently" not in out["Past Medical & Surgical History"]
     assert out["Investigations"] == "ECG and a troponin blood test ordered [S10 E1]."
-    assert out["Plan of Care"] == E1_NOTE["Plan of Care"]
+    # TASK-1092 w6a R20-7 — S11 is the doctor's "come back to me": the stored "them" is undone.
+    assert out["Plan of Care"] == (
+        "Please come back with the results of the ECG and troponin blood test [S11 E1]."
+    )
 
 
 E2V2_NOTE = {

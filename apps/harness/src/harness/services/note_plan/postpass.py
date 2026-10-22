@@ -740,6 +740,76 @@ def _own_sentence(text: str) -> str:
     return own if re.search(r"\w", own) else text
 
 
+#: R20-6 — the share of a sentence's content words its supporting line(s) must state.
+_RECITE_SHARE = 0.5
+_RECITE_MAX_LINES = 2
+
+
+def _recited_own_sentence(
+    text: str,
+    own: str,
+    run: str,
+    support: str,
+    spoken_lines: Sequence[_SpokenLine],
+    entries: Sequence[_Entry],
+) -> str | None:
+    """TASK-1092 w6a R20-6 (e2e r20 encounter 1, Presenting Complaints): "… resolves with sitting
+    down. Occasional breathlessness at night [S51 E1]." — S51 is the stairs advice; S31 / S35 state
+    the breathlessness. The sentence a citation closes, sharing no content word (and no number) with
+    the cited lines, is re-cited to the transcript lines that state at least half of its content
+    words (the best one or two); the sentences before it keep the original citation only when it
+    states half of their words, else they stand uncited as the model left them. ``None`` when the
+    citation shares a word with its sentence, or no line states it."""
+    if own == text or not own.strip() or _ALREADY_HISTORY.search(own):
+        return None
+    bare_own = _normalise(_ANY_BRACKET.sub(" ", _LEADS.sub(" ", own)))
+    # A dosed drug's citation is the dose rules' (a garbled name continued today, a record's dose),
+    # and a sentence an earlier record carries is that record's.
+    if _dosed_drugs(bare_own):
+        return None
+    tokens = _tokens(bare_own)
+    if _covering_entry(tokens, entries) is not None:
+        return None
+    words = [t for t in tokens if not _NUMBER.match(t) and _content_word(t)]
+    numbers = [t for t in tokens if _NUMBER.match(t)]
+    if len(words) < 2:
+        return None
+    vocab = _Vocab(_tokens(support))
+    if any(vocab.has(w) for w in words) or any(n in vocab.words for n in numbers):
+        return None
+    # Re-cited within the encounter it cited: moving a statement to another encounter is the
+    # earlier-encounter rules' (``_recited_earlier_encounter``), on their own evidence.
+    seqs = {int(m.group(1)) for m in re.finditer(r"\bE(\d+)\b", run)}
+    scored = [
+        (sum(line.vocab.has(w) for w in words), line)
+        for line in spoken_lines
+        if all(n in line.vocab.words for n in numbers) and (not seqs or line.seq in seqs)
+    ]
+    best = max((score for score, _ in scored), default=0)
+    if best < max(1, _RECITE_SHARE * len(words)):
+        return None
+    labels = list(dict.fromkeys(line.label for score, line in scored if score == best))
+    if len(labels) > _RECITE_MAX_LINES:
+        return None
+    at = text.rfind(own)
+    preceding, mine = (text[:at], text[at:]) if at > 0 else ("", text)
+    kept = ""
+    if preceding.strip():
+        before = _normalise(_ANY_BRACKET.sub(" ", preceding))
+        before_words = [t for t in _tokens(before) if not _NUMBER.match(t) and _content_word(t)]
+        if before_words and sum(vocab.has(w) for w in before_words) >= _RECITE_SHARE * len(
+            before_words
+        ):
+            stop = re.search(r"\s*[.!?]?\s*$", preceding)
+            assert stop is not None  # noqa: S101 — the pattern always matches
+            core = preceding[: stop.start()]
+            gap = preceding[stop.start() :]
+            kept = f"{core} {run.strip()}{gap}"
+        else:
+            kept = preceding
+    return f"{kept}{mine.rstrip()} [{', '.join(labels)}]"
+
+
 def _cites_support(clause: str, support: str) -> bool:
     """:func:`_supported_citations`' test: the (normalised) ``clause`` names a dosed drug its cited
     lines name, or one of its content words or numbers is theirs."""
@@ -1027,6 +1097,12 @@ def _supported_citations(
             # "… amlodipine 5 mg once daily. Encounter 1 (…): Patient had chest tightness …
             # [S2 E1]" lost its citation to the record's drug).
             own = _own_sentence(text)
+            # TASK-1092 w6a R20-6 — the sentence a citation closes shares no word with its lines.
+            recited = _recited_own_sentence(text, own, run, support, spoken_lines, entries)
+            if recited is not None:
+                current += recited
+                changed = True
+                continue
             if (
                 own != text
                 and not _cites_support(clause, support)
@@ -1324,6 +1400,7 @@ def _third(verb: str) -> str:
 _PARENTHESISED = re.compile(r"^\(.*\)[.,;:!?]*$")
 #: TASK-1092 w3b N9 — the doctor's "come back to me" is "come back": the note names no "me".
 _BACK_TO_ME = re.compile(r"\b(back)\s+to\s+me\b", re.IGNORECASE)
+_BACK_TO_THEM = re.compile(r"\b(back)\s+to\s+them\b", re.IGNORECASE)
 
 
 def _numeral_i(words: Sequence[str], at: int) -> bool:
@@ -1415,11 +1492,20 @@ def _convert_person(text: str, doctor: bool, starts: bool, keep_me: bool = False
     return "".join(pieces)
 
 
-def _third_person_sentence(sentence: str, clinician: Collection[str] = ()) -> str:
+def _third_person_sentence(
+    sentence: str, clinician: Collection[str] = (), back_to_me: Collection[str] = ()
+) -> str:
+    cited = [label for body in _CITATION.findall(sentence) for label in _SOURCE_LABEL.findall(body)]
+    # TASK-1092 w6a R20-7 — a sentence citing a clinician's "come back to me" is the clinician's
+    # return instruction, whoever else it cites (e2e r20: "[S52 E1, S53 E1]" — the patient's "I will
+    # come back" beside it — read as the patient's and wrote "come back to them"); a stored "them" of
+    # that instruction is the same rewrite and is undone.
+    clinician_return = any(label in back_to_me for label in cited)
+    if clinician_return:
+        sentence = _BACK_TO_THEM.sub(r"\1", _BACK_TO_ME.sub(r"\1", sentence))
     prose = _CITATION.sub(" ", sentence)
     if not _PERSON_WORD.search(prose):
         return sentence
-    cited = [label for body in _CITATION.findall(sentence) for label in _SOURCE_LABEL.findall(body)]
     # TASK-1092 w3b N4 — a sentence a report states ([R…]) is the report's text, never speech.
     if any(label.startswith("R") for label in cited):
         return sentence
@@ -1442,17 +1528,21 @@ def _third_person_sentence(sentence: str, clinician: Collection[str] = ()) -> st
     )
 
 
-def _third_person(body: str, clinician: Collection[str] = ()) -> str:
+def _third_person(
+    body: str, clinician: Collection[str] = (), back_to_me: Collection[str] = ()
+) -> str:
     """First person copied from the transcript, in the third person: a sentence with "you" is the
     doctor's ("I am sending you" → "The doctor is sending the patient"), any other the patient's
     ("when I climb the stairs" → "when the patient climbs the stairs")."""
-    if not body.strip() or not _PERSON_WORD.search(body):
+    if not body.strip() or not (
+        _PERSON_WORD.search(body) or (back_to_me and _BACK_TO_THEM.search(body))
+    ):
         return body
     line_count = len(body.split("\n"))
     sentences = _sentences(body)
     changed = False
     for sentence in sentences:
-        converted = _third_person_sentence(sentence.text, clinician)
+        converted = _third_person_sentence(sentence.text, clinician, back_to_me)
         changed = changed or converted != sentence.text
         sentence.text = converted
     return _render(sentences, line_count) if changed else body
@@ -3955,21 +4045,54 @@ _META_SOURCE = re.compile(
 )
 
 
+#: TASK-1092 w6a R20-1 — a remark that THIS encounter stated nothing, labelled as an earlier record
+#: ("Earlier record: No specific diagnosis stated in this encounter.", cited or not): no record says
+#: what this encounter did not state. (Unlabelled, the unsupported-negative rule takes it, and says
+#: so in the coverage.)
+_META_ENCOUNTER = re.compile(
+    r"^\s*(?:[-*•–—]+\s*)?earlier\s+record(?:\s*\([^)]*\))?\s*:\s*no\b[^.]{0,80}?\b"
+    r"(?:stated|mentioned|documented|recorded|discussed|specified|reported|given)\s+"
+    r"(?:in|during|at|for)\s+(?:this|the|today'?s)\s+(?:encounter|visit|consultation)\b",
+    re.IGNORECASE,
+)
+
+
+_META_ENCOUNTER_ANY = re.compile(_META_ENCOUNTER.pattern.replace("^", "", 1), re.IGNORECASE)
+
+
+#: R20-1 — the same remark, unlabelled: a cited one is no statement of the line it cites.
+_META_ENCOUNTER_BARE = re.compile(
+    r"^\s*(?:[-*•–—]+\s*)?no\b[^.]{0,80}?\b"
+    r"(?:stated|mentioned|documented|recorded|discussed|specified|reported|given)\s+"
+    r"(?:in|during|at|for)\s+(?:this|the|today'?s)\s+(?:encounter|visit|consultation)\b",
+    re.IGNORECASE,
+)
+_META_ENCOUNTER_BARE_ANY = re.compile(
+    _META_ENCOUNTER_BARE.pattern.replace("^", "", 1), re.IGNORECASE
+)
+
+
+def _is_meta_sentence(text: str) -> bool:
+    if _META_ENCOUNTER.match(text) or (_META_ENCOUNTER_BARE.match(text) and _CITATION.search(text)):
+        return True
+    return bool(
+        _META_SOURCE.search(text) and not _SOURCE_LABEL.search(" ".join(_CITATION.findall(text)))
+    )
+
+
 def _without_meta_sentences(body: str) -> str:
     """Round 10 #8 — a sentence that remarks on what the transcript does not say is not note text
-    (e2e r10 v2, Clinical Examination Updates); a section left with nothing is "Not discussed"."""
-    if not body.strip() or not _META_SOURCE.search(body):
+    (e2e r10 v2, Clinical Examination Updates); a section left with nothing is "Not discussed".
+    TASK-1092 w6a R20-1 — nor one that remarks this encounter stated nothing, labelled or cited."""
+    if not body.strip() or not (
+        _META_SOURCE.search(body)
+        or _META_ENCOUNTER_ANY.search(body)
+        or _META_ENCOUNTER_BARE_ANY.search(body)
+    ):
         return body
     line_count = len(body.split("\n"))
     sentences = _sentences(body)
-    kept = [
-        s
-        for s in sentences
-        if not (
-            _META_SOURCE.search(s.text)
-            and not _SOURCE_LABEL.search(" ".join(_CITATION.findall(s.text)))
-        )
-    ]
+    kept = [s for s in sentences if not _is_meta_sentence(s.text)]
     if len(kept) == len(sentences):
         return body
     return _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
@@ -4512,6 +4635,37 @@ _MEDICATION_TITLE = re.compile(r"\bmedications?\b|\bmedicines?\b|\btreatment\b",
 _UTTERANCE_MAX_SENTENCES = 3
 
 
+#: TASK-1092 w6a F4 — an answer or acknowledgement quoted as advice: "The patient was advised,
+#: 'Fine, at a vastet in ten milligrams at night' [S25 E1]." (e2e r20 encounter 1, Medications).
+_ADVICE_FRAMED_QUOTE = re.compile(
+    r"^(?P<marker>\s*(?:[-*•–—]+\s*)?)(?:the\s+)?patient\s+(?:was|is)\s+(?:advised|told|informed)"
+    r"\s*(?:that\s*)?,?\s*[\"'‘“](?P<quote>[^\"'’”]+)[\"'’”]\s*(?P<tail>.*)$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+_ADVICE_FRAME = re.compile(r"\bpatient\s+(?:was|is)\s+(?:advised|told|informed)\b", re.IGNORECASE)
+
+
+def _unframed_answer_quotes(body: str) -> str:
+    """TASK-1092 w6a F4 — a quoted answer or acknowledgement ("Fine, …", "Yes, …") is not advice:
+    the "The patient was advised," frame goes and the quote is read as the answer it is (the answer
+    rules below then decide it), its words and citation unchanged."""
+    if not body.strip() or not _ADVICE_FRAME.search(body):
+        return body
+    sentences = _sentences(body)
+    changed = False
+    for sentence in sentences:
+        m = _ADVICE_FRAMED_QUOTE.match(sentence.text)
+        if m is None or not _ANSWER_LEAD.match(m.group("quote")):
+            continue
+        quote = m.group("quote").strip().rstrip(".")
+        tail = m.group("tail").strip()
+        sentence.text = f"{m.group('marker')}{quote}{' ' + tail if tail else '.'}"
+        changed = True
+    return _render(sentences, len(body.split("\n"))) if changed else body
+
+
 def _without_answer_echoes(
     body: str, lines: Mapping[str, _SpokenLine], medication_section: bool = False
 ) -> str:
@@ -4529,6 +4683,7 @@ def _without_answer_echoes(
     citation that closes it (its line's next sentences, at most three in all) and goes whole when it
     echoes its line. In a medications / treatment section a reply without its answer word ("It is
     safe with …") is the same echo and goes too."""
+    body = _unframed_answer_quotes(body)
     if not body.strip() or not any(
         _ANSWER_LEAD.match(piece) or (medication_section and _REPLY_SUBJECT.match(piece))
         for piece in _SENTENCE_SPLIT.split(body)
@@ -4584,6 +4739,13 @@ def _without_answer_echoes(
             continue
         if bare_reply and not _echo_of(utterance, labels, lines):
             continue
+        # TASK-1092 w6a F4 — an answer about drug safety is counselling: it is moved, word for
+        # word, to the education section (``_safety_answers_to_counselling``), never dropped here.
+        if _DRUG_SAFETY.search(_ANY_BRACKET.sub(" ", utterance)):
+            if lead is not None:
+                sentences[target].text = _capitalised(rest)
+                changed = True
+            continue
         if target != at:
             dropped.add(at)
         others = [
@@ -4616,6 +4778,8 @@ def _answer_echoes_out(
             out[key] = _without_answer_echoes(out[key], lines, medication)
 
 
+#: TASK-1092 w6a F4 — how many lines back an answer is read to the patient's question.
+_ANSWER_LOOKBACK = 3
 #: TASK-1092 w3b F4 — a statement about whether drugs may be taken together.
 _DRUG_SAFETY = re.compile(
     r"\b(?:un)?safe\b[^.]*?\b(?:with|together|to\s+take)\b|\binteract\w*", re.IGNORECASE
@@ -4633,7 +4797,16 @@ def _answers_a_patient_question(
         if label not in spoken:
             continue
         at = order.index(label)
-        candidates = [label, order[at - 1]] if at else [label]
+        candidates = [label]
+        # TASK-1092 w6a F4 — the answer may follow the clinician's own "Yes" on a line of its own
+        # (e2e r20: S45 "Is Aspirin safe with my other tablets?", S46 "Yes", S47 "It is safe with
+        # metformin and atorvastatin"): read back over the clinician's lines to the question.
+        back = at - 1
+        while back >= 0 and at - back <= _ANSWER_LOOKBACK:
+            candidates.append(order[back])
+            if order[back] in patient:
+                break
+            back -= 1
         for candidate in candidates:
             if candidate in patient and "?" in spoken[candidate].text:
                 return True
@@ -4653,31 +4826,50 @@ def _safety_answers_to_counselling(
     order = [line.label.split()[0] for line in lines]
     patient = _patient_side_labels(plan)
     home = next((k for k in keys if _CONSENT_TITLE.search(plan.heading_title(k))), None)
+    # TASK-1092 w6a F4 — moved word for word, never dropped: with no education / counselling
+    # section to take it, the answer stays where it is.
+    if home is None:
+        return
     moved: list[str] = []
     for key in keys:
         title = plan.heading_title(key)
         if key == home or not _MEDICATION_TITLE.search(title) or not out.get(key, "").strip():
             continue
         sentences = _sentences(out[key])
-        gone = []
-        for sentence in sentences:
-            if not _DRUG_SAFETY.search(_ANY_BRACKET.sub(" ", sentence.text)):
+        gone: list[_Sentence] = []
+        groups: list[str] = []
+        for at, sentence in enumerate(sentences):
+            if sentence in gone or not _DRUG_SAFETY.search(_ANY_BRACKET.sub(" ", sentence.text)):
                 continue
+            # TASK-1092 w6a F4 — the utterance runs to the citation that closes it ("It is safe
+            # with Metformin and Atorvastatin. Take it after breakfast [S42 E1].").
+            group = [sentence]
+            following = at + 1
+            while (
+                not _CITATION.search(group[-1].text)
+                and following < len(sentences)
+                and sentences[following].line == sentence.line
+                and len(group) < _UTTERANCE_MAX_SENTENCES
+            ):
+                group.append(sentences[following])
+                following += 1
             labels = {
                 label
-                for body_ in _CITATION.findall(sentence.text)
+                for member in group
+                for body_ in _CITATION.findall(member.text)
                 for label in _TRANSCRIPT_LABEL.findall(body_)
             }
             if labels and _answers_a_patient_question(labels, order, spoken, patient):
-                gone.append(sentence)
+                gone.extend(group)
+                groups.append(" ".join(member.text.strip() for member in group))
         if not gone:
             continue
         kept = [s for s in sentences if s not in gone]
         out[key] = _render(kept, len(out[key].split("\n")), emptied=_emptied(out[key], kept)) or (
             _NOT_DISCUSSED
         )
-        moved.extend(s.text.strip() for s in gone if s.text.strip() not in moved)
-    if not moved or home is None:
+        moved.extend(text for text in groups if text not in moved)
+    if not moved:
         return
     body = out.get(home, "")
     stated = {_key(s.text) for s in _sentences(body)}
@@ -4721,6 +4913,28 @@ def _clinician_labels(plan: NotePlanV1) -> frozenset[str]:
         for row in block.content.splitlines()
         if (m := _CLINICIAN_LINE.match(row))
     )
+
+
+def _clinician_back_to_me(plan: NotePlanV1) -> frozenset[str]:
+    """TASK-1092 w6a R20-7 — the clinician lines that say "come back to me"."""
+    return frozenset(
+        m.group("label")
+        for block in plan.blocks
+        if block.role in ("encounter_transcript", "attachment_transcript")
+        for row in block.content.splitlines()
+        if (m := _CLINICIAN_LINE.match(row)) and _BACK_TO_ME.search(_strip_lead_label(row))
+    )
+
+
+def _spoken_third_person(plan: NotePlanV1, raw: str, labels: Sequence[str]) -> str:
+    """TASK-1092 w6a R20-7 — a transcript line written back into the note, in the third person, read
+    as the speaker of the lines it will cite (e2e r20: the restored "Please come back to me today
+    with the results" became "… to them …")."""
+    cites = f" [{', '.join(labels)}]"
+    converted = _third_person_sentence(
+        f"{raw}{cites}", _clinician_labels(plan), _clinician_back_to_me(plan)
+    )
+    return converted[: -len(cites)] if converted.endswith(cites) else converted
 
 
 def _counselling_out_of_symptoms(
@@ -5839,6 +6053,19 @@ _DOUBT_PENDING_TESTS = re.compile(
     re.IGNORECASE,
 )
 _NOT_SUSPECTED = " not suspected at this time; tests ordered"
+#: TASK-1092 w6a R20-1 — "must be / needs to be / to be ruled out": an intent to exclude a cause,
+#: never a claim that it is excluded (e2e r20: "we must rule out the heart first" became "heart must
+#: be not suspected at this time").
+_INTENT_BEFORE = re.compile(
+    r"\b(?:must|should|shall|will|needs?\s+to|has\s+to|have\s+to|yet\s+to|to)\s+be\s*$",
+    re.IGNORECASE,
+)
+#: R20-1 — what the rewrite made of such an intent before it was told apart.
+_INVERTED_INTENT = re.compile(
+    r"(?P<intent>\b(?:must|should|shall|will|needs?\s+to|has\s+to|have\s+to|yet\s+to|to)\s+be)"
+    r"\s+not suspected at this time(?P<tail>; tests ordered)",
+    re.IGNORECASE,
+)
 
 
 def _ruled_out_as_not_suspected(body: str, texts: Mapping[str, list[str]]) -> str:
@@ -5848,6 +6075,8 @@ def _ruled_out_as_not_suspected(body: str, texts: Mapping[str, list[str]]) -> st
     it or orders the tests (or the claim itself says "pending"), is written "not suspected at this
     time; tests ordered". A result that rules it out ("No signs of a heart attack") keeps the claim.
     """
+    # TASK-1092 w6a R20-1 — a stored inversion of an intent is the intent again.
+    body = _INVERTED_INTENT.sub(r"\g<intent> ruled out\g<tail>", body)
     if not body.strip() or not _RULED_OUT.search(body):
         return body
     sentences = _sentences(body)
@@ -5855,7 +6084,7 @@ def _ruled_out_as_not_suspected(body: str, texts: Mapping[str, list[str]]) -> st
     for sentence in sentences:
         bare = _ANY_BRACKET.sub(" ", sentence.text)
         claim = _RULED_OUT.search(bare)
-        if claim is None:
+        if claim is None or _INTENT_BEFORE.search(bare[: claim.start()]):
             continue
         labels = [
             label for cites in _CITATION.findall(sentence.text) for label in _labels_in(cites)
@@ -5884,6 +6113,7 @@ def postprocess_note(
     texts, _ = _source_texts(plan)
     spoken_lines = _spoken_lines(plan, texts)
     clinician = _clinician_labels(plan)
+    back_to_me = _clinician_back_to_me(plan)
     changes = _dose_changes(plan, texts)
     today = _changed_or_started_today(plan, texts)
 
@@ -5961,7 +6191,7 @@ def postprocess_note(
             # TASK-1075 items 5 + 3 — a block's title out, and a citation only where it supports;
             # TASK-1076 item 5 — third person, and a dose change says what it changed from.
             text = _without_block_titles(text, titles) if titles else text
-            text = _third_person(text, clinician)
+            text = _third_person(text, clinician, back_to_me)
             text = _supported_citations(
                 text,
                 plan,
@@ -6254,6 +6484,15 @@ def _restore_today_lines(
             tokens = _tokens(_normalise(m.group("statement")))
             numbers = [t for t in tokens if _NUMBER.match(t)]
             words = [t for t in tokens if not _NUMBER.match(t) and _content_word(t)]
+            # TASK-1092 w6a F4 — the clinician's acknowledgement of a medication ("Fine, at a
+            # vastet in ten milligrams at night") restates the patient's line: with its numbers
+            # stated, the note already states it (e2e r20: written back as a second drug line).
+            if (
+                _ANSWER_LEAD.match(m.group("statement"))
+                and numbers
+                and all(n in stated.words for n in numbers)
+            ):
+                continue
             if all(n in stated.words for n in numbers) and (
                 not words or sum(stated.has(w) for w in words) * 2 >= len(words)
             ):
@@ -6317,7 +6556,7 @@ def _restore_follow_up(
     labels = list(
         dict.fromkeys(line.label for line, found_m in found if found_m.group(0) == m.group(0))
     )[:_MAX_STORED_CITATION_LABELS]
-    sentence = _third_person_sentence(raw)
+    sentence = _spoken_third_person(plan, raw, labels)
     _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
 
 
@@ -6375,8 +6614,9 @@ def _restore_spoken_results(
         if raw:
             found.setdefault(_repeat_key(raw), [raw]).append(line.label)
     for raw, *labels in found.values():
-        sentence = _third_person_sentence(raw)
-        run = ", ".join(list(dict.fromkeys(labels))[:_MAX_STORED_CITATION_LABELS])
+        cited = list(dict.fromkeys(labels))[:_MAX_STORED_CITATION_LABELS]
+        sentence = _spoken_third_person(plan, raw, cited)
+        run = ", ".join(cited)
         _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{run}].")
 
 
@@ -6453,7 +6693,7 @@ def _restore_return_with_results(
     if not raw:
         return
     labels = list(dict.fromkeys(line.label for line in lines))[:_MAX_STORED_CITATION_LABELS]
-    sentence = _third_person_sentence(raw)
+    sentence = _spoken_third_person(plan, raw, labels)
     _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
 
 
@@ -6498,7 +6738,7 @@ def _restore_safety_net(
         net = _INTERJECTION.sub("", net.strip()).rstrip(" .")
         if not net:
             continue
-        sentence = _third_person_sentence(net)
+        sentence = _spoken_third_person(plan, net, [line.label])
         _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{line.label}].")
         return
 
@@ -6571,7 +6811,7 @@ def _restore_spoken_orders(
         own = _INTERJECTION.sub("", own.strip()).rstrip(" .")
         if not own:
             continue
-        sentence = _third_person_sentence(own)
+        sentence = _spoken_third_person(plan, own, [line.label])
         if _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{line.label}]."):
             stated.append(own)
 
