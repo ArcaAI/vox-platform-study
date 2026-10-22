@@ -138,6 +138,14 @@ def test_x3_the_drugs_really_continued_keep_continue() -> None:
     ), out
 
 
+def test_x3_a_continued_dose_this_visit_did_not_change_to_is_not_called_the_change() -> None:
+    # TASK-1092 gfix — this visit raised metformin TO 1000mg (S69); "Continue Metformin 500 milligrams"
+    # names a different dose, and "Metformin increased to 500 milligrams" would state a change nobody
+    # made. Only an item at the dose the change went to (or with no dose) is reworded.
+    out = _post("Continue Metformin 500 milligrams twice daily [S79 E2].")
+    assert "increased to 500" not in out, out
+
+
 def test_x3_a_plan_continuing_only_unchanged_drugs_is_untouched() -> None:
     text = "Continue the aspirin and the atorvastatin as before [S73 E2]."
     assert _post(text) == text

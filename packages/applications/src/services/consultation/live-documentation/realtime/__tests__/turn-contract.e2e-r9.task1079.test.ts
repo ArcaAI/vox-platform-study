@@ -108,10 +108,16 @@ describe('(a) a "no plan" negative never stands while the encounter states plan 
     expect(bodyOf(applied.sections, 'plan_of_care_current')).toBe('No plan was made today.');
   });
 
+  // TASK-1092 gfix — since lane N2 (F9 e) a turn that writes anything restates the encounter's stated
+  // orders into the current plan, so that section is no longer empty here. What this case pins is that
+  // the previous-plan negative is neither dropped from its own section nor carried into the current plan.
   it('the review of the PREVIOUS plan is not the current plan section', () => {
     const applied = applyTurn(note(), turn({ review_of_previous_plan_adherence: 'No plan was made at the last visit.' }), compiled, grounding);
     expect(bodyOf(applied.sections, 'review_of_previous_plan_adherence')).toBe('No plan was made at the last visit.');
-    expect(bodyOf(applied.sections, 'plan_of_care_current')).toBe('');
+    expect(bodyOf(applied.sections, 'plan_of_care_current')).not.toMatch(/no plan/i);
+    expect(bodyOf(applied.sections, 'plan_of_care_current')).toBe(
+      'Increasing Metformin to one thousand milligrams twice daily, sugars are high. Starting amlodipine 5mg once daily for the blood pressure.',
+    );
   });
 
   it('without the transcript there is nothing to judge against: the turn is folded as written', () => {

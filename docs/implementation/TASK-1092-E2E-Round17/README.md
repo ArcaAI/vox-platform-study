@@ -223,3 +223,16 @@ Fixtures are the rerun's own frames (`.e2e-tools/t1079/r14/out/{e1-R17CA,e2-R17C
 Tests: `realtime/__tests__/turn-contract.e2e-r17c.task1092-n2.test.ts` (20), `harness/tests/unit/note_plan/test_postpass_task1092_n2.py` (10).
 
 Change History: 2026-10-22 — lane N2 (F9 rerun items, X3, X6, degrade-path echo filter) implemented on `task-1092-n2`; status of those findings: Review.
+
+### Gate-fix lane (branch `task-1092-gfix`): older tests the wave-2 merge broke
+
+| Failing test | Verdict | Change |
+|---|---|---|
+| r6 `note text that restates the transcript in the third person is kept` | Code bug (N2 F9 g) | The reported-question filter judges only with utterance boundaries: a joined transcript without ASR stops ran "… The tightness is a bit better today … should I come back?" into one "question", so a plain third-person restatement was dropped. |
+| r13 `a plan sentence in Presenting Complaints … moves to the plan` | Test updated (N2 F9 e deliberate) + code bug found | Every writing turn now restates the stated orders, so the plan also holds the metformin order; the moved sentence is still written once. Probing it found a real duplicate: a moved "Metformin was increased to 1000 mg" was written beside the restated "one thousand milligrams" order. `planForm` now reads "<n> thousand/hundred" as one number (new r13 case). |
+| r14 `moved to the plan when the plan does not hold it` | Test updated (N2 F9 e) | The plan carries the encounter's orders before the moved safety net, which is written once. |
+| r9 `the review of the PREVIOUS plan is not the current plan section` | Test updated (N2 F9 e) | The current plan holds the stated orders. The case still checks that the previous-plan negative stays in its own section and does not reach the current plan. |
+| harness `test_dropping_a_greeting_keeps_the_notes_blank_lines` | Code bug (N2 X3) | "Continue amlodipine 5 mg" became "amlodipine increased to 5 mg" although the visit raised it TO 10 mg. A "Continue" item is now reworded only at the dose the change went to (or with no dose named). New N2 case added. |
+| harness `test_the_executor_stores_segment_labels_only` | Test updated (N2 X3 deliberate) | S63 E3 really raised metformin to 1000mg, so "Continue Metformin 1000mg" is now the change ("increased from 500 mg to …"). The case still checks that only segment labels are stored. |
+
+Change History: 2026-10-22: gate-fix lane on `task-1092-gfix`.

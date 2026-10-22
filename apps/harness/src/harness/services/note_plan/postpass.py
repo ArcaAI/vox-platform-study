@@ -4897,13 +4897,18 @@ def _clinic_allergies_in_home(plan: NotePlanV1, out: dict[str, str], keys: Seque
 #: X3 — a spoken change of a drug's dose: "I am increasing Metformin to 1000mg twice daily".
 _SPOKEN_DOSE_CHANGE = re.compile(
     r"\b(?P<verb>increas|decreas|reduc|rais|lower|chang|switch)\w*\s+(?:the\s+)?(?:dose\s+of\s+)?"
-    r"(?:(?:your|his|her|the)\s+)?(?P<drug>[a-z][a-z-]{2,})\s+(?:to|from|up|down)\b"
+    r"(?:(?:your|his|her|the)\s+)?(?P<drug>[a-z][a-z-]{2,})\s+(?P<prep>to|from|up|down)\b"
 )
 #: X3 — a spoken start of a drug at a dose: "I am starting amlodipine 5mg once daily".
 _SPOKEN_START = re.compile(
     r"\b(?:start|initiat|begin|began|commenc|add)\w*\s+(?:(?:you|him|her|the patient)\s+on\s+|on\s+)?"
-    r"(?P<drug>[a-z][a-z-]{2,})\s+\d"
+    r"(?P<drug>[a-z][a-z-]{2,})\s+(?P<dose>\d[\d,]*(?:\.\d+)?)"
 )
+#: TASK-1092 gfix — the dose a spoken change went TO: "… to 1000mg", "… from 500mg to 1000mg".
+_DOSE_VALUE = r"(?P<dose>\d[\d,]*(?:\.\d+)?)"
+_TARGET_AFTER_TO = re.compile(r"^\s*" + _DOSE_VALUE)
+_TARGET_LATER_TO = re.compile(r"\bto\s+" + _DOSE_VALUE)
+_FIRST_DOSE = re.compile(_DOSE_VALUE)
 _CHANGE_WORD = {
     "increas": "increased",
     "rais": "increased",
@@ -4928,6 +4933,19 @@ class _TodayChange:
 
     word: str  # "increased", "reduced", "changed", "started"
     label: str  # stored form, ``S69 E2``
+    dose: str | None = None  # the dose it went to / started at, canonical; None when not stated
+
+
+def _dose_key(value: str) -> str:
+    """A dose value in one spelling, a thousands comma ("1,000") read as a separator."""
+    return canonical_number(re.sub(r"(?<=\d),(?=\d{3}\b)", "", value))
+
+
+def _target_dose(prep: str, rest: str) -> str | None:
+    """TASK-1092 gfix — the dose a spoken change went to: right after "to", else after a later "to"
+    ("from 500mg to 1000mg", "up to 1000mg"); None when the line names none."""
+    m = (_TARGET_AFTER_TO if prep == "to" else _TARGET_LATER_TO).search(rest)
+    return _dose_key(m.group("dose")) if m else None
 
 
 def _changed_or_started_today(
@@ -4950,11 +4968,14 @@ def _changed_or_started_today(
             if sentence.rstrip().endswith("?"):
                 continue
             for m in _SPOKEN_DOSE_CHANGE.finditer(sentence):
+                dose = _target_dose(m.group("prep"), sentence[m.end() :])
                 found.setdefault(
-                    m.group("drug"), _TodayChange(_CHANGE_WORD[m.group("verb")], line.label)
+                    m.group("drug"), _TodayChange(_CHANGE_WORD[m.group("verb")], line.label, dose)
                 )
             for m in _SPOKEN_START.finditer(sentence):
-                found.setdefault(m.group("drug"), _TodayChange("started", line.label))
+                found.setdefault(
+                    m.group("drug"), _TodayChange("started", line.label, _dose_key(m.group("dose")))
+                )
     return found
 
 
@@ -4964,6 +4985,14 @@ def _cite_with(cites: str, label: str) -> str:
     return f" {_with_label(cites.strip(), label)}"
 
 
+def _at_changed_dose(item: str, change: _TodayChange | None) -> bool:
+    """TASK-1092 gfix — a "Continue" item is the change only at the dose the change went to."""
+    if change is None or change.dose is None:
+        return True
+    named = _FIRST_DOSE.search(item)
+    return named is None or _dose_key(named.group("dose")) == change.dose
+
+
 def _continued_changes_reworded(body: str, today: Mapping[str, _TodayChange]) -> str:
     """X3 (e2e r17 rerun, section regenerate of Plan of Care – Current): "Continue Aspirin 75mg once
     daily after breakfast, Metformin 1000 milligrams twice daily with meals, Amlodipine 5mg once in the
@@ -4971,7 +5000,9 @@ def _continued_changes_reworded(body: str, today: Mapping[str, _TodayChange]) ->
     started amlodipine. In a "Continue <drug list>" sentence, a drug the current encounter changed or
     started is written as the change — "Metformin increased to 1000 milligrams …", "Amlodipine started
     at 5mg …", each also cited to the line that said it — and the drugs really continued keep
-    "Continue"."""
+    "Continue". TASK-1092 gfix — only at the dose the change went to (or with no dose named): an item
+    at another dose ("Continue amlodipine 5 mg" when the visit raised it to 10 mg) is left as written,
+    never called "increased to 5 mg"."""
     if not today or not body.strip():
         return body
     sentences = _sentences(body)
@@ -4981,7 +5012,14 @@ def _continued_changes_reworded(body: str, today: Mapping[str, _TodayChange]) ->
         if not m:
             continue
         items = [item.strip() for item in _LIST_ITEM_SPLIT.split(m.group("list")) if item.strip()]
-        drug_of = [re.sub(r"[^a-z-]", "", item.split()[0].lower()) for item in items]
+        drug_of = [
+            drug if _at_changed_dose(item, today.get(drug)) else ""
+            for item, drug in zip(
+                items,
+                [re.sub(r"[^a-z-]", "", item.split()[0].lower()) for item in items],
+                strict=True,
+            )
+        ]
         if not any(drug in today for drug in drug_of):
             continue
         cites = m.group("cites").strip()
