@@ -2161,7 +2161,14 @@ export class HarnessInternalService extends BaseService {
     );
 
     // TASK-1092 w6c (R20-8) — the encounter metadata the template's metadata sections are sourced from.
-    const identity = consultation ? noteIdentityOf(consultation, await clinicianNameOf(this.userRepository, consultation.doctorId)) : null;
+    // TASK-1094 D4 — plus the consultant name the client sent with the encounter (the note's "Prepared by").
+    const identity = consultation
+      ? noteIdentityOf(
+          consultation,
+          await clinicianNameOf(this.userRepository, consultation.doctorId),
+          await clientReader.readEncounter(consultationId),
+        )
+      : null;
 
     return { consultation: consultation ?? null, params, transcripts, caseNoteTexts, noteExtras: { background, results, identity } };
   }
