@@ -1,6 +1,6 @@
 # TASK-1096 — Harness post-pass defect fixes (TASK-1095 option d), then re-run the matrix
 
-**Status:** In Progress · **Type:** bugfix · **Branch:** dev-2.2 · **Source:** [TASK-1095 report](../TASK-1095-Note-Quality-Experiments/report.md) §6
+**Status:** Review · **Type:** bugfix · **Branch:** dev-2.2 · **Source:** [TASK-1095 report](../TASK-1095-Note-Quality-Experiments/report.md) §6
 
 ## Requirement Analysis
 Fix four deterministic post-pass defects in `apps/harness/src/harness/services/note_plan/` that the TASK-1095 experiment showed are model-independent, then re-run the same 72-run matrix to get a clean baseline for the model/ledger options. No model change, no template change (frozen), no production behaviour change beyond the four fixes.
@@ -44,9 +44,35 @@ Model choice, ledger extraction, negation plumbing (TASK-1095 options a–c); th
 | OD-2 | Matrix re-run scope | e2b only by default; e4b only with a separate load approval |
 | OD-3 | Live revisit check after the matrix | Yes, one run |
 
-## Implementation Summary
-_(pending)_
+## Implementation Summary (2026-10-23)
+Merged on dev-2.2 (local, not pushed): P2 `e7693c1e3` (D2 `_RECORD_SENTENCE_LEAD` guard; D3 `is_fragment` + dependent-clause removal in `drug_dose_binding.py`), P1 `44a989043` + `84ba68dfd` (D1 `_source_lines` provenance + `spoken_rows`, all six spoken restorers read this encounter only; D4 `_restorable` clean-up, unrestorable speech → `missing_fact` gap via `restore_missing_facts(gaps=)` + executor; diagnosis restatement fix; `_clinician_action` for restored first-person clinician statements). P3 rig/rubric v2 on experiment branch `task-1095-rig` (`f90be20a5`, merged with dev-2.2 for the re-run).
+**Gate:** green except the 2 pre-existing base failures; full harness suite 4816 passed.
+
+**Matrix re-run (e2b only, 36 runs, no errors, rubric v2; e2b at 32k ctx this time vs 131k before)** — baseline arm, rescored TASK-1095 → TASK-1096:
+| Metric | Before | After |
+|---|---|---|
+| aggregate | 0.888 | 0.924 |
+| misfiling | 0.625 | 0.938 |
+| dialogue_leak | 0.90 | 1.00 |
+| denial_polarity | 0.889 | 0.917 (r3 revisit 0.889 → 1.00) |
+| dangling_fragment | 0 | 0 |
+| prompt_label_leak (count) | 6.2 | 6.5 (not targeted) |
+Ledger-first + oracle negations: 0.932, denial 0.972.
+
+**Live same-day revisit (patient 790097):**
+| Check | Result |
+|---|---|
+| Investigations Compared = today's results only (no morning complaint / "Palpitations were noted" / lab chatter) | PASS |
+| Follow-up = revisit's own plan | PASS |
+| No "Already taking Earlier record", no dangling fragments | PASS |
+| No encounter at open; one EMR post after HOPE accept; Prepared by Aneesh Sugunan | PASS ("Dr." missing in the note heading) |
+| No raw speech / "Please …" in Plan | **FAIL** — model-written near-verbatim Plan text ("But please use the lift…", side-effect counselling, dash-list fragment); new visit "…Good morning" |
+| Clinician actions worded as clinician's | **FAIL** — model writes third person itself ("the patient is increasing Metformin…"); `_clinician_action` only rewrites first-person restored text |
+| Morning vitals cited as today's | **FAIL** (caught by safety check, sentence still signed) |
+
+**Remaining (not in this ticket's scope):** model-authored third-person clinician actions; "But please …"/counselling near-verbatim from the model; existing medication "started" on the new visit; morning vitals cited to today; e2b prompt-label leaks; pre-summary "Last visit 20 Jun" before Start.
 
 ## Change History
 - 2026-10-23 — ticket created from TASK-1095 option (d); plan written.
 - 2026-10-23 — owner go: OD-1 drop + gap, OD-2 e2b only, OD-3 one live revisit check.
+- 2026-10-23 — P1/P2 merged, gate green, e2b matrix re-run and live revisit check done; status Review.
