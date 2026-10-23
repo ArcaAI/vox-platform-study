@@ -134,9 +134,8 @@ from harness.services.note_plan.coverage import (
     is_directive_leak_gap,
     superseded_facts,
 )
-from harness.services.note_plan.drug_dose_binding import DoseSources, dose_sources
+from harness.services.note_plan.drug_dose_binding import DoseSources, dose_sources, is_fragment
 from harness.services.note_plan.drug_dose_binding import describe as describe_binding
-from harness.services.note_plan.drug_dose_binding import is_fragment
 from harness.services.note_plan.drug_dose_binding import kept_parts as kept_dose_parts
 from harness.services.note_plan.drug_dose_binding import split_parts as split_dose_parts
 from harness.services.note_plan.models import (
