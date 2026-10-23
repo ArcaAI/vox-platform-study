@@ -22,7 +22,7 @@ import { HarnessGatewayService } from '../consultation/harness/harness-gateway.s
 import { IS3Service } from '../baseServices/storage';
 import { IWorkflowDefinitionService } from '../workflow-definition';
 import { CLAIM_CHECK_BUCKET, mintCompiledConfigClaimCheckRef } from '../workflow-exposure/claim-check';
-import { interpreterSessionId, IWorkflowRunService } from '../workflow-run';
+import { interpreterSessionId, IWorkflowRunCompletionPort, IWorkflowRunService } from '../workflow-run';
 import { SandboxRunCancelResponse, SandboxRunResponse, SandboxRunStatusResponse, StartSandboxRunRequest } from './dto';
 import { IWorkflowSandboxRunService } from './IWorkflowSandboxRunService';
 import { WorkflowSandboxRunDtoMapper } from './workflow-sandbox-run.dto.mapper';
@@ -59,6 +59,10 @@ export class WorkflowSandboxRunService extends BaseService implements IWorkflowS
     @Optional() @Inject(MediaRepository) private readonly mediaRepository?: MediaRepository,
     @Optional() @Inject(TranscriptionJobRepository) private readonly transcriptionJobRepository?: TranscriptionJobRepository,
     @Optional() @Inject(ConsultationRepository) private readonly consultationRepository?: ConsultationRepository,
+    // TASK-1094 R2-D — the run-completion watcher (a `@Global()` gateway provider). A sandbox run
+    // used to have no consumer for its terminal event, so its `WorkflowRun` row stayed RUNNING
+    // until a status read. `@Optional()`: absent (unit fixtures, no Redis) = the old behaviour.
+    @Optional() @Inject(IWorkflowRunCompletionPort) private readonly runCompletion?: Pick<IWorkflowRunCompletionPort, 'watch'>,
   ) {
     super(eventEmitter, clsService, ResourceType.WorkflowDefinition);
   }
@@ -134,6 +138,10 @@ export class WorkflowSandboxRunService extends BaseService implements IWorkflowS
         .catch(() => undefined);
       throw error;
     }
+
+    // The harness accepted the run: follow its stream to the terminal event so FAILED / TIMED_OUT /
+    // COMPLETED (+ `firstErrorCode`, `endedAt`) reach the read model. Never throws.
+    this.runCompletion?.watch(tenantId, runId);
 
     this.broadcastSysEvent(SysEventType.ResourceCreated, {
       resourceId: definitionId,

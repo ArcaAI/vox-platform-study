@@ -73,6 +73,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** How long after a run ends the recent-runs list is read a second time (see the effect that uses it). */
+const RECENT_RUNS_SETTLE_MS = 1500;
+
 function errorMessage(cause: unknown, fallback: string): string {
   if (cause instanceof GatewayError) return cause.message;
   return cause instanceof Error ? cause.message : fallback;
@@ -260,8 +263,13 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
 
   // TASK-1094 — the run ended: its row in "Recent test runs" now has a final status.
   const finishedRunId = terminal ? controller.runId : null;
+  // R2-D: the gateway's completion watcher records the status a moment AFTER the stream shows the
+  // terminal event, so the immediate re-read can still see RUNNING — read once more when it settles.
   useEffect(() => {
-    if (finishedRunId) refreshRecentRuns();
+    if (!finishedRunId) return;
+    refreshRecentRuns();
+    const settle = setTimeout(refreshRecentRuns, RECENT_RUNS_SETTLE_MS);
+    return () => clearTimeout(settle);
   }, [finishedRunId, refreshRecentRuns]);
 
   // The run ended: release the microphone.
