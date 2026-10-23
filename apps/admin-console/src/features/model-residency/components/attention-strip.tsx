@@ -2,7 +2,7 @@ import { IconAlertOctagon, IconAlertTriangle } from '@tabler/icons-react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card } from '@arcaai/ui/components/shadcn/card';
-import { useRef } from 'react';
+import { useState } from 'react';
 import type { ResidencyCatalogueModel, ResidencyServiceGroup } from '../api/types';
 import { splitDeviceLabel, stableAttentionOrder, type AttentionItem } from './residency-display';
 
@@ -75,9 +75,11 @@ function AttentionAction({ item, onLink, onLoad }: { item: AttentionItem } & Omi
  */
 export function AttentionStrip({ items: derived, onLink, onLoad }: AttentionStripProps) {
   // Rows already on screen keep their place; a late arrival is appended (TASK-1094 R2-D).
-  const shown = useRef<string[]>([]);
-  const items = stableAttentionOrder(derived, shown.current);
-  shown.current = items.map((item) => item.key);
+  // Derived state from the previous render (React's documented pattern): setState during render, no ref writes.
+  const [shown, setShown] = useState<string[]>([]);
+  const items = stableAttentionOrder(derived, shown);
+  const keys = items.map((item) => item.key);
+  if (keys.length !== shown.length || keys.some((key, i) => key !== shown[i])) setShown(keys);
   if (items.length === 0) return null;
   return (
     <Card role="region" aria-labelledby="residency-attention-heading" className="gap-0 overflow-hidden p-0">
