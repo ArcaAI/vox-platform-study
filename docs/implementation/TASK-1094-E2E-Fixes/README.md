@@ -1,6 +1,6 @@
 # TASK-1094 — Fix TASK-1093 e2e blockers and majors (HOPE + ALaaSv3.0)
 
-**Status:** In Progress · **Type:** bugfix · **Branch:** dev-2.2 (hope-v2), ALaaSv3.0 current branch · **Source:** `docs/implementation/TASK-1093-E2E-UX-Verification/README.md`
+**Status:** Review · **Type:** bugfix · **Branch:** dev-2.2 (hope-v2), ALaaSv3.0 current branch · **Source:** `docs/implementation/TASK-1093-E2E-UX-Verification/README.md`
 
 ## Requirement Analysis
 Fix the 2 blockers (B1, B2) and 13 majors (M1–M13) found by the TASK-1093 local e2e. TASK-1090 stays untouched. Owner rules in force: never push; no model load/change; Document templates frozen (fixes go in directives/post-pass/guards); English notes; no Co-Authored-By; sub-agents run only their own new/failing test files — the orchestrator gates after the full merge; e2e re-run once at the end (local stack, ArcaAI, ALaaS → local HOPE).
@@ -58,5 +58,27 @@ Extra owner decisions taken mid-round: OD-5 = option 2 (draft system prompt `sys
 | Admin console | Workflow validate/slug/sandbox/link PASS; failed test run still generic INTERNAL_ERROR and list stays RUNNING; Agent archive/Test tab/jailbreak/temperature PASS (archived list page bug fixed 5c1a2a00a); prompt syntax block PASS; ai-models + residency Unknown PASS; residency host-memory rows still shift Load buttons ~134 px |
 
 
+## Implementation Summary (round 2, 2026-10-23)
+Owner decisions: encounter created only at first Start in every case (incl. new consultations and post-sign chained revisits); per-encounter consent at Start (patient-level grants still written at open — removing them would need a consent-guard change); "Prepared by" = consultant name sent by ALaaS (`context.encounter.consultant_name`, optional field on the encounter schema seed 07g).
+Lanes R2-A (ALaaS editor/save/sign), R2-B (note guards, composer), R2-C (deferred encounter + consent + consultant name, both repos), R2-D (workflow run status/cause, residency stability) merged. hope dev-2.2 `58b24ac75`; ALaaS `2a07a56`.
+**Gates:** hope gate green except the 2 pre-existing base failures; ALaaS svc 1700 jest + web_ui 1217 tests + both builds green.
+**Admin re-check:** 9/9 PASS (failed test run shows real cause, list shows FAILED; archived agents list + Restore; single host-memory row, no button movement over 60 s).
+**Final local e2e (patient 790095):**
+| Item | Result |
+|---|---|
+| M5/OD-4 no encounter at open (new visit + post-sign revisit), consent at Start | PASS |
+| B1 unedited sign, one EMR post after HOPE accept | PASS |
+| Save draft → HOPE version, citations, one version label | PASS |
+| D6 caret + citations in edit mode | PASS |
+| D4 Prepared by = Dr. Aneesh Sugunan, never HOPE user | PASS |
+| Same-day interval line; no fact-ledger stall | PASS |
+| Regenerate warns before replacing a saved edit | PASS — but the edit is still not kept (composer `preserve` is null for clinician sections) **FAIL** |
+| D3 confirm on Save, sign & copy | PASS (shown) — regenerate-loss wording ("no longer states") filed under "may be missing"; list not refreshed after save **minor** |
+| M3 aspirin start / denials / no raw dialogue | **FAIL** on gemma-4-e2b: ASR "as in 75mg" → regenerated note "Starting Metformin as in 75mg" (wrong drug bound to dose, signed to EMR); denials absent; raw dialogue in Plan / Investigations Compared |
+
+**Open (round 3 candidates):** drug–dose source check in post-pass (safety); preserve clinician-edited sections on regenerate; stronger dialogue/misfiling guard + "Today's Recorded Facts" raw speech; D3 removed-vs-missing on "no longer states"; pre-summary ignores same-day signed visit; visit-1 stop→note 150 s.
+
 ## Change History
 - 2026-10-22 — ticket created from TASK-1093 findings; plan + ODs drafted.
+- 2026-10-22 — round 1 merged, gated, e2e verified.
+- 2026-10-23 — round 2 merged, gated, admin re-check + final local e2e; status Review.
