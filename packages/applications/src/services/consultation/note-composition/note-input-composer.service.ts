@@ -195,8 +195,16 @@ export type NoteSnapshotResult = NoteSnapshotText & { clinicVitals?: boolean; en
 export interface NoteIdentity {
   /** The hospital registration / visit number the client supplied at open. */
   patientRegNo?: string | null;
-  /** The clinician the consultation is attributed to. */
+  /**
+   * The HOPE user the consultation is attributed to. TASK-1094 D4 (owner decision): never written as the
+   * note's preparer or signatory — that is {@link consultantName}.
+   */
   clinicianName?: string | null;
+  /**
+   * TASK-1094 D4 — the consultant name the CLIENT (ALaaS) sent for this encounter at open. The only name
+   * the note's "Prepared by" uses; absent ⇒ no preparer is stated.
+   */
+  consultantName?: string | null;
 }
 
 export interface NoteSourceSnapshot {
@@ -770,7 +778,9 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   if (citeLine) todayLines.push(citeLine);
   // TASK-1076 item 4 — the interval since the last visit, as its own line: carried only in a
   // transcript label, the final note wrote the doctor's follow-up interval ("4 weeks") in its place.
-  const intervalLine = intervalSinceLastVisitLine(encounters, snapshot.headings);
+  const intervalLine =
+    intervalSinceLastVisitLine(encounters, snapshot.headings) ??
+    sameDayIntervalLine(encounters, snapshot.background, snapshot.consultationDay, snapshot.headings);
   if (intervalLine) todayLines.unshift(intervalLine);
   // TASK-1092 w6c (R20-8) — the encounter metadata the template's metadata sections are sourced from.
   todayLines.push(...encounterMetadataLines(snapshot.identity, snapshot.consultationDay, snapshot.headings));
@@ -931,6 +941,38 @@ function intervalSinceLastVisitLine(encounters: readonly NoteSnapshotEncounter[]
   );
 }
 
+/** The background key of the same-day prequel (earlier consultations of the patient today). */
+const SAME_DAY_PREQUEL_KEY = 'same_day_prequel';
+const FOLLOW_UP_NOT_INTERVAL =
+  'A review or follow-up interval the doctor states (for example "review in four weeks") is when the next visit is due: write it under the follow-up or plan heading, never as this interval.';
+
+/**
+ * TASK-1094 R2 — a same-day return visit is a NEW consultation chained to this morning's (TASK-1020), so it
+ * holds one spoken encounter and {@link intervalSinceLastVisitLine} wrote nothing: the e2e revisit filled
+ * "Interval Since Last Visit" with the doctor's "Review in 4 weeks". The previous visit was earlier today
+ * (the same-day prequel background): the interval is "same day", dated, and that visit is today's care,
+ * never an earlier clinic record. `null` without a prequel, a day, or with more than one spoken encounter.
+ */
+function sameDayIntervalLine(
+  encounters: readonly NoteSnapshotEncounter[],
+  background: NoteSourceSnapshot['background'],
+  consultationDay: string | null | undefined,
+  headings: readonly NoteHeading[],
+): string | null {
+  if (spokenEncounters(encounters).length > 1) return null;
+  if (!background.some((block) => block.key === SAME_DAY_PREQUEL_KEY && block.text.trim())) return null;
+  const day = /^\d{4}-\d{2}-\d{2}/.exec(consultationDay ?? '')?.[0];
+  if (!day) return null;
+  const heading = headings.find((entry) => /\binterval\b/i.test(entry.title));
+  const written = `Same day (previous visit earlier on ${day})`;
+  return (
+    `Interval since last visit: same day — the previous visit was earlier today (${day}), in the "Earlier visit(s) today" background. ` +
+    `${heading ? `Under ${heading.title} write` : 'Write the interval as'} "${written}". ` +
+    `That earlier visit today is part of today's care, not an earlier clinic record: never label what it states "Earlier record" or give it another record's date. ` +
+    FOLLOW_UP_NOT_INTERVAL
+  );
+}
+
 /** The headings a template gives its metadata sections (SOURCE: encounter metadata). */
 const IDENTIFIER_HEADING = /\bidentifiers?\b|\bdemographics?\b|\bpatient (?:details|information)\b/i;
 const PREPARER_HEADING = /\bprepared by\b|\bsignator(?:y|ies)\b|\bsigned by\b/i;
@@ -954,12 +996,14 @@ function encounterMetadataLines(
         `${owner ? `Under ${owner.title} write` : 'Where the note states the patient identifiers, write'} these exactly, and no identifier this metadata does not supply.`,
     );
   }
-  const clinician = identity.clinicianName?.trim();
-  if (clinician) {
+  // TASK-1094 D4 (owner decision) — the preparer is the consultant the client sent for the encounter,
+  // never the HOPE user's display name (the round-1 e2e signed "Sophia Lee" where ALaaS showed the consultant).
+  const consultant = identity.consultantName?.trim();
+  if (consultant) {
     const owner = headings.find((heading) => PREPARER_HEADING.test(heading.title));
     lines.push(
-      `Prepared by: ${clinician} (the clinician of this consultation, from the encounter metadata). ` +
-        `${owner ? `Under ${owner.title} write` : 'Where the note names who prepared it, write'} "${clinician}" as the preparer; it is not a signature.`,
+      `Prepared by: ${consultant} (the consultant of this encounter, from the encounter metadata). ` +
+        `${owner ? `Under ${owner.title} write` : 'Where the note names who prepared it, write'} "${consultant}" as the preparer; it is not a signature.`,
     );
   }
   return lines;

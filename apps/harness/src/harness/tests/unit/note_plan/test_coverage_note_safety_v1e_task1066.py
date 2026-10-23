@@ -337,7 +337,8 @@ async def test_the_executor_stores_the_note_without_an_invented_name() -> None:
         ),
         (
             "ungrounded",
-            'New Findings & Complications: "No new complications were explicitly documented in '
-            'this consultation." is stated by no transcript line or earlier record; it was removed.',
+            # TASK-1094 D8 — no title prefix (the gap's section key names it); worded as removed.
+            'Removed "No new complications were explicitly documented in this consultation.": no '
+            "transcript line or earlier record states it.",
         ),
     ]
