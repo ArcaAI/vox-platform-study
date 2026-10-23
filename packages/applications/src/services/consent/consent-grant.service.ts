@@ -248,6 +248,40 @@ export class ConsentGrantService extends BaseService implements IConsentGrantSer
     return granted;
   }
 
+  async recordEncounterConsent(externalPatientId: string, encounter: { consultationId: string; encounterSeq: number }): Promise<void> {
+    await this.ensureConsultationConsent(externalPatientId);
+    const tenantId = this.tenantId as string;
+    const clinicianId = this.requestUser?.id ?? 'system';
+    if (!this.harnessAuditService) {
+      this.logger.warn({
+        message: 'HarnessAuditService is NOT WIRED — the encounter consent record was not written',
+        consultationId: encounter.consultationId,
+        encounterSeq: encounter.encounterSeq,
+      });
+      return;
+    }
+    // Bound to the consultation (unlike a grant row's own ledger entry): this row IS the
+    // per-encounter attestation. No PHI — the encounter number only.
+    await this.harnessAuditService.append({
+      tenantId,
+      consultationId: encounter.consultationId,
+      action: HarnessAuditAction.CONSENT_GIVEN,
+      modelName: 'consultation-encounter-consent',
+      modelVersion: 'v1',
+      sensorScores: { encounterSeq: encounter.encounterSeq },
+      citations: [],
+      clinicianId,
+      createdBy: clinicianId,
+    });
+    this.logger.log({
+      message: 'Encounter start recorded consent',
+      tenantId,
+      consultationId: encounter.consultationId,
+      encounterSeq: encounter.encounterSeq,
+      grantedBy: clinicianId,
+    });
+  }
+
   /**
    * The consent register. Tenant-scoped, paginated, with optional
    * patient / purpose / lifecycle filters.

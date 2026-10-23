@@ -27,7 +27,14 @@ import {
 import type { EncounterResponse } from '../consultation/dto/encounter.response';
 import type { ConsultationApprovalResponse } from '../consultation/dto/consultation.response';
 import { EncounterDtoMapper } from './encounter.dto.mapper';
-import { EncounterStart, IConsultationEncounterService } from './IConsultationEncounterService';
+import { EncounterStart, IConsultationEncounterService, StartedStagedEncounter } from './IConsultationEncounterService';
+import {
+  type ConsultationVisitTypeKey,
+  pendingEncounterSeq,
+  readPendingEncounter,
+  withPendingEncounter,
+  withVisitTypeMarker,
+} from '../consultation/open-markers';
 import {
   CONSULTATION_AUTO_CLOSE_SETTING_KEY,
   CONSULTATION_REOPEN_ALLOW_CLOSED_COMPLETE_SETTING_KEY,
@@ -79,42 +86,91 @@ export class ConsultationEncounterService extends BaseService implements IConsul
     tenantId: string,
     externalRef: string,
     owner: { patientId: string; doctorId: string },
-  ): Promise<{ own: ConsultationEncounterEntity | null; conflict: boolean }> {
-    const sameRef = await this.encounterRepository.findByExternalRef(tenantId, externalRef);
-    const live = sameRef.filter((encounter) => {
-      const consultation = encounter.Consultation as IncludedConsultation | null | undefined;
-      return consultation?.resourceStatus !== ResourceStatusType.DELETED;
-    });
-    const own =
-      live.find((encounter) => {
-        const consultation = encounter.Consultation as IncludedConsultation | null | undefined;
-        return consultation?.patientId === owner.patientId && consultation?.doctorId === owner.doctorId;
-      }) ?? null;
-    const conflict = live.some((encounter) => (encounter.Consultation as IncludedConsultation | null | undefined)?.patientId !== owner.patientId);
-    return { own, conflict };
+  ): Promise<{ own: { consultationId: string } | null; conflict: boolean }> {
+    const [sameRef, sameRefConsultations] = await Promise.all([
+      this.encounterRepository.findByExternalRef(tenantId, externalRef),
+      // TASK-1094 — a consultation whose FIRST encounter is still staged has no encounter row: its
+      // ref lives on the consultation's own `externalRef` column (the first encounter's ref, always
+      // written with the row). Matching it keeps a re-open of the same event idempotent and the
+      // same ref on another patient a conflict, exactly as an encounter row would.
+      this.consultationRepository.findByExternalRef(tenantId, externalRef),
+    ]);
+    const owners: Array<{ consultationId: string; consultation: IncludedConsultation | null | undefined }> = [
+      ...sameRef.map((encounter) => ({
+        consultationId: encounter.consultationId,
+        consultation: encounter.Consultation as IncludedConsultation | null | undefined,
+      })),
+      ...(sameRefConsultations ?? []).map((consultation) => ({
+        consultationId: consultation.id,
+        consultation: consultation as IncludedConsultation,
+      })),
+    ];
+    const live = owners.filter(({ consultation }) => consultation?.resourceStatus !== ResourceStatusType.DELETED);
+    const own = live.find(({ consultation }) => consultation?.patientId === owner.patientId && consultation?.doctorId === owner.doctorId) ?? null;
+    const conflict = live.some(({ consultation }) => consultation?.patientId !== owner.patientId);
+    return { own: own ? { consultationId: own.consultationId } : null, conflict };
   }
 
-  async createConsultation(
-    consultation: ConsultationEntity,
-    first: EncounterStart,
-  ): Promise<{ consultation: ConsultationEntity; encounter: ConsultationEncounterEntity }> {
-    const created = await this.databaseService.baseClient.$transaction(async (tx) => {
-      const saved = await this.consultationRepository.create(consultation, tx);
+  /**
+   * TASK-1094 (owner OD-4) — a new consultation is written with its FIRST encounter STAGED
+   * (`metadata.pendingEncounter`, seq = `currentEncounterSeq`) and NO encounter row: opening the
+   * screen never starts an encounter. The first recording start begins it (`startStagedEncounter`).
+   */
+  async createConsultation(consultation: ConsultationEntity, first: EncounterStart): Promise<{ consultation: ConsultationEntity; encounter: null }> {
+    consultation.metadata = withPendingEncounter(consultation.metadata, {
+      seq: consultation.currentEncounterSeq,
+      externalRef: first.externalRef,
+      visitType: first.visitType === 'new-visit' ? 'new-visit' : 'revisit',
+    }) as ConsultationEntity['metadata'];
+    const saved = await this.consultationRepository.create(consultation);
+    return { consultation: saved, encounter: null };
+  }
+
+  /**
+   * TASK-1094 (owner OD-4) — begin the encounter `open` staged, at the first recording start. A staged
+   * FIRST encounter (no row yet) gets its row; a staged NEXT one is appended (`appendEncounter`). The
+   * marker is cleared in the same versioned write either way; `null` when nothing is staged.
+   */
+  async startStagedEncounter(consultation: ConsultationEntity, actor: string): Promise<StartedStagedEncounter | null> {
+    const staged = readPendingEncounter(consultation.metadata);
+    if (!staged) return null;
+    const seq = pendingEncounterSeq(staged, consultation.currentEncounterSeq);
+    if (seq !== consultation.currentEncounterSeq) {
+      // The consultation's visit-type marker is what every agent-input reader resolves the visit type from.
+      consultation.metadata = withVisitTypeMarker(
+        withPendingEncounter(consultation.metadata, null),
+        staged.visitType as ConsultationVisitTypeKey,
+      ) as ConsultationEntity['metadata'];
+      const appended = await this.appendEncounter(consultation, { visitType: staged.visitType, externalRef: staged.externalRef, actor });
+      return { ...appended, appended: true };
+    }
+
+    const expectedVersion = consultation.version;
+    consultation.metadata = withPendingEncounter(consultation.metadata, null) as ConsultationEntity['metadata'];
+    if (actor !== 'system') {
+      consultation.updatedBy = actor;
+    }
+    const now = new Date();
+    if (now > consultation.lastActivityAt) {
+      consultation.lastActivityAt = now;
+    }
+    const started = await this.databaseService.baseClient.$transaction(async (tx) => {
+      const updated = await this.consultationRepository.updateWithVersion(consultation.id, consultation, expectedVersion, tx);
       const encounter = await this.encounterRepository.create(
         ConsultationEncounterFactory.CreateConsultationEncounter({
-          tenantId: saved.tenantId,
-          consultationId: saved.id,
-          seq: saved.currentEncounterSeq,
-          visitType: first.visitType,
-          externalRef: first.externalRef,
-          createdBy: saved.createdBy ?? undefined,
+          tenantId: consultation.tenantId,
+          consultationId: consultation.id,
+          seq,
+          visitType: staged.visitType,
+          externalRef: staged.externalRef,
+          createdBy: actor === 'system' ? undefined : actor,
         }),
         tx,
       );
-      return { consultation: saved, encounter };
+      return { consultation: updated, encounter };
     });
-    this.broadcastEncounterCreated(created.encounter);
-    return created;
+    this.broadcastEncounterCreated(started.encounter);
+    return { ...started, appended: false };
   }
 
   /**

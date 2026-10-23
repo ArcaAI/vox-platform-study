@@ -240,7 +240,7 @@ describe('ConsultationService.getOrCreate — the visit type of an appended enco
 
     expect(encounters.appendEncounter).not.toHaveBeenCalled();
     const written = consultationRepository.updateWithVersion.mock.calls[0][1] as ConsultationEntity;
-    expect((written.metadata as Record<string, unknown>).pendingEncounter).toEqual({ externalRef: 'EVT-2', visitType: 'revisit' });
+    expect((written.metadata as Record<string, unknown>).pendingEncounter).toEqual({ seq: 2, externalRef: 'EVT-2', visitType: 'revisit' });
     const stored = structuredWrites().find((request: any) => request.kindKey === ENCOUNTER);
     expect(stored).toMatchObject({ encounterSeq: 2, payload: { visit_type: 'revisit', event_id: 'EVT-2' } });
   });

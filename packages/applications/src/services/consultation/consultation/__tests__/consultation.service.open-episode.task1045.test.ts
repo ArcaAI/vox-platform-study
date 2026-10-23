@@ -162,6 +162,8 @@ describe('ConsultationService — TASK-1045 open resolves the encounter of an ep
       findOpenByKey: vi.fn().mockResolvedValue(null),
       findLatestClosedByKey: vi.fn().mockResolvedValue(null),
       findByUniqueKey: vi.fn(),
+      // TASK-1094 round 2 — `matchExternalRef` also reads the consultation's own ref (a staged first encounter).
+      findByExternalRef: vi.fn().mockResolvedValue([]),
       findById: vi.fn(async (id: string) => rowsById.get(id) ?? null),
       findWithRelations: vi.fn(async (id: string) => rowsById.get(id) ?? null),
       create: vi.fn(async (entity: ConsultationEntity) => {
@@ -284,7 +286,7 @@ describe('ConsultationService — TASK-1045 open resolves the encounter of an ep
       expect(result.currentEncounterSeq).toBe(1);
       expect(result.encounterAppended).toBe(false);
       expect(result.isNew).toBe(false);
-      expect((result.metadata as any).pendingEncounter).toEqual({ externalRef: 'EVT-2', visitType: 'revisit' });
+      expect((result.metadata as any).pendingEncounter).toEqual({ seq: 2, externalRef: 'EVT-2', visitType: 'revisit' });
       // Consent is the start of the encounter, not the opening of the screen.
       expect(consentGrantService.ensureConsultationConsent).not.toHaveBeenCalled();
     });
@@ -385,7 +387,7 @@ describe('ConsultationService — TASK-1045 open resolves the encounter of an ep
       expect(result.encounterAppended).toBe(false);
       expect(result.currentEncounterSeq).toBe(1);
       expect(encounterRepository.create).not.toHaveBeenCalled();
-      expect((result.metadata as any).pendingEncounter).toEqual({ externalRef: null, visitType: 'revisit' });
+      expect((result.metadata as any).pendingEncounter).toEqual({ seq: 2, externalRef: null, visitType: 'revisit' });
     });
 
     it('a revisit whose current encounter is still open does NOT append (a retry of the same visit)', async () => {
@@ -487,8 +489,11 @@ describe('ConsultationService — TASK-1045 open resolves the encounter of an ep
       const created: ConsultationEntity = consultationRepository.create.mock.calls[0][0];
       expect(created.parentConsultationId).toBe(parent.id);
       expect(result.id).toBe(created.id);
-      const first: ConsultationEncounterEntity = encounterRepository.create.mock.calls[0][0];
-      expect(first.externalRef).toBe('EVT-REVISIT');
+      // TASK-1094 round 2 (owner OD-4, final): the chained consultation's encounter 1 is STAGED, not
+      // created — it begins at the first recording start.
+      expect(encounterRepository.create).not.toHaveBeenCalled();
+      expect((created.metadata as any).pendingEncounter).toEqual({ seq: 1, externalRef: 'EVT-REVISIT', visitType: 'revisit' });
+      expect(result.encounters).toEqual([]);
     });
 
     it('a parent still capturing is NOT closed out from under the clinician (RECORDING → returned as before)', async () => {
@@ -515,23 +520,26 @@ describe('ConsultationService — TASK-1045 open resolves the encounter of an ep
 
   // ── 4. create ─────────────────────────────────────────────────────────────
   describe('no non-closed match', () => {
-    it('creates a new consultation with encounter 1 in one transaction (new-visit when nothing is closed)', async () => {
+    // TASK-1094 round 2 (owner OD-4, final) — was "creates a new consultation with encounter 1 in one
+    // transaction": opening the screen now creates NO encounter, even for a new consultation.
+    it('creates a new consultation with encounter 1 STAGED and no encounter row (new-visit when nothing is closed)', async () => {
       const result = await open({ metadata: { externalRef: 'EVT-9' } });
 
       const created: ConsultationEntity = consultationRepository.create.mock.calls[0][0];
-      expect(consultationRepository.create.mock.calls[0][1]).toBe(tx);
       expect(created.status).toBe(ConsultationStatus.OPEN);
       expect(created.currentEncounterSeq).toBe(1);
       expect(created.parentConsultationId ?? null).toBeNull();
-      const first: ConsultationEncounterEntity = encounterRepository.create.mock.calls[0][0];
-      expect(encounterRepository.create.mock.calls[0][1]).toBe(tx);
-      expect(first.seq).toBe(1);
-      expect(first.consultationId).toBe(created.id);
-      expect(first.externalRef).toBe('EVT-9');
-      expect(first.visitType).toBe('new-visit');
+      expect(created.externalRef).toBe('EVT-9');
+      expect(encounterRepository.create).not.toHaveBeenCalled();
+      expect((created.metadata as any).pendingEncounter).toEqual({ seq: 1, externalRef: 'EVT-9', visitType: 'new-visit' });
       expect(result.isNew).toBe(true);
       expect(result.encounterAppended).toBe(false);
-      expect(result.encounters).toHaveLength(1);
+      expect(result.encounters).toEqual([]);
+      expect(result.currentEncounterSeq).toBe(1);
+      expect(result.externalRef).toBe('EVT-9');
+      // The patient-level grants are still ensured at open: \`POST :id/start\` is gated on
+      // AI_DOCUMENTATION consent BEFORE it runs, and the warm-start pre-summary's consent gate runs
+      // before any recording. The per-encounter consent record is written at the start.
       expect(consentGrantService.ensureConsultationConsent).toHaveBeenCalledWith(PATIENT);
     });
 
@@ -552,8 +560,8 @@ describe('ConsultationService — TASK-1045 open resolves the encounter of an ep
       expect(created.id).not.toBe(closed.id);
       expect(result.parentConsultationId).toBe(closed.id);
       expect(result.visitType).toBe('revisit');
-      const first: ConsultationEncounterEntity = encounterRepository.create.mock.calls[0][0];
-      expect(first.visitType).toBe('revisit');
+      const created2: ConsultationEntity = consultationRepository.create.mock.calls[0][0];
+      expect((created2.metadata as any).pendingEncounter).toMatchObject({ seq: 1, visitType: 'revisit' });
     });
 
     it('a caller-named parent wins over the closed match', async () => {
@@ -579,6 +587,72 @@ describe('ConsultationService — TASK-1045 open resolves the encounter of an ep
       expect(result.isNew).toBe(false);
       expect(result.encounterAppended).toBe(false);
       expect(consultationRepository.findOpenByKey).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // ── TASK-1094 round 2 — a new consultation's encounter 1 is staged; re-opens are idempotent ──
+  describe('TASK-1094 round 2 — encounter 1 staged at open', () => {
+    const stagedFirst = (ref: string | null, extra: Record<string, unknown> = {}) =>
+      seed(
+        consultation({
+          status: ConsultationStatus.OPEN,
+          externalRef: ref,
+          metadata: { pendingEncounter: { seq: 1, externalRef: ref, visitType: 'new-visit' } },
+          ...extra,
+        }),
+        [],
+      );
+
+    it("re-opening the new consultation's own event (ref on the consultation, no encounter row) returns it, writing nothing", async () => {
+      const c = stagedFirst('EVT-1');
+      consultationRepository.findByExternalRef.mockResolvedValue([c]);
+
+      const result = await open({ metadata: { externalRef: 'EVT-1' } });
+
+      expect(result.id).toBe(c.id);
+      expect(result.isNew).toBe(false);
+      expect(consultationRepository.findOpenByKey).not.toHaveBeenCalled();
+      expect(consultationRepository.create).not.toHaveBeenCalled();
+      expect(consultationRepository.updateWithVersion).not.toHaveBeenCalled();
+      expect(encounterRepository.create).not.toHaveBeenCalled();
+      expect((result.metadata as any).pendingEncounter).toEqual({ seq: 1, externalRef: 'EVT-1', visitType: 'new-visit' });
+    });
+
+    it('the same ref staged on ANOTHER patient is 409 EXTERNAL_REF_CONFLICT', async () => {
+      const foreign = stagedFirst('EVT-1', { patientId: OTHER_PATIENT });
+      consultationRepository.findByExternalRef.mockResolvedValue([foreign]);
+
+      const error = await open({ metadata: { externalRef: 'EVT-1' } }).catch((e) => e);
+
+      expect(error).toBeInstanceOf(ConflictException);
+      expect(error.getResponse()).toMatchObject({ code: 'EXTERNAL_REF_CONFLICT' });
+    });
+
+    it('the open-key match with the SAME staged ref is idempotent — no next encounter is staged on top of an unstarted one', async () => {
+      const c = stagedFirst('EVT-1');
+      consultationRepository.findOpenByKey.mockResolvedValue(c);
+
+      const result = await open({ metadata: { externalRef: 'EVT-1' } });
+
+      expect(result.id).toBe(c.id);
+      expect(consultationRepository.updateWithVersion).not.toHaveBeenCalled();
+      expect((result.metadata as any).pendingEncounter).toEqual({ seq: 1, externalRef: 'EVT-1', visitType: 'new-visit' });
+      expect(result.currentEncounterSeq).toBe(1);
+    });
+
+    it('a NEW ref on a consultation whose encounter 1 never started re-stages encounter 1 (no empty encounter is left behind)', async () => {
+      const c = stagedFirst('EVT-1');
+      consultationRepository.findOpenByKey.mockResolvedValue(c);
+
+      const result = await open({ metadata: { externalRef: 'EVT-2' } });
+
+      expect(encounterRepository.create).not.toHaveBeenCalled();
+      expect(consultationRepository.updateWithVersion).toHaveBeenCalledWith(c.id, expect.any(ConsultationEntity), 3);
+      const written: ConsultationEntity = consultationRepository.updateWithVersion.mock.calls[0][1];
+      expect(written.externalRef).toBe('EVT-2');
+      expect((written.metadata as any).pendingEncounter).toEqual({ seq: 1, externalRef: 'EVT-2', visitType: 'new-visit' });
+      expect(result.currentEncounterSeq).toBe(1);
+      expect(consentGrantService.ensureConsultationConsent).not.toHaveBeenCalled();
     });
   });
 

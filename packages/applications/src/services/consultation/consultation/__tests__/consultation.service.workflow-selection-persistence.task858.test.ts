@@ -145,7 +145,8 @@ describe('the authorized workflow selection is persisted on the consultation', (
   it('writes NOTHING when no selector was supplied — the cascade path keeps today’s metadata exactly', async () => {
     await makeService(m).getOrCreate({ patientId: 'p-1', metadata: { schedulingRef: 'ext-42' } } as never, 'doctor-1');
 
-    expect(createdMetadata(m)).toEqual({ schedulingRef: 'ext-42' });
+    // TASK-1094 round 2 — the only other key is the staged encounter 1 (no encounter row at open).
+    expect(createdMetadata(m)).toEqual({ schedulingRef: 'ext-42', pendingEncounter: { seq: 1, externalRef: null, visitType: 'new-visit' } });
   });
 
   it('stamps `selectedAt` so the record says WHEN, not just what', async () => {
