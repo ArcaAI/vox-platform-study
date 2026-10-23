@@ -235,11 +235,76 @@ def split_parts(text: str) -> tuple[list[str], list[str]]:
     return parts, separators
 
 
-def kept_parts(parts: Sequence[str], sources: DoseSources) -> tuple[list[int], list[Binding]]:
+#: Words that open a subordinate clause: what follows depends on a main clause that is not there once
+#: the rail has removed it ("…, as it is safe with Metformin and Atorvastatin").
+_SUBORDINATORS = frozenset(
+    "as which that because while whilst whereas although though since when whenever where if "
+    "unless until who whom whose".split()
+)
+#: After "as" / "that" these words make a main clause or a fixed phrase, not a dependent one.
+_NOT_SUBORDINATE_AFTER = {
+    "as": frozenset(
+        "per needed required advised instructed discussed planned noted directed above before "
+        "usual well".split()
+    ),
+    "that": frozenset(
+        "was is will has had would can should does did means may might could".split()
+    ),
+}
+_LEAD_MARKER = re.compile(r"^[\s\-*•–—]+")
+
+
+def _opens_subordinate(text: str) -> bool:
+    """``text`` opens with a subordinating word that makes it depend on a main clause."""
+    words = _WORD.findall(_normalise(_ANY_BRACKET.sub(" ", text)))
+    if not words or words[0] not in _SUBORDINATORS:
+        return False
+    return len(words) < 2 or words[1] not in _NOT_SUBORDINATE_AFTER.get(words[0], frozenset())
+
+
+def is_fragment(sentence: str) -> bool:
+    """TASK-1096 D3 — ``sentence`` is no sentence: a subordinate opener (as / which / that /
+    because / while …) with no main clause of its own, or less than two words. Run on what is left
+    of a sentence after the rail removed a clause, so no fragment-only sentence is written."""
+    bare = _LEAD_MARKER.sub("", _ANY_BRACKET.sub(" ", sentence)).strip()
+    if bare.endswith("?"):
+        return False
+    bare = bare.strip(" .,;:!")
+    words = _WORD.findall(_normalise(bare))
+    if len(words) < 2:
+        return True
+    if not _opens_subordinate(bare):
+        return False
+    # "As the pain resolves, the patient was advised to rest": a main clause follows the comma.
+    _, comma, tail = bare.partition(",")
+    return not (comma and len(_WORD.findall(_normalise(tail))) >= 3)
+
+
+def _dependent_span(parts: Sequence[str], separators: Sequence[str], drop: set[int]) -> set[int]:
+    """The parts that depend on a removed one: a part right after it that opens a subordinate clause,
+    and the parts that continue that clause up to the next ";" ("…, which the clinician confirmed is
+    safe with Metformin and Atorvastatin; ECG was ordered": the ECG clause stays)."""
+    extra: set[int] = set()
+    for index in sorted(drop):
+        at = index + 1
+        if at >= len(parts) or at in drop or at in extra or not _opens_subordinate(parts[at]):
+            continue
+        extra.add(at)
+        while at + 1 < len(parts) and ";" not in separators[at]:
+            at += 1
+            extra.add(at)
+    return extra
+
+
+def kept_parts(
+    parts: Sequence[str], sources: DoseSources, separators: Sequence[str] = ()
+) -> tuple[list[int], list[Binding]]:
     """The indexes of the parts to keep, and the unsupported bindings found. Doses are bound over
     the whole sentence (a part's dose may be the drug's of an earlier part: "metformin 500 mg in
     the morning and 1000 mg at night"); a part with a bad dose goes, with the dose-less parts
-    between it and its drug ("Starting Metformin, as in 75mg")."""
+    between it and its drug ("Starting Metformin, as in 75mg"), and with the subordinate clause
+    that depended on it ("…, as it is safe with Metformin and Atorvastatin": ``separators`` are the
+    breaks between the parts, as :func:`split_parts` returns them)."""
     norm = [_normalise(_ANY_BRACKET.sub(" ", part)) for part in parts]
     starts: list[int] = []
     at = 0
@@ -271,4 +336,6 @@ def kept_parts(parts: Sequence[str], sources: DoseSources) -> tuple[list[int], l
         if binding.drug_at is not None:
             first = max(first, min(_part(binding.drug_at), index))
         drop.update(range(first, index + 1))
+    if separators and len(separators) == len(parts) - 1:
+        drop |= _dependent_span(parts, separators, drop)
     return [i for i in range(len(parts)) if i not in drop], bad
