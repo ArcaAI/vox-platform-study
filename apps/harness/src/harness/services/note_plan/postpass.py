@@ -132,6 +132,7 @@ from harness.services.note_plan.coverage import (
     cut_off_labels,
     encounter_vitals,
     is_directive_leak_gap,
+    spoken_rows,
     superseded_facts,
 )
 from harness.services.note_plan.drug_dose_binding import DoseSources, dose_sources, is_fragment
@@ -6782,6 +6783,11 @@ def _fact_sentence(
     statement = (_ledger_statement(fact.fact_id, texts) or "").strip().rstrip(".")
     if not statement:
         return None
+    # TASK-1096 P1 (D4) — a ledger row the extractor took from raw speech ("Please cut down on …",
+    # "tell us if it continues") is written as the clinical statement it records, or not at all.
+    statement = _restorable(statement) or ""
+    if not statement:
+        return None
     if fact.kind == "dose_change":
         name = _substance_name(fact.key, statement, False)
         change = changes.get(name or "")
@@ -6828,6 +6834,78 @@ def _restore_into(out: dict[str, str], home: str, sentence: str) -> bool:
     return True
 
 
+# TASK-1096 P1 (D4, owner decision OD-1) — a restorer writes only a clinical statement. Speech is
+# cleaned as the R3-A post-pass cleans it ("Please X" → "Advised to X", courtesies and turn
+# fragments out); an acknowledgement ("Good.", "That is a relief.") goes; and speech that is still
+# speech after that — a question, an answer to one, "tell us …" said to the patient — is not
+# written into the note: it raises a coverage gap instead, so review sees what was not recorded.
+_ACKNOWLEDGEMENT = re.compile(
+    r"^(?:(?:very\s+)?good|great|fine|okay|ok|alright|all\s+right|right|correct|"
+    r"exactly(?:\s+right)?|sure|yes|yeah|no|i\s+(?:see|understand)|"
+    r"that(?:\s+is|['’]s)\s+(?:a\s+relief|good|fine|great)|thank(?:s|\s+you)\b.*|"
+    r"welcome(?:\s+back)?)$",
+    re.IGNORECASE,
+)
+_SPEECH_RESIDUE = re.compile(
+    r"\?|\b(?:tell|call|ring|inform|update|message|text)\s+us\b"
+    r"|\bas\s+(?:you|i|the\s+patient|the\s+doctor)\s+said\b|^(?:yes|yeah|no|okay|ok)\s*[,!]",
+    re.IGNORECASE,
+)
+_SPOKEN_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+
+
+def _restorable(raw: str) -> str | None:
+    """``raw`` speech as the clinical statement the note may write, or None when it is not one."""
+    cleaned = _clinical_raw(_INTERJECTION.sub("", raw.strip()).rstrip(" ."))
+    kept: list[str] = []
+    for piece in _SPOKEN_SENTENCE.split(cleaned):
+        text = piece.strip()
+        bare = _INTERJECTION.sub("", text).strip().rstrip(" .!")
+        if not bare or _ACKNOWLEDGEMENT.match(bare):
+            continue
+        if _SPEECH_RESIDUE.search(text):
+            return None
+        kept.append(bare)
+    return ". ".join(kept) or None
+
+
+def _spoken_raw(rows: Mapping[str, str], label: str) -> str:
+    """The words of THIS plan's transcript line ``label`` ("S7" or "S7 E1") — never a same-day
+    prequel or record sentence that cites a label of the same name (TASK-1096 P1, D1)."""
+    return _strip_lead_label(rows.get(label.split()[0], "")).strip()
+
+
+def _unrestored(
+    plan: NotePlanV1,
+    gaps: list[CoverageGap] | None,
+    home: str,
+    labels: Sequence[str],
+    raw: str,
+    fact_id: str | None = None,
+) -> None:
+    """OD-1 — what a restorer would have written but cannot state clinically, as a gap."""
+    if gaps is None or not raw.strip():
+        return
+    ids = [
+        plan.coverage.source_ids[label.split()[0]].id
+        for label in labels
+        if label.split()[0] in plan.coverage.source_ids
+    ]
+    quoted = raw.strip() if len(raw) <= 200 else f"{raw[:197].rstrip()}…"
+    gaps.append(
+        CoverageGap(
+            kind="missing_fact",
+            fact_id=fact_id,
+            section_key=home,
+            segment_ids=ids or None,
+            detail=(
+                f'Not written into the note: "{quoted}" [{", ".join(labels)}] is conversation '
+                "that cannot be stated as a clinical statement; check whether the note states it."
+            ),
+        )
+    )
+
+
 _TODAY_LINE = re.compile(
     r"^\s*(?P<id>E(?P<seq>\d+)-F\d+)\s+(?P<kind>allergy|medication|dose_change|vital):\s*"
     r"(?P<statement>[^\[]*?)\s*\[(?P<cites>[^\]]*)\]"
@@ -6842,6 +6920,7 @@ def _restore_today_lines(
     texts: Mapping[str, list[str]],
     restored: list[str],
     cut: Collection[str] = (),
+    gaps: list[CoverageGap] | None = None,
 ) -> None:
     """A Today-block statement the ledger did not mark critical (e2e r5 L3 B: "Your ECG is normal
     and the troponin is 12", a ``vital`` line) the note does not state of this consultation is
@@ -6891,6 +6970,9 @@ def _restore_today_lines(
             )
             home = _gap_section(plan, fact, list(wanted), {})
             sentence = _fact_sentence(fact, texts, {})
+            if home is not None and sentence is None:
+                # TASK-1096 P1 (OD-1) — a statement that is still speech is raised, not written.
+                _unrestored(plan, gaps, home, fact.citations, m.group("statement"), fact_id)
             if home is None or sentence is None:
                 continue
             if _restore_into(out, home, sentence):
@@ -6907,7 +6989,11 @@ _INTERJECTION = re.compile(r"^(?:(?:yes|yeah|okay|ok|so|and|right|alright|then)\
 
 
 def _restore_follow_up(
-    plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
+    plan: NotePlanV1,
+    out: dict[str, str],
+    wanted: Sequence[str],
+    texts: Mapping[str, list[str]],
+    gaps: list[CoverageGap] | None = None,
 ) -> None:
     """The follow-up interval the current encounter's transcript states, when no section of the
     note states it (e2e r6 L3 B: "review in four weeks" said ten times, no ledger fact, absent from
@@ -6928,15 +7014,14 @@ def _restore_follow_up(
     home = _home(plan, wanted, (r"\bfollow", r"^plan\b", r"\bplan\b(?!.*\bprevious)"))
     if home is None:
         return
-    raw = next(
-        (_strip_lead_label(row) for row in texts.get(first.label.split()[0], ()) if row), ""
-    ).strip()
-    raw = _clinical_raw(_INTERJECTION.sub("", raw).rstrip(" ."))
-    if not raw:
-        return
+    spoken = _spoken_raw(spoken_rows(plan), first.label)
+    raw = _restorable(spoken) or ""
     labels = list(
         dict.fromkeys(line.label for line, found_m in found if found_m.group(0) == m.group(0))
     )[:_MAX_STORED_CITATION_LABELS]
+    if not raw:
+        _unrestored(plan, gaps, home, labels, spoken)
+        return
     sentence = _spoken_third_person(plan, raw, labels)
     _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
 
@@ -6951,8 +7036,39 @@ _RESULT_STATED = re.compile(
 _NUMBER_IN_TEXT = re.compile(r"\d")
 
 
+#: A sentence that goes on from a stated result with a finding: "No signs of a heart attack."
+_FINDING_TAIL = re.compile(r"^(?:no|without)\s+(?:signs?|evidence|features?)\s+of\b", re.I)
+
+
+def _result_statement(raw: str) -> str | None:
+    """TASK-1096 P1 (D4) — the sentences of a spoken line that state a result ("Your ECG is normal.
+    No signs of a heart attack."), as a clinical statement; never the talk around them ("It took
+    some time at the lab but it is done. Good.") nor a question naming a test."""
+    kept: list[str] = []
+    after_result = False
+    for piece in _SPOKEN_SENTENCE.split(raw.strip()):
+        text = piece.strip()
+        norm = _normalise(text)
+        if not text.rstrip(" .") or text.endswith("?"):
+            after_result = False
+        elif _RESULT_TEXT.search(text) and (
+            _RESULT_STATED.search(norm) or _NUMBER_IN_TEXT.search(norm)
+        ):
+            kept.append(text)
+            after_result = True
+        elif after_result and _FINDING_TAIL.match(text):
+            kept.append(text)
+        else:
+            after_result = False
+    return _restorable(" ".join(kept)) if kept else None
+
+
 def _restore_spoken_results(
-    plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
+    plan: NotePlanV1,
+    out: dict[str, str],
+    wanted: Sequence[str],
+    texts: Mapping[str, list[str]],
+    gaps: list[CoverageGap] | None = None,
 ) -> None:
     """A result the current encounter's transcript states ("Your ECG is normal and the troponin is
     12", e2e r7 L3 B — no ledger fact, absent from the whole note) that no section states of this
@@ -6974,6 +7090,8 @@ def _restore_spoken_results(
         if _RESULT_STATED.search(text) or _NUMBER_IN_TEXT.search(text)
     ]
     found: dict[str, list[str]] = {}
+    unrestored: dict[str, tuple[str, list[str]]] = {}
+    rows = spoken_rows(plan)
     for line in _spoken_lines(plan, texts):
         if last is not None and line.seq not in (None, last):
             continue
@@ -6988,12 +7106,14 @@ def _restore_spoken_results(
             for test in tests
         ) and all(n in note.words for n in numbers):
             continue
-        raw = next(
-            (_strip_lead_label(row) for row in texts.get(line.label.split()[0], ()) if row), ""
-        )
-        raw = _clinical_raw(_INTERJECTION.sub("", raw.strip()).rstrip(" ."))
+        spoken = _spoken_raw(rows, line.label)
+        raw = _result_statement(spoken)
         if raw:
             found.setdefault(_repeat_key(raw), [raw]).append(line.label)
+        elif spoken:
+            unrestored.setdefault(_repeat_key(spoken), (spoken, []))[1].append(line.label)
+    for spoken, labels in unrestored.values():
+        _unrestored(plan, gaps, home, list(dict.fromkeys(labels)), spoken)
     for raw, *labels in found.values():
         cited = list(dict.fromkeys(labels))[:_MAX_STORED_CITATION_LABELS]
         sentence = _spoken_third_person(plan, raw, cited)
@@ -7036,7 +7156,11 @@ def _resulted_later(line: _SpokenLine, spoken: Sequence[_SpokenLine]) -> bool:
 
 
 def _restore_return_with_results(
-    plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
+    plan: NotePlanV1,
+    out: dict[str, str],
+    wanted: Sequence[str],
+    texts: Mapping[str, list[str]],
+    gaps: list[CoverageGap] | None = None,
 ) -> None:
     """This visit's "come back with the results" / "… with the ECG and troponin" (e2e r7 L3 A,
     absent from the plan) — said in any encounter of the visit (TASK-1079) — when no section states
@@ -7058,6 +7182,7 @@ def _restore_return_with_results(
             wanted,
             texts,
             [line for line in spoken if _RETURN_WITH.search(line.text)],
+            gaps,
         )
         return
     # TASK-1079 — read on what the note states of THIS visit: an earlier record's "review with
@@ -7067,13 +7192,12 @@ def _restore_return_with_results(
     home = _home(plan, wanted, (r"^plan\b", r"\bplan\b(?!.*\bprevious)", r"\bfollow"))
     if home is None:
         return
-    raw = next(
-        (_strip_lead_label(row) for row in texts.get(lines[0].label.split()[0], ()) if row), ""
-    )
-    raw = _clinical_raw(_INTERJECTION.sub("", raw.strip()).rstrip(" ."))
-    if not raw:
-        return
+    said = _spoken_raw(spoken_rows(plan), lines[0].label)
+    raw = _restorable(said) or ""
     labels = list(dict.fromkeys(line.label for line in lines))[:_MAX_STORED_CITATION_LABELS]
+    if not raw:
+        _unrestored(plan, gaps, home, labels, said)
+        return
     sentence = _spoken_third_person(plan, raw, labels)
     _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{', '.join(labels)}].")
 
@@ -7094,6 +7218,7 @@ def _restore_safety_net(
     wanted: Sequence[str],
     texts: Mapping[str, list[str]],
     returns: Sequence[_SpokenLine],
+    gaps: list[CoverageGap] | None = None,
 ) -> None:
     """Round 17 D14 (owner decision 2026-10-21) — "Please come back to me today with the results,
     and go to the emergency department if the pain comes at rest" [S51 E1]: once a later encounter
@@ -7105,9 +7230,9 @@ def _restore_safety_net(
     home = _home(plan, wanted, (r"\bfollow", r"^plan\b", r"\bplan\b(?!.*\bprevious)"))
     if home is None:
         return
+    rows = spoken_rows(plan)
     for line in returns:
-        label = line.label.split()[0]
-        raw = next((_strip_lead_label(row) for row in texts.get(label, ()) if row), "").strip()
+        raw = _spoken_raw(rows, line.label)
         pieces = [
             clause
             for sentence in re.split(r"(?<=[.!?])\s+", raw)
@@ -7116,9 +7241,11 @@ def _restore_safety_net(
         net = next((piece for piece in pieces if _SAFETY_NET.search(piece)), None)
         if net is None or _RETURN_WITH.search(_normalise(net)):
             continue
-        net = _clinical_raw(_INTERJECTION.sub("", net.strip()).rstrip(" ."))
-        if not net:
+        clinical = _restorable(net)
+        if not clinical:
+            _unrestored(plan, gaps, home, [line.label], net)
             continue
+        net = clinical
         sentence = _spoken_third_person(plan, net, [line.label])
         _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{line.label}].")
         return
@@ -7146,7 +7273,11 @@ _ORDER_WORD = re.compile(
 
 
 def _restore_spoken_orders(
-    plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
+    plan: NotePlanV1,
+    out: dict[str, str],
+    wanted: Sequence[str],
+    texts: Mapping[str, list[str]],
+    gaps: list[CoverageGap] | None = None,
 ) -> None:
     """Round 15 #3 — the current encounter's spoken referral or test order ("I am also referring
     you for a treadmill stress test next week", e2e r15 revisit: in no version's plan; "until the
@@ -7162,6 +7293,7 @@ def _restore_spoken_orders(
         return
     current = [_current_only(text) for text in out.values()]
     stated = [s.text for text in current for s in _sentences(text)]
+    rows = spoken_rows(plan)
     for line in _spoken_lines(plan, texts):
         label = line.label.split()[0]
         if (last is not None and line.seq not in (None, last)) or label in patient:
@@ -7179,7 +7311,7 @@ def _restore_spoken_orders(
             for s in stated
         ):
             continue
-        raw = next((_strip_lead_label(row) for row in texts.get(label, ()) if row), "").strip()
+        raw = _spoken_raw(rows, label)
         # The line's own sentence that orders it: "Good. I am ordering …" keeps only the order.
         own = next(
             (
@@ -7189,8 +7321,10 @@ def _restore_spoken_orders(
             ),
             raw,
         )
-        own = _clinical_raw(_INTERJECTION.sub("", own.strip()).rstrip(" ."))
+        said = own
+        own = _restorable(own) or ""
         if not own:
+            _unrestored(plan, gaps, home, [line.label], said)
             continue
         sentence = _spoken_third_person(plan, own, [line.label])
         if _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{line.label}]."):
@@ -7229,7 +7363,11 @@ def _start_clauses(own: str) -> str:
 
 
 def _restore_spoken_medication_starts(
-    plan: NotePlanV1, out: dict[str, str], wanted: Sequence[str], texts: Mapping[str, list[str]]
+    plan: NotePlanV1,
+    out: dict[str, str],
+    wanted: Sequence[str],
+    texts: Mapping[str, list[str]],
+    gaps: list[CoverageGap] | None = None,
 ) -> None:
     """TASK-1094 M3 — a medicine the current encounter's clinician started or changed at a dose
     ("I am starting you on aspirin 75 mg once daily", TASK-1093 new visit: in no section of the
@@ -7244,6 +7382,7 @@ def _restore_spoken_medication_starts(
     home = _home(plan, wanted, _START_HOMES)
     if home is None:
         return
+    rows = spoken_rows(plan)
     stated = [
         s.text
         for key, text in out.items()
@@ -7259,8 +7398,7 @@ def _restore_spoken_medication_starts(
             for s in stated
         ):
             continue
-        label = change.label.split()[0]
-        raw = next((_strip_lead_label(row) for row in texts.get(label, ()) if row), "").strip()
+        raw = _spoken_raw(rows, change.label)
         own = next(
             (
                 piece
@@ -7271,8 +7409,10 @@ def _restore_spoken_medication_starts(
         )
         if own is None:
             continue
-        own = _clinical_raw(_INTERJECTION.sub("", _start_clauses(own.strip())).rstrip(" ."))
+        said = _start_clauses(own.strip())
+        own = _restorable(said) or ""
         if not own:
+            _unrestored(plan, gaps, home, [change.label], said)
             continue
         sentence = _spoken_third_person(plan, own, [change.label])
         if _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{change.label}]."):
@@ -7442,7 +7582,10 @@ def _restore_spoken_negatives(
 
 
 def restore_missing_facts(
-    plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
+    plan: NotePlanV1,
+    sections: Mapping[str, str],
+    keys: Sequence[str],
+    gaps: list[CoverageGap] | None = None,
 ) -> tuple[dict[str, str], list[str]]:
     """The note with each critical fact it still leaves out written into its home section from
     the ledger, cited — read on the note without its earlier-record sentences, so a clinic line
@@ -7476,15 +7619,16 @@ def restore_missing_facts(
                 continue
             if _restore_into(out, gap.section_key, sentence):
                 restored.append(gap.fact_id)
-    _restore_today_lines(plan, out, view, wanted, texts, restored, cut)
-    _restore_follow_up(plan, out, wanted, texts)
+    # TASK-1096 P1 (OD-1) — what a restorer cannot state clinically is added to ``gaps``.
+    _restore_today_lines(plan, out, view, wanted, texts, restored, cut, gaps)
+    _restore_follow_up(plan, out, wanted, texts, gaps)
     # TASK-1078 items 4 + 6 — today's spoken result, and "come back with the results".
-    _restore_spoken_results(plan, out, wanted, texts)
-    _restore_return_with_results(plan, out, wanted, texts)
+    _restore_spoken_results(plan, out, wanted, texts, gaps)
+    _restore_return_with_results(plan, out, wanted, texts, gaps)
     # Round 15 #3 — and today's spoken referral / test order.
-    _restore_spoken_orders(plan, out, wanted, texts)
+    _restore_spoken_orders(plan, out, wanted, texts, gaps)
     # TASK-1094 M3 — today's spoken prescription start, and the patient's pertinent negatives.
-    _restore_spoken_medication_starts(plan, out, wanted, texts)
+    _restore_spoken_medication_starts(plan, out, wanted, texts, gaps)
     _restore_spoken_negatives(plan, out, wanted, texts)
     times, _ = _encounters(plan)
     last = max(times) if times else None

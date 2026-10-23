@@ -51,6 +51,7 @@ from __future__ import annotations
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from harness.services.note_plan.models import (
     CoverageCitationCounts,
@@ -59,6 +60,7 @@ from harness.services.note_plan.models import (
     CoverageNumberCounts,
     CoverageResultV1,
     CriticalFact,
+    NotePlanBlock,
     NotePlanV1,
 )
 from harness.services.note_plan.normalise import (
@@ -256,12 +258,41 @@ def _without_citations(text: str) -> str:
     return _BRACKET.sub(lambda m: " " if _LABEL_TOKEN.search(m.group("body")) else m.group(0), text)
 
 
-def _source_texts(plan: NotePlanV1) -> tuple[dict[str, list[str]], set[str]]:
-    """Each citation label → the rendered lines that carry it; plus the ledger fact ids (every fact
-    id a ledger line names — the current statement's and any earlier one folded onto it)."""
-    texts: dict[str, list[str]] = {}
+#: TASK-1096 P1 — where a source line comes from. A label names a line of THIS plan's transcript
+#: only when the line is the transcript's: the same-day prequel note and the earlier records cite
+#: their OWN consultation's labels ("[S3 E1]" of the morning visit), which collide with this
+#: encounter's (TASK-1095 §6.1).
+SourceProvenance = Literal["transcript", "ledger", "results", "draft", "same_day_prequel", "record"]
+_SAME_DAY_PREQUEL_KEY = "same_day_prequel"
+
+
+@dataclass(frozen=True)
+class SourceLine:
+    text: str
+    provenance: SourceProvenance
+    block_key: str
+
+
+def _provenance(block: NotePlanBlock) -> SourceProvenance:
+    if block.role in ("encounter_transcript", "attachment_transcript"):
+        return "transcript"
+    if block.role == "encounter_ledger":
+        return "ledger"
+    if block.role == "results":
+        return "results"
+    if block.role in ("draft_clinician", "draft_ai"):
+        return "draft"
+    return "same_day_prequel" if block.key == _SAME_DAY_PREQUEL_KEY else "record"
+
+
+def _source_lines(plan: NotePlanV1) -> tuple[dict[str, list[SourceLine]], set[str]]:
+    """Each citation label → the rendered lines that carry it, each with its provenance; plus the
+    ledger fact ids (every fact id a ledger line names — the current statement's and any earlier
+    one folded onto it)."""
+    lines_by_label: dict[str, list[SourceLine]] = {}
     ledger_facts: set[str] = set()
     for block in plan.blocks:
+        provenance = _provenance(block)
         for line in block.content.splitlines():
             labels: list[str] = []
             lead = _LEAD_LABEL.match(line)
@@ -273,12 +304,35 @@ def _source_texts(plan: NotePlanV1) -> tuple[dict[str, list[str]], set[str]]:
                 labels.extend(facts)
                 ledger_facts.update(facts)
             for label in dict.fromkeys(labels):
-                texts.setdefault(label, []).append(line)
+                lines_by_label.setdefault(label, []).append(SourceLine(line, provenance, block.key))
         # A citation of the block by its name cites every line of it.
         lines = [line for line in block.content.splitlines() if line.strip()]
         if lines:
-            texts.setdefault(f"{_BLOCK}{block.key}", []).extend(lines)
-    return texts, ledger_facts
+            lines_by_label.setdefault(f"{_BLOCK}{block.key}", []).extend(
+                SourceLine(line, provenance, block.key) for line in lines
+            )
+    return lines_by_label, ledger_facts
+
+
+def _source_texts(plan: NotePlanV1) -> tuple[dict[str, list[str]], set[str]]:
+    """Each citation label → the rendered lines that carry it, whatever their source (see
+    :func:`_source_lines`); plus the ledger fact ids."""
+    lines, ledger_facts = _source_lines(plan)
+    return {label: [line.text for line in found] for label, found in lines.items()}, ledger_facts
+
+
+def spoken_rows(plan: NotePlanV1) -> dict[str, str]:
+    """TASK-1096 P1 — each transcript label → the transcript row that IS that line (its lead label):
+    what was said in this plan's encounters, never a prequel or record sentence citing the same
+    label."""
+    rows: dict[str, str] = {}
+    for label, found in _source_lines(plan)[0].items():
+        for line in found:
+            lead = _LEAD_LABEL.match(line.text)
+            if line.provenance == "transcript" and lead and lead.group("label") == label:
+                rows.setdefault(label, line.text)
+                break
+    return rows
 
 
 def _inline_labels(text: str) -> list[str]:
