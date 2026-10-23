@@ -730,4 +730,15 @@ describe('TestTab — TASK-1094 (recent test runs stay current)', () => {
     emit('run.completed', { status: 'COMPLETED', durationMs: 5000, tokens: { in: 1, out: 1 } });
     await waitFor(() => expect(reads.count()).toBe(3));
   });
+
+  it('R2-D: re-reads once more shortly after the end, because the read model records the terminal status a moment after the stream shows it', async () => {
+    const reads = countRecentRunReads();
+    mountWithSlug();
+    await waitFor(() => expect(reads.count()).toBe(1));
+    await startRun();
+    emit('run.started', { kind: 'workflow', slug: 'scribe', versionNumber: 7 });
+    emit('run.failed', { status: 'FAILED', durationMs: 5, error: { code: 'INTERNAL_ERROR', message: 'An internal error occurred.' }, tokens: { in: 0, out: 0 } });
+    await waitFor(() => expect(reads.count()).toBe(3));
+    await waitFor(() => expect(reads.count()).toBe(4), { timeout: 4000 });
+  });
 });

@@ -128,6 +128,13 @@ function sourceText(source: unknown): string {
   return typeof source.path === 'string' ? source.path : '?';
 }
 
+/** `CODE — label`, then the cause (`error.detail`) in brackets — masked with the rest of the PHI (it may echo values). */
+function failureText(error: unknown, hidePhi: boolean | undefined): string {
+  const base = errorText(error);
+  const detail = isRecord(error) && typeof error.detail === 'string' ? error.detail.trim() : '';
+  return detail ? `${base} (${hidePhi ? MASK : detail})` : base;
+}
+
 function errorText(error: unknown): string {
   if (!isRecord(error)) return 'unknown error';
   return `${String(error.code ?? 'ERROR')} — ${String(error.message ?? '')}`.trim();
@@ -153,7 +160,7 @@ export function describeEvent(event: RunEvent, labelOf: (nodeId: string) => stri
     case 'run.completed':
       return `Completed in ${formatDuration(data.durationMs)}${data.degraded === true ? ' (degraded)' : ''}`;
     case 'run.failed':
-      return `${data.status === 'TIMED_OUT' ? 'Timed out' : 'Failed'}: ${errorText(data.error)}`;
+      return `${data.status === 'TIMED_OUT' ? 'Timed out' : 'Failed'}: ${failureText(data.error, options.hidePhi)}`;
     case 'run.cancelled':
       return `Cancelled${typeof data.reason === 'string' && data.reason ? `: ${options.hidePhi ? MASK : data.reason}` : ''}`;
     case 'run.resync':
@@ -185,7 +192,7 @@ export function describeEvent(event: RunEvent, labelOf: (nodeId: string) => stri
       return parts.join(' · ');
     }
     case 'node.failed':
-      return `Failed: ${errorText(data.error)}${data.willRetry === true ? ' Retrying.' : ''}`;
+      return `Failed: ${failureText(data.error, options.hidePhi)}${data.willRetry === true ? ' Retrying.' : ''}`;
     case 'output.text.delta':
       return `${String(data.field ?? 'text')} += ${value(data.text, 60)}`;
     case 'output.audio.delta':

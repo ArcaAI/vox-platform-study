@@ -272,9 +272,12 @@ function RunView_({ view, labelOf, variableStepIds, hidePhi, elapsedMs }: Execut
         </section>
       ) : null}
       {view.error ? (
-        <p className="text-destructive text-sm">
-          {view.error.code} — {view.error.message}
-        </p>
+        <div className="text-destructive text-sm">
+          <p>
+            {view.error.code} — {view.error.message}
+          </p>
+          {view.error.detail ? <p className="mt-1 font-mono text-xs break-words">{hidePhi ? PHI_MASK : view.error.detail}</p> : null}
+        </div>
       ) : null}
     </div>
   );

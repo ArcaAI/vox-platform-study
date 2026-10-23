@@ -185,6 +185,11 @@ describe('ModelResidencyScreen — layout', () => {
     expect(rail.closest('.overflow-y-auto')).not.toBeNull();
   });
 
+  it('R2-D: says in the footer that the screen refreshes every 10 s', async () => {
+    await renderScreen(makeCatalogue());
+    expect(screen.getByText(/auto-refresh every 10 s/)).toBeDefined();
+  });
+
   it('hides the attention strip when nothing needs attention', async () => {
     await renderScreen(makeCatalogue({ services: [{ ...STT, models: [LIVE_WHISPER] }] }));
     expect(screen.queryByRole('heading', { name: /Needs attention/ })).toBeNull();

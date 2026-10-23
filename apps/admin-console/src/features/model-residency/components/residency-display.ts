@@ -395,7 +395,9 @@ export function deriveAttentionItems(catalogue: ModelResidencyCatalogueResponse)
   const items: AttentionItem[] = [];
 
   for (const device of catalogue.devices) {
-    if (!device.overHeadroom) continue;
+    // Host memory is ONE resource however many agents report it (`cpu:<agent>`): it gets one row,
+    // built below from the tightest reading, never one identical-looking row per agent.
+    if (!device.overHeadroom || device.kind === 'cpu') continue;
     const { title } = splitDeviceLabel(device.label);
     const unattributed = device.unattributedBytes > 0 ? `${formatBytes(device.unattributedBytes)} on this card is not attributed to any model. ` : '';
     items.push({
@@ -406,6 +408,20 @@ export function deriveAttentionItems(catalogue: ModelResidencyCatalogueResponse)
       title: `${title} is past its headroom — ${formatBytes(device.freeBytes)} free, ${formatBytes(device.headroomBytes)} should stay free`,
       body: `${unattributed}A cold load here may fail or evict a live-path model.`,
       device,
+    });
+  }
+
+  const hostOver = catalogue.devices.filter((device) => device.overHeadroom && device.kind === 'cpu');
+  if (hostOver.length > 0) {
+    const tightest = hostOver.reduce((a, b) => (b.freeBytes < a.freeBytes ? b : a));
+    items.push({
+      key: 'host-memory',
+      kind: 'over_headroom',
+      severity: 'critical',
+      tag: 'Critical',
+      title: `Host memory is past its headroom — ${formatBytes(tightest.freeBytes)} free, ${formatBytes(tightest.headroomBytes)} should stay free`,
+      body: `A cold load on the host may fail or push other services into swap.${hostOver.length > 1 ? ` ${hostOver.length} host agents report it.` : ''}`,
+      device: tightest,
     });
   }
 
@@ -488,4 +504,16 @@ export function humanizeTaskLabel(task: string): string {
 export function suggestionVerb(action: string): string {
   const known: Record<string, string> = { load: 'Load', unload: 'Unload', pin: 'Pin', unpin: 'Unpin' };
   return known[action] ?? humanizeTaskLabel(action);
+}
+
+/**
+ * Keeps rows where the operator already sees them: rows in `previous` hold their relative order and
+ * a row that appears later goes BELOW them (even a more critical one), so a late arrival never
+ * pushes the row — or the Load / Unload button under it — the pointer is on. Rows that vanished
+ * drop out; one that comes back is a newcomer again.
+ */
+export function stableAttentionOrder(items: AttentionItem[], previous: readonly string[]): AttentionItem[] {
+  const position = new Map(previous.map((key, index) => [key, index]));
+  const known = items.filter((item) => position.has(item.key)).sort((a, b) => position.get(a.key)! - position.get(b.key)!);
+  return [...known, ...items.filter((item) => !position.has(item.key))];
 }
