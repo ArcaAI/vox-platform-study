@@ -103,7 +103,7 @@ describe('R20-5 — the current encounter’s clinician notes are this visit’s
 
 describe('R20-8 — encounter metadata is a structured input the metadata sections use', () => {
   it('states the registration number, review date and clinician and names the headings to write them under', async () => {
-    const block = await today(snapshot({ identity: { patientRegNo: 'REG-4471', clinicianName: 'Dr ANEESH SUGUNAN' } }));
+    const block = await today(snapshot({ identity: { patientRegNo: 'REG-4471', consultantName: 'Dr ANEESH SUGUNAN' } }));
     expect(block).toContain('Hospital/visit number: REG-4471');
     expect(block).toContain('Date of review: 2026-10-22');
     expect(block).toContain('Under Patient Identifiers write');
@@ -112,7 +112,7 @@ describe('R20-8 — encounter metadata is a structured input the metadata sectio
   });
 
   it('states nothing it was not given (no invented identifier)', async () => {
-    const block = await today(snapshot({ identity: { clinicianName: 'Dr ANEESH SUGUNAN' } }));
+    const block = await today(snapshot({ identity: { consultantName: 'Dr ANEESH SUGUNAN' } }));
     expect(block).not.toContain('Hospital/visit number');
     expect(block).toContain('Prepared by: Dr ANEESH SUGUNAN');
   });
