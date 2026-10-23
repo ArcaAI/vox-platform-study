@@ -539,11 +539,11 @@ def _gap(
     where = "the earlier records" if check_only else "the sources"
     if emptied:
         lead = (
-            f"{title} was written as not discussed, but {REGRESSION_PHRASE} stated it from {where} "
-            f"({terms})."
+            f"Removed from {title}: everything {REGRESSION_PHRASE} stated from {where} ({terms}); "
+            "it is now written as not discussed."
         )
     else:
-        lead = f"{title} no longer states what {REGRESSION_PHRASE} stated from {where}: {terms}."
+        lead = f"Removed from {title}: {terms}, which {REGRESSION_PHRASE} stated from {where}."
     if check_only:
         fix = "Check it against the earlier records and write what still holds before signing."
     else:
@@ -758,7 +758,7 @@ def _order_gap(plan: NotePlanV1, key: str, drugs: Sequence[str]) -> CoverageGap:
         kind="ungrounded",
         section_key=key,
         detail=(
-            f"{title} no longer states the medication orders {REGRESSION_PHRASE} stated "
+            f"Removed from {title}: the medication orders {REGRESSION_PHRASE} stated "
             f"{ORDER_PHRASE}: {named}. Restore them from the consultation before signing."
         ),
     )
@@ -799,7 +799,7 @@ def regression_gaps(
     ground = _grounding(plan)
     current_seq = _current_encounter(plan)
     note_words, note_numbers = _note_terms(current)
-    wanted = set(keys)
+    wanted = set(keys) - preserved_keys(plan)
     gaps: list[CoverageGap] = []
     previous = _without_false_claims(plan, previous)
     for heading in plan.headings:
@@ -928,7 +928,7 @@ def _advice_gap(plan: NotePlanV1, key: str, statements: Sequence[_Statement]) ->
         kind="ungrounded",
         section_key=key,
         detail=(
-            f"{title} no longer states the advice {REGRESSION_PHRASE} stated from the sources: "
+            f"Removed from {title}: the advice {REGRESSION_PHRASE} stated from the sources: "
             f"{quoted}. Restore it from the consultation before signing."
         ),
     )
@@ -1060,7 +1060,7 @@ def restore_lost_statements(
     ground = _grounding(plan)
     current_seq = _current_encounter(plan)
     note_words, note_numbers = _note_terms(current)
-    wanted = set(keys)
+    wanted = set(keys) - preserved_keys(plan)
     restored: dict[str, str] = {}
     # TASK-1094 M2 — statements a demographics section held that belong to another section, by the
     # section of the note that cites their lines (written after the loop, in that section).
@@ -1208,6 +1208,14 @@ async def regression_guard_enabled() -> bool:
     except Exception:  # noqa: BLE001 — an unreadable control plane keeps the guard on
         return True
     return value is not False
+
+
+def preserved_keys(plan: NotePlanV1) -> set[str]:
+    """TASK-1094 R3-B — the sections the plan carries verbatim from the latest note version: a
+    section regenerate's untouched headings, a full regenerate's clinician-edited ones. They are the
+    clinician's (or the stored note's) text, never this run's, so they are never lost and never
+    written back."""
+    return set(plan.preserve.section_keys) if plan.preserve else set()
 
 
 def is_regression_gap(gap: CoverageGap) -> bool:

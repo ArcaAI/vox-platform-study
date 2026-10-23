@@ -226,8 +226,10 @@ class NotePlanV1(_Wire):
         preserved = list(self.preserve.section_keys) if self.preserve else []
         if set(preserved) & set(called):
             raise ValueError("note plan both preserves and regenerates a heading")
-        if self.mode == "final" and set(called) != set(heading_keys):
-            raise ValueError("a final note plan must write every heading")
+        # TASK-1094 R3-B — a full regenerate PRESERVES the clinician-edited sections (kept word for
+        # word); every other heading it still writes.
+        if self.mode == "final" and set(called) | set(preserved) != set(heading_keys):
+            raise ValueError("a final note plan must write or preserve every heading")
         if self.mode == "section_regen":
             if self.preserve is None:
                 raise ValueError("a section_regen note plan must name what it preserves")
