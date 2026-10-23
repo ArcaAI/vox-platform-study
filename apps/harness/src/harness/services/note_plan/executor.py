@@ -801,7 +801,11 @@ async def execute_plan(
     # TASK-1076 item 3 — a critical fact the repair still left out (e2e r5 L3 B: the metformin
     # increase, the follow-up — only in the code-built Today box) is written into its home section
     # from the ledger, cited; then the coverage is settled on the note as it is stored.
-    restored, _ = restore_missing_facts(plan, {**preserved, **generated}, written)
+    # TASK-1096 P1 (OD-1) — speech a restorer cannot state clinically is raised, not written.
+    restore_gaps: list[CoverageGap] = []
+    restored, _ = restore_missing_facts(
+        plan, {**preserved, **generated}, written, gaps=restore_gaps
+    )
     generated.update({key: restored[key] for key in written})
     # TASK-1079 r12 — what the previous version stated and the one repair still left out (e2e
     # r12b: "Sugars are high", a dated clinic record) is written back as that version wrote it,
@@ -825,7 +829,7 @@ async def execute_plan(
     ruled = enforce_template_rules(plan, {**preserved, **generated}, written, template, dates=False)
     generated.update({key: ruled[key] for key in written})
     coverage = settle_coverage(
-        plan, coverage, before, {**preserved, **generated}, written, post.gaps
+        plan, coverage, before, {**preserved, **generated}, written, [*post.gaps, *restore_gaps]
     )
     coverage = drop_closed_gaps(coverage, closed_stale)
     # TASK-1092 w4a F1 — without a fact ledger the coverage is never re-checked: its stale-dose
