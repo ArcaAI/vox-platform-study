@@ -3,8 +3,8 @@
  * constructor slots 7 and 8, right after the CLS service):
  *
  *  - `IConsultationEncounterService` — the episode's encounters. `open` matches an encounter by its
- *    `externalRef`, appends one to the open consultation, or creates the consultation together
- *    with encounter 1. The double creates through the spec's own consultation repository, so a
+ *    `externalRef`, stages one on the open consultation, or creates the consultation with its
+ *    encounter 1 STAGED (TASK-1094 round 2: no encounter row until the first recording start). The double creates through the spec's own consultation repository, so a
  *    spec that asserts on `consultationRepository.create` keeps observing the write.
  *  - `IConsultationLifecycleService` — the lifecycle commands (start / stop / close / reopen …) the
  *    deprecated `ConsultationService` methods delegate to.
@@ -12,10 +12,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { vi } from 'vitest';
 import { ConsultationEntity } from '@arcaai/domains';
+import { withPendingEncounter } from '../open-markers';
 
 export interface EncounterServiceDouble {
   matchExternalRef: ReturnType<typeof vi.fn>;
   createConsultation: ReturnType<typeof vi.fn>;
+  startStagedEncounter: ReturnType<typeof vi.fn>;
   appendEncounter: ReturnType<typeof vi.fn>;
   isPastAutoClose: ReturnType<typeof vi.fn>;
   currentEncounter: ReturnType<typeof vi.fn>;
@@ -51,13 +53,20 @@ export function encounterServiceDouble(consultationRepository: {
   consultationRepository.findLatestClosedByKey ??= vi.fn().mockResolvedValue(null);
   return {
     matchExternalRef: vi.fn().mockResolvedValue({ own: null, conflict: false }),
+    // TASK-1094 round 2 — as the real service: encounter 1 is staged on the row, no encounter is written.
     createConsultation: vi.fn(async (consultation: any, first: { visitType: string; externalRef: string | null }) => {
+      consultation.metadata = withPendingEncounter(consultation.metadata, {
+        seq: consultation.currentEncounterSeq ?? 1,
+        externalRef: first.externalRef,
+        visitType: first.visitType === 'new-visit' ? 'new-visit' : 'revisit',
+      });
       const saved = (await consultationRepository.create?.(consultation)) ?? consultation;
       // The persisted row: a spec's create double may answer the bare props it was given, but a
       // row read back from the database always carries the lifecycle columns' defaults.
       const row = saved instanceof ConsultationEntity ? saved : new ConsultationEntity(saved);
-      return { consultation: row, encounter: encounterOf(row, 1, first) };
+      return { consultation: row, encounter: null };
     }),
+    startStagedEncounter: vi.fn().mockResolvedValue(null),
     appendEncounter: vi.fn(async (consultation: any, next: { visitType: string; externalRef: string | null }) => ({
       consultation,
       encounter: encounterOf(consultation, (consultation?.currentEncounterSeq ?? 1) + 1, next),

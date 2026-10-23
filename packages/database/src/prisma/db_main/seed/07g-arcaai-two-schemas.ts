@@ -220,6 +220,9 @@ export const ARCAAI_CONSULTATION_SCRIBE_DEFINITION: Record<string, unknown> = {
           event_id: { type: 'string', minLength: 1, description: 'The external encounter/event id.' },
           department_code: { type: 'string', minLength: 1, description: 'Department code as registered in HOPE (GEN, BREN, …).' },
           department_name: { type: 'string', description: 'Display name; informational.' },
+          // TASK-1094 D4 (owner) — the consultant's display name as the client shows it (e.g. the EMR's
+          // "Dr. ANEESH SUGUNAN"); the note's "Prepared by". Optional: absent ⇒ no preparer is stated.
+          consultant_name: { type: 'string', description: "The consultant's display name as the client shows it; the note's preparer." },
           visit_type: { type: 'string', enum: ['new-visit', 'revisit'] },
         },
         required: ['doctor_id', 'event_id', 'department_code', 'visit_type'],

@@ -39,6 +39,8 @@ import type { ContextItemEntity, ContextItemRepository } from '@arcaai/domains';
 
 /** The kind keys every prompt surface reads. Both are declared by the tenant's scribe schema. */
 export const CLIENT_VITALS_KIND_KEY = 'vitals';
+/** TASK-1094 D4 — the client's `encounter` kind (who, where, which visit; `consultant_name` = the note's preparer). */
+export const CLIENT_ENCOUNTER_KIND_KEY = 'encounter';
 export const CLIENT_PREVIOUS_CASE_NOTES_KIND_KEY = 'previous_case_notes';
 /**
  * TASK-1020 (OD-6) — the client's lab/investigation results, when its EMR has them. Read by its OWN
@@ -422,6 +424,19 @@ export class ClientClinicalContextReader {
       this.testResultsInFlight.set(consultationId, pending);
     }
     return pending;
+  }
+
+  /**
+   * TASK-1094 D4 — the newest `encounter` item's payload as the client sent it, or `null`. Not
+   * memoised and not part of {@link read} (its round trips are pinned); one read per caller. Never throws.
+   */
+  async readEncounter(consultationId: string): Promise<Record<string, unknown> | null> {
+    if (!this.repository?.findLatestByKindKey) return null;
+    try {
+      return await this.payloadOf(await this.repository.findLatestByKindKey(consultationId, CLIENT_ENCOUNTER_KIND_KEY));
+    } catch {
+      return null;
+    }
   }
 
   private async loadTestResults(consultationId: string): Promise<string> {

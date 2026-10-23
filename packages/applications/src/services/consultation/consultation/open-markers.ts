@@ -129,14 +129,21 @@ export function resolveVisitTypeKey(
 }
 
 /**
- * TASK-1094 (owner OD-4) — the encounter an `open` STAGED instead of appending. Opening the screen
- * must not start an encounter or end the previous one; the encounter is appended by the first
- * recording start (`ConsultationLifecycleService.start`), which clears this marker in the same
- * versioned write. No PHI: the caller's encounter id and the visit type only.
+ * TASK-1094 (owner OD-4) — the encounter an `open` STAGED instead of creating it. Opening the screen
+ * never starts an encounter (or ends the previous one): a NEW consultation is written with its
+ * encounter 1 staged, and an open consultation gets its NEXT encounter staged. The first recording
+ * start begins it (`ConsultationLifecycleService.start` → `startStagedEncounter`), clearing this
+ * marker in the same versioned write. No PHI: the caller's encounter id, the visit type and the seq.
+ *
+ * `seq` is the encounter the marker stands for: equal to `Consultation.currentEncounterSeq` when the
+ * consultation has NO encounter row yet (its first encounter is staged), `currentEncounterSeq + 1`
+ * for a next encounter. A marker written before the seq was recorded (`seq: null`) is a next one.
  */
 export const CONSULTATION_PENDING_ENCOUNTER_MARKER = 'pendingEncounter';
 
 export interface PendingEncounterMarker {
+  /** The staged encounter's seq; `null` on a marker that predates it (= the next encounter). */
+  seq?: number | null;
   externalRef: string | null;
   visitType: ConsultationVisitTypeKey;
 }
@@ -148,13 +155,30 @@ export function readPendingEncounter(metadata: unknown): PendingEncounterMarker 
   if (!isPlainObject(value)) return null;
   const externalRef = typeof value.externalRef === 'string' && value.externalRef.length > 0 ? value.externalRef : null;
   const visitType = value.visitType === 'new-visit' ? 'new-visit' : 'revisit';
-  return { externalRef, visitType };
+  const seq = typeof value.seq === 'number' && Number.isInteger(value.seq) && value.seq > 0 ? value.seq : null;
+  return { seq, externalRef, visitType };
+}
+
+/** The seq the staged encounter will have: the marker's own, else the next one. */
+export function pendingEncounterSeq(pending: PendingEncounterMarker, currentEncounterSeq: number): number {
+  return pending.seq ?? currentEncounterSeq + 1;
+}
+
+/** True when the staged encounter is the consultation's FIRST one (no encounter row exists yet). */
+export function isFirstEncounterPending(consultation: { metadata?: unknown; currentEncounterSeq: number }): boolean {
+  const pending = readPendingEncounter(consultation.metadata);
+  return pending !== null && pendingEncounterSeq(pending, consultation.currentEncounterSeq) === consultation.currentEncounterSeq;
 }
 
 /** Set (or, with `null`, remove) the staged encounter, preserving every other key. */
 export function withPendingEncounter(metadata: unknown, pending: PendingEncounterMarker | null): Record<string, unknown> {
   const next: Record<string, unknown> = { ...(isPlainObject(metadata) ? metadata : {}) };
-  if (pending) next[CONSULTATION_PENDING_ENCOUNTER_MARKER] = { externalRef: pending.externalRef, visitType: pending.visitType };
-  else delete next[CONSULTATION_PENDING_ENCOUNTER_MARKER];
+  if (pending) {
+    next[CONSULTATION_PENDING_ENCOUNTER_MARKER] = {
+      ...(typeof pending.seq === 'number' ? { seq: pending.seq } : {}),
+      externalRef: pending.externalRef,
+      visitType: pending.visitType,
+    };
+  } else delete next[CONSULTATION_PENDING_ENCOUNTER_MARKER];
   return next;
 }

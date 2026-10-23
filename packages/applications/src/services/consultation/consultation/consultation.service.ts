@@ -73,6 +73,8 @@ import { readSpokenLanguageMode, withSummaryLanguage } from './summary-language'
 import {
   type ConsultationVisitTypeKey,
   readExternalRef,
+  isFirstEncounterPending,
+  pendingEncounterSeq,
   readPendingEncounter,
   readRecordedVisitType,
   resolveVisitTypeKey,
@@ -1438,18 +1440,33 @@ export class ConsultationService extends BaseService implements IConsultationSer
         status: open.status,
       });
     }
-    // A second encounter is a return visit by definition (see `appendEncounter`).
-    const visitType = (this.visitTypes ?? DEFAULT_VISIT_TYPE_SERVICE).forConsultation(tenantId, { isFollowUp: true }).key as ConsultationVisitTypeKey;
     const staged = readPendingEncounter(open.metadata);
+    // Round 2 (owner OD-4, final) — the consultation's FIRST encounter is itself still staged (it was
+    // opened and never recorded): this open is for that encounter, never a next one on top of an
+    // encounter that does not exist. The same ref is a re-open; a new ref re-stages encounter 1, so
+    // no empty encounter is ever left behind. Its visit type is the consultation's own.
+    const firstPending = staged !== null && isFirstEncounterPending(open);
+    // A second encounter is a return visit by definition (see `appendEncounter`).
+    const visitType = firstPending
+      ? staged.visitType
+      : ((this.visitTypes ?? DEFAULT_VISIT_TYPE_SERVICE).forConsultation(tenantId, { isFollowUp: true }).key as ConsultationVisitTypeKey);
+    const seq = firstPending ? open.currentEncounterSeq : open.currentEncounterSeq + 1;
     let consultation = open;
-    if (!staged || staged.externalRef !== externalRef || staged.visitType !== visitType) {
-      open.metadata = withPendingEncounter(open.metadata, { externalRef, visitType }) as typeof open.metadata;
+    if (
+      !staged ||
+      staged.externalRef !== externalRef ||
+      staged.visitType !== visitType ||
+      pendingEncounterSeq(staged, open.currentEncounterSeq) !== seq
+    ) {
+      open.metadata = withPendingEncounter(open.metadata, { seq, externalRef, visitType }) as typeof open.metadata;
+      // The consultation's own ref is its first encounter's (TASK-1020 column + unique index).
+      if (firstPending) open.externalRef = externalRef;
       consultation = await this.consultationRepository.updateWithVersion(open.id, open, open.version);
     }
     if (request.context) {
       await this.persistOpenContext(consultation, withStatedVisitType(request.context, openContext, visitType), openContext, {
         skipUnchanged: true,
-        encounterSeq: consultation.currentEncounterSeq + 1,
+        encounterSeq: seq,
       });
     }
     if (declaredLanguageMode && normalizeStoredMode(readSpokenLanguageMode(consultation)) !== declaredLanguageMode) {
@@ -1506,7 +1523,12 @@ export class ConsultationService extends BaseService implements IConsultationSer
     return this.respond(existing, false, false);
   }
 
-  /** No non-closed consultation for the key: a new one, with encounter 1. */
+  /**
+   * No non-closed consultation for the key: a new one, with its encounter 1 STAGED (TASK-1094 round 2,
+   * owner OD-4 final) — no encounter row until the first recording start begins it. The validated
+   * context (the earlier case notes) is still written and the governing workflow still dispatched
+   * here, so the pre-summary is ready before recording.
+   */
   private async createEpisode(input: OpenEpisodeInput): Promise<ConsultationResponse> {
     const { tenantId, userId, request, openContext, declaredLanguageMode, appointmentDate, metadata, externalRef, openKey } = input;
 

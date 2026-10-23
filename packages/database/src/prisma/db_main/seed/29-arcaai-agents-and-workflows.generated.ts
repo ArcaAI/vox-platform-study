@@ -94,6 +94,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                             "type": "string",
                             "description": "Display name; informational."
                           },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
+                          },
                           "visit_type": {
                             "type": "string",
                             "enum": [
@@ -1060,7 +1064,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "35ac9c7c79b683a2890f0b02ff0cf5379bcaec7799ee59ef3cb95ee6a4e54e83"
+      "checksum": "4481f4a95c45e0ba5baca3928e7d9cd0884848071634e3fcb8d017195bf62c78"
     }
   },
   "ARCAAI:arcaai-surg-consultation": {
@@ -1143,6 +1147,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                           "department_name": {
                             "type": "string",
                             "description": "Display name; informational."
+                          },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
                           },
                           "visit_type": {
                             "type": "string",
@@ -2110,7 +2118,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "501f4146ffdebdc591e6b104ad7df49a1ab073ff2feefa208c08454042adc440"
+      "checksum": "da9a16ea1215a5b827ba507872292682ecba19ac4b8a5bf62b75b9b57bfef6a0"
     }
   },
   "ARCAAI:arcaai-rheum-consultation": {
@@ -2193,6 +2201,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                           "department_name": {
                             "type": "string",
                             "description": "Display name; informational."
+                          },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
                           },
                           "visit_type": {
                             "type": "string",
@@ -3160,7 +3172,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "7b50bdfb611ad97a3a33e2053d1af70dd3cc41d30838f8f69ab808148cdd3d7f"
+      "checksum": "3ad2c7c24452854600047e7f686e4a811395f86ed22a51bb2c7c865ab112dfff"
     }
   },
   "ARCAAI:arcaai-neur-consultation": {
@@ -3243,6 +3255,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                           "department_name": {
                             "type": "string",
                             "description": "Display name; informational."
+                          },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
                           },
                           "visit_type": {
                             "type": "string",
@@ -4210,7 +4226,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "29b2baa4d002d765bcb9eab33126662247f64aa275eda9419a6a379cacbe15bf"
+      "checksum": "5c60c65df5e29ecbc6116aa2d86bcfca987ed0b9bf703229db57282facbf76ad"
     }
   },
   "ARCAAI:arcaai-orth-consultation": {
@@ -4293,6 +4309,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                           "department_name": {
                             "type": "string",
                             "description": "Display name; informational."
+                          },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
                           },
                           "visit_type": {
                             "type": "string",
@@ -5260,7 +5280,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "31e4871f7d9ce46e40b52a2db0705a8d4728f14f5aa385d17fde1eb2e7fc06e9"
+      "checksum": "836b703356a27cc7c8003d4c87e6b43b54260c305d96bb3278b4878d7f105d1d"
     }
   },
   "ARCAAI:arcaai-heme-consultation": {
@@ -5343,6 +5363,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                           "department_name": {
                             "type": "string",
                             "description": "Display name; informational."
+                          },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
                           },
                           "visit_type": {
                             "type": "string",
@@ -6310,7 +6334,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "07c097c9749300e0f060f38ab6fa973cea451c9c60c672fe21c4b1796fde675f"
+      "checksum": "4a98d56b84d602e2e3157de9d60c0e5ab48d95e09b82426821861096231d52dd"
     }
   },
   "ARCAAI:arcaai-bren-consultation": {
@@ -6393,6 +6417,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                           "department_name": {
                             "type": "string",
                             "description": "Display name; informational."
+                          },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
                           },
                           "visit_type": {
                             "type": "string",
@@ -7360,7 +7388,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "d48ab697ee753e80f2953a79e3cc067eb8b03b3da75569cf73a533677056878c"
+      "checksum": "5d5e7535856aec3d5e29b8c6b2c52dcb3909a414e790dc146b27ce5bb7929e4d"
     }
   },
   "ARCAAI:arcaai-derm-consultation": {
@@ -7443,6 +7471,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                           "department_name": {
                             "type": "string",
                             "description": "Display name; informational."
+                          },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
                           },
                           "visit_type": {
                             "type": "string",
@@ -8410,7 +8442,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "aeefcd2e9a7206b2588a0a37d5b0d8ffd6830f1bd4165077427e2cf93e6d89a6"
+      "checksum": "868923965635462094b6ebdd6cff71663e46d686c475be01f9f202f306f428ef"
     }
   },
   "ARCAAI:arcaai-diet-consultation": {
@@ -8493,6 +8525,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                           "department_name": {
                             "type": "string",
                             "description": "Display name; informational."
+                          },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
                           },
                           "visit_type": {
                             "type": "string",
@@ -9460,7 +9496,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "b25895319ca5b2832b41a20db5d61096db45b99eb5df3af57e0a0ae93c9aa9e7"
+      "checksum": "19ac39b9877073a0c8d65d39c1c6bf351e7220670cd3d9752fc4b062860733d5"
     }
   },
   "ARCAAI:arcaai-neph-consultation": {
@@ -9543,6 +9579,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                           "department_name": {
                             "type": "string",
                             "description": "Display name; informational."
+                          },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
                           },
                           "visit_type": {
                             "type": "string",
@@ -10510,7 +10550,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "d15a42b944bb0866c67f599cfe6f4962d58d44dec587a7ff6f1302230672c271"
+      "checksum": "1b18edaa7b7390939354f252b4bab971839e48eacbe5d855aec617e833df0a4a"
     }
   },
   "ARCAAI:arcaai-sonc-consultation": {
@@ -10593,6 +10633,10 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                           "department_name": {
                             "type": "string",
                             "description": "Display name; informational."
+                          },
+                          "consultant_name": {
+                            "type": "string",
+                            "description": "The consultant's display name as the client shows it; the note's preparer."
                           },
                           "visit_type": {
                             "type": "string",
@@ -11560,7 +11604,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "273070abb7caceeced178450fef1e3656af28f828cdf7a33da0323a284612f7a"
+      "checksum": "1af384faeb8ad3af774f5f3878e620659f2f561e818e95e2236cbd2da6307f04"
     }
   }
 };

@@ -220,6 +220,13 @@ describe('TASK-951 — schema 2, the consultation scribe (R1/R3)', () => {
     expect(properties.visit_type!.enum).toEqual(['new-visit', 'revisit']);
   });
 
+  it('TASK-1094 D4: `encounter` declares an OPTIONAL `consultant_name` — the note\'s "Prepared by" — and still requires only the four markers', () => {
+    const encounter = kind(ARCAAI_CONSULTATION_SCRIBE_DEFINITION, 'encounter');
+    const properties = encounter.fields.properties as Record<string, Record<string, unknown>>;
+    expect(properties.consultant_name).toMatchObject({ type: 'string' });
+    expect(encounter.fields.required).not.toContain('consultant_name');
+  });
+
   it('the identity marker is what the REAL derivation reads off the definition', () => {
     expect(userIdentityBindingFromDefinition(ARCAAI_CONSULTATION_SCRIBE_DEFINITION)).toEqual({ kindKey: 'encounter', field: 'doctor_id' });
   });

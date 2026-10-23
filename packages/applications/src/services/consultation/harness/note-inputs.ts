@@ -40,17 +40,29 @@ export function clinicianNoteResults(
 
 /**
  * R20-8 — the encounter metadata the template's metadata sections are sourced from: the registration
- * number the client supplied at open (`consultation.metadata.patientRegNo`) and the clinician's name.
- * `null` when the consultation supplies neither — nothing is constructed.
+ * number the client supplied at open (`consultation.metadata.patientRegNo`), the clinician's name, and
+ * (TASK-1094 D4, owner) the consultant name the client sent for the encounter
+ * (`context.encounter.consultant_name`) — the only name the note's "Prepared by" uses.
+ * `null` when the consultation supplies none of them — nothing is constructed.
  */
-export function noteIdentityOf(consultation: { metadata?: unknown }, clinicianName: string | null): NoteIdentity | null {
+export function noteIdentityOf(
+  consultation: { metadata?: unknown },
+  clinicianName: string | null,
+  encounter?: Record<string, unknown> | null,
+): (NoteIdentity & { consultantName?: string | null }) | null {
   const metadata = consultation.metadata;
   const raw =
     metadata !== null && typeof metadata === 'object' && !Array.isArray(metadata) ? (metadata as Record<string, unknown>).patientRegNo : undefined;
   const patientRegNo = typeof raw === 'string' && raw.trim() ? raw.trim() : null;
   const name = clinicianName?.trim() || null;
-  if (!patientRegNo && !name) return null;
-  return { ...(patientRegNo ? { patientRegNo } : {}), ...(name ? { clinicianName: name } : {}) };
+  const sent = encounter?.consultant_name;
+  const consultantName = typeof sent === 'string' && sent.trim() ? sent.trim() : null;
+  if (!patientRegNo && !name && !consultantName) return null;
+  return {
+    ...(patientRegNo ? { patientRegNo } : {}),
+    ...(name ? { clinicianName: name } : {}),
+    ...(consultantName ? { consultantName } : {}),
+  };
 }
 
 /** The consultation's clinician: the profile's first and last name, else the username. Never throws. */

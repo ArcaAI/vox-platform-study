@@ -35,7 +35,7 @@ import { ConsultationPipelineEvent, type EncounterStoppedPayload } from '../even
 import { ITranscriptRecordService, ITranscriptRecordServiceToken } from '../transcript-record/ITranscriptRecordService';
 import { TRANSCRIPT_RECORD_MARKER_TTL_SECONDS, encounterStoppedRedisKey } from '../transcript-record/transcript-record.keys';
 import { IConsultationEncounterService, IConsultationEncounterServiceToken } from '../encounter/IConsultationEncounterService';
-import { readPendingEncounter, withPendingEncounter, withVisitTypeMarker } from '../consultation/open-markers';
+import { pendingEncounterSeq, readPendingEncounter } from '../consultation/open-markers';
 import { IConsentGrantService } from '../../consent/IConsentGrantService';
 import { resolveAttributedActor } from './attributed-actor';
 import { guardrailHoldPausedCapture, toCaptureState, withGuardrailHoldPausedCapture } from './capture-state';
@@ -98,7 +98,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     // The episode facts a consultation response carries; unwired ⇒ the row alone.
     @Optional()
     @Inject(IConsultationEncounterServiceToken)
-    private readonly encounterService?: Pick<IConsultationEncounterService, 'lifecycleView' | 'appendEncounter'>,
+    private readonly encounterService?: Pick<IConsultationEncounterService, 'lifecycleView' | 'startStagedEncounter'>,
     // The once-only claim on `EncounterStopped` (SET NX), shared with the transcript record's
     // session-final path. Unwired ⇒ `stop` announces the encounter unconditionally.
     @Optional() @Inject(IRedisCacheService) private readonly markers?: Pick<IRedisCacheService, 'eval'>,
@@ -108,7 +108,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     @Optional() private readonly userRoleAssignmentRepository?: UserRoleAssignmentRepository,
     @Optional() private readonly userDepartmentRepository?: UserDepartmentRepository,
     @Optional() private readonly userRepository?: UserRepository,
-    // TASK-1094 (owner): consent is recorded PER ENCOUNTER, when a staged encounter starts.
+    // TASK-1094 (owner): consent is recorded PER ENCOUNTER, at the start that begins it.
     @Optional() @Inject(IConsentGrantService) private readonly consentGrantService?: IConsentGrantService,
   ) {
     super();
@@ -169,38 +169,41 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
   }
 
   /**
-   * TASK-1094 (owner OD-4) — `open` STAGES the next encounter (`metadata.pendingEncounter`) instead
-   * of appending it, so opening the screen neither starts an encounter nor ends the previous one.
-   * The first recording start is where the encounter begins: append it here, clearing the marker in
-   * the same versioned write. A PAUSED capture being resumed is the current encounter, never a new
-   * one. Unwired encounter service ⇒ the marker is left alone and the current encounter records.
+   * TASK-1094 (owner OD-4) — `open` STAGES the encounter (`metadata.pendingEncounter`) instead of
+   * creating it: encounter 1 of a new consultation, or the next encounter of an open one. Opening the
+   * screen therefore neither starts an encounter nor ends the previous one; the first recording
+   * start begins it here, through the encounter service (which clears the marker in the same
+   * versioned write). A PAUSED capture being resumed is the current encounter, never a new one.
+   *
+   * Consent is recorded PER ENCOUNTER at this start (owner), BEFORE the encounter is written: a
+   * consent write that fails leaves no encounter without its record, and the start is retryable.
+   * Unwired encounter service ⇒ the marker is left alone and the current encounter records.
    */
   private async appendStagedEncounter(consultation: ConsultationEntity): Promise<ConsultationEntity> {
     const staged = readPendingEncounter(consultation.metadata);
     if (!staged) return consultation;
     if (consultation.status !== ConsultationStatus.OPEN && consultation.status !== ConsultationStatus.STOPPED) return consultation;
-    if (!this.encounterService?.appendEncounter) {
-      this.logger.warn({ message: 'A staged encounter was not appended: the encounter service is not wired', consultationId: consultation.id });
+    if (!this.encounterService?.startStagedEncounter) {
+      this.logger.warn({ message: 'A staged encounter was not begun: the encounter service is not wired', consultationId: consultation.id });
       return consultation;
     }
-    // The consultation's visit-type marker is what every agent-input reader resolves the visit type from.
-    consultation.metadata = withVisitTypeMarker(
-      withPendingEncounter(consultation.metadata, null),
-      staged.visitType,
-    ) as ConsultationEntity['metadata'];
-    const { consultation: appended } = await this.encounterService.appendEncounter(consultation, {
-      visitType: staged.visitType,
-      externalRef: staged.externalRef,
-      actor: this.actor(),
-    });
-    await this.events.publish(appended, 'encounter_appended');
-    // Starting an encounter is the consent event, as opening one used to be (owner, TASK-1094).
+    const encounterSeq = pendingEncounterSeq(staged, consultation.currentEncounterSeq);
     if (this.consentGrantService) {
-      await this.consentGrantService.ensureConsultationConsent(appended.patientId);
+      await this.consentGrantService.recordEncounterConsent(consultation.patientId, { consultationId: consultation.id, encounterSeq });
     } else {
-      this.logger.warn({ message: 'Consent grant service is NOT WIRED — the appended encounter recorded no consent', consultationId: appended.id });
+      this.logger.warn({
+        message: 'Consent grant service is NOT WIRED — the encounter recorded no consent',
+        consultationId: consultation.id,
+        encounterSeq,
+      });
     }
-    return appended;
+    const started = await this.encounterService.startStagedEncounter(consultation, this.actor());
+    if (!started) return consultation;
+    // Encounter 1 of a new consultation is not an append: the consultation simply had none yet.
+    if (started.appended) {
+      await this.events.publish(started.consultation, 'encounter_appended');
+    }
+    return started.consultation;
   }
 
   async pause(
