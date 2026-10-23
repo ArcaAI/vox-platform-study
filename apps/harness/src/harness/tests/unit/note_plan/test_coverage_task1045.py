@@ -216,9 +216,27 @@ def test_the_repair_directive_text_is_the_one_measured_to_restore_an_omitted_fac
 # ---------------------------------------------------------------------------------------------
 
 
-#: A plan that names the medicine but not its new dose: TASK-1094 M3 restores a spoken medication
-#: change only when no section names the medicine, so the dose (E2-F2) stays a coverage gap.
-_DOSELESS_PLAN = "Increase metformin. Review in four weeks."
+#: TASK-1094 gate — a critical fact no deterministic guard can write back: no transcript line states
+#: it and no ledger row carries its statement, so only a text call could add it. The spoken
+#: metformin change and follow-up (E2-F2, E2-F3) are restored by the post-pass from S5 (TASK-1077
+#: item 5, TASK-1094 M3) and can no longer stand in for a gap that survives a repair.
+_UNRESTORABLE = {
+    "factId": "E2-F9",
+    "encounterSeq": 2,
+    "key": "med:atorvastatin",
+    "kind": "medication",
+    "anchors": ["atorvastatin"],
+    "numbers": [{"value": "20", "unit": "mg"}],
+    "citations": ["S4"],
+}
+
+
+def _gappy_plan(repair_passes: int | None = None) -> NotePlanV1:
+    raw = _plan(SINGLE).to_wire()
+    raw["coverage"]["criticalFacts"] = [*raw["coverage"]["criticalFacts"], _UNRESTORABLE]
+    if repair_passes is not None:
+        raw["coverage"]["repairPasses"] = repair_passes
+    return NotePlanV1.model_validate(raw)
 
 
 def _answer(sections: dict[str, str], refs: dict[str, list[str]]) -> str:
@@ -266,34 +284,32 @@ async def test_gaps_trigger_exactly_one_repair_of_only_the_gap_sections() -> Non
 
 
 async def test_gaps_that_survive_the_repair_are_reported_not_repaired_again() -> None:
-    # TASK-1077 item 5 — a follow-up the transcript states is restored from its line after the
-    # repair, so the gap that survives here is the metformin dose. TASK-1094 M3 writes a spoken
-    # medication change back from its line only when NO section names the medicine, so the note
-    # names metformin without its dose: the dose is the gap that survives, and is reported.
-    gappy = _answer({**COMPLETE_SECTIONS, "plan": _DOSELESS_PLAN}, COMPLETE_SOURCES)
-    still_gappy = _answer({"plan": _DOSELESS_PLAN}, {"plan": ["S5"]})
+    # The gap that survives is one no post-pass guard writes back (E2-F9: no source states it).
+    gappy = _answer(COMPLETE_SECTIONS, COMPLETE_SOURCES)
+    still_gappy = _answer(
+        {"assessment": COMPLETE_SECTIONS["assessment"]},
+        {"assessment": COMPLETE_SOURCES["assessment"]},
+    )
     stub = _Scripted(gappy, still_gappy)
 
-    execution = await execute_plan(_plan(SINGLE), system="sys", user_prefix="P", generate=stub)
+    execution = await execute_plan(_gappy_plan(), system="sys", user_prefix="P", generate=stub)
 
     assert len(stub.requests) == 2
+    assert stub.requests[1].kind == "repair"
     assert execution.coverage.status == "gaps"
     assert execution.coverage.repair_passes == 1
-    assert execution.coverage.critical_facts.missing == ["E2-F2"]
+    assert execution.coverage.critical_facts.missing == ["E2-F9"]
 
 
 async def test_a_plan_that_allows_no_repair_reports_its_gaps_directly() -> None:
-    raw = _plan(SINGLE).to_wire()
-    raw["coverage"]["repairPasses"] = 0
-    plan = NotePlanV1.model_validate(raw)
-    stub = _Scripted(_answer({**COMPLETE_SECTIONS, "plan": _DOSELESS_PLAN}, COMPLETE_SOURCES))
+    stub = _Scripted(_answer(COMPLETE_SECTIONS, COMPLETE_SOURCES))
 
-    execution = await execute_plan(plan, system=None, user_prefix="P", generate=stub)
+    execution = await execute_plan(_gappy_plan(0), system=None, user_prefix="P", generate=stub)
 
     assert len(stub.requests) == 1
     assert execution.coverage.status == "gaps"
     assert execution.coverage.repair_passes == 0
-    assert execution.coverage.critical_facts.missing == ["E2-F2"]
+    assert execution.coverage.critical_facts.missing == ["E2-F9"]
 
 
 async def test_a_spoken_medication_change_no_section_names_is_restored_without_a_repair() -> None:
@@ -328,10 +344,11 @@ async def test_unchecked_coverage_never_repairs() -> None:
 
 @pytest.mark.parametrize("allowed", [False])
 async def test_no_repair_when_the_budget_cannot_fit_another_call(allowed: bool) -> None:
-    stub = _Scripted(_answer({**COMPLETE_SECTIONS, "plan": _DOSELESS_PLAN}, COMPLETE_SOURCES))
+    stub = _Scripted(_answer(COMPLETE_SECTIONS, COMPLETE_SOURCES))
     execution = await execute_plan(
-        _plan(SINGLE), system=None, user_prefix="P", generate=stub, allow_repair=lambda: allowed
+        _gappy_plan(), system=None, user_prefix="P", generate=stub, allow_repair=lambda: allowed
     )
     assert len(stub.requests) == 1
     assert execution.coverage.status == "gaps"
     assert execution.coverage.repair_passes == 0
+    assert execution.coverage.critical_facts.missing == ["E2-F9"]
