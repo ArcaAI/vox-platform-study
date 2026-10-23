@@ -2491,6 +2491,7 @@ def _known_diagnosis_apart(
     entries: Sequence[_Entry],
     lines: Sequence[_SpokenLine],
     texts: Mapping[str, list[str]],
+    rows: Mapping[str, str],
 ) -> str:
     """Round 13 #4 — "Hypertension (known) which is high [S9 E1]" (e2e r13 e1, Diagnosis): the
     model joined the clinic's known diagnosis to the doctor's "which is high", spoken of today's
@@ -2530,11 +2531,8 @@ def _known_diagnosis_apart(
                 wanted.add(at - 1)
             wanted.add(at)
         picked = [lines[at].label for at in sorted(wanted)]
-        raw = " ".join(
-            _strip_lead_label(texts[label.split()[0]][0]).strip().rstrip(".")
-            for label in picked
-            if texts.get(label.split()[0])
-        )
+        # TASK-1096 P1 (D1) — this encounter's line, never a prequel sentence citing its label.
+        raw = " ".join(said.rstrip(".") for label in picked if (said := _spoken_raw(rows, label)))
         statement = f"{_capitalised(raw)} [{', '.join(picked)}]."
         today = _diagnosis_as_finding(statement, texts)
         if not raw or today == statement:
@@ -4956,9 +4954,10 @@ def _spoken_third_person(plan: NotePlanV1, raw: str, labels: Sequence[str]) -> s
     as the speaker of the lines it will cite (e2e r20: the restored "Please come back to me today
     with the results" became "… to them …")."""
     cites = f" [{', '.join(labels)}]"
-    converted = _third_person_sentence(
-        f"{raw}{cites}", _clinician_labels(plan), _clinician_back_to_me(plan)
-    )
+    clinician = _clinician_labels(plan)
+    if _by_clinician(labels, clinician):
+        raw = _clinician_action(raw)
+    converted = _third_person_sentence(f"{raw}{cites}", clinician, _clinician_back_to_me(plan))
     return converted[: -len(cites)] if converted.endswith(cites) else converted
 
 
@@ -6634,7 +6633,9 @@ def postprocess_note(
             out[key] = _label_held_short_facts(out[key], entries, spoken_vocab)
         if _DIAGNOSIS_TITLE.search(title):
             # Round 13 #4 — a known diagnosis is not merged with today's reading.
-            out[key] = _known_diagnosis_apart(out[key], entries, spoken_lines, texts)
+            out[key] = _known_diagnosis_apart(
+                out[key], entries, spoken_lines, texts, spoken_rows(plan)
+            )
             out[key] = _diagnosis_as_finding(out[key], texts)
         if _FINDINGS_TITLE.search(title):
             out[key] = _label_earlier_encounter(out[key], times, segment_encounters)
@@ -6777,7 +6778,10 @@ def _stored_run(
 
 
 def _fact_sentence(
-    fact: CriticalFact, texts: Mapping[str, list[str]], changes: Mapping[str, _DoseChange]
+    fact: CriticalFact,
+    texts: Mapping[str, list[str]],
+    changes: Mapping[str, _DoseChange],
+    clinician: Collection[str] = (),
 ) -> str | None:
     labels = [label for label in fact.citations if label in texts]
     statement = (_ledger_statement(fact.fact_id, texts) or "").strip().rstrip(".")
@@ -6788,6 +6792,9 @@ def _fact_sentence(
     statement = _restorable(statement) or ""
     if not statement:
         return None
+    # A statement every cited line of which the clinician said is the clinician's action.
+    if _by_clinician(fact.citations, clinician):
+        statement = _clinician_action(statement)
     if fact.kind == "dose_change":
         name = _substance_name(fact.key, statement, False)
         change = changes.get(name or "")
@@ -6873,6 +6880,84 @@ def _spoken_raw(rows: Mapping[str, str], label: str) -> str:
     """The words of THIS plan's transcript line ``label`` ("S7" or "S7 E1") — never a same-day
     prequel or record sentence that cites a label of the same name (TASK-1096 P1, D1)."""
     return _strip_lead_label(rows.get(label.split()[0], "")).strip()
+
+
+#: TASK-1096 P1 — a clinician's first-person action on a medicine or a test ("I am increasing
+#: Metformin to …", "I am also referring you for …"), after any lead clause ("Because the sugars are
+#: high, …"). Written as the action it records ("Metformin increased to …"), never as the
+#: patient's ("The patient is increasing …").
+_CLINICIAN_ACT = re.compile(
+    r"^(?P<lead>(?:[^,.;]*,\s*)?)(?:i\s+am|i['’]m|i\s+will|i['’]ll|we\s+are|we['’]re|we\s+will|"
+    r"we['’]ll)\s+(?:also\s+|just\s+|now\s+)?(?P<verb>[a-z]+)\s+(?P<rest>.+)$",
+    re.IGNORECASE,
+)
+_ACTION_PAST = {
+    **{
+        verb: past
+        for past, verbs in {
+            "increased": ("increase", "increasing"),
+            "reduced": ("reduce", "reducing", "decrease", "decreasing", "lower", "lowering"),
+            "started": ("start", "starting"),
+            "stopped": ("stop", "stopping"),
+            "changed": ("change", "changing"),
+            "continued": ("continue", "continuing"),
+            "added": ("add", "adding"),
+            "switched": ("switch", "switching"),
+            "prescribed": ("prescribe", "prescribing"),
+            "referred": ("refer", "referring"),
+            "ordered": ("order", "ordering"),
+            "sent": ("send", "sending"),
+            "booked": ("book", "booking"),
+            "arranged": ("arrange", "arranging"),
+            "requested": ("request", "requesting"),
+            "scheduled": ("schedule", "scheduling"),
+        }.items()
+        for verb in verbs
+    }
+}
+#: The patient the action is done to: "starting you on …", "referring him for …".
+_ACTION_PATIENT = re.compile(
+    r"^(?:you|him|her|them|the\s+patient)(?:\s+(?:on|onto))?\s+", re.IGNORECASE
+)
+#: Where the object of the action ends: its new dose, schedule or purpose.
+_ACTION_TAIL = re.compile(
+    r"\s+(?=(?:to|from|by|for|at|on|with|once|twice|thrice|daily|every|until|because|and)\b|\d)",
+    re.IGNORECASE,
+)
+
+
+def _clinician_action(statement: str) -> str:
+    """Each sentence of ``statement`` that states the clinician's own action on a medicine or a
+    test, written as that action; every other sentence as it is."""
+    out: list[str] = []
+    for sentence in _SPOKEN_SENTENCE.split(statement.strip()):
+        m = _CLINICIAN_ACT.match(sentence)
+        past = _ACTION_PAST.get(m.group("verb").lower()) if m else None
+        if m is None or past is None:
+            out.append(sentence)
+            continue
+        rest = _ACTION_PATIENT.sub("", m.group("rest").strip())
+        parts = _ACTION_TAIL.split(rest, maxsplit=1)
+        thing, tail = parts[0].strip(), (parts[1].strip() if len(parts) > 1 else "")
+        if thing and tail[:1].isdigit():
+            # A dose straight after the medicine: "Started amlodipine 5mg once daily".
+            action = f"{past.capitalize()} {thing} {tail}"
+        elif thing and not re.match(r"(?:to|for|from|at|on|with)\b", thing, re.IGNORECASE):
+            action = f"{thing[0].upper()}{thing[1:]} {past}{f' {tail}' if tail else ''}"
+        else:
+            action = f"{past.capitalize()} {rest}".rstrip()
+        lead = m.group("lead")
+        out.append(
+            f"{lead}{action[0].lower()}{action[1:]}"
+            if lead and thing[:1].islower()
+            else f"{lead}{action}"
+        )
+    return " ".join(out)
+
+
+def _by_clinician(labels: Iterable[str], clinician: Collection[str]) -> bool:
+    spoken = [label.split()[0] for label in labels if label[:1] in "SA"]
+    return bool(spoken) and all(label in clinician for label in spoken)
 
 
 def _unrestored(
@@ -6969,7 +7054,7 @@ def _restore_today_lines(
                 citations=_labels_in(m.group("cites")),
             )
             home = _gap_section(plan, fact, list(wanted), {})
-            sentence = _fact_sentence(fact, texts, {})
+            sentence = _fact_sentence(fact, texts, {}, _clinician_labels(plan))
             if home is not None and sentence is None:
                 # TASK-1096 P1 (OD-1) — a statement that is still speech is raised, not written.
                 _unrestored(plan, gaps, home, fact.citations, m.group("statement"), fact_id)
@@ -7614,7 +7699,7 @@ def restore_missing_facts(
                 continue
             if gap.section_key not in wanted or gap.fact_id in restored:
                 continue
-            sentence = _fact_sentence(facts[gap.fact_id], texts, changes)
+            sentence = _fact_sentence(facts[gap.fact_id], texts, changes, _clinician_labels(plan))
             if sentence is None:
                 continue
             if _restore_into(out, gap.section_key, sentence):

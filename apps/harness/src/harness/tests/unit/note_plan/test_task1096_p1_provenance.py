@@ -286,3 +286,100 @@ async def test_the_executor_stores_the_restore_gap() -> None:
         gap.fact_id == "E2-F9" and gap.detail.startswith("Not written into the note")
         for gap in execution.coverage.gaps
     )
+
+
+# --- extension 1: the diagnosis restatement reads this encounter's line ----------------------------
+
+
+def test_a_known_diagnosis_split_reads_this_encounters_line_not_the_prequel() -> None:
+    from harness.services.note_plan.postpass import postprocess_note
+    from harness.tests.unit.note_plan import test_postpass_task1079_r13 as r13
+
+    prequel = {
+        "key": "same_day_prequel",
+        "role": "pre_summary",
+        "label": "History (not this consultation) — Earlier visit(s) today",
+        "content": "## Diagnosis\nPalpitations were noted [S8 E1]. Sugar is uncontrolled [S9 E1].\n",
+    }
+    plan = _plan(
+        [r13.CLINIC, r13.PRE_SUMMARY, prequel, r13.RESULTS_E1, r13.E1_CURRENT, r13.TODAY_E1],
+        r13.E1_TITLES,
+    )
+    key = _key("Diagnosis")
+
+    out = postprocess_note(plan, {key: "Hypertension (known) which is high [S9 E1]"}, [key])
+
+    text = out.sections[key]
+    assert "Palpitations" not in text and "uncontrolled" not in text.lower()
+    assert "high blood pressure" in text.lower()
+
+
+# --- extension 2: a clinician's "I am increasing …" is the clinician's action ---------------------
+
+_CLINICIAN_TRANSCRIPT = (
+    "[S1 E1 Doctor 00:00] Your sugars are high.\n"
+    "[S2 E1 Doctor 00:05] Because the sugars are high, I am increasing Metformin to 1000mg twice "
+    "daily.\n"
+    "[S3 E1 Doctor 00:09] For the blood pressure, I am starting amlodipine 5mg once daily.\n"
+    "[S4 E1 Patient 00:12] I am taking atorvastatin 10mg at night.\n"
+)
+_CLINICIAN_LEDGER = (
+    "E1-F1 dose_change: I am increasing Metformin to 1000mg twice daily. [S2]\n"
+    "E1-F2 dose_change: I am starting amlodipine 5mg once daily. [S3]\n"
+    "E1-F3 medication: I am taking atorvastatin 10mg at night. [S4]\n"
+)
+
+
+def _clinician_plan() -> NotePlanV1:
+    return _plan(
+        [
+            {
+                "key": "encounter_1",
+                "role": "encounter_transcript",
+                "label": "Encounter 1 transcript (new visit)",
+                "content": _CLINICIAN_TRANSCRIPT,
+            },
+            {
+                "key": "today",
+                "role": "encounter_ledger",
+                "label": "Today",
+                "content": _CLINICIAN_LEDGER,
+            },
+        ],
+        TITLES,
+    )
+
+
+def test_a_clinicians_statement_is_restored_as_the_clinicians_action() -> None:
+    plan = _clinician_plan()
+    keys = [INV, MEDS, PLAN_KEY]
+
+    out, _ = restore_missing_facts(plan, dict.fromkeys(keys, ""), keys)
+
+    note = "\n".join(out.values())
+    assert "The patient is increasing" not in note
+    assert "The patient is starting" not in note
+    assert "Metformin increased to 1000mg twice daily" in note
+    assert "Started amlodipine 5mg once daily" in note
+    # The patient's own statement stays the patient's.
+    assert "The patient is taking atorvastatin 10mg at night" in note
+
+
+def test_clinician_action_rewrites() -> None:
+    from harness.services.note_plan.postpass import _clinician_action
+
+    assert _clinician_action("I am increasing Metformin to 1000mg twice daily") == (
+        "Metformin increased to 1000mg twice daily"
+    )
+    assert _clinician_action("I am starting you on aspirin 75 mg once daily") == (
+        "Started aspirin 75 mg once daily"
+    )
+    assert _clinician_action("I am also referring you for a treadmill stress test next week") == (
+        "Referred for a treadmill stress test next week"
+    )
+    assert _clinician_action(
+        "Because the sugars are high, I am increasing Metformin to 1000mg twice daily"
+    ) == ("Because the sugars are high, Metformin increased to 1000mg twice daily")
+    assert _clinician_action("Small portions of fruit are fine") == (
+        "Small portions of fruit are fine"
+    )

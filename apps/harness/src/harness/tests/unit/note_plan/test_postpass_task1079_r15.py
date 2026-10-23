@@ -299,7 +299,8 @@ def test_3_the_stress_test_named_without_a_referral_still_restores_it() -> None:
     # v1: Patient Education names "the stress test" (the lift advice) — not the referral.
     out = _final(_v1())
     assert "until the stress test [S70 E2]" in out[EDUCATION]
-    assert "referring the patient for a treadmill stress test" in out[PLAN_OF_CARE]
+    # TASK-1096 P1 — the clinician's "I am also referring you for …" is written as the action.
+    assert "Referred for a treadmill stress test" in out[PLAN_OF_CARE]
 
 
 def test_3_an_earlier_encounters_order_is_not_restored_into_todays_plan() -> None:
