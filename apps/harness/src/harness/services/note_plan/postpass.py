@@ -1166,8 +1166,8 @@ def _supported_citations(
                 current += text.rstrip()
                 if flag is not None:
                     flag(
-                        f'"{_ANY_BRACKET.sub(" ", text).strip(" ,;.")}" cites '
-                        f"{', '.join(labels)}, which do not state it; the citation was removed."
+                        f"The citation {', '.join(labels)} was removed from "
+                        f'"{_ANY_BRACKET.sub(" ", text).strip(" ,;.")}": those lines do not state it.'
                     )
                 continue
             # TASK-1078 V-2 — the clause's own sentence is labelled: a full stop the clause opens
@@ -1891,7 +1891,7 @@ def _without_unsupported_negatives(
         ):
             kept.append(sentence)
             continue
-        flag(f'"{text.strip()}" is stated by no transcript line or earlier record; it was removed.')
+        flag(f'Removed "{text.strip()}": no transcript line or earlier record states it.')
     return body if len(kept) == len(sentences) else _render(kept, line_count)
 
 
@@ -2282,8 +2282,8 @@ def _without_cut_off_statements(
         if labels and set(labels) <= cut and re.search(r"\d", prose):
             if flag is not None:
                 flag(
-                    f'"{prose.strip(" .")}" cites only {", ".join(sorted(set(labels)))}, the last '
-                    "line before Stop, which was cut off; it was removed."
+                    f'Removed "{prose.strip(" .")}": it cites only '
+                    f"{', '.join(sorted(set(labels)))}, the last line before Stop, which was cut off."
                 )
             continue
         kept.append(sentence)
@@ -3868,7 +3868,7 @@ def _without_unheld_absences(
             and not any(e.date for e in _record_holders(rest, entries))
             and not _lines_restating(rest, lines)
         ):
-            flag(f'"{rest.rstrip(".")}" is stated by no dated earlier record; it was removed.')
+            flag(f'Removed "{rest.rstrip(".")}": no dated earlier record states it.')
             continue
         kept.append(sentence)
     if len(kept) == len(sentences):
@@ -4010,7 +4010,7 @@ def _checked_record_labels(
         ):
             # Round 12 c — an absence ("No family history documented") only the pre-summary model
             # wrote is no dated record's: it is not written (e2e r12 e1).
-            flag(f'"{rest.strip()}" is stated by no dated earlier record; it was removed.')
+            flag(f'Removed "{rest.strip()}": no dated earlier record states it.')
             text = None
         elif holders := _record_holders(rest, entries):
             dates = sorted({e.date for e in holders if e.date}, reverse=True)
@@ -4020,7 +4020,7 @@ def _checked_record_labels(
             seq = max((line.seq or 0 for line in lines if line.label in labels), default=None)
             text = f"{marker}{_lead(seq)}{_capitalised(_cite_sentence(rest, labels))}"
         elif not cites and _NEGATIVE.match(rest):
-            flag(f'"{rest.strip()}" is stated by no earlier record or transcript line; removed.')
+            flag(f'Removed "{rest.strip()}": no earlier record or transcript line states it.')
             text = None
         if text != sentence.text:
             changed = True
@@ -5451,7 +5451,7 @@ def _without_invented_people(body: str, known: Collection[str], flag: Callable[[
     text = _TITLED_NAME.sub(_titled, text)
     if not removed:
         return body
-    flag("a person's name no transcript line, record or encounter detail states was removed.")
+    flag("Removed a person's name that no transcript line, record or encounter detail states.")
     text = re.sub(r"[ \t]+\n", "\n", text)
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     return text or _NOT_DISCUSSED
@@ -6193,6 +6193,68 @@ def _ruled_out_as_not_suspected(body: str, texts: Mapping[str, list[str]]) -> st
     return _render(sentences, len(body.split("\n")))
 
 
+# --- TASK-1094 R2: transcript dialogue pasted into a section -------------------------------------
+
+#: What marks a sentence as speech rather than a clinical statement: a trailing-off ellipsis, a
+#: "let them / let's", or an answer word it ends on ("… or climb. Yes"). A patient's own words in
+#: the first person are not one — the post-pass writes those in the third person.
+_SPEECH_MARK = re.compile(
+    r"…|\.\.\.|\blet(?:'s| us| them| me)\b|[.!?…]\s*(?:yes|yeah|no|okay|ok)\s*[.!]?\s*$",
+    re.IGNORECASE,
+)
+_BARE_ANSWER = re.compile(r"^\s*(?:yes|yeah|no|okay|ok|right)\s*[.!]?\s*$", re.IGNORECASE)
+#: The share of a sentence's words a run of adjacent transcript lines must hold, and that run's
+#: longest length: a paste spans a question and its answer ("Palpitations, or fainting… Only when
+#: the patient walks fast or climb. Yes").
+_PASTE_SHARE = 0.8
+_PASTE_WINDOW = 3
+_PASTE_MIN_WORDS = 4
+
+
+def _pasted_dialogue_out(
+    body: str, spoken: Sequence[_SpokenLine], flag: Callable[[str], None]
+) -> str:
+    """TASK-1094 R2 — a sentence that is transcript dialogue copied into a section (e2e: "Let them
+    explain the medicines once more… metformin one-thousand twice" under the plan, "Palpitations,
+    or fainting… Only when the patient walks fast or climb. Yes" under medications) is not note
+    text: it carries a mark of speech (an ellipsis, the speaker's pronouns, a bare answer word) and
+    a run of up to three adjacent transcript lines holds nearly every word of it. It is removed and
+    the coverage says so; a clinical statement that merely cites the line stays."""
+    if not body.strip() or not spoken:
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    kept: list[_Sentence] = []
+    for sentence in sentences:
+        bare = _ANY_BRACKET.sub(" ", _LIST_MARKER.sub("", sentence.text)).strip()
+        words = [
+            w
+            for w in _tokens(_normalise(bare))
+            if len(w) >= 3 and w not in _FILLER_WORDS and w not in _REPEAT_FILLER
+        ]
+        speech = _SPEECH_MARK.search(bare) or _BARE_ANSWER.match(bare)
+        if not speech or len(words) < _PASTE_MIN_WORDS:
+            kept.append(sentence)
+            continue
+        pasted = False
+        for start in range(len(spoken)):
+            window = spoken[start : start + _PASTE_WINDOW]
+            vocab = _Vocab(t for line in window for t in _tokens(line.text))
+            if sum(vocab.has(w) for w in words) >= _PASTE_SHARE * len(words):
+                pasted = True
+                break
+        if not pasted:
+            kept.append(sentence)
+            continue
+        flag(
+            f'Removed "{bare.strip(" .")}": it repeats the conversation word for word instead of '
+            "stating a clinical finding."
+        )
+    if len(kept) == len(sentences):
+        return body
+    return _render(kept, line_count) or _NOT_DISCUSSED
+
+
 def postprocess_note(
     plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
 ) -> PostPassResult:
@@ -6214,7 +6276,9 @@ def postprocess_note(
                 CoverageGap(
                     kind="ungrounded",
                     section_key=key,
-                    detail=f"{plan.heading_title(key)}: {detail}",
+                    # TASK-1094 D8 — the gap carries its section key; a client renders the title
+                    # beside the detail, so a title prefix here read "Diagnosis: Diagnosis: …".
+                    detail=detail,
                 )
             )
 
@@ -6235,6 +6299,8 @@ def postprocess_note(
             # TASK-1079 items 1, 3, 8 — a model's note on its draft out, a greeting out and a bare
             # label a citation, every clinic label "Earlier record".
             text = _without_greetings(_bracketed_bare_labels(_without_model_notes(text)))
+            # TASK-1094 R2 — transcript dialogue pasted as a sentence is not note text.
+            text = _pasted_dialogue_out(text, spoken_lines, _flagger(key))
             # Round 9 D1 — a ledger row's "E1-F6 order:" out, a citation at its sentence's end.
             text = _without_ledger_prefixes(text)
             # Round 12 b, d — an earlier record in parentheses is its own sentence.
@@ -6886,7 +6952,7 @@ def _restore_spoken_orders(
         words = [w for w in _tokens(thing) if not _NUMBER.match(w)]
         if not words:
             continue
-        if any(label in _labels(" ".join(_CITATION.findall(s))) for s in stated) or any(
+        if any(_cites_line(s, label) for s in stated) or any(
             _ORDER_WORD.search(bare := _ANY_BRACKET.sub(" ", s))
             and 2 * sum(_Vocab(_tokens(_normalise(bare))).has(w) for w in words) >= len(words)
             for s in stated
@@ -6913,6 +6979,32 @@ def _restore_spoken_orders(
 # --- TASK-1094 M3 (local e2e, 2026-10-22): a new prescription and the patient's denials ----------
 
 _START_HOMES = (r"\bprescri", r"\btreatment\s+plan\b", r"^plan\b", r"\bplan\b(?!.*\bprevious)")
+#: TASK-1094 R2 — a section that counsels the patient: naming a medicine there ("Advised to take
+#: Aspirin after breakfast") states no prescription.
+_EDUCATION_TITLE = re.compile(r"\beducation\b|\bcounsel|\bconsent\b", re.IGNORECASE)
+
+
+def _cites_line(sentence: str, label: str) -> bool:
+    """``sentence`` cites the transcript line ``label`` ("S7" or "S7 E1") among its labels.
+    TASK-1094 R2 — the round-1 check fed ``_labels`` the citation BODIES (``_CITATION.findall``),
+    which hold no brackets, so it never matched and the guard it served never held."""
+    line = label.split()[0]
+    return any(cited.split()[0] == line for cited in _labels(sentence))
+
+
+def _start_clauses(own: str) -> str:
+    """The clauses of a spoken start that state the medicine — a follow-up, return or safety net
+    said in the same breath ("…, and review in 4 weeks") is the plan's own line, never restated
+    with the drug (TASK-1094 R2: it duplicated the follow-up)."""
+    clauses = [c for c in _SPOKEN_CLAUSE.split(own) if c.strip()]
+    kept = [
+        c
+        for c in clauses
+        if not _FOLLOW_UP.search(_normalise(c))
+        and not _RETURN_WITH.search(c)
+        and not _SAFETY_NET.search(c)
+    ]
+    return ", ".join(c.strip() for c in kept) if kept else own
 
 
 def _restore_spoken_medication_starts(
@@ -6920,22 +7012,33 @@ def _restore_spoken_medication_starts(
 ) -> None:
     """TASK-1094 M3 — a medicine the current encounter's clinician started or changed at a dose
     ("I am starting you on aspirin 75 mg once daily", TASK-1093 new visit: in no section of the
-    note, and no ledger fact to restore it from) is written into the plan from its line, cited,
-    when no section names the medicine (read without its earlier-record sentences) and no sentence
-    of this visit cites the line. The lines are :func:`_changed_or_started_today`'s: a clinician's,
-    never a question, never an earlier encounter's."""
+    note, and no ledger fact to restore it from) is written into the plan from its line, cited.
+    The lines are :func:`_changed_or_started_today`'s: a clinician's, never a question, never an
+    earlier encounter's.
+
+    TASK-1094 R2 — the start is stated only by a sentence OUTSIDE patient education that names the
+    medicine WITH its dose (read without earlier-record sentences): round 1 skipped whenever any
+    section named the drug, so "Advised to take Aspirin after breakfast" under Patient Education
+    stood in for the prescription and the dose was lost."""
     home = _home(plan, wanted, _START_HOMES)
     if home is None:
         return
-    stated = [s.text for text in out.values() for s in _sentences(_current_only(text))]
+    stated = [
+        s.text
+        for key, text in out.items()
+        if not _EDUCATION_TITLE.search(plan.heading_title(key) if key in wanted else "")
+        for s in _sentences(_current_only(text))
+    ]
     for drug, change in _changed_or_started_today(plan, texts).items():
         if change.dose is None:
             continue
-        label = change.label.split()[0]
-        if any(label in _labels(" ".join(_CITATION.findall(s))) for s in stated) or any(
-            _Vocab(_tokens(_normalise(_ANY_BRACKET.sub(" ", s)))).has(drug) for s in stated
+        if any(
+            (vocab := _Vocab(_tokens(_normalise(_ANY_BRACKET.sub(" ", s))))).has(drug)
+            and change.dose in vocab.words
+            for s in stated
         ):
             continue
+        label = change.label.split()[0]
         raw = next((_strip_lead_label(row) for row in texts.get(label, ()) if row), "").strip()
         own = next(
             (
@@ -6947,7 +7050,7 @@ def _restore_spoken_medication_starts(
         )
         if own is None:
             continue
-        own = _INTERJECTION.sub("", own.strip()).rstrip(" .")
+        own = _INTERJECTION.sub("", _start_clauses(own.strip())).rstrip(" .")
         if not own:
             continue
         sentence = _spoken_third_person(plan, own, [change.label])
@@ -6968,7 +7071,69 @@ _NOT_A_FINDING = frozenset(
     "problem problems issue issues worries worry idea thanks thank doctor sir madam need change "
     "changes time one more other questions question".split()
 )
-_DENIAL_HOMES = (r"\breview of systems\b", r"\billness\b", r"\bpresenting\b", r"\bsubjective\b")
+#: TASK-1094 R2 — the complaint's own section first: the e2e's denials belonged with it.
+_DENIAL_HOMES = (r"\breview of systems\b", r"\bpresenting\b", r"\billness\b", r"\bsubjective\b")
+#: TASK-1094 R2 — a patient's answer that is a plain "no" ("No.", "No, only when I walk fast").
+_NO_ANSWER = re.compile(r"^\s*(?:no|nope|not really|never|none|nothing like that)\b(?![- ]?one)")
+#: TASK-1094 R2 — what a clinician's yes/no question asks about, as the thing a "no" denies. A
+#: lexicon of the post-pass: "does the pain come at rest or at night" → "pain at rest or at night";
+#: "does it go to your arm" → "radiation to the arm"; "any sweating, palpitations, or fainting" →
+#: "sweating, palpitations, or fainting".
+_ASKED_WHEN = re.compile(
+    r"^(?:and\s+|so\s+)?(?:does|did|do|is|was)\s+(?:it|the pain|this pain|that pain|the chest pain)"
+    r"\s+(?:ever\s+)?(?:come|happen|occur|start|appear)\w*\s+(?:on\s+)?"
+    r"(?P<when>(?:at|during|when|while|in|after)\b.+)$"
+)
+_ASKED_SPREAD = re.compile(
+    r"^(?:and\s+|so\s+)?(?:does|did|do|is)\s+(?:it|the pain|this pain|that pain|the chest pain)\s+"
+    r"(?:ever\s+)?(?:go|spread|radiat|move|travel|shoot)\w*\s+(?:to|into|down|up)\s+"
+    r"(?:your|the|his|her|my)?\s*(?P<site>.+)$"
+)
+_ASKED_ANY = re.compile(
+    r"^(?:and\s+|or\s+|so\s+)?(?:any|do you (?:have|get)(?: any)?|have you (?:had|got|noticed)"
+    r"(?: any)?|did you (?:have|get|notice)(?: any)?|are you (?:having|getting)(?: any)?)\s+"
+    r"(?P<thing>.+)$"
+)
+_NEGATION_WORD = re.compile(r"\b(?:no|not|denies|denied|deny|without|nor|negative|never)\b", re.I)
+
+
+def _asked_things(question: str) -> list[str]:
+    """The things a clinician's line asks about, each a phrase a "no" answer negates."""
+    things: list[str] = []
+    for piece in re.split(r"\?", question):
+        piece = piece.strip(" ,.;")
+        if not piece:
+            continue
+        # The question part of a line that also says something first ("Okay. Any fever").
+        piece = re.split(r"(?<=[.!])\s+", piece)[-1].strip(" ,.;")
+        if m := _ASKED_WHEN.match(piece):
+            things.append(f"pain {m.group('when').strip()}")
+        elif m := _ASKED_SPREAD.match(piece):
+            things.append(f"radiation to the {m.group('site').strip()}")
+        elif m := _ASKED_ANY.match(piece):
+            things.append(m.group("thing").strip())
+    return things
+
+
+def _thing_words(thing: str) -> list[str]:
+    return [w for w in _tokens(thing) if len(w) >= 3 and w not in _FILLER_WORDS]
+
+
+def _denied_in_note(stated: Sequence[str], thing: str) -> bool:
+    """A sentence of this visit NEGATES ``thing``: it carries a negation and every word of it. A word
+    the note names elsewhere ("Palpitations, or fainting…" pasted under medications) is no denial.
+    """
+    words = _thing_words(thing)
+    if not words:
+        return True
+    for sentence in stated:
+        bare = _ANY_BRACKET.sub(" ", sentence)
+        if not _NEGATION_WORD.search(bare):
+            continue
+        vocab = _Vocab(_tokens(_normalise(bare)))
+        if all(vocab.has(w) for w in words):
+            return True
+    return False
 
 
 def _restore_spoken_negatives(
@@ -6976,12 +7141,18 @@ def _restore_spoken_negatives(
 ) -> None:
     """TASK-1094 M3 — the pertinent negatives the patient states in the current encounter ("No
     chest pain, no breathlessness", TASK-1093 new visit: the denials were in no section) are written
-    into the illness history (a review of systems first) from their line, cited, when no sentence of
-    this visit cites the line and the note names none of the things denied. A bare "No" answers a
-    question nothing here can read, and is never one."""
+    into the complaint's section (a review of systems first) from their line, cited, when no
+    sentence of this visit denies the things denied.
+
+    TASK-1094 R2 — a plain "No" that answers the clinician's question right before it denies what
+    that question asked ("Does the pain come at rest or at night?" → "No, only when I walk fast" →
+    "No pain at rest or at night", cited to both lines); a "No" to anything else still reads as
+    nothing. A denial is stated only by a negated sentence naming it, never by its word appearing
+    somewhere in the note."""
     times, _ = _encounters(plan)
     last = max(times) if times else None
     patient = _patient_side_labels(plan)
+    clinician = _clinician_labels(plan)
     home = next(
         (
             key
@@ -6995,30 +7166,47 @@ def _restore_spoken_negatives(
     if home is None or not patient:
         return
     stated = [s.text for text in out.values() for s in _sentences(_current_only(text))]
-    vocab = _Vocab(_tokens(_normalise(_ANY_BRACKET.sub(" ", " ".join(stated)))))
-    for line in _spoken_lines(plan, texts):
+    spoken = [
+        line for line in _spoken_lines(plan, texts) if last is None or line.seq in (None, last)
+    ]
+    for index, line in enumerate(spoken):
         label = line.label.split()[0]
-        if (last is not None and line.seq not in (None, last)) or label not in patient:
+        if label not in patient:
             continue
         things: list[str] = []
+        labels = [line.label]
+        before = spoken[index - 1] if index > 0 else None
+        if (
+            before is not None
+            and before.label.split()[0] in clinician
+            and "?" in before.text
+            and _NO_ANSWER.match(line.text)
+            and "yes" not in _tokens(line.text)
+        ):
+            asked = _asked_things(before.text)
+            if asked:
+                things.extend(asked)
+                labels = [before.label, line.label]
         for m in _DENIAL.finditer(line.text):
             thing = m.group("thing").strip()
             words = [w for w in _tokens(thing) if _content_word(w)]
             if not words or any(w in _NOT_A_FINDING for w in words):
                 continue
-            if any(vocab.has(w) for w in words):
-                continue
             things.append(thing)
+        things = [
+            thing
+            for thing in dict.fromkeys(things)
+            if not any(w in _NOT_A_FINDING for w in _thing_words(thing))
+            and not _denied_in_note(stated, thing)
+        ]
         if not things:
             continue
-        if any(label in _labels(" ".join(_CITATION.findall(s))) for s in stated):
-            continue
         sentence = _spoken_third_person(
-            plan, ", ".join(f"no {thing}" for thing in dict.fromkeys(things)), [line.label]
+            plan, "; ".join(f"no {thing}" for thing in things), [line.label]
         )
-        if _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{line.label}]."):
+        run = ", ".join(labels)
+        if _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{run}]."):
             stated.append(sentence)
-            vocab = _Vocab(_tokens(_normalise(" ".join(stated))))
 
 
 def restore_missing_facts(
