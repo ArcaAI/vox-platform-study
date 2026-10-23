@@ -212,7 +212,8 @@ def test_n4_a_parenthesised_token_is_never_conjugated() -> None:
 def test_n9_the_doctors_come_back_to_me_is_never_them() -> None:
     out = _post({r18.E1_EDUCATION: r18.E1_EDUCATION_TEXT}, r18.plan_e1())[r18.E1_EDUCATION]
     assert "them today" not in out, out
-    assert "Please come back today with the results" in out or "back to me today" in out, out
+    # TASK-1094 R3-A — the imperative said to the patient is written as the advice it records.
+    assert "Advised to come back today with the results" in out or "back to me today" in out, out
 
 
 def test_n9_the_patients_own_words_are_still_the_third_person() -> None:

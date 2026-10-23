@@ -82,6 +82,16 @@ complaint, or out when the note states it (D7); an earlier encounter's uncited c
 complaint section that encounter's, cited; one reading written once; a follow-up the follow-up
 section states not repeated under the plan, owner decision 9 (D8).
 
+TASK-1094 round 3 (lane R3-A, local e2e on gemma-4-e2b) adds, the template still untouched: a dose
+the note binds to a drug the sources name but never bind that dose to, or a dose an ASR fragment
+introduced ("Starting Metformin as in 75mg"), is removed with its part of the sentence and raised as
+a safety-critical medication gap (:mod:`drug_dose_binding`); a courtesy or turn fragment ("Thank the
+patient, Dr.", "Please sit down", "Yes, Dr.") out and "Please <do>" written as "Advised to <do>",
+also on a line the restore writes back; a near-verbatim paste marked by a companion's "says" or a
+spoken "one-thousand twice" out; an earlier encounter's complaint out of this visit's
+investigations; a "No" to a question the ASR wrote without its "?" is a denial, and the denial is
+written whenever no sentence negates it.
+
 :func:`restore_missing_facts` then writes a critical fact (or a Today-block statement) the note leaves
 out into its home section from the ledger (TASK-1078: and today's spoken result and "come back with
 the results" from the transcript), and :func:`settle_coverage` drops the gaps that closed.
@@ -124,6 +134,10 @@ from harness.services.note_plan.coverage import (
     is_directive_leak_gap,
     superseded_facts,
 )
+from harness.services.note_plan.drug_dose_binding import DoseSources, dose_sources
+from harness.services.note_plan.drug_dose_binding import describe as describe_binding
+from harness.services.note_plan.drug_dose_binding import kept_parts as kept_dose_parts
+from harness.services.note_plan.drug_dose_binding import split_parts as split_dose_parts
 from harness.services.note_plan.models import (
     CoverageGap,
     CoverageResultV1,
@@ -6199,14 +6213,22 @@ def _ruled_out_as_not_suspected(body: str, texts: Mapping[str, list[str]]) -> st
 #: "let them / let's", or an answer word it ends on ("… or climb. Yes"). A patient's own words in
 #: the first person are not one — the post-pass writes those in the third person.
 _SPEECH_MARK = re.compile(
-    r"…|\.\.\.|\blet(?:'s| us| them| me)\b|[.!?…]\s*(?:yes|yeah|no|okay|ok)\s*[.!]?\s*$",
+    r"…|\.\.\.|\blet(?:'s| us| them| me)\b|[.!?…]\s*(?:yes|yeah|no|okay|ok)\s*[.!]?\s*$"
+    # TASK-1094 R3-A — a dose as it was spoken, straight into its schedule with no unit
+    # ("metformin one-thousand twice"): the note writes the dose ("three times daily" is fine).
+    r"|\b(?:[a-z]+[- ])?(?:hundred|thousand)\s+(?:twice|once|thrice|times|a day)\b"
+    # … what a companion says, as said ("their wife says mangoes are fine");
+    r"|\b(?:wife|husband|son|daughter|mother|father|family|relative|sister|brother)\s+"
+    r"(?:says|said|tells|told|thinks)\b"
+    # … a turn opened on the doctor ("Yes, Dr. …"), and talk's own fillers.
+    r"|^\s*(?:yes|yeah|no|okay|ok)\s*,?\s*(?:dr|doctor|sir|madam)\b|\b(?:you know|i mean)\b",
     re.IGNORECASE,
 )
 _BARE_ANSWER = re.compile(r"^\s*(?:yes|yeah|no|okay|ok|right)\s*[.!]?\s*$", re.IGNORECASE)
 #: The share of a sentence's words a run of adjacent transcript lines must hold, and that run's
 #: longest length: a paste spans a question and its answer ("Palpitations, or fainting… Only when
 #: the patient walks fast or climb. Yes").
-_PASTE_SHARE = 0.8
+_PASTE_SHARE = 0.75
 _PASTE_WINDOW = 3
 _PASTE_MIN_WORDS = 4
 
@@ -6255,6 +6277,176 @@ def _pasted_dialogue_out(
     return _render(kept, line_count) or _NOT_DISCUSSED
 
 
+# --- TASK-1094 R3-A: courtesies, a drug bound to an unsupported dose, misfiled complaints -------
+
+#: What is said to the patient, never what the note records: a turn fragment ("Yes, Dr.", "Dr."),
+#: a courtesy ("Please sit down", "Have a seat"), a thank-you in any person ("Thank the patient,
+#: Dr.", "The patient thanked the doctor").
+_COURTESY = re.compile(
+    r"^(?:(?:yes|yeah|okay|ok|no|right|sure)\s*,?\s*)?(?:dr|doctor|sir|madam|ma['’]?am)$"
+    r"|^(?:please\s+)?(?:(?:sit|lie)\s+down|have a seat|take a seat|be seated|come in|relax|"
+    r"wait (?:here|outside)|one (?:minute|moment|second))(?:\s+(?:here|please|now|there))?$"
+    r"|^(?:the patient\s+)?thank(?:s|ed)?\b",
+    re.IGNORECASE,
+)
+#: A greeting opening a sentence that goes on to say something ("Good morning, chest pain …").
+_GREETING_LEAD = re.compile(
+    r"^(?P<lead>\s*(?:[-*•–—]+\s*)?)(?:good\s+(?:morning|afternoon|evening)|hello|hi|namaste)"
+    r"(?:\s*,?\s*(?:doctor|dr|sir|madam))?\s*[,!.]\s+(?=\S)",
+    re.IGNORECASE,
+)
+#: An imperative said to the patient: "Please come back today with the results" is the advice
+#: "Advised to come back today with the results".
+_PLEASE = re.compile(r"^(?P<lead>\s*(?:[-*•–—]+\s*)?)please[,]?\s+(?P<verb>[a-z])", re.IGNORECASE)
+
+
+def _courtesy_bare(text: str) -> str:
+    return (
+        re.sub(r"\s+", " ", _CITATION.sub(" ", _LIST_MARKER.sub("", text))).strip().strip(".,;:!? ")
+    )
+
+
+def _without_courtesies(body: str, flag: Callable[[str], None] | None = None) -> str:
+    """TASK-1094 R3-A — greetings, thanks, "Please sit down" and turn fragments ("Yes, Dr.") are
+    never note content (e2e r2: Plan "Please come back today with the results. Thank the patient,
+    Dr. … Good Morning"): a courtesy sentence goes (and is flagged), a greeting before a statement
+    goes, and an instruction said as "Please …" is written as the advice it records."""
+    if not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    kept: list[_Sentence] = []
+    for sentence in sentences:
+        bare = _courtesy_bare(sentence.text)
+        if bare and _COURTESY.match(bare):
+            if flag is not None and len(bare.split()) > 1:
+                flag(f'Removed "{bare}": it is conversation, not a clinical statement.')
+            continue
+        text = _GREETING_LEAD.sub(lambda m: m.group("lead"), sentence.text)
+        text = _PLEASE.sub(lambda m: f"{m.group('lead')}Advised to {m.group('verb').lower()}", text)
+        if text != sentence.text:
+            sentence = _Sentence(text, sentence.separator, sentence.line)
+        kept.append(sentence)
+    if len(kept) == len(sentences) and all(
+        a.text == b.text for a, b in zip(kept, sentences, strict=True)
+    ):
+        return body
+    return _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+def _clinical_raw(raw: str) -> str:
+    """A transcript line written back into the note, without what was only said to the patient
+    ("Please come back today with the results. Thank you." → "Advised to come back today with the
+    results")."""
+    cleaned = _without_courtesies(raw)
+    return "" if cleaned == _NOT_DISCUSSED else cleaned.rstrip(" .")
+
+
+def _unsupported_doses_out(
+    body: str, sources: DoseSources | None, flag: Callable[[str], None]
+) -> str:
+    """TASK-1094 R3-A (SAFETY) — a dose the note binds to a drug no source line binds it to
+    ("Starting Metformin as in 75mg once daily": the ASR's "as in 75mg" was aspirin), or a dose
+    bound to no drug, is removed with the part of its sentence that states it, and raised as a
+    medication gap ("with a dose": safety-critical at sign-off). See :mod:`drug_dose_binding`."""
+    if sources is None or not body.strip():
+        return body
+    line_count = len(body.split("\n"))
+    sentences = _sentences(body)
+    kept: list[_Sentence] = []
+    changed = False
+    for sentence in sentences:
+        lead = _LIST_MARKER.match(sentence.text)
+        prefix = lead.group(0) if lead else ""
+        cited = _CITED_TAIL.match(sentence.text[len(prefix) :])
+        if cited is None:
+            kept.append(sentence)
+            continue
+        scoped = sources.with_note(sentence.text)
+        parts, separators = split_dose_parts(cited.group("text"))
+        keep, bad = kept_dose_parts(parts, scoped)
+        if not bad:
+            kept.append(sentence)
+            continue
+        changed = True
+        bare = _ANY_BRACKET.sub(" ", _LIST_MARKER.sub("", sentence.text))
+        bare = re.sub(r"\s+", " ", bare).strip().strip(" .")
+        for binding in dict.fromkeys(bad):
+            flag(f'Removed "{bare}": {describe_binding(binding)}.')
+        rest = "".join(
+            f"{separators[index - 1] if at else ''}{parts[index]}" for at, index in enumerate(keep)
+        ).strip()
+        rest = re.sub(r"^(?:and|or|but|then)\s+", "", rest, flags=re.IGNORECASE).strip(" ,;")
+        if not re.search(r"[A-Za-z]{3,}", rest):
+            continue
+        cites = cited.group("cites").strip()
+        text = f"{prefix}{rest[0].upper()}{rest[1:]}{' ' + cites if cites else ''}"
+        kept.append(
+            _Sentence(f"{text}{cited.group('tail') or '.'}", sentence.separator, sentence.line)
+        )
+    if not changed:
+        return body
+    return _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+def _states_a_test(text: str) -> bool:
+    """A sentence of an investigations section that states a test: a test or result word, a
+    reading, a value."""
+    lead = _RECORD_OR_ENCOUNTER_LEAD.match(text)
+    bare = _REPORTS_VERB.sub(" ", _ANY_BRACKET.sub(" ", text[lead.end() :] if lead else text))
+    prose = _normalise(bare)
+    # A number that is no duration ("for two weeks" is the complaint's) is a value.
+    value = re.search(
+        r"(?<![\d.])\d+(?:\.\d+)?(?![\d.])(?!\s*(?:minute|hour|day|week|month|year)s?\b)", prose
+    )
+    return bool(_RESULT_TEXT.search(bare) or _readings(prose) or value)
+
+
+def _earlier_complaints_out_of_investigations(
+    plan: NotePlanV1,
+    out: dict[str, str],
+    keys: Sequence[str],
+    times: Mapping[int, str | None],
+    flag_for: Callable[[str], Callable[[str], None]],
+) -> None:
+    """TASK-1094 R3-A — on a revisit, an earlier encounter's complaint copied under this visit's
+    investigations (e2e r2: Investigations Compared carried visit 1's presenting complaints): a
+    sentence there that names no test, result or reading and cites only an earlier encounter's
+    lines is no investigation of this visit; it is removed and flagged."""
+    last = max(times, default=0)
+    if last < 2:
+        return
+    for key in keys:
+        title = plan.heading_title(key)
+        if not _INVESTIGATIONS_TITLE.search(title) or _PAST_TITLE.search(title):
+            continue
+        body = out.get(key, "")
+        if not body.strip():
+            continue
+        sentences = _sentences(body)
+        kept: list[_Sentence] = []
+        for sentence in sentences:
+            if EARLIER_RECORD_LEAD.match(sentence.text) or _states_a_test(sentence.text):
+                kept.append(sentence)
+                continue
+            seqs = {
+                int(m.group(1))
+                for label in _labels(sentence.text)
+                if _TRANSCRIPT_LABEL.search(label) and (m := re.search(r"\bE(\d+)$", label))
+            }
+            if not seqs or max(seqs) >= last:
+                kept.append(sentence)
+                continue
+            bare = re.sub(r"\s+", " ", _ANY_BRACKET.sub(" ", sentence.text)).strip().strip(" .")
+            flag_for(key)(
+                f'Removed "{bare}": it is an earlier encounter\'s complaint, not an investigation '
+                "of this visit."
+            )
+        if len(kept) != len(sentences):
+            line_count = len(body.split("\n"))
+            out[key] = _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
 def postprocess_note(
     plan: NotePlanV1, sections: Mapping[str, str], keys: Sequence[str]
 ) -> PostPassResult:
@@ -6292,6 +6484,7 @@ def postprocess_note(
     spoken = _transcript_corpus(plan)
     spoken_vocab = _Vocab(spoken[1])
     people = _source_name_words(plan)
+    doses = dose_sources(plan)
     for key in keys:
         if key in out:
             # TASK-1094 B2 — a signatory or titled name no source states is not note text.
@@ -6299,8 +6492,12 @@ def postprocess_note(
             # TASK-1079 items 1, 3, 8 — a model's note on its draft out, a greeting out and a bare
             # label a citation, every clinic label "Earlier record".
             text = _without_greetings(_bracketed_bare_labels(_without_model_notes(text)))
+            # TASK-1094 R3-A — a courtesy or a turn fragment is not note text either.
+            text = _without_courtesies(text, _flagger(key))
             # TASK-1094 R2 — transcript dialogue pasted as a sentence is not note text.
             text = _pasted_dialogue_out(text, spoken_lines, _flagger(key))
+            # TASK-1094 R3-A (SAFETY) — a dose bound to a drug no source binds it to goes.
+            text = _unsupported_doses_out(text, doses, _flagger(key))
             # Round 9 D1 — a ledger row's "E1-F6 order:" out, a citation at its sentence's end.
             text = _without_ledger_prefixes(text)
             # Round 12 b, d — an earlier record in parentheses is its own sentence.
@@ -6436,6 +6633,10 @@ def postprocess_note(
     _symptom_out_of_exam(plan, out, [key for key in keys if key in out], texts)
     # Round 9 D7 — the patient's complaint is not an investigation.
     _complaint_out_of_investigations(plan, out, [key for key in keys if key in out])
+    # TASK-1094 R3-A — and an earlier encounter's complaint is not this visit's investigation.
+    _earlier_complaints_out_of_investigations(
+        plan, out, [key for key in keys if key in out], times, _flagger
+    )
     # TASK-1078 item 6 — a copy out of its home's shadow. (Item 3, "today's story leads the
     # illness", is superseded by TASK-1079 owner decision 8: the illness never copies the complaint.)
     _without_copies(plan, out, [key for key in keys if key in out])
@@ -6710,7 +6911,7 @@ def _restore_follow_up(
     raw = next(
         (_strip_lead_label(row) for row in texts.get(first.label.split()[0], ()) if row), ""
     ).strip()
-    raw = _INTERJECTION.sub("", raw).rstrip(" .")
+    raw = _clinical_raw(_INTERJECTION.sub("", raw).rstrip(" ."))
     if not raw:
         return
     labels = list(
@@ -6770,7 +6971,7 @@ def _restore_spoken_results(
         raw = next(
             (_strip_lead_label(row) for row in texts.get(line.label.split()[0], ()) if row), ""
         )
-        raw = _INTERJECTION.sub("", raw.strip()).rstrip(" .")
+        raw = _clinical_raw(_INTERJECTION.sub("", raw.strip()).rstrip(" ."))
         if raw:
             found.setdefault(_repeat_key(raw), [raw]).append(line.label)
     for raw, *labels in found.values():
@@ -6849,7 +7050,7 @@ def _restore_return_with_results(
     raw = next(
         (_strip_lead_label(row) for row in texts.get(lines[0].label.split()[0], ()) if row), ""
     )
-    raw = _INTERJECTION.sub("", raw.strip()).rstrip(" .")
+    raw = _clinical_raw(_INTERJECTION.sub("", raw.strip()).rstrip(" ."))
     if not raw:
         return
     labels = list(dict.fromkeys(line.label for line in lines))[:_MAX_STORED_CITATION_LABELS]
@@ -6895,7 +7096,7 @@ def _restore_safety_net(
         net = next((piece for piece in pieces if _SAFETY_NET.search(piece)), None)
         if net is None or _RETURN_WITH.search(_normalise(net)):
             continue
-        net = _INTERJECTION.sub("", net.strip()).rstrip(" .")
+        net = _clinical_raw(_INTERJECTION.sub("", net.strip()).rstrip(" ."))
         if not net:
             continue
         sentence = _spoken_third_person(plan, net, [line.label])
@@ -6968,7 +7169,7 @@ def _restore_spoken_orders(
             ),
             raw,
         )
-        own = _INTERJECTION.sub("", own.strip()).rstrip(" .")
+        own = _clinical_raw(_INTERJECTION.sub("", own.strip()).rstrip(" ."))
         if not own:
             continue
         sentence = _spoken_third_person(plan, own, [line.label])
@@ -7050,7 +7251,7 @@ def _restore_spoken_medication_starts(
         )
         if own is None:
             continue
-        own = _INTERJECTION.sub("", _start_clauses(own.strip())).rstrip(" .")
+        own = _clinical_raw(_INTERJECTION.sub("", _start_clauses(own.strip())).rstrip(" ."))
         if not own:
             continue
         sentence = _spoken_third_person(plan, own, [change.label])
@@ -7074,7 +7275,11 @@ _NOT_A_FINDING = frozenset(
 #: TASK-1094 R2 — the complaint's own section first: the e2e's denials belonged with it.
 _DENIAL_HOMES = (r"\breview of systems\b", r"\bpresenting\b", r"\billness\b", r"\bsubjective\b")
 #: TASK-1094 R2 — a patient's answer that is a plain "no" ("No.", "No, only when I walk fast").
-_NO_ANSWER = re.compile(r"^\s*(?:no|nope|not really|never|none|nothing like that)\b(?![- ]?one)")
+_NO_ANSWER = re.compile(
+    # TASK-1094 R3-A — a vocative or a hesitation may open it ("Doctor, no.", "Um, no").
+    r"^\s*(?:(?:doctor|dr|sir|madam|um+|uh+|er+|oh)\b[,.]?\s+)*"
+    r"(?:no|nope|not really|not at all|never|none|nothing like that)\b(?![- ]?one)"
+)
 #: TASK-1094 R2 — what a clinician's yes/no question asks about, as the thing a "no" denies. A
 #: lexicon of the post-pass: "does the pain come at rest or at night" → "pain at rest or at night";
 #: "does it go to your arm" → "radiation to the arm"; "any sweating, palpitations, or fainting" →
@@ -7090,8 +7295,10 @@ _ASKED_SPREAD = re.compile(
     r"(?:your|the|his|her|my)?\s*(?P<site>.+)$"
 )
 _ASKED_ANY = re.compile(
-    r"^(?:and\s+|or\s+|so\s+)?(?:any|do you (?:have|get)(?: any)?|have you (?:had|got|noticed)"
-    r"(?: any)?|did you (?:have|get|notice)(?: any)?|are you (?:having|getting)(?: any)?)\s+"
+    r"^(?:and\s+|or\s+|so\s+)?(?:any|do you (?:have|get|feel)(?: any)?|have you (?:had|got|noticed|"
+    r"been having)(?: any)?|did you (?:have|get|notice|feel)(?: any)?|are you (?:having|getting)"
+    # TASK-1094 R3-A — "Is there any swelling in the legs", "Any history of …".
+    r"(?: any)?|(?:is|are) there(?: any)?|any history of)\s+"
     r"(?P<thing>.+)$"
 )
 _NEGATION_WORD = re.compile(r"\b(?:no|not|denies|denied|deny|without|nor|negative|never)\b", re.I)
@@ -7179,7 +7386,9 @@ def _restore_spoken_negatives(
         if (
             before is not None
             and before.label.split()[0] in clinician
-            and "?" in before.text
+            # TASK-1094 R3-A — the ASR writes the question without its "?" ("Any sweating,
+            # palpitations or fainting."): a line whose last sentence asks is a question.
+            and ("?" in before.text or _asked_things(before.text))
             and _NO_ANSWER.match(line.text)
             and "yes" not in _tokens(line.text)
         ):
@@ -7205,8 +7414,11 @@ def _restore_spoken_negatives(
             plan, "; ".join(f"no {thing}" for thing in things), [line.label]
         )
         run = ", ".join(labels)
-        if _restore_into(out, home, f"{sentence[0].upper()}{sentence[1:]} [{run}]."):
-            stated.append(sentence)
+        # TASK-1094 R3-A — written when no sentence DENIES it (checked above): a section that holds
+        # its words un-negated ("worse at night, eases with rest") is no denial, so the looser
+        # every-word check of other restores must not stand in for it.
+        out[home] = _insert(out[home], f"{sentence[0].upper()}{sentence[1:]} [{run}].")
+        stated.append(sentence)
 
 
 def restore_missing_facts(

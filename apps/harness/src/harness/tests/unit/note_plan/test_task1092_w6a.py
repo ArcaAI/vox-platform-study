@@ -102,7 +102,8 @@ def test_r20_7_a_clinician_cited_me_is_never_them() -> None:
     text = "Please come back to me today with the results [S52 E1, S53 E1]."
     out = _post_e1({r20.E1_PLAN: text})[r20.E1_PLAN]
     assert "them" not in out, out
-    assert "Please come back today with the results [S52 E1" in out, out
+    # TASK-1094 R3-A — the imperative said to the patient is written as the advice it records.
+    assert "Advised to come back today with the results [S52 E1" in out, out
 
 
 def test_r20_7_the_restored_return_is_never_them() -> None:
@@ -119,7 +120,7 @@ def test_r20_7_the_restored_return_is_never_them() -> None:
 def test_r20_7_the_stored_them_is_repaired() -> None:
     out = _post_e1({r20.E1_PLAN: r20.E1_V1[r20.E1_PLAN]})[r20.E1_PLAN]
     assert "them" not in out, out
-    assert "Please come back today with the results [S52 E1]" in out, out
+    assert "Advised to come back today with the results [S52 E1]" in out, out
 
 
 # --- R20-6 — a citation that shares no word with its sentence is re-cited -------------------------
