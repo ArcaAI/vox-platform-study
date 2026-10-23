@@ -134,7 +134,7 @@ from harness.services.note_plan.coverage import (
     is_directive_leak_gap,
     superseded_facts,
 )
-from harness.services.note_plan.drug_dose_binding import DoseSources, dose_sources
+from harness.services.note_plan.drug_dose_binding import DoseSources, dose_sources, is_fragment
 from harness.services.note_plan.drug_dose_binding import describe as describe_binding
 from harness.services.note_plan.drug_dose_binding import kept_parts as kept_dose_parts
 from harness.services.note_plan.drug_dose_binding import split_parts as split_dose_parts
@@ -3797,6 +3797,16 @@ _RECORD_LABEL_PARTS = re.compile(
     r"^(?P<marker>\s*(?:[-*•–—]+\s*)?)earlier record(?:\s*\((?P<date>[^)]*)\))?\s*:\s*",
     re.IGNORECASE,
 )
+#: TASK-1096 D2 — an earlier record's sentence as the model writes it: the label with its colon, or
+#: with a verb in its place ("Earlier record (2026-06-20) documented Type 2 diabetes on metformin …").
+#: Recognition only: ``_RECORD_LABEL_PARTS`` is the one that strips the label, and a colon-less
+#: sentence has no label to strip.
+_RECORD_SENTENCE_LEAD = re.compile(
+    r"^\s*(?:[-*•–—]+\s*)?earlier record(?:\s*\([^)]*\))?\s*(?::|(?=\s*(?:documented|documents|"
+    r"recorded|records|noted|notes|stated|states|showed|shows|listed|lists|reported|reports|"
+    r"had|has|included|includes|indicated|indicates)\b))",
+    re.IGNORECASE,
+)
 
 
 def _current_result_labels(plan: NotePlanV1) -> frozenset[str]:
@@ -6106,7 +6116,7 @@ def _existing_medicines_not_started(body: str, spoken_lines: Sequence[_SpokenLin
     sentences = _sentences(body)
     changed = False
     for sentence in sentences:
-        if _RECORD_LABEL_PARTS.match(sentence.text):
+        if _RECORD_SENTENCE_LEAD.match(sentence.text):
             continue
         enc = _ENCOUNTER_SENTENCE_LEAD.match(sentence.text)
         lead = enc.group(0) if enc else ""
@@ -6364,7 +6374,7 @@ def _unsupported_doses_out(
             continue
         scoped = sources.with_note(sentence.text)
         parts, separators = split_dose_parts(cited.group("text"))
-        keep, bad = kept_dose_parts(parts, scoped)
+        keep, bad = kept_dose_parts(parts, scoped, separators)
         if not bad:
             kept.append(sentence)
             continue
@@ -6377,9 +6387,19 @@ def _unsupported_doses_out(
             f"{separators[index - 1] if at else ''}{parts[index]}" for at, index in enumerate(keep)
         ).strip()
         rest = re.sub(r"^(?:and|or|but|then)\s+", "", rest, flags=re.IGNORECASE).strip(" ,;")
+        # TASK-1096 D3 — no fragment-only clause is left behind ("As it is safe with Metformin …");
+        # a sentence left with no citation of its own by that is not written.
+        clauses = [c for c in re.split(r"\s*;\s*", rest) if c.strip()]
+        whole = [c for c in clauses if not is_fragment(c)]
+        cites = cited.group("cites").strip()
+        if len(whole) != len(clauses):
+            if clauses and is_fragment(clauses[-1]):
+                cites = ""
+            if not (cites or any(_ANY_BRACKET.search(c) for c in whole)):
+                continue
+        rest = "; ".join(whole)
         if not re.search(r"[A-Za-z]{3,}", rest):
             continue
-        cites = cited.group("cites").strip()
         text = f"{prefix}{rest[0].upper()}{rest[1:]}{' ' + cites if cites else ''}"
         kept.append(
             _Sentence(f"{text}{cited.group('tail') or '.'}", sentence.separator, sentence.line)
