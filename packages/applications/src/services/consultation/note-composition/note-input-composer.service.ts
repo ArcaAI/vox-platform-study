@@ -1339,6 +1339,24 @@ function targetSections(snapshot: NoteSourceSnapshot, mode: NotePlanMode, sectio
   return [...known.values()].filter((heading) => keys.includes(heading.key));
 }
 
+/**
+ * TASK-1094 R3-B — the headings a FULL regenerate keeps exactly as the clinician wrote them (owner:
+ * a regenerate builds on the clinician's edits). Every section the latest note version changed from
+ * its AI version is carried word for word, citations included, and is not rewritten; only a section
+ * regenerate that names one rewrites it (its `preserve` is already every heading it does not name).
+ *
+ * A section the clinician deleted is written again rather than kept empty, and when every heading
+ * would be kept (no AI baseline: every section reads as the clinician's) nothing is kept — a plan
+ * must write at least one section, so the regenerate then rewrites the whole note as before.
+ */
+function clinicianKeptSections(snapshot: NoteSourceSnapshot, mode: NotePlanMode): string[] {
+  if (mode !== 'final' || !snapshot.draft) return [];
+  const split = splitDraft(snapshot.draft.latestText, snapshot.draft.aiText, snapshot.headings);
+  const edited = new Set(split.clinician.filter((section) => !section.removed && section.text.trim()).map((section) => section.key));
+  const kept = snapshot.headings.map((heading) => heading.key).filter((key) => edited.has(key));
+  return kept.length < snapshot.headings.length ? kept : [];
+}
+
 function sha256(text: string): string {
   return createHash('sha256').update(text).digest('hex');
 }
@@ -1390,7 +1408,7 @@ function wrappedOf(block: BlockDraft): string {
   return wrapBlocks([{ key: block.key, label: block.label, content: contentOf(block) }]);
 }
 
-/** The current text of every section a `section_regen` plan preserves (`''` for one the note lacks). */
+/** The current text of every section a plan preserves — a `section_regen`'s untouched headings, a regenerate's clinician-edited ones (`''` for one the note lacks). */
 export function preservedSectionsOf(snapshot: NoteSourceSnapshot, plan: Pick<NotePlanV1, 'preserve'>): NotePreservedSection[] {
   if (!plan.preserve || !snapshot.draft) return [];
   const sections = noteSections(snapshot.draft.latestText, snapshot.headings);
@@ -1458,7 +1476,9 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
   if (snapshot.headings.length === 0) {
     throw new NoteTemplateUnresolvedError('The note template declares no section headings; a note plan needs at least one.');
   }
-  const sections = targetSections(snapshot, mode, options.sectionKeys);
+  // TASK-1094 R3-B — a full regenerate builds on the clinician's edits: those sections are kept.
+  const keptByClinician = clinicianKeptSections(snapshot, mode);
+  const sections = targetSections(snapshot, mode, options.sectionKeys).filter((section) => !keptByClinician.includes(section.key));
   const carryAiDraft = options.carryAiDraft !== false;
   const model = buildInputModel(snapshot, carryAiDraft);
 
@@ -1486,7 +1506,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     withAllergyOwner(
       directiveFor(
         mode,
-        grouped,
+        grouped || keptByClinician.length > 0,
         group.map((section) => section.title),
       ),
       group.map((section) => section.key),
@@ -1581,7 +1601,9 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
         // Not in the counted set (the groups are chosen inside the planner): the conservative estimate.
         return { text, tokens: tok(text) };
       }
-      const text = directiveByKeys.get(sectionKeys.join('\u0000')) ?? withAllergyOwner(directiveFor(mode, grouped, titles), sectionKeys);
+      const text =
+        directiveByKeys.get(sectionKeys.join('\u0000')) ??
+        withAllergyOwner(directiveFor(mode, grouped || keptByClinician.length > 0, titles), sectionKeys);
       return { text, tokens: tok(text) };
     },
     tokenizer: { mode: counted.mode, id: counted.id },
@@ -1623,7 +1645,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
 
   const draftSplit = snapshot.draft ? splitDraft(snapshot.draft.latestText, snapshot.draft.aiText, snapshot.headings) : null;
   const preserve =
-    mode === 'section_regen' && snapshot.draft
+    (mode === 'section_regen' || keptByClinician.length > 0) && snapshot.draft
       ? {
           contextItemId: snapshot.draft.itemId,
           versionNumber: snapshot.draft.versionNumber,
