@@ -105,7 +105,8 @@ describe("Today's Recorded Facts — the current encounter's, an earlier one's a
     expect(current).toContain('increasing Metformin to one thousand milligrams twice daily [S71 E2]');
     expect(current).toContain('starting amlodipine 5mg once daily');
     expect(before).toContain('Vitals: BP 150/95 mmHg [S8 E1]');
-    expect(before).toContain('I am allergic to penicillin. It gives me a rash. [S5 E1]');
+    // TASK-1094 R3-A — written as the clinical statement, never the patient's own words.
+    expect(before).toContain('Penicillin allergy (rash). [S5 E1]');
   });
 
   it('one encounter has no Earlier today line', () => {

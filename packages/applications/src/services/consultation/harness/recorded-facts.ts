@@ -11,6 +11,7 @@ import { parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-l
 import { isQuestionStatement } from '../fact-ledger/fact-statement-question';
 import { cutOffLineId } from '../note-composition/cut-off-line';
 import {
+  allergenName,
   groupAllergies,
   groupMedicationLines,
   isUndosedStatement,
@@ -113,7 +114,10 @@ export function renderRecordedFacts(
     for (const fact of encounter.ledger.facts) {
       if (superseded.has(fact.factId) || !isCurrent(fact, encounter)) continue;
       if (fact.citations.length > 0 && fact.citations.every((id) => cutOff.has(id))) continue;
-      const isAllergy = fact.kind === 'allergy' || (fact.kind === 'negation' && fact.key.toLowerCase().startsWith('allerg'));
+      // TASK-1094 R3-A — a negation is an allergy fact only when it SAYS so ("No known drug allergies"),
+      // never because the ledger keyed it there (e2e r2: "No stomach upset" listed under Allergies).
+      const isAllergy =
+        fact.kind === 'allergy' || (fact.kind === 'negation' && fact.key.toLowerCase().startsWith('allerg') && ALLERGY_WORDING.test(fact.statement));
       if (!isAllergy && !MEDICATION_KINDS.has(fact.kind)) continue;
       // TASK-1092 X8 — a remark about a drug is cited to the line(s) that SAY it; an answer is no remark.
       const citations = MEDICATION_KINDS.has(fact.kind) ? remarkCitations(fact, encounter) : [...fact.citations];
@@ -140,8 +144,14 @@ export function renderRecordedFacts(
   for (const reading of vitals) part(readingSeq(reading, current)).vitals.push(reading);
   const clinic = clinicReadings(openVitals, current, vitals);
   if (clinic) part(current).clinic = clinic;
-  for (const group of groupAllergies(allergyFacts)) part(group.current[0]!.encounterSeq).allergies.push(groupLine(group, 'also recorded'));
-  for (const group of groupMedicationLines(medicationFacts)) part(group.current[0]!.encounterSeq).medications.push(groupLine(group, 'previously'));
+  for (const group of groupAllergies(allergyFacts)) {
+    const line = groupLine(group, 'also recorded');
+    if (line) part(group.current[0]!.encounterSeq).allergies.push(line);
+  }
+  for (const group of groupMedicationLines(medicationFacts)) {
+    const line = groupLine(group, 'previously');
+    if (line) part(group.current[0]!.encounterSeq).medications.push(line);
+  }
   if (parts.size === 0) return null;
 
   const render = (facts: { vitals: Reading[]; clinic?: string; allergies: string[]; medications: string[] }) => [
@@ -307,22 +317,88 @@ interface BlockFact {
   labels: string[];
 }
 
+/** TASK-1094 R3-A — a statement that says it is about an allergy. */
+const ALLERGY_WORDING = /\ballerg|\bnkda\b|\bnkfa\b|\banaphyla/i;
+/** What was said, not what the block records: an answer word, a vocative or a hesitation opening it. */
+const SPOKEN_LEAD = /^\s*(?:(?:(?:yes|yeah|yep|okay|ok|well|so|oh|um+|uh+|doctor|dr\.?|sir|madam)\b|no(?=\s*[,!.:;…—-]))[\s,!.:;…—-]*)+/i;
+/** The patient's own voice: first person, an exclamation, a trailing-off ellipsis. */
+const SPOKEN_VOICE = /\b(?:i|i'm|i've|me|my)\b|!|…|\.\.\./i;
+/** A reaction an allergy statement names, in its clinical word. */
+const REACTIONS: ReadonlyArray<[RegExp, string]> = [
+  [/\brash(?:es)?\b/i, 'rash'],
+  [/\bhives\b|\burticaria\b/i, 'urticaria'],
+  [/\bitch\w*/i, 'itching'],
+  [/\bswell\w*/i, 'swelling'],
+  [/\banaphyla\w*/i, 'anaphylaxis'],
+  [/\bwheez\w*|\bbreath\w*/i, 'breathlessness'],
+  [/\bvomit\w*/i, 'vomiting'],
+  [/\bdiarrh\w*/i, 'diarrhoea'],
+];
+const NOT_AN_ALLERGEN = new Set([
+  'it',
+  'that',
+  'this',
+  'them',
+  'those',
+  'these',
+  'something',
+  'anything',
+  'medicine',
+  'medicines',
+  'drug',
+  'drugs',
+  'tablet',
+  'tablets',
+]);
+
+/**
+ * TASK-1094 R3-A — the ledger's statement as the block writes it: a clinical statement, never the words
+ * that were said (e2e r2: "Yes! Penicillin, I get a rash…" under Allergies). An opening answer word or
+ * vocative goes; "Please <do>" is the advice "Advised to <do>"; an allergy said in the patient's own
+ * voice is written "<Allergen> allergy (<reaction>)". `null` when it cannot be written cleanly — an
+ * allergy whose allergen cannot be named — and the fact is then left out rather than quoted.
+ */
+function clinicalStatement(fact: LedgerFact): string | null {
+  const raw = fact.statement.trim();
+  if (fact.kind === 'allergy' && SPOKEN_VOICE.test(raw)) {
+    const allergen = allergenName(fact);
+    if (!allergen || allergen.length < 3 || NOT_AN_ALLERGEN.has(allergen.toLowerCase())) return null;
+    const reactions = [...new Set(REACTIONS.filter(([pattern]) => pattern.test(raw)).map(([, word]) => word))];
+    const name = allergen.charAt(0).toUpperCase() + allergen.slice(1);
+    return `${name} allergy${reactions.length > 0 ? ` (${reactions.join(', ')})` : ''}.`;
+  }
+  let text = raw
+    .replace(SPOKEN_LEAD, '')
+    .replace(/^["“'‘]+|["”'’]+$/g, '')
+    .trim();
+  text = text.replace(/^please[,]?\s+(?=[a-z])/i, 'Advised to ');
+  if (!text) return null;
+  // Written as the ledger states it unless a lead was taken off.
+  return text === raw ? raw : text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** One line per drug / allergen: the current statement, its notes, then the earlier ones, each cited. */
-function groupLine(group: SubstanceGroup<BlockFact> | MedicationLine<BlockFact>, earlierLabel: string): string {
-  const stated = (restatements: readonly BlockFact[]) => {
+function groupLine(group: SubstanceGroup<BlockFact> | MedicationLine<BlockFact>, earlierLabel: string): string | null {
+  const stated = (restatements: readonly BlockFact[]): string | null => {
     // Citations oldest first across the restatements of one statement.
     const labels = [...new Set([...restatements].reverse().flatMap((entry) => entry.labels))].slice(0, MAX_CITATION_LABELS);
-    return `${restatements[0]!.fact.statement.trim()} [${labels.join(', ')}]`;
+    const statement = clinicalStatement(restatements[0]!.fact);
+    return statement === null ? null : `${statement} [${labels.join(', ')}]`;
   };
-  const notes = 'notes' in group && group.notes.length > 0 ? ` — note: ${group.notes.map(stated).join('; ')}` : '';
+  const current = stated(group.current);
+  if (current === null) return null;
+  const said = (list: ReadonlyArray<readonly BlockFact[]>) => list.map(stated).filter((line): line is string => line !== null);
+  const noteLines = 'notes' in group ? said(group.notes) : [];
+  const notes = noteLines.length > 0 ? ` — note: ${noteLines.join('; ')}` : '';
   // TASK-1075 item 5 — a statement citing only lines the current one cites is the SAME statement (the
   // ledger recorded one sentence twice, as a dose change and as a medication), never its earlier one.
   const currentLabels = new Set(group.current.flatMap((entry) => entry.labels));
   const shownEarlier = group.earlier.filter(
     (restatements) => !restatements.flatMap((entry) => entry.labels).every((label) => currentLabels.has(label)),
   );
-  const earlier = shownEarlier.length > 0 ? ` — ${earlierLabel}: ${shownEarlier.map(stated).join('; ')}` : '';
-  return `- ${stated(group.current)}${notes}${earlier}`;
+  const earlierLines = said(shownEarlier);
+  const earlier = earlierLines.length > 0 ? ` — ${earlierLabel}: ${earlierLines.join('; ')}` : '';
+  return `- ${current}${notes}${earlier}`;
 }
 
 /** Transcript order of each cited source of a ledger (segments, then attachments). */

@@ -60,7 +60,8 @@ describe('Today’s Recorded Facts — an answer is not a note on a drug', () =>
     const dosed = fact('F2', 'medication:metformin', 'dose_change', 'Yes, increase metformin to 1500mg twice daily.', 42);
     const block = renderRecordedFacts([encounter([METFORMIN, dosed])])!;
 
-    expect(block).toContain('Yes, increase metformin to 1500mg twice daily. [S42 E1]');
+    // TASK-1094 R3-A — the answer word is speech, not the record.
+    expect(block).toContain('Increase metformin to 1500mg twice daily. [S42 E1]');
   });
 });
 
