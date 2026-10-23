@@ -1,6 +1,6 @@
 # TASK-1096 — Harness post-pass defect fixes (TASK-1095 option d), then re-run the matrix
 
-**Status:** Pending (plan awaiting owner go) · **Type:** bugfix · **Branch:** dev-2.2 · **Source:** [TASK-1095 report](../TASK-1095-Note-Quality-Experiments/report.md) §6
+**Status:** In Progress · **Type:** bugfix · **Branch:** dev-2.2 · **Source:** [TASK-1095 report](../TASK-1095-Note-Quality-Experiments/report.md) §6
 
 ## Requirement Analysis
 Fix four deterministic post-pass defects in `apps/harness/src/harness/services/note_plan/` that the TASK-1095 experiment showed are model-independent, then re-run the same 72-run matrix to get a clean baseline for the model/ledger options. No model change, no template change (frozen), no production behaviour change beyond the four fixes.
@@ -48,4 +48,5 @@ Model choice, ledger extraction, negation plumbing (TASK-1095 options a–c); th
 _(pending)_
 
 ## Change History
-- 2026-10-23 — ticket created from TASK-1095 option (d); plan written, awaiting owner go.
+- 2026-10-23 — ticket created from TASK-1095 option (d); plan written.
+- 2026-10-23 — owner go: OD-1 drop + gap, OD-2 e2b only, OD-3 one live revisit check.
