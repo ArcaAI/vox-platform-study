@@ -2,8 +2,9 @@ import { IconAlertOctagon, IconAlertTriangle } from '@tabler/icons-react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card } from '@arcaai/ui/components/shadcn/card';
+import { useRef } from 'react';
 import type { ResidencyCatalogueModel, ResidencyServiceGroup } from '../api/types';
-import { splitDeviceLabel, type AttentionItem } from './residency-display';
+import { splitDeviceLabel, stableAttentionOrder, type AttentionItem } from './residency-display';
 
 export interface AttentionStripProps {
   items: AttentionItem[];
@@ -30,6 +31,15 @@ function AttentionTag({ item }: { item: AttentionItem }) {
 }
 
 function AttentionAction({ item, onLink, onLoad }: { item: AttentionItem } & Omit<AttentionStripProps, 'items'>) {
+  if (item.kind === 'over_headroom' && item.device?.kind === 'cpu') {
+    return (
+      <Button asChild variant="outline" size="sm">
+        <a href="#residency-cpu-node" onClick={() => document.getElementById('residency-cpu-node')?.focus()}>
+          See host memory
+        </a>
+      </Button>
+    );
+  }
   if (item.kind === 'over_headroom' && item.device) {
     return (
       <Button asChild variant="outline" size="sm">
@@ -63,7 +73,11 @@ function AttentionAction({ item, onLink, onLoad }: { item: AttentionItem } & Omi
  * (`deriveAttentionItems`) and already risk-ordered. Hidden when empty — a
  * calm screen does not carry an empty alarm panel.
  */
-export function AttentionStrip({ items, onLink, onLoad }: AttentionStripProps) {
+export function AttentionStrip({ items: derived, onLink, onLoad }: AttentionStripProps) {
+  // Rows already on screen keep their place; a late arrival is appended (TASK-1094 R2-D).
+  const shown = useRef<string[]>([]);
+  const items = stableAttentionOrder(derived, shown.current);
+  shown.current = items.map((item) => item.key);
   if (items.length === 0) return null;
   return (
     <Card role="region" aria-labelledby="residency-attention-heading" className="gap-0 overflow-hidden p-0">
@@ -71,7 +85,7 @@ export function AttentionStrip({ items, onLink, onLoad }: AttentionStripProps) {
         <h2 id="residency-attention-heading" className="text-base font-medium">
           Needs attention ({items.length})
         </h2>
-        <span className="text-muted-foreground text-xs">Ordered by risk to live consultations</span>
+        <span className="text-muted-foreground text-xs">Ordered by risk when it first appears · new alerts are added at the bottom · refreshes every 10 s</span>
       </div>
       <ul className="divide-y">
         {items.map((item) => (

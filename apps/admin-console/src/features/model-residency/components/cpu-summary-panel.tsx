@@ -63,7 +63,7 @@ function NodeCard({ cpu }: { cpu: ResidencyCpuSummary }) {
   const room = Math.max(0, node.freeBytes - node.headroomBytes);
   const headingId = 'residency-cpu-node-title';
   return (
-    <Card id="residency-cpu-node" role="article" aria-labelledby={headingId} className={cn('gap-3 p-4', node.overHeadroom && 'border-destructive/60')}>
+    <Card id="residency-cpu-node" tabIndex={-1} role="article" aria-labelledby={headingId} className={cn('gap-3 p-4', node.overHeadroom && 'border-destructive/60')}>
       <div className="flex items-start justify-between gap-3">
         <h3 id={headingId} className="min-w-0 text-sm font-medium break-words">
           {node.label}

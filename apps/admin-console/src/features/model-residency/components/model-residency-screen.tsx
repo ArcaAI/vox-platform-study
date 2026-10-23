@@ -274,16 +274,28 @@ export function ModelResidencyScreen() {
     }
     return map;
   }, [catalogue.data]);
+  const attentionItems = useMemo(() => (catalogue.data ? deriveAttentionItems(catalogue.data) : []), [catalogue.data]);
   const [announcedFrom, setAnnouncedFrom] = useState<typeof statusSnapshot | null>(null);
+  const [announcedAttention, setAnnouncedAttention] = useState<ReadonlySet<string> | null>(null);
   const [announcement, setAnnouncement] = useState('');
   if (catalogue.data && announcedFrom !== statusSnapshot) {
     setAnnouncedFrom(statusSnapshot);
+    const changes: string[] = [];
     if (announcedFrom) {
-      const changes = Object.entries(statusSnapshot)
-        .filter(([key, now]) => announcedFrom[key] && announcedFrom[key].status !== now.status)
-        .map(([, now]) => `${now.name} is now ${STATUS_WORDS[now.status] ?? now.status}.`);
-      if (changes.length > 0) setAnnouncement(changes.join(' '));
+      changes.push(
+        ...Object.entries(statusSnapshot)
+          .filter(([key, now]) => announcedFrom[key] && announcedFrom[key].status !== now.status)
+          .map(([, now]) => `${now.name} is now ${STATUS_WORDS[now.status] ?? now.status}.`),
+      );
     }
+    // TASK-1094 R2-D — a late alert is added below the rows on screen and said once here, not inserted above them.
+    const attentionKeys = new Set(attentionItems.map((item) => item.key));
+    if (announcedAttention) {
+      const arrived = attentionItems.filter((item) => !announcedAttention.has(item.key));
+      if (arrived.length > 0) changes.push(`${arrived.length === 1 ? 'A new alert needs' : `${arrived.length} new alerts need`} attention: ${arrived.map((item) => item.title).join('; ')}.`);
+    }
+    setAnnouncedAttention(attentionKeys);
+    if (changes.length > 0) setAnnouncement(changes.join(' '));
   }
 
   const pendingKeys = useMemo(() => new Set(Object.keys(pending)), [pending]);
@@ -399,7 +411,7 @@ export function ModelResidencyScreen() {
         statusBanner={catalogue.error ? <ErrorBanner error={catalogue.error} onRetry={() => void catalogue.refetch()} /> : undefined}
         footer={
           <StatusFooter
-            start={<span>auto-refresh 10 s &middot; catalogue observed {timeFormat.format(new Date(data.reportedAt))}</span>}
+            start={<span>auto-refresh every 10 s &middot; catalogue observed {timeFormat.format(new Date(data.reportedAt))}</span>}
             end={
               <span aria-hidden className="font-mono">
                 GET /admin/model-residency/catalogue
@@ -412,7 +424,7 @@ export function ModelResidencyScreen() {
           <div role="status" aria-live="polite" data-testid="residency-announcer" className="sr-only">
             {announcement}
           </div>
-          <AttentionStrip items={deriveAttentionItems(data)} onLink={openLink} onLoad={openLoad} />
+          <AttentionStrip items={attentionItems} onLink={openLink} onLoad={openLoad} />
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="flex min-w-0 flex-col gap-4">
               <GpuSummaryPanel devices={data.devices} services={data.services} />
