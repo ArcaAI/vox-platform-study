@@ -78,7 +78,26 @@ Lanes R2-A (ALaaS editor/save/sign), R2-B (note guards, composer), R2-C (deferre
 
 **Open (round 3 candidates):** drug–dose source check in post-pass (safety); preserve clinician-edited sections on regenerate; stronger dialogue/misfiling guard + "Today's Recorded Facts" raw speech; D3 removed-vs-missing on "no longer states"; pre-summary ignores same-day signed visit; visit-1 stop→note 150 s.
 
+## Implementation Summary (round 3, 2026-10-23)
+Lanes: R3-A note guards (new `drug_dose_binding.py`: a dose is kept only when a source line binds that drug to that dose; unsupported → removed + safety gap; dialogue/courtesy/turn-fragment guard, "Please X" → "Advised to X", near-verbatim threshold 75%, revisit investigations misfiling; denial restore recognises un-punctuated questions; `recorded-facts.ts` allergy filing + no raw allergy quotes), R3-B (full regenerate preserves clinician-edited sections verbatim via `preserve`, `final` plan may write-or-preserve every heading; regenerate-loss gaps start "Removed from …"), R3-C ALaaS (removed vs may-be-missing incl. "no longer states", safety items first/"check before signing", coverage re-read and re-emitted after HOPE confirms a saved version, same-day signed note in the revisit pre-summary, process-TZ "same day").
+Merged: hope dev-2.2 `06e856371`; ALaaS `6b9eddc`. Gates: hope green except the 2 base failures; ALaaS svc 1715 jest (logger spec flakes only under load, passes alone) + web_ui 1227 + builds green.
+
+**Round-3 local e2e (patient 790096):**
+| Item | Result |
+|---|---|
+| Drug–dose safety (no unsupported drug–dose binding; removal shown as safety item; not in EMR) | PASS |
+| Clinician-edited section survives Regenerate word for word, no gap | PASS (warning dialog wording still says the note "can reword them") |
+| Same-day signed note in revisit pre-summary / interval | PASS (but "Last visit today" only after Start) |
+| No encounter at open; one EMR post after HOPE accept; Prepared by Dr. Aneesh Sugunan; safety check blocks | PASS |
+| Recorded facts: allergies only real allergies | PASS; doctor first-person medication lines still raw (minor) |
+| No raw dialogue / misfiling on revisit | FAIL — Plan fragments, Investigations Compared copies visit-1 complaints |
+| Denials | FAIL — "Palpitations were noted [S5]" cites the patient's denial; prior-EMR complaint shown as current |
+| "Atorvastatin … started" for an existing medication | FAIL |
+
+**Assessment:** the deterministic safety rails now hold (drug–dose binding, clinician-edit preservation, sign-off ordering, encounter lifecycle). The remaining defects are generation quality of gemma-4-e2b on clinical reasoning (negation polarity, existing vs new medication, section placement); three rounds of post-pass guards each fixed the observed shapes and the model produced new ones. Further post-pass guards have diminishing returns — next step is an owner decision (larger model evaluation per OD-6 "bigger model in future", or ledger-first composition where medications/denials come from the fact ledger, not free text).
+
 ## Change History
 - 2026-10-22 — ticket created from TASK-1093 findings; plan + ODs drafted.
 - 2026-10-22 — round 1 merged, gated, e2e verified.
 - 2026-10-23 — round 2 merged, gated, admin re-check + final local e2e; status Review.
+- 2026-10-23 — round 3 merged, gated, local e2e; safety rails PASS, generation-quality defects remain; status Review.
