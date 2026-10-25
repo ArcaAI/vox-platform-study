@@ -18,8 +18,8 @@
   "dependencies": {
     "@arcaai/database": "workspace:*",
     "@arcaai/exceptions": "workspace:*",
-    "@nestjs/common": "^11.2.3",
-    "@nestjs/core": "^11.2.3",
+    "@nestjs/common": "^11.2.8",
+    "@nestjs/core": "^11.2.8",
     "@nestjs/event-emitter": "^3.1.0",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "@arcaai/config-eslint": "workspace:*",
-    "@nestjs/testing": "^11.2.3",
+    "@nestjs/testing": "^11.2.8",
     "@types/node": "^26.5.0",
     "eslint": "^10.10.0",
     "rimraf": "^6.1.3",

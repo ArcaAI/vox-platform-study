@@ -1,0 +1,90 @@
+# TASK-1099 — Dependency security bump (Oct 2026)
+
+**Status:** In Progress (Wave 1 done) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
+
+## Summary
+`pnpm audit` (2026-10-25) reports **10 critical / 30+ high** advisories; `pip-audit` over `uv.lock` reports 14 vulnerable Python packages.
+The urgent items are **three unauthenticated Next.js RCEs** in `admin-console` (16.3.4 → ≥16.4.1), plus proxy-addr, handlebars, shell-quote, dompurify, storybook.
+Almost everything is fixable with patch/minor bumps or `pnpm.overrides` for transitives — no breaking majors needed for security.
+Plan: 4 waves, security-first, each wave its own commit with gates green. Next step: owner approves → Wave 1.
+
+## Requirement Analysis
+Review all JS/TS (pnpm) and Python (uv) dependencies, cross-reference current advisories, and produce an ordered, low-risk bump plan. Container base images and the deployment repo are listed but out of scope for code changes here.
+
+## Current State Evaluation (evidence: `pnpm audit --json`, `uvx pip-audit -r <uv export> --no-deps --disable-pip`, `pnpm outdated -r`)
+
+### Critical — JS
+| Package | Have | Fix | Advisory | Exposure |
+|---|---|---|---|---|
+| `next` | 16.3.4 | **≥16.4.1** | GHSA-2464-fhr4-w9xw (RCE, Image Optimization), GHSA-673q-mjm6-r5xr (RCE, `use cache`), GHSA-vcvr-r3jv-pc5j (RCE, `next/og`), + SSRF GHSA-cjq9-62q9-8jv4, DoS GHSA-p3m5-59mp-jv5r | **Prod, internet-facing via cloudflared** — highest priority. Note: rule 13 floor "≥16.3.3" is now stale |
+| `proxy-addr` (transitive, express) | <2.0.8 | 2.0.8 | GHSA-jqcg-44mw-7w3h IP spoofing (trust proxy) | API gateway — affects rate-limit / IP-based logic behind Traefik |
+| `handlebars` | 4.7.9 | 4.7.10 | GHSA-p8wg-…, GHSA-8r5x-… JS injection | `@arcaai/tools` (codegen, dev-time) |
+| `shell-quote` (transitive) | <1.11 | 1.11.0 | GHSA-pqg4-j6r4-53mv cmd injection | dev tooling |
+| `dompurify` (transitive) | ≤3.4.16 | 3.4.17 | GHSA-cg2g-xh64-v4q7 sanitizer bypass | UI (markdown/mermaid render of AI output) |
+| `storybook` + `@storybook/*` | 10.6.0 | 10.6.3 | GHSA-f2ph-cmg5-wxc8 | dev server only |
+
+### High — JS (selected)
+`@nestjs/microservices` <11.2.5 (GHSA-m8vh, GHSA-96h4) · `body-parser` <2.4.0 · `compression` 1.8.1→1.8.2 · `multer` <2.5.0 (DoS, upload routes) · `undici` 6.x/7.x/8.x (TLS bypass GHSA-w293-vg96-wgc3, DoS) · `follow-redirects` 1.16.1 (credential leak) · `@azure/msal-node` ≥7.1.0 · `@grpc/grpc-js` 1.14.5 (OTel exporter) · `nodemailer` ≥10.0.6 · `sharp` ≥0.35.5 (librsvg) · `zod` ≥4.6.6 (memory exhaustion — validation of untrusted input) · `deepmerge-ts` ≥8 · `vite` ≥8.2.4 · `happy-dom` ≥21.0.4 · `brace-expansion`, `source-map-js`, `launch-editor` (dev).
+Moderate/low: `vitest` family 5.0.0→5.0.5, `ip-address`, `fast-uri`, `js-yaml`, `esbuild`, `katex`, `serialize-javascript`, `@ai-sdk/provider-utils`.
+
+### Python (`uv.lock`)
+| Package | Have | Fix |
+|---|---|---|
+| `pillow` | 12.3.0 | 13.0.0 (≈20 CVEs; **major** — check text/nlp/harness OCR paths) |
+| `torch` | 2.8.0 | 2.10.x+ (5 advisories; must match CUDA images + vLLM pins — own lane) |
+| `cryptography` | 48.0.1 | 50.0.0 |
+| `filelock` | 3.32.3 | 4.2.1 (major) |
+| `httpx2` | 2.10.0 | 2.12.0 |
+| `urllib3` 2.8.0 · `certifi` 2026.10.19 · `fsspec` 2026.6.0 · `opentelemetry-api` 1.45.1 · `setuptools` 84.1.0 | | patch/minor |
+| `python-jose`, `ecdsa`, `diskcache`, `accelerate` | | **no fix published** — evaluate removal/replacement (`python-jose` → `joserfc`/`pyjwt`; `ecdsa` is a jose dep) |
+
+Note: pip-audit could not resolve `rapidocr-onnxruntime==1.4.4` from PyPI in a resolving run — confirm its index source.
+
+### Housekeeping (non-security)
+~150 outdated packages, mostly patch/minor: Prisma 7.10.1, React 19.3.1, Radix minors, Playwright 1.64, ESLint 10.13, AWS SDK, TanStack. `prom-client` is **deprecated** upstream — pick a successor (separate ticket).
+
+## Implementation Plan
+Every wave: branch off `dev-2.2`, bump, `pnpm install` / `uv lock`, run gates, commit; orchestrator owns `pnpm install`/`uv lock` (rule 14). `packages/ui` tests only for wave touching ui.
+
+**Wave 1 — prod-exposed criticals (same day)**
+- `next` → 16.4.3 + `@next/eslint-plugin-next` 16.4.3; update rule 13 floor to "≥16.4.1".
+- `pnpm.overrides`: `proxy-addr ≥2.0.8`, `body-parser ≥2.4.0`, `undici` (per major line), `follow-redirects ≥1.16.1`, `dompurify ≥3.4.17`.
+- Direct: `@nestjs/*` ≥11.2.5, `compression` 1.8.2, `multer` ≥2.5.0, `zod` ≥4.6.6, `sharp` ≥0.35.5, `nodemailer` ≥10.2.1, `@azure/msal-node` ≥7.1.0.
+- Gates: `pnpm --filter @arcaai/admin-console build lint test`, `pnpm api:build`, `pnpm test:unit`, `pnpm test:e2e` (RESET_DB=false), manual check of image optimization + `next/og` routes; then `pnpm audit --audit-level high` must show no prod-path highs.
+
+**Wave 2 — Python security**
+- `cryptography`, `urllib3`, `certifi`, `httpx2`, `fsspec`, `opentelemetry-*`, `setuptools`, `filelock` 4 → `uv lock`; `pnpm {text,nlp,guardrail,harness,tts,stt}:test`.
+- `pillow` 13 as a separate commit (major; run OCR/attachment tests).
+- `python-jose` replacement — scope check first (grep usages); may become its own ticket.
+
+**Wave 3 — dev/test tooling**
+- `storybook` + addons 10.6.3, `vitest` family 5.0.5, `vite` ≥8.2.4, `happy-dom`, `handlebars` 4.7.10, overrides for `shell-quote`, `brace-expansion`, `source-map-js`, `launch-editor`, `esbuild`, `fast-uri`, `ip-address`, `js-yaml`.
+- Gates: `pnpm verify`, `pnpm --filter @arcaai/ui test` (this wave touches ui), `gen:*:check`.
+
+**Wave 4 — housekeeping minors (batched by area)**
+- Prisma 7.10.1 (`db:generate` + gen checks), React 19.3 / Radix minors (ui + console, both themes), Playwright 1.64, ESLint/turbo, AWS SDK, TanStack, etc.
+- Out of this ticket: `torch` 2.10+ (coordinate with GPU images + `apps/vllm`), `prom-client` replacement, base-image digests (`hope-python-base`, node), and deployment-repo promotion.
+
+**Verification criteria:** `pnpm audit --prod --audit-level high` = 0; `pip-audit` lists only no-fix items with documented acceptance; all layer gates green; image builds green in CI; dev cluster smoke test after `promote-dev`.
+
+## Implementation Summary
+
+### Wave 1 — done on `dev-2.3` (2026-10-25)
+Direct: `next`/`@next/eslint-plugin-next` 16.4.3 · `@nestjs/{common,core,microservices,platform-express,platform-ws,websockets,testing}` ^11.2.8 · `zod` ^4.6.7 · `compression` ^1.8.2 · `nodemailer` ^10.2.1 · `@azure/msal-node` ^7.1.1 (5→7; Graph integration checked against 7.1.1 types, no code change) · `sharp` ^0.35.5 · `handlebars` ^4.7.10.
+Overrides (`pnpm-workspace.yaml`): `proxy-addr` 2.0.8, `body-parser` ^2.4.0, `follow-redirects` ^1.16.1, `@grpc/grpc-js` ^1.14.5, `source-map-js` ^1.2.2, `multer` 2.5.0, `undici` 6.29.1 / 7.30.1 / 8.12.3, `dompurify` 3.4.17, `brace-expansion` 1.1.21 / 2.1.7 / 5.0.12.
+Rule 13 Next.js floor raised to 16.4.1.
+
+Evidence:
+- `pnpm audit --prod`: before 10 critical / ~30 high → after **0 critical / 2 high** (accepted residuals below).
+- `turbo build` api… + admin-console: 18/18 successful.
+- `@arcaai/applications test`: 1619 files / 20827 tests passed.
+- `@arcaai/api lint`: 0 errors (77 pre-existing warnings); `@arcaai/admin-console lint`: clean.
+- `@arcaai/admin-console test`: 9 failed / 5561 passed — the **same 9 fail on a `dev-2.2` baseline worktree** (OCC-412 alert tests, domain-rail gate, workflow-studio composer/phi-mask): pre-existing, not Wave 1.
+- `pnpm test:unit`: 1 failed / 36095 passed — `async-contract/run-protocol.test.ts` reads the missing `docs/implementation/TASK-1038-…/protocol-v2.md`: pre-existing.
+- Not run: `pnpm test:e2e` (needs live test infra), runtime check of image optimization / `next/og` in a browser.
+
+Accepted residual highs (no fix on their line): `deepmerge-ts` 7 via the `prisma` CLI (build-time only; needs Prisma upstream), `zod` 3.25.76 inside `puppeteer > chromium-bidi` (no 3.x fix; internal to the PDF renderer).
+
+## Change History
+- 2026-10-25 — plan drafted from audit run.
+- 2026-10-25 — `dev-2.3` cut from `dev-2.2` (now frozen); Wave 1 applied (scope widened by handlebars, grpc-js, source-map-js, brace-expansion once `--prod` audit showed them on prod paths).
