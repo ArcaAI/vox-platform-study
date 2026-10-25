@@ -137,6 +137,35 @@ test.beforeAll(async ({ request }) => {
   const saG = await loginUser(request, SEEDED_USERS.superAdmin.username, SEEDED_USERS.superAdmin.password, DEFAULT_TENANT_KEY);
   expect(saG, 'super_admin (__GLOBAL__) login failed — is the stack seeded?').toBeTruthy();
   saGlobalToken = saG!.token;
+
+  // TASK-1056 — a reset email is sent only when the console's public origin is configured
+  // (`console.publicBaseUrl`, fail-closed, nothing seeds it): unset ⇒ a relative link and NO email,
+  // so nothing would reach the dev outbox this suite reads. The public forgot-password route reads
+  // the PLATFORM row only, so ensure the SYSTEM row holds an origin. Left set on purpose (the
+  // platform row cannot be deleted, and writing the same value again is idempotent).
+  // Every worker runs this hook, so a sibling may create the row between our read and our write
+  // (→ 428/412): re-read and retry rather than fail.
+  const KEY_URL = '/api/v1/admin/settings/registry/console.publicBaseUrl';
+  let configured = false;
+  for (let attempt = 0; attempt < 3 && !configured; attempt++) {
+    const current = await request.get(`${KEY_URL}?scope=system`, { headers: bearer(saGlobalToken) });
+    // An unset fail-closed key does not resolve: the read answers 400 rather than a null value.
+    expect([200, 400], `read console.publicBaseUrl: ${await current.text()}`).toContain(current.status());
+    const { value, version } = current.status() === 200 ? ((await current.json()) as { value?: unknown; version?: number | null }) : {};
+    if (typeof value === 'string' && value.trim()) {
+      configured = true;
+      break;
+    }
+    const set = await request.put(KEY_URL, {
+      headers: { ...bearer(saGlobalToken), ...(typeof version === 'number' ? { 'If-Match': `"${version}"` } : {}) },
+      data: { value: 'http://localhost:5176', scope: 'system' },
+    });
+    const setBody = await set.text();
+    expect([200, 400, 412, 428], `set console.publicBaseUrl: ${setBody}`).toContain(set.status());
+    // 400 "No changes to write" — a sibling worker already stored this exact value.
+    configured = set.status() === 200 || (set.status() === 400 && setBody.includes('No changes to write'));
+  }
+  expect(configured, 'console.publicBaseUrl is configured on the platform row').toBe(true);
 });
 
 test.afterAll(async () => {
