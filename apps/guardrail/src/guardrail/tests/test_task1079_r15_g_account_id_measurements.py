@@ -71,6 +71,10 @@ async def test_a_quantity_under_another_label_is_unchanged() -> None:
 @pytest.mark.asyncio
 async def test_a_flag_logs_offsets_and_shape_never_the_fragment() -> None:
     saved = screening.logger
+    # reset_defaults() wipes the PROCESS-wide structlog config that hope_obs set up once
+    # (its configure is idempotent and will not redo it), which silently emptied the
+    # request.complete capture in test_task987_observability. Put the same config back.
+    saved_config = structlog.get_config()
     structlog.reset_defaults()
     screening.logger = structlog.get_logger("x")
     try:
@@ -78,6 +82,7 @@ async def test_a_flag_logs_offsets_and_shape_never_the_fragment() -> None:
             assert await _verdict("ACC-00123456") == "flag"
     finally:
         screening.logger = saved
+        structlog.configure(**saved_config)
     flagged = [e for e in logs if e["event"] == "guardrail.pii_leak.flagged"]
     assert len(flagged) == 1
     assert flagged[0]["label"] == "sensitive_account_id"

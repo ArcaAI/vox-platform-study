@@ -615,7 +615,7 @@ describe('kept as frozen (F2 fix 8)', () => {
 
 describe('the contract page (F2 fix 9)', () => {
   it('protocol-v2.md carries the exact Lua bytes the fixture and the code carry', () => {
-    const page = readFileSync(join(__dirname, '../../../../docs/implementation/TASK-1038-Run-Integrity-And-Delivery-Plane/protocol-v2.md'), 'utf-8');
+    const page = readFileSync(join(__dirname, '../../../../docs/archive/TASK-1038-Run-Integrity-And-Delivery-Plane/protocol-v2.md'), 'utf-8');
     expect(page).toContain('```lua\n' + RUN_APPEND_LUA + '```');
   });
 });

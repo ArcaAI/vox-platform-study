@@ -133,7 +133,7 @@ async def acquire_live_permit(
 
 
 async def _settle(
-    tasks: dict[asyncio.Future[None], ResizableSemaphore], keep: asyncio.Future[None] | None
+    tasks: dict[asyncio.Task[None], ResizableSemaphore], keep: asyncio.Task[None] | None
 ) -> None:
     """Cancel every losing acquire; give back any permit a loser took in the same tick."""
     for task, semaphore in tasks.items():
