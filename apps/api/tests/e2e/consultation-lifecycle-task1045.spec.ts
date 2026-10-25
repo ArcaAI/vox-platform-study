@@ -187,7 +187,9 @@ test.describe('consultation lifecycle (apps/api + Postgres + Redis)', () => {
 
     const encounters = await request.get(`/api/v1/consultations/${id}/encounters`, { headers: h });
     expect(encounters.status()).toBe(200);
-    expect(await encounters.json()).toEqual([expect.objectContaining({ seq: 1 })]);
+    // TASK-1094 (owner OD-4): opening never starts an encounter — encounter 1 is STAGED on the
+    // consultation and its row is written by the first recording start, so a fresh open lists none.
+    expect(await encounters.json()).toEqual([]);
 
     const recording = await request.get(`/api/v1/consultations/${id}/recording`, { headers: h });
     expect(recording.status()).toBe(404);

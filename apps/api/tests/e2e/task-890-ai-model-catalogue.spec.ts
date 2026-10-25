@@ -37,6 +37,9 @@ const MODEL_KEYS = [
   'provider',
   'providerClass',
   'providerId',
+  // TASK-1085 — the provider-native routed id (`wireModelId`, never the `sourceUri` locator) and the
+  // wire provider: exactly the `{ provider, model }` an agent test override takes.
+  'providerModelId',
   'readiness',
   'readinessCheckedAt',
   'readinessDetail',
@@ -45,6 +48,7 @@ const MODEL_KEYS = [
   'taskType',
   'unusableReason',
   'usable',
+  'wireProvider',
 ].sort();
 
 /** Fields whose presence would leak storage identity or the operator trail. */

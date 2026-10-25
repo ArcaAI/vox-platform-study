@@ -12,7 +12,7 @@ import { UsageOutboxProcessor, UsageOutboxScheduler } from '../usage-outbox.proc
 import { DRAIN_DEFAULTS, USAGE_OUTBOX_DRAIN_JOB } from '../usage-ledger.constants';
 
 const mockDrainer = { drainBatch: vi.fn() };
-const mockQueue = { upsertJobScheduler: vi.fn(), removeJobScheduler: vi.fn() };
+const mockQueue = { upsertJobScheduler: vi.fn(), removeJobScheduler: vi.fn(), getJobScheduler: vi.fn() };
 const mockAppSettings = { getValueWithDefault: vi.fn() };
 
 function settings(overrides: Record<string, unknown> = {}) {
@@ -39,6 +39,7 @@ describe('UsageOutboxScheduler', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     settings();
+    mockQueue.getJobScheduler.mockResolvedValue({ key: USAGE_OUTBOX_DRAIN_JOB, every: DRAIN_DEFAULTS.intervalSeconds * 1000 });
     scheduler = new UsageOutboxScheduler(mockQueue as never, mockAppSettings as never);
   });
 
@@ -60,6 +61,20 @@ describe('UsageOutboxScheduler', () => {
     await scheduler.onModuleInit();
     await scheduler.syncSchedulerFromConfig();
     expect(mockQueue.upsertJobScheduler).toHaveBeenCalledTimes(1);
+  });
+
+  // TASK-1099 — Redis runs without persistence (PHI posture), so a Redis restart or a FLUSHDB
+  // erases the scheduler entry while every API keeps believing it registered one. The interval is
+  // unchanged, so the old short-circuit never re-registered it and the outbox stopped draining
+  // until the next API restart. Each settings refresh now checks the entry still exists.
+  it('re-registers when the scheduler entry vanished from Redis though the interval is unchanged', async () => {
+    await scheduler.onModuleInit();
+    mockQueue.getJobScheduler.mockResolvedValue(undefined);
+    await scheduler.syncSchedulerFromConfig();
+
+    expect(mockQueue.getJobScheduler).toHaveBeenCalledWith(USAGE_OUTBOX_DRAIN_JOB);
+    expect(mockQueue.upsertJobScheduler).toHaveBeenCalledTimes(2);
+    expect(mockQueue.upsertJobScheduler.mock.calls[1][1]).toEqual({ every: DRAIN_DEFAULTS.intervalSeconds * 1000 });
   });
 
   it('re-registers when settings change the interval', async () => {

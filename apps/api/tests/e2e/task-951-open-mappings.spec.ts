@@ -317,7 +317,7 @@ test.describe('TASK-951 — a machine states the encounter once and HOPE maps ev
     );
   });
 
-  test('the event id is the encounter KEY — the same id re-opens the visit, a new id appends an encounter (TASK-1045 D-3)', async ({ request }) => {
+  test('the event id is the encounter KEY — the same id re-opens the visit, a new id stages the next encounter (TASK-1045 D-3, TASK-1094 OD-4)', async ({ request }) => {
     // This used to pin "the reference is a label, not a key"; TASK-1020 D-1 made the id the
     // encounter key and a NEW id a new consultation. TASK-1045 D-3 keeps the id as the ENCOUNTER
     // key but makes the consultation an episode: a new id APPENDS an encounter to the open
@@ -348,27 +348,27 @@ test.describe('TASK-951 — a machine states the encounter once and HOPE maps ev
     expect(context.status()).toBe(200);
     expect(((await context.json()) as Array<{ type: string }>).filter((item) => item.type === 'STRUCTURED')).toHaveLength(1);
 
-    // A NEW id is a new encounter of the same patient — appended to the open consultation.
+    // A NEW id is a new encounter of the same patient on the open consultation. TASK-1094 (owner
+    // OD-4, final): opening never starts an encounter — the next one is STAGED and only the first
+    // recording start appends its row. Encounter 1 of this consultation was itself never recorded,
+    // so the new id RE-STAGES encounter 1 rather than staging encounter 2 on top of an encounter
+    // that does not exist: no empty encounter is ever left behind.
     const second = await request.post(OPEN, { headers: svcHeaders(svcToken), data: payload(secondRef) });
     expect([200, 201], await second.text()).toContain(second.status());
     const secondBody = await second.json();
-    expect(secondBody.id, 'a new encounter id appends an encounter to the open consultation').toBe(firstBody.id);
+    expect(secondBody.id, 'a new encounter id lands on the open consultation').toBe(firstBody.id);
     expect(secondBody.isNew).toBe(false);
-    expect(secondBody.encounterAppended).toBe(true);
-    expect(secondBody.currentEncounterSeq).toBe(2);
-    const encounters = secondBody.encounters as Array<{ seq: number; externalRef: string | null; endedAt: string | null }>;
-    expect(encounters.map((e) => [e.seq, e.externalRef])).toEqual([
-      [1, firstRef],
-      [2, secondRef],
-    ]);
-    expect(encounters[0].endedAt, 'appending ends the previous encounter').toBeTruthy();
+    expect(secondBody.encounterAppended, 'opening never appends an encounter (OD-4)').toBe(false);
+    expect(secondBody.currentEncounterSeq).toBe(1);
+    expect(secondBody.encounters, 'no encounter row before the first recording start').toEqual([]);
 
-    // Re-sending the FIRST id still finds its consultation, and appends nothing more.
+    // Re-sending the FIRST id still finds its consultation, and appends nothing.
     const back = await request.post(OPEN, { headers: svcHeaders(svcToken), data: payload(firstRef) });
     expect([200, 201], await back.text()).toContain(back.status());
     const backBody = await back.json();
     expect(backBody.id).toBe(firstBody.id);
-    expect(backBody.currentEncounterSeq).toBe(2);
+    expect(backBody.encounterAppended).toBe(false);
+    expect(backBody.currentEncounterSeq).toBe(1);
   });
 
   // -- 2. The refusals -------------------------------------------------------
