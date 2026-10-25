@@ -281,6 +281,15 @@ _apply_test_overrides() {
   _set_env "$file" REDIS_PORT 6380
   _set_env "$file" REDIS_PASS test_redis_pass
   _set_env "$file" REDIS_URL "redis://:test_redis_pass@localhost:6380"
+  # TASK-1099 — five Python services read Redis through a SERVICE-PREFIXED name and
+  # fall back to their DEV transport default (:6379) when it is unset, so on the test
+  # stack guardrail's job plane, text's config-invalidation subscriber and the harness
+  # worker's run-event publisher all talked to the DEV Redis while the gateway read the
+  # TEST one. Same value as REDIS_URL: run events and invalidations cross this channel.
+  local svc
+  for svc in GUARDRAIL TEXT HARNESS NLP TTS; do
+    _set_env "$file" "${svc}_REDIS_URL" "redis://:test_redis_pass@localhost:6380"
+  done
   _set_env "$file" MINIO_ENDPOINT localhost:9002
   _set_env "$file" MINIO_ACCESS_KEY test
   _set_env "$file" MINIO_SECRET_KEY testpassword
@@ -316,6 +325,15 @@ _apply_test_overrides() {
   # The test stack runs its own Temporal (hope-temporal-test, host 7333); without
   # this the harness + worker test launchers attach to the DEV broker on 7233.
   _set_env "$file" TEMPORAL_ADDRESS localhost:7333
+  # TASK-1099 — the harness + worker reach the gateway and the claim-check store through
+  # their own names, defaulting to the DEV gateway (:8868) and DEV MinIO (:9000). Without
+  # these a test-stack run failed at `interpreter.load_config` (the blob the gateway wrote
+  # to the TEST MinIO was read from the dev one) and its compute samples / trajectory went
+  # to the dev gateway. `s3`, not the default `memory`: the dispatcher and the worker are
+  # two processes, and the gateway writes the blob — a per-process store can never hold it.
+  _set_env "$file" HARNESS_API_BASE_URL "http://localhost:8968"
+  _set_env "$file" HARNESS_CLAIM_CHECK_STORE s3
+  _set_env "$file" HARNESS_CLAIM_CHECK_ENDPOINT_URL "http://localhost:9002"
   _set_env "$file" LOG_LEVEL error
   _set_env "$file" LOG_FILE_ENABLED false
   _set_env "$file" LOG_FILE_PATH "./logs"

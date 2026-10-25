@@ -45,13 +45,15 @@
  * corrected. Do NOT "restore" a `requestId === runId` predicate here: it can
  * only ever match the hop-2 test's hand-supplied ids, never a real run's.
  *
- * Launching the harness and worker against the TEST stack needs four overrides
- * `.env.test` does not supply — `TEMPORAL_ADDRESS=localhost:7333` (it declares
- * none, so the launchers default to the DEV broker on 7233),
- * `HARNESS_API_BASE_URL=http://localhost:8968` (defaults to the dev gateway on
- * 8868), and `HARNESS_CLAIM_CHECK_STORE=s3` +
+ * Launching the harness and worker against the TEST stack needs overrides the
+ * generator (`scripts/generate-env-file.sh`, test mode) now writes into
+ * `.env.test`: `TEMPORAL_ADDRESS=localhost:7333` (TASK-957; else the DEV broker
+ * on 7233), `HARNESS_API_BASE_URL=http://localhost:8968` (else the dev gateway
+ * on 8868 receives the compute samples), `HARNESS_CLAIM_CHECK_STORE=s3` +
  * `HARNESS_CLAIM_CHECK_ENDPOINT_URL=http://localhost:9002` so the worker reads
- * back the claim-check blob the gateway wrote. The test MinIO also needs the
+ * back the claim-check blob the gateway wrote, and `HARNESS_REDIS_URL` on the
+ * test Redis (TASK-1099) — an older `.env.test` lacks the last four, and its run
+ * fails at `interpreter.load_config` with no ledger row. The test MinIO also needs the
  * `harness-claim-check` bucket; without it the gateway threw `NoSuchBucket`
  * and the route answered a bare 500 long before any harness call.
  *

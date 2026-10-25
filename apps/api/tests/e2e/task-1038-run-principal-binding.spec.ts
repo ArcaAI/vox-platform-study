@@ -171,7 +171,18 @@ test.describe('OD-35 — run reads bound to the starting principal', () => {
     expect((await request.get(base, { headers: { 'X-API-Key': keyA.rawKey } })).status()).toBe(200);
     expect((await request.get(base, { headers: { 'X-API-Key': keyAll.rawKey } })).status()).toBe(200);
     expect((await request.get(base, { headers: { Authorization: `Bearer ${adminToken}` } })).status()).toBe(200);
-    expect((await request.get(base, { headers: { Authorization: `Bearer ${doctorToken}` } })).status(), 'a doctor did not start it').toBe(404);
+    // Unlike the agent plane (bare `@Authorize()`, so a doctor reaches the principal check and
+    // gets the 404 above), every `/workflows/:slug/runs/*` route is `@CanRead('WorkflowRun')`, and
+    // the seeded doctor role holds NO `WorkflowRun` ability — it cannot start a workflow run
+    // either. Its answer is therefore the row-INDEPENDENT privilege 403 (rule 05), never reaching
+    // OD-35's principal binding. What protects the run's existence is that the 403 is the SAME
+    // for the real run and for an unknown id — asserted here, so no oracle can open.
+    const asDoctor = (await request.get(base, { headers: { Authorization: `Bearer ${doctorToken}` } })).status();
+    const unknownAsDoctor = (
+      await request.get(`/api/v1/workflows/${slug}/runs/${UNKNOWN_RUN}`, { headers: { Authorization: `Bearer ${doctorToken}` } })
+    ).status();
+    expect(asDoctor, 'a doctor holds no WorkflowRun ability').toBe(403);
+    expect(asDoctor, 'the doctor cannot tell the real run from an unknown id').toBe(unknownAsDoctor);
 
     // The ticket minted by A opens A's stream (the reader rides on the ticket, not the bound human).
     const ticket = await request.post(`${base}/stream-ticket`, { headers: { 'X-API-Key': keyA.rawKey } });

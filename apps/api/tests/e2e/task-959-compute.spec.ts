@@ -327,7 +327,16 @@ test.describe('TASK-959 §3.2 — NER and TTS record theirs on the batch they al
  * exercise at all.
  */
 test.describe('TASK-959 §10.2 — the STT teardown wire produces the units the contract promises', () => {
-  const SESSION_ID = `task-959-e2e-${randomUUID()}`;
+  /**
+   * Minted INSIDE `beforeAll`, once per invocation — never at describe scope. Under
+   * `fullyParallel` Playwright may run this `beforeAll` more than once in the SAME worker (once
+   * per scheduling group), and the module — so a describe-scope constant — is not re-evaluated
+   * between them. A second POST under the same session id then appends a second, identical batch
+   * to the append-only OUTBOX (observed 2026-10-25: 26 outbox rows, 13 keys; the drained
+   * `AiUsageEvent` ledger held 13 — the drainer's key dedupe did its job, nothing was billed
+   * twice). Each invocation now owns its own session, so `rows` is exactly one POST's batch.
+   */
+  let SESSION_ID = '';
   /**
    * Deliberately finer than a millisecond: occupancy is recorded to three
    * decimals and no more (`SECOND_DECIMALS`), so this value proves the rounding
@@ -354,6 +363,7 @@ test.describe('TASK-959 §10.2 — the STT teardown wire produces the units the 
       baseURL: process.env.API_URL || 'http://localhost:8968/api/v1',
     });
     const since = new Date();
+    SESSION_ID = `task-959-e2e-${randomUUID()}`;
 
     const response = await request.post('/api/v1/internal/stt/streaming/usage', {
       headers: asStt,

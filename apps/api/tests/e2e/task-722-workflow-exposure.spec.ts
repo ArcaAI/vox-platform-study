@@ -223,12 +223,13 @@ test.describe('/api/v1/workflows exposure plane', () => {
         .catch(() => {});
     });
 
-    // A published workflow's invoke reaches the harness dispatcher, which is not running in
-    // this suite (see the file header) — that call fails with a connection error and the
-    // request 5xxs rather than returning 202. This is still a meaningful assertion: it proves
-    // the request got PAST every gateway-side gate (slug resolution, quota check, cloud-provider
-    // check, claim-check mint) before failing on the one boundary this environment cannot host.
-    test('a published, in-scope, own-tenant invoke passes every gateway gate (fails only on the unreachable harness dispatcher)', async ({
+    // A published workflow's invoke reaches the harness dispatcher — the ONE boundary past every
+    // gateway-side gate (slug resolution, quota check, cloud-provider check, claim-check mint).
+    // Whether that dispatcher is up is a property of the box, not of the gateway, so the test
+    // accepts exactly the two answers a request that cleared every gate can get: 202 with a run
+    // id (dispatcher reachable — the run started), or a 5xx (dispatcher unreachable). Any 4xx —
+    // 404, 403, 400, 409, 429 — means a gateway gate refused it, and fails the test either way.
+    test('a published, in-scope, own-tenant invoke passes every gateway gate (202 when the harness is up, 5xx only at the dispatcher)', async ({
       request,
     }) => {
       // slug must match WORKFLOW_NODE_ID_PATTERN [a-z0-9_]{2,48} — no hyphens.
@@ -243,11 +244,17 @@ test.describe('/api/v1/workflows exposure plane', () => {
         data: { input: {} },
       });
 
-      // NOT 404 (slug resolved) and NOT 403 (scope + cloud-provider gate both passed) —
-      // whatever status the unreachable-dispatcher failure maps to (502/500/503).
+      // NOT 404 (slug resolved) and NOT 403 (scope + cloud-provider gate both passed).
       expect(response.status()).not.toBe(404);
       expect(response.status()).not.toBe(403);
-      expect(response.status()).toBeGreaterThanOrEqual(500);
+      if (response.status() === 202) {
+        // Dispatcher reachable: the run really started, so the gateway handed back its id.
+        const body = (await response.json()) as { runId?: unknown };
+        expect(typeof body.runId === 'string' && body.runId.length > 0, 'a 202 carries the started run id').toBe(true);
+      } else {
+        // Dispatcher unreachable: whatever status that failure maps to (502/500/503).
+        expect(response.status()).toBeGreaterThanOrEqual(500);
+      }
     });
   });
 

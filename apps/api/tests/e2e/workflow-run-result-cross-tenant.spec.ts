@@ -102,15 +102,17 @@ test.describe('GET /api/v1/workflows/:slug/runs/:runId/result — cross-tenant',
   test('a run owned by tenant A is 404 to tenant B, and not 404 to tenant A', async ({ request }) => {
     const slug = `e2e_result_${Date.now()}`;
     await createPublishedWorkflow(request, ownerAdminToken, slug);
-    const writer = await createScopedApiKey(request, ownerAdminToken, ['workflow:run:write'], 'task-1038-result-writer');
-    ownerKeyIds.push(writer.id);
+    // OD-35 (TASK-1038, 2026-10-05 — one day after this spec was written): a business-plane run
+    // read is bound to the STARTING principal, and two keys bound to the same human are two
+    // principals. "Tenant A" is therefore the key that started the run — a sibling read-only key
+    // of the same tenant gets the unknown-run 404 too (pinned in task-1038-run-principal-binding).
+    const ownerReader = await createScopedApiKey(request, ownerAdminToken, ['workflow:run:write', 'workflow:run:read'], 'task-1038-result-owner');
+    ownerKeyIds.push(ownerReader.id);
 
-    const started = await request.post(`/api/v1/workflows/${slug}/runs`, { headers: { 'X-API-Key': writer.rawKey }, data: { input: {} } });
+    const started = await request.post(`/api/v1/workflows/${slug}/runs`, { headers: { 'X-API-Key': ownerReader.rawKey }, data: { input: {} } });
     test.skip(started.status() !== 202, `no harness dispatcher reachable (invoke answered ${started.status()}); a run row cannot be created here`);
     const { runId } = (await started.json()) as { runId: string };
 
-    const ownerReader = await createScopedApiKey(request, ownerAdminToken, ['workflow:run:read'], 'task-1038-result-owner');
-    ownerKeyIds.push(ownerReader.id);
     const foreignReader = await createScopedApiKey(request, foreignAdminToken, ['workflow:run:read'], 'task-1038-result-foreign');
     foreignKeyIds.push(foreignReader.id);
 
