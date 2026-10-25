@@ -347,7 +347,7 @@ describe('WorkflowStudioEditor — 412 recovery (TASK-965 WS-1, WF-3)', () => {
 
     moveNode();
     clickSave();
-    await screen.findByText(/412 precondition failed/i);
+    await screen.findByText(/changed by someone else/i);
 
     fireEvent.click(screen.getByRole('button', { name: /reload latest/i }));
     // Reloading discards the local buffer, so it asks first (TASK-1080 F-30); the admin says yes here.
@@ -370,7 +370,7 @@ describe('WorkflowStudioEditor — 412 recovery (TASK-965 WS-1, WF-3)', () => {
 
     moveNode();
     clickSave();
-    await screen.findByText(/412 precondition failed/i);
+    await screen.findByText(/changed by someone else/i);
 
     fireEvent.click(screen.getByRole('button', { name: /overwrite anyway/i }));
     // TASK-1080 F-33 — overwriting another admin's version asks first.

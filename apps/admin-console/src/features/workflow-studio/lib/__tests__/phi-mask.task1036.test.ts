@@ -64,11 +64,12 @@ describe('lastRunPhiFields', () => {
 });
 
 describe('the store’s Hide PHI switch', () => {
-  it('starts off, toggles, and never dirties the graph or enters undo', () => {
+  // TASK-1080 F-18 — PHI is masked by default; the admin un-hides it explicitly.
+  it('starts on, toggles, and never dirties the graph or enters undo', () => {
     const store = createGraphStore();
-    expect(store.getState().hidePhi).toBe(false);
-    store.getState().setHidePhi(true);
     expect(store.getState().hidePhi).toBe(true);
+    store.getState().setHidePhi(false);
+    expect(store.getState().hidePhi).toBe(false);
     expect(store.getState().dirty).toBe(false);
     expect(store.getState().undoStack).toHaveLength(0);
   });
