@@ -358,7 +358,7 @@ describe('MyDnaStyleScreen', () => {
     fireEvent.change(screen.getByLabelText('Style text'), { target: { value: 'Draft to keep.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save style' }));
 
-    expect(await screen.findByText(/412 precondition failed/i)).toBeDefined();
+    expect(await screen.findByText(/changed by someone else/i)).toBeDefined();
     // Non-destructive: the draft stays in the editor.
     expect((screen.getByLabelText('Style text') as HTMLTextAreaElement).value).toBe('Draft to keep.');
 

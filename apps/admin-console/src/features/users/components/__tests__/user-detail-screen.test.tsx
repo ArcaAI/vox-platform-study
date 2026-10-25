@@ -423,7 +423,7 @@ describe('UserDetailScreen', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /make d-icu primary/i }));
 
-    expect(await screen.findByText(/412 precondition failed/i)).toBeDefined();
+    expect(await screen.findByText(/changed by someone else/i)).toBeDefined();
     expect(screen.getByRole('button', { name: /reload latest/i })).toBeDefined();
   });
 

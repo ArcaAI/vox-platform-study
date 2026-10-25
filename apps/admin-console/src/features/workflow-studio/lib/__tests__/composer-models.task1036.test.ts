@@ -193,7 +193,8 @@ describe('settings model — live implications (§3.5)', () => {
 
   it('derives a draft from legacy trigger/output config when the graph has no settings', () => {
     const legacy = [node('t', 'core.trigger', { kinds: ['api', 'consultation'] }), node('o', 'core.output', { protocols: ['http-sse'] })];
-    expect(settingsDraftOf(legacy, undefined)).toEqual({ connections: ['api', 'sse'], sources: ['consultation'] });
+    // TASK-1092 W6d — the draft also carries the Recorded Facts case-note add-on (absent = on).
+    expect(settingsDraftOf(legacy, undefined)).toEqual({ connections: ['api', 'sse'], sources: ['consultation'], recordedFacts: true });
   });
 
   it('locks implied connections with the reason, and adds them on apply', () => {

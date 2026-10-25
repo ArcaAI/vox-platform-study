@@ -149,12 +149,14 @@ describe('DomainRail', () => {
 });
 
 describe('DomainRail — platform-wide feature gates (TASK-932 §3.2)', () => {
-  it('hides the whole Workflow & Harness domain when its gate is off — every one of its entries is gated', async () => {
+  // TASK-1080 F-05 — `/workflow-runs` left the harness gate, so the domain keeps one
+  // ungated member and stays on the rail when `console.workflowHarness.enabled` is off.
+  it('keeps Workflow & Harness visible when its gate is off — Workflow Runs is ungated (F-05)', async () => {
     renderInShell(<DomainRail />, {
       gates: { 'console.mlflow.enabled': true, 'console.agenticPolicy.enabled': true, 'console.tools.mcp.enabled': true, 'console.workflowHarness.enabled': false },
     });
     await screen.findByRole('link', { name: 'Overview' });
-    expect(railLinks().map((link) => link.textContent)).not.toContain('Workflow & Harness');
+    expect(railLinks().map((link) => link.textContent)).toContain('Workflow & Harness');
   });
 
   it('keeps Platform Ops visible when only its gated entries are closed — the domain has ungated members too', async () => {

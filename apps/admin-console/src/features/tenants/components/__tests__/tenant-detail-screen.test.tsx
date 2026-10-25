@@ -361,7 +361,7 @@ describe('TenantDetailScreen', () => {
     fireEvent.change(editor, { target: { value: '{"captureRawAudio": true}' } });
     fireEvent.click(screen.getByRole('button', { name: /save changes/i }));
 
-    expect(await screen.findByText(/412 precondition failed/i)).toBeDefined();
+    expect(await screen.findByText(/changed by someone else/i)).toBeDefined();
     expect(screen.getByRole('button', { name: /reload latest/i })).toBeDefined();
   });
 });
