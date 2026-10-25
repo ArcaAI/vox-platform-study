@@ -1,6 +1,6 @@
 # TASK-1099 — Dependency security bump (Oct 2026)
 
-**Status:** In Progress (Wave 1 done) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
+**Status:** In Progress (Waves 1–2 done) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
 
 ## Summary
 `pnpm audit` (2026-10-25) reports **10 critical / 30+ high** advisories; `pip-audit` over `uv.lock` reports 14 vulnerable Python packages.
@@ -85,6 +85,31 @@ Evidence:
 
 Accepted residual highs (no fix on their line): `deepmerge-ts` 7 via the `prisma` CLI (build-time only; needs Prisma upstream), `zod` 3.25.76 inside `puppeteer > chromium-bidi` (no 3.x fix; internal to the PDF renderer).
 
+### Wave 2 — done on `dev-2.3` (2026-10-25)
+- **2a** (`339586bfa`): `uv lock` upgrades — opentelemetry 1.44→**1.45.1** / 0.65b0→0.66b1, `httpx2`/`httpcore2` 2.10→**2.16.0** (text floor raised to `>=2.12.0`), `urllib3` 2.8.0, `certifi` 2026.10.23, `filelock` **4.2.4** (root `[tool.uv] constraint-dependencies`). `python-jose[cryptography]` **removed** from `apps/nlp` — declared but never imported — which also drops `ecdsa` and `rsa`.
+- **2b** (`2aed2f76a`): `pillow` **13.0.0** (constraint floor); needed `fastembed` 0.8.0→0.9.1 (harness retrieval), whose 0.8 line capped pillow <13.
+- Local `arcaenv` synced to the lock with `pip install` of the exact versions (+ `pip install -e apps/nlp --no-deps` to drop the stale jose requirement).
+
+Evidence (all six suites, `pnpm <svc>:test`, run in parallel):
+| Suite | Result |
+|---|---|
+| text | 2410 passed |
+| nlp | 1227 passed |
+| harness | 4816 passed (re-run after pillow + fastembed) |
+| tts | 517 passed |
+| stt | 12 failed / 4347 passed — **same 12 fail with the pre-Wave-2 versions reinstalled** (streaming-sessions e2e, readiness schema, `test_transcribe_diarization_failure_nonfatal`): pre-existing |
+| guardrail | 4 failed / 1212 passed under the parallel run; `test_task987_observability.py` **passes alone (9/9)** — log-capture ordering, not a dependency break. Not re-checked against the old versions |
+
+`pip-audit` after Wave 2 — blocked, not fixable by a lock bump:
+| Package | Have | Blocker |
+|---|---|---|
+| `cryptography` | 48.0.1 | `presidio-anonymizer` 2.2.364 (harness[guardrails]) pins `<49`. Options: wait for presidio, or owner-approved `override-dependencies` |
+| `fsspec` | 2024.12.0 | `nemo-toolkit` 2.7.x (stt[nemo]) pins `==2024.12.0` |
+| `setuptools` | 81.0.0 | `torch` 2.12 pins `<82`; build-time only |
+| `torch` | 2.8.0 | own lane (GPU images, vLLM) — out of scope |
+| `accelerate`, `diskcache` | — | no fixed release published |
+
 ## Change History
+- 2026-10-25 — Wave 2 applied (2a security lock bumps, 2b pillow 13); python-jose removed as unused.
 - 2026-10-25 — plan drafted from audit run.
 - 2026-10-25 — `dev-2.3` cut from `dev-2.2` (now frozen); Wave 1 applied (scope widened by handlebars, grpc-js, source-map-js, brace-expansion once `--prod` audit showed them on prod paths).
