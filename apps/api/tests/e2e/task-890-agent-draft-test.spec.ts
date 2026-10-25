@@ -104,8 +104,14 @@ test.describe('TASK-890 §3.8 — POST /admin/agents/:id/test', () => {
     expect(body.mode).toBe('dry-run');
     // The agent's own instruction comes LAST, after the platform rules block assembly prepends to
     // every clinical-documentation prompt — so assert the rendered tail, not the whole string.
-    expect(body.assembledSystemPrompt).toMatch(/You are a scribe for Ward B\.$/);
+    // TASK-1047 D1: no runtime value is rendered into the system message. The variable becomes a
+    // pointer there and its value travels as a delimited data block in the user message.
+    expect(body.assembledSystemPrompt).toMatch(/You are a scribe for \[see the context_current_department data section below\]\.$/);
+    expect(body.assembledSystemPrompt).not.toContain('Ward B');
     expect(body.assembledSystemPrompt).not.toContain('{{');
+    expect(body.assembledUserPrompt).toMatch(
+      /<<<EXTERNAL_DATA section="context_current_department">>>\n--- [^\n]* ---\nWard B\n<<<END_EXTERNAL_DATA>>>/,
+    );
     expect(body.resolved).toMatchObject({ provider: expect.any(String), model: expect.any(String), source: 'row' });
     expect(['platform', 'tenant']).toContain(body.resolved.fundingTier);
     // A dry run is the DEFAULT and never opens a generation.
