@@ -45,6 +45,16 @@ _VALID_HEALTH_STATUSES = frozenset({"healthy", "degraded", "unhealthy", "not_ini
 # TASK-1006: apps/stt has no database, so its health report names none.
 _REQUIRED_COMPONENTS = frozenset({"minio", "redis"})
 
+# TASK-1030 (OD-2) — `checks.denoise` is NOT a component: it is a per-engine map
+# `{<engine>: {status: ok|unavailable, detail}}`, visibility only, never part of the
+# verdict. The {status, duration_ms} component contract applies to every other check.
+_DENOISE_ENGINE_STATUSES = frozenset({"ok", "unavailable"})
+
+
+def _components(checks: dict) -> dict:
+    """The `checks` entries that follow the {status, duration_ms} component contract."""
+    return {name: c for name, c in checks.items() if name != "denoise"}
+
 
 # ---------------------------------------------------------------------------
 # A1 — Health endpoint: schema validation + performance
@@ -218,7 +228,11 @@ class TestReadinessEndpointE2E:
         response = await configured_app.get("/api/v1/health")
         data = response.json()
 
-        for cname, component in data["checks"].items():
+        for engine, engine_status in data["checks"]["denoise"].items():
+            assert engine_status["status"] in _DENOISE_ENGINE_STATUSES, engine
+            assert isinstance(engine_status["detail"], str), engine
+
+        for cname, component in _components(data["checks"]).items():
             assert "status" in component, f"Component {cname}: missing 'status'"
             assert (
                 component["status"] in _VALID_HEALTH_STATUSES
@@ -248,7 +262,7 @@ class TestReadinessEndpointE2E:
         response = await configured_app.get("/api/v1/health")
         data = response.json()
 
-        for cname, component in data["checks"].items():
+        for cname, component in _components(data["checks"]).items():
             duration = component["duration_ms"]
             assert 0 <= duration < 5000, (
                 f"Component '{cname}' duration {duration:.1f}ms "
@@ -260,7 +274,7 @@ class TestReadinessEndpointE2E:
         response = await configured_app.get("/api/v1/health")
         data = response.json()
 
-        for cname, component in data["checks"].items():
+        for cname, component in _components(data["checks"]).items():
             if component["status"] == "healthy":
                 assert "message" not in component, (
                     f"Healthy component '{cname}' has unexpected message: "
@@ -410,16 +424,40 @@ class TestNotFoundRouteE2E:
 # ---------------------------------------------------------------------------
 
 
+_CORS_ORIGIN = "http://localhost:8868"
+
+
+@pytest.mark.e2e
+class TestCORSDisabledByDefaultE2E:
+    """CORS is OFF unless CORS_ORIGINS names an origin (stt handles PHI audio and the
+    gateway fronts every route — see `Settings.cors_origins`)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_cors_origins(self, monkeypatch):
+        monkeypatch.delenv("CORS_ORIGINS", raising=False)
+
+    async def test_no_allow_origin_without_configured_origins(self, configured_app):
+        response = await configured_app.get("/api/v1/health", headers={"Origin": _CORS_ORIGIN})
+        assert response.status_code == 200
+        assert response.headers.get("access-control-allow-origin") is None
+
+
 @pytest.mark.e2e
 class TestCORSHeadersE2E:
-    """Verify CORS middleware is configured on health endpoints."""
+    """Verify CORS middleware serves health endpoints once an origin is configured."""
+
+    @pytest.fixture(autouse=True)
+    def _cors_origins(self, monkeypatch):
+        # Autouse runs before `configured_app`, which clears the settings cache and
+        # builds the app from the environment.
+        monkeypatch.setenv("CORS_ORIGINS", f'["{_CORS_ORIGIN}"]')
 
     async def test_cors_preflight_on_health(self, configured_app):
         """OPTIONS preflight on /api/v1/health should return CORS headers."""
         response = await configured_app.options(
             "/api/v1/health",
             headers={
-                "Origin": "http://localhost:8868/api/v1",
+                "Origin": _CORS_ORIGIN,
                 "Access-Control-Request-Method": "GET",
             },
         )
@@ -430,7 +468,7 @@ class TestCORSHeadersE2E:
         """GET /api/v1/health with an Origin header should return Access-Control-Allow-Origin."""
         response = await configured_app.get(
             "/api/v1/health",
-            headers={"Origin": "http://localhost:8868/api/v1"},
+            headers={"Origin": _CORS_ORIGIN},
         )
         assert response.status_code == 200
         # Depending on CORS config, may return * or the specific origin

@@ -160,6 +160,10 @@ def _make_mock_session_manager(
         await guard.release(session_id)
 
     mock_mgr.end_session = AsyncMock(side_effect=_end_session)
+    # TASK-985 / TASK-1003 — DELETE claims a stashed teardown summary when the session is
+    # already gone or `end_session` returns none. Nothing is ever stashed here, so the
+    # route answers 204 (an unset MagicMock would be splatted into the 200 response model).
+    mock_mgr.claim_teardown_summary = MagicMock(return_value=None)
 
     return mock_mgr, guard, sessions
 
