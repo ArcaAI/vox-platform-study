@@ -176,16 +176,20 @@ test.describe('TASK-1050 — tenant guardrail on/off (admin/guardrail/policy)', 
 
   test('cross-tenant: a tenant admin naming another tenant never reads or writes its row', async ({ request }) => {
     const probe = await request.get(ROUTE, { headers: auth(tenantAdmin, { 'X-Tenant-Id': otherTenantId }) });
-    // Either the tenant context is pinned (the caller reads its OWN row) or the probe is hidden (404);
-    // never the other tenant's row and never a 403 that would acknowledge it.
+    // Either the tenant context is pinned (the caller reads its OWN row), the probe is hidden (404), or
+    // the gateway refuses the divergent header outright (400 — `ContextInterceptor`, TASK-307 AC-17: a
+    // non-super-admin's `x-tenant-id` must equal its JWT tenant, checked before any route runs, so the
+    // answer is the same whether or not the named tenant exists). Never the other tenant's row and
+    // never a 403 that would acknowledge it.
     if (probe.status() === 200) expect(((await probe.json()) as PolicyBody).tenantId).toBe(tenantAdminTenantId);
+    else if (probe.status() === 400) expect(JSON.stringify(await probe.json())).toContain('does not match the authenticated tenant');
     else expect(probe.status()).toBe(404);
 
     const write = await request.put(ROUTE, {
       headers: auth(tenantAdmin, { 'X-Tenant-Id': otherTenantId, 'If-Match': '"0"' }),
       data: { checks: { prompt_toxicity: { enabled: false } } },
     });
-    expect([404, 412, 200]).toContain(write.status());
+    expect([400, 404, 412, 200]).toContain(write.status());
     const other = await request.get(`/api/v1/admin/guardrail/availability/${otherTenantId}`, { headers: auth(superAdmin) });
     const otherBody = await other.json();
     expect(JSON.stringify(otherBody.policies ?? {})).not.toContain('tenant_admin');
