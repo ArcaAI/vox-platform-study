@@ -317,7 +317,9 @@ test.describe('TASK-951 — a machine states the encounter once and HOPE maps ev
     );
   });
 
-  test('the event id is the encounter KEY — the same id re-opens the visit, a new id stages the next encounter (TASK-1045 D-3, TASK-1094 OD-4)', async ({ request }) => {
+  test('the event id is the encounter KEY — the same id re-opens the visit, a new id stages the next encounter (TASK-1045 D-3, TASK-1094 OD-4)', async ({
+    request,
+  }) => {
     // This used to pin "the reference is a label, not a key"; TASK-1020 D-1 made the id the
     // encounter key and a NEW id a new consultation. TASK-1045 D-3 keeps the id as the ENCOUNTER
     // key but makes the consultation an episode: a new id APPENDS an encounter to the open

@@ -3011,7 +3011,7 @@ def _repair_items(
     for gap in result.gaps:
         if gap.section_key not in wanted:
             continue
-        if gap.kind == "missing_fact" and gap.fact_id in facts:
+        if gap.kind == "missing_fact" and gap.fact_id is not None and gap.fact_id in facts:
             fact = facts[gap.fact_id]
             kind = fact.kind.replace("_", " ")
             labels = " ".join(f"[{label}]" for label in fact.citations)

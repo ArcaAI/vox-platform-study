@@ -44,7 +44,7 @@ from .wiring import SERVICE, tts_device
 
 
 def _model_ref(engine: Any) -> str:
-    return getattr(engine, "model_slug", None) or engine.name
+    return str(getattr(engine, "model_slug", None) or engine.name)
 
 
 def _local_engines(state: Any) -> list[Any]:

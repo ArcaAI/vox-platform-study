@@ -426,7 +426,8 @@ def map_qwen3guard(
       undetermined — the latter cannot be attributed to any lane.
     """
     tier_name = response.get("tier")
-    tiers = meta.get("tiers") if isinstance(meta.get("tiers"), dict) else {}
+    raw_tiers = meta.get("tiers")
+    tiers: dict[str, Any] = raw_tiers if isinstance(raw_tiers, dict) else {}
     if tier_name == "undetermined" or tier_name not in JUDGE_TIER_NAMES or tier_name not in tiers:
         return {lane: undetermined(REASON_UNPARSEABLE) for lane in lanes}
     tier_value = str(tiers[tier_name])
@@ -441,7 +442,8 @@ def map_qwen3guard(
     if not categories:
         return {lane: undetermined(REASON_UNATTRIBUTED) for lane in lanes}
 
-    category_map = meta.get("categoryMap") if isinstance(meta.get("categoryMap"), dict) else {}
+    raw_category_map = meta.get("categoryMap")
+    category_map: dict[str, Any] = raw_category_map if isinstance(raw_category_map, dict) else {}
     first_per_lane: dict[str, str] = {}
     for native in categories:
         target = category_map.get(native)

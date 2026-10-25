@@ -145,7 +145,30 @@ Evidence:
 | `pnpm test:unit` | pre-existing TASK-1038 doc failure only, after the throttler hold (throttle suite 103/103) |
 | `api:route-manifest` | regenerated, no diff |
 
+### Stabilisation — e2e + every failing gate (2026-10-26)
+Ran the API e2e suite, then fixed every failing test/gate, including those that predate TASK-1099 (baselined against a `dev-2.2` build). Work fanned out to worktree lanes (opus for admin-console, stt, and the two e2e passes; sonnet for text/contract/guardrail), merged into `dev-2.3` with gates re-run after each merge.
+
+Product defects fixed:
+- **Usage-outbox drainer stops after a Redis flush/restart** (`packages/applications/src/services/usageLedger/usage-outbox.processor.ts:102`): an unchanged interval was trusted as proof the BullMQ job scheduler existed; Redis has no persistence, so a restart/FLUSHDB stopped metering until the next API restart. It now re-checks `getJobScheduler()` on each settings refresh and re-registers. Unit test first; proven live.
+- **Test env generator** (`scripts/generate-env-file.sh`): test mode now emits the Python services' own `<SVC>_REDIS_URL`, `HARNESS_API_BASE_URL`, `HARNESS_CLAIM_CHECK_*` — they read those, not `REDIS_URL`, so test runs wrote to the DEV Redis/MinIO/gateway. Test added (`scripts/__tests__/generate-env-file-test-overrides.test.ts`).
+- Typing defects surfaced once the chain ran end to end: `apps/text` (lane_admission, lmstudio), `apps/guardrail` judge_protocols, `apps/harness` note_plan merge/coverage, `apps/tts` residency agent — no behaviour change.
+
+Stale / non-hermetic tests corrected (each traced to the commit that intentionally changed behaviour): admin-console ×9 (TASK-1080/1092), stt ×14 (TASK-985/1003/1030, CORS opt-in, offline VAD, logger cache, real-data fixture skips without the dev gateway), API e2e ×12 (TASK-1094 OD-4, TASK-1056, TASK-1047 D1, TASK-1085, TASK-307 AC-17, OD-35, harness-reachable invoke, per-`beforeAll` session id), guardrail structlog leak, run-protocol doc path (`docs/archive/TASK-1038…`), vault-client pool test (`PRISMA_PG_MAX` from a local env file).
+
+Final evidence (`dev-2.3`, all services up on the test stack):
+| Gate | Result |
+|---|---|
+| API e2e (`RESET_DB=false`, full) | **1498 passed, 1 failed**, 79 skipped, 12 did not run (the failing test's serial block) |
+| `pnpm test:unit` | 36104 passed + vault fix (11/11) |
+| admin-console / ui / vox | 5570 / 848 / 3518 passed |
+| text / nlp / guardrail / harness / tts / stt | 2410 / 1227 / 1216 / 4816 / 517 / 4396 passed |
+| `pnpm typecheck:all` / `pnpm lint:all` | exit 0 / exit 0 |
+
+**Remaining (environmental, not fixed):** `agentic-policy.spec.ts:170` — approving a template runs the TASK-1047 medical-scope LLM judge; with no local model backend (LM Studio/Ollama down) screening fails closed with 503 by design. Needs a model, or an owner decision on how this spec runs without one.
+Local-only change: `.env.test` (untracked) got the 8 lines the fixed generator now emits.
+
 ## Change History
+- 2026-10-26 — e2e run + stabilisation: drainer self-heal, test-env generator, typing fixes, stale/non-hermetic tests across 7 suites.
 - 2026-10-25 — Wave 3 applied (dev/test tooling); happy-dom pin lifted to 21.0.4.
 - 2026-10-25 — Wave 2 applied (2a security lock bumps, 2b pillow 13); python-jose removed as unused.
 - 2026-10-25 — plan drafted from audit run.

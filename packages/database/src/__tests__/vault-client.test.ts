@@ -124,6 +124,8 @@ describe('getPrismaClientWithVault (Phase 5 Task 5.5)', () => {
   });
 
   it('applies the same default pool options as Stream C (max=5, timeouts)', async () => {
+    // A local .env.test may set PRISMA_PG_MAX; the default is what this case pins.
+    delete process.env.PRISMA_PG_MAX;
     delete process.env.PG_HOST;
     delete process.env.PG_PORT;
     delete process.env.PG_DATABASE;

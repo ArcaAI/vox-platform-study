@@ -113,6 +113,7 @@ def split_sections(text: str, plan: NotePlanV1, section_keys: Sequence[str]) -> 
             if squash(title).startswith(_RECORDED_FACTS):
                 current, label, skipping = None, None, True
                 continue
+            how: str
             if match is not None and match[0] in allowed:
                 target, how = match[0], match[1]
             else:
