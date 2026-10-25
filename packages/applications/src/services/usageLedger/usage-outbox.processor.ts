@@ -102,7 +102,11 @@ export class UsageOutboxScheduler implements OnModuleInit {
         return;
       }
 
-      if (intervalSeconds === this.activeIntervalSeconds) return;
+      // An unchanged interval is not proof the entry still exists: Redis runs without persistence,
+      // so a Redis restart or a FLUSHDB erases it while this process still believes it registered
+      // one, and the outbox would stop draining until the next API restart. Every settings refresh
+      // (the 45s cron included) therefore re-checks, and re-registers a vanished entry.
+      if (intervalSeconds === this.activeIntervalSeconds && (await this.queue.getJobScheduler(USAGE_OUTBOX_DRAIN_JOB))) return;
       if (!Number.isFinite(intervalSeconds) || intervalSeconds < 1) {
         this.logger.warn({ message: 'Ignoring non-positive usage outbox drain interval', intervalSeconds });
         return;
