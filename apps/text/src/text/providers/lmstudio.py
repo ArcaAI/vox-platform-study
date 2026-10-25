@@ -247,15 +247,16 @@ class LMStudioProvider(OpenAICompatProvider):
         cap = int(resolve_request_defaults(request)["max_tokens"])
         raised = cap * RETRY_CAP_MULTIPLIER
         first_reasoning_tokens = reasoning_tokens_of(first_usage)
-        observed = {
-            "provider": self._provider_name,
-            "model": model,
-            "max_tokens": cap,
-            "retry_max_tokens": raised,
-            "reasoning_tokens": first_reasoning_tokens,
-            "completion_tokens": int(first_usage.get("completion_tokens") or 0),
-        }
-        record_budget_exhausted(outcome="retrying", **observed)
+        completion_tokens = int(first_usage.get("completion_tokens") or 0)
+        record_budget_exhausted(
+            outcome="retrying",
+            provider=self._provider_name,
+            model=model,
+            max_tokens=cap,
+            retry_max_tokens=raised,
+            reasoning_tokens=first_reasoning_tokens,
+            completion_tokens=completion_tokens,
+        )
         retry = request.model_copy(update={"max_tokens": raised})
         content, reasoning, stats = await super().generate(retry)
         usage = _usage_of(stats)
@@ -264,14 +265,27 @@ class LMStudioProvider(OpenAICompatProvider):
         ):
             record_budget_exhausted(
                 outcome="failed",
-                **{**observed, "reasoning_tokens": reasoning_tokens_of(usage)},
+                provider=self._provider_name,
+                model=model,
+                max_tokens=cap,
+                retry_max_tokens=raised,
+                reasoning_tokens=reasoning_tokens_of(usage),
+                completion_tokens=completion_tokens,
             )
             raise ReasoningBudgetExhaustedError(
                 provider=self._provider_name,
                 model=model,
                 reasoning_tokens=reasoning_tokens_of(usage),
             )
-        record_budget_exhausted(outcome="recovered", **observed)
+        record_budget_exhausted(
+            outcome="recovered",
+            provider=self._provider_name,
+            model=model,
+            max_tokens=cap,
+            retry_max_tokens=raised,
+            reasoning_tokens=first_reasoning_tokens,
+            completion_tokens=completion_tokens,
+        )
         return content, reasoning, stats
 
     def _apply_reasoning(self, kwargs: dict[str, Any], request: GenerateRequest) -> None:
