@@ -434,7 +434,9 @@ class TestCORSDisabledByDefaultE2E:
 
     @pytest.fixture(autouse=True)
     def _no_cors_origins(self, monkeypatch):
-        monkeypatch.delenv("CORS_ORIGINS", raising=False)
+        # Set it EMPTY rather than unset: host env beats the env file, and a local
+        # dev file may still carry the old `["*"]` default.
+        monkeypatch.setenv("CORS_ORIGINS", "[]")
 
     async def test_no_allow_origin_without_configured_origins(self, configured_app):
         response = await configured_app.get("/api/v1/health", headers={"Origin": _CORS_ORIGIN})
