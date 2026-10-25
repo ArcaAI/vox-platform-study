@@ -58,6 +58,7 @@ from stt.transcription.dto import (
     TranscriptionResult,
     WordTimestamp,
 )
+from stt.vad.dto import SpeechSegment, VADResult
 
 # =============================================================================
 # Complete Test Fixtures (Anti-Pattern #4 Prevention)
@@ -2048,12 +2049,21 @@ class TestBatchServiceDiarization:
         loaded_model = create_complete_loaded_model()
         audio_bytes = create_valid_wav_audio(duration_seconds=2.0)
 
+        # VAD is not applied, so diarization runs the Silero VAD fallback first. Stub it:
+        # the real one resolves weights from the HuggingFace cache/hub, so an offline host
+        # or an empty cache adds `vad_unavailable` and this test stops being about diarization.
+        fallback_vad = MagicMock(is_loaded=True)
+        fallback_vad.detect_speech.return_value = VADResult(
+            segments=[SpeechSegment(start_time=0.0, end_time=2.0)], applied=True
+        )
+
         with (
             patch.object(service, "_load_models") as mock_load,
             patch("stt.transcription.batch_service.get_preprocessor") as mock_preproc,
             patch.object(service, "_run_inference") as mock_inference,
             patch.object(service, "_run_diarization") as mock_diar,
             patch.object(service, "_postprocess") as mock_postproc,
+            patch("stt.vad.silero_service.get_vad_service", return_value=fallback_vad),
         ):
 
             mock_load.return_value = {"asr": loaded_model, "vad": None, "denoise": None}

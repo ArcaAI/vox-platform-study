@@ -19,8 +19,10 @@ import os
 from pathlib import Path
 
 import pytest
+import structlog
 from structlog.testing import capture_logs
 
+from stt.models import source_resolver
 from stt.models.source_resolver import (
     ModelSourceConfig,
     ModelSourceError,
@@ -163,10 +165,16 @@ async def test_resolve_for_model_config_honours_local_path_before_credentials(
 
 
 async def test_local_path_missing_falls_through_with_warning(
-    tmp_path: Path, config: ModelSourceConfig, stub_s3: StubS3Client
+    tmp_path: Path,
+    config: ModelSourceConfig,
+    stub_s3: StubS3Client,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A set-but-missing override falls THROUGH (never a hard failure)."""
     missing = tmp_path / "not-there"
+    # `capture_logs()` cannot intercept a module logger an earlier test already froze
+    # under `cache_logger_on_first_use` (hope_obs), so bind a fresh one for this test.
+    monkeypatch.setattr(source_resolver, "logger", structlog.get_logger(source_resolver.__name__))
 
     with capture_logs() as events:
         resolved = await resolve_model_dir(identity(local_path=str(missing)), config=config)
