@@ -1,6 +1,6 @@
 # TASK-1099 — Dependency security bump (Oct 2026)
 
-**Status:** In Progress (Waves 1–3 done) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
+**Status:** Review (Waves 1–4 done) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
 
 ## Summary
 `pnpm audit` (2026-10-25) reports **10 critical / 30+ high** advisories; `pip-audit` over `uv.lock` reports 14 vulnerable Python packages.
@@ -126,8 +126,28 @@ Evidence:
 
 Still open after Wave 3 (`pnpm audit`, all deps): `deepmerge-ts` 7 (prisma CLI), `uuid` 8 via `exceljs` (fix is uuid 11, a major under exceljs), `katex` 0.16 via `@streamdown/math` (fix 0.18), `esbuild` 0.27 under vite (fix 0.28), `@ai-sdk/provider-utils` 4.0.5 via `@scalar` — all low/moderate or build-time; upstream releases needed.
 
+### Wave 4 — done on `dev-2.3` (2026-10-26)
+`pnpm update -r` (in-range minors/patches across every workspace — Prisma 7.10.1, Radix minors, TanStack, AWS SDK, ESLint 10.13, Playwright test 1.64, etc.) plus override moves `react`/`react-dom` 19.2.8 → **19.3.1**, `@types/react(-dom)` ^19.3.0.
+Two holds:
+- `@opentelemetry/api` held at **~1.9.1** (override + root devDependency): the update lifted it to 1.10.0, but the OTel instrumentations peer on `<1.10.0`.
+- `@nestjs/throttler` held at **~6.5.0**: 6.7.1 changes the in-memory store's handling of `blockDuration 0` (it now blocks), which flips `window-only-storage.task993.test.ts` "DOCUMENTS the trap". The wrapper is still correct; whether to adopt 6.7 and rewrite that test is an owner call (rate-limit semantics).
+Not moved (exact pins / own reasons): `shiki` 4.4.3 override, `@codemirror/*`, `playwright` (ui), and every cross-major (Nest 12, OTel SDK 3, motion 14, dotenv 18, …) — those need their own tickets.
+
+Evidence:
+| Gate | Result |
+|---|---|
+| `db:generate` + `gen:model/entity/factory:check` | no drift, schema coverage OK |
+| `turbo build` (all) | 20/20 |
+| `pnpm typecheck` | 36/36 |
+| `pnpm lint` | 33/33, 0 errors (warnings pre-existing) |
+| `@arcaai/ui test` | 848 passed |
+| `@arcaai/admin-console test` (run alone) | the same 9 pre-existing failures, 5561 passed. A first run in parallel with `typecheck` failed 20 files with `Failed to resolve import "@arcaai/ui"` — typecheck rebuilds `packages/ui/dist` under the running suite; a race in my gate script, not a regression |
+| `pnpm test:unit` | pre-existing TASK-1038 doc failure only, after the throttler hold (throttle suite 103/103) |
+| `api:route-manifest` | regenerated, no diff |
+
 ## Change History
 - 2026-10-25 — Wave 3 applied (dev/test tooling); happy-dom pin lifted to 21.0.4.
 - 2026-10-25 — Wave 2 applied (2a security lock bumps, 2b pillow 13); python-jose removed as unused.
 - 2026-10-25 — plan drafted from audit run.
 - 2026-10-25 — `dev-2.3` cut from `dev-2.2` (now frozen); Wave 1 applied (scope widened by handlebars, grpc-js, source-map-js, brace-expansion once `--prod` audit showed them on prod paths).
+- 2026-10-26 — Wave 4 applied (in-range minors, React 19.3.1); OTel api and throttler held.

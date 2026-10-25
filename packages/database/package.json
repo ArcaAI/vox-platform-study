@@ -44,7 +44,7 @@
   "devDependencies": {
     "@arcaai/config-eslint": "workspace:*",
     "@arcaai/config-ts": "workspace:*",
-    "@types/node": "^26.5.0",
+    "@types/node": "^26.6.5",
     "@types/pg": "^8.23.1",
     "tsconfig-paths": "^4.2.0",
     "tsup": "^8.5.1",
@@ -53,14 +53,14 @@
   },
   "dependencies": {
     "@arcaai/types": "workspace:*",
-    "@aws-sdk/client-s3": "^3.1128.0",
-    "@prisma/adapter-pg": "^7.10.0",
-    "@prisma/client": "^7.10.0",
+    "@aws-sdk/client-s3": "^3.1156.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",
     "dotenv": "^17.4.2",
     "node-vault": "^0.12.0",
-    "pg": "^8.23.0",
-    "prisma": "^7.10.0",
-    "tsx": "^4.23.13"
+    "pg": "^8.23.1",
+    "prisma": "^7.10.1",
+    "tsx": "^4.23.15"
   }
 }
