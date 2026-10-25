@@ -1,6 +1,6 @@
 # TASK-1099 — Dependency security bump (Oct 2026)
 
-**Status:** In Progress (Waves 1–2 done) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
+**Status:** In Progress (Waves 1–3 done) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
 
 ## Summary
 `pnpm audit` (2026-10-25) reports **10 critical / 30+ high** advisories; `pip-audit` over `uv.lock` reports 14 vulnerable Python packages.
@@ -109,7 +109,25 @@ Evidence (all six suites, `pnpm <svc>:test`, run in parallel):
 | `torch` | 2.8.0 | own lane (GPU images, vLLM) — out of scope |
 | `accelerate`, `diskcache` | — | no fixed release published |
 
+### Wave 3 — done on `dev-2.3` (2026-10-25)
+Direct: `storybook` + `@storybook/*` ^10.6.3 · `vitest` + `@vitest/*` ^5.0.5 (all workspaces) · root `zod` ^4.6.7 · `happy-dom` ^21.0.4.
+Overrides: `shell-quote` ^1.11.0, `launch-editor` ^2.14.2, `vite@^8` ^8.2.4, `serialize-javascript` ^7.1.3, `moment` ^2.31.0, `fast-uri` 3.1.9, `ip-address` 10.7.4, `js-yaml@^5` 5.4.1, `happy-dom` 20.11.2 → **21.0.4** (the old pin worked around a React Flow accessibility-tree regression; workflow-canvas suite is 97/97 on 21.0.4, comment rewritten).
+
+Evidence:
+| Gate | Result |
+|---|---|
+| `@arcaai/ui test` | 848 passed |
+| `@arcaai/vox test` | 3518 passed |
+| Storybook build (`--test`) | succeeded |
+| `@arcaai/admin-console test` | 12 failed / 5558 — the 9 pre-existing + 3 (`ai-providers-screen` ×2, `settings-registry-screen`) that **pass alone (73/73)**: load flakes under the 4-way parallel run |
+| `pnpm test:unit` | same 1 pre-existing failure (missing TASK-1038 `protocol-v2.md`) |
+| `pnpm typecheck` (TS) | 36/36 |
+| `typecheck:py` | 11 mypy errors in `apps/text` (`lane_admission.py`, `lmstudio.py`) — own-code typing (asyncio Task/Future, `**dict` kwargs); neither mypy nor those files changed in TASK-1099. Not baselined |
+
+Still open after Wave 3 (`pnpm audit`, all deps): `deepmerge-ts` 7 (prisma CLI), `uuid` 8 via `exceljs` (fix is uuid 11, a major under exceljs), `katex` 0.16 via `@streamdown/math` (fix 0.18), `esbuild` 0.27 under vite (fix 0.28), `@ai-sdk/provider-utils` 4.0.5 via `@scalar` — all low/moderate or build-time; upstream releases needed.
+
 ## Change History
+- 2026-10-25 — Wave 3 applied (dev/test tooling); happy-dom pin lifted to 21.0.4.
 - 2026-10-25 — Wave 2 applied (2a security lock bumps, 2b pillow 13); python-jose removed as unused.
 - 2026-10-25 — plan drafted from audit run.
 - 2026-10-25 — `dev-2.3` cut from `dev-2.2` (now frozen); Wave 1 applied (scope widened by handlebars, grpc-js, source-map-js, brace-expansion once `--prod` audit showed them on prod paths).

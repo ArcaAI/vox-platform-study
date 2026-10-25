@@ -21,12 +21,18 @@ overrides:
   body-parser: ^2.4.0
   follow-redirects: ^1.16.1
   "@grpc/grpc-js": ^1.14.5
+  # TASK-1099 Wave 3: dev/test-tooling floors.
+  shell-quote: ^1.11.0
+  launch-editor: ^2.14.2
+  "vite@^8.0.0": ^8.2.4
+  serialize-javascript: ^7.1.3
+  moment: ^2.31.0
   source-map-js: ^1.2.2
   "brace-expansion@^1.0.0": 1.1.21
   "brace-expansion@^2.0.0": 2.1.7
   "brace-expansion@^5.0.0": 5.0.12
   socket.io-parser: 4.2.7
-  ip-address: 10.5.0
+  ip-address: 10.7.4
   # @nestjs/platform-express pins multer 2.2.0; 3x high DoS fixed in 2.3.0.
   multer: 2.5.0
   # 6x high (injection/ReDoS) via @node-saml/node-saml -> xml-crypto/xml-encryption.
@@ -37,9 +43,9 @@ overrides:
   # floor (GHSA-g89c-p67h-r497 -- the same advisory behind the Next.js AVIF
   # RCE). next@16.3.4 already ships 0.35.4; this lifts the transformers copy.
   sharp: ^0.35.5
-  "fast-uri@^3.0.0": 3.1.7
+  "fast-uri@^3.0.0": 3.1.9
   "js-yaml@^4.0.0": 4.3.2
-  "js-yaml@^5.0.0": 5.3.0
+  "js-yaml@^5.0.0": 5.4.1
   "undici@^6.0.0": 6.29.1
   "undici@^7.0.0": 7.30.1
   "undici@^8.0.0": 8.12.3
@@ -50,21 +56,11 @@ overrides:
   # PluginConfig types resolve against the workspace shiki 4, so the dual copies
   # make `plugins={{ code }}` fail dts/typecheck (BundledLanguage / HighlightOptions).
   shiki: 4.4.3
-  # happy-dom 20.14.0 drops a subtree out of the ACCESSIBILITY tree that 20.11.2
-  # keeps in it. Measured on packages/ui's workflow-canvas suite: the React Flow
-  # node subtree renders (5 <button> elements in the DOM, the remove button among
-  # them, visibility: visible) but `getByRole('button')` sees only the 4 outside
-  # the flow viewport -- `{ hidden: true }` finds all 5. So it is an inaccessibility
-  # verdict, not a render or a timing failure.
-  #
-  # This is NOT caused by any version this repo chose: with pristine manifests and
-  # pristine ranges, deleting the lockfile and re-resolving reproduces it, because
-  # `^20.11.2` floats to 20.14.0. An override is the only fix that holds -- pinning
-  # the declaration in packages/ui leaves a SECOND copy at 20.14.0, and that is the
-  # one vitest loads.
-  #
-  # Dev-only (the vitest DOM environment); nothing ships it. Lift when upstream fixes it.
-  happy-dom: 20.11.2
+  # happy-dom: was pinned 20.11.2 because 20.14.0 dropped the React Flow node subtree out
+  # of the accessibility tree (packages/ui workflow-canvas suite). TASK-1099: 21.0.4 fixes
+  # GHSA-834v-8h66-3h79 and the workflow-canvas suite is green on it (97/97), so the pin
+  # now carries the advisory floor instead. Dev-only (vitest DOM environment).
+  happy-dom: 21.0.4
   # Cross-major advisory floors (TASK-936 D-4): the fix exists only over a major,
   # and each reaches us through a package we do not control.
   #   linkify-it  <=5.0.1  2x high ReDoS, via the UNMAINTAINED ansi-to-react@6.2.6
