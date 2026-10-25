@@ -33,7 +33,7 @@ dependencies = [
     # still on httpx — two structurally identical, NOT interchangeable client
     # libraries in one process. Depending on a transitive import for a direct
     # one is how that breaks silently on an unrelated bump.
-    "httpx2>=2.10.0",
+    "httpx2>=2.12.0",
     # HTTP/2 for self-hosted upstreams (Lane A A-3). Without it
     # `httpx.AsyncClient(http2=True)` raises ImportError and the pool silently
     # degrades to HTTP/1.1 — the code is complete, this is the only gate.
