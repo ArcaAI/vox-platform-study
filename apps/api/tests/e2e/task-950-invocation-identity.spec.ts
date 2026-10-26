@@ -321,7 +321,7 @@ test.describe('TASK-950 — a machine invocation resolves the schema’s user-id
 
     const response = await request.post(`/api/v1/agents/${agentSlug}/invocations`, {
       headers: svcHeaders(svcToken),
-      data: { text: 'Bad identity.', context: { [KIND]: { [IDENTITY_FIELD]: '   ' } } },
+      data: { text: 'Patient reports a dry cough.', context: { [KIND]: { [IDENTITY_FIELD]: '   ' } } },
     });
 
     // Two answers are defensible and this spec deliberately accepts both: a whitespace-only value

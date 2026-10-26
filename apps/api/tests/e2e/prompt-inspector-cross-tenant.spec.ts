@@ -44,6 +44,9 @@ test.describe('TASK-1035 — Prompt Inspector + composed-prompt records cross-te
   });
 
   test('the owning tenant gets past the tenant check (200, or 503 without a guardrail)', async ({ request }) => {
+    // With a live guardrail the preview runs a model-backed PII check, which queues behind the
+    // rest of the suite's LLM traffic; ~10s alone, past the 30s default under full-suite load.
+    test.slow();
     const response = await request.post(previewPath(GLOBAL_CONSULTATION_ID), {
       headers: { Authorization: `Bearer ${globalToken}` },
       data: { phase: 'finalize' },
