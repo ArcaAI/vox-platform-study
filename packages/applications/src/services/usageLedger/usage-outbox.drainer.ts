@@ -23,6 +23,7 @@ import { SerializedUsageEvent, USAGE_OUTBOX_PAYLOAD_VERSION, UsageOutboxPayload 
 import { computeCostMicros } from '../priceBook/price-book.resolution';
 import {
   DEFAULT_DRAIN_BATCH_SIZE,
+  DEFAULT_DRAIN_TIME_BUDGET_MS,
   MAX_DRAIN_ATTEMPTS,
   MAX_LAST_ERROR_LENGTH,
   RETRY_BASE_DELAY_MS,
@@ -39,6 +40,19 @@ export interface DrainReport {
   skipped: number;
   /** Rows left for retry or parked as FAILED. */
   failed: number;
+}
+
+/** What one tick's drain-until-idle loop did. */
+export interface DrainUntilIdleReport extends DrainReport {
+  /** Batches claimed, the last one included. */
+  batches: number;
+}
+
+export interface DrainUntilIdleOptions {
+  batchSize?: number;
+  budgetMs?: number;
+  /** Injected for tests; milliseconds. */
+  clock?: () => number;
 }
 
 /**
@@ -103,6 +117,41 @@ export class UsageOutboxDrainer {
     // `WebhookDeliveryProcessor`.
     private readonly cls: ClsService<IActiveUserContext>,
   ) {}
+
+  /**
+   * One tick: drain batch after batch until the outbox is idle (TASK-1099).
+   *
+   * A single batch per tick capped throughput at batchSize / interval (~6.7 rows/s) while a
+   * loaded harness worker writes ~50 compute-sample rows/s, so CPU billing fell minutes behind.
+   * Every row still goes through `drainBatch`, so the billing guarantees are unchanged.
+   *
+   * Stops on whichever comes first:
+   *   - a short batch: nothing more is due;
+   *   - the time budget: the next tick continues;
+   *   - a batch in which EVERY row failed: those rows are now backed off, and claiming the next
+   *     ones against what is probably a broken database only spends attempts.
+   */
+  async drainUntilIdle(options: DrainUntilIdleOptions = {}): Promise<DrainUntilIdleReport> {
+    const batchSize = options.batchSize ?? DEFAULT_DRAIN_BATCH_SIZE;
+    const budgetMs = options.budgetMs ?? DEFAULT_DRAIN_TIME_BUDGET_MS;
+    const clock = options.clock ?? Date.now;
+    const startedAt = clock();
+    const total: DrainUntilIdleReport = { rows: 0, inserted: 0, skipped: 0, failed: 0, batches: 0 };
+
+    for (;;) {
+      const batch = await this.drainBatch(batchSize, new Date());
+      total.batches += 1;
+      total.rows += batch.rows;
+      total.inserted += batch.inserted;
+      total.skipped += batch.skipped;
+      total.failed += batch.failed;
+
+      if (batch.rows < batchSize) break;
+      if (batch.failed === batch.rows) break;
+      if (clock() - startedAt >= budgetMs) break;
+    }
+    return total;
+  }
 
   /**
    * Claim and drain one batch of due outbox rows.
