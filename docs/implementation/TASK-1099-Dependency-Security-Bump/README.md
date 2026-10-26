@@ -1,6 +1,6 @@
 # TASK-1099 — Dependency security bump (Oct 2026)
 
-**Status:** Review (Waves 1–4 done) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
+**Status:** Review (Waves 1–4 done; full e2e green) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
 
 ## Summary
 `pnpm audit` (2026-10-25) reports **10 critical / 30+ high** advisories; `pip-audit` over `uv.lock` reports 14 vulnerable Python packages.
@@ -181,7 +181,16 @@ Still red, not code: `task-959-compute:168/:223` pass alone but fail in the full
 
 **Orphaned live runs on the test DB:** 111 `WorkflowRun` rows were RUNNING (85 with trigger `consultation open` on `general-medicine-consultation`/`arcaai-gen-consultation`, the rest `api invoke` e2e fixtures), and Temporal had 99 running (87 `WorkflowInterpreter`, 11 `ConsultationLoopWorkflow`, 1 `HarnessDocWorkflow`). There were also 385 consultations OPEN, 42 PAUSED, 23 STOPPED and 3 RECORDING. Cause: e2e specs open consultations (which start a long-lived governing-workflow run) and never close them, and with `RESET_DB=false` each rerun adds more while the worker keeps them alive, emitting compute samples. That is the ~50 rows/s producer.
 
+**GREEN full e2e (2026-10-26, `dev-2.3` @ 975c210e3, clean reset, every service + worker, LM Studio gemma 32k/parallel 10 + granite-guardian loaded with no TTL): 1522 passed, 0 failed, 68 skipped.** Fixed on the way:
+- Outbox drain-until-idle merged from `task-1099-outbox-drain` (`e12a77c6f`).
+- **Product:** agent NER invocation times the nlp hop, so a warm call reported as `inference_ms: 0` still bills compute (TASK-999 fallback, `b0c69fdc6`).
+- **Product:** guardrail evaluation drainer recreates its Redis consumer group after a flush/restart instead of answering NOGROUP until restart (`e405d4595`).
+- Test env: `NLP_WORKER_RECYCLE_AFTER_REQUESTS=0` — the test launcher has no supervisor, so nlp exited after 2000 requests and guardrail's breaker failed every screening closed (`975c210e3`).
+- Specs: task-950 clinical probe text; prompt-inspector `test.slow()` for the live guardrail (`1ee04173e`, `331d20387`).
+LM Studio note: models JIT-loaded with a TTL fall back to an 8k context; load them explicitly (`lms load … --context-length 32768 --parallel 10`, no TTL) before a full run.
+
 ## Change History
+- 2026-10-26 — full e2e green with the drain fix merged; NER compute fallback, guardrail outbox NOGROUP self-heal, test-env nlp recycling off.
 - 2026-10-26 — usage-outbox drain-until-idle per tick (CPU billing lag); orphaned test runs inventoried.
 - 2026-10-26 — e2e run + stabilisation: drainer self-heal, test-env generator, typing fixes, stale/non-hermetic tests across 7 suites.
 - 2026-10-25 — Wave 3 applied (dev/test tooling); happy-dom pin lifted to 21.0.4.
