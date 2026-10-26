@@ -444,7 +444,15 @@ class EvaluationDrainer:
         """One pass: redrive stale pending entries, then read new ones. Returns acked."""
         await self._ensure_group()
         stale = await self._claim_stale()
-        fresh = await self._read_new(self._batch_max - len(stale))
+        try:
+            fresh = await self._read_new(self._batch_max - len(stale))
+        except Exception as exc:
+            # TASK-1099 — Redis runs without persistence: a restart or FLUSHDB erases the
+            # group this process created. Forget it so the next pass recreates it, instead
+            # of answering NOGROUP until guardrail itself restarts.
+            if "NOGROUP" in str(exc):
+                self._group_ready = False
+            raise
         redriven_ids = {eid for eid, _f in stale}
         by_tenant: dict[str, list[tuple[str, dict[str, Any]]]] = {}
         poison: list[str] = []
