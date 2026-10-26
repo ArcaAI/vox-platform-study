@@ -509,4 +509,26 @@ describe('TASK-959 §3.2 — compute on an agent NER invocation', () => {
     expect(unitOf(extraction, AiUsageUnit.CPU_SECOND)).toBeUndefined();
     expect(unitOf(extraction, AiUsageUnit.TEXT_UNIT)).toBeDefined();
   });
+
+  // TASK-1099 — the TASK-999 fallback the clinical `extractEntities` hop already has: a warm model
+  // answers in under a millisecond, apps/nlp reports `inference_ms: 0`, and the call was billed no
+  // seconds at all. The gateway's own wall clock around the hop now stands in for it.
+  it('falls back to the gateway wall clock when apps/nlp reported no positive inference time', async () => {
+    const { controller, invocation, usageLedger } = make();
+    (invocation as unknown as { invokeNer: ReturnType<typeof vi.fn> }).invokeNer = vi.fn(async () => ({
+      entities: [],
+      model: 'medical-ner',
+      charCount: 250,
+      inferenceMs: null,
+      totalMs: 7,
+      device: 'cpu',
+    }));
+    (controller as unknown as { resolver: { resolve: ReturnType<typeof vi.fn> } }).resolver.resolve.mockResolvedValue(nerAgent);
+
+    await controller.invoke('medical-ner', { text: 'chest pain' }, fakeRes() as never, undefined);
+    await settle();
+
+    const [extraction] = byOperation(usageLedger, 'ner.extract');
+    expect(unitOf(extraction, AiUsageUnit.CPU_SECOND)).toMatchObject({ quantity: '0.007', attributesJson: { device: 'cpu' } });
+  });
 });

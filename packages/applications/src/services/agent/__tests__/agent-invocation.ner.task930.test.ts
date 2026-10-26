@@ -189,6 +189,20 @@ describe('TASK-930 §2.4 — invokeNer', () => {
     expect(result.entities).toEqual([]);
   });
 
+  // TASK-1099 — the hop is timed, so a warm call that apps/nlp reports as `inference_ms: 0` still
+  // carries a duration (TASK-999's fallback on the clinical path).
+  it('times the nlp hop, so a call apps/nlp reported no positive inference time for still has a duration', async () => {
+    post.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return { data: { entities: [], model_version: 'v', inference_ms: 0, device: 'cpu' } };
+    });
+
+    const result = await service().invokeNer(nerAgent(), TENANT, { text: 'Prescribed metformin 500mg.' });
+
+    expect(result.inferenceMs).toBeNull();
+    expect(result.totalMs).toBeGreaterThan(0);
+  });
+
   it('refuses a non-NER agent', async () => {
     await expect(service().invokeNer(textAgent(), TENANT, { text: 'x' })).rejects.toBeInstanceOf(BadRequestException);
   });

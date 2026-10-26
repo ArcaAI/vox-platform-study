@@ -1342,6 +1342,8 @@ export class AgentController {
         // builder records no compute row when either is missing, which is why they are carried
         // rather than defaulted here.
         inferenceMs: result.inferenceMs,
+        // TASK-1099 — the TASK-999 fallback: the gateway's wall clock when apps/nlp reported none.
+        totalMs: result.totalMs,
         device: result.device,
       }),
       AGENT_INVOCATION_TRIGGER,

@@ -159,6 +159,11 @@ export interface AgentNerInvocationResult {
    */
   inferenceMs: number | null;
   /**
+   * TASK-1099 — the gateway's own wall clock around the nlp hop: the TASK-999 fallback for a call
+   * apps/nlp reported no positive `inference_ms` for (a warm model answers in under a millisecond).
+   */
+  totalMs: number;
+  /**
    * TASK-959 §3.1 — the device the checkpoint was resolved onto (`cuda` / `mps` / `cpu`), which
    * DECIDES the unit (`GPU_SECOND` vs `CPU_SECOND`) rather than describing it. `null` for an
    * absent value AND for a spelling outside the closed vocabulary — a near-miss like `gpu` must
@@ -646,10 +651,12 @@ export class AgentInvocationService {
       tenantlessReason: TENANTLESS.CONTROL_PLANE,
     });
 
+    const startedAt = Date.now();
     const response = await this.httpService.axiosRef.post(`${this.nlpServiceUrl}/api/v1/classify/tokens`, body, {
       headers,
       ...(options?.signal ? { signal: options.signal } : {}),
     });
+    const totalMs = Date.now() - startedAt;
     const data = asRecord(response.data);
     return {
       entities: mapNerEntities(response.data),
@@ -658,6 +665,7 @@ export class AgentInvocationService {
       // TASK-959 §3.2 — what apps/nlp measured, or nothing. Both readers refuse to guess: an
       // unmeasured call records characters and no compute, which is the correctable direction.
       inferenceMs: positiveMs(data.inference_ms),
+      totalMs,
       device: computeDevice(data.device),
     };
   }
