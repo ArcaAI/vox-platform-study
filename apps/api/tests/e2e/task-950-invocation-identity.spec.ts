@@ -283,7 +283,7 @@ test.describe('TASK-950 — a machine invocation resolves the schema’s user-id
 
     const response = await request.post(`/api/v1/agents/${agentSlug}/invocations`, {
       headers: svcHeaders(svcToken),
-      data: { text: 'Follow-up.', context: { [KIND]: { [IDENTITY_FIELD]: reusableStaffId } } },
+      data: { text: 'Follow-up: the headache has resolved.', context: { [KIND]: { [IDENTITY_FIELD]: reusableStaffId } } },
     });
     expect([200, 502, 503], `invoke — body: ${await response.text()}`).toContain(response.status());
 
@@ -302,7 +302,7 @@ test.describe('TASK-950 — a machine invocation resolves the schema’s user-id
 
     const response = await request.post(`/api/v1/agents/${agentSlug}/invocations`, {
       headers: auth(adminToken),
-      data: { text: 'Human-driven call.', context: { [KIND]: { [IDENTITY_FIELD]: staffId('human') } } },
+      data: { text: 'Patient reports a sore throat for two days.', context: { [KIND]: { [IDENTITY_FIELD]: staffId('human') } } },
     });
     expect([200, 502, 503], `invoke — body: ${await response.text()}`).toContain(response.status());
 
