@@ -170,6 +170,11 @@ Final evidence (`dev-2.3`, all services up on the test stack):
 - `SEED_LMSTUDIO_BASE_URL=http://localhost:1234/v1` — without it the seed writes the k3s name `hope-lmstudio`, which does not resolve on a laptop, so the medical-scope judge 502'd. The seed is create-only, so the existing test-DB SYSTEM row was updated in place.
 Local-only change: `.env.test` (untracked) got the lines the fixed generator now emits.
 
+**Full e2e with LM Studio + every service up (2026-10-26):** 1491 passed, 6 failed — LLM-dependent specs ran for the first time. Resolved:
+- **Product defect — compute samples billed only for the first tenant in a batch** (`apps/api/src/modules/consultation/harness-internal.controller.ts`): the worker's sample buffer is process-wide, but the intake set CLS from the first sample, so every other tenant's ledger write was refused and that CPU was never billed (7670 dropped on the test stack). Samples are now grouped and recorded per tenant; unit test first.
+- Stale specs: Users sort (54 seeded users > page size), TASK-1012 canonical `text-generations/…/stream` path, stream-ticket test buffered a live SSE body.
+Still red, not code: `task-959-compute:168/:223` pass alone but fail in the full suite because LM Studio JIT-loads `gemma-4-e2b-it-qat` at 8192 ctx shared across 4 slots (reproduced: "Context size has been exceeded") — remedy `lms load gemma-4-e2b-it-qat --context-length 32768 --parallel 10` as `scripts/dev-stack.sh` does. `task-959-workflow:228` ledger rows now land, but its `cpuSeconds` poll times out behind a usage-outbox backlog (~50 rows/s produced by ~130 orphaned live runs vs a 200-rows/30s drain) — a throughput follow-up, not part of this ticket.
+
 ## Change History
 - 2026-10-26 — e2e run + stabilisation: drainer self-heal, test-env generator, typing fixes, stale/non-hermetic tests across 7 suites.
 - 2026-10-25 — Wave 3 applied (dev/test tooling); happy-dom pin lifted to 21.0.4.
