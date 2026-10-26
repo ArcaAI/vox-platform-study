@@ -164,8 +164,11 @@ Final evidence (`dev-2.3`, all services up on the test stack):
 | text / nlp / guardrail / harness / tts / stt | 2410 / 1227 / 1216 / 4816 / 517 / 4396 passed |
 | `pnpm typecheck:all` / `pnpm lint:all` | exit 0 / exit 0 |
 
-**Remaining (environmental, not fixed):** `agentic-policy.spec.ts:170` — approving a template runs the TASK-1047 medical-scope LLM judge; with no local model backend (LM Studio/Ollama down) screening fails closed with 503 by design. Needs a model, or an owner decision on how this spec runs without one.
-Local-only change: `.env.test` (untracked) got the 8 lines the fixed generator now emits.
+**`agentic-policy.spec.ts` — fixed (9/9) once LM Studio runs locally.** Starting LM Studio was not enough: three more test-env gaps sat between the gateway and the model, all fixed in `scripts/generate-env-file.sh` (test mode) with tests in `scripts/__tests__/generate-env-file-test-overrides.test.ts` (15/15):
+- `GUARDRAIL_DATABASE_URL` — guardrail's direct tenant-config read defaulted to the DEV Postgres (:5432) → every policy-version call 503.
+- `GUARDRAIL_V2_GATEWAY_URL`, `TEXT_/NLP_/TTS_GATEWAY_URL`, stt's `API_GATEWAY_URL` — every service's control-plane client defaulted to the DEV gateway (:8868).
+- `SEED_LMSTUDIO_BASE_URL=http://localhost:1234/v1` — without it the seed writes the k3s name `hope-lmstudio`, which does not resolve on a laptop, so the medical-scope judge 502'd. The seed is create-only, so the existing test-DB SYSTEM row was updated in place.
+Local-only change: `.env.test` (untracked) got the lines the fixed generator now emits.
 
 ## Change History
 - 2026-10-26 — e2e run + stabilisation: drainer self-heal, test-env generator, typing fixes, stale/non-hermetic tests across 7 suites.

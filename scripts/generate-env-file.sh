@@ -277,6 +277,10 @@ _apply_test_overrides() {
   _set_env "$file" VAULT_ADDR "http://localhost:8201"
   _set_env "$file" DATABASE_URL "postgresql://test:test@localhost:5433/hope_test?schema=public"
   _set_env "$file" DIRECT_URL "postgresql://test:test@localhost:5433/hope_test?schema=public"
+  # TASK-1099 — guardrail reads its tenant config straight from Postgres (the sanctioned
+  # exception) through `GUARDRAIL_DATABASE_URL`, defaulting to the DEV server on :5432; unset,
+  # a test-stack guardrail answered 503 to every policy-version / screening call.
+  _set_env "$file" GUARDRAIL_DATABASE_URL "postgresql://test:test@localhost:5433/hope_test?schema=public"
   _set_env "$file" REDIS_HOST localhost
   _set_env "$file" REDIS_PORT 6380
   _set_env "$file" REDIS_PASS test_redis_pass
@@ -331,7 +335,17 @@ _apply_test_overrides() {
   # to the TEST MinIO was read from the dev one) and its compute samples / trajectory went
   # to the dev gateway. `s3`, not the default `memory`: the dispatcher and the worker are
   # two processes, and the gateway writes the blob — a per-process store can never hold it.
+  # Seed input (17-ai-provider-connection.ts): without it the SYSTEM LM Studio row is seeded
+  # with the k3s Service name `hope-lmstudio`, which does not resolve on a laptop, so every
+  # LLM-backed path (incl. the medical-scope judge that gates template approval) 502s.
+  _set_env "$file" SEED_LMSTUDIO_BASE_URL "http://localhost:1234/v1"
   _set_env "$file" HARNESS_API_BASE_URL "http://localhost:8968"
+  # Same gap for every service's control-plane client (effective config, model credentials):
+  # each defaults to the DEV gateway, so a test-stack guardrail could not fetch its config and
+  # screening answered 503. stt's name is the bare `API_GATEWAY_URL`.
+  for svc in GUARDRAIL_V2 TEXT NLP TTS API; do
+    _set_env "$file" "${svc}_GATEWAY_URL" "http://localhost:8968/api/v1"
+  done
   _set_env "$file" HARNESS_CLAIM_CHECK_STORE s3
   _set_env "$file" HARNESS_CLAIM_CHECK_ENDPOINT_URL "http://localhost:9002"
   _set_env "$file" LOG_LEVEL error

@@ -58,6 +58,21 @@ describe('generate-env-file.sh — test-mode overrides reach every test-stack pr
     },
   );
 
+  it('guardrail reads its tenant config from the TEST database (it is the one service with a DB read)', () => {
+    expect(env.GUARDRAIL_DATABASE_URL).toBe(env.DATABASE_URL);
+  });
+
+  it.each(['GUARDRAIL_V2_GATEWAY_URL', 'TEXT_GATEWAY_URL', 'NLP_GATEWAY_URL', 'TTS_GATEWAY_URL', 'API_GATEWAY_URL'])(
+    '%s points the service control-plane client at the TEST gateway',
+    (key) => {
+      expect(env[key]).toBe(`${env.API_URL}/api/v1`);
+    },
+  );
+
+  it('seeds the SYSTEM LM Studio connection at the local LM Studio, not the k3s Service name', () => {
+    expect(env.SEED_LMSTUDIO_BASE_URL).toBe('http://localhost:1234/v1');
+  });
+
   it('the harness reaches the TEST gateway', () => {
     expect(env.HARNESS_API_BASE_URL).toBe(env.API_URL);
   });
