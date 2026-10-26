@@ -537,7 +537,9 @@ export class AgentInvocationService {
       // held and released guarded; every other frame passes through unchanged).
       const upstream = response.data as Readable;
       return {
-        stream: isPreSummaryAgent(resolved.slug, resolved.capabilities) ? guardPreSummaryStream(upstream, preSummaryRecordsFromInput(input)) : upstream,
+        stream: isPreSummaryAgent(resolved.slug, resolved.capabilities)
+          ? guardPreSummaryStream(upstream, preSummaryRecordsFromInput(input))
+          : upstream,
         ...actingUser,
       };
     }

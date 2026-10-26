@@ -98,8 +98,7 @@ function textAgent(over: { parameters?: Record<string, unknown>; outputSchema?: 
       resolvedPrompt: null,
       parameters: over.parameters ?? {},
       inputSchema: { type: 'object' },
-      outputSchema:
-        over.outputSchema ?? ({ type: 'object', properties: { case_note: { type: 'string' } }, required: ['case_note'] } as unknown),
+      outputSchema: over.outputSchema ?? ({ type: 'object', properties: { case_note: { type: 'string' } }, required: ['case_note'] } as unknown),
       tools: [],
     },
     models: [],
