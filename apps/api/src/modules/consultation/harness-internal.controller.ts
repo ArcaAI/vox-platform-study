@@ -395,6 +395,17 @@ export class ReportTrajectoryRequest {
   computeSamples?: HarnessComputeSampleInput[];
 }
 
+/** Compute samples grouped by their own `tenantId`, in first-seen order. */
+function groupSamplesByTenant(samples: ComputeSampleInput[]): Map<string, ComputeSampleInput[]> {
+  const groups = new Map<string, ComputeSampleInput[]>();
+  for (const sample of samples) {
+    const group = groups.get(sample.tenantId);
+    if (group) group.push(sample);
+    else groups.set(sample.tenantId, [sample]);
+  }
+  return groups;
+}
+
 /** best-effort ingest ack. */
 class ReportTrajectoryAck {
   @ApiProperty({ description: 'Number of steps AND compute samples accepted for idempotent persistence.' })
@@ -912,14 +923,13 @@ export class HarnessInternalController {
       return { accepted: 0 };
     }
 
-    // Single-tenant batch (recordSteps enforces this too). Re-establish CLS from
-    // the batch tenantId — these service-token routes run outside the API-edge
+    // Single-tenant STEP batch (recordSteps enforces this too). Re-establish CLS
+    // from the batch tenantId — these service-token routes run outside the API-edge
     // ClsModule middleware, so the tenant-scope extension needs the context.
     //
     // TASK-959 — the samples carry their own tenantId (the interceptor reads it
-    // off each activity's input), so a compute-only POST establishes CLS from
-    // the first sample rather than from a step batch that is not there.
-    const tenantId = steps[0]?.tenantId ?? samples[0].tenantId;
+    // off each activity's input) and are recorded per tenant below.
+    const tenantId = steps[0]?.tenantId;
     const mapped: CreateAgentTrajectoryStepInput[] = steps.map((step) => ({
       tenantId: step.tenantId,
       consultationId: step.consultationId ?? undefined,
@@ -965,11 +975,24 @@ export class HarnessInternalController {
       doctorId: sample.doctorId ?? undefined,
     }));
 
-    await this.cls.run(async () => {
-      this.cls.set('tenantId', tenantId);
-      if (mapped.length > 0) await this.agentTrajectoryService.recordSteps(mapped);
-      if (mappedSamples.length > 0) await this.agentTrajectoryService.recordComputeSamples(mappedSamples);
-    });
+    if (mapped.length > 0) {
+      await this.cls.run(async () => {
+        this.cls.set('tenantId', tenantId);
+        await this.agentTrajectoryService.recordSteps(mapped);
+      });
+    }
+
+    // TASK-1099 — samples are NOT a single-tenant batch. The worker's sample buffer is
+    // process-wide, so one flush carries every tenant whose activities ran in that window.
+    // Each tenant's samples are recorded under that tenant's own CLS: under the first
+    // sample's tenant alone, the tenant-scope extension refused every other tenant's ledger
+    // write and that CPU was silently never billed.
+    for (const [sampleTenantId, tenantSamples] of groupSamplesByTenant(mappedSamples)) {
+      await this.cls.run(async () => {
+        this.cls.set('tenantId', sampleTenantId);
+        await this.agentTrajectoryService.recordComputeSamples(tenantSamples);
+      });
+    }
 
     return { accepted: steps.length + samples.length };
   }
