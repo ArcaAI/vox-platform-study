@@ -73,6 +73,10 @@ describe('generate-env-file.sh — test-mode overrides reach every test-stack pr
     expect(env.SEED_LMSTUDIO_BASE_URL).toBe('http://localhost:1234/v1');
   });
 
+  it('disables nlp worker recycling — the test launcher has no supervisor to restart it', () => {
+    expect(env.NLP_WORKER_RECYCLE_AFTER_REQUESTS).toBe('0');
+  });
+
   it('the harness reaches the TEST gateway', () => {
     expect(env.HARNESS_API_BASE_URL).toBe(env.API_URL);
   });

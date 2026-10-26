@@ -335,6 +335,10 @@ _apply_test_overrides() {
   # to the TEST MinIO was read from the dev one) and its compute samples / trajectory went
   # to the dev gateway. `s3`, not the default `memory`: the dispatcher and the worker are
   # two processes, and the gateway writes the blob — a per-process store can never hold it.
+  # nlp recycles its worker after N requests and relies on the dev-stack supervisor to restart
+  # it; `pnpm test:up:nlp` has no supervisor, so a full e2e run killed nlp mid-suite and the
+  # guardrail circuit to it opened (every screening "unverified" → template approval 503).
+  _set_env "$file" NLP_WORKER_RECYCLE_AFTER_REQUESTS 0
   # Seed input (17-ai-provider-connection.ts): without it the SYSTEM LM Studio row is seeded
   # with the k3s Service name `hope-lmstudio`, which does not resolve on a laptop, so every
   # LLM-backed path (incl. the medical-scope judge that gates template approval) 502s.
