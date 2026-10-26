@@ -25,8 +25,16 @@ export const USAGE_OUTBOX_QUEUE = JobQueue.AiUsageOutboxDrain;
 /** Job name for the periodic sweep. */
 export const USAGE_OUTBOX_DRAIN_JOB = 'drain';
 
-/** Rows claimed per sweep. */
+/** Rows claimed per batch. A tick drains batch after batch (see `DEFAULT_DRAIN_TIME_BUDGET_MS`). */
 export const DEFAULT_DRAIN_BATCH_SIZE = 200;
+
+/**
+ * Wall-clock budget for one tick's drain-until-idle loop (TASK-1099).
+ *
+ * Below the default 30s interval, so a tick finishes before the next one is due. One
+ * 200-row batch drains in about a second, so this is roughly 4k rows per tick.
+ */
+export const DEFAULT_DRAIN_TIME_BUDGET_MS = 20_000;
 
 /** First retry delay; doubles per attempt. */
 export const RETRY_BASE_DELAY_MS = 30_000;

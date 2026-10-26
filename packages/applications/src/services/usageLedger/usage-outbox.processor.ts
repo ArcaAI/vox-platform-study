@@ -4,7 +4,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { Job, Queue } from 'bullmq';
 
 import { IAppSettingsService } from '../baseServices/_meta/appSettings/IAppSettingsService';
-import { DrainReport, UsageOutboxDrainer } from './usage-outbox.drainer';
+import { DrainUntilIdleReport, UsageOutboxDrainer } from './usage-outbox.drainer';
 import { DRAIN_DEFAULTS, DRAIN_ENABLED_KEY, DRAIN_INTERVAL_SECONDS_KEY, USAGE_OUTBOX_DRAIN_JOB, USAGE_OUTBOX_QUEUE } from './usage-ledger.constants';
 import { QUEUE_CONCURRENCY } from '../baseServices/redis/queue-concurrency';
 import { runJobInContext } from '../baseServices/observability/job-context';
@@ -32,11 +32,11 @@ export class UsageOutboxProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job): Promise<DrainReport> {
+  async process(job: Job): Promise<DrainUntilIdleReport> {
     this.logger.debug(`Draining usage outbox (job ${job.id})`);
     // Cross-tenant system job: restore the trace but open NO CLS scope. The tenant-scope
     // extension passes a query through only outside a CLS scope; a tenant-less scope makes it refuse.
-    return runJobInContext(undefined, job, () => this.drainer.drainBatch());
+    return runJobInContext(undefined, job, () => this.drainer.drainUntilIdle());
   }
 }
 

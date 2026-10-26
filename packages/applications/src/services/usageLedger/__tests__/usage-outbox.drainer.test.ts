@@ -591,3 +591,64 @@ describe('UsageOutboxDrainer — attribute back-fill on an idempotency conflict'
     expect(mockOutboxRepository.update).toHaveBeenCalled();
   });
 });
+
+// TASK-1099 — the tick used to claim ONE 200-row batch per 30s (~6.7 rows/s) while a loaded
+// harness worker produced ~50 compute-sample rows/s, so the backlog grew to ~9k rows and CPU
+// billing lagged by minutes. A batch drains in about one second, so the cap, not the per-row
+// cost, was the bottleneck: a tick now keeps claiming batches until the outbox is idle or its
+// time budget is spent. Billing semantics are unchanged — every row still goes through `drainBatch`.
+describe('UsageOutboxDrainer — drainUntilIdle', () => {
+  let drainer: UsageOutboxDrainer;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockUnitOfWork.runInTransaction.mockImplementation(async (work: (tx: unknown) => Promise<unknown>) => work(TX));
+    mockEventRepository.create.mockImplementation(async (entity: unknown) => entity);
+    mockPriceBook.resolveCostPrice.mockResolvedValue(null);
+    drainer = buildDrainer();
+  });
+
+  function rows(n: number, prefix: string) {
+    return Array.from({ length: n }, (_, i) =>
+      outboxRow([serializedEvent({ idempotencyKey: `${prefix}-${i}` })], { id: `${prefix}-${i}` }),
+    );
+  }
+
+  it('keeps claiming full batches until a short batch says the outbox is idle', async () => {
+    mockOutboxRepository.findClaimable
+      .mockResolvedValueOnce(rows(2, 'a'))
+      .mockResolvedValueOnce(rows(2, 'b'))
+      .mockResolvedValueOnce(rows(1, 'c'));
+
+    const report = await drainer.drainUntilIdle({ batchSize: 2, budgetMs: 60_000 });
+
+    expect(mockOutboxRepository.findClaimable).toHaveBeenCalledTimes(3);
+    expect(report).toEqual({ rows: 5, inserted: 5, skipped: 0, failed: 0, batches: 3 });
+  });
+
+  it('stops at the time budget even while full batches keep coming', async () => {
+    mockOutboxRepository.findClaimable.mockImplementation(async () => rows(2, `r${Math.random()}`));
+    let t = 0;
+    const clock = () => (t += 1_000);
+
+    const report = await drainer.drainUntilIdle({ batchSize: 2, budgetMs: 2_500, clock });
+
+    expect(report.batches).toBeLessThanOrEqual(3);
+    expect(report.batches).toBeGreaterThanOrEqual(1);
+  });
+
+  it('stops when a whole batch failed rather than hot-looping on a broken database', async () => {
+    mockOutboxRepository.findClaimable.mockResolvedValue(rows(2, 'x'));
+    mockUnitOfWork.runInTransaction.mockRejectedValue(new Error('connection refused'));
+
+    const report = await drainer.drainUntilIdle({ batchSize: 2, budgetMs: 60_000 });
+
+    expect(mockOutboxRepository.findClaimable).toHaveBeenCalledTimes(1);
+    expect(report).toMatchObject({ rows: 2, failed: 2, batches: 1 });
+  });
+
+  it('reports an empty outbox after one claim', async () => {
+    mockOutboxRepository.findClaimable.mockResolvedValue([]);
+    expect(await drainer.drainUntilIdle()).toEqual({ rows: 0, inserted: 0, skipped: 0, failed: 0, batches: 1 });
+  });
+});

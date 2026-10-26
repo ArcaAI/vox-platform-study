@@ -22,12 +22,12 @@ const realCls = (): ClsService => ClsServiceManager.getClsService();
 describe('cross-tenant processors run outside any CLS scope', () => {
   it('UsageOutboxProcessor drains with no CLS scope active', async () => {
     let activeDuringDrain: boolean | undefined;
-    const drainer = { drainBatch: vi.fn(async () => ((activeDuringDrain = clsActive()), { drained: 0 })) };
+    const drainer = { drainUntilIdle: vi.fn(async () => ((activeDuringDrain = clsActive()), { drained: 0 })) };
     const processor = new (UsageOutboxProcessor as unknown as new (...args: unknown[]) => UsageOutboxProcessor)(drainer, realCls());
 
     await processor.process(job({}));
 
-    expect(drainer.drainBatch).toHaveBeenCalledOnce();
+    expect(drainer.drainUntilIdle).toHaveBeenCalledOnce();
     expect(activeDuringDrain).toBe(false);
   });
 });

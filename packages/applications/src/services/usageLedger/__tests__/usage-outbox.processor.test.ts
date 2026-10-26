@@ -11,7 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { UsageOutboxProcessor, UsageOutboxScheduler } from '../usage-outbox.processor';
 import { DRAIN_DEFAULTS, USAGE_OUTBOX_DRAIN_JOB } from '../usage-ledger.constants';
 
-const mockDrainer = { drainBatch: vi.fn() };
+const mockDrainer = { drainUntilIdle: vi.fn() };
 const mockQueue = { upsertJobScheduler: vi.fn(), removeJobScheduler: vi.fn(), getJobScheduler: vi.fn() };
 const mockAppSettings = { getValueWithDefault: vi.fn() };
 
@@ -23,13 +23,13 @@ describe('UsageOutboxProcessor', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('delegates the tick to the drainer and returns its report', async () => {
-    const report = { rows: 3, inserted: 3, skipped: 0, failed: 0 };
-    mockDrainer.drainBatch.mockResolvedValue(report);
+    const report = { rows: 3, inserted: 3, skipped: 0, failed: 0, batches: 1 };
+    mockDrainer.drainUntilIdle.mockResolvedValue(report);
 
     const processor = new UsageOutboxProcessor(mockDrainer as never);
     expect(await processor.process({ id: 'job-1' } as never)).toBe(report);
-    // The job carries no payload: each tick claims whatever is due.
-    expect(mockDrainer.drainBatch).toHaveBeenCalledWith();
+    // The job carries no payload: each tick drains whatever is due, batch after batch (TASK-1099).
+    expect(mockDrainer.drainUntilIdle).toHaveBeenCalledWith();
   });
 });
 
