@@ -738,7 +738,6 @@ export class ConsultationHandle {
    */
   async generateSummary(options: GenerateSummaryOptions = {}): Promise<AsyncJobResponse & { summary?: ConsultationSummaryResponse | null }> {
     const request: Record<string, unknown> = {};
-    if (options.outputLanguage !== undefined) request.outputLanguage = options.outputLanguage;
     if (options.sectionKeys !== undefined) request.sectionKeys = options.sectionKeys;
     const job = await this.#summaries.generateAsync(this.id, request, { signal: options.signal });
     if (!options.wait) return job;

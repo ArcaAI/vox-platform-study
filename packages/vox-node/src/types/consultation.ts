@@ -33,7 +33,10 @@ export interface GenerateSummaryRequest {
   contextItemIds?: string[];
   /** Additional options for summarization. */
   options?: Record<string, unknown>;
-  /** The language the note is written in. Omit it for the tenant's configured output language. */
+  /**
+   * @deprecated Ignored and stripped before sending. The note is written in the tenant's configured
+   * output language (HOPE TASK-1001); the gateway answers 400 for this field.
+   */
   outputLanguage?: string;
   /**
    * Regenerate only these sections. The other sections are carried over from the latest note

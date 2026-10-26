@@ -71,7 +71,9 @@ export class ConsultationSummariesResource {
     request: GenerateSummaryRequest = {},
     options: ConsultationSummaryRequestOptions = {},
   ): Promise<AsyncJobResponse> {
-    const body: GenerateSummaryRequest = { ...request, idempotencyKey: request.idempotencyKey ?? generateUuidV7() };
+    // `outputLanguage` is not a gateway field (400 under its strict pipe); the tenant's policy decides.
+    const { outputLanguage: _ignored, ...rest } = request;
+    const body: GenerateSummaryRequest = { ...rest, idempotencyKey: request.idempotencyKey ?? generateUuidV7() };
     return this.transport.request<AsyncJobResponse>({
       method: 'POST',
       path: `${consultationSummaryPath(consultationId)}/async`,

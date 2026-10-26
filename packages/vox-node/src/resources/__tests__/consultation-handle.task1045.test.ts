@@ -321,13 +321,33 @@ describe('approve / close / reopen (If-Match)', () => {
 });
 
 describe('generateSummary', () => {
-  it('sends outputLanguage and sectionKeys and returns the job without waiting by default', async () => {
+  it('sends sectionKeys and returns the job without waiting by default', async () => {
     const { handle, calls } = build({
       'POST consultations/c1/summary/async': () => json(200, { jobId: 'j1', status: 'pending', consultationId: 'c1', createdAt: 'x' }),
     });
-    const job = await handle.generateSummary({ outputLanguage: 'en', sectionKeys: ['plan'] });
-    expect(calls[0]?.body).toMatchObject({ outputLanguage: 'en', sectionKeys: ['plan'] });
+    const job = await handle.generateSummary({ sectionKeys: ['plan'] });
+    expect(calls[0]?.body).toMatchObject({ sectionKeys: ['plan'] });
     expect(job.jobId).toBe('j1');
+  });
+
+  // The gateway's GenerateSummaryRequest declares no outputLanguage, and its pipe forbids undeclared
+  // fields (400). The note language is the tenant's policy (TASK-1001, OD-12), never a request field.
+  it('never sends the deprecated outputLanguage', async () => {
+    const { handle, calls } = build({
+      'POST consultations/c1/summary/async': () => json(200, { jobId: 'j1', status: 'pending', consultationId: 'c1', createdAt: 'x' }),
+    });
+    await handle.generateSummary({ outputLanguage: 'ml', sectionKeys: ['plan'] });
+    expect(calls[0]?.body).not.toHaveProperty('outputLanguage');
+    expect(calls[0]?.body).toMatchObject({ sectionKeys: ['plan'] });
+  });
+
+  it('summaries.generateAsync strips outputLanguage from a raw request', async () => {
+    const { calls, transport } = build({
+      'POST consultations/c1/summary/async': () => json(200, { jobId: 'j1', status: 'pending', consultationId: 'c1', createdAt: 'x' }),
+    });
+    await new ConsultationsResource(transport).summaries.generateAsync('c1', { outputLanguage: 'ml', template: 't1' });
+    expect(calls[0]?.body).not.toHaveProperty('outputLanguage');
+    expect(calls[0]?.body).toMatchObject({ template: 't1' });
   });
 
   it('wait: true polls the job to completion and returns the latest note', async () => {

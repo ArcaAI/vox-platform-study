@@ -142,6 +142,16 @@ describe('useConsultation', () => {
     expect(summary.generateSummaryAsync).toHaveBeenCalledWith(expect.objectContaining({ options: expect.objectContaining({ sectionKeys: ['plan'] }) }));
   });
 
+  // The note language is the tenant's policy (TASK-1001, OD-12); the gateway never reads it per request.
+  it('generateSummary() never forwards the deprecated outputLanguage', async () => {
+    summary.generateSummaryAsync.mockClear();
+    const { result } = renderHook(() => useConsultation());
+    await act(async () => {
+      await result.current.generateSummary({ outputLanguage: 'ml' });
+    });
+    expect(summary.generateSummaryAsync).toHaveBeenCalledWith(undefined);
+  });
+
   it('normalises a legacy status from the session row', () => {
     session.consultation = { id: 'c1', status: 'PENDING_REVIEW', version: 4 };
     const { result } = renderHook(() => useConsultation());

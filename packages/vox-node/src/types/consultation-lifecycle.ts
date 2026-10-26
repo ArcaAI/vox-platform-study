@@ -113,7 +113,10 @@ export interface ReopenOptions extends ConsultationCommandOptions {
 
 /** Options for {@link ConsultationHandle.generateSummary}. */
 export interface GenerateSummaryOptions extends ConsultationHandleCallOptions {
-  /** The language the note is written in. */
+  /**
+   * @deprecated Ignored and never sent. The note is written in the tenant's configured output
+   * language (HOPE TASK-1001); the gateway answers 400 for this field.
+   */
   outputLanguage?: string;
   /** Regenerate only these sections; the others are carried over from the latest note version. */
   sectionKeys?: string[];

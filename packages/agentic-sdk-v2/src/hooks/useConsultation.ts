@@ -50,6 +50,10 @@ export type ConsultationStartOptions = AudioStartOptions;
 export interface ConsultationGenerateSummaryOptions {
   /** Regenerate only these sections; the others are preserved. */
   sectionKeys?: string[];
+  /**
+   * @deprecated Ignored and never sent. The note is written in the tenant's configured output
+   * language (HOPE TASK-1001).
+   */
   outputLanguage?: string;
 }
 
@@ -364,7 +368,6 @@ export function useConsultation(opts: UseConsultationOptions = {}): UseConsultat
       setCommandError(null);
       const extra: Record<string, unknown> = {};
       if (options?.sectionKeys?.length) extra.sectionKeys = options.sectionKeys;
-      if (options?.outputLanguage) extra.outputLanguage = options.outputLanguage;
       return summary.generateSummaryAsync(Object.keys(extra).length > 0 ? { options: extra } : undefined);
     },
     [summary],
