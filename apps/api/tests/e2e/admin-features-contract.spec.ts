@@ -138,8 +138,12 @@ test.describe('admin features (D8 persistence, Users sort/filter/search, media)'
   // --- 2. Users server-side sort / filter / search / offset ------------------
 
   test('Users: sort=username:asc|desc are accepted (no 400) and direction is honored', async ({ request }) => {
-    const asc = await authGet(request, '/api/v1/admin/users', token, { limit: '50', sort: 'username:asc' });
-    const desc = await authGet(request, '/api/v1/admin/users', token, { limit: '50', sort: 'username:desc' });
+    // The WHOLE set, not one page: page 1 of asc and page 1 of desc are different
+    // users as soon as the seed outgrows the page (54 seeded users > 50), and two
+    // different subsets are never each other's reverse. `username` is globally
+    // @unique, so the order is total and needs no tie-breaker.
+    const asc = await authGet(request, '/api/v1/admin/users', token, { limit: '200', sort: 'username:asc' });
+    const desc = await authGet(request, '/api/v1/admin/users', token, { limit: '200', sort: 'username:desc' });
     expect(asc.status(), 'sort=username:asc must NOT 400 (PaginatedQuery.sort @IsOptional)').toBe(200);
     expect(desc.status()).toBe(200);
 
@@ -152,6 +156,7 @@ test.describe('admin features (D8 persistence, Users sort/filter/search, media)'
     // ECMAScript's (e.g. it orders `doctor2` after `doctor_surgery`), so a
     // client-side re-sort would be comparing two different algorithms.
     expect(ascNames.length).toBeGreaterThan(1);
+    expect(ascNames.length, 'the page holds the whole user set').toBe(((await asc.json()) as PaginatedUsers).count);
     expect(descNames, 'desc is the exact reverse of asc — server applied a consistent order').toEqual([...ascNames].reverse());
   });
 
