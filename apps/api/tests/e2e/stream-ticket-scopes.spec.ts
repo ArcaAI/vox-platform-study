@@ -36,6 +36,29 @@ async function login(request: any) {
   return (await response.json()).token as string;
 }
 
+const API_ORIGIN = (process.env.API_URL || 'http://localhost:8968/api/v1').replace(/\/api\/v1\/?$/, '');
+
+/**
+ * The status of an SSE route, read off the response HEADERS, with the stream then abandoned.
+ *
+ * `APIRequestContext.get` buffers the whole body, and a ticket that PASSES auth opens a stream
+ * that stays open until its job is terminal. For a real DNA job that is an LLM generation, so
+ * the read lasted as long as the model did — seconds alone, past the test timeout once the
+ * local model was shared with the rest of the suite. These tests assert the auth decision,
+ * which is complete the moment the status line arrives.
+ */
+async function sseStatus(path: string): Promise<number> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15_000);
+  try {
+    const res = await fetch(`${API_ORIGIN}${path}`, { headers: { Accept: 'text/event-stream' }, signal: controller.signal });
+    await res.body?.cancel().catch(() => undefined);
+    return res.status;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function mintTicket(request: any, token: string, scope: string): Promise<string> {
   const response = await request.post('/api/v1/auth/stream-ticket', {
     headers: { Authorization: `Bearer ${token}` },
@@ -81,8 +104,8 @@ test.describe('stream-ticket scopes', () => {
       const token = await login(request);
       const ticket = await mintTicket(request, token, `dna_job:${realJobId}`);
 
-      const sseResponse = await request.get(`/api/v1/admin/dna-writing-styles/jobs/${realJobId}/stream?ticket=${encodeURIComponent(ticket)}`);
-      expect(sseResponse.status()).not.toBe(401);
+      const status = await sseStatus(`/api/v1/admin/dna-writing-styles/jobs/${realJobId}/stream?ticket=${encodeURIComponent(ticket)}`);
+      expect(status).not.toBe(401);
     });
 
     test('rejects a ticket minted for a different job id', async ({ request }) => {

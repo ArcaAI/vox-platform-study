@@ -86,6 +86,33 @@ describe('POST internal/harness/trajectory — computeSamples', () => {
     expect(result).toEqual({ accepted: 3 });
   });
 
+  it('TASK-1099 — records a MIXED-tenant sample batch under each sample’s OWN tenant context', async () => {
+    // The worker's sample buffer is process-wide, so one flush carries every tenant whose
+    // activities ran in that window. Establishing CLS once, from the first sample, made the
+    // tenant-scope extension refuse every other tenant's ledger write — real CPU, never billed.
+    const seenTenants: string[] = [];
+    let current: string | undefined;
+    cls.run.mockImplementation((fn: () => unknown) => fn());
+    cls.set.mockImplementation((key: string, value: string) => {
+      if (key === 'tenantId') current = value;
+    });
+    trajectoryService.recordComputeSamples.mockImplementation(async (batch: Array<{ tenantId: string }>) => {
+      for (const s of batch) {
+        expect(s.tenantId, 'every sample is recorded under its own tenant context').toBe(current);
+      }
+      seenTenants.push(current as string);
+    });
+
+    const result = await buildController().reportTrajectory({
+      computeSamples: [sample({ tenantId: 't-a' }), sample({ tenantId: 't-b', activityId: '8' }), sample({ tenantId: 't-a', activityId: '9' })],
+    } as never);
+
+    expect(result).toEqual({ accepted: 3 });
+    expect(seenTenants.sort()).toEqual(['t-a', 't-b']);
+    const recorded = trajectoryService.recordComputeSamples.mock.calls.flatMap((call) => call[0] as Array<{ activityId: string }>);
+    expect(recorded.map((s) => s.activityId).sort()).toEqual(['7', '8', '9']);
+  });
+
   it('keeps a steps-only POST exactly as it was', async () => {
     const result = await buildController().reportTrajectory({ steps: [step()] } as never);
 

@@ -205,7 +205,8 @@ test.describe.serial('prompt-template test bench (tenant_admin · __GLOBAL__)', 
       const ack = (await res.json()) as PromptTestAck;
       expect(ack.mode).toBe('stream');
       expect(ack.taskId, 'the ack carries the TEXT generation task id').toBeTruthy();
-      expect(ack.streamUrl).toBe(`text/tasks/${ack.taskId}/stream`);
+      // TASK-1012 L-8 — the canonical gateway path; `text/tasks/*` survives only as a 308 shim.
+      expect(ack.streamUrl).toBe(`text-generations/tasks/${ack.taskId}/stream`);
       // The whole point of BUG-018: no CDN in front of the gateway will hold a
       // 2-3 minute response. The submit must return long before any ceiling.
       expect(elapsedMs, 'the submit must not await the generation').toBeLessThan(30_000);
