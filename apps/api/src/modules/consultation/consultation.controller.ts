@@ -851,15 +851,11 @@ export class ConsultationController {
   @ApiResponse({ status: 403, description: 'The caller may not open consultations, and so may not choose a workflow for one.' })
   @ApiResponse({ status: 503, description: 'This deployment cannot dispatch selected workflows, so it cannot say which are selectable.' })
   async listSelectableWorkflows(@Query('departmentId') departmentId?: string): Promise<SelectableConsultationWorkflowListResponse> {
-    // TASK-1102 (L-WF widens `listSelectableWorkflows(departmentId?)` to the department set ∪ the
-    // tenant set). Called through a widened signature so this compiles against either side of
-    // that merge; until it lands the argument is ignored and the tenant-wide set is returned.
-    const list = this.consultationService.listSelectableWorkflows as (
-      this: IConsultationService,
-      departmentId?: string | null,
-    ) => Promise<SelectableConsultationWorkflowListResponse>;
-    // Absent stays a zero-argument call: "no department named" is the caller's default department.
-    return departmentId === undefined ? list.call(this.consultationService) : list.call(this.consultationService, departmentId);
+    // TASK-1102: the department set ∪ the tenant set. Absent stays a zero-argument call
+    // ("no department named" = the caller's default department).
+    return departmentId === undefined
+      ? this.consultationService.listSelectableWorkflows()
+      : this.consultationService.listSelectableWorkflows(departmentId);
   }
 
   @ApiEndpoint({

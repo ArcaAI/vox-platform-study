@@ -12,8 +12,11 @@ import { encodePathSegment } from '../../core/url';
 import { AdminResource } from './admin-resource';
 import type { AdminListOptions, AdminListQuery, AdminRequestOptions, IfMatchPrecondition, PaginatedPage } from './admin-resource';
 import type {
+  CreateDnaHouseStyleRequest,
   DnaDashboardResponse,
   DnaErasureResponse,
+  DnaHouseStyleContentResponse,
+  DnaHouseStyleResponse,
   DnaJobResponseDto,
   DnaJobStatusResponseDto,
   DnaMemoryDoctorSummaryResponse,
@@ -24,6 +27,7 @@ import type {
   DnaVersionResponse,
   GenerateDnaReportRequest,
   PaginatedResponse,
+  UpdateDnaHouseStyleRequest,
   UpdateDnaRegenScheduleRequest,
   UpdateDnaReportRequest,
 } from './schemas';
@@ -35,8 +39,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controllers DnaWritingStyleAdminController, DnaWritingStyleMemoryAdminController
- * (15 routes). Several controllers sharing one scope share one
+ * Backed by controllers DnaHouseStyleController, DnaWritingStyleAdminController, DnaWritingStyleMemoryAdminController
+ * (21 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -48,7 +52,7 @@ export class AdminDnaWritingStyleResource extends AdminResource {
    *
    * `GET /api/v1/admin/dna-writing-styles` — `DnaWritingStyleAdminController.list`.
    */
-  list(
+  dnaWritingStyleAdminList(
     options: AdminRequestOptions & {
       query?: { doctorId?: string; includeDisabled?: boolean; limit?: number; page?: number; tenantId?: string };
     } = {},
@@ -71,7 +75,7 @@ export class AdminDnaWritingStyleResource extends AdminResource {
    *
    * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
    */
-  update(
+  dnaWritingStyleAdminUpdate(
     reportId: string,
     body: UpdateDnaReportRequest,
     options: AdminRequestOptions & { ifMatch: IfMatchPrecondition },
@@ -155,6 +159,118 @@ export class AdminDnaWritingStyleResource extends AdminResource {
       method: 'POST',
       path: `admin/dna-writing-styles/generate/${encodePathSegment(String(doctorId))}`,
       body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * List the caller tenant's house styles
+   *
+   * Every live department and tenant house style, active or not. Metadata only — never the style text or the rules.
+   *
+   * `GET /api/v1/admin/dna-writing-styles/house-styles` — `DnaHouseStyleController.list`.
+   */
+  dnaHouseStyleList(options: AdminRequestOptions = {}): Promise<DnaHouseStyleResponse[]> {
+    return this.request<DnaHouseStyleResponse[]>({
+      method: 'GET',
+      path: 'admin/dna-writing-styles/house-styles',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Author a department or tenant house style
+   *
+   * Creates the profile INACTIVE; `POST :id/activate` makes it the one active profile of its owner. The style text and rules are encrypted at rest and never echoed back.
+   *
+   * `POST /api/v1/admin/dna-writing-styles/house-styles` — `DnaHouseStyleController.create`.
+   */
+  create(body: CreateDnaHouseStyleRequest, options: AdminRequestOptions = {}): Promise<DnaHouseStyleResponse> {
+    return this.request<DnaHouseStyleResponse>({
+      method: 'POST',
+      path: 'admin/dna-writing-styles/house-styles',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Remove a house style (soft delete)
+   *
+   * An active style stops resolving at once; its owner then falls through to the next tier.
+   *
+   * `DELETE /api/v1/admin/dna-writing-styles/house-styles/{id}` — `DnaHouseStyleController.remove`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  remove(id: string, options: AdminRequestOptions & { ifMatch: IfMatchPrecondition }): Promise<DnaHouseStyleResponse> {
+    return this.requestWithPrecondition<DnaHouseStyleResponse>({
+      method: 'DELETE',
+      path: `admin/dna-writing-styles/house-styles/${encodePathSegment(String(id))}`,
+      ifMatch: options.ifMatch,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Get one house style
+   *
+   * Metadata only by default. `?include=content` returns the decrypted style text and rules for the authoring screen; that read is audited and, for a department style, limited to admins of that department.
+   *
+   * `GET /api/v1/admin/dna-writing-styles/house-styles/{id}` — `DnaHouseStyleController.getById`.
+   */
+  getById(id: string, options: AdminRequestOptions & { query?: { include?: 'content' } } = {}): Promise<DnaHouseStyleContentResponse> {
+    return this.request<DnaHouseStyleContentResponse>({
+      method: 'GET',
+      path: `admin/dna-writing-styles/house-styles/${encodePathSegment(String(id))}`,
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Edit a house style's name or content
+   *
+   * Optimistic concurrency: `If-Match` is REQUIRED and overrides the body `expectedVersion`. Version drift is `412`; a missing header `428`. `null` clears a payload. Owner and scope cannot change.
+   *
+   * `PATCH /api/v1/admin/dna-writing-styles/house-styles/{id}` — `DnaHouseStyleController.update`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  dnaHouseStyleUpdate(
+    id: string,
+    body: UpdateDnaHouseStyleRequest,
+    options: AdminRequestOptions & { ifMatch: IfMatchPrecondition },
+  ): Promise<DnaHouseStyleResponse> {
+    return this.requestWithPrecondition<DnaHouseStyleResponse>({
+      method: 'PATCH',
+      path: `admin/dna-writing-styles/house-styles/${encodePathSegment(String(id))}`,
+      body,
+      ifMatch: options.ifMatch,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Make a house style its owner's active profile
+   *
+   * Deactivates the owner's previously active style and activates this one in one transaction. Idempotent when already active.
+   *
+   * `POST /api/v1/admin/dna-writing-styles/house-styles/{id}/activate` — `DnaHouseStyleController.activate`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  activate(id: string, options: AdminRequestOptions & { ifMatch: IfMatchPrecondition }): Promise<DnaHouseStyleResponse> {
+    return this.requestWithPrecondition<DnaHouseStyleResponse>({
+      method: 'POST',
+      path: `admin/dna-writing-styles/house-styles/${encodePathSegment(String(id))}/activate`,
+      ifMatch: options.ifMatch,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

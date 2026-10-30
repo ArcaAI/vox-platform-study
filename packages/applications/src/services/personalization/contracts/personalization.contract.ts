@@ -123,4 +123,11 @@ export abstract class IDepartmentAdminGuard {
    * Callers with tenant-wide abilities pass; the route decorator still gates them.
    */
   abstract assertMayManageDepartment(tenantId: string, departmentId: string): Promise<void>;
+
+  /**
+   * Row-INDEPENDENT (may run first). Throws 403 `DEPARTMENT_ADMIN_SCOPE` when the caller's
+   * abilities are department-limited: such a caller may never write a TENANT-tier row, nor a
+   * doctor's general (no-department) row, which applies in every department. Added at integration.
+   */
+  abstract assertMayManageTenantTier(tenantId: string): Promise<void>;
 }

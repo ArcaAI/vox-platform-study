@@ -12,7 +12,10 @@ import { encodePathSegment } from '../../core/url';
 import { AdminResource } from './admin-resource';
 import type { AdminRequestOptions, IfMatchPrecondition } from './admin-resource';
 import type {
+  CreateDocumentTemplateAssignmentRequest,
   CreateDocumentTemplateRequest,
+  DocumentTemplateAssignmentResolutionResponse,
+  DocumentTemplateAssignmentResponse,
   DocumentTemplatePreviewResponse,
   DocumentTemplateResponse,
   DocumentTemplateUsageResponse,
@@ -20,6 +23,7 @@ import type {
   PinDocumentTemplateVersionRequest,
   PreviewDocumentTemplateRequest,
   PublishDocumentTemplateRequest,
+  UpdateDocumentTemplateAssignmentRequest,
   UpdateDocumentTemplateRequest,
 } from './schemas';
 
@@ -30,13 +34,130 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controller DocumentTemplateAdminController
- * (10 routes). Several controllers sharing one scope share one
+ * Backed by controllers AdminDocumentTemplateAssignmentController, DocumentTemplateAdminController
+ * (16 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
 export class AdminDocumentTemplateResource extends AdminResource {
   readonly svcScope = 'svc:admin:document-template:manage';
+
+  /**
+   * List the caller tenant’s document-template assignments
+   *
+   * Every live assignment of the tenant, optionally narrowed by `scope`, `scopeId`, `departmentId` and `visitTypeKey` (an empty `visitTypeKey` selects the "any visit type" rows).
+   *
+   * `GET /api/v1/admin/document-template-assignments` — `AdminDocumentTemplateAssignmentController.list`.
+   */
+  adminDocumentTemplateAssignmentList(
+    options: AdminRequestOptions & {
+      query?: { departmentId?: string; scope?: 'TENANT' | 'DEPARTMENT' | 'DOCTOR'; scopeId?: string; visitTypeKey?: string };
+    } = {},
+  ): Promise<DocumentTemplateAssignmentResponse[]> {
+    return this.request<DocumentTemplateAssignmentResponse[]>({
+      method: 'GET',
+      path: 'admin/document-template-assignments',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Create a document-template assignment
+   *
+   * One live row per (scope, scopeId, departmentId, visitTypeKey). TENANT carries neither `scopeId` nor `departmentId`; DEPARTMENT carries the department id as `scopeId`; DOCTOR carries the user id and may bind one of that doctor’s own departments via `departmentId` (omitted = the doctor’s general row). The slug must name a servable template of the tenant.
+   *
+   * `POST /api/v1/admin/document-template-assignments` — `AdminDocumentTemplateAssignmentController.create`.
+   */
+  adminDocumentTemplateAssignmentCreate(
+    body: CreateDocumentTemplateAssignmentRequest,
+    options: AdminRequestOptions = {},
+  ): Promise<DocumentTemplateAssignmentResponse> {
+    return this.request<DocumentTemplateAssignmentResponse>({
+      method: 'POST',
+      path: 'admin/document-template-assignments',
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Remove one assignment: the tier falls through to the next step of the chain
+   *
+   * Soft-deletes the row. The `If-Match` header is REQUIRED.
+   *
+   * `DELETE /api/v1/admin/document-template-assignments/{id}` — `AdminDocumentTemplateAssignmentController.remove`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  remove(id: string, options: AdminRequestOptions & { ifMatch: IfMatchPrecondition }): Promise<DocumentTemplateAssignmentResponse> {
+    return this.requestWithPrecondition<DocumentTemplateAssignmentResponse>({
+      method: 'DELETE',
+      path: `admin/document-template-assignments/${encodePathSegment(String(id))}`,
+      ifMatch: options.ifMatch,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Get one document-template assignment
+   *
+   * `GET /api/v1/admin/document-template-assignments/{id}` — `AdminDocumentTemplateAssignmentController.fetchById`.
+   */
+  fetchById(id: string, options: AdminRequestOptions = {}): Promise<DocumentTemplateAssignmentResponse> {
+    return this.request<DocumentTemplateAssignmentResponse>({
+      method: 'GET',
+      path: `admin/document-template-assignments/${encodePathSegment(String(id))}`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Re-point one assignment at another template
+   *
+   * Only `documentTemplateSlug` is editable; the key fields are the row’s identity (delete and create to change them). The `If-Match` header is REQUIRED: drift is `412`, a missing header is `428`.
+   *
+   * `PATCH /api/v1/admin/document-template-assignments/{id}` — `AdminDocumentTemplateAssignmentController.update`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  adminDocumentTemplateAssignmentUpdate(
+    id: string,
+    body: UpdateDocumentTemplateAssignmentRequest,
+    options: AdminRequestOptions & { ifMatch: IfMatchPrecondition },
+  ): Promise<DocumentTemplateAssignmentResponse> {
+    return this.requestWithPrecondition<DocumentTemplateAssignmentResponse>({
+      method: 'PATCH',
+      path: `admin/document-template-assignments/${encodePathSegment(String(id))}`,
+      body,
+      ifMatch: options.ifMatch,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Dry-run the template resolution for a doctor, department and visit type
+   *
+   * Runs the tier chain (doctor, department, tenant, default, built-in) for a synthetic consultation with no explicit choice and no governing workflow, and returns the winner with its provenance. Nothing is written.
+   *
+   * `GET /api/v1/admin/document-template-assignments/resolve` — `AdminDocumentTemplateAssignmentController.resolve`.
+   */
+  resolve(
+    options: AdminRequestOptions & { query?: { departmentId?: string; doctorId?: string; visitTypeKey?: string } } = {},
+  ): Promise<DocumentTemplateAssignmentResolutionResponse> {
+    return this.request<DocumentTemplateAssignmentResolutionResponse>({
+      method: 'GET',
+      path: 'admin/document-template-assignments/resolve',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
 
   /**
    * List the caller tenant's document templates
@@ -45,7 +166,7 @@ export class AdminDocumentTemplateResource extends AdminResource {
    *
    * `GET /api/v1/admin/document-templates` — `DocumentTemplateAdminController.list`.
    */
-  list(options: AdminRequestOptions = {}): Promise<DocumentTemplateResponse[]> {
+  documentTemplateAdminList(options: AdminRequestOptions = {}): Promise<DocumentTemplateResponse[]> {
     return this.request<DocumentTemplateResponse[]>({
       method: 'GET',
       path: 'admin/document-templates',
@@ -61,7 +182,7 @@ export class AdminDocumentTemplateResource extends AdminResource {
    *
    * `POST /api/v1/admin/document-templates` — `DocumentTemplateAdminController.create`.
    */
-  create(body: CreateDocumentTemplateRequest, options: AdminRequestOptions = {}): Promise<DocumentTemplateResponse> {
+  documentTemplateAdminCreate(body: CreateDocumentTemplateRequest, options: AdminRequestOptions = {}): Promise<DocumentTemplateResponse> {
     return this.request<DocumentTemplateResponse>({
       method: 'POST',
       path: 'admin/document-templates',
@@ -112,7 +233,7 @@ export class AdminDocumentTemplateResource extends AdminResource {
    *
    * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
    */
-  update(
+  documentTemplateAdminUpdate(
     id: string,
     body: UpdateDocumentTemplateRequest,
     options: AdminRequestOptions & { ifMatch: IfMatchPrecondition },

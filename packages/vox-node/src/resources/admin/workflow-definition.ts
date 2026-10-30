@@ -45,7 +45,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controllers WorkflowAssignmentController, WorkflowDefinitionController, WorkflowSandboxRunController
- * (31 routes). Several controllers sharing one scope share one
+ * (32 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -68,7 +68,7 @@ export class AdminWorkflowDefinitionResource extends AdminResource {
   }
 
   /**
-   * Re-assign one tier
+   * Re-point the default row of one key
    *
    * Optimistic concurrency is enforced: the `If-Match` header (RFC 7232) is REQUIRED and the server runs a Compare-And-Set against the row’s `_version`. When the header is present it overrides the body-field `expectedVersion`. Version drift is `412`; a missing header is `428`.
    *
@@ -91,9 +91,9 @@ export class AdminWorkflowDefinitionResource extends AdminResource {
   }
 
   /**
-   * Create the assignment for one (scope, scopeId, palette) tier
+   * Add a workflow to one (scope, scopeId, palette, selector) set
    *
-   * Creates the tier’s assignment. Editing an EXISTING assignment goes through `PATCH` so the optimistic-concurrency contract applies; this route is the first write for a tier.
+   * TASK-1102 — a key holds a SET of workflows with exactly one default. The first row of a key becomes its default; a later slug joins the set as a non-default (switch it with `PATCH :id/default`). Re-posting a slug already in the set is a no-op. Re-pointing the default row goes through `PATCH` so the optimistic-concurrency contract applies.
    *
    * `POST /api/v1/admin/workflow-assignments` — `WorkflowAssignmentController.create`.
    */
@@ -108,9 +108,9 @@ export class AdminWorkflowDefinitionResource extends AdminResource {
   }
 
   /**
-   * Remove one assignment — the tier reverts to inheriting
+   * Remove one assignment from its workflow set
    *
-   * Soft-deletes the assignment row and appends a WORM change record with a null `afterSlug`.
+   * Soft-deletes the assignment row and appends a WORM change record with a null `afterSlug`. The DEFAULT row of a set that still has other rows is refused with 409 `WORKFLOW_DEFAULT_IN_USE` — make another row the default first. Removing the last row of a key reverts the tier to inheriting.
    *
    * `DELETE /api/v1/admin/workflow-assignments/{id}` — `WorkflowAssignmentController.remove`.
    *
@@ -139,6 +139,29 @@ export class AdminWorkflowDefinitionResource extends AdminResource {
     return this.request<WorkflowAssignmentResponse>({
       method: 'GET',
       path: `admin/workflow-assignments/${encodePathSegment(String(id))}`,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Make one assignment the default of its workflow set
+   *
+   * TASK-1102 — a (scope, scopeId, palette, selector) key may hold several workflows; exactly one is the default the cascade serves when the consultation names none. This swaps the default to the target row in one transaction (the previous default is demoted first). The target row is version-checked: the `If-Match` header is REQUIRED (428 when missing) and drift is 412. Already the default = no-op. A department administrator may only act on the departments they administer (403 after the row lookup).
+   *
+   * `PATCH /api/v1/admin/workflow-assignments/{id}/default` — `WorkflowAssignmentController.setDefault`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  setDefault(
+    id: string,
+    options: AdminRequestOptions & { query?: { reason?: string } } & { ifMatch: IfMatchPrecondition },
+  ): Promise<WorkflowAssignmentResponse> {
+    return this.requestWithPrecondition<WorkflowAssignmentResponse>({
+      method: 'PATCH',
+      path: `admin/workflow-assignments/${encodePathSegment(String(id))}/default`,
+      query: options.query,
+      ifMatch: options.ifMatch,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

@@ -50,7 +50,7 @@ function makeService(opts: { live?: unknown; byId?: unknown; servable?: boolean;
       opts.servable === false ? { templateId: null, slug: 'soap_note' } : { templateId: 'tpl-1', slug },
     ),
   };
-  const guard = { assertMayManageDepartment: vi.fn(async () => undefined) };
+  const guard = { assertMayManageDepartment: vi.fn(async () => undefined), assertMayManageTenantTier: vi.fn(async () => undefined) };
   const resolution = {
     resolveForConsultation: vi.fn(async () => ({
       slug: 'consultation_note_new_visit',

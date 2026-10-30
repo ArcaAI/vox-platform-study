@@ -6505,6 +6505,85 @@
         ],
         "type": "object"
       },
+      "ConsultationDocumentTemplateResponse": {
+        "properties": {
+          "documentTemplateVersionId": {
+            "description": "Immutable version id stamped on generated notes; null for the built-in default.",
+            "nullable": true,
+            "type": "string"
+          },
+          "enforced": {
+            "description": "Whether conformance is enforced for this source (AC-6).",
+            "type": "boolean"
+          },
+          "matchedVisitTypeKey": {
+            "description": "The binding's visit type that matched (`''` = any); null for non-binding sources.",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "overrideSlug": {
+            "description": "The sticky explicit choice, even when it no longer resolves.",
+            "nullable": true,
+            "type": "string"
+          },
+          "resolvedFrom": {
+            "description": "The tier that supplied it.",
+            "enum": [
+              "explicit",
+              "doctor",
+              "department",
+              "tenant",
+              "default",
+              "none"
+            ],
+            "type": "string"
+          },
+          "resolvedVia": {
+            "description": "How that tier supplied it.",
+            "enum": [
+              "choice",
+              "binding",
+              "workflow",
+              "tenant-default",
+              "builtin",
+              "profile"
+            ],
+            "type": "string"
+          },
+          "slug": {
+            "description": "Resolved template slug.",
+            "example": "surg_soap_new_visit",
+            "type": "string"
+          },
+          "versionNumber": {
+            "description": "Pinned version served; null for the built-in default.",
+            "nullable": true,
+            "type": "number"
+          },
+          "visitTypeKey": {
+            "description": "The consultation's effective visit type.",
+            "example": "new-visit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "versionNumber",
+          "documentTemplateVersionId",
+          "resolvedFrom",
+          "resolvedVia",
+          "matchedVisitTypeKey",
+          "visitTypeKey",
+          "overrideSlug",
+          "enforced"
+        ],
+        "type": "object"
+      },
       "ConsultationLifecycleState": {
         "properties": {
           "processing": {
@@ -7055,6 +7134,50 @@
         "required": [
           "consultationId",
           "governed"
+        ],
+        "type": "object"
+      },
+      "ConsultationWritingStyleResponse": {
+        "properties": {
+          "profileId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "profileKind": {
+            "enum": [
+              "doctor",
+              "house"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "resolvedFrom": {
+            "description": "`none` = nothing applies (no profile, or both gates off).",
+            "enum": [
+              "explicit",
+              "doctor",
+              "department",
+              "tenant",
+              "default",
+              "none"
+            ],
+            "type": "string"
+          },
+          "rulesApplied": {
+            "description": "True when the profile's redaction rules would be applied (redaction gate on and rules present).",
+            "type": "boolean"
+          },
+          "styleApplied": {
+            "description": "True when the profile's style text would be applied (style gate on and text present).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "resolvedFrom",
+          "profileKind",
+          "profileId",
+          "styleApplied",
+          "rulesApplied"
         ],
         "type": "object"
       },
@@ -8195,6 +8318,80 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CreateDnaHouseStyleRequest": {
+        "properties": {
+          "departmentId": {
+            "description": "The owning department. Required for DEPARTMENT scope, refused for TENANT.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name, e.g. \"Surgery house style\".",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "redactionRules": {
+            "description": "Structured redaction/rewrite rule set ({ rules: [{ id, type, match, pattern, replacement?, note? }] }). Validated on write; encrypted at rest.",
+            "type": "object"
+          },
+          "scope": {
+            "description": "Owner tier: DEPARTMENT (requires departmentId) or TENANT (the hospital style). DOCTOR is refused.",
+            "enum": [
+              "DEPARTMENT",
+              "TENANT"
+            ],
+            "type": "string"
+          },
+          "styleText": {
+            "description": "Writing-style text injected into generation. Encrypted at rest; never returned unless `?include=content`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CreateDocumentTemplateAssignmentRequest": {
+        "properties": {
+          "departmentId": {
+            "description": "DOCTOR rows only: one of the doctor’s own departments. Null / omitted = the doctor’s general row.",
+            "nullable": true,
+            "type": "string"
+          },
+          "documentTemplateSlug": {
+            "description": "Lineage slug of a SERVABLE document template of the caller tenant (else 400 `DOCUMENT_TEMPLATE_NOT_SERVABLE`).",
+            "example": "consultation_note_new_visit",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Tier of the assignment.",
+            "enum": [
+              "TENANT",
+              "DEPARTMENT",
+              "DOCTOR"
+            ],
+            "example": "DEPARTMENT",
+            "type": "string"
+          },
+          "scopeId": {
+            "description": "DEPARTMENT: the department id. DOCTOR: the user id. TENANT: omit (or null).",
+            "nullable": true,
+            "type": "string"
+          },
+          "visitTypeKey": {
+            "description": "Visit-type catalogue key (`new-visit` | `revisit`), or empty / omitted for \"any visit type\".",
+            "example": "new-visit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "documentTemplateSlug"
+        ],
         "type": "object"
       },
       "CreateDocumentTemplateRequest": {
@@ -9712,6 +9909,14 @@
             "description": "ID of the role to assign",
             "type": "string"
           },
+          "scopeOverrides": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RoleAssignmentScopeOverridesRequest"
+              }
+            ],
+            "description": "TASK-1102 — scope overrides; only `departmentIds` is writable."
+          },
           "tenantId": {
             "description": "Tenant ID for tenant-scoped assignment. Null = global assignment.",
             "example": "0189f7ea-ae2f-72b9-9be8-9c3d224082ef",
@@ -10563,6 +10768,151 @@
         ],
         "type": "object"
       },
+      "DnaHouseStyleContentResponse": {
+        "properties": {
+          "createdAt": {
+            "description": "ISO timestamp",
+            "type": "string"
+          },
+          "createdBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "departmentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hasRedactionRules": {
+            "description": "Whether redaction rules are stored (the rules themselves are not returned).",
+            "type": "boolean"
+          },
+          "hasStyleText": {
+            "description": "Whether style text is stored (the text itself is not returned).",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isActive": {
+            "description": "The one active profile of its owner (department or tenant).",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "redactionRules": {
+            "description": "{ rules: [...] }",
+            "nullable": true,
+            "type": "object"
+          },
+          "scope": {
+            "enum": [
+              "DEPARTMENT",
+              "TENANT"
+            ],
+            "type": "string"
+          },
+          "styleText": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "ISO timestamp",
+            "type": "string"
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "scope",
+          "name",
+          "isActive",
+          "hasStyleText",
+          "hasRedactionRules",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "DnaHouseStyleResponse": {
+        "properties": {
+          "createdAt": {
+            "description": "ISO timestamp",
+            "type": "string"
+          },
+          "createdBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "departmentId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hasRedactionRules": {
+            "description": "Whether redaction rules are stored (the rules themselves are not returned).",
+            "type": "boolean"
+          },
+          "hasStyleText": {
+            "description": "Whether style text is stored (the text itself is not returned).",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isActive": {
+            "description": "The one active profile of its owner (department or tenant).",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "DEPARTMENT",
+              "TENANT"
+            ],
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "ISO timestamp",
+            "type": "string"
+          },
+          "updatedBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "scope",
+          "name",
+          "isActive",
+          "hasStyleText",
+          "hasRedactionRules",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "DnaIngestJobResponse": {
         "properties": {
           "acceptedItems": {
@@ -11296,6 +11646,124 @@
           "content",
           "createdAt",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "DocumentTemplateAssignmentResolutionResponse": {
+        "properties": {
+          "enforced": {
+            "description": "AC-6: conformance would be enforced for this source.",
+            "type": "boolean"
+          },
+          "matchedVisitTypeKey": {
+            "description": "`\"\"` when an \"any visit type\" row matched; null for non-row sources.",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resolvedFrom": {
+            "enum": [
+              "explicit",
+              "doctor",
+              "department",
+              "tenant",
+              "default",
+              "none"
+            ],
+            "type": "string"
+          },
+          "resolvedVia": {
+            "enum": [
+              "choice",
+              "binding",
+              "workflow",
+              "tenant-default",
+              "builtin",
+              "profile"
+            ],
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "templateId": {
+            "description": "Null when the built-in SOAP floor answered.",
+            "nullable": true,
+            "type": "string"
+          },
+          "versionNumber": {
+            "nullable": true,
+            "type": "number"
+          },
+          "visitTypeKey": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "resolvedFrom",
+          "resolvedVia",
+          "visitTypeKey",
+          "enforced"
+        ],
+        "type": "object"
+      },
+      "DocumentTemplateAssignmentResponse": {
+        "properties": {
+          "createdAt": {
+            "description": "ISO timestamp",
+            "type": "string"
+          },
+          "departmentId": {
+            "description": "DOCTOR rows only; null = the doctor’s general row.",
+            "nullable": true,
+            "type": "string"
+          },
+          "documentTemplateSlug": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "TENANT",
+              "DEPARTMENT",
+              "DOCTOR"
+            ],
+            "type": "string"
+          },
+          "scopeId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tenantId": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "ISO timestamp",
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          },
+          "visitTypeKey": {
+            "description": "`new-visit` | `revisit`, or an empty string for \"any visit type\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "tenantId",
+          "scope",
+          "visitTypeKey",
+          "documentTemplateSlug",
+          "createdAt",
+          "updatedAt",
+          "version"
         ],
         "type": "object"
       },
@@ -13533,6 +14001,11 @@
       },
       "GenerateDnaReportRequest": {
         "properties": {
+          "departmentId": {
+            "description": "TASK-1102 — build the doctor's profile for this department (one of the doctor's departments, else 400 DEPARTMENT_NOT_ASSIGNED). Omit for the general profile.",
+            "format": "uuid",
+            "type": "string"
+          },
           "editedSummary": {
             "description": "Edited summary text to use as input for DNA analysis",
             "type": "string"
@@ -13592,7 +14065,14 @@
             "type": "array"
           },
           "dnaStyleId": {
-            "description": "DNA Style ID for summarization",
+            "deprecated": true,
+            "description": "Deprecated (TASK-1102 AC-9): accepted and ignored. The writing-style profile is chosen by tier (doctor, department house style, hospital style); `GET consultations/:id/writing-style` reports which.",
+            "type": "string"
+          },
+          "documentTemplateSlug": {
+            "description": "Explicit document template for this consultation, kept for every later write (sticky). `null` clears an earlier choice; omit to leave it. Must be one of `GET consultations/:id/document-templates/selectable` (400 `TEMPLATE_NOT_SELECTABLE`). Refused while the consultation is approved (409 `CONSULTATION_APPROVED`). With `sectionKeys`, naming a template other than the note's own is 409 `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`.",
+            "example": "surg_soap_new_visit",
+            "nullable": true,
             "type": "string"
           },
           "idempotencyKey": {
@@ -13615,7 +14095,8 @@
             "type": "array"
           },
           "template": {
-            "description": "Template to use for summarization",
+            "deprecated": true,
+            "description": "Deprecated (TASK-1102 AC-7): accepted and ignored. Use `documentTemplateSlug`.",
             "type": "string"
           },
           "transcription": {
@@ -17538,6 +18019,11 @@
         "properties": {
           "clinicianUserId": {
             "description": "The clinician these samples belong to. REQUIRED for an API-key or service-account caller — a machine is never itself the clinician. A human caller omits it to ingest their OWN samples; a tenant or super admin may name another clinician of their tenant.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "departmentId": {
+            "description": "TASK-1102 — the clinician's department profile these samples build (one of the clinician's departments, else 400 DEPARTMENT_NOT_ASSIGNED). Omit for the clinician's general profile.",
             "format": "uuid",
             "type": "string"
           },
@@ -22897,6 +23383,52 @@
         ],
         "type": "object"
       },
+      "MyDocumentTemplateAssignmentResponse": {
+        "properties": {
+          "clinicianUserId": {
+            "description": "The clinician the binding belongs to.",
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "departmentId": {
+            "description": "null = the doctor's general binding.",
+            "nullable": true,
+            "type": "string"
+          },
+          "documentTemplateSlug": {
+            "example": "surg_soap_new_visit",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "version": {
+            "description": "OCC version — send it back as `If-Match: \"<version>\"` on PUT and DELETE.",
+            "type": "number"
+          },
+          "visitTypeKey": {
+            "description": "`''` = any visit type; otherwise `new-visit` | `revisit`. The path spells `''` as `any`.",
+            "example": "new-visit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "clinicianUserId",
+          "departmentId",
+          "visitTypeKey",
+          "documentTemplateSlug",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "MyPermissionsResponse": {
         "properties": {
           "permissions": {
@@ -23834,6 +24366,12 @@
           },
           "departmentId": {
             "description": "Department ID (from Department lookup table)",
+            "type": "string"
+          },
+          "documentTemplateSlug": {
+            "description": "Explicit document template for this consultation, kept for every later write (sticky). `null` clears an earlier choice; omit to leave it. Must be one of `GET consultations/:id/document-templates/selectable` (or `GET tenants/me/document-templates` before the consultation exists): 400 `TEMPLATE_NOT_SELECTABLE` otherwise.",
+            "example": "surg_soap_new_visit",
+            "nullable": true,
             "type": "string"
           },
           "language": {
@@ -27063,6 +27601,19 @@
         ],
         "type": "object"
       },
+      "PutMyDocumentTemplateAssignmentRequest": {
+        "properties": {
+          "documentTemplateSlug": {
+            "description": "Slug of a servable document template of this tenant.",
+            "example": "surg_soap_new_visit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentTemplateSlug"
+        ],
+        "type": "object"
+      },
       "QueueJobCountsResponse": {
         "properties": {
           "active": {
@@ -28891,6 +29442,21 @@
         ],
         "type": "object"
       },
+      "RoleAssignmentScopeOverridesRequest": {
+        "properties": {
+          "departmentIds": {
+            "description": "Departments of this tenant the assignment administers (DEPARTMENT_ADMIN). An empty list removes them all.",
+            "example": [
+              "01960000-0000-7000-8000-000000000001"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "RoleMemberResponse": {
         "properties": {
           "assignedAt": {
@@ -30001,8 +30567,13 @@
             "nullable": true,
             "type": "string"
           },
+          "isDefault": {
+            "description": "TASK-1102 — true for the default of its set: what governs a consultation opened with no workflow named (department default first, then the tenant default).",
+            "type": "boolean"
+          },
           "isTenantDefault": {
-            "description": "True for the slug the tenant-level assignment names — what governs when no selection is made. A department override can still win at open, so this is the TENANT default, not a promise about a particular consultation. At most one entry carries `true`, and none does when the tenant's assignment names something that is not itself selectable.",
+            "deprecated": true,
+            "description": "DEPRECATED (TASK-1102) — read `tier` + `isDefault` instead. True for the slug the tenant-level assignment names — what governs when no selection is made. A department override can still win at open, so this is the TENANT default, not a promise about a particular consultation. At most one entry carries `true`, and none does when the tenant's assignment names something that is not itself selectable.",
             "type": "boolean"
           },
           "name": {
@@ -30012,11 +30583,91 @@
           "slug": {
             "description": "The value to send as `workflowDefinitionSlug` when opening a consultation.",
             "type": "string"
+          },
+          "tier": {
+            "description": "TASK-1102 — the workflow set this entry belongs to: the requested department’s set, or the tenant’s. A slug in both is listed once, at `department`.",
+            "enum": [
+              "department",
+              "tenant"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "slug",
           "name",
+          "isTenantDefault",
+          "tier",
+          "isDefault"
+        ],
+        "type": "object"
+      },
+      "SelectableDocumentTemplateListResponse": {
+        "properties": {
+          "data": {
+            "description": "Ordered by tier (department, tenant, catalog, default), then name.",
+            "items": {
+              "$ref": "#/components/schemas/SelectableDocumentTemplateResponse"
+            },
+            "type": "array"
+          },
+          "departmentId": {
+            "description": "The department whose bindings were considered; null = tenant tier only.",
+            "nullable": true,
+            "type": "string"
+          },
+          "overrideSlug": {
+            "description": "The consultation's current sticky choice, if any; null for the tenant list.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "departmentId",
+          "overrideSlug"
+        ],
+        "type": "object"
+      },
+      "SelectableDocumentTemplateResponse": {
+        "properties": {
+          "isTenantDefault": {
+            "description": "True when this is the tenant's `isDefault` template.",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "Display name of the template.",
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "description": "Document template slug — the value to send as `documentTemplateSlug`.",
+            "example": "surg_soap_new_visit",
+            "type": "string"
+          },
+          "tier": {
+            "description": "The most specific tier offering it: `department` (bound to the effective department), `tenant` (bound at tenant tier), `catalog` (servable, unbound), `default` (the built-in SOAP note).",
+            "enum": [
+              "department",
+              "tenant",
+              "catalog",
+              "default"
+            ],
+            "type": "string"
+          },
+          "visitTypeKeys": {
+            "description": "Visit types the tier's bindings name it for (`''` = any visit type). Empty for `catalog` and `default`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "tier",
+          "visitTypeKeys",
           "isTenantDefault"
         ],
         "type": "object"
@@ -31761,7 +32412,8 @@
                 "agentAssignments",
                 "documentTemplates",
                 "workflowDefinitions",
-                "workflowAssignments"
+                "workflowAssignments",
+                "documentTemplateAssignments"
               ],
               "type": "string"
             },
@@ -34111,7 +34763,8 @@
       "UpdateDepartmentPromptConfigRequest": {
         "properties": {
           "dnaWritingStylePromptId": {
-            "description": "Default DNA writing-style prompt template ID",
+            "deprecated": true,
+            "description": "DEPRECATED (TASK-1102): never read at runtime. A department writing style is now a department house style (`admin/dna-writing-styles/house-styles`). Accepted for one release, then removed.",
             "type": "string"
           },
           "expectedVersion": {
@@ -34194,6 +34847,30 @@
         "required": [
           "expectedVersion"
         ],
+        "type": "object"
+      },
+      "UpdateDnaHouseStyleRequest": {
+        "properties": {
+          "expectedVersion": {
+            "description": "Row version from the prior read. The `If-Match` header wins when both are sent.",
+            "example": 1,
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "redactionRules": {
+            "description": "New redaction rule set ({ rules: [...] }); `null` clears it. Validated; encrypted at rest.",
+            "nullable": true,
+            "type": "object"
+          },
+          "styleText": {
+            "description": "New style text; `null` clears it. Encrypted at rest.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UpdateDnaRegenScheduleRequest": {
@@ -34287,6 +34964,19 @@
         },
         "required": [
           "content"
+        ],
+        "type": "object"
+      },
+      "UpdateDocumentTemplateAssignmentRequest": {
+        "properties": {
+          "documentTemplateSlug": {
+            "description": "Lineage slug of a SERVABLE document template of the caller tenant (else 400 `DOCUMENT_TEMPLATE_NOT_SERVABLE`).",
+            "example": "consultation_note_revisit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentTemplateSlug"
         ],
         "type": "object"
       },
@@ -37666,6 +38356,10 @@
           "id": {
             "type": "string"
           },
+          "isDefault": {
+            "description": "TASK-1102 — true for the one row of its (scope, scopeId, paletteKey, selector) key that the cascade serves. A key may hold several workflows; the others are selectable by slug at open. Switch it with `PATCH :id/default`.",
+            "type": "boolean"
+          },
           "paletteKey": {
             "type": "string"
           },
@@ -37709,6 +38403,7 @@
           "paletteKey",
           "workflowDefinitionSlug",
           "selectorTags",
+          "isDefault",
           "createdAt",
           "updatedAt",
           "version"
@@ -45583,7 +46278,9 @@
                 "GuardrailNotice",
                 "GuardrailPolicyRevision",
                 "HarnessPolicy",
-                "HarnessLiveConfig"
+                "HarnessLiveConfig",
+                "DocumentTemplateAssignment",
+                "DnaHouseStyle"
               ],
               "type": "string"
             }
@@ -45848,7 +46545,9 @@
                 "GuardrailNotice",
                 "GuardrailPolicyRevision",
                 "HarnessPolicy",
-                "HarnessLiveConfig"
+                "HarnessLiveConfig",
+                "DocumentTemplateAssignment",
+                "DnaHouseStyle"
               ],
               "type": "string"
             }
@@ -46114,7 +46813,9 @@
                 "GuardrailNotice",
                 "GuardrailPolicyRevision",
                 "HarnessPolicy",
-                "HarnessLiveConfig"
+                "HarnessLiveConfig",
+                "DocumentTemplateAssignment",
+                "DnaHouseStyle"
               ],
               "type": "string"
             }
@@ -50876,6 +51577,428 @@
         ]
       }
     },
+    "/api/v1/admin/dna-writing-styles/house-styles": {
+      "get": {
+        "description": "Every live department and tenant house style, active or not. Metadata only — never the style text or the rules.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:dna-writing-style:manage`).\n\n**Abilities** — `manage:DnaHouseStyle`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DnaHouseStyleController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DnaHouseStyleResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "No tenant context."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "List the caller tenant's house styles",
+        "tags": [
+          "admin-dna-writing-styles"
+        ],
+        "x-hope-abilities": [
+          "manage:DnaHouseStyle"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:dna-writing-style:manage"
+        ]
+      },
+      "post": {
+        "description": "Creates the profile INACTIVE; `POST :id/activate` makes it the one active profile of its owner. The style text and rules are encrypted at rest and never echoed back.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:dna-writing-style:manage`).\n\n**Abilities** — `manage:DnaHouseStyle`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DnaHouseStyleController_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDnaHouseStyleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnaHouseStyleResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "DOCTOR scope, a DEPARTMENT scope without departmentId (or a TENANT scope with one), or malformed rules."
+          },
+          "403": {
+            "description": "A department admin authoring for a department they do not administer."
+          },
+          "404": {
+            "description": "The department does not belong to the caller tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Author a department or tenant house style",
+        "tags": [
+          "admin-dna-writing-styles"
+        ],
+        "x-hope-abilities": [
+          "manage:DnaHouseStyle"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:dna-writing-style:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/dna-writing-styles/house-styles/{id}": {
+      "delete": {
+        "description": "An active style stops resolving at once; its owner then falls through to the next tier.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:dna-writing-style:manage`).\n\n**Abilities** — `manage:DnaHouseStyle`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DnaHouseStyleController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the row version the client read (e.g. `\"3\"`).",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "example": "\"3\"",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnaHouseStyleResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "A department admin removing a department style they do not administer."
+          },
+          "404": {
+            "description": "Not found (also returned for another tenant's house style)."
+          },
+          "412": {
+            "description": "Optimistic concurrency conflict."
+          },
+          "428": {
+            "description": "If-Match header is required for this operation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Remove a house style (soft delete)",
+        "tags": [
+          "admin-dna-writing-styles"
+        ],
+        "x-hope-abilities": [
+          "manage:DnaHouseStyle"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": true,
+        "x-hope-service-account-scopes": [
+          "svc:admin:dna-writing-style:manage"
+        ]
+      },
+      "get": {
+        "description": "Metadata only by default. `?include=content` returns the decrypted style text and rules for the authoring screen; that read is audited and, for a department style, limited to admins of that department.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:dna-writing-style:manage`).\n\n**Abilities** — `manage:DnaHouseStyle`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DnaHouseStyleController_getById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Pass `content` to include the decrypted style text and rules.",
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "enum": [
+                "content"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnaHouseStyleContentResponse"
+                }
+              }
+            },
+            "description": "Without `include=content` the two content fields are absent."
+          },
+          "403": {
+            "description": "A department admin reading content of a department they do not administer."
+          },
+          "404": {
+            "description": "Not found (also returned for another tenant's house style)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Get one house style",
+        "tags": [
+          "admin-dna-writing-styles"
+        ],
+        "x-hope-abilities": [
+          "manage:DnaHouseStyle"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:dna-writing-style:manage"
+        ]
+      },
+      "patch": {
+        "description": "Optimistic concurrency: `If-Match` is REQUIRED and overrides the body `expectedVersion`. Version drift is `412`; a missing header `428`. `null` clears a payload. Owner and scope cannot change.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:dna-writing-style:manage`).\n\n**Abilities** — `manage:DnaHouseStyle`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DnaHouseStyleController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the row version the client read (e.g. `\"3\"`).",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "example": "\"3\"",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDnaHouseStyleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnaHouseStyleResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "Malformed rules."
+          },
+          "403": {
+            "description": "A department admin editing a department they do not administer."
+          },
+          "404": {
+            "description": "Not found (also returned for another tenant's house style)."
+          },
+          "412": {
+            "description": "Optimistic concurrency conflict — re-fetch and retry with the new version."
+          },
+          "428": {
+            "description": "If-Match header is required for this operation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Edit a house style's name or content",
+        "tags": [
+          "admin-dna-writing-styles"
+        ],
+        "x-hope-abilities": [
+          "manage:DnaHouseStyle"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": true,
+        "x-hope-service-account-scopes": [
+          "svc:admin:dna-writing-style:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/dna-writing-styles/house-styles/{id}/activate": {
+      "post": {
+        "description": "Deactivates the owner's previously active style and activates this one in one transaction. Idempotent when already active.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:dna-writing-style:manage`).\n\n**Abilities** — `manage:DnaHouseStyle`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DnaHouseStyleController_activate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the row version the client read (e.g. `\"3\"`).",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "example": "\"3\"",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DnaHouseStyleResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "A department admin activating a department style they do not administer."
+          },
+          "404": {
+            "description": "Not found (also returned for another tenant's house style)."
+          },
+          "412": {
+            "description": "Optimistic concurrency conflict."
+          },
+          "428": {
+            "description": "If-Match header is required for this operation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Make a house style its owner's active profile",
+        "tags": [
+          "admin-dna-writing-styles"
+        ],
+        "x-hope-abilities": [
+          "manage:DnaHouseStyle"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": true,
+        "x-hope-service-account-scopes": [
+          "svc:admin:dna-writing-style:manage"
+        ]
+      }
+    },
     "/api/v1/admin/dna-writing-styles/jobs/{jobId}": {
       "get": {
         "description": "**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:dna-writing-style:manage`).\n\n**Abilities** — `manage:DnaWritingStyleReport`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
@@ -51502,6 +52625,460 @@
         "x-hope-requires-if-match": false,
         "x-hope-service-account-scopes": [
           "svc:admin:dna-writing-style:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/document-template-assignments": {
+      "get": {
+        "description": "Every live assignment of the tenant, optionally narrowed by `scope`, `scopeId`, `departmentId` and `visitTypeKey` (an empty `visitTypeKey` selects the \"any visit type\" rows).\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:document-template:manage`).\n\n**Abilities** — `manage:DocumentTemplateAssignment`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminDocumentTemplateAssignmentController_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "enum": [
+                "TENANT",
+                "DEPARTMENT",
+                "DOCTOR"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Department id (DEPARTMENT rows) or user id (DOCTOR rows).",
+            "in": "query",
+            "name": "scopeId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "DOCTOR rows bound to this department.",
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Visit-type key; an empty string selects the \"any visit type\" rows.",
+            "in": "query",
+            "name": "visitTypeKey",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DocumentTemplateAssignmentResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "No tenant context, or an invalid filter value."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "List the caller tenant’s document-template assignments",
+        "tags": [
+          "admin-document-templates"
+        ],
+        "x-hope-abilities": [
+          "manage:DocumentTemplateAssignment"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:document-template:manage"
+        ]
+      },
+      "post": {
+        "description": "One live row per (scope, scopeId, departmentId, visitTypeKey). TENANT carries neither `scopeId` nor `departmentId`; DEPARTMENT carries the department id as `scopeId`; DOCTOR carries the user id and may bind one of that doctor’s own departments via `departmentId` (omitted = the doctor’s general row). The slug must name a servable template of the tenant.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:document-template:manage`).\n\n**Abilities** — `manage:DocumentTemplateAssignment`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminDocumentTemplateAssignmentController_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDocumentTemplateAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentTemplateAssignmentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "Bad key shape, unknown visit type, `DOCUMENT_TEMPLATE_NOT_SERVABLE`, or `DEPARTMENT_NOT_ASSIGNED` (the doctor is not in that department)."
+          },
+          "403": {
+            "description": "`DEPARTMENT_ADMIN_SCOPE`: the caller administers only other departments."
+          },
+          "404": {
+            "description": "The doctor or department does not belong to the caller tenant."
+          },
+          "409": {
+            "description": "A live assignment already exists for this key."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Create a document-template assignment",
+        "tags": [
+          "admin-document-templates"
+        ],
+        "x-hope-abilities": [
+          "manage:DocumentTemplateAssignment"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:document-template:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/document-template-assignments/resolve": {
+      "get": {
+        "description": "Runs the tier chain (doctor, department, tenant, default, built-in) for a synthetic consultation with no explicit choice and no governing workflow, and returns the winner with its provenance. Nothing is written.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:document-template:manage`).\n\n**Abilities** — `manage:DocumentTemplateAssignment`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminDocumentTemplateAssignmentController_resolve",
+        "parameters": [
+          {
+            "description": "The doctor to resolve for; must be a user of the caller tenant.",
+            "in": "query",
+            "name": "doctorId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The effective department; must be a department of the caller tenant.",
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Visit-type catalogue key (`new-visit` | `revisit`); omitted = \"any\".",
+            "in": "query",
+            "name": "visitTypeKey",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentTemplateAssignmentResolutionResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "Unknown visit-type key."
+          },
+          "404": {
+            "description": "The doctor or department does not belong to the caller tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Dry-run the template resolution for a doctor, department and visit type",
+        "tags": [
+          "admin-document-templates"
+        ],
+        "x-hope-abilities": [
+          "manage:DocumentTemplateAssignment"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:document-template:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/document-template-assignments/{id}": {
+      "delete": {
+        "description": "Soft-deletes the row. The `If-Match` header is REQUIRED.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:document-template:manage`).\n\n**Abilities** — `manage:DocumentTemplateAssignment`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminDocumentTemplateAssignmentController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the version the client read (e.g. `\"7\"`).",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "example": "\"7\"",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentTemplateAssignmentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "`DEPARTMENT_ADMIN_SCOPE`: the caller administers only other departments."
+          },
+          "404": {
+            "description": "Not found (also returned for another tenant’s assignment)."
+          },
+          "412": {
+            "description": "Optimistic concurrency conflict: re-fetch and retry with the new version."
+          },
+          "428": {
+            "description": "If-Match header is required for this operation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Remove one assignment: the tier falls through to the next step of the chain",
+        "tags": [
+          "admin-document-templates"
+        ],
+        "x-hope-abilities": [
+          "manage:DocumentTemplateAssignment"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": true,
+        "x-hope-service-account-scopes": [
+          "svc:admin:document-template:manage"
+        ]
+      },
+      "get": {
+        "description": "**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:document-template:manage`).\n\n**Abilities** — `manage:DocumentTemplateAssignment`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminDocumentTemplateAssignmentController_fetchById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentTemplateAssignmentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "Not found (also returned for another tenant’s assignment)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Get one document-template assignment",
+        "tags": [
+          "admin-document-templates"
+        ],
+        "x-hope-abilities": [
+          "manage:DocumentTemplateAssignment"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:document-template:manage"
+        ]
+      },
+      "patch": {
+        "description": "Only `documentTemplateSlug` is editable; the key fields are the row’s identity (delete and create to change them). The `If-Match` header is REQUIRED: drift is `412`, a missing header is `428`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:document-template:manage`).\n\n**Abilities** — `manage:DocumentTemplateAssignment`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "AdminDocumentTemplateAssignmentController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the version the client read (e.g. `\"7\"`).",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "example": "\"7\"",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDocumentTemplateAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentTemplateAssignmentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`DOCUMENT_TEMPLATE_NOT_SERVABLE`: the slug is not a servable template of the tenant."
+          },
+          "403": {
+            "description": "`DEPARTMENT_ADMIN_SCOPE`: the caller administers only other departments."
+          },
+          "404": {
+            "description": "Not found (also returned for another tenant’s assignment)."
+          },
+          "412": {
+            "description": "Optimistic concurrency conflict: re-fetch and retry with the new version."
+          },
+          "428": {
+            "description": "If-Match header is required for this operation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Re-point one assignment at another template",
+        "tags": [
+          "admin-document-templates"
+        ],
+        "x-hope-abilities": [
+          "manage:DocumentTemplateAssignment"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": true,
+        "x-hope-service-account-scopes": [
+          "svc:admin:document-template:manage"
         ]
       }
     },
@@ -74584,7 +76161,7 @@
     },
     "/api/v1/admin/workflow-assignments": {
       "get": {
-        "description": "**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowDefinition`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowAssignment`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "WorkflowAssignmentController_fetchAll",
         "parameters": [
           {
@@ -74624,7 +76201,7 @@
           "admin-workflow-assignments"
         ],
         "x-hope-abilities": [
-          "manage:WorkflowDefinition"
+          "manage:WorkflowAssignment"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -74639,7 +76216,7 @@
         ]
       },
       "patch": {
-        "description": "Optimistic concurrency is enforced: the `If-Match` header (RFC 7232) is REQUIRED and the server runs a Compare-And-Set against the row’s `_version`. When the header is present it overrides the body-field `expectedVersion`. Version drift is `412`; a missing header is `428`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowDefinition`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Optimistic concurrency is enforced: the `If-Match` header (RFC 7232) is REQUIRED and the server runs a Compare-And-Set against the row’s `_version`. When the header is present it overrides the body-field `expectedVersion`. Version drift is `412`; a missing header is `428`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowAssignment`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "WorkflowAssignmentController_update",
         "parameters": [
           {
@@ -74674,6 +76251,9 @@
             },
             "description": ""
           },
+          "409": {
+            "description": "WORKFLOW_ASSIGNMENT_DUPLICATE — the slug is already another row of this set."
+          },
           "412": {
             "description": "Optimistic concurrency conflict — re-fetch and retry with the new version."
           },
@@ -74689,12 +76269,12 @@
             "service-account": []
           }
         ],
-        "summary": "Re-assign one tier",
+        "summary": "Re-point the default row of one key",
         "tags": [
           "admin-workflow-assignments"
         ],
         "x-hope-abilities": [
-          "manage:WorkflowDefinition"
+          "manage:WorkflowAssignment"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -74709,7 +76289,7 @@
         ]
       },
       "post": {
-        "description": "Creates the tier’s assignment. Editing an EXISTING assignment goes through `PATCH` so the optimistic-concurrency contract applies; this route is the first write for a tier.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowDefinition`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "TASK-1102 — a key holds a SET of workflows with exactly one default. The first row of a key becomes its default; a later slug joins the set as a non-default (switch it with `PATCH :id/default`). Re-posting a slug already in the set is a no-op. Re-pointing the default row goes through `PATCH` so the optimistic-concurrency contract applies.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowAssignment`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "WorkflowAssignmentController_create",
         "parameters": [],
         "requestBody": {
@@ -74736,6 +76316,9 @@
           "400": {
             "description": "Unknown palette, unsupported scope, or a slug with no PUBLISHED definition on that palette."
           },
+          "403": {
+            "description": "DEPARTMENT_ADMIN_SCOPE — a department administrator acting on another department."
+          },
           "404": {
             "description": "The referenced department does not belong to the caller tenant."
           }
@@ -74748,12 +76331,12 @@
             "service-account": []
           }
         ],
-        "summary": "Create the assignment for one (scope, scopeId, palette) tier",
+        "summary": "Add a workflow to one (scope, scopeId, palette, selector) set",
         "tags": [
           "admin-workflow-assignments"
         ],
         "x-hope-abilities": [
-          "manage:WorkflowDefinition"
+          "manage:WorkflowAssignment"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -74770,7 +76353,7 @@
     },
     "/api/v1/admin/workflow-assignments/{id}": {
       "delete": {
-        "description": "Soft-deletes the assignment row and appends a WORM change record with a null `afterSlug`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowDefinition`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Soft-deletes the assignment row and appends a WORM change record with a null `afterSlug`. The DEFAULT row of a set that still has other rows is refused with 409 `WORKFLOW_DEFAULT_IN_USE` — make another row the default first. Removing the last row of a key reverts the tier to inheriting.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowAssignment`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "WorkflowAssignmentController_remove",
         "parameters": [
           {
@@ -74814,6 +76397,9 @@
           "404": {
             "description": "Not found (also returned for another tenant’s assignment)."
           },
+          "409": {
+            "description": "WORKFLOW_DEFAULT_IN_USE — the default row of a set with other rows."
+          },
           "428": {
             "description": "If-Match header is required for this operation."
           }
@@ -74826,12 +76412,12 @@
             "service-account": []
           }
         ],
-        "summary": "Remove one assignment — the tier reverts to inheriting",
+        "summary": "Remove one assignment from its workflow set",
         "tags": [
           "admin-workflow-assignments"
         ],
         "x-hope-abilities": [
-          "manage:WorkflowDefinition"
+          "manage:WorkflowAssignment"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -74846,7 +76432,7 @@
         ]
       },
       "get": {
-        "description": "**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowDefinition`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowAssignment`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "WorkflowAssignmentController_fetchById",
         "parameters": [
           {
@@ -74886,7 +76472,7 @@
           "admin-workflow-assignments"
         ],
         "x-hope-abilities": [
-          "manage:WorkflowDefinition"
+          "manage:WorkflowAssignment"
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
@@ -74896,6 +76482,92 @@
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "admin",
         "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:admin:workflow-definition:manage"
+        ]
+      }
+    },
+    "/api/v1/admin/workflow-assignments/{id}/default": {
+      "patch": {
+        "description": "TASK-1102 — a (scope, scopeId, palette, selector) key may hold several workflows; exactly one is the default the cascade serves when the consultation names none. This swaps the default to the target row in one transaction (the previous default is demoted first). The target row is version-checked: the `If-Match` header is REQUIRED (428 when missing) and drift is 412. Already the default = no-op. A department administrator may only act on the departments they administer (403 after the row lookup).\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:workflow-definition:manage`).\n\n**Abilities** — `manage:WorkflowAssignment`.\n\n**Concurrency** — requires `If-Match`. Omitting it is a `428`; a stale value is a `412`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "WorkflowAssignmentController_setDefault",
+        "parameters": [
+          {
+            "description": "The assignment row to make the default.",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Recorded verbatim on the WORM change row.",
+            "in": "query",
+            "name": "reason",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the version of the TARGET row the client read (e.g. `\"3\"`).",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "example": "\"3\"",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowAssignmentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "DEPARTMENT_ADMIN_SCOPE — a department administrator acting on another department."
+          },
+          "404": {
+            "description": "Not found (also returned for another tenant’s assignment)."
+          },
+          "412": {
+            "description": "Optimistic concurrency conflict — re-fetch and retry with the new version."
+          },
+          "428": {
+            "description": "If-Match header is required for this operation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Make one assignment the default of its workflow set",
+        "tags": [
+          "admin-workflow-assignments"
+        ],
+        "x-hope-abilities": [
+          "manage:WorkflowAssignment"
+        ],
+        "x-hope-api-key-scopes": [],
+        "x-hope-credentials": [
+          "user-jwt",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "admin",
+        "x-hope-requires-if-match": true,
         "x-hope-service-account-scopes": [
           "svc:admin:workflow-definition:manage"
         ]
@@ -81210,13 +82882,13 @@
             "description": "Creating a ConsultationResponse"
           },
           "400": {
-            "description": "Bad request. `CLINICIAN_REQUIRED` — a service-account caller identified no clinician, by either route; `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER` — a human caller supplied `clinicianUserId`; `CLINICIAN_MISMATCH` — `clinicianUserId` and the context user-identity value name two different clinicians; `CONTEXT_SCHEMA_VIOLATION` — `context` does not satisfy the effective consultation context schema (every problem listed); `DEPARTMENT_MISMATCH` — `departmentId` and the department named by the context payload are two different departments; `DEPARTMENT_AMBIGUOUS` — the schema resolves departments by NAME and more than one department of this tenant carries that name; `VISIT_TYPE_INVALID` — the stated visit type is not a key or alias of the platform vocabulary; `USER_IDENTITY_INVALID` — the identity value is empty, over-long or carries control characters; `USER_IDENTITY_DEPARTMENT_UNRESOLVED` — a user had to be provisioned and neither the request nor the tenant setting supplied a department; `LANGUAGE_MODE_UNKNOWN` — `languageMode` / `language` names no spoken-language mode (the body lists the catalog)."
+            "description": "TASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set (checked before the consultation is created).\n\nBad request. `CLINICIAN_REQUIRED` — a service-account caller identified no clinician, by either route; `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER` — a human caller supplied `clinicianUserId`; `CLINICIAN_MISMATCH` — `clinicianUserId` and the context user-identity value name two different clinicians; `CONTEXT_SCHEMA_VIOLATION` — `context` does not satisfy the effective consultation context schema (every problem listed); `DEPARTMENT_MISMATCH` — `departmentId` and the department named by the context payload are two different departments; `DEPARTMENT_AMBIGUOUS` — the schema resolves departments by NAME and more than one department of this tenant carries that name; `VISIT_TYPE_INVALID` — the stated visit type is not a key or alias of the platform vocabulary; `USER_IDENTITY_INVALID` — the identity value is empty, over-long or carries control characters; `USER_IDENTITY_DEPARTMENT_UNRESOLVED` — a user had to be provisioned and neither the request nor the tenant setting supplied a department; `LANGUAGE_MODE_UNKNOWN` — `languageMode` / `language` names no spoken-language mode (the body lists the catalog)."
           },
           "404": {
             "description": "The named clinician is not a user of this tenant, or may not own a consultation. Also `DEPARTMENT_UNKNOWN` — no department of this tenant carries the code (or name) the context payload stated; `USER_IDENTITY_UNKNOWN` — no user carries that staff id and this tenant does not auto-provision; and `USER_IDENTITY_NOT_USABLE` — the matching user is not enabled."
           },
           "409": {
-            "description": "`USER_IDENTITY_AMBIGUOUS` — more than one user in this tenant carries that staff id. Also the seat quota, when provisioning would exceed it."
+            "description": "TASK-1102 — `CONSULTATION_APPROVED`: `open` returned an approved consultation and `documentTemplateSlug` would change its template.\n\n`USER_IDENTITY_AMBIGUOUS` — more than one user in this tenant carries that staff id. Also the seat quota, when provisioning would exceed it."
           },
           "503": {
             "description": "Context validation or user-identity resolution is not available on this deployment."
@@ -81465,7 +83137,17 @@
       "get": {
         "description": "The set of `workflowDefinitionSlug` values `POST /consultations/open` will accept for the caller's tenant — the same predicate that route authorizes with, so a slug listed here is never refused and a slug omitted here is never accepted. Tenant-scoped from the session, so it takes no tenant or department parameter. An empty `data` array means the tenant has published no consultation-palette workflow, which is the normal case: the platform default engine governs. `isTenantDefault` marks the TENANT-tier assignment; a department override can still win at open.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `consultation:session:write`.\n\n**Abilities** — `create:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationController_listSelectableWorkflows",
-        "parameters": [],
+        "parameters": [
+          {
+            "description": "TASK-1102 (OD-12) — the department the consultation will open in: its workflow set is listed with the tenant set. Absent = the caller's default department.",
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -83194,6 +84876,139 @@
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
         "x-hope-service-account-scopes": []
+      }
+    },
+    "/api/v1/consultations/{id}/document-template": {
+      "get": {
+        "description": "Runs the tier chain a note write would run (explicit choice → doctor (department, then general) → department → department workflow → tenant → tenant workflow → tenant default → built-in SOAP) and returns the result with its provenance: `resolvedFrom` (tier), `resolvedVia` (how), and the visit type that matched. No shape is returned — read `GET tenants/me/document-template?slug=` for that.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:read`).\n\n**API key scopes** — `consultation:session:read`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "ConsultationController_getDocumentTemplate",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultationDocumentTemplateResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "The caller may not read this consultation."
+          },
+          "404": {
+            "description": "Unknown or cross-tenant consultation id."
+          },
+          "503": {
+            "description": "Template resolution is not wired on this gateway."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Which document template this consultation resolves to now, and why.",
+        "tags": [
+          "consultations"
+        ],
+        "x-hope-abilities": [],
+        "x-hope-api-key-scopes": [
+          "consultation:session:read"
+        ],
+        "x-hope-credentials": [
+          "user-jwt",
+          "api-key",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:consultation:session:read"
+        ]
+      }
+    },
+    "/api/v1/consultations/{id}/document-templates/selectable": {
+      "get": {
+        "description": "The allowed set for `documentTemplateSlug` on `summary/async`: the consultation's department bindings, the tenant bindings, the rest of the servable catalog and the built-in default, each with its `tier`. `overrideSlug` is the current sticky choice, if any.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:read`).\n\n**API key scopes** — `consultation:session:read`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "ConsultationController_listSelectableDocumentTemplates",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectableDocumentTemplateListResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "The caller may not read this consultation."
+          },
+          "404": {
+            "description": "Unknown or cross-tenant consultation id."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "The templates that may be chosen explicitly for this consultation.",
+        "tags": [
+          "consultations"
+        ],
+        "x-hope-abilities": [],
+        "x-hope-api-key-scopes": [
+          "consultation:session:read"
+        ],
+        "x-hope-credentials": [
+          "user-jwt",
+          "api-key",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:consultation:session:read"
+        ]
       }
     },
     "/api/v1/consultations/{id}/documents/sections": {
@@ -85926,6 +87741,15 @@
               }
             },
             "description": "Creating a AsyncJobResponseDto by id"
+          },
+          "400": {
+            "description": "TASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set."
+          },
+          "403": {
+            "description": "TASK-1102 — `TEMPLATE_CHOICE_NOT_ALLOWED`: only the consultation's doctor chooses its template."
+          },
+          "409": {
+            "description": "TASK-1102 — `CONSULTATION_APPROVED`: the template is locked while the consultation is approved; `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`: `sectionKeys` with a template other than the note`s own."
           }
         },
         "security": [
@@ -87105,6 +88929,74 @@
           }
         ],
         "summary": "Which engine governs this consultation, and the identity of the tenant-authored workflow when one does.",
+        "tags": [
+          "consultations"
+        ],
+        "x-hope-abilities": [],
+        "x-hope-api-key-scopes": [
+          "consultation:session:read"
+        ],
+        "x-hope-credentials": [
+          "user-jwt",
+          "api-key",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:consultation:session:read"
+        ]
+      }
+    },
+    "/api/v1/consultations/{id}/writing-style": {
+      "get": {
+        "description": "Evaluates the two DNA gates (the governing workflow's style / redaction steps and the doctor's opt-out) and then the profile chain (doctor in this department → doctor general → department house style → hospital style). Returns the tier, the profile kind and id, and whether its style and its redaction rules would be applied. The style text and the rules themselves are never returned.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:read`).\n\n**API key scopes** — `consultation:session:read`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "ConsultationController_getWritingStyle",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsultationWritingStyleResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "The caller may not read this consultation."
+          },
+          "404": {
+            "description": "Unknown or cross-tenant consultation id."
+          },
+          "503": {
+            "description": "Writing-style resolution is not wired on this gateway."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Which DNA writing-style profile applies to this consultation — provenance only.",
         "tags": [
           "consultations"
         ],
@@ -89718,7 +91610,7 @@
     },
     "/api/v1/tenants/me/document-template": {
       "get": {
-        "description": "Returns the RESOLVED, PINNED shape and its compiled artifacts, never simply the latest published version. A tenant with no configured template gets a 200 whose fields are null and whose ETag is `\"none\"` — deliberately NOT a 404, which a client cannot tell apart from a routing mistake.\n\nUnder API-key authentication this resolves to the key's **tenant**.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `tenant:document-template:read`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Returns the RESOLVED, PINNED shape and its compiled artifacts, never simply the latest published version. A tenant with no configured template gets a 200 whose fields are null and whose ETag is `\"none\"` — deliberately NOT a 404, which a client cannot tell apart from a routing mistake.\n\nUnder API-key authentication this resolves to the key's **tenant**.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:tenant:document-template:read`).\n\n**API key scopes** — `tenant:document-template:read`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "MyTenantDocumentTemplateController_getEffective",
         "parameters": [
           {
@@ -89757,6 +91649,9 @@
           },
           {
             "api-key": []
+          },
+          {
+            "service-account": []
           }
         ],
         "summary": "Discover the caller tenant's pinned document template",
@@ -89769,12 +91664,70 @@
         ],
         "x-hope-credentials": [
           "user-jwt",
-          "api-key"
+          "api-key",
+          "service-account"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
-        "x-hope-service-account-scopes": []
+        "x-hope-service-account-scopes": [
+          "svc:tenant:document-template:read"
+        ]
+      }
+    },
+    "/api/v1/tenants/me/document-templates": {
+      "get": {
+        "description": "The tenant-tier allowed set for `documentTemplateSlug` (on `POST consultations/open` and `summary/async`): tenant-bound templates, then the rest of the servable catalog, then the built-in default — each with its tier. A department narrows it once a consultation exists (`GET consultations/{id}/document-templates/selectable`).\n\nUnder API-key authentication this resolves to the key's **tenant**.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:tenant:document-template:read`).\n\n**API key scopes** — `tenant:document-template:read`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "MyTenantDocumentTemplatesController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SelectableDocumentTemplateListResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "No tenant context on the request."
+          },
+          "403": {
+            "description": "Scope violation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "List the document templates the caller's tenant may select",
+        "tags": [
+          "tenant"
+        ],
+        "x-hope-abilities": [],
+        "x-hope-api-key-scopes": [
+          "tenant:document-template:read"
+        ],
+        "x-hope-credentials": [
+          "user-jwt",
+          "api-key",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:tenant:document-template:read"
+        ]
       }
     },
     "/api/v1/tenants/me/entitlements": {
@@ -90677,6 +92630,391 @@
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
         "x-hope-service-account-scopes": []
+      }
+    },
+    "/api/v1/users/me/document-template-assignments": {
+      "get": {
+        "description": "Every DOCTOR-tier binding of the clinician — the general ones (`departmentId: null`) and the per-department ones. Narrow to one department with `departmentId`.\n\nA person manages their own bindings. A service account MUST name `clinicianUserId` (a clinician of its working tenant). An API key acts for its bound user, and may name another clinician only when that user is a tenant or super administrator.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:document-template:preference:read`).\n\n**API key scopes** — `document-template:preference:read`.\n\n**Abilities** — `read:DocumentTemplate`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DocumentTemplatePreferenceController_list",
+        "parameters": [
+          {
+            "description": "The department of the binding. Absent = the doctor's general binding (every department without its own). Must be one of the doctor's departments.",
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Machine callers: the clinician the binding belongs to. Required for a service account; an API key may name only its bound user unless that user is a tenant or super administrator.",
+            "in": "query",
+            "name": "clinicianUserId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyDocumentTemplateAssignmentResponse"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`CLINICIAN_REQUIRED`, `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER`, or `DEPARTMENT_NOT_ASSIGNED`."
+          },
+          "403": {
+            "description": "`CLINICIAN_NOT_ALLOWED` — an API key naming a clinician other than its bound user. Also a scope violation."
+          },
+          "404": {
+            "description": "The named clinician is not a member of this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "List the clinician's own document-template bindings",
+        "tags": [
+          "user"
+        ],
+        "x-hope-abilities": [
+          "read:DocumentTemplate"
+        ],
+        "x-hope-api-key-scopes": [
+          "document-template:preference:read"
+        ],
+        "x-hope-credentials": [
+          "user-jwt",
+          "api-key",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:document-template:preference:read"
+        ]
+      }
+    },
+    "/api/v1/users/me/document-template-assignments/{visitTypeKey}": {
+      "delete": {
+        "description": "Soft-deletes the binding; resolution then falls through to the next tier. Requires `If-Match` with its version.\n\nA person manages their own bindings. A service account MUST name `clinicianUserId` (a clinician of its working tenant). An API key acts for its bound user, and may name another clinician only when that user is a tenant or super administrator.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:document-template:preference:write`).\n\n**API key scopes** — `document-template:preference:write`.\n\n**Abilities** — `read:DocumentTemplate`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DocumentTemplatePreferenceController_remove",
+        "parameters": [
+          {
+            "description": "`new-visit`, `revisit` (aliases accepted), or `any` for the binding that applies to every visit type (`''`).",
+            "in": "path",
+            "name": "visitTypeKey",
+            "required": true,
+            "schema": {
+              "example": "new-visit",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The department of the binding. Absent = the doctor's general binding (every department without its own). Must be one of the doctor's departments.",
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Machine callers: the clinician the binding belongs to. Required for a service account; an API key may name only its bound user unless that user is a tenant or super administrator.",
+            "in": "query",
+            "name": "clinicianUserId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Strong validator `\"<version>\"`.",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDocumentTemplateAssignmentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`VISIT_TYPE_INVALID`, `DEPARTMENT_NOT_ASSIGNED`, `CLINICIAN_REQUIRED`, or `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER`."
+          },
+          "403": {
+            "description": "`CLINICIAN_NOT_ALLOWED` or `CLINICIAN_ROLE_REQUIRED`."
+          },
+          "404": {
+            "description": "No such binding, or the named clinician is not a member of this tenant."
+          },
+          "412": {
+            "description": "The binding changed since the version sent in If-Match."
+          },
+          "428": {
+            "description": "No If-Match was sent."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Remove the clinician`s document-template binding for a visit type",
+        "tags": [
+          "user"
+        ],
+        "x-hope-abilities": [
+          "read:DocumentTemplate"
+        ],
+        "x-hope-api-key-scopes": [
+          "document-template:preference:write"
+        ],
+        "x-hope-credentials": [
+          "user-jwt",
+          "api-key",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:document-template:preference:write"
+        ]
+      },
+      "get": {
+        "description": "The binding for one visit type, general or (with `departmentId`) for one department. Its `version` is the If-Match value for PUT and DELETE.\n\nA person manages their own bindings. A service account MUST name `clinicianUserId` (a clinician of its working tenant). An API key acts for its bound user, and may name another clinician only when that user is a tenant or super administrator.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:document-template:preference:read`).\n\n**API key scopes** — `document-template:preference:read`.\n\n**Abilities** — `read:DocumentTemplate`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DocumentTemplatePreferenceController_get",
+        "parameters": [
+          {
+            "description": "`new-visit`, `revisit` (aliases accepted), or `any` for the binding that applies to every visit type (`''`).",
+            "in": "path",
+            "name": "visitTypeKey",
+            "required": true,
+            "schema": {
+              "example": "new-visit",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The department of the binding. Absent = the doctor's general binding (every department without its own). Must be one of the doctor's departments.",
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Machine callers: the clinician the binding belongs to. Required for a service account; an API key may name only its bound user unless that user is a tenant or super administrator.",
+            "in": "query",
+            "name": "clinicianUserId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDocumentTemplateAssignmentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`VISIT_TYPE_INVALID`, `CLINICIAN_REQUIRED`, `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER`, or `DEPARTMENT_NOT_ASSIGNED`."
+          },
+          "403": {
+            "description": "`CLINICIAN_NOT_ALLOWED` — an API key naming a clinician other than its bound user."
+          },
+          "404": {
+            "description": "No such binding, or the named clinician is not a member of this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Get one of the clinician's document-template bindings",
+        "tags": [
+          "user"
+        ],
+        "x-hope-abilities": [
+          "read:DocumentTemplate"
+        ],
+        "x-hope-api-key-scopes": [
+          "document-template:preference:read"
+        ],
+        "x-hope-credentials": [
+          "user-jwt",
+          "api-key",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:document-template:preference:read"
+        ]
+      },
+      "put": {
+        "description": "Creates or replaces the binding. The template must be a published, pinned template of this tenant. Replacing an existing binding requires `If-Match` with its version; creating one needs none (or `\"0\"`).\n\nA person manages their own bindings. A service account MUST name `clinicianUserId` (a clinician of its working tenant). An API key acts for its bound user, and may name another clinician only when that user is a tenant or super administrator.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:document-template:preference:write`).\n\n**API key scopes** — `document-template:preference:write`.\n\n**Abilities** — `read:DocumentTemplate`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "DocumentTemplatePreferenceController_put",
+        "parameters": [
+          {
+            "description": "`new-visit`, `revisit` (aliases accepted), or `any` for the binding that applies to every visit type (`''`).",
+            "in": "path",
+            "name": "visitTypeKey",
+            "required": true,
+            "schema": {
+              "example": "new-visit",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The department of the binding. Absent = the doctor's general binding (every department without its own). Must be one of the doctor's departments.",
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Machine callers: the clinician the binding belongs to. Required for a service account; an API key may name only its bound user unless that user is a tenant or super administrator.",
+            "in": "query",
+            "name": "clinicianUserId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Strong validator `\"<version>\"`; required when the binding already exists.",
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutMyDocumentTemplateAssignmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDocumentTemplateAssignmentResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`DOCUMENT_TEMPLATE_NOT_SERVABLE`, `DEPARTMENT_NOT_ASSIGNED`, `VISIT_TYPE_INVALID`, `CLINICIAN_REQUIRED`, or `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER`."
+          },
+          "403": {
+            "description": "`CLINICIAN_NOT_ALLOWED` (API key naming another user) or `CLINICIAN_ROLE_REQUIRED` (the user holds no clinical role)."
+          },
+          "404": {
+            "description": "The named clinician is not a member of this tenant."
+          },
+          "412": {
+            "description": "The binding changed since the version sent in If-Match."
+          },
+          "428": {
+            "description": "The binding exists and no If-Match was sent."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Set the clinician`s document-template binding for a visit type",
+        "tags": [
+          "user"
+        ],
+        "x-hope-abilities": [
+          "read:DocumentTemplate"
+        ],
+        "x-hope-api-key-scopes": [
+          "document-template:preference:write"
+        ],
+        "x-hope-credentials": [
+          "user-jwt",
+          "api-key",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:document-template:preference:write"
+        ]
       }
     },
     "/api/v1/users/me/permission-checks": {

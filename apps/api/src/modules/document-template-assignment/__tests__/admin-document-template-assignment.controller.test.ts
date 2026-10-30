@@ -25,9 +25,9 @@ function make() {
 }
 
 describe('AdminDocumentTemplateAssignmentController — gates', () => {
-  it('is gated by manage:DocumentTemplate at the class level', () => {
+  it('is gated by manage:DocumentTemplateAssignment at the class level', () => {
     expect(Reflect.getMetadata(REQUIRED_PERMISSIONS_KEY, AdminDocumentTemplateAssignmentController)).toEqual([
-      { action: 'manage', subject: 'DocumentTemplate' },
+      { action: 'manage', subject: 'DocumentTemplateAssignment' },
     ]);
   });
 

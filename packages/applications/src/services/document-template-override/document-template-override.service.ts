@@ -28,9 +28,8 @@ import { OptimisticConcurrencyException } from '@arcaai/exceptions';
 import { BaseService } from '../../common';
 import { IActiveUserContext } from '../../interfaces';
 import { ConfigResolver } from '../config-resolver/config-resolver.service';
-import { readRecordedVisitType } from '../consultation/consultation/open-markers';
 import { latestShownRawSummary } from '../consultation/summary/latest-shown-raw-summary';
-import { DEFAULT_VISIT_TYPE_SERVICE } from '../consultation/visit-type/visit-type.service';
+import { personalizationSubjectOf } from '../document-template/resolution/personalization-subject';
 import { SOAP_NOTE_SLUG } from '../document-template/platform-document-shapes';
 import {
   IDocumentTemplateResolutionService,
@@ -318,25 +317,17 @@ export class DocumentTemplateOverrideService extends BaseService implements IDoc
     return entries.sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || (a.name ?? a.slug).localeCompare(b.name ?? b.slug));
   }
 
-  /**
-   * The subject both resolvers take, from the ROW (the same derivation as L-RES's
-   * `personalizationSubjectOf`). `workflowTier` is null: this lane cannot say which set the
-   * governing workflow came from, and the template resolver then places the workflow's template
-   * at the tenant tier. Swap for the shared builder once the lanes merge.
-   */
+  /** The subject both resolvers take: the shared builder, so `workflowTier` comes from the consultation's marker. */
   private subjectOf(consultation: ConsultationEntity, metadata: unknown = consultation.metadata): PersonalizationSubject {
-    return {
-      consultationId: consultation.id,
+    // Explicit fields: the entity exposes them as getters, which an object spread would drop.
+    return personalizationSubjectOf({
+      id: consultation.id,
       tenantId: consultation.tenantId,
-      doctorId: consultation.doctorId || null,
-      departmentId: consultation.departmentId ?? null,
-      visitTypeKey: DEFAULT_VISIT_TYPE_SERVICE.forConsultation(consultation.tenantId, {
-        isFollowUp: Boolean(consultation.parentConsultationId),
-        recorded: readRecordedVisitType(consultation.metadata),
-      }).key,
-      workflowTier: null,
+      doctorId: consultation.doctorId,
+      departmentId: consultation.departmentId,
+      parentConsultationId: consultation.parentConsultationId,
       metadata,
-    };
+    });
   }
 
   /** The consultation, or 404 for a miss AND for another tenant's row (404-over-403). */

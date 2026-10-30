@@ -318,6 +318,12 @@ export interface PromptAssemblyParams {
   conversationLanguage: string;
   dnaStyleId?: string;
   /**
+   * TASK-1102 — the writing-style text the tier chain already resolved (doctor report OR a
+   * department/hospital house style). When set it wins over the `dnaStyleId` lookup, which can
+   * only reach a doctor's `DnaWritingStyleReport`. Already gated by the caller.
+   */
+  dnaStyleText?: string;
+  /**
    * TASK-1034 R3 — the doctor's redaction rules as a human-readable bullet list
    * (`renderDnaRedactionRulesText`), already GATED by the caller on the effective DNA
    * redaction decision. Advisory: the deterministic post-generation pass stays the guarantee.
@@ -752,8 +758,8 @@ export class PromptAssemblyService {
    * itself (the note plan): the doctor's DNA writing style and redaction rules, or `null` when
    * neither applies. A composed note plan carries no few-shot exemplars (TASK-1061 OD-1: no prompt does).
    */
-  async styleReference(params: Pick<PromptAssemblyParams, 'dnaStyleId' | 'dnaRedactionRulesText'>): Promise<string | null> {
-    const style = params.dnaStyleId ? await this.resolveDnaStyleText(params.dnaStyleId) : null;
+  async styleReference(params: Pick<PromptAssemblyParams, 'dnaStyleId' | 'dnaStyleText' | 'dnaRedactionRulesText'>): Promise<string | null> {
+    const style = await this.styleTextOf(params);
     return styleReferenceContent({ style, rules: params.dnaRedactionRulesText?.trim() || null });
   }
 
@@ -1011,7 +1017,7 @@ export class PromptAssemblyService {
     // The DNA writing style is DOCTOR-level: one style per doctor, substituted into whichever
     // `style_DNA_*` slot the instruction uses and exposed as `dna_style_text` for the guidance the
     // system message carries when the body names no slot.
-    const styleText = params.dnaStyleId ? await this.resolveDnaStyleText(params.dnaStyleId) : null;
+    const styleText = await this.styleTextOf(params);
     if (styleText) {
       variables.dna_style_text = styleText;
       for (const key of this.getDnaVariableKeys()) {
@@ -1054,6 +1060,12 @@ export class PromptAssemblyService {
    * fixtures rely on). Never throws — DNA style is additive; on any failure we
    * proceed without it.
    */
+  /** TASK-1102: the pre-resolved text (any tier) first, else the doctor report by id. */
+  private async styleTextOf(params: Pick<PromptAssemblyParams, 'dnaStyleId' | 'dnaStyleText'>): Promise<string | null> {
+    if (params.dnaStyleText?.trim()) return params.dnaStyleText;
+    return params.dnaStyleId ? this.resolveDnaStyleText(params.dnaStyleId) : null;
+  }
+
   private async resolveDnaStyleText(dnaStyleId: string): Promise<string | null> {
     try {
       if (this.secretsService) {

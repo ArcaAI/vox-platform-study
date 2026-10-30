@@ -99,6 +99,9 @@ export class DnaHouseStyleService extends BaseService {
       const department = await this.departmentRepository.findByIdOrNull(departmentId);
       if (!department || department.tenantId !== tenantId) throw new NotFoundException('Department not found');
       await this.departmentGuard.assertMayManageDepartment(tenantId, departmentId);
+    } else {
+      // The hospital style applies in every department: never a department admin's (AC-12).
+      await this.departmentGuard.assertMayManageTenantTier(tenantId);
     }
 
     const redactionRules =
@@ -235,6 +238,8 @@ export class DnaHouseStyleService extends BaseService {
   private async assertMayManageRow(row: DnaHouseStyleEntity): Promise<void> {
     if (row.scope === PipelinePolicyScope.DEPARTMENT && row.departmentId) {
       await this.departmentGuard.assertMayManageDepartment(row.tenantId, row.departmentId);
+    } else {
+      await this.departmentGuard.assertMayManageTenantTier(row.tenantId);
     }
   }
 

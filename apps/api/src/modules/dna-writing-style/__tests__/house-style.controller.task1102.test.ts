@@ -34,13 +34,13 @@ describe('route surface', () => {
     expect(Reflect.getMetadata('path', DnaHouseStyleController)).toBe('admin/dna-writing-styles/house-styles');
   });
 
-  it('is manage:DnaWritingStyleReport, API keys forbidden, the admin DNA svc scope', () => {
+  it('is manage:DnaHouseStyle, API keys forbidden, the admin DNA svc scope', () => {
     const reflector = new Reflector();
     expect(reflector.get(API_KEY_FORBIDDEN, DnaHouseStyleController)).toBe(true);
     expect(reflector.get(SERVICE_ACCOUNT_REQUIRED_SCOPES, DnaHouseStyleController)).toEqual(['svc:admin:dna-writing-style:manage']);
     for (const handler of handlers) {
       const permissions = reflector.getAllAndOverride(REQUIRED_PERMISSIONS_KEY, [proto[handler] as () => void, DnaHouseStyleController]);
-      expect(permissions).toEqual([{ action: 'manage', subject: 'DnaWritingStyleReport' }]);
+      expect(permissions).toEqual([{ action: 'manage', subject: 'DnaHouseStyle' }]);
     }
   });
 

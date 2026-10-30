@@ -16,4 +16,8 @@ export class TenantWideDepartmentAdminGuard extends IDepartmentAdminGuard {
   async assertMayManageDepartment(_tenantId: string, _departmentId: string): Promise<void> {
     // No department-limited principals exist yet; see the class comment.
   }
+
+  async assertMayManageTenantTier(_tenantId: string): Promise<void> {
+    // Same reasoning: nobody is department-limited without the real guard.
+  }
 }

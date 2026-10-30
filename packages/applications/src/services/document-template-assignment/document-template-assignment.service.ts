@@ -346,6 +346,8 @@ export class DocumentTemplateAssignmentService extends BaseService implements ID
   private async assertMayManage(tenantId: string, scope: PipelinePolicyScope, departmentId: string | null, scopeId: string | null): Promise<void> {
     const department = this.ownerDepartmentOf(scope, scopeId, departmentId);
     if (department) await this.departmentAdminGuard.assertMayManageDepartment(tenantId, department);
+    // TENANT rows and a doctor's general row apply in every department: never a department admin's.
+    else await this.departmentAdminGuard.assertMayManageTenantTier(tenantId);
   }
 
   private async assertMayManageRow(entity: DocumentTemplateAssignmentEntity): Promise<void> {

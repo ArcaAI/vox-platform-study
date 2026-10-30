@@ -1,6 +1,6 @@
 # TASK-1102 — Tiered personalization: visit-typed document templates and DNA writing style (doctor → department → tenant → default), department workflow sets
 
-**Status:** Pending · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-03 (2026-10-26) · **Stories:** US-31 (AC1–AC8), US-32-AC5 · **Implements:** [BUG-032](../BUG-032-Doctor-Dept-Hospital-Template-Fallback/README.md) Option A
+**Status:** In Progress · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-03 (2026-10-26) · **Stories:** US-31 (AC1–AC8), US-32-AC5 · **Implements:** [BUG-032](../BUG-032-Doctor-Dept-Hospital-Template-Fallback/README.md) Option A
 
 ## Summary
 **Goal.** One tier resolver chooses both a note's document template and its writing-style profile per consultation. **Template order:** explicit choice (sticky) → doctor (this department, then general) → department row → department workflow's template → tenant row → tenant workflow's template → tenant `isDefault` → built-in SOAP. **Writing-style order:** doctor → department house style → hospital style → skip. A `resolvedFrom` value is stamped on the note.
@@ -609,7 +609,44 @@ Tier notes (rule 14 §1):
 Unrelated observation (not fixed here, flagged for verification): vox-node `generateSummary({ outputLanguage })` sends `outputLanguage` (`consultation-handle.ts:741`), but `GenerateSummaryRequest` declares no such field (`generate-summary.request.ts`). Under `forbidNonWhitelisted`, that would be a 400.
 
 ## Implementation Summary
-Not started.
+**Wave 1, backend done through W2 + integration (2026-10-30). W3 (SDKs, console) and W4 (review) remain.**
+
+| Stage | Commit(s) on `dev-2.3` | What landed |
+|---|---|---|
+| W1 L-DB | `10fdfe309` (lane `78f79aeda`, migrations `8c6e6f500`) | Schema, domain trios and the two migrations |
+| Stage C | `451402d2f` | Frozen contracts (`services/personalization/contracts/`) |
+| W2 L-ROLE | `607546f1e` (lane `9c2682569`) | `DEPARTMENT_ADMIN` policy, `departmentIds` in the ability context, `DepartmentAdminGuard`, `invalidateUser` on role and membership writes, auto-promote of a lone membership |
+| W2 L-WF | `7c9bbfb88` (lane `537aa0d6c`) | Effective department at open and PATCH, workflow sets with one default, set-aware picker and dispatch, the `workflowTier` marker |
+| W2 L-DNA | `8ecaed0bd` (lane `dc63cbfdd`) | Writing-style resolver, encrypted house styles plus admin routes, department-aware DNA paths |
+| W2 L-RES | `d669f0874` (lane `fd8db6815`) | Template resolver; live lane, conformance, edit-capture and harness wired; `SummaryMeta` provenance stamps |
+| W2 L-ADM | `8974e8f6c` (lane `2589cba6b`) | `admin/document-template-assignments`, reference-set kind, set-aware workflow copy, SYSTEM seed rows |
+| W2 L-AUTHZ | `424bf909c` (lane `0a2fe113c`) | Self-service bindings, sticky template choice, consultation personalization reads, scope registries |
+| Integration | this commit | See "Integration fixes" below |
+
+**Integration fixes, applied by the orchestrator after the merges:**
+1. **Writing-style resolver now reaches the harness.** `WritingStyleResolutionModule` and `EffectiveDepartmentServiceModule` are `@Global`. Before this, the harness's optional injection resolved to nothing and silently kept the pre-1102 DNA path.
+2. **Real guard bound.** `PersonalizationContractsModule` now provides L-ROLE's `DepartmentAdminGuard` instead of the stub.
+3. **`workflowTier` is read.** `personalizationSubjectOf` reads the `workflowTier` marker. The override service uses the shared builder, with explicit fields (a spread of the entity drops its getters).
+4. **Picker typed.** The consultation picker calls `listSelectableWorkflows(departmentId)` directly; L-AUTHZ's temporary cast is removed.
+5. **House-style text reaches the prompt.** `PromptAssemblyParams.dnaStyleText` carries the resolved text; before, the id lookup could only reach a doctor's report.
+6. **Tenant-tier gate.** New `IDepartmentAdminGuard.assertMayManageTenantTier`, called for TENANT rows and doctor general rows in the template-assignment, house-style and workflow-assignment services.
+7. **Route subjects.** The three binding routes gate on their own subjects (`DocumentTemplateAssignment`, `WorkflowAssignment`, `DnaHouseStyle`) rather than the catalog subjects `DEPARTMENT_ADMIN` lacks. `tenant-full-access` and the three admin API-key scopes now `imply` the new subjects (caught by `svc-scope-route-ability-coverage`).
+8. **Seeds.** The `DEPARTMENT_ADMIN` role row is seeded (`SEED_ROLE_IDS.DEPARTMENT_ADMIN`, `DEPARTMENT_SCOPED_ROLES`). The ArcaAI service account holds the three template scopes.
+9. **Checkpoint registry.** It covers `DocumentTemplateAssignment` and `DnaHouseStyle`.
+
+**Lane interpretations accepted by the owner:**
+- A tenant with no workflow sets keeps "any published workflow" (L-WF).
+- Reference-set sync never adds SYSTEM siblings to a key the tenant already owns (L-ADM).
+- Sync text generation applies the writing style whenever the gates are on (L-DNA).
+- Only the consultation's doctor makes the template choice, nurses are refused, and `dnaStyleId` is deprecated (L-AUTHZ).
+
+**Open:**
+- **The ArcaAI example `DEPARTMENT_ADMIN` assignment** is deferred to W3, because it changes a seeded user's roles.
+- **The local dev DB** needs a reseed for the new role and policy rows.
+- **E2E specs T12 to T14** have not been written.
+- **The e2e specs that open with an unassigned workflow slug** must be checked, because they now get 400 `WORKFLOW_NOT_IN_DEPARTMENT`.
+- **The domains stat `averageCurrentVersion`** now counts per profile, not per doctor.
+- **Two pre-existing failures remain, unrelated:** `turn-contract.e2e-r20.task1092-w6b` and the `@arcaai/database` TS2532 in the TASK-1107 seed test.
 
 ## Change History
 - 2026-10-26 — Drafted from ALaaS coverage assessment G-03. It reconciles BUG-032 (Option A), re-verifies its evidence on dev-2.3, and records the TASK-891 selector and the 5-caller drift.
@@ -651,3 +688,10 @@ Not started.
   - **Stage C contracts** committed: `services/personalization/contracts/`; applications build clean, contract tests 12/12.
   - **Local dev DB** not yet `db:push`ed.
   - **Next:** W2.
+- 2026-10-30 — **W2 merged into `dev-2.3`** in the order ROLE, WF, DNA, RES, ADM, AUTHZ. The only conflicts were the shared services barrel, which kept every export. Integration fixes 1 to 9 applied (§Implementation Summary). The five API artifacts were regenerated: route manifest 851 routes; openapi 632 paths; portal 794 admin and 230 business operations; vox-node admin 49 areas. `api:openapi:check`, `api:portal:check` and `gen:admin:check` are green. Unit suites and lint: see the evidence entry below. Status: In Progress (W3 next).
+- 2026-10-30 — **Integration evidence:**
+  - **API unit:** `Test Files 475 passed | 2 skipped`, `Tests 5559 passed | 5 skipped`.
+  - **Applications unit:** `Test Files 1 failed | 1651 passed | 1 skipped`, `Tests 10 failed | 21808 passed`. The single failing file is `turn-contract.e2e-r20.task1092-w6b`, which fails identically on `dev-2.3` without this ticket.
+  - **Seed tests touched:** 4 files, 387 passed.
+  - **Builds:** `@arcaai/applications` and `@arcaai/api` clean. `pnpm api:build` (turbo) still stops on the pre-existing `@arcaai/database` TS2532 (TASK-1107 seed test), so the artifacts were generated with the per-package scripts.
+  - **ESLint over all 106 TASK-1102 source files:** 0 errors. Warning counts are identical to base on every edited file checked (harness 5/5, live-documentation 9/9, prompt-assembly 2/2, dispatch 2/2); the API files' warnings are older directive-comment ones.

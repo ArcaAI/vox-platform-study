@@ -1,5 +1,6 @@
 import type { CorePrismaClient } from '../../../client';
 import { SEED_ROLE_IDS, SYSTEM_TENANT_ID } from './00-constants';
+import { DEPARTMENT_ADMIN_ROLE } from './01-policy';
 
 /**
  * Policy-Based Role Seed Data - Healthcare-Focused Design
@@ -142,9 +143,15 @@ export const TENANT_EXTENDABLE_ROLES = [
   },
 ];
 
+// =============================================================================
+// DEPARTMENT-SCOPED ROLES (TASK-1102 AC-12) — a SYSTEM role kept out of the count-pinned
+// SYSTEM_ROLES array; defined beside its policy in 01-policy.ts.
+// =============================================================================
+export const DEPARTMENT_SCOPED_ROLES = [DEPARTMENT_ADMIN_ROLE];
+
 // Combine all roles
 // Exported for testing purposes
-export const DEFAULT_ROLES = [...SYSTEM_ROLES, ...GLOBAL_ROLES, ...TENANT_EXTENDABLE_ROLES];
+export const DEFAULT_ROLES = [...SYSTEM_ROLES, ...GLOBAL_ROLES, ...TENANT_EXTENDABLE_ROLES, ...DEPARTMENT_SCOPED_ROLES];
 
 export const seedRole = async (client: CorePrismaClient) => {
   console.log('Seeding roles...');

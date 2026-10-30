@@ -46,7 +46,31 @@ export class DepartmentAdminGuard extends IDepartmentAdminGuard {
   }
 
   async assertMayManageDepartment(tenantId: string, departmentId: string): Promise<void> {
-    if (this.clsService.get('serviceAccount')) return;
+    const scope = await this.departmentScopeOf(tenantId);
+    if (scope === null || scope.has(departmentId)) return;
+
+    this.logger.warn({ message: 'personalization.department_admin_guard.refused', tenantId, departmentId });
+    this.refuse();
+  }
+
+  /**
+   * TASK-1102 integration: a department-limited caller may never write a TENANT-tier row (or a
+   * doctor's general row, which applies in every department). Row-independent, so it may run first.
+   */
+  async assertMayManageTenantTier(tenantId: string): Promise<void> {
+    if ((await this.departmentScopeOf(tenantId)) === null) return;
+
+    this.logger.warn({ message: 'personalization.department_admin_guard.tenant_tier_refused', tenantId });
+    this.refuse();
+  }
+
+  /**
+   * The departments the caller is LIMITED to in `tenantId`, or `null` when the caller is not
+   * department-limited (a service account, a tenant-wide role, or no DEPARTMENT_ADMIN assignment).
+   * No user, or an unreadable role list, fails closed.
+   */
+  private async departmentScopeOf(tenantId: string): Promise<Set<string> | null> {
+    if (this.clsService.get('serviceAccount')) return null;
 
     const userId = (this.clsService.get('user') as { id?: string } | null | undefined)?.id;
     if (!userId) this.refuse();
@@ -73,22 +97,18 @@ export class DepartmentAdminGuard extends IDepartmentAdminGuard {
 
     const live = rows.filter((row) => row.Role && row.Role.resourceStatus === ResourceStatusType.ENABLED);
     const tenantWide = live.some((row) => row.Role!.name === 'SUPER_ADMIN' || (row.tenantId === tenantId && TENANT_WIDE_ROLES.has(row.Role!.name)));
-    if (tenantWide) return;
+    if (tenantWide) return null;
 
     const departmentAdmin = live.filter((row) => row.tenantId === tenantId && row.Role!.name === DEPARTMENT_ADMIN_ROLE_NAME);
-    if (departmentAdmin.length === 0) return;
+    if (departmentAdmin.length === 0) return null;
 
     const administered = new Set<string>();
-    for (const row of live) {
-      if (row.tenantId !== tenantId) continue;
+    for (const row of departmentAdmin) {
       const ids = (row.scopeOverrides as { departmentIds?: unknown } | null)?.departmentIds;
       if (!Array.isArray(ids)) continue;
       for (const id of ids) if (typeof id === 'string') administered.add(id);
     }
-    if (administered.has(departmentId)) return;
-
-    this.logger.warn({ message: 'personalization.department_admin_guard.refused', userId, tenantId, departmentId });
-    this.refuse();
+    return administered;
   }
 
   private refuse(): never {

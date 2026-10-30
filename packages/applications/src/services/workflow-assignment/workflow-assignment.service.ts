@@ -516,11 +516,14 @@ export class WorkflowAssignmentService extends BaseService implements IWorkflowA
   /**
    * AC-12 — department admins manage only the departments they administer. Row-DEPENDENT: every
    * caller runs it AFTER the department / row lookup, so an unknown or foreign id is 404 first.
-   * TENANT-scope rows are gated by the route decorator alone.
+   * TENANT-scope rows refuse a department-limited caller outright (AC-12).
    */
-  // AUTH-NOTE: imperative department-scope check (IDepartmentAdminGuard) on top of @CanManage('WorkflowDefinition').
+  // AUTH-NOTE: imperative department-scope check (IDepartmentAdminGuard) on top of @CanManage('WorkflowAssignment').
   private async assertMayManageScope(tenantId: string, scope: PipelinePolicyScope, scopeId: string | null): Promise<void> {
-    if (scope !== PipelinePolicyScope.DEPARTMENT || !scopeId) return;
+    if (scope !== PipelinePolicyScope.DEPARTMENT || !scopeId) {
+      await this.departmentAdminGuard?.assertMayManageTenantTier(tenantId);
+      return;
+    }
     await this.departmentAdminGuard?.assertMayManageDepartment(tenantId, scopeId);
   }
 

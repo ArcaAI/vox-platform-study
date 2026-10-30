@@ -33,7 +33,7 @@ const IF_MATCH_HEADER = {
 @ForbidApiKey()
 @RequiredSvcScopes('svc:admin:dna-writing-style:manage')
 @Controller('admin/dna-writing-styles/house-styles')
-@CanManage('DnaWritingStyleReport')
+@CanManage('DnaHouseStyle')
 export class DnaHouseStyleController {
   constructor(@Inject(DnaHouseStyleService) private readonly houseStyles: DnaHouseStyleService) {}
 

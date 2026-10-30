@@ -138,7 +138,9 @@ export class AdminAuditResource extends AdminResource {
           | 'GuardrailNotice'
           | 'GuardrailPolicyRevision'
           | 'HarnessPolicy'
-          | 'HarnessLiveConfig';
+          | 'HarnessLiveConfig'
+          | 'DocumentTemplateAssignment'
+          | 'DnaHouseStyle';
         search?: string;
         searchFields?: string;
         sort?: string;
@@ -280,7 +282,9 @@ export class AdminAuditResource extends AdminResource {
           | 'GuardrailNotice'
           | 'GuardrailPolicyRevision'
           | 'HarnessPolicy'
-          | 'HarnessLiveConfig';
+          | 'HarnessLiveConfig'
+          | 'DocumentTemplateAssignment'
+          | 'DnaHouseStyle';
         to?: string;
         userId?: string;
       };
@@ -404,7 +408,9 @@ export class AdminAuditResource extends AdminResource {
           | 'GuardrailNotice'
           | 'GuardrailPolicyRevision'
           | 'HarnessPolicy'
-          | 'HarnessLiveConfig';
+          | 'HarnessLiveConfig'
+          | 'DocumentTemplateAssignment'
+          | 'DnaHouseStyle';
         search?: string;
         searchFields?: string;
         sort?: string;

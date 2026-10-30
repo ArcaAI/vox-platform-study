@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 664 component schemas the generated surface transitively
+ * Only the 673 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -1906,6 +1906,32 @@ export interface CreateDepartmentRequest {
   parentDepartmentId?: string;
 }
 
+export interface CreateDnaHouseStyleRequest {
+  /** The owning department. Required for DEPARTMENT scope, refused for TENANT. */
+  departmentId?: string;
+  /** Display name, e.g. "Surgery house style". */
+  name: string;
+  /** Structured redaction/rewrite rule set ({ rules: [{ id, type, match, pattern, replacement?, note? }] }). Validated on write; encrypted at rest. */
+  redactionRules?: Record<string, unknown>;
+  /** Owner tier: DEPARTMENT (requires departmentId) or TENANT (the hospital style). DOCTOR is refused. */
+  scope: 'DEPARTMENT' | 'TENANT';
+  /** Writing-style text injected into generation. Encrypted at rest; never returned unless `?include=content`. */
+  styleText?: string;
+}
+
+export interface CreateDocumentTemplateAssignmentRequest {
+  /** DOCTOR rows only: one of the doctor’s own departments. Null / omitted = the doctor’s general row. */
+  departmentId?: string | null;
+  /** Lineage slug of a SERVABLE document template of the caller tenant (else 400 `DOCUMENT_TEMPLATE_NOT_SERVABLE`). */
+  documentTemplateSlug: string;
+  /** Tier of the assignment. */
+  scope: 'TENANT' | 'DEPARTMENT' | 'DOCTOR';
+  /** DEPARTMENT: the department id. DOCTOR: the user id. TENANT: omit (or null). */
+  scopeId?: string | null;
+  /** Visit-type catalogue key (`new-visit` | `revisit`), or empty / omitted for "any visit type". */
+  visitTypeKey?: string;
+}
+
 export interface CreateDocumentTemplateRequest {
   /** Free-text description. */
   description?: string;
@@ -2393,6 +2419,8 @@ export interface CreateUserRoleAssignmentRequest {
   resourceStatus?: string;
   /** ID of the role to assign */
   roleId: string;
+  /** TASK-1102 — scope overrides; only `departmentIds` is writable. */
+  scopeOverrides?: RoleAssignmentScopeOverridesRequest;
   /** Tenant ID for tenant-scoped assignment. Null = global assignment. */
   tenantId?: string;
   /** ID of the user (set from URL) */
@@ -2687,6 +2715,51 @@ export interface DnaErasureResponse {
   doctorId: string;
 }
 
+export interface DnaHouseStyleContentResponse {
+  /** ISO timestamp */
+  createdAt: string;
+  createdBy?: string | null;
+  departmentId?: string | null;
+  /** Whether redaction rules are stored (the rules themselves are not returned). */
+  hasRedactionRules: boolean;
+  /** Whether style text is stored (the text itself is not returned). */
+  hasStyleText: boolean;
+  id: string;
+  /** The one active profile of its owner (department or tenant). */
+  isActive: boolean;
+  name: string;
+  /** { rules: [...] } */
+  redactionRules?: Record<string, unknown> | null;
+  scope: 'DEPARTMENT' | 'TENANT';
+  styleText?: string | null;
+  tenantId: string;
+  /** ISO timestamp */
+  updatedAt: string;
+  updatedBy?: string | null;
+  version: number;
+}
+
+export interface DnaHouseStyleResponse {
+  /** ISO timestamp */
+  createdAt: string;
+  createdBy?: string | null;
+  departmentId?: string | null;
+  /** Whether redaction rules are stored (the rules themselves are not returned). */
+  hasRedactionRules: boolean;
+  /** Whether style text is stored (the text itself is not returned). */
+  hasStyleText: boolean;
+  id: string;
+  /** The one active profile of its owner (department or tenant). */
+  isActive: boolean;
+  name: string;
+  scope: 'DEPARTMENT' | 'TENANT';
+  tenantId: string;
+  /** ISO timestamp */
+  updatedAt: string;
+  updatedBy?: string | null;
+  version: number;
+}
+
 export interface DnaJobResponseDto {
   /** BullMQ job ID */
   jobId: string;
@@ -2845,6 +2918,38 @@ export interface DoctorInfo {
   lastName?: string;
   /** Doctor username */
   username: string;
+}
+
+export interface DocumentTemplateAssignmentResolutionResponse {
+  /** AC-6: conformance would be enforced for this source. */
+  enforced: boolean;
+  /** `""` when an "any visit type" row matched; null for non-row sources. */
+  matchedVisitTypeKey?: string | null;
+  name?: string | null;
+  resolvedFrom: 'explicit' | 'doctor' | 'department' | 'tenant' | 'default' | 'none';
+  resolvedVia: 'choice' | 'binding' | 'workflow' | 'tenant-default' | 'builtin' | 'profile';
+  slug: string;
+  /** Null when the built-in SOAP floor answered. */
+  templateId?: string | null;
+  versionNumber?: number | null;
+  visitTypeKey: string;
+}
+
+export interface DocumentTemplateAssignmentResponse {
+  /** ISO timestamp */
+  createdAt: string;
+  /** DOCTOR rows only; null = the doctor’s general row. */
+  departmentId?: string | null;
+  documentTemplateSlug: string;
+  id: string;
+  scope: 'TENANT' | 'DEPARTMENT' | 'DOCTOR';
+  scopeId?: string | null;
+  tenantId: string;
+  /** ISO timestamp */
+  updatedAt: string;
+  version: number;
+  /** `new-visit` | `revisit`, or an empty string for "any visit type". */
+  visitTypeKey: string;
 }
 
 export interface DocumentTemplatePreviewFieldResponse {
@@ -3326,6 +3431,8 @@ export interface GateQueueResponse {
 }
 
 export interface GenerateDnaReportRequest {
+  /** TASK-1102 — build the doctor's profile for this department (one of the doctor's departments, else 400 DEPARTMENT_NOT_ASSIGNED). Omit for the general profile. */
+  departmentId?: string;
   /** Edited summary text to use as input for DNA analysis */
   editedSummary?: string;
   /** Prompt template ID for DNA generation */
@@ -7796,6 +7903,11 @@ export interface ResponsibleUserResponse {
   id: string;
 }
 
+export interface RoleAssignmentScopeOverridesRequest {
+  /** Departments of this tenant the assignment administers (DEPARTMENT_ADMIN). An empty list removes them all. */
+  departmentIds?: string[];
+}
+
 export interface RoleMemberResponse {
   /** When the role was assigned */
   assignedAt: string;
@@ -8406,7 +8518,14 @@ export interface SyncDirectoryUsersResponse {
 export interface SyncReferenceSetRequest {
   /** Restrict the run to these kinds. Omit for the whole reference set. */
   kinds?: Array<
-    'contextSchemas' | 'promptTemplates' | 'agents' | 'agentAssignments' | 'documentTemplates' | 'workflowDefinitions' | 'workflowAssignments'
+    | 'contextSchemas'
+    | 'promptTemplates'
+    | 'agents'
+    | 'agentAssignments'
+    | 'documentTemplates'
+    | 'workflowDefinitions'
+    | 'workflowAssignments'
+    | 'documentTemplateAssignments'
   >;
   /** `missing-only` (default) adds what the tenant lacks and touches nothing it has. `refresh-locked` is accepted but NOT IMPLEMENTED yet: it currently behaves as `missing-only` and the response says so in `warnings`. Its intent is to additionally re-copy rows still marked `templateLocked` (pristine clones) while never touching a row the tenant has edited. */
   mode?: 'missing-only' | 'refresh-locked';
@@ -9037,7 +9156,7 @@ export interface UpdateConsultationContextSchemaRequest {
 }
 
 export interface UpdateDepartmentPromptConfigRequest {
-  /** Default DNA writing-style prompt template ID */
+  /** DEPRECATED (TASK-1102): never read at runtime. A department writing style is now a department house style (`admin/dna-writing-styles/house-styles`). Accepted for one release, then removed. */
   dnaWritingStylePromptId?: string;
   /** Current version of the row (from the prior GET). The PATCH fails with 412 if the version drifted. */
   expectedVersion: number;
@@ -9074,6 +9193,16 @@ export interface UpdateDepartmentRequest {
   revisitPromptId?: string;
 }
 
+export interface UpdateDnaHouseStyleRequest {
+  /** Row version from the prior read. The `If-Match` header wins when both are sent. */
+  expectedVersion?: number;
+  name?: string;
+  /** New redaction rule set ({ rules: [...] }); `null` clears it. Validated; encrypted at rest. */
+  redactionRules?: Record<string, unknown> | null;
+  /** New style text; `null` clears it. Encrypted at rest. */
+  styleText?: string | null;
+}
+
 export interface UpdateDnaRegenScheduleRequest {
   /** Cron expression, read in the tenant time zone. */
   cron?: string;
@@ -9096,6 +9225,11 @@ export interface UpdateDnaReportRequest {
   resourceStatus?: 'ENABLED' | 'DISABLED';
   /** Updated style text */
   styleText?: string;
+}
+
+export interface UpdateDocumentTemplateAssignmentRequest {
+  /** Lineage slug of a SERVABLE document template of the caller tenant (else 400 `DOCUMENT_TEMPLATE_NOT_SERVABLE`). */
+  documentTemplateSlug: string;
 }
 
 export interface UpdateDocumentTemplateRequest {
@@ -10282,6 +10416,8 @@ export interface WorkflowAssignmentResponse {
   /** ISO timestamp */
   createdAt: string;
   id: string;
+  /** TASK-1102 — true for the one row of its (scope, scopeId, paletteKey, selector) key that the cascade serves. A key may hold several workflows; the others are selectable by slug at open. Switch it with `PATCH :id/default`. */
+  isDefault: boolean;
   paletteKey: string;
   scope: 'TENANT' | 'DEPARTMENT' | 'DOCTOR';
   scopeId?: string | null;

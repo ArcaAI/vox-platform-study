@@ -2055,10 +2055,14 @@ export class HarnessInternalService extends BaseService {
     // the two gates; a caller-supplied `dnaStyleId` no longer selects the profile. Unwired ⇒ the
     // pre-1102 path below, unchanged.
     let effectiveDnaStyleId: string | undefined;
+    let dnaStyleText: string | undefined;
     let dnaRedactionRulesText: string | undefined;
     if (this.writingStyles) {
       const writingStyle = await this.resolveWritingStyleFor(consultation, tenantId);
       effectiveDnaStyleId = dnaStyleIdOf(writingStyle);
+      // Integration: the resolved text itself, so a department/hospital house style reaches the
+      // prompt too (the id lookup can only reach a doctor's report).
+      dnaStyleText = writingStyle?.styleText ?? undefined;
       dnaRedactionRulesText = this.dnaRulesPromptText(writingStyle, consultationId);
     } else {
       // Gate the DNA style on the effective decision
@@ -2116,6 +2120,7 @@ export class HarnessInternalService extends BaseService {
       transcript,
       conversationLanguage: dto.conversationLanguage?.trim() || 'en',
       dnaStyleId: effectiveDnaStyleId,
+      ...(dnaStyleText ? { dnaStyleText } : {}),
       ...(dnaRedactionRulesText ? { dnaRedactionRulesText } : {}),
       explicitTemplate: dto.template,
       preferredPromptTemplateId,
@@ -2175,7 +2180,11 @@ export class HarnessInternalService extends BaseService {
     // (Optional call: the concrete service always has it; older partial test doubles do not.)
     background.push(
       ...styleReferenceBackground(
-        await this.promptAssemblyService.styleReference?.({ dnaStyleId: params.dnaStyleId, dnaRedactionRulesText: params.dnaRedactionRulesText }),
+        await this.promptAssemblyService.styleReference?.({
+          dnaStyleId: params.dnaStyleId,
+          dnaStyleText: params.dnaStyleText,
+          dnaRedactionRulesText: params.dnaRedactionRulesText,
+        }),
       ),
     );
 

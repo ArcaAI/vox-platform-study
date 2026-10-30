@@ -84,7 +84,7 @@ describe('DnaHouseStyleService (TASK-1102 T5)', () => {
         id === 'dept-surg' ? { id, tenantId: TENANT } : id === 'dept-foreign' ? { id, tenantId: OTHER_TENANT } : null,
       ),
     };
-    departmentGuard = { assertMayManageDepartment: vi.fn(async () => undefined) };
+    departmentGuard = { assertMayManageDepartment: vi.fn(async () => undefined), assertMayManageTenantTier: vi.fn(async () => undefined) };
     eventEmitter = { emit: vi.fn() };
     cls = { get: vi.fn((key: string) => (key === 'tenantId' ? TENANT : key === 'user' ? { id: 'admin-1' } : undefined)) };
     databaseService = { baseClient: { $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(TX)) } };

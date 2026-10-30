@@ -129,6 +129,9 @@ const SVC_SCOPE_IMPLICATIONS: Readonly<Record<string, ReadonlyArray<readonly [ac
   'svc:consultation:session:read': [['read', 'Consultation']],
   'svc:consultation:report:read': [['read', 'Consultation']],
   'svc:tenant:context-schema:read': [['read', 'ConsultationContextSchema']],
+  'svc:tenant:document-template:read': [['read', 'DocumentTemplate']],
+  'svc:document-template:preference:read': [['read', 'DocumentTemplate']],
+  'svc:document-template:preference:write': [['read', 'DocumentTemplate']],
   'svc:workflows:execute': [
     ['execute', 'ConsultationWorkflow'],
     ['create', 'WorkflowRun'],

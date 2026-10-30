@@ -22,7 +22,7 @@ const IF_MATCH_HEADER = {
  * TASK-1102 (AC-1, AC-13) — WHICH document template a tenant, department or doctor prefers, per
  * visit type: `/admin/document-template-assignments`.
  *
- * The class-level `@CanManage('DocumentTemplate')` is the route gate. Two things it cannot say are
+ * The class-level `@CanManage('DocumentTemplateAssignment')` is the route gate. Two things it cannot say are
  * enforced in the service (read it before changing a gate):
  *  - a department-limited admin may write only rows of departments they administer —
  *    `IDepartmentAdminGuard.assertMayManageDepartment`, 403 `DEPARTMENT_ADMIN_SCOPE`, run AFTER the
@@ -34,7 +34,7 @@ const IF_MATCH_HEADER = {
 @ForbidApiKey()
 @RequiredSvcScopes('svc:admin:document-template:manage')
 @Controller('admin/document-template-assignments')
-@CanManage('DocumentTemplate')
+@CanManage('DocumentTemplateAssignment')
 export class AdminDocumentTemplateAssignmentController {
   constructor(
     @Inject(IDocumentTemplateAssignmentService)

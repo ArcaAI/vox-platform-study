@@ -2,6 +2,7 @@ import type { PersonalizationSubject, WorkflowTier } from '../../personalization
 import { readRecordedVisitType } from '../../consultation/consultation/open-markers';
 import { DEFAULT_VISIT_TYPE_SERVICE } from '../../consultation/visit-type/visit-type.service';
 import type { WorkflowAssignmentSource } from '../../workflow-assignment/IWorkflowAssignmentService';
+import { readWorkflowTier } from '../../consultation/workflow-dispatch/workflow-tier-marker';
 
 /** The consultation fields a {@link PersonalizationSubject} is built from. */
 export interface PersonalizationSubjectRow {
@@ -18,9 +19,9 @@ export interface PersonalizationSubjectRow {
  *
  * `departmentId` is `Consultation.departmentId` (the effective department since D-W0-2 a′). The
  * visit type is the one every lane already derives — the value recorded at open, else the parent
- * link — unless the caller froze one (`visitTypeKey`). `workflowTier` is `null` when the caller
- * cannot say where the governing workflow came from; the template resolver then places the
- * workflow's template at the tenant tier.
+ * link — unless the caller froze one (`visitTypeKey`). `workflowTier` is the caller's value, else
+ * the `workflowTier` marker stamped at open / department PATCH (L-WF), else `null` — the template
+ * resolver then places the workflow's template at the tenant tier.
  */
 export function personalizationSubjectOf(
   row: PersonalizationSubjectRow,
@@ -38,7 +39,7 @@ export function personalizationSubjectOf(
     doctorId: row.doctorId || null,
     departmentId: row.departmentId ?? null,
     visitTypeKey,
-    workflowTier: options.workflowTier ?? null,
+    workflowTier: options.workflowTier ?? readWorkflowTier(row.metadata),
     metadata: row.metadata,
   };
 }

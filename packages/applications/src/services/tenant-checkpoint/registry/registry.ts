@@ -173,7 +173,12 @@ const CONFIG_CONTENT: CheckpointModelDescriptor[] = [
     notes:
       'workflow_definition_immutability_guard (latest body: the TASK-1036 freeze-deprecated migration). Soft-delete retire allowed; hard DELETE of a published row is refused. `status` / `deprecatedAt` are trigger-frozen only on a DEPRECATED row (a DEPRECATED version is terminal); the registry keeps them for every PUBLISHED or DEPRECATED live row — deliberately conservative: a restore never rewinds the lifecycle of a frozen version (activation is the ACTIVE_SLUG_SLOT, handled separately).',
   }),
-  rec('WorkflowAssignment', 'CONFIG_CONTENT', true),
+  rec('WorkflowAssignment', 'CONFIG_CONTENT', true, {
+    notes: 'TASK-1102: a workflow SET per (scope, scopeId, palette, selector); partial uniques WorkflowAssignment_set_member_unique and WorkflowAssignment_one_default_unique (exactly one isDefault).',
+  }),
+  rec('DocumentTemplateAssignment', 'CONFIG_CONTENT', true, {
+    notes: 'TASK-1102: tier bindings (DOCTOR / DEPARTMENT / TENANT × visit type) to a template slug; partial unique DocumentTemplateAssignment_live_key_unique.',
+  }),
   rec('WorkflowTestFixture', 'CONFIG_CONTENT', true),
   rec('WorkflowWebhookSecret', 'CONFIG_CONTENT', true, {
     secretColumns: ['encryptedSecret'],
@@ -364,7 +369,12 @@ const CLINICAL: CheckpointModelDescriptor[] = [
     notes:
       "A record of the patient's will, not tenant configuration: a restore must never un-revoke a consent revoked after the checkpoint (RECONCILE would rewrite revokedAt) nor retire one granted after it. Missing rows are inserted.",
   }),
-  rec('DnaWritingStyleReport', 'CLINICAL', true),
+  rec('DnaWritingStyleReport', 'CLINICAL', true, {
+    notes: 'TASK-1102: one latest per (doctor, department) — partial unique DnaWritingStyleReport_one_latest_per_owner_unique.',
+  }),
+  rec('DnaHouseStyle', 'CLINICAL', true, {
+    notes: 'TASK-1102: department / hospital writing-style profile, encrypted like DnaWritingStyleReport. Partial unique DnaHouseStyle_one_active_per_owner_unique: retire clears isActive first.',
+  }),
   rec('DnaWritingStyleVersion', 'CLINICAL', false),
   rec('DnaWritingSample', 'CLINICAL', true, { notes: 'TASK-1034 DNA memory: encrypted per-clinician writing samples (edit, sign-off, ingest).' }),
   rec('EvalRun', 'CLINICAL', true),

@@ -1,14 +1,14 @@
 import { Module } from '@nestjs/common';
 
-import { TenantWideDepartmentAdminGuard } from './department-admin-guard.stub';
-import { IDepartmentAdminGuard } from './personalization.contract';
+import { DepartmentAdminGuardModule } from '../../../authorization/department-admin.guard';
 
 /**
  * TASK-1102 stage C. Provides the department-admin guard every W2 admin service
- * injects. L-ROLE replaces `useClass` with the real guard; no caller changes.
+ * injects. Integration: the stage-C stub (`TenantWideDepartmentAdminGuard`) is
+ * replaced by L-ROLE's `DepartmentAdminGuard`; no caller changes.
  */
 @Module({
-  providers: [{ provide: IDepartmentAdminGuard, useClass: TenantWideDepartmentAdminGuard }],
-  exports: [IDepartmentAdminGuard],
+  imports: [DepartmentAdminGuardModule],
+  exports: [DepartmentAdminGuardModule],
 })
 export class PersonalizationContractsModule {}

@@ -22,7 +22,7 @@ import { CanManage, ExpectedVersion, ForbidApiKey, RequiredSvcScopes, RequiresIf
 @ForbidApiKey()
 @RequiredSvcScopes('svc:admin:workflow-definition:manage')
 @Controller('admin/workflow-assignments')
-@CanManage('WorkflowDefinition')
+@CanManage('WorkflowAssignment')
 export class WorkflowAssignmentController {
   constructor(
     @Inject(IWorkflowAssignmentService)

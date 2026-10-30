@@ -241,6 +241,11 @@ export const ARCAAI_TENANT_ADMIN_SVC_SCOPES = [
   'svc:consultation:report:read', // → read:Consultation (summary/latest, async job reads)
   'svc:tenant:context-schema:read', // → read:ConsultationContextSchema (discovery bundle)
   'svc:workflows:execute', // → execute:ConsultationWorkflow, create:WorkflowRun
+  // TASK-1102 — the template picker and the clinician's own template bindings (realtime family);
+  // all three routes declare `read:DocumentTemplate`, which TENANT_ADMIN holds via `manage`.
+  'svc:tenant:document-template:read', // → read:DocumentTemplate (tenants/me/document-templates)
+  'svc:document-template:preference:read', // → read:DocumentTemplate (users/me/document-template-assignments)
+  'svc:document-template:preference:write', // → read:DocumentTemplate (self-service write declared with read)
   // TASK-974 §4.2 — the DNA writing-sample INGEST plane. A back-office integration submits a
   // clinician's notes in batch (typically out of an EMR) so the platform can build their writing
   // style. It implies `create:DnaWritingStyleReport`, which TENANT_ADMIN holds through

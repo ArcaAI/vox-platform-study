@@ -534,7 +534,12 @@ export const API_KEY_SCOPE_REGISTRY: Record<string, ScopeDefinition> = {
   'admin:document-template:manage': {
     description: 'Manage clinical-document templates',
     category: 'Admin',
-    implies: [{ action: 'manage', subject: 'DocumentTemplate' }],
+    // TASK-1102 — the template-assignment routes (`admin/document-template-assignments`) gate on
+    // their own subject so a DEPARTMENT_ADMIN can hold them without the catalog.
+    implies: [
+      { action: 'manage', subject: 'DocumentTemplate' },
+      { action: 'manage', subject: 'DocumentTemplateAssignment' },
+    ],
     reserved: true,
   },
   'admin:consultation-admin:manage': {
@@ -552,7 +557,11 @@ export const API_KEY_SCOPE_REGISTRY: Record<string, ScopeDefinition> = {
   'admin:dna-writing-style:manage': {
     description: 'Manage DNA writing style reports',
     category: 'Admin',
-    implies: [{ action: 'manage', subject: 'DnaWritingStyleReport' }],
+    // TASK-1102 — house styles (`admin/dna-writing-styles/house-styles`) gate on their own subject.
+    implies: [
+      { action: 'manage', subject: 'DnaWritingStyleReport' },
+      { action: 'manage', subject: 'DnaHouseStyle' },
+    ],
     reserved: true,
   },
   'admin:entitlement:manage': {
@@ -769,6 +778,8 @@ export const API_KEY_SCOPE_REGISTRY: Record<string, ScopeDefinition> = {
     // performs.
     implies: [
       { action: 'manage', subject: 'WorkflowDefinition' },
+      // TASK-1102 — workflow sets (`admin/workflow-assignments`) gate on their own subject.
+      { action: 'manage', subject: 'WorkflowAssignment' },
       { action: 'create', subject: 'WorkflowRun' },
       { action: 'read', subject: 'WorkflowRun' },
       { action: 'update', subject: 'WorkflowRun' },

@@ -1,5 +1,6 @@
 import type { CorePrismaClient } from '../../../client';
 import { Prisma } from '../../../generated/core-prisma-client/client';
+import { SEED_ROLE_IDS } from './00-constants';
 
 /**
  * Policy-Based RBAC Seed Data
@@ -282,6 +283,12 @@ export const DEFAULT_POLICIES: DefaultPolicy[] = [
       // needs the same subjects... seed them once, in one place").
       { action: 'manage', subject: 'WorkflowDefinition', conditions: { tenantId: '${context.tenantId}' } },
       { action: 'manage', subject: 'WorkflowRun', conditions: { tenantId: '${context.tenantId}' } },
+      // TASK-1102 — the three personalization binding surfaces gate on their OWN subjects (so a
+      // DEPARTMENT_ADMIN can hold them without the catalog subjects); tenant admins keep full
+      // tenant-wide access through these grants.
+      { action: 'manage', subject: 'DocumentTemplateAssignment', conditions: { tenantId: '${context.tenantId}' } },
+      { action: 'manage', subject: 'WorkflowAssignment', conditions: { tenantId: '${context.tenantId}' } },
+      { action: 'manage', subject: 'DnaHouseStyle', conditions: { tenantId: '${context.tenantId}' } },
       // lane A — the consultation-BOUND invocation plane
       // (`POST /consultations/:consultationId/workflows/:slug/runs`). A SEPARATE subject from
       // `WorkflowRun` on purpose: that one covers running a workflow, this one covers running
@@ -716,7 +723,7 @@ export const DEPARTMENT_ADMIN_POLICY_NAME = 'department-admin-manage';
  * by listing it in its role set (see the TASK-1102 README, L-ROLE follow-up).
  */
 export const DEPARTMENT_ADMIN_ROLE = {
-  id: '00000000-0000-0000-0000-000000000013',
+  id: SEED_ROLE_IDS.DEPARTMENT_ADMIN,
   name: 'DEPARTMENT_ADMIN',
   description: 'Department administrator - manages the template bindings, house style and workflow set of the departments they administer',
   externalName: 'Department Administrator',

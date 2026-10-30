@@ -61,7 +61,7 @@ import { AdminWorkflowTestFixtureResource } from './workflow-test-fixture';
 
 /**
  * `hope.admin` — every machine-reachable `/api/v1/admin/**` area, one property
- * per `svc:*` scope (49 areas, 493 routes).
+ * per `svc:*` scope (49 areas, 506 routes).
  *
  * Reaching any of it requires a SERVICE ACCOUNT: the admin plane refuses a
  * tenant API key by policy, not by omission. Construct the client with
@@ -120,9 +120,9 @@ export class AdminNamespace {
   readonly consultationContextSchema: AdminConsultationContextSchemaResource;
   /** `svc:admin:department:manage` — 10 routes. */
   readonly department: AdminDepartmentResource;
-  /** `svc:admin:dna-writing-style:manage` — 15 routes. */
+  /** `svc:admin:dna-writing-style:manage` — 21 routes. */
   readonly dnaWritingStyle: AdminDnaWritingStyleResource;
-  /** `svc:admin:document-template:manage` — 10 routes. */
+  /** `svc:admin:document-template:manage` — 16 routes. */
   readonly documentTemplate: AdminDocumentTemplateResource;
   /** `svc:admin:entitlement:manage` — 11 routes. */
   readonly entitlement: AdminEntitlementResource;
@@ -180,7 +180,7 @@ export class AdminNamespace {
   readonly user: AdminUserResource;
   /** `svc:webhook:event:write` — 7 routes. */
   readonly webhookEvent: AdminWebhookEventResource;
-  /** `svc:admin:workflow-definition:manage` — 31 routes. */
+  /** `svc:admin:workflow-definition:manage` — 32 routes. */
   readonly workflowDefinition: AdminWorkflowDefinitionResource;
   /** `svc:admin:workflow-node:read` — 1 route. */
   readonly workflowNode: AdminWorkflowNodeResource;

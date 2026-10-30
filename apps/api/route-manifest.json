@@ -3568,6 +3568,144 @@
       "apiExcluded": false
     },
     {
+      "controller": "DnaHouseStyleController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/admin/dna-writing-styles/house-styles",
+      "routePath": "/admin/dna-writing-styles/house-styles",
+      "svcScopes": [
+        "svc:admin:dna-writing-style:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DnaHouseStyle"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DnaHouseStyleController",
+      "handler": "create",
+      "method": "POST",
+      "path": "/api/v1/admin/dna-writing-styles/house-styles",
+      "routePath": "/admin/dna-writing-styles/house-styles",
+      "svcScopes": [
+        "svc:admin:dna-writing-style:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DnaHouseStyle"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DnaHouseStyleController",
+      "handler": "remove",
+      "method": "DELETE",
+      "path": "/api/v1/admin/dna-writing-styles/house-styles/{id}",
+      "routePath": "/admin/dna-writing-styles/house-styles/:id",
+      "svcScopes": [
+        "svc:admin:dna-writing-style:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DnaHouseStyle"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DnaHouseStyleController",
+      "handler": "getById",
+      "method": "GET",
+      "path": "/api/v1/admin/dna-writing-styles/house-styles/{id}",
+      "routePath": "/admin/dna-writing-styles/house-styles/:id",
+      "svcScopes": [
+        "svc:admin:dna-writing-style:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DnaHouseStyle"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DnaHouseStyleController",
+      "handler": "update",
+      "method": "PATCH",
+      "path": "/api/v1/admin/dna-writing-styles/house-styles/{id}",
+      "routePath": "/admin/dna-writing-styles/house-styles/:id",
+      "svcScopes": [
+        "svc:admin:dna-writing-style:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DnaHouseStyle"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DnaHouseStyleController",
+      "handler": "activate",
+      "method": "POST",
+      "path": "/api/v1/admin/dna-writing-styles/house-styles/{id}/activate",
+      "routePath": "/admin/dna-writing-styles/house-styles/:id/activate",
+      "svcScopes": [
+        "svc:admin:dna-writing-style:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DnaHouseStyle"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
       "controller": "DnaWritingStyleAdminController",
       "handler": "getJobStatus",
       "method": "GET",
@@ -3744,6 +3882,144 @@
         [
           "manage",
           "DnaWritingStyleReport"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminDocumentTemplateAssignmentController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/admin/document-template-assignments",
+      "routePath": "/admin/document-template-assignments",
+      "svcScopes": [
+        "svc:admin:document-template:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DocumentTemplateAssignment"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminDocumentTemplateAssignmentController",
+      "handler": "create",
+      "method": "POST",
+      "path": "/api/v1/admin/document-template-assignments",
+      "routePath": "/admin/document-template-assignments",
+      "svcScopes": [
+        "svc:admin:document-template:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DocumentTemplateAssignment"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminDocumentTemplateAssignmentController",
+      "handler": "remove",
+      "method": "DELETE",
+      "path": "/api/v1/admin/document-template-assignments/{id}",
+      "routePath": "/admin/document-template-assignments/:id",
+      "svcScopes": [
+        "svc:admin:document-template:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DocumentTemplateAssignment"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminDocumentTemplateAssignmentController",
+      "handler": "fetchById",
+      "method": "GET",
+      "path": "/api/v1/admin/document-template-assignments/{id}",
+      "routePath": "/admin/document-template-assignments/:id",
+      "svcScopes": [
+        "svc:admin:document-template:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DocumentTemplateAssignment"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminDocumentTemplateAssignmentController",
+      "handler": "update",
+      "method": "PATCH",
+      "path": "/api/v1/admin/document-template-assignments/{id}",
+      "routePath": "/admin/document-template-assignments/:id",
+      "svcScopes": [
+        "svc:admin:document-template:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DocumentTemplateAssignment"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminDocumentTemplateAssignmentController",
+      "handler": "resolve",
+      "method": "GET",
+      "path": "/api/v1/admin/document-template-assignments/resolve",
+      "routePath": "/admin/document-template-assignments/resolve",
+      "svcScopes": [
+        "svc:admin:document-template:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "DocumentTemplateAssignment"
         ]
       ],
       "isPublic": false,
@@ -11694,7 +11970,7 @@
       "requiredPermissions": [
         [
           "manage",
-          "WorkflowDefinition"
+          "WorkflowAssignment"
         ]
       ],
       "isPublic": false,
@@ -11717,7 +11993,7 @@
       "requiredPermissions": [
         [
           "manage",
-          "WorkflowDefinition"
+          "WorkflowAssignment"
         ]
       ],
       "isPublic": false,
@@ -11740,7 +12016,7 @@
       "requiredPermissions": [
         [
           "manage",
-          "WorkflowDefinition"
+          "WorkflowAssignment"
         ]
       ],
       "isPublic": false,
@@ -11763,7 +12039,7 @@
       "requiredPermissions": [
         [
           "manage",
-          "WorkflowDefinition"
+          "WorkflowAssignment"
         ]
       ],
       "isPublic": false,
@@ -11786,12 +12062,35 @@
       "requiredPermissions": [
         [
           "manage",
-          "WorkflowDefinition"
+          "WorkflowAssignment"
         ]
       ],
       "isPublic": false,
       "permissionMode": "AND",
       "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "WorkflowAssignmentController",
+      "handler": "setDefault",
+      "method": "PATCH",
+      "path": "/api/v1/admin/workflow-assignments/{id}/default",
+      "routePath": "/admin/workflow-assignments/:id/default",
+      "svcScopes": [
+        "svc:admin:workflow-definition:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "WorkflowAssignment"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": true,
       "apiExcluded": false
     },
     {
@@ -14121,6 +14420,46 @@
     },
     {
       "controller": "ConsultationController",
+      "handler": "getDocumentTemplate",
+      "method": "GET",
+      "path": "/api/v1/consultations/{id}/document-template",
+      "routePath": "/consultations/:id/document-template",
+      "svcScopes": [
+        "svc:consultation:session:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "consultation:session:read"
+      ],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ConsultationController",
+      "handler": "listSelectableDocumentTemplates",
+      "method": "GET",
+      "path": "/api/v1/consultations/{id}/document-templates/selectable",
+      "routePath": "/consultations/:id/document-templates/selectable",
+      "svcScopes": [
+        "svc:consultation:session:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "consultation:session:read"
+      ],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ConsultationController",
       "handler": "listDocumentSections",
       "method": "GET",
       "path": "/api/v1/consultations/{id}/documents/{documentKey}/sections",
@@ -15091,6 +15430,26 @@
       "method": "GET",
       "path": "/api/v1/consultations/{id}/workflow",
       "routePath": "/consultations/:id/workflow",
+      "svcScopes": [
+        "svc:consultation:session:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "consultation:session:read"
+      ],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ConsultationController",
+      "handler": "getWritingStyle",
+      "method": "GET",
+      "path": "/api/v1/consultations/{id}/writing-style",
+      "routePath": "/consultations/:id/writing-style",
       "svcScopes": [
         "svc:consultation:session:read"
       ],
@@ -17107,7 +17466,29 @@
       "method": "GET",
       "path": "/api/v1/tenants/me/document-template",
       "routePath": "/tenants/me/document-template",
-      "svcScopes": [],
+      "svcScopes": [
+        "svc:tenant:document-template:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "tenant:document-template:read"
+      ],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "MyTenantDocumentTemplatesController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/tenants/me/document-templates",
+      "routePath": "/tenants/me/document-templates",
+      "svcScopes": [
+        "svc:tenant:document-template:read"
+      ],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,
       "apiKeyScopes": [
@@ -17536,6 +17917,106 @@
         "user:profile:read"
       ],
       "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DocumentTemplatePreferenceController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/users/me/document-template-assignments",
+      "routePath": "/users/me/document-template-assignments",
+      "svcScopes": [
+        "svc:document-template:preference:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "document-template:preference:read"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "DocumentTemplate"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DocumentTemplatePreferenceController",
+      "handler": "remove",
+      "method": "DELETE",
+      "path": "/api/v1/users/me/document-template-assignments/{visitTypeKey}",
+      "routePath": "/users/me/document-template-assignments/:visitTypeKey",
+      "svcScopes": [
+        "svc:document-template:preference:write"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "document-template:preference:write"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "DocumentTemplate"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DocumentTemplatePreferenceController",
+      "handler": "get",
+      "method": "GET",
+      "path": "/api/v1/users/me/document-template-assignments/{visitTypeKey}",
+      "routePath": "/users/me/document-template-assignments/:visitTypeKey",
+      "svcScopes": [
+        "svc:document-template:preference:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "document-template:preference:read"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "DocumentTemplate"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DocumentTemplatePreferenceController",
+      "handler": "put",
+      "method": "PUT",
+      "path": "/api/v1/users/me/document-template-assignments/{visitTypeKey}",
+      "routePath": "/users/me/document-template-assignments/:visitTypeKey",
+      "svcScopes": [
+        "svc:document-template:preference:write"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "document-template:preference:write"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "DocumentTemplate"
+        ]
+      ],
       "isPublic": false,
       "permissionMode": "AND",
       "requiresIfMatch": false,

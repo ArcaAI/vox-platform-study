@@ -133,3 +133,46 @@ describe('DepartmentAdminGuard (TASK-1102 T9)', () => {
     expect(findMany).not.toHaveBeenCalled();
   });
 });
+
+// TASK-1102 integration — the tenant-tier half: a department-limited caller never writes a
+// TENANT-tier row (nor a doctor's general row, which applies in every department).
+describe('DepartmentAdminGuard.assertMayManageTenantTier (TASK-1102 integration)', () => {
+  let guard: DepartmentAdminGuard;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clsWith({ user: { id: 'user-1', roles: [] } });
+    guard = new DepartmentAdminGuard(databaseService as never, cls as never);
+  });
+
+  it('refuses a department admin, even one that administers departments', async () => {
+    findMany.mockResolvedValue([row(TENANT, 'DEPARTMENT_ADMIN', { departmentIds: ['d-1'] })]);
+
+    expect(await codeOf(guard.assertMayManageTenantTier(TENANT))).toBe(PersonalizationErrorCode.DEPARTMENT_ADMIN_SCOPE);
+  });
+
+  it('passes a department admin who is also TENANT_ADMIN of this tenant', async () => {
+    findMany.mockResolvedValue([row(TENANT, 'DEPARTMENT_ADMIN', { departmentIds: ['d-1'] }), row(TENANT, 'TENANT_ADMIN')]);
+
+    await expect(guard.assertMayManageTenantTier(TENANT)).resolves.toBeUndefined();
+  });
+
+  it('passes a caller without DEPARTMENT_ADMIN (the route decorator already gated it)', async () => {
+    findMany.mockResolvedValue([row(TENANT, 'DOCTOR')]);
+
+    await expect(guard.assertMayManageTenantTier(TENANT)).resolves.toBeUndefined();
+  });
+
+  it('fails closed when the role list cannot be read', async () => {
+    findMany.mockRejectedValue(new Error('db down'));
+
+    expect(await codeOf(guard.assertMayManageTenantTier(TENANT))).toBe(PersonalizationErrorCode.DEPARTMENT_ADMIN_SCOPE);
+  });
+
+  it('passes a service account without reading roles', async () => {
+    clsWith({ serviceAccount: { id: 'sa-1' } });
+
+    await expect(guard.assertMayManageTenantTier(TENANT)).resolves.toBeUndefined();
+    expect(findMany).not.toHaveBeenCalled();
+  });
+});

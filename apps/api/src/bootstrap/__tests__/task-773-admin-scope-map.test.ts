@@ -44,7 +44,7 @@ const repoRoot = cwd.endsWith(join('apps', 'api')) ? join(cwd, '..', '..') : cwd
 // 57 -> 54: TASK-1006 deleted `AudioPipelineController` (`admin:audio-pipeline:manage` retired with it),
 // `TenantSttConfigAdminController` (`admin:tenant-stt-config:manage` retired with it) and
 // `TenantPipelineResyncController` (its `admin:tenant:write` stays — the tenant controllers keep it).
-const EXPECTED_ROW_COUNT = 54;
+const EXPECTED_ROW_COUNT = 56; // TASK-1102: + admin/document-template-assignments, + admin/dna-writing-styles/house-styles
 
 describe('TASK_773_ADMIN_SCOPE_MAP', () => {
   it('has not silently grown or shrunk', () => {

@@ -53,7 +53,7 @@ function row(id: string, scope: PipelinePolicyScope, scopeId: string | null, slu
   };
 }
 
-function make(rows: Row[], opts: { guardRejects?: boolean } = {}) {
+function make(rows: Row[], opts: { guardRejects?: boolean; tenantTierRejects?: boolean } = {}) {
   const live = (r: Row) => r.tenantId === TENANT;
   const assignmentRepository = {
     findAllForScope: vi.fn(async (t: string, scope: PipelinePolicyScope, scopeId: string | null, palette: string) =>
@@ -88,6 +88,10 @@ function make(rows: Row[], opts: { guardRejects?: boolean } = {}) {
   const departmentAdminGuard = {
     assertMayManageDepartment: vi.fn(async () => {
       if (opts.guardRejects) throw new ForbiddenException({ code: 'DEPARTMENT_ADMIN_SCOPE' });
+    }),
+    // TASK-1102 integration: tenant-tier rows refuse a department-limited caller.
+    assertMayManageTenantTier: vi.fn(async () => {
+      if (opts.tenantTierRejects) throw new ForbiddenException({ code: 'DEPARTMENT_ADMIN_SCOPE' });
     }),
   };
 
@@ -172,6 +176,14 @@ describe('upsert — several rows per key, exactly one default', () => {
     const { service, departmentAdminGuard } = make([]);
     await service.upsert({ scope: PipelinePolicyScope.TENANT, paletteKey: PALETTE, workflowDefinitionSlug: 'house' });
     expect(departmentAdminGuard.assertMayManageDepartment).not.toHaveBeenCalled();
+    expect(departmentAdminGuard.assertMayManageTenantTier).toHaveBeenCalledWith(TENANT);
+  });
+
+  it('a TENANT-scope write by a department-limited caller is 403 (integration: tenant-tier gate)', async () => {
+    const { service } = make([], { tenantTierRejects: true });
+    await expect(
+      service.upsert({ scope: PipelinePolicyScope.TENANT, paletteKey: PALETTE, workflowDefinitionSlug: 'house' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
 
