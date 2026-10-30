@@ -19,9 +19,9 @@ disagree with those declarations.
 | … tier `env` | 115 |
 | … tier `global-kv` | 9 |
 | … tier `vault-kv` | 23 |
-| Python declared fields | 326 |
-| … distinct Python names (incl. aliases + `os.environ` reads) | 381 |
-| `turbo.json#globalEnv` entries | 538 |
+| Python declared fields | 344 |
+| … distinct Python names (incl. aliases + `os.environ` reads) | 399 |
+| `turbo.json#globalEnv` entries | 556 |
 
 ## Variables — the TypeScript platform surface
 
@@ -239,6 +239,24 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `HARNESS_CLAIM_CHECK_SECRET_KEY` | `apps/harness` | no | yes | `CHANGE_ME` | live | — |
 | `HARNESS_CLAIM_CHECK_SECURE` | `apps/harness` | no | no | `false` | commented | — |
 | `HARNESS_CLAIM_CHECK_STORE` | `apps/harness` | no | no | `memory` | commented | — |
+| `HARNESS_CODEC_SERVER_ALLOW_UNAUTHENTICATED` | `apps/harness` | no | no | `false` | commented | — |
+| `HARNESS_CODEC_SERVER_ALLOWED_ORIGINS` | `apps/harness` | no | no | `[]` | commented | — |
+| `HARNESS_CODEC_SERVER_ENABLED` | `apps/harness` | no | no | `false` | commented | — |
+| `HARNESS_CODEC_SERVER_JWKS_CACHE_TTL_S` | `apps/harness` | no | no | `300` | commented | — |
+| `HARNESS_CODEC_SERVER_JWKS_MIN_REFRESH_INTERVAL_S` | `apps/harness` | no | no | `30` | commented | — |
+| `HARNESS_CODEC_SERVER_JWKS_TIMEOUT_S` | `apps/harness` | no | no | `5` | commented | — |
+| `HARNESS_CODEC_SERVER_MAX_BODY_BYTES` | `apps/harness` | no | no | `4194304` | commented | — |
+| `HARNESS_CODEC_SERVER_MAX_PAYLOADS` | `apps/harness` | no | no | `256` | commented | — |
+| `HARNESS_CODEC_SERVER_NAMESPACES` | `apps/harness` | no | no | `[]` | commented | — |
+| `HARNESS_CODEC_SERVER_OIDC_ALGORITHMS` | `apps/harness` | no | no | `["RS256", "ES256"]` | commented | — |
+| `HARNESS_CODEC_SERVER_OIDC_AUDIENCE` | `apps/harness` | no | no | `` | commented | — |
+| `HARNESS_CODEC_SERVER_OIDC_ISSUER` | `apps/harness` | no | no | `` | commented | — |
+| `HARNESS_CODEC_SERVER_OIDC_JWKS_URL` | `apps/harness` | no | no | `` | commented | — |
+| `HARNESS_CODEC_SERVER_OIDC_LEEWAY_S` | `apps/harness` | no | no | `30` | commented | — |
+| `HARNESS_CODEC_SERVER_RATE_LIMIT_BURST` | `apps/harness` | no | no | `120` | commented | — |
+| `HARNESS_CODEC_SERVER_RATE_LIMIT_PER_MINUTE` | `apps/harness` | no | no | `600` | commented | — |
+| `HARNESS_CODEC_SERVER_REQUIRED_ROLE` | `apps/harness` | no | no | `` | commented | — |
+| `HARNESS_CODEC_SERVER_ROLE_CLAIM` | `apps/harness` | no | no | `` | commented | — |
 | `HARNESS_CONSENT_CACHE_TTL_SECONDS` | `apps/harness` | no | no | `30` | commented | — |
 | `HARNESS_CONSENT_INTERNAL_PREFIX` | `apps/harness` | no | no | `/api/v1/internal/consent` | commented | — |
 | `HARNESS_CONVERSATION_LANGUAGE` | `apps/harness` | no | no | `en` | commented | — |
