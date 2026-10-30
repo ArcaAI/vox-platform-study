@@ -1,9 +1,10 @@
 # BUG-009 — Consultation Scribe revisit: old summary shown, no "Generate summary" action
 
-- **Status:** Completed
+- **Status:** In Progress (reopened 2026-10-30 after the 2026-10-15 retest failure)
 - **Type:** bugfix (UI + application service `open`)
-- **Source:** https://github.com/ArcaAI/project-hope/issues/9 (NeenaPanicker, 2026-09-28; no labels, no comments as of 2026-10-10)
+- **Source:** https://github.com/ArcaAI/project-hope/issues/9 (NeenaPanicker, 2026-09-28; no labels; comments: dohuta 2026-10-11 fix report, NeenaPanicker 2026-10-15 retest failure, see "Retest Failure")
 - **Severity:** High / Blocker (per reporter)
+- **Related:** BUG-057 (linked visit shows "Nothing to summarise"; same defect as the retest), BUG-068 (revisit regression: pre-summary Unavailable, new conversation omitted from the note), BUG-069 (multi-select previous consultations), BUG-025, TASK-1020, TASK-1045
 
 ## Requirement Analysis
 
@@ -116,6 +117,38 @@ Not started.
 
 Revisit naming the APPROVED visit → 201, new linked consultation `01a12a56-26aa…`. Before the fix this was 409 `CONSULTATION_APPROVED`. The parent is `CLOSED_COMPLETE` with its signature and RAW_SUMMARY kept. Revisit naming the STOPPED visit → new `01a12a56-2e23…`, parent `CLOSED_INCOMPLETE`. A retry returns the same child (`isNew:false`). Meets the expectation: the revisit gets its own consultation and note.
 
+## Retest Failure (2026-10-15)
+
+Tester NeenaPanicker re-tested the BUG-009 fix (commit `b4c248f92`, "A revisit now gets its own consultation, linked to the previous visit", verified on the cluster by dohuta on 2026-10-11, pipeline 1460) and commented on the issue (https://github.com/ArcaAI/project-hope/issues/9#issuecomment-6188946763):
+
+> The past signed summary did not appears under the warm-start/pre-summary panel (titled "Pre-summary — previous visit"). Summary Generated but some content from the current conversation is missing.
+> Consultation: `01a13edc-f194-7369-96c7-43936861c98f`
+
+Screenshot attached to the comment (621x151): https://github.com/user-attachments/assets/0164d2a3-7d97-4362-bc30-f0ff5043c95c (not inspected; no image access in this investigation). Original report screenshot: https://github.com/user-attachments/assets/733d59e9-35aa-40a7-a875-2104d0fd7411.
+
+Two separate failures are reported, and the shipped fix addressed neither:
+
+1. **The previous visit's signed summary is not shown under "Pre-summary — previous visit".** The fix only made `open` create a linked child consultation and relabelled the panel (OD-3). It never put the parent's note in front of the pre-summary. Hypotheses (code on `dev-2.3`, not yet reproduced):
+   - H1 (high on code, medium until reproduced). The warm start summarises ONLY the child's own `CASE_NOTE` items: `SummaryService.generatePreSummary` reads `findCaseNotes(consultationId)` (`packages/applications/src/services/consultation/summary/summary.service.ts:518`) and throws "No case notes found for pre-summary generation" when empty (`:524-526`), which `degradeCode` maps to `no_case_notes` (`live-documentation/degrade-codes.ts:131`) and the console shows as "Nothing to summarise" (`apps/admin-console/.../scribe/case-note-column.tsx:386-388, 425`). A new child created by `openEpisode` (`consultation/consultation.service.ts:1377-1384`) has no case notes, and the parent is read only for a SAME-DAY prequel, after the guard (`harness/same-day-prequel.ts:5-27`; `summary.service.ts:539-553`). The signed note (a summary item, selected by `harness/prior-visit-summary.ts:35 selectAuthoritativeNoteText`) is never an input to the warm start. This is exactly BUG-057.
+   - H2 (medium). If the tester saw `Unavailable` rather than "Nothing to summarise", the warm start degraded for another reason (see BUG-068 for the candidate list).
+   - H3 (low). The consultation was bound to a different id than the child (the console binds to whatever `open` answers, `consultation-demo-screen.tsx:476, 540-547`). Check `parentConsultationId` of `01a13edc-...` before concluding.
+2. **"Some content from the current conversation is missing" in the generated summary.** Unproven. Candidates: an encounter-scoping defect between the staged encounter 1 (TASK-1094 r2c, `f6d7389df`) and the encounter the finalize reads, or a post-pass guard removing current-encounter lines as "earlier encounter" text (`a8b43c40e`, `a28a0c296`), or sparse ASR content. This is the same symptom as BUG-068 (note omits the revisit transcript), filed 2026-10-13. Check the child's TRANSCRIPT/ENCOUNTER_RECAP/RAW_SUMMARY items and `encounterSeq` for `01a13edc-...`.
+
+The earlier "Final Verification" above proved only that the child consultation exists and the parent is closed with its signature kept. It never opened the Pre-summary card or compared the generated note to the spoken dialogue, which is why it missed these.
+
+## Implementation Plan Extension (retest)
+
+TDD, layer order Services > Console. Shared with BUG-057 / BUG-068; fix once, retest all three.
+
+1. `packages/applications/src/services/consultation/summary/__tests__/summary.service.pre-summary-parent.bug057.test.ts` (new): a child with no own case notes and a parent with a signed note yields a pre-summary built from that note; empty parent keeps `no_case_notes`; foreign tenant/patient parent contributes nothing.
+2. Revisit finalize test: the note input for a child includes the child's transcript lines and its own encounter's facts (owner: BUG-068 step 0 decides the exact layer).
+3. Console: assert the panel for a revisit with a ready pre-summary renders the previous visit's content under "Pre-summary — previous visit" (extends `case-note-column.test.tsx:610`).
+4. Live check by the orchestrator on dev with consultation `01a13edc-f194-7369-96c7-43936861c98f` (read-only inspection) and a fresh sign > revisit > record > stop > generate pass; the note must contain the revisit dialogue and the card the previous note.
+
+Verification: `pnpm --filter @arcaai/applications test src/services/consultation/summary`, `pnpm --filter @arcaai/admin-console test src/features/playground-consultation`, `pnpm --filter @arcaai/applications build`, `pnpm admin:typecheck`.
+
+Open question for the owner: is the Pre-summary card meant to show the previous visit's SIGNED NOTE (reporter's reading) or a summary of the previous visit's case notes (current code's reading)? See BUG-057 OD-1.
+
 ## Change History
 
 - 2026-10-11 — Final verification against the deployed cluster passed; status Completed.
@@ -124,3 +157,4 @@ Revisit naming the APPROVED visit → 201, new linked consultation `01a12a56-26a
 - 2026-10-10 — Read-only investigation: backend open-key match beats a named parent (APPROVED parent → 409 / parent returned) and console hides Generate whenever the harness ever reported stages; plan + owner decisions OD-1..OD-3 recorded. Status stays Pending.
 - 2026-10-10 — OD-1..OD-3 recorded as the agreed direction (the owner accepted the recommendations).
 - 2026-10-10 — Second read-only investigation: Addendum added — open-key unique index blocks OD-1 as written (new OD-4), regression source 94c3a568d, RC-3 summary precedence.
+- 2026-10-30 — Reopened (Status In Progress): tester retest on 2026-10-15 failed (signed past summary not under "Pre-summary — previous visit"; current-conversation content missing, consultation `01a13edc-f194-7369-96c7-43936861c98f`). Added "Retest Failure" section, hypotheses with code references and plan extension; overlap with BUG-057 and BUG-068 noted. Read-only; no code changed.

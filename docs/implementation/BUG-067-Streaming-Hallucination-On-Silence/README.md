@@ -1,0 +1,75 @@
+# BUG-067: Live transcription engine outputs hallucinated text and repetitive loops during silence or background noise
+
+| Field | Value |
+|---|---|
+| Status | Pending |
+| Type | bugfix |
+| Source | https://github.com/ArcaAI/project-hope/issues/67 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
+| Severity | Medium to High. Phantom phrases enter the clinical transcript and later the note; reporter says deterministic on any pause or ambient room noise |
+| Related | BUG-064 (same engine, wrong-script garbage), BUG-065 (the banner is not shown for this session mode, see below), TASK-985 (hallucination gate, noise-floor veto, repeat guard), TASK-935 (commit continuity), TASK-998, TASK-934 (hyperparameters) |
+
+## Requirement Analysis
+Reported steps: Admin Console, Playground > Live Transcription > **Streaming session**; Transcription agent = **Tenant default**; Language = **Not declared · code-switch**; start the session, speak a few English phrases, then pause to introduce silence and ambient background noise; read the transcript pane. Environment: Windows 11, web client. Reproducibility: deterministic during pauses and ambient room noise.
+
+Expected: no text during silence or noise; the voice activity detector pauses transcription generation when no speech is detected. Actual: phantom phrases and repeated text loops, notably Malayalam fragments with no speech, for example "എന്ന് വെച്ചാൽ നിന്ന് വെച്ചാൽ നിന്ന് വെച്ചാൽ".
+
+Transcript excerpt from the issue (all `final`):
+```
+12:00:01 I caught fever
+12:00:06 it was 104 degree
+12:00:09 എന്ന് വെച്ചാൽ
+12:00:11 ഇത് കാലിക്കുന്നത്
+12:00:13 you look at the same ആയി
+12:00:18 did you take any medicine
+12:00:20 എന്ന് വെച്ചാൽ നിന്ന് വെച്ചാൽ നിന്ന് വെച്ചാൽ നിന്ന് വെച്ച
+12:00:32 ഒസ് ഐ ടുപ്പ് പാരസിറ്റാമോൾ
+12:00:36 you have a really good job
+12:00:37 ആരെങ്കിലും?
+12:00:39 on ഹായ് പിന്തൻ
+```
+Screenshot: https://github.com/user-attachments/assets/2a42c008-e31f-412f-b5d9-cdd9a9220e0a
+
+Comments on the issue: none at the time of reading. Caveat for triage: the excerpt interleaves English and Malayalam lines with plausible clinical English between them (`did you take any medicine`), so some "hallucinated" lines may be real background or second-speaker speech decoded in the wrong language. The report cannot distinguish the two; it needs the recorded audio.
+
+## Current State Evaluation
+- Streaming ASR for the seeded code-switch model is whisper.cpp (`apps/stt/src/stt/streaming/whisper_cpp_asr.py`); a pinned-language session uses the same engine (BUG-064). Segmentation is Silero VAD v5 per 32 ms frame (`apps/stt/src/stt/streaming/preprocessor.py:1-12`), with a noise-floor veto that is OFF by default (`_ENERGY_VETO_PROB`, `preprocessor.py:104-113`, "Off by default (`energy_veto_enabled`)"). Unverified: the resolved VAD threshold and `energy_veto_enabled` for the tenant default agent in the cluster.
+- Existing anti-hallucination layers, all in the stt service:
+  - `_is_hallucination` (`apps/stt/src/stt/streaming/inference.py:1849-1896`): drops filler-only text and text of at most 3 words with raw RMS below 0.01. Text longer than 3 words is never RMS-gated, so a 7-token Malayalam loop passes. The words-per-second gate is effectively off (default 1000 wps).
+  - Repeat guard `collapse_repeats` (`inference.py:560-590`, report counters `repeat_guard_drop_count`) and the whisper.cpp adapter's own `_collapse_repeats` / `_collapse_phrase_loops` (`whisper_cpp_asr.py:285-387`, applied through `_polish` at `:1135`, `:1161`, `:1371`). By their own docstrings these collapse a phrase repeated back-to-back (2+ copies) to one. The issue's line `എന്ന് വെച്ചാൽ നിന്ന് വെച്ചാൽ നിന്ന് വെച്ചാൽ നിന്ന് വെച്ച` still shows 2+ repeats of `നിന്ന് വെച്ചാൽ` plus a truncated third, so either the guard does not run on the path this session used, the tokenisation differs (the final token is `വെച്ച`, not `വെച്ചാൽ`), or the loop was produced by a different engine. Unverified.
+  - Decode thresholds `logprob_thold = -1.0`, `no_speech_thold = 0.6` (`whisper_cpp_asr.py:440-448`, the neutral decode parameters at `:395-` onward; a row/agent value overrides them). The comment near `:451` says entropy and logprob checks behave differently on this code-switch fine-tune. Unverified: whether these are active for the reporter's agent, and the fine-tune's `no_speech_prob` calibration (not verified by reading).
+- The reported mode is "Not declared · code-switch", so `_expects_latin_script` is false (`inference.py:339`, `:605`) and no script-mismatch warning can fire. That explains why this report has no banner, unlike BUG-065.
+- Per the TASK-1092 owner directive (`apps/stt/tests/unit/streaming/test_task1092_nl_malayalam_passthrough.py:1-10`), no word-level filtering of Malayalam-mixed output is applied; this report asks for a behaviour (no text on silence) that is compatible with that directive, because the issue is output with no speech at all.
+- Stage-off reasons for VAD exist (`asr-degradation.ts:51-57`, `vad_unavailable`, `VAD_MODEL_MISSING`); if VAD were missing the banner would show it. The report shows no banner, which weakly suggests VAD is loaded. Unverified.
+- Client side: the admin console does not filter anything (`use-live-stt-session.ts`, `handleTranscript`).
+
+## Root Cause
+Hypothesis: whisper.cpp with the code-switch fine-tune, decoding VAD-passed low-energy or non-speech audio (room noise, a second faint speaker), emits fluent-looking Indic or English text. Existing gates miss it because (a) the RMS gate only covers 3 words or fewer, (b) the VAD threshold lets ambient noise through as speech (energy veto off by default), and (c) the no-speech and logprob thresholds are not rejecting these decodes. Confidence: medium. The loop line surviving the repeat guard is unexplained and may be a separate bug (confidence low).
+
+## Implementation Plan
+Step 0 (diagnosis): obtain the session id and recording from the reporter (or reproduce with a replay of a room-noise WAV); capture per-final `no_speech_prob`, avg logprob, RMS, and VAD probabilities; confirm which agent/model and decode parameters were resolved. Use the existing streaming eval harness (TASK-455 / TASK-470 / TASK-985) for the replay.
+
+TDD tests first (apps/stt, pytest under `tests/unit/streaming/`):
+1. Replay of 10 s of synthetic room noise through `StreamingInferenceWorker` with a stub engine returning a 7-token Malayalam sentence: expect no final published (new energy/duration gate). Fails today if the text is longer than 3 words.
+2. `collapse_repeats` / `_polish` on the exact reported line: assert `നിന്ന് വെച്ചാൽ` repeats collapse (documents whether the guard misses it today).
+3. Counter-tests: a real quiet utterance (low RMS, more than 3 words, clinical vocabulary) is still published; genuine short repetitions ("no no no") survive.
+4. If a new gate is added: per-session counter metric increments and a debug log carries no PHI.
+
+File order:
+1. `apps/stt/src/stt/streaming/inference.py`: extend `_is_hallucination` to an RMS / `no_speech_prob` gate that is not limited to 3 words (thresholds from the agent spec, not literals, rule 09).
+2. `apps/stt/src/stt/streaming/preprocessor.py` / agent defaults: evaluate enabling the noise-floor veto or raising the Silero threshold for the tenant default agent (this is a configuration change on the agent row, so it is an owner/ops action, not a code literal).
+3. `apps/stt/src/stt/streaming/whisper_cpp_asr.py`: fix the phrase-loop gap if test 2 shows one.
+
+Verification: `pnpm stt:test:unit`, `pnpm stt:lint`, `pnpm stt:typecheck`, then the streaming scorecard harness on a noise-in-the-room corpus, then a live 3 min session with pauses.
+
+## Risks / Open Questions (owner)
+- OD-1: tune the tenant default agent (VAD threshold, `energy_veto_enabled`, `no_speech_thold`, `logprob_thold`) versus add a code gate. The first is an agent-row change in the Global playground then promote-to-system; the second is code.
+- Tightening gates can drop genuine quiet speech (hush, soft-spoken patient). The TASK-985 scorecard thresholds (TASK-487) decide acceptable word loss.
+- Need to know if the audio contained a real second voice; "hallucination" versus "correct decode in the wrong language" changes the fix (BUG-064).
+- The VAD may run in the browser or on the server depending on capture settings; rule 08 says the browser runs no model, so this is server-side.
+
+## Implementation Summary
+Not started.
+
+## Change History
+
+- 2026-10-30: created from GitHub issue #67 (read-only investigation).

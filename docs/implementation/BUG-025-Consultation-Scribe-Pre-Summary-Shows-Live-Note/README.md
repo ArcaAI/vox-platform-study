@@ -1,9 +1,10 @@
 # BUG-025 — Consultation Scribe: Pre-summary panel fills with the live note after Stop
 
-- **Status:** Completed
+- **Status:** In Progress (reopened 2026-10-30 after the 2026-10-15 retest failure)
 - **Type:** bugfix
-- **Source:** https://github.com/ArcaAI/project-hope/issues/25 (JayaramNambiar, 2026-09-30; labels `bug`, `Playground`)
+- **Source:** https://github.com/ArcaAI/project-hope/issues/25 (JayaramNambiar, 2026-09-30; labels `bug`, `Playground`; comments: dohuta 2026-10-11 fix report, NeenaPanicker 2026-10-15 retest failure)
 - **Severity:** Medium (clinician-visible mislabelling of AI content; no data loss)
+- **Related:** BUG-009 (revisit retest failed the same day), BUG-057 (linked visit: "Nothing to summarise"), BUG-068 (revisit regression: pre-summary Unavailable)
 
 ## Requirement Analysis
 
@@ -70,9 +71,34 @@ Not done: whether live snapshots should stop being stored as PRE_SUMMARY at all 
 
 `GET consultations/01a121a4-…/summary/pre-summary/latest` (a consultation whose only PRE_SUMMARY is a `LIVE_SOAP_SNAPSHOT`) → 404 "No pre-summary has been generated yet". The live note is no longer served as the pre-summary.
 
+## Retest Failure (2026-10-15)
+
+After the fix (commit `243ff3694`, live snapshot filtered out of `summary/pre-summary/latest`; verified by dohuta on the cluster, 2026-10-11) tester NeenaPanicker commented (https://github.com/ArcaAI/project-hope/issues/25#issuecomment-6190028373, 2026-10-15 10:32 UTC), in full:
+
+> No pre-summary is generated
+
+No steps, consultation id, environment or screenshot were given. It is ambiguous, and must be clarified with the tester before coding:
+
+- Reading A: the tester retested the ORIGINAL scenario (fresh consultation, no context). The fix makes the card stay empty there, which is the originally requested behaviour; "no pre-summary is generated" may simply describe the correct outcome. Code check: with no case notes the warm start degrades to `no_case_notes` (`packages/applications/src/services/consultation/summary/summary.service.ts:524-526`, `live-documentation/degrade-codes.ts:131`) and the REST catch-up now 404s, so the panel shows nothing or the benign "Nothing to summarise" (`apps/admin-console/.../scribe/case-note-column.tsx:386-388, 425`).
+- Reading B: the tester retested a scenario WITH context (previous case notes or a linked previous visit) and expected a real pre-summary. Then it is the defects tracked in BUG-057 (a linked parent gives no input to the warm start: `summary.service.ts:518`, parent read only for a same-day prequel, `harness/same-day-prequel.ts:5-27`) and BUG-068 (manual notes lead to "Unavailable"). Note this is the pre-summary of the SAME comment day as the BUG-009 retest (2026-10-15 09:30), so it is likely the same session.
+- Reading C (low): the fix removed the only thing that ever populated the panel after Stop on some path, e.g. the SSE `presummary` event is cached per consultation and a late joiner is replayed (`live-documentation.service.ts:2700-2740`); the REST catch-up filter does not affect it. Not suspected to be a defect, only listed for completeness.
+
+Hypothesis (medium): Reading B, the same root causes as BUG-057 / BUG-068, not a regression of the snapshot filter. To confirm: ask for the consultation id, then check `GET consultations/<id>/summary/pre-summary/latest`, the `presummary` event payload and the child's `CASE_NOTE` count.
+
+The "Cancel generation" half of the original report was not mentioned in the retest.
+
+## Implementation Plan Extension (retest)
+
+1. Clarify with the tester (owner): the exact scenario, consultation id and expectation (Reading A vs B). If A, close with a comment explaining the empty card is intended and decide whether the empty state should say so (no card at all vs "No previous visit to summarise").
+2. If B: no change in this ticket; track under BUG-057 (parent note as warm-start input) and BUG-068 (degrade cause), then re-test BUG-025's original scenario to prove the snapshot filter still holds (existing tests `ContextItemRepository.findLatestPreSummary.bug025.test.ts`, `summary.service.latest-pre-summary.bug025.test.ts` stay green).
+3. Optional guard test (console): fresh consultation, `GET .../pre-summary/latest` 404 and `presummary` event `no_case_notes` => no `ready` AI badge; panel is empty or benign.
+
+Verification: `pnpm --filter @arcaai/domains test ContextItemRepository`, `pnpm --filter @arcaai/applications test src/services/consultation/summary`, `pnpm --filter @arcaai/admin-console test src/features/playground-consultation/components/scribe`.
+
 ## Change History
 
 - 2026-10-11 — Final verification against the deployed cluster passed; status Completed.
 
 - 2026-10-06 — Ticket created from GitHub issue #25 (read-only investigation).
 - 2026-10-11 — Fixed (live snapshot filtered out of latest pre-summary; clearer refused-cancel message); tests, typecheck, lint, live API check green. Status Review.
+- 2026-10-30 — Reopened (Status In Progress): tester retest comment on 2026-10-15 ("No pre-summary is generated"). Added "Retest Failure" section with the readings of the report, hypotheses with code references and a plan extension; clarification from the tester needed; overlap with BUG-009 retest, BUG-057 and BUG-068. Read-only; no code changed.
