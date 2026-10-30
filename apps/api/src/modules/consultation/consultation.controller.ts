@@ -1086,8 +1086,7 @@ export class ConsultationController {
   @ApiResponse({ status: 404, description: 'Consultation not found' })
   @ApiResponse({
     status: 409,
-    description:
-      "TASK-1102 — `DEPARTMENT_FIXED_AT_OPEN`: the consultation's department is fixed when it is opened and cannot be changed by PATCH.",
+    description: "TASK-1102 — `DEPARTMENT_FIXED_AT_OPEN`: the consultation's department is fixed when it is opened and cannot be changed by PATCH.",
   })
   @ApiResponse({ status: 412, description: 'Optimistic concurrency conflict — re-fetch and try again with the new version.' })
   @ApiResponse({ status: 428, description: 'If-Match header is required for this operation.' })
