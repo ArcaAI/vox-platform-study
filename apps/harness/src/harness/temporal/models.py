@@ -83,12 +83,12 @@ class HarnessDocWorkflowInput(BaseModel):
     # The transcript ContextItem (provenance) + its text (NER + sensor inputs).
     context_item_id: str | None = None
     transcript_text: str = ""
-    # OPTIONAL out-of-band reference to the transcript, carried
-    # ALONGSIDE the inline ``transcript_text`` (never replacing it). Additive-optional
-    # default ⇒ no new workflow command, replay-safe: an old start payload (inline only)
-    # deserializes it to None. The apps/api-facing seam for a future caller to hand the
-    # harness a transcript REF instead of the inline blob; until then the harness threads
-    # ``transcript_text`` inline (ref None) and every consuming activity resolves inline-or-ref.
+    # Out-of-band reference to the transcript. TASK-1107: ``document:start`` ALWAYS stores a
+    # non-empty transcript in the claim-check store (tenant-prefixed key) and starts the workflow
+    # with ``transcript_text=""`` + this ref, so PHI never enters unencrypted workflow history.
+    # ``transcript_text`` stays on the model for histories recorded before that (inline, ref None)
+    # — additive-optional ⇒ no new workflow command, replay-safe. Every consuming activity
+    # resolves inline-or-ref at its edge.
     transcript_ref: ClaimCheckRef | None = None
     # (consent-abac Phase 4) — the consultation's external patient id
     # (``Consultation.patientId``), threaded through to the ``call_mcp_tool``/
