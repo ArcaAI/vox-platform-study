@@ -27,7 +27,6 @@ const sdk = vi.hoisted(() => ({
   // TASK-891 OD-5: `useSelectableAsrAgents` is no longer called by the screen — the workflow
   // picked at open already names the ASR agent, so its double was removed along with the
   // Transcription agent dropdown it used to feed.
-  selectableWorkflows: null as any,
   governingWorkflow: null as any,
 }));
 /* eslint-enable @typescript-eslint/no-explicit-any -- end of the SDK-double block */
@@ -40,7 +39,6 @@ vi.mock('@arcaai/vox', () => ({
   useUserSettings: () => sdk.userSettings,
   useArcaLiveSummary: () => sdk.liveSummary,
   useArcaSttLanguageModes: () => ({ modes: [], isLoading: false, error: null, refresh: vi.fn(async () => undefined) }),
-  useSelectableConsultationWorkflows: () => sdk.selectableWorkflows,
   useConsultationWorkflow: () => sdk.governingWorkflow,
 }));
 
@@ -50,14 +48,23 @@ const WORKFLOWS = [
   { slug: 'arcaai_consultation_ner', name: 'Consultation with Medical NER', description: null, isTenantDefault: false },
 ];
 
-function makeSelectableWorkflows(workflows: typeof WORKFLOWS | null = WORKFLOWS, isLoading = false) {
-  return {
-    workflows,
-    tenantDefault: workflows?.find((workflow) => workflow.isTenantDefault) ?? null,
-    isLoading,
-    error: null,
-    refresh: vi.fn(async () => workflows),
-  };
+/**
+ * TASK-1102: the picker reads `GET consultations/workflows?departmentId=` through the BFF (it must be
+ * scoped to the department being opened), so the list is served by the fetch stub, not an SDK double.
+ * `null` = the read fails (the picker fails open).
+ */
+const world = vi.hoisted(() => ({ workflows: null as null | Array<Record<string, unknown>> | 'fail', departments: [] as Array<Record<string, unknown>> }));
+
+/** Answers the personalization / department reads the workspace makes; null = not one of them. */
+function personalizationResponse(path: string): Response | null {
+  if (path === '/api/hope/consultations/workflows') {
+    return world.workflows === 'fail' ? Response.json({ message: 'down' }, { status: 503 }) : Response.json({ data: world.workflows ?? [] });
+  }
+  if (path === '/api/hope/users/me/departments') return Response.json(world.departments);
+  if (/^\/api\/hope\/consultations\/[^/]+\/(document-template|document-templates\/selectable|writing-style)$/.test(path)) {
+    return Response.json({ message: 'not under test' }, { status: 404 });
+  }
+  return null;
 }
 
 function makeGoverningWorkflow(overrides: Record<string, unknown> = {}) {
@@ -174,7 +181,7 @@ function stubFetch(sessionOverrides: Parameters<typeof session>[0] = {}, consent
       if (path === '/api/hope/admin/consent-grants') {
         return Response.json({ data: consentGrants, count: consentGrants.length, page: 1, limit: 50 });
       }
-      throw new Error(`Unhandled fetch: ${path}`);
+      return personalizationResponse(path) ?? Promise.reject(new Error(`Unhandled fetch: ${path}`));
     }),
   );
 }
@@ -192,7 +199,8 @@ beforeEach(() => {
   sdk.storeApi = { getState: () => ({}) };
   sdk.userSettings = makeUserSettings();
   sdk.liveSummary = { snapshot: null, status: 'idle', error: null, start: vi.fn(), stop: vi.fn() };
-  sdk.selectableWorkflows = makeSelectableWorkflows();
+  world.workflows = WORKFLOWS;
+  world.departments = [];
   sdk.governingWorkflow = makeGoverningWorkflow();
 });
 
@@ -345,7 +353,7 @@ describe('ConsultationDemoScreen (scribe workspace)', () => {
           const path = new URL(String(input), 'http://test.local').pathname;
           if (path === '/api/auth/session') return Response.json(session());
           if (path === '/api/hope/admin/consent-grants') return new Response('{"message":"Forbidden"}', { status: 403 });
-          throw new Error(`Unhandled fetch: ${path}`);
+          return personalizationResponse(path) ?? Promise.reject(new Error(`Unhandled fetch: ${path}`));
         }),
       );
       renderWithProviders(<ConsultationDemoScreen />);
@@ -408,7 +416,7 @@ describe('ConsultationDemoScreen — workflow selection and governance', () => {
     renderWithProviders(<ConsultationDemoScreen />);
     await openNewForm();
 
-    fireEvent.keyDown(screen.getByLabelText(/^workflow$/i), { key: 'ArrowDown' });
+    fireEvent.keyDown(await screen.findByLabelText(/^workflow$/i), { key: 'ArrowDown' });
     const options = await screen.findAllByRole('option');
     fireEvent.click(options[2]);
 
@@ -424,11 +432,11 @@ describe('ConsultationDemoScreen — workflow selection and governance', () => {
 
   it('omits the slug entirely when the tenant has published none (the platform default governs)', async () => {
     stubFetch();
-    sdk.selectableWorkflows = makeSelectableWorkflows([]);
+    world.workflows = [];
     renderWithProviders(<ConsultationDemoScreen />);
     await openNewForm();
 
-    expect(screen.getByText(/no published workflows/i)).toBeTruthy();
+    expect(await screen.findByText(/no published workflows/i)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-901' } });
     fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
 
@@ -438,11 +446,11 @@ describe('ConsultationDemoScreen — workflow selection and governance', () => {
 
   it('a failed discovery read never blocks the open (fail-open, and it says so)', async () => {
     stubFetch();
-    sdk.selectableWorkflows = makeSelectableWorkflows(null);
+    world.workflows = 'fail';
     renderWithProviders(<ConsultationDemoScreen />);
     await openNewForm();
 
-    expect(screen.getByText(/workflow selection unavailable/i)).toBeTruthy();
+    expect(await screen.findByText(/workflow selection unavailable/i)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-902' } });
     fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
 
@@ -575,7 +583,7 @@ describe('ConsultationDemoScreen — harness-progress terminal signal (TASK-932 
           // drives stays "not yet".
           return Response.json({}, { status: 404 });
         }
-        throw new Error(`Unhandled fetch: ${call.method} ${path} (summary/latest calls so far: ${summaryLatestCalls})`);
+        return personalizationResponse(path) ?? Promise.reject(new Error(`Unhandled fetch: ${call.method} ${path} (summary/latest calls so far: ${summaryLatestCalls})`));
       }),
     );
     return calls;
@@ -614,5 +622,103 @@ describe('ConsultationDemoScreen — harness-progress terminal signal (TASK-932 
         latestSummaryCallsBeforeSignal,
       ),
     );
+  });
+});
+
+/**
+ * TASK-1102 — the department is chosen at open (defaulting to the doctor's own), the workflow picker
+ * is scoped to it, and the note-template pick rides `summary/async`.
+ */
+describe('ConsultationDemoScreen — department-aware open and template choice (TASK-1102)', () => {
+  interface Call {
+    url: string;
+    search: string;
+    method: string;
+    body: unknown;
+  }
+
+  /** The generate job streams its progress over SSE; nothing here asserts on the stream. */
+  class InertEventSource {
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    onerror: (() => void) | null = null;
+    onopen: (() => void) | null = null;
+    addEventListener(): void {}
+    removeEventListener(): void {}
+    close(): void {}
+  }
+
+  beforeEach(() => {
+    vi.stubGlobal('EventSource', InertEventSource);
+  });
+
+  function stubPersonalizationFetch(): Call[] {
+    const calls: Call[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(String(input), 'http://test.local');
+        const path = url.pathname;
+        const method = init?.method ?? 'GET';
+        calls.push({ url: path, search: url.search, method, body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+        if (path === '/api/auth/session') return Response.json(session());
+        if (path === '/api/hope/admin/consent-grants') return Response.json({ data: [activeDocumentationGrant('P-448')], count: 1, page: 1, limit: 50 });
+        if (path === '/api/hope/consultations/c-1/document-templates/selectable') {
+          return Response.json({
+            data: [
+              { slug: 'soap_note', name: 'SOAP note', tier: 'tenant', visitTypeKeys: [''], isTenantDefault: true },
+              { slug: 'surg_soap', name: 'Surgical SOAP', tier: 'catalog', visitTypeKeys: [], isTenantDefault: false },
+            ],
+            departmentId: 'dept-derm',
+            overrideSlug: null,
+          });
+        }
+        if (path === '/api/hope/consultations/c-1/document-template') {
+          return Response.json({ slug: 'soap_note', name: 'SOAP note', versionNumber: 1, documentTemplateVersionId: 'v1', resolvedFrom: 'tenant', resolvedVia: 'tenant-default', matchedVisitTypeKey: null, visitTypeKey: 'new-visit', overrideSlug: null, enforced: false });
+        }
+        if (path === '/api/hope/consultations/c-1/writing-style') {
+          return Response.json({ resolvedFrom: 'none', profileKind: null, profileId: null, styleApplied: false, rulesApplied: false });
+        }
+        if (path === '/api/hope/consultations/c-1' && method === 'GET') return Response.json({ id: 'c-1', patientId: 'P-448', status: 'OPEN', departmentId: 'dept-derm' }, { headers: { etag: '"3"' } });
+        if (path === '/api/hope/consultations/c-1/summary/async') return Response.json({ jobId: 'job-1', status: 'pending' });
+        if (path === '/api/hope/consultations/c-1/summary/latest' || path === '/api/hope/consultations/c-1/summary/pre-summary/latest') return Response.json({}, { status: 404 });
+        if (path === '/api/hope/consultations/c-1/documents/sections') return Response.json([]);
+        if (path === '/api/auth/stream-ticket') return Response.json({ ticket: 't', expiresAt: Date.now() + 30_000, scope: (calls.at(-1)?.body as { scope: string }).scope });
+        if (path.startsWith('/api/hope/consultations/jobs/')) return Response.json({ jobId: 'job-1', status: 'pending' });
+        return personalizationResponse(path) ?? Promise.reject(new Error(`Unhandled fetch: ${method} ${path}`));
+      }),
+    );
+    return calls;
+  }
+
+  it('opens in the default department and scopes the workflow picker to it', async () => {
+    world.departments = [
+      { id: 'ud-1', departmentId: 'dept-derm', departmentName: 'Dermatology', isPrimary: true },
+      { id: 'ud-2', departmentId: 'dept-surg', departmentName: 'Surgery', isPrimary: false },
+    ];
+    const calls = stubPersonalizationFetch();
+    renderWithProviders(<ConsultationDemoScreen />);
+    await screen.findByRole('region', { name: /consultations/i });
+    fireEvent.click(screen.getByRole('button', { name: /^new$/i }));
+
+    await waitFor(() => expect(calls.some((call) => call.url === '/api/hope/consultations/workflows' && call.search === '?departmentId=dept-derm')).toBe(true));
+    expect((await screen.findByLabelText(/^department/i)).textContent).toContain('Dermatology');
+
+    fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-910' } });
+    fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
+    await waitFor(() => expect(sdk.arca.session.open).toHaveBeenCalledWith(expect.objectContaining({ patientId: 'P-910', departmentId: 'dept-derm' })));
+  });
+
+  it('sends the picked note template with the generate request, then clears the pick', async () => {
+    const calls = stubPersonalizationFetch();
+    renderWithProviders(<ConsultationDemoScreen />);
+    await openConsultation();
+
+    const picker = (await screen.findByLabelText('Note template')) as HTMLSelectElement;
+    fireEvent.change(picker, { target: { value: 'surg_soap' } });
+    fireEvent.click(await screen.findByRole('button', { name: /generate note/i }));
+
+    await waitFor(() => expect(calls.some((call) => call.url === '/api/hope/consultations/c-1/summary/async')).toBe(true));
+    expect(calls.find((call) => call.url === '/api/hope/consultations/c-1/summary/async')?.body).toEqual({ documentTemplateSlug: 'surg_soap' });
+    await waitFor(() => expect((screen.getByLabelText('Note template') as HTMLSelectElement).value).toBe('__auto__'));
   });
 });

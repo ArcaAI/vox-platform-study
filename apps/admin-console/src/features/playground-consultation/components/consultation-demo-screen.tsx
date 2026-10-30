@@ -30,7 +30,6 @@ import {
   useArcaLiveSummary,
   useArcaSttLanguageModes,
   useConsultationWorkflow,
-  useSelectableConsultationWorkflows,
   useStoreApi,
 } from '@arcaai/vox';
 import { toast } from 'sonner';
@@ -46,10 +45,12 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import {
   getLatestSummary,
+  personalizationErrorCode,
   playgroundConsultationKeys,
   useCancelConsultationJob,
   useConfirmDocumentSection,
   useConsultationLoopStream,
+  useDepartmentWorkflows,
   useGenerateSummaryAsync,
   useHarnessAssuranceStream,
   useHarnessProgressStream,
@@ -80,6 +81,7 @@ import { useLiveMetrics } from '../hooks/use-live-metrics';
 import { useNoteEditor, type EditableDraft } from '../hooks/use-note-editor';
 import { CaseNoteColumn } from './scribe/case-note-column';
 import { ConsultationsColumn, type ConsultationListRow } from './scribe/consultations-column';
+import { NotePersonalizationPanel } from './scribe/note-personalization-panel';
 import type { OpenConsultationOptions } from './scribe/consultations-column';
 import { cancelGenerationErrorMessage } from '../lib/cancel-generation-error';
 import { deriveSummaryLanguages } from '../lib/summary-languages';
@@ -265,6 +267,11 @@ function ScribeWorkspace() {
   // tenant default would have sent a slug on every open and silently overridden a DEPARTMENT
   // assignment — `isTenantDefault` describes the tenant tier, not this consultation.
   const [workflowChoice, setWorkflowChoice] = useState('');
+  // TASK-1102 (OD-5) — the document template picked for the NEXT generation: `undefined` leaves the
+  // consultation's sticky choice alone, `null` is "use the default" (clears it), a slug sets it.
+  const [templateChoice, setTemplateChoice] = useState<string | null | undefined>(undefined);
+  // A generate answered 403 TEMPLATE_CHOICE_NOT_ALLOWED: only the consultation's doctor may choose.
+  const [choiceNotAllowed, setChoiceNotAllowed] = useState(false);
   /**
    * TASK-932 §3.7 — the consultation's SPOKEN (source) language, declared at OPEN. TASK-1001 OD-12:
    * it never chooses the language the NOTE is written in — that is the tenant's output-language
@@ -284,21 +291,24 @@ function ScribeWorkspace() {
   const [selectedCitationId, setSelectedCitationId] = useState<string | null>(null);
 
   const departments = useScopingDepartments();
+  const departmentList = departments.data ?? [];
+  // TASK-1102 OD-11 — the department the consultation opens in: the clinician's pick, else their
+  // default department, else the only one they have. With several departments and no default it stays
+  // empty and the column asks (DEPARTMENT_REQUIRED).
+  const defaultDepartment = departmentList.find((department) => department.isPrimary) ?? (departmentList.length === 1 ? departmentList[0] : undefined);
+  const effectiveDepartmentId = departmentId || defaultDepartment?.id || '';
   /**
-   * the selectable workflow set and the governing read-back, both from
-   * and both previously uncalled anywhere in the console.
+   * the selectable workflow set: the effective department's set plus the tenant's (OD-12), read from
+   * the BFF rather than the SDK hook so it can be scoped to the department being opened.
    *
    * `workflows.workflows` is deliberately tri-state (`null` could-not-ask vs `[]` none
-   * published) and both hooks fail OPEN — a discovery read must never stop a consultation.
-   * Nothing is preselected: the default is to send no slug and let the assignment cascade
-   * decide. `tenantDefault` is surfaced in the picker as a HINT about the tenant tier.
+   * published) and the read fails OPEN — a discovery read must never stop a consultation.
+   * Nothing is sent by default: the assignment cascade decides, and the picker NAMES the default.
    *
    * TASK-891 OD-5 — this is now the ONLY selector in the workspace: it names the ASR agent,
-   * the partial/finalize summarization agents and the DNA writing-style redaction agent. The
-   * former separate ASR-agent and DNA-writing-style pickers (`useSelectableAsrAgents`,
-   * `useDnaStyleOptions`) were removed from this screen along with their footer dropdowns.
+   * the partial/finalize summarization agents and the DNA writing-style redaction agent.
    */
-  const selectableWorkflows = useSelectableConsultationWorkflows();
+  const selectableWorkflows = useDepartmentWorkflows(effectiveDepartmentId, !departments.isLoading);
 
   const recordingStart = useStartRecording();
   const recordingStop = useStopRecording();
@@ -398,6 +408,13 @@ function ScribeWorkspace() {
   const draftId = draft.data?.id ?? null;
   const provenance = useSummaryProvenance(consultationId, draftId, !!draftId);
   const transcripts = useTranscriptions(consultationId, !!draftId);
+
+  // TASK-1102 — a note written by the harness (not by this screen's Generate) stamps its template and
+  // writing-style provenance too: re-read the chips whenever a new draft lands.
+  useEffect(() => {
+    if (consultationId && draftId) void queryClient.invalidateQueries({ queryKey: playgroundConsultationKeys.personalization(consultationId) });
+  }, [consultationId, draftId, queryClient]);
+
   /**
    * W3 — the PERSISTED NER aggregate. `useNamedEntities` has existed since this feature
    * was written and had ZERO callers, so `GET :id/named-entities` was never read: once
@@ -486,6 +503,8 @@ function ScribeWorkspace() {
     harnessTerminalHandledRef.current = false;
     setAwaitingFinalizeSince(null);
     setApproved(false);
+    setTemplateChoice(undefined);
+    setChoiceNotAllowed(false);
     setSelectedCitationId(null);
     setAcceptedProposals([]);
     metrics.reset();
@@ -657,6 +676,7 @@ function ScribeWorkspace() {
   const summaryJob = useSummaryJobProgress(summaryJobId, {
     onTerminal: (job) => {
       setSummaryJobId(null);
+      if (consultationId) refreshPersonalization(consultationId);
       // TASK-1050: a guardrail outcome is shown in the note column (block) or the modal (warning),
       // not as the generic failure toast.
       if (guardrail.handleJobTerminal(job)) return;
@@ -667,17 +687,43 @@ function ScribeWorkspace() {
     },
   });
 
+  function refreshPersonalization(id: string) {
+    void queryClient.invalidateQueries({ queryKey: playgroundConsultationKeys.personalization(id) });
+  }
+
   function handleGenerate() {
     if (!consultation) return;
-    // TASK-891 OD-5 — no more `dnaStyleId`: the workflow's DNA writing-style redaction agent
-    // (authored from the doctor's own DNA writing-style report) applies at finalize, per the
-    // workflow that governs this consultation — not a per-generation override from this screen.
+    // TASK-891 OD-5 — no more `dnaStyleId`: the writing style is chosen by tier (doctor, department
+    // house style, hospital style) and reported as provenance beside the note.
+    //
+    // TASK-1102 — the template pick rides the request: a slug sets the sticky choice, `null` clears it.
+    const body = templateChoice === undefined ? undefined : { documentTemplateSlug: templateChoice };
     summaryAsync.mutate(
-      { consultationId: consultation.id },
+      { consultationId: consultation.id, body },
       {
-        onSuccess: (job) => setSummaryJobId(job.jobId),
+        onSuccess: (job) => {
+          setSummaryJobId(job.jobId);
+          setTemplateChoice(undefined);
+          refreshPersonalization(consultation.id);
+        },
         onError: (error) => {
           if (guardrail.handleError(error)) return;
+          const code = personalizationErrorCode(error);
+          if (code === 'TEMPLATE_CHOICE_NOT_ALLOWED') {
+            setChoiceNotAllowed(true);
+            setTemplateChoice(undefined);
+            toast.error('Only the consultation\u2019s doctor can choose its note template.');
+            return;
+          }
+          if (code === 'CONSULTATION_APPROVED') {
+            toast.error('This consultation is approved, so its note template can no longer be changed.');
+            return;
+          }
+          if (code === 'TEMPLATE_NOT_SELECTABLE') {
+            toast.error('That template is no longer available for this consultation. Pick another.');
+            refreshPersonalization(consultation.id);
+            return;
+          }
           toast.error(errorMessage(error, 'Note generation failed'));
         },
       },
@@ -851,8 +897,12 @@ function ScribeWorkspace() {
               // same silent blank.
               departmentsLoading={departments.isLoading}
               departmentsError={departments.isError}
-              selectedDepartmentId={departmentId}
-              onDepartmentChange={setDepartmentId}
+              selectedDepartmentId={effectiveDepartmentId}
+              // A workflow belongs to a department's set: changing the department drops the pick.
+              onDepartmentChange={(next) => {
+                setDepartmentId(next);
+                setWorkflowChoice('');
+              }}
               // The workflow the clinician picks at open. Tri-state by design: `null` reaches
               // the column as "could not read", as "none published" (rule 11 §5).
               workflows={selectableWorkflows.workflows}
@@ -941,6 +991,17 @@ function ScribeWorkspace() {
               confirmSectionPending={confirmSection.isPending}
               preSummary={preSummaryStream.preSummary}
               isRevisit={Boolean(consultation?.parentConsultationId)}
+              personalizationSlot={
+                <NotePersonalizationPanel
+                  consultationId={consultationId}
+                  status={consultation?.status}
+                  approved={approved || normalizeScribeStatus(consultation?.status)?.status === 'APPROVED'}
+                  departments={departmentList}
+                  templateChoice={templateChoice}
+                  onTemplateChoiceChange={setTemplateChoice}
+                  choiceNotAllowed={choiceNotAllowed}
+                />
+              }
             />
           </ResizablePanel>
         </ResizablePanelGroup>

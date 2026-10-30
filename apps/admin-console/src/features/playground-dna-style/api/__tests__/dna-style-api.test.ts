@@ -13,6 +13,7 @@ import {
   eraseMyReport,
   eraseMyStyle,
   generateMyStyle,
+  listMyDepartments,
   getDnaIngestJobStatus,
   getDnaJobStatus,
   getDnaSettings,
@@ -239,5 +240,35 @@ describe('playground dna style client', () => {
     const status = await getDnaIngestJobStatus('ingest-job-1');
     expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(['GET /api/hope/dna-writing-styles/ingest/jobs/ingest-job-1']);
     expect(status.status).toBe('processing');
+  });
+});
+
+// TASK-1102 — a doctor keeps one profile per department plus a general one.
+describe('department profiles (TASK-1102)', () => {
+  it('reads the caller departments from users/me/departments (id, name, default)', async () => {
+    const calls = installFetchMock(() =>
+      Response.json([
+        { id: 'ud-1', departmentId: 'dept-a', departmentName: 'Cardiology', isPrimary: true },
+        { id: 'ud-2', departmentId: 'dept-b', departmentCode: 'SURG', isPrimary: false },
+      ]),
+    );
+    const departments = await listMyDepartments();
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(['GET /api/hope/users/me/departments']);
+    expect(departments).toEqual([
+      { id: 'dept-a', name: 'Cardiology', isPrimary: true },
+      { id: 'dept-b', name: 'SURG', isPrimary: false },
+    ]);
+  });
+
+  it('sends departmentId on generate and on ingest, and nothing when the general profile is meant', async () => {
+    const calls = installFetchMock(() => Response.json({ jobId: 'j-1', status: 'queued' }));
+    await generateMyStyle({ departmentId: 'dept-a' });
+    await generateMyStyle({});
+    await ingestDnaWritingSamples({ departmentId: 'dept-a', items: [{ text: 'x', writtenAt: '2026-08-01T00:00:00.000Z' }] });
+    expect(calls.map((call) => call.body)).toEqual([
+      { departmentId: 'dept-a' },
+      {},
+      { departmentId: 'dept-a', items: [{ text: 'x', writtenAt: '2026-08-01T00:00:00.000Z' }] },
+    ]);
   });
 });

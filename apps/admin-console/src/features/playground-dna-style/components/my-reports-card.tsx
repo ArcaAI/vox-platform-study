@@ -15,8 +15,33 @@ import { formatDateTime } from '@/shared/format';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useEraseMyReport, useMyReports, useMyVersions, useSetDefaultReport } from '../api';
-import type { DnaVersion } from '../api/types';
+import type { DnaReport, DnaVersion } from '../api/types';
+import type { DnaDepartmentOption } from '../api';
 import { erasureSummary } from './dna-erasure-card';
+
+interface ReportGroup {
+  departmentId: string | null;
+  label: string;
+  reports: DnaReport[];
+}
+
+/** General first, then the departments in the order the doctor's membership list gives them; unknown ids last. */
+function groupByDepartment(rows: readonly DnaReport[], departments: readonly DnaDepartmentOption[]): ReportGroup[] {
+  const byDepartment = new Map<string | null, DnaReport[]>();
+  for (const report of rows) {
+    const key = report.departmentId ?? null;
+    byDepartment.set(key, [...(byDepartment.get(key) ?? []), report]);
+  }
+  const known = departments.map((department) => department.id);
+  const order = [null, ...known, ...[...byDepartment.keys()].filter((key): key is string => key !== null && !known.includes(key))];
+  return order
+    .filter((key) => byDepartment.has(key))
+    .map((key) => ({
+      departmentId: key,
+      label: key === null ? 'General' : (departments.find((department) => department.id === key)?.name ?? 'Another department'),
+      reports: byDepartment.get(key) ?? [],
+    }));
+}
 
 /** GET :reportId/versions — the DnaVersion history, newest first (frame 53). A row selects that version. */
 function VersionTimeline({
@@ -82,11 +107,14 @@ function VersionTimeline({
  */
 export function MyReportsCard({
   reports,
+  departments = [],
   myStyleReportId,
   gated,
   onGate,
 }: {
   reports: ReturnType<typeof useMyReports>;
+  /** TASK-1102 — the doctor's departments, to name each profile group. */
+  departments?: DnaDepartmentOption[];
   myStyleReportId: string | null;
   gated: boolean;
   onGate: () => void;
@@ -155,57 +183,73 @@ export function MyReportsCard({
     body = <EmptyState icon={IconDna} title="No reports yet" description="Generated reports appear here with their version history." />;
   } else {
     const rows = [...reports.data].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    body = (
-      <ul aria-label="My reports" className="flex flex-col">
-        {rows.map((report) => {
-          const isSelected = report.id === selectedId;
-          return (
-            <li key={report.id} className="flex items-center gap-2 border-b py-1.5 last:border-0">
-              <button
-                type="button"
-                aria-label={`Show versions of ${report.id}`}
-                aria-pressed={isSelected}
-                onClick={() => {
-                  setSelected(report.id);
-                  setSelectedVersion(null);
-                }}
-                className={cn(
-                  'focus-visible:ring-ring/50 hover:bg-accent flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 rounded-md px-2 py-1 text-left text-xs focus-visible:ring-[3px] focus-visible:outline-none',
-                  isSelected && 'bg-accent',
-                )}
-              >
-                <span className="font-mono break-all">{report.id}</span>
-                <span className="tabular-nums">v{report.currentVersionNumber}</span>
-                {report.isLatest ? <Badge variant="secondary">Default</Badge> : null}
-                <span className="text-muted-foreground ml-auto shrink-0">{formatDateTime(report.createdAt, 'date')}</span>
-              </button>
-              {!report.isLatest ? (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  aria-label={`Set ${report.id} as default`}
-                  onClick={() => handleSetDefault(report.id, report.version)}
-                  disabled={setDefault.isPending}
-                >
-                  {setDefault.isPending && setDefault.variables?.reportId === report.id ? <Spinner /> : <IconStar aria-hidden />}
-                  Set default
-                </Button>
-              ) : null}
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={`Erase report ${report.id}`}
-                onClick={() => setEraseTarget(report.id)}
-                disabled={gated || erase.isPending}
-                className="text-destructive hover:text-destructive"
-              >
-                {erase.isPending && erase.variables === report.id ? <Spinner /> : <IconTrash aria-hidden />}
-              </Button>
-            </li>
-          );
-        })}
-      </ul>
-    );
+    const renderRow = (report: DnaReport) => {
+      const isSelected = report.id === selectedId;
+      return (
+        <li key={report.id} className="flex items-center gap-2 border-b py-1.5 last:border-0">
+          <button
+            type="button"
+            aria-label={`Show versions of ${report.id}`}
+            aria-pressed={isSelected}
+            onClick={() => {
+              setSelected(report.id);
+              setSelectedVersion(null);
+            }}
+            className={cn(
+              'focus-visible:ring-ring/50 hover:bg-accent flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 rounded-md px-2 py-1 text-left text-xs focus-visible:ring-[3px] focus-visible:outline-none',
+              isSelected && 'bg-accent',
+            )}
+          >
+            <span className="font-mono break-all">{report.id}</span>
+            <span className="tabular-nums">v{report.currentVersionNumber}</span>
+            {report.isLatest ? <Badge variant="secondary">Default</Badge> : null}
+            <span className="text-muted-foreground ml-auto shrink-0">{formatDateTime(report.createdAt, 'date')}</span>
+          </button>
+          {!report.isLatest ? (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label={`Set ${report.id} as default`}
+              onClick={() => handleSetDefault(report.id, report.version)}
+              disabled={setDefault.isPending}
+            >
+              {setDefault.isPending && setDefault.variables?.reportId === report.id ? <Spinner /> : <IconStar aria-hidden />}
+              Set default
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`Erase report ${report.id}`}
+            onClick={() => setEraseTarget(report.id)}
+            disabled={gated || erase.isPending}
+            className="text-destructive hover:text-destructive"
+          >
+            {erase.isPending && erase.variables === report.id ? <Spinner /> : <IconTrash aria-hidden />}
+          </Button>
+        </li>
+      );
+    };
+    // TASK-1102 — a doctor keeps a GENERAL profile plus one per department. Group by department when any
+    // report names one; otherwise render the single flat list the screen always had.
+    const groups = groupByDepartment(rows, departments);
+    body =
+      groups.length === 1 && groups[0]!.departmentId === null ? (
+        <ul aria-label="My reports" className="flex flex-col">
+          {rows.map(renderRow)}
+        </ul>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {groups.map((group) => (
+            <section key={group.departmentId ?? 'general'} className="flex flex-col gap-1">
+              <h3 className="text-muted-foreground text-xs font-medium">{group.label}</h3>
+              <ul aria-label={`My reports: ${group.label}`} className="flex flex-col">
+                {group.reports.map(renderRow)}
+              </ul>
+            </section>
+          ))}
+        </div>
+      );
   }
 
   return (

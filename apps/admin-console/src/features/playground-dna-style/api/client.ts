@@ -146,3 +146,23 @@ export function ingestDnaWritingSamples(body: IngestDnaWritingSamplesRequest): P
 export function getDnaIngestJobStatus(jobId: string): Promise<DnaIngestJobStatus> {
   return getJson(`${BASE}/ingest/jobs/${encodeURIComponent(jobId)}`);
 }
+
+/** One of the caller's own departments (`GET users/me/departments`). */
+export interface DnaDepartmentOption {
+  id: string;
+  name: string;
+  isPrimary: boolean;
+}
+
+interface UserDepartmentRow {
+  departmentId: string;
+  departmentName?: string;
+  departmentCode?: string;
+  isPrimary?: boolean;
+}
+
+/** TASK-1102 — the departments a profile can be built for: the caller's own memberships. */
+export async function listMyDepartments(): Promise<DnaDepartmentOption[]> {
+  const rows = await getJson<UserDepartmentRow[]>('users/me/departments');
+  return rows.map((row) => ({ id: row.departmentId, name: row.departmentName ?? row.departmentCode ?? row.departmentId, isPrimary: row.isPrimary === true }));
+}

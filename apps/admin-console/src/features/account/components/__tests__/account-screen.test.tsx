@@ -114,6 +114,8 @@ function happyHandler(overrides: { settings?: () => Response; session?: SafeSess
       return Response.json(PREFERENCES);
     }
     if (url.includes('/users/me/departments')) return Response.json(overrides.departments ?? []);
+    if (url.includes('/users/me/document-template-assignments')) return Response.json([]);
+    if (url.includes('/tenants/me/document-templates')) return Response.json({ data: [], departmentId: null, overrideSlug: null });
     throw new Error(`Unexpected fetch in test: ${method} ${url}`);
   };
 }
@@ -254,5 +256,11 @@ describe('AccountScreen', () => {
 
     expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
     expect(screen.queryByRole('region', { name: 'Identity' })).toBeNull();
+  });
+
+  it('mounts the My note templates section (TASK-1102)', async () => {
+    stubFetch(happyHandler());
+    renderWithProviders(<AccountScreen />);
+    expect(await screen.findByRole('region', { name: 'My note templates' })).toBeDefined();
   });
 });

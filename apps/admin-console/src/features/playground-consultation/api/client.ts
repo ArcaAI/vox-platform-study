@@ -64,15 +64,18 @@ interface UserDepartmentAssignment {
   departmentId: string;
   departmentName?: string;
   departmentCode?: string;
+  /** The doctor's default department (TASK-1102 OD-11). */
+  isPrimary?: boolean;
 }
 
-export async function listScopingDepartments(): Promise<Array<{ id: string; name: string }>> {
+export async function listScopingDepartments(): Promise<Array<{ id: string; name: string; isPrimary: boolean }>> {
   const assignments = await getJson<UserDepartmentAssignment[]>('users/me/departments');
   return assignments.map((assignment) => ({
     // The consultation is opened with the DEPARTMENT id, never the assignment
     // row id — the gateway would not recognise the latter.
     id: assignment.departmentId,
     name: assignment.departmentName ?? assignment.departmentCode ?? assignment.departmentId,
+    isPrimary: assignment.isPrimary === true,
   }));
 }
 

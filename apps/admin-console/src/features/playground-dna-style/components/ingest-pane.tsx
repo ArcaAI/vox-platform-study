@@ -17,6 +17,7 @@ import { StatusDot } from '@arcaai/ui/components/metrics/status-dot';
 import { GatewayError } from '@/shared/api';
 import { formatDateTime, formatNumber } from '@/shared/format';
 import { EmptyState } from '@/shared/state/empty-state';
+import { gatewayErrorCode } from '../api/error-code';
 import { DNA_INGEST_LIMITS, DNA_WRITING_SAMPLE_KINDS, useDnaIngestJobProgress, useIngestDnaWritingSamples } from '../api';
 import type {
   DnaIngestWindow,
@@ -262,7 +263,7 @@ function IngestProgressStrip({ jobId, progress }: { jobId: string; progress: Use
  * Naming one is the one path that lets a non-clinical admin submit anyway, so the gate only
  * blocks the button when BOTH conditions hold: not acting as a doctor, and no clinician named.
  */
-export function IngestPane({ gated, onGate }: { gated: boolean; onGate: () => void }) {
+export function IngestPane({ gated, onGate, departmentId = '', scopeLabel }: { gated: boolean; onGate: () => void; departmentId?: string; scopeLabel?: string }) {
   const ingest = useIngestDnaWritingSamples();
 
   const [clinicianUserId, setClinicianUserId] = useState('');
@@ -350,6 +351,8 @@ export function IngestPane({ gated, onGate }: { gated: boolean; onGate: () => vo
     }
     const body: IngestDnaWritingSamplesRequest = { items: samples.map(toWireSample) };
     if (clinicianUserId.trim()) body.clinicianUserId = clinicianUserId.trim();
+    // TASK-1102 — the department profile these samples build; absent = the general profile.
+    if (departmentId) body.departmentId = departmentId;
 
     ingest.mutate(body, {
       onSuccess: (job) => {
@@ -360,6 +363,10 @@ export function IngestPane({ gated, onGate }: { gated: boolean; onGate: () => vo
         toast.success(`Queued ${plural(job.acceptedItems, 'sample')} for analysis`);
       },
       onError: (error) => {
+        if (gatewayErrorCode(error) === 'DEPARTMENT_NOT_ASSIGNED') {
+          toast.error('You are not a member of that department. Choose one of yours.');
+          return;
+        }
         if (error instanceof GatewayError && error.status === 403) {
           onGate();
           return;
@@ -385,6 +392,12 @@ export function IngestPane({ gated, onGate }: { gated: boolean; onGate: () => vo
           <span className="text-foreground font-medium">Generate from my notes</span> above, these do not need to already be context items; each
           sample carries its own written-at date, which orders the corpus and decides what survives if the batch is too large.
         </p>
+
+        {scopeLabel ? (
+          <p className="text-muted-foreground text-xs">
+            These samples build your <span className="text-foreground font-medium">{scopeLabel}</span> profile.
+          </p>
+        ) : null}
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">

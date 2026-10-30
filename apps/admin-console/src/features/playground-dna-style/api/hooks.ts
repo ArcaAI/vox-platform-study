@@ -14,6 +14,7 @@ import {
   getMyRedactionRules,
   getMyStyle,
   ingestDnaWritingSamples,
+  listMyDepartments,
   listMyReports,
   listMyVersions,
   setDefaultReport,
@@ -37,6 +38,11 @@ export function useMyStyle() {
 
 export function useMyReports() {
   return useQuery({ queryKey: playgroundDnaKeys.reports(), queryFn: listMyReports });
+}
+
+/** TASK-1102 — the caller's own departments, for choosing which profile to build and for grouping reports. */
+export function useMyDepartments() {
+  return useQuery({ queryKey: playgroundDnaKeys.departments(), queryFn: listMyDepartments });
 }
 
 /** The caller's decrypted DNA redaction rule set (always `{ rules: [] }`+). */

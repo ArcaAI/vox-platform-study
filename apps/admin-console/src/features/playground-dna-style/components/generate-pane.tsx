@@ -82,6 +82,7 @@ export function GeneratePane({
   activeJobId,
   progress,
   guardrail = null,
+  scopeLabel,
 }: {
   samplesText: string;
   onSamplesTextChange: (value: string) => void;
@@ -92,6 +93,8 @@ export function GeneratePane({
   progress: UseDnaJobProgressResult;
   /** TASK-1050: the guardrail outcome of the last generation (block panel with retry, or warnings). */
   guardrail?: DnaGuardrailState | null;
+  /** TASK-1102 — which profile the generation builds ("general" or a department). */
+  scopeLabel?: string;
 }) {
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -121,6 +124,11 @@ export function GeneratePane({
               className="resize-none text-sm"
             />
             <p className="text-muted-foreground text-xs">Leave empty to analyze your recent context items instead of pasted samples.</p>
+            {scopeLabel ? (
+              <p className="text-muted-foreground text-xs">
+                Builds your <span className="text-foreground font-medium">{scopeLabel}</span> profile.
+              </p>
+            ) : null}
           </div>
           <div className="flex items-center justify-end gap-2">
             {gated ? <span className="text-muted-foreground text-xs">Requires acting as a doctor</span> : null}

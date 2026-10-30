@@ -486,8 +486,8 @@ describe('clinician-plane scoping catalogs (P-4)', () => {
     // `departmentId` is the id the consultation is opened with — NOT the
     // assignment row id, which would be meaningless to the gateway.
     expect(departments).toEqual([
-      { id: 'dept-derm', name: 'Dermatology' },
-      { id: 'dept-gp', name: 'GP' },
+      { id: 'dept-derm', name: 'Dermatology', isPrimary: true },
+      { id: 'dept-gp', name: 'GP', isPrimary: false },
     ]);
   });
 

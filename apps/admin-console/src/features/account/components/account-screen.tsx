@@ -23,6 +23,7 @@ import { ErrorState } from '@/shared/state/error-state';
 import type { UserSetting } from '@/features/users/api/types';
 import { useMyDepartments, useMyPreferences, useMySettings, useUpdateMyPreferences, useUpdateMySetting } from '../api/hooks';
 import type { WorkflowMode } from '../api/types';
+import { MyNoteTemplatesSection } from './my-note-templates-section';
 
 function initials(username: string): string {
   const parts = username.split(/[^a-zA-Z0-9]+/).filter(Boolean);
@@ -341,6 +342,7 @@ export function AccountScreen() {
               </Card>
             )}
           </section>
+          <MyNoteTemplatesSection />
         </div>
       )}
     </ScreenTemplate>

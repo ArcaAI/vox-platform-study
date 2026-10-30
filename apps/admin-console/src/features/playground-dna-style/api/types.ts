@@ -23,6 +23,12 @@ export interface DnaReport {
   resourceStatus?: 'ENABLED' | 'DISABLED';
   /** Row `_version` for If-Match optimistic concurrency (ETag mirrors it). */
   version: number;
+  /**
+   * TASK-1102 — the department this profile belongs to; null/absent = the doctor's GENERAL profile.
+   * The gateway's `DnaReportResponse` does not carry it yet (backend gap), so every report currently
+   * reads as general until it does.
+   */
+  departmentId?: string | null;
 }
 
 /** DnaVersionResponse — one row of the report's version timeline. */
@@ -46,6 +52,8 @@ export interface GenerateDnaStyleRequest {
   editedSummary?: string;
   /** Historical source item ids seeding a generate-from-history run. */
   sourceIds?: string[];
+  /** TASK-1102 — build the profile for this department (one of the doctor's, else 400 `DEPARTMENT_NOT_ASSIGNED`); omit for the general profile. */
+  departmentId?: string;
 }
 
 /** DNA redaction/rewrite rule (mirrors the harness `RedactionRule` shape). */
@@ -182,6 +190,8 @@ export interface IngestDnaWritingSamplesRequest {
    * reachable only through the Advanced (raw JSON) editor, not the structured form.
    */
   clinicianUserId?: string;
+  /** TASK-1102 — the department profile these samples build (else 400 `DEPARTMENT_NOT_ASSIGNED`); omit for the general profile. */
+  departmentId?: string;
   /** 1..200 items, in any order — the server sorts them by `writtenAt`. */
   items: DnaWritingSample[];
 }
