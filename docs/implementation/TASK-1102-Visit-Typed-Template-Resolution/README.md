@@ -1,12 +1,12 @@
 # TASK-1102 — Tiered personalization: visit-typed document templates and DNA writing style (doctor → department → tenant → default), department workflow sets
 
-**Status:** In Progress · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-03 (2026-10-26) · **Stories:** US-31 (AC1–AC8), US-32-AC5 · **Implements:** [BUG-032](../BUG-032-Doctor-Dept-Hospital-Template-Fallback/README.md) Option A
+**Status:** Review · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-03 (2026-10-26) · **Stories:** US-31 (AC1–AC8), US-32-AC5 · **Implements:** [BUG-032](../BUG-032-Doctor-Dept-Hospital-Template-Fallback/README.md) Option A
 
 ## Summary
 **Goal.** One tier resolver chooses both a note's document template and its writing-style profile per consultation. **Template order:** explicit choice (sticky) → doctor (this department, then general) → department row → department workflow's template → tenant row → tenant workflow's template → tenant `isDefault` → built-in SOAP. **Writing-style order:** doctor → department house style → hospital style → skip. A `resolvedFrom` value is stamped on the note.
 **Also:** departments get workflow sets with one default per visit type. The client sends the department at open, falling back to the doctor's default department. A new `DEPARTMENT_ADMIN` role. Personal templates and the cross-tenant style copy come in later waves.
-**Status.** All owner decisions OD-1 to OD-13 were ruled on 2026-10-30 (see §Owner decisions — revision 2026-10-30). Status: Pending.
-**Next step.** The owner approves the re-cut plan (W0 scout → W1 DB/domain → stage-C contracts → W2 six service/API lanes → W3 SDK + three console lanes → W4 review). Wave 2 (doctor-authored templates) and wave 3 (cross-tenant style copy) follow.
+**Status.** Wave 1 has shipped on `dev-2.3`: W0–W3 plus the W4 review and fix wave, merged 2026-10-31, with a security re-review and one finding fixed. Status: Review.
+**Next step.** The owner confirms completion. Then come the open follow-ups (§Change History 2026-10-31), wave 2 (doctor-authored templates, AC-19) and wave 3 (cross-tenant style copy, AC-20).
 
 ## Requirement Analysis
 
@@ -751,3 +751,41 @@ Also: the resolve preview's "Chosen here" label used `text-primary`, which the c
     - Race wrappers.
     - The edit-capture diff lacks `laneSlug`.
     - The a11y live regions, Label-in-Name, the drawer footer, `required`.
+- 2026-10-31 — **W4 fix wave merged** into `dev-2.3` in the order F-C → F-B → F-A → F-D → F-E (merge commits on top of `871b69c0b`, no conflicts).
+  - **Lanes:**
+    - F-C `06da62a75` — C1–C4: the department-admin limit is decided by policy reach, not the role name; `departmentIds` are accepted only on department-admin assignments; template-assignment reads are scoped; privilege is checked before membership.
+    - F-B `04fa7d128` — B1–B8.
+    - F-A `e27b95b7e` — A1–A8: every DNA path goes through the AC-9 chain, and activating a house style is a transaction that answers 409 `HOUSE_STYLE_ACTIVATION_CONFLICT`.
+    - F-D `4a397acfc` — D1–D9: the OpenAPI 400s and 409, deprecations (removal in R5), the changeset, SDK error helpers.
+    - F-E `6f300bd41` — E1–E10. E1 is partial: the console asks the user to switch the working tenant first.
+  - **Follow-ups** (`95fe179ee`):
+    - The `PATCH consultations/:id` DTO documents `departmentId: null` (nullable) and drops the service's cast.
+    - `EncounterRefinalizeService` is wired with the writing-style resolver and the house-style repository, so refinalize redaction follows the tier chain.
+    - The zero-row table's edit-capture row now records the deliberate W4 B6 change: with no rows, the diff keys on the generation-path template (the workflow's visit-branch template), not the tenant default.
+    - Each has a RED-then-GREEN test.
+  - **Artifacts** regenerated (`22e85b8e9`). The route manifest is unchanged. `api:openapi:check`, `api:portal:check` and `gen:admin:check` all report no drift. A prettier fix on the F-D controller edit is `68302ec35`.
+  - **Security re-review** (R-2 lens):
+    - No cross-tenant leak. C1–C4 are closed (cloned or child roles, mixed policies, `excludedPolicies`, empty `departmentIds`, a foreign department).
+    - Department-admin reads and writes are scoped on every route. The existence-before-privilege ordering is correct. PATCH `departmentId` keeps the membership check and the OPEN-only rule. The migration grants match the seed.
+    - **One finding, fixed** (`7e05f7d82`, RED → GREEN): `workflowSelection` was writable through PATCH or open `metadata`, which let a clinician steer the note template, the realtime lane and ASR to a workflow outside the department's set, bypassing `WORKFLOW_NOT_IN_DEPARTMENT`. `workflowSelection` and `governingEngine` are now server-owned markers, stripped from caller metadata. The server writes them directly on the entity, so dispatch is unaffected.
+    - **Low residuals, recorded:**
+      - with the department resolver unwired, PATCH `null` while OPEN clears the department;
+      - a tenant-owned role already named `DEPARTMENT_ADMIN` would receive the policy link (role names are globally unique);
+      - `visitType` is still client-writable through metadata (pre-existing).
+  - **Gates after the merge:**
+    - API 5561 passed (5 skipped). Domains 2162 passed. vox 3539 passed. vox-node 916 passed.
+    - Console: 5727 passed, 1 failed, an axe test in `ai-providers` that passes alone (load flake; the wave did not touch that feature).
+    - Applications: 21938 passed, 11 failed:
+      - 10 in `turn-contract.e2e-r20.task1092-w6b.test.ts`. Pre-existing: TASK-1106 (`804246cc9`, already in the base) reworked the seed section keys, and the test still reads `treatment_history_response`. None of that test's inputs changed in this wave.
+      - 1 in `realtime-executor.test.ts`, which passes alone.
+    - The consultation suites rerun after the marker fix: green except that same TASK-1106 file.
+    - Lint: no errors and no new warnings in the touched packages.
+  - **E2e** (`RESET_DB=false`, test stack): task-1102 T12 + T13, the task-776 authz matrix and task-933 gave 62 passed, 1 skipped (`apps/stt` not running), 1 failed. The failure is task-933's governing-run check: every `WorkflowRun` ends `RUN_START_FAILED` because no harness or worker runs in the test stack, so no `governingEngine` marker is stamped. The right department workflow (`arcaai-gen-consultation`) was chosen. This is an environment limit, not a regression.
+  - The test DB is built with `db push`, so it carries no hand-written partial indexes. The R-1 DNA index fix is covered by the shadow-DB migration test only.
+  - **Open follow-ups:**
+    - E1 full fix: a per-request tenant in `src/server/hope-proxy.ts` plus a tenant-keyed department catalog.
+    - Resolve with an in-scope department and an out-of-scope doctor shows that doctor's general binding.
+    - The live-lane cascade has no visit-type selector.
+    - Fix the TASK-1106 / TASK-1092 section-key test.
+    - Wave 2 (AC-19) and wave 3 (AC-20).
+    - The ArcaAI example DEPARTMENT_ADMIN seed.
