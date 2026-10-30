@@ -419,17 +419,35 @@ export interface VersionDiff {
  * the network boundary. Prefer the canonical fields in new code.
  */
 export interface SummaryGenerationOptions {
+  /**
+   * @deprecated TASK-1102: accepted by the gateway and ignored. The writing style is chosen by tier
+   * (doctor, then department house style, then hospital style); read the outcome with
+   * `useWritingStyleProvenance()`.
+   */
   dnaStyleId?: string;
+  /**
+   * Explicit document template for this consultation, kept for every later write (sticky) — TASK-1102.
+   * A string sets it, `null` clears an earlier choice, omit to leave it. Must be one of
+   * `useDocumentTemplateResolution().selectable` (400 `TEMPLATE_NOT_SELECTABLE`); only the
+   * consultation's doctor may choose (403 `TEMPLATE_CHOICE_NOT_ALLOWED`); 409 `CONSULTATION_APPROVED`
+   * once approved; 409 `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE` with a section subset.
+   * Honoured by `generateSummaryAsync` only (the pre-summary route has no template).
+   */
+  documentTemplateSlug?: string | null;
   includeNER?: boolean;
   /** @deprecated Use `transcription`. */
   transcript?: string;
-  /** @deprecated Use `template`. */
+  /** @deprecated Use `documentTemplateSlug`. */
   promptTemplateId?: string;
   /** @deprecated Forwarded inside `options.departmentId`. */
   departmentId?: string;
   /** Canonical transcript text. */
   transcription?: string;
-  /** Canonical prompt-template id/name. */
+  /**
+   * Canonical prompt-template id/name.
+   *
+   * @deprecated TASK-1102 AC-7: accepted by the gateway and ignored. Use `documentTemplateSlug`.
+   */
   template?: string;
   /** Subset of context items to anchor the summary against. */
   contextItemIds?: string[];

@@ -58,7 +58,7 @@ function defaultSleep(ms: number): Promise<void> {
  *   (`packages/applications/src/services/consultation/summary/dto/generate-presummary.request.ts:8,14,19,25`)
  */
 const DTO_FIELDS: Record<SummaryJobKind, ReadonlySet<string>> = {
-  summary: new Set(['transcription', 'dnaStyleId', 'template', 'includeNER', 'contextItemIds', 'options', 'idempotencyKey']),
+  summary: new Set(['transcription', 'dnaStyleId', 'template', 'documentTemplateSlug', 'includeNER', 'contextItemIds', 'options', 'idempotencyKey']),
   'pre-summary': new Set(['dnaStyleId', 'caseNoteIds', 'options', 'idempotencyKey']),
 };
 

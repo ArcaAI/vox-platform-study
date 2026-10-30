@@ -71,3 +71,6 @@ export * from './guardrail-hold.js';
 export * from './guardrail-policy.js';
 export * from './guardrail-judge-template.js';
 export * from './guardrail-judge-model.js';
+
+// TASK-1102 — tiered personalization: tier vocabulary, error codes, resolution read models.
+export * from './personalization.js';

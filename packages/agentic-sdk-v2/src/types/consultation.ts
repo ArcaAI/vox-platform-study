@@ -174,8 +174,21 @@ export interface OpenSessionInput {
    * `consultation.departmentId`, and `ConsultationWorkflowDispatchService`
    * resolves the workflow-assignment cascade's department tier from the same
    * column. Omit it and both silently fall through to the tenant tier.
+   *
+   * TASK-1102 (OD-11): omitted, the clinician's DEFAULT department is used, and the effective
+   * department is fixed at open. It must be one of the clinician's departments (400
+   * `DEPARTMENT_NOT_ASSIGNED`); a clinician with memberships but no default gets 400
+   * `DEPARTMENT_REQUIRED`. It also decides the document template and writing style, and which
+   * workflow set `useSelectableConsultationWorkflows({ departmentId })` lists.
    */
   departmentId?: string;
+  /**
+   * Explicit document template for this consultation, kept for every later write (sticky) — TASK-1102.
+   * `null` clears an earlier choice; omit to leave it. Must be in
+   * `useDocumentTemplateResolution().selectable` (the tenant set before a consultation exists):
+   * 400 `TEMPLATE_NOT_SELECTABLE` otherwise, checked before the consultation is created.
+   */
+  documentTemplateSlug?: string | null;
   /**
    * @deprecated Not accepted by the gateway. `OpenConsultationRequest`
    * declares no `department` field and the global validation pipe runs

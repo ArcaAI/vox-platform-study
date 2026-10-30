@@ -22,6 +22,7 @@ export type {
   AddContextOptions,
   CloseConsultationOptions,
   ConsultationRequestOptions,
+  ListConsultationWorkflowsOptions,
   ConsultationsResourceOptions,
   UpdateLanguageOptions,
   WaitForFinalNoteOptions,
@@ -60,3 +61,12 @@ export { AGENT_PLANE_ROUTES, AgentsResource } from './agents';
 
 export type { DnaWritingStyleIngestOptions, DnaWritingStyleJobRequestOptions, WaitForIngestJobOptions } from './dna-writing-style';
 export { DnaWritingStyleResource } from './dna-writing-style';
+
+export type {
+  ClearDocumentTemplatePreferenceRequest,
+  DocumentTemplatePreferenceKey,
+  DocumentTemplatePreferenceScope,
+  DocumentTemplateRequestOptions,
+  SetDocumentTemplatePreferenceRequest,
+} from './document-templates';
+export { DocumentTemplatePreferencesResource, DocumentTemplatesResource } from './document-templates';

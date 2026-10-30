@@ -66,7 +66,22 @@ export { useConsultationChain, type UseConsultationChainReturn } from './useCons
 export { useConsultationSchema, type UseConsultationSchemaReturn } from './useConsultationSchema';
 // which engine governs a consultation (the read side of OpenSessionInput.workflowDefinitionSlug).
 export { useConsultationWorkflow, type UseConsultationWorkflowReturn } from './useConsultationWorkflow';
-export { useSelectableConsultationWorkflows, type UseSelectableConsultationWorkflowsReturn } from './useSelectableConsultationWorkflows';
+export {
+  useSelectableConsultationWorkflows,
+  type UseSelectableConsultationWorkflowsOptions,
+  type UseSelectableConsultationWorkflowsReturn,
+} from './useSelectableConsultationWorkflows';
+// TASK-1102: tiered personalization — the resolved template + selectable set, writing-style
+// provenance, and the doctor's own per-visit-type template bindings.
+export { useDocumentTemplateResolution, type UseDocumentTemplateResolutionReturn } from './useDocumentTemplateResolution';
+export { useWritingStyleProvenance, type UseWritingStyleProvenanceReturn } from './useWritingStyleProvenance';
+export {
+  useDocumentTemplatePreferences,
+  type ClearDocumentTemplateBindingInput,
+  type DocumentTemplateBindingKey,
+  type SetDocumentTemplateBindingInput,
+  type UseDocumentTemplatePreferencesReturn,
+} from './useDocumentTemplatePreferences';
 // TASK-865: which ASR Agents may be named at `audio.start({ agentSlug })` (replaces usePipelines for selection).
 export { useSelectableAsrAgents, type UseSelectableAsrAgentsReturn } from './useSelectableAsrAgents';
 

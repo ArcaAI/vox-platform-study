@@ -35,6 +35,7 @@ import type {
 import { ConsultationHandle, withLifecycleHeader } from './consultation-handle';
 import type { ConsultationOpenResult } from './consultation-handle';
 import type { FeedbackReasonCodesResponse } from '../types/consultation-lifecycle';
+import type { SelectableConsultationWorkflowList } from '../types/personalization';
 import { ConsultationRecordingResource } from './consultation-recording';
 import { ConsultationStreamsResource } from './consultation-streams';
 import { ConsultationSummariesResource } from './consultation-summaries';
@@ -113,6 +114,12 @@ function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     signal?.addEventListener('abort', onAbort, { once: true });
   });
+}
+
+/** Options for {@link ConsultationsResource.listWorkflows}. */
+export interface ListConsultationWorkflowsOptions extends ConsultationRequestOptions {
+  /** The department the consultation will open in. Absent = the caller's default department. */
+  departmentId?: string;
 }
 
 /** Options for {@link ConsultationsResource.close}. */
@@ -303,6 +310,24 @@ export class ConsultationsResource {
       signal: options.signal,
     });
     return this.handleFor(response);
+  }
+
+  /**
+   * `GET /api/v1/consultations/workflows` — the workflows this caller may name as
+   * `workflowDefinitionSlug` when opening a consultation (TASK-1102, OD-12): the requested
+   * department's set together with the tenant's, each entry marked with its `tier`
+   * (`'department'` | `'tenant'`) and whether it is `isDefault` for its set. With no
+   * `departmentId` the clinician's default department is used.
+   *
+   * Reachable by a user and an API key holding `consultation:session:write`; a service account is
+   * refused by the gateway (403) — a broker names the department and lets the assignment pick.
+   */
+  async listWorkflows(options: ListConsultationWorkflowsOptions = {}): Promise<SelectableConsultationWorkflowList> {
+    return this.transport.request<SelectableConsultationWorkflowList>({
+      path: 'consultations/workflows',
+      query: { departmentId: options.departmentId },
+      signal: options.signal,
+    });
   }
 
   /**

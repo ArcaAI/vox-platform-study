@@ -85,6 +85,14 @@ export const CONSULTATION_ENDPOINTS = {
    * parameterised path.
    */
   SELECTABLE_WORKFLOWS: '/consultations/workflows',
+  /** TASK-1102 (OD-12): the same picker, scoped to one department's workflow set plus the tenant's. */
+  SELECTABLE_WORKFLOWS_FOR_DEPARTMENT: (departmentId: string) => `/consultations/workflows?departmentId=${encodeURIComponent(departmentId)}`,
+  /** TASK-1102: which document template this consultation resolves to now, and why. */
+  DOCUMENT_TEMPLATE: (id: string) => `/consultations/${encodeURIComponent(id)}/document-template`,
+  /** TASK-1102: the templates that may be named as `documentTemplateSlug` for this consultation. */
+  SELECTABLE_DOCUMENT_TEMPLATES: (id: string) => `/consultations/${encodeURIComponent(id)}/document-templates/selectable`,
+  /** TASK-1102: which DNA writing-style profile applies — provenance only, never the text. */
+  WRITING_STYLE: (id: string) => `/consultations/${encodeURIComponent(id)}/writing-style`,
   /** Get patient consultation history (all dates) */
   PATIENT_HISTORY: (patientId: string) => `/consultations/patient/${encodeURIComponent(patientId)}/history`,
   /** Get all consultations for patient on a specific date */
@@ -558,6 +566,20 @@ export const DNA_WRITING_STYLE_ENDPOINTS = {
   SETTINGS: '/dna-writing-styles/settings',
   GENERATE: '/dna-writing-styles/generate',
   JOB: (jobId: string) => `/dna-writing-styles/jobs/${encodeURIComponent(jobId)}`,
+} as const;
+
+/**
+ * TASK-1102 — document-template selection endpoints.
+ *
+ * `SELECTABLE` is the tenant picker (before a consultation exists); `MY_ASSIGNMENTS` is the
+ * clinician's own per-visit-type bindings (the DOCTOR tier). The path spells the any-visit-type
+ * binding (`''`) as `any`.
+ */
+export const DOCUMENT_TEMPLATE_ENDPOINTS = {
+  SELECTABLE: '/tenants/me/document-templates',
+  MY_ASSIGNMENTS: '/users/me/document-template-assignments',
+  MY_ASSIGNMENT: (visitTypeKey: string) =>
+    `/users/me/document-template-assignments/${encodeURIComponent(visitTypeKey === '' ? 'any' : visitTypeKey)}`,
 } as const;
 
 /**

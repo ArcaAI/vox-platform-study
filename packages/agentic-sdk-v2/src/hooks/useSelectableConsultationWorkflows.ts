@@ -34,11 +34,25 @@ import { useApiOperation } from './useApiOperation';
 import { CONSULTATION_ENDPOINTS } from '../core/constants';
 import type { SelectableConsultationWorkflow } from '../types/consultationWorkflow';
 
+export interface UseSelectableConsultationWorkflowsOptions {
+  /**
+   * TASK-1102 (OD-12): the department the consultation will open in — its workflow set is listed
+   * with the tenant's. Absent = the clinician's default department. Changing it re-reads.
+   */
+  departmentId?: string;
+}
+
 export interface UseSelectableConsultationWorkflowsReturn {
-  /** The selectable set, or `null` when the read has not resolved — or failed. NEVER conflate `null` with `[]`. */
+  /** The selectable set (department entries first, each with `tier` / `isDefault`), or `null` when the read has not resolved — or failed. NEVER conflate `null` with `[]`. */
   workflows: SelectableConsultationWorkflow[] | null;
   /** The entry the tenant-level assignment names, for preselection. `null` when unknown or unassigned. */
   tenantDefault: SelectableConsultationWorkflow | null;
+  /**
+   * What governs an open that names no workflow: the department set's default, else the tenant's.
+   * `null` when unknown or when no entry is marked default. Falls back to `tenantDefault` on a
+   * pre-1102 gateway, which marks neither `tier` nor `isDefault`.
+   */
+  defaultWorkflow: SelectableConsultationWorkflow | null;
   isLoading: boolean;
   /** Why the last read failed, if it did. Never thrown at the caller. */
   error: Error | null;
@@ -46,14 +60,19 @@ export interface UseSelectableConsultationWorkflowsReturn {
   refresh: () => Promise<SelectableConsultationWorkflow[] | null>;
 }
 
-export function useSelectableConsultationWorkflows(): UseSelectableConsultationWorkflowsReturn {
+export function useSelectableConsultationWorkflows(
+  options: UseSelectableConsultationWorkflowsOptions = {},
+): UseSelectableConsultationWorkflowsReturn {
+  const { departmentId } = options;
   const { execute, isLoading, error } = useApiOperation('useSelectableConsultationWorkflows');
   const [workflows, setWorkflows] = useState<SelectableConsultationWorkflow[] | null>(null);
 
   const refresh = useCallback(async (): Promise<SelectableConsultationWorkflow[] | null> => {
     try {
       return await execute<SelectableConsultationWorkflow[] | null>('listSelectableConsultationWorkflows', async (client) => {
-        const response = await client.get<{ data?: SelectableConsultationWorkflow[] }>(CONSULTATION_ENDPOINTS.SELECTABLE_WORKFLOWS);
+        const response = await client.get<{ data?: SelectableConsultationWorkflow[] }>(
+          departmentId ? CONSULTATION_ENDPOINTS.SELECTABLE_WORKFLOWS_FOR_DEPARTMENT(departmentId) : CONSULTATION_ENDPOINTS.SELECTABLE_WORKFLOWS,
+        );
 
         // A payload without a `data` array is "we could not ask", not "the tenant has none" —
         // handing a non-array to a picker would either crash it or render a false empty state.
@@ -66,15 +85,22 @@ export function useSelectableConsultationWorkflows(): UseSelectableConsultationW
       setWorkflows(null);
       return null;
     }
-  }, [execute]);
+  }, [execute, departmentId]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
+  const tenantDefault = workflows?.find((workflow) => workflow.isTenantDefault) ?? null;
+  const defaultWorkflow =
+    workflows?.find((workflow) => workflow.tier === 'department' && workflow.isDefault) ??
+    workflows?.find((workflow) => workflow.tier === 'tenant' && workflow.isDefault) ??
+    tenantDefault;
+
   return {
     workflows,
-    tenantDefault: workflows?.find((workflow) => workflow.isTenantDefault) ?? null,
+    tenantDefault,
+    defaultWorkflow,
     isLoading,
     error,
     refresh,

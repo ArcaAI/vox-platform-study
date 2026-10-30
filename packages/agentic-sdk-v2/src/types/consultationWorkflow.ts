@@ -67,4 +67,12 @@ export interface SelectableConsultationWorkflow {
    * rather than a promise about a particular consultation.
    */
   isTenantDefault: boolean;
+  /**
+   * TASK-1102 (OD-12): which workflow set the entry belongs to — the requested department's, or the
+   * tenant's. A slug in both is listed once, at `department`. Absent from a pre-1102 gateway, where
+   * every entry is tenant-wide.
+   */
+  tier?: 'department' | 'tenant';
+  /** TASK-1102: true for the default of its set — what governs an open that names no workflow. Absent from a pre-1102 gateway. */
+  isDefault?: boolean;
 }

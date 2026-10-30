@@ -155,6 +155,21 @@ validation said. `ContextItem.kindKey` has been declared for a while and is now 
 the wire — it names which declared kind an item is, so a consumer reads back what it sent instead
 of remembering it.
 
+### Tiered personalization (TASK-1102)
+
+- `session.open({ patientId, departmentId?, documentTemplateSlug? })` — omit the department and the
+  clinician's default one is used; it is fixed at open.
+- `useSelectableConsultationWorkflows({ departmentId })` lists that department's workflow set with
+  the tenant's; entries carry `tier` and `isDefault`, and `defaultWorkflow` is what an open with no
+  slug will run.
+- `useDocumentTemplateResolution()` returns the consultation's `resolved` template (with
+  `resolvedFrom` / `resolvedVia`) and the `selectable` set; before a consultation exists it lists the
+  tenant set. `useArcaSummary().generateSummaryAsync({ documentTemplateSlug })` sets (string), clears
+  (`null`) or keeps (omitted) the sticky choice.
+- `useWritingStyleProvenance()` says which writing-style profile applies, never its text.
+- `useDocumentTemplatePreferences()` is the doctor's own per-visit-type bindings (`set` / `clear`
+  carry `If-Match`). All reads fail open: `null` is unknown, not empty.
+
 ### Consultation lifecycle — `useConsultation()`
 
 `useConsultation()` (from `@arcaai/vox` and `@arcaai/vox/core`) is one handle over a consultation's
