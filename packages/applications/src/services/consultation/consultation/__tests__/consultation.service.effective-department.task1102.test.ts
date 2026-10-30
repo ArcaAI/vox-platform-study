@@ -320,3 +320,217 @@ describe('listSelectableWorkflows — the picker takes the department (AC-11)', 
     expect(list).toHaveBeenCalledWith(TENANT, SURGERY);
   });
 });
+
+// ── TASK-1102 W4 fix wave (lane F-B) ─────────────────────────────────────────
+
+describe('W4 B1 — the picker with no departmentId lists the caller’s DEFAULT department set', () => {
+  it('absent departmentId → the caller’s default department (the open rule) is listed with the tenant set', async () => {
+    const m = makeMocks();
+    const list = vi.fn().mockResolvedValue({ data: [] });
+    (m.workflowDispatchService as Record<string, unknown>).listSelectableForConsultation = list;
+
+    await makeService(m).listSelectableWorkflows();
+
+    expect(m.effectiveDepartments.resolve).toHaveBeenCalledWith(TENANT, DOCTOR, null);
+    expect(list).toHaveBeenCalledWith(TENANT, DEFAULT_DEPT);
+  });
+
+  it('no membership → the tenant set only', async () => {
+    const m = makeMocks();
+    m.effectiveDepartments.resolve = vi.fn().mockResolvedValue({ id: null, source: 'none' });
+    const list = vi.fn().mockResolvedValue({ data: [] });
+    (m.workflowDispatchService as Record<string, unknown>).listSelectableForConsultation = list;
+
+    await makeService(m).listSelectableWorkflows();
+
+    expect(list).toHaveBeenCalledWith(TENANT);
+  });
+
+  it('memberships but no default (DEPARTMENT_REQUIRED) → the tenant set, never a 400 on a list', async () => {
+    const m = makeMocks();
+    m.effectiveDepartments.resolve = vi.fn().mockRejectedValue(new BadRequestException({ code: PersonalizationErrorCode.DEPARTMENT_REQUIRED }));
+    const list = vi.fn().mockResolvedValue({ data: [] });
+    (m.workflowDispatchService as Record<string, unknown>).listSelectableForConsultation = list;
+
+    await makeService(m).listSelectableWorkflows();
+
+    expect(list).toHaveBeenCalledWith(TENANT);
+  });
+});
+
+describe('W4 B2 — PATCH departmentId: null re-resolves the default department', () => {
+  let m: ReturnType<typeof makeMocks>;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    m = makeMocks();
+  });
+
+  function entity(status: ConsultationStatus, departmentId: string | null, metadata: Record<string, unknown> = { departmentSource: 'request', workflowTier: 'department' }) {
+    return new ConsultationEntity({
+      id: 'c-1',
+      tenantId: TENANT,
+      patientId: 'p-1',
+      doctorId: DOCTOR,
+      appointmentDate: new Date('2026-10-30'),
+      departmentId,
+      parentConsultationId: null,
+      metadata,
+      status,
+      degradedReasons: [],
+      createdAt: new Date('2026-10-30T09:00:00Z'),
+      updatedAt: new Date('2026-10-30T09:00:00Z'),
+      version: 2,
+    } as never);
+  }
+
+  it('while OPEN: null → the default department, source default, tier re-stamped, re-dispatched', async () => {
+    m.consultationRepository.findWithRelations.mockResolvedValue(entity(ConsultationStatus.OPEN, SURGERY));
+
+    await makeService(m).updateConsultation('c-1', { departmentId: null } as never, 2);
+
+    expect(m.effectiveDepartments.resolve).toHaveBeenCalledWith(TENANT, DOCTOR, null);
+    const [, saved] = m.consultationRepository.updateWithVersion.mock.calls[0];
+    expect((saved as ConsultationEntity).departmentId).toBe(DEFAULT_DEPT);
+    expect(readDepartmentSource((saved as ConsultationEntity).metadata)).toBe('default');
+    expect(readWorkflowTier((saved as ConsultationEntity).metadata)).toBe('department');
+    expect(m.workflowDispatchService.redispatchForDepartmentChange).toHaveBeenCalledWith(expect.objectContaining({ departmentId: DEFAULT_DEPT }));
+  });
+
+  it('while OPEN: null with no membership → no department, source none, tenant tier', async () => {
+    m.effectiveDepartments.resolve = vi.fn().mockResolvedValue({ id: null, source: 'none' });
+    m.consultationRepository.findWithRelations.mockResolvedValue(entity(ConsultationStatus.OPEN, SURGERY));
+
+    await makeService(m).updateConsultation('c-1', { departmentId: null } as never, 2);
+
+    const [, saved] = m.consultationRepository.updateWithVersion.mock.calls[0];
+    expect((saved as ConsultationEntity).departmentId ?? null).toBeNull();
+    expect(readDepartmentSource((saved as ConsultationEntity).metadata)).toBe('none');
+    expect(readWorkflowTier((saved as ConsultationEntity).metadata)).toBe('tenant');
+    expect(m.workflowDispatchService.redispatchForDepartmentChange).toHaveBeenCalledWith(expect.objectContaining({ departmentId: null }));
+  });
+
+  it('after OPEN: null → null is a no-op, not a 409', async () => {
+    m.effectiveDepartments.resolve = vi.fn().mockResolvedValue({ id: null, source: 'none' });
+    m.consultationRepository.findWithRelations.mockResolvedValue(entity(ConsultationStatus.STOPPED, null));
+
+    await makeService(m).updateConsultation('c-1', { departmentId: null, appointmentDate: '2026-10-31' } as never, 2);
+
+    expect(m.consultationRepository.updateWithVersion).toHaveBeenCalled();
+    expect(m.workflowDispatchService.redispatchForDepartmentChange).not.toHaveBeenCalled();
+  });
+
+  it('after OPEN: null when the default IS the current department is a no-op, not a 409', async () => {
+    m.consultationRepository.findWithRelations.mockResolvedValue(entity(ConsultationStatus.STOPPED, DEFAULT_DEPT));
+
+    await makeService(m).updateConsultation('c-1', { departmentId: null, appointmentDate: '2026-10-31' } as never, 2);
+
+    expect(m.consultationRepository.updateWithVersion).toHaveBeenCalled();
+    const [, saved] = m.consultationRepository.updateWithVersion.mock.calls[0];
+    expect((saved as ConsultationEntity).departmentId).toBe(DEFAULT_DEPT);
+    expect(m.workflowDispatchService.redispatchForDepartmentChange).not.toHaveBeenCalled();
+  });
+
+  it('after OPEN: null that would move the department is 409 DEPARTMENT_FIXED_AT_OPEN', async () => {
+    m.consultationRepository.findWithRelations.mockResolvedValue(entity(ConsultationStatus.STOPPED, SURGERY));
+    expect(await codeOf(makeService(m).updateConsultation('c-1', { departmentId: null } as never, 2), ConflictException)).toBe(
+      PersonalizationErrorCode.DEPARTMENT_FIXED_AT_OPEN,
+    );
+    expect(m.consultationRepository.updateWithVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe('W4 B3 — reserved TASK-1102 markers cannot be written through caller metadata', () => {
+  let m: ReturnType<typeof makeMocks>;
+  beforeEach(() => {
+    vi.clearAllMocks();
+    m = makeMocks();
+  });
+
+  const forged = {
+    documentTemplateOverride: { slug: 'forged', setBy: 'attacker' },
+    workflowTier: 'platform',
+    departmentSource: 'none',
+    keep: 1,
+  };
+
+  it('open: forged markers are stripped; the server-written values stand; other keys survive', async () => {
+    await makeService(m).getOrCreate({ patientId: 'p-1', metadata: forged } as never, DOCTOR);
+
+    const metadata = created(m).metadata as Record<string, unknown>;
+    expect(metadata.documentTemplateOverride).toBeUndefined();
+    expect(readWorkflowTier(metadata)).toBe('department');
+    expect(readDepartmentSource(metadata)).toBe('default');
+    expect(metadata.keep).toBe(1);
+  });
+
+  it('open without the resolvers wired: forged markers are still stripped', async () => {
+    (m as { effectiveDepartments: unknown }).effectiveDepartments = undefined;
+    (m.workflowDispatchService as Record<string, unknown>).chooseGoverningWorkflow = undefined;
+    await makeService(m).getOrCreate({ patientId: 'p-1', metadata: forged } as never, DOCTOR);
+
+    const metadata = created(m).metadata as Record<string, unknown>;
+    expect(metadata.documentTemplateOverride).toBeUndefined();
+    expect(metadata.workflowTier).toBeUndefined();
+    expect(metadata.departmentSource).toBeUndefined();
+    expect(metadata.keep).toBe(1);
+  });
+
+  it('PATCH: forged markers cannot set or overwrite the stored ones', async () => {
+    const stored = {
+      documentTemplateOverride: { slug: 'doctor-pick', setBy: DOCTOR, setAt: '2026-10-30T09:00:00Z' },
+      workflowTier: 'department',
+      departmentSource: 'default',
+    };
+    m.consultationRepository.findWithRelations.mockResolvedValue(
+      new ConsultationEntity({
+        id: 'c-1',
+        tenantId: TENANT,
+        patientId: 'p-1',
+        doctorId: DOCTOR,
+        appointmentDate: new Date('2026-10-30'),
+        departmentId: DEFAULT_DEPT,
+        parentConsultationId: null,
+        metadata: stored,
+        status: ConsultationStatus.APPROVED,
+        degradedReasons: [],
+        createdAt: new Date('2026-10-30T09:00:00Z'),
+        updatedAt: new Date('2026-10-30T09:00:00Z'),
+        version: 2,
+      } as never),
+    );
+
+    await makeService(m).updateConsultation('c-1', { metadata: { ...forged, documentTemplateOverride: null } } as never, 2);
+
+    const [, saved] = m.consultationRepository.updateWithVersion.mock.calls[0];
+    const metadata = (saved as ConsultationEntity).metadata as Record<string, unknown>;
+    expect(metadata.documentTemplateOverride).toEqual(stored.documentTemplateOverride);
+    expect(metadata.workflowTier).toBe('department');
+    expect(metadata.departmentSource).toBe('default');
+    expect(metadata.keep).toBe(1);
+  });
+
+  it('PATCH: forged markers on a consultation that has none do not appear', async () => {
+    m.consultationRepository.findWithRelations.mockResolvedValue(
+      new ConsultationEntity({
+        id: 'c-1',
+        tenantId: TENANT,
+        patientId: 'p-1',
+        doctorId: DOCTOR,
+        appointmentDate: new Date('2026-10-30'),
+        departmentId: null,
+        parentConsultationId: null,
+        metadata: null,
+        status: ConsultationStatus.OPEN,
+        degradedReasons: [],
+        createdAt: new Date('2026-10-30T09:00:00Z'),
+        updatedAt: new Date('2026-10-30T09:00:00Z'),
+        version: 2,
+      } as never),
+    );
+
+    await makeService(m).updateConsultation('c-1', { metadata: forged } as never, 2);
+
+    const [, saved] = m.consultationRepository.updateWithVersion.mock.calls[0];
+    expect((saved as ConsultationEntity).metadata).toEqual({ keep: 1 });
+  });
+});

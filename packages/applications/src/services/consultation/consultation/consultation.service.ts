@@ -70,13 +70,15 @@ import { governingRunOf, readGoverningEngineMarker } from '../governing-engine';
 import { jsonSchemaValueProblems } from '@arcaai/json-schema-subset';
 import { readWorkflowSelectionMarker, withWorkflowSelectionMarker } from './workflow-selection';
 import {
+  DEPARTMENT_SOURCE_METADATA_KEY,
+  DOCUMENT_TEMPLATE_OVERRIDE_METADATA_KEY,
   type EffectiveDepartment,
   IEffectiveDepartmentService,
   PersonalizationErrorCode,
   withDepartmentSource,
   type WorkflowTier,
 } from '../../personalization/contracts';
-import { withWorkflowTier } from '../workflow-dispatch/workflow-tier-marker';
+import { WORKFLOW_TIER_METADATA_KEY, withWorkflowTier } from '../workflow-dispatch/workflow-tier-marker';
 import { readSpokenLanguageMode, withSummaryLanguage } from './summary-language';
 import {
   type ConsultationVisitTypeKey,
@@ -115,6 +117,21 @@ export const PARENT_PATIENT_MISMATCH_CODE = 'PARENT_PATIENT_MISMATCH';
 
 /** The `externalRef` already identifies an encounter of another patient in this tenant (409). */
 export const EXTERNAL_REF_CONFLICT_CODE = 'EXTERNAL_REF_CONFLICT';
+
+/**
+ * W4 B3 — the TASK-1102 consultation markers only the SERVER writes: the sticky template choice
+ * (doctor-only, locked while approved — `DocumentTemplateOverrideService`), the governing workflow's
+ * tier and the department's source (derived at open / department PATCH). A caller's `metadata` on
+ * open or PATCH must never set or overwrite them, so they are dropped from it before any merge.
+ */
+const SERVER_OWNED_METADATA_KEYS: readonly string[] = [DOCUMENT_TEMPLATE_OVERRIDE_METADATA_KEY, WORKFLOW_TIER_METADATA_KEY, DEPARTMENT_SOURCE_METADATA_KEY];
+
+/** Caller metadata without the server-owned markers; `undefined` stays `undefined`. */
+function withoutServerOwnedMarkers(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+  if (!metadata || typeof metadata !== 'object') return metadata;
+  if (!SERVER_OWNED_METADATA_KEYS.some((key) => key in metadata)) return metadata;
+  return Object.fromEntries(Object.entries(metadata).filter(([key]) => !SERVER_OWNED_METADATA_KEYS.includes(key)));
+}
 
 /** Prisma's unique-constraint violation — the open-key / encounter partial unique indexes. */
 function isUniqueViolation(error: unknown): boolean {
@@ -526,7 +543,31 @@ export class ConsultationService extends BaseService implements IConsultationSer
       await assertParentInScope(this.departmentRepository, departmentId, tenantId);
       return this.workflowDispatchService.listSelectableForConsultation(tenantId, departmentId);
     }
-    return this.workflowDispatchService.listSelectableForConsultation(tenantId);
+    // W4 B1 — absent means the caller's DEFAULT department (the rule `open` applies), so the list
+    // and the open gate agree. No default to name ⇒ the tenant set.
+    const defaultDepartmentId = await this.callerDefaultDepartmentId(tenantId);
+    return defaultDepartmentId
+      ? this.workflowDispatchService.listSelectableForConsultation(tenantId, defaultDepartmentId)
+      : this.workflowDispatchService.listSelectableForConsultation(tenantId);
+  }
+
+  /**
+   * W4 B1 — the caller's default department for the picker, by the `open` rule
+   * (`IEffectiveDepartmentService` with nothing requested). `null` when the resolver is unwired,
+   * there is no caller user, the caller has no membership, or several memberships and no default
+   * (`DEPARTMENT_REQUIRED`): a LIST never answers that 400 — `open` does, when it is actually asked.
+   */
+  private async callerDefaultDepartmentId(tenantId: string): Promise<string | null> {
+    const userId = this.requestUserId;
+    if (!this.effectiveDepartments || !userId) return null;
+    try {
+      return (await this.effectiveDepartments.resolve(tenantId, userId, null)).id;
+    } catch (error) {
+      const code = error instanceof BadRequestException ? (error.getResponse() as { code?: unknown }).code : undefined;
+      if (code !== PersonalizationErrorCode.DEPARTMENT_REQUIRED) throw error;
+      this.logger.warn({ message: 'Workflow picker: the caller has several departments and no default — listing the tenant set' });
+      return null;
+    }
   }
 
   /**
@@ -1359,9 +1400,12 @@ export class ConsultationService extends BaseService implements IConsultationSer
     // Two keys, two claims: `workflowSelection` says what was ASKED FOR, `governingEngine` says
     // what TOOK OWNERSHIP. Neither is inferred from the other. Caller metadata is merged, not
     // replaced — see `workflow-selection.ts` for why the key is not stripped from caller input.
+    // W4 B3 — the server-owned TASK-1102 markers are dropped from the caller's metadata first; the
+    // ones this open derives are stamped below, and the template choice only by its own service.
+    const callerMetadata = withoutServerOwnedMarkers(request.metadata);
     const withSelection = request.workflowDefinitionSlug
-      ? withWorkflowSelectionMarker(request.metadata, request.workflowDefinitionSlug)
-      : request.metadata;
+      ? withWorkflowSelectionMarker(callerMetadata, request.workflowDefinitionSlug)
+      : callerMetadata;
     // TASK-932 §3.7 — the declared SUMMARY language, recorded on the row so the realtime frame
     // and the finalize prompt read one value rather than each re-deriving one. Applied AFTER the
     // selection marker for the same reason that one merges rather than replaces: client metadata
@@ -2341,7 +2385,34 @@ export class ConsultationService extends BaseService implements IConsultationSer
 
     // TASK-1102 (D-W0-2 a′) — the department is fixed at open: it may change only while the
     // consultation is OPEN (no capture, nothing generated). Re-sending the current one is no change.
-    const departmentChanged = request.departmentId !== undefined && request.departmentId !== (consultation.departmentId ?? undefined);
+    //
+    // W4 B2 — `departmentId: null` (it passes `@IsOptional`) means "re-resolve the default
+    // department", by the open rule; it never clears the department past the membership check.
+    const requestedDepartmentId = request.departmentId as string | null | undefined;
+    const currentDepartmentId = consultation.departmentId ?? null;
+    let departmentEffective: EffectiveDepartment | null = null;
+    let targetDepartmentId: string | null = currentDepartmentId;
+    if (requestedDepartmentId === null) {
+      if (consultation.status === ConsultationStatus.OPEN) {
+        // Its 400s (`DEPARTMENT_REQUIRED`) propagate, exactly as at open.
+        departmentEffective = consultation.doctorId ? await this.resolveEffectiveDepartment(tenantId, consultation.doctorId, null) : null;
+        targetDepartmentId = departmentEffective ? departmentEffective.id : null;
+      } else if (currentDepartmentId !== null) {
+        // After OPEN only a no-op passes (null → null needs no resolution at all): re-resolving to
+        // the department it already has. An unresolvable default (`DEPARTMENT_REQUIRED`, resolver
+        // unwired) is a move away from it, so it is the 409 below.
+        const resolved = consultation.doctorId
+          ? await this.resolveEffectiveDepartment(tenantId, consultation.doctorId, null).catch((error: unknown) => {
+              if (error instanceof BadRequestException) return null;
+              throw error;
+            })
+          : null;
+        targetDepartmentId = resolved ? resolved.id : null;
+      }
+    } else if (requestedDepartmentId !== undefined) {
+      targetDepartmentId = requestedDepartmentId;
+    }
+    const departmentChanged = targetDepartmentId !== currentDepartmentId;
     if (departmentChanged && consultation.status !== ConsultationStatus.OPEN) {
       throw new ConflictException({
         message: 'The department of a consultation is fixed once it leaves OPEN (capture has started or a note exists).',
@@ -2351,21 +2422,20 @@ export class ConsultationService extends BaseService implements IConsultationSer
 
     // Audit C-2 — a re-assigned department must live in the caller's tenant.
     // `assertParentInScope` throws NotFoundException on miss / cross-tenant.
-    if (request.departmentId) {
-      await assertParentInScope(this.departmentRepository, request.departmentId, tenantId);
+    if (requestedDepartmentId) {
+      await assertParentInScope(this.departmentRepository, requestedDepartmentId, tenantId);
     }
 
     // TASK-1102 — while OPEN: re-check membership (AC-10) and re-choose the governing workflow for
     // the new department (OD-12; a kept explicit selection must be in its sets), before the write.
     let departmentChoice: { workflowDefinitionSlug: string | null; workflowTier: WorkflowTier } | null = null;
-    let departmentEffective: EffectiveDepartment | null = null;
     const selection = readWorkflowSelectionMarker(consultation.metadata);
-    if (departmentChanged && request.departmentId) {
-      departmentEffective = consultation.doctorId
-        ? await this.resolveEffectiveDepartment(tenantId, consultation.doctorId, request.departmentId)
-        : null;
+    if (departmentChanged) {
+      if (requestedDepartmentId && consultation.doctorId) {
+        departmentEffective = await this.resolveEffectiveDepartment(tenantId, consultation.doctorId, requestedDepartmentId);
+      }
       departmentChoice = await this.chooseGoverningWorkflow(tenantId, {
-        departmentId: request.departmentId,
+        departmentId: targetDepartmentId,
         workflowDefinitionSlug: selection?.workflowDefinitionSlug ?? null,
         parentConsultationId: consultation.parentConsultationId ?? null,
         visitType: readRecordedVisitType(consultation.metadata),
@@ -2375,13 +2445,16 @@ export class ConsultationService extends BaseService implements IConsultationSer
     if (request.appointmentDate !== undefined) {
       consultation.appointmentDate = new Date(request.appointmentDate);
     }
-    if (request.departmentId !== undefined) {
-      consultation.departmentId = request.departmentId;
+    if (departmentChanged) {
+      consultation.departmentId = targetDepartmentId as string;
     }
 
     if (request.metadata !== undefined) {
       const currentMeta = (consultation.metadata as Record<string, unknown> | null) ?? {};
-      consultation.metadata = { ...currentMeta, ...request.metadata } as Parameters<typeof ConsultationFactory.CreateNewVisit>[0]['metadata'];
+      // W4 B3 — the server-owned markers keep their stored values (or stay absent).
+      consultation.metadata = { ...currentMeta, ...withoutServerOwnedMarkers(request.metadata) } as Parameters<
+        typeof ConsultationFactory.CreateNewVisit
+      >[0]['metadata'];
     }
 
     // TASK-1004 (OD-2 (a)) — the consultation's spoken-language default, column + legacy key
@@ -2400,6 +2473,12 @@ export class ConsultationService extends BaseService implements IConsultationSer
     }
     if (departmentChoice) {
       consultation.metadata = withWorkflowTier(consultation.metadata, departmentChoice.workflowTier) as typeof consultation.metadata;
+    } else if (departmentChanged) {
+      // W4 B2 — the tier could not be re-chosen for the new department: drop the old department's
+      // tier rather than leave it stale (a consultation without the marker derives it at read).
+      const withoutTier: Record<string, unknown> = { ...((consultation.metadata as Record<string, unknown> | null) ?? {}) };
+      delete withoutTier[WORKFLOW_TIER_METADATA_KEY];
+      consultation.metadata = withoutTier as typeof consultation.metadata;
     }
 
     if (this.requestUserId) {
