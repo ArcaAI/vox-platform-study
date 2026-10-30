@@ -875,17 +875,29 @@ export class SummaryService extends BaseService implements ISummaryService {
    *
    * TASK-1102 (AC-5) — with the resolver wired, the consultation's template: its explicit choice,
    * then its doctor / department / tenant bindings, then (as before) the tenant default and the
-   * built-in shape. The workflow's own template is deliberately NOT a tier here (no `laneSlug`): the
-   * diff was never keyed on it, so with no rows and no choice the vocabulary is unchanged (AC-3).
+   * built-in shape.
+   *
+   * W4 B6 — keyed on the template GENERATION uses: `ExpectedNoteTemplateService.
+   * resolutionForConsultation` (read lazily, like {@link inNoteTemplate}), which passes the governing
+   * workflow's visit-branch template (`laneSlug`) at its tier. Without it a tenant row re-keyed a
+   * department workflow's note (OD-1 S2). When that service is not reachable, the resolver is called
+   * with the subject's stamped `workflowTier` marker and no `laneSlug`, as before.
    */
   private async resolveDiffTemplate(tenantId: string, consultationId?: string): Promise<CompiledDocumentTemplate | null> {
-    if (!this.documentTemplateService && !this.templateResolution) return null;
+    const generationPath = this.expectedNoteTemplates();
+    if (!this.documentTemplateService && !this.templateResolution && !generationPath) return null;
     try {
-      if (this.templateResolution && consultationId) {
+      if ((generationPath || this.templateResolution) && consultationId) {
         const consultation = await this.consultationRepository.findById(consultationId);
         if (!consultation || consultation.tenantId !== tenantId) return null;
-        const resolved = await this.templateResolution.resolveForConsultation(personalizationSubjectOf(consultation));
-        return resolved?.compiled ?? null;
+        if (generationPath) {
+          const resolution = await generationPath.resolutionForConsultation(consultation);
+          if (resolution) return resolution.resolved.compiled ?? null;
+        }
+        if (this.templateResolution) {
+          const resolved = await this.templateResolution.resolveForConsultation(personalizationSubjectOf(consultation));
+          return resolved?.compiled ?? null;
+        }
       }
       if (!this.documentTemplateService) return null;
       const resolved = await this.documentTemplateService.resolveForGeneration(tenantId);
@@ -1047,6 +1059,19 @@ export class SummaryService extends BaseService implements ISummaryService {
     }
 
     return SummaryDtoMapper.toResponse(updated);
+  }
+
+  /**
+   * W4 B6 — the generation-path template read, when the host provides it (resolved lazily with
+   * `strict: false`, so this module still takes no import on the template / workflow modules).
+   */
+  private expectedNoteTemplates(): Pick<ExpectedNoteTemplateService, 'resolutionForConsultation'> | undefined {
+    try {
+      const resolver = this.moduleRef?.get(ExpectedNoteTemplateService, { strict: false });
+      return typeof resolver?.resolutionForConsultation === 'function' ? resolver : undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**

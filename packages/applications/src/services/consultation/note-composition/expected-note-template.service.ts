@@ -9,6 +9,7 @@ import { IWorkflowAssignmentService } from '../../workflow-assignment/IWorkflowA
 import { readRecordedVisitType } from '../consultation/open-markers';
 import { readWorkflowSelectionMarker } from '../consultation/workflow-selection';
 import { readGoverningEngineMarker } from '../governing-engine';
+import { readWorkflowTier } from '../workflow-dispatch/workflow-tier-marker';
 import { buildRealtimeLane, realtimeDocumentTemplateSlug } from '../live-documentation/realtime/realtime-lane';
 import { resolveBranchHandles } from '../live-documentation/realtime/realtime-executor';
 import {
@@ -74,7 +75,8 @@ export interface ExpectedNoteTemplateSubject {
  * the workflow tier (AC-2), so the explicit choice and the doctor / department / tenant bindings
  * apply here exactly as they do in the live lane, and only `choice | binding | workflow` is
  * enforced (AC-6). The workflow's tier is known when the assignment cascade chose it; a governing
- * or selected workflow reports `null` (the resolver then places its template at the tenant tier).
+ * or selected workflow reads the `workflowTier` marker stamped at open, and without one (W4 B4)
+ * derives it as open does (`derivedWorkflowTier`).
  * With no rows and no choice the result is byte-identical to the derivation above (AC-3). Unwired
  * ⇒ the derivation above, unchanged.
  */
@@ -84,7 +86,10 @@ export class ExpectedNoteTemplateService {
 
   constructor(
     @Inject(WorkflowDefinitionRepository) private readonly definitions: Pick<WorkflowDefinitionRepository, 'findPublishedBySlug'>,
-    @Inject(IWorkflowAssignmentService) private readonly assignments: Pick<IWorkflowAssignmentService, 'resolve'>,
+    // `listWorkflowSets` is optional on the double: W4 B4 reads it to place a SELECTED workflow
+    // (without a tier marker) in the department or tenant set, as open does.
+    @Inject(IWorkflowAssignmentService)
+    private readonly assignments: Pick<IWorkflowAssignmentService, 'resolve'> & Partial<Pick<IWorkflowAssignmentService, 'listWorkflowSets'>>,
     @Inject(IDocumentTemplateService) private readonly templates: Pick<IDocumentTemplateService, 'resolveForGeneration'>,
     // TASK-1102 — the ONE template resolver. Optional + trailing so every positional fixture keeps
     // its arity; ABSENT ⇒ the workflow-only derivation, exactly as before.
@@ -148,7 +153,7 @@ export class ExpectedNoteTemplateService {
         const governing = await this.governingWorkflow(consultation);
         if (governing) {
           workflowDefinitionSlug = governing.workflowDefinitionSlug;
-          workflowTier = governing.workflowTier;
+          workflowTier = governing.workflowTier ?? (await this.derivedWorkflowTier(consultation, governing));
           const lane = governing.definition?.compiledConfig ? buildRealtimeLane(governing.definition.compiledConfig as never) : null;
           if (lane) {
             const handles =
@@ -170,6 +175,40 @@ export class ExpectedNoteTemplateService {
     } catch (error) {
       this.logger.warn({
         message: 'Document template resolution failed — the note template is not enforced on this write',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
+   * W4 B4 — the tier of a governing / selected workflow when the consultation carries NO
+   * `workflowTier` marker (opened before TASK-1102, or the stamp failed), derived the way open
+   * derives it: a caller SELECTION is `explicit-department` / `explicit-tenant` by the set it is in
+   * (`explicit-tenant` when no set exists); a cascade-chosen workflow takes the tier of the
+   * assignment that names it now. A stamped marker wins (`null` here ⇒ the subject reads it).
+   * Undecidable (rows moved, read failed) ⇒ `null` — the tenant placement, as before. Never throws.
+   */
+  private async derivedWorkflowTier(
+    consultation: ExpectedNoteTemplateSubject,
+    governing: { visitType: string; workflowDefinitionSlug: string },
+  ): Promise<WorkflowTier | null> {
+    if (readWorkflowTier(consultation.metadata)) return null;
+    const departmentId = consultation.departmentId ?? null;
+    try {
+      const selected = readWorkflowSelectionMarker(consultation.metadata)?.workflowDefinitionSlug === governing.workflowDefinitionSlug;
+      if (selected && typeof this.assignments.listWorkflowSets === 'function') {
+        const sets = await this.assignments.listWorkflowSets(consultation.tenantId, CORE_PALETTE_KEY, departmentId);
+        if (sets.department.some((member) => member.slug === governing.workflowDefinitionSlug)) return 'explicit-department';
+        if (sets.tenant.some((member) => member.slug === governing.workflowDefinitionSlug)) return 'explicit-tenant';
+        return sets.department.length === 0 && sets.tenant.length === 0 ? 'explicit-tenant' : null;
+      }
+      const assignment = await this.assignments.resolve(consultation.tenantId, CORE_PALETTE_KEY, departmentId, [`visit-type:${governing.visitType}`]);
+      return assignment.workflowDefinitionSlug === governing.workflowDefinitionSlug ? workflowTierOfAssignmentSource(assignment.source) : null;
+    } catch (error) {
+      this.logger.warn({
+        message: "The governing workflow's tier could not be derived — its template sits at the tenant tier",
         consultationId: consultation.id,
         error: error instanceof Error ? error.message : String(error),
       });

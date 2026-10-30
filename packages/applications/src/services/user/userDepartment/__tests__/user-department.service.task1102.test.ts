@@ -150,16 +150,18 @@ describe('UserDepartmentService — auto-promote + ability cache (TASK-1102)', (
       expect(result).toEqual([expect.objectContaining({ id: 'ud-1', isPrimary: true })]);
     });
 
-    it('promotes nothing when the user had no default before the reconcile', async () => {
+    // W4 B5 — the lone membership becomes the default whether or not the user had one before.
+    it('W4 B5 — promotes the lone membership even when the user had no default before the reconcile', async () => {
       repo.findAll
         .mockResolvedValueOnce([membership({ id: 'ud-1' }), membership({ id: 'ud-2', departmentId: 'dept-2' })]) // current
         .mockResolvedValueOnce([]) // demoteExistingPrimaries
         .mockResolvedValueOnce([membership({ id: 'ud-1' })]); // final read-back
       repo.softDelete.mockResolvedValue(membership({ id: 'ud-2', departmentId: 'dept-2' }));
 
-      await service.setDepartments('user-1', { departmentIds: ['dept-1'] });
+      const result = await service.setDepartments('user-1', { departmentIds: ['dept-1'] });
 
-      expect(repo.update).not.toHaveBeenCalled();
+      expect(repo.update).toHaveBeenCalledWith('ud-1', expect.objectContaining({ isPrimary: true }));
+      expect(result).toEqual([expect.objectContaining({ id: 'ud-1', isPrimary: true })]);
     });
 
     it('promotes nothing when two memberships remain after removing the default', async () => {
@@ -176,6 +178,62 @@ describe('UserDepartmentService — auto-promote + ability cache (TASK-1102)', (
       await service.setDepartments('user-1', { departmentIds: ['dept-2', 'dept-3'] });
 
       expect(repo.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('W4 B5 — a lone membership is the default', () => {
+    it('assign: a FIRST membership (isPrimary omitted) becomes the default', async () => {
+      repo.findAll
+        .mockResolvedValueOnce([]) // live duplicate
+        .mockResolvedValueOnce([]) // soft-deleted duplicate
+        .mockResolvedValueOnce([membership({ id: 'ud-new' })]); // live memberships after the write
+      repo.create.mockResolvedValue(membership({ id: 'ud-new' }));
+
+      const result = await service.assign('user-1', { departmentId: 'dept-1' });
+
+      expect(repo.update).toHaveBeenCalledWith('ud-new', expect.objectContaining({ isPrimary: true }));
+      expect(result).toMatchObject({ id: 'ud-new', isPrimary: true });
+      expect(policyEngine.invalidateUser).toHaveBeenCalledWith('user-1');
+    });
+
+    it('assign: a SECOND membership joins as non-default', async () => {
+      repo.findAll
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([membership({ id: 'ud-1', isPrimary: true }), membership({ id: 'ud-new', departmentId: 'dept-2' })]);
+      repo.create.mockResolvedValue(membership({ id: 'ud-new', departmentId: 'dept-2' }));
+
+      const result = await service.assign('user-1', { departmentId: 'dept-2' });
+
+      expect(repo.update).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ id: 'ud-new', isPrimary: false });
+    });
+
+    it('update: demoting the ONLY membership (isPrimary:false) keeps it the default', async () => {
+      const target = membership({ id: 'ud-1', isPrimary: true, version: 2 });
+      repo.findAll
+        .mockResolvedValueOnce([{ ...target, hasChanges: true, changes: { isPrimary: false } }]) // findScoped
+        .mockResolvedValueOnce([membership({ id: 'ud-1', isPrimary: false, version: 3 })]); // live memberships after the write
+      repo.updateWithVersion.mockResolvedValue(membership({ id: 'ud-1', isPrimary: false, version: 3 }));
+
+      const result = await service.update('ud-1', { isPrimary: false, expectedVersion: 2 });
+
+      expect(repo.update).toHaveBeenCalledWith('ud-1', expect.objectContaining({ isPrimary: true }));
+      expect(result).toMatchObject({ id: 'ud-1', isPrimary: true });
+      expect(policyEngine.invalidateUser).toHaveBeenCalledWith('user-1');
+    });
+
+    it('update: demoting one of two memberships promotes nothing', async () => {
+      const target = membership({ id: 'ud-1', isPrimary: true, version: 2 });
+      repo.findAll
+        .mockResolvedValueOnce([{ ...target, hasChanges: true, changes: { isPrimary: false } }])
+        .mockResolvedValueOnce([membership({ id: 'ud-1', isPrimary: false, version: 3 }), membership({ id: 'ud-2', departmentId: 'dept-2' })]);
+      repo.updateWithVersion.mockResolvedValue(membership({ id: 'ud-1', isPrimary: false, version: 3 }));
+
+      const result = await service.update('ud-1', { isPrimary: false, expectedVersion: 2 });
+
+      expect(repo.update).not.toHaveBeenCalled();
+      expect(result).toMatchObject({ id: 'ud-1', isPrimary: false });
     });
   });
 
