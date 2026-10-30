@@ -19,9 +19,17 @@ from pydantic import SecretStr
 
 from harness.core.config import Settings
 from harness.main import create_app
+from harness.temporal.claim_check import InMemoryBlobStore, load_blob
+from harness.tests.unit.transcript_store_support import install_transcript_store
 
 _TOKEN = "shared-secret"
 _HEADERS = {"X-Service-Token": _TOKEN}
+
+
+@pytest.fixture(autouse=True)
+def transcript_store(monkeypatch: pytest.MonkeyPatch) -> InMemoryBlobStore:
+    """TASK-1107: ``document:start`` stores the transcript out of band — give it a fake store."""
+    return install_transcript_store(monkeypatch)
 
 
 def _build(service_token: str = _TOKEN, *, optimistic_delivery_enabled: bool = False):
@@ -58,7 +66,9 @@ async def harness() -> AsyncGenerator[tuple, None]:
 
 class TestStartDocument:
     @pytest.mark.asyncio
-    async def test_start_starts_workflow_with_deterministic_id_and_task_queue(self, harness):
+    async def test_start_starts_workflow_with_deterministic_id_and_task_queue(
+        self, harness, transcript_store
+    ):
         http, client, _handle, settings = harness
         resp = await http.post(
             "/api/v1/internal/consultations/c-1/document:start",
@@ -83,7 +93,13 @@ class TestStartDocument:
         assert kwargs["task_queue"] == settings.temporal.task_queue
         assert wf_input.consultation_id == "c-1"
         assert wf_input.tenant_id == "t-1"
-        assert wf_input.transcript_text == "Patient has hypertension."
+        # TASK-1107 — the transcript is out of Temporal history: empty inline + a ref to the blob.
+        assert wf_input.transcript_text == ""
+        assert wf_input.transcript_ref is not None
+        assert (
+            await load_blob(wf_input.transcript_ref, store=transcript_store)
+            == "Patient has hypertension."
+        )
         # Deterministic loop knobs are snapshotted from settings into the input.
         assert wf_input.gate.max_regen == settings.max_regen
 

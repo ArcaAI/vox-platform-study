@@ -25,18 +25,26 @@ from pydantic import SecretStr, ValidationError
 from harness.core.config import Settings
 from harness.main import create_app
 from harness.services.note_plan.models import NotePlanRef
+from harness.temporal.claim_check import InMemoryBlobStore
 from harness.temporal.models import (
     AssembleInput,
     ConsultationEndingSignal,
     HarnessDocWorkflowInput,
     LoopFinalizeRequest,
 )
+from harness.tests.unit.transcript_store_support import install_transcript_store
 
 _TOKEN = "shared-secret"
 _HEADERS = {"X-Service-Token": _TOKEN}
 _CID = "0199a000-0000-7000-8000-0000000000c1"
 _PLAN_ID = "0199a000-0000-7000-8000-000000000001"
 _WIRE_REF = {"consultationId": _CID, "mode": "final", "planId": _PLAN_ID}
+
+
+@pytest.fixture(autouse=True)
+def transcript_store(monkeypatch: pytest.MonkeyPatch) -> InMemoryBlobStore:
+    """TASK-1107: ``document:start`` stores the transcript out of band — give it a fake store."""
+    return install_transcript_store(monkeypatch)
 
 
 @pytest_asyncio.fixture

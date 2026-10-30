@@ -34,6 +34,13 @@ from temporalio.service import RPCError, RPCStatusCode
 from harness.core.config import Settings
 from harness.core.logging import get_logger
 from harness.services.note_plan.models import NotePlanRef
+from harness.temporal.claim_check import (
+    ClaimCheckError,
+    ClaimCheckRef,
+    open_store,
+    store_blob,
+    tenant_key_prefix,
+)
 
 logger = get_logger(__name__)
 
@@ -86,6 +93,56 @@ def require_service_token(
         secrets.compare_digest(x_service_token, tok) for tok in accepted
     ):
         raise HTTPException(status_code=401, detail="invalid or missing service token")
+
+
+TRANSCRIPT_CLAIM_CHECK_UNAVAILABLE = "TRANSCRIPT_CLAIM_CHECK_UNAVAILABLE"
+
+
+async def _offload_transcript(settings: Settings, tenant_id: str, text: str) -> ClaimCheckRef:
+    """Store the start transcript out of band; the workflow then carries only the ref.
+
+    Temporal records workflow inputs UNENCRYPTED (``pydantic_data_converter``, no codec), so a
+    transcript on ``HarnessDocWorkflowInput.transcript_text`` is PHI at rest in workflow history.
+    This is therefore a PHI decision, not a size one: it ignores ``claim_check.min_bytes`` and
+    ``claim_check.enabled`` (which exist to protect the history SIZE budget), and it NEVER falls
+    back to inline. The key is ``<tenantId>/<sha256>`` (content-addressed within the tenant).
+
+    Fails closed with 503 ``TRANSCRIPT_CLAIM_CHECK_UNAVAILABLE`` when the store cannot take the
+    write. The process-local ``memory`` backend counts as "cannot": this endpoint runs in the API
+    process and the activities that read the blob in the WORKER process, so a per-process dict can
+    never be read back. Only the transcript's existence is logged — never its content.
+    """
+    try:
+        tenant_key_prefix(tenant_id)
+    except ClaimCheckError as exc:
+        raise HTTPException(
+            status_code=422, detail="tenantId cannot be used as a claim-check key prefix"
+        ) from exc
+
+    cc = settings.claim_check
+    if cc.store == "memory":
+        logger.error("harness.document.start.transcript_store_not_durable", store=cc.store)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"{TRANSCRIPT_CLAIM_CHECK_UNAVAILABLE}: the transcript must be stored out of "
+                "Temporal history, and the process-local 'memory' claim-check backend cannot be "
+                "read by the worker. Set HARNESS_CLAIM_CHECK_STORE=s3."
+            ),
+        )
+    try:
+        store, location = await open_store(cc)
+        return await store_blob(text, store=store, bucket=location.bucket, key_prefix=tenant_id)
+    except Exception as exc:  # noqa: BLE001 — any store failure must fail the start, never inline
+        logger.error(
+            "harness.document.start.transcript_store_failed",
+            error_type=type(exc).__name__,
+            error=str(exc),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=f"{TRANSCRIPT_CLAIM_CHECK_UNAVAILABLE}: the claim-check store rejected the write",
+        ) from exc
 
 
 async def _temporal_client(request: Request) -> Client:
@@ -279,6 +336,10 @@ async def start_document(
     from harness.temporal.workflows import HarnessDocWorkflow
 
     settings = _settings(request)
+    # TASK-1107 — the transcript never enters Temporal history: store it, start with the ref.
+    transcript_ref: ClaimCheckRef | None = None
+    if body.transcript_text:
+        transcript_ref = await _offload_transcript(settings, body.tenant_id, body.transcript_text)
     client = await _temporal_client(request)
     workflow_id = _workflow_id(consultation_id)
 
@@ -289,7 +350,8 @@ async def start_document(
         job_id=body.job_id,
         correlation_id=body.correlation_id,
         context_item_id=body.context_item_id,
-        transcript_text=body.transcript_text,
+        transcript_text="",
+        transcript_ref=transcript_ref,
         external_patient_id=body.external_patient_id,
         conversation_language=body.conversation_language,
         dna_style_id=body.dna_style_id,
