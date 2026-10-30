@@ -158,6 +158,19 @@ export const TASK_773_ADMIN_SCOPE_MAP: readonly AdminScopeMapRow[] = [
     controllerClass: 'DnaWritingStyleAdminController',
     adminScope: 'admin:dna-writing-style:manage',
   },
+  // TASK-1102 — two new admin controllers, born with their svc twin (not part of 276f96a32; listed so
+  // boot audit H covers them). L-ADM: `admin/document-template-assignments`; L-DNA:
+  // `admin/dna-writing-styles/house-styles`. Both reuse their area's existing admin scope.
+  {
+    file: 'apps/api/src/modules/document-template-assignment/admin-document-template-assignment.controller.ts',
+    controllerClass: 'AdminDocumentTemplateAssignmentController',
+    adminScope: 'admin:document-template:manage',
+  },
+  {
+    file: 'apps/api/src/modules/dna-writing-style/house-style.controller.ts',
+    controllerClass: 'DnaHouseStyleController',
+    adminScope: 'admin:dna-writing-style:manage',
+  },
   {
     file: 'apps/api/src/modules/entitlements/entitlements-admin.controller.ts',
     controllerClass: 'EntitlementsAdminController',

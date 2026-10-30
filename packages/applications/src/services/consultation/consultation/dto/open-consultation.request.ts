@@ -1,6 +1,7 @@
-import { IsString, IsOptional, IsDateString, IsObject, Matches, MaxLength } from 'class-validator';
+import { IsString, IsOptional, IsDateString, IsObject, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { WORKFLOW_DEFINITION_SLUG_PATTERN } from '@arcaai/workflow-contract';
+import { DOCUMENT_TEMPLATE_SLUG_PATTERN } from '@arcaai/domains';
 
 /**
  * TASK-933 — the platform's own id GRAMMAR (8-4-4-4-12 hex), NOT `@IsUUID()`.
@@ -103,6 +104,24 @@ export class OpenConsultationRequest {
     message: 'workflowDefinitionSlug must be 2-80 lowercase alphanumerics, - or _, starting and ending alphanumeric',
   })
   workflowDefinitionSlug?: string;
+
+  /**
+   * TASK-1102 AC-7 (OD-5) — the explicit, STICKY document-template choice for this consultation.
+   * A string sets it, `null` clears it, absent leaves it. It must be in the allowed set (the
+   * effective department's bindings, the tenant's bindings, the servable catalog, the built-in
+   * default), checked BEFORE the consultation is created: 400 `TEMPLATE_NOT_SELECTABLE`.
+   */
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Explicit document template for this consultation, kept for every later write (sticky). `null` clears an earlier choice; omit to leave it. Must be one of `GET consultations/:id/document-templates/selectable` (or `GET tenants/me/document-templates` before the consultation exists): 400 `TEMPLATE_NOT_SELECTABLE` otherwise.',
+    example: 'surg_soap_new_visit',
+  })
+  @ValidateIf((_object, value) => value !== null && value !== undefined)
+  @IsString()
+  @Matches(DOCUMENT_TEMPLATE_SLUG_PATTERN, { message: 'documentTemplateSlug must be 2-48 lowercase alphanumerics or _' })
+  documentTemplateSlug?: string | null;
 
   /**
    * The consultation's SOURCE language — what is spoken and transcribed — as a BCP-47 tag or a
