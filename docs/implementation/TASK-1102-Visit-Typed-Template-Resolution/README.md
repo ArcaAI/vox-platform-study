@@ -92,7 +92,8 @@ Wave 1 delivers AC-1 to AC-18. Wave 2 delivers doctor-authored templates (AC-19)
     - Absent: the doctor's default department (`UserDepartment.isPrimary`).
     - Memberships but no default: 400 `DEPARTMENT_REQUIRED`.
     - No memberships: none, so the tenant tier applies.
-    - The result is stamped as the consultation marker `effectiveDepartment { id, source: request | default | none }`, fixed at open, and read by dispatch, template and style resolution. Rows from before this ticket fall back to `Consultation.departmentId`.
+    - The result is written into `Consultation.departmentId`, and the marker `departmentSource` (`request` / `default` / `none`) records its origin (D-W0-2 a′). Every existing reader therefore sees the effective department.
+    - `PATCH consultations/:id` may change the department only while the status is `OPEN`: membership is re-checked, the workflow re-chosen and the source re-stamped. Otherwise it gets 409 `DEPARTMENT_FIXED_AT_OPEN`.
     - Removing a default membership while exactly one other remains promotes that one to default.
 11. **AC-11 Workflow sets (OD-12, OD-6).**
     - A `WorkflowAssignment` key `(scope, scopeId, paletteKey, selectorKey)` may hold several rows (one per workflow slug), with exactly one `isDefault` per key, enforced by a partial unique index. `''` is a slot of its own.
@@ -101,7 +102,8 @@ Wave 1 delivers AC-1 to AC-18. Wave 2 delivers doctor-authored templates (AC-19)
     - No slug: department default (exact, then `''`) → tenant default → platform default.
     - The tier the governing workflow came from is recorded for AC-2.
 12. **AC-12 `DEPARTMENT_ADMIN` (OD-3).** A tenant-scoped role whose abilities are limited to the departments the user administers:
-    - The ability context gains `departmentIds`; CASL today interpolates `tenantId` only.
+    - The ability context gains `departmentIds`, read from `UserRoleAssignment.scopeOverrides.departmentIds` and validated on write against the tenant's live departments (D-W0-1 c). CASL today interpolates `tenantId` only.
+    - `invalidateUser` runs on every role-assignment and department-membership change.
     - It may manage that department's template rows, house style, workflow set, and the bindings of doctors in that department.
     - It may read the catalogs.
     - It has no tenant-tier writes.
@@ -314,6 +316,61 @@ Scope note: OD-8, OD-10 and OD-13 extend this ticket past document templates. If
 4. Every site that reads `Consultation.departmentId` for selection. It must switch to the `effectiveDepartment` marker with a fallback.
 5. The AC-3 fixture inventory: existing template-resolution tests whose outputs must stay byte-identical.
 
+**W0 findings (2026-10-30; scout report spot-checked by the orchestrator).**
+- **Q1 DNA readers.**
+  - All "latest report" reads go through `DnaWritingStyleReportRepository.findLatestForDoctor(doctorId)` (`DnaWritingStyleReportRepository.ts:23`, 10 non-test callers). L-DB adds an optional `departmentId` that defaults to `null` (general). Because every existing report migrates to general, no caller changes meaning.
+  - L-DNA owns the department-aware paths:
+    - demote-then-create (`dna-writing-style.processor.ts:522-537`), per `(doctor, departmentId)`;
+    - set-default (`dna-writing-style.service.ts:1036-1060`);
+    - list, reset and erase across all departments (`:1099`, `:1133`, `:1185`, `:1258-1298`);
+    - the regeneration scheduler (`dna-regeneration.scheduler.ts:223`);
+    - memory-admin (`dna-memory-admin.service.ts:80`);
+    - count/average (`DnaWritingStyleReportRepository.ts:88-110`).
+  - **New:** "one latest per owner" has no database constraint today, and the demotion step runs outside the transaction (processor `:529`). W1 adds a partial unique index on `(tenantId, doctorId, COALESCE(departmentId,'')) WHERE isLatest AND live`. L-DNA wraps the demote and create in one transaction.
+- **Q2 workflow-assignment key.** The single-row assumption appears in:
+  - `findForScopeSelector` (`WorkflowAssignmentRepository.ts:67`);
+  - `upsert` (`workflow-assignment.service.ts:174-201`);
+  - the reference-set copy (`tenant-reference-set.service.ts:666-716`);
+  - seed `26-tenant-reference-set.ts:678`;
+  - the console cascade (`assignment-cascade.ts:28-35`), which **already ignores `selectorKey`**, an existing defect.
+
+  With `isDefault`, these read the default row. `resolve`, `implicit-live-path.ts` and `findAllForScope` already read many rows per key. L-WF owns the server sites, L-ADM the reference-set copy and seed, and L-UI-ORG fixes the cascade.
+- **Q3 ability builder.**
+  - `policy.engine.ts`: `PolicyContext` `:201-205`, `buildAbility` `:288`, a Redis cache (300 s, key `userId:tenantId`), `loadUserPolicies` `:505` (already loads the user's `UserRoleAssignment` rows), `resolveVariable` `:682-690`.
+  - **New:** `invalidateUser` (`:717`) has **no caller** outside the engine, so a role-assignment change reaches abilities only after the 5-minute TTL.
+  - `UserRoleAssignment` is unique on `[userId, roleId, tenantId]` (`user.prisma:46`), so a `departmentId` column would force a uniqueness change. The row already carries `scopeOverrides Json?`.
+  - See D-W0-1.
+- **Q4 department readers.** About 30 selection reads of `Consultation.departmentId` exist (context schema, dispatch, config resolver, prompt resolution and assembly, live agent, live documentation, harness, summary, refinalize, timeline). Moving all of them to a marker is out of proportion. **New:** `update-consultation.request.ts` accepts `departmentId`, so the department can change after open today. See D-W0-2.
+- **Q5 AC-3 baseline.** About 30 test files pin resolution:
+  - `document-template.service.test.ts`;
+  - `live-documentation.{document-template, template-from-lane.task891, template-visit-branch.task946, document-headings.task1022}`;
+  - `realtime-template-branch.task946`, `realtime-core.task864`;
+  - `expected-note-template.task1092-dt`, `note-addons.task1092-w6d`;
+  - 13 `note-input-composer.*`;
+  - `summary.service.{template-conformance.task1092-dt, edit-capture-shape, recorded-facts-addon.task1092-w6d}`;
+  - `agent-document-template.task1036`, `tenant-reference-set.service`;
+  - the two seed tests;
+  - the console's `effective-template.test.ts`.
+
+  All must stay green unchanged. L-RES adds the AC-3 table test on top.
+- **Pointer drift.**
+  - `ensureTemplateResolved` is defined at `live-documentation.service.ts:2876`; its call is at `:2896`.
+  - The DNA read in `harness-internal.service.ts` is at `:3502`, not `:3510`.
+  - The workflow `resolve` in `config-resolver.service.ts` is at `:406`.
+  - The open DTO path is `services/consultation/consultation/dto/open-consultation.request.ts`.
+  - Everything else is OK.
+
+**Decisions raised by W0 (owner):**
+
+| Id | Question | Options | Recommendation |
+|---|---|---|---|
+| D-W0-1 | Where does a `DEPARTMENT_ADMIN` assignment record its departments? | **a** A marker column on `UserDepartment` (a second query in the builder; mixes membership with authority). **b** A `departmentId` column on `UserRoleAssignment` (one row per department, so the `[userId, roleId, tenantId]` unique key must change). **c** `UserRoleAssignment.scopeOverrides.departmentIds` (existing JSON column, no schema change, already loaded by `loadUserPolicies`). | **RULED 2026-10-30: c.** The departments are stored as `UserRoleAssignment.scopeOverrides.departmentIds`. On write, every id is validated against the tenant's live departments (400 otherwise). The ability context gains `departmentIds`, read in `loadUserPolicies` from the rows it already loads. `invalidateUser` is called on every role-assignment and department-membership change, which also closes the 5-minute stale-grant gap for every role. Owner: L-ROLE (`policy.engine.ts`, the role-assignment and user-department services' invalidation calls). Checked 2026-10-30: 32 role assignments locally, none using `scopeOverrides`. |
+| D-W0-2 | Can the department change after open? Needed for "fixed at open" (OD-11). | **a** At open, write the effective department **into `Consultation.departmentId`** (the marker records only `source`), and reject a later department change with 409 `DEPARTMENT_FIXED_AT_OPEN`. All ~30 readers stay unchanged and agree. **b** Keep a separate marker read only by the new resolvers; a later PATCH moves prompts and schema but not template, style or workflow (they can diverge). | **RULED 2026-10-30: a′** (an option added during discussion).
+- **At open:** the effective department is written into `Consultation.departmentId`, and the marker `departmentSource` (`request` / `default` / `none`) records where it came from.
+- **Changing it later:** `PATCH consultations/:id` may change `departmentId` **only while the status is `OPEN`** (no capture, nothing generated). The change re-runs the AC-10 membership check, re-chooses the governing workflow (OD-12) and re-stamps the source.
+- **Otherwise:** 409 `DEPARTMENT_FIXED_AT_OPEN`.
+- **Effect:** all ~30 `departmentId` readers stay unchanged and agree. Owner: L-WF. |
+
 ### Design
 **Prisma** (field template per rule 02; every new index is named explicitly):
 ```prisma
@@ -344,9 +401,10 @@ model DnaHouseStyle {                         // new — dna-writing-style.prism
   @@schema("core")
 }
 // DnaWritingStyleReport  + departmentId String?   (null = the doctor's general profile)
+//                          + partial unique (tenantId, doctorId, COALESCE(departmentId,'')) WHERE isLatest AND live   (W0 Q1: none today)
 // WorkflowAssignment     + isDefault Boolean @default(true); the @@unique on (scope, scopeId, paletteKey, selectorKey) is replaced by:
 //                          partial unique (…, workflowDefinitionSlug) on live rows, and partial unique (…) WHERE isDefault on live rows
-// UserDepartment         + the department-admin marker (shape decided by scout Q3)
+// UserDepartment, UserRoleAssignment: no schema change (D-W0-1 c: departmentIds live in scopeOverrides JSON)
 // SummaryMeta            + documentTemplateSlug, documentTemplateVersionId, documentTemplateResolvedFrom, documentTemplateResolvedVia,
 //                          documentTemplateVisitTypeKey, writingStyleProfileId, writingStyleResolvedFrom, writingStyleRulesOnly
 ```
@@ -370,8 +428,9 @@ resolveForConsultation(s: PersonalizationSubject, o?: { laneSlug?: string|null }
 // writing style
 resolveWritingStyle(s: PersonalizationSubject, gates: { styleOn: boolean; redactionOn: boolean }): Promise<ResolvedWritingStyle>;
 //   → { resolvedFrom, profileKind: 'doctor'|'house'|null, profileId, styleText: string|null, rulesText: string|null, rulesOnly }
-// effective department
-readEffectiveDepartment(metadata): { id: string|null; source: 'request'|'default'|'none' } | null;  // marker 'effectiveDepartment'
+// effective department (D-W0-2 a′): the value lives in Consultation.departmentId; the marker records only its origin
+readDepartmentSource(metadata): 'request'|'default'|'none'|null;  // marker 'departmentSource'
+resolveEffectiveDepartment(tenantId, doctorId, requested: string|null): Promise<{ id: string|null; source }>; // 400 DEPARTMENT_NOT_ASSIGNED | DEPARTMENT_REQUIRED
 // department admin guard (row-dependent: call AFTER the row lookup)
 assertMayManageDepartment(user, tenantId, departmentId): Promise<void>;  // 403 DEPARTMENT_ADMIN_SCOPE
 ```
@@ -400,14 +459,14 @@ PATCH /api/v1/admin/workflow-assignments/:id/default   If-Match: "3"
 ### Layer order and lane ownership (one writer per file)
 | # | Layer | Owner | Files |
 |---|---|---|---|
-| 1 | Database | **L-DB** (W1) | `document-template-assignment.prisma` (new), `dna-writing-style.prisma`, `workflow-assignment.prisma`, `user.prisma` (UserDepartment), `consultation.prisma` (SummaryMeta), `audit.prisma`, `extensions/tenant-scope.ts` |
+| 1 | Database | **L-DB** (W1) | `document-template-assignment.prisma` (new), `dna-writing-style.prisma` (+`DnaHouseStyle`, report `departmentId`), `workflow-assignment.prisma`, `consultation.prisma` (SummaryMeta), `audit.prisma`, `extensions/tenant-scope.ts`. No `user.prisma` change (D-W0-1 c) |
 | 1b | Migrations | **Orchestrator** | the two migrations above; `db:generate`; `gen:*:check` |
-| 2 | Domain | **L-DB** (W1) | `gen:model`, then hand-authored trios for `DocumentTemplateAssignment` and `DnaHouseStyle` (mapper with the `version` strip); field additions to the `DnaWritingStyleReport`, `WorkflowAssignment`, `UserDepartment` and `SummaryMeta` trios; `ResourceType.ts`; `CoreDatabaseModule`; barrels |
+| 2 | Domain | **L-DB** (W1) | `gen:model`, then hand-authored trios for `DocumentTemplateAssignment` and `DnaHouseStyle` (mapper with the `version` strip); field additions to the `DnaWritingStyleReport`, `WorkflowAssignment` and `SummaryMeta` trios; `DnaWritingStyleReportRepository.findLatestForDoctor(doctorId, departmentId = null)` (default keeps every caller's meaning, W0 Q1); `WorkflowAssignmentRepository` default-row reads (`findDefaultForScopeSelector`, plus `findForScopeSelector` returning the default); `ResourceType.ts`; `CoreDatabaseModule`; barrels |
 | C | Contracts | **Orchestrator** | `services/personalization/contracts/**`, `walkTiers` helper and its tests |
 | 3a | Template resolver | **L-RES** (W2) | `document-template/resolution/**`, `expected-note-template.service.ts`, `live-documentation.service.ts` (`ensureTemplateResolved` only), `summary.service.ts` (`resolveDiffTemplate`), **`harness-internal.service.ts`** (SummaryMeta stamps **and** the two DNA call sites, calling L-DNA's contract) |
 | 3b | Writing-style resolver | **L-DNA** (W2) | `dna-writing-style/resolution/**` (new), `dna-house-style/**` service and admin controller, the `departmentId` option on generate and ingest, `text-proxy.controller.ts` sync DNA path, the `Department.dnaWritingStylePromptId` deprecation |
-| 3c | Department + workflow sets | **L-WF** (W2) | `consultation.service.ts` (open: effective department + errors), `open-consultation.request.ts` (`documentTemplateSlug`), `workflow-assignment.service.ts` + controller + DTOs, `consultation-workflow-dispatch.service.ts`, `consultation-selection-policy.ts`, `user-department.service.ts` (auto-promote) |
-| 3d | Role | **L-ROLE** (W2) | `seed/01-policy.ts` (`DEPARTMENT_ADMIN`), the ability-context builder (`departmentIds`), the `assertMayManageDepartment` implementation, the user-departments admin route marker |
+| 3c | Department + workflow sets | **L-WF** (W2) | `consultation.service.ts` (open and PATCH: effective department, `departmentSource`, the OPEN-only change rule, re-dispatch), `open-consultation.request.ts` (`documentTemplateSlug`), `workflow-assignment.service.ts` + controller + DTOs, `consultation-workflow-dispatch.service.ts`, `consultation-selection-policy.ts` |
+| 3d | Role | **L-ROLE** (W2) | `seed/01-policy.ts` (`DEPARTMENT_ADMIN`), `authorization/policy.engine.ts` (`departmentIds` from `scopeOverrides`, `resolveVariable`), the `assertMayManageDepartment` implementation, the role-assignment services (`scopeOverrides.departmentIds` validation + `invalidateUser`), `user-department.service.ts` (auto-promote + `invalidateUser`) |
 | 3e | Admin assignments + reference set | **L-ADM** (W2) | `document-template-assignment/document-template-assignment.service.ts`, admin controller, `tenant-reference-set/**` (new kinds), seeds `27-document-template-library.ts` |
 | 3f | Self-service + consultation routes | **L-AUTHZ** (W2) | `document-template-assignment-self.service.ts` + `me` controller, `document-template-override.service.ts` (sticky choice), `consultation.controller.ts` (override on `summary/async`, the 3 GETs), `generate-summary.request.ts`, `document-template.controller.ts` (`tenants/me/…`), scope registries, admin-scope map |
 | 4 | Artifacts | **Orchestrator** | `pnpm api:build && pnpm api:route-manifest && pnpm api:openapi && pnpm api:portal && pnpm --filter @arcaai/vox-node gen:admin` |
@@ -428,10 +487,10 @@ Cross-lane seams are fixed by stage C. L-RES calls L-DNA's `resolveWritingStyle`
 | T3 | L-RES | `expected-note-template.task1102.test.ts`, composer, live-lane freeze, `harness-internal` delivery, `summary.service` diff | conformance uses the explicit choice; `tenant-default` not enforced; SummaryMeta stamps (template + style) on create and adopted re-stamp |
 | T4 | L-DNA | `dna-writing-style/resolution/__tests__/*.test.ts` | gates first (S2: no DNA node → none even with a house style; S3: opted out → none); chain doctor+dept > doctor general > dept house > tenant > none; **S4 rules-only**; one active house style per owner; caller `dnaStyleId` ignored; sync text-proxy path parity |
 | T5 | L-DNA | `dna-house-style/__tests__/*.service.test.ts` | factory, sys-event, encryption on write, If-Match, cross-tenant 404, department admin 403 (via the contract stub) |
-| T6 | L-WF | `consultation.service` open tests | `DEPARTMENT_NOT_ASSIGNED`; `DEPARTMENT_REQUIRED`; default used when absent; none → tenant tier; marker stamped; context-marker path validated the same way |
+| T6 | L-WF | `consultation.service` open + update tests | `DEPARTMENT_NOT_ASSIGNED`; `DEPARTMENT_REQUIRED`; default used when absent; none → tenant tier; effective department written into `departmentId` with `departmentSource`; the context-marker path validated the same way; PATCH while `OPEN` re-checks membership, re-chooses the workflow and re-stamps; PATCH after `OPEN` → 409 `DEPARTMENT_FIXED_AT_OPEN` |
 | T7 | L-WF | `workflow-assignment.service` + dispatch + selection tests | several rows per key; exactly one default (second default → 409 or swap via `PATCH :id/default`); picker = dept set ∪ tenant set; `WORKFLOW_NOT_IN_DEPARTMENT`; no slug → dept default → tenant default; `workflowTier` reported; migrated rows behave identically |
-| T8 | L-WF | `user-department.service` test | removing the default with exactly one left auto-promotes it; with two left, nothing is promoted |
-| T9 | L-ROLE | ability + guard tests | department admin manages own department only; 403 for a sibling department after the row lookup; no tenant-tier write; `departmentIds` refreshed on membership change |
+| T8 | L-ROLE | `user-department.service` test | removing the default with exactly one left auto-promotes it; with two left, nothing is promoted |
+| T9 | L-ROLE | ability + guard tests | department admin manages own department only; 403 for a sibling department after the row lookup; no tenant-tier write; `scopeOverrides.departmentIds` validated on write (foreign or unknown id → 400); `invalidateUser` called on every role-assignment and membership change (the next `buildAbility` reflects it without waiting the 300 s TTL) |
 | T10 | L-ADM | `document-template-assignment.service.test.ts`, reference-set test | AC-1 validation; DOCTOR row `departmentId` must be one of the doctor's departments; 409 duplicate; reference-set kinds create-only, sync never overwrites |
 | T11 | L-AUTHZ | self-service + override + controller tests | `TEMPLATE_NOT_SELECTABLE`; sticky set/clear/absent; locked when approved; 409 with `sectionKeys`; machine posture (SA without `clinicianUserId` → 400; API key for another user → 403); decorators via `Reflector` |
 | T12 | e2e | `task-1102-personalization.spec.ts` | four credential classes over the new routes; ETag/428/412; the AC-10 errors end to end |
@@ -448,8 +507,8 @@ Cross-lane seams are fixed by stage C. L-RES calls L-DNA's `resolveWritingStyle`
 | — | Orchestrator | — | — | — | primary | migrations on shadow; `migrate diff` empty; `gen:*:check`; stage-C contracts + T0 |
 | W2 | L-RES | hope-lane-deep | opus | high | `…-res` / `task-1102-res` | own tests (T2, T3) |
 | W2 | L-DNA | hope-lane-deep | opus | high | `…-dna` / `task-1102-dna` | own tests (T4, T5) |
-| W2 | L-WF | hope-lane-deep | opus | medium | `…-wf` / `task-1102-wf` | own tests (T6 to T8) |
-| W2 | L-ROLE | hope-lane-deep | opus | high | `…-role` / `task-1102-role` | own tests (T9) |
+| W2 | L-WF | hope-lane-deep | opus | medium | `…-wf` / `task-1102-wf` | own tests (T6, T7) |
+| W2 | L-ROLE | hope-lane-deep | opus | high | `…-role` / `task-1102-role` | own tests (T8, T9) |
 | W2 | L-ADM | hope-lane | sonnet | medium | `…-adm` / `task-1102-adm` | own tests (T10) + `pnpm api:build` |
 | W2 | L-AUTHZ | hope-lane-deep | opus | high | `…-authz` / `task-1102-authz` | own tests (T11) + `pnpm api:build` |
 | — | Orchestrator | — | — | — | primary | merge W2 in order ROLE → WF → DNA → RES → ADM → AUTHZ; full applications + API gates; regenerate the 5 artifacts |
@@ -570,3 +629,8 @@ Not started.
   - The title is renamed to cover the wider scope.
   
   Awaiting owner approval.
+- 2026-10-30 — Plan approved, and W0 scout run (findings in §Implementation Plan). Owner ruled two decisions the scout raised:
+  - **D-W0-1 (c):** department admin departments live in `scopeOverrides.departmentIds`, with `invalidateUser` on every change.
+  - **D-W0-2 (a′):** the effective department is written into `departmentId`, and may change only while `OPEN`, otherwise 409 `DEPARTMENT_FIXED_AT_OPEN`.
+
+  ACs, design, lane ownership and TDD updated: `user-department.service.ts` moves to L-ROLE; L-DB gains a DNA partial unique index and the repository default-parameter changes. Next: W1 L-DB.
