@@ -12,7 +12,8 @@ import { CanvasHeader, PlaygroundCanvas } from '@/features/playground-shared/com
 import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
-import { useDnaJobProgress, useDnaSettings, useGenerateMyStyle, useMyRedactionRules, useMyReports, useMyStyle } from '../api';
+import { useDnaJobProgress, useDnaSettings, useGenerateMyStyle, useMyDepartments, useMyRedactionRules, useMyReports, useMyStyle } from '../api';
+import { gatewayErrorCode } from '../api/error-code';
 import type { DnaJobStatus } from '../api';
 import { DnaErasureCard } from './dna-erasure-card';
 import { DnaRedactionCard } from './dna-redaction-card';
@@ -22,6 +23,7 @@ import { GeneratePane } from './generate-pane';
 import { ImpersonationGatePanel } from './impersonation-gate-panel';
 import { IngestPane } from './ingest-pane';
 import { MyReportsCard } from './my-reports-card';
+import { ProfileScopeCard } from './profile-scope-card';
 import { MyStyleCard } from './my-style-card';
 
 /** Mirrors the gateway's DNA_DOCTOR_ROLES set behind `assertActingAsDoctor`. */
@@ -72,12 +74,16 @@ function MyDnaStyleBody() {
   const mine = useMyReports();
   const settings = useDnaSettings();
   const redaction = useMyRedactionRules();
+  const departments = useMyDepartments();
+  // TASK-1102 — which profile Generate / Ingest build: '' = the general profile.
+  const [profileDepartmentId, setProfileDepartmentId] = useState('');
 
   const [samplesText, setSamplesText] = useState('');
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   // TASK-1050 — the guardrail outcome of the last generation: a designed block panel (with retry) or
   // the warnings of a completed job, instead of a generic toast.
   const [guardrail, setGuardrail] = useState<DnaGuardrailState | null>(null);
+  const profileScopeLabel = profileDepartmentId ? `${departments.data?.find((department) => department.id === profileDepartmentId)?.name ?? 'department'} (department)` : 'general';
   const generate = useGenerateMyStyle();
   const progress = useDnaJobProgress(activeJobId, {
     onTerminal: (job) => {
@@ -95,9 +101,14 @@ function MyDnaStyleBody() {
   function handleGenerate() {
     const textSamples = splitTextSamples(samplesText);
     setGuardrail(null);
-    generate.mutate(textSamples.length > 0 ? { textSamples } : {}, {
+    generate.mutate({ ...(textSamples.length > 0 ? { textSamples } : {}), ...(profileDepartmentId ? { departmentId: profileDepartmentId } : {}) }, {
       onSuccess: (job) => setActiveJobId(job.jobId),
       onError: (error) => {
+        // A department that is not the doctor's own is a 400 about the CHOICE, not the doctor gate.
+        if (gatewayErrorCode(error) === 'DEPARTMENT_NOT_ASSIGNED') {
+          toast.error('You are not a member of that department. Choose one of yours.');
+          return;
+        }
         if (error instanceof GatewayError && error.status === 403) {
           setGateHit(true);
           return;
@@ -162,6 +173,7 @@ function MyDnaStyleBody() {
         <DnaSettingsCard settings={settings} gated={gated} onGate={() => setGateHit(true)} />
         <MyStyleCard myStyle={myStyle} settings={settings} gated={gated} onGenerate={handleGenerate} generatePending={generate.isPending} />
         <DnaRedactionCard myStyle={myStyle} redaction={redaction} settings={settings} gated={gated} />
+        <ProfileScopeCard departments={departments} value={profileDepartmentId} onChange={setProfileDepartmentId} disabled={gated} />
         <GeneratePane
           samplesText={samplesText}
           onSamplesTextChange={setSamplesText}
@@ -171,9 +183,10 @@ function MyDnaStyleBody() {
           activeJobId={activeJobId}
           progress={progress}
           guardrail={guardrail}
+          scopeLabel={profileScopeLabel}
         />
-        <IngestPane gated={gated} onGate={() => setGateHit(true)} />
-        <MyReportsCard reports={mine} myStyleReportId={myStyle.data?.data.id ?? null} gated={gated} onGate={() => setGateHit(true)} />
+        <IngestPane gated={gated} onGate={() => setGateHit(true)} departmentId={profileDepartmentId} scopeLabel={profileScopeLabel} />
+        <MyReportsCard reports={mine} departments={departments.data ?? []} myStyleReportId={myStyle.data?.data.id ?? null} gated={gated} onGate={() => setGateHit(true)} />
         <DnaErasureCard reports={mine} settings={settings} gated={gated} onGate={() => setGateHit(true)} />
       </PlaygroundCanvas>
     </ScreenTemplate>

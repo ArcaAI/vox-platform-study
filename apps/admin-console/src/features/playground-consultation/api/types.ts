@@ -43,8 +43,16 @@ export interface RecordingState {
 
 export interface GenerateSummaryRequest {
   contextItemIds?: string[];
+  /** Deprecated (TASK-1102 AC-9): accepted and ignored. The writing style is chosen by tier. */
   dnaStyleId?: string;
+  /** Deprecated (TASK-1102 AC-7): accepted and ignored. Use `documentTemplateSlug`. */
   template?: string;
+  /**
+   * TASK-1102 — the explicit, sticky document template. A slug sets it; `null` clears an earlier choice
+   * ("use the default"); absent leaves it. 403 `TEMPLATE_CHOICE_NOT_ALLOWED` unless the caller is the
+   * consultation's doctor; 409 `CONSULTATION_APPROVED` once approved.
+   */
+  documentTemplateSlug?: string | null;
   includeNER?: boolean;
   options?: Record<string, unknown>;
   idempotencyKey?: string;

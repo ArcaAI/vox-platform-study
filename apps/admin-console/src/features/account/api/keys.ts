@@ -5,4 +5,6 @@ export const accountKeys = {
   settings: () => [...accountKeys.root, 'settings'] as const,
   preferences: () => [...accountKeys.root, 'preferences'] as const,
   departments: () => [...accountKeys.root, 'departments'] as const,
+  noteTemplateBindings: () => [...accountKeys.root, 'note-template-bindings'] as const,
+  tenantDocumentTemplates: () => [...accountKeys.root, 'tenant-document-templates'] as const,
 };

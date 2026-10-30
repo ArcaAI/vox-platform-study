@@ -36,3 +36,40 @@ export interface UpdateUserPreferencesRequest {
   localConfig?: LocalWorkflowConfig;
   custom?: Record<string, unknown>;
 }
+
+// ─── TASK-1102 — the clinician's own note-template bindings (AC-13, OD-4 a) ───
+
+/** `''` = the binding applies to every visit type. */
+export type NoteTemplateVisitType = '' | 'new-visit' | 'revisit';
+
+/** MyDocumentTemplateAssignmentResponse — one DOCTOR-tier binding. `version` is the If-Match value. */
+export interface MyNoteTemplateBinding {
+  id: string;
+  clinicianUserId: string;
+  /** null = the doctor's general binding (every department without its own). */
+  departmentId: string | null;
+  visitTypeKey: string;
+  documentTemplateSlug: string;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Where an entry of the allowed set comes from; `catalog` = servable but bound by no tier. */
+export type SelectableDocumentTemplateTier = 'department' | 'tenant' | 'catalog' | 'default';
+
+/** SelectableDocumentTemplateResponse. */
+export interface SelectableDocumentTemplate {
+  slug: string;
+  name: string | null;
+  tier: SelectableDocumentTemplateTier;
+  visitTypeKeys: string[];
+  isTenantDefault: boolean;
+}
+
+/** `GET tenants/me/document-templates`. */
+export interface SelectableDocumentTemplateList {
+  data: SelectableDocumentTemplate[];
+  departmentId: string | null;
+  overrideSlug: string | null;
+}

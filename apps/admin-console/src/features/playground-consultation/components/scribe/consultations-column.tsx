@@ -12,11 +12,12 @@ import { IconInbox, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Input } from '@arcaai/ui/components/shadcn/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { StatusBadge, type StatusColorRole } from '@arcaai/ui/components/shared/status-badge';
+import { personalizationErrorCode, type PersonalizationErrorCode } from '../../api/personalization';
 import { normalizeScribeStatus } from '../../api/types';
 import { cn } from '@arcaai/ui';
 import { EmptyState } from '@/shared/state/empty-state';
@@ -147,6 +148,8 @@ export interface OpenConsultationOptions {
 export interface DepartmentOption {
   id: string;
   name: string;
+  /** The doctor's default department (TASK-1102 OD-11). */
+  isPrimary?: boolean;
 }
 
 /**
@@ -161,10 +164,38 @@ export interface WorkflowSelectionOption {
   description?: string | null;
   /** `true` for the slug the TENANT-level assignment names — the sensible preselection. */
   isTenantDefault: boolean;
+  /** TASK-1102 (OD-12) — the set this entry belongs to: the department's, or the tenant's. */
+  tier?: 'department' | 'tenant';
+  /** TASK-1102 — the default of its own set; the department's governs, else the tenant's. */
+  isDefault?: boolean;
 }
 
-/** Sentinel for "no department" — Radix Select forbids an empty-string value. */
-const NO_DEPARTMENT = '__none__';
+/** Inline wording for the open refusals that belong to a field of the New form (TASK-1102). */
+const OPEN_ERROR_MESSAGES: Partial<Record<PersonalizationErrorCode, string>> = {
+  DEPARTMENT_NOT_ASSIGNED: 'You are not a member of that department. Pick one of yours.',
+  DEPARTMENT_REQUIRED: 'Choose a department to open this consultation.',
+  WORKFLOW_NOT_IN_DEPARTMENT: 'That workflow is not available for this department. Pick one from the list, or use the assigned workflow.',
+};
+
+/** The default that governs when no workflow is named: the department's set first, else the tenant's. */
+function governingDefault(workflows: readonly WorkflowSelectionOption[]): WorkflowSelectionOption | undefined {
+  return workflows.find((w) => w.tier === 'department' && w.isDefault) ?? workflows.find((w) => w.tier === 'tenant' && w.isDefault);
+}
+
+function WorkflowOption({ workflow }: { workflow: WorkflowSelectionOption }) {
+  return (
+    <SelectItem value={workflow.slug}>
+      {/* One ROW, not a stack: `SelectValue` mirrors this content into the trigger, which is a
+          fixed-height `line-clamp-1` flex row — a two-line item would be clipped there. */}
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span className="truncate">{workflow.name}</span>
+        {/* The default of its OWN set; with nothing picked the cascade (not this marker) decides. */}
+        {(workflow.isDefault ?? workflow.isTenantDefault) ? <Badge variant="secondary">Default</Badge> : null}
+        <span className="text-muted-foreground truncate font-mono text-xs">{workflow.slug}</span>
+      </span>
+    </SelectItem>
+  );
+}
 
 /**
  * Sentinel for "send no slug at all" — the DEFAULT, and the only value that leaves the
@@ -256,6 +287,9 @@ export function ConsultationsColumn({
   const [patientId, setPatientId] = useState('');
   const [patientIdError, setPatientIdError] = useState<string | null>(null);
   const [openPending, setOpenPending] = useState(false);
+  // TASK-1102 — a refusal of the open that belongs to one field is shown beside it, not only as a toast.
+  const [openErrorCode, setOpenErrorCode] = useState<PersonalizationErrorCode | null>(null);
+  const [departmentMissing, setDepartmentMissing] = useState(false);
   // TASK-932 §3.7 — the three new axes of the New form. Local state, because none of them
   // survives the open: the consultation carries them from that moment on.
   const [visitType, setVisitType] = useState<'new-visit' | 'revisit'>('new-visit');
@@ -331,6 +365,14 @@ export function ConsultationsColumn({
       return;
     }
     setPatientIdError(null);
+    // TASK-1102 OD-11 — several departments and none chosen (no default to fall back on): the gateway
+    // would refuse with DEPARTMENT_REQUIRED, so say it here, before a consultation is attempted.
+    if (departments.length > 1 && !selectedDepartmentId) {
+      setDepartmentMissing(true);
+      return;
+    }
+    setDepartmentMissing(false);
+    setOpenErrorCode(null);
     setOpenPending(true);
     try {
       await onOpenPatient(trimmed, {
@@ -344,10 +386,16 @@ export function ConsultationsColumn({
         ...(previousCaseNotes.trim() ? { previousCaseNotes: previousCaseNotes.trim() } : {}),
       });
       setShowNewForm(false);
+    } catch (error) {
+      // The caller has already toasted; the code puts the reason next to the field that caused it.
+      setOpenErrorCode(personalizationErrorCode(error));
     } finally {
       setOpenPending(false);
     }
   }
+
+  const departmentRequired = departments.length > 1 && !departments.some((department) => department.isPrimary);
+  const governing = workflows ? governingDefault(workflows) : undefined;
 
   return (
     <section aria-label="Consultations" className="bg-card flex h-full min-h-0 flex-col">
@@ -408,27 +456,58 @@ export function ConsultationsColumn({
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-9 w-full" />
               </>
-            ) : departments.length > 0 ? (
+            ) : departments.length > 1 ? (
               <>
-                <Label htmlFor="scribe-department">Department</Label>
+                <Label htmlFor="scribe-department">
+                  Department
+                  {departmentRequired ? (
+                    <span aria-hidden className="text-destructive">
+                      {' '}
+                      *
+                    </span>
+                  ) : null}
+                </Label>
                 <Select
-                  value={selectedDepartmentId || NO_DEPARTMENT}
-                  onValueChange={(next) => onDepartmentChange?.(next === NO_DEPARTMENT ? '' : next)}
+                  value={selectedDepartmentId}
+                  onValueChange={(next) => {
+                    setDepartmentMissing(false);
+                    setOpenErrorCode(null);
+                    onDepartmentChange?.(next);
+                  }}
                 >
-                  <SelectTrigger id="scribe-department" className="w-full">
-                    <SelectValue placeholder="No department" />
+                  <SelectTrigger id="scribe-department" className="w-full" aria-required={departmentRequired || undefined}>
+                    <SelectValue placeholder="Choose a department" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NO_DEPARTMENT}>No department</SelectItem>
                     {departments.map((department) => (
                       <SelectItem key={department.id} value={department.id}>
-                        {department.name}
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate">{department.name}</span>
+                          {department.isPrimary ? <Badge variant="secondary">Default</Badge> : null}
+                        </span>
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-muted-foreground text-xs">Scopes the drafted note to the department&apos;s prompt and agent configuration.</p>
+                <p className="text-muted-foreground text-xs">
+                  {departmentRequired
+                    ? 'Choose the department this consultation belongs to — you have no default department.'
+                    : 'Starts on your default department. It sets the department\u2019s workflows, note templates and writing style.'}
+                </p>
+                {departmentMissing || openErrorCode === 'DEPARTMENT_REQUIRED' || openErrorCode === 'DEPARTMENT_NOT_ASSIGNED' ? (
+                  <p role="alert" className="text-destructive text-sm">
+                    {OPEN_ERROR_MESSAGES[openErrorCode ?? 'DEPARTMENT_REQUIRED']}
+                  </p>
+                ) : null}
               </>
+            ) : departments.length === 1 ? (
+              // One department: nothing to choose. The screen still sends it, so the open does not
+              // depend on a default having been set.
+              departmentMissing || openErrorCode === 'DEPARTMENT_NOT_ASSIGNED' ? (
+                <p role="alert" className="text-destructive text-sm">
+                  {OPEN_ERROR_MESSAGES.DEPARTMENT_NOT_ASSIGNED}
+                </p>
+              ) : null
             ) : (
               <DepartmentScopingNotice unavailable={departmentsError} />
             )}
@@ -453,36 +532,60 @@ export function ConsultationsColumn({
                 <Label htmlFor="scribe-workflow">Workflow</Label>
                 <Select
                   value={selectedWorkflowSlug || ASSIGNED_WORKFLOW}
-                  onValueChange={(next) => onWorkflowChange?.(next === ASSIGNED_WORKFLOW ? '' : next)}
+                  onValueChange={(next) => {
+                    setOpenErrorCode(null);
+                    onWorkflowChange?.(next === ASSIGNED_WORKFLOW ? '' : next);
+                  }}
                 >
-                  <SelectTrigger id="scribe-workflow" className="w-full">
+                  <SelectTrigger id="scribe-workflow" className="w-full" aria-invalid={openErrorCode === 'WORKFLOW_NOT_IN_DEPARTMENT' || undefined}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     {/* The default: no slug leaves the department → tenant assignment in
-                        charge, which is what the tenant actually configured. */}
+                        charge, which is what the tenant actually configured. The default that
+                        will govern is NAMED here rather than sent, so a department's own
+                        assignment is never overridden by a pre-picked slug. */}
                     <SelectItem value={ASSIGNED_WORKFLOW}>
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span className="truncate">Use assigned workflow</span>
-                        <span className="text-muted-foreground truncate text-xs">the department or tenant assignment decides</span>
+                        <span className="text-muted-foreground truncate text-xs">
+                          the department or tenant assignment decides{governing ? ` \u00b7 default: ${governing.name}` : ''}
+                        </span>
                       </span>
                     </SelectItem>
-                    {workflows.map((workflow) => (
-                      <SelectItem key={workflow.slug} value={workflow.slug}>
-                        {/* One ROW, not a stack: `SelectValue` mirrors this content into the
-                            trigger, which is a fixed-height `line-clamp-1` flex row — a
-                            two-line item would be clipped there. */}
-                        <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate">{workflow.name}</span>
-                          {/* A hint about the TENANT tier, not the preselection — a department
-                              override can still win when nothing is picked. */}
-                          {workflow.isTenantDefault ? <Badge variant="secondary">Default</Badge> : null}
-                          <span className="text-muted-foreground truncate font-mono text-xs">{workflow.slug}</span>
-                        </span>
-                      </SelectItem>
-                    ))}
+                    {workflows.some((workflow) => workflow.tier) ? (
+                      <>
+                        {workflows.some((workflow) => workflow.tier === 'department') ? (
+                          <SelectGroup>
+                            <SelectLabel>Department workflows</SelectLabel>
+                            {workflows
+                              .filter((workflow) => workflow.tier === 'department')
+                              .map((workflow) => (
+                                <WorkflowOption key={workflow.slug} workflow={workflow} />
+                              ))}
+                          </SelectGroup>
+                        ) : null}
+                        {workflows.some((workflow) => workflow.tier !== 'department') ? (
+                          <SelectGroup>
+                            <SelectLabel>Hospital workflows</SelectLabel>
+                            {workflows
+                              .filter((workflow) => workflow.tier !== 'department')
+                              .map((workflow) => (
+                                <WorkflowOption key={workflow.slug} workflow={workflow} />
+                              ))}
+                          </SelectGroup>
+                        ) : null}
+                      </>
+                    ) : (
+                      workflows.map((workflow) => <WorkflowOption key={workflow.slug} workflow={workflow} />)
+                    )}
                   </SelectContent>
                 </Select>
+                {openErrorCode === 'WORKFLOW_NOT_IN_DEPARTMENT' ? (
+                  <p role="alert" className="text-destructive text-sm">
+                    {OPEN_ERROR_MESSAGES.WORKFLOW_NOT_IN_DEPARTMENT}
+                  </p>
+                ) : null}
                 <p className="text-muted-foreground text-xs">
                   Governs this consultation&apos;s realtime and drafting agents. An explicit pick overrides the department and tenant assignment.
                 </p>

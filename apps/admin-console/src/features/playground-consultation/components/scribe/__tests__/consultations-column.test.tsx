@@ -156,8 +156,8 @@ describe('ConsultationsColumn', () => {
  */
 describe('ConsultationsColumn — department scoping on open', () => {
   const DEPARTMENTS = [
-    { id: 'dept-cardio', name: 'Cardiology' },
-    { id: 'dept-derm', name: 'Dermatology' },
+    { id: 'dept-cardio', name: 'Cardiology', isPrimary: false },
+    { id: 'dept-derm', name: 'Dermatology', isPrimary: false },
   ];
 
   it('sends the selected departmentId with the open request', async () => {
@@ -170,14 +170,52 @@ describe('ConsultationsColumn — department scoping on open', () => {
     await waitFor(() => expect(props.onOpenPatient).toHaveBeenCalledWith('P-900', { departmentId: 'dept-cardio' }));
   });
 
-  it('omits the department when none is chosen (tenant tier applies)', async () => {
-    const { props } = setup({ departments: DEPARTMENTS, selectedDepartmentId: '', onDepartmentChange: vi.fn() });
-
+  function openWith(patientId: string) {
     fireEvent.click(screen.getByRole('button', { name: /^new$/i }));
+    fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: patientId } });
+    fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
+  }
+
+  // TASK-1102 OD-11 — the department is chosen at open, defaulted from the doctor's default department.
+  it('hides the picker when the doctor has a single department, and still sends it', async () => {
+    const { props } = setup({ departments: [{ id: 'dept-cardio', name: 'Cardiology', isPrimary: true }], selectedDepartmentId: 'dept-cardio', onDepartmentChange: vi.fn() });
+    fireEvent.click(screen.getByRole('button', { name: /^new$/i }));
+    expect(screen.queryByLabelText(/^department/i)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-902' } });
+    fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
+    await waitFor(() => expect(props.onOpenPatient).toHaveBeenCalledWith('P-902', { departmentId: 'dept-cardio' }));
+  });
+
+  it('shows the picker with the default department selected when there are several and one is the default', () => {
+    setup({
+      departments: [
+        { id: 'dept-cardio', name: 'Cardiology', isPrimary: true },
+        { id: 'dept-derm', name: 'Dermatology', isPrimary: false },
+      ],
+      selectedDepartmentId: 'dept-cardio',
+      onDepartmentChange: vi.fn(),
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^new$/i }));
+    const trigger = screen.getByLabelText(/^department/i);
+    expect(trigger.textContent).toContain('Cardiology');
+    expect(screen.queryByText(/required/i)).toBeNull();
+  });
+
+  it('REQUIRES a department when there are several and none is the default (DEPARTMENT_REQUIRED)', async () => {
+    const { props } = setup({ departments: DEPARTMENTS, selectedDepartmentId: '', onDepartmentChange: vi.fn() });
+    fireEvent.click(screen.getByRole('button', { name: /^new$/i }));
+    expect(screen.getByText(/choose the department/i)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-901' } });
     fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/choose a department/i);
+    expect(props.onOpenPatient).not.toHaveBeenCalled();
+  });
 
-    await waitFor(() => expect(props.onOpenPatient).toHaveBeenCalledWith('P-901', {}));
+  it('shows a refused open inline next to the department (DEPARTMENT_NOT_ASSIGNED)', async () => {
+    const refusal = Object.assign(new Error('bad'), { details: { code: 'DEPARTMENT_NOT_ASSIGNED' } });
+    setup({ departments: DEPARTMENTS, selectedDepartmentId: 'dept-cardio', onDepartmentChange: vi.fn(), onOpenPatient: vi.fn(async () => Promise.reject(refusal)) });
+    openWith('P-903');
+    expect((await screen.findByRole('alert')).textContent).toMatch(/not a member of that department/i);
   });
 });
 
@@ -192,7 +230,7 @@ describe('ConsultationsColumn — department scoping on open', () => {
  * explained; rule 10: loading is a Skeleton, never a blank or a spinner.
  */
 describe('ConsultationsColumn — department scoping degrades explicitly (P-4)', () => {
-  const DEPARTMENTS = [{ id: 'dept-derm', name: 'Dermatology' }];
+  const DEPARTMENTS = [{ id: 'dept-derm', name: 'Dermatology', isPrimary: true }];
 
   function openNewForm() {
     fireEvent.click(screen.getByRole('button', { name: /^new$/i }));
@@ -230,7 +268,7 @@ describe('ConsultationsColumn — department scoping degrades explicitly (P-4)',
   });
 
   it('renders the picker and no degrade notice once the catalog resolves', () => {
-    setup({ departments: DEPARTMENTS, onDepartmentChange: vi.fn() });
+    setup({ departments: [...DEPARTMENTS, { id: 'dept-gp', name: 'GP', isPrimary: false }], selectedDepartmentId: 'dept-derm', onDepartmentChange: vi.fn() });
     openNewForm();
 
     expect(screen.getByLabelText(/department/i)).toBeTruthy();
@@ -528,5 +566,64 @@ describe('ConsultationsColumn — TASK-932 visit type, spoken language and the p
     fireEvent.click(screen.getByRole('radio', { name: /^revisit$/i }));
 
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+/**
+ * TASK-1102 (OD-12) — the workflow picker is department-aware: the department's set and the tenant's
+ * set, grouped by tier, each marking the default of its own set.
+ */
+describe('ConsultationsColumn — tiered workflow picker', () => {
+  const TIERED = [
+    { slug: 'derm_new', name: 'Derm new visit', description: null, isTenantDefault: false, tier: 'department' as const, isDefault: true },
+    { slug: 'derm_follow', name: 'Derm follow-up', description: null, isTenantDefault: false, tier: 'department' as const, isDefault: false },
+    { slug: 'hospital_soap', name: 'Hospital SOAP', description: null, isTenantDefault: true, tier: 'tenant' as const, isDefault: true },
+  ];
+
+  function openForm() {
+    fireEvent.click(screen.getByRole('button', { name: /^new$/i }));
+  }
+
+  it('groups the options by tier and marks only the default of each set', async () => {
+    setup({ workflows: TIERED, selectedWorkflowSlug: '', onWorkflowChange: vi.fn() });
+    openForm();
+    fireEvent.keyDown(screen.getByLabelText(/^workflow$/i), { key: 'ArrowDown' });
+
+    const groups = await screen.findAllByRole('group');
+    expect(groups.map((group) => group.getAttribute('aria-labelledby') && document.getElementById(group.getAttribute('aria-labelledby') ?? '')?.textContent)).toEqual([
+      'Department workflows',
+      'Hospital workflows',
+    ]);
+    const options = await screen.findAllByRole('option');
+    expect(options.map((option) => option.textContent)).toEqual([
+      expect.stringContaining('Use assigned workflow'),
+      expect.stringContaining('Derm new visit'),
+      expect.stringContaining('Derm follow-up'),
+      expect.stringContaining('Hospital SOAP'),
+    ]);
+    expect(options[1].textContent).toContain('Default');
+    expect(options[2].textContent).not.toContain('Default');
+    expect(options[3].textContent).toContain('Default');
+  });
+
+  it('names the default that will govern in the first option (department set first, else the tenant set)', async () => {
+    setup({ workflows: TIERED, selectedWorkflowSlug: '', onWorkflowChange: vi.fn() });
+    openForm();
+    expect(screen.getByLabelText(/^workflow$/i).textContent).toContain('Derm new visit');
+
+    cleanup();
+    setup({ workflows: [TIERED[2]!], selectedWorkflowSlug: '', onWorkflowChange: vi.fn() });
+    openForm();
+    expect(screen.getByLabelText(/^workflow$/i).textContent).toContain('Hospital SOAP');
+  });
+
+  it('shows WORKFLOW_NOT_IN_DEPARTMENT inline beside the workflow field', async () => {
+    const refusal = Object.assign(new Error('bad'), { details: { code: 'WORKFLOW_NOT_IN_DEPARTMENT' } });
+    setup({ workflows: TIERED, selectedWorkflowSlug: 'hospital_soap', onWorkflowChange: vi.fn(), onOpenPatient: vi.fn(async () => Promise.reject(refusal)) });
+    openForm();
+    fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-904' } });
+    fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/not available for this department/i);
   });
 });

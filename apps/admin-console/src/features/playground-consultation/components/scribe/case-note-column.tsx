@@ -483,6 +483,8 @@ export interface CaseNoteColumnProps {
   preSummary?: PreSummaryView | null;
   /** BUG-009 — this consultation follows a previous visit (it has a parent), so the pre-summary is about that visit. */
   isRevisit?: boolean;
+  /** TASK-1102 — department, note-template picker and provenance chips, pinned above the note actions. */
+  personalizationSlot?: ReactNode;
   draft: SummaryResult | null;
   draftLoading: boolean;
   progress: HarnessProgressSnapshot | null;
@@ -588,6 +590,7 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
     confirmSectionPending = false,
     preSummary = null,
     isRevisit = false,
+    personalizationSlot = null,
     draft,
     draftLoading,
     progress,
@@ -1021,6 +1024,8 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
           />
         ) : null}
       </div>
+
+      {personalizationSlot}
 
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-t p-3">
         <Button variant="outline" size="sm" onClick={handleCopy} disabled={!draft && !live?.runningSummary}>

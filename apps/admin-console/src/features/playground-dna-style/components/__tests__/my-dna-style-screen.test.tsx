@@ -84,6 +84,13 @@ const MINE: DnaReport[] = [
   }),
 ];
 
+/** `users/me/departments` rows; the default is Cardiology. */
+const DEFAULT_DEPARTMENTS: Array<Record<string, unknown>> = [
+  { id: 'ud-1', departmentId: 'dept-card', departmentName: 'Cardiology', isPrimary: true },
+  { id: 'ud-2', departmentId: 'dept-surg', departmentName: 'Surgery', isPrimary: false },
+];
+let DEPARTMENTS = DEFAULT_DEPARTMENTS;
+
 const SETTINGS: DnaSettings = { doctorToggle: true, tenantEnabled: true, effective: true, version: 2 };
 
 const REDACTION_RULES = { rules: [{ id: 'rr-1', type: 'remove', match: 'literal', pattern: "patient's employer" }] };
@@ -176,6 +183,7 @@ function defaultHandler(call: RecordedCall): Response | undefined {
   if (path === '/api/hope/dna-writing-styles/my-style') {
     return Response.json(report(), { headers: { etag: '"3"' } });
   }
+  if (path === '/api/hope/users/me/departments') return Response.json(DEPARTMENTS);
   if (path === '/api/hope/dna-writing-styles/mine') return Response.json(MINE);
   if (path === '/api/hope/dna-writing-styles/my-style/redaction-rules') return Response.json(REDACTION_RULES);
   if (path === '/api/hope/dna-writing-styles/settings') return Response.json(SETTINGS);
@@ -192,6 +200,7 @@ function stubDna(custom: FetchHandler = () => undefined): RecordedCall[] {
 }
 
 beforeEach(() => {
+  DEPARTMENTS = DEFAULT_DEPARTMENTS;
   FakeEventSource.instances = [];
   vi.stubGlobal('EventSource', FakeEventSource);
 });
@@ -790,5 +799,112 @@ describe('MyDnaStyleScreen', () => {
       const post = calls.find((call) => call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/ingest');
       expect((post?.body as { clinicianUserId?: string })?.clinicianUserId).toBe('doc-2');
     });
+  });
+});
+
+/**
+ * TASK-1102 (OD-8, OD-9) — a doctor has a general profile and one per department. The profile scope
+ * is chosen before generating or ingesting, and the screen says how the profiles are applied.
+ */
+describe('MyDnaStyleScreen — department profiles (TASK-1102)', () => {
+  it('explains the order profiles apply in, and that the DNA switch is global', async () => {
+    stubDna();
+    renderWithProviders(<MyDnaStyleScreen />);
+    const scope = await screen.findByRole('region', { name: 'Which profile' });
+    const steps = within(scope)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(steps).toEqual([
+      expect.stringMatching(/your profile for the consultation.s department/i),
+      expect.stringMatching(/your general profile/i),
+      expect.stringMatching(/department house style/i),
+      expect.stringMatching(/hospital style/i),
+      expect.stringMatching(/no writing style/i),
+    ]);
+    expect(within(scope).getByText(/applies in every tenant/i)).toBeDefined();
+  });
+
+  it('generates the GENERAL profile by default and a department profile when one is chosen', async () => {
+    const calls = stubDna();
+    renderWithProviders(<MyDnaStyleScreen />);
+    const scope = (await screen.findByLabelText('Build the profile for')) as HTMLSelectElement;
+    expect(scope.value).toBe('');
+    await waitFor(() => expect(within(scope).getByRole('option', { name: 'Surgery' })).toBeDefined());
+    const generate = screen.getByRole('button', { name: 'Generate my style' }) as HTMLButtonElement;
+    await waitFor(() => expect(generate.disabled).toBe(false));
+    fireEvent.click(generate);
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/generate')).toBe(true));
+    expect(calls.find((call) => call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/generate')?.body).toEqual({});
+
+    fireEvent.change(scope, { target: { value: 'dept-surg' } });
+    fireEvent.click(generate);
+    await waitFor(() => expect(calls.filter((call) => call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/generate')).toHaveLength(2));
+    expect(calls.filter((call) => call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/generate')[1]?.body).toEqual({ departmentId: 'dept-surg' });
+  });
+
+  it('explains DEPARTMENT_NOT_ASSIGNED instead of treating it as the doctor gate', async () => {
+    stubDna((call) =>
+      call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/generate'
+        ? Response.json({ code: 'DEPARTMENT_NOT_ASSIGNED', message: 'no' }, { status: 400 })
+        : undefined,
+    );
+    renderWithProviders(<MyDnaStyleScreen />);
+    const scope = (await screen.findByLabelText('Build the profile for')) as HTMLSelectElement;
+    await waitFor(() => expect(within(scope).getByRole('option', { name: 'Surgery' })).toBeDefined());
+    fireEvent.change(scope, { target: { value: 'dept-surg' } });
+    const generate = screen.getByRole('button', { name: 'Generate my style' }) as HTMLButtonElement;
+    await waitFor(() => expect(generate.disabled).toBe(false));
+    fireEvent.click(generate);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/not a member of that department/i)));
+  });
+
+  it('ingests samples for the chosen department', async () => {
+    const calls = stubDna((call) => {
+      if (call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/ingest') {
+        return Response.json({ jobId: 'ing-9', status: 'PENDING', clinicianUserId: 'doc-1', acceptedItems: 1, window: { from: '2026-08-01T09:00:00.000Z', to: '2026-08-01T09:00:00.000Z' } }, { status: 202 });
+      }
+      if (call.method === 'GET' && pathnameOf(call) === '/api/hope/dna-writing-styles/ingest/jobs/ing-9') return Response.json({ jobId: 'ing-9', status: 'processing', progress: 5 });
+      return undefined;
+    });
+    renderWithProviders(<MyDnaStyleScreen />);
+    const scope = (await screen.findByLabelText('Build the profile for')) as HTMLSelectElement;
+    await waitFor(() => expect(within(scope).getByRole('option', { name: 'Surgery' })).toBeDefined());
+    fireEvent.change(scope, { target: { value: 'dept-surg' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Add sample' }));
+    fireEvent.change(screen.getByLabelText(/Writing sample/), { target: { value: 'A surgical follow-up note.' } });
+    fireEvent.change(screen.getByLabelText(/Written at/), { target: { value: '2026-08-01T09:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Queue ingest' }));
+    await waitFor(() => {
+      const post = calls.find((call) => call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/ingest');
+      expect((post?.body as { departmentId?: string }).departmentId).toBe('dept-surg');
+    });
+  });
+
+  it('groups my reports under General and each department', async () => {
+    stubDna((call) =>
+      call.method === 'GET' && pathnameOf(call) === '/api/hope/dna-writing-styles/mine'
+        ? Response.json([report(), report({ id: 'rep-s', isLatest: true, departmentId: 'dept-surg', version: 1, currentVersionNumber: 1 })])
+        : undefined,
+    );
+    renderWithProviders(<MyDnaStyleScreen />);
+    const general = await screen.findByRole('list', { name: 'My reports: General' });
+    expect(within(general).getByText('rep-1')).toBeDefined();
+    const surgery = await screen.findByRole('list', { name: 'My reports: Surgery' });
+    expect(within(surgery).getByText('rep-s')).toBeDefined();
+  });
+
+  it('still works with a single general group when no report names a department', async () => {
+    stubDna();
+    renderWithProviders(<MyDnaStyleScreen />);
+    expect(await screen.findByRole('list', { name: 'My reports' })).toBeDefined();
+  });
+
+  it('hides the department choice but keeps the explanation when the doctor has no departments', async () => {
+    DEPARTMENTS = [];
+    stubDna();
+    renderWithProviders(<MyDnaStyleScreen />);
+    const scope = await screen.findByRole('region', { name: 'Which profile' });
+    expect(within(scope).queryByLabelText('Build the profile for')).toBeNull();
+    expect(within(scope).getAllByRole('listitem').length).toBeGreaterThan(0);
   });
 });

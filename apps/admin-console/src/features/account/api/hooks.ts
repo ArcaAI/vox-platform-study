@@ -2,7 +2,19 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UpdateUserSettingRequest } from '@/features/users/api/types';
-import { getMyDepartments, getMyEntitlements, getMyPreferences, getMyTenant, listMySettings, updateMyPreferences, updateMySetting } from './client';
+import {
+  clearMyNoteTemplateBinding,
+  getMyDepartments,
+  getMyEntitlements,
+  getMyPreferences,
+  getMyTenant,
+  listMyNoteTemplateBindings,
+  listMySettings,
+  listTenantDocumentTemplates,
+  setMyNoteTemplateBinding,
+  updateMyPreferences,
+  updateMySetting,
+} from './client';
 import { accountKeys } from './keys';
 import type { UpdateUserPreferencesRequest } from './types';
 
@@ -44,4 +56,28 @@ export function useUpdateMySetting() {
 export function useUpdateMyPreferences() {
   const invalidate = useInvalidateAccount();
   return useMutation({ mutationFn: (body: UpdateUserPreferencesRequest) => updateMyPreferences(body), onSuccess: invalidate });
+}
+
+export function useMyNoteTemplateBindings() {
+  return useQuery({ queryKey: accountKeys.noteTemplateBindings(), queryFn: listMyNoteTemplateBindings });
+}
+
+export function useTenantDocumentTemplates() {
+  return useQuery({ queryKey: accountKeys.tenantDocumentTemplates(), queryFn: listTenantDocumentTemplates });
+}
+
+export function useSetMyNoteTemplateBinding() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: setMyNoteTemplateBinding,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: accountKeys.noteTemplateBindings() }),
+  });
+}
+
+export function useClearMyNoteTemplateBinding() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: clearMyNoteTemplateBinding,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: accountKeys.noteTemplateBindings() }),
+  });
 }
