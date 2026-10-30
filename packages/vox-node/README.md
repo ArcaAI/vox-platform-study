@@ -287,7 +287,7 @@ The writing style follows doctor -> department house style -> hospital style -> 
   (`ClinicianRequiredError` before any request); `set`/`clear` send `If-Match` from the binding's
   `version` (read first unless you pass `ifMatch`; `0` creates). No `X-Tenant-Id` is sent with a
   service-account token.
-- Refusals keep their `code`: test with `isPersonalizationError(e, 'TEMPLATE_NOT_SELECTABLE')`.
+- Refusals keep their `code`: test with `isPersonalizationError(e, 'TEMPLATE_NOT_SELECTABLE')`. It matches on the code, not the route (`CONSULTATION_APPROVED` also comes from other routes), and recognises the local `ClinicianRequiredError`. It matches on the code, not the route (`CONSULTATION_APPROVED` also comes from other routes), and recognises the local `ClinicianRequiredError`.
 - `GenerateSummaryRequest.template` and `dnaStyleId` are `@deprecated` and ignored.
 
 ### Realtime consultations

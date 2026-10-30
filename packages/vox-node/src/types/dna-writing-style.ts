@@ -41,6 +41,8 @@ export interface DnaWritingSamplesIngestRequest {
    * cross-tenant id answers 404 (404-over-403).
    */
   clinicianUserId?: string;
+  /** TASK-1102: scope the request to one department's writing style; absent = the clinician-wide one. */
+  departmentId?: string;
   /** 1..200 items, time-ordered by `writtenAt` server-side (submission order does not matter). Σ `text` length ≤ 400000 chars, else `400 DNA_INGEST_TOO_LARGE`. */
   items: DnaWritingSample[];
 }
@@ -50,6 +52,8 @@ export interface DnaIngestJobResponse {
   jobId: string;
   status: 'PENDING';
   clinicianUserId: string;
+  /** TASK-1102: the department the ingest was scoped to, or `null` for the clinician-wide report. */
+  departmentId?: string | null;
   acceptedItems: number;
   window: { from: string; to: string };
 }

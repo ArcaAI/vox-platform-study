@@ -827,15 +827,19 @@ export function fromResponse(response: Response, body: unknown, extra: FromRespo
 }
 
 /**
- * Whether `error` is a gateway refusal that carries a TASK-1102 personalization `code` — optionally
- * a specific one. Narrows to {@link HopeAPIError}; read `status` for the class of refusal.
+ * Whether `error` carries a TASK-1102 personalization `code` — optionally a specific one. Matches a
+ * gateway refusal ({@link HopeAPIError}; read `status` for the class of refusal) and the local
+ * {@link ClinicianRequiredError}, which mirrors the gateway's `CLINICIAN_REQUIRED`.
+ *
+ * It matches on the CODE, not the route: codes such as `CONSULTATION_APPROVED` and
+ * `CLINICIAN_REQUIRED` also come from routes outside the personalization surface.
  *
  * @example
  * try { await handle.generateSummary({ documentTemplateSlug }); }
  * catch (e) { if (isPersonalizationError(e, 'TEMPLATE_NOT_SELECTABLE')) pickAgain(); else throw e; }
  */
-export function isPersonalizationError(error: unknown, code?: PersonalizationErrorCode): error is HopeAPIError {
-  if (!(error instanceof HopeAPIError)) return false;
+export function isPersonalizationError(error: unknown, code?: PersonalizationErrorCode): error is HopeAPIError | ClinicianRequiredError {
+  if (!(error instanceof HopeAPIError) && !(error instanceof ClinicianRequiredError)) return false;
   if (!isPersonalizationErrorCode(error.code)) return false;
   return code === undefined || error.code === code;
 }

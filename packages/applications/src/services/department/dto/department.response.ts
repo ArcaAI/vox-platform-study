@@ -38,7 +38,11 @@ export class DepartmentResponse {
   @ApiPropertyOptional({ description: 'Prompt template ID for revisit patients' })
   revisitPromptId?: string;
 
-  @ApiPropertyOptional({ description: 'Default DNA writing-style prompt template ID for this department' })
+  @ApiPropertyOptional({
+    deprecated: true,
+    description:
+      "DEPRECATED (TASK-1102) — no longer read. A department's writing style is its own DNA report (scoped by `departmentId`) in the tier chain.",
+  })
   dnaWritingStylePromptId?: string;
 
   @ApiPropertyOptional({ description: 'Department prompt configuration' })

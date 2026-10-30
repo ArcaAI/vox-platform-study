@@ -169,6 +169,10 @@ of remembering it.
 - `useWritingStyleProvenance()` says which writing-style profile applies, never its text.
 - `useDocumentTemplatePreferences()` is the doctor's own per-visit-type bindings (`set` / `clear`
   carry `If-Match`). All reads fail open: `null` is unknown, not empty.
+- Refusals: the gateway code is on `error.context.code` (`error.code` is the status bucket), so test with
+  `isPersonalizationError(e, 'TEMPLATE_NOT_SELECTABLE')` from `@arcaai/vox` (not `isPersonalizationErrorCode(e.code)`).
+- Refusals: the gateway code is on `error.context.code` (`error.code` is the status bucket), so test with
+  `isPersonalizationError(e, 'TEMPLATE_NOT_SELECTABLE')` from `@arcaai/vox` (not `isPersonalizationErrorCode(e.code)`).
 
 ### Consultation lifecycle — `useConsultation()`
 

@@ -223,6 +223,7 @@ export { isNoteReady, NOTE_READY_REASON, stripCitationLabels, citationLabelsOf }
 export { LIFECYCLE_HEADER } from './core/constants';
 // TASK-1102 — tiered personalization vocabulary (shared with the gateway and `@arcaai/vox-node`).
 export { PERSONALIZATION_ERROR_CODES, isPersonalizationErrorCode } from '@arcaai/types';
+export { isPersonalizationError } from './core/personalizationErrors';
 export type {
   MyDocumentTemplateAssignment,
   PersonalizationErrorCode,

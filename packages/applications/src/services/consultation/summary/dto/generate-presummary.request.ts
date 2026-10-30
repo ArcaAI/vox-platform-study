@@ -2,7 +2,11 @@ import { IsString, IsOptional, IsObject, IsArray } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class GeneratePreSummaryRequest {
-  @ApiPropertyOptional({ description: 'DNA Style ID for pre-summarization' })
+  @ApiPropertyOptional({
+    deprecated: true,
+    description:
+      'DEPRECATED (TASK-1102) — ignored. The writing style is chosen by the tier chain (doctor, department, tenant, default); see GET consultations/:id/writing-style.',
+  })
   @IsOptional()
   @IsString()
   dnaStyleId?: string;

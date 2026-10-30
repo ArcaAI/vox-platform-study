@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { BadRequestError, ConflictError, PermissionError, fromResponse, isPersonalizationError } from '../errors';
+import { BadRequestError, ClinicianRequiredError, ConflictError, PermissionError, fromResponse, isPersonalizationError } from '../errors';
 import { PERSONALIZATION_ERROR_CODES } from '../../types/personalization';
 
 async function errorFor(status: number, code: string): Promise<unknown> {
@@ -33,6 +33,13 @@ describe('personalization error codes (TASK-1102)', () => {
     expect(isPersonalizationError(await errorFor(400, 'TEMPLATE_NOT_SELECTABLE'), 'CLINICIAN_REQUIRED')).toBe(false);
     expect(isPersonalizationError(new Error('x'))).toBe(false);
     expect(isPersonalizationError(undefined)).toBe(false);
+  });
+
+  it('recognises the local ClinicianRequiredError (W4 D7)', () => {
+    const error = new ClinicianRequiredError('documentTemplates.preferences.list');
+    expect(isPersonalizationError(error)).toBe(true);
+    expect(isPersonalizationError(error, 'CLINICIAN_REQUIRED')).toBe(true);
+    expect(isPersonalizationError(error, 'TEMPLATE_NOT_SELECTABLE')).toBe(false);
   });
 
   it('re-exports the shared vocabulary', () => {
