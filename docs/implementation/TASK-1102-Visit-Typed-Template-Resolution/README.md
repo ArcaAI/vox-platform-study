@@ -718,3 +718,36 @@ Also: the resolve preview's "Chosen here" label used `text-primary`, which the c
   - **Lint:** 0 errors, and warning counts identical to HEAD on every backend file changed in this pass.
   - **Drift:** `gen:entity:check`: no drift, coverage OK.
   - **Next:** e2e T12 to T14, a `next-dev-loop` browser pass in both themes, and the W4 review.
+- 2026-10-30 — **E2E + live-browser pass.**
+  - **E2E:** T12 (`task-1102-personalization.spec.ts`, 30 tests) and T13 (`task-1102-personalization-cross-tenant.spec.ts`, 15) were written (merged `d4a84cc21`), then run against the isolated test stack together with T14 (`task-776-route-authz-matrix.spec.ts`): **52 passed, 0 skipped** (`RESET_DB=false npx dotenv -e .env.test -- npx playwright test task-1102 task-776-route-authz-matrix`).
+  - **Browser pass:** `next-dev-loop` could not run as written, because the `agent-browser` CLI is not installed. With the owner's approval it was done with the in-app browser plus `/_next/mcp`. `get_compilation_issues` reported 0 errors (5 pre-existing Edge-runtime warnings in `instrumentation.ts`). Screens exercised as the ArcaAI tenant admin and a Surgery doctor, in light and dark themes: Assignments matrix + resolve preview, House styles, workflow sets (add, the refused default delete, swap both ways, remove — state restored), account "My note templates" (set + clear), playground open + note panel.
+  - **Three real bugs found and fixed** (`1db0f55bb`):
+    1. `documentTemplateSlug` was validated with the template-CREATION regex `[a-z0-9_]{2,48}`, so every seeded hyphenated slug (`arcaai-surg-soap-new-visit`) was refused with 400. It is a reference now (`@MaxLength(128)`); selectability is the service's check.
+    2. `GET consultations/:id/document-template` (and the `sectionKeys` check) resolved WITHOUT the governing workflow's tier and visit-branch slug, so a tenant row beat the department workflow's template in the provenance chip while generation used the workflow's (OD-1 S2). It now resolves through `ExpectedNoteTemplateService.resolutionForConsultation`, the generation path.
+    3. The resolve preview marked "tenant default" when the built-in floor won (it keyed on tier, not `via`); its unit test encoded the wrong pairs.
+
+    Each fix has a RED-then-GREEN test.
+  - **Pre-existing, not this ticket:** `ArcaAI` seed templates use hyphenated slugs that violate `DOCUMENT_TEMPLATE_SLUG_PATTERN` (the entity invariant and the create DTO); the seed bypasses both.
+  - **Cosmetic:** the open-form workflow label truncates in the narrow column.
+- 2026-10-30 — **W4 review complete** (R-1 correctness, R-2 security and tenancy, R-3 contract and SDK, R-4 UX and accessibility). No Critical findings. The fix wave awaits owner go-ahead.
+  - **High:**
+    - (R-1) Three DNA call sites still read the doctor's general report directly, bypassing the AC-9 chain: the event-handler redaction rules (`consultation-event.handler.ts:793`), refinalize (`refinalize-start-context.ts:36`) and the live lane's `dna_style_text` (`live-documentation.service.ts:10361`).
+    - (R-1 + R-3) `pre-summary/async` still selects the profile from the caller's `dnaStyleId`.
+  - **Medium:**
+    - (R-2) The department-admin guard keys on the role NAME, so a cloned or child role carrying `department-admin-manage` is treated as tenant-wide.
+    - (R-2) Availability: the new route subjects' grants live only in the seed, so EXISTING environments' tenant admins lose `admin/workflow-assignments` (and the two new admin routes) until a policy migration or reseed.
+    - (R-1) The DNA one-latest index counts DISABLED rows while lookups see only ENABLED ones (23505 after disabling).
+    - (R-1) The picker with no `departmentId` ignores the default department.
+    - (R-1) PATCH `departmentId: null` leaves the markers stale.
+    - (R-1) The reserved metadata keys (`documentTemplateOverride`, `workflowTier`, `departmentSource`) are writable through the PATCH and open `metadata`.
+    - (R-1, plausible) A missing `workflowTier` marker on older consultations.
+    - (R-1) A first membership is not auto-promoted to default, so a single-department doctor gets `DEPARTMENT_REQUIRED`.
+    - (R-3) Undocumented 400s and 409; no deprecation-register entries; the sync DNA behaviour change is not announced.
+    - (R-4) The `DEPARTMENT_ADMIN` department checklist uses the working tenant, not the target tenant.
+  - **Low:**
+    - SDK error-helper and type alignment.
+    - Department-admin reads are not scoped to their departments.
+    - The sync text-proxy department source.
+    - Race wrappers.
+    - The edit-capture diff lacks `laneSlug`.
+    - The a11y live regions, Label-in-Name, the drawer footer, `required`.
