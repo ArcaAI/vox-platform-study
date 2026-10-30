@@ -758,6 +758,14 @@ export class ConsultationController {
       'TASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set (checked before the consultation is created).',
   })
   @ApiResponse({
+    status: 400,
+    description:
+      'TASK-1102 department resolution at open — `DEPARTMENT_NOT_ASSIGNED`: `departmentId` names a department the clinician is not assigned to; ' +
+      '`DEPARTMENT_REQUIRED`: no `departmentId` was given and the clinician has no single default department to fall back on; ' +
+      "`WORKFLOW_NOT_IN_DEPARTMENT`: `workflowDefinitionSlug` is not in the effective department's workflow set (nor the tenant's); " +
+      '`TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` references a template outside the allowed set. The department is FIXED at open.',
+  })
+  @ApiResponse({
     status: 409,
     description:
       'TASK-1102 — `CONSULTATION_APPROVED`: `open` returned an approved consultation and `documentTemplateSlug` would change its template.',
@@ -1069,8 +1077,18 @@ export class ConsultationController {
     example: '"7"',
   })
   @ApiParam({ name: 'id', description: 'Consultation ID' })
-  @ApiResponse({ status: 400, description: '`LANGUAGE_MODE_UNKNOWN` — `languageMode` names no spoken-language mode (the body lists the catalog).' })
+  @ApiResponse({
+    status: 400,
+    description:
+      '`LANGUAGE_MODE_UNKNOWN` — `languageMode` names no spoken-language mode (the body lists the catalog). ' +
+      "TASK-1102 — a `departmentId` that is not one of the clinician's departments is refused (`DEPARTMENT_NOT_ASSIGNED`).",
+  })
   @ApiResponse({ status: 404, description: 'Consultation not found' })
+  @ApiResponse({
+    status: 409,
+    description:
+      "TASK-1102 — `DEPARTMENT_FIXED_AT_OPEN`: the consultation's department is fixed when it is opened and cannot be changed by PATCH.",
+  })
   @ApiResponse({ status: 412, description: 'Optimistic concurrency conflict — re-fetch and try again with the new version.' })
   @ApiResponse({ status: 428, description: 'If-Match header is required for this operation.' })
   async update(

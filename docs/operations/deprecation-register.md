@@ -327,6 +327,17 @@ Governed prompts (TASK-1047 OD-3): a caller-supplied system prompt carries no go
 
 Removal gate: `sum(increase(hope_api_deprecated_requests_total{route="/api/v1/text-generations/generate#system_prompt"}[30d]))` must be 0.
 
+### TASK-1102 — tiered personalization, deprecated (2026-10-30)
+
+The writing style and document template of a note are chosen by one tier chain (doctor, department, tenant, default), so the per-call and per-department style/template inputs have no effect. Each item is ignored today and stays accepted for one release. Same Sunset / removal policy as the TASK-1045 D-37 block above.
+
+| Item | Where | Replacement | Remove in | Status |
+|---|---|---|---|---|
+| `dnaStyleId` (summary and pre-summary requests) and `dna_writing_style_id` (sync text generation) | `GenerateSummaryRequest`, `GeneratePreSummaryRequest` (`deprecated: true` in OpenAPI), text generate body; SDK `dnaStyleId` fields | none — the tier chain decides; read it with `GET consultations/:id/writing-style` | R5 + 30 days zero traffic | marked — accepted, ignored |
+| `template` (legacy summary template field) | `GenerateSummaryRequest`, SDK `GenerateSummaryRequest.template` | `documentTemplateSlug` | R5 + 30 days zero traffic | marked — accepted, ignored |
+| `isTenantDefault` on the workflow picker | `GET consultations/workflows`, `SelectableConsultationWorkflow` | `isDefault` + `tier` | R5 | marked — `@deprecated`, still sent |
+| `Department.dnaWritingStylePromptId` | `DepartmentResponse.dnaWritingStylePromptId` (`deprecated: true`), department create/update DTOs | the department's own DNA report (scoped by `departmentId`) in the tier chain | R5 | marked — accepted, no longer read |
+
 ## Admin console routes and features
 
 | Item | Ticket | Marked in | Remove in | Replacement | Status |

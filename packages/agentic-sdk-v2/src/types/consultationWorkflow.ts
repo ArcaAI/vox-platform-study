@@ -65,6 +65,9 @@ export interface SelectableConsultationWorkflow {
    * `true` for the slug the TENANT-level assignment names — what governs when no selection is
    * made. A department override can still win at open, so treat this as a sensible preselection
    * rather than a promise about a particular consultation.
+   *
+   * @deprecated TASK-1102 — use `isDefault` (the default of the entry's own `tier` set). Kept
+   * required because a pre-1102 gateway sends only this field.
    */
   isTenantDefault: boolean;
   /**
@@ -72,6 +75,7 @@ export interface SelectableConsultationWorkflow {
    * tenant's. A slug in both is listed once, at `department`. Absent from a pre-1102 gateway, where
    * every entry is tenant-wide.
    */
+  // `tier` / `isDefault` stay optional on purpose: an older gateway does not send them.
   tier?: 'department' | 'tenant';
   /** TASK-1102: true for the default of its set — what governs an open that names no workflow. Absent from a pre-1102 gateway. */
   isDefault?: boolean;
