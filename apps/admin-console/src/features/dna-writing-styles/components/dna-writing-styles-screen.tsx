@@ -32,18 +32,20 @@ import { useDnaDashboard, useDnaJobProgress, useDnaReports } from '../api';
 import type { DnaJobStatus, DnaReport, ListDnaReportsParams, UseDnaJobProgressResult } from '../api';
 import { DoctorDetailDrawer } from './doctor-detail';
 import { GenerateReportDialog } from './generate-report-dialog';
+import { HouseStylesTab } from './house-styles-tab';
 import { IngestTab } from './ingest-tab';
 import { MemoryTab } from './memory-tab';
 import { ScheduleTab } from './schedule-tab';
 
 const SCREEN_TITLE = 'DNA Writing Style Memory';
-const TABS = ['reports', 'memory', 'ingest', 'schedule'] as const;
+const TABS = ['reports', 'memory', 'ingest', 'schedule', 'house-styles'] as const;
 type DnaTab = (typeof TABS)[number];
 const TAB_ENDPOINTS: Record<DnaTab, string> = {
   reports: 'GET /admin/dna-writing-styles',
   memory: 'GET /admin/dna-writing-styles/memory/summary',
   ingest: 'POST /dna-writing-styles/ingest',
   schedule: 'GET /admin/dna-writing-styles/schedule',
+  'house-styles': 'GET /admin/dna-writing-styles/house-styles',
 };
 
 /**
@@ -179,7 +181,7 @@ function DnaWritingStylesBody() {
   // param. Filters map to the endpoint's discrete doctorId/includeDisabled.
   const query = useAdminGridParams();
   const [selected, setSelected] = useQueryState('selected', parseAsString.withDefault(''));
-  // TASK-1034 — the four management tabs; the active one lives in the URL (shareable).
+  // TASK-1034 — the management tabs; the active one lives in the URL (shareable).
   const [tab, setTab] = useQueryState('tab', parseAsStringLiteral(TABS).withDefault('reports'));
 
   const doctor = scalarFilterValue(query.queryState, 'doctorId');
@@ -335,6 +337,7 @@ function DnaWritingStylesBody() {
               <TabsTrigger value="memory">Memory</TabsTrigger>
               <TabsTrigger value="ingest">Ingest</TabsTrigger>
               <TabsTrigger value="schedule">Schedule</TabsTrigger>
+              <TabsTrigger value="house-styles">House styles</TabsTrigger>
             </TabsList>
           }
           footer={
@@ -394,6 +397,9 @@ function DnaWritingStylesBody() {
           </TabsContent>
           <TabsContent value="schedule" className="mt-0">
             <ScheduleTab />
+          </TabsContent>
+          <TabsContent value="house-styles" className="mt-0">
+            <HouseStylesTab />
           </TabsContent>
         </ScreenTemplate>
       </Tabs>

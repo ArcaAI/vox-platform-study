@@ -131,12 +131,12 @@ afterEach(() => {
 });
 
 describe('DNA Writing Style Memory — tabs', () => {
-  it('renames the page and shows the four line tabs, Reports first', async () => {
+  it('renames the page and shows the five line tabs, Reports first (House styles added by TASK-1102)', async () => {
     stub();
     renderWithProviders(<DnaWritingStylesScreen />);
     expect(await screen.findByRole('heading', { level: 1, name: 'DNA Writing Style Memory' })).toBeDefined();
     const tabs = (await screen.findAllByRole('tab')).map((tab) => tab.textContent);
-    expect(tabs).toEqual(['Reports', 'Memory', 'Ingest', 'Schedule']);
+    expect(tabs).toEqual(['Reports', 'Memory', 'Ingest', 'Schedule', 'House styles']);
     expect(screen.getByRole('tab', { name: 'Reports' }).getAttribute('aria-selected')).toBe('true');
   });
 

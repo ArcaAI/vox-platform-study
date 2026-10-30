@@ -247,6 +247,14 @@ export interface WorkflowAssignment {
   scopeId: string | null;
   paletteKey: string;
   workflowDefinitionSlug: string;
+  /** TASK-891 — the canonical `key:value` selector qualifying this row; empty = the tier's "any visit type" slot. */
+  selectorTags: string[];
+  /**
+   * TASK-1102 (OD-12) — a `(scope, scopeId, paletteKey, selector)` key holds a SET of workflows and
+   * exactly one is the default; only the default row serves the cascade. Switch it with
+   * `PATCH :id/default`.
+   */
+  isDefault: boolean;
   createdAt: string;
   updatedAt: string;
   /** OCC row version — echoed back as If-Match/`expectedVersion` on PATCH/DELETE. */
@@ -260,6 +268,8 @@ export interface UpsertWorkflowAssignmentRequest {
   scopeId?: string | null;
   paletteKey: string;
   workflowDefinitionSlug: string;
+  /** TASK-891 — optional `key:value` selector; omitted = the tier's unqualified ("any") slot. */
+  selectorTags?: string[];
   /** Recorded verbatim on the WORM `WorkflowAssignmentChange` row. */
   reason?: string;
   expectedVersion?: number;

@@ -93,16 +93,30 @@ export interface ResetPasswordResult {
   emailSent?: boolean;
 }
 
+/** TASK-1102 (D-W0-1 c) — the only writable part of an assignment's `scopeOverrides`. */
+export interface RoleAssignmentScopeOverrides {
+  /** Departments of the assignment's tenant a `DEPARTMENT_ADMIN` assignment administers. */
+  departmentIds?: string[];
+}
+
 export interface UserRoleAssignment extends BaseResource {
   userId: string;
   roleId: string;
   roleName?: string;
   tenantId: string | null;
+  /**
+   * TASK-1102 — the departments a DEPARTMENT_ADMIN assignment administers. The gateway accepts this
+   * on write; the roles LIST does not return it yet (reported as a backend gap), so the roles tab
+   * shows it only when present.
+   */
+  scopeOverrides?: RoleAssignmentScopeOverrides | null;
 }
 
 export interface AssignRoleRequest {
   roleId: string;
   tenantId?: string;
+  /** TASK-1102 — required in practice for DEPARTMENT_ADMIN; 400 when an id is not a live department of the tenant. */
+  scopeOverrides?: RoleAssignmentScopeOverrides;
 }
 
 export interface UserProfile extends BaseResource {

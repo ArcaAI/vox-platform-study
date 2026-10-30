@@ -7,8 +7,11 @@
 
 import { deleteJson, getJson, getWithEtag, patchWithEtag, postJson, versionFromEtag } from '@/shared/api';
 import type { ListParams, Paginated, WithEtag } from '@/shared/api';
+import { CORE_PALETTE_KEY } from '@arcaai/workflow-contract';
 import type {
   CreateDepartmentRequest,
+  DepartmentHouseStyleSummary,
+  DepartmentWorkflowAssignment,
   Department,
   DepartmentMember,
   ListDepartmentsParams,
@@ -54,6 +57,20 @@ export function listPromptTemplateOptions(): Promise<PromptTemplateOption[]> {
   return getJson<Paginated<PromptTemplateOption>>('admin/prompt-templates', { page: 1, limit: 100 }).then((res) =>
     res.data.map((template) => ({ id: template.id, name: template.name })),
   );
+}
+
+/**
+ * TASK-1102 — the tenant's consultation workflow assignments (every tier, default flagged). A READ
+ * of `admin/workflow-assignments` for the department summary; the write belongs to Workflow
+ * assignments. The consultation palette is the core palette.
+ */
+export function listConsultationWorkflowAssignments(): Promise<DepartmentWorkflowAssignment[]> {
+  return getJson('admin/workflow-assignments', { paletteKey: CORE_PALETTE_KEY });
+}
+
+/** TASK-1102 — house styles (metadata only) for the department summary; the editor is DNA › House styles. */
+export function listHouseStyleSummaries(): Promise<DepartmentHouseStyleSummary[]> {
+  return getJson('admin/dna-writing-styles/house-styles');
 }
 
 export function createDepartment(body: CreateDepartmentRequest): Promise<Department> {

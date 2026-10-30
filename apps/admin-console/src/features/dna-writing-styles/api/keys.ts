@@ -12,4 +12,8 @@ export const dnaKeys = {
   memory: (params: Partial<ListDnaMemoryParams>) => [...dnaKeys.memoryRoot(), 'list', params] as const,
   ingestJob: (jobId: string) => [...dnaKeys.root, 'ingest-job', jobId] as const,
   schedule: () => [...dnaKeys.root, 'schedule'] as const,
+  houseStyleRoot: () => [...dnaKeys.root, 'house-styles'] as const,
+  houseStyles: () => [...dnaKeys.houseStyleRoot(), 'list'] as const,
+  houseStyleContent: (id: string) => [...dnaKeys.houseStyleRoot(), 'content', id] as const,
+  departmentOptions: () => [...dnaKeys.root, 'department-options'] as const,
 };

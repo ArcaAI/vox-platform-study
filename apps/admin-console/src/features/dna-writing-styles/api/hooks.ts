@@ -4,6 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEventStream, type StreamStatus } from '@/shared/streams';
 import {
+  activateHouseStyle,
+  createHouseStyle,
+  deleteHouseStyle,
+  getHouseStyleContent,
+  listDepartmentOptions,
+  listHouseStyles,
+  updateHouseStyle,
   deleteDnaMemorySample,
   getDnaIngestJobStatus,
   getDnaSchedule,
@@ -24,6 +31,8 @@ import {
 } from './client';
 import { dnaKeys } from './keys';
 import type {
+  CreateDnaHouseStyleRequest,
+  UpdateDnaHouseStyleRequest,
   DnaIngestJobStatus,
   DnaIngestRequest,
   DnaJobStatus,
@@ -345,4 +354,48 @@ export function useDnaIngestJobProgress(jobId: string | null, { onTerminal, poll
   }, [jobId, job, isTerminal, queryClient]);
 
   return { job, isTerminal };
+}
+
+/* TASK-1102 — house styles. Every mutation refreshes the whole house-style namespace. */
+
+export function useHouseStyles() {
+  return useQuery({ queryKey: dnaKeys.houseStyles(), queryFn: listHouseStyles });
+}
+
+/** Decrypted content + ETag; `enabled` keeps it unread until the editor actually opens. */
+export function useHouseStyleContent(id: string | null) {
+  return useQuery({ queryKey: dnaKeys.houseStyleContent(id ?? ''), queryFn: () => getHouseStyleContent(id as string), enabled: !!id, gcTime: 0 });
+}
+
+/** Tenant departments for the owner picker (self-contained read; rule 13). */
+export function useHouseStyleDepartments() {
+  return useQuery({ queryKey: dnaKeys.departmentOptions(), queryFn: listDepartmentOptions });
+}
+
+function useInvalidateHouseStyles() {
+  const queryClient = useQueryClient();
+  return () => queryClient.invalidateQueries({ queryKey: dnaKeys.houseStyleRoot() });
+}
+
+export function useCreateHouseStyle() {
+  const invalidate = useInvalidateHouseStyles();
+  return useMutation({ mutationFn: (body: CreateDnaHouseStyleRequest) => createHouseStyle(body), onSuccess: invalidate });
+}
+
+export function useUpdateHouseStyle() {
+  const invalidate = useInvalidateHouseStyles();
+  return useMutation({
+    mutationFn: ({ id, patch, etag }: { id: string; patch: UpdateDnaHouseStyleRequest; etag: string }) => updateHouseStyle(id, patch, etag),
+    onSuccess: invalidate,
+  });
+}
+
+export function useActivateHouseStyle() {
+  const invalidate = useInvalidateHouseStyles();
+  return useMutation({ mutationFn: ({ id, etag }: { id: string; etag: string }) => activateHouseStyle(id, etag), onSuccess: invalidate });
+}
+
+export function useDeleteHouseStyle() {
+  const invalidate = useInvalidateHouseStyles();
+  return useMutation({ mutationFn: ({ id, etag }: { id: string; etag: string }) => deleteHouseStyle(id, etag), onSuccess: invalidate });
 }

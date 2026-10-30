@@ -145,11 +145,7 @@ function AssignmentMatrixBody() {
           ) : null}
         </>
       }
-      footer={
-        <StatusFooter
-          start={<span>Department cells override the tenant default; the tenant default overrides the platform default.</span>}
-        />
-      }
+      footer={<StatusFooter start={<span>Department cells override the tenant default; the tenant default overrides the platform default.</span>} />}
     >
       {initialLoad ? (
         <MatrixSkeleton />
@@ -167,7 +163,13 @@ function AssignmentMatrixBody() {
 
       {selected ? (
         <AssignmentEditDrawer
-          key={`${selected.scope}-${selected.scopeId ?? 'tenant'}-${selected.paletteKey}`}
+          // The default's slug is part of the key: making a sibling the default re-seeds the picker.
+          key={`${selected.scope}-${selected.scopeId ?? 'tenant'}-${selected.paletteKey}-${
+            (selected.scope === 'TENANT'
+              ? findTenantAssignment(assignmentsByPalette[selected.paletteKey] ?? [])
+              : findDepartmentAssignment(assignmentsByPalette[selected.paletteKey] ?? [], selected.scopeId ?? '')
+            )?.workflowDefinitionSlug ?? 'none'
+          }`}
           open
           onOpenChange={(next) => {
             if (!next) setSelected(null);
@@ -185,6 +187,7 @@ function AssignmentMatrixBody() {
           resolvedSlug={selected.cell.slug}
           resolvedSource={selected.cell.source}
           definitionOptions={definitionOptionsByPalette[selected.paletteKey] ?? []}
+          tierRows={assignmentsByPalette[selected.paletteKey] ?? []}
           onReloadLatest={() => {
             const index = paletteKeys.indexOf(selected.paletteKey);
             if (index >= 0) void assignmentQueries[index]?.refetch();

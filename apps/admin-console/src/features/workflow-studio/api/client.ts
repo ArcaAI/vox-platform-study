@@ -219,6 +219,16 @@ export function updateWorkflowAssignment(body: UpsertWorkflowAssignmentRequest, 
   return patchWithEtag<WorkflowAssignment>(ASSIGNMENTS_BASE, { ...body, expectedVersion: versionFromEtag(etag) }, etag).then((res) => res.data);
 }
 
+/**
+ * TASK-1102 (OD-12) — makes one row of a tier's workflow set the default (`PATCH :id/default`).
+ * If-Match required; the previous default becomes a plain member of the set.
+ */
+export function setDefaultWorkflowAssignment(id: string, etag: string, reason?: string): Promise<WorkflowAssignment> {
+  return request<WorkflowAssignment>(`${ASSIGNMENTS_BASE}/${encodeURIComponent(id)}/default`, { method: 'PATCH', etag, params: { reason } }).then(
+    (res) => res.data,
+  );
+}
+
 /** Soft-deletes one assignment — the tier reverts to inheriting. If-Match required. */
 export function deleteWorkflowAssignment(id: string, etag: string, reason?: string): Promise<WorkflowAssignment> {
   return request<WorkflowAssignment>(`${ASSIGNMENTS_BASE}/${encodeURIComponent(id)}`, { method: 'DELETE', etag, params: { reason } }).then(
@@ -307,7 +317,9 @@ export async function listAgentOptions(task?: string): Promise<AgentOption[]> {
  * (an older envelope) fold to their highest version instead. Server order is preserved.
  */
 function oneServableVersionPerSlug(agents: AgentOption[]): AgentOption[] {
-  const servable = agents.filter((agent) => (agent.status === undefined && agent.isActive === undefined) || (agent.status === 'PUBLISHED' && agent.isActive === true));
+  const servable = agents.filter(
+    (agent) => (agent.status === undefined && agent.isActive === undefined) || (agent.status === 'PUBLISHED' && agent.isActive === true),
+  );
   const bySlug = new Map<string, AgentOption>();
   for (const agent of servable) {
     const kept = bySlug.get(agent.slug);

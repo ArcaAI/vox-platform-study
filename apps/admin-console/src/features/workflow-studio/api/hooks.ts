@@ -32,6 +32,7 @@ import {
   listWorkflowTemplates,
   publishWorkflowDefinition,
   updateNodePrompt,
+  setDefaultWorkflowAssignment,
   updateWorkflowAssignment,
   validateWorkflowDefinition,
   type ListWorkflowDefinitionsParams,
@@ -162,6 +163,15 @@ export function useUpdateWorkflowAssignment() {
   const invalidate = useInvalidateWorkflowStudio();
   return useMutation({
     mutationFn: ({ body, etag }: { body: UpsertWorkflowAssignmentRequest; etag: string }) => updateWorkflowAssignment(body, etag),
+    onSuccess: invalidate,
+  });
+}
+
+/** TASK-1102 — switch the default of a tier's workflow set. */
+export function useSetDefaultWorkflowAssignment() {
+  const invalidate = useInvalidateWorkflowStudio();
+  return useMutation({
+    mutationFn: ({ id, etag, reason }: { id: string; etag: string; reason?: string }) => setDefaultWorkflowAssignment(id, etag, reason),
     onSuccess: invalidate,
   });
 }

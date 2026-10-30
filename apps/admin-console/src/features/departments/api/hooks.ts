@@ -14,7 +14,9 @@ import {
   getDepartment,
   listDepartmentChildren,
   listDepartmentUsers,
+  listConsultationWorkflowAssignments,
   listDepartments,
+  listHouseStyleSummaries,
   listPromptTemplateOptions,
   listRootDepartments,
   updateDepartment,
@@ -53,6 +55,16 @@ export function useDepartmentUsers(id: string, params?: ListParams) {
 /** Prompt-template catalog powering the prompt-config Selects (read of an existing route). */
 export function usePromptTemplateOptions() {
   return useQuery({ queryKey: departmentKeys.promptTemplates(), queryFn: listPromptTemplateOptions });
+}
+
+/** TASK-1102 — the tenant's consultation workflow rows (department summary, read-only). */
+export function useConsultationWorkflowAssignments() {
+  return useQuery({ queryKey: departmentKeys.workflowSet(), queryFn: listConsultationWorkflowAssignments });
+}
+
+/** TASK-1102 — house-style metadata (department summary, read-only). */
+export function useHouseStyleSummaries() {
+  return useQuery({ queryKey: departmentKeys.houseStyles(), queryFn: listHouseStyleSummaries });
 }
 
 function useInvalidateDepartments() {

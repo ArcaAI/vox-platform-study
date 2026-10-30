@@ -21,6 +21,7 @@ import {
   listWorkflowDefinitionVersions,
   listWorkflowNodes,
   publishWorkflowDefinition,
+  setDefaultWorkflowAssignment,
   updateWorkflowAssignment,
   updateWorkflowDefinition,
   validateWorkflowDefinition,
@@ -156,7 +157,13 @@ describe('workflow-assignment client ( half (a) Task 6)', () => {
     );
     expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual(['PATCH /api/hope/admin/workflow-assignments']);
     expect(calls[0].headers['if-match']).toBe('"4"');
-    expect(calls[0].body).toEqual({ scope: 'TENANT', paletteKey: 'consultation', workflowDefinitionSlug: 'new-note', reason: 'switching default', expectedVersion: 4 });
+    expect(calls[0].body).toEqual({
+      scope: 'TENANT',
+      paletteKey: 'consultation',
+      workflowDefinitionSlug: 'new-note',
+      reason: 'switching default',
+      expectedVersion: 4,
+    });
   });
 
   it('DELETEs by id with If-Match + an optional reason query param', async () => {
@@ -166,6 +173,15 @@ describe('workflow-assignment client ( half (a) Task 6)', () => {
       'DELETE /api/hope/admin/workflow-assignments/assignment-1?reason=reverting+to+platform+default',
     ]);
     expect(calls[0].headers['if-match']).toBe('"2"');
+  });
+
+  it('TASK-1102: makes a set member the default via PATCH :id/default with If-Match and an optional reason', async () => {
+    const calls = installFetchMock();
+    await setDefaultWorkflowAssignment('assignment-2', '"5"', 'radiology prefers this');
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'PATCH /api/hope/admin/workflow-assignments/assignment-2/default?reason=radiology+prefers+this',
+    ]);
+    expect(calls[0].headers['if-match']).toBe('"5"');
   });
 
   it('etagFromVersion builds a strong validator string from a list-row version', () => {
@@ -203,9 +219,7 @@ describe('listAgentOptions (TASK-974 §4.7)', () => {
   it('keeps every agent when none is hidden, including one that omits the field entirely', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
-        Response.json({ data: [{ slug: 'realtime-transcription', name: 'Realtime transcription', task: 'SPEECH_TO_TEXT' }] }),
-      ),
+      vi.fn(async () => Response.json({ data: [{ slug: 'realtime-transcription', name: 'Realtime transcription', task: 'SPEECH_TO_TEXT' }] })),
     );
     const options = await listAgentOptions();
     expect(options.map((agent) => agent.slug)).toEqual(['realtime-transcription']);

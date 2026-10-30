@@ -248,3 +248,55 @@ export interface DnaScheduleRunResult {
   skipped: DnaScheduleSkipped;
   jobs: Array<{ doctorId: string; jobId: string }>;
 }
+
+/* TASK-1102 (AC-8, AC-13) — hospital (TENANT) and department house styles. */
+
+export type DnaHouseStyleScope = 'TENANT' | 'DEPARTMENT';
+
+/** DnaHouseStyleResponse — METADATA only: the text and rules are never part of a list row. */
+export interface DnaHouseStyle {
+  id: string;
+  tenantId: string;
+  scope: DnaHouseStyleScope;
+  departmentId: string | null;
+  name: string;
+  /** The one active profile of its owner (department or tenant). */
+  isActive: boolean;
+  hasStyleText: boolean;
+  hasRedactionRules: boolean;
+  /** OCC row version — echoed back as If-Match. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: string | null;
+  updatedBy: string | null;
+}
+
+/** `GET house-styles/:id?include=content` — the decrypted content, for the authoring drawer only. */
+export interface DnaHouseStyleContent extends DnaHouseStyle {
+  styleText: string | null;
+  redactionRules: Record<string, unknown> | null;
+}
+
+export interface CreateDnaHouseStyleRequest {
+  scope: DnaHouseStyleScope;
+  /** Required for DEPARTMENT scope, refused for TENANT. */
+  departmentId?: string;
+  name: string;
+  styleText?: string;
+  redactionRules?: Record<string, unknown>;
+}
+
+/** PATCH body — `null` clears a payload; owner and scope are fixed. `expectedVersion` is added by the client. */
+export interface UpdateDnaHouseStyleRequest {
+  name?: string;
+  styleText?: string | null;
+  redactionRules?: Record<string, unknown> | null;
+}
+
+/** Minimal department shape for the owner picker (id + name/code). */
+export interface DnaDepartmentOption {
+  id: string;
+  name?: string;
+  code?: string;
+}

@@ -87,3 +87,27 @@ export interface UpdateDepartmentPromptConfigRequest {
   revisitPromptId?: string;
   dnaWritingStylePromptId?: string;
 }
+
+/**
+ * TASK-1102 — READ-ONLY projections used by the department summary. The writes live elsewhere
+ * (Workflow assignments, DNA writing styles › House styles); these mirror the wire shapes
+ * field-for-field for the subset shown here (features never import each other — rule 13).
+ */
+export interface DepartmentWorkflowAssignment {
+  id: string;
+  scope: 'TENANT' | 'DEPARTMENT';
+  scopeId: string | null;
+  workflowDefinitionSlug: string;
+  /** Empty = the tier's "any visit type" slot. */
+  selectorTags: string[];
+  /** The one row of its set that the cascade serves. */
+  isDefault: boolean;
+}
+
+export interface DepartmentHouseStyleSummary {
+  id: string;
+  scope: 'TENANT' | 'DEPARTMENT';
+  departmentId: string | null;
+  name: string;
+  isActive: boolean;
+}
