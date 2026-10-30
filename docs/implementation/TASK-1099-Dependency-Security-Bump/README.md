@@ -1,6 +1,6 @@
 # TASK-1099 — Dependency security bump (Oct 2026)
 
-**Status:** Review (Waves 1–4 done; full e2e green) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
+**Status:** Completed (Waves 1–4 done; full e2e green) · **Type:** infrastructure / security · **Branch:** `dev-2.3`
 
 ## Summary
 `pnpm audit` (2026-10-25) reports **10 critical / 30+ high** advisories; `pip-audit` over `uv.lock` reports 14 vulnerable Python packages.
@@ -190,6 +190,7 @@ Still red, not code: `task-959-compute:168/:223` pass alone but fail in the full
 LM Studio note: models JIT-loaded with a TTL fall back to an 8k context; load them explicitly (`lms load … --context-length 32768 --parallel 10`, no TTL) before a full run.
 
 ## Change History
+- 2026-10-30 — Closed. Not verified here: CI image builds, `promote-dev` dev-cluster smoke, browser check of Next image optimization / `next/og`. Follow-ups: `@nestjs/throttler` 6.7 adoption (owner call), `@opentelemetry/api` 1.10 once instrumentations allow, `prom-client` replacement, cross-majors (Nest 12, OTel SDK 3, …), `torch` 2.10+ with GPU images, base-image digests, e2e specs closing the consultations they open; upstream-blocked advisories: `deepmerge-ts` (prisma CLI), zod 3 (puppeteer), `cryptography` (presidio), `fsspec` (nemo), `accelerate`/`diskcache`. Worktree `task-1099-outbox-drain` removed after merge.
 - 2026-10-26 — full e2e green with the drain fix merged; NER compute fallback, guardrail outbox NOGROUP self-heal, test-env nlp recycling off.
 - 2026-10-26 — usage-outbox drain-until-idle per tick (CPU billing lag); orphaned test runs inventoried.
 - 2026-10-26 — e2e run + stabilisation: drainer self-heal, test-env generator, typing fixes, stale/non-hermetic tests across 7 suites.
