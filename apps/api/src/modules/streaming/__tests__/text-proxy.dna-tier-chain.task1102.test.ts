@@ -17,8 +17,9 @@ const cls = { get: vi.fn() };
 const contextItems = { findById: vi.fn() };
 const dnaReports = { findById: vi.fn() };
 const dnaService = { getEffectiveStyleText: vi.fn() };
+const consultations = { findByIdOrNull: vi.fn() };
 
-function controller(): TextProxyController {
+function controller(options: { consultationRepository?: boolean } = {}): TextProxyController {
   return new TextProxyController(
     { axiosRef: { post } } as never,
     {} as never,
@@ -39,6 +40,9 @@ function controller(): TextProxyController {
     dnaService as never, // 17: IDnaWritingStyleService
     undefined, // effectiveSettingsService
     new VisitTypeService() as never,
+    undefined, // entitlements
+    undefined, // computeDevice
+    options.consultationRepository === false ? undefined : (consultations as never), // 21: ConsultationRepository (W4 A4)
   );
 }
 
@@ -49,7 +53,18 @@ beforeEach(() => {
   cls.get.mockImplementation((key: string) => (key === 'tenantId' ? TENANT : key === 'user' ? { id: CALLER } : undefined));
   post.mockResolvedValue({ data: { task_id: 't', status: 'completed', content: 'x' } });
   dnaService.getEffectiveStyleText.mockResolvedValue('Chain-resolved voice.');
+  consultations.findByIdOrNull.mockImplementation(async (id: string) => ({ id, tenantId: TENANT, doctorId: CALLER, departmentId: 'dept-surg' }));
 });
+
+const oneConsultationItems = () =>
+  contextItems.findById.mockImplementation(async (id: string) => ({
+    id,
+    tenantId: TENANT,
+    consultationId: 'c-1',
+    type: 'TRANSCRIPT',
+    content: 'hello',
+    version: 1,
+  }));
 
 describe('sync DNA path resolves through the tier chain', () => {
   it('applies the chain-resolved style without any dna_writing_style_id', async () => {
@@ -72,6 +87,29 @@ describe('sync DNA path resolves through the tier chain', () => {
     await controller().generateAssembled({ type: 'summary', context_item_ids: ['ci-1', 'ci-2'] } as never);
 
     expect(dnaService.getEffectiveStyleText).toHaveBeenCalledWith(CALLER, TENANT, { consultationId: 'c-1' });
+  });
+
+  it("W4 A4 — another doctor's consultation contributes no department (general / tenant tiers only)", async () => {
+    oneConsultationItems();
+    consultations.findByIdOrNull.mockResolvedValue({ id: 'c-1', tenantId: TENANT, doctorId: 'doctor-2', departmentId: 'dept-surg' });
+
+    await controller().generateAssembled({ type: 'summary', context_item_ids: ['ci-1'] } as never);
+
+    expect(dnaService.getEffectiveStyleText).toHaveBeenCalledWith(CALLER, TENANT);
+  });
+
+  it('W4 A4 — an unreadable or foreign consultation contributes no department', async () => {
+    oneConsultationItems();
+    consultations.findByIdOrNull.mockResolvedValueOnce(null);
+    await controller().generateAssembled({ type: 'summary', context_item_ids: ['ci-1'] } as never);
+    expect(dnaService.getEffectiveStyleText).toHaveBeenLastCalledWith(CALLER, TENANT);
+
+    consultations.findByIdOrNull.mockResolvedValueOnce({ id: 'c-1', tenantId: 'tenant-2', doctorId: CALLER, departmentId: 'dept-x' });
+    await controller().generateAssembled({ type: 'summary', context_item_ids: ['ci-1'] } as never);
+    expect(dnaService.getEffectiveStyleText).toHaveBeenLastCalledWith(CALLER, TENANT);
+
+    await controller({ consultationRepository: false }).generateAssembled({ type: 'summary', context_item_ids: ['ci-1'] } as never);
+    expect(dnaService.getEffectiveStyleText).toHaveBeenLastCalledWith(CALLER, TENANT);
   });
 
   it('a caller-supplied id does not select the profile: the chain does', async () => {

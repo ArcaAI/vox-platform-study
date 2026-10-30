@@ -43,6 +43,7 @@ import {
 import type { IBlobStorageService as IBlobStorageServiceType } from '@arcaai/applications';
 import {
   AiDeploymentKind,
+  ConsultationRepository,
   ContextItemRepository,
   ContextItemType,
   DepartmentRepository,
@@ -408,6 +409,12 @@ export class TextProxyController {
     @Optional()
     @Inject(IComputeDeviceResolver)
     private readonly computeDevice?: IComputeDeviceResolver,
+    // TASK-1102 W4 (A4) — the sync DNA path's department comes from the consultation only when the
+    // CALLER is its doctor. @Optional + trailing so every positional fixture keeps its arity;
+    // absent ⇒ no department (the doctor's general profile, then the tenant tier).
+    @Optional()
+    @Inject(ConsultationRepository)
+    private readonly consultationRepository?: ConsultationRepository,
   ) {
     // BUG-018 — the two enrichment steps now live in ONE applications-layer
     // service shared with the prompt-template test bench. Constructed here from
@@ -1548,9 +1555,10 @@ export class TextProxyController {
     }
 
     if (dnaCallerId && this.dnaWritingStyleService) {
-      // The consultation (when every context item is one consultation's) supplies the department.
-      const dnaConsultationId = consultationIds.size === 1 ? [...consultationIds][0] : null;
+      // The consultation (when every context item is one consultation's) supplies the department —
+      // W4 A4: only when the caller is that consultation's doctor; otherwise no department.
       try {
+        const dnaConsultationId = await this.dnaConsultationOf(consultationIds, dnaCallerId, dnaTenantId ?? null);
         const effectiveStyleText = dnaConsultationId
           ? await this.dnaWritingStyleService.getEffectiveStyleText(dnaCallerId, dnaTenantId ?? undefined, { consultationId: dnaConsultationId })
           : await this.dnaWritingStyleService.getEffectiveStyleText(dnaCallerId, dnaTenantId ?? undefined);
@@ -1601,6 +1609,21 @@ export class TextProxyController {
         ...(Object.keys(regionItems).length > 0 ? { regionItems } : {}),
       },
     };
+  }
+
+  /**
+   * TASK-1102 W4 (A4) — the consultation whose department joins the sync DNA chain: the ONE
+   * consultation every context item belongs to, and only when it is this tenant's and the caller is
+   * its doctor. A context item names its consultation but proves nothing about whose it is, so any
+   * other case — no repository, unreadable, foreign, another doctor's — contributes no department.
+   */
+  private async dnaConsultationOf(consultationIds: ReadonlySet<string>, callerId: string, tenantId: string | null): Promise<string | null> {
+    if (consultationIds.size !== 1 || !this.consultationRepository) return null;
+    const consultationId = [...consultationIds][0];
+    // swallow-ok: an unreadable row degrades to "no department", never to "no style".
+    const consultation = await this.consultationRepository.findByIdOrNull(consultationId).catch(() => null);
+    if (!consultation || (tenantId && consultation.tenantId !== tenantId) || consultation.doctorId !== callerId) return null;
+    return consultationId;
   }
 
   /**

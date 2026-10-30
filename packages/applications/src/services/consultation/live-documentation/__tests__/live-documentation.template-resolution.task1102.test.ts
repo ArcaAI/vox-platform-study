@@ -143,7 +143,14 @@ const CHOSEN: ResolvedConsultationTemplate = {
   enforced: true,
 };
 
-function buildService(options: { wired?: boolean; resolution?: () => Promise<ResolvedConsultationTemplate> } = {}) {
+function buildService(
+  options: {
+    wired?: boolean;
+    resolution?: () => Promise<ResolvedConsultationTemplate>;
+    metadata?: Record<string, unknown>;
+    source?: 'department' | 'tenant';
+  } = {},
+) {
   const post = vi.fn(async () => ({ data: {} }));
   const env: Record<string, unknown> = { LIVE_DOC_MIN_INTERVAL_MS: '0' };
   const configService = { get: vi.fn().mockImplementation((k: string) => env[k]) };
@@ -154,10 +161,17 @@ function buildService(options: { wired?: boolean; resolution?: () => Promise<Res
     tenantId: TENANT,
     doctorId: 'doctor-1102',
     departmentId: 'dept-surgery',
-    metadata: { visitType: 'revisit', documentTemplateOverride: { slug: 'doctor-pick' } },
+    metadata: options.metadata ?? { visitType: 'revisit', documentTemplateOverride: { slug: 'doctor-pick' } },
     parentConsultationId: null,
   };
   const consultationRepository = { findById: vi.fn(async () => consultationRow) };
+  const workflowAssignments = {
+    resolve: vi.fn(async (): Promise<ResolvedWorkflowAssignment> => ({
+      workflowDefinitionSlug: WORKFLOW_SLUG,
+      source: options.source ?? 'tenant',
+      selector: [],
+    })),
+  };
 
   const positional: unknown[] = [
     { axiosRef: { post }, post },
@@ -180,14 +194,14 @@ function buildService(options: { wired?: boolean; resolution?: () => Promise<Res
     undefined, // textRequestEnrichment
     documentTemplateService,
     consultationRepository,
-    { resolve: vi.fn(async (): Promise<ResolvedWorkflowAssignment> => ({ workflowDefinitionSlug: WORKFLOW_SLUG, source: 'tenant', selector: [] })) },
+    workflowAssignments,
     { findPublishedBySlug: vi.fn(async () => ({ slug: WORKFLOW_SLUG, paletteKey: 'core', compiledConfig: SPLIT_CONFIG })) },
   ];
-  // TASK-1102 — the template resolver is the trailing dependency.
-  while (positional.length < LiveDocumentationService.length - 1) positional.push(undefined);
-  positional.push(options.wired === false ? undefined : templateResolution);
+  // TASK-1102 — the template resolver, then (W4) the writing-style resolver and the house-style table.
+  while (positional.length < LiveDocumentationService.length - 3) positional.push(undefined);
+  positional.push(options.wired === false ? undefined : templateResolution, undefined, undefined);
   const service = new (LiveDocumentationService as unknown as new (...args: unknown[]) => LiveDocumentationService)(...positional);
-  return { service, documentTemplateService, templateResolution, consultationRepository };
+  return { service, documentTemplateService, templateResolution, consultationRepository, workflowAssignments };
 }
 
 type Internals = {
@@ -212,8 +226,8 @@ describe('TASK-1102 T3 — the live lane freezes the resolver`s template', () =>
         doctorId: 'doctor-1102',
         departmentId: 'dept-surgery',
         visitTypeKey: 'revisit',
-        // The live lane cannot say which tier its workflow came from (reported to the orchestrator).
-        workflowTier: null,
+        // W4 A8 — no marker on this row: the tier of the cascade row the lane came from.
+        workflowTier: 'tenant',
         metadata: expect.objectContaining({ documentTemplateOverride: { slug: 'doctor-pick' } }),
       }),
       { laneSlug: REVISIT_SLUG },
@@ -223,6 +237,37 @@ describe('TASK-1102 T3 — the live lane freezes the resolver`s template', () =>
     const session = (service as unknown as Internals).sessions.get(CID);
     expect(session?.templateSnapshot).toMatchObject({ slug: 'doctor-pick', resolvedFrom: 'explicit', documentTemplateVersionId: 'ver-chosen-2' });
 
+    await service.stop(CID, { persistSnapshot: false });
+  });
+
+  it("W4 A8 — the lane's cascade is resolved WITH the consultation's department", async () => {
+    const { service, workflowAssignments } = buildService();
+    await startAndSettle(service);
+
+    expect(workflowAssignments.resolve).toHaveBeenCalledWith(TENANT, expect.any(String), 'dept-surgery');
+    await service.stop(CID, { persistSnapshot: false });
+  });
+
+  it('W4 A8 — the workflowTier marker stamped at open is the subject tier', async () => {
+    const { service, templateResolution } = buildService({
+      metadata: { visitType: 'revisit', workflowTier: 'explicit-department' },
+      source: 'department',
+    });
+    await startAndSettle(service);
+
+    expect(templateResolution.resolveForConsultation).toHaveBeenCalledWith(expect.objectContaining({ workflowTier: 'explicit-department' }), {
+      laneSlug: REVISIT_SLUG,
+    });
+    await service.stop(CID, { persistSnapshot: false });
+  });
+
+  it('W4 A8 — no marker ⇒ the tier of the department cascade row the lane came from', async () => {
+    const { service, templateResolution } = buildService({ metadata: { visitType: 'revisit' }, source: 'department' });
+    await startAndSettle(service);
+
+    expect(templateResolution.resolveForConsultation).toHaveBeenCalledWith(expect.objectContaining({ workflowTier: 'department' }), {
+      laneSlug: REVISIT_SLUG,
+    });
     await service.stop(CID, { persistSnapshot: false });
   });
 

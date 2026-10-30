@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import {
@@ -16,7 +16,8 @@ import { BaseService, encryptPhiFields } from '../../common';
 import { IActiveUserContext } from '../../interfaces';
 import { SecretsService } from '../baseServices/_meta/secrets';
 import { validateRedactionRuleSet } from '../dna-writing-style/redaction-rules';
-import { IDepartmentAdminGuard } from '../personalization/contracts';
+import { OptimisticConcurrencyException } from '@arcaai/exceptions';
+import { IDepartmentAdminGuard, PersonalizationErrorCode } from '../personalization/contracts';
 import { decryptHouseStyleFields, encryptHouseStyleFields } from './dna-house-style.encryption';
 import { DnaHouseStyleDtoMapper } from './dna-house-style.dto.mapper';
 import { CreateDnaHouseStyleRequest, DnaHouseStyleContentResponse, DnaHouseStyleResponse, UpdateDnaHouseStyleRequest } from './dto';
@@ -56,10 +57,16 @@ export class DnaHouseStyleService extends BaseService {
 
   // ── Reads ──────────────────────────────────────────────────────
 
+  /**
+   * W4 (R-2) — a department admin sees only the DEPARTMENT rows of the departments they administer;
+   * a tenant-wide caller (`managedDepartmentIds` → null) sees every row, as before.
+   */
   async list(): Promise<DnaHouseStyleResponse[]> {
     const tenantId = this.requireTenant();
     const rows = await this.houseStyleRepository.findAllForTenant(tenantId);
-    return rows.map((row) => DnaHouseStyleDtoMapper.toResponse(row));
+    const managed = await this.departmentGuard.managedDepartmentIds(tenantId);
+    const visible = managed === null ? rows : rows.filter((row) => isManagedDepartmentRow(row, managed));
+    return visible.map((row) => DnaHouseStyleDtoMapper.toResponse(row));
   }
 
   async getById(id: string): Promise<DnaHouseStyleResponse>;
@@ -67,6 +74,8 @@ export class DnaHouseStyleService extends BaseService {
   async getById(id: string, options?: { includeContent?: boolean }): Promise<DnaHouseStyleResponse | DnaHouseStyleContentResponse>;
   async getById(id: string, options?: { includeContent?: boolean }): Promise<DnaHouseStyleResponse | DnaHouseStyleContentResponse> {
     const row = await this.loadOwned(id);
+    // W4 (R-2) — existence first (404), then the read scope (403); metadata and content alike.
+    await this.assertMayReadRow(row);
     if (!options?.includeContent) return DnaHouseStyleDtoMapper.toResponse(row);
 
     // The text is the narrower read: the department admin guard applies, as for a write.
@@ -193,16 +202,33 @@ export class DnaHouseStyleService extends BaseService {
     const casVersion = expectedVersion ?? row.version;
     const actor = this.requestUserId ?? null;
 
-    const activated = await this.databaseService.baseClient.$transaction(async (tx) => {
-      if (previous) {
-        previous.deactivate();
-        previous.updatedBy = actor;
-        await this.houseStyleRepository.update(previous.id, previous, tx);
+    // W4 A6 — the demote is version-checked as well: a concurrent activate of another row of the
+    // same owner loses that CAS (or the one-active index) and gets a 409, never a raw 23505.
+    let demoting = false;
+    let activated: DnaHouseStyleEntity;
+    try {
+      activated = await this.databaseService.baseClient.$transaction(async (tx) => {
+        if (previous) {
+          previous.deactivate();
+          previous.updatedBy = actor;
+          demoting = true;
+          await this.houseStyleRepository.updateWithVersion(previous.id, previous, previous.version, tx);
+          demoting = false;
+        }
+        row.activate();
+        row.updatedBy = actor;
+        return this.houseStyleRepository.updateWithVersion(row.id, row, casVersion, tx);
+      });
+    } catch (error) {
+      if ((demoting && error instanceof OptimisticConcurrencyException) || isUniqueViolation(error)) {
+        this.logger.warn({ message: 'DNA house style activation lost a concurrent activation', tenantId: row.tenantId, houseStyleId: row.id });
+        throw new ConflictException({
+          code: 'HOUSE_STYLE_ACTIVATION_CONFLICT',
+          message: 'Another house style of this owner was activated at the same time. Refetch and retry.',
+        });
       }
-      row.activate();
-      row.updatedBy = actor;
-      return this.houseStyleRepository.updateWithVersion(row.id, row, casVersion, tx);
-    });
+      throw error;
+    }
 
     this.logger.log({
       message: 'DNA house style activated',
@@ -234,6 +260,19 @@ export class DnaHouseStyleService extends BaseService {
     return row;
   }
 
+  /**
+   * W4 (R-2) — the READ scope, row-dependent (call it after `loadOwned`): a department-limited
+   * caller may read only the DEPARTMENT rows of their departments; anything else is 403.
+   */
+  private async assertMayReadRow(row: DnaHouseStyleEntity): Promise<void> {
+    const managed = await this.departmentGuard.managedDepartmentIds(row.tenantId);
+    if (managed === null || isManagedDepartmentRow(row, managed)) return;
+    throw new ForbiddenException({
+      code: PersonalizationErrorCode.DEPARTMENT_ADMIN_SCOPE,
+      message: 'This house style is outside the departments you administer.',
+    });
+  }
+
   /** Row-dependent (AC-12): only DEPARTMENT rows are narrowed; call it after `loadOwned`. */
   private async assertMayManageRow(row: DnaHouseStyleEntity): Promise<void> {
     if (row.scope === PipelinePolicyScope.DEPARTMENT && row.departmentId) {
@@ -258,4 +297,14 @@ export class DnaHouseStyleService extends BaseService {
     const plaintext = await decryptHouseStyleFields(row, this.secretsService);
     return { styleText: plaintext.styleText, redactionRules: (plaintext.redactionRules as Record<string, unknown> | null) ?? null };
   }
+}
+
+/** A DEPARTMENT row of one of `managed`. A TENANT row is never a department admin's. */
+function isManagedDepartmentRow(row: DnaHouseStyleEntity, managed: readonly string[]): boolean {
+  return row.scope === PipelinePolicyScope.DEPARTMENT && !!row.departmentId && managed.includes(row.departmentId);
+}
+
+/** Prisma's unique-constraint violation (P2002) — here, the one-active-per-owner partial index. */
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
 }

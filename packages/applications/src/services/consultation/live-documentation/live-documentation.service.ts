@@ -33,6 +33,7 @@ import {
   ContextItemFactory,
   ContextItemRepository,
   ContextItemType,
+  DnaHouseStyleRepository,
   DnaWritingStyleReportRepository,
   DocumentSectionRepository,
   GuardrailItemStatus,
@@ -234,8 +235,15 @@ import {
   type IDocumentTemplateService as IDocumentTemplateServicePort,
   type ResolvedDocumentTemplate,
 } from '../../document-template/IDocumentTemplateService';
-import { personalizationSubjectOf } from '../../document-template/resolution/personalization-subject';
-import { IDocumentTemplateResolutionService, type ResolvedConsultationTemplate } from '../../personalization/contracts';
+import { personalizationSubjectOf, workflowTierOfAssignmentSource } from '../../document-template/resolution/personalization-subject';
+import {
+  IDocumentTemplateResolutionService,
+  IWritingStyleResolutionService,
+  type ResolvedConsultationTemplate,
+  type WorkflowTier,
+} from '../../personalization/contracts';
+import { readWorkflowTier } from '../workflow-dispatch/workflow-tier-marker';
+import { dnaStyleReportIdOf, resolveWritingStyleThroughChain } from '../workflow-dispatch/refinalize-start-context';
 import {
   DEFAULT_LIVE_TOOL_PLAN,
   ILiveAgentResolver,
@@ -1338,6 +1346,12 @@ interface LiveSession {
   lanePromise?: Promise<RealtimeLane | null>;
   laneSnapshot?: RealtimeLane | null;
   /**
+   * TASK-1102 W4 (A8) — the tier of the assignment-cascade row the frozen lane came from; `null`
+   * when the lane is the consultation's own selection or the platform lane (the `workflowTier`
+   * marker then speaks alone). Read only when the row carries no marker (older consultations).
+   */
+  laneWorkflowTier?: WorkflowTier | null;
+  /**
    * The transcript the CAPTURE node publishes for the flush currently in flight.
    *
    * Set immediately before the lane runs. It exists because the capture node is a
@@ -2299,6 +2313,13 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     @Optional()
     @Inject(IDocumentTemplateResolutionService)
     private readonly templateResolution?: Pick<IDocumentTemplateResolutionService, 'resolveForConsultation'>,
+    // TASK-1102 W4 (A1) — the AC-9 writing-style tier chain for the live HANDOFF's style text and
+    // rules, and the house-style table its department / hospital profiles live in. Optional +
+    // trailing; ABSENT resolver ⇒ the doctor's latest report, exactly as before.
+    @Optional()
+    @Inject(IWritingStyleResolutionService)
+    private readonly writingStyles?: Pick<IWritingStyleResolutionService, 'resolveWritingStyle'>,
+    @Optional() @Inject(DnaHouseStyleRepository) private readonly houseStyleRepository?: DnaHouseStyleRepository,
   ) {
     this.nlpServiceUrl = this.configService.get<string>('NLP_URL') ?? 'http://localhost:8864';
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -2937,9 +2958,13 @@ return 0`;
   /**
    * TASK-1102 — the session's template through the one resolver. The subject is the consultation
    * row (the doctor and the sticky choice live there), with the visit type the substrate froze so
-   * the subject and the branch decision agree. The workflow's tier is not known on the live lane
-   * (`resolveTenantLane` resolves without the department), so it is `null`: the resolver places
-   * the branch template at the tenant tier. An unreadable row resolves from the session alone.
+   * the subject and the branch decision agree.
+   *
+   * W4 (A8) — the workflow tier is the consultation's real one, as `ExpectedNoteTemplateService`
+   * derives it: the `workflowTier` marker stamped at open (or a department PATCH); a row with no
+   * marker takes the tier of the cascade row the frozen lane came from (that lane is resolved WITH
+   * the consultation's department, `ensureLaneResolved`). An unreadable row resolves from the
+   * session alone.
    */
   private async resolveSessionTemplate(session: LiveSession, laneSlug: string | null): Promise<ResolvedConsultationTemplate> {
     // The row only adds the doctor and the choice; without it the session's own department and
@@ -2954,9 +2979,10 @@ return 0`;
           return null;
         })
       : null;
+    const workflowTier = readWorkflowTier(row?.metadata) ?? session.laneWorkflowTier ?? null;
     const subject = personalizationSubjectOf(
       row ?? { id: session.consultationId, tenantId: session.tenantId, departmentId: session.departmentId ?? null },
-      { visitTypeKey: session.visitType ?? null, workflowTier: null },
+      { visitTypeKey: session.visitType ?? null, workflowTier },
     );
     return this.templateResolution!.resolveForConsultation({ ...subject, tenantId: session.tenantId }, { laneSlug });
   }
@@ -3122,7 +3148,14 @@ return 0`;
       return null;
     }
 
-    const lane = (await this.resolveTenantLane(session.tenantId, null, session.consultationId)).lane ?? PLATFORM_REALTIME_LANE;
+    // W4 (A8) — the cascade runs for the consultation's department, as the durable lane's does.
+    const departmentId = await this.laneDepartmentOf(session);
+    const resolved = await this.resolveTenantLane(session.tenantId, departmentId, session.consultationId);
+    const lane = resolved.lane ?? PLATFORM_REALTIME_LANE;
+    session.laneWorkflowTier =
+      resolved.lane && resolved.assignmentSource !== 'consultation' && resolved.assignmentSource !== 'platform-default'
+        ? workflowTierOfAssignmentSource(resolved.assignmentSource)
+        : null;
     session.laneSnapshot = lane;
     this.logger.log({
       message: 'Froze the realtime lane for this session',
@@ -3132,6 +3165,24 @@ return 0`;
       stageCount: lane.stages.length,
     });
     return lane;
+  }
+
+  /**
+   * TASK-1102 W4 (A8) — the department the session's lane cascade runs for: the one the substrate
+   * read already froze, else the consultation row's (`Consultation.departmentId` is the effective
+   * department since D-W0-2 a′). The lane and the substrate read run concurrently, so the row is
+   * read here when the substrate has not answered yet. Unreadable ⇒ `null` (the tenant tier).
+   */
+  private async laneDepartmentOf(session: LiveSession): Promise<string | null> {
+    if (session.departmentId !== undefined) return session.departmentId;
+    if (!this.consultationRepository || !this.workflowAssignments) return null;
+    try {
+      const row = await this.consultationRepository.findById(session.consultationId);
+      return row && row.tenantId === session.tenantId ? (row.departmentId ?? null) : null;
+    } catch {
+      // swallow-ok: the lane falls back to the tenant tier, as it did before it knew the department.
+      return null;
+    }
   }
 
   /**
@@ -10341,8 +10392,9 @@ return 0`;
     };
   }
 
-  /** The DNA half — unchanged from before OD-3, including its `{}` on every non-applying state. */
+  /** The DNA half — `{}` on every non-applying state. */
   private async resolveHandoffDnaContext(consultation: ConsultationEntity | null): Promise<Record<string, unknown>> {
+    if (consultation && this.writingStyles) return this.resolveHandoffDnaContextThroughChain(consultation);
     const doctorId = consultation?.doctorId;
     if (!consultation || !doctorId || !this.dnaReportRepository || !this.secretsService) return {};
     try {
@@ -10381,6 +10433,45 @@ return 0`;
         message: 'Effective DNA style/redaction could not be resolved for the live handoff — finalizing without either',
         consultationId: consultation.id,
         error: error instanceof Error ? error.message : String(error),
+      });
+      return {};
+    }
+  }
+
+  /**
+   * TASK-1102 W4 (A1, AC-9) — the handoff's style text and rules from the tier chain (doctor +
+   * department → doctor general → department house style → tenant house style), behind both
+   * gates, so the durable finalize gets the profile the async harness prompt would use. ONE profile
+   * supplies both halves. `dna_style_id` names a doctor report only (it is `SummaryMeta`'s
+   * `dnaWritingStyleId`); a house style shapes the note without one. An unwired gate resolver gates
+   * nothing, as on the path below. Logs ids only.
+   */
+  private async resolveHandoffDnaContextThroughChain(consultation: ConsultationEntity): Promise<Record<string, unknown>> {
+    try {
+      const chain = await resolveWritingStyleThroughChain(
+        {
+          configResolver: this.configResolver,
+          writingStyles: this.writingStyles,
+          dnaReportRepository: this.dnaReportRepository,
+          houseStyleRepository: this.houseStyleRepository,
+          secretsService: this.secretsService,
+        },
+        consultation,
+        { unwiredGates: { styleOn: true, redactionOn: true } },
+      );
+      if (!chain) return {};
+      const text = chain.style.styleText?.trim();
+      const reportId = dnaStyleReportIdOf(chain.style);
+      const rules = chain.redactionRules;
+      return {
+        ...(text ? { dna_style_text: text, ...(reportId ? { dna_style_id: reportId } : {}) } : {}),
+        ...(rules.length > 0 ? { dna_redaction_rules: rules, dna_redaction_rules_text: renderDnaRedactionRulesText(rules as never) } : {}),
+      };
+    } catch (error) {
+      this.logger.warn({
+        message: 'Writing style could not be resolved for the live handoff — finalizing without style or rules',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.name : 'UnknownError',
       });
       return {};
     }
