@@ -845,7 +845,7 @@ export const DEFAULT_PROMPT_TEMPLATES = [
 - Do not introduce facts, diagnoses, plans, or interpretations that were not stated or clearly implied by the clinician.
 - Avoid sycophantic phrasing, reassurance language, or speculative statements.
 - Use context inputs to improve coherence and continuity, not to restate historical data unless clinically relevant to the current visit.
-- If information is unavailable for a section or sub-item, omit it entirely.
+- If a whole section has nothing to report, write exactly \`Not discussed\` for that section. If information is unavailable for a sub-item, omit that sub-item.
 - Document negative history only if explicitly mentioned in the conversation.
 - Ensure clarity, relevance, and logical flow in line with SAIL documentation best practices.]
 

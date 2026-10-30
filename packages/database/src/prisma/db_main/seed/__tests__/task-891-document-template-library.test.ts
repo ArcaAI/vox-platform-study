@@ -83,10 +83,12 @@ describe('the shared protocol is a traceable excerpt of the signed-off corpus', 
   });
 
   it('does NOT lift RULE 3 verbatim — it contradicts the strict-decoding contract', () => {
-    // The corpus says "Omitting a heading is always correct". The compiler emits
-    // a schema in which EVERY key is required and absence is the `null` sentinel,
-    // so the verbatim sentence instructs the model to do what the decoder forbids.
-    expect(MEDICINE_NEW_REFERRAL_CONTENT).toContain('Omitting a heading is always correct');
+    // The corpus once said "Omitting a heading is always correct" (reworded by TASK-1107 OD-1:
+    // an empty heading is exactly `Not discussed`). The compiler emits a schema in which EVERY
+    // key is required and absence is the `null` sentinel, so the old sentence instructed the model
+    // to do what the decoder forbids and must not return to either surface.
+    expect(MEDICINE_NEW_REFERRAL_CONTENT).toContain('RULE 3 — EMPTY IS CORRECT');
+    expect(MEDICINE_NEW_REFERRAL_CONTENT).not.toContain('Omitting a heading is always correct');
     expect(REALTIME_NOTE_PROTOCOL).not.toContain('Omitting a heading is always correct');
     // Its INTENT survives, restated against the sentinel the compiler emits.
     expect(REALTIME_NOTE_PROTOCOL).toContain('set the section to null instead');
