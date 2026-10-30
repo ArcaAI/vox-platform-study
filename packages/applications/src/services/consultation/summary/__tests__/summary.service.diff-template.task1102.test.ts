@@ -146,7 +146,7 @@ const resolved = (shape: DocumentTemplateShape): ResolvedConsultationTemplate =>
   enforced: true,
 });
 
-const build = (m: ReturnType<typeof makeMocks>, options: { docTemplates?: unknown; resolution?: unknown } = {}) => {
+const build = (m: ReturnType<typeof makeMocks>, options: { docTemplates?: unknown; resolution?: unknown; moduleRef?: unknown } = {}) => {
   const positional: unknown[] = [
     m.contextItemRepository,
     m.consultationRepository,
@@ -171,6 +171,9 @@ const build = (m: ReturnType<typeof makeMocks>, options: { docTemplates?: unknow
   positional.push(options.resolution);
   const service = new (SummaryService as unknown as new (...args: unknown[]) => SummaryService)(...positional);
   wireSessionApproval(service);
+  // W4 B6 — the generation-path template read is resolved through `moduleRef`, which the approval
+  // wiring replaces; a spec that needs it installs its own after.
+  if (options.moduleRef !== undefined) (service as unknown as { moduleRef: unknown }).moduleRef = options.moduleRef;
   return service;
 };
 
@@ -248,6 +251,30 @@ describe('TASK-1102 T3 — edit-capture diffs against the resolved template', ()
 
     const version = m.contextItemVersionRepository.create.mock.calls[0][0];
     expect(version.fieldChanges).toEqual({ document: { old: before, new: after } });
+  });
+
+  // W4 B6 — the diff keys on the template GENERATION uses (`ExpectedNoteTemplateService.
+  // resolutionForConsultation`: the workflow's visit-branch template at its tier), so in OD-1 S2 a
+  // tenant row no longer re-keys a department workflow's note.
+  it('W4 B6 — keys fieldChanges on the generation-path resolution (workflow tier + lane slug) when it is reachable', async () => {
+    const resolution = { resolveForConsultation: vi.fn().mockResolvedValue(resolved(SOAP_NOTE_SHAPE)) };
+    const expectedNoteTemplates = {
+      forConsultation: vi.fn(),
+      // Unenforced, so the save path leaves the note as written and only the diff keys on it.
+      resolutionForConsultation: vi.fn().mockResolvedValue({ resolved: { ...resolved(DISCHARGE_SHAPE), enforced: false }, workflowDefinitionSlug: 'dept-wf' }),
+    };
+    const moduleRef = { get: vi.fn(() => expectedNoteTemplates) };
+    const service = build(m, { resolution, moduleRef });
+    m.contextItemRepository.findById.mockResolvedValue(draftItem(dischargeNote('Troponin negative.')));
+
+    await service.updateSummary('ctx-1', { content: dischargeNote('Troponin negative; serial ECGs unchanged.') } as any);
+
+    expect(expectedNoteTemplates.resolutionForConsultation).toHaveBeenCalledWith(expect.objectContaining({ id: 'c-1', tenantId: 'tenant-1' }));
+    expect(resolution.resolveForConsultation).not.toHaveBeenCalled();
+    const version = m.contextItemVersionRepository.create.mock.calls[0][0];
+    expect(version.fieldChanges).toEqual({
+      hospital_course: { old: 'Troponin negative.', new: 'Troponin negative; serial ECGs unchanged.' },
+    });
   });
 
   it('unwired ⇒ the tenant default, exactly as before', async () => {
