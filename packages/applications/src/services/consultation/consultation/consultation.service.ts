@@ -124,7 +124,11 @@ export const EXTERNAL_REF_CONFLICT_CODE = 'EXTERNAL_REF_CONFLICT';
  * tier and the department's source (derived at open / department PATCH). A caller's `metadata` on
  * open or PATCH must never set or overwrite them, so they are dropped from it before any merge.
  */
-const SERVER_OWNED_METADATA_KEYS: readonly string[] = [DOCUMENT_TEMPLATE_OVERRIDE_METADATA_KEY, WORKFLOW_TIER_METADATA_KEY, DEPARTMENT_SOURCE_METADATA_KEY];
+const SERVER_OWNED_METADATA_KEYS: readonly string[] = [
+  DOCUMENT_TEMPLATE_OVERRIDE_METADATA_KEY,
+  WORKFLOW_TIER_METADATA_KEY,
+  DEPARTMENT_SOURCE_METADATA_KEY,
+];
 
 /** Caller metadata without the server-owned markers; `undefined` stays `undefined`. */
 function withoutServerOwnedMarkers(metadata: Record<string, unknown> | undefined): Record<string, unknown> | undefined {

@@ -579,7 +579,13 @@ export class WorkflowAssignmentService extends BaseService implements IWorkflowA
     changedBy: string | null,
   ): Promise<WorkflowAssignmentEntity | null> {
     try {
-      const current = await this.assignmentRepository.findDefaultForScopeSelector(key.tenantId, key.scope, key.scopeId, key.paletteKey, key.selectorKey);
+      const current = await this.assignmentRepository.findDefaultForScopeSelector(
+        key.tenantId,
+        key.scope,
+        key.scopeId,
+        key.paletteKey,
+        key.selectorKey,
+      );
       if (current) return null;
       const expected = candidate.version;
       candidate.isDefault = true;

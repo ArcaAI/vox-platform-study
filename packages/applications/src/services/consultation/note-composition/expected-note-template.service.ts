@@ -204,9 +204,7 @@ export class ExpectedNoteTemplateService {
         if (sets.tenant.some((member) => member.slug === governing.workflowDefinitionSlug)) return 'explicit-tenant';
         return sets.department.length === 0 && sets.tenant.length === 0 ? 'explicit-tenant' : null;
       }
-      const assignment = await this.assignments.resolve(consultation.tenantId, CORE_PALETTE_KEY, departmentId, [
-        `visit-type:${governing.visitType}`,
-      ]);
+      const assignment = await this.assignments.resolve(consultation.tenantId, CORE_PALETTE_KEY, departmentId, [`visit-type:${governing.visitType}`]);
       return assignment.workflowDefinitionSlug === governing.workflowDefinitionSlug ? workflowTierOfAssignmentSource(assignment.source) : null;
     } catch (error) {
       this.logger.warn({
