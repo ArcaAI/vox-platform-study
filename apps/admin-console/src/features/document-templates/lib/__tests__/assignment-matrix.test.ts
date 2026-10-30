@@ -147,6 +147,12 @@ describe('assignmentErrorMessage', () => {
     expect(assignmentErrorMessage(err(403, 'DEPARTMENT_ADMIN_SCOPE'), { tenantTier: false })).toMatch(/other departments/i);
   });
 
+  it('E10: a bare 404 does not blame the doctor or department', () => {
+    const message = assignmentErrorMessage(err(404, 'NOT_FOUND', 'nope'), { tenantTier: false });
+    expect(message).toMatch(/no longer exists/i);
+    expect(message).not.toMatch(/doctor or department/i);
+  });
+
   it('keeps the server message for an unmapped error and has a generic line for non-gateway errors', () => {
     expect(assignmentErrorMessage(err(500, 'SOMETHING', 'boom'), { tenantTier: false })).toBe('boom');
     expect(assignmentErrorMessage(new Error('x'), { tenantTier: false })).toMatch(/could not save/i);

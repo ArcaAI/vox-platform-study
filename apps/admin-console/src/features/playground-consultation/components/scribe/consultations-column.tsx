@@ -420,6 +420,8 @@ export function ConsultationsColumn({
                 id="scribe-patient-id"
                 value={patientId}
                 onChange={(event) => setPatientId(event.target.value)}
+                required
+                aria-required="true"
                 aria-invalid={!!patientIdError}
                 aria-describedby={patientIdError ? 'scribe-patient-id-error' : undefined}
                 placeholder="e.g. patient-0001"
@@ -538,7 +540,12 @@ export function ConsultationsColumn({
                   }}
                 >
                   <SelectTrigger id="scribe-workflow" className="w-full" aria-invalid={openErrorCode === 'WORKFLOW_NOT_IN_DEPARTMENT' || undefined}>
-                    <SelectValue />
+                    {/* `SelectValue` would mirror the whole option row (helper text + slug) into the trigger. */}
+                    <SelectValue>
+                      {selectedWorkflowSlug
+                        ? (workflows.find((workflow) => workflow.slug === selectedWorkflowSlug)?.name ?? selectedWorkflowSlug)
+                        : `Use assigned workflow${governing ? ` (${governing.name})` : ''}`}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {/* The default: no slug leaves the department → tenant assignment in

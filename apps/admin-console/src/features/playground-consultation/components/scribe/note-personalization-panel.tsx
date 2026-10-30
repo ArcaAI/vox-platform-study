@@ -262,7 +262,7 @@ export function NotePersonalizationPanel({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5" aria-live="polite">
         {resolved.data ? <ProvenanceTemplateChip resolved={resolved.data} /> : null}
         {writingStyle.data ? <ProvenanceStyleChip style={writingStyle.data} /> : null}
       </div>

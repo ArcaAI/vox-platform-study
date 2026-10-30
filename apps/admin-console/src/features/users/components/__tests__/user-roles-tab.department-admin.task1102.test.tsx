@@ -43,6 +43,7 @@ function stub(assignments: unknown[] = [], custom: (call: Recorded) => Response 
       calls.push(call);
       const handled = custom(call);
       if (handled) return handled;
+      if (url === '/api/auth/session') return Response.json({ user: { id: 'sa' }, isElevated: true, workingTenantId: 't-1', effectiveTenantId: 't-1' });
       if (method === 'GET' && url.startsWith('/api/hope/admin/users/u-1/roles'))
         return Response.json({ data: assignments, count: assignments.length, limit: 25, page: 0 });
       if (method === 'GET' && url.startsWith('/api/hope/admin/tenants')) {
@@ -176,6 +177,33 @@ describe('UserRolesTab — DEPARTMENT_ADMIN assignment (TASK-1102)', () => {
     stub([{ ...BASE_ROLE, scopeOverrides: { departmentIds: ['dept-cardio', 'dept-radio'] } }]);
     renderWithProviders(<UserRolesTab id="u-1" />);
     expect(await screen.findByText(/Administers: Cardiology, Radiology/)).toBeDefined();
+  });
+
+  it('E1: disables the checklist with a reason when the target tenant is not the working tenant', async () => {
+    stub([], (call) =>
+      call.url === '/api/auth/session'
+        ? Response.json({ user: { id: 'sa' }, isElevated: true, workingTenantId: 't-2', effectiveTenantId: 't-2', workingTenantName: 'Other Hospital' })
+        : undefined,
+    );
+    renderWithProviders(<UserRolesTab id="u-1" />);
+    const dialog = await openDialog();
+    await pick(within(dialog).getByLabelText(/^role/i), 'DEPARTMENT_ADMIN');
+    await pick(within(dialog).getByLabelText('Tenant'), 'Acme Clinic');
+    expect(await within(dialog).findByText(/switch the working tenant to Acme Clinic/i)).toBeDefined();
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+  });
+
+  it('E1: clears chosen departments when the tenant changes', async () => {
+    stub();
+    renderWithProviders(<UserRolesTab id="u-1" />);
+    const dialog = await openDialog();
+    await pick(within(dialog).getByLabelText(/^role/i), 'DEPARTMENT_ADMIN');
+    await pick(within(dialog).getByLabelText('Tenant'), 'Acme Clinic');
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: 'Cardiology (CARD)' }));
+    await pick(within(dialog).getByLabelText('Tenant'), 'Global');
+    await pick(within(dialog).getByLabelText('Tenant'), 'Acme Clinic');
+    const box = (await within(dialog).findByRole('checkbox', { name: 'Cardiology (CARD)' })) as HTMLElement;
+    expect(box.getAttribute('aria-checked')).toBe('false');
   });
 
   it('has zero axe violations with the picker open', async () => {

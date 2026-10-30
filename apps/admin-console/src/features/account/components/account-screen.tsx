@@ -20,7 +20,7 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
-import type { UserSetting } from '@/features/users/api/types';
+import type { UserSetting } from '../api/types';
 import { useMyDepartments, useMyPreferences, useMySettings, useUpdateMyPreferences, useUpdateMySetting } from '../api/hooks';
 import type { WorkflowMode } from '../api/types';
 import { MyNoteTemplatesSection } from './my-note-templates-section';

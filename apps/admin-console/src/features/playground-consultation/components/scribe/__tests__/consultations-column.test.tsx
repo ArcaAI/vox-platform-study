@@ -361,6 +361,25 @@ describe('ConsultationsColumn — workflow selection on open', () => {
     expect(screen.getByLabelText(/^workflow$/i).textContent).not.toContain('Consultation SOAP');
   });
 
+  it('E2: the trigger shows a short label, not the helper text or the slug', () => {
+    setup({ workflows: WORKFLOWS, selectedWorkflowSlug: '', onWorkflowChange: vi.fn() });
+    openNewForm();
+    expect(screen.getByLabelText(/^workflow$/i).textContent).not.toContain('the department or tenant assignment decides');
+    cleanup();
+    setup({ workflows: WORKFLOWS, selectedWorkflowSlug: 'arcaai_consultation_soap', onWorkflowChange: vi.fn() });
+    openNewForm();
+    const trigger = screen.getByLabelText(/^workflow$/i);
+    expect(trigger.textContent).toContain('Consultation SOAP');
+    expect(trigger.textContent).not.toContain('arcaai_consultation_soap');
+  });
+
+  it('E7: the Patient ID input is programmatically required', () => {
+    setup({ workflows: WORKFLOWS, selectedWorkflowSlug: '', onWorkflowChange: vi.fn() });
+    openNewForm();
+    const input = screen.getByLabelText(/patient id/i);
+    expect(input.getAttribute('aria-required')).toBe('true');
+  });
+
   it('clears the selection back to no slug when the clinician returns to "Use assigned workflow"', async () => {
     const onWorkflowChange = vi.fn();
     setup({ workflows: WORKFLOWS, selectedWorkflowSlug: 'arcaai_consultation_ner', onWorkflowChange });

@@ -3,7 +3,7 @@
 import { getJson, patchJson, request } from '@/shared/api';
 import type { Tenant } from '@/features/tenants/api/types';
 import type { EntitlementCapabilities } from '@/features/entitlements/api/types';
-import type { UpdateUserSettingRequest, UserDepartment, UserSetting } from '@/features/users/api/types';
+import type { UpdateUserSettingRequest, UserDepartment, UserSetting } from './types';
 import type { MyNoteTemplateBinding, NoteTemplateVisitType, SelectableDocumentTemplateList, UpdateUserPreferencesRequest, UserPreferences } from './types';
 
 export function getMyTenant(): Promise<Tenant> {

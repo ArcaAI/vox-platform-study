@@ -178,6 +178,19 @@ describe('HouseStylesTab', () => {
     });
   });
 
+  it('E6/E7: Save and Cancel live in the pinned footer, a disabled Save says why, and Name is required', async () => {
+    stubFetch([HOSPITAL]);
+    renderWithProviders(<HouseStylesTab />);
+    await screen.findByText('Hospital voice');
+    fireEvent.click(screen.getByRole('button', { name: 'New house style' }));
+    const drawer = await screen.findByRole('dialog');
+    const footer = drawer.querySelector('[data-slot="sheet-footer"]') as HTMLElement;
+    expect(within(footer).getByRole('button', { name: 'Save' })).toBeDefined();
+    expect(within(footer).getByRole('button', { name: 'Cancel' })).toBeDefined();
+    expect(within(footer).getByText(/enter a name/i)).toBeDefined();
+    expect(within(drawer).getByLabelText(/^Name/).getAttribute('aria-required')).toBe('true');
+  });
+
   it('blocks Save with a visible message when the redaction rules are not valid JSON', async () => {
     stubFetch([HOSPITAL]);
     renderWithProviders(<HouseStylesTab />);

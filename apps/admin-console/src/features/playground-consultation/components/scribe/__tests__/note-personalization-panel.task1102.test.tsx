@@ -162,6 +162,13 @@ describe('NotePersonalizationPanel — template picker', () => {
 });
 
 describe('NotePersonalizationPanel — provenance chips', () => {
+  it('E5: announces chip changes politely', async () => {
+    stubFetch();
+    renderPanel();
+    const template = await screen.findByTestId('provenance-template');
+    expect(template.parentElement?.getAttribute('aria-live')).toBe('polite');
+  });
+
   it('names the template tier and the way it was chosen, and the writing style profile', async () => {
     stubFetch();
     renderPanel();

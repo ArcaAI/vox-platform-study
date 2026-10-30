@@ -452,14 +452,32 @@ describe('Assignments tab — resolve preview', () => {
     expect(queryOf(calls.find((call) => pathOf(call).endsWith('/resolve'))!)).toEqual({});
   });
 
-  it('shows a readable error when the doctor or department is not in the tenant (404)', async () => {
+  it('shows a readable error when what was asked for no longer exists (404)', async () => {
     stubFetch(
       handler([], (call) => (pathOf(call).endsWith('/resolve') ? Response.json({ statusCode: 404, message: 'nope' }, { status: 404 }) : undefined)),
     );
     openMatrix();
 
     fireEvent.click(await screen.findByRole('button', { name: /resolve/i }));
-    expect(await screen.findByText(/not found in this tenant/i)).toBeDefined();
+    expect(await screen.findByText(/no longer exists/i)).toBeDefined();
+  });
+});
+
+describe('Resolve preview — announcements (E4)', () => {
+  it('announces the result in a status region and keeps Resolve focusable while fetching', async () => {
+    stubFetch(
+      handler([], (call) =>
+        pathOf(call).endsWith('/resolve')
+          ? Response.json(resolution({ resolvedFrom: 'none', resolvedVia: 'builtin', slug: 'soap', name: 'SOAP' }))
+          : undefined,
+      ),
+    );
+    openMatrix();
+    const button = await screen.findByRole('button', { name: /resolve/i });
+    fireEvent.click(button);
+    const status = await screen.findByRole('status');
+    await waitFor(() => expect(status.textContent).toContain('SOAP'));
+    expect(button.hasAttribute('disabled')).toBe(false);
   });
 });
 

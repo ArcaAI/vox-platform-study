@@ -166,7 +166,7 @@ export function WorkflowSetPanel({ scope, scopeId, paletteKey, rows, definitionO
                   size="sm"
                   variant="outline"
                   disabled={pending}
-                  aria-label={`Make ${member.workflowDefinitionSlug} the default`}
+                  aria-label={`Make default: ${member.workflowDefinitionSlug}`}
                   onClick={() => handleMakeDefault(member)}
                 >
                   <IconStar aria-hidden />

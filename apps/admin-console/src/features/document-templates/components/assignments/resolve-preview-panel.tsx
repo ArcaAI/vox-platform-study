@@ -51,6 +51,8 @@ export function ResolvePreviewPanel({
   }
 
   function handleResolve() {
+    // The button stays focusable while fetching (aria-disabled, not disabled), so a repeat press is ignored here.
+    if (query.isFetching) return;
     const params = current();
     const same = asked !== null && JSON.stringify(asked) === JSON.stringify(params);
     setAsked(params);
@@ -123,52 +125,55 @@ export function ResolvePreviewPanel({
             </SelectContent>
           </Select>
         </div>
-        <Button type="button" onClick={handleResolve} disabled={query.isFetching}>
+        <Button type="button" onClick={handleResolve} aria-disabled={query.isFetching || undefined} aria-busy={query.isFetching || undefined}>
           Resolve
         </Button>
       </div>
 
-      {query.isFetching ? (
-        <div className="flex flex-col gap-2" aria-hidden>
-          <Skeleton className="h-6 w-1/2" />
-          <Skeleton className="h-24 w-full" />
-        </div>
-      ) : query.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>{assignmentErrorMessage(query.error, { tenantTier: false })}</AlertDescription>
-        </Alert>
-      ) : resolution && winner ? (
-        <section aria-label="Resolve preview result" className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium">{resolution.name ?? resolution.slug}</span>
-            <span className="text-muted-foreground font-mono text-xs">{resolution.slug}</span>
-            {resolution.versionNumber != null ? <span className="text-muted-foreground font-mono text-xs">v{resolution.versionNumber}</span> : null}
-            <Badge>from {resolution.resolvedFrom}</Badge>
-            <Badge variant="outline">via {resolution.resolvedVia}</Badge>
+      {/* Always mounted so assistive tech announces the result (WCAG 4.1.3). */}
+      <div role="status" aria-live="polite" className="flex flex-col gap-3">
+        {query.isFetching ? (
+          <div className="flex flex-col gap-2" aria-hidden>
+            <Skeleton className="h-6 w-1/2" />
+            <Skeleton className="h-24 w-full" />
           </div>
-          <p className="text-muted-foreground text-xs">
-            Matched visit type: {visitLabel(resolution.matchedVisitTypeKey)}. Conformance is {resolution.enforced ? 'enforced' : 'not enforced'} for
-            this source.
-          </p>
-          <ol className="flex flex-col gap-1">
-            {RESOLUTION_STEPS.map((step, index) => {
-              const isWinner = step.id === winner;
-              return (
-                <li
-                  key={step.id}
-                  aria-current={isWinner ? 'step' : undefined}
-                  className={`flex flex-wrap items-baseline gap-2 rounded-md border px-3 py-1.5 text-sm ${isWinner ? 'border-primary bg-primary/10 font-medium' : ''}`}
-                >
-                  <span className="text-muted-foreground font-mono text-xs">{index + 1}.</span>
-                  <span>{step.label}</span>
-                  {step.dryRunSkips ? <span className="text-muted-foreground text-xs">(not evaluated in a preview)</span> : null}
-                  {isWinner ? <span className="text-xs font-medium">Chosen here</span> : null}
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      ) : null}
+        ) : query.error ? (
+          <Alert variant="destructive">
+            <AlertDescription>{assignmentErrorMessage(query.error, { tenantTier: false })}</AlertDescription>
+          </Alert>
+        ) : resolution && winner ? (
+          <section aria-label="Resolve preview result" className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium">{resolution.name ?? resolution.slug}</span>
+              <span className="text-muted-foreground font-mono text-xs">{resolution.slug}</span>
+              {resolution.versionNumber != null ? <span className="text-muted-foreground font-mono text-xs">v{resolution.versionNumber}</span> : null}
+              <Badge>from {resolution.resolvedFrom}</Badge>
+              <Badge variant="outline">via {resolution.resolvedVia}</Badge>
+            </div>
+            <p className="text-muted-foreground text-xs">
+              Matched visit type: {visitLabel(resolution.matchedVisitTypeKey)}. Conformance is {resolution.enforced ? 'enforced' : 'not enforced'} for
+              this source.
+            </p>
+            <ol className="flex flex-col gap-1">
+              {RESOLUTION_STEPS.map((step, index) => {
+                const isWinner = step.id === winner;
+                return (
+                  <li
+                    key={step.id}
+                    aria-current={isWinner ? 'step' : undefined}
+                    className={`flex flex-wrap items-baseline gap-2 rounded-md border px-3 py-1.5 text-sm ${isWinner ? 'border-primary bg-primary/10 font-medium' : ''}`}
+                  >
+                    <span className="text-muted-foreground font-mono text-xs">{index + 1}.</span>
+                    <span>{step.label}</span>
+                    {step.dryRunSkips ? <span className="text-muted-foreground text-xs">(not evaluated in a preview)</span> : null}
+                    {isWinner ? <span className="text-xs font-medium">Chosen here</span> : null}
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ) : null}
+      </div>
     </section>
   );
 }

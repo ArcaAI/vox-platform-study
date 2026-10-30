@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { GatewayError } from '@/shared/api';
+import { useSession } from '@/shared/auth';
 import { departmentLabel, SYSTEM_TENANT_ID, useDepartmentCatalog, useRoleOptions, useTenantCatalog, useTenantNames } from '@/shared/catalog';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { NameWithId } from '@/shared/data/name-with-id';
@@ -57,6 +58,7 @@ function AssignRoleDialog({ userId, open, onOpenChange }: { userId: string; open
   const [tenantText, setTenantText] = useState('');
   const [departmentIds, setDepartmentIds] = useState<string[]>([]);
   const departmentCatalog = useDepartmentCatalog();
+  const session = useSession();
 
   const roleFallback = roles.isError || (!roles.isLoading && roles.options.length === 0);
   const tenants = tenantCatalog.data ?? [];
@@ -65,6 +67,11 @@ function AssignRoleDialog({ userId, open, onOpenChange }: { userId: string; open
   const effectiveTenantId = tenantFallback ? tenantText.trim() : tenantChoice;
   const tenantScoped = effectiveTenantId !== '' && effectiveTenantId !== SYSTEM_TENANT_ID;
   const departments = departmentCatalog.data ?? [];
+  // The department catalog is read for the session's WORKING tenant (the BFF proxy sends one
+  // X-Tenant-Id per session), so it only describes the target tenant when the two are the same.
+  const workingTenantId = session.data ? (session.data.effectiveTenantId ?? null) : undefined;
+  const targetTenantName = tenants.find((tenant) => tenant.id === effectiveTenantId)?.name || effectiveTenantId;
+  const catalogMismatch = tenantScoped && workingTenantId !== undefined && workingTenantId !== effectiveTenantId;
   // A DEPARTMENT_ADMIN assignment is meaningless without the departments it administers, and the
   // gateway refuses `departmentIds` on a global assignment.
   const departmentAdminBlocker = !isDepartmentAdmin
@@ -72,11 +79,18 @@ function AssignRoleDialog({ userId, open, onOpenChange }: { userId: string; open
     : !tenantScoped
       ? 'Choose a tenant — a department scope cannot be global.'
       : departmentIds.length === 0
-        ? 'Choose at least one department.'
+        ? catalogMismatch
+        ? `Switch the working tenant to ${targetTenantName} to choose its departments.`
+        : 'Choose at least one department.'
         : null;
 
   function toggleDepartment(id: string, checked: boolean) {
     setDepartmentIds((current) => (checked ? [...current, id] : current.filter((entry) => entry !== id)));
+  }
+
+  function changeTenant(next: string) {
+    setTenantChoice(next);
+    setDepartmentIds([]);
   }
 
   function handleOpenChange(next: boolean) {
@@ -171,14 +185,17 @@ function AssignRoleDialog({ userId, open, onOpenChange }: { userId: string; open
                 <Input
                   id="assign-role-tenant-id"
                   value={tenantText}
-                  onChange={(event) => setTenantText(event.target.value)}
+                  onChange={(event) => {
+                    setTenantText(event.target.value);
+                    setDepartmentIds([]);
+                  }}
                   autoComplete="off"
                   className="font-mono"
                 />
                 <p className="text-muted-foreground text-xs">Leave empty for a global (cross-tenant) assignment.</p>
               </>
             ) : (
-              <Select value={tenantChoice} onValueChange={setTenantChoice}>
+              <Select value={tenantChoice} onValueChange={changeTenant}>
                 <SelectTrigger id="assign-role-tenant-id" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -205,6 +222,10 @@ function AssignRoleDialog({ userId, open, onOpenChange }: { userId: string; open
                   <Skeleton className="h-5 w-48" />
                   <Skeleton className="h-5 w-40" />
                 </div>
+              ) : catalogMismatch ? (
+                <p className="text-muted-foreground text-sm">
+                  Switch the working tenant to {targetTenantName} to choose its departments.
+                </p>
               ) : departments.length === 0 ? (
                 <p className="text-muted-foreground text-sm">This tenant has no departments to administer yet.</p>
               ) : (
@@ -226,7 +247,7 @@ function AssignRoleDialog({ userId, open, onOpenChange }: { userId: string; open
               <p id="assign-role-departments-hint" className="text-muted-foreground text-xs">
                 Departments of the working tenant. The role only manages these departments’ bindings, house style and workflow set.
               </p>
-              {departmentAdminBlocker ? <p className="text-muted-foreground text-sm">{departmentAdminBlocker}</p> : null}
+              {departmentAdminBlocker && !catalogMismatch ? <p className="text-muted-foreground text-sm">{departmentAdminBlocker}</p> : null}
               {departmentAdminError ? (
                 <Alert variant="destructive">
                   <AlertDescription>{departmentAdminError}</AlertDescription>
