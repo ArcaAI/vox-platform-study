@@ -476,7 +476,17 @@ PATCH /api/v1/admin/workflow-assignments/:id/default   If-Match: "3"
 | 6c | Console: clinician | **L-UI-ME** (W3) | `features/account/**`, `features/playground-consultation/**` (department selector, template picker, provenance chips), `features/playground-dna-style/**` (resolved source) |
 | 7 | Docs | **Orchestrator** | this README, `docs/architecture/data-and-domain-model.md`, `docs/traceability/index.md`, `docs/operations/deprecation-register.md`, BUG-032 Change History |
 
-Cross-lane seams are fixed by stage C. L-RES calls L-DNA's `resolveWritingStyle` through the contract and owns every edit to `harness-internal.service.ts`. L-ADM, L-WF and L-DNA call `assertMayManageDepartment` through the contract, and L-ROLE implements it. Until L-ROLE merges, a contract stub denies every caller that is not a tenant or super admin.
+Cross-lane seams are fixed by stage C. L-RES calls L-DNA's `resolveWritingStyle` through the contract and owns every edit to `harness-internal.service.ts`. L-ADM, L-WF and L-DNA call `assertMayManageDepartment` through the contract, and L-ROLE implements it. Until L-ROLE merges, the stub `TenantWideDepartmentAdminGuard` passes every caller. That is correct, not a hole: no department-limited principal exists before `DEPARTMENT_ADMIN` lands, so every caller is tenant-wide and has already passed the route decorator.
+
+**Stage C as committed (2026-10-30)** in `packages/applications/src/services/personalization/contracts/`:
+- **`tier-walk.ts`:** `walkTiers`, `TierResolvedFrom`, `TierResolvedVia`.
+- **`consultation-markers.ts`:** `departmentSource` and `documentTemplateOverride` readers and writers.
+- **`personalization.contract.ts`:**
+  - the frozen error codes (`PersonalizationErrorCode`);
+  - `PersonalizationSubject`, where `departmentId` is the effective department and `workflowTier` takes `explicit-department | explicit-tenant | department | tenant | platform`, so a picked workflow keeps its set's tier;
+  - the four abstract-class tokens: `IDocumentTemplateResolutionService`, `IWritingStyleResolutionService`, `IEffectiveDepartmentService`, `IDepartmentAdminGuard`.
+- **`department-admin-guard.stub.ts`** and **`personalization-contracts.module.ts`:** the stub binding. L-ROLE swaps the `useClass`.
+- **Tests:** T0 (`walk-tiers`, 7) and the markers (5), all green.
 
 ### TDD test list (RED first)
 | # | Lane | File | Cases |
@@ -634,3 +644,10 @@ Not started.
   - **D-W0-2 (a′):** the effective department is written into `departmentId`, and may change only while `OPEN`, otherwise 409 `DEPARTMENT_FIXED_AT_OPEN`.
 
   ACs, design, lane ownership and TDD updated: `user-department.service.ts` moves to L-ROLE; L-DB gains a DNA partial unique index and the repository default-parameter changes. Next: W1 L-DB.
+- 2026-10-30 — **W1 L-DB merged into `dev-2.3`** (`10fdfe309`; lane commit `78f79aeda`, migrations `8c6e6f500`).
+  - **Migrations:** `20261030111414_task_1102_tiered_personalization` (schema plus four partial unique indexes) and `20261030111500_task_1102_personalization_backfill` (DNA duplicate demotion, then the one-latest index; lone-membership promotion).
+  - **Shadow DB proof:** both applied cleanly, `migrate diff` was empty, and a rolled-back transaction confirmed the one-default and set-member indexes reject duplicates.
+  - **Post-merge gates:** no drift and coverage OK. Domains: 2162 tests passed, after rebuilding `@arcaai/database` so its dist carries the new `ResourceType` values. The `@arcaai/database` build still reports one TS error, the TASK-1107 seed test `arcaai-empty-section-marker.task1107.test.ts:73`, which fails identically on `dev-2.3` without this branch.
+  - **Stage C contracts** committed: `services/personalization/contracts/`; applications build clean, contract tests 12/12.
+  - **Local dev DB** not yet `db:push`ed.
+  - **Next:** W2.
