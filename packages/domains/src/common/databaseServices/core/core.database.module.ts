@@ -111,6 +111,8 @@ import { WorkflowRunRepository } from '../../../repositories/generated/core/Work
 import { WorkflowDefinitionRepository } from '../../../repositories/generated/core/WorkflowDefinitionRepository';
 import { WorkflowAssignmentRepository } from '../../../repositories/generated/core/WorkflowAssignmentRepository';
 import { WorkflowAssignmentChangeRepository } from '../../../repositories/generated/core/WorkflowAssignmentChangeRepository';
+import { DocumentTemplateAssignmentRepository } from '../../../repositories/generated/core/DocumentTemplateAssignmentRepository';
+import { DnaHouseStyleRepository } from '../../../repositories/generated/core/DnaHouseStyleRepository';
 import { AgentRepository } from '../../../repositories/generated/core/AgentRepository';
 import { AgentModelFallbackRepository } from '../../../repositories/generated/core/AgentModelFallbackRepository';
 import { AgentAssignmentRepository } from '../../../repositories/generated/core/AgentAssignmentRepository';
@@ -309,6 +311,8 @@ const repositories = [
   // Per-scope workflow assignment + its append-only WORM change log.
   WorkflowAssignmentRepository,
   WorkflowAssignmentChangeRepository,
+  DocumentTemplateAssignmentRepository,
+  DnaHouseStyleRepository,
   // TASK-863 — the first-class Agent substrate.
   AgentRepository,
   AgentModelFallbackRepository,

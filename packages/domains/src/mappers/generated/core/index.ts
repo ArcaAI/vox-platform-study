@@ -98,6 +98,8 @@ export * from './AgentAssignmentEntityMapper';
 export * from './AgentAssignmentChangeEntityMapper';
 export * from './WorkflowAssignmentEntityMapper';
 export * from './WorkflowAssignmentChangeEntityMapper';
+export * from './DocumentTemplateAssignmentEntityMapper';
+export * from './DnaHouseStyleEntityMapper';
 export * from './WorkflowInvariantRuleEntityMapper';
 export * from './WorkflowWebhookSecretEntityMapper';
 export * from './TenantCheckpointEntityMapper';

@@ -107,6 +107,8 @@ export const PHI_MODEL_CIPHERTEXT: Readonly<Record<string, readonly string[]>> =
   contextItemVersion: ['encryptedChangeSummary', 'encryptedContent', 'encryptedContentDiff', 'encryptedFieldChanges'],
   dnaWritingStyleReport: ['encryptedReportData', 'encryptedStyleText'],
   dnaWritingStyleVersion: ['encryptedReportData', 'encryptedStyleText'],
+  // TASK-1102 — department/tenant house style (same style-text ciphertext as the doctor report).
+  dnaHouseStyle: ['encryptedStyleText'],
   // a live-generated document's section prose. Unlike its sibling
   // `TranscriptSegment` (structural metadata only) a section CARRIES PHI: the
   // text is generated and exists nowhere else to slice from.

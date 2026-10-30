@@ -452,6 +452,9 @@ enum ResourceType {
   // TASK-1057 — confirmable platform/tenant actions that audit their confirmation stamp.
   HarnessPolicy
   HarnessLiveConfig
+  // TASK-1102 — tiered personalization: template assignments and department/tenant house styles.
+  DocumentTemplateAssignment
+  DnaHouseStyle
 
   @@schema("core")
 }
