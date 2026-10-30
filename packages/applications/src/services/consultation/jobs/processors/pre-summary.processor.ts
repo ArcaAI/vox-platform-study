@@ -33,6 +33,9 @@ import { resolveEarlierEncounters, resolveSameDayPrequelTimeZone } from '../../h
 import { markGeneratedItemFromNotices, textGenerationNotices } from '../../../guardrail-notice/guardrail-generated-item';
 import type { GuardrailNotice } from '@arcaai/types';
 import { ConfigResolver } from '../../../config-resolver';
+import { IWritingStyleResolutionService } from '../../../personalization/contracts';
+import { personalizationSubjectOf } from '../../../document-template/resolution/personalization-subject';
+import { dnaStyleReportIdOf, writingStyleGatesOf } from '../../workflow-dispatch/refinalize-start-context';
 import { IActiveUserContext } from '../../../../interfaces';
 import {
   TENANTLESS,
@@ -123,6 +126,12 @@ export class PreSummaryProcessor extends WorkerHost {
     // TASK-1079 (OD-3) — writes the stored PRE_SUMMARY's version-1 row. Optional + trailing so
     // positional fixtures keep their arity; unwired ⇒ no row (the history read synthesizes one).
     @Optional() @Inject(ContextItemVersionRepository) private readonly contextItemVersionRepository?: ContextItemVersionRepository,
+    // TASK-1102 W4 (A2, AC-9) — the writing-style tier chain: WHICH profile supplies the pre-summary's
+    // style text and rules. Optional + trailing so positional fixtures keep their arity; unwired ⇒
+    // the pre-1102 gated pass-through of the caller's `dnaStyleId`.
+    @Optional()
+    @Inject(IWritingStyleResolutionService)
+    private readonly writingStyles?: Pick<IWritingStyleResolutionService, 'resolveWritingStyle'>,
   ) {
     super();
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -187,9 +196,13 @@ export class PreSummaryProcessor extends WorkerHost {
           ? await this.configResolver.resolvePreferredPromptTemplateId(consultation.doctorId ?? null)
           : undefined;
 
-        // TASK-1034 R3 — the requested DNA style id applies only when the style is EFFECTIVE (the
-        // governing graph's style declaration AND the doctor's opt-in). It used to pass ungated.
-        const dnaStyleId = await this.resolveEffectiveDnaStyleId(consultation, request.dnaStyleId);
+        // TASK-1102 W4 (A2, AC-9) — the style text and rules come from the TIER CHAIN behind both
+        // gates, as on the summary path; a caller-supplied `dnaStyleId` no longer selects the profile.
+        // Unwired ⇒ TASK-1034 R3: the requested id applies only when the style is EFFECTIVE.
+        const dna = this.writingStyles
+          ? await this.resolveWritingStyleThroughChain(consultation)
+          : { dnaStyleId: await this.resolveEffectiveDnaStyleId(consultation, request.dnaStyleId) };
+        const dnaStyleId = dna.dnaStyleId;
 
         // Resolve prompt config for pre-summary
         // DNA style is per-doctor and resolved separately — not part of prompt resolution.
@@ -284,6 +297,8 @@ export class PreSummaryProcessor extends WorkerHost {
           // TASK-1001 (OD-12) — the platform-default OUTPUT language; never a per-request option.
           conversationLanguage: (await resolvePlatformOutputLanguage(this.effectiveSettings, tenantId, this.logger)).tag,
           dnaStyleId,
+          ...(dna.dnaStyleText ? { dnaStyleText: dna.dnaStyleText } : {}),
+          ...(dna.dnaRedactionRulesText ? { dnaRedactionRulesText: dna.dnaRedactionRulesText } : {}),
           // Thread the doctor-preferred prompt id into assembly.
           preferredPromptTemplateId: preferredPromptTemplateId ?? undefined,
         });
@@ -557,6 +572,44 @@ export class PreSummaryProcessor extends WorkerHost {
    * `selectVisitType` has always done with a recorded value; until this ticket nothing on this
    * path ever supplied one. A consultation with no stated visit type derives exactly as before.
    */
+  /**
+   * TASK-1102 W4 (A2, AC-9, OD-13) — the consultation's writing style from the tier chain (doctor +
+   * department → doctor general → department house style → tenant house style), behind the two
+   * gates, each failing closed on its own. `dnaStyleId` names a doctor report only when one shaped
+   * the text (it is stamped on the stored item); a house style shapes it without an id. Never
+   * throws — DNA is additive — and never logs the style text or the rules.
+   */
+  private async resolveWritingStyleThroughChain(consultation: {
+    id: string;
+    tenantId: string;
+    departmentId?: string | null;
+    doctorId?: string | null;
+    parentConsultationId?: string | null;
+    metadata?: unknown;
+  }): Promise<{ dnaStyleId?: string; dnaStyleText?: string; dnaRedactionRulesText?: string }> {
+    try {
+      const subject = personalizationSubjectOf(consultation);
+      const gates = await writingStyleGatesOf(this.configResolver, {
+        tenantId: subject.tenantId,
+        departmentId: subject.departmentId,
+        doctorId: subject.doctorId,
+      });
+      const style = await this.writingStyles!.resolveWritingStyle(subject, gates);
+      return {
+        dnaStyleId: dnaStyleReportIdOf(style),
+        dnaStyleText: style.styleText?.trim() || undefined,
+        dnaRedactionRulesText: style.rulesText?.trim() || undefined,
+      };
+    } catch (error) {
+      this.logger.warn({
+        message: 'Writing style could not be resolved for the pre-summary — generating without DNA style or rules',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.name : 'UnknownError',
+      });
+      return {};
+    }
+  }
+
   /**
    * TASK-1034 R3 — the requested DNA style id when the style is EFFECTIVE, else `undefined`.
    * Pass-through when nothing was requested or the resolver is unwired (positional fixtures);

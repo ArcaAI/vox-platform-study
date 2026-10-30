@@ -63,6 +63,8 @@ import { BaseService, encryptPhiFields } from '../../common';
 import { assertUserBelongsToTenant } from '../../common/tenant-guards';
 import { IActiveUserContext } from '../../interfaces';
 import { IWritingStyleResolutionService, PersonalizationErrorCode } from '../personalization/contracts';
+import type { PersonalizationSubject } from '../personalization/contracts';
+import { personalizationSubjectOf } from '../document-template/resolution/personalization-subject';
 
 /** TASK-974 §4.1 — what a caller may say a writing sample IS. Explainability only; never a gate. */
 export type DnaWritingSampleKind = 'CASE_NOTE' | 'WORK_NOTE' | 'OTHER';
@@ -826,24 +828,39 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
   /**
    * TASK-1102 (AC-9, OD-13) — the sync text-proxy path: the style gate decides WHETHER style
    * applies (tenant DNA step AND the doctor's opt-in, for the consultation's department), the
-   * tier chain decides WHICH profile supplies it. Redaction rules have no sink on this path, so
-   * the redaction gate is passed off. `consultationId` contributes its department only when it is
-   * this tenant's consultation.
+   * tier chain decides WHICH profile supplies it.
+   *
+   * W4 A3 — the walk takes the SAME gates and the SAME subject as the async harness path, so both
+   * paths pick the same profile for one consultation: the redaction gate is evaluated (it decides
+   * which profiles qualify, even though rules have no sink here), and a named consultation of this
+   * tenant contributes its own row — its doctor and department — rather than the caller's. Each
+   * gate fails closed on its own. Never logs the style text.
    */
   private async resolveStyleTextThroughChain(tenantId: string, doctorId: string, consultationId: string | null): Promise<string | null> {
-    let departmentId: string | null = null;
+    const configResolver = this.requireConfigResolver();
+    let subject: PersonalizationSubject = {
+      consultationId: consultationId ?? '',
+      tenantId,
+      doctorId,
+      departmentId: null,
+      visitTypeKey: '',
+      workflowTier: null,
+    };
     if (consultationId && this.consultationRepository) {
       const consultation = await this.consultationRepository.findByIdOrNull(consultationId);
-      if (consultation && consultation.tenantId === tenantId) departmentId = consultation.departmentId ?? null;
+      if (consultation && consultation.tenantId === tenantId) subject = personalizationSubjectOf(consultation);
     }
 
-    const gate = await this.requireConfigResolver().resolveEffectiveDnaStyleEnabled({ tenantId, departmentId, doctorId });
-    if (!gate.effective) return null;
+    const gateContext = { tenantId, departmentId: subject.departmentId, doctorId: subject.doctorId };
+    const [style, redaction] = await Promise.allSettled([
+      configResolver.resolveEffectiveDnaStyleEnabled(gateContext),
+      configResolver.resolveEffectiveDnaRedactionEnabled(gateContext),
+    ]);
+    const styleOn = style.status === 'fulfilled' && style.value.effective === true;
+    if (!styleOn) return null;
+    const redactionOn = redaction.status === 'fulfilled' && redaction.value.effective === true;
 
-    const resolved = await this.writingStyleResolution!.resolveWritingStyle(
-      { consultationId: consultationId ?? '', tenantId, doctorId, departmentId, visitTypeKey: '', workflowTier: null },
-      { styleOn: true, redactionOn: false },
-    );
+    const resolved = await this.writingStyleResolution!.resolveWritingStyle(subject, { styleOn, redactionOn });
     return resolved.styleText?.trim() || null;
   }
 
@@ -1120,16 +1137,19 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
     // TASK-1102 — one latest per OWNER (doctor + department, null = general): promoting a Surgery
     // profile demotes the doctor's current Surgery profile, never their general one.
     const currentLatest = await this.dnaReportRepository.findLatestForDoctor(report.doctorId, report.departmentId ?? null);
-    if (currentLatest && currentLatest.id !== reportId) {
-      currentLatest.unmarkAsLatest();
-      await this.dnaReportRepository.update(currentLatest.id, currentLatest);
-    }
 
-    report.markAsLatest();
-    const updated =
-      expectedVersion === undefined
-        ? await this.dnaReportRepository.update(reportId, report)
-        : await this.dnaReportRepository.updateWithVersion(reportId, report, expectedVersion);
+    // W4 A5 — demote and promote commit together: a failed promotion must never leave the owner
+    // with no latest report.
+    const updated = await this.databaseService.baseClient.$transaction(async (tx) => {
+      if (currentLatest && currentLatest.id !== reportId) {
+        currentLatest.unmarkAsLatest();
+        await this.dnaReportRepository.update(currentLatest.id, currentLatest, tx);
+      }
+      report.markAsLatest();
+      return expectedVersion === undefined
+        ? this.dnaReportRepository.update(reportId, report, tx)
+        : this.dnaReportRepository.updateWithVersion(reportId, report, expectedVersion, tx);
+    });
 
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
       resourceId: reportId,

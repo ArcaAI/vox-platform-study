@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { DnaHouseStyleEntity, DnaHouseStyleFactory, PipelinePolicyScope, ResourceType, SysEventType } from '@arcaai/domains';
 import { OptimisticConcurrencyException } from '@arcaai/exceptions';
 
@@ -61,7 +61,11 @@ describe('DnaHouseStyleService (TASK-1102 T5)', () => {
     softDelete: ReturnType<typeof vi.fn>;
   };
   let departmentRepository: { findByIdOrNull: ReturnType<typeof vi.fn> };
-  let departmentGuard: { assertMayManageDepartment: ReturnType<typeof vi.fn> };
+  let departmentGuard: {
+    assertMayManageDepartment: ReturnType<typeof vi.fn>;
+    assertMayManageTenantTier: ReturnType<typeof vi.fn>;
+    managedDepartmentIds: ReturnType<typeof vi.fn>;
+  };
   let eventEmitter: { emit: ReturnType<typeof vi.fn> };
   let cls: { get: ReturnType<typeof vi.fn> };
   let databaseService: { baseClient: { $transaction: ReturnType<typeof vi.fn> } };
@@ -84,7 +88,12 @@ describe('DnaHouseStyleService (TASK-1102 T5)', () => {
         id === 'dept-surg' ? { id, tenantId: TENANT } : id === 'dept-foreign' ? { id, tenantId: OTHER_TENANT } : null,
       ),
     };
-    departmentGuard = { assertMayManageDepartment: vi.fn(async () => undefined), assertMayManageTenantTier: vi.fn(async () => undefined) };
+    departmentGuard = {
+      assertMayManageDepartment: vi.fn(async () => undefined),
+      assertMayManageTenantTier: vi.fn(async () => undefined),
+      // null = not department-limited (tenant-wide admin): reads are unchanged.
+      managedDepartmentIds: vi.fn(async () => null),
+    };
     eventEmitter = { emit: vi.fn() };
     cls = { get: vi.fn((key: string) => (key === 'tenantId' ? TENANT : key === 'user' ? { id: 'admin-1' } : undefined)) };
     databaseService = { baseClient: { $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(TX)) } };
@@ -273,12 +282,13 @@ describe('DnaHouseStyleService (TASK-1102 T5)', () => {
 
       expect(repository.findActive).toHaveBeenCalledWith(TENANT, PipelinePolicyScope.DEPARTMENT, 'dept-surg');
       expect(databaseService.baseClient.$transaction).toHaveBeenCalledTimes(1);
-      const [oldId, oldEntity, oldTx] = repository.update.mock.calls[0];
-      expect([oldId, (oldEntity as DnaHouseStyleEntity).isActive, oldTx]).toEqual(['hs-old', false, TX]);
-      const [newId, newEntity, expected, newTx] = repository.updateWithVersion.mock.calls[0];
+      // W4 A6 — the demote is version-checked too (a concurrent activate loses the CAS, not the index).
+      const [oldId, oldEntity, oldExpected, oldTx] = repository.updateWithVersion.mock.calls[0];
+      expect([oldId, (oldEntity as DnaHouseStyleEntity).isActive, oldExpected, oldTx]).toEqual(['hs-old', false, 7, TX]);
+      const [newId, newEntity, expected, newTx] = repository.updateWithVersion.mock.calls[1];
       expect([newId, (newEntity as DnaHouseStyleEntity).isActive, expected, newTx]).toEqual(['hs-new', true, 3, TX]);
       // demote BEFORE promote, or the partial unique index refuses the promotion
-      expect(repository.update.mock.invocationCallOrder[0]).toBeLessThan(repository.updateWithVersion.mock.invocationCallOrder[0]);
+      expect(repository.update).not.toHaveBeenCalled();
       expect(emitted(SysEventType.ResourceUpdated)).toEqual([
         expect.objectContaining({
           resourceId: 'hs-new',
@@ -311,6 +321,92 @@ describe('DnaHouseStyleService (TASK-1102 T5)', () => {
 
       await expect(service.activate('hs-new', 3)).rejects.toThrow(ForbiddenException);
       expect(databaseService.baseClient.$transaction).not.toHaveBeenCalled();
+    });
+  });
+  describe('W4 A6 — concurrent activate is a 409, never a 23505', () => {
+    it('the previous row moved under us (its CAS fails) ⇒ 409 Conflict', async () => {
+      repository.findByIdOrNull.mockResolvedValue(makeRow({ id: 'hs-new' }));
+      repository.findActive.mockResolvedValue(makeRow({ id: 'hs-old', isActive: true, version: 7 }));
+      repository.updateWithVersion.mockImplementationOnce(async () => {
+        throw new OptimisticConcurrencyException('dnaHouseStyle', 'hs-old', { expectedVersion: 7, currentVersion: 8 } as never);
+      });
+
+      await expect(service.activate('hs-new', 3)).rejects.toThrow(ConflictException);
+    });
+
+    it('a unique violation from the one-active index (P2002) ⇒ 409 Conflict', async () => {
+      repository.findByIdOrNull.mockResolvedValue(makeRow({ id: 'hs-new' }));
+      repository.updateWithVersion.mockRejectedValueOnce(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+
+      await expect(service.activate('hs-new', 3)).rejects.toThrow(ConflictException);
+      expect(emitted(SysEventType.ResourceUpdated)).toEqual([]);
+    });
+
+    it("this row's own stale version is still the caller's 412", async () => {
+      repository.findByIdOrNull.mockResolvedValue(makeRow({ id: 'hs-new' }));
+      repository.updateWithVersion.mockImplementationOnce(async () => {
+        throw new OptimisticConcurrencyException('dnaHouseStyle', 'hs-new', { expectedVersion: 3, currentVersion: 4 } as never);
+      });
+
+      await expect(service.activate('hs-new', 3)).rejects.toThrow(OptimisticConcurrencyException);
+    });
+  });
+
+  describe('W4 A7 — a department admin reads only their departments', () => {
+    const rows = () => [
+      makeRow({ id: 'hs-surg', departmentId: 'dept-surg' }),
+      makeRow({ id: 'hs-derm', departmentId: 'dept-derm' }),
+      makeRow({ id: 'hs-tenant', scope: PipelinePolicyScope.TENANT, departmentId: null }),
+    ];
+
+    it('tenant-wide caller (null) ⇒ the list is unchanged', async () => {
+      repository.findAllForTenant.mockResolvedValue(rows());
+
+      const listed = await service.list();
+
+      expect(departmentGuard.managedDepartmentIds).toHaveBeenCalledWith(TENANT);
+      expect(listed.map((row) => row.id)).toEqual(['hs-surg', 'hs-derm', 'hs-tenant']);
+    });
+
+    it('department-limited caller ⇒ only DEPARTMENT rows of their departments', async () => {
+      repository.findAllForTenant.mockResolvedValue(rows());
+      departmentGuard.managedDepartmentIds.mockResolvedValue(['dept-surg']);
+
+      const listed = await service.list();
+
+      expect(listed.map((row) => row.id)).toEqual(['hs-surg']);
+    });
+
+    it('by id outside their departments ⇒ 403 DEPARTMENT_ADMIN_SCOPE, after the lookup', async () => {
+      departmentGuard.managedDepartmentIds.mockResolvedValue(['dept-surg']);
+
+      repository.findByIdOrNull.mockResolvedValue(makeRow({ id: 'hs-derm', departmentId: 'dept-derm' }));
+      await expect(service.getById('hs-derm')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'DEPARTMENT_ADMIN_SCOPE' }) });
+
+      repository.findByIdOrNull.mockResolvedValue(makeRow({ id: 'hs-tenant', scope: PipelinePolicyScope.TENANT, departmentId: null }));
+      await expect(service.getById('hs-tenant')).rejects.toThrow(ForbiddenException);
+
+      // existence first: another tenant's id is still 404
+      repository.findByIdOrNull.mockResolvedValue(makeRow({ tenantId: OTHER_TENANT }));
+      await expect(service.getById('hs-1')).rejects.toThrow(NotFoundException);
+    });
+
+    it('include=content follows the same rule: outside ⇒ 403 and nothing decrypted; inside ⇒ the content', async () => {
+      departmentGuard.managedDepartmentIds.mockResolvedValue(['dept-surg']);
+
+      repository.findByIdOrNull.mockResolvedValue(makeRow({ id: 'hs-derm', departmentId: 'dept-derm' }));
+      await expect(service.getById('hs-derm', { includeContent: true })).rejects.toThrow(ForbiddenException);
+      expect(secrets.decrypt).not.toHaveBeenCalled();
+
+      repository.findByIdOrNull.mockResolvedValue(makeRow({ id: 'hs-surg', departmentId: 'dept-surg' }));
+      await expect(service.getById('hs-surg', { includeContent: true })).resolves.toMatchObject({ styleText: 'Surgery voice' });
+    });
+
+    it('inside their departments ⇒ the metadata', async () => {
+      departmentGuard.managedDepartmentIds.mockResolvedValue(['dept-surg']);
+      repository.findByIdOrNull.mockResolvedValue(makeRow({ id: 'hs-surg', departmentId: 'dept-surg' }));
+
+      await expect(service.getById('hs-surg')).resolves.toMatchObject({ id: 'hs-surg' });
     });
   });
 });

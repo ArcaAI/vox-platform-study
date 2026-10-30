@@ -26,6 +26,7 @@ import {
   ContextItemRepository,
   ContextItemType,
   ContextItemVersionRepository,
+  DnaHouseStyleRepository,
   DnaWritingStyleReportRepository,
 } from '@arcaai/domains';
 import { ConfigResolver } from '../../config-resolver';
@@ -40,6 +41,8 @@ import { IConsultationWorkflowDispatchService } from '../workflow-dispatch/ICons
 import { classifySessionFinal } from '../workflow-dispatch/encounter-refinalize';
 import { contextItemDecryptor } from '../context/client-clinical-context';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
+import { IWritingStyleResolutionService } from '../../personalization/contracts';
+import { resolveHarnessRedactionRules } from '../workflow-dispatch/refinalize-start-context';
 import {
   ConsultationPipelineEvent,
   TranscriptionCreatedPayload,
@@ -95,6 +98,13 @@ export class ConsultationEventHandler {
     // it needs. Optional + trailing like every dependency above; absent ⇒ the failure is still
     // reported as `PipelineStepFailed`.
     @Optional() @Inject(IConsultationLifecycleGateToken) private readonly lifecycleGate?: IConsultationLifecycleGate,
+    // TASK-1102 W4 (A1) — the AC-9 tier chain for the redaction rules, plus the house-style table its
+    // department / hospital profiles live in. Optional + trailing like every dependency above;
+    // absent resolver ⇒ the pre-1102 path (the doctor's latest report), unchanged.
+    @Optional()
+    @Inject(IWritingStyleResolutionService)
+    private readonly writingStyles?: Pick<IWritingStyleResolutionService, 'resolveWritingStyle'>,
+    @Optional() @Inject(DnaHouseStyleRepository) private readonly houseStyleRepository?: DnaHouseStyleRepository,
   ) {
     this.logger.log('ConsultationEventHandler initialized — auto-pipeline enabled');
   }
@@ -757,6 +767,11 @@ export class ConsultationEventHandler {
    * report and decrypted via the SecretsService, then validated to the persisted
    * `{ rules: [...] }` shape.
    *
+   * TASK-1102 W4 (A1): with the writing-style resolver wired, the rules come from
+   * the AC-9 tier chain instead — the profile the prompt uses (doctor + department →
+   * doctor general → department house style → tenant house style), behind both
+   * gates (`resolveHarnessRedactionRules`). The paragraph above is the unwired path.
+   *
    * FAIL-SAFE (deliberate, per the ticket): any gate/lookup/decrypt/validation
    * failure — or missing DI (legacy fixtures) — yields an EMPTY rule set. Empty
    * rules make the workflow's `apply_redaction` insertion a no-op, so the harness
@@ -771,6 +786,24 @@ export class ConsultationEventHandler {
 
     try {
       const consultation = await this.consultationRepository.findById(consultationId);
+
+      // TASK-1102 W4 (A1, AC-9) — the rules of the profile the tier chain resolves for THIS
+      // consultation (the same profile, gates and subject the harness prompt uses), so the
+      // deterministic pass and the prompt never disagree about whose rules apply.
+      if (this.writingStyles) {
+        if (!consultation) return [];
+        return await resolveHarnessRedactionRules(
+          {
+            configResolver: this.configResolver,
+            writingStyles: this.writingStyles,
+            dnaReportRepository: this.dnaReportRepository,
+            houseStyleRepository: this.houseStyleRepository,
+            secretsService: this.secretsService,
+          },
+          consultation,
+        );
+      }
+
       const doctorId = consultation?.doctorId ?? null;
       const departmentId = consultation?.departmentId ?? null;
 

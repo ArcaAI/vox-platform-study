@@ -58,6 +58,8 @@ const createMockReportEntity = (overrides: Record<string, unknown> = {}) => ({
   toObject: vi.fn().mockReturnValue(overrides),
 });
 
+const TX = { tx: true };
+
 describe('DnaWritingStyleService', () => {
   let service: DnaWritingStyleService;
   let mockReportRepo: ReturnType<typeof createMockDnaReportRepository>;
@@ -112,6 +114,8 @@ describe('DnaWritingStyleService', () => {
       mockQueue as never,
       mockEventEmitter as never,
       mockClsService as never,
+      // W4 A5 — setDefaultReport's demote + promote run in one transaction.
+      { baseClient: { $transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(TX)) } } as never,
     );
   });
 
@@ -150,8 +154,8 @@ describe('DnaWritingStyleService', () => {
 
       expect(currentLatest.unmarkAsLatest).toHaveBeenCalledTimes(1);
       expect(target.markAsLatest).toHaveBeenCalledTimes(1);
-      expect(mockReportRepo.update).toHaveBeenCalledWith('report-new', currentLatest);
-      expect(mockReportRepo.update).toHaveBeenCalledWith('report-old', target);
+      expect(mockReportRepo.update).toHaveBeenCalledWith('report-new', currentLatest, TX);
+      expect(mockReportRepo.update).toHaveBeenCalledWith('report-old', target, TX);
       expect(result.id).toBe('report-old');
       expect(result.isLatest).toBe(true);
     });

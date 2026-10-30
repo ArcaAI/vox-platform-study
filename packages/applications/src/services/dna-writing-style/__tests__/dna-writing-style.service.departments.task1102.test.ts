@@ -18,7 +18,7 @@ describe('DnaWritingStyleService — TASK-1102 department-aware paths', () => {
   let queue: { add: ReturnType<typeof vi.fn>; getJob: ReturnType<typeof vi.fn> };
   let cls: { get: ReturnType<typeof vi.fn> };
   let events: { emit: ReturnType<typeof vi.fn> };
-  let configResolver: { resolveEffectiveDnaStyleEnabled: ReturnType<typeof vi.fn> };
+  let configResolver: { resolveEffectiveDnaStyleEnabled: ReturnType<typeof vi.fn>; resolveEffectiveDnaRedactionEnabled: ReturnType<typeof vi.fn> };
   let resolver: { resolveWritingStyle: ReturnType<typeof vi.fn> };
   let consultationRepo: { findByIdOrNull: ReturnType<typeof vi.fn> };
   let service: DnaWritingStyleService;
@@ -44,6 +44,7 @@ describe('DnaWritingStyleService — TASK-1102 department-aware paths', () => {
     events = { emit: vi.fn() };
     configResolver = {
       resolveEffectiveDnaStyleEnabled: vi.fn(async () => ({ effective: true, tenantEnabled: true, doctorToggle: null, doctorPreferenceVersion: 0 })),
+      resolveEffectiveDnaRedactionEnabled: vi.fn(async () => ({ effective: true })),
     };
     resolver = {
       resolveWritingStyle: vi.fn(async () => ({
@@ -84,17 +85,40 @@ describe('DnaWritingStyleService — TASK-1102 department-aware paths', () => {
   });
 
   describe('getEffectiveStyleText — the sync path resolves through the tier chain (AC-9)', () => {
-    it('applies the chain with the consultation department and the style gate only', async () => {
+    it('applies the chain with the consultation subject and BOTH gates, like the async path (W4 A3)', async () => {
       const text = await service.getEffectiveStyleText(DOCTOR, TENANT, { consultationId: 'c-1' });
 
       expect(text).toBe('Surgery voice');
-      expect(configResolver.resolveEffectiveDnaStyleEnabled).toHaveBeenCalledWith({ tenantId: TENANT, departmentId: 'dept-surg', doctorId: DOCTOR });
+      const gateContext = { tenantId: TENANT, departmentId: 'dept-surg', doctorId: DOCTOR };
+      expect(configResolver.resolveEffectiveDnaStyleEnabled).toHaveBeenCalledWith(gateContext);
+      expect(configResolver.resolveEffectiveDnaRedactionEnabled).toHaveBeenCalledWith(gateContext);
       expect(resolver.resolveWritingStyle).toHaveBeenCalledWith(
         expect.objectContaining({ consultationId: 'c-1', tenantId: TENANT, doctorId: DOCTOR, departmentId: 'dept-surg' }),
-        { styleOn: true, redactionOn: false },
+        { styleOn: true, redactionOn: true },
       );
       // the latest-report shortcut is gone: the chain decides
       expect(reportRepo.findLatestForDoctor).not.toHaveBeenCalled();
+    });
+
+    it("W4 A3 — keys on the CONSULTATION's doctor, not the caller", async () => {
+      consultationRepo.findByIdOrNull.mockResolvedValue({ id: 'c-1', tenantId: TENANT, departmentId: 'dept-surg', doctorId: 'doctor-owner' });
+
+      await service.getEffectiveStyleText(DOCTOR, TENANT, { consultationId: 'c-1' });
+
+      expect(configResolver.resolveEffectiveDnaStyleEnabled).toHaveBeenCalledWith({
+        tenantId: TENANT,
+        departmentId: 'dept-surg',
+        doctorId: 'doctor-owner',
+      });
+      expect(resolver.resolveWritingStyle).toHaveBeenCalledWith(expect.objectContaining({ doctorId: 'doctor-owner' }), expect.anything());
+    });
+
+    it('W4 A3 — redaction gate off ⇒ the walk sees redactionOn: false (same as async)', async () => {
+      configResolver.resolveEffectiveDnaRedactionEnabled.mockResolvedValue({ effective: false });
+
+      await service.getEffectiveStyleText(DOCTOR, TENANT, { consultationId: 'c-1' });
+
+      expect(resolver.resolveWritingStyle).toHaveBeenCalledWith(expect.anything(), { styleOn: true, redactionOn: false });
     });
 
     it("another tenant's consultation contributes no department", async () => {
@@ -110,7 +134,7 @@ describe('DnaWritingStyleService — TASK-1102 department-aware paths', () => {
 
       expect(resolver.resolveWritingStyle).toHaveBeenCalledWith(expect.objectContaining({ departmentId: null, doctorId: DOCTOR }), {
         styleOn: true,
-        redactionOn: false,
+        redactionOn: true,
       });
     });
 
@@ -209,8 +233,19 @@ describe('DnaWritingStyleService — TASK-1102 department-aware paths', () => {
       await service.setDefaultReport('rep-old-surg');
 
       expect(reportRepo.findLatestForDoctor).toHaveBeenCalledWith(DOCTOR, 'dept-surg');
-      expect(reportRepo.update).toHaveBeenCalledWith('rep-cur-surg', expect.anything());
-      expect(reportRepo.update).not.toHaveBeenCalledWith('rep-general', expect.anything());
+      expect(reportRepo.update).toHaveBeenCalledWith('rep-cur-surg', expect.anything(), { tx: true });
+      expect(reportRepo.update).not.toHaveBeenCalledWith('rep-general', expect.anything(), expect.anything());
+    });
+    it('W4 A5 — demote and promote run in ONE transaction (a failed promotion rolls the demote back)', async () => {
+      reportRepo.findById.mockResolvedValue(entity('rep-old-surg', 'dept-surg', false));
+      reportRepo.findLatestForDoctor.mockResolvedValue(entity('rep-cur-surg', 'dept-surg', true));
+
+      await service.setDefaultReport('rep-old-surg');
+      expect(reportRepo.update).toHaveBeenCalledWith('rep-cur-surg', expect.anything(), { tx: true });
+      expect(reportRepo.update).toHaveBeenCalledWith('rep-old-surg', expect.anything(), { tx: true });
+
+      await service.setDefaultReport('rep-old-surg', 2);
+      expect(reportRepo.updateWithVersion).toHaveBeenCalledWith('rep-old-surg', expect.anything(), 2, { tx: true });
     });
   });
 });
