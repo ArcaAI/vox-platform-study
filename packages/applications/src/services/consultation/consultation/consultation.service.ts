@@ -66,9 +66,9 @@ import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { IConsentGrantService } from '../../consent/IConsentGrantService';
 import { IConsultationWorkflowDispatchService } from '../workflow-dispatch/IConsultationWorkflowDispatchService';
 import { SelectableConsultationWorkflowListResponse } from '../workflow-dispatch/dto';
-import { governingRunOf, readGoverningEngineMarker } from '../governing-engine';
+import { GOVERNING_ENGINE_METADATA_KEY, governingRunOf, readGoverningEngineMarker } from '../governing-engine';
 import { jsonSchemaValueProblems } from '@arcaai/json-schema-subset';
-import { readWorkflowSelectionMarker, withWorkflowSelectionMarker } from './workflow-selection';
+import { readWorkflowSelectionMarker, WORKFLOW_SELECTION_METADATA_KEY, withWorkflowSelectionMarker } from './workflow-selection';
 import {
   DEPARTMENT_SOURCE_METADATA_KEY,
   DOCUMENT_TEMPLATE_OVERRIDE_METADATA_KEY,
@@ -121,13 +121,17 @@ export const EXTERNAL_REF_CONFLICT_CODE = 'EXTERNAL_REF_CONFLICT';
 /**
  * W4 B3 — the TASK-1102 consultation markers only the SERVER writes: the sticky template choice
  * (doctor-only, locked while approved — `DocumentTemplateOverrideService`), the governing workflow's
- * tier and the department's source (derived at open / department PATCH). A caller's `metadata` on
- * open or PATCH must never set or overwrite them, so they are dropped from it before any merge.
+ * tier and the department's source (derived at open / department PATCH), and the workflow markers
+ * (`workflowSelection` — written at open only after the slug passed the department's workflow set —
+ * and `governingEngine`, written by dispatch). A caller's `metadata` on open or PATCH must never set
+ * or overwrite them, so they are dropped from it before any merge.
  */
 const SERVER_OWNED_METADATA_KEYS: readonly string[] = [
   DOCUMENT_TEMPLATE_OVERRIDE_METADATA_KEY,
   WORKFLOW_TIER_METADATA_KEY,
   DEPARTMENT_SOURCE_METADATA_KEY,
+  WORKFLOW_SELECTION_METADATA_KEY,
+  GOVERNING_ENGINE_METADATA_KEY,
 ];
 
 /** Caller metadata without the server-owned markers; `undefined` stays `undefined`. */

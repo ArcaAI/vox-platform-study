@@ -53,7 +53,9 @@ function makeMocks() {
       findByCode: vi.fn(async (_t: string, code: string) => (code === 'GEN' ? { id: GEN_CODE_DEPT, tenantId: TENANT, code } : null)),
       findAllByTenant: vi.fn().mockResolvedValue([]),
     },
-    userRoleAssignmentRepository: { findFirst: vi.fn().mockResolvedValue({ id: 'ura-1', tenantId: TENANT, resourceStatus: ResourceStatusType.ENABLED }) },
+    userRoleAssignmentRepository: {
+      findFirst: vi.fn().mockResolvedValue({ id: 'ura-1', tenantId: TENANT, resourceStatus: ResourceStatusType.ENABLED }),
+    },
     userDepartmentRepository: { findFirst: vi.fn().mockResolvedValue({ id: 'ud-1', tenantId: TENANT, resourceStatus: ResourceStatusType.ENABLED }) },
     userRepository: { findFirst: vi.fn().mockResolvedValue({ id: DOCTOR, isServiceAccount: false }) },
     eventEmitter: { emit: vi.fn() },
@@ -64,8 +66,12 @@ function makeMocks() {
         workflowDefinitionSlug: input.workflowDefinitionSlug ?? (input.departmentId ? 'dept-default-wf' : 'tenant-default-wf'),
         workflowTier: input.workflowDefinitionSlug ? 'explicit-department' : input.departmentId ? 'department' : 'tenant',
       })),
-      dispatchForConsultation: vi.fn().mockResolvedValue({ dispatched: false, source: 'platform-default', workflowDefinitionSlug: null, runId: null }),
-      redispatchForDepartmentChange: vi.fn().mockResolvedValue({ dispatched: true, source: 'department', workflowDefinitionSlug: 'dept-default-wf', runId: 'run-2' }),
+      dispatchForConsultation: vi
+        .fn()
+        .mockResolvedValue({ dispatched: false, source: 'platform-default', workflowDefinitionSlug: null, runId: null }),
+      redispatchForDepartmentChange: vi
+        .fn()
+        .mockResolvedValue({ dispatched: true, source: 'department', workflowDefinitionSlug: 'dept-default-wf', runId: 'run-2' }),
     },
     effectiveDepartments: {
       resolve: vi.fn(async (_t: string, _d: string, requested: string | null) =>
@@ -101,7 +107,8 @@ function makeService(m: ReturnType<typeof makeMocks>) {
   );
 }
 
-const created = (m: ReturnType<typeof makeMocks>) => m.consultationRepository.create.mock.calls[0][0] as { departmentId: string | null; metadata: unknown };
+const created = (m: ReturnType<typeof makeMocks>) =>
+  m.consultationRepository.create.mock.calls[0][0] as { departmentId: string | null; metadata: unknown };
 
 async function codeOf(promise: Promise<unknown>, type: typeof BadRequestException | typeof ConflictException = BadRequestException) {
   const error = await promise.catch((caught: unknown) => caught);
@@ -163,7 +170,9 @@ describe('open — the effective department (AC-10)', () => {
   it('chooses the workflow for the effective department and records its tier', async () => {
     await makeService(m).getOrCreate({ patientId: 'p-1' } as never, DOCTOR);
 
-    expect(m.workflowDispatchService.chooseGoverningWorkflow).toHaveBeenCalledWith(expect.objectContaining({ tenantId: TENANT, departmentId: DEFAULT_DEPT }));
+    expect(m.workflowDispatchService.chooseGoverningWorkflow).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: TENANT, departmentId: DEFAULT_DEPT }),
+    );
     expect(readWorkflowTier(created(m).metadata)).toBe('department');
   });
 
@@ -188,7 +197,11 @@ describe('open — the effective department (AC-10)', () => {
 
   it('the context-schema department marker is validated the same way (membership + source request)', async () => {
     m.contextSchemaService = {
-      validateContextPayload: vi.fn(async ({ kindKey }: { kindKey: string }) => ({ kindKey, primitive: 'STRUCTURED', contextSchemaVersionId: 'ver-1' })),
+      validateContextPayload: vi.fn(async ({ kindKey }: { kindKey: string }) => ({
+        kindKey,
+        primitive: 'STRUCTURED',
+        contextSchemaVersionId: 'ver-1',
+      })),
       getEffectiveBundle: vi.fn().mockResolvedValue({
         schemaId: 'schema-1',
         versionNumber: 1,
@@ -277,7 +290,9 @@ describe('update — the department may change only while OPEN (D-W0-2 a′)', (
       .fn()
       .mockRejectedValue(new BadRequestException({ code: PersonalizationErrorCode.WORKFLOW_NOT_IN_DEPARTMENT })) as never;
 
-    expect(await codeOf(makeService(m).updateConsultation('c-1', { departmentId: SURGERY }, 2))).toBe(PersonalizationErrorCode.WORKFLOW_NOT_IN_DEPARTMENT);
+    expect(await codeOf(makeService(m).updateConsultation('c-1', { departmentId: SURGERY }, 2))).toBe(
+      PersonalizationErrorCode.WORKFLOW_NOT_IN_DEPARTMENT,
+    );
     expect(m.workflowDispatchService.chooseGoverningWorkflow).toHaveBeenCalledWith(expect.objectContaining({ workflowDefinitionSlug: 'gen-picked' }));
     expect(m.consultationRepository.updateWithVersion).not.toHaveBeenCalled();
   });
@@ -286,7 +301,9 @@ describe('update — the department may change only while OPEN (D-W0-2 a′)', (
     m.consultationRepository.findWithRelations.mockResolvedValue(entity(ConsultationStatus.OPEN));
     m.effectiveDepartments.resolve = vi.fn().mockRejectedValue(new BadRequestException({ code: PersonalizationErrorCode.DEPARTMENT_NOT_ASSIGNED }));
 
-    expect(await codeOf(makeService(m).updateConsultation('c-1', { departmentId: SURGERY }, 2))).toBe(PersonalizationErrorCode.DEPARTMENT_NOT_ASSIGNED);
+    expect(await codeOf(makeService(m).updateConsultation('c-1', { departmentId: SURGERY }, 2))).toBe(
+      PersonalizationErrorCode.DEPARTMENT_NOT_ASSIGNED,
+    );
     expect(m.consultationRepository.updateWithVersion).not.toHaveBeenCalled();
   });
 
@@ -365,7 +382,11 @@ describe('W4 B2 — PATCH departmentId: null re-resolves the default department'
     m = makeMocks();
   });
 
-  function entity(status: ConsultationStatus, departmentId: string | null, metadata: Record<string, unknown> = { departmentSource: 'request', workflowTier: 'department' }) {
+  function entity(
+    status: ConsultationStatus,
+    departmentId: string | null,
+    metadata: Record<string, unknown> = { departmentSource: 'request', workflowTier: 'department' },
+  ) {
     return new ConsultationEntity({
       id: 'c-1',
       tenantId: TENANT,
@@ -506,6 +527,70 @@ describe('W4 B3 — reserved TASK-1102 markers cannot be written through caller 
     expect(metadata.documentTemplateOverride).toEqual(stored.documentTemplateOverride);
     expect(metadata.workflowTier).toBe('department');
     expect(metadata.departmentSource).toBe('default');
+    expect(metadata.keep).toBe(1);
+  });
+
+  // W4 re-review — the workflow choice and the governing run are server-written too: a forged
+  // `workflowSelection` would steer the note template, the realtime lane and ASR to a workflow
+  // outside the department's set (bypassing WORKFLOW_NOT_IN_DEPARTMENT).
+  it('PATCH: a forged workflowSelection or governingEngine cannot set or overwrite the stored ones', async () => {
+    const stored = {
+      workflowSelection: { workflowDefinitionSlug: 'dept-a-wf' },
+      governingEngine: { engine: 'tenant-workflow', workflowRunId: 'run-1', workflowDefinitionSlug: 'dept-a-wf' },
+    };
+    m.consultationRepository.findWithRelations.mockResolvedValue(
+      new ConsultationEntity({
+        id: 'c-1',
+        tenantId: TENANT,
+        patientId: 'p-1',
+        doctorId: DOCTOR,
+        appointmentDate: new Date('2026-10-30'),
+        departmentId: DEFAULT_DEPT,
+        parentConsultationId: null,
+        metadata: stored,
+        status: ConsultationStatus.OPEN,
+        degradedReasons: [],
+        createdAt: new Date('2026-10-30T09:00:00Z'),
+        updatedAt: new Date('2026-10-30T09:00:00Z'),
+        version: 2,
+      } as never),
+    );
+
+    await makeService(m).updateConsultation(
+      'c-1',
+      {
+        metadata: {
+          workflowSelection: { workflowDefinitionSlug: 'dept-b-only-wf' },
+          governingEngine: { engine: 'tenant-workflow', workflowRunId: 'forged', workflowDefinitionSlug: 'dept-b-only-wf' },
+          keep: 1,
+        },
+      } as never,
+      2,
+    );
+
+    const [, saved] = m.consultationRepository.updateWithVersion.mock.calls[0];
+    const metadata = (saved as ConsultationEntity).metadata as Record<string, unknown>;
+    expect(metadata.workflowSelection).toEqual(stored.workflowSelection);
+    expect(metadata.governingEngine).toEqual(stored.governingEngine);
+    expect(metadata.keep).toBe(1);
+  });
+
+  it('open: a forged workflowSelection or governingEngine in caller metadata is dropped', async () => {
+    await makeService(m).getOrCreate(
+      {
+        patientId: 'p-1',
+        metadata: {
+          workflowSelection: { workflowDefinitionSlug: 'dept-b-only-wf' },
+          governingEngine: { engine: 'tenant-workflow', workflowRunId: 'forged' },
+          keep: 1,
+        },
+      } as never,
+      DOCTOR,
+    );
+
+    const metadata = created(m).metadata as Record<string, unknown>;
+    expect(JSON.stringify(metadata.workflowSelection ?? null)).not.toContain('dept-b-only-wf');
+    expect(JSON.stringify(metadata.governingEngine ?? null)).not.toContain('forged');
     expect(metadata.keep).toBe(1);
   });
 
