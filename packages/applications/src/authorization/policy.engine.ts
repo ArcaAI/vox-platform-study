@@ -221,6 +221,75 @@ interface ScopeOverrides {
 }
 
 /**
+ * TASK-1102 W4 F-C — the policy whose rules are limited to `${context.departmentIds}` (seed
+ * `01-policy.ts`, migration `20261030230000_task_1102_w4_rbac_grants_and_dna_index`). Policy names are
+ * globally unique (`Policy_name_unique`) and Policy is not tenant-owned, so the name is its identity.
+ * A role is a department-admin role when it reaches this policy — never because of its own NAME,
+ * which a clone or a child role does not carry.
+ */
+export const DEPARTMENT_ADMIN_POLICY_NAME = 'department-admin-manage';
+
+/** Upper bound on the rounds of the parent-chain walk; a deeper hierarchy throws, so callers fail closed. */
+const MAX_ROLE_CHAIN_ROUNDS = 32;
+
+/** The slice of the (unscoped) Prisma client the role-graph walk reads. */
+export interface RoleGraphReader {
+  role: { findMany(args: unknown): Promise<unknown> };
+}
+
+interface RoleGraphNode {
+  id: string;
+  parentRoleId?: string | null;
+  RolePolicies?: Array<{ Policy?: { name?: string | null } | null }>;
+}
+
+/**
+ * TASK-1102 W4 F-C — the ids, among `roleIds`, of the roles that reach {@link DEPARTMENT_ADMIN_POLICY_NAME}
+ * through an ENABLED role-policy link on the role itself or on any role of its parent chain. The one
+ * rule the department-admin guard, the ability context (`departmentIds`) and the role-assignment write
+ * (`scopeOverrides.departmentIds`) share.
+ *
+ * The walk reads parents whatever their status, as `loadUserPolicies` applies a parent's policies
+ * whatever its status; the ASSIGNED role's own status is the caller's concern. Read errors propagate
+ * (callers fail closed); a cycle is cut by the visited set.
+ */
+export async function rolesReachingDepartmentAdminPolicy(reader: RoleGraphReader, roleIds: Iterable<string>): Promise<Set<string>> {
+  const start = Array.from(new Set(roleIds));
+  const nodes = new Map<string, RoleGraphNode>();
+  let frontier = start;
+  for (let round = 0; frontier.length > 0; round++) {
+    if (round >= MAX_ROLE_CHAIN_ROUNDS) throw new Error('Role hierarchy exceeds the department-admin policy walk depth');
+    const rows = (await reader.role.findMany({
+      where: { id: { in: frontier } },
+      select: {
+        id: true,
+        parentRoleId: true,
+        RolePolicies: { where: { resourceStatus: ResourceStatusType.ENABLED }, select: { Policy: { select: { name: true } } } },
+      },
+    })) as RoleGraphNode[];
+    for (const row of rows) nodes.set(row.id, row);
+    const next = new Set<string>();
+    for (const row of rows) {
+      if (row.parentRoleId && !nodes.has(row.parentRoleId)) next.add(row.parentRoleId);
+    }
+    frontier = Array.from(next);
+  }
+
+  const reaching = new Set<string>();
+  for (const roleId of start) {
+    const seen = new Set<string>();
+    for (let current: string | null | undefined = roleId; current && !seen.has(current); current = nodes.get(current)?.parentRoleId) {
+      seen.add(current);
+      if (nodes.get(current)?.RolePolicies?.some((link) => link.Policy?.name === DEPARTMENT_ADMIN_POLICY_NAME)) {
+        reaching.add(roleId);
+        break;
+      }
+    }
+  }
+  return reaching;
+}
+
+/**
  * The department ids named by the assignments of `tenantId` (deduplicated, strings only).
  * SYSTEM-tier assignments never contribute: department ids belong to one customer tenant.
  */
@@ -603,8 +672,13 @@ export class PolicyEngine {
     const roleMap = new Map(roles.map((r) => [r.id, r]));
 
     // TASK-1102 — `${context.departmentIds}` resolves from the rows already loaded above, only
-    // the request tenant's. Absent = `[]`, so a department-limited rule matches nothing.
-    const ruleContext: PolicyContext = { ...context, departmentIds: departmentIdsForTenant(directAssignments, context.tenantId) };
+    // the request tenant's, and (W4 C2) only from assignments whose ENABLED role reaches the
+    // department-admin policy — the rule the department-admin guard applies. Absent = `[]`, so a
+    // department-limited rule matches nothing.
+    const ruleContext: PolicyContext = {
+      ...context,
+      departmentIds: await this.departmentAdminDepartmentIds(prisma, directAssignments, roleMap, context.tenantId),
+    };
 
     // 3. Collect all rules from all policies
     const allRules: PolicyRule[] = [];
@@ -635,6 +709,35 @@ export class PolicyEngine {
     }
 
     return allRules;
+  }
+
+  /**
+   * TASK-1102 W4 C2 — the request tenant's department ids, read only from the assignments whose
+   * ENABLED role (present in `roleMap`, which holds ENABLED roles only) reaches the department-admin
+   * policy. The role graph is walked only when such an assignment names departments at all; a read
+   * error propagates, so the ability build fails closed.
+   */
+  private async departmentAdminDepartmentIds(
+    prisma: RoleGraphReader,
+    assignments: Array<{ tenantId: string; roleId: string; scopeOverrides: unknown }>,
+    roleMap: Map<string, unknown>,
+    tenantId: string | undefined,
+  ): Promise<string[]> {
+    if (!tenantId || tenantId === SYSTEM_TENANT_ID) return [];
+    const naming = assignments.filter((assignment) => {
+      if (assignment.tenantId !== tenantId || !roleMap.has(assignment.roleId)) return false;
+      const raw = (assignment.scopeOverrides as ScopeOverrides | null)?.departmentIds;
+      return Array.isArray(raw) && raw.length > 0;
+    });
+    if (naming.length === 0) return [];
+    const reaching = await rolesReachingDepartmentAdminPolicy(
+      prisma,
+      naming.map((assignment) => assignment.roleId),
+    );
+    return departmentIdsForTenant(
+      naming.filter((assignment) => reaching.has(assignment.roleId)),
+      tenantId,
+    );
   }
 
   /**

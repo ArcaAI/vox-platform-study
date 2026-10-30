@@ -38,7 +38,8 @@ function role(id: string, rules: PolicyRule[]) {
     id,
     name: id,
     resourceStatus: 'ENABLED',
-    RolePolicies: [{ id: `rp-${id}`, Policy: { id: `policy-${id}`, resourceStatus: 'ENABLED', rules } }],
+    // W4 C2: departmentIds feed the context only from roles reaching the department-admin policy.
+    RolePolicies: [{ id: `rp-${id}`, Policy: { id: `policy-${id}`, name: 'department-admin-manage', resourceStatus: 'ENABLED', rules } }],
     ParentRole: null,
   };
 }
@@ -104,6 +105,7 @@ describe('PolicyEngine — ${context.departmentIds} (TASK-1102)', () => {
   });
 
   it('ignores malformed departmentIds values (non-array, non-string entries)', async () => {
+    prisma.role.findMany.mockResolvedValue([role('dept-admin', DEPARTMENT_RULES), role('other', DEPARTMENT_RULES)]);
     prisma.userRoleAssignment.findMany.mockResolvedValue([
       assignment(TENANT, 'dept-admin', { departmentIds: 'd-1' }),
       assignment(TENANT, 'other', { departmentIds: [42, '', 'd-3'] }),

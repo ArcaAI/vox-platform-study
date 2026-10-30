@@ -2,28 +2,42 @@ import { ForbiddenException, Inject, Injectable, Logger, Module } from '@nestjs/
 import { ClsService } from 'nestjs-cls';
 import { CoreDatabaseModule, CoreDatabaseService, ResourceStatusType } from '@arcaai/domains';
 import { IDepartmentAdminGuard, PersonalizationErrorCode } from '../services/personalization/contracts/personalization.contract';
+import { rolesReachingDepartmentAdminPolicy } from './policy.engine';
 
 const SYSTEM_TENANT_ID = '00000000-0000-0000-0000-000000000000';
 
-/** The department-limited role (TASK-1102 AC-12, OD-3). */
-export const DEPARTMENT_ADMIN_ROLE_NAME = 'DEPARTMENT_ADMIN';
-
-/** Roles whose authority spans the whole tenant; holding one lifts the department limit. */
-const TENANT_WIDE_ROLES = new Set(['TENANT_ADMIN', 'SUPER_ADMIN']);
+/** The built-in (SYSTEM-tier) roles whose authority spans the whole tenant; holding one lifts the limit. */
+const TENANT_ADMIN_ROLE_NAME = 'TENANT_ADMIN';
+const SUPER_ADMIN_ROLE_NAME = 'SUPER_ADMIN';
 
 interface AssignmentRow {
   tenantId: string;
+  roleId: string;
   scopeOverrides: unknown;
-  Role: { name: string; resourceStatus: string } | null;
+  Role: { name: string; tenantId: string; resourceStatus: string } | null;
+}
+
+/**
+ * SUPER_ADMIN (any tier read), or TENANT_ADMIN assigned in `tenantId` — and only the BUILT-IN role
+ * (SYSTEM-tier row): a tenant-owned role that merely carries the name never lifts the limit.
+ */
+function isTenantWide(row: AssignmentRow, tenantId: string): boolean {
+  if (!row.Role || row.Role.tenantId !== SYSTEM_TENANT_ID) return false;
+  if (row.Role.name === SUPER_ADMIN_ROLE_NAME) return true;
+  return row.tenantId === tenantId && row.Role.name === TENANT_ADMIN_ROLE_NAME;
 }
 
 /**
  * TASK-1102 — the real `IDepartmentAdminGuard` (replaces `TenantWideDepartmentAdminGuard`).
  *
- * A caller whose role assignments in `tenantId` include `DEPARTMENT_ADMIN`, and who holds no
- * tenant-wide role (TENANT_ADMIN in this tenant, or SUPER_ADMIN), may act only on the departments
- * named in those assignments' `scopeOverrides.departmentIds` (D-W0-1 c, the same source the ability
- * context reads). Anything else is 403 `DEPARTMENT_ADMIN_SCOPE` — a privilege answer on a row of
+ * A caller with a live role assignment (in `tenantId`, or the SYSTEM tier whose grants apply in every
+ * tenant) whose role reaches the `department-admin-manage` policy — directly or through its parent
+ * chain (`rolesReachingDepartmentAdminPolicy`), so a CLONE or a CHILD role of `DEPARTMENT_ADMIN` counts
+ * exactly like the original — and who holds no tenant-wide built-in role (SYSTEM-tier TENANT_ADMIN
+ * assigned in this tenant, or SUPER_ADMIN), may act only on the departments named in the
+ * `scopeOverrides.departmentIds` of those assignments in `tenantId` (D-W0-1 c, the same rule the
+ * ability context reads). The decision never keys on the limited role's NAME (W4 C1). Anything
+ * else is 403 `DEPARTMENT_ADMIN_SCOPE` — a privilege answer on a row of
  * the caller's own tenant, so existence is not hidden. Callers resolve the row FIRST (it is a
  * row-dependent gate); a foreign-tenant row is their 404 before this ever runs.
  *
@@ -64,7 +78,7 @@ export class DepartmentAdminGuard extends IDepartmentAdminGuard {
     this.refuse();
   }
 
-  /** W4 fix wave: interim implementation over the role-NAME scope; lane F-C replaces the scope source. */
+  /** The departments the caller may see and manage, on the same scope source as both `assert*` methods. */
   async managedDepartmentIds(tenantId: string): Promise<string[] | null> {
     const scope = await this.departmentScopeOf(tenantId);
     return scope === null ? null : [...scope];
@@ -72,8 +86,9 @@ export class DepartmentAdminGuard extends IDepartmentAdminGuard {
 
   /**
    * The departments the caller is LIMITED to in `tenantId`, or `null` when the caller is not
-   * department-limited (a service account, a tenant-wide role, or no DEPARTMENT_ADMIN assignment).
-   * No user, or an unreadable role list, fails closed.
+   * department-limited (a service account, a tenant-wide built-in role, or no live assignment whose
+   * role reaches the department-admin policy). No user, or an unreadable role list or role graph,
+   * fails closed.
    */
   private async departmentScopeOf(tenantId: string): Promise<Set<string> | null> {
     if (this.clsService.get('serviceAccount')) return null;
@@ -81,16 +96,28 @@ export class DepartmentAdminGuard extends IDepartmentAdminGuard {
     const userId = (this.clsService.get('user') as { id?: string } | null | undefined)?.id;
     if (!userId) this.refuse();
 
-    let rows: AssignmentRow[];
+    let live: AssignmentRow[];
+    let limitingRoles: Set<string>;
     try {
-      rows = (await this.databaseService.baseClient.userRoleAssignment.findMany({
+      const rows = (await this.databaseService.baseClient.userRoleAssignment.findMany({
         where: {
           userId,
           resourceStatus: ResourceStatusType.ENABLED,
           tenantId: { in: [tenantId, SYSTEM_TENANT_ID] },
         },
-        select: { tenantId: true, scopeOverrides: true, Role: { select: { name: true, resourceStatus: true } } },
+        select: {
+          tenantId: true,
+          roleId: true,
+          scopeOverrides: true,
+          Role: { select: { name: true, tenantId: true, resourceStatus: true } },
+        },
       })) as unknown as AssignmentRow[];
+      live = rows.filter((row) => row.Role && row.Role.resourceStatus === ResourceStatusType.ENABLED);
+      if (live.some((row) => isTenantWide(row, tenantId))) return null;
+      limitingRoles = await rolesReachingDepartmentAdminPolicy(
+        this.databaseService.baseClient,
+        live.map((row) => row.roleId),
+      );
     } catch (error) {
       this.logger.warn({
         message: 'personalization.department_admin_guard.roles_unreadable',
@@ -101,18 +128,16 @@ export class DepartmentAdminGuard extends IDepartmentAdminGuard {
       this.refuse();
     }
 
-    const live = rows.filter((row) => row.Role && row.Role.resourceStatus === ResourceStatusType.ENABLED);
-    const tenantWide = live.some((row) => row.Role!.name === 'SUPER_ADMIN' || (row.tenantId === tenantId && TENANT_WIDE_ROLES.has(row.Role!.name)));
-    if (tenantWide) return null;
-
-    const departmentAdmin = live.filter((row) => row.tenantId === tenantId && row.Role!.name === DEPARTMENT_ADMIN_ROLE_NAME);
-    if (departmentAdmin.length === 0) return null;
+    const limiting = live.filter((row) => limitingRoles.has(row.roleId));
+    if (limiting.length === 0) return null;
 
     const administered = new Set<string>();
-    for (const row of departmentAdmin) {
+    for (const row of limiting) {
+      // A SYSTEM-tier assignment still LIMITS (its grants apply here) but names no department here.
+      if (row.tenantId !== tenantId) continue;
       const ids = (row.scopeOverrides as { departmentIds?: unknown } | null)?.departmentIds;
       if (!Array.isArray(ids)) continue;
-      for (const id of ids) if (typeof id === 'string') administered.add(id);
+      for (const id of ids) if (typeof id === 'string' && id.length > 0) administered.add(id);
     }
     return administered;
   }
