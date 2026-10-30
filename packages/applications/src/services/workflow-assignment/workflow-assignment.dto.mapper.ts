@@ -11,6 +11,8 @@ export class WorkflowAssignmentDtoMapper {
       paletteKey: entity.paletteKey,
       workflowDefinitionSlug: entity.workflowDefinitionSlug,
       selectorTags: entity.selectorKey ? entity.selectorKey.split(',') : [],
+      // A row persisted before TASK-1102 is a default (backfill); `!== false` reads it that way.
+      isDefault: entity.isDefault !== false,
       createdAt: entity.createdAt.toISOString(),
       updatedAt: entity.updatedAt.toISOString(),
       version: entity.version,

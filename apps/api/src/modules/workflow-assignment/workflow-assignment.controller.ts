@@ -48,13 +48,16 @@ export class WorkflowAssignmentController {
 
   @Post()
   @ApiOperation({
-    summary: 'Create the assignment for one (scope, scopeId, palette) tier',
+    summary: 'Add a workflow to one (scope, scopeId, palette, selector) set',
     description:
-      'Creates the tier’s assignment. Editing an EXISTING assignment goes through `PATCH` so the ' +
-      'optimistic-concurrency contract applies; this route is the first write for a tier.',
+      'TASK-1102 — a key holds a SET of workflows with exactly one default. The first row of a key becomes ' +
+      'its default; a later slug joins the set as a non-default (switch it with `PATCH :id/default`). ' +
+      'Re-posting a slug already in the set is a no-op. Re-pointing the default row goes through `PATCH` ' +
+      'so the optimistic-concurrency contract applies.',
   })
   @ApiResponse({ status: 201, type: WorkflowAssignmentResponse })
   @ApiResponse({ status: 400, description: 'Unknown palette, unsupported scope, or a slug with no PUBLISHED definition on that palette.' })
+  @ApiResponse({ status: 403, description: 'DEPARTMENT_ADMIN_SCOPE — a department administrator acting on another department.' })
   @ApiResponse({ status: 404, description: 'The referenced department does not belong to the caller tenant.' })
   async create(@Body() request: UpsertWorkflowAssignmentRequest): Promise<WorkflowAssignmentResponse> {
     return this.workflowAssignmentService.upsert(request);
@@ -63,7 +66,7 @@ export class WorkflowAssignmentController {
   @Patch()
   @RequiresIfMatch()
   @ApiOperation({
-    summary: 'Re-assign one tier',
+    summary: 'Re-point the default row of one key',
     description:
       'Optimistic concurrency is enforced: the `If-Match` header (RFC 7232) is REQUIRED and the ' +
       'server runs a Compare-And-Set against the row’s `_version`. When the header is present it ' +
@@ -76,6 +79,7 @@ export class WorkflowAssignmentController {
     example: '"7"',
   })
   @ApiResponse({ status: 200, type: WorkflowAssignmentResponse })
+  @ApiResponse({ status: 409, description: 'WORKFLOW_ASSIGNMENT_DUPLICATE — the slug is already another row of this set.' })
   @ApiResponse({ status: 412, description: 'Optimistic concurrency conflict — re-fetch and retry with the new version.' })
   @ApiResponse({ status: 428, description: 'If-Match header is required for this operation.' })
   async update(
@@ -88,11 +92,47 @@ export class WorkflowAssignmentController {
     return this.workflowAssignmentService.upsert(request, expectedFromHeader ?? request.expectedVersion);
   }
 
+  @Patch(':id/default')
+  @RequiresIfMatch()
+  @ApiOperation({
+    summary: 'Make one assignment the default of its workflow set',
+    description:
+      'TASK-1102 — a (scope, scopeId, palette, selector) key may hold several workflows; exactly one is the ' +
+      'default the cascade serves when the consultation names none. This swaps the default to the target row ' +
+      'in one transaction (the previous default is demoted first). The target row is version-checked: the ' +
+      '`If-Match` header is REQUIRED (428 when missing) and drift is 412. Already the default = no-op. A ' +
+      'department administrator may only act on the departments they administer (403 after the row lookup).',
+  })
+  @ApiHeader({
+    name: 'If-Match',
+    description: 'RFC 7232 strong validator carrying the version of the TARGET row the client read (e.g. `"3"`).',
+    required: true,
+    example: '"3"',
+  })
+  @ApiParam({ name: 'id', type: String, description: 'The assignment row to make the default.' })
+  @ApiQuery({ name: 'reason', required: false, type: String, description: 'Recorded verbatim on the WORM change row.' })
+  @ApiResponse({ status: 200, type: WorkflowAssignmentResponse })
+  @ApiResponse({ status: 403, description: 'DEPARTMENT_ADMIN_SCOPE — a department administrator acting on another department.' })
+  @ApiResponse({ status: 404, description: 'Not found (also returned for another tenant’s assignment).' })
+  @ApiResponse({ status: 412, description: 'Optimistic concurrency conflict — re-fetch and retry with the new version.' })
+  @ApiResponse({ status: 428, description: 'If-Match header is required for this operation.' })
+  // AUTH-NOTE: department-scope rows are additionally checked by IDepartmentAdminGuard in the service, after the row lookup.
+  async setDefault(
+    @Param('id') id: string,
+    @ExpectedVersion() expectedFromHeader: number | undefined,
+    @Query('reason') reason?: string,
+  ): Promise<WorkflowAssignmentResponse> {
+    return this.workflowAssignmentService.setDefault(id, expectedFromHeader, reason ?? null);
+  }
+
   @Delete(':id')
   @RequiresIfMatch()
   @ApiOperation({
-    summary: 'Remove one assignment — the tier reverts to inheriting',
-    description: 'Soft-deletes the assignment row and appends a WORM change record with a null `afterSlug`.',
+    summary: 'Remove one assignment from its workflow set',
+    description:
+      'Soft-deletes the assignment row and appends a WORM change record with a null `afterSlug`. The DEFAULT ' +
+      'row of a set that still has other rows is refused with 409 `WORKFLOW_DEFAULT_IN_USE` — make another ' +
+      'row the default first. Removing the last row of a key reverts the tier to inheriting.',
   })
   @ApiHeader({
     name: 'If-Match',
@@ -103,6 +143,7 @@ export class WorkflowAssignmentController {
   @ApiParam({ name: 'id', type: String })
   @ApiResponse({ status: 200, type: WorkflowAssignmentResponse })
   @ApiResponse({ status: 404, description: 'Not found (also returned for another tenant’s assignment).' })
+  @ApiResponse({ status: 409, description: 'WORKFLOW_DEFAULT_IN_USE — the default row of a set with other rows.' })
   @ApiResponse({ status: 428, description: 'If-Match header is required for this operation.' })
   async remove(
     @Param('id') id: string,

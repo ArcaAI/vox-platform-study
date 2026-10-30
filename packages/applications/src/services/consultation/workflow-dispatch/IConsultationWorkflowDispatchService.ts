@@ -48,6 +48,7 @@
  * clinical outcome than one documented by the default engine.
  */
 
+import type { WorkflowTier } from '../../personalization/contracts';
 import { SelectableConsultationWorkflowListResponse } from './dto';
 
 /** Why a consultation is (or is not) governed by a tenant-authored graph. */
@@ -83,6 +84,19 @@ export interface ConsultationWorkflowDispatchResult {
    * failure here must never block a clinician from opening a consultation.
    */
   readonly skippedReason?: string;
+  /**
+   * TASK-1102 (OD-1 D) — the tier the governing workflow came from: `explicit-*` for a caller
+   * pick (its set's tier), else the cascade tier (`platform` when nothing was assigned). Optional
+   * on the type so older doubles keep compiling; the dispatcher always sets it.
+   */
+  readonly workflowTier?: WorkflowTier | null;
+}
+
+/** TASK-1102 — the workflow a consultation open (or a department change while OPEN) settles on. */
+export interface GoverningWorkflowChoice {
+  /** `null` ⇒ no tier assigned anything; the platform default engine governs. */
+  readonly workflowDefinitionSlug: string | null;
+  readonly workflowTier: WorkflowTier;
 }
 
 export interface DispatchForConsultationInput {
@@ -141,6 +155,12 @@ export interface DispatchForConsultationInput {
    * refusal the caller sees is raised earlier, before anything is written.
    */
   readonly workflowDefinitionSlug?: string | null;
+  /**
+   * TASK-1102 — the tier `chooseGoverningWorkflow` reported for the caller's selection
+   * (`explicit-department` / `explicit-tenant`), echoed on the result. Ignored without a selection
+   * (the cascade's own source decides the tier then).
+   */
+  readonly workflowTier?: WorkflowTier | null;
 }
 
 /**
@@ -244,7 +264,26 @@ export interface IConsultationWorkflowDispatchService {
    * identifier on this surface to hide, so no 404-over-403 case arises; an empty list is a real
    * answer, not an error.
    */
-  listSelectableForConsultation(tenantId: string): Promise<SelectableConsultationWorkflowListResponse>;
+  listSelectableForConsultation(tenantId: string, departmentId?: string | null): Promise<SelectableConsultationWorkflowListResponse>;
+
+  /**
+   * TASK-1102 AC-11 (OD-12) — which workflow governs a consultation of `departmentId`, and at
+   * which tier. A caller selection must be in the department's workflow set or the tenant's, else
+   * 400 `WORKFLOW_NOT_IN_DEPARTMENT` (a tenant that authored no set at all keeps today's rule: any
+   * slug that passed {@link assertSelectableForConsultation}). Without a selection: department
+   * default → tenant default → platform. Run AFTER {@link assertSelectableForConsultation} (404/403
+   * first), BEFORE anything is written. Optional so older doubles need not implement it.
+   */
+  chooseGoverningWorkflow?(input: PreviewGoverningWorkflowInput): Promise<GoverningWorkflowChoice>;
+
+  /**
+   * TASK-1102 (D-W0-2 a′) — the consultation's department changed while it was OPEN: re-choose its
+   * governing workflow. Same slug ⇒ nothing (`skippedReason: 'unchanged'`); a new slug ⇒ a fresh
+   * dispatch, and the previous governing run is retired; nothing resolvable ⇒ the previous run is
+   * retired and its marker cleared, so the default loop governs. NEVER throws (best-effort, like
+   * dispatch). Optional so older doubles need not implement it.
+   */
+  redispatchForDepartmentChange?(input: DispatchForConsultationInput): Promise<ConsultationWorkflowDispatchResult>;
 
   /**
    * point 6 — authorize a caller-supplied workflow selection BEFORE the

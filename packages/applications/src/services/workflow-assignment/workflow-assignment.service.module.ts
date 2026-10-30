@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { CommonServiceModule } from '../baseServices';
+import { PersonalizationContractsModule } from '../personalization/contracts/personalization-contracts.module';
 import { ActionConfirmationService } from '../settings-registry/action-confirmation.service';
 import { TenantSettingsService } from '../settings-registry/tenant-settings.service';
 import { IWorkflowAssignmentService } from './IWorkflowAssignmentService';
@@ -15,7 +16,8 @@ import { WorkflowAssignmentService } from './workflow-assignment.service';
  *   `Department` repositories.
  */
 @Module({
-  imports: [CommonServiceModule, CoreDatabaseModule],
+  // TASK-1102 — PersonalizationContractsModule provides IDepartmentAdminGuard (department-scope writes).
+  imports: [CommonServiceModule, CoreDatabaseModule, PersonalizationContractsModule],
   providers: [
     // TASK-1057 — `ActionConfirmationService` (the platform reason policy) is provided LOCALLY, with
     // its stateless `TenantSettingsService` reader, rather than by importing EffectiveSettingsModule:

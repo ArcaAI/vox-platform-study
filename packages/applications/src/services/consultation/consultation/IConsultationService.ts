@@ -58,8 +58,11 @@ export abstract class IConsultationService {
    * selection gate, so the list and the gate cannot disagree. An empty set is a
    * real answer; a deployment with no dispatcher raises `ServiceUnavailable`
    * rather than reporting one.
+   *
+   * TASK-1102 (OD-12) — with `departmentId` (tenant-checked, 404 when foreign) the answer is that
+   * department's workflow set plus the tenant's, each entry carrying `tier` + `isDefault`.
    */
-  abstract listSelectableWorkflows(): Promise<SelectableConsultationWorkflowListResponse>;
+  abstract listSelectableWorkflows(departmentId?: string | null): Promise<SelectableConsultationWorkflowListResponse>;
 
   /**
    * Get consultation by ID with all relations (Doctor, Department, Context)

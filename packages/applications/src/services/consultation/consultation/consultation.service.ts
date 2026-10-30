@@ -68,7 +68,15 @@ import { IConsultationWorkflowDispatchService } from '../workflow-dispatch/ICons
 import { SelectableConsultationWorkflowListResponse } from '../workflow-dispatch/dto';
 import { governingRunOf, readGoverningEngineMarker } from '../governing-engine';
 import { jsonSchemaValueProblems } from '@arcaai/json-schema-subset';
-import { withWorkflowSelectionMarker } from './workflow-selection';
+import { readWorkflowSelectionMarker, withWorkflowSelectionMarker } from './workflow-selection';
+import {
+  type EffectiveDepartment,
+  IEffectiveDepartmentService,
+  PersonalizationErrorCode,
+  withDepartmentSource,
+  type WorkflowTier,
+} from '../../personalization/contracts';
+import { withWorkflowTier } from '../workflow-dispatch/workflow-tier-marker';
 import { readSpokenLanguageMode, withSummaryLanguage } from './summary-language';
 import {
   type ConsultationVisitTypeKey,
@@ -152,6 +160,8 @@ interface OpenEpisodeInput {
   /** The resolved encounter id (schema-declared, else hand-posted under the marker key), or `null`. */
   externalRef: string | null;
   openKey: ConsultationOpenKey;
+  /** TASK-1102 — the tier `chooseGoverningWorkflow` reported (threaded into dispatch for a caller pick). */
+  workflowTier?: WorkflowTier | null;
 }
 
 /**
@@ -298,6 +308,11 @@ export class ConsultationService extends BaseService implements IConsultationSer
     // but nothing is written as an item, which is logged rather than silent. NOT a 503: unlike
     // validation, persistence is not a claim the open response makes.
     @Optional() @Inject(IContextService) private readonly contextService?: IContextService,
+    // TASK-1102 AC-10 — optional + trailing (append-only DI). Settles the consultation's EFFECTIVE
+    // department at open (requested ⇒ must be a membership; absent ⇒ the doctor's default) and
+    // re-checks it on a department change while OPEN. Absent ⇒ the requested department is
+    // written as it was before TASK-1102 (tenant-scope check only) and no source is stamped.
+    @Optional() private readonly effectiveDepartments?: IEffectiveDepartmentService,
   ) {
     super(eventEmitter, clsService, ResourceType.Consultation);
   }
@@ -408,6 +423,42 @@ export class ConsultationService extends BaseService implements IConsultationSer
   }
 
   /**
+   * TASK-1102 AC-10 — the effective department, or `null` when the resolver is not wired (then the
+   * requested department is used exactly as before, with no source stamped). Its 400s
+   * (`DEPARTMENT_NOT_ASSIGNED`, `DEPARTMENT_REQUIRED`) propagate.
+   */
+  private async resolveEffectiveDepartment(tenantId: string, doctorId: string, requested: string | null): Promise<EffectiveDepartment | null> {
+    if (!this.effectiveDepartments) return null;
+    return this.effectiveDepartments.resolve(tenantId, doctorId, requested);
+  }
+
+  /**
+   * TASK-1102 AC-11 — the dispatcher's set rule + tier. A caller SELECTION must pass (its 400
+   * `WORKFLOW_NOT_IN_DEPARTMENT` propagates). Without one, this is only the tier record: a failed
+   * cascade read must never fail an open (dispatch is best-effort by contract), so it costs the
+   * marker, not the consultation. `null` when the dispatcher does not implement it.
+   */
+  private async chooseGoverningWorkflow(
+    tenantId: string,
+    input: { departmentId: string | null; workflowDefinitionSlug: string | null; parentConsultationId: string | null; visitType: string | null },
+  ): Promise<{ workflowDefinitionSlug: string | null; workflowTier: WorkflowTier } | null> {
+    if (!this.workflowDispatchService?.chooseGoverningWorkflow) return null;
+    if (input.workflowDefinitionSlug) {
+      return this.workflowDispatchService.chooseGoverningWorkflow({ tenantId, ...input });
+    }
+    try {
+      return await this.workflowDispatchService.chooseGoverningWorkflow({ tenantId, ...input });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Governing workflow tier could not be resolved at open — the consultation opens without a tier marker',
+        departmentId: input.departmentId,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
    * point 6 — no-op when the caller made no selection; otherwise delegate to the
    * dispatcher's gate, which raises 404 for an invisible definition and 403 for a visible one
    * that cannot govern a consultation.
@@ -456,7 +507,7 @@ export class ConsultationService extends BaseService implements IConsultationSer
    * resource type is `Consultation`. Mis-typing the event to obtain coverage would be worse
    * than the absence — the same call this route's sibling `getGoverningWorkflow` makes.
    */
-  async listSelectableWorkflows(): Promise<SelectableConsultationWorkflowListResponse> {
+  async listSelectableWorkflows(departmentId?: string | null): Promise<SelectableConsultationWorkflowListResponse> {
     const tenantId = this.tenantId;
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
@@ -469,6 +520,12 @@ export class ConsultationService extends BaseService implements IConsultationSer
       throw new ServiceUnavailableException('Workflow selection is not available on this deployment');
     }
 
+    // TASK-1102 (OD-12) — with a department: its workflow set plus the tenant's. The id is a
+    // caller-supplied cross-aggregate reference, so it is tenant-checked first (404-over-403).
+    if (departmentId) {
+      await assertParentInScope(this.departmentRepository, departmentId, tenantId);
+      return this.workflowDispatchService.listSelectableForConsultation(tenantId, departmentId);
+    }
     return this.workflowDispatchService.listSelectableForConsultation(tenantId);
   }
 
@@ -1229,7 +1286,7 @@ export class ConsultationService extends BaseService implements IConsultationSer
     // violation must be a 400 rather than a 404 about a clinician the caller never named, and the
     // DEPARTMENT has to be settled before either, because it selects the schema the rest is
     // checked against.
-    const openContext = await this.resolveOpenContext(tenantId, request);
+    let openContext = await this.resolveOpenContext(tenantId, request);
     const { clinicianId: actingClinicianId, named: clinicianWasNamed } = await this.resolveActingClinician(tenantId, request, doctorId, openContext);
 
     await this.assertCrossAggregateRefsInTenant(tenantId, {
@@ -1251,6 +1308,21 @@ export class ConsultationService extends BaseService implements IConsultationSer
     // clinician through the context payload has proved exactly as little about that person.
     if (clinicianWasNamed) {
       await this.assertNamedClinicianMayOwnConsultation(tenantId, actingClinicianId);
+    }
+
+    // TASK-1102 AC-10 (OD-11) — the EFFECTIVE department: the requested one (request field or the
+    // context marker, tenant-checked just above) must be one of the clinician's departments; none
+    // requested ⇒ their default. Settled before the workflow gate and before any write, because it
+    // selects the workflow set, the open key and (D-W0-2 a′) the department every reader sees.
+    const effectiveDepartment = await this.resolveEffectiveDepartment(tenantId, actingClinicianId, openContext.departmentId ?? null);
+    if (effectiveDepartment && (effectiveDepartment.id ?? undefined) !== openContext.departmentId) {
+      // Only the DEFAULT can differ from what was requested. A context payload was validated
+      // against the schema of NO department; re-validate it against the one it will be written
+      // under — the same "the schema this consultation is written under" rule TASK-951 applies.
+      openContext =
+        request.context && Object.keys(request.context).length > 0
+          ? await this.resolveOpenContext(tenantId, { ...request, departmentId: effectiveDepartment.id ?? undefined } as OpenConsultationRequest)
+          : { ...openContext, departmentId: effectiveDepartment.id ?? undefined };
     }
 
     // point 6 — authorize the caller's workflow SELECTION here, before the
@@ -1304,7 +1376,18 @@ export class ConsultationService extends BaseService implements IConsultationSer
     // validated against the tenant's pinned schema and alias-matched through the visit-type
     // catalogue, and that one was neither. See `open-markers.ts` for why neither is stripped.
     const withVisitType = openContext.visitTypeKey ? withVisitTypeMarker(withLanguage, openContext.visitTypeKey) : withLanguage;
-    const metadata = openContext.externalRef ? withExternalRefMarker(withVisitType, openContext.externalRef) : withVisitType;
+    const withExternalRef = openContext.externalRef ? withExternalRefMarker(withVisitType, openContext.externalRef) : withVisitType;
+    // TASK-1102 AC-11 (OD-12) — the workflow set rule and the governing tier, for the EFFECTIVE
+    // department, before anything is written (a selection outside the department's and the
+    // tenant's sets is 400 `WORKFLOW_NOT_IN_DEPARTMENT`). Both markers ride the create path only.
+    const choice = await this.chooseGoverningWorkflow(tenantId, {
+      departmentId: openContext.departmentId ?? null,
+      workflowDefinitionSlug: request.workflowDefinitionSlug ?? null,
+      parentConsultationId: request.parentConsultationId ?? null,
+      visitType: readRecordedVisitType(withExternalRef),
+    });
+    const withSource = effectiveDepartment ? withDepartmentSource(withExternalRef, effectiveDepartment.source) : withExternalRef;
+    const metadata = choice ? withWorkflowTier(withSource, choice.workflowTier) : withSource;
     // The resolved encounter id: the schema-declared value, else one hand-posted under the same
     // marker key. `null` ⇒ the open key alone decides.
     const externalRef = readExternalRef(metadata);
@@ -1320,6 +1403,7 @@ export class ConsultationService extends BaseService implements IConsultationSer
         metadata,
         externalRef,
         openKey: { tenantId, doctorId: actingClinicianId, patientId: request.patientId, departmentId: openContext.departmentId ?? null },
+        workflowTier: choice?.workflowTier ?? null,
       },
       true,
     );
@@ -1640,6 +1724,8 @@ export class ConsultationService extends BaseService implements IConsultationSer
       externalPatientId: saved.patientId,
       // Already authorized; the dispatcher re-verifies rather than trusts.
       workflowDefinitionSlug: request.workflowDefinitionSlug,
+      // TASK-1102 — the selection's set tier, echoed on the dispatch result.
+      ...(input.workflowTier ? { workflowTier: input.workflowTier } : {}),
       // TASK-891 — threaded in, not re-read by the dispatcher (dispatch is best-effort by contract).
       parentConsultationId: saved.parentConsultationId ?? null,
       // TASK-951 §D-3 — the RECORDED visit type, read off the row, so the dispatcher's selector tag
@@ -2253,10 +2339,37 @@ export class ConsultationService extends BaseService implements IConsultationSer
     }
     assertEqualTenants(consultation, { tenantId });
 
+    // TASK-1102 (D-W0-2 a′) — the department is fixed at open: it may change only while the
+    // consultation is OPEN (no capture, nothing generated). Re-sending the current one is no change.
+    const departmentChanged = request.departmentId !== undefined && request.departmentId !== (consultation.departmentId ?? undefined);
+    if (departmentChanged && consultation.status !== ConsultationStatus.OPEN) {
+      throw new ConflictException({
+        message: 'The department of a consultation is fixed once it leaves OPEN (capture has started or a note exists).',
+        code: PersonalizationErrorCode.DEPARTMENT_FIXED_AT_OPEN,
+      });
+    }
+
     // Audit C-2 — a re-assigned department must live in the caller's tenant.
     // `assertParentInScope` throws NotFoundException on miss / cross-tenant.
     if (request.departmentId) {
       await assertParentInScope(this.departmentRepository, request.departmentId, tenantId);
+    }
+
+    // TASK-1102 — while OPEN: re-check membership (AC-10) and re-choose the governing workflow for
+    // the new department (OD-12; a kept explicit selection must be in its sets), before the write.
+    let departmentChoice: { workflowDefinitionSlug: string | null; workflowTier: WorkflowTier } | null = null;
+    let departmentEffective: EffectiveDepartment | null = null;
+    const selection = readWorkflowSelectionMarker(consultation.metadata);
+    if (departmentChanged && request.departmentId) {
+      departmentEffective = consultation.doctorId
+        ? await this.resolveEffectiveDepartment(tenantId, consultation.doctorId, request.departmentId)
+        : null;
+      departmentChoice = await this.chooseGoverningWorkflow(tenantId, {
+        departmentId: request.departmentId,
+        workflowDefinitionSlug: selection?.workflowDefinitionSlug ?? null,
+        parentConsultationId: consultation.parentConsultationId ?? null,
+        visitType: readRecordedVisitType(consultation.metadata),
+      });
     }
 
     if (request.appointmentDate !== undefined) {
@@ -2280,6 +2393,15 @@ export class ConsultationService extends BaseService implements IConsultationSer
       >[0]['metadata'];
     }
 
+    // TASK-1102 — re-stamp the department source and the governing tier (after the caller's
+    // `metadata` merge, so a PATCH cannot desync them from the department it just wrote).
+    if (departmentEffective) {
+      consultation.metadata = withDepartmentSource(consultation.metadata, departmentEffective.source) as typeof consultation.metadata;
+    }
+    if (departmentChoice) {
+      consultation.metadata = withWorkflowTier(consultation.metadata, departmentChoice.workflowTier) as typeof consultation.metadata;
+    }
+
     if (this.requestUserId) {
       consultation.updatedBy = this.requestUserId;
     }
@@ -2295,6 +2417,31 @@ export class ConsultationService extends BaseService implements IConsultationSer
       resourceId: id,
       data: { action: 'updateConsultation', fields: Object.keys(request ?? {}) },
     });
+
+    // TASK-1102 — AFTER the write, so a fresh governing run reads the new department. Best-effort
+    // by contract (the dispatcher never throws); the outcome is logged, PHI-free.
+    if (departmentChanged && this.workflowDispatchService?.redispatchForDepartmentChange) {
+      const redispatch = await this.workflowDispatchService.redispatchForDepartmentChange({
+        consultationId: id,
+        tenantId,
+        departmentId: updated.departmentId ?? null,
+        userId: updated.doctorId,
+        externalPatientId: updated.patientId,
+        workflowDefinitionSlug: selection?.workflowDefinitionSlug ?? null,
+        workflowTier: departmentChoice?.workflowTier ?? null,
+        parentConsultationId: updated.parentConsultationId ?? null,
+        visitType: readRecordedVisitType(updated.metadata),
+      });
+      this.logger.log({
+        message: 'Consultation department changed while OPEN — governing workflow re-chosen',
+        consultationId: id,
+        departmentId: updated.departmentId ?? null,
+        dispatched: redispatch.dispatched,
+        workflowDefinitionSlug: redispatch.workflowDefinitionSlug,
+        runId: redispatch.runId,
+        skippedReason: redispatch.skippedReason,
+      });
+    }
 
     // Map the FRESHLY-PERSISTED entity, not the stale pre-write one: the CAS
     // bumps `_version`, so returning `consultation` handed the caller version N
