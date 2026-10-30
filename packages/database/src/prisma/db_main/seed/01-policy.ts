@@ -16,6 +16,8 @@ import { Prisma } from '../../../generated/core-prisma-client/client';
  * Template Variables:
  * - ${user.id} - Current user's ID
  * - ${context.tenantId} - Request tenant context
+ * - ${context.departmentIds} - Departments the user administers in the request tenant (an array;
+ *   write it as `{ field: { in: '${context.departmentIds}' } }`)
  */
 
 // Policy scope enum values
@@ -658,7 +660,70 @@ export const DEFAULT_POLICIES: DefaultPolicy[] = [
       { action: 'read', subject: 'AgentTrajectory', conditions: { tenantId: '${context.tenantId}' } },
     ],
   },
+
+  // =========================================================================
+  // TENANT SCOPE POLICIES - Department administration (TASK-1102 AC-12, OD-3)
+  // =========================================================================
+  {
+    id: '00000000-0000-0000-0001-000000000090',
+    name: 'department-admin-manage',
+    description: 'Department Admin - manage the template bindings, house style and workflow set of the departments the user administers',
+    scope: PolicyScope.TENANT,
+    // `${context.departmentIds}` is filled by the PolicyEngine from the user's role assignments in
+    // the request tenant (`UserRoleAssignment.scopeOverrides.departmentIds`, D-W0-1 c); absent, it
+    // is `[]` and every rule below matches nothing. No rule reaches a TENANT-tier row, and the
+    // catalogs (templates, workflows) are read-only. CASL conditions are not enforced at the guard
+    // today (type-only verdicts), so the services ALSO call `assertMayManageDepartment` after the
+    // row lookup — these conditions are the declared intent and the shadow-mode signal.
+    rules: [
+      // A DEPARTMENT row is the department's own; a DOCTOR row bound to the department is a doctor's
+      // binding in it. A doctor's general binding (no department) is not the department's.
+      {
+        action: 'manage',
+        subject: 'DocumentTemplateAssignment',
+        conditions: { tenantId: '${context.tenantId}', scope: 'DEPARTMENT', scopeId: { in: '${context.departmentIds}' } },
+      },
+      {
+        action: 'manage',
+        subject: 'DocumentTemplateAssignment',
+        conditions: { tenantId: '${context.tenantId}', scope: 'DOCTOR', departmentId: { in: '${context.departmentIds}' } },
+      },
+      {
+        action: 'manage',
+        subject: 'WorkflowAssignment',
+        conditions: { tenantId: '${context.tenantId}', scope: 'DEPARTMENT', scopeId: { in: '${context.departmentIds}' } },
+      },
+      {
+        action: 'manage',
+        subject: 'DnaHouseStyle',
+        conditions: { tenantId: '${context.tenantId}', scope: 'DEPARTMENT', departmentId: { in: '${context.departmentIds}' } },
+      },
+      { action: 'read', subject: 'DocumentTemplate', conditions: { tenantId: '${context.tenantId}' } },
+      { action: 'read', subject: 'WorkflowDefinition', conditions: { tenantId: '${context.tenantId}' } },
+      { action: 'read', subject: 'Department', conditions: { tenantId: '${context.tenantId}', id: { in: '${context.departmentIds}' } } },
+    ],
+  },
 ];
+
+/** TASK-1102 — the policy the `DEPARTMENT_ADMIN` role carries. */
+export const DEPARTMENT_ADMIN_POLICY_NAME = 'department-admin-manage';
+
+/**
+ * TASK-1102 AC-12 (OD-3) — the `DEPARTMENT_ADMIN` role, a SYSTEM-tenant role every tenant reads
+ * through `SYSTEM_SHARED_READ_MODELS` (the same posture as TENANT_ADMIN / DOCTOR). Its departments
+ * are NOT on the role: each assignment names them in `scopeOverrides.departmentIds`, validated on
+ * write against the tenant's live departments. Defined here beside its policy; `03-role.ts` seeds it
+ * by listing it in its role set (see the TASK-1102 README, L-ROLE follow-up).
+ */
+export const DEPARTMENT_ADMIN_ROLE = {
+  id: '00000000-0000-0000-0000-000000000013',
+  name: 'DEPARTMENT_ADMIN',
+  description: 'Department administrator - manages the template bindings, house style and workflow set of the departments they administer',
+  externalName: 'Department Administrator',
+  isSystemRole: true,
+  parentRoleId: null,
+  policies: [DEPARTMENT_ADMIN_POLICY_NAME, 'user-profile-own'],
+};
 
 export const seedPolicy = async (client: CorePrismaClient) => {
   console.log('Seeding policies...');

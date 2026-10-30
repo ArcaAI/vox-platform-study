@@ -1,4 +1,4 @@
-import { Inject, Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, BadRequestException, NotFoundException, Optional } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -17,6 +17,7 @@ import { AssignUserDepartmentRequest, SetUserDepartmentsRequest, UpdateUserDepar
 import { UserDepartmentDtoMapper } from './user-department.dto.mapper';
 import { BaseService, assertParentInScope, isSuperAdmin } from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
+import { PolicyEngine } from '../../../authorization/policy.engine';
 
 /**
  * Tenant-scoped service for user ↔ department assignments.
@@ -45,6 +46,9 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
     // login lookup that must bypass the tenant-scope `$extends` (no CLS tenant
     // yet), mirroring `UserRoleAssignmentService`'s baseClient access.
     @Inject('CORE_DATABASE_SERVICE') private readonly databaseService: CoreDatabaseService,
+    // TASK-1102 (D-W0-1 c) — every membership write drops the user's cached abilities. Optional
+    // for the positional append; `AuthorizationModule` is global in the gateway.
+    @Optional() private readonly policyEngine?: PolicyEngine,
   ) {
     super(eventEmitter, clsService, ResourceType.UserDepartment);
   }
@@ -177,6 +181,7 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
       createdAt: saved.createdAt,
       data: { userId, departmentId, isPrimary },
     });
+    await this.invalidateAbilities(userId);
 
     return UserDepartmentDtoMapper.toResponse(saved, { name: department.name, code: department.code });
   }
@@ -204,6 +209,10 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
       limit: 500,
     });
     const currentDeptIds = new Set(current.map((a) => a.departmentId));
+
+    // The reconcile below clears every default before setting the requested one, so a call that
+    // names no primary removes the default whenever the user had one (OD-11 ii, auto-promote).
+    const hadDefault = current.some((assignment) => assignment.isPrimary);
 
     // Remove memberships that are no longer wanted.
     for (const assignment of current) {
@@ -268,6 +277,12 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
       page: 1,
       limit: 500,
     });
+    // OD-11 ii — the reconcile removed the default and no new one was named: a lone remaining
+    // membership becomes the default.
+    if (hadDefault && !primaryDepartmentId) {
+      await this.promoteLoneMembership(finalAssignments);
+    }
+    await this.invalidateAbilities(userId);
     // `toResponse` now takes an optional label arg, so it can no
     // longer be passed straight to `Array.map` (which would forward the index).
     return finalAssignments.map((assignment) => UserDepartmentDtoMapper.toResponse(assignment));
@@ -304,6 +319,7 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
       resourceId: updated.id,
       data: { ...entity.changes, previousVersion, newVersion: updated.version },
     });
+    await this.invalidateAbilities(entity.userId);
 
     return UserDepartmentDtoMapper.toResponse(updated);
   }
@@ -323,7 +339,40 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
       data: { userId: entity.userId, departmentId: entity.departmentId },
     });
 
+    // OD-11 ii — removing the default with exactly one membership left promotes that one.
+    if (entity.isPrimary) {
+      const remaining = await this.userDepartmentRepository.findAll({
+        where: { tenantId, userId: entity.userId },
+        page: 1,
+        limit: 2,
+      });
+      await this.promoteLoneMembership(remaining);
+    }
+    await this.invalidateAbilities(entity.userId);
+
     return UserDepartmentDtoMapper.toResponse(deleted);
+  }
+
+  /**
+   * OD-11 ii (TASK-1102) — when exactly one membership is left and it is not the default, make it
+   * the default. Two or more left: nothing is promoted (the user then has no default, and an open
+   * without a department answers 400 `DEPARTMENT_REQUIRED`).
+   */
+  private async promoteLoneMembership(remaining: UserDepartmentEntity[]): Promise<void> {
+    if (remaining.length !== 1) return;
+    const [lone] = remaining;
+    if (!lone || lone.isPrimary) return;
+    lone.isPrimary = true;
+    const promoted = await this.userDepartmentRepository.update(lone.id, lone);
+    this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+      resourceId: promoted.id,
+      data: { userId: lone.userId, departmentId: lone.departmentId, isPrimary: true, reason: 'auto-promoted-lone-membership' },
+    });
+  }
+
+  /** Drop the user's cached abilities after a membership write (TASK-1102). */
+  private async invalidateAbilities(userId: string): Promise<void> {
+    await this.policyEngine?.invalidateUser(userId);
   }
 
   /**

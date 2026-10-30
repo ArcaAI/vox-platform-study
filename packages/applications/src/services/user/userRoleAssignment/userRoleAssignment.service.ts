@@ -19,11 +19,12 @@ import {
   RoleMemberRow,
   RoleMembersResult,
 } from './IUserRoleAssignmentService';
-import { CreateUserRoleAssignmentRequest, UpdateUserRoleAssignmentRequest } from './dto';
+import { CreateUserRoleAssignmentRequest, RoleAssignmentScopeOverridesRequest, UpdateUserRoleAssignmentRequest } from './dto';
 import { BaseService, FetchResponse, PaginatedQuery, withFormattedCountProps, withFormattedPaginatedProps } from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
 import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { SUPER_ADMIN_ROLE } from '../../tenant/constants';
+import { PolicyEngine } from '../../../authorization/policy.engine';
 
 /** Raw joined shape of the members query (module-private). */
 interface RoleMemberJoinRow {
@@ -59,6 +60,10 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
     // `maxUsers` SEAT quota when an assignment adds a NEW distinct member to the
     // tenant (kill-switch-gated, no-op when OFF).
     @Optional() @Inject(IEntitlementsService) private readonly entitlements?: IEntitlementsService,
+    // TASK-1102 (D-W0-1 c) — every assignment write drops the user's cached abilities so a grant
+    // or revocation is not stale for the 300 s ability TTL. Optional only for the positional
+    // append; `AuthorizationModule` is global in the gateway, so it always resolves there.
+    @Optional() private readonly policyEngine?: PolicyEngine,
   ) {
     super(eventEmitter, clsService, ResourceType.UserRoleAssignment);
   }
@@ -185,6 +190,9 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
       effectiveTenantId = callerTenantId;
     }
 
+    // TASK-1102 — reject a department outside the assignment tenant BEFORE any write.
+    const departmentIds = await this.validateDepartmentIds(request.scopeOverrides, effectiveTenantId);
+
     // A "seat" = a distinct user with an ENABLED
     // assignment in the tenant. Adding an assignment for a user who is NOT yet
     // an active member consumes a new seat; granting an additional role to an
@@ -208,18 +216,21 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
         },
       });
       const restored = await this.userRoleAssignmentRepository.restore(existing.id, this.requestUser?.id);
+      if (departmentIds) await this.writeDepartmentIds(restored.id, departmentIds);
       this.broadcastSysEvent(SysEventType.ResourceCreated, {
         resourceId: restored.id,
         createdAt: restored.createdAt,
-        data: restored.toObject() as object,
+        data: { ...(restored.toObject() as object), ...(departmentIds ? { scopeOverrides: { departmentIds } } : {}) },
       });
+      await this.invalidateAbilities(restored.userId);
       return restored;
     } catch (e) {
       if (!(e instanceof DataNotFoundException)) throw e;
     }
 
+    const { scopeOverrides: _scopeOverrides, ...assignmentProps } = request;
     const newUserRoleAssignment = UserRoleAssignmentFactory.CreateUserRoleAssignment({
-      ...request,
+      ...assignmentProps,
       tenantId: effectiveTenantId,
       userId: request.userId,
       roleId: request.roleId,
@@ -232,11 +243,14 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
       throw new InternalServerErrorException(`Failed to create UserRoleAssignmentEntity: ${request}`);
     }
 
+    if (departmentIds) await this.writeDepartmentIds(userRoleAssignment.id, departmentIds);
+
     this.broadcastSysEvent(SysEventType.ResourceCreated, {
       resourceId: userRoleAssignment.id,
       createdAt: userRoleAssignment.createdAt,
-      data: userRoleAssignment.toObject() as object,
+      data: { ...(userRoleAssignment.toObject() as object), ...(departmentIds ? { scopeOverrides: { departmentIds } } : {}) },
     });
+    await this.invalidateAbilities(request.userId);
     return userRoleAssignment;
   }
 
@@ -481,20 +495,30 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
 
   async update(id: EntityId, request: UpdateUserRoleAssignmentRequest): Promise<UserRoleAssignmentEntity> {
     const userRoleAssignment = await this.userRoleAssignmentRepository.findById(id);
+    const previousUserId = userRoleAssignment.userId;
+
+    // `scopeOverrides` is not an entity field (the entity does not surface the JSON column), so it
+    // is validated and written separately; the rest goes through change tracking as before.
+    const { scopeOverrides, ...entityChanges } = request;
+    const departmentIds = await this.validateDepartmentIds(scopeOverrides, userRoleAssignment.tenantId);
 
     const previousData = userRoleAssignment.toObject();
-    this.updateEntity(userRoleAssignment, request);
+    await this.updateEntity(userRoleAssignment, entityChanges);
 
-    if (!userRoleAssignment.hasChanges) {
+    if (!userRoleAssignment.hasChanges && !departmentIds) {
       throw new ArgumentInvalidException(`No changes to write to.`);
     }
-    const updatedUserRoleAssignment = await this.userRoleAssignmentRepository.update(id, userRoleAssignment);
+    const updatedUserRoleAssignment = userRoleAssignment.hasChanges
+      ? await this.userRoleAssignmentRepository.update(id, userRoleAssignment)
+      : userRoleAssignment;
+    if (departmentIds) await this.writeDepartmentIds(id, departmentIds);
 
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
       resourceId: updatedUserRoleAssignment.id,
-      data: userRoleAssignment.changes,
+      data: { ...userRoleAssignment.changes, ...(departmentIds ? { scopeOverrides: { departmentIds } } : {}) },
       previousData,
     });
+    await this.invalidateAbilities(previousUserId, updatedUserRoleAssignment.userId);
     return updatedUserRoleAssignment;
   }
 
@@ -505,6 +529,59 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
       resourceId: userRoleAssignment.id,
       data: userRoleAssignment.toObject() as object,
     });
+    await this.invalidateAbilities(userRoleAssignment.userId);
     return userRoleAssignment;
+  }
+
+  /**
+   * TASK-1102 (D-W0-1 c) — every `scopeOverrides.departmentIds` entry must be a LIVE department of
+   * the assignment's tenant. Unknown and foreign ids are both a 400 (the caller named them; there
+   * is no existence to hide in its own write). Returns the deduplicated list, or null when the
+   * request does not touch `departmentIds`.
+   */
+  private async validateDepartmentIds(
+    scopeOverrides: RoleAssignmentScopeOverridesRequest | undefined,
+    tenantId: string | null,
+  ): Promise<string[] | null> {
+    const requested = scopeOverrides?.departmentIds;
+    if (requested === undefined || requested === null) return null;
+    const ids = Array.from(new Set(requested));
+    if (ids.length === 0) return ids;
+    if (!tenantId) {
+      throw new ArgumentInvalidException('scopeOverrides.departmentIds requires a tenant-scoped assignment.');
+    }
+    const live = (await this.databaseService.baseClient.department.findMany({
+      where: { id: { in: ids }, tenantId, resourceStatus: ResourceStatusType.ENABLED },
+      select: { id: true },
+    })) as Array<{ id: string }>;
+    const found = new Set(live.map((department) => department.id));
+    const unknown = ids.filter((departmentId) => !found.has(departmentId));
+    if (unknown.length > 0) {
+      throw new ArgumentInvalidException(`scopeOverrides.departmentIds names departments that are not live in this tenant: ${unknown.join(', ')}`);
+    }
+    return ids;
+  }
+
+  /**
+   * Merge `departmentIds` into the row's `scopeOverrides` JSON, keeping its other keys. The entity
+   * does not carry the column, so this is a direct write on a row the caller already resolved
+   * through the tenant-scoped repository.
+   */
+  private async writeDepartmentIds(id: EntityId, departmentIds: string[]): Promise<void> {
+    const current = (await this.databaseService.baseClient.userRoleAssignment.findUnique({
+      where: { id },
+      select: { scopeOverrides: true },
+    })) as { scopeOverrides: unknown } | null;
+    const existing = current?.scopeOverrides;
+    const base = existing && typeof existing === 'object' && !Array.isArray(existing) ? (existing as Record<string, unknown>) : {};
+    const scopeOverrides = { ...base, departmentIds };
+    await this.databaseService.baseClient.userRoleAssignment.update({ where: { id }, data: { scopeOverrides } });
+  }
+
+  /** Drop the cached abilities of every user the write touched (TASK-1102). */
+  private async invalidateAbilities(...userIds: Array<string | null | undefined>): Promise<void> {
+    if (!this.policyEngine) return;
+    const unique = Array.from(new Set(userIds.filter((userId): userId is string => typeof userId === 'string' && userId.length > 0)));
+    await Promise.all(unique.map((userId) => this.policyEngine!.invalidateUser(userId)));
   }
 }

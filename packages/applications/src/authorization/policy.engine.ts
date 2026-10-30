@@ -202,6 +202,12 @@ export interface PolicyContext {
   userId: string;
   tenantId?: string;
   params?: Record<string, unknown>;
+  /**
+   * TASK-1102 (D-W0-1 c) — the departments the user administers in `tenantId`, read by
+   * `loadUserPolicies` from the `scopeOverrides.departmentIds` of the user's role assignments in
+   * that tenant. Callers never supply it; the cache key stays `userId:tenantId`.
+   */
+  departmentIds?: string[];
 }
 
 /**
@@ -210,6 +216,26 @@ export interface PolicyContext {
 interface ScopeOverrides {
   additionalRules?: PolicyRule[];
   excludedPolicies?: string[];
+  /** TASK-1102 — the departments a `DEPARTMENT_ADMIN` assignment administers. */
+  departmentIds?: unknown;
+}
+
+/**
+ * The department ids named by the assignments of `tenantId` (deduplicated, strings only).
+ * SYSTEM-tier assignments never contribute: department ids belong to one customer tenant.
+ */
+function departmentIdsForTenant(assignments: Array<{ tenantId: string; scopeOverrides: unknown }>, tenantId: string | undefined): string[] {
+  if (!tenantId || tenantId === SYSTEM_TENANT_ID) return [];
+  const ids = new Set<string>();
+  for (const assignment of assignments) {
+    if (assignment.tenantId !== tenantId) continue;
+    const raw = (assignment.scopeOverrides as ScopeOverrides | null)?.departmentIds;
+    if (!Array.isArray(raw)) continue;
+    for (const id of raw) {
+      if (typeof id === 'string' && id.length > 0) ids.add(id);
+    }
+  }
+  return Array.from(ids);
 }
 
 /**
@@ -576,6 +602,10 @@ export class PolicyEngine {
     // Create role map for quick lookup
     const roleMap = new Map(roles.map((r) => [r.id, r]));
 
+    // TASK-1102 — `${context.departmentIds}` resolves from the rows already loaded above, only
+    // the request tenant's. Absent = `[]`, so a department-limited rule matches nothing.
+    const ruleContext: PolicyContext = { ...context, departmentIds: departmentIdsForTenant(directAssignments, context.tenantId) };
+
     // 3. Collect all rules from all policies
     const allRules: PolicyRule[] = [];
     const processedPolicies = new Set<string>();
@@ -588,18 +618,18 @@ export class PolicyEngine {
 
       if (role) {
         // Process role's policies
-        this.collectPoliciesFromRole(role, allRules, processedPolicies, excludedPolicies, context);
+        this.collectPoliciesFromRole(role, allRules, processedPolicies, excludedPolicies, ruleContext);
 
         // Process inherited policies from parent role
         if (role.ParentRole) {
-          this.collectPoliciesFromRole(role.ParentRole, allRules, processedPolicies, excludedPolicies, context);
+          this.collectPoliciesFromRole(role.ParentRole, allRules, processedPolicies, excludedPolicies, ruleContext);
         }
       }
 
       // Apply scope overrides (additional rules)
       if (scopeOverrides?.additionalRules) {
         for (const rule of scopeOverrides.additionalRules) {
-          allRules.push(this.resolveRule(rule, context));
+          allRules.push(this.resolveRule(rule, ruleContext));
         }
       }
     }
@@ -677,6 +707,8 @@ export class PolicyEngine {
    * - ${user.id} - Current user's ID
    * - ${user.tenantId} - Current user's tenant ID
    * - ${context.tenantId} - Request tenant context
+   * - ${context.departmentIds} - Departments the user administers in the request tenant (an
+   *   array; use it as `{ field: { in: '${context.departmentIds}' } }`)
    * - ${params.xxx} - Route parameters
    */
   private resolveVariable(template: string, context: PolicyContext): unknown {
@@ -686,6 +718,7 @@ export class PolicyEngine {
       'user.id': context.userId,
       'user.tenantId': context.tenantId,
       'context.tenantId': context.tenantId,
+      'context.departmentIds': context.departmentIds ?? [],
     };
 
     // Add params to variables

@@ -3,3 +3,4 @@ export * from './createUserRoleAssignment.request';
 export * from './paginatedUserRoleAssignment.response';
 export * from './userRoleAssignment.response';
 export * from './updateUserRoleAssignment.request';
+export * from './roleAssignmentScopeOverrides.request';
