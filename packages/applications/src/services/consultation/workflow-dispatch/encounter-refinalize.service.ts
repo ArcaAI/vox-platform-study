@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { HttpException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
-import { ConsultationProcessing, ConsultationRepository, ContextItemRepository, DnaWritingStyleReportRepository } from '@arcaai/domains';
+import {
+  ConsultationProcessing,
+  ConsultationRepository,
+  ContextItemRepository,
+  DnaHouseStyleRepository,
+  DnaWritingStyleReportRepository,
+} from '@arcaai/domains';
 import { createWorkerSession } from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
 import { SecretsService } from '../../baseServices/_meta/secrets';
@@ -31,6 +37,7 @@ import {
   transcriptFinalPending,
   type SessionFinalKind,
 } from './encounter-refinalize';
+import { IWritingStyleResolutionService } from '../../personalization/contracts';
 import { IConsultationWorkflowDispatchService } from './IConsultationWorkflowDispatchService';
 import { rebuildAuthoredContext, resolveHarnessRedactionRules } from './refinalize-start-context';
 
@@ -122,6 +129,11 @@ export class EncounterRefinalizeService {
     @Optional() @Inject(ConfigResolver) private readonly configResolver?: ConfigResolver,
     @Optional() @Inject(DnaWritingStyleReportRepository) private readonly dnaReportRepository?: DnaWritingStyleReportRepository,
     @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
+    // TASK-1102 AC-9 — the redaction rules come from the same tier-chain profile as the prompt's style.
+    @Optional()
+    @Inject(IWritingStyleResolutionService)
+    private readonly writingStyles?: Pick<IWritingStyleResolutionService, 'resolveWritingStyle'>,
+    @Optional() @Inject(DnaHouseStyleRepository) private readonly houseStyleRepository?: DnaHouseStyleRepository,
   ) {}
 
   /** The stop trigger: a session final folded new speech into the FULL_TRANSCRIPT. */
@@ -484,7 +496,13 @@ export class EncounterRefinalizeService {
     }
 
     const redactionRules = await resolveHarnessRedactionRules(
-      { configResolver: this.configResolver, dnaReportRepository: this.dnaReportRepository, secretsService: this.secretsService },
+      {
+        configResolver: this.configResolver,
+        writingStyles: this.writingStyles,
+        dnaReportRepository: this.dnaReportRepository,
+        houseStyleRepository: this.houseStyleRepository,
+        secretsService: this.secretsService,
+      },
       consultation,
     );
     try {

@@ -8,7 +8,11 @@
  * |---|---|---|
  * | `ExpectedNoteTemplateService.forConsultation` (composer + conformance) | the workflow's visit-branch template, else `null` | the same, through the resolver |
  * | the live lane (`ensureTemplateResolved`) | `resolveForGeneration(tenant, laneSlug)` | `resolveForConsultation(subject, { laneSlug })` |
- * | edit-capture (`resolveDiffTemplate`) | `resolveForGeneration(tenant)` | `resolveForConsultation(subject)` |
+ * | edit-capture (`resolveDiffTemplate`) | `resolveForGeneration(tenant)` | `ExpectedNoteTemplateService.resolutionForConsultation(subject)` — the generation-path template, i.e. the live lane's `resolveForGeneration(tenant, laneSlug)` (W4 B6, deliberate) |
+ *
+ * The edit-capture row is the one DELIBERATE change (W4 B6): the diff now keys on the template the
+ * note was generated against, so with no rows it follows the workflow's visit-branch template rather
+ * than the tenant default (which re-keyed a department workflow's note, OD-1 S2).
  *
  * The table crosses every catalog state the W0 Q5 fixtures exercise: the workflow's template
  * servable / DRAFT / unpinned / missing, a tenant default present / absent, no workflow at all,
@@ -124,10 +128,11 @@ describe('TASK-1102 AC-3 — zero rows, no choice: every caller resolves exactly
     expect(shapeOf(after)).toEqual(shapeOf(before));
   });
 
-  it.each(CASES.map((c) => [label(c), c] as const))('edit-capture diff — %s', async (_label, c) => {
-    const { templates, resolver, consultation } = fixture(c);
-    const before = await templates.resolveForGeneration(TENANT);
-    const after = await resolver.resolveForConsultation(personalizationSubjectOf(consultation));
-    expect(after.compiled).toEqual(before.compiled);
+  it.each(CASES.map((c) => [label(c), c] as const))('edit-capture diff keys on the generation-path template (W4 B6) — %s', async (_label, c) => {
+    const { templates, wired, consultation } = fixture(c);
+    const laneSlug = c.assignmentSlug ? (c.visitType === 'revisit' ? REVISIT : NEW_VISIT) : null;
+    const generation = await templates.resolveForGeneration(TENANT, laneSlug ?? undefined);
+    const diff = await wired.resolutionForConsultation(consultation);
+    expect(diff?.resolved.compiled).toEqual(generation.compiled);
   });
 });

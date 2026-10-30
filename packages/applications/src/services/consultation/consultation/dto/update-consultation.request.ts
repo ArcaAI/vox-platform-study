@@ -24,10 +24,15 @@ export class UpdateConsultationRequest {
   @IsDateString()
   appointmentDate?: string;
 
-  @ApiPropertyOptional({ description: 'Department ID (from Department lookup table)' })
+  @ApiPropertyOptional({
+    description:
+      "Department ID (from Department lookup table). Changeable only while the consultation is OPEN. `null` re-resolves the doctor's default department.",
+    type: String,
+    nullable: true,
+  })
   @IsOptional()
   @IsString()
-  departmentId?: string;
+  departmentId?: string | null;
 
   @ApiPropertyOptional({ description: 'Additional metadata (shallow-merged with existing metadata)' })
   @IsOptional()

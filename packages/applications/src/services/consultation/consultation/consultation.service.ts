@@ -2392,7 +2392,7 @@ export class ConsultationService extends BaseService implements IConsultationSer
     //
     // W4 B2 — `departmentId: null` (it passes `@IsOptional`) means "re-resolve the default
     // department", by the open rule; it never clears the department past the membership check.
-    const requestedDepartmentId = request.departmentId as string | null | undefined;
+    const requestedDepartmentId = request.departmentId;
     const currentDepartmentId = consultation.departmentId ?? null;
     let departmentEffective: EffectiveDepartment | null = null;
     let targetDepartmentId: string | null = currentDepartmentId;
