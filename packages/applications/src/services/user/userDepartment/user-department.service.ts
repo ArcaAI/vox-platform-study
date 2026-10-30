@@ -181,6 +181,11 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
       createdAt: saved.createdAt,
       data: { userId, departmentId, isPrimary },
     });
+    // W4 B5 (OD-11 ii) — a FIRST membership is the default: a single-department doctor must not get
+    // `DEPARTMENT_REQUIRED` at open just because the assign did not say `isPrimary`.
+    if (!isPrimary) {
+      saved = (await this.promoteLoneMembership(await this.liveMemberships(tenantId, userId))) ?? saved;
+    }
     await this.invalidateAbilities(userId);
 
     return UserDepartmentDtoMapper.toResponse(saved, { name: department.name, code: department.code });
@@ -209,10 +214,6 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
       limit: 500,
     });
     const currentDeptIds = new Set(current.map((a) => a.departmentId));
-
-    // The reconcile below clears every default before setting the requested one, so a call that
-    // names no primary removes the default whenever the user had one (OD-11 ii, auto-promote).
-    const hadDefault = current.some((assignment) => assignment.isPrimary);
 
     // Remove memberships that are no longer wanted.
     for (const assignment of current) {
@@ -277,9 +278,9 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
       page: 1,
       limit: 500,
     });
-    // OD-11 ii — the reconcile removed the default and no new one was named: a lone remaining
-    // membership becomes the default.
-    if (hadDefault && !primaryDepartmentId) {
+    // OD-11 ii (W4 B5) — no default was named: a lone remaining membership becomes the default,
+    // whether the reconcile removed the old default or the user never had one.
+    if (!primaryDepartmentId) {
       await this.promoteLoneMembership(finalAssignments);
     }
     await this.invalidateAbilities(userId);
@@ -313,12 +314,17 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
     }
 
     const previousVersion = entity.version;
-    const updated = await this.userDepartmentRepository.updateWithVersion(id, entity, dto.expectedVersion);
+    let updated = await this.userDepartmentRepository.updateWithVersion(id, entity, dto.expectedVersion);
 
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
       resourceId: updated.id,
       data: { ...entity.changes, previousVersion, newVersion: updated.version },
     });
+    // W4 B5 (OD-11 ii) — demoting the user's ONLY membership leaves them with no default; it is
+    // promoted straight back (with two or more, the user then has no default until one is named).
+    if (dto.isPrimary === false) {
+      updated = (await this.promoteLoneMembership(await this.liveMemberships(tenantId, entity.userId))) ?? updated;
+    }
     await this.invalidateAbilities(entity.userId);
 
     return UserDepartmentDtoMapper.toResponse(updated);
@@ -358,16 +364,22 @@ export class UserDepartmentService extends BaseService implements IUserDepartmen
    * the default. Two or more left: nothing is promoted (the user then has no default, and an open
    * without a department answers 400 `DEPARTMENT_REQUIRED`).
    */
-  private async promoteLoneMembership(remaining: UserDepartmentEntity[]): Promise<void> {
-    if (remaining.length !== 1) return;
+  private async promoteLoneMembership(remaining: UserDepartmentEntity[] | null | undefined): Promise<UserDepartmentEntity | null> {
+    if (!remaining || remaining.length !== 1) return null;
     const [lone] = remaining;
-    if (!lone || lone.isPrimary) return;
+    if (!lone || lone.isPrimary) return null;
     lone.isPrimary = true;
     const promoted = await this.userDepartmentRepository.update(lone.id, lone);
     this.broadcastSysEvent(SysEventType.ResourceUpdated, {
       resourceId: promoted.id,
       data: { userId: lone.userId, departmentId: lone.departmentId, isPrimary: true, reason: 'auto-promoted-lone-membership' },
     });
+    return promoted;
+  }
+
+  /** The user's live memberships in the tenant — two are enough to know it is not a lone one. */
+  private async liveMemberships(tenantId: string, userId: string): Promise<UserDepartmentEntity[]> {
+    return (await this.userDepartmentRepository.findAll({ where: { tenantId, userId }, page: 1, limit: 2 })) ?? [];
   }
 
   /** Drop the user's cached abilities after a membership write (TASK-1102). */
