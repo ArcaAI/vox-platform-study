@@ -12,10 +12,10 @@ import threading
 from hope_env import first_real_secret
 from temporalio.client import Client, Interceptor
 from temporalio.contrib.pydantic import pydantic_data_converter
-from temporalio.converter import DataConverter
+from temporalio.converter import DataConverter, DefaultFailureConverterWithEncodedAttributes
 
 from harness.core.config import (
-    _DEPLOYED_ENVIRONMENTS,
+    _LOCAL_ENVIRONMENTS,
     Settings,
     get_settings,
     payload_encryption_problem,
@@ -60,7 +60,7 @@ def assert_payload_encryption_deployable(settings: Settings) -> None:
     problem = payload_encryption_problem(settings)
     if problem is None:
         return
-    if settings.environment in _DEPLOYED_ENVIRONMENTS:
+    if settings.environment not in _LOCAL_ENVIRONMENTS:
         raise PayloadEncryptionConfigError(f"refusing to start: {problem}")
 
 
@@ -122,7 +122,14 @@ def build_data_converter(settings: Settings | None = None) -> DataConverter:
     problem = payload_encryption_problem(settings)
     if problem is not None:
         raise PayloadEncryptionConfigError(problem)
-    return dataclasses.replace(pydantic_data_converter, payload_codec=_payload_codec(settings))
+    # TASK-1108 security review: the DEFAULT failure converter leaves a failure's `message` and
+    # `stack_trace` in clear (only its details pass through the codec), so an exception text
+    # carrying input values would reach Temporal unencrypted. Encode those attributes too.
+    return dataclasses.replace(
+        pydantic_data_converter,
+        payload_codec=_payload_codec(settings),
+        failure_converter_class=DefaultFailureConverterWithEncodedAttributes,
+    )
 
 
 def _warn_disabled_once(settings: Settings) -> None:

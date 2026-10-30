@@ -206,3 +206,34 @@ class TestFactory:
         monkeypatch.setattr(client_module.Client, "connect", _connect)
         with pytest.raises(PayloadEncryptionConfigError):
             await get_temporal_client(Settings())
+
+
+class TestSecurityReviewTask1108:
+    """TASK-1108 security review — failure messages and unlisted environments."""
+
+    def test_failure_messages_and_stack_traces_go_through_the_codec(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The default failure converter leaves `message` / `stack_trace` in clear; an
+        # exception text carrying input values would reach Temporal unencrypted.
+        from temporalio.converter import DefaultFailureConverterWithEncodedAttributes
+
+        _vault_env(monkeypatch)
+        dc = build_data_converter(Settings())
+        assert dc.failure_converter_class is DefaultFailureConverterWithEncodedAttributes
+
+    @pytest.mark.parametrize("environment", ["dev", "qa", "uat", "preprod", "sandbox"])
+    def test_an_unlisted_environment_counts_as_deployed(
+        self, environment: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Allow-list, not deny-list: `off` is honoured only in development / test.
+        monkeypatch.setenv("HARNESS_CLAIM_CHECK_STORE", "s3")
+        monkeypatch.setenv("HARNESS_ENVIRONMENT", environment)
+        monkeypatch.setenv("HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION", "off")
+        with pytest.raises(ValidationError, match="HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION"):
+            Settings()
+
+    def test_test_environment_may_turn_it_off(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("HARNESS_ENVIRONMENT", "test")
+        monkeypatch.setenv("HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION", "off")
+        assert Settings().payload_encryption.mode == "off"

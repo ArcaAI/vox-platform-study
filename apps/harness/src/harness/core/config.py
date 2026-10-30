@@ -19,6 +19,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # is treated as single-process and allowed.
 _DEPLOYED_ENVIRONMENTS = frozenset({"production", "prod", "staging"})
 
+# TASK-1108 security review — the ONLY environments where Temporal payload encryption may be
+# off. An allow-list, not the deny-list above: an environment name nobody anticipated
+# ("dev", "qa", "uat", …) is treated as deployed and refused.
+_LOCAL_ENVIRONMENTS = frozenset({"development", "test"})
+
 if TYPE_CHECKING:
     from harness.eval.config import JudgeConfig
 
@@ -1026,7 +1031,7 @@ class Settings(BaseSettings):
         object can be mutated after validation.
         """
         problem = payload_encryption_problem(self)
-        if problem is not None and self.environment in _DEPLOYED_ENVIRONMENTS:
+        if problem is not None and self.environment not in _LOCAL_ENVIRONMENTS:
             raise ValueError(problem)
         return self
 
