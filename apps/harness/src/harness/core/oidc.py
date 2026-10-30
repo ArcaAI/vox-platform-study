@@ -2,65 +2,48 @@
 
 The codec server decrypts PHI for a browser caller; the Temporal UI forwards the user's OIDC
 access token (``TEMPORAL_CODEC_PASS_ACCESS_TOKEN=true``) and this module decides whether it
-is genuine. It is deliberately small and built on ``cryptography`` (already a declared harness
-dependency) rather than a JWT library, so the accepted surface is exactly what is listed here:
+is genuine. Signature and registered-claim validation is PyJWT's (``jwt.decode``); this module
+adds the policy around it:
 
-* JWS compact serialization only; ``crit`` headers are refused.
 * Asymmetric algorithms only, from a configured allow-list that may never contain ``none``
   or an HMAC algorithm (the public-key-as-HMAC-secret confusion attack): RS256/384/512,
-  PS256/384/512, ES256/384/512.
+  PS256/384/512, ES256/384/512. The allow-list is what ``jwt.decode`` receives.
+* ``crit`` headers are refused.
 * A ``kid`` is required and must name a JWK of the right type (and curve) in the IdP's JWKS;
   a JWK that pins ``alg`` must match the token's ``alg``; a JWK with ``use`` other than
   ``sig`` is ignored.
 * ``iss`` must equal the configured issuer; ``aud`` (string or list) must contain the
-  configured audience; ``exp`` is required; ``nbf`` / ``iat`` are honoured; all with a
-  bounded leeway. ``sub`` is required (it is the audited principal).
+  configured audience; ``exp``, ``iss``, ``aud`` and ``sub`` are required; ``nbf`` / ``iat``
+  are honoured; all with a bounded leeway. ``sub`` is the audited principal.
 
-JWKS: fetched lazily, cached for ``jwks_cache_ttl_s``; an unknown ``kid`` triggers ONE refetch,
-at most every ``jwks_min_refresh_interval_s`` (so garbage tokens cannot hammer the IdP). If a
-refetch fails the cached keys keep serving; with no cached keys the verifier raises
-:class:`JwksUnavailable` (a server-side 503, not the caller's 401).
+JWKS: fetched asynchronously (``httpx``; ``jwt.PyJWKClient`` uses blocking ``urllib`` and
+would stall the event loop), cached for ``jwks_cache_ttl_s``; an unknown ``kid`` triggers ONE
+refetch, at most every ``jwks_min_refresh_interval_s`` (so garbage tokens cannot hammer the
+IdP). If a refetch fails the cached keys keep serving; with no cached keys the verifier raises
+:class:`JwksUnavailable` (a server-side 503, not the caller's 401). Each JWK becomes a key via
+``jwt.PyJWK``.
 """
 
 from __future__ import annotations
 
 import asyncio
-import base64
-import binascii
-import json
 import time
 from collections.abc import Awaitable, Callable, Iterable
 from typing import Any
 
 import httpx
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
-from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+import jwt
 
 from harness.core.logging import get_logger
 
 logger = get_logger(__name__)
 
-_HASHES: dict[str, type[hashes.HashAlgorithm]] = {
-    "256": hashes.SHA256,
-    "384": hashes.SHA384,
-    "512": hashes.SHA512,
-}
-_EC_CURVES: dict[str, tuple[str, int]] = {  # alg -> (JWK crv, coordinate bytes)
-    "ES256": ("P-256", 32),
-    "ES384": ("P-384", 48),
-    "ES512": ("P-521", 66),
-}
-_CURVE_OBJECTS: dict[str, ec.EllipticCurve] = {
-    "P-256": ec.SECP256R1(),
-    "P-384": ec.SECP384R1(),
-    "P-521": ec.SECP521R1(),
-}
 SUPPORTED_ALGORITHMS = frozenset(
     {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"}
 )
+_EC_CURVES = {"ES256": "P-256", "ES384": "P-384", "ES512": "P-521"}
 _MAX_TOKEN_BYTES = 16_384
+_REQUIRED_CLAIMS = ["exp", "iss", "aud", "sub"]
 
 JwksFetcher = Callable[[str, float], Awaitable[dict[str, Any]]]
 
@@ -98,38 +81,14 @@ async def fetch_jwks(url: str, timeout_s: float) -> dict[str, Any]:
     return doc
 
 
-def _b64url_decode(segment: str) -> bytes:
-    if not segment or any(c in segment for c in "+/="):
-        raise TokenInvalid("malformed token segment")
-    try:
-        return base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
-    except (binascii.Error, ValueError):
-        raise TokenInvalid("malformed token segment") from None
-
-
-def _b64url_int(value: Any) -> int:
-    if not isinstance(value, str):
-        raise ValueError("JWK integer is not a string")
-    return int.from_bytes(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)), "big")
-
-
-def _json_object(raw: bytes) -> dict[str, Any]:
-    try:
-        value = json.loads(raw)
-    except (UnicodeDecodeError, ValueError):
-        raise TokenInvalid("malformed token JSON") from None
-    if not isinstance(value, dict):
-        raise TokenInvalid("malformed token JSON")
-    return value
-
-
-def _number(claims: dict[str, Any], name: str) -> float | None:
-    value = claims.get(name)
-    if value is None:
-        return None
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise TokenInvalid(f"claim '{name}' is not a number")
-    return float(value)
+def _key_matches(jwk: dict[str, Any], alg: str) -> bool:
+    """The JWK's type (and curve) fits the token's algorithm, and any pinned ``alg`` agrees."""
+    pinned = jwk.get("alg")
+    if pinned is not None and pinned != alg:
+        return False
+    if alg[:2] in ("RS", "PS"):
+        return jwk.get("kty") == "RSA"
+    return jwk.get("kty") == "EC" and jwk.get("crv") == _EC_CURVES.get(alg)
 
 
 class OidcAccessTokenVerifier:
@@ -145,7 +104,6 @@ class OidcAccessTokenVerifier:
         jwks_min_refresh_interval_s: float = 30,
         jwks_timeout_s: float = 5.0,
         fetch: JwksFetcher | None = None,
-        clock: Callable[[], float] = time.time,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         if not issuer or not audience or not jwks_url:
@@ -153,13 +111,12 @@ class OidcAccessTokenVerifier:
         self.issuer = issuer
         self.audience = audience
         self.jwks_url = jwks_url
-        self.algorithms = frozenset(validate_algorithms(algorithms))
+        self.algorithms = validate_algorithms(algorithms)
         self.leeway_s = leeway_s
         self.jwks_cache_ttl_s = jwks_cache_ttl_s
         self.jwks_min_refresh_interval_s = jwks_min_refresh_interval_s
         self.jwks_timeout_s = jwks_timeout_s
         self._fetch = fetch
-        self._clock = clock
         self._monotonic = monotonic
         self._keys: dict[str, dict[str, Any]] = {}
         self._fetched_at: float | None = None
@@ -172,10 +129,10 @@ class OidcAccessTokenVerifier:
         """Return the token's claims, or raise :class:`TokenInvalid` / :class:`JwksUnavailable`."""
         if not token or len(token) > _MAX_TOKEN_BYTES:
             raise TokenInvalid("missing or oversized token")
-        parts = token.split(".")
-        if len(parts) != 3:
-            raise TokenInvalid("not a JWS compact token")
-        header = _json_object(_b64url_decode(parts[0]))
+        try:
+            header = jwt.get_unverified_header(token)
+        except jwt.PyJWTError:
+            raise TokenInvalid("malformed token") from None
         alg = header.get("alg")
         if not isinstance(alg, str) or alg not in self.algorithms:
             raise TokenInvalid("token algorithm is not allowed")
@@ -184,81 +141,33 @@ class OidcAccessTokenVerifier:
         kid = header.get("kid")
         if not isinstance(kid, str) or not kid:
             raise TokenInvalid("token carries no key id")
-        signature = _b64url_decode(parts[2])
-        claims = _json_object(_b64url_decode(parts[1]))
 
         jwk = await self._key_for(kid)
         if jwk is None:
             raise TokenInvalid("token key id is not in the issuer's key set")
-        self._verify_signature(jwk, alg, f"{parts[0]}.{parts[1]}".encode("ascii"), signature)
-        self._verify_claims(claims)
-        return claims
-
-    # ── signature ────────────────────────────────────────────────────────────
-
-    def _verify_signature(
-        self, jwk: dict[str, Any], alg: str, signing_input: bytes, sig: bytes
-    ) -> None:
-        pinned = jwk.get("alg")
-        if pinned is not None and pinned != alg:
-            raise TokenInvalid("token algorithm does not match the signing key")
-        hash_alg = _HASHES[alg[2:]]()
+        if not _key_matches(jwk, alg):
+            raise TokenInvalid("signing key does not match the token algorithm")
         try:
-            if alg[:2] in ("RS", "PS"):
-                if jwk.get("kty") != "RSA":
-                    raise TokenInvalid("signing key type does not match the token algorithm")
-                rsa_key = rsa.RSAPublicNumbers(
-                    _b64url_int(jwk["e"]), _b64url_int(jwk["n"])
-                ).public_key()
-                if alg.startswith("RS"):
-                    rsa_key.verify(sig, signing_input, padding.PKCS1v15(), hash_alg)
-                else:
-                    pss = padding.PSS(mgf=padding.MGF1(hash_alg), salt_length=hash_alg.digest_size)
-                    rsa_key.verify(sig, signing_input, pss, hash_alg)
-                return
-            crv, size = _EC_CURVES[alg]
-            if jwk.get("kty") != "EC" or jwk.get("crv") != crv:
-                raise TokenInvalid("signing key type does not match the token algorithm")
-            if len(sig) != 2 * size:
-                raise TokenInvalid("token signature is malformed")
-            ec_key = ec.EllipticCurvePublicNumbers(
-                _b64url_int(jwk["x"]), _b64url_int(jwk["y"]), _CURVE_OBJECTS[crv]
-            ).public_key()
-            der = encode_dss_signature(
-                int.from_bytes(sig[:size], "big"), int.from_bytes(sig[size:], "big")
-            )
-            ec_key.verify(der, signing_input, ec.ECDSA(hash_alg))
-        except InvalidSignature:
-            raise TokenInvalid("token signature is invalid") from None
-        except TokenInvalid:
-            raise
-        except (KeyError, ValueError, TypeError, binascii.Error):
+            key = jwt.PyJWK(jwk, algorithm=alg).key
+        except (jwt.PyJWTError, ValueError, TypeError, KeyError):
             raise TokenInvalid("signing key is unusable") from None
 
-    # ── claims ───────────────────────────────────────────────────────────────
-
-    def _verify_claims(self, claims: dict[str, Any]) -> None:
-        now = self._clock()
-        if claims.get("iss") != self.issuer:
-            raise TokenInvalid("token issuer is not trusted")
-        aud = claims.get("aud")
-        audiences = [aud] if isinstance(aud, str) else aud if isinstance(aud, list) else []
-        if self.audience not in audiences:
-            raise TokenInvalid("token audience does not match")
-        exp = _number(claims, "exp")
-        if exp is None:
-            raise TokenInvalid("token has no expiry")
-        if now > exp + self.leeway_s:
-            raise TokenInvalid("token has expired")
-        nbf = _number(claims, "nbf")
-        if nbf is not None and now + self.leeway_s < nbf:
-            raise TokenInvalid("token is not yet valid")
-        iat = _number(claims, "iat")
-        if iat is not None and now + self.leeway_s < iat:
-            raise TokenInvalid("token was issued in the future")
+        try:
+            claims: dict[str, Any] = jwt.decode(
+                token,
+                key=key,
+                algorithms=self.algorithms,
+                audience=self.audience,
+                issuer=self.issuer,
+                leeway=self.leeway_s,
+                options={"require": _REQUIRED_CLAIMS},
+            )
+        except jwt.PyJWTError as exc:
+            raise TokenInvalid(f"token rejected ({type(exc).__name__})") from None
         sub = claims.get("sub")
         if not isinstance(sub, str) or not sub:
             raise TokenInvalid("token has no subject")
+        return claims
 
     # ── JWKS ─────────────────────────────────────────────────────────────────
 

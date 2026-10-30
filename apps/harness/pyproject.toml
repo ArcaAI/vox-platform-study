@@ -62,6 +62,9 @@ dependencies = [
     # TASK-1108: AES-256-GCM for the Temporal payload codec (temporal/payload_codec.py).
     # Already in the lock transitively; declared because the harness imports it directly.
     "cryptography>=48.0.1",
+    # TASK-1108 L4: OIDC access-token verification for the Temporal UI codec server
+    # (core/oidc.py). Already in the lock transitively; the [crypto] extra enables RS/PS/ES.
+    "PyJWT[crypto]>=2.13.0",
     # --- Shared runtime contracts ---
     "hope-runtime-models",
     # --- Shared env-file loader: NODE_ENV -> .env.<env>, host env wins ---
