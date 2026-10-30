@@ -968,6 +968,32 @@ export class PromptResolutionService {
           agentId: nodeResolution.nodeId,
         };
       }
+
+      // TASK-1107 F6 — the same tier's second source, for a consultation with NO department only.
+      // ArcaAI graphs carry no finalize `promptTemplateId`: the department prompt lives on the
+      // per-turn summary AGENT, and with a department tier 1b's column serves it. Without one,
+      // the tenant-default workflow's summary agent is the only place that prompt exists, so it is
+      // read here instead of falling to Catch-All. A department keeps the chain unchanged.
+      if (!department) {
+        const slot = (this.visitTypes ?? DEFAULT_VISIT_TYPE_SERVICE).promptSlot(summaryTenantId, params.promptType);
+        const agentResolution = await this.resolveAgentNodePrompt(
+          summaryTenantId,
+          null,
+          params.visitType ?? (slot === 'revisit' ? 'revisit' : 'new-visit'),
+        );
+        if (agentResolution) {
+          trace.agentId = agentResolution.agentId;
+          trace.agentVersionNumber = agentResolution.versionNumber;
+          return {
+            promptId: agentResolution.templateId,
+            tier: 'agent',
+            content: agentResolution.content,
+            versionNumber: agentResolution.versionNumber,
+            agentId: agentResolution.agentId,
+            ...(agentResolution.composite ? { composite: agentResolution.composite } : {}),
+          };
+        }
+      }
     }
 
     // Tier-0 override: the preferred template id supersedes department/default.
