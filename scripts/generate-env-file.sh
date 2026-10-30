@@ -129,6 +129,8 @@ _MINTED_LATER_KEYS=(
 # of this script did not.
 _PROD_ONLY_BLANK_KEYS=(
   VAULT_WRAPPED_SECRET_ID
+  # TASK-1108 — the harness AppRole's production wrapped secret_id; same truthiness trap.
+  HARNESS_VAULT_WRAPPED_SECRET_ID
 )
 
 # Independent local secrets: HMAC signing keys, hash peppers, the Vault DB
