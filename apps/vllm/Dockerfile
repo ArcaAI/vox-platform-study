@@ -42,6 +42,27 @@ LABEL maintainer="HOPE Team" \
 
 WORKDIR /app
 
+# Layer 0: security upgrades over the pinned base, so the CRITICAL Trivy gate (scan-vllm)
+# passes without loosening it. Each pin is the first release that fixes a finding:
+#   linux-libc-dev  6.8.0-147  CVE-2026-53398, -63940, -64535, -64564, -72399, -74345, -74394
+#   certifi         2026.10.19 GHSA-6q48-6c7w-9gw2 (dist-packages copy)
+#   pip             26.2.2     GHSA-6q48-6c7w-9gw2 (pip's vendored certifi 2026.6.17 -> 2026.10.19)
+#   lmcache         0.5.6      CVE-2026-105192
+#   pillow          13.0.0     CVE-2026-112393, -112398, -112403, -112900, -96639
+#   uv              0.13.4     GHSA-hq85-5cpj-mr62
+# Everything else stays CONSTRAINED to the base image's freeze, so torch/vllm/CUDA cannot move;
+# a dependency of the new versions that would need them to fails the build loudly.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade linux-libc-dev \
+    && rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python3 -m pip install "pip==26.2.2" \
+    && python3 -m pip list --format=freeze \
+        | grep -viE '^(pip|certifi|lmcache|pillow|uv)==' > /tmp/base-constraints.txt \
+    && python3 -m pip install --constraint /tmp/base-constraints.txt \
+        "certifi==2026.10.19" "lmcache==0.5.6" "pillow==13.0.0" "uv==0.13.4" \
+    && rm /tmp/base-constraints.txt
+
 # Layer 1: freeze what the base image ships, as plain name==version pins (`pip list
 # --format=freeze` never emits file:// URLs, unlike `pip freeze` for a wheel install).
 RUN python3 -m pip list --format=freeze > /tmp/image-constraints.txt
