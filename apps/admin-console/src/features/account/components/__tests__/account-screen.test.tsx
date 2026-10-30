@@ -8,7 +8,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { UserDepartment, UserSetting } from '@/features/users/api/types';
+import type { UserDepartment, UserSetting } from '../../api/types';
 import type { SafeSession } from '@/shared/auth/hooks';
 import { renderWithProviders } from '@/test/render';
 import type { UserPreferences } from '../../api/types';

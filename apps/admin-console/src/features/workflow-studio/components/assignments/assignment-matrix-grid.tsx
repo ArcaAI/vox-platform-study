@@ -14,7 +14,7 @@
  * toolbar inside the grid, not the template's toolbar slot").
  */
 import { useId, useMemo, useState } from 'react';
-import { IconBuilding, IconLayoutGrid, IconSearch } from '@tabler/icons-react';
+import { IconBuilding, IconLayoutGrid, IconPinned, IconSearch } from '@tabler/icons-react';
 import { Badge, Input, Label } from '@arcaai/ui';
 import { EmptyState } from '@/shared/state/empty-state';
 import { humanizeKey } from '../../lib/schema-form';
@@ -64,17 +64,22 @@ function MatrixCellButton({
   setSize?: number;
 }) {
   const badge = SOURCE_BADGE[cell.source];
+  // The visible "N in set" and the highlight are part of the accessible name (WCAG 1.4.1 / 2.5.3).
+  const name = `${ariaLabel}${setSize > 1 ? `, ${setSize} in set` : ''}${highlighted ? ', highlighted' : ''}`;
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={ariaLabel}
+      aria-label={name}
       data-highlighted={highlighted || undefined}
       className={`hover:bg-muted focus-visible:ring-ring flex min-h-11 w-full min-w-40 flex-col items-start gap-1 rounded-md px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:outline-none ${
         highlighted ? 'bg-primary/10 ring-primary/50 ring-1' : ''
       }`}
     >
-      <span className="w-full truncate font-mono text-xs">{cell.slug ?? <span className="text-muted-foreground">&mdash;</span>}</span>
+      <span className="flex w-full items-center gap-1">
+        {highlighted ? <IconPinned aria-hidden className="size-3.5 shrink-0" /> : null}
+        <span className="truncate font-mono text-xs">{cell.slug ?? <span className="text-muted-foreground">&mdash;</span>}</span>
+      </span>
       <span className="flex flex-wrap items-center gap-1">
         <Badge variant={badge.variant} className="text-xs">
           {badge.label}

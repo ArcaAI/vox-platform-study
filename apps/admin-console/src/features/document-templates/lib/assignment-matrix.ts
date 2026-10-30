@@ -195,7 +195,7 @@ export function assignmentErrorMessage(error: unknown, { tenantTier }: { tenantT
     case 'DEPARTMENT_ADMIN_SCOPE':
       return tenantTier ? TENANT_TIER_REFUSAL : OTHER_DEPARTMENT_REFUSAL;
     default:
-      return error.status === 404 ? 'That doctor or department was not found in this tenant.' : error.message;
+      return error.status === 404 ? 'That item no longer exists in this tenant. Reload the page and try again.' : error.message;
   }
 }
 

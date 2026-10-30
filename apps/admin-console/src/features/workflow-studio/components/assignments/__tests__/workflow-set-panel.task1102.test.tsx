@@ -91,8 +91,8 @@ describe('WorkflowSetPanel (TASK-1102)', () => {
     expect(items[1].textContent).toContain('discharge-note');
     expect(within(items[1]).queryByText('Default')).toBeNull();
     // Only a non-default member offers "Make default".
-    expect(screen.getByRole('button', { name: 'Make discharge-note the default' })).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Make soap-note the default' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Make default: discharge-note' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Make default: soap-note' })).toBeNull();
   });
 
   it('shows an empty state when the tier has no workflows', () => {
@@ -106,7 +106,7 @@ describe('WorkflowSetPanel (TASK-1102)', () => {
       call.method === 'PATCH' ? Response.json({ ...SIBLING_ROW, isDefault: true, version: 6 }, { headers: { etag: '"6"' } }) : undefined,
     );
     renderPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'Make discharge-note the default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make default: discharge-note' }));
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true));
     const patch = calls.find((call) => call.method === 'PATCH');
     expect(patch?.url).toBe('/api/hope/admin/workflow-assignments/wa-sibling/default');
@@ -180,7 +180,7 @@ describe('WorkflowSetPanel (TASK-1102)', () => {
   it('412 on make-default shows the reload strip (no raw status text)', async () => {
     stubFetch((call) => (call.method === 'PATCH' ? Response.json({ statusCode: 412, message: 'stale' }, { status: 412 }) : undefined));
     renderPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'Make discharge-note the default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make default: discharge-note' }));
     expect(await screen.findByText(/changed by someone else/i)).toBeDefined();
   });
 

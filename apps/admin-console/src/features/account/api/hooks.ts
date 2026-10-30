@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { UpdateUserSettingRequest } from '@/features/users/api/types';
+import type { UpdateUserSettingRequest } from './types';
 import {
   clearMyNoteTemplateBinding,
   getMyDepartments,

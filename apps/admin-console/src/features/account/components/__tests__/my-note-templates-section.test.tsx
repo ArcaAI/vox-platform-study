@@ -6,7 +6,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { axe } from 'vitest-axe';
 import { toast } from 'sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { UserDepartment } from '@/features/users/api/types';
+import type { UserDepartment } from '../../api/types';
 import { renderWithProviders } from '@/test/render';
 import type { MyNoteTemplateBinding, SelectableDocumentTemplateList } from '../../api/types';
 import { MyNoteTemplatesSection } from '../my-note-templates-section';

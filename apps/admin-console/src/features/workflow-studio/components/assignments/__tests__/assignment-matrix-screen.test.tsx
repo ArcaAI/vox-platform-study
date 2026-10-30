@@ -363,6 +363,23 @@ describe('AssignmentMatrixScreen — TASK-1080', () => {
     expect(highlighted.every((cell) => cell.textContent?.includes('default-note'))).toBe(true);
   });
 
+  it('E9: a highlighted cell says so in its accessible name, with a non-colour cue, and a set cell names its size', async () => {
+    stubFetch({
+      assignments: {
+        consultation: [
+          assignmentRow({ id: 'wa-tenant', workflowDefinitionSlug: 'default-note', isDefault: true }),
+          assignmentRow({ id: 'wa-tenant-2', workflowDefinitionSlug: 'other-note', isDefault: false }),
+        ],
+      },
+    });
+    renderWithProviders(<AssignmentMatrixScreen />, { searchParams: '?slug=default-note' });
+    await waitFor(() => expect(document.querySelectorAll('[data-highlighted="true"]').length).toBeGreaterThan(0));
+    const cell = document.querySelector('[data-highlighted="true"]') as HTMLElement;
+    expect(cell.getAttribute('aria-label')).toMatch(/highlighted/i);
+    expect(cell.getAttribute('aria-label')).toMatch(/2 in set/i);
+    expect(cell.querySelector('svg')).not.toBeNull();
+  });
+
   it('F-31: a row header keeps table semantics (no flex on the th itself)', async () => {
     stubFetch();
     renderWithProviders(<AssignmentMatrixScreen />);
@@ -409,7 +426,7 @@ describe('AssignmentMatrixScreen — TASK-1102 workflow sets', () => {
     renderWithProviders(<AssignmentMatrixScreen />);
     fireEvent.click(await screen.findByRole('button', { name: /Cardiology, Consultation:/ }));
     expect(await screen.findByRole('heading', { name: 'Workflow set (2)' })).toBeDefined();
-    fireEvent.click(screen.getByRole('button', { name: 'Make radiology-note the default' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make default: radiology-note' }));
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true));
     expect(calls.find((call) => call.method === 'PATCH')?.headers.get('if-match')).toBe('"4"');
   });

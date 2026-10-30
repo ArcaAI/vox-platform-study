@@ -3,6 +3,8 @@
  * tenants/me, tenants/me/entitlements, user/me settings + preferences.
  */
 
+import type { BaseResource, ResourceStatus } from '@/shared/api';
+
 export type WorkflowMode = 'local' | 'remote';
 
 /** GET /users/me/preferences (UserPreferencesResponse). */
@@ -72,4 +74,36 @@ export interface SelectableDocumentTemplateList {
   data: SelectableDocumentTemplate[];
   departmentId: string | null;
   overrideSlug: string | null;
+}
+
+/** GET /users/me/settings row (UserSettingResponse) — the account feature's own copy of the shape. */
+export interface UserSetting extends BaseResource {
+  name: string;
+  key: string;
+  value: string;
+  dataType: string;
+  namespace?: string;
+  userId: string;
+}
+
+/** PUT /users/me/settings/:namespace/:key body. */
+export interface UpdateUserSettingRequest {
+  value: string;
+  dataType?: string;
+  name?: string;
+}
+
+/** GET /users/me/departments row. */
+export interface UserDepartment {
+  id: string;
+  userId: string;
+  departmentId: string;
+  departmentName?: string;
+  departmentCode?: string;
+  isPrimary: boolean;
+  tenantId: string;
+  resourceStatus?: ResourceStatus;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
 }
