@@ -234,6 +234,8 @@ import {
   type IDocumentTemplateService as IDocumentTemplateServicePort,
   type ResolvedDocumentTemplate,
 } from '../../document-template/IDocumentTemplateService';
+import { personalizationSubjectOf } from '../../document-template/resolution/personalization-subject';
+import { IDocumentTemplateResolutionService, type ResolvedConsultationTemplate } from '../../personalization/contracts';
 import {
   DEFAULT_LIVE_TOOL_PLAN,
   ILiveAgentResolver,
@@ -2291,6 +2293,12 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     // written before it (an earlier encounter's). Optional + trailing; ABSENT ⇒ the cached note is
     // replayed as before.
     @Optional() @Inject(ConsultationEncounterRepository) private readonly encounterRepository?: Pick<ConsultationEncounterRepository, 'findBySeq'>,
+    // TASK-1102 (AC-5) — the ONE template resolver: the explicit choice and the doctor / department
+    // / tenant bindings, around the workflow's own template. Optional + trailing; ABSENT ⇒ the
+    // workflow's template or the tenant default, exactly as before.
+    @Optional()
+    @Inject(IDocumentTemplateResolutionService)
+    private readonly templateResolution?: Pick<IDocumentTemplateResolutionService, 'resolveForConsultation'>,
   ) {
     this.nlpServiceUrl = this.configService.get<string>('NLP_URL') ?? 'http://localhost:8864';
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -2874,7 +2882,7 @@ return 0`;
    * flush evaluates them against, and take the slug off a node that decision can reach.
    */
   private async ensureTemplateResolved(session: LiveSession): Promise<ResolvedDocumentTemplate> {
-    if (!this.documentTemplateService) {
+    if (!this.documentTemplateService && !this.templateResolution) {
       session.templateSnapshot = PLATFORM_TEMPLATE;
       return PLATFORM_TEMPLATE;
     }
@@ -2893,7 +2901,11 @@ return 0`;
       if (session.substratePromise) await session.substratePromise;
       const branchHandles = lane && lane.conditions.length > 0 ? resolveBranchHandles(lane, await this.realtimeRunContext(session)) : [];
       const laneSlug = realtimeDocumentTemplateSlug(lane, branchHandles);
-      const resolved = await this.documentTemplateService.resolveForGeneration(session.tenantId, laneSlug ?? undefined);
+      // TASK-1102 (AC-5) — the branch's template is the WORKFLOW tier of the one resolver; with no
+      // assignment rows and no explicit choice it resolves exactly what the call below resolves.
+      const resolved: ResolvedDocumentTemplate | ResolvedConsultationTemplate = this.templateResolution
+        ? await this.resolveSessionTemplate(session, laneSlug)
+        : await this.documentTemplateService!.resolveForGeneration(session.tenantId, laneSlug ?? undefined);
       session.templateSnapshot = resolved;
       this.logger.log({
         message: 'Froze the live document template for this session',
@@ -2903,6 +2915,8 @@ return 0`;
         versionNumber: resolved.versionNumber,
         // WHERE the shape came from: the workflow's own node, or the tenant default.
         requestedSlug: laneSlug,
+        // TASK-1102 — and through which tier of the resolver (absent when it is not wired).
+        ...(isResolvedConsultationTemplate(resolved) ? { resolvedFrom: resolved.resolvedFrom, resolvedVia: resolved.resolvedVia } : {}),
         // ...and WHICH branch reached it. PHI-safe: node ids and branch handles only. Absent on
         // an unbranched lane, which is every lane authored before the visit-type split.
         visitType: session.visitType ?? null,
@@ -2918,6 +2932,33 @@ return 0`;
       session.templateSnapshot = PLATFORM_TEMPLATE;
       return PLATFORM_TEMPLATE;
     }
+  }
+
+  /**
+   * TASK-1102 — the session's template through the one resolver. The subject is the consultation
+   * row (the doctor and the sticky choice live there), with the visit type the substrate froze so
+   * the subject and the branch decision agree. The workflow's tier is not known on the live lane
+   * (`resolveTenantLane` resolves without the department), so it is `null`: the resolver places
+   * the branch template at the tenant tier. An unreadable row resolves from the session alone.
+   */
+  private async resolveSessionTemplate(session: LiveSession, laneSlug: string | null): Promise<ResolvedConsultationTemplate> {
+    // The row only adds the doctor and the choice; without it the session's own department and
+    // visit type still resolve the department / tenant tiers.
+    const row = this.consultationRepository
+      ? await this.consultationRepository.findById(session.consultationId).catch((error: unknown) => {
+          this.logger.warn({
+            message: 'Consultation row unreadable for template resolution — resolving from the session alone',
+            consultationId: session.consultationId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return null;
+        })
+      : null;
+    const subject = personalizationSubjectOf(
+      row ?? { id: session.consultationId, tenantId: session.tenantId, departmentId: session.departmentId ?? null },
+      { visitTypeKey: session.visitType ?? null, workflowTier: null },
+    );
+    return this.templateResolution!.resolveForConsultation({ ...subject, tenantId: session.tenantId }, { laneSlug });
   }
 
   // ------------------------------------------------------------------
@@ -10789,4 +10830,9 @@ function usageBatches(pair: ComputeAugmentedBatch | null, attributes: UsageAttri
     if (!sessionId) return withAttributes;
     return { ...withAttributes, common: { ...withAttributes.common, sessionId } };
   });
+}
+
+/** TASK-1102 — whether a frozen template came through the resolver (it then carries its provenance). */
+function isResolvedConsultationTemplate(template: ResolvedDocumentTemplate): template is ResolvedConsultationTemplate {
+  return 'resolvedFrom' in template && 'resolvedVia' in template;
 }

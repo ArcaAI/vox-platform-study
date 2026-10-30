@@ -42,6 +42,7 @@ import {
   UnifiedAuthGuard,
   UsageLedgerServiceModule,
   TenantLockModule,
+  DocumentTemplateResolutionModule,
 } from '@arcaai/applications';
 import { CoreDatabaseModule, JobQueue } from '@arcaai/domains';
 import { Global, Module } from '@nestjs/common';
@@ -447,6 +448,8 @@ const common = [
   // tenantId is already populated. The interceptor is a no-op for any
   // handler not annotated with `@TenantOwnedResource(...)`.
   TenantOwnedResourceModule,
+  // TASK-1102 — the one document-template resolver (@Global: every consumer injects it @Optional()).
+  DocumentTemplateResolutionModule,
 ];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
