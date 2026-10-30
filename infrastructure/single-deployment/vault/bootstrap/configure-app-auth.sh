@@ -7,6 +7,8 @@
 # VAULT_WRAPPED_SECRET_ID_FILE — apps/api/.env.prod, B.9/B.10):
 #   - kv-v2 at secret/        (warmup secrets: JWT_SECRET_KEY, …)
 #   - transit/ + hope-globalsetting key (GlobalSetting rows) + hope-phi key (PHI fields)
+#     + hope-temporal key (Temporal payload encryption, TASK-1108)
+#   - hope-harness policy + role (datakey/decrypt on hope-temporal only; TASK-1108)
 #   - approle auth + hope-app policy + hope-app role
 #   - k8s Secret <APP_NS>/hope-vault-approle  data: role_id, wrapped_secret_id
 #     (mount as files in the API Deployment; see ../README.md "Wiring the app")
@@ -60,6 +62,12 @@ log "enabling transit + keys hope-globalsetting, hope-phi"
 # is independent. Mirrors dev-init.sh; `-f` is idempotent (no-op if it exists).
 vex 'vault secrets enable transit 2>/dev/null || true; vault write -f transit/keys/hope-globalsetting >/dev/null; vault write -f transit/keys/hope-phi >/dev/null'
 
+# TASK-1108: dedicated key for Temporal payload envelope encryption (harness API + worker).
+# aes256-gcm96, non-exportable, undeletable; min_decryption_version=1 keeps histories written
+# before a rotation decryptable. Mirrors dev-init.sh.
+log "creating transit key hope-temporal (Temporal payload encryption)"
+vex 'vault write -f transit/keys/hope-temporal type=aes256-gcm96 >/dev/null; vault write transit/keys/hope-temporal/config min_decryption_version=1 deletion_allowed=false exportable=false >/dev/null'
+
 log "enabling approle auth"
 vex 'vault auth enable approle 2>/dev/null || true'
 
@@ -81,6 +89,29 @@ path \"sys/health\" { capabilities = [\"read\"] }
 log "creating ${ROLE} approle role (token_ttl=${TOKEN_TTL} max=${TOKEN_MAX_TTL})"
 vex "vault write auth/approle/role/${ROLE} \
   token_policies=${ROLE} \
+  token_ttl=${TOKEN_TTL} \
+  token_max_ttl=${TOKEN_MAX_TTL} \
+  token_num_uses=0 \
+  secret_id_ttl=${SECRET_ID_TTL} \
+  secret_id_num_uses=1 \
+  token_renewable=true"
+
+# --- hope-harness AppRole (TASK-1108) ------------------------------------------
+# The harness API + Temporal worker authenticate with their OWN role: datakey/decrypt on
+# transit/hope-temporal ONLY (no kv, no other key). Same policy as
+# infrastructure/docker/configs/vault/policies/hope-harness.hcl. Only the role is created
+# here; delivering its role_id/secret_id to the harness pods (HARNESS_VAULT_ROLE_ID /
+# HARNESS_VAULT_SECRET_ID) is the deployment repo's job (Vault Agent / secret refs).
+HARNESS_ROLE="${HARNESS_APP_ROLE:-hope-harness}"
+log "writing ${HARNESS_ROLE} policy + approle role"
+vex "printf '%s' '
+path \"transit/datakey/wrapped/hope-temporal\" { capabilities = [\"update\"] }
+path \"transit/decrypt/hope-temporal\" { capabilities = [\"update\"] }
+path \"auth/token/renew-self\" { capabilities = [\"update\"] }
+path \"auth/token/lookup-self\" { capabilities = [\"read\"] }
+' | vault policy write ${HARNESS_ROLE} -"
+vex "vault write auth/approle/role/${HARNESS_ROLE} \
+  token_policies=${HARNESS_ROLE} \
   token_ttl=${TOKEN_TTL} \
   token_max_ttl=${TOKEN_MAX_TTL} \
   token_num_uses=0 \

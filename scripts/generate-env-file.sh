@@ -115,6 +115,7 @@ _SUPERSEDED_KEYS=(
 # provider", which is wrong advice for a credential `refresh-vault-creds.sh` is about to write.
 _MINTED_LATER_KEYS=(
   VAULT_SECRET_ID
+  HARNESS_VAULT_SECRET_ID
 )
 
 # Prod-only keys that must be EMPTY in the two files this script builds. The
@@ -382,6 +383,7 @@ _CARRY_FORWARD_KEYS=(
   HARNESS_CLAIM_CHECK_ACCESS_KEY HARNESS_CLAIM_CHECK_SECRET_KEY
   STORAGE_PLATFORM_DEFAULT_CREDENTIALS
   VAULT_ROLE_ID VAULT_SECRET_ID VAULT_WRAPPED_SECRET_ID
+  HARNESS_VAULT_ROLE_ID HARNESS_VAULT_SECRET_ID
   "${_EXTERNAL_SECRET_KEYS[@]}"
 )
 

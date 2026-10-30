@@ -88,6 +88,25 @@ if [ -z "${SECRET_ID}" ]; then
   exit 1
 fi
 
+# TASK-1108: the harness API + Temporal worker authenticate with their OWN AppRole
+# (`hope-harness`: datakey/decrypt on transit/hope-temporal only), never hope-app's.
+HARNESS_ROLE_ID=""
+HARNESS_SECRET_ID=""
+if HARNESS_ROLE_ID=$(docker exec "${CONTAINER}" sh -lc \
+  "export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=${ROOT_TOKEN}; vault read -field=role_id auth/approle/role/hope-harness/role-id" 2>/dev/null) \
+  && [ -n "${HARNESS_ROLE_ID}" ]; then
+  green "-> Minting raw hope-harness secret_id (Temporal payload encryption)"
+  HARNESS_SECRET_ID=$(docker exec "${CONTAINER}" sh -lc \
+    "export VAULT_ADDR=http://127.0.0.1:8200 VAULT_TOKEN=${ROOT_TOKEN}; vault write -f -field=secret_id auth/approle/role/hope-harness/secret-id")
+fi
+if [ -z "${HARNESS_ROLE_ID}" ] || [ -z "${HARNESS_SECRET_ID}" ]; then
+  yellow "WARN: AppRole 'hope-harness' not found in Vault (container predates TASK-1108)."
+  yellow "      Recreate the Vault init sidecar (pnpm infra:dev:up) and re-run this script;"
+  yellow "      until then the harness API/worker cannot encrypt Temporal payloads and will refuse to start."
+  HARNESS_ROLE_ID=""
+  HARNESS_SECRET_ID=""
+fi
+
 # --- 3. Patch .env.dev (idempotent, BSD-sed compatible) --------------------
 
 # `sed -i.bak` works on both BSD (macOS) and GNU (Linux). We delete the
@@ -106,6 +125,18 @@ if ! grep -qE '^VAULT_WRAPPED_SECRET_ID=' "${ENV_FILE}"; then
   printf 'VAULT_WRAPPED_SECRET_ID=\n' >> "${ENV_FILE}"
 fi
 
+# Upsert KEY=VALUE without sed (values are opaque ids; no escaping concerns).
+upsert_env() {
+  local key="$1" val="$2" tmp="${ENV_FILE}.tmp.$$"
+  grep -vE "^${key}=" "${ENV_FILE}" > "${tmp}" || true
+  mv "${tmp}" "${ENV_FILE}"
+  printf '%s=%s\n' "${key}" "${val}" >> "${ENV_FILE}"
+}
+if [ -n "${HARNESS_ROLE_ID}" ]; then
+  upsert_env HARNESS_VAULT_ROLE_ID "${HARNESS_ROLE_ID}"
+  upsert_env HARNESS_VAULT_SECRET_ID "${HARNESS_SECRET_ID}"
+fi
+
 # --- 4. Summary ------------------------------------------------------------
 
 green ""
@@ -113,6 +144,10 @@ green "[OK] .env.dev refreshed"
 echo   "    VAULT_ROLE_ID            = ${ROLE_ID}"
 echo   "    VAULT_SECRET_ID          = ${SECRET_ID:0:8}...  (raw, reusable ~30 days)"
 echo   "    VAULT_WRAPPED_SECRET_ID  = (blanked; raw path active)"
+if [ -n "${HARNESS_ROLE_ID}" ]; then
+  echo "    HARNESS_VAULT_ROLE_ID    = ${HARNESS_ROLE_ID}"
+  echo "    HARNESS_VAULT_SECRET_ID  = ${HARNESS_SECRET_ID:0:8}...  (raw, reusable ~30 days)"
+fi
 echo   ""
 yellow "Next step:  pnpm api:dev"
 yellow "  - The raw secret_id is reusable across UNLIMITED restarts (incl. watch reloads)."

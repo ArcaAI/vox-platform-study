@@ -108,6 +108,28 @@ over, no quorum to lose, and no Transit-seal dependency chain. Do not run any co
 earlier version of this page against `hope-vault`; follow `docs/vault-seal-migration.md` in
 `arca/hope-v2-deployment` instead.
 
+## Temporal payload encryption key (TASK-1108)
+
+The harness API and Temporal worker envelope-encrypt every Temporal payload (workflow/activity inputs
+and results) so history held by the Temporal server and UI is ciphertext.
+
+| Piece | Name |
+|---|---|
+| Transit key | `transit/keys/hope-temporal` — `aes256-gcm96`, `exportable=false`, `deletion_allowed=false`, `min_decryption_version=1` |
+| Policy | `hope-harness` (`infrastructure/docker/configs/vault/policies/hope-harness.hcl`) — `update` on `transit/datakey/wrapped/hope-temporal` and `transit/decrypt/hope-temporal`, plus token `renew-self` / `lookup-self`. Nothing else (no kv, no other key). |
+| AppRole | `hope-harness` (dev/test: reusable secret_id, ttl 720h; production: `secret_id_num_uses=1`, see `configure-app-auth.sh`) |
+| Process env | `VAULT_ADDR`, `HARNESS_VAULT_ROLE_ID`, `HARNESS_VAULT_SECRET_ID` (bootstrap floor); `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION=on` (default) or `off` (dev/test only) |
+
+Dev: `dev-init.sh` creates the key/policy/role; `scripts/refresh-vault-creds.sh` writes the harness creds to
+`.env.dev`. Test: `test-init.sh` + `scripts/ensure-test-vault-creds.sh` / `scripts/test-setup.sh` write them to
+`.env.test`. Single-deployment: `infrastructure/single-deployment/vault/bootstrap/configure-app-auth.sh` creates
+key, policy and role; delivering the credentials to the harness pods is the deployment repo's job.
+
+**Rotation:** `vault write -f transit/keys/hope-temporal/rotate`. New data keys are wrapped under the new version;
+old versions stay decryptable, so existing histories keep replaying. Do NOT raise `min_decryption_version` above the
+oldest version still referenced by a live or retained workflow history: payloads wrapped under older versions then
+fail to decode and those workflows cannot replay. Raise it only after those histories are past retention.
+
 ## Gotchas
 
 - **`scripts/chaos/vault-drill.sh` still defaults to `VAULT_NAMESPACE=vault-system`** — it has not

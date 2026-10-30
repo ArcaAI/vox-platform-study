@@ -96,6 +96,18 @@ vault write auth/approle/role/hope-app \
 echo "[vault-init] role_id (committable):"
 vault read -field=role_id auth/approle/role/hope-app/role-id
 
+# TASK-1108: dedicated AppRole for the harness API + Temporal worker. Policy grants
+# ONLY datakey/decrypt on transit/hope-temporal. Same dev ergonomics as hope-app
+# (reusable secret_id); DO NOT copy these settings to a production role.
+echo "[vault-init] writing hope-harness policy + creating hope-harness role"
+vault policy write hope-harness /vault/init/policies/hope-harness.hcl
+vault write auth/approle/role/hope-harness \
+  token_policies="hope-harness" \
+  token_ttl=1h \
+  token_max_ttl=24h \
+  secret_id_ttl=720h \
+  secret_id_num_uses=0
+
 echo "[vault-init] seeding dev placeholder secrets"
 # Full COMMON_SERVICE_WARMUP_KEYS coverage (11/11).
 # S3_* aliases MINIO_* in dev (HOPE talks S3 protocol to MinIO).
@@ -214,6 +226,17 @@ echo "[vault-init] creating transit key 'hope-checkpoint-sign'"
 vault write transit/keys/hope-checkpoint-sign type=ed25519 2>/dev/null || true
 vault write transit/keys/hope-checkpoint-sign/config \
   deletion_allowed=false 2>/dev/null || true
+
+# Temporal payload encryption (TASK-1108): the harness API + worker wrap a data key
+# with this key and encrypt every Temporal payload locally (AES-256-GCM envelope).
+# Dedicated key so its rotation and blast radius are independent of DB PHI columns.
+# min_decryption_version=1 keeps every history written before a rotation decryptable.
+echo "[vault-init] creating transit key 'hope-temporal'"
+vault write -f transit/keys/hope-temporal type=aes256-gcm96 2>/dev/null || true
+vault write transit/keys/hope-temporal/config \
+  min_decryption_version=1 \
+  deletion_allowed=false \
+  exportable=false 2>/dev/null || true
 
 # Vault database secrets engine for short-
 # lived PostgreSQL credentials. The dev container points at host
