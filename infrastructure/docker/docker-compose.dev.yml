@@ -301,6 +301,19 @@ services:
     environment:
       - TEMPORAL_ADDRESS=temporal:7233
       - TEMPORAL_CORS_ORIGINS=http://localhost:${TEMPORAL_UI_PORT:-8233}
+      # TASK-1108 — Temporal codec server (the harness API decrypts the encrypted history
+      # for the UI). OFF unless both halves opt in; empty endpoint = no codec, ciphertext shown.
+      # The UI calls it FROM THE BROWSER, so localhost is the host's harness (port 8866).
+      # Local UI has no OIDC, so the harness runs its development-only unauthenticated mode:
+      #   harness (.env.dev or shell):
+      #     HARNESS_CODEC_SERVER_ENABLED=true
+      #     HARNESS_CODEC_SERVER_ALLOW_UNAUTHENTICATED=true   # environment=development only
+      #     HARNESS_CODEC_SERVER_ALLOWED_ORIGINS='["http://localhost:8233"]'
+      #   UI: TEMPORAL_CODEC_ENDPOINT=http://localhost:8866/api/v1/codec pnpm infra:dev:up
+      # With an OIDC-enabled UI, also set TEMPORAL_CODEC_PASS_ACCESS_TOKEN=true and the
+      # harness HARNESS_CODEC_SERVER_OIDC_* / ROLE_CLAIM / REQUIRED_ROLE instead.
+      - TEMPORAL_CODEC_ENDPOINT=${TEMPORAL_CODEC_ENDPOINT:-}
+      - TEMPORAL_CODEC_PASS_ACCESS_TOKEN=${TEMPORAL_CODEC_PASS_ACCESS_TOKEN:-false}
     ports:
       - '${TEMPORAL_UI_PORT:-8233}:8080'
 
