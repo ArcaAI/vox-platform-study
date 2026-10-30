@@ -35,6 +35,7 @@ import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import type { AssignmentCellSource } from '../../lib/assignment-cascade';
 import { etagFromVersion, useCreateWorkflowAssignment, useDeleteWorkflowAssignment, useUpdateWorkflowAssignment } from '../../api';
 import type { WorkflowAssignment, WorkflowAssignmentScope } from '../../api/types';
+import { WorkflowSetPanel } from './workflow-set-panel';
 
 export const INHERIT_SENTINEL = '__inherit__';
 
@@ -71,6 +72,11 @@ export interface AssignmentEditDrawerProps {
   definitionOptions: AssignmentDefinitionOption[];
   /** Re-reads the palette's assignment rows — called after a reload from a 412/428. */
   onReloadLatest: () => void;
+  /**
+   * TASK-1102 (OD-12) — the palette's assignment rows (any tier). When this tier already holds a
+   * workflow, the drawer also shows its whole SET (default badge, add / make default / remove).
+   */
+  tierRows?: readonly WorkflowAssignment[];
 }
 
 export function AssignmentEditDrawer({
@@ -86,6 +92,7 @@ export function AssignmentEditDrawer({
   resolvedSource,
   definitionOptions,
   onReloadLatest,
+  tierRows,
 }: AssignmentEditDrawerProps) {
   const uid = useId();
   const create = useCreateWorkflowAssignment();
@@ -135,7 +142,14 @@ export function AssignmentEditDrawer({
     if (existing) {
       update.mutate(
         {
-          body: { scope, scopeId, paletteKey, workflowDefinitionSlug: selected, reason: reason.trim() || undefined, expectedVersion: existing.version },
+          body: {
+            scope,
+            scopeId,
+            paletteKey,
+            workflowDefinitionSlug: selected,
+            reason: reason.trim() || undefined,
+            expectedVersion: existing.version,
+          },
           etag: etagFromVersion(existing.version),
         },
         {
@@ -172,8 +186,7 @@ export function AssignmentEditDrawer({
       badges={<Badge variant={resolvedSource === 'explicit' ? 'default' : 'outline'}>{SOURCE_LABEL[resolvedSource]}</Badge>}
       meta={
         <span>
-          Currently resolves to:{' '}
-          <span className="font-mono">{resolvedSlug ?? 'no override — platform default'}</span>
+          Currently resolves to: <span className="font-mono">{resolvedSlug ?? 'no override — platform default'}</span>
         </span>
       }
       footer={
@@ -206,6 +219,9 @@ export function AssignmentEditDrawer({
         ) : null}
         <div className="flex flex-col gap-2">
           <Label htmlFor={`${uid}-definition`}>Workflow definition</Label>
+          {existing && tierRows ? (
+            <p className="text-muted-foreground text-xs">Re-points the default workflow of this tier. Manage the rest of the set below.</p>
+          ) : null}
           <Select value={selected} onValueChange={setSelected}>
             <SelectTrigger id={`${uid}-definition`} className="w-full">
               <SelectValue />
@@ -228,6 +244,19 @@ export function AssignmentEditDrawer({
           disabled={pending}
           placeholder="Why this assignment changed — recorded on the audit trail."
         />
+        {existing && tierRows ? (
+          <>
+            <hr className="border-border" />
+            <WorkflowSetPanel
+              scope={scope}
+              scopeId={scopeId}
+              paletteKey={paletteKey}
+              rows={tierRows}
+              definitionOptions={definitionOptions}
+              onChanged={onReloadLatest}
+            />
+          </>
+        ) : null}
       </div>
     </DetailDrawer>
   );

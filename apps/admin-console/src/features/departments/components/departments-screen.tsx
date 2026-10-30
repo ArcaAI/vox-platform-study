@@ -22,6 +22,7 @@ import type { Department } from '../api/types';
 import { DepartmentDetailDrawer } from './department-detail';
 import { DepartmentHierarchyPanel } from './department-hierarchy-panel';
 import { DepartmentMembersPanel } from './department-members-panel';
+import { DepartmentPersonalizationSummary } from './department-personalization-summary';
 import { DepartmentPromptConfigPanel } from './department-prompt-config-panel';
 
 const ENDPOINT_HINT = 'GET /admin/departments';
@@ -211,7 +212,10 @@ function DepartmentsBody() {
             {selectedId ? (
               <>
                 <DepartmentMembersPanel key={selectedId} departmentId={selectedId} departmentName={selectedName} />
-                <DepartmentPromptConfigPanel key={`${selectedId}-prompt`} departmentId={selectedId} onEdit={() => setEditingId(selectedId)} />
+                <div className="flex min-w-0 flex-col gap-4">
+                  <DepartmentPromptConfigPanel key={`${selectedId}-prompt`} departmentId={selectedId} onEdit={() => setEditingId(selectedId)} />
+                  <DepartmentPersonalizationSummary key={`${selectedId}-personalization`} departmentId={selectedId} />
+                </div>
               </>
             ) : null}
           </div>
@@ -222,7 +226,10 @@ function DepartmentsBody() {
               <>
                 {/* key remounts reset the members page when the selection moves. */}
                 <DepartmentMembersPanel key={selectedId} departmentId={selectedId} departmentName={selectedName} />
-                <DepartmentPromptConfigPanel key={`${selectedId}-prompt`} departmentId={selectedId} onEdit={() => setEditingId(selectedId)} />
+                <div className="flex min-w-0 flex-col gap-4">
+                  <DepartmentPromptConfigPanel key={`${selectedId}-prompt`} departmentId={selectedId} onEdit={() => setEditingId(selectedId)} />
+                  <DepartmentPersonalizationSummary key={`${selectedId}-personalization`} departmentId={selectedId} />
+                </div>
               </>
             ) : null}
           </div>

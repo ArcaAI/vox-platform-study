@@ -90,6 +90,8 @@ function assignmentRow(overrides: Partial<WorkflowAssignment> = {}): WorkflowAss
     createdAt: '2026-08-01T00:00:00.000Z',
     updatedAt: '2026-08-01T00:00:00.000Z',
     version: 1,
+    selectorTags: [],
+    isDefault: true,
     ...overrides,
   };
 }
@@ -366,5 +368,49 @@ describe('AssignmentMatrixScreen — TASK-1080', () => {
     renderWithProviders(<AssignmentMatrixScreen />);
     const header = await screen.findByRole('rowheader', { name: /Tenant default/ });
     expect(header.className).not.toMatch(/(^|\s)flex(\s|$)/);
+  });
+});
+
+describe('AssignmentMatrixScreen — TASK-1102 workflow sets', () => {
+  const SET_ROWS = [
+    assignmentRow({
+      id: 'wa-sibling',
+      scope: 'DEPARTMENT',
+      scopeId: 'dept-cardiology',
+      workflowDefinitionSlug: 'radiology-note',
+      isDefault: false,
+      version: 4,
+    }),
+    assignmentRow({
+      id: 'wa-default',
+      scope: 'DEPARTMENT',
+      scopeId: 'dept-cardiology',
+      workflowDefinitionSlug: 'default-note',
+      isDefault: true,
+      version: 2,
+    }),
+  ];
+
+  it('the cell resolves to the DEFAULT of the set (not the first row) and hints at the set size', async () => {
+    stubFetch({ assignments: { consultation: SET_ROWS } });
+    renderWithProviders(<AssignmentMatrixScreen />);
+    const cell = await screen.findByRole('button', { name: /Cardiology, Consultation: default-note \(Explicit\)/ });
+    expect(within(cell).getByText('2 in set')).toBeDefined();
+  });
+
+  it('opens the tier drawer with the whole set, default badge included, and makes a sibling the default', async () => {
+    const calls = stubFetch({
+      assignments: { consultation: SET_ROWS },
+      custom: (call) =>
+        call.method === 'PATCH' && call.url.endsWith('/wa-sibling/default')
+          ? Response.json({ ...SET_ROWS[0], isDefault: true, version: 5 }, { headers: { etag: '"5"' } })
+          : undefined,
+    });
+    renderWithProviders(<AssignmentMatrixScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: /Cardiology, Consultation:/ }));
+    expect(await screen.findByRole('heading', { name: 'Workflow set (2)' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Make radiology-note the default' }));
+    await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true));
+    expect(calls.find((call) => call.method === 'PATCH')?.headers.get('if-match')).toBe('"4"');
   });
 });

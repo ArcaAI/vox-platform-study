@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { findDepartmentAssignment, findTenantAssignment, resolveDepartmentCell, resolveTenantCell } from '../assignment-cascade';
+import { findDepartmentAssignment, findTenantAssignment, resolveDepartmentCell, resolveTenantCell, tierSet } from '../assignment-cascade';
 import type { WorkflowAssignment } from '../../api/types';
 
 function makeRow(overrides: Partial<WorkflowAssignment>): WorkflowAssignment {
@@ -20,6 +20,8 @@ function makeRow(overrides: Partial<WorkflowAssignment>): WorkflowAssignment {
     createdAt: '2026-08-01T00:00:00.000Z',
     updatedAt: '2026-08-01T00:00:00.000Z',
     version: 1,
+    selectorTags: [],
+    isDefault: true,
     ...overrides,
   };
 }
@@ -65,5 +67,48 @@ describe('assignment-cascade', () => {
   it('resolveDepartmentCell: a cross-tenant / cross-department row never leaks in (as if absent)', () => {
     const otherDept = makeRow({ id: 'other-dept', scope: 'DEPARTMENT', scopeId: 'dept-other', workflowDefinitionSlug: 'other-note' });
     expect(resolveDepartmentCell([otherDept], 'dept-1')).toEqual({ explicit: null, slug: null, source: 'platform-default' });
+  });
+
+  // TASK-1102 (OD-12) — a tier holds a SET of workflows; only the default row serves the cascade.
+  describe('workflow sets (OD-12)', () => {
+    it('picks the DEFAULT row of a tenant set, not whichever row comes first', () => {
+      const sibling = makeRow({ id: 'sibling', workflowDefinitionSlug: 'sibling-note', isDefault: false });
+      const dflt = makeRow({ id: 'default', workflowDefinitionSlug: 'default-note', isDefault: true });
+      expect(findTenantAssignment([sibling, dflt])).toBe(dflt);
+      expect(resolveTenantCell([sibling, dflt]).slug).toBe('default-note');
+    });
+
+    it('picks the DEFAULT row of a department set', () => {
+      const sibling = makeRow({ id: 's', scope: 'DEPARTMENT', scopeId: 'dept-1', workflowDefinitionSlug: 'sibling', isDefault: false });
+      const dflt = makeRow({ id: 'd', scope: 'DEPARTMENT', scopeId: 'dept-1', workflowDefinitionSlug: 'chosen', isDefault: true });
+      expect(findDepartmentAssignment([sibling, dflt], 'dept-1')).toBe(dflt);
+      expect(resolveDepartmentCell([sibling, dflt], 'dept-1').slug).toBe('chosen');
+    });
+
+    it('a non-default-only tier does not resolve implicitly (no default row means inherit)', () => {
+      const sibling = makeRow({ id: 's', isDefault: false });
+      expect(findTenantAssignment([sibling])).toBeUndefined();
+    });
+
+    it('ignores a visit-type-qualified default when the unqualified slot is asked for', () => {
+      const qualified = makeRow({ id: 'q', workflowDefinitionSlug: 'revisit-note', selectorTags: ['visit-type:revisit'] });
+      const any = makeRow({ id: 'any', workflowDefinitionSlug: 'any-note', selectorTags: [] });
+      expect(findTenantAssignment([qualified, any])).toBe(any);
+    });
+
+    it('prefers the exact selector before the "any" slot, and falls back to "any"', () => {
+      const qualified = makeRow({ id: 'q', workflowDefinitionSlug: 'revisit-note', selectorTags: ['visit-type:revisit'] });
+      const any = makeRow({ id: 'any', workflowDefinitionSlug: 'any-note', selectorTags: [] });
+      expect(findTenantAssignment([any, qualified], ['visit-type:revisit'])).toBe(qualified);
+      expect(findTenantAssignment([any, qualified], ['visit-type:new-visit'])).toBe(any);
+    });
+
+    it('tierSet lists every row of one tier, default first, and excludes other tiers', () => {
+      const a = makeRow({ id: 'a', workflowDefinitionSlug: 'a', isDefault: false });
+      const b = makeRow({ id: 'b', workflowDefinitionSlug: 'b', isDefault: true });
+      const dept = makeRow({ id: 'dept', scope: 'DEPARTMENT', scopeId: 'dept-1' });
+      expect(tierSet([a, dept, b], 'TENANT', null).map((row) => row.id)).toEqual(['b', 'a']);
+      expect(tierSet([a, dept, b], 'DEPARTMENT', 'dept-1').map((row) => row.id)).toEqual(['dept']);
+    });
   });
 });

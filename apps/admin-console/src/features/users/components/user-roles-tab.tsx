@@ -4,15 +4,18 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { IconPlus, IconShieldCheck, IconTrash } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { type ColumnDef, VirtualizedDataGrid } from '@arcaai/ui';
+import { Alert, AlertDescription } from '@arcaai/ui/components/shadcn/alert';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
+import { Checkbox } from '@arcaai/ui/components/shadcn/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@arcaai/ui/components/shadcn/dialog';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
+import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { GatewayError } from '@/shared/api';
-import { SYSTEM_TENANT_ID, useRoleOptions, useTenantCatalog, useTenantNames } from '@/shared/catalog';
+import { departmentLabel, SYSTEM_TENANT_ID, useDepartmentCatalog, useRoleOptions, useTenantCatalog, useTenantNames } from '@/shared/catalog';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
 import { NameWithId } from '@/shared/data/name-with-id';
 import { formatDateTime } from '@/shared/format';
@@ -32,6 +35,9 @@ const EMBEDDED_GRID_FEATURES = {
   sorting: true,
 } as const;
 
+/** The seeded DEPARTMENT_ADMIN role (TASK-1102): administers the departments in `scopeOverrides.departmentIds`. */
+const DEPARTMENT_ADMIN_ROLE_NAME = 'DEPARTMENT_ADMIN';
+
 function roleLabel(assignment: UserRoleAssignment): string {
   return assignment.roleName ?? assignment.roleId;
 }
@@ -49,12 +55,33 @@ function AssignRoleDialog({ userId, open, onOpenChange }: { userId: string; open
   const [roleId, setRoleId] = useState('');
   const [tenantChoice, setTenantChoice] = useState(SYSTEM_TENANT_ID);
   const [tenantText, setTenantText] = useState('');
+  const [departmentIds, setDepartmentIds] = useState<string[]>([]);
+  const departmentCatalog = useDepartmentCatalog();
 
   const roleFallback = roles.isError || (!roles.isLoading && roles.options.length === 0);
   const tenants = tenantCatalog.data ?? [];
   const tenantFallback = tenantCatalog.isError || (!tenantCatalog.isLoading && tenants.length === 0);
+  const isDepartmentAdmin = roles.options.find((option) => option.value === roleId)?.label === DEPARTMENT_ADMIN_ROLE_NAME;
+  const effectiveTenantId = tenantFallback ? tenantText.trim() : tenantChoice;
+  const tenantScoped = effectiveTenantId !== '' && effectiveTenantId !== SYSTEM_TENANT_ID;
+  const departments = departmentCatalog.data ?? [];
+  // A DEPARTMENT_ADMIN assignment is meaningless without the departments it administers, and the
+  // gateway refuses `departmentIds` on a global assignment.
+  const departmentAdminBlocker = !isDepartmentAdmin
+    ? null
+    : !tenantScoped
+      ? 'Choose a tenant — a department scope cannot be global.'
+      : departmentIds.length === 0
+        ? 'Choose at least one department.'
+        : null;
+
+  function toggleDepartment(id: string, checked: boolean) {
+    setDepartmentIds((current) => (checked ? [...current, id] : current.filter((entry) => entry !== id)));
+  }
+
   function handleOpenChange(next: boolean) {
     if (!next) {
+      setDepartmentIds([]);
       setRoleId('');
       setTenantChoice(SYSTEM_TENANT_ID);
       setTenantText('');
@@ -67,18 +94,34 @@ function AssignRoleDialog({ userId, open, onOpenChange }: { userId: string; open
     event.preventDefault();
     const role = roleId.trim();
     if (!role) return;
+    if (departmentAdminBlocker) return;
     const tenantId = tenantFallback ? tenantText.trim() : tenantChoice;
     assignRole.mutate(
-      { id: userId, body: { roleId: role, ...(tenantId ? { tenantId } : {}) } },
+      {
+        id: userId,
+        body: {
+          roleId: role,
+          ...(tenantId ? { tenantId } : {}),
+          ...(isDepartmentAdmin ? { scopeOverrides: { departmentIds } } : {}),
+        },
+      },
       {
         onSuccess: () => {
           toast.success('Role assigned');
           handleOpenChange(false);
         },
-        onError: (error) => toast.error(error instanceof GatewayError ? error.message : 'Could not assign the role.'),
+        onError: (error) => {
+          // A 400 here is an invalid department id: keep the dialog open and say so next to the field.
+          if (!(isDepartmentAdmin && error instanceof GatewayError && error.status === 400)) {
+            toast.error(error instanceof GatewayError ? error.message : 'Could not assign the role.');
+          }
+        },
       },
     );
   }
+
+  const departmentAdminError =
+    isDepartmentAdmin && assignRole.error instanceof GatewayError && assignRole.error.status === 400 ? assignRole.error.message : null;
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -149,11 +192,53 @@ function AssignRoleDialog({ userId, open, onOpenChange }: { userId: string; open
               </Select>
             )}
           </div>
+          {isDepartmentAdmin ? (
+            <fieldset className="flex flex-col gap-2" aria-describedby="assign-role-departments-hint">
+              <legend className="mb-1 text-sm font-medium">
+                Departments administered{' '}
+                <span aria-hidden className="text-destructive">
+                  *
+                </span>
+              </legend>
+              {departmentCatalog.isLoading ? (
+                <div className="flex flex-col gap-2" aria-hidden>
+                  <Skeleton className="h-5 w-48" />
+                  <Skeleton className="h-5 w-40" />
+                </div>
+              ) : departments.length === 0 ? (
+                <p className="text-muted-foreground text-sm">This tenant has no departments to administer yet.</p>
+              ) : (
+                <ul className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-md border p-3">
+                  {departments.map((department) => (
+                    <li key={department.id} className="flex items-center gap-2">
+                      <Checkbox
+                        id={`assign-role-dept-${department.id}`}
+                        checked={departmentIds.includes(department.id)}
+                        onCheckedChange={(checked) => toggleDepartment(department.id, checked === true)}
+                      />
+                      <Label htmlFor={`assign-role-dept-${department.id}`} className="font-normal">
+                        {departmentLabel(department)}
+                      </Label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p id="assign-role-departments-hint" className="text-muted-foreground text-xs">
+                Departments of the working tenant. The role only manages these departments’ bindings, house style and workflow set.
+              </p>
+              {departmentAdminBlocker ? <p className="text-muted-foreground text-sm">{departmentAdminBlocker}</p> : null}
+              {departmentAdminError ? (
+                <Alert variant="destructive">
+                  <AlertDescription>{departmentAdminError}</AlertDescription>
+                </Alert>
+              ) : null}
+            </fieldset>
+          ) : null}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!roleId.trim() || assignRole.isPending}>
+            <Button type="submit" disabled={!roleId.trim() || assignRole.isPending || departmentAdminBlocker !== null}>
               {assignRole.isPending ? <Spinner /> : null}
               Assign
             </Button>
@@ -169,6 +254,7 @@ export function UserRolesTab({ id }: { id: string }) {
   const { data, isLoading, error, refetch } = useUserRoles(id);
   const removeRole = useRemoveRole();
   const tenantNames = useTenantNames();
+  const departmentCatalog = useDepartmentCatalog();
   const [assignOpen, setAssignOpen] = useState(false);
   const [removal, setRemoval] = useState<UserRoleAssignment | null>(null);
   const rows = data?.data ?? [];
@@ -187,6 +273,11 @@ export function UserRolesTab({ id }: { id: string }) {
     );
   }
 
+  const departmentNames = useMemo(
+    () => new Map((departmentCatalog.data ?? []).map((department) => [department.id, department.name || department.code || department.id])),
+    [departmentCatalog.data],
+  );
+
   const columns = useMemo<ColumnDef<UserRoleAssignment>[]>(
     () => [
       {
@@ -196,7 +287,19 @@ export function UserRolesTab({ id }: { id: string }) {
         meta: { label: 'Role' },
         size: 240,
         minSize: 160,
-        cell: ({ row }) => <NameWithId name={row.original.roleName} id={row.original.roleId} />,
+        cell: ({ row }) => {
+          const administered = row.original.scopeOverrides?.departmentIds ?? [];
+          return (
+            <div className="flex flex-col gap-0.5">
+              <NameWithId name={row.original.roleName} id={row.original.roleId} />
+              {administered.length > 0 ? (
+                <span className="text-muted-foreground text-xs">
+                  Administers: {administered.map((id) => departmentNames.get(id) ?? id).join(', ')}
+                </span>
+              ) : null}
+            </div>
+          );
+        },
       },
       {
         id: 'scope',
@@ -236,7 +339,7 @@ export function UserRolesTab({ id }: { id: string }) {
         ),
       },
     ],
-    [tenantNames],
+    [tenantNames, departmentNames],
   );
 
   return (

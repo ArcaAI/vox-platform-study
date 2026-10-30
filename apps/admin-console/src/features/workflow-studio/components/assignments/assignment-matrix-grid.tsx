@@ -21,6 +21,7 @@ import { humanizeKey } from '../../lib/schema-form';
 import {
   resolveDepartmentCell,
   resolveTenantCell,
+  tierSet,
   type AssignmentCellSource,
   type ResolvedAssignmentCell,
 } from '../../lib/assignment-cascade';
@@ -48,7 +49,20 @@ function departmentLabel(department: DepartmentOption): string {
   return department.name || department.code || department.id;
 }
 
-function MatrixCellButton({ cell, onClick, ariaLabel, highlighted = false }: { cell: ResolvedAssignmentCell; onClick: () => void; ariaLabel: string; highlighted?: boolean }) {
+function MatrixCellButton({
+  cell,
+  onClick,
+  ariaLabel,
+  highlighted = false,
+  setSize = 0,
+}: {
+  cell: ResolvedAssignmentCell;
+  onClick: () => void;
+  ariaLabel: string;
+  highlighted?: boolean;
+  /** TASK-1102 — how many workflows the tier's set holds (shown only when it holds several). */
+  setSize?: number;
+}) {
   const badge = SOURCE_BADGE[cell.source];
   return (
     <button
@@ -61,9 +75,12 @@ function MatrixCellButton({ cell, onClick, ariaLabel, highlighted = false }: { c
       }`}
     >
       <span className="w-full truncate font-mono text-xs">{cell.slug ?? <span className="text-muted-foreground">&mdash;</span>}</span>
-      <Badge variant={badge.variant} className="text-xs">
-        {badge.label}
-      </Badge>
+      <span className="flex flex-wrap items-center gap-1">
+        <Badge variant={badge.variant} className="text-xs">
+          {badge.label}
+        </Badge>
+        {setSize > 1 ? <span className="text-muted-foreground text-xs">{setSize} in set</span> : null}
+      </span>
     </button>
   );
 }
@@ -78,14 +95,22 @@ export interface AssignmentMatrixGridProps {
   highlightSlug?: string | null;
 }
 
-export function AssignmentMatrixGrid({ departments, paletteKeys, assignmentsByPalette, onSelectCell, highlightSlug = null }: AssignmentMatrixGridProps) {
+export function AssignmentMatrixGrid({
+  departments,
+  paletteKeys,
+  assignmentsByPalette,
+  onSelectCell,
+  highlightSlug = null,
+}: AssignmentMatrixGridProps) {
   const searchId = useId();
   const [query, setQuery] = useState('');
 
   const filteredDepartments = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (needle === '') return departments;
-    return departments.filter((department) => departmentLabel(department).toLowerCase().includes(needle) || (department.code ?? '').toLowerCase().includes(needle));
+    return departments.filter(
+      (department) => departmentLabel(department).toLowerCase().includes(needle) || (department.code ?? '').toLowerCase().includes(needle),
+    );
   }, [departments, query]);
 
   if (paletteKeys.length === 0) {
@@ -122,7 +147,11 @@ export function AssignmentMatrixGrid({ departments, paletteKeys, assignmentsByPa
                 {SOURCE_BADGE[source].label}
               </Badge>
               <span>
-                {source === 'explicit' ? 'assigned at this tier' : source === 'tenant' ? 'inherited from tenant default' : 'inherited from platform default'}
+                {source === 'explicit'
+                  ? 'assigned at this tier'
+                  : source === 'tenant'
+                    ? 'inherited from tenant default'
+                    : 'inherited from platform default'}
               </span>
             </li>
           ))}
@@ -166,10 +195,9 @@ export function AssignmentMatrixGrid({ departments, paletteKeys, assignmentsByPa
                     <MatrixCellButton
                       cell={cell}
                       highlighted={highlightSlug !== null && cell.slug === highlightSlug}
+                      setSize={tierSet(rows, 'TENANT', null).length}
                       ariaLabel={`Tenant default, ${paletteLabel}: ${cell.slug ?? 'platform default'} (${SOURCE_BADGE[cell.source].label})`}
-                      onClick={() =>
-                        onSelectCell({ scope: 'TENANT', scopeId: null, scopeLabel: 'Tenant default', paletteKey, paletteLabel, cell })
-                      }
+                      onClick={() => onSelectCell({ scope: 'TENANT', scopeId: null, scopeLabel: 'Tenant default', paletteKey, paletteLabel, cell })}
                     />
                   </td>
                 );
@@ -192,6 +220,7 @@ export function AssignmentMatrixGrid({ departments, paletteKeys, assignmentsByPa
                       <MatrixCellButton
                         cell={cell}
                         highlighted={highlightSlug !== null && cell.slug === highlightSlug}
+                        setSize={tierSet(rows, 'DEPARTMENT', department.id).length}
                         ariaLabel={`${departmentLabel(department)}, ${paletteLabel}: ${cell.slug ?? 'platform default'} (${SOURCE_BADGE[cell.source].label})`}
                         onClick={() =>
                           onSelectCell({

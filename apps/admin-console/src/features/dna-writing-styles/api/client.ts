@@ -4,9 +4,14 @@
  * mount. List pagination is ONE-based on this controller (see types.ts).
  */
 
-import { deleteJson, getJson, getWithEtag, patchWithEtag, postJson, putJson, versionFromEtag } from '@/shared/api';
+import { getJson, getWithEtag, patchWithEtag, postJson, putJson, request, versionFromEtag, deleteJson } from '@/shared/api';
 import type { Paginated, WithEtag } from '@/shared/api';
 import type {
+  CreateDnaHouseStyleRequest,
+  DnaDepartmentOption,
+  DnaHouseStyle,
+  DnaHouseStyleContent,
+  UpdateDnaHouseStyleRequest,
   DnaDashboard,
   DnaErasureResult,
   DnaIngestJobStatus,
@@ -112,4 +117,45 @@ export function updateDnaSchedule(body: UpdateDnaScheduleRequest): Promise<DnaSc
 
 export function runDnaSchedule(): Promise<DnaScheduleRunResult> {
   return postJson(`${BASE}/schedule/run`, {});
+}
+
+/* TASK-1102 — house styles (hospital + department). Metadata lists; content only on request. */
+
+const HOUSE_STYLES = `${BASE}/house-styles`;
+
+export function listHouseStyles(): Promise<DnaHouseStyle[]> {
+  return getJson(HOUSE_STYLES);
+}
+
+/** The decrypted style text + rules — read only when the editor opens; keeps the ETag for the PATCH. */
+export function getHouseStyleContent(id: string): Promise<WithEtag<DnaHouseStyleContent>> {
+  return getWithEtag(`${HOUSE_STYLES}/${encodeURIComponent(id)}`, { include: 'content' });
+}
+
+/** Created inactive; no If-Match (nothing to compare against yet). */
+export function createHouseStyle(body: CreateDnaHouseStyleRequest): Promise<DnaHouseStyle> {
+  return postJson(HOUSE_STYLES, body);
+}
+
+/** OCC PATCH: If-Match header + body expectedVersion derived from the ETag. */
+export function updateHouseStyle(id: string, patch: UpdateDnaHouseStyleRequest, etag: string): Promise<WithEtag<DnaHouseStyle>> {
+  return patchWithEtag(`${HOUSE_STYLES}/${encodeURIComponent(id)}`, { ...patch, expectedVersion: versionFromEtag(etag) }, etag);
+}
+
+/** Makes this the one active profile of its owner (department or tenant). If-Match required. */
+export function activateHouseStyle(id: string, etag: string): Promise<WithEtag<DnaHouseStyle>> {
+  return request<DnaHouseStyle>(`${HOUSE_STYLES}/${encodeURIComponent(id)}/activate`, { method: 'POST', etag });
+}
+
+/** Soft delete. If-Match required. */
+export function deleteHouseStyle(id: string, etag: string): Promise<DnaHouseStyle> {
+  return request<DnaHouseStyle>(`${HOUSE_STYLES}/${encodeURIComponent(id)}`, { method: 'DELETE', etag }).then((res) => res.data);
+}
+
+/**
+ * The tenant's departments for the owner picker — a read of the EXISTING `admin/departments` route,
+ * re-implemented here because features never import each other (rule 13). Answers a plain array.
+ */
+export function listDepartmentOptions(): Promise<DnaDepartmentOption[]> {
+  return getJson('admin/departments', { includeDisabled: false });
 }

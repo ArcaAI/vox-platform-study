@@ -4,6 +4,7 @@ import { useId, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { IconArrowRight, IconPencil } from '@tabler/icons-react';
 import { toast } from 'sonner';
+import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card } from '@arcaai/ui/components/shadcn/card';
 import { Label } from '@arcaai/ui/components/shadcn/label';
@@ -25,6 +26,9 @@ interface PromptConfigValues {
   revisitPromptId: string;
   dnaWritingStylePromptId: string;
 }
+
+/** TASK-1102 — the legacy DNA prompt slot is superseded by House styles (DNA writing styles › House styles). */
+const HOUSE_STYLES_HREF = '/dna-writing-styles?tab=house-styles';
 
 const PROMPT_FIELDS: { key: keyof PromptConfigValues; label: string }[] = [
   { key: 'preSummaryPromptId', label: 'Pre-summary' },
@@ -102,26 +106,44 @@ function PromptConfigForm({
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <OccConflictAlert error={updatePromptConfig.error} onReload={handleReloadLatest} />
-      {PROMPT_FIELDS.map((field) => (
-        <div key={field.key} className="flex flex-col gap-2">
-          <Label htmlFor={`${uid}-${field.key}`}>{field.label}</Label>
-          <Select name={field.key} value={values[field.key] || NONE_SENTINEL} onValueChange={(next) => set(field.key, next)}>
-            <SelectTrigger id={`${uid}-${field.key}`} aria-label={field.label} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE_SENTINEL}>
-                {'—'} None {'—'}
-              </SelectItem>
-              {options.map((option) => (
-                <SelectItem key={option.id} value={option.id}>
-                  {option.name}
+      {PROMPT_FIELDS.filter((field) => field.key !== 'dnaWritingStylePromptId' || toPromptValues(department).dnaWritingStylePromptId !== '').map(
+        (field) => (
+          <div key={field.key} className="flex flex-col gap-2">
+            <Label htmlFor={`${uid}-${field.key}`}>
+              {field.label}
+              {field.key === 'dnaWritingStylePromptId' ? (
+                <Badge variant="outline" className="ml-2">
+                  Deprecated
+                </Badge>
+              ) : null}
+            </Label>
+            <Select name={field.key} value={values[field.key] || NONE_SENTINEL} onValueChange={(next) => set(field.key, next)}>
+              <SelectTrigger id={`${uid}-${field.key}`} aria-label={field.label} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE_SENTINEL}>
+                  {'—'} None {'—'}
                 </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      ))}
+                {options.map((option) => (
+                  <SelectItem key={option.id} value={option.id}>
+                    {option.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {field.key === 'dnaWritingStylePromptId' ? (
+              <p className="text-muted-foreground text-xs">
+                Superseded by{' '}
+                <Link href={HOUSE_STYLES_HREF} className="text-foreground hover:underline">
+                  House styles
+                </Link>
+                . This slot is no longer read for new notes; clear it once the department has a house style.
+              </p>
+            ) : null}
+          </div>
+        ),
+      )}
       <div className="flex justify-end">
         <Button type="submit" size="sm" disabled={!dirty || updatePromptConfig.isPending}>
           {updatePromptConfig.isPending ? <Spinner /> : null}
