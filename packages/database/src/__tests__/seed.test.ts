@@ -256,12 +256,13 @@ describe('Policy Seed Data', () => {
   });
 
   describe('Default Policies', () => {
-    it('should define 22 policies', () => {
+    it('should define 23 policies', () => {
       // Includes the `prompt-template-read` policy, the clinical
       // documentation harness policies (`harness-platform-manage`,
-      // `harness-tenant-manage`), the `prisma-studio-manage` policy, and
-      // `api-documentation-read` (21 -> 22).
-      expect(DEFAULT_POLICIES.length).toBe(22);
+      // `harness-tenant-manage`), the `prisma-studio-manage` policy,
+      // `api-documentation-read` (21 -> 22) and TASK-1102's
+      // `department-admin-manage` (22 -> 23).
+      expect(DEFAULT_POLICIES.length).toBe(23);
     });
 
     it('should include the api-documentation-read policy as a dedicated, delegable grant', () => {

@@ -1,0 +1,111 @@
+import { ForbiddenException, Inject, Injectable, Logger, Module } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
+import { CoreDatabaseModule, CoreDatabaseService, ResourceStatusType } from '@arcaai/domains';
+import { IDepartmentAdminGuard, PersonalizationErrorCode } from '../services/personalization/contracts/personalization.contract';
+
+const SYSTEM_TENANT_ID = '00000000-0000-0000-0000-000000000000';
+
+/** The department-limited role (TASK-1102 AC-12, OD-3). */
+export const DEPARTMENT_ADMIN_ROLE_NAME = 'DEPARTMENT_ADMIN';
+
+/** Roles whose authority spans the whole tenant; holding one lifts the department limit. */
+const TENANT_WIDE_ROLES = new Set(['TENANT_ADMIN', 'SUPER_ADMIN']);
+
+interface AssignmentRow {
+  tenantId: string;
+  scopeOverrides: unknown;
+  Role: { name: string; resourceStatus: string } | null;
+}
+
+/**
+ * TASK-1102 — the real `IDepartmentAdminGuard` (replaces `TenantWideDepartmentAdminGuard`).
+ *
+ * A caller whose role assignments in `tenantId` include `DEPARTMENT_ADMIN`, and who holds no
+ * tenant-wide role (TENANT_ADMIN in this tenant, or SUPER_ADMIN), may act only on the departments
+ * named in those assignments' `scopeOverrides.departmentIds` (D-W0-1 c, the same source the ability
+ * context reads). Anything else is 403 `DEPARTMENT_ADMIN_SCOPE` — a privilege answer on a row of
+ * the caller's own tenant, so existence is not hidden. Callers resolve the row FIRST (it is a
+ * row-dependent gate); a foreign-tenant row is their 404 before this ever runs.
+ *
+ * Roles are read from the tenant-scoped role assignments (this tenant + SYSTEM, where SUPER_ADMIN
+ * lives), never from the JWT role list: a user who administers tenant B is nobody in tenant A. A
+ * service account passes — it is the admin plane's machine identity, scope-checked at the route
+ * (OD-3: "service account, admin scope"). No user, or an unreadable role list, fails closed.
+ */
+@Injectable()
+export class DepartmentAdminGuard extends IDepartmentAdminGuard {
+  private readonly logger = new Logger(DepartmentAdminGuard.name);
+
+  constructor(
+    // RBAC control-plane read spanning SYSTEM + the request tenant: the tenant-scope `$extends`
+    // rejects an `in` list on `tenantId`, so this uses the unscoped client like `PolicyEngine`.
+    @Inject('CORE_DATABASE_SERVICE') private readonly databaseService: CoreDatabaseService,
+    private readonly clsService: ClsService,
+  ) {
+    super();
+  }
+
+  async assertMayManageDepartment(tenantId: string, departmentId: string): Promise<void> {
+    if (this.clsService.get('serviceAccount')) return;
+
+    const userId = (this.clsService.get('user') as { id?: string } | null | undefined)?.id;
+    if (!userId) this.refuse();
+
+    let rows: AssignmentRow[];
+    try {
+      rows = (await this.databaseService.baseClient.userRoleAssignment.findMany({
+        where: {
+          userId,
+          resourceStatus: ResourceStatusType.ENABLED,
+          tenantId: { in: [tenantId, SYSTEM_TENANT_ID] },
+        },
+        select: { tenantId: true, scopeOverrides: true, Role: { select: { name: true, resourceStatus: true } } },
+      })) as unknown as AssignmentRow[];
+    } catch (error) {
+      this.logger.warn({
+        message: 'personalization.department_admin_guard.roles_unreadable',
+        userId,
+        tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      this.refuse();
+    }
+
+    const live = rows.filter((row) => row.Role && row.Role.resourceStatus === ResourceStatusType.ENABLED);
+    const tenantWide = live.some((row) => row.Role!.name === 'SUPER_ADMIN' || (row.tenantId === tenantId && TENANT_WIDE_ROLES.has(row.Role!.name)));
+    if (tenantWide) return;
+
+    const departmentAdmin = live.filter((row) => row.tenantId === tenantId && row.Role!.name === DEPARTMENT_ADMIN_ROLE_NAME);
+    if (departmentAdmin.length === 0) return;
+
+    const administered = new Set<string>();
+    for (const row of live) {
+      if (row.tenantId !== tenantId) continue;
+      const ids = (row.scopeOverrides as { departmentIds?: unknown } | null)?.departmentIds;
+      if (!Array.isArray(ids)) continue;
+      for (const id of ids) if (typeof id === 'string') administered.add(id);
+    }
+    if (administered.has(departmentId)) return;
+
+    this.logger.warn({ message: 'personalization.department_admin_guard.refused', userId, tenantId, departmentId });
+    this.refuse();
+  }
+
+  private refuse(): never {
+    throw new ForbiddenException({
+      code: PersonalizationErrorCode.DEPARTMENT_ADMIN_SCOPE,
+      message: 'A department administrator may act only on the departments they administer.',
+    });
+  }
+}
+
+/**
+ * Provides `IDepartmentAdminGuard` with the real {@link DepartmentAdminGuard}. The orchestrator
+ * swaps this in for the stage-C stub binding in `PersonalizationContractsModule`.
+ */
+@Module({
+  imports: [CoreDatabaseModule],
+  providers: [{ provide: IDepartmentAdminGuard, useClass: DepartmentAdminGuard }],
+  exports: [IDepartmentAdminGuard],
+})
+export class DepartmentAdminGuardModule {}

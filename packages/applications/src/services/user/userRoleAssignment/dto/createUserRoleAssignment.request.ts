@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsOptional, IsString, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
 import { BaseRequest } from '../../../../common';
+import { RoleAssignmentScopeOverridesRequest } from './roleAssignmentScopeOverrides.request';
 
 export class CreateUserRoleAssignmentRequest extends BaseRequest {
   @ApiProperty({ description: 'ID of the user (set from URL)', required: false })
@@ -17,4 +19,13 @@ export class CreateUserRoleAssignmentRequest extends BaseRequest {
   @IsOptional()
   @IsString()
   tenantId?: string;
+
+  @ApiPropertyOptional({
+    description: 'TASK-1102 — scope overrides; only `departmentIds` is writable.',
+    type: () => RoleAssignmentScopeOverridesRequest,
+  })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RoleAssignmentScopeOverridesRequest)
+  scopeOverrides?: RoleAssignmentScopeOverridesRequest;
 }
