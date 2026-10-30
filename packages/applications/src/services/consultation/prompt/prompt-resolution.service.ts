@@ -942,10 +942,17 @@ export class PromptResolutionService {
     // document shape STATICALLY). The visit-type distinction therefore lives
     // exactly where it always also lived, one tier down: the department's
     // `newPatientPromptId` / `revisitPromptId` columns, which are unchanged.
-    if (!preferredPromptId && department && params.departmentId) {
+    //
+    // TASK-1107 F6 — the department is OPTIONAL here. `WorkflowAssignmentService.resolve` walks
+    // department -> tenant default, so a consultation with no department follows the tenant's OWN
+    // default assignment, exactly as the expected-note document template already does
+    // (`departmentId ?? null`). Only the legacy department prompt columns (tier 1b) need a
+    // department. Reads the request tenant's assignment only — never SYSTEM content.
+    const summaryTenantId = department?.tenantId ?? params.tenantId ?? null;
+    if (!preferredPromptId && summaryTenantId) {
       const nodeResolution = await this.resolveNodePrompt(
-        department.tenantId,
-        params.departmentId,
+        summaryTenantId,
+        params.departmentId ?? null,
         'text.finalize',
         // Finalize pins the SESSION's node here (R-N2).
         params.pinnedAgentId,
@@ -1201,8 +1208,10 @@ export class PromptResolutionService {
     // deliberately NO fallback onto a finalize node's prompt: that is a clinical
     // NOTE prompt, and serving it as the live running-note prompt is the same
     // wrong-prompt class the pre-summary split exists to kill.
-    if (tenantId && params.departmentId) {
-      const nodeResolution = await this.resolveNodePrompt(tenantId, params.departmentId, 'text.live');
+    // TASK-1107 F6 — a missing department resolves the tenant-default assignment (see the
+    // summary chain); the tenant id is the only precondition.
+    if (tenantId) {
+      const nodeResolution = await this.resolveNodePrompt(tenantId, params.departmentId ?? null, 'text.live');
       if (nodeResolution) {
         trace.agentId = nodeResolution.nodeId;
         trace.agentVersionNumber = nodeResolution.versionNumber;
@@ -1220,7 +1229,7 @@ export class PromptResolutionService {
       // keeps resolving exactly as it did. `agentId` is the AGENT's id here rather than the node
       // id — that is what this source resolved, and it is the identity the live console names —
       // matching the other agent-binding tier (`resolveTagSelectedPrompt`).
-      const agentResolution = await this.resolveAgentNodePrompt(tenantId, params.departmentId, params.visitType ?? null);
+      const agentResolution = await this.resolveAgentNodePrompt(tenantId, params.departmentId ?? null, params.visitType ?? null);
       if (agentResolution) {
         trace.agentId = agentResolution.agentId;
         trace.agentVersionNumber = agentResolution.versionNumber;
@@ -1461,7 +1470,7 @@ export class PromptResolutionService {
    */
   private async resolveNodePrompt(
     tenantId: string,
-    departmentId: string,
+    departmentId: string | null,
     taskKey: NodeTaskKey,
     pinnedNodeId?: string,
   ): Promise<{ templateId: string; content: string; versionNumber: number; nodeId: string } | null> {
@@ -1510,7 +1519,7 @@ export class PromptResolutionService {
    */
   private async resolveAgentNodePrompt(
     tenantId: string,
-    departmentId: string,
+    departmentId: string | null,
     visitType: string | null = null,
   ): Promise<{ templateId: string; content: string; versionNumber: number; nodeId: string; agentId: string; composite?: AgentComposite } | null> {
     if (!this.agentRepository) return null;
@@ -1608,7 +1617,7 @@ export class PromptResolutionService {
   private async governingConsultationGraph(tenantId: string, departmentId: string | null = null): Promise<WorkflowGraph | null> {
     if (!this.workflowAssignments || !this.workflowDefinitionRepository) return null;
     try {
-      const assignment = await this.workflowAssignments.resolve(tenantId, CONSULTATION_PALETTE_KEY, departmentId as unknown as string);
+      const assignment = await this.workflowAssignments.resolve(tenantId, CONSULTATION_PALETTE_KEY, departmentId);
       if (!assignment.workflowDefinitionSlug) return null;
       const definition = await this.workflowDefinitionRepository.findPublishedBySlug(tenantId, assignment.workflowDefinitionSlug);
       if (!definition) return null;
@@ -1631,7 +1640,7 @@ export class PromptResolutionService {
     if (!this.workflowAssignments || !this.workflowDefinitionRepository) return null;
 
     try {
-      const assignment = await this.workflowAssignments.resolve(tenantId, CONSULTATION_PALETTE_KEY, departmentId as string);
+      const assignment = await this.workflowAssignments.resolve(tenantId, CONSULTATION_PALETTE_KEY, departmentId);
       if (!assignment.workflowDefinitionSlug) return null;
 
       const definition = await this.workflowDefinitionRepository.findPublishedBySlug(tenantId, assignment.workflowDefinitionSlug);

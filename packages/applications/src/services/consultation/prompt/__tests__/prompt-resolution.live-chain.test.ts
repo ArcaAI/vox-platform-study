@@ -136,14 +136,14 @@ describe('Live prompt chain', () => {
       expect(result.promptId).toBe(SYSTEM_DEFAULTS.livePromptId);
     });
 
-    it('skips the node tier entirely when the consultation has no department', async () => {
+    it('with no department resolves the tenant-default assignment (department null), and falls to the default when none is assigned — TASK-1107 F6', async () => {
       mockPromptTemplateRepository.findById.mockResolvedValue(approvedTemplate(SYSTEM_DEFAULTS.livePromptId));
       mockPromptVersionRepository.findByVersionNumber.mockResolvedValue({ versionNumber: 1, content: 'SYSTEM LIVE DEFAULT' });
 
       const result = await buildService().resolve({ tenantId: TENANT, promptType: 'live' });
 
       expect(result.resolvedFrom).toBe('default');
-      expect(mockWorkflowAssignments.resolve).not.toHaveBeenCalled();
+      expect(mockWorkflowAssignments.resolve).toHaveBeenCalledWith(TENANT, 'core', null);
     });
   });
 
