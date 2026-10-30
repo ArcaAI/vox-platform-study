@@ -73,6 +73,35 @@ def claim(
     }
 
 
+_SECTION_HEADINGS = {"S": "Subjective", "O": "Objective", "A": "Assessment", "P": "Plan"}
+
+
+def note_from_claims(claims: list[dict[str, Any]]) -> str:
+    """A markdown note with one statement per non-empty claim, in claim order (TASK-1107).
+
+    Groundedness judges the NOTE's statements, so a test that reasons about claims writes them
+    into the note: each becomes its own ``## <Section>`` line, and the claim (an entity claim
+    of ``citationsMap``) stays in the context for its other consumers. :func:`statement_ids`
+    maps the claim ids onto the ``stmt-<n>`` ids the sensor reports.
+    """
+    lines: list[str] = []
+    for entry in claims:
+        text = str(entry.get("text") or "").strip()
+        if text:
+            heading = _SECTION_HEADINGS.get(str(entry.get("section")), "Assessment")
+            lines.append(f"## {heading}\n{text[0].upper()}{text[1:]}.")
+    return "\n".join(lines)
+
+
+def statement_ids(claims: list[dict[str, Any]]) -> dict[str, str]:
+    """``claim id -> stmt-<n>`` for the statements :func:`note_from_claims` writes."""
+    ids: dict[str, str] = {}
+    for entry in claims:
+        if str(entry.get("text") or "").strip():
+            ids[str(entry["id"])] = f"stmt-{len(ids) + 1}"
+    return ids
+
+
 def evidence(
     *, quote: str, start: int = 0, end: int = 0, transcript_context_item_id: str = "t-1"
 ) -> dict[str, Any]:

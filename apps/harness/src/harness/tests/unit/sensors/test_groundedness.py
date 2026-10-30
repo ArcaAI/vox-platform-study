@@ -19,7 +19,7 @@ from harness.sensors.base import SensorContext
 from harness.sensors.inferential.base import InferentialSensor
 from harness.sensors.inferential.groundedness import NAME, GroundednessSensor
 
-from ._fixtures import claim, evidence
+from ._fixtures import claim, evidence, note_from_claims, statement_ids
 
 
 class _Judge:
@@ -57,8 +57,10 @@ class _FailingJudge:
 def _ctx(
     claims: list[dict], *, transcript: str = "Patient has hypertension; BP elevated."
 ) -> SensorContext:
+    # TASK-1107 OD-4: the sensor judges the note's statements; each claim is written into the
+    # note as one statement (ids `stmt-<n>`, see `statement_ids`) and lends it its evidence.
     return SensorContext(
-        note_text="generated note",
+        note_text=note_from_claims(claims),
         transcript_text=transcript,
         citations_map={"claims": claims},
     )
@@ -107,7 +109,7 @@ class TestGroundedness:
 
         assert result.passed is False
         assert result.score == pytest.approx(0.5)
-        assert result.claims_flagged == ["c-pen"]
+        assert result.claims_flagged == [statement_ids(claims)["c-pen"]]
 
     @pytest.mark.asyncio
     async def test_threshold_is_constructor_injected(self):
@@ -143,16 +145,16 @@ class TestRagTriad:
         )
 
         details = result.details
-        # groundedness 0.5; context-relevance 0.5 (1/2 claims carry evidence);
-        # answer-relevance 1.0 (both claims assert text) => mean ~= 0.6667.
-        assert details["rag_triad_score"] == pytest.approx((0.5 + 0.5 + 1.0) / 3)
+        # groundedness 0.5; context-relevance 1.0 (TASK-1107: every statement is judged against
+        # the transcript premise); answer-relevance 1.0 => mean ~= 0.8333.
+        assert details["rag_triad_score"] == pytest.approx((0.5 + 1.0 + 1.0) / 3)
         triad = details["rag_triad"]
         assert triad["groundedness"] == pytest.approx(0.5)
-        assert triad["context_relevance"] == pytest.approx(0.5)
+        assert triad["context_relevance"] == pytest.approx(1.0)
         assert triad["answer_relevance"] == pytest.approx(1.0)
         # The ungrounded claim sits in the Plan section -> regen target "P".
         assert details["sections"] == ["P"]
-        assert details["ungrounded"] == ["c-pen"]
+        assert details["ungrounded"] == [statement_ids(claims)["c-pen"]]
         assert details["total"] == 2
 
     @pytest.mark.asyncio
@@ -211,10 +213,11 @@ class TestOnClaimCallback:
         )
 
         # One callback per claim, each carrying that claim's resolved verdict.
-        assert sorted(seen) == [("c-htn", True), ("c-pen", False)]
+        ids = statement_ids(claims)
+        assert sorted(seen) == sorted([(ids["c-htn"], True), (ids["c-pen"], False)])
         # The aggregate is unchanged by the callback (parity with the no-callback path).
         assert result.score == pytest.approx(0.5)
-        assert result.claims_flagged == ["c-pen"]
+        assert result.claims_flagged == [statement_ids(claims)["c-pen"]]
 
     @pytest.mark.asyncio
     async def test_empty_hypothesis_claim_does_not_emit(self):
@@ -229,7 +232,7 @@ class TestOnClaimCallback:
 
         await GroundednessSensor().arun(_ctx(claims), judge=_Judge(), on_claim=on_claim)
 
-        assert [c for c, _ in seen] == ["c-htn"]
+        assert [c for c, _ in seen] == [statement_ids(claims)["c-htn"]]
 
     @pytest.mark.asyncio
     async def test_callback_error_never_degrades_or_changes_the_verdict(self):
@@ -248,7 +251,7 @@ class TestOnClaimCallback:
         # The pass completes normally — a broken live feed is swallowed.
         assert result.degraded is False
         assert result.score == pytest.approx(0.5)
-        assert result.claims_flagged == ["c-pen"]
+        assert result.claims_flagged == [statement_ids(claims)["c-pen"]]
 
     @pytest.mark.asyncio
     async def test_no_callback_keeps_the_legacy_signature_working(self):

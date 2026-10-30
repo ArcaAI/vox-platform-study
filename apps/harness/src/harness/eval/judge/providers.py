@@ -285,6 +285,54 @@ def _reasoning_extra_body(config: JudgeConfig) -> dict[str, Any]:
     return merged
 
 
+# The engine's own reasoning OFF value (`harness.judge.reasoningEffort` floor, TASK-968).
+_REASONING_OFF = "minimal"
+# `json_response_format` values that mean "send no response_format constraint at all".
+_UNCONSTRAINED_FORMATS = ("", "text", "none")
+
+
+def _openai_compat_extra_body(config: JudgeConfig) -> dict[str, Any]:
+    """`_reasoning_extra_body` plus the model-native template switch when reasoning is OFF.
+
+    TASK-1107 F5. LM Studio ignores `reasoning_effort: minimal` for gemma and reasoned ~300
+    tokens per groundedness verdict. `chat_template_kwargs.enable_thinking: false` is what a
+    thinking model's own template reads; the note call (`apps/text` LM Studio provider) sends it
+    IN ADDITION to the effort for the same reason, so this does too. An explicit
+    `enable_thinking` in the generic passthrough is kept (nested dict copied, never mutated).
+    Only the OpenAI-compatible client sends it: Azure has no chat-template passthrough.
+    """
+    merged = _reasoning_extra_body(config)
+    if config.reasoning_effort == _REASONING_OFF:
+        template_kwargs = dict(merged.get("chat_template_kwargs") or {})
+        template_kwargs.setdefault("enable_thinking", False)
+        merged["chat_template_kwargs"] = template_kwargs
+    return merged
+
+
+def _openai_compat_response_format(
+    fmt: str | None, response_schema: dict[str, Any] | None
+) -> dict[str, Any] | None:
+    """The `response_format` of one json_mode call, or `None` to send none.
+
+    `text` / `none` keep meaning "no constraint" (LM Studio refuses `json_object`, and the
+    operator chose the tolerant parse). A per-call `response_schema` is sent as `json_schema`
+    on any endpoint configured for structured output (`json_schema`, or `json_object` — every
+    server that takes `json_object` takes a schema too). `json_schema` with no per-call schema
+    sends nothing: a schema-less `{"type": "json_schema"}` is a request LM Studio refuses.
+    """
+    fmt = fmt or ""
+    if fmt in _UNCONSTRAINED_FORMATS:
+        return None
+    if response_schema is not None:
+        return {
+            "type": "json_schema",
+            "json_schema": {"name": "verdict", "strict": True, "schema": response_schema},
+        }
+    if fmt == "json_schema":
+        return None
+    return {"type": fmt}
+
+
 class OpenAICompatJudgeClient:
     """Judge served by any OpenAI-compatible endpoint (LM Studio, vLLM, …)."""
 
@@ -312,28 +360,35 @@ class OpenAICompatJudgeClient:
         json_mode: bool = False,
         temperature: float | None = None,
         seed: int | None = None,
+        response_schema: dict[str, Any] | None = None,
+        max_tokens: int | None = None,
     ) -> str:
+        """``response_schema`` / ``max_tokens`` (TASK-1107) are per-call and optional: a
+        one-field verdict asks for its own JSON schema and a short budget; every other caller
+        omits both and its request is unchanged."""
+        configured_max = self._config.max_tokens
         kwargs: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "temperature": self._config.temperature if temperature is None else temperature,
-            "max_tokens": self._config.max_tokens,
+            "max_tokens": configured_max if max_tokens is None else min(max_tokens, configured_max),
         }
         effective_seed = seed if seed is not None else self._config.seed
         if effective_seed is not None:
             kwargs["seed"] = effective_seed
         if json_mode:
-            fmt = self._config.openai_compat.json_response_format
-            # "text"/"none"/"" → omit the constraint (LM Studio rejects json_object;
-            # the prompts request JSON and parsing is tolerant). Otherwise pass through.
-            if fmt and fmt not in ("text", "none"):
-                kwargs["response_format"] = {"type": fmt}
+            response_format = _openai_compat_response_format(
+                self._config.openai_compat.json_response_format, response_schema
+            )
+            if response_format is not None:
+                kwargs["response_format"] = response_format
         # The engine reasoning posture, plus any generic passthrough (TASK-968). ALWAYS
         # sent: `reasoning_effort` is a governed field with an in-code floor of `minimal`,
         # so there is no path on which this client leaves reasoning to the engine's own
         # default — which is the state the directive removes. The governed field wins over
         # a same-named key in `extra_body`; that passthrough is for the OTHER engine knobs.
-        extra_body = _reasoning_extra_body(self._config)
+        # TASK-1107: reasoning OFF also carries `chat_template_kwargs.enable_thinking: false`.
+        extra_body = _openai_compat_extra_body(self._config)
         if extra_body:
             kwargs["extra_body"] = extra_body
         started = time.monotonic()

@@ -276,6 +276,9 @@ class _FakeGranite:
         return dict(self._dimensions)
 
 
+# TASK-1107 OD-4: groundedness judges the NOTE's statements — two of them here.
+_TWO_STATEMENT_NOTE = "## Assessment\nPatient has hypertension.\nPatient has diabetes."
+
 # Two cited claims; the judge grounds exactly one (the other trips the marker),
 # so groundedness = 0.5 — the verdict hinges purely on the policy threshold.
 _TWO_CLAIMS = {
@@ -308,7 +311,7 @@ class TestPolicyDrivesInferentialGate:
                 # tenant-scoped safety screen: both workflow call sites
                 # thread this; without it the safety sensor degrades by design.
                 tenant_id="11111111-1111-1111-1111-111111111111",
-                note_text="note",
+                note_text=_TWO_STATEMENT_NOTE,
                 transcript_text="hypertension",
                 citations_map=_TWO_CLAIMS,
                 # SYSTEM harness.judge selection (else the pass fails closed).
@@ -334,7 +337,7 @@ class TestPolicyDrivesInferentialGate:
                 # tenant-scoped safety screen: both workflow call sites
                 # thread this; without it the safety sensor degrades by design.
                 tenant_id="11111111-1111-1111-1111-111111111111",
-                note_text="note",
+                note_text=_TWO_STATEMENT_NOTE,
                 transcript_text="hypertension",
                 citations_map=_TWO_CLAIMS,
                 groundedness_threshold=0.4,

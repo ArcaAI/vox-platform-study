@@ -3,7 +3,15 @@ import { HttpException, Inject, Injectable, Logger, Optional, ServiceUnavailable
 import { ModuleRef } from '@nestjs/core';
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
-import { ConsultationProcessing, ConsultationRepository, ConsultationStatus, ResourceType } from '@arcaai/domains';
+import {
+  ConsultationProcessing,
+  ConsultationRepository,
+  ConsultationStatus,
+  ContextItemRepository,
+  GuardrailNoticeRepository,
+  ResourceType,
+} from '@arcaai/domains';
+import { SecretsService } from '../../baseServices/_meta/secrets';
 import { BaseService } from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
 import { IRedisCacheService } from '../../baseServices/redis';
@@ -25,6 +33,7 @@ import { EncounterRefinalizeService } from '../workflow-dispatch/encounter-refin
 import { INoteGenerationService } from './INoteGenerationService';
 import { GenerateParams, GenerationDecision, GenerationDecisionHarness, GenerationTrigger, HARNESS_SUPPORTED_TRIGGERS } from './types';
 import { tenantWorkflowGoverns } from '../governing-engine';
+import { gatherSensorTranscript } from './sensor-transcript';
 
 /** The note jobs no run carries (see `watchNoteJob`), per consultation. */
 export function noteJobWatchKey(consultationId: string): string {
@@ -95,6 +104,11 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
     @Optional() @Inject(IConsultationLifecycleGateToken) private readonly lifecycleGate?: IConsultationLifecycleGate,
     // Holds the note jobs no run carries (`watchNoteJob`). Unwired ⇒ such a job is not watched.
     @Optional() @Inject(IRedisCacheService) private readonly redis?: Pick<IRedisCacheService, 'eval'>,
+    // TASK-1107 F5 — read the transcript the harness sensors judge the note against when the caller
+    // supplied none (`gatherSensorTranscript`). Optional + trailing; unwired ⇒ the start carries none.
+    @Optional() @Inject(ContextItemRepository) private readonly contextItemRepository?: ContextItemRepository,
+    @Optional() @Inject(GuardrailNoticeRepository) private readonly guardrailNotices?: Pick<GuardrailNoticeRepository, 'findAll'>,
+    @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
   ) {
     // NoteGenerationService wraps existing generation calls and never
     // broadcasts its own sys-events (the wrapped services already do — see
@@ -141,6 +155,7 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
     }
 
     const notePlanRef = await this.composeNotePlan(params);
+    const transcriptText = params.transcriptText ?? (await this.sensorTranscript(params));
 
     // NOT optional-chained (`.start(` not `?.start(`) — a missing gateway
     // throws here rather than silently no-op'ing. See the constructor note.
@@ -150,7 +165,7 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
       jobId: harnessJobId,
       correlationId: params.correlationId ?? harnessJobId,
       contextItemId: params.contextItemId,
-      transcriptText: params.transcriptText,
+      transcriptText,
       redactionRules: params.redactionRules,
       externalPatientId,
       ...(params.supersede ? { supersede: true } : {}),
@@ -212,6 +227,28 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
         currentStep: outcome.kind === 'started' ? NOTE_JOB_PROGRESS.regenerating : NOTE_JOB_PROGRESS.joined,
       },
     };
+  }
+
+  /**
+   * TASK-1107 F5 — the consultation's transcript for a start whose caller supplied none (the async
+   * summary), so the run's groundedness sensor has a premise. Best-effort: a read failure starts
+   * the run without one (the sensor then reports degraded) rather than blocking the note.
+   */
+  private async sensorTranscript(params: GenerateParams): Promise<string | undefined> {
+    try {
+      return await gatherSensorTranscript(
+        { contextItems: this.contextItemRepository, guardrailNotices: this.guardrailNotices, secrets: this.secretsService },
+        params.tenantId,
+        params.consultationId,
+      );
+    } catch (error) {
+      this.logger.warn({
+        message: 'Transcript unreadable for the harness start — its sensors run without a premise',
+        consultationId: params.consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
   }
 
   /** Remember a note job no run carries, until the consultation's note lands or fails. Best-effort. */

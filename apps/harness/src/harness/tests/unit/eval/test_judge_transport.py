@@ -83,7 +83,15 @@ async def test_reasoning_effort_always_forwarded(build_client):
     captured: dict = {}
     client._client.chat.completions.create = _fake_create(captured, content='{"succinct": 3}')
     await client.complete([{"role": "user", "content": "hi"}])
-    assert captured["extra_body"] == {"reasoning_effort": "minimal"}
+    assert captured["extra_body"] == _off_posture(client)
+
+
+def _off_posture(client) -> dict:
+    """The reasoning-OFF wire: the effort floor, plus (OpenAI-compatible only, TASK-1107) the
+    model-native template switch the note call also sends."""
+    if isinstance(client, OpenAICompatJudgeClient):
+        return {"reasoning_effort": "minimal", "chat_template_kwargs": {"enable_thinking": False}}
+    return {"reasoning_effort": "minimal"}
 
 
 @pytest.mark.parametrize("build_client", CLIENT_BUILDERS)
@@ -120,7 +128,7 @@ async def test_governed_field_wins_over_a_same_named_passthrough_key(build_clien
     captured: dict = {}
     client._client.chat.completions.create = _fake_create(captured, content='{"succinct": 3}')
     await client.complete([{"role": "user", "content": "hi"}])
-    assert captured["extra_body"] == {"reasoning_effort": "minimal"}
+    assert captured["extra_body"] == _off_posture(client)
 
 
 @pytest.mark.parametrize("build_client", CLIENT_BUILDERS)

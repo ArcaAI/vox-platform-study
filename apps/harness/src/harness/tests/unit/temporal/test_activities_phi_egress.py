@@ -262,8 +262,10 @@ class TestRunInferentialSensorsPhiEgress:
             "the raw note identifier reached the CLOUD judge — the egress guard gates "
             "note_text on the safety consumer, so it went out unredacted"
         )
-        # The note was never even offered to the redactor: it is not judge-bound.
-        assert note not in [text for text, _ in redactor.calls]
+        # TASK-1107 OD-4: groundedness judges the note's STATEMENTS, so they ARE judge-bound —
+        # each is offered to the redactor on the JUDGE's (cloud) transport, never passed
+        # through as the safety peer's cleared note. (This one-sentence note is one statement.)
+        assert (note, "azure") in redactor.calls
 
     def test_the_safety_screen_client_is_the_guardrail_peer_not_an_engine(self):
         """What makes ``safety_provider=None`` legitimate, asserted rather than commented.
