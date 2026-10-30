@@ -64,6 +64,12 @@ export class DepartmentAdminGuard extends IDepartmentAdminGuard {
     this.refuse();
   }
 
+  /** W4 fix wave: interim implementation over the role-NAME scope; lane F-C replaces the scope source. */
+  async managedDepartmentIds(tenantId: string): Promise<string[] | null> {
+    const scope = await this.departmentScopeOf(tenantId);
+    return scope === null ? null : [...scope];
+  }
+
   /**
    * The departments the caller is LIMITED to in `tenantId`, or `null` when the caller is not
    * department-limited (a service account, a tenant-wide role, or no DEPARTMENT_ADMIN assignment).

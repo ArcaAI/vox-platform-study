@@ -136,4 +136,12 @@ export abstract class IDepartmentAdminGuard {
    * doctor's general (no-department) row, which applies in every department. Added at integration.
    */
   abstract assertMayManageTenantTier(tenantId: string): Promise<void>;
+
+  /**
+   * The departments a department-limited caller may see and manage in `tenantId`, or `null` when
+   * the caller is NOT department-limited (tenant-wide role, service account, no department-admin
+   * policy). Read paths filter their rows with it (W4 R-2: department-admin reads were tenant-wide).
+   * Fails closed: an unreadable role list throws 403 `DEPARTMENT_ADMIN_SCOPE`. Added in the W4 fix wave.
+   */
+  abstract managedDepartmentIds(tenantId: string): Promise<string[] | null>;
 }
