@@ -15,15 +15,27 @@ const SYSTEM_TENANT_ID = '00000000-0000-0000-0000-000000000000';
 const TENANT = 'tenant-1';
 
 const findMany = vi.fn();
-const databaseService = { baseClient: { userRoleAssignment: { findMany } } };
+// The built-in roles' policy links, as the guard's role-graph walk reads them (W4 C1: the limit
+// follows the `department-admin-manage` policy, not the role name).
+const ROLE_POLICIES: Record<string, string[]> = {
+  'role-DEPARTMENT_ADMIN': ['department-admin-manage', 'user-profile-own'],
+  'role-TENANT_ADMIN': ['tenant-full-access'],
+  'role-SUPER_ADMIN': ['system-full-access'],
+  'role-DOCTOR': ['doctor-access'],
+};
+const roleFindMany = vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+  where.id.in.map((id) => ({ id, parentRoleId: null, RolePolicies: (ROLE_POLICIES[id] ?? []).map((name) => ({ Policy: { name } })) })),
+);
+const databaseService = { baseClient: { userRoleAssignment: { findMany }, role: { findMany: roleFindMany } } };
 const cls = { get: vi.fn() };
 
 function clsWith(values: Record<string, unknown>) {
   cls.get.mockImplementation((key: string) => values[key] ?? null);
 }
 
-function row(tenantId: string, roleName: string, scopeOverrides: unknown = null) {
-  return { tenantId, scopeOverrides, Role: { name: roleName, resourceStatus: 'ENABLED' } };
+/** An assignment of a BUILT-IN role (SYSTEM-tier row), as the guard selects it. */
+function row(tenantId: string, roleName: string, scopeOverrides: unknown = null, resourceStatus = 'ENABLED') {
+  return { tenantId, roleId: `role-${roleName}`, scopeOverrides, Role: { name: roleName, tenantId: SYSTEM_TENANT_ID, resourceStatus } };
 }
 
 async function codeOf(promise: Promise<unknown>): Promise<string | undefined> {
@@ -105,10 +117,7 @@ describe('DepartmentAdminGuard (TASK-1102 T9)', () => {
   });
 
   it('ignores a disabled role', async () => {
-    findMany.mockResolvedValue([
-      row(TENANT, 'DEPARTMENT_ADMIN', { departmentIds: ['d-1'] }),
-      { tenantId: TENANT, scopeOverrides: null, Role: { name: 'TENANT_ADMIN', resourceStatus: 'DISABLED' } },
-    ]);
+    findMany.mockResolvedValue([row(TENANT, 'DEPARTMENT_ADMIN', { departmentIds: ['d-1'] }), row(TENANT, 'TENANT_ADMIN', null, 'DISABLED')]);
 
     expect(await codeOf(guard.assertMayManageDepartment(TENANT, 'd-2'))).toBe(PersonalizationErrorCode.DEPARTMENT_ADMIN_SCOPE);
   });

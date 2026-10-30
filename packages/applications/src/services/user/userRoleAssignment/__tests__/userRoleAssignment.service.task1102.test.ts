@@ -29,7 +29,7 @@ const repository = {
 };
 const databaseService = {
   baseClient: {
-    role: { findUnique: vi.fn() },
+    role: { findUnique: vi.fn(), findMany: vi.fn() },
     department: { findMany: vi.fn() },
     userRoleAssignment: { findFirst: vi.fn(), findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
   },
@@ -74,6 +74,14 @@ describe('UserRoleAssignmentService — departmentIds + ability cache (TASK-1102
     });
     repository.findFirst.mockRejectedValue(new DataNotFoundException('UserRoleAssignment', 'none'));
     databaseService.baseClient.role.findUnique.mockResolvedValue({ name: 'DEPARTMENT_ADMIN' });
+    // W4 C2b: departmentIds are accepted only on a role reaching the department-admin policy.
+    databaseService.baseClient.role.findMany.mockImplementation(async ({ where }: { where: { id: { in: string[] } } }) =>
+      where.id.in.map((id) => ({
+        id,
+        parentRoleId: null,
+        RolePolicies: id === 'role-dept-admin' ? [{ Policy: { name: 'department-admin-manage' } }] : [],
+      })),
+    );
     databaseService.baseClient.userRoleAssignment.findMany.mockResolvedValue([]);
     databaseService.baseClient.userRoleAssignment.findUnique.mockResolvedValue({ scopeOverrides: null });
     databaseService.baseClient.userRoleAssignment.update.mockResolvedValue({});

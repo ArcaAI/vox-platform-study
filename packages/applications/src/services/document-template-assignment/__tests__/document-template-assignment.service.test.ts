@@ -50,7 +50,12 @@ function makeService(opts: { live?: unknown; byId?: unknown; servable?: boolean;
       opts.servable === false ? { templateId: null, slug: 'soap_note' } : { templateId: 'tpl-1', slug },
     ),
   };
-  const guard = { assertMayManageDepartment: vi.fn(async () => undefined), assertMayManageTenantTier: vi.fn(async () => undefined) };
+  const guard = {
+    assertMayManageDepartment: vi.fn(async () => undefined),
+    assertMayManageTenantTier: vi.fn(async () => undefined),
+    // Not department-limited: the department-scoped reads are pinned in the W4 C3 suite.
+    managedDepartmentIds: vi.fn(async () => null),
+  };
   const resolution = {
     resolveForConsultation: vi.fn(async () => ({
       slug: 'consultation_note_new_visit',
@@ -155,7 +160,8 @@ describe('DocumentTemplateAssignmentService.create — referenced doctor and dep
     const err = await service.create({ ...doctorDto, departmentId: OTHER_DEPT }).catch((e) => e);
     expect(err).toBeInstanceOf(BadRequestException);
     expect(JSON.stringify(err.getResponse())).toContain(PersonalizationErrorCode.DEPARTMENT_NOT_ASSIGNED);
-    expect(guard.assertMayManageDepartment).not.toHaveBeenCalled();
+    // W4 C4: privilege is decided BEFORE membership, so the guard has already passed here.
+    expect(guard.assertMayManageDepartment).toHaveBeenCalledWith(TENANT, OTHER_DEPT);
     expect(repo.create).not.toHaveBeenCalled();
   });
 

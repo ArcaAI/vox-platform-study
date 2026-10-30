@@ -86,9 +86,15 @@ export class DocumentTemplateAssignmentService extends BaseService implements ID
 
   async list(query: ListDocumentTemplateAssignmentsQuery = {}): Promise<DocumentTemplateAssignmentResponse[]> {
     const tenantId = this.requireTenant();
+    // AUTH-NOTE: a department admin sees only the rows of the departments it administers (W4 C3) —
+    // DEPARTMENT rows of those departments and DOCTOR rows bound to them; TENANT rows and doctors'
+    // general rows apply in every department and are hidden. `null` = not department-limited.
+    const managed = await this.departmentAdminGuard.managedDepartmentIds(tenantId);
+    const scope = managed === null ? null : new Set(managed);
     const rows = (await this.assignmentRepository.findAllForTenant(tenantId)).filter(
       (row) =>
         row.tenantId === tenantId &&
+        (scope === null || this.isInDepartmentScope(row, scope)) &&
         (query.scope === undefined || row.scope === query.scope) &&
         (query.scopeId === undefined || row.scopeId === query.scopeId) &&
         (query.departmentId === undefined || row.departmentId === query.departmentId) &&
@@ -100,6 +106,9 @@ export class DocumentTemplateAssignmentService extends BaseService implements ID
 
   async getById(id: string): Promise<DocumentTemplateAssignmentResponse> {
     const entity = await this.loadOwned(id);
+    // AUTH-NOTE: row-DEPENDENT read gate (W4 C3), AFTER the lookup: a row outside the departments a
+    // department admin administers is 403 `DEPARTMENT_ADMIN_SCOPE`; an unknown or foreign id stays 404.
+    await this.assertMayManageRow(entity);
     this.broadcastSysEvent(SysEventType.ResourceViewed, { resourceId: entity.id });
     return DocumentTemplateAssignmentDtoMapper.toResponse(entity);
   }
@@ -117,7 +126,9 @@ export class DocumentTemplateAssignmentService extends BaseService implements ID
 
     this.assertKeyShape(scope, scopeId, departmentId);
 
-    // Referenced rows first (existence → 404), then membership (400), then privilege, then the slug.
+    // Referenced rows first (existence → 404), then privilege (403), then the doctor's membership
+    // (400), then the slug. Privilege precedes membership (W4 C4): otherwise a department admin could
+    // learn whether a doctor belongs to a SIBLING department from a 400-versus-403 answer.
     if (scope === PipelinePolicyScope.DEPARTMENT) {
       await this.assertDepartmentInTenant(scopeId as string, tenantId);
     } else if (scope === PipelinePolicyScope.DOCTOR) {
@@ -128,9 +139,10 @@ export class DocumentTemplateAssignmentService extends BaseService implements ID
         scopeId as string,
         tenantId,
       );
-      if (departmentId) await this.assertDoctorHasDepartment(scopeId as string, departmentId, tenantId);
+      if (departmentId) await this.assertDepartmentInTenant(departmentId, tenantId);
     }
     await this.assertMayManage(tenantId, scope, departmentId, scopeId);
+    if (scope === PipelinePolicyScope.DOCTOR && departmentId) await this.assertDoctorHasDepartment(scopeId as string, departmentId, tenantId);
     await this.assertServable(tenantId, dto.documentTemplateSlug);
 
     if (await this.assignmentRepository.findLiveForKey(tenantId, scope, scopeId, departmentId, visitTypeKey)) {
@@ -221,6 +233,11 @@ export class DocumentTemplateAssignmentService extends BaseService implements ID
       );
     }
     if (query.departmentId) await this.assertDepartmentInTenant(query.departmentId, tenantId);
+    // AUTH-NOTE: row-DEPENDENT read gate (W4 C3), AFTER the existence checks: a department admin may
+    // dry-run only a department it administers; a run with no department resolves just the tenant and
+    // doctor-general tiers, which it may not see either.
+    if (query.departmentId) await this.departmentAdminGuard.assertMayManageDepartment(tenantId, query.departmentId);
+    else await this.departmentAdminGuard.assertMayManageTenantTier(tenantId);
 
     let resolver: IDocumentTemplateResolutionService;
     try {
@@ -338,6 +355,12 @@ export class DocumentTemplateAssignmentService extends BaseService implements ID
     if (scope === PipelinePolicyScope.DEPARTMENT) return scopeId ?? null;
     if (scope === PipelinePolicyScope.DOCTOR) return departmentId ?? null;
     return null;
+  }
+
+  /** W4 C3: a row is in a department admin's scope when the department it is administered under is managed. */
+  private isInDepartmentScope(row: DocumentTemplateAssignmentEntity, managed: ReadonlySet<string>): boolean {
+    const department = this.ownerDepartmentOf(row.scope, row.scopeId, row.departmentId);
+    return department !== null && managed.has(department);
   }
 
   // AUTH-NOTE: row-DEPENDENT privilege. The route decorator (`@CanManage('DocumentTemplate')`) cannot say

@@ -24,7 +24,7 @@ import { BaseService, FetchResponse, PaginatedQuery, withFormattedCountProps, wi
 import { IActiveUserContext } from '../../../interfaces';
 import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { SUPER_ADMIN_ROLE } from '../../tenant/constants';
-import { PolicyEngine } from '../../../authorization/policy.engine';
+import { PolicyEngine, rolesReachingDepartmentAdminPolicy } from '../../../authorization/policy.engine';
 
 /** Raw joined shape of the members query (module-private). */
 interface RoleMemberJoinRow {
@@ -191,7 +191,7 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
     }
 
     // TASK-1102 — reject a department outside the assignment tenant BEFORE any write.
-    const departmentIds = await this.validateDepartmentIds(request.scopeOverrides, effectiveTenantId);
+    const departmentIds = await this.validateDepartmentIds(request.scopeOverrides, effectiveTenantId, request.roleId);
 
     // A "seat" = a distinct user with an ENABLED
     // assignment in the tenant. Adding an assignment for a user who is NOT yet
@@ -500,7 +500,7 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
     // `scopeOverrides` is not an entity field (the entity does not surface the JSON column), so it
     // is validated and written separately; the rest goes through change tracking as before.
     const { scopeOverrides, ...entityChanges } = request;
-    const departmentIds = await this.validateDepartmentIds(scopeOverrides, userRoleAssignment.tenantId);
+    const departmentIds = await this.validateDepartmentIds(scopeOverrides, userRoleAssignment.tenantId, userRoleAssignment.roleId);
 
     const previousData = userRoleAssignment.toObject();
     await this.updateEntity(userRoleAssignment, entityChanges);
@@ -538,10 +538,15 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
    * the assignment's tenant. Unknown and foreign ids are both a 400 (the caller named them; there
    * is no existence to hide in its own write). Returns the deduplicated list, or null when the
    * request does not touch `departmentIds`.
+   *
+   * W4 C2b — a non-empty list is accepted only on a role that reaches the department-admin policy
+   * (directly or through its parent chain), the rule the guard and the ability context apply; on any
+   * other role it would be dead data at best, so it is a 400. A role-graph read error propagates.
    */
   private async validateDepartmentIds(
     scopeOverrides: RoleAssignmentScopeOverridesRequest | undefined,
     tenantId: string | null,
+    roleId: string,
   ): Promise<string[] | null> {
     const requested = scopeOverrides?.departmentIds;
     if (requested === undefined || requested === null) return null;
@@ -549,6 +554,10 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
     if (ids.length === 0) return ids;
     if (!tenantId) {
       throw new ArgumentInvalidException('scopeOverrides.departmentIds requires a tenant-scoped assignment.');
+    }
+    const reaching = await rolesReachingDepartmentAdminPolicy(this.databaseService.baseClient, [roleId]);
+    if (!reaching.has(roleId)) {
+      throw new ArgumentInvalidException('scopeOverrides.departmentIds is accepted only on a department-admin role.');
     }
     const live = (await this.databaseService.baseClient.department.findMany({
       where: { id: { in: ids }, tenantId, resourceStatus: ResourceStatusType.ENABLED },
