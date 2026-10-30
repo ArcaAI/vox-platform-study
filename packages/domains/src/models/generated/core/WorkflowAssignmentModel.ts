@@ -13,6 +13,7 @@ export class WorkflowAssignment extends BaseTenantDataModel {
   public paletteKey: string;
   public workflowDefinitionSlug: string;
   public selectorKey: string;
+  public isDefault: boolean;
   public resourceStatus: Enums.ResourceStatusType;
   public resourceStatusUpdatedAt: Date | null;
   public resourceStatusUpdatedBy: string | null;
@@ -24,6 +25,7 @@ export class WorkflowAssignment extends BaseTenantDataModel {
     this.paletteKey = data.paletteKey;
     this.workflowDefinitionSlug = data.workflowDefinitionSlug;
     this.selectorKey = data.selectorKey;
+    this.isDefault = data.isDefault;
     this.resourceStatus = data.resourceStatus;
     this.resourceStatusUpdatedAt = data.resourceStatusUpdatedAt;
     this.resourceStatusUpdatedBy = data.resourceStatusUpdatedBy;

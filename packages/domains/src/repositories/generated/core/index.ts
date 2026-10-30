@@ -146,6 +146,8 @@ export * from './AgentAssignmentRepository';
 export * from './AgentAssignmentChangeRepository';
 export * from './WorkflowAssignmentRepository';
 export * from './WorkflowAssignmentChangeRepository';
+export * from './DocumentTemplateAssignmentRepository';
+export * from './DnaHouseStyleRepository';
 export * from './WorkflowInvariantRuleRepository';
 export * from './WorkflowWebhookSecretRepository';
 export * from './TenantCheckpointRepository';

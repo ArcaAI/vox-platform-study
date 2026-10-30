@@ -27,6 +27,14 @@ export interface CreateSummaryMetaProps extends BaseEntityFactoryCreateProps {
   qualityScore?: ISummaryMetaEntity['qualityScore'];
   promptResolvedFrom?: ISummaryMetaEntity['promptResolvedFrom'];
   resolvedPromptId?: ISummaryMetaEntity['resolvedPromptId'];
+  documentTemplateSlug?: ISummaryMetaEntity['documentTemplateSlug'];
+  documentTemplateVersionId?: ISummaryMetaEntity['documentTemplateVersionId'];
+  documentTemplateResolvedFrom?: ISummaryMetaEntity['documentTemplateResolvedFrom'];
+  documentTemplateResolvedVia?: ISummaryMetaEntity['documentTemplateResolvedVia'];
+  documentTemplateVisitTypeKey?: ISummaryMetaEntity['documentTemplateVisitTypeKey'];
+  writingStyleProfileId?: ISummaryMetaEntity['writingStyleProfileId'];
+  writingStyleResolvedFrom?: ISummaryMetaEntity['writingStyleResolvedFrom'];
+  writingStyleRulesOnly?: ISummaryMetaEntity['writingStyleRulesOnly'];
   // Session-agent lineage (populated by the finalize path).
   sessionAgentId?: ISummaryMetaEntity['sessionAgentId'];
   sessionAgentPromptVersion?: ISummaryMetaEntity['sessionAgentPromptVersion'];
@@ -92,6 +100,14 @@ export class SummaryMetaFactory {
       qualityScore: props.qualityScore ?? null,
       promptResolvedFrom: props.promptResolvedFrom ?? null,
       resolvedPromptId: props.resolvedPromptId ?? null,
+      documentTemplateSlug: props.documentTemplateSlug ?? null,
+      documentTemplateVersionId: props.documentTemplateVersionId ?? null,
+      documentTemplateResolvedFrom: props.documentTemplateResolvedFrom ?? null,
+      documentTemplateResolvedVia: props.documentTemplateResolvedVia ?? null,
+      documentTemplateVisitTypeKey: props.documentTemplateVisitTypeKey ?? null,
+      writingStyleProfileId: props.writingStyleProfileId ?? null,
+      writingStyleResolvedFrom: props.writingStyleResolvedFrom ?? null,
+      writingStyleRulesOnly: props.writingStyleRulesOnly ?? null,
       sessionAgentId: props.sessionAgentId ?? null,
       sessionAgentPromptVersion: props.sessionAgentPromptVersion ?? null,
       entityFaithfulnessScore: props.entityFaithfulnessScore ?? null,

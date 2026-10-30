@@ -13,6 +13,8 @@ export interface CreateWorkflowAssignmentProps extends BaseEntityFactoryCreatePr
   workflowDefinitionSlug: IWorkflowAssignmentEntity['workflowDefinitionSlug'];
   /** Canonical `key:value` tag selector; omitted / `''` = the tier's unqualified assignment. */
   selectorKey?: IWorkflowAssignmentEntity['selectorKey'];
+  /** TASK-1102 — defaults to true (a tier's first workflow for a palette is its default). */
+  isDefault?: IWorkflowAssignmentEntity['isDefault'];
 
   createdAt?: IWorkflowAssignmentEntity['createdAt'];
   updatedAt?: IWorkflowAssignmentEntity['updatedAt'];
@@ -39,6 +41,7 @@ export class WorkflowAssignmentFactory {
       paletteKey: props.paletteKey,
       workflowDefinitionSlug: props.workflowDefinitionSlug,
       selectorKey: props.selectorKey ?? '',
+      isDefault: props.isDefault ?? true,
     });
   }
 }

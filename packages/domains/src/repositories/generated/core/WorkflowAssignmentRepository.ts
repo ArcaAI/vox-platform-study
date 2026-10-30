@@ -60,9 +60,10 @@ export class WorkflowAssignmentRepository extends Repository<WorkflowAssignmentE
   }
 
   /**
-   * ONE tier row addressed by its full uniqueness key, selector included — what
-   * an upsert needs so a tag-qualified write never overwrites the unqualified
-   * row of the same tier.
+   * The tier's DEFAULT row at a (scope, scopeId, palette, selector) key. TASK-1102 (OD-12): a tier
+   * may hold several workflows for one key, exactly one live row being the default — so this read
+   * (the one every existing caller uses) returns the default and keeps its single-row meaning.
+   * It is also what an upsert needs so a tag-qualified write never overwrites the unqualified row.
    */
   async findForScopeSelector(
     tenantId: string,
@@ -71,7 +72,35 @@ export class WorkflowAssignmentRepository extends Repository<WorkflowAssignmentE
     paletteKey: string,
     selectorKey: string,
   ): Promise<WorkflowAssignmentEntity | null> {
-    return this.findFirstTolerant({ tenantId, scope, scopeId, paletteKey, selectorKey, resourceStatus: ResourceStatusType.ENABLED });
+    return this.findFirstTolerant({ tenantId, scope, scopeId, paletteKey, selectorKey, isDefault: true, resourceStatus: ResourceStatusType.ENABLED });
+  }
+
+  /** Explicit alias of {@link findForScopeSelector} for callers that want the intent on the page. */
+  async findDefaultForScopeSelector(
+    tenantId: string,
+    scope: PipelinePolicyScope,
+    scopeId: string | null,
+    paletteKey: string,
+    selectorKey: string,
+  ): Promise<WorkflowAssignmentEntity | null> {
+    return this.findForScopeSelector(tenantId, scope, scopeId, paletteKey, selectorKey);
+  }
+
+  /** EVERY live row at one (scope, scopeId, palette, selector) key — the default and its siblings (TASK-1102). */
+  async findAllForScopeSelector(
+    tenantId: string,
+    scope: PipelinePolicyScope,
+    scopeId: string | null,
+    paletteKey: string,
+    selectorKey: string,
+  ): Promise<WorkflowAssignmentEntity[]> {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw delegate shape isn't exposed through DomainModel typings.
+    const rows: WorkflowAssignment[] | null = await (this.db as any).findMany({
+      where: { tenantId, scope, scopeId, paletteKey, selectorKey, resourceStatus: ResourceStatusType.ENABLED },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    });
+    const mapper = WorkflowAssignmentEntityMapper.getInstance();
+    return (rows ?? []).filter((row) => row.tenantId === tenantId).map((row) => mapper.toDomainEntity(row));
   }
 
   /** Every live assignment a tenant holds for one palette (the matrix read). */

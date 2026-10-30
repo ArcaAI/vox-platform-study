@@ -31,6 +31,11 @@ model DnaWritingStyleReport {
   encryptedRedactionRules Bytes?
   keyVersion              Int?
 
+  // TASK-1102 (OD-9) — which department profile this report is. NULL = the doctor's
+  // general profile (every pre-existing report). One latest per (tenant, doctor,
+  // COALESCE(departmentId,'')) is a hand-written partial unique index in the migration.
+  departmentId String?
+
   // Version tracking
   isLatest             Boolean @default(true)
   currentVersionNumber Int     @default(1)
@@ -51,6 +56,7 @@ model DnaWritingStyleReport {
   @@index([tenantId], name: "DnaWritingStyleReport_tenantId_idx")
   @@index([doctorId], name: "DnaWritingStyleReport_doctorId_idx")
   @@index([doctorId, isLatest], name: "DnaWritingStyleReport_doctor_latest_idx")
+  @@index([tenantId, doctorId, departmentId], name: "DnaWritingStyleReport_tenant_doctor_dept_idx")
   @@schema("core")
 }
 
@@ -200,5 +206,46 @@ model DnaWritingSample {
   @@index([tenantId], name: "DnaWritingSample_tenantId_idx")
   @@index([tenantId, doctorId, createdAt], name: "DnaWritingSample_tenant_doctor_createdAt_idx")
   @@index([tenantId, doctorId, contentHash], name: "DnaWritingSample_tenant_doctor_hash_idx")
+  @@schema("core")
+}
+
+// =============================================================================
+// TASK-1102 (OD-8, OD-10) — house style: a style profile owned by a DEPARTMENT or the
+// TENANT rather than a doctor. Same encrypted payload as DnaWritingStyleReport (style
+// text + redaction rules, Vault-Transit ciphertext). One ACTIVE row per owner is a
+// hand-written partial unique index in the migration.
+// =============================================================================
+model DnaHouseStyle {
+  // Meta fields
+  metaData Json?  @map("_metadata") @db.JsonB
+  version  Int    @default(1) @map("_version")
+  id       String @id @default(uuid(7))
+
+  // Multi-tenant
+  tenantId String
+
+  // Owner: DEPARTMENT (departmentId set) | TENANT (departmentId null). DOCTOR is not valid here.
+  scope        PipelinePolicyScope
+  departmentId String?
+
+  name String
+
+  encryptedStyleText      Bytes?
+  encryptedRedactionRules Bytes?
+  keyVersion              Int?
+
+  isActive Boolean @default(false)
+
+  // Resource status + Audit
+  resourceStatus          ResourceStatusType @default(ENABLED)
+  resourceStatusUpdatedAt DateTime?
+  resourceStatusUpdatedBy String?
+  createdBy               String?            @default("60000000-0000-0000-0000-000000000000")
+  updatedBy               String?
+  createdAt               DateTime           @default(now())
+  updatedAt               DateTime           @updatedAt
+
+  @@index([tenantId], name: "DnaHouseStyle_tenantId_idx")
+  @@index([tenantId, scope, departmentId], name: "DnaHouseStyle_tenant_scope_dept_idx")
   @@schema("core")
 }

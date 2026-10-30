@@ -105,10 +105,13 @@ export const TENANT_SCOPED_MODELS: ReadonlySet<string> = new Set([
   // reads/writes are tenant-scoped like every other PHI-bearing model (the
   // STT preseed path applies the same filter in raw SQL).
   'UserVoiceProfile',
-  // dna-writing-style.prisma (4)
+  // dna-writing-style.prisma (5) — TASK-1102 added DnaHouseStyle
   'DnaWritingStyleReport',
   'DnaWritingStyleVersion',
   'DnaUsageRecord',
+  'DnaHouseStyle',
+  // document-template-assignment.prisma (1) — TASK-1102 tiered template preference
+  'DocumentTemplateAssignment',
   'DnaWritingSample',
   'PromptUsageRecord',
   // composed-prompt.prisma (1) — the per-call prompt record (PHI ciphertext).

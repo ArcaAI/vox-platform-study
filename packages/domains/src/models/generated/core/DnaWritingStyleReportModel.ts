@@ -17,6 +17,7 @@ export class DnaWritingStyleReport extends BaseTenantDataModel {
   public encryptedStyleText: Uint8Array | null;
   public encryptedRedactionRules: Uint8Array | null;
   public keyVersion: number | null;
+  public departmentId: string | null;
   public isLatest: boolean;
   public currentVersionNumber: number;
   public resourceStatus: Enums.ResourceStatusType;
@@ -34,6 +35,7 @@ export class DnaWritingStyleReport extends BaseTenantDataModel {
     this.encryptedStyleText = data.encryptedStyleText;
     this.encryptedRedactionRules = data.encryptedRedactionRules;
     this.keyVersion = data.keyVersion;
+    this.departmentId = data.departmentId;
     this.isLatest = data.isLatest;
     this.currentVersionNumber = data.currentVersionNumber;
     this.resourceStatus = data.resourceStatus;

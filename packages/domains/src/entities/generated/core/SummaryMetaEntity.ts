@@ -26,6 +26,15 @@ export interface ISummaryMetaEntity extends IBaseTenantEntity {
   qualityScore?: number | null;
   promptResolvedFrom?: string | null;
   resolvedPromptId?: string | null;
+  // TASK-1102 (AC-4) — template + writing-style resolution provenance.
+  documentTemplateSlug?: string | null;
+  documentTemplateVersionId?: string | null;
+  documentTemplateResolvedFrom?: string | null;
+  documentTemplateResolvedVia?: string | null;
+  documentTemplateVisitTypeKey?: string | null;
+  writingStyleProfileId?: string | null;
+  writingStyleResolvedFrom?: string | null;
+  writingStyleRulesOnly?: boolean | null;
   // Session-agent lineage frozen at recording start and carried
   // through the live loop into finalize. Null for non-live-session summaries.
   // `sessionAgentPromptVersion` is "<templateId>@<versionNumber>".
@@ -90,6 +99,14 @@ export class SummaryMetaEntity extends BaseTenantEntity {
   private _qualityScore?: ISummaryMetaEntity['qualityScore'];
   private _promptResolvedFrom?: ISummaryMetaEntity['promptResolvedFrom'];
   private _resolvedPromptId?: ISummaryMetaEntity['resolvedPromptId'];
+  private _documentTemplateSlug?: ISummaryMetaEntity['documentTemplateSlug'];
+  private _documentTemplateVersionId?: ISummaryMetaEntity['documentTemplateVersionId'];
+  private _documentTemplateResolvedFrom?: ISummaryMetaEntity['documentTemplateResolvedFrom'];
+  private _documentTemplateResolvedVia?: ISummaryMetaEntity['documentTemplateResolvedVia'];
+  private _documentTemplateVisitTypeKey?: ISummaryMetaEntity['documentTemplateVisitTypeKey'];
+  private _writingStyleProfileId?: ISummaryMetaEntity['writingStyleProfileId'];
+  private _writingStyleResolvedFrom?: ISummaryMetaEntity['writingStyleResolvedFrom'];
+  private _writingStyleRulesOnly?: ISummaryMetaEntity['writingStyleRulesOnly'];
   private _sessionAgentId?: ISummaryMetaEntity['sessionAgentId'];
   private _sessionAgentPromptVersion?: ISummaryMetaEntity['sessionAgentPromptVersion'];
   private _entityFaithfulnessScore?: ISummaryMetaEntity['entityFaithfulnessScore'];
@@ -135,6 +152,14 @@ export class SummaryMetaEntity extends BaseTenantEntity {
     this._qualityScore = init.qualityScore;
     this._promptResolvedFrom = init.promptResolvedFrom;
     this._resolvedPromptId = init.resolvedPromptId;
+    this._documentTemplateSlug = init.documentTemplateSlug ?? null;
+    this._documentTemplateVersionId = init.documentTemplateVersionId ?? null;
+    this._documentTemplateResolvedFrom = init.documentTemplateResolvedFrom ?? null;
+    this._documentTemplateResolvedVia = init.documentTemplateResolvedVia ?? null;
+    this._documentTemplateVisitTypeKey = init.documentTemplateVisitTypeKey ?? null;
+    this._writingStyleProfileId = init.writingStyleProfileId ?? null;
+    this._writingStyleResolvedFrom = init.writingStyleResolvedFrom ?? null;
+    this._writingStyleRulesOnly = init.writingStyleRulesOnly ?? null;
     this._sessionAgentId = init.sessionAgentId ?? null;
     this._sessionAgentPromptVersion = init.sessionAgentPromptVersion ?? null;
     this._entityFaithfulnessScore = init.entityFaithfulnessScore;
@@ -305,6 +330,70 @@ export class SummaryMetaEntity extends BaseTenantEntity {
 
   set resolvedPromptId(value: ISummaryMetaEntity['resolvedPromptId']) {
     this.setProperty('resolvedPromptId', value);
+  }
+
+  get documentTemplateSlug(): ISummaryMetaEntity['documentTemplateSlug'] {
+    return this._documentTemplateSlug;
+  }
+
+  set documentTemplateSlug(value: ISummaryMetaEntity['documentTemplateSlug']) {
+    this.setProperty('documentTemplateSlug', value);
+  }
+
+  get documentTemplateVersionId(): ISummaryMetaEntity['documentTemplateVersionId'] {
+    return this._documentTemplateVersionId;
+  }
+
+  set documentTemplateVersionId(value: ISummaryMetaEntity['documentTemplateVersionId']) {
+    this.setProperty('documentTemplateVersionId', value);
+  }
+
+  get documentTemplateResolvedFrom(): ISummaryMetaEntity['documentTemplateResolvedFrom'] {
+    return this._documentTemplateResolvedFrom;
+  }
+
+  set documentTemplateResolvedFrom(value: ISummaryMetaEntity['documentTemplateResolvedFrom']) {
+    this.setProperty('documentTemplateResolvedFrom', value);
+  }
+
+  get documentTemplateResolvedVia(): ISummaryMetaEntity['documentTemplateResolvedVia'] {
+    return this._documentTemplateResolvedVia;
+  }
+
+  set documentTemplateResolvedVia(value: ISummaryMetaEntity['documentTemplateResolvedVia']) {
+    this.setProperty('documentTemplateResolvedVia', value);
+  }
+
+  get documentTemplateVisitTypeKey(): ISummaryMetaEntity['documentTemplateVisitTypeKey'] {
+    return this._documentTemplateVisitTypeKey;
+  }
+
+  set documentTemplateVisitTypeKey(value: ISummaryMetaEntity['documentTemplateVisitTypeKey']) {
+    this.setProperty('documentTemplateVisitTypeKey', value);
+  }
+
+  get writingStyleProfileId(): ISummaryMetaEntity['writingStyleProfileId'] {
+    return this._writingStyleProfileId;
+  }
+
+  set writingStyleProfileId(value: ISummaryMetaEntity['writingStyleProfileId']) {
+    this.setProperty('writingStyleProfileId', value);
+  }
+
+  get writingStyleResolvedFrom(): ISummaryMetaEntity['writingStyleResolvedFrom'] {
+    return this._writingStyleResolvedFrom;
+  }
+
+  set writingStyleResolvedFrom(value: ISummaryMetaEntity['writingStyleResolvedFrom']) {
+    this.setProperty('writingStyleResolvedFrom', value);
+  }
+
+  get writingStyleRulesOnly(): ISummaryMetaEntity['writingStyleRulesOnly'] {
+    return this._writingStyleRulesOnly;
+  }
+
+  set writingStyleRulesOnly(value: ISummaryMetaEntity['writingStyleRulesOnly']) {
+    this.setProperty('writingStyleRulesOnly', value);
   }
 
   get sessionAgentId(): ISummaryMetaEntity['sessionAgentId'] {

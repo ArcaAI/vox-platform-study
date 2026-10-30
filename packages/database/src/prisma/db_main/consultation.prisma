@@ -520,6 +520,16 @@ model SummaryMeta {
   promptResolvedFrom String? // 'preferred' | 'department' | 'default'
   resolvedPromptId   String? // the promptId actually used
 
+  // TASK-1102 (AC-4) — template and writing-style resolution provenance. All nullable/additive.
+  documentTemplateSlug          String? // the template slug the resolver chose
+  documentTemplateVersionId     String? // the immutable template version served
+  documentTemplateResolvedFrom  String? // 'explicit' | 'doctor' | 'department' | 'tenant' | 'default' | 'none'
+  documentTemplateResolvedVia   String? // 'choice' | 'binding' | 'workflow' | 'tenant-default' | 'builtin' | 'profile'
+  documentTemplateVisitTypeKey  String? // the visitTypeKey that matched ('' = any)
+  writingStyleProfileId         String? // DnaWritingStyleReport / DnaHouseStyle id applied
+  writingStyleResolvedFrom      String? // same vocabulary as documentTemplateResolvedFrom
+  writingStyleRulesOnly         Boolean? // true when only redaction rules (no style text) applied
+
   // Session-agent lineage: the DepartmentAgent identity frozen
   // at recording start and carried live-flushes → LIVE_SOAP_SNAPSHOT metaData →
   // finalize. Null for every non-live-session summary (and for every summary

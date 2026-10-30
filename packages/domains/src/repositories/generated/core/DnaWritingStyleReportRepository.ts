@@ -18,13 +18,18 @@ export class DnaWritingStyleReportRepository extends Repository<DnaWritingStyleR
   // ============================================
 
   /**
-   * Find the latest DNA writing style report for a doctor
+   * Find the latest DNA writing style report for a doctor.
+   *
+   * TASK-1102 (OD-9): a doctor may hold one latest report per department profile.
+   * `departmentId` defaults to `null` = the doctor's GENERAL profile — which is every report that
+   * existed before the column did — so every existing caller keeps its meaning unedited.
    */
-  async findLatestForDoctor(doctorId: string): Promise<DnaWritingStyleReportEntity | null> {
+  async findLatestForDoctor(doctorId: string, departmentId: string | null = null): Promise<DnaWritingStyleReportEntity | null> {
     try {
       return await this.findFirst({
         filters: {
           doctorId,
+          departmentId,
           isLatest: true,
           resourceStatus: ResourceStatusType.ENABLED,
         },

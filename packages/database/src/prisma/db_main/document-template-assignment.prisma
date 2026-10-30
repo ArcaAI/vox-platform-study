@@ -1,0 +1,47 @@
+// =============================================================================
+// TASK-1102 (OD-4 a, OD-6) — Document-template assignment: WHICH document template a
+// scope prefers, optionally per visit type.
+//
+// `(scope, scopeId)` reuses PipelinePolicyScope (TENANT scopeId null | DEPARTMENT
+// scopeId = departmentId | DOCTOR scopeId = userId). `departmentId` is meaningful on
+// DOCTOR rows only: null = the doctor's general row, set = the doctor's row for that
+// department. `visitTypeKey` '' = any visit type; otherwise 'new-visit' | 'revisit'.
+// `documentTemplateSlug` is a LINEAGE key validated at write time (servable template of
+// the same tenant), never a version pointer.
+//
+// Uniqueness — one live row per
+//   (tenantId, scope, COALESCE(scopeId,''), COALESCE(departmentId,''), visitTypeKey)
+// is a PARTIAL unique expression index hand-written in the migration (Prisma cannot
+// express COALESCE / WHERE).
+// =============================================================================
+model DocumentTemplateAssignment {
+  // meta fields
+  metaData Json?  @map("_metadata") @db.JsonB
+  version  Int    @default(1) @map("_version")
+  id       String @id @default(uuid(7))
+
+  // multi tenant fields
+  tenantId String
+
+  // core (business) fields
+  scope                PipelinePolicyScope
+  scopeId              String?
+  departmentId         String?
+  visitTypeKey         String              @default("")
+  documentTemplateSlug String
+
+  // resource status fields
+  resourceStatus          ResourceStatusType @default(ENABLED)
+  resourceStatusUpdatedAt DateTime?
+  resourceStatusUpdatedBy String?
+
+  // audit fields
+  createdBy String?  @default("60000000-0000-0000-0000-000000000000")
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId], name: "DocumentTemplateAssignment_tenantId_idx")
+  @@index([tenantId, scope, scopeId], name: "DocumentTemplateAssignment_tenant_scope_idx")
+  @@schema("core")
+}

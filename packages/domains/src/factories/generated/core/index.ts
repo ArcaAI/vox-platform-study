@@ -91,6 +91,8 @@ export * from './TenantNlpTaskInstructionsFactory';
 export * from './ServiceAccountFactory';
 export * from './WorkflowAssignmentChangeFactory';
 export * from './WorkflowAssignmentFactory';
+export * from './DocumentTemplateAssignmentFactory';
+export * from './DnaHouseStyleFactory';
 export * from './WorkflowInvariantRuleFactory';
 export * from './RateLimitRuleFactory';
 export * from './DocumentTemplateFactory';

@@ -27,6 +27,14 @@ export class SummaryMeta extends BaseTenantDataModel {
   public generatedAt: Date | null;
   public promptResolvedFrom: string | null;
   public resolvedPromptId: string | null;
+  public documentTemplateSlug: string | null;
+  public documentTemplateVersionId: string | null;
+  public documentTemplateResolvedFrom: string | null;
+  public documentTemplateResolvedVia: string | null;
+  public documentTemplateVisitTypeKey: string | null;
+  public writingStyleProfileId: string | null;
+  public writingStyleResolvedFrom: string | null;
+  public writingStyleRulesOnly: boolean | null;
   public sessionAgentId: string | null;
   public sessionAgentPromptVersion: string | null;
   // Clinical-harness sensor scores + citation provenance
@@ -75,6 +83,14 @@ export class SummaryMeta extends BaseTenantDataModel {
     this.generatedAt = data.generatedAt;
     this.promptResolvedFrom = data.promptResolvedFrom;
     this.resolvedPromptId = data.resolvedPromptId;
+    this.documentTemplateSlug = data.documentTemplateSlug;
+    this.documentTemplateVersionId = data.documentTemplateVersionId;
+    this.documentTemplateResolvedFrom = data.documentTemplateResolvedFrom;
+    this.documentTemplateResolvedVia = data.documentTemplateResolvedVia;
+    this.documentTemplateVisitTypeKey = data.documentTemplateVisitTypeKey;
+    this.writingStyleProfileId = data.writingStyleProfileId;
+    this.writingStyleResolvedFrom = data.writingStyleResolvedFrom;
+    this.writingStyleRulesOnly = data.writingStyleRulesOnly;
     this.sessionAgentId = data.sessionAgentId;
     this.sessionAgentPromptVersion = data.sessionAgentPromptVersion;
     this.entityFaithfulnessScore = data.entityFaithfulnessScore;

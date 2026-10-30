@@ -24,6 +24,8 @@ export interface IWorkflowAssignmentEntity extends IBaseTenantEntity {
    * `AgentAssignmentEntity.selectorKey` (TASK-884).
    */
   selectorKey: string;
+  /** TASK-1102 (OD-12) — the tier's DEFAULT workflow for this palette + selector; exactly one live default per key. */
+  isDefault: boolean;
 }
 
 export class WorkflowAssignmentEntity extends BaseTenantEntity {
@@ -32,6 +34,7 @@ export class WorkflowAssignmentEntity extends BaseTenantEntity {
   private _paletteKey: IWorkflowAssignmentEntity['paletteKey'];
   private _workflowDefinitionSlug: IWorkflowAssignmentEntity['workflowDefinitionSlug'];
   private _selectorKey: IWorkflowAssignmentEntity['selectorKey'];
+  private _isDefault: IWorkflowAssignmentEntity['isDefault'];
 
   constructor(init: IWorkflowAssignmentEntity) {
     super(init);
@@ -40,6 +43,7 @@ export class WorkflowAssignmentEntity extends BaseTenantEntity {
     this._paletteKey = init.paletteKey;
     this._workflowDefinitionSlug = init.workflowDefinitionSlug;
     this._selectorKey = init.selectorKey ?? '';
+    this._isDefault = init.isDefault ?? true;
   }
 
   get scope(): IWorkflowAssignmentEntity['scope'] {
@@ -80,6 +84,14 @@ export class WorkflowAssignmentEntity extends BaseTenantEntity {
 
   set selectorKey(value: IWorkflowAssignmentEntity['selectorKey']) {
     this.setProperty('selectorKey', value);
+  }
+
+  get isDefault(): IWorkflowAssignmentEntity['isDefault'] {
+    return this._isDefault;
+  }
+
+  set isDefault(value: IWorkflowAssignmentEntity['isDefault']) {
+    this.setProperty('isDefault', value);
   }
 
   /**

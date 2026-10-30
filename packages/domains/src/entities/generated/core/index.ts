@@ -91,6 +91,8 @@ export * from './TenantNlpTaskInstructionsEntity';
 export * from './ServiceAccountEntity';
 export * from './WorkflowAssignmentChangeEntity';
 export * from './WorkflowAssignmentEntity';
+export * from './DocumentTemplateAssignmentEntity';
+export * from './DnaHouseStyleEntity';
 export * from './WorkflowInvariantRuleEntity';
 export * from './RateLimitRuleEntity';
 export * from './DocumentTemplateEntity';

@@ -193,4 +193,6 @@ export enum ResourceType {
   // TASK-1057 — confirmable actions that audit their confirmation stamp.
   HarnessPolicy = 'HarnessPolicy',
   HarnessLiveConfig = 'HarnessLiveConfig',
+  DocumentTemplateAssignment = 'DocumentTemplateAssignment',
+  DnaHouseStyle = 'DnaHouseStyle',
 }
