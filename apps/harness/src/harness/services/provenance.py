@@ -23,6 +23,7 @@ from typing import Any
 
 from harness.guides.retrieval.prompt import extract_cited_ids
 from harness.sensors.base import SUBWORD_MARKER, NEREntity, normalize_text
+from harness.services.note_plan.executor import SECTION_NOT_GENERATED_MARKER
 
 # SOAP property name -> single-letter section code (matches the sensors).
 _SECTION_CODES = (
@@ -353,6 +354,33 @@ _COLON_HEADING_RE = re.compile(r"^\s*(?P<heading>[A-Za-z][A-Za-z0-9 /&(),'-]{0,6
 _BULLET_RE = re.compile(r"^\s*(?:[-*•+]|\d{1,3}[.)])\s+")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
 _WORD_RE = re.compile(r"[A-Za-z0-9]+")
+# A full stop after one of these never ends a sentence ("Dr. Menon", "e.g. Paracetamol").
+_ABBREVIATIONS = frozenset(
+    {
+        "dr",
+        "drs",
+        "mr",
+        "mrs",
+        "ms",
+        "prof",
+        "sr",
+        "jr",
+        "vs",
+        "approx",
+        "eg",
+        "ie",
+        "cf",
+        "e.g",
+        "i.e",
+    }
+)
+# Dosing / route abbreviations ("b.d.", "t.d.s.", "p.r.n."): they often END a sentence, so they
+# only hold the sentence open when what follows continues it (a number or a bracket).
+_DOSING_ABBREVIATIONS = frozenset(
+    {"od", "bd", "tds", "qds", "bid", "tid", "qid", "prn", "po", "iv", "im", "sc", "sl", "stat"}
+)
+_DOTTED_ABBREVIATION_RE = re.compile(r"(?:[a-z]\.)+[a-z]")
+_NORMALIZED_NOT_GENERATED = normalize_text(SECTION_NOT_GENERATED_MARKER).rstrip(".")
 
 
 def _clean_statement(text: str) -> str:
@@ -362,7 +390,42 @@ def _clean_statement(text: str) -> str:
 
 
 def _is_marker(text: str) -> bool:
-    return normalize_text(text).rstrip(".") == NOT_DISCUSSED_MARKER
+    """A section marker the note writes in place of content: never a statement to judge."""
+    normalized = normalize_text(text).rstrip(".")
+    return normalized in (NOT_DISCUSSED_MARKER, _NORMALIZED_NOT_GENERATED)
+
+
+def _holds_sentence_open(before: str, after: str) -> bool:
+    """Whether the full stop ending ``before`` is an abbreviation that ``after`` continues."""
+    token = before.rsplit(" ", 1)[-1].lstrip("([").lower()
+    if not token.endswith("."):
+        return False
+    stem = token[:-1]
+    if stem in _ABBREVIATIONS:
+        return True
+    if stem.replace(".", "") in _DOSING_ABBREVIATIONS or _DOTTED_ABBREVIATION_RE.fullmatch(stem):
+        return bool(after) and (after[0].isdigit() or after[0] in "([")
+    return False
+
+
+def _split_sentences(text: str) -> list[str]:
+    """``text`` split into sentences, keeping abbreviations inside the sentence they belong to."""
+    sentences: list[str] = []
+    for part in _SENTENCE_SPLIT_RE.split(text):
+        if sentences and _holds_sentence_open(sentences[-1], part):
+            sentences[-1] = f"{sentences[-1]} {part}"
+        else:
+            sentences.append(part)
+    return sentences
+
+
+def _heading_index(headings: Sequence[tuple[str, str]] | None) -> dict[str, str]:
+    """``{normalized title or key: section key}`` for the template's ``(key, title)`` headings."""
+    index: dict[str, str] = {}
+    for key, title in headings or ():
+        for name in (title, key.replace("_", " ")):
+            index.setdefault(normalize_text(name).strip(":"), key)
+    return index
 
 
 def _json_sections(note_text: str) -> list[tuple[str, str]] | None:
@@ -411,16 +474,24 @@ def _markdown_sections(note_text: str, section: str = "") -> list[tuple[str, str
     return pairs
 
 
-def build_statement_claims(note_text: str) -> list[dict[str, Any]]:
+def build_statement_claims(
+    note_text: str, *, headings: Sequence[tuple[str, str]] | None = None
+) -> list[dict[str, Any]]:
     """The note's statements as groundedness claims: ``[{id, text, section, evidence: []}]``.
 
     Each section of the note (JSON object values, or markdown sections under ``#`` /
-    ``**Label:**`` / ``Label:`` headings) is split into bullets and sentences; citation labels
-    and markers are stripped, the ``Not discussed`` marker is skipped, a statement under three
+    ``**Label:**`` / ``Label:`` headings) is split into bullets and sentences (an abbreviation
+    such as ``Dr.`` or ``e.g.`` does not end one); citation labels and markers are stripped, the
+    ``Not discussed`` and section-not-generated markers are skipped, a statement under three
     words is restated under its heading, and what is still under the minimum is dropped.
     Duplicates (same normalized text) are judged once. A statement's premise is the whole
-    transcript, so it carries no evidence span of its own. Ids are ``stmt-<n>`` in note order.
+    source set, so it carries no evidence span of its own. Ids are ``stmt-<n>`` in note order.
+
+    ``headings`` — the template's ``(key, title)`` pairs, when known (a NotePlan run): a statement
+    under a heading that names one of them also carries that ``sectionKey``, which is what a regen
+    targets. ``section`` stays the heading as written.
     """
+    heading_index = _heading_index(headings)
     if not note_text or not note_text.strip():
         return []
     json_sections = _json_sections(note_text)
@@ -437,7 +508,7 @@ def build_statement_claims(note_text: str) -> list[dict[str, Any]]:
         cleaned_block = _clean_statement(block)
         if not cleaned_block or _is_marker(cleaned_block):
             continue
-        for sentence in _SENTENCE_SPLIT_RE.split(cleaned_block):
+        for sentence in _split_sentences(cleaned_block):
             sentence = sentence.strip()
             if not sentence or _is_marker(sentence):
                 continue
@@ -451,12 +522,58 @@ def build_statement_claims(note_text: str) -> list[dict[str, Any]]:
             if key in seen:
                 continue
             seen.add(key)
-            claims.append(
-                {
-                    "id": f"stmt-{len(claims) + 1}",
-                    "text": sentence,
-                    "section": section,
-                    "evidence": [],
-                }
-            )
+            claim: dict[str, Any] = {
+                "id": f"stmt-{len(claims) + 1}",
+                "text": sentence,
+                "section": section,
+                "evidence": [],
+            }
+            section_key = heading_index.get(normalize_text(section).strip(":"))
+            if section_key:
+                claim["sectionKey"] = section_key
+            claims.append(claim)
     return claims
+
+
+# The SOAP sections a JSON / SOAP-headed note names, as the feed shows them.
+_SOAP_TITLES = {
+    "s": "Subjective",
+    "subjective": "Subjective",
+    "o": "Objective",
+    "objective": "Objective",
+    "a": "Assessment",
+    "assessment": "Assessment",
+    "p": "Plan",
+    "plan": "Plan",
+}
+# The assurance-event `label` is at most 256 characters (apps/api DTO); a heading is far shorter.
+_MAX_LABEL_TITLE_CHARS = 200
+
+
+def statement_feed_labels(
+    claims: Sequence[dict[str, Any]], *, headings: Sequence[tuple[str, str]] | None = None
+) -> dict[str, str]:
+    """``{claim id: label}`` for the live assurance feed — "Plan · statement 2".
+
+    TASK-1107 lane E2. The feed's contract is NO PHI (claim ids, sensor keys, verdicts), so a
+    label is built only from CONFIGURATION: the template heading the statement's ``sectionKey``
+    names, else a SOAP section name, plus the statement's ordinal within that section. A
+    statement under any other heading (written by the model, so possibly PHI) is "Statement n".
+    """
+    titles = dict(headings or ())
+    per_title: dict[str, int] = {}
+    labels: dict[str, str] = {}
+    for n, claim in enumerate(claims, start=1):
+        ref = str(claim.get("id") or "")
+        if not ref:
+            continue
+        title = titles.get(str(claim.get("sectionKey") or "")) or _SOAP_TITLES.get(
+            str(claim.get("section") or "").strip().lower()
+        )
+        if title:
+            title = title[:_MAX_LABEL_TITLE_CHARS]
+            per_title[title] = per_title.get(title, 0) + 1
+            labels[ref] = f"{title} · statement {per_title[title]}"
+        else:
+            labels[ref] = f"Statement {n}"
+    return labels

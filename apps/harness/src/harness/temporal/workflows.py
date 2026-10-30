@@ -1080,6 +1080,9 @@ class HarnessDocWorkflow:
                         # claims reuse the cache (data-only; no new command / patch marker).
                         prior_verdicts=verdict_cache,
                         trajectory=self._traj(inp),
+                        # TASK-1107 lane E2 — the plan POINTER (PHI-free; data only, no new
+                        # command): the activity judges groundedness against its source blocks.
+                        note_plan_ref=inp.note_plan_ref,
                     ),
                     start_to_close_timeout=_INFERENTIAL_TIMEOUT,
                     heartbeat_timeout=_INFERENTIAL_HEARTBEAT_TIMEOUT,
@@ -1494,6 +1497,8 @@ class HarnessDocWorkflow:
                             # passes (data-only; no new command / patch marker).
                             prior_verdicts=verdict_cache,
                             trajectory=self._traj(inp),
+                            # TASK-1107 lane E2 — the plan POINTER (data only, no new command).
+                            note_plan_ref=inp.note_plan_ref,
                         ),
                         start_to_close_timeout=_INFERENTIAL_TIMEOUT,
                         heartbeat_timeout=_INFERENTIAL_HEARTBEAT_TIMEOUT,

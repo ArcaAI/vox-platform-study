@@ -347,12 +347,13 @@ class TestT3CacheKeyContentAddressedAndModelInvalidated:
 
 
 class TestT4CacheMissIsConservative:
-    """A cache MISS re-judges (it never assumes grounded); an unparseable verdict
-    stays conservative-ungrounded. Together these keep the conservative-failure
-    direction when caching is added."""
+    """A cache MISS re-judges (it never assumes grounded); an unparseable verdict is
+    UNDETERMINED (TASK-1107 lane E2) — never cached, and a pass with nothing decided degrades
+    rather than passing. Together these keep the conservative-failure direction when caching
+    is added."""
 
     @pytest.mark.asyncio
-    async def test_miss_rejudges_and_unparseable_is_ungrounded(self):
+    async def test_miss_rejudges_and_unparseable_is_undetermined(self):
         if not _has_kwarg(GroundednessSensor.arun, "verdict_cache"):
             pytest.fail(
                 "WS-1: GroundednessSensor.arun(..., verdict_cache=dict) not implemented "
@@ -368,8 +369,10 @@ class TestT4CacheMissIsConservative:
         )
         # Miss -> the judge WAS called (never silently assumed grounded).
         assert len(judge.calls) == 1
-        # Unparseable judge verdict -> conservative ungrounded -> flagged + fails.
-        assert result.claims_flagged == ["stmt-1"]
+        # Unparseable judge verdict -> UNDETERMINED: never cached, and with nothing decided the
+        # pass degrades (reduced assurance) — it never passes.
+        assert cache == {}
+        assert result.degraded is True
         assert result.passed is False
 
 

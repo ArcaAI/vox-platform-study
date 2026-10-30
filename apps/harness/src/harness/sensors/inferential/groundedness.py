@@ -17,8 +17,12 @@ context actually attached), *groundedness* (the judge-entailment fraction), and
 + the breakdown + the offending SOAP ``sections`` in ``details`` so the later
 persistence phase can write ``ragTriadScore`` and a regen can target the right
 sections. A judge-backend failure returns :func:`degraded_result` (never an
-auto-PASS, never an exception into the durable loop); a single unparseable verdict
-is treated conservatively as ungrounded. An empty premise (the run carries no
+auto-PASS, never an exception into the durable loop). A verdict the judge's answer
+holds no decision for (cut off by its output budget, or no JSON at all) is UNDETERMINED
+(TASK-1107 lane E2): it is neither grounded nor ungrounded, is never cached, is reported in
+``details["undetermined"]`` and is left out of the grounded fraction; a pass in which NO
+statement could be decided degrades. A regen targets the statement's template ``sectionKey``
+when it carries one, else its SOAP section. An empty premise (the run carries no
 transcript) makes no judge call and degrades with a named reason: a judge asked to
 entail against nothing can only answer "unsupported", which reads as a hallucinated note.
 """
@@ -53,7 +57,8 @@ NAME = "groundedness"
 # Invoked AS EACH per-claim verdict resolves, so
 # the activity can stream it live: ``on_claim(claim_ref, supported)``. Best-effort —
 # the sensor swallows any callback error so a broken live feed never degrades the pass.
-ClaimVerdictCallback = Callable[[str, bool], Awaitable[None]]
+# ``supported`` is ``None`` for an UNDETERMINED verdict (the judge's answer held no decision).
+ClaimVerdictCallback = Callable[[str, bool | None], Awaitable[None]]
 
 # SOAP full-name -> single-letter section code (matches provenance + the aggregator's
 # DEFAULT_SOAP_SECTIONS so an emitted ``sections`` entry can drive a targeted regen).
@@ -79,10 +84,16 @@ VERDICT_SCHEMA: dict[str, Any] = {
 }
 # Output budget of one verdict call. `{"supported": true}` is ~8 tokens; the headroom covers an
 # engine that still reasons despite the off switch (LM Studio was measured at ~300 tokens per
-# verdict) without the 8192-token generic judge budget a runaway call could spend.
+# verdict, gemma up to ~500) without the 8192-token generic judge budget a runaway call could
+# spend. TASK-1107 lane E2 keeps the cap and makes a verdict it still cuts off UNDETERMINED
+# rather than ungrounded: a bigger cap only moves where a runaway is cut, and pays for it on
+# every call.
 VERDICT_MAX_TOKENS = 1024
 
 EMPTY_PREMISE_REASON = "groundedness premise unavailable: the run carries no transcript"
+UNDETERMINED_REASON = (
+    "groundedness verdicts undetermined: the judge returned no decidable verdict for any statement"
+)
 
 
 def groundedness_claims(ctx: SensorContext) -> list[dict[str, Any]]:
@@ -112,6 +123,12 @@ def _verdict_kwargs(judge: JudgeClient) -> dict[str, Any]:
 def _claim_ref(claim: dict[str, Any]) -> str:
     """Stable claim reference (id, else text) used for flagged-claim lists."""
     return str(claim.get("id") or claim.get("text") or "<unknown-claim>")
+
+
+def _section_target(claim: dict[str, Any]) -> str:
+    """What a regen of this claim targets: its template ``sectionKey``, else its SOAP code."""
+    key = str(claim.get("sectionKey") or "").strip()
+    return key or _section_code(claim.get("section"))
 
 
 def _section_code(raw: Any) -> str:
@@ -150,7 +167,10 @@ def _entailment_messages(premise: str, hypothesis: str) -> list[dict[str, str]]:
 
 
 def _is_supported(raw: str) -> bool:
-    """Parse a judge verdict into a boolean (tolerant of reasoning-wrapped JSON)."""
+    """Parse a judge verdict into a boolean (tolerant of reasoning-wrapped JSON).
+
+    Raises ``ValueError`` when the answer holds no JSON object (cut off, or prose only) — the
+    per-claim path reads that as UNDETERMINED."""
     obj = loads_json(raw)  # raises ValueError when no JSON object is present
     if not isinstance(obj, dict):
         return False
@@ -173,6 +193,7 @@ def _vacuous_pass() -> SensorResult:
             "total": 0,
             "grounded": 0,
             "ungrounded": [],
+            "undetermined": [],
             "rag_triad_score": 1.0,
             "rag_triad": {"context_relevance": 1.0, "groundedness": 1.0, "answer_relevance": 1.0},
             "sections": [],
@@ -216,6 +237,7 @@ class GroundednessSensor:
         if not ctx.transcript_text.strip():
             return degraded_result(NAME, EMPTY_PREMISE_REASON)
 
+        verdicts: dict[str, bool] | dict[str, bool | None]
         try:
             if self.batch_size and self.batch_size > 1:
                 # Batching is the env-gated, clinically-rejected path: no live feed, and the
@@ -238,7 +260,7 @@ class GroundednessSensor:
         judge: JudgeClient,
         on_claim: ClaimVerdictCallback | None = None,
         verdict_cache: VerdictCache | None = None,
-    ) -> dict[str, bool]:
+    ) -> dict[str, bool | None]:
         """One focused judge call per claim, fired CONCURRENTLY.
 
         Each call sends the byte-identical single-claim prompt the serial path used —
@@ -247,8 +269,8 @@ class GroundednessSensor:
         verdict). The only speedup source is concurrency: ``asyncio.gather`` over the
         per-endpoint governor lets LM Studio's continuous batching + shared-transcript
         prefix-KV cache overlap the calls. Verdict keyed by claim ref; a backend error
-        propagates to ``arun`` (degrade), an unparseable verdict is conservative
-        ungrounded.
+        propagates to ``arun`` (degrade), an unparseable verdict is ``None``
+        (UNDETERMINED).
 
         When ``verdict_cache`` is provided, each claim's verdict is keyed on
         the EXACT judge input (post-clean claim text + premise + sensor/judge identity); a
@@ -259,14 +281,14 @@ class GroundednessSensor:
         identity = sensor_identity(NAME, _SYSTEM_PROMPT, judge.model)
         verdict_kwargs = _verdict_kwargs(judge)
 
-        async def _verdict(claim: dict[str, Any]) -> tuple[str, bool] | None:
+        async def _verdict(claim: dict[str, Any]) -> tuple[str, bool | None] | None:
             hypothesis = str(claim.get("text") or "").strip()
             if not hypothesis:
                 return None  # empty claim asserts nothing -> aggregated as grounded
             premise = _premise(ctx, claim)
             key = claim_verdict_key(claim_text=hypothesis, premise=premise, judge_identity=identity)
 
-            async def _judge_once() -> bool:
+            async def _judge_once() -> bool | None:
                 raw = await judge.complete(
                     _entailment_messages(premise, hypothesis),
                     json_mode=True,
@@ -276,7 +298,7 @@ class GroundednessSensor:
                 try:
                     return _is_supported(raw)
                 except ValueError:
-                    return False  # unparseable -> conservative ungrounded
+                    return None  # no decision in the answer (cut off) -> UNDETERMINED
 
             supported = await cached_verdict(verdict_cache, key=key, compute=_judge_once)
             ref = _claim_ref(claim)
@@ -324,31 +346,43 @@ class GroundednessSensor:
         return verdicts
 
     def _aggregate(
-        self, ctx: SensorContext, claims: list[dict[str, Any]], verdicts: dict[str, bool]
+        self,
+        ctx: SensorContext,
+        claims: list[dict[str, Any]],
+        verdicts: dict[str, bool] | dict[str, bool | None],
     ) -> SensorResult:
         """Fold per-claim verdicts (in claim order) into the RAG-triad result.
 
         A claim is grounded iff it has no hypothesis (asserts nothing) or its verdict
-        is ``True``; a missing verdict is conservative ungrounded. *Context relevance* is
-        the fraction of claims judged against a non-empty premise (TASK-1107: a statement's
-        premise is the whole transcript, so this is 1.0 once the empty-premise guard passed).
+        is ``True``; a missing verdict is conservative ungrounded; a ``None`` verdict is
+        UNDETERMINED and left out of the grounded fraction (a pass with nothing decided
+        degrades). *Context relevance* is the fraction of claims judged against a non-empty
+        premise (TASK-1107: a statement's premise is the whole source set, so this is 1.0 once
+        the empty-premise guard passed).
         """
         grounded: list[str] = []
         ungrounded: list[str] = []
+        undetermined: list[str] = []
         ungrounded_sections: list[str] = []
         for claim in claims:
             ref = _claim_ref(claim)
             hypothesis = str(claim.get("text") or "").strip()
+            if hypothesis and ref in verdicts and verdicts[ref] is None:
+                undetermined.append(ref)
+                continue
             if not hypothesis or verdicts.get(ref, False):
                 grounded.append(ref)
                 continue
             ungrounded.append(ref)
-            code = _section_code(claim.get("section"))
-            if code:
-                ungrounded_sections.append(code)
+            target = _section_target(claim)
+            if target:
+                ungrounded_sections.append(target)
 
         total = len(claims)
-        groundedness = len(grounded) / total
+        decided = total - len(undetermined)
+        if decided == 0:
+            return degraded_result(NAME, UNDETERMINED_REASON)
+        groundedness = len(grounded) / decided
         context_relevance = sum(1 for c in claims if _premise(ctx, c).strip()) / total
         answer_relevance = sum(1 for c in claims if str(c.get("text") or "").strip()) / total
         rag_triad_score = (context_relevance + groundedness + answer_relevance) / 3
@@ -363,6 +397,7 @@ class GroundednessSensor:
                 "total": total,
                 "grounded": len(grounded),
                 "ungrounded": dedupe(ungrounded),
+                "undetermined": dedupe(undetermined),
                 "rag_triad_score": round(rag_triad_score, 6),
                 "rag_triad": {
                     "context_relevance": round(context_relevance, 6),
