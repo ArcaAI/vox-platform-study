@@ -109,9 +109,11 @@ describe('ConsultationController.listSelectableWorkflows', () => {
     expect(scopes).toEqual(['consultation:session:write']);
   });
 
-  it('refuses service accounts by declaring no svc scope — deny-by-default, exactly as `open` does', () => {
+  // TASK-1102 (owner decision 2026-10-30) reverses the TASK-933 machine exclusion: a department holds a
+  // workflow SET (OD-12), so a broker must see the selectable set to pick a non-default member.
+  it('admits service accounts with the `write` twin — the scope `open` itself demands (TASK-1102)', () => {
     const svcScopes = Reflect.getMetadata(SERVICE_ACCOUNT_REQUIRED_SCOPES, ConsultationController.prototype.listSelectableWorkflows);
-    expect(svcScopes).toBeUndefined();
+    expect(svcScopes).toEqual(['svc:consultation:session:write']);
   });
 
   it('is registered BEFORE the :id route, or Express reads `workflows` as a consultation id', () => {

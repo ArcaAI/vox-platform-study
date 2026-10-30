@@ -162,7 +162,7 @@ export function ResolvePreviewPanel({
                   <span className="text-muted-foreground font-mono text-xs">{index + 1}.</span>
                   <span>{step.label}</span>
                   {step.dryRunSkips ? <span className="text-muted-foreground text-xs">(not evaluated in a preview)</span> : null}
-                  {isWinner ? <span className="text-primary text-xs">Chosen here</span> : null}
+                  {isWinner ? <span className="text-xs font-medium">Chosen here</span> : null}
                 </li>
               );
             })}

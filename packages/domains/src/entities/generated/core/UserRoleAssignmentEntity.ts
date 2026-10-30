@@ -13,6 +13,8 @@ export interface IUserRoleAssignmentEntity extends IBaseTenantEntity {
   roleId: string;
   User: Entities.UserEntity | null;
   Roles?: Entities.RoleEntity[] | null;
+  /** TASK-1102 (D-W0-1 c): READ-ONLY here — e.g. `{ departmentIds }` for DEPARTMENT_ADMIN; written by the role-assignment service. */
+  scopeOverrides?: JsonValue | null;
 }
 
 export class UserRoleAssignmentEntity extends BaseTenantEntity {
@@ -20,6 +22,7 @@ export class UserRoleAssignmentEntity extends BaseTenantEntity {
   private _roleId: IUserRoleAssignmentEntity['roleId'];
   private _User: IUserRoleAssignmentEntity['User'];
   private _Roles?: IUserRoleAssignmentEntity['Roles'];
+  private readonly _scopeOverrides?: IUserRoleAssignmentEntity['scopeOverrides'];
 
   constructor(init: IUserRoleAssignmentEntity) {
     super(init);
@@ -27,6 +30,7 @@ export class UserRoleAssignmentEntity extends BaseTenantEntity {
     this._roleId = init.roleId;
     this._User = init.User;
     this._Roles = init.Roles;
+    this._scopeOverrides = init.scopeOverrides ?? null;
   }
 
   get userId(): IUserRoleAssignmentEntity['userId'] {
@@ -59,6 +63,11 @@ export class UserRoleAssignmentEntity extends BaseTenantEntity {
 
   set Roles(value: IUserRoleAssignmentEntity['Roles']) {
     this.setProperty('Roles', value);
+  }
+
+  /** Read-only (no setter): change tracking never writes it back. */
+  get scopeOverrides(): IUserRoleAssignmentEntity['scopeOverrides'] {
+    return this._scopeOverrides;
   }
 
   public override validate(): void {

@@ -10,6 +10,12 @@ export class DocumentTemplateAssignmentResolutionResponse {
   @ApiProperty({ enum: ['choice', 'binding', 'workflow', 'tenant-default', 'builtin', 'profile'] }) resolvedVia!: string;
   @ApiPropertyOptional({ nullable: true, description: '`""` when an "any visit type" row matched; null for non-row sources.' })
   matchedVisitTypeKey?: string | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      "The department of the row that matched: set for the doctor's department binding and the department row; null for a doctor's general row, a tenant row or a non-row source.",
+  })
+  matchedDepartmentId?: string | null;
   @ApiProperty() visitTypeKey!: string;
   @ApiProperty({ description: 'AC-6: conformance would be enforced for this source.' }) enforced!: boolean;
 }

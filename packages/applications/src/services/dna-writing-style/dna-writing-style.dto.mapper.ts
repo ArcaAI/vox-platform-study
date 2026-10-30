@@ -11,6 +11,7 @@ export class DnaWritingStyleDtoMapper {
       // Human-readable doctor label resolved server-side; left
       // undefined when the user cannot be resolved (deleted/missing id).
       doctorUsername,
+      departmentId: entity.departmentId ?? null,
       reportData: entity.reportData ?? undefined,
       styleText: entity.styleText ?? undefined,
       isLatest: entity.isLatest ?? false,

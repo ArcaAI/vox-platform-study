@@ -100,7 +100,10 @@ export class DocumentTemplateResolutionService extends IDocumentTemplateResoluti
             }),
         },
       );
-      return toResult(walk.value, walk.tier, walk.via, walk.matchedKey, visitTypeKey, overrideSlug);
+      // The doctor's department binding and the department row both matched on THIS department.
+      const matchedDepartmentId =
+        walk.label?.startsWith('doctor/department/') || walk.label?.startsWith('department/') ? (subject.departmentId ?? null) : null;
+      return toResult(walk.value, walk.tier, walk.via, walk.matchedKey, visitTypeKey, overrideSlug, matchedDepartmentId);
     } catch (error) {
       this.logger.error({
         message: 'Document template resolution failed — serving the built-in shape',
@@ -108,7 +111,7 @@ export class DocumentTemplateResolutionService extends IDocumentTemplateResoluti
         tenantId: subject?.tenantId ?? null,
         error: error instanceof Error ? error.message : String(error),
       });
-      return toResult(BUILTIN_DOCUMENT_TEMPLATE, 'default', 'builtin', null, visitTypeKey, overrideSlug);
+      return toResult(BUILTIN_DOCUMENT_TEMPLATE, 'default', 'builtin', null, visitTypeKey, overrideSlug, null);
     }
   }
 
@@ -228,6 +231,7 @@ function toResult(
   matchedVisitTypeKey: string | null,
   visitTypeKey: string,
   overrideSlug: string | null,
+  matchedDepartmentId: string | null,
 ): ResolvedConsultationTemplate {
   return {
     templateId: value.templateId,
@@ -238,6 +242,7 @@ function toResult(
     resolvedFrom,
     resolvedVia,
     matchedVisitTypeKey,
+    matchedDepartmentId,
     visitTypeKey,
     name: value.compiled?.title ?? null,
     overrideSlug,

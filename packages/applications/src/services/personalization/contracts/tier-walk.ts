@@ -44,6 +44,8 @@ export interface TierWalkResult<T> {
   tier: TierResolvedFrom;
   via: TierResolvedVia;
   matchedKey: string | null;
+  /** The winning step's label, or null when the fallback answered (added at TASK-1102 W3 integration). */
+  label: string | null;
   /** Steps that had a candidate but were skipped, in walk order. */
   skipped: TierSkip[];
 }
@@ -84,8 +86,8 @@ export async function walkTiers<T, F = T>(
       skip({ label: step.label, reason: 'error' });
       continue;
     }
-    return { value: candidate, tier: step.tier, via: step.via, matchedKey: step.matchedKey, skipped };
+    return { value: candidate, tier: step.tier, via: step.via, matchedKey: step.matchedKey, label: step.label, skipped };
   }
 
-  return { value: fallback.value, tier: fallback.tier, via: fallback.via, matchedKey: null, skipped };
+  return { value: fallback.value, tier: fallback.tier, via: fallback.via, matchedKey: null, label: null, skipped };
 }

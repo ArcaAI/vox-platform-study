@@ -609,7 +609,7 @@ Tier notes (rule 14 §1):
 Unrelated observation (not fixed here, flagged for verification): vox-node `generateSummary({ outputLanguage })` sends `outputLanguage` (`consultation-handle.ts:741`), but `GenerateSummaryRequest` declares no such field (`generate-summary.request.ts`). Under `forbidNonWhitelisted`, that would be a 400.
 
 ## Implementation Summary
-**Wave 1, backend done through W2 + integration (2026-10-30). W3 (SDKs, console) and W4 (review) remain.**
+**Wave 1: backend, SDKs and console merged (2026-10-30). Remaining: e2e T12 to T14, a live-browser pass (both themes) and the W4 review.**
 
 | Stage | Commit(s) on `dev-2.3` | What landed |
 |---|---|---|
@@ -621,7 +621,20 @@ Unrelated observation (not fixed here, flagged for verification): vox-node `gene
 | W2 L-RES | `d669f0874` (lane `fd8db6815`) | Template resolver; live lane, conformance, edit-capture and harness wired; `SummaryMeta` provenance stamps |
 | W2 L-ADM | `8974e8f6c` (lane `2589cba6b`) | `admin/document-template-assignments`, reference-set kind, set-aware workflow copy, SYSTEM seed rows |
 | W2 L-AUTHZ | `424bf909c` (lane `0a2fe113c`) | Self-service bindings, sticky template choice, consultation personalization reads, scope registries |
-| Integration | this commit | See "Integration fixes" below |
+| Integration | `afd6805b5` | See "Integration fixes" below |
+| W3 L-SDK | merge (lane `2f0a1d27c`) | vox-node: `open({ departmentId, documentTemplateSlug })`, `generateSummary({ documentTemplateSlug })`, `documentTemplate()`, `selectableDocumentTemplates()`, `writingStyle()`, `listWorkflows({ departmentId })`, `hope.documentTemplates.{listSelectable, preferences.*}`. vox hooks: `useDocumentTemplateResolution`, `useWritingStyleProvenance`, `useDocumentTemplatePreferences`, plus the department-aware `useSelectableConsultationWorkflows`. Shared types in `@arcaai/types`. Minor changeset |
+| W3 L-UI-TPL | merge (lane `3b1653856`) | `/document-templates`: Assignments tab (matrix), drawer editor, resolve preview, tier-chain banner |
+| W3 L-UI-ORG | merge (lane `07b78a3ad`) | Workflow sets panel; the assignment cascade fix (it ignored the selector and the default); the "House styles" tab (the one editor); the read-only department summary; the `DEPARTMENT_ADMIN` department picker |
+| W3 L-UI-ME | merge (lane `8372684ce`) | `/account` "My note templates"; playground department-at-open, set-aware workflow picker, template picker and provenance chips; DNA profiles by department |
+| W3 gaps | this commit | See "W3 backend gaps closed" below |
+
+**W3 backend gaps closed (orchestrator, 2026-10-30):**
+1. **The picker admits service accounts.** `GET consultations/workflows` now declares `svc:consultation:session:write`, the scope `open` itself demands. This is an owner decision that reverses the TASK-933 machine exclusion.
+2. **Administered departments can be read back.** `UserRoleAssignmentResponse.scopeOverrides` is exposed; the entity field is read-only, with no setter, so change tracking never writes it.
+3. **Reports carry their department.** `DnaReportResponse.departmentId` (null = the doctor's general profile).
+4. **The resolve preview names the matched department.** `matchedDepartmentId` is on `ResolvedConsultationTemplate` and the resolve response. `walkTiers` also returns the winning step's `label`.
+
+Also: the resolve preview's "Chosen here" label used `text-primary`, which the console's emphasis canon forbids, and it now uses weight instead. The L-UI-ME workflow picker deliberately shows the department default but does not SEND it: an explicit slug would change `workflowTier`, and with it the template tier. The owner accepted this.
 
 **Integration fixes, applied by the orchestrator after the merges:**
 1. **Writing-style resolver now reaches the harness.** `WritingStyleResolutionModule` and `EffectiveDepartmentServiceModule` are `@Global`. Before this, the harness's optional injection resolved to nothing and silently kept the pre-1102 DNA path.
@@ -695,3 +708,13 @@ Unrelated observation (not fixed here, flagged for verification): vox-node `gene
   - **Seed tests touched:** 4 files, 387 passed.
   - **Builds:** `@arcaai/applications` and `@arcaai/api` clean. `pnpm api:build` (turbo) still stops on the pre-existing `@arcaai/database` TS2532 (TASK-1107 seed test), so the artifacts were generated with the per-package scripts.
   - **ESLint over all 106 TASK-1102 source files:** 0 errors. Warning counts are identical to base on every edited file checked (harness 5/5, live-documentation 9/9, prompt-assembly 2/2, dispatch 2/2); the API files' warnings are older directive-comment ones.
+- 2026-10-30 — **W3 merged into `dev-2.3`** (SDK, UI-TPL, UI-ORG, UI-ME, no conflicts). The four backend gaps the lanes found are closed (§Implementation Summary, "W3 backend gaps closed"), and the five API artifacts are regenerated; the three drift checks are green. **Evidence:**
+  - **Console:** `lint` (max-warnings 0) clean; `typecheck` clean; `vitest` 658 files / 5717 tests passed; `build` exit 0, "Compiled successfully". Three failures in the first run: one was this ticket's `text-primary` emphasis-canon violation (fixed); the other two (`ai-providers-screen`, `settings-registry-screen`) passed on rerun and only failed under parallel load.
+  - **vox-node:** `sdk-node:test` 66 files / 915 passed (one timing failure under parallel load did not reproduce); typecheck green; `check:exports` "All good!"; lint 0 errors, 1 older warning.
+  - **vox:** build ok; 246 files / 3537 tests passed; lint 0 errors, 6 older warnings; typecheck clean.
+  - **types:** 15 files / 251 passed.
+  - **API unit:** 475 files / 5559 passed.
+  - **Applications unit:** 1652 passed, with the single failing file being the `turn-contract.e2e-r20.task1092-w6b` failure that also fails on `dev-2.3` without this ticket.
+  - **Lint:** 0 errors, and warning counts identical to HEAD on every backend file changed in this pass.
+  - **Drift:** `gen:entity:check`: no drift, coverage OK.
+  - **Next:** e2e T12 to T14, a `next-dev-loop` browser pass in both themes, and the W4 review.

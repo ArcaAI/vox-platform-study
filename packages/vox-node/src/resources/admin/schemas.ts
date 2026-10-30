@@ -2870,6 +2870,8 @@ export interface DnaReportResponse {
   createdAt: string;
   /** Current version number */
   currentVersionNumber: number;
+  /** TASK-1102 — the department this profile is for; null = the doctor's general profile (used in every department without a department-specific one). */
+  departmentId?: string | null;
   /** Doctor ID */
   doctorId: string;
   /** Doctor's username (resolved server-side for display) */
@@ -2923,6 +2925,8 @@ export interface DoctorInfo {
 export interface DocumentTemplateAssignmentResolutionResponse {
   /** AC-6: conformance would be enforced for this source. */
   enforced: boolean;
+  /** The department of the row that matched: set for the doctor's department binding and the department row; null for a doctor's general row, a tenant row or a non-row source. */
+  matchedDepartmentId?: string | null;
   /** `""` when an "any visit type" row matched; null for non-row sources. */
   matchedVisitTypeKey?: string | null;
   name?: string | null;
@@ -10286,6 +10290,8 @@ export interface UserRoleAssignmentResponse {
   roleId: string;
   /** Name of the assigned role */
   roleName?: string;
+  /** Per-assignment scope overrides. For DEPARTMENT_ADMIN: `{ departmentIds: string[] }` — the departments this assignment administers (TASK-1102). */
+  scopeOverrides?: Record<string, unknown> | null;
   /** Tenant ID for scoped assignment */
   tenantId?: string;
   updatedAt: string;

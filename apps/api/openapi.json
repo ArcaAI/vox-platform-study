@@ -11355,6 +11355,11 @@
             "description": "Current version number",
             "type": "number"
           },
+          "departmentId": {
+            "description": "TASK-1102 — the department this profile is for; null = the doctor's general profile (used in every department without a department-specific one).",
+            "nullable": true,
+            "type": "string"
+          },
           "doctorId": {
             "description": "Doctor ID",
             "type": "string"
@@ -11654,6 +11659,11 @@
           "enforced": {
             "description": "AC-6: conformance would be enforced for this source.",
             "type": "boolean"
+          },
+          "matchedDepartmentId": {
+            "description": "The department of the row that matched: set for the doctor's department binding and the department row; null for a doctor's general row, a tenant row or a non-row source.",
+            "nullable": true,
+            "type": "string"
           },
           "matchedVisitTypeKey": {
             "description": "`\"\"` when an \"any visit type\" row matched; null for non-row sources.",
@@ -37912,6 +37922,12 @@
           "roleName": {
             "description": "Name of the assigned role",
             "type": "string"
+          },
+          "scopeOverrides": {
+            "additionalProperties": true,
+            "description": "Per-assignment scope overrides. For DEPARTMENT_ADMIN: `{ departmentIds: string[] }` — the departments this assignment administers (TASK-1102).",
+            "nullable": true,
+            "type": "object"
           },
           "tenantId": {
             "description": "Tenant ID for scoped assignment",
@@ -74336,6 +74352,9 @@
           },
           {
             "api-key": []
+          },
+          {
+            "service-account": []
           }
         ],
         "summary": "The workflows this caller may select when opening a consultation.",

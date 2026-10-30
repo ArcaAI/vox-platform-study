@@ -8,6 +8,9 @@ export class UserRoleAssignmentDtoMapper {
     if (!response.roleName && entity.Roles?.length) {
       response.roleName = entity.Roles[0].name;
     }
+    // TASK-1102: explicit, so a getter-only entity field is never lost by the auto-mapper.
+    const overrides = entity.scopeOverrides;
+    response.scopeOverrides = overrides && typeof overrides === 'object' && !Array.isArray(overrides) ? (overrides as Record<string, unknown>) : null;
     return response;
   }
 

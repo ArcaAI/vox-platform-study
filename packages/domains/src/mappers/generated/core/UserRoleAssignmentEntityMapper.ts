@@ -29,6 +29,7 @@ export const UserRoleAssignmentEntityMapperHandlers = createMapperHandlers<Entit
   $toDomain: {
     userId: (obj: Models.UserRoleAssignment) => obj.userId,
     roleId: (obj: Models.UserRoleAssignment) => obj.roleId,
+    scopeOverrides: (obj: Models.UserRoleAssignment) => obj.scopeOverrides ?? null,
     User: (obj: Models.UserRoleAssignment) => (obj.User ? Mappers.UserEntityMapper.getInstance().toDomainEntity(obj.User) : null),
     // `UserRoleAssignment` now holds a single `Role` relation (the
     // legacy plural `Roles` model field was removed by the policy-based RBAC

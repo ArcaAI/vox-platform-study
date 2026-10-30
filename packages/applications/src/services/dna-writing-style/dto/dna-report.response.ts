@@ -11,6 +11,14 @@ export class DnaReportResponse {
   @ApiPropertyOptional({ description: "Doctor's username (resolved server-side for display)" })
   doctorUsername?: string;
 
+  @ApiPropertyOptional({
+    description:
+      "TASK-1102 — the department this profile is for; null = the doctor's general profile (used in every department without a department-specific one).",
+    nullable: true,
+    type: String,
+  })
+  departmentId?: string | null;
+
   @ApiPropertyOptional({ description: 'Report data (JSON)' })
   reportData?: Record<string, unknown>;
 

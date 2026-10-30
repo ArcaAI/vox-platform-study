@@ -15611,7 +15611,9 @@
       "method": "GET",
       "path": "/api/v1/consultations/workflows",
       "routePath": "/consultations/workflows",
-      "svcScopes": [],
+      "svcScopes": [
+        "svc:consultation:session:write"
+      ],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,
       "apiKeyScopes": [

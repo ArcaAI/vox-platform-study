@@ -15,7 +15,7 @@ describe('walkTiers', () => {
 
     const result = await walkTiers(steps, fallback);
 
-    expect(result).toEqual({ value: 'dr-any', tier: 'doctor', via: 'binding', matchedKey: '', skipped: [] });
+    expect(result).toEqual({ value: 'dr-any', tier: 'doctor', via: 'binding', matchedKey: '', label: 'doctor+dept any', skipped: [] });
   });
 
   it('keeps strict step order: a later, more specific step never beats an earlier tier', async () => {
@@ -70,6 +70,7 @@ describe('walkTiers', () => {
       tier: 'default',
       via: 'builtin',
       matchedKey: null,
+      label: null,
       skipped: [
         { label: 'doctor any', reason: 'error' },
         { label: 'tenant any', reason: 'error' },
@@ -103,6 +104,7 @@ describe('walkTiers', () => {
       tier: 'none',
       via: 'profile',
       matchedKey: null,
+      label: null,
       skipped: [],
     });
   });

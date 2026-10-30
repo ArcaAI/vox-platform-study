@@ -11355,6 +11355,11 @@
             "description": "Current version number",
             "type": "number"
           },
+          "departmentId": {
+            "description": "TASK-1102 — the department this profile is for; null = the doctor's general profile (used in every department without a department-specific one).",
+            "nullable": true,
+            "type": "string"
+          },
           "doctorId": {
             "description": "Doctor ID",
             "type": "string"
@@ -11654,6 +11659,11 @@
           "enforced": {
             "description": "AC-6: conformance would be enforced for this source.",
             "type": "boolean"
+          },
+          "matchedDepartmentId": {
+            "description": "The department of the row that matched: set for the doctor's department binding and the department row; null for a doctor's general row, a tenant row or a non-row source.",
+            "nullable": true,
+            "type": "string"
           },
           "matchedVisitTypeKey": {
             "description": "`\"\"` when an \"any visit type\" row matched; null for non-row sources.",
@@ -37913,6 +37923,12 @@
             "description": "Name of the assigned role",
             "type": "string"
           },
+          "scopeOverrides": {
+            "additionalProperties": true,
+            "description": "Per-assignment scope overrides. For DEPARTMENT_ADMIN: `{ departmentIds: string[] }` — the departments this assignment administers (TASK-1102).",
+            "nullable": true,
+            "type": "object"
+          },
           "tenantId": {
             "description": "Tenant ID for scoped assignment",
             "type": "string"
@@ -43458,7 +43474,7 @@
     },
     "/api/v1/consultations/workflows": {
       "get": {
-        "description": "The set of `workflowDefinitionSlug` values `POST /consultations/open` will accept for the caller's tenant — the same predicate that route authorizes with, so a slug listed here is never refused and a slug omitted here is never accepted. Tenant-scoped from the session, so it takes no tenant or department parameter. An empty `data` array means the tenant has published no consultation-palette workflow, which is the normal case: the platform default engine governs. `isTenantDefault` marks the TENANT-tier assignment; a department override can still win at open.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `consultation:session:write`.\n\n**Abilities** — `create:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "The set of `workflowDefinitionSlug` values `POST /consultations/open` will accept for the caller's tenant — the same predicate that route authorizes with, so a slug listed here is never refused and a slug omitted here is never accepted. Tenant-scoped from the session, so it takes no tenant or department parameter. An empty `data` array means the tenant has published no consultation-palette workflow, which is the normal case: the platform default engine governs. `isTenantDefault` marks the TENANT-tier assignment; a department override can still win at open.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:write`).\n\n**API key scopes** — `consultation:session:write`.\n\n**Abilities** — `create:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationController_listSelectableWorkflows",
         "parameters": [
           {
@@ -43495,6 +43511,9 @@
           },
           {
             "api-key": []
+          },
+          {
+            "service-account": []
           }
         ],
         "summary": "The workflows this caller may select when opening a consultation.",
@@ -43509,12 +43528,15 @@
         ],
         "x-hope-credentials": [
           "user-jwt",
-          "api-key"
+          "api-key",
+          "service-account"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
-        "x-hope-service-account-scopes": []
+        "x-hope-service-account-scopes": [
+          "svc:consultation:session:write"
+        ]
       }
     },
     "/api/v1/consultations/{consultationId}/workflows": {

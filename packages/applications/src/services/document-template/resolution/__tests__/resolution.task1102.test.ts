@@ -312,3 +312,30 @@ describe('TASK-1102 T2 — AC-6 enforcement and AC-4 provenance', () => {
     expect(result).toMatchObject({ slug: 'tenant-any', matchedVisitTypeKey: '' });
   });
 });
+
+// TASK-1102 W3 integration — the console resolve preview needs to tell a doctor's department
+// binding from their general one: `matchedDepartmentId` names the department the winning row matched on.
+describe('TASK-1102 — matchedDepartmentId', () => {
+  it.each([
+    ['the doctor\'s department binding', [row(DOCTOR, DOC, 'revisit', 'doc-dept-exact', DEPT)], 'doc-dept-exact', DEPT],
+    ['the doctor\'s general binding', [row(DOCTOR, DOC, 'revisit', 'doc-general-exact')], 'doc-general-exact', null],
+    ['the department row', [row(DEPARTMENT, DEPT, '', 'dept-any')], 'dept-any', DEPT],
+    ['the tenant row', [row(TENANT_SCOPE, null, '', 'tenant-any')], 'tenant-any', null],
+  ])('%s → %s', async (_label, rows, slug, expected) => {
+    const { resolver } = build(rows);
+
+    const resolved = await resolver.resolveForConsultation(subject({ workflowTier: null }));
+
+    expect(resolved.slug).toBe(slug);
+    expect(resolved.matchedDepartmentId).toBe(expected);
+  });
+
+  it('is null when the built-in floor answers', async () => {
+    const { resolver } = build([], []);
+
+    const resolved = await resolver.resolveForConsultation(subject({ workflowTier: null }));
+
+    expect(resolved.resolvedVia).toBe('builtin');
+    expect(resolved.matchedDepartmentId).toBeNull();
+  });
+});

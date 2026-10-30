@@ -827,7 +827,10 @@ export class ConsultationController {
    *     clinician, the patient and the DEPARTMENT, and the department's own assignment picks
    *     the workflow (§1.1); it has no business enumerating the tenant's authored workflows to
    *     override that pick. If a machine ever needs the selectable set, opening this route is
-   *     a one-line decision to take on purpose.
+   *     a one-line decision to take on purpose — TASK-1102 (owner, 2026-10-30) TOOK it: a
+   *     department now holds a workflow SET with one default (OD-12), so a broker must see the
+   *     department set ∪ the tenant set to pick a non-default member. Same rule as the API key:
+   *     the `write` twin, the scope `open` itself demands.
    * Cross-tenant does not arise: `tenantId` comes from CLS, never from the request, so there is
    * no foreign identifier to answer 404 for. A privilege failure inside the caller's own tenant
    * is a 403.
@@ -835,6 +838,7 @@ export class ConsultationController {
   @Get('workflows')
   @Authorize(['create', 'Consultation'])
   @RequiredScopes('consultation:session:write')
+  @RequiredSvcScopes('svc:consultation:session:write')
   @ApiOperation({
     summary: 'The workflows this caller may select when opening a consultation.',
     description:

@@ -58,6 +58,12 @@ export interface ResolvedConsultationTemplate extends ResolvedDocumentTemplate {
   resolvedVia: TierResolvedVia;
   /** `''` when an "any visit type" row matched; null for non-row sources. */
   matchedVisitTypeKey: string | null;
+  /**
+   * The department of the row that matched: the doctor's department binding or the department
+   * row → the subject's department; a doctor's general row, a tenant row or a non-row source → null.
+   * Added at TASK-1102 W3 integration (console resolve preview).
+   */
+  matchedDepartmentId: string | null;
   visitTypeKey: string;
   name: string | null;
   /** The sticky choice on the consultation, if any (even when it rotted and the chain was used). */

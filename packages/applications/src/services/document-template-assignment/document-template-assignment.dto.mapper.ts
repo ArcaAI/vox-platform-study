@@ -27,6 +27,7 @@ export class DocumentTemplateAssignmentDtoMapper {
       resolvedFrom: resolved.resolvedFrom,
       resolvedVia: resolved.resolvedVia,
       matchedVisitTypeKey: resolved.matchedVisitTypeKey,
+      matchedDepartmentId: resolved.matchedDepartmentId ?? null,
       visitTypeKey: resolved.visitTypeKey,
       enforced: resolved.enforced,
     };

@@ -26,7 +26,8 @@ describe('DnaWritingStyleDtoMapper', () => {
 
       expect(result.id).toBe('report-1');
       expect(result.doctorId).toBe('doctor-1');
-      expect(result).not.toHaveProperty('departmentId');
+      // TASK-1102: the profile's department is exposed (null = the doctor's general profile).
+      expect(result.departmentId).toBe((entity as { departmentId?: string | null }).departmentId ?? null);
       expect(result.reportData).toEqual({ formality: 'high', sentenceLength: 'medium' });
       expect(result.styleText).toBe('Doctor writes in a formal, concise style.');
       expect(result.isLatest).toBe(true);
@@ -50,7 +51,8 @@ describe('DnaWritingStyleDtoMapper', () => {
       const result = DnaWritingStyleDtoMapper.toReportResponse(entity as any);
 
       expect(result.doctorId).toBe('');
-      expect(result).not.toHaveProperty('departmentId');
+      // TASK-1102: the profile's department is exposed (null = the doctor's general profile).
+      expect(result.departmentId).toBe((entity as { departmentId?: string | null }).departmentId ?? null);
       expect(result.reportData).toBeUndefined();
       expect(result.styleText).toBeUndefined();
       expect(result.isLatest).toBe(false);
@@ -110,7 +112,8 @@ describe('DnaWritingStyleDtoMapper', () => {
 
       const result = DnaWritingStyleDtoMapper.toReportResponse(entity as any);
 
-      expect(result).not.toHaveProperty('departmentId');
+      // TASK-1102: the profile's department is exposed (null = the doctor's general profile).
+      expect(result.departmentId).toBe((entity as { departmentId?: string | null }).departmentId ?? null);
       expect(result.reportData).toBeUndefined();
       expect(result.styleText).toBeUndefined();
     });
@@ -131,7 +134,8 @@ describe('DnaWritingStyleDtoMapper', () => {
 
       expect(result.id).toBe('report-minimal');
       expect(result.doctorId).toBe('doc-1');
-      expect(result).not.toHaveProperty('departmentId');
+      // TASK-1102: the profile's department is exposed (null = the doctor's general profile).
+      expect(result.departmentId).toBe((entity as { departmentId?: string | null }).departmentId ?? null);
       expect(result.reportData).toBeUndefined();
       expect(result.styleText).toBeUndefined();
       expect(result.isLatest).toBe(false);
