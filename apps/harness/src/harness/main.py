@@ -151,6 +151,12 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
 
         Instrumentator().instrument(app).expose(app, endpoint="/metrics")
 
+    # TASK-1108 L4 — Temporal UI codec server (default OFF ⇒ nothing mounted, 404). Last, so
+    # its codec-path CORS middleware is the outermost layer.
+    from harness.api.endpoints.codec import install_codec_server
+
+    install_codec_server(app, settings)
+
     return app
 
 

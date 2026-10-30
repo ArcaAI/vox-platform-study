@@ -518,6 +518,119 @@ class TemporalPayloadEncryptionConfig(BaseSettings):
         )
 
 
+_CODEC_SAFE_ALGORITHMS = frozenset(
+    {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"}
+)
+
+
+class CodecServerConfig(BaseSettings):
+    """TASK-1108 L4 — the Temporal UI codec server (``POST /api/v1/codec/{decode,encode}``).
+
+    The Temporal UI calls it FROM THE BROWSER to show decrypted history, so it is a
+    PHI-decrypting endpoint exposed to people. OFF by default (every codec path is a 404).
+    These are process-lifetime security bootstrap knobs (the endpoint's own trust anchors), so
+    they are env, like the Vault bootstrap above; a change takes a restart.
+
+    Enabling it requires, in every environment, an exact ``allowed_origins`` list and EITHER
+    the full OIDC rule (issuer + audience + JWKS URL + role claim + required role) OR — in
+    ``development`` ONLY — ``allow_unauthenticated`` for a local Temporal UI without OIDC.
+    A deployed environment additionally requires https issuer / JWKS URLs. Anything less is a
+    start-up error (``Settings._reject_incomplete_codec_server``).
+    """
+
+    # Init > host env > secrets_dir (Vault Agent) > .env.<NODE_ENV> > default.
+    settings_customise_sources = hope_settings_sources
+
+    model_config = SettingsConfigDict(env_prefix="HARNESS_CODEC_SERVER_")
+
+    # Master switch; off ⇒ /api/v1/codec/* answers 404.
+    enabled: bool = False
+    # LOCAL DEVELOPMENT ONLY: accept requests with no bearer token (a Temporal UI without
+    # OIDC). Refused at start-up outside environment=development; origin + namespace still apply.
+    allow_unauthenticated: bool = False
+    # OIDC issuer (exact ``iss``), audience (must be in ``aud``) and JWKS URL of the IdP the
+    # Temporal UI signs users in with.
+    oidc_issuer: str = ""
+    oidc_audience: str = ""
+    oidc_jwks_url: str = ""
+    # Accepted signing algorithms — asymmetric only; ``none`` / HS* are refused.
+    oidc_algorithms: list[str] = Field(default_factory=lambda: ["RS256", "ES256"])
+    # Clock-skew leeway for exp / nbf / iat (seconds).
+    oidc_leeway_s: int = 30
+    # JWKS cache lifetime; minimum spacing of unknown-kid refetches; fetch timeout.
+    jwks_cache_ttl_s: int = 300
+    jwks_min_refresh_interval_s: int = 30
+    jwks_timeout_s: float = 5.0
+    # Authorisation: the token claim (dotted path, e.g. ``realm_access.roles`` / ``groups``)
+    # that must equal or contain ``required_role`` — a PLATFORM-admin role (a payload cannot
+    # be tenant-scoped at the codec layer).
+    role_claim: str = ""
+    required_role: str = ""
+    # Exact browser origins of the Temporal UI (scheme://host[:port]); no wildcard.
+    allowed_origins: list[str] = Field(default_factory=list)
+    # Temporal namespaces whose payloads may be decoded; empty = the harness's own
+    # TEMPORAL_NAMESPACE.
+    namespaces: list[str] = Field(default_factory=list)
+    # Request limits (413 beyond either).
+    max_payloads: int = 256
+    max_body_bytes: int = 4 * 1024 * 1024
+    # Per-principal token bucket (in-process, per pod): sustained rate and burst (429 beyond).
+    rate_limit_per_minute: int = 600
+    rate_limit_burst: int = 120
+
+    @field_validator("oidc_algorithms")
+    @classmethod
+    def _safe_algorithms(cls, v: list[str]) -> list[str]:
+        algs = [a.strip() for a in v if a and a.strip()]
+        bad = [a for a in algs if a not in _CODEC_SAFE_ALGORITHMS]
+        if not algs or bad:
+            raise ValueError(
+                f"HARNESS_CODEC_SERVER_OIDC_ALGORITHMS must be a non-empty subset of "
+                f"{sorted(_CODEC_SAFE_ALGORITHMS)} (never 'none' or HS*); got {v}"
+            )
+        return algs
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def _exact_origins(cls, v: list[str]) -> list[str]:
+        origins = [o.strip().rstrip("/") for o in v if o and o.strip()]
+        for origin in origins:
+            if "*" in origin or not origin.startswith(("https://", "http://")):
+                raise ValueError(
+                    f"codec server allowed origin {origin!r} must be an exact "
+                    f"scheme://host[:port] origin (no wildcard)"
+                )
+        return origins
+
+    @field_validator(
+        "oidc_leeway_s",
+        "jwks_cache_ttl_s",
+        "jwks_min_refresh_interval_s",
+        "max_payloads",
+        "max_body_bytes",
+        "rate_limit_per_minute",
+        "rate_limit_burst",
+    )
+    @classmethod
+    def _non_negative(cls, v: int) -> int:
+        if v < 0:
+            raise ValueError("a codec-server bound must not be negative")
+        return v
+
+    @property
+    def oidc_configured(self) -> bool:
+        return all(
+            s.strip()
+            for s in (
+                self.oidc_issuer,
+                self.oidc_audience,
+                self.oidc_jwks_url,
+                self.role_claim,
+                self.required_role,
+            )
+        )
+
+
 class Settings(BaseSettings):
     """Root harness application settings."""
 
@@ -859,6 +972,8 @@ class Settings(BaseSettings):
     payload_encryption: TemporalPayloadEncryptionConfig = Field(
         default_factory=TemporalPayloadEncryptionConfig
     )
+    # TASK-1108 L4 — Temporal UI codec server (default OFF).
+    codec_server: CodecServerConfig = Field(default_factory=CodecServerConfig)
 
     @field_validator("log_level")
     @classmethod
@@ -914,6 +1029,58 @@ class Settings(BaseSettings):
         if problem is not None and self.environment in _DEPLOYED_ENVIRONMENTS:
             raise ValueError(problem)
         return self
+
+    @model_validator(mode="after")
+    def _reject_incomplete_codec_server(self) -> Settings:
+        """TASK-1108 L4 — an enabled codec server must be fully locked down at start-up.
+
+        Re-checked by ``harness.api.endpoints.codec.assert_codec_server_config`` when the app
+        is built, because a settings object can be mutated after validation.
+        """
+        problem = codec_server_problem(self)
+        if problem is not None:
+            raise ValueError(problem)
+        return self
+
+
+def codec_server_problem(settings: Settings) -> str | None:
+    """Why the enabled codec server cannot run as configured, or ``None`` (also when disabled)."""
+    cfg = settings.codec_server
+    if not cfg.enabled:
+        return None
+    env = settings.environment
+    if not cfg.allowed_origins:
+        return (
+            "the Temporal codec server is enabled without HARNESS_CODEC_SERVER_ALLOWED_ORIGINS: "
+            "list the exact Temporal UI origin(s)."
+        )
+    if cfg.allow_unauthenticated:
+        if env != "development":
+            return (
+                f"the Temporal codec server's HARNESS_CODEC_SERVER_ALLOW_UNAUTHENTICATED is "
+                f"allowed only in environment 'development' (this is '{env}'): configure the "
+                f"OIDC issuer / audience / JWKS URL and the admin role rule instead."
+            )
+        return None
+    if not cfg.oidc_configured:
+        return (
+            f"the Temporal codec server is enabled in '{env}' without its OIDC rule: set "
+            f"HARNESS_CODEC_SERVER_OIDC_ISSUER, HARNESS_CODEC_SERVER_OIDC_AUDIENCE, "
+            f"HARNESS_CODEC_SERVER_OIDC_JWKS_URL, HARNESS_CODEC_SERVER_ROLE_CLAIM and "
+            f"HARNESS_CODEC_SERVER_REQUIRED_ROLE."
+        )
+    if env in _DEPLOYED_ENVIRONMENTS:
+        insecure = [
+            name
+            for name, url in (
+                ("HARNESS_CODEC_SERVER_OIDC_ISSUER", cfg.oidc_issuer),
+                ("HARNESS_CODEC_SERVER_OIDC_JWKS_URL", cfg.oidc_jwks_url),
+            )
+            if not url.strip().startswith("https://")
+        ]
+        if insecure:
+            return f"the Temporal codec server in '{env}' requires https URLs for {insecure}."
+    return None
 
 
 def payload_encryption_problem(settings: Settings) -> str | None:
