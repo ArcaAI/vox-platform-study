@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ActionConfirmationService } from '../settings-registry/action-confirmation.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
@@ -18,7 +18,7 @@ import {
 import { agentTagProblems, agentTagsSatisfy, canonicalAgentTags, WORKFLOW_NODE_REGISTRY } from '@arcaai/workflow-contract';
 import { BaseService } from '../../common';
 import { IActiveUserContext } from '../../interfaces';
-import { IDepartmentAdminGuard } from '../personalization/contracts';
+import { IDepartmentAdminGuard, PersonalizationErrorCode } from '../personalization/contracts';
 import { UpsertWorkflowAssignmentRequest, WorkflowAssignmentResponse } from './dto';
 import {
   IWorkflowAssignmentService,
@@ -50,6 +50,20 @@ function registeredPalettes(): ReadonlySet<string> {
  * but is a product decision nobody has made (so it is rejected.
  */
 const WRITABLE_SCOPES: ReadonlySet<PipelinePolicyScope> = new Set([PipelinePolicyScope.TENANT, PipelinePolicyScope.DEPARTMENT]);
+
+/** Prisma's unique-constraint violation (the one-default-per-key partial index, or one row per (key, slug)). */
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2002';
+}
+
+/** The identity of one assignment key — a set of rows, exactly one of them the default. */
+interface AssignmentKey {
+  tenantId: string;
+  scope: PipelinePolicyScope;
+  scopeId: string | null;
+  paletteKey: string;
+  selectorKey: string;
+}
 
 /**
  * WHICH workflow definition governs a scope for a palette.
@@ -169,7 +183,10 @@ export class WorkflowAssignmentService extends BaseService implements IWorkflowA
 
   async listForPalette(paletteKey: string): Promise<WorkflowAssignmentResponse[]> {
     const tenantId = this.requireTenant();
-    const rows = await this.assignmentRepository.findAllForPalette(tenantId, paletteKey);
+    const all = await this.assignmentRepository.findAllForPalette(tenantId, paletteKey);
+    // W4 B8 — a department admin reads only the DEPARTMENT rows of the departments they administer.
+    const managed = await this.managedDepartmentIds(tenantId);
+    const rows = managed === null ? all : all.filter((row) => WorkflowAssignmentService.inManagedDepartments(row, managed));
 
     this.broadcastSysEvent(SysEventType.ResourceViewed, { data: { paletteKey, count: rows.length } });
 
@@ -178,8 +195,26 @@ export class WorkflowAssignmentService extends BaseService implements IWorkflowA
 
   async getById(id: string): Promise<WorkflowAssignmentResponse> {
     const entity = await this.loadOwned(id);
+    // W4 B8 — row-DEPENDENT, so after the lookup: an unknown / foreign id is 404 first.
+    // AUTH-NOTE: department admins read only their departments' rows (IDepartmentAdminGuard.managedDepartmentIds).
+    const managed = await this.managedDepartmentIds(entity.tenantId);
+    if (managed !== null && !WorkflowAssignmentService.inManagedDepartments(entity, managed)) {
+      throw new ForbiddenException({
+        message: 'This workflow assignment belongs to a department you do not administer, or to the tenant tier.',
+        code: PersonalizationErrorCode.DEPARTMENT_ADMIN_SCOPE,
+      });
+    }
     this.broadcastSysEvent(SysEventType.ResourceViewed, { resourceId: entity.id });
     return WorkflowAssignmentDtoMapper.toResponse(entity);
+  }
+
+  /** `null` = not department-limited (or no guard wired): every row of the tenant is readable. */
+  private async managedDepartmentIds(tenantId: string): Promise<string[] | null> {
+    return (await this.departmentAdminGuard?.managedDepartmentIds(tenantId)) ?? null;
+  }
+
+  private static inManagedDepartments(row: WorkflowAssignmentEntity, managed: readonly string[]): boolean {
+    return row.scope === PipelinePolicyScope.DEPARTMENT && !!row.scopeId && managed.includes(row.scopeId);
   }
 
   /**
@@ -446,6 +481,16 @@ export class WorkflowAssignmentService extends BaseService implements IWorkflowA
       resourceId: entity.id,
       data: { expectedVersion: expectedVersion ?? null, beforeSlug: entity.workflowDefinitionSlug },
     });
+
+    // W4 B7 — the sibling check above ran before this commit, so a sibling added concurrently can
+    // be left with no default. Re-read AFTER the commit and promote the oldest remaining row.
+    if (entity.isDefault === true) {
+      const key = WorkflowAssignmentService.keyOf(entity);
+      const remaining = (
+        await this.assignmentRepository.findAllForScopeSelector(key.tenantId, key.scope, key.scopeId, key.paletteKey, key.selectorKey)
+      ).filter((other) => other.id !== entity.id);
+      if (remaining.length > 0) await this.ensureKeyHasDefault(key, remaining[0], changedBy);
+    }
     return WorkflowAssignmentDtoMapper.toResponse(removed);
   }
 
@@ -474,17 +519,29 @@ export class WorkflowAssignmentService extends BaseService implements IWorkflowA
     });
     entity.validate();
 
-    const created = await this.databaseService.baseClient.$transaction(async (tx) => {
-      const saved = await this.assignmentRepository.create(entity, tx);
-      await this.appendChange(
-        { tenantId, scope, scopeId, paletteKey, changedBy, reason },
-        // A non-default sibling does not change what the key governs, but it IS an assignment
-        // edit, so it is recorded like one (before = none for this row, after = its slug).
-        { beforeSlug: null, afterSlug: saved.workflowDefinitionSlug, assignmentVersion: saved.version },
-        tx,
-      );
-      return saved;
-    });
+    let created: WorkflowAssignmentEntity;
+    try {
+      created = await this.databaseService.baseClient.$transaction(async (tx) => {
+        const saved = await this.assignmentRepository.create(entity, tx);
+        await this.appendChange(
+          { tenantId, scope, scopeId, paletteKey, changedBy, reason },
+          // A non-default sibling does not change what the key governs, but it IS an assignment
+          // edit, so it is recorded like one (before = none for this row, after = its slug).
+          { beforeSlug: null, afterSlug: saved.workflowDefinitionSlug, assignmentVersion: saved.version },
+          tx,
+        );
+        return saved;
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      // W4 B7 — a FIRST row lost the race for the key's one default (partial unique index): another
+      // first row won, so this one joins the set as a sibling instead.
+      if (input.isDefault) return this.createRow({ ...input, isDefault: false });
+      throw new ConflictException({
+        message: `'${input.slug}' is already in this assignment's workflow set.`,
+        code: WorkflowAssignmentErrorCode.WORKFLOW_ASSIGNMENT_DUPLICATE,
+      });
+    }
 
     this.broadcastSysEvent(SysEventType.ResourceCreated, {
       resourceId: created.id,
@@ -498,7 +555,70 @@ export class WorkflowAssignmentService extends BaseService implements IWorkflowA
         ...(confirmation ? { confirmation } : {}),
       },
     });
+
+    // W4 B7 — a sibling joined a key whose default was read before this commit; a remove of that
+    // default committing meanwhile leaves the key with none. Re-read AFTER the commit and promote.
+    // Together with the same re-read in `remove`, one of the two always sees both commits.
+    if (!input.isDefault) {
+      const promoted = await this.ensureKeyHasDefault({ tenantId, scope, scopeId, paletteKey, selectorKey }, created, changedBy);
+      if (promoted) return WorkflowAssignmentDtoMapper.toResponse(promoted);
+    }
     return WorkflowAssignmentDtoMapper.toResponse(created);
+  }
+
+  /**
+   * W4 B7 — "exactly one default per key" is AT MOST one by the partial unique index; this keeps the
+   * AT LEAST one after a race. When the key has live rows but no default, `candidate` is promoted
+   * by compare-and-set (audited like any default change). A lost race — the CAS version moved, or
+   * another row won the index — means a default exists, so it is not an error; nor is any other
+   * failure of this repair allowed to fail the write that already committed (it is logged).
+   */
+  private async ensureKeyHasDefault(
+    key: AssignmentKey,
+    candidate: WorkflowAssignmentEntity,
+    changedBy: string | null,
+  ): Promise<WorkflowAssignmentEntity | null> {
+    try {
+      const current = await this.assignmentRepository.findDefaultForScopeSelector(key.tenantId, key.scope, key.scopeId, key.paletteKey, key.selectorKey);
+      if (current) return null;
+      const expected = candidate.version;
+      candidate.isDefault = true;
+      candidate.updatedBy = changedBy;
+      const promoted = await this.databaseService.baseClient.$transaction(async (tx) => {
+        const saved = await this.assignmentRepository.updateWithVersion(candidate.id, candidate, expected, tx);
+        await this.appendChange(
+          { tenantId: key.tenantId, scope: key.scope, scopeId: key.scopeId, paletteKey: key.paletteKey, changedBy, reason: null },
+          { beforeSlug: null, afterSlug: saved.workflowDefinitionSlug, assignmentVersion: saved.version },
+          tx,
+        );
+        return saved;
+      });
+      this.logger.warn({
+        message: 'Workflow assignment key had no default after a concurrent write — a remaining row was promoted',
+        tenantId: key.tenantId,
+        scope: key.scope,
+        scopeId: key.scopeId,
+        paletteKey: key.paletteKey,
+        assignmentId: promoted.id,
+      });
+      this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+        resourceId: promoted.id,
+        data: { action: 'autoPromoteDefault', newVersion: promoted.version, afterSlug: promoted.workflowDefinitionSlug },
+      });
+      return promoted;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Workflow assignment default repair skipped — another write settled the default',
+        tenantId: key.tenantId,
+        assignmentId: candidate.id,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  private static keyOf(row: WorkflowAssignmentEntity): AssignmentKey {
+    return { tenantId: row.tenantId, scope: row.scope, scopeId: row.scopeId ?? null, paletteKey: row.paletteKey, selectorKey: row.selectorKey };
   }
 
   /** Another live row of `keyRow`'s key that names `slug`, if one exists. */

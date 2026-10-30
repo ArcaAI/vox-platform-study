@@ -53,7 +53,7 @@ function row(id: string, scope: PipelinePolicyScope, scopeId: string | null, slu
   };
 }
 
-function make(rows: Row[], opts: { guardRejects?: boolean; tenantTierRejects?: boolean } = {}) {
+function make(rows: Row[], opts: { guardRejects?: boolean; tenantTierRejects?: boolean; managed?: string[] | null } = {}) {
   const live = (r: Row) => r.tenantId === TENANT;
   const assignmentRepository = {
     findAllForScope: vi.fn(async (t: string, scope: PipelinePolicyScope, scopeId: string | null, palette: string) =>
@@ -93,6 +93,8 @@ function make(rows: Row[], opts: { guardRejects?: boolean; tenantTierRejects?: b
     assertMayManageTenantTier: vi.fn(async () => {
       if (opts.tenantTierRejects) throw new ForbiddenException({ code: 'DEPARTMENT_ADMIN_SCOPE' });
     }),
+    // W4 fix-wave contract: null = not department-limited.
+    managedDepartmentIds: vi.fn(async () => opts.managed ?? null),
   };
 
   const service = new WorkflowAssignmentService(
@@ -320,5 +322,133 @@ describe('listWorkflowSets — the department set and the tenant set', () => {
     const sets = await service.listWorkflowSets(TENANT, PALETTE, null);
     expect(sets.department).toEqual([]);
     expect(assignmentRepository.findAllForScope).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ── TASK-1102 W4 fix wave (lane F-B) ─────────────────────────────────────────
+
+describe('W4 B7 — a key never ends up with no default when a remove and a sibling add race', () => {
+  const dto = { scope: PipelinePolicyScope.DEPARTMENT, scopeId: DEPT, paletteKey: PALETTE, workflowDefinitionSlug: 'surg-preop' };
+
+  it('a sibling added while the default is removed concurrently is promoted to default after its commit', async () => {
+    const current = row('r-1', PipelinePolicyScope.DEPARTMENT, DEPT, 'surg-consult', true);
+    const rows = [current];
+    const { service, assignmentRepository, changeRepository } = make(rows);
+    // The concurrent remove commits while this add's transaction runs.
+    assignmentRepository.create.mockImplementation(async (entity: Row) => {
+      rows.splice(rows.indexOf(current), 1);
+      rows.push(entity);
+      return entity;
+    });
+    // The created row is a real entity (getters); the spreading default double would drop them.
+    assignmentRepository.updateWithVersion.mockImplementation(async (_id: string, entity: Row) => entity);
+
+    const result = await service.upsert({ ...dto });
+
+    const created = assignmentRepository.create.mock.calls[0][0] as Row;
+    expect(created.isDefault).toBe(true); // promoted in place after the commit
+    expect(assignmentRepository.updateWithVersion).toHaveBeenCalledWith(created.id, expect.objectContaining({ isDefault: true }), 1, expect.anything());
+    expect(changeRepository.create).toHaveBeenCalledTimes(2); // the add + the promotion, each audited
+    expect(result.isDefault).toBe(true);
+  });
+
+  it('removing a default raced by a sibling add promotes that sibling after the remove commits', async () => {
+    const current = row('r-1', PipelinePolicyScope.DEPARTMENT, DEPT, 'surg-consult', true);
+    const sibling = row('r-2', PipelinePolicyScope.DEPARTMENT, DEPT, 'surg-preop', false);
+    const rows = [current];
+    const { service, assignmentRepository } = make(rows);
+    // The concurrent add commits after the remove's sibling check, before its delete.
+    assignmentRepository.softDelete.mockImplementation(async (id: string) => {
+      rows.splice(rows.indexOf(current), 1);
+      rows.push(sibling);
+      return { ...current, id };
+    });
+
+    await service.remove('r-1', 3);
+
+    expect(assignmentRepository.updateWithVersion).toHaveBeenCalledWith('r-2', expect.objectContaining({ isDefault: true }), 3, expect.anything());
+  });
+
+  it('a lost promotion race (CAS / unique-index conflict) is not a failure of the committed write', async () => {
+    const current = row('r-1', PipelinePolicyScope.DEPARTMENT, DEPT, 'surg-consult', true);
+    const rows = [current];
+    const { service, assignmentRepository } = make(rows);
+    assignmentRepository.create.mockImplementation(async (entity: Row) => {
+      rows.splice(rows.indexOf(current), 1);
+      return entity;
+    });
+    assignmentRepository.updateWithVersion.mockRejectedValue(Object.assign(new Error('unique'), { code: 'P2002' }));
+
+    const result = await service.upsert({ ...dto });
+
+    expect(result.workflowDefinitionSlug).toBe('surg-preop');
+  });
+
+  it('two FIRST rows racing: the loser of the one-default index joins the set as a sibling', async () => {
+    const winner = row('r-w', PipelinePolicyScope.DEPARTMENT, DEPT, 'surg-consult', true);
+    const rows: Row[] = [];
+    const { service, assignmentRepository } = make(rows);
+    assignmentRepository.create
+      .mockImplementationOnce(async () => {
+        rows.push(winner);
+        throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
+      })
+      .mockImplementationOnce(async (entity: Row) => entity);
+
+    const result = await service.upsert({ ...dto });
+
+    expect(assignmentRepository.create).toHaveBeenCalledTimes(2);
+    expect((assignmentRepository.create.mock.calls[1][0] as Row).isDefault).toBe(false);
+    expect(result.isDefault).toBe(false);
+  });
+
+  it('a sibling insert that hits the unique index is 409 WORKFLOW_ASSIGNMENT_DUPLICATE, not a 500', async () => {
+    const current = row('r-1', PipelinePolicyScope.DEPARTMENT, DEPT, 'surg-consult', true);
+    const { service, assignmentRepository } = make([current]);
+    assignmentRepository.create.mockRejectedValue(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+
+    const error = await service.upsert({ ...dto }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect(((error as ConflictException).getResponse() as { code: string }).code).toBe('WORKFLOW_ASSIGNMENT_DUPLICATE');
+  });
+});
+
+describe('W4 B8 — department-admin READS are scoped to the departments they administer', () => {
+  const OTHER = 'dept-cardio';
+  const rows = () => [
+    row('t-1', PipelinePolicyScope.TENANT, null, 'tenant-wf', true),
+    row('d-1', PipelinePolicyScope.DEPARTMENT, DEPT, 'surg-consult', true),
+    row('d-2', PipelinePolicyScope.DEPARTMENT, OTHER, 'cardio-wf', true),
+  ];
+
+  it('list: a department admin sees only DEPARTMENT rows of their departments (TENANT rows hidden)', async () => {
+    const { service, departmentAdminGuard } = make(rows(), { managed: [DEPT] });
+    const result = await service.listForPalette(PALETTE);
+    expect(departmentAdminGuard.managedDepartmentIds).toHaveBeenCalledWith(TENANT);
+    expect(result.map((r) => r.id)).toEqual(['d-1']);
+  });
+
+  it('list: a caller that is not department-limited sees every row', async () => {
+    const { service } = make(rows(), { managed: null });
+    expect((await service.listForPalette(PALETTE)).map((r) => r.id)).toEqual(['t-1', 'd-1', 'd-2']);
+  });
+
+  it('get: a row of an administered department is readable', async () => {
+    const { service } = make(rows(), { managed: [DEPT] });
+    expect((await service.getById('d-1')).id).toBe('d-1');
+  });
+
+  it.each(['t-1', 'd-2'])('get: %s outside the administered departments is 403 DEPARTMENT_ADMIN_SCOPE', async (id) => {
+    const { service } = make(rows(), { managed: [DEPT] });
+    const error = await service.getById(id).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect(((error as ForbiddenException).getResponse() as { code: string }).code).toBe('DEPARTMENT_ADMIN_SCOPE');
+  });
+
+  it('get: an unknown id is 404 before the scope is consulted', async () => {
+    const { service, departmentAdminGuard } = make(rows(), { managed: [DEPT] });
+    await expect(service.getById('missing')).rejects.toBeInstanceOf(NotFoundException);
+    expect(departmentAdminGuard.managedDepartmentIds).not.toHaveBeenCalled();
   });
 });
