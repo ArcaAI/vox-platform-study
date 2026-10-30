@@ -4,9 +4,10 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
  * One entry of `GET /api/v1/consultations/workflows` — a workflow this caller may
  * name in `OpenConsultationRequest.workflowDefinitionSlug`.
  *
- * ## Deliberately four fields
+ * ## Deliberately few fields
  *
- * Enough to CHOOSE, and nothing else. No graph, no compiled configuration, no node inventory,
+ * Enough to CHOOSE, and nothing else (TASK-1102 adds `tier` + `isDefault`: which set an entry
+ * belongs to, and whether it is that set's default). No graph, no compiled configuration, no node inventory,
  * no row id, no version id: this route is reachable by a clinician-facing integration that holds
  * no `WorkflowDefinition` ability at all (see the route's AUTH-NOTE), so it must describe the
  * options without describing the machinery. `paletteKey` is omitted because it is `consultation`
@@ -36,10 +37,29 @@ export class SelectableConsultationWorkflowResponse {
    * on a read that otherwise needs none), so it answers the tier it can answer honestly.
    */
   @ApiProperty({
+    deprecated: true,
     description:
-      "True for the slug the tenant-level assignment names — what governs when no selection is made. A department override can still win at open, so this is the TENANT default, not a promise about a particular consultation. At most one entry carries `true`, and none does when the tenant's assignment names something that is not itself selectable.",
+      "DEPRECATED (TASK-1102) — read `tier` + `isDefault` instead. True for the slug the tenant-level assignment names — what governs when no selection is made. A department override can still win at open, so this is the TENANT default, not a promise about a particular consultation. At most one entry carries `true`, and none does when the tenant's assignment names something that is not itself selectable.",
   })
   isTenantDefault: boolean;
+
+  /**
+   * TASK-1102 (OD-12) — which workflow set this entry comes from. Picking a `department` entry
+   * governs the consultation at department tier; a `tenant` entry at tenant tier. When the tenant
+   * has authored no workflow set at all, every selectable definition is listed at `tenant` tier.
+   */
+  @ApiProperty({
+    enum: ['department', 'tenant'],
+    description:
+      'TASK-1102 — the workflow set this entry belongs to: the requested department’s set, or the tenant’s. A slug in both is listed once, at `department`.',
+  })
+  tier: 'department' | 'tenant';
+
+  @ApiProperty({
+    description:
+      'TASK-1102 — true for the default of its set: what governs a consultation opened with no workflow named (department default first, then the tenant default).',
+  })
+  isDefault: boolean;
 }
 
 /** The tenant's selectable set. Empty is a real, non-error answer: the tenant has authored none. */

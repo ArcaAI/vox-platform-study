@@ -1,7 +1,8 @@
-import { ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConsultationRepository, generateId, WorkflowDefinitionRepository } from '@arcaai/domains';
 import { OptimisticConcurrencyException } from '@arcaai/exceptions';
-import { IWorkflowAssignmentService } from '../../workflow-assignment/IWorkflowAssignmentService';
+import { IWorkflowAssignmentService, WorkflowSets } from '../../workflow-assignment/IWorkflowAssignmentService';
+import { PersonalizationErrorCode, type WorkflowTier } from '../../personalization/contracts';
 import { IWorkflowRunCompletionPort } from '../../workflow-run/IWorkflowRunCompletionPort';
 import { IWorkflowRunService } from '../../workflow-run/IWorkflowRunService';
 import { consultationDispatchSessionId } from '../../workflow-run/workflow-run.service';
@@ -11,14 +12,16 @@ import { IS3Service } from '../../baseServices/storage/s3/IS3Service';
 import { CLAIM_CHECK_BUCKET, mintCompiledConfigClaimCheckRef } from '../../workflow-exposure/claim-check';
 import { effectiveTriggerConfig, triggerContextBinding } from '../../workflow-exposure/effective-trigger-schema';
 import { EffectiveTriggerSchemaService } from '../../workflow-exposure/effective-trigger-schema.service';
-import { type GoverningEngineMarker, readGoverningEngineMarker, withGoverningEngineMarker } from '../governing-engine';
+import { GOVERNING_ENGINE_METADATA_KEY, type GoverningEngineMarker, readGoverningEngineMarker, withGoverningEngineMarker } from '../governing-engine';
+import { workflowTierFromSource } from './workflow-tier-marker';
 import { DEFAULT_VISIT_TYPE_SERVICE, VisitTypeService } from '../visit-type/visit-type.service';
 import { CORE_PALETTE_KEY } from '@arcaai/workflow-contract';
 import { consultationSelectionViolation } from './consultation-selection-policy';
-import { SelectableConsultationWorkflowListResponse } from './dto';
+import { SelectableConsultationWorkflowListResponse, SelectableConsultationWorkflowResponse } from './dto';
 import {
   ConsultationWorkflowDispatchResult,
   DispatchForConsultationInput,
+  GoverningWorkflowChoice,
   GoverningWorkflowPreview,
   IConsultationWorkflowDispatchService,
   PreviewGoverningWorkflowInput,
@@ -126,22 +129,99 @@ export class ConsultationWorkflowDispatchService implements IConsultationWorkflo
    * answer for a tenant that has authored nothing is an empty list, which is a real answer and
    * not an error.
    */
-  async listSelectableForConsultation(tenantId: string): Promise<SelectableConsultationWorkflowListResponse> {
+  async listSelectableForConsultation(tenantId: string, departmentId?: string | null): Promise<SelectableConsultationWorkflowListResponse> {
     const published = await this.definitionRepository.findActivePublishedByTenant(tenantId);
     const selectable = published.filter((definition) => consultationSelectionViolation(definition) === null);
     const tenantDefaultSlug = await this.resolveTenantDefaultSlug(tenantId);
+    const entry = (
+      definition: (typeof selectable)[number],
+      tier: 'department' | 'tenant',
+      isDefault: boolean,
+    ): SelectableConsultationWorkflowResponse => ({
+      slug: definition.slug,
+      name: definition.name,
+      description: definition.description ?? null,
+      // Matched against the SELECTABLE set, never asserted from the assignment alone: a tenant
+      // default that has since been unpublished (or was never a consultation graph) must not
+      // add a phantom entry, or the list would advertise a slug the gate refuses.
+      isTenantDefault: definition.slug === tenantDefaultSlug,
+      tier,
+      isDefault,
+    });
 
-    return {
-      data: selectable.map((definition) => ({
-        slug: definition.slug,
-        name: definition.name,
-        description: definition.description ?? null,
-        // Matched against the SELECTABLE set, never asserted from the assignment alone: a tenant
-        // default that has since been unpublished (or was never a consultation graph) must not
-        // add a phantom entry, or the list would advertise a slug the gate refuses.
-        isTenantDefault: definition.slug === tenantDefaultSlug,
-      })),
-    };
+    // TASK-1102 (OD-12) — the department's set, then the tenant's: what `chooseGoverningWorkflow`
+    // accepts. A tenant with NO set at all has expressed no opinion, so today's catalogue stands
+    // (and the gate accepts it too — the two answers stay one predicate).
+    const sets = await this.readWorkflowSets(tenantId, departmentId ?? null);
+    if (sets.department.length === 0 && sets.tenant.length === 0) {
+      return { data: selectable.map((definition) => entry(definition, 'tenant', false)) };
+    }
+
+    const bySlug = new Map(selectable.map((definition) => [definition.slug, definition]));
+    const data: SelectableConsultationWorkflowResponse[] = [];
+    const listed = new Set<string>();
+    for (const [tier, members] of [
+      ['department', sets.department],
+      ['tenant', sets.tenant],
+    ] as const) {
+      for (const member of members) {
+        const definition = bySlug.get(member.slug);
+        if (!definition || listed.has(member.slug)) continue;
+        listed.add(member.slug);
+        data.push(entry(definition, tier, member.isDefault));
+      }
+    }
+    return { data };
+  }
+
+  /**
+   * TASK-1102 AC-11 — see `IConsultationWorkflowDispatchService.chooseGoverningWorkflow`. The
+   * selection must already have passed {@link assertSelectableForConsultation}; this adds the
+   * SET rule and reports the tier, starting nothing.
+   */
+  async chooseGoverningWorkflow(input: PreviewGoverningWorkflowInput): Promise<GoverningWorkflowChoice> {
+    const { tenantId, workflowDefinitionSlug } = input;
+    const departmentId = input.departmentId ?? null;
+
+    if (workflowDefinitionSlug) {
+      const sets = await this.assignments.listWorkflowSets(tenantId, CORE_PALETTE_KEY, departmentId);
+      if (sets.department.length === 0 && sets.tenant.length === 0) {
+        return { workflowDefinitionSlug, workflowTier: 'explicit-tenant' };
+      }
+      if (sets.department.some((member) => member.slug === workflowDefinitionSlug)) {
+        return { workflowDefinitionSlug, workflowTier: 'explicit-department' };
+      }
+      if (sets.tenant.some((member) => member.slug === workflowDefinitionSlug)) {
+        return { workflowDefinitionSlug, workflowTier: 'explicit-tenant' };
+      }
+      throw new BadRequestException({
+        message: `Workflow '${workflowDefinitionSlug}' is in neither the department's workflow set nor the tenant's. Pick one from GET consultations/workflows?departmentId=…, or omit it to use the default.`,
+        code: PersonalizationErrorCode.WORKFLOW_NOT_IN_DEPARTMENT,
+      });
+    }
+
+    const resolved = await this.assignments.resolve(
+      tenantId,
+      CORE_PALETTE_KEY,
+      departmentId,
+      this.visitTypeSelectorTags(tenantId, input.parentConsultationId, input.visitType),
+    );
+    return { workflowDefinitionSlug: resolved.workflowDefinitionSlug, workflowTier: workflowTierFromSource(resolved.source) };
+  }
+
+  /** Best-effort like the default marker: an unreadable assignment store lists today's catalogue. */
+  private async readWorkflowSets(tenantId: string, departmentId: string | null): Promise<WorkflowSets> {
+    try {
+      return await this.assignments.listWorkflowSets(tenantId, CORE_PALETTE_KEY, departmentId);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Workflow sets could not be read — listing the selectable catalogue without set membership',
+        tenantId,
+        departmentId,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+      return { department: [], tenant: [] };
+    }
   }
 
   /**
@@ -196,11 +276,14 @@ export class ConsultationWorkflowDispatchService implements IConsultationWorkflo
           departmentId ?? null,
           this.visitTypeSelectorTags(tenantId, parentConsultationId, visitType),
         );
+    // TASK-1102 (OD-1 D) — the tier the governing workflow came from, for the template resolver.
+    const workflowTier: WorkflowTier | null =
+      resolved.source === 'caller-selected' ? (input.workflowTier ?? null) : workflowTierFromSource(resolved.source);
 
     // No tier assigned anything -> Substrate A keeps the consultation. This is the DEFAULT and
     // must stay the default: a tenant that has authored nothing sees today's behaviour exactly.
     if (!resolved.workflowDefinitionSlug) {
-      return { dispatched: false, source: resolved.source, workflowDefinitionSlug: null, runId: null, governanceRecorded: false };
+      return { dispatched: false, source: resolved.source, workflowDefinitionSlug: null, runId: null, governanceRecorded: false, workflowTier };
     }
 
     const notDispatched = (skippedReason: string): ConsultationWorkflowDispatchResult => ({
@@ -210,6 +293,7 @@ export class ConsultationWorkflowDispatchService implements IConsultationWorkflo
       runId: null,
       governanceRecorded: false,
       skippedReason,
+      workflowTier,
     });
 
     try {
@@ -324,13 +408,144 @@ export class ConsultationWorkflowDispatchService implements IConsultationWorkflo
         source: resolved.source,
         governanceRecorded,
       });
-      return { dispatched: true, source: resolved.source, workflowDefinitionSlug: definition.slug, runId, governanceRecorded };
+      return { dispatched: true, source: resolved.source, workflowDefinitionSlug: definition.slug, runId, governanceRecorded, workflowTier };
     } catch (error) {
       // Best-effort BY DESIGN: a clinician must be able to open a consultation even when the
       // harness is down. The consultation proceeds under Substrate A and the reason is recorded.
       const reason = error instanceof Error ? error.message : String(error);
       this.logger.warn({ message: 'Consultation workflow dispatch failed — falling back to the default loop', consultationId, reason });
       return notDispatched(reason);
+    }
+  }
+
+  /**
+   * TASK-1102 (D-W0-2 a′) — see `IConsultationWorkflowDispatchService.redispatchForDepartmentChange`.
+   * Called AFTER the department change is persisted, so a fresh run reads the new department.
+   * The consultation is OPEN (nothing captured, nothing generated), so retiring the previous run
+   * loses no work. Best-effort: every failure is a `dispatched: false` result with a reason.
+   */
+  async redispatchForDepartmentChange(input: DispatchForConsultationInput): Promise<ConsultationWorkflowDispatchResult> {
+    const { consultationId, tenantId } = input;
+    const outcome = (partial: Partial<ConsultationWorkflowDispatchResult> & { skippedReason?: string }): ConsultationWorkflowDispatchResult => ({
+      dispatched: false,
+      source: 'platform-default',
+      workflowDefinitionSlug: null,
+      runId: null,
+      governanceRecorded: false,
+      ...partial,
+    });
+
+    try {
+      const consultation = await this.consultationRepository.findById(consultationId);
+      if (!consultation) return outcome({ skippedReason: 'consultation not found' });
+      const previous = readGoverningEngineMarker(consultation.metadata);
+      const choice = await this.chooseGoverningWorkflow({
+        tenantId,
+        departmentId: input.departmentId ?? null,
+        workflowDefinitionSlug: input.workflowDefinitionSlug ?? null,
+        parentConsultationId: input.parentConsultationId,
+        visitType: input.visitType,
+      });
+
+      if (previous && previous.workflowDefinitionSlug === choice.workflowDefinitionSlug) {
+        return outcome({
+          source: input.workflowDefinitionSlug ? 'caller-selected' : choice.workflowTier === 'department' ? 'department' : 'tenant',
+          workflowDefinitionSlug: choice.workflowDefinitionSlug,
+          runId: previous.workflowRunId,
+          workflowTier: choice.workflowTier,
+          skippedReason: 'unchanged',
+        });
+      }
+      if (!previous && !choice.workflowDefinitionSlug) {
+        return outcome({ workflowTier: choice.workflowTier, skippedReason: 'nothing assigned' });
+      }
+
+      const result = choice.workflowDefinitionSlug
+        ? await this.dispatchForConsultation({ ...input, workflowTier: input.workflowTier ?? choice.workflowTier })
+        : outcome({ workflowTier: choice.workflowTier, skippedReason: 'nothing assigned for the new department' });
+
+      if (previous) {
+        if (result.dispatched && result.runId) {
+          await this.retireSupersededRun(
+            tenantId,
+            consultationId,
+            previous.workflowRunId,
+            result.runId,
+            `superseded by ${result.runId} (the consultation's department changed)`,
+          );
+        } else {
+          await this.releaseGovernance(tenantId, consultationId, previous.workflowRunId);
+        }
+      }
+
+      this.logger.log({
+        message: 'Consultation department changed while OPEN — governing workflow re-chosen',
+        consultationId,
+        previousRunId: previous?.workflowRunId ?? null,
+        previousSlug: previous?.workflowDefinitionSlug ?? null,
+        slug: result.workflowDefinitionSlug,
+        runId: result.runId,
+        dispatched: result.dispatched,
+        workflowTier: result.workflowTier ?? null,
+      });
+      return result;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.warn({
+        message: 'Re-dispatch after a department change failed — the consultation keeps its current engine',
+        consultationId,
+        reason,
+      });
+      return outcome({ skippedReason: reason });
+    }
+  }
+
+  /**
+   * The new department governs nothing (or its run could not start): terminate the previous run
+   * and clear its marker, so the default loop owns the consultation rather than a workflow chosen
+   * for another department. Best-effort, both halves.
+   */
+  private async releaseGovernance(tenantId: string, consultationId: string, previousRunId: string): Promise<void> {
+    const reason = "the consultation's department changed and no workflow of the new department could govern it";
+    try {
+      await this.harnessGateway.terminateWorkflowRun(previousRunId, { tenantId, reason });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Previous governing run could not be terminated after a department change',
+        consultationId,
+        previousRunId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    try {
+      await this.workflowRunService.recordRunFinished({
+        tenantId,
+        sessionId: consultationDispatchSessionId(previousRunId),
+        runId: previousRunId,
+        status: 'CANCELED',
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Previous governing run row could not be closed after a department change',
+        consultationId,
+        previousRunId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    try {
+      const consultation = await this.consultationRepository.findById(consultationId);
+      if (!consultation || readGoverningEngineMarker(consultation.metadata)?.workflowRunId !== previousRunId) return;
+      const metadata = { ...(consultation.metadata as Record<string, unknown>) };
+      delete metadata[GOVERNING_ENGINE_METADATA_KEY];
+      consultation.metadata = metadata as typeof consultation.metadata;
+      await this.consultationRepository.updateWithVersion(consultationId, consultation, consultation.version);
+    } catch (error) {
+      this.logger.error({
+        message: 'Governing marker could not be cleared after a department change — the retired run still names this consultation',
+        consultationId,
+        previousRunId,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 
@@ -574,8 +789,13 @@ export class ConsultationWorkflowDispatchService implements IConsultationWorkflo
    * closed), and its terminal status and `endedAt` are facts the supersede must not rewrite. Only a
    * row still RUNNING becomes CANCELED; every row gets `_metadata.supersededBy`.
    */
-  private async retireSupersededRun(tenantId: string, consultationId: string, supersededRunId: string, runId: string): Promise<void> {
-    const reason = `superseded by ${runId} (resumed recording re-finalised by the governing graph)`;
+  private async retireSupersededRun(
+    tenantId: string,
+    consultationId: string,
+    supersededRunId: string,
+    runId: string,
+    reason = `superseded by ${runId} (resumed recording re-finalised by the governing graph)`,
+  ): Promise<void> {
     try {
       // An already-closed run resolves with `alreadyClosed: true` (logged at info by the gateway).
       await this.harnessGateway.terminateWorkflowRun(supersededRunId, { tenantId, reason });

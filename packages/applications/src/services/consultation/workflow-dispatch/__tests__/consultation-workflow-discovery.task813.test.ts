@@ -78,9 +78,18 @@ describe('listSelectableForConsultation — the discoverable set', () => {
   it('carries enough to choose, and nothing that describes the graph', async () => {
     const { data } = await makeService(deps).listSelectableForConsultation(TENANT);
 
-    expect(data[0]).toEqual({ slug: 'clinic_intake_v1', name: 'Clinic Intake', description: 'The standard intake graph', isTenantDefault: false });
+    // TASK-1102 (OD-12) adds `tier` + `isDefault` (which workflow set the entry is from). With no
+    // set authored, every selectable definition is listed at tenant tier, none the set default.
+    expect(data[0]).toEqual({
+      slug: 'clinic_intake_v1',
+      name: 'Clinic Intake',
+      description: 'The standard intake graph',
+      isTenantDefault: false,
+      tier: 'tenant',
+      isDefault: false,
+    });
     // No graph, compiledConfig, node list, version id or internal row id reaches the caller.
-    expect(Object.keys(data[0]).sort()).toEqual(['description', 'isTenantDefault', 'name', 'slug']);
+    expect(Object.keys(data[0]).sort()).toEqual(['description', 'isDefault', 'isTenantDefault', 'name', 'slug', 'tier']);
   });
 
   it('normalises an absent description to null rather than omitting the field', async () => {

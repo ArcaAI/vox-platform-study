@@ -14,6 +14,7 @@ import { VisitTypeServiceModule } from '../visit-type/visit-type.service.module'
 import { ContextServiceModule } from '../context/context.service.module';
 import { ConsultationEncounterServiceModule } from '../encounter/consultation-encounter.service.module';
 import { ConsultationLifecycleModule } from '../lifecycle/lifecycle.module';
+import { EffectiveDepartmentServiceModule } from '../effective-department/effective-department.service.module';
 
 @Module({
   // EffectiveSettingsModule resolves the
@@ -61,6 +62,9 @@ import { ConsultationLifecycleModule } from '../lifecycle/lifecycle.module';
     // imports `CommonServiceModule`, `CoreDatabaseModule` and the context-schema module only,
     // none of which lead back here.
     ContextServiceModule,
+    // TASK-1102 AC-10 — `IEffectiveDepartmentService` (the effective department at open and on a
+    // department change while OPEN). Imports CoreDatabaseModule only, so no cycle.
+    EffectiveDepartmentServiceModule,
   ],
   providers: [
     ConsultationService,
