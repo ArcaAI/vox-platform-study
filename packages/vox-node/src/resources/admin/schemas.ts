@@ -2598,7 +2598,7 @@ export interface DepartmentResponse {
   defaultSummaryTemplate?: string;
   /** Department description */
   description?: string;
-  /** Default DNA writing-style prompt template ID for this department */
+  /** DEPRECATED (TASK-1102) — no longer read. A department's writing style is its own DNA report (scoped by `departmentId`) in the tier chain. */
   dnaWritingStylePromptId?: string;
   /** Department ID */
   id: string;

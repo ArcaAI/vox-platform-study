@@ -10421,7 +10421,8 @@
             "type": "string"
           },
           "dnaWritingStylePromptId": {
-            "description": "Default DNA writing-style prompt template ID for this department",
+            "deprecated": true,
+            "description": "DEPRECATED (TASK-1102) — no longer read. A department's writing style is its own DNA report (scoped by `departmentId`) in the tier chain.",
             "type": "string"
           },
           "id": {
@@ -14051,7 +14052,8 @@
             "type": "array"
           },
           "dnaStyleId": {
-            "description": "DNA Style ID for pre-summarization",
+            "deprecated": true,
+            "description": "DEPRECATED (TASK-1102) — ignored. The writing style is chosen by the tier chain (doctor, department, tenant, default); see GET consultations/:id/writing-style.",
             "type": "string"
           },
           "idempotencyKey": {
@@ -34720,7 +34722,8 @@
             "type": "string"
           },
           "departmentId": {
-            "description": "Department ID (from Department lookup table)",
+            "description": "Department ID (from Department lookup table). Changeable only while the consultation is OPEN. `null` re-resolves the doctor's default department.",
+            "nullable": true,
             "type": "string"
           },
           "languageMode": {
@@ -74105,7 +74108,7 @@
             "description": "Creating a ConsultationResponse"
           },
           "400": {
-            "description": "TASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set (checked before the consultation is created).\n\nBad request. `CLINICIAN_REQUIRED` — a service-account caller identified no clinician, by either route; `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER` — a human caller supplied `clinicianUserId`; `CLINICIAN_MISMATCH` — `clinicianUserId` and the context user-identity value name two different clinicians; `CONTEXT_SCHEMA_VIOLATION` — `context` does not satisfy the effective consultation context schema (every problem listed); `DEPARTMENT_MISMATCH` — `departmentId` and the department named by the context payload are two different departments; `DEPARTMENT_AMBIGUOUS` — the schema resolves departments by NAME and more than one department of this tenant carries that name; `VISIT_TYPE_INVALID` — the stated visit type is not a key or alias of the platform vocabulary; `USER_IDENTITY_INVALID` — the identity value is empty, over-long or carries control characters; `USER_IDENTITY_DEPARTMENT_UNRESOLVED` — a user had to be provisioned and neither the request nor the tenant setting supplied a department; `LANGUAGE_MODE_UNKNOWN` — `languageMode` / `language` names no spoken-language mode (the body lists the catalog)."
+            "description": "TASK-1102 department resolution at open — `DEPARTMENT_NOT_ASSIGNED`: `departmentId` names a department the clinician is not assigned to; `DEPARTMENT_REQUIRED`: no `departmentId` was given and the clinician has no single default department to fall back on; `WORKFLOW_NOT_IN_DEPARTMENT`: `workflowDefinitionSlug` is not in the effective department's workflow set (nor the tenant's); `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` references a template outside the allowed set. The department is FIXED at open.\n\nTASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set (checked before the consultation is created).\n\nBad request. `CLINICIAN_REQUIRED` — a service-account caller identified no clinician, by either route; `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER` — a human caller supplied `clinicianUserId`; `CLINICIAN_MISMATCH` — `clinicianUserId` and the context user-identity value name two different clinicians; `CONTEXT_SCHEMA_VIOLATION` — `context` does not satisfy the effective consultation context schema (every problem listed); `DEPARTMENT_MISMATCH` — `departmentId` and the department named by the context payload are two different departments; `DEPARTMENT_AMBIGUOUS` — the schema resolves departments by NAME and more than one department of this tenant carries that name; `VISIT_TYPE_INVALID` — the stated visit type is not a key or alias of the platform vocabulary; `USER_IDENTITY_INVALID` — the identity value is empty, over-long or carries control characters; `USER_IDENTITY_DEPARTMENT_UNRESOLVED` — a user had to be provisioned and neither the request nor the tenant setting supplied a department; `LANGUAGE_MODE_UNKNOWN` — `languageMode` / `language` names no spoken-language mode (the body lists the catalog)."
           },
           "404": {
             "description": "The named clinician is not a user of this tenant, or may not own a consultation. Also `DEPARTMENT_UNKNOWN` — no department of this tenant carries the code (or name) the context payload stated; `USER_IDENTITY_UNKNOWN` — no user carries that staff id and this tenant does not auto-provision; and `USER_IDENTITY_NOT_USABLE` — the matching user is not enabled."
@@ -74628,10 +74631,13 @@
             "description": "Updating a ConsultationResponse by id"
           },
           "400": {
-            "description": "`LANGUAGE_MODE_UNKNOWN` — `languageMode` names no spoken-language mode (the body lists the catalog)."
+            "description": "`LANGUAGE_MODE_UNKNOWN` — `languageMode` names no spoken-language mode (the body lists the catalog). TASK-1102 — a `departmentId` that is not one of the clinician's departments is refused (`DEPARTMENT_NOT_ASSIGNED`)."
           },
           "404": {
             "description": "Consultation not found"
+          },
+          "409": {
+            "description": "TASK-1102 — `DEPARTMENT_FIXED_AT_OPEN`: the consultation's department is fixed when it is opened and cannot be changed by PATCH."
           },
           "412": {
             "description": "Optimistic concurrency conflict — re-fetch and try again with the new version."
