@@ -103,15 +103,62 @@ describe('TASK-1102 T3 — the expected note template comes from the resolver', 
     expect(await service.forConsultation(consultation())).toMatchObject({ slug: 'clinic-binding' });
   });
 
-  it('a governing run`s workflow has no known tier: it sits at the tenant tier (reported to the orchestrator)', async () => {
+  // W4 B4 — a consultation WITHOUT the `workflowTier` marker (opened before TASK-1102, or stamping
+  // failed) derives its workflow's tier the way open does, instead of defaulting to the tenant tier.
+  it('W4 B4 — a governing run without a tier marker: the tier is derived from the assignment cascade (department)', async () => {
     const { service, resolve } = build({ rows: [row(PipelinePolicyScope.TENANT, null, '', 'clinic-binding')] });
     const expected = await service.forConsultation(
       consultation({
         metadata: { governingEngine: { engine: TENANT_WORKFLOW_GOVERNS_MARKER, workflowRunId: 'r', workflowDefinitionSlug: WORKFLOW } },
       }),
     );
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ workflowTier: 'department' }), { laneSlug: NEW_VISIT });
+    // OD-1 S2: the department workflow's template beats the tenant row.
+    expect(expected).toMatchObject({ slug: NEW_VISIT });
+  });
+
+  it('W4 B4 — a governing run whose workflow the cascade no longer names, no sets read: no tier (tenant placement)', async () => {
+    const { service, resolve } = build({ assignmentSlug: 'another-workflow', rows: [row(PipelinePolicyScope.TENANT, null, '', 'clinic-binding')] });
+    await service.forConsultation(
+      consultation({
+        metadata: { governingEngine: { engine: TENANT_WORKFLOW_GOVERNS_MARKER, workflowRunId: 'r', workflowDefinitionSlug: WORKFLOW } },
+      }),
+    );
     expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ workflowTier: null }), { laneSlug: NEW_VISIT });
+  });
+
+  it('W4 B4 — a SELECTED workflow without a tier marker: department-set membership makes it explicit-department', async () => {
+    const { service, resolve } = build({ rows: [row(PipelinePolicyScope.TENANT, null, '', 'clinic-binding')] });
+    const assignments = (service as unknown as { assignments: Record<string, unknown> }).assignments;
+    assignments.listWorkflowSets = vi.fn(async () => ({ department: [{ slug: WORKFLOW, isDefault: false }], tenant: [] }));
+    const expected = await service.forConsultation(consultation({ metadata: { workflowSelection: { workflowDefinitionSlug: WORKFLOW } } }));
+    expect(assignments.listWorkflowSets).toHaveBeenCalledWith(TENANT, 'core', DEPT);
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ workflowTier: 'explicit-department' }), { laneSlug: NEW_VISIT });
+    expect(expected).toMatchObject({ slug: NEW_VISIT });
+  });
+
+  it('W4 B4 — a SELECTED workflow in the tenant set only: explicit-tenant (the tenant row wins)', async () => {
+    const { service, resolve } = build({ rows: [row(PipelinePolicyScope.TENANT, null, '', 'clinic-binding')] });
+    const assignments = (service as unknown as { assignments: Record<string, unknown> }).assignments;
+    assignments.listWorkflowSets = vi.fn(async () => ({ department: [], tenant: [{ slug: WORKFLOW, isDefault: true }] }));
+    const expected = await service.forConsultation(consultation({ metadata: { workflowSelection: { workflowDefinitionSlug: WORKFLOW } } }));
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ workflowTier: 'explicit-tenant' }), { laneSlug: NEW_VISIT });
     expect(expected).toMatchObject({ slug: 'clinic-binding' });
+  });
+
+  it('W4 B4 — a stamped tier marker wins: nothing is derived', async () => {
+    const { service, resolve } = build({ rows: [row(PipelinePolicyScope.TENANT, null, '', 'clinic-binding')] });
+    const assignments = (service as unknown as { assignments: { resolve: ReturnType<typeof vi.fn> } }).assignments;
+    await service.forConsultation(
+      consultation({
+        metadata: {
+          workflowTier: 'tenant',
+          governingEngine: { engine: TENANT_WORKFLOW_GOVERNS_MARKER, workflowRunId: 'r', workflowDefinitionSlug: WORKFLOW },
+        },
+      }),
+    );
+    expect(assignments.resolve).not.toHaveBeenCalled();
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ workflowTier: 'tenant' }), { laneSlug: NEW_VISIT });
   });
 
   it('a failed workflow lookup still resolves the rows (no workflow template)', async () => {
