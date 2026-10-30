@@ -215,6 +215,24 @@ export const API_KEY_SCOPE_REGISTRY: Record<string, ScopeDefinition> = {
     implies: [{ action: 'read', subject: 'DocumentTemplate' }],
   },
 
+  // TASK-1102 (AC-13) — a clinician's OWN document-template bindings
+  // (`users/me/document-template-assignments`). READ-shaped on purpose, like
+  // `prompt:template:read`: the write routes declare `read:DocumentTemplate` (the
+  // ability clinicians hold) and the service enforces WHOSE binding it is — a key acts
+  // for its bound human only, unless that human administers the tenant. An
+  // `update:DocumentTemplate` here would promise authority the service then refuses,
+  // and would put the scope above every clinician's minting ceiling.
+  'document-template:preference:read': {
+    description: "Read the bound clinician's own document-template bindings",
+    category: 'DocumentTemplate',
+    implies: [{ action: 'read', subject: 'DocumentTemplate' }],
+  },
+  'document-template:preference:write': {
+    description: "Set or clear the bound clinician's own document-template bindings (ownership is enforced by the service)",
+    category: 'DocumentTemplate',
+    implies: [{ action: 'read', subject: 'DocumentTemplate' }],
+  },
+
   // DNA writing style (TASK-974)
   //
   // The FIRST machine-reachable DNA route. `DnaWritingStyleController` stays a named

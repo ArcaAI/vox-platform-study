@@ -65,6 +65,11 @@ import {
   IMediaService,
   IBlobStorageService,
   parseStorageUri,
+  // TASK-1102 — the sticky document-template choice and the consultation personalization reads.
+  IDocumentTemplateOverrideService,
+  ConsultationDocumentTemplateResponse,
+  ConsultationWritingStyleResponse,
+  SelectableDocumentTemplateListResponse,
 } from '@arcaai/applications';
 import type { ClinicalCaller as LifecycleCaller } from '@arcaai/applications';
 import {
@@ -81,6 +86,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
   Logger,
+  Optional,
   Get,
   Sse,
   HttpCode,
@@ -380,6 +386,12 @@ export class ConsultationController {
     private readonly mediaService?: IMediaService,
     @Inject(IBlobStorageService)
     private readonly blobStorage?: IBlobStorageService,
+    // TASK-1102 — the sticky template choice (`open`, `summary/async`) and the three
+    // personalization reads. Provided globally by `DocumentTemplateOverrideServiceModule`;
+    // `@Optional()` so a composition without it answers 503 on those paths, not a boot failure.
+    @Optional()
+    @Inject(IDocumentTemplateOverrideService)
+    private readonly documentTemplateOverride?: IDocumentTemplateOverrideService,
   ) {}
 
   /** A provider DI always supplies (see the constructor); absent only in a fixture that does not exercise it. */
@@ -740,9 +752,39 @@ export class ConsultationController {
     description:
       '`USER_IDENTITY_AMBIGUOUS` — more than one user in this tenant carries that staff id. Also the seat quota, when provisioning would exceed it.',
   })
+  @ApiResponse({
+    status: 400,
+    description:
+      'TASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set (checked before the consultation is created).',
+  })
+  @ApiResponse({
+    status: 409,
+    description:
+      'TASK-1102 — `CONSULTATION_APPROVED`: `open` returned an approved consultation and `documentTemplateSlug` would change its template.',
+  })
   @ApiResponse({ status: 503, description: 'Context validation or user-identity resolution is not available on this deployment.' })
   async open(@Body() request: OpenConsultationRequest): Promise<ConsultationResponse> {
-    return this.consultationService.getOrCreate(request, this.resolveActingClinicianId(request));
+    const clinicianId = this.resolveActingClinicianId(request);
+    const slug = request.documentTemplateSlug;
+    // TASK-1102 AC-7 — a refused choice must not leave a consultation behind, so it is checked
+    // BEFORE the open, against the effective department the open will resolve.
+    if (typeof slug === 'string') {
+      await this.wired(this.documentTemplateOverride, 'Document template choice').assertSelectableAtOpen({
+        doctorId: clinicianId,
+        requestedDepartmentId: request.departmentId ?? null,
+        slug,
+      });
+    }
+    const consultation = await this.consultationService.getOrCreate(request, clinicianId);
+    if (slug === undefined) return consultation;
+
+    // The caller IS the consultation's doctor here (or the service account acting for them), so
+    // no `actingUserId`; the service re-checks the choice against the stored row.
+    const choice = await this.wired(this.documentTemplateOverride, 'Document template choice').applyChoice(consultation.id, slug, {
+      setBy: this.getJobInitiatorId() ?? consultation.doctorId,
+    });
+    // The marker write bumps `_version`: hand back the version a following If-Match needs.
+    return choice.changed ? Object.assign(consultation, { metadata: choice.metadata, version: choice.version }) : consultation;
   }
 
   /**
@@ -798,11 +840,26 @@ export class ConsultationController {
     description:
       "The set of `workflowDefinitionSlug` values `POST /consultations/open` will accept for the caller's tenant — the same predicate that route authorizes with, so a slug listed here is never refused and a slug omitted here is never accepted. Tenant-scoped from the session, so it takes no tenant or department parameter. An empty `data` array means the tenant has published no consultation-palette workflow, which is the normal case: the platform default engine governs. `isTenantDefault` marks the TENANT-tier assignment; a department override can still win at open.",
   })
+  @ApiQuery({
+    name: 'departmentId',
+    required: false,
+    type: String,
+    description:
+      "TASK-1102 (OD-12) — the department the consultation will open in: its workflow set is listed with the tenant set. Absent = the caller's default department.",
+  })
   @ApiResponse({ status: 200, type: SelectableConsultationWorkflowListResponse })
   @ApiResponse({ status: 403, description: 'The caller may not open consultations, and so may not choose a workflow for one.' })
   @ApiResponse({ status: 503, description: 'This deployment cannot dispatch selected workflows, so it cannot say which are selectable.' })
-  async listSelectableWorkflows(): Promise<SelectableConsultationWorkflowListResponse> {
-    return this.consultationService.listSelectableWorkflows();
+  async listSelectableWorkflows(@Query('departmentId') departmentId?: string): Promise<SelectableConsultationWorkflowListResponse> {
+    // TASK-1102 (L-WF widens `listSelectableWorkflows(departmentId?)` to the department set ∪ the
+    // tenant set). Called through a widened signature so this compiles against either side of
+    // that merge; until it lands the argument is ignored and the tenant-wide set is returned.
+    const list = this.consultationService.listSelectableWorkflows as (
+      this: IConsultationService,
+      departmentId?: string | null,
+    ) => Promise<SelectableConsultationWorkflowListResponse>;
+    // Absent stays a zero-argument call: "no department named" is the caller's default department.
+    return departmentId === undefined ? list.call(this.consultationService) : list.call(this.consultationService, departmentId);
   }
 
   @ApiEndpoint({
@@ -819,6 +876,66 @@ export class ConsultationController {
     const result = await this.consultationService.getByIdWithRelations(id);
     if (!result) throw new NotFoundException(`Consultation ${id} not found`);
     return result;
+  }
+
+  // ─── TASK-1102 — personalization reads (AC-14) ─────────────────────
+  //
+  // Same access posture as `getById` / `:id/workflow`: `verifyConsultationAccess` FIRST, so an
+  // unknown or cross-tenant id is a 404 rather than a disclosure, and a service account is
+  // admitted by its scope plus the tenant it bound at exchange. Reached by all three credential
+  // classes with the consultation READ scope.
+
+  @Get(':id/document-template')
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @RequiredScopes('consultation:session:read')
+  @RequiredSvcScopes('svc:consultation:session:read')
+  @ApiOperation({
+    summary: 'Which document template this consultation resolves to now, and why.',
+    description:
+      'Runs the tier chain a note write would run (explicit choice → doctor (department, then general) → department → department workflow → tenant → tenant workflow → tenant default → built-in SOAP) and returns the result with its provenance: `resolvedFrom` (tier), `resolvedVia` (how), and the visit type that matched. No shape is returned — read `GET tenants/me/document-template?slug=` for that.',
+  })
+  @ApiResponse({ status: 200, type: ConsultationDocumentTemplateResponse })
+  @ApiResponse({ status: 403, description: 'The caller may not read this consultation.' })
+  @ApiResponse({ status: 404, description: 'Unknown or cross-tenant consultation id.' })
+  @ApiResponse({ status: 503, description: 'Template resolution is not wired on this gateway.' })
+  async getDocumentTemplate(@Param('id') id: string): Promise<ConsultationDocumentTemplateResponse> {
+    await this.verifyConsultationAccess(id);
+    return this.wired(this.documentTemplateOverride, 'Document template resolution').getResolvedTemplate(id);
+  }
+
+  @Get(':id/document-templates/selectable')
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @RequiredScopes('consultation:session:read')
+  @RequiredSvcScopes('svc:consultation:session:read')
+  @ApiOperation({
+    summary: 'The templates that may be chosen explicitly for this consultation.',
+    description:
+      "The allowed set for `documentTemplateSlug` on `summary/async`: the consultation's department bindings, the tenant bindings, the rest of the servable catalog and the built-in default, each with its `tier`. `overrideSlug` is the current sticky choice, if any.",
+  })
+  @ApiResponse({ status: 200, type: SelectableDocumentTemplateListResponse })
+  @ApiResponse({ status: 403, description: 'The caller may not read this consultation.' })
+  @ApiResponse({ status: 404, description: 'Unknown or cross-tenant consultation id.' })
+  async listSelectableDocumentTemplates(@Param('id') id: string): Promise<SelectableDocumentTemplateListResponse> {
+    await this.verifyConsultationAccess(id);
+    return this.wired(this.documentTemplateOverride, 'Document template choice').listSelectable(id);
+  }
+
+  @Get(':id/writing-style')
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @RequiredScopes('consultation:session:read')
+  @RequiredSvcScopes('svc:consultation:session:read')
+  @ApiOperation({
+    summary: 'Which DNA writing-style profile applies to this consultation — provenance only.',
+    description:
+      "Evaluates the two DNA gates (the governing workflow's style / redaction steps and the doctor's opt-out) and then the profile chain (doctor in this department → doctor general → department house style → hospital style). Returns the tier, the profile kind and id, and whether its style and its redaction rules would be applied. The style text and the rules themselves are never returned.",
+  })
+  @ApiResponse({ status: 200, type: ConsultationWritingStyleResponse })
+  @ApiResponse({ status: 403, description: 'The caller may not read this consultation.' })
+  @ApiResponse({ status: 404, description: 'Unknown or cross-tenant consultation id.' })
+  @ApiResponse({ status: 503, description: 'Writing-style resolution is not wired on this gateway.' })
+  async getWritingStyle(@Param('id') id: string): Promise<ConsultationWritingStyleResponse> {
+    await this.verifyConsultationAccess(id);
+    return this.wired(this.documentTemplateOverride, 'Writing-style resolution').getWritingStyle(id);
   }
 
   /**
@@ -2352,6 +2469,13 @@ export class ConsultationController {
   })
   @RequiredScopes('consultation:report:write')
   @RequiredSvcScopes('svc:consultation:report:write')
+  @ApiResponse({ status: 400, description: 'TASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set.' })
+  @ApiResponse({ status: 403, description: "TASK-1102 — `TEMPLATE_CHOICE_NOT_ALLOWED`: only the consultation's doctor chooses its template." })
+  @ApiResponse({
+    status: 409,
+    description:
+      'TASK-1102 — `CONSULTATION_APPROVED`: the template is locked while the consultation is approved; `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`: `sectionKeys` with a template other than the note`s own.',
+  })
   async generateSummaryAsync(
     @Param('id') consultationId: string,
     @Body() request: GenerateSummaryRequest,
@@ -2382,6 +2506,20 @@ export class ConsultationController {
     userId: string,
     initiatorId?: string,
   ): Promise<{ jobId: string; createdAt: string }> {
+    // TASK-1102 AC-7 — `documentTemplateSlug` is not forwarded either: it is PERSISTED as the
+    // consultation's sticky choice (string sets, null clears, absent leaves), which every write
+    // and conformance then resolve through. It runs before generation so a refusal starts nothing,
+    // and inside the idempotent start so a replay does not re-apply it. A human must be the
+    // consultation's doctor (OD-3); a service account acts as that doctor.
+    if (request?.documentTemplateSlug !== undefined) {
+      const actingHuman = this.getServiceAccountId() ? undefined : this.getDoctorId();
+      await this.wired(this.documentTemplateOverride, 'Document template choice').applyChoice(consultationId, request.documentTemplateSlug, {
+        setBy: initiatorId ?? userId,
+        sectionKeys: request.sectionKeys,
+        ...(actingHuman ? { actingUserId: actingHuman } : {}),
+      });
+    }
+
     // this route used to enqueue onto the legacy `GenerateSummary`
     // BullMQ queue (`ConsultationJobService.createSummaryJob`), which decided
     // harness-vs-legacy only later, inside `SummaryProcessor.process()`. That

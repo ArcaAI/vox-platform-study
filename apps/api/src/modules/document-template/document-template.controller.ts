@@ -5,8 +5,10 @@ import {
   DocumentTemplateResponse,
   DocumentTemplateUsageResponse,
   DocumentTemplateVersionResponse,
+  IDocumentTemplateOverrideService,
   IDocumentTemplateService,
   PinDocumentTemplateVersionRequest,
+  SelectableDocumentTemplateListResponse,
   PreviewDocumentTemplateRequest,
   PublishDocumentTemplateRequest,
   TemplateUsageService,
@@ -238,6 +240,8 @@ const ME_IS_THE_KEY_TENANT = "Under API-key authentication this resolves to the 
 // API-KEY-NOTE: policy A1. Shape DISCOVERY — without it an integrator cannot
 // render or map a generated document. Resolves to the key's tenant.
 @RequiredScopes('tenant:document-template:read')
+// TASK-1102 (AC-14): a service account (ALaaS) renders the same note, so it gets the svc twin.
+@RequiredSvcScopes('svc:tenant:document-template:read')
 export class MyTenantDocumentTemplateController {
   constructor(
     @Inject(IDocumentTemplateService)
@@ -271,5 +275,43 @@ export class MyTenantDocumentTemplateController {
     response.setHeader('ETag', bundle.etag);
 
     return bundle;
+  }
+}
+
+/**
+ * TASK-1102 (AC-14) — the PICKER list, at `/tenants/me/document-templates`: every template the
+ * caller's tenant may select as an explicit choice before a consultation exists (tenant bindings,
+ * the servable catalog, the built-in default). Once a consultation exists, its department narrows
+ * the set: `GET consultations/:id/document-templates/selectable`.
+ *
+ * Same posture as the singular discovery sibling above: bare `@Authorize()`, all three credential
+ * classes. It lists slugs, names and tiers — no shape, no PHI. Registered by
+ * `DocumentTemplatePreferenceModule`, which provides the service it reads.
+ */
+@ApiBearerAuth()
+@ApiTags('tenant')
+@Controller('tenants/me/document-templates')
+@Authorize()
+@RequiredScopes('tenant:document-template:read')
+@RequiredSvcScopes('svc:tenant:document-template:read')
+export class MyTenantDocumentTemplatesController {
+  constructor(
+    @Inject(IDocumentTemplateOverrideService)
+    private readonly service: IDocumentTemplateOverrideService,
+  ) {}
+
+  @Get()
+  @ApiOperation({
+    summary: "List the document templates the caller's tenant may select",
+    description:
+      'The tenant-tier allowed set for `documentTemplateSlug` (on `POST consultations/open` and `summary/async`): tenant-bound templates, then the rest of the servable catalog, then the built-in default — each with its tier. ' +
+      'A department narrows it once a consultation exists (`GET consultations/{id}/document-templates/selectable`).\n\n' +
+      ME_IS_THE_KEY_TENANT,
+  })
+  @ApiResponse({ status: 200, type: SelectableDocumentTemplateListResponse })
+  @ApiResponse({ status: 400, description: 'No tenant context on the request.' })
+  @ApiResponse({ status: 403, description: 'Scope violation.' })
+  async list(): Promise<SelectableDocumentTemplateListResponse> {
+    return this.service.listTenantSelectable();
   }
 }

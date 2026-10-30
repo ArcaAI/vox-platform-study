@@ -154,6 +154,7 @@ import { WorkflowTestFixtureModule } from './modules/workflow-test-fixture/workf
 import { WorkflowsModule } from './modules/workflows/workflows.module';
 import { RateLimitHeadersInterceptor } from './modules/throttle/rate-limit-headers.interceptor';
 import { ConsultationHistoryModule } from './modules/consultation-history/consultation-history.module';
+import { DocumentTemplatePreferenceModule } from './modules/document-template-preference/document-template-preference.module';
 
 const interceptors = [
   {
@@ -606,6 +607,9 @@ const featureModules: any[] = [
   // (WORKFLOW_EXPOSURE_ENABLED, R-1) until API-key-scope precondition is recorded
   // satisfied and the kill-switch is explicitly flipped.
   WorkflowsModule,
+  // TASK-1102 — users/me/document-template-assignments + tenants/me/document-templates; also
+  // provides (globally) the sticky template choice the consultation routes use.
+  DocumentTemplatePreferenceModule,
 ];
 
 // Embedded Prisma Studio is

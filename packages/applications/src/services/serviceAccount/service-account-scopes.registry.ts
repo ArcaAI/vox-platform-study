@@ -280,6 +280,11 @@ export const AGENT_WORKFLOW_BUSINESS_PLANE_SVC_SCOPES: readonly string[] = AGENT
  *                                   client needs before it can build a valid case-note payload.
  *   `workflows:execute`           — the CONSULTATION-BOUND workflows plane, opened by the same
  *                                   owner decision (see the fourth family's superseded note).
+ *   `tenant:document-template:read` — `GET tenants/me/document-template(s)`, what document will
+ *                                   come back and which templates may be picked (TASK-1102).
+ *   `document-template:preference:read|write` — the clinician's own template bindings
+ *                                   (`users/me/document-template-assignments`, TASK-1102); the
+ *                                   service account names the clinician with `clinicianUserId`.
  *
  * `consultation:report:write` is deliberately NOT here: it is already registered by
  * {@link STANDALONE_FEATURE_SCOPE_SOURCES} (native summarization) and one scope belongs
@@ -296,6 +301,12 @@ export const CONSULTATION_REALTIME_SCOPE_SOURCES = [
   'consultation:report:read',
   'tenant:context-schema:read',
   'workflows:execute',
+  // TASK-1102 — the template picker and the clinician's own template bindings around a
+  // consultation (AC-13/AC-14): the discovery sibling of `tenant:context-schema:read`, and the
+  // clinician-preference pair a broker sets on the clinician's behalf (`clinicianUserId`).
+  'tenant:document-template:read',
+  'document-template:preference:read',
+  'document-template:preference:write',
 ] as const;
 
 /** The renamespaced form of {@link CONSULTATION_REALTIME_SCOPE_SOURCES}. */
