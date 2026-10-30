@@ -1,8 +1,10 @@
-"""Groundedness inferential sensor — per-claim entailment via the shared judge.
+"""Groundedness inferential sensor — per-statement entailment via the shared judge.
 
-Semantic counterpart to the deterministic provenance sensors: every
-``citationsMap`` claim is entailment-checked against (the consultation transcript
-∪ that claim's own cited evidence) using the calibrated, constructor-agnostic
+Semantic counterpart to the deterministic provenance sensors: every STATEMENT of the
+generated note (its sentences / bullets, :func:`groundedness_claims`, TASK-1107 OD-4 —
+not the NER-span ``citationsMap`` claims, which assert nothing a judge can entail) is
+entailment-checked against (the consultation transcript ∪ the evidence of the entity
+claims it contains) using the calibrated, constructor-agnostic
 :class:`~harness.eval.judge.base.JudgeClient` (passed per-call to :meth:`arun`, so
 the Temporal activity builds it once and fans it out). ``score`` is the grounded
 fraction; ``passed`` is ``score >= threshold`` (the threshold is injected at
@@ -16,13 +18,16 @@ context actually attached), *groundedness* (the judge-entailment fraction), and
 persistence phase can write ``ragTriadScore`` and a regen can target the right
 sections. A judge-backend failure returns :func:`degraded_result` (never an
 auto-PASS, never an exception into the durable loop); a single unparseable verdict
-is treated conservatively as ungrounded.
+is treated conservatively as ungrounded. An empty premise (the run carries no
+transcript) makes no judge call and degrades with a named reason: a judge asked to
+entail against nothing can only answer "unsupported", which reads as a hallucinated note.
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -41,6 +46,7 @@ from harness.sensors.inferential.verdict_cache import (
     claim_verdict_key,
     sensor_identity,
 )
+from harness.services.provenance import build_statement_claims
 
 NAME = "groundedness"
 
@@ -63,6 +69,46 @@ _SYSTEM_PROMPT = (
 )
 
 
+# The one-field verdict the per-claim call asks for (TASK-1107 F5). Sent as a `json_schema`
+# response format by a judge transport that takes a per-call schema; parsing stays tolerant.
+VERDICT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"supported": {"type": "boolean"}},
+    "required": ["supported"],
+    "additionalProperties": False,
+}
+# Output budget of one verdict call. `{"supported": true}` is ~8 tokens; the headroom covers an
+# engine that still reasons despite the off switch (LM Studio was measured at ~300 tokens per
+# verdict) without the 8192-token generic judge budget a runaway call could spend.
+VERDICT_MAX_TOKENS = 1024
+
+EMPTY_PREMISE_REASON = "groundedness premise unavailable: the run carries no transcript"
+
+
+def groundedness_claims(ctx: SensorContext) -> list[dict[str, Any]]:
+    """The statements this sensor judges: the note's sentences (TASK-1107 OD-4).
+
+    Built from ``note_text`` (else the parsed sections); ``citationsMap`` stays the NER-span
+    claim set of its other consumers. The live assurance feed counts these.
+    """
+    return build_statement_claims(ctx.note_blob())
+
+
+def _verdict_kwargs(judge: JudgeClient) -> dict[str, Any]:
+    """The per-call verdict schema + budget, for a judge whose ``complete`` takes them.
+
+    Only the OpenAI-compatible transport does today; every other judge (Azure, Bedrock, a test
+    stub) is called exactly as before.
+    """
+    try:
+        params = inspect.signature(judge.complete).parameters
+    except (TypeError, ValueError):
+        return {}
+    if "response_schema" in params and "max_tokens" in params:
+        return {"response_schema": VERDICT_SCHEMA, "max_tokens": VERDICT_MAX_TOKENS}
+    return {}
+
+
 def _claim_ref(claim: dict[str, Any]) -> str:
     """Stable claim reference (id, else text) used for flagged-claim lists."""
     return str(claim.get("id") or claim.get("text") or "<unknown-claim>")
@@ -75,13 +121,6 @@ def _section_code(raw: Any) -> str:
         return ""
     code = _SOAP_CODES.get(section.lower(), section.upper())
     return code if code in {"S", "O", "A", "P"} else ""
-
-
-def _has_evidence(claim: dict[str, Any]) -> bool:
-    evidence = claim.get("evidence")
-    if not isinstance(evidence, list):
-        return False
-    return any(bool(ev) for ev in evidence)
 
 
 def _evidence_quotes(claim: dict[str, Any]) -> list[str]:
@@ -165,10 +204,17 @@ class GroundednessSensor:
         judge: JudgeClient,
         on_claim: ClaimVerdictCallback | None = None,
         verdict_cache: VerdictCache | None = None,
+        claims: list[dict[str, Any]] | None = None,
     ) -> SensorResult:
-        claims = ctx.claims()
+        """``claims`` (TASK-1107): the statements to judge, when the caller built them — the
+        inferential activity builds them from the raw note and gates them on the judge's PHI
+        egress transport, since ``ctx.note_text`` is cleared for the safety peer only. Absent
+        ⇒ :func:`groundedness_claims` of ``ctx``."""
+        claims = groundedness_claims(ctx) if claims is None else claims
         if not claims:
             return _vacuous_pass()
+        if not ctx.transcript_text.strip():
+            return degraded_result(NAME, EMPTY_PREMISE_REASON)
 
         try:
             if self.batch_size and self.batch_size > 1:
@@ -182,7 +228,7 @@ class GroundednessSensor:
         except Exception as exc:  # noqa: BLE001 — backend failure degrades, never raises
             return degraded_result(NAME, f"groundedness judge unavailable: {exc}")
 
-        return self._aggregate(claims, verdicts)
+        return self._aggregate(ctx, claims, verdicts)
 
     async def _verdicts_per_claim(
         self,
@@ -211,6 +257,7 @@ class GroundednessSensor:
         the unchanged aggregation below — so a cached pass yields the identical SensorResult.
         """
         identity = sensor_identity(NAME, _SYSTEM_PROMPT, judge.model)
+        verdict_kwargs = _verdict_kwargs(judge)
 
         async def _verdict(claim: dict[str, Any]) -> tuple[str, bool] | None:
             hypothesis = str(claim.get("text") or "").strip()
@@ -221,7 +268,10 @@ class GroundednessSensor:
 
             async def _judge_once() -> bool:
                 raw = await judge.complete(
-                    _entailment_messages(premise, hypothesis), json_mode=True, temperature=0.0
+                    _entailment_messages(premise, hypothesis),
+                    json_mode=True,
+                    temperature=0.0,
+                    **verdict_kwargs,
                 )
                 try:
                     return _is_supported(raw)
@@ -273,11 +323,15 @@ class GroundednessSensor:
             verdicts.update(verdict_map)
         return verdicts
 
-    def _aggregate(self, claims: list[dict[str, Any]], verdicts: dict[str, bool]) -> SensorResult:
+    def _aggregate(
+        self, ctx: SensorContext, claims: list[dict[str, Any]], verdicts: dict[str, bool]
+    ) -> SensorResult:
         """Fold per-claim verdicts (in claim order) into the RAG-triad result.
 
         A claim is grounded iff it has no hypothesis (asserts nothing) or its verdict
-        is ``True``; a missing verdict is conservative ungrounded.
+        is ``True``; a missing verdict is conservative ungrounded. *Context relevance* is
+        the fraction of claims judged against a non-empty premise (TASK-1107: a statement's
+        premise is the whole transcript, so this is 1.0 once the empty-premise guard passed).
         """
         grounded: list[str] = []
         ungrounded: list[str] = []
@@ -295,7 +349,7 @@ class GroundednessSensor:
 
         total = len(claims)
         groundedness = len(grounded) / total
-        context_relevance = sum(1 for c in claims if _has_evidence(c)) / total
+        context_relevance = sum(1 for c in claims if _premise(ctx, c).strip()) / total
         answer_relevance = sum(1 for c in claims if str(c.get("text") or "").strip()) / total
         rag_triad_score = (context_relevance + groundedness + answer_relevance) / 3
         sections = sorted(set(ungrounded_sections))

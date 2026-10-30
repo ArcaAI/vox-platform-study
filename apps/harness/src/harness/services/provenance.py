@@ -16,7 +16,9 @@ entityRefs:[], knowledgeChunkIds:[]}]}``.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import json
+import re
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 from harness.guides.retrieval.prompt import extract_cited_ids
@@ -318,3 +320,143 @@ def build_citations_map(
         )
 
     return {"claims": claims}
+
+
+# ---------------------------------------------------------------------------
+# TASK-1107 OD-4 — STATEMENT claims for the groundedness sensor.
+#
+# `build_citations_map` above stays the NER-span claim set its other consumers read
+# (citation_presence, citation_verify, the persisted citationsMap). Groundedness judges the
+# note's own sentences instead: an entity span ("ago", "500 mg") is not a statement a judge can
+# entail, so 61 of them bought one verdict each about nothing.
+# ---------------------------------------------------------------------------
+
+# The marker the note writes for a section the consultation did not cover (OD-1): not a claim.
+NOT_DISCUSSED_MARKER = "not discussed"
+# A sentence shorter than this many words is restated under its section heading before it is
+# judged ("Aspirin" under Medications → "Medications: Aspirin").
+_CONTEXTUALIZE_BELOW_WORDS = 3
+# The smallest statement that is judged at all (after restating): fewer words or characters is a
+# fragment that asserts nothing checkable.
+_MIN_STATEMENT_WORDS = 2
+_MIN_STATEMENT_CHARS = 8
+
+# `[S7 E1]`, `[A1]`, `[R2 …]` source labels — the `@arcaai/types` CITATION_LABEL_PATTERN.
+_CITATION_LABEL_RE = re.compile(r"[ \t]*\[[SAR]\d+(?:[ \t][^\]\n]*)?\]")
+# `[[seg:<id>]]` / `[[kb:<id>]]` StrictCitations markers.
+_CITATION_MARKER_RE = re.compile(r"[ \t]*\[\[[a-z]+:[^\]]*\]\]")
+_MD_HEADING_RE = re.compile(r"^\s{0,3}#{1,6}\s+(?P<heading>.+?)\s*#*\s*$")
+# `**Label:** rest` / `**Label**: rest` / `**Label**` at the start of a line.
+_BOLD_LABEL_RE = re.compile(r"^\s*\*\*(?P<label>[^*\n]{1,80}?)\s*:?\s*\*\*\s*:?\s*(?P<rest>.*)$")
+# A short `Heading:` line with nothing after the colon.
+_COLON_HEADING_RE = re.compile(r"^\s*(?P<heading>[A-Za-z][A-Za-z0-9 /&(),'-]{0,60}):\s*$")
+_BULLET_RE = re.compile(r"^\s*(?:[-*•+]|\d{1,3}[.)])\s+")
+_SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])")
+_WORD_RE = re.compile(r"[A-Za-z0-9]+")
+
+
+def _clean_statement(text: str) -> str:
+    text = _CITATION_MARKER_RE.sub("", _CITATION_LABEL_RE.sub("", text))
+    text = text.replace("**", "").replace("__", "").replace("`", "")
+    return " ".join(text.split())
+
+
+def _is_marker(text: str) -> bool:
+    return normalize_text(text).rstrip(".") == NOT_DISCUSSED_MARKER
+
+
+def _json_sections(note_text: str) -> list[tuple[str, str]] | None:
+    """`(section, text)` pairs of a JSON note, or ``None`` when it is not a JSON object."""
+    try:
+        parsed = json.loads(note_text)
+    except (json.JSONDecodeError, TypeError, ValueError):
+        return None
+    if not isinstance(parsed, dict):
+        return None
+
+    def _walk(section: str, value: Any) -> Iterator[tuple[str, str]]:
+        if isinstance(value, str):
+            yield section, value
+        elif isinstance(value, list):
+            for entry in value:
+                yield from _walk(section, entry)
+        elif isinstance(value, dict):
+            for nested in value.values():
+                yield from _walk(section, nested)
+
+    return [pair for key, value in parsed.items() for pair in _walk(str(key), value)]
+
+
+def _markdown_sections(note_text: str, section: str = "") -> list[tuple[str, str]]:
+    """`(section, line)` pairs of a markdown / prose note; a bullet is its own line."""
+    pairs: list[tuple[str, str]] = []
+    for raw in note_text.splitlines():
+        if not raw.strip():
+            continue
+        heading = _MD_HEADING_RE.match(raw) or _COLON_HEADING_RE.match(raw)
+        if heading:
+            section = _clean_statement(heading.group("heading")).rstrip(":")
+            continue
+        is_bullet = bool(_BULLET_RE.match(raw))
+        line = _BULLET_RE.sub("", raw, count=1)
+        bold = _BOLD_LABEL_RE.match(line)
+        if bold and not is_bullet:
+            # `**Plan:** …` at a line start opens a section; inside a bullet it is a field label.
+            section = _clean_statement(bold.group("label"))
+            line = bold.group("rest")
+        elif bold:
+            line = f"{bold.group('label')}: {bold.group('rest')}".rstrip(": ")
+        if line.strip():
+            pairs.append((section, line))
+    return pairs
+
+
+def build_statement_claims(note_text: str) -> list[dict[str, Any]]:
+    """The note's statements as groundedness claims: ``[{id, text, section, evidence: []}]``.
+
+    Each section of the note (JSON object values, or markdown sections under ``#`` /
+    ``**Label:**`` / ``Label:`` headings) is split into bullets and sentences; citation labels
+    and markers are stripped, the ``Not discussed`` marker is skipped, a statement under three
+    words is restated under its heading, and what is still under the minimum is dropped.
+    Duplicates (same normalized text) are judged once. A statement's premise is the whole
+    transcript, so it carries no evidence span of its own. Ids are ``stmt-<n>`` in note order.
+    """
+    if not note_text or not note_text.strip():
+        return []
+    json_sections = _json_sections(note_text)
+    sections = (
+        _markdown_sections(note_text)
+        if json_sections is None
+        # A JSON section's value may itself be lines / bullets.
+        else [pair for key, value in json_sections for pair in _markdown_sections(value, key)]
+    )
+
+    claims: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for section, block in sections:
+        cleaned_block = _clean_statement(block)
+        if not cleaned_block or _is_marker(cleaned_block):
+            continue
+        for sentence in _SENTENCE_SPLIT_RE.split(cleaned_block):
+            sentence = sentence.strip()
+            if not sentence or _is_marker(sentence):
+                continue
+            words = _WORD_RE.findall(sentence)
+            if len(words) < _CONTEXTUALIZE_BELOW_WORDS and section:
+                sentence = f"{section}: {sentence}"
+                words = _WORD_RE.findall(sentence)
+            if len(words) < _MIN_STATEMENT_WORDS or len(sentence) < _MIN_STATEMENT_CHARS:
+                continue
+            key = normalize_text(sentence)
+            if key in seen:
+                continue
+            seen.add(key)
+            claims.append(
+                {
+                    "id": f"stmt-{len(claims) + 1}",
+                    "text": sentence,
+                    "section": section,
+                    "evidence": [],
+                }
+            )
+    return claims

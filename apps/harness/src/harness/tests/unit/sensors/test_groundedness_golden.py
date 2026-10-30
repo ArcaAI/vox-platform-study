@@ -19,7 +19,7 @@ from harness.eval.judge.base import JudgeConnectionError
 from harness.sensors.base import SensorContext
 from harness.sensors.inferential.groundedness import GroundednessSensor
 
-from ._fixtures import claim, evidence
+from ._fixtures import claim, evidence, note_from_claims
 
 
 class _ConsistentJudge:
@@ -69,7 +69,7 @@ def _six_claims() -> list[dict]:
 
 def _ctx(claims: list[dict]) -> SensorContext:
     return SensorContext(
-        note_text="generated note",
+        note_text=note_from_claims(claims),
         transcript_text="Patient reports headache. BP 150/95. Essential hypertension. Follow up in four weeks.",
         citations_map={"claims": claims},
     )
@@ -113,8 +113,8 @@ class TestBatchConservative:
                 content = messages[-1]["content"]
                 items = loads_json(content[content.index("CLAIMS:") :])
                 ids = [it["id"] for it in items]
-                if "c-s" in ids:  # group 1 -> truncated/unparseable
-                    return '[{"id":"c-s","supported":tru'
+                if "stmt-1" in ids:  # group 1 (c-s, c-o, c-a) -> truncated/unparseable
+                    return '[{"id":"stmt-1","supported":tru'
                 return json.dumps([{"id": i, "supported": True} for i in ids])
 
         result = await GroundednessSensor(threshold=0.8, batch_size=3).arun(
@@ -122,7 +122,7 @@ class TestBatchConservative:
         )
         # group 1 (c-s, c-o, c-a) all ungrounded; group 2 (c-pen, c-p, c-warf) grounded.
         assert result.score == pytest.approx(0.5)
-        assert result.claims_flagged == ["c-s", "c-o", "c-a"]
+        assert result.claims_flagged == ["stmt-1", "stmt-2", "stmt-3"]
 
     @pytest.mark.asyncio
     async def test_batch_backend_failure_degrades_never_raises(self):

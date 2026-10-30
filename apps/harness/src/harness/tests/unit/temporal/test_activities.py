@@ -1464,6 +1464,8 @@ class TestRunInferentialSensors:
         result = await env.run(
             activities.run_inferential_sensors,
             _infer_input(
+                # TASK-1107 OD-4: groundedness judges the note's statements.
+                note_text="## Plan\nPenicillin allergy noted.",
                 citations_map={
                     "claims": [
                         {
@@ -1473,7 +1475,7 @@ class TestRunInferentialSensors:
                             "evidence": [],
                         }
                     ]
-                }
+                },
             ),
         )
 
@@ -1481,7 +1483,7 @@ class TestRunInferentialSensors:
         assert gd["groundedness"]["decision"] == "REGEN"
         assert gd["groundedness"]["passed"] is False
         assert gd["groundedness"]["sections"] == ["P"]
-        assert gd["groundedness"]["ungrounded"] == ["c-pen"]
+        assert gd["groundedness"]["ungrounded"] == ["stmt-1"]
 
     @pytest.mark.asyncio
     async def test_granite_failure_degrades_safety_without_raising(self, env, monkeypatch):
@@ -1551,7 +1553,9 @@ class TestRunInferentialSensorsLiveAssurance:
     it resolves (best-effort: a publish failure never degrades the pass)."""
 
     def _two_claim_input(self, **kw: Any) -> RunInferentialSensorsInput:
+        # TASK-1107 OD-4: the two judged claims are the note's statements, `stmt-1` / `stmt-2`.
         return _infer_input(
+            note_text="## Assessment\nPatient has hypertension.\n## Plan\nPenicillin allergy noted.",
             citations_map={
                 "claims": [
                     {
@@ -1586,20 +1590,20 @@ class TestRunInferentialSensorsLiveAssurance:
         )
 
         by_claim = {c["claim_id"]: c for c in fake.calls}
-        assert set(by_claim) == {"c-htn", "c-pen"}
-        assert by_claim["c-htn"]["consultation_id"] == "c-1"
-        assert by_claim["c-htn"]["tenant_id"] == "t-1"
-        assert by_claim["c-htn"]["job_id"] == "job-1"
-        assert by_claim["c-htn"]["sensor"] == "groundedness"
-        assert by_claim["c-htn"]["verdict"] == "grounded"
-        assert by_claim["c-pen"]["verdict"] == "ungrounded"
+        assert set(by_claim) == {"stmt-1", "stmt-2"}
+        assert by_claim["stmt-1"]["consultation_id"] == "c-1"
+        assert by_claim["stmt-1"]["tenant_id"] == "t-1"
+        assert by_claim["stmt-1"]["job_id"] == "job-1"
+        assert by_claim["stmt-1"]["sensor"] == "groundedness"
+        assert by_claim["stmt-1"]["verdict"] == "grounded"
+        assert by_claim["stmt-2"]["verdict"] == "ungrounded"
         # Each event carries a running counter + the claim total for an N/M UI.
-        assert by_claim["c-htn"]["total"] == 2
+        assert by_claim["stmt-1"]["total"] == 2
         assert sorted(c["ordinal"] for c in fake.calls) == [1, 2]
         # Per-claim idempotency key (activity run/id + claim) so a re-run of the
         # inferential activity dedups each claim event distinctly (no cross-claim collide).
-        assert by_claim["c-htn"]["idempotency_key"] == "test-run:test:c-htn"
-        assert by_claim["c-pen"]["idempotency_key"] == "test-run:test:c-pen"
+        assert by_claim["stmt-1"]["idempotency_key"] == "test-run:test:stmt-1"
+        assert by_claim["stmt-2"]["idempotency_key"] == "test-run:test:stmt-2"
 
     @pytest.mark.asyncio
     async def test_no_publish_when_live_assurance_disabled(self, env, monkeypatch):

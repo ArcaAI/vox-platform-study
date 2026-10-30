@@ -48,7 +48,7 @@ from harness.sensors.inferential.safety import NAME as SAFETY_NAME
 from harness.sensors.inferential.safety import SafetySensor
 from harness.sensors.registry import COMPUTATIONAL_SENSOR_NAMES
 
-from ._fixtures import claim, evidence
+from ._fixtures import claim, evidence, note_from_claims
 
 # ---------------------------------------------------------------------------
 # Deterministic stub backends (mirror the existing inferential-sensor tests).
@@ -146,7 +146,7 @@ def _ctx(
     chunks: dict[str, str] | None = None,
 ) -> SensorContext:
     return SensorContext(
-        note_text="generated note",
+        note_text=note_from_claims(claims),
         transcript_text=transcript,
         citations_map={"claims": claims},
         knowledge_chunks=chunks or {},
@@ -214,7 +214,7 @@ class TestT1VerdictParityAnchor:
 
         # Pinned per-sensor verdicts (the parity contract).
         assert (grounded.passed, round(grounded.score, 6)) == (False, round(2 / 3, 6))
-        assert grounded.claims_flagged == ["claim-3"]
+        assert grounded.claims_flagged == ["stmt-3"]  # TASK-1107: the third statement
         assert grounded.details["sections"] == ["P"]
         assert (cited.passed, cited.score) == (True, 1.0)  # vacuous: no cited claims
         assert (safety.passed, safety.score) == (True, 1.0)
@@ -232,7 +232,7 @@ class TestT1VerdictParityAnchor:
         # groundedness 0.667 < 0.8 -> regen-fixable; budget remains -> REGEN section P.
         assert verdict.decision is GateDecision.REGEN
         assert verdict.sections_to_regen == ["P"]
-        assert verdict.claims_flagged == ["claim-3"]
+        assert verdict.claims_flagged == ["stmt-3"]
         # Call-count baseline: 3 groundedness calls (one per claim), 0 citation-verify.
         assert len(judge.calls) == 3
 
@@ -369,7 +369,7 @@ class TestT4CacheMissIsConservative:
         # Miss -> the judge WAS called (never silently assumed grounded).
         assert len(judge.calls) == 1
         # Unparseable judge verdict -> conservative ungrounded -> flagged + fails.
-        assert result.claims_flagged == ["claim-1"]
+        assert result.claims_flagged == ["stmt-1"]
         assert result.passed is False
 
 

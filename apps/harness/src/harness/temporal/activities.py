@@ -130,6 +130,7 @@ from harness.services.note_plan.fallback import (
 )
 from harness.services.note_plan.models import NotePlanRef, NotePlanV1
 from harness.services.note_plan.regen_sampling import regenerate_temperature, regenerate_top_p
+from harness.services.provenance import build_statement_claims
 from harness.services.reasoning_default import effective_reasoning
 from harness.services.reranker_client import RerankerClient
 from harness.services.sensor_runner import SensorRunOutput, run_computational_sensors
@@ -2841,7 +2842,7 @@ def _assemble_inferential_output(
 def _build_assurance_publisher(
     settings: Settings,
     payload: RunInferentialSensorsInput,
-    ctx: SensorContext,
+    claims: list[dict[str, Any]],
 ) -> ClaimVerdictCallback | None:
     """Build the per-claim live publisher, or ``None`` when not streaming.
 
@@ -2858,7 +2859,8 @@ def _build_assurance_publisher(
     consultation_id = payload.consultation_id
     tenant_id = payload.tenant_id
     job_id = payload.job_id
-    total = sum(1 for c in ctx.claims() if str(c.get("text") or "").strip())
+    # TASK-1107 OD-4: the sensor judges the note's statements, so the counter counts those.
+    total = sum(1 for c in claims if str(c.get("text") or "").strip())
     ordinals = itertools.count(1)
 
     async def _publish(claim_ref: str, supported: bool) -> None:
@@ -3050,6 +3052,7 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
         return await _emit(_assemble_inferential_output(degraded, verdict_cache))
 
     try:
+        redactor = _phi_redactor()
         note_text, transcript_text, citations_map, knowledge_chunks = (
             ensure_inferential_egress_safe(
                 note_text=note_text_in,
@@ -3085,9 +3088,25 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
                 safety_provider=None,
                 phi_enabled=payload.phi_enabled,
                 phi_fail_closed=payload.phi_fail_closed,
-                redactor=_phi_redactor(),
+                redactor=redactor,
             )
         )
+        # TASK-1107 OD-4 — groundedness judges the NOTE's statements, which makes them
+        # judge-bound. The note above is cleared for the in-boundary safety peer only, so the
+        # statements are built from it here and gated on the JUDGE's transport, exactly like
+        # the claim texts of `citations_map` (identity on a local judge).
+        _, _, statement_map, _ = ensure_inferential_egress_safe(
+            note_text="",
+            transcript_text="",
+            citations_map={"claims": build_statement_claims(note_text_in)},
+            knowledge_chunks={},
+            judge_provider=judge_provider,
+            safety_provider=None,
+            phi_enabled=payload.phi_enabled,
+            phi_fail_closed=payload.phi_fail_closed,
+            redactor=redactor,
+        )
+        statement_claims: list[dict[str, Any]] = list(statement_map.get("claims") or [])
     except PhiEgressBlocked as exc:
         activity.logger.warning(
             "harness.phi_egress.blocked",
@@ -3173,9 +3192,15 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
         # Stream each groundedness claim verdict to
         # apps/api as it resolves (optimistic ASSURANCE pass only). Best-effort: the
         # callback swallows every error so the live feed can NEVER degrade the pass.
-        on_claim = _build_assurance_publisher(settings, payload, ctx)
+        on_claim = _build_assurance_publisher(settings, payload, statement_claims)
         tasks = [
-            groundedness.arun(ctx, judge=judge, on_claim=on_claim, verdict_cache=verdict_cache),
+            groundedness.arun(
+                ctx,
+                judge=judge,
+                on_claim=on_claim,
+                verdict_cache=verdict_cache,
+                claims=statement_claims,
+            ),
             # citation_verify reuses the SAME shared cache dict; its keys never
             # collide with groundedness (different premise + sensor identity), so the two verdicts
             # stay separable while both are reused across regen passes.
