@@ -54,6 +54,9 @@ const contextSchemaRepository = { findAll: vi.fn(), findByTenantAndSlug: vi.fn()
 const documentTemplateRepository = { findAll: vi.fn(), findByTenantAndSlug: vi.fn() };
 const documentTemplateVersionRepository = { findByTemplateAndVersionNumber: vi.fn() };
 const databaseService = { baseClient: { __base: true } };
+// TASK-1102 — the eighth kind reads SYSTEM's template bindings; empty here (its own suite pins the copy).
+const documentTemplateAssignmentRepository = { findAllForTenant: vi.fn(async () => []), findLiveForKey: vi.fn(async () => null) };
+const workflowAssignmentChangeRepository = { create: vi.fn() };
 
 const agents = {
   cloneFromSystem: vi.fn(async (slug: string) => {
@@ -136,6 +139,8 @@ function make(): TenantReferenceSetService {
     moduleRef as never,
     events as never,
     cls as never,
+    documentTemplateAssignmentRepository as never,
+    workflowAssignmentChangeRepository as never,
   );
 }
 
@@ -236,6 +241,8 @@ describe('TenantReferenceSetService.provision', () => {
       // TASK-930 §6.3 — the deliberate edit this assertion exists to force. Still CONTENT: which
       // workflow a tenant RUNS is its own row, not a value it inherits at read time.
       'workflowAssignments',
+      // TASK-1102 — the SYSTEM TENANT-tier template bindings (`new-visit` / `revisit`). CONTENT too.
+      'documentTemplateAssignments',
     ]);
   });
 

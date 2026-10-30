@@ -88,6 +88,7 @@ import { DepartmentModule } from './modules/department/department.module';
 import { TenantAllowedOriginModule } from './modules/tenant-allowed-origin/tenant-allowed-origin.module';
 import { ConsultationContextSchemaModule } from './modules/consultation-context-schema/consultation-context-schema.module';
 import { DocumentTemplateModule } from './modules/document-template/document-template.module';
+import { DocumentTemplateAssignmentModule } from './modules/document-template-assignment/document-template-assignment.module';
 import { KnowledgeModule } from './modules/knowledge/knowledge.module';
 import { AgentPromotionModule } from './modules/agent-promotion/agent-promotion.module';
 import { DnaWritingStyleModule } from './modules/dna-writing-style/dna-writing-style.module';
@@ -503,6 +504,7 @@ const featureModules: any[] = [
   // the clinical-document SHAPE catalog: which sections a generated
   // document has, and the strict schema compiled from that shape.
   DocumentTemplateModule,
+  DocumentTemplateAssignmentModule,
   // Admin/agent-promotions: promote an immutable WorkflowDefinition version
   // from one tenant to another ( moved the promotable off
   // DepartmentAgent). Its own module because AgentPromotion is its own

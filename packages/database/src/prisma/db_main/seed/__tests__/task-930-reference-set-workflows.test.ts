@@ -89,6 +89,7 @@ function makeClient() {
     'documentTemplate',
     'documentTemplateVersion',
     'workflowDefinition',
+    'documentTemplateAssignment',
     'workflowAssignment',
     'workflowAssignmentChange',
     'tenant',

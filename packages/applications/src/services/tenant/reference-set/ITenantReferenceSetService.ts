@@ -45,6 +45,11 @@
  * copying it first would name nothing. It is a separate kind rather than a step of
  * `workflowDefinitions` because the two answer different questions — which workflows a tenant
  * HAS, and which one it RUNS — and a caller repairing one must be able to leave the other alone.
+ *
+ * TASK-1102 — `documentTemplateAssignments` comes LAST. A binding names a template slug that must
+ * already be servable in the target tenant, so it follows `documentTemplates`; it sits after the
+ * workflow kinds only so that adding it leaves every existing kind's position untouched. SYSTEM's
+ * TENANT-tier rows (`new-visit` / `revisit` -> the library templates) are what it copies.
  */
 export const REFERENCE_SET_KINDS = [
   'contextSchemas',
@@ -54,6 +59,7 @@ export const REFERENCE_SET_KINDS = [
   'documentTemplates',
   'workflowDefinitions',
   'workflowAssignments',
+  'documentTemplateAssignments',
 ] as const;
 
 export type ReferenceSetKind = (typeof REFERENCE_SET_KINDS)[number];

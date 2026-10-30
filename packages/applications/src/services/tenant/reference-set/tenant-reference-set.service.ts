@@ -8,6 +8,7 @@ import {
   AgentTask,
   ConsultationContextSchemaRepository,
   CoreDatabaseService,
+  DocumentTemplateAssignmentRepository,
   DocumentTemplateRepository,
   DocumentTemplateVersionRepository,
   PipelinePolicyScope,
@@ -15,6 +16,9 @@ import {
   ResourceType,
   SYSTEM_TENANT_ID,
   SysEventType,
+  WorkflowAssignmentChangeFactory,
+  WorkflowAssignmentChangeRepository,
+  WorkflowAssignmentFactory,
   WorkflowAssignmentRepository,
   WorkflowDefinitionRepository,
 } from '@arcaai/domains';
@@ -26,9 +30,9 @@ import { isPlatformHiddenAgentSlug } from '../../agent/platform-hidden-agents';
 import { IAgentAssignmentService } from '../../agent-assignment/IAgentAssignmentService';
 import type { IAgentAssignmentService as IAgentAssignmentServicePort } from '../../agent-assignment/IAgentAssignmentService';
 import { IConsultationContextSchemaService } from '../../consultation-context-schema/IConsultationContextSchemaService';
+import { IDocumentTemplateAssignmentService } from '../../document-template-assignment/IDocumentTemplateAssignmentService';
 import { IDocumentTemplateService } from '../../document-template/IDocumentTemplateService';
 import { IPromptManagementService } from '../../prompt-management/IPromptManagementService';
-import { IWorkflowAssignmentService } from '../../workflow-assignment/IWorkflowAssignmentService';
 import { IWorkflowDefinitionService } from '../../workflow-definition/IWorkflowDefinitionService';
 import {
   ITenantReferenceSetService,
@@ -61,19 +65,12 @@ interface WorkflowClonePort {
   cloneFromSystem(slug: string, targetTenantId: string): Promise<{ definitionId: string; created: boolean }>;
 }
 /**
- * TASK-930 §6.3 — the assignment WRITE goes through the owning service, not the repository, so
- * the checks that make an assignment meaningful (the palette is registered, the slug resolves to
- * a PUBLISHED definition in THIS tenant, the WORM change row) run exactly once, where they live.
+ * TASK-1102 — the template-binding WRITE goes through the owning service, so the checks that make a
+ * binding meaningful (the slug is a SERVABLE template of THIS tenant, the key shape, the 409) run
+ * exactly once, where they live.
  */
-interface WorkflowAssignmentWritePort {
-  upsert(dto: {
-    scope: PipelinePolicyScope;
-    scopeId?: string | null;
-    paletteKey: string;
-    workflowDefinitionSlug: string;
-    selectorTags?: string[];
-    reason?: string;
-  }): Promise<unknown>;
+interface DocumentTemplateAssignmentWritePort {
+  create(dto: { scope: PipelinePolicyScope; visitTypeKey: string; documentTemplateSlug: string }): Promise<unknown>;
 }
 
 interface ContextSchemaClonePort {
@@ -173,6 +170,10 @@ export class TenantReferenceSetService extends BaseService implements ITenantRef
     private readonly moduleRef: ModuleRef,
     protected override readonly eventEmitter: EventEmitter2,
     protected override readonly clsService: ClsService<IActiveUserContext>,
+    // TASK-1102 — read the SYSTEM template bindings / existing tenant rows, and write workflow-set
+    // siblings (row + WORM change row) directly. Trailing, after the cls handle every earlier caller passes.
+    private readonly documentTemplateAssignmentRepository: DocumentTemplateAssignmentRepository,
+    private readonly workflowAssignmentChangeRepository: WorkflowAssignmentChangeRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.Tenant);
   }
@@ -217,6 +218,7 @@ export class TenantReferenceSetService extends BaseService implements ITenantRef
         documentTemplates: { ...EMPTY },
         workflowDefinitions: { ...EMPTY },
         workflowAssignments: { ...EMPTY },
+        documentTemplateAssignments: { ...EMPTY },
       },
       warnings: [],
     };
@@ -268,6 +270,8 @@ export class TenantReferenceSetService extends BaseService implements ITenantRef
         return this.copyWorkflowDefinitions(tenantId, summary);
       case 'workflowAssignments':
         return this.copyWorkflowAssignments(tenantId, summary);
+      case 'documentTemplateAssignments':
+        return this.copyDocumentTemplateAssignments(tenantId, summary);
     }
   }
 
@@ -634,36 +638,42 @@ export class TenantReferenceSetService extends BaseService implements ITenantRef
   }
 
   /**
-   * TASK-930 §6.3 — SYSTEM's TENANT-scope workflow assignments, so a provisioned tenant does not
-   * merely HAVE the platform workflows but actually RUNS them.
+   * TASK-1102 (OD-12) — a tier may hold SEVERAL workflows for one `(scope, scopeId, palette,
+   * selector)` key, exactly one of them the default. So this copies EVERY live SYSTEM row of a set,
+   * with its `isDefault`, keyed on `(scope, paletteKey, selectorKey, workflowDefinitionSlug)`.
    *
-   * ## Why this is a kind and not a line in `copyWorkflowDefinitions`
+   * ## Why the write is direct and not `WorkflowAssignmentService.upsert`
    *
-   * `WorkflowAssignmentService.resolve` cascades `department → tenant → platform-default` and has
-   * NO SYSTEM tier. So a tenant with a perfect cloned library and no assignment routes exactly as
-   * an empty tenant does — the clone changes nothing observable. The assignment is the row that
-   * makes provisioning mean something, and it is separate because "which workflows do I have" and
-   * "which one do I run" are separately repairable.
+   * `upsert` addresses ONE row per key: it can neither add a sibling nor carry `isDefault`, and
+   * driven in a loop it would overwrite each row with the next. So the copy does what the service
+   * does, in the same shape — checks the slug resolves to a PUBLISHED definition on the palette in
+   * the TARGET tenant, then writes the row and its WORM change row in ONE transaction.
+   *
+   * ## A tenant that decided keeps its decision, and never gets a second default
+   *
+   * A key the tenant already holds a row for that SYSTEM's set does not carry is DECIDED: the whole key
+   * is left alone, so a sync never adds a workflow to a tenant that chose another (the clinicians'
+   * picker would grow). A tenant holding only members of SYSTEM's set is incomplete, not decided, and
+   * is filled in. Live rows hold a partial unique index on `(…) WHERE isDefault`: defaults are
+   * processed first, and a default lands as a plain sibling when the tenant already holds one.
    *
    * ## TENANT scope only, and the skip is stated
    *
-   * A DEPARTMENT-scope row's `scopeId` is a department of the SOURCE tenant. Departments are
-   * tenant TOPOLOGY, not content: the id means nothing in the target, and there is no slug to
-   * re-point it by the way a definition or a template is re-pointed. Copying one would dangle, or
-   * — worse — land on an unrelated department that happens to share an id. So DEPARTMENT rows are
-   * skipped; and because a tenant silently missing a routing rule is precisely the failure this
-   * service's warnings exist to prevent, the skip is REPORTED rather than merely counted.
-   *
-   * `selectorKey` travels: a tag-qualified row is a different row of the same tier (TASK-891), not
-   * a variant of the unqualified one, so dropping the selector would collapse two rules into one.
-   *
-   * Missing-only, per row, like every other kind: a tier+selector the tenant already holds is
-   * never rewritten, which is what makes a re-sync safe to run unattended.
+   * A DEPARTMENT-scope row's `scopeId` is a department of the SOURCE tenant: topology, not content.
+   * Copying one would dangle, or land on an unrelated department that shares an id — so it is skipped
+   * and REPORTED. `selectorKey` travels: a tag-qualified row is a different row of the tier (TASK-891).
+   * Missing-only per row, so a re-sync never rewrites what a tenant decided.
    */
   private async copyWorkflowAssignments(tenantId: string, summary: ReferenceSetSummary): Promise<void> {
     const outcome = summary.kinds.workflowAssignments;
 
-    let sources: Array<{ scope: PipelinePolicyScope; paletteKey: string; workflowDefinitionSlug: string; selectorKey: string }> = [];
+    let sources: Array<{
+      scope: PipelinePolicyScope;
+      paletteKey: string;
+      workflowDefinitionSlug: string;
+      selectorKey: string;
+      isDefault?: boolean;
+    }> = [];
     try {
       // Every SYSTEM row, both scopes — the DEPARTMENT ones are read precisely so their exclusion
       // can be REPORTED. Filtering them in the query would make the skip invisible.
@@ -677,14 +687,10 @@ export class TenantReferenceSetService extends BaseService implements ITenantRef
     }
     if (sources.length === 0) return;
 
-    const assignments = this.port<WorkflowAssignmentWritePort>(IWorkflowAssignmentService);
-    if (!assignments) {
-      outcome.failed += 1;
-      summary.warnings.push('workflowAssignments: the workflow-assignment service is not wired, so no assignment was provisioned.');
-      return;
-    }
-
-    for (const source of sources) {
+    // A "set" is the SYSTEM rows of one (palette, selector) key. Defaults go first, so a set's default
+    // claims the default slot before its siblings are considered.
+    const sets = new Map<string, typeof sources>();
+    for (const source of [...sources].sort((a, b) => Number(b.isDefault !== false) - Number(a.isDefault !== false))) {
       if (source.scope !== PipelinePolicyScope.TENANT) {
         outcome.skipped += 1;
         summary.warnings.push(
@@ -693,37 +699,170 @@ export class TenantReferenceSetService extends BaseService implements ITenantRef
         );
         continue;
       }
+      const key = `${source.paletteKey}\u0000${source.selectorKey ?? ''}`;
+      sets.set(key, [...(sets.get(key) ?? []), source]);
+    }
+
+    for (const members of sets.values()) {
+      const { paletteKey } = members[0]!;
+      const selectorKey = members[0]!.selectorKey ?? '';
+      let held: Array<{ workflowDefinitionSlug: string; isDefault: boolean }>;
+      try {
+        const rows = await runInTenantContext(this.clsService, tenantId, () =>
+          this.workflowAssignmentRepository.findAllForScopeSelector(tenantId, PipelinePolicyScope.TENANT, null, paletteKey, selectorKey),
+        );
+        // A private copy: the loop below records what it adds so the next member sees it.
+        held = rows.map((row) => ({ workflowDefinitionSlug: row.workflowDefinitionSlug, isDefault: row.isDefault }));
+      } catch (error) {
+        outcome.failed += members.length;
+        this.warn(summary, `workflowAssignments: the tenant's '${paletteKey}' assignments could not be read`, { tenantId, paletteKey }, error);
+        continue;
+      }
+
+      // The tenant has DECIDED this key when it holds a row SYSTEM's set does not carry: leave the
+      // whole key alone, so a sync never adds a workflow to a tenant that chose another. A tenant
+      // holding only members of SYSTEM's set is incomplete, not decided, and is filled in.
+      const systemSlugs = new Set(members.map((member) => member.workflowDefinitionSlug));
+      if (held.some((row) => !systemSlugs.has(row.workflowDefinitionSlug))) {
+        outcome.skipped += members.length;
+        continue;
+      }
+
+      for (const source of members) {
+        if (held.some((row) => row.workflowDefinitionSlug === source.workflowDefinitionSlug)) {
+          outcome.skipped += 1;
+          continue;
+        }
+        try {
+          const isDefault = source.isDefault !== false && !held.some((row) => row.isDefault);
+          await runInTenantContext(this.clsService, tenantId, async () => {
+            const published = await this.workflowDefinitionRepository.findPublishedBySlug(tenantId, source.workflowDefinitionSlug);
+            if (!published || published.paletteKey !== source.paletteKey) {
+              throw new Error(`no PUBLISHED '${source.paletteKey}' workflow definition with that slug in the tenant`);
+            }
+
+            const changedBy = this.requestUserId ?? null;
+            const entity = WorkflowAssignmentFactory.CreateWorkflowAssignment({
+              tenantId,
+              scope: PipelinePolicyScope.TENANT,
+              scopeId: null,
+              paletteKey: source.paletteKey,
+              workflowDefinitionSlug: source.workflowDefinitionSlug,
+              selectorKey,
+              isDefault,
+              createdBy: changedBy,
+            });
+            entity.validate();
+            await this.databaseService.baseClient.$transaction(async (tx) => {
+              const saved = await this.workflowAssignmentRepository.create(entity, tx);
+              await this.workflowAssignmentChangeRepository.create(
+                WorkflowAssignmentChangeFactory.CreateWorkflowAssignmentChange({
+                  tenantId,
+                  scope: PipelinePolicyScope.TENANT,
+                  scopeId: null,
+                  paletteKey: source.paletteKey,
+                  changedBy,
+                  assignmentVersion: saved.version,
+                  beforeSlug: null,
+                  afterSlug: source.workflowDefinitionSlug,
+                  reason: 'Provisioned from the platform reference set',
+                  createdBy: changedBy,
+                }),
+                tx,
+              );
+            });
+          });
+          held.push({ workflowDefinitionSlug: source.workflowDefinitionSlug, isDefault });
+          outcome.added += 1;
+        } catch (error) {
+          outcome.failed += 1;
+          this.warn(
+            summary,
+            `workflowAssignments: '${source.paletteKey}' -> '${source.workflowDefinitionSlug}' was not provisioned`,
+            { tenantId, paletteKey: source.paletteKey, workflowDefinitionSlug: source.workflowDefinitionSlug },
+            error,
+          );
+        }
+      }
+    }
+  }
+
+  /**
+   * TASK-1102 (OD-2, OD-7, AC-16) — SYSTEM's TENANT-tier document-template bindings
+   * (`new-visit` -> `consultation_note_new_visit`, `revisit` -> `consultation_note_revisit`).
+   *
+   * CREATE-ONLY, keyed on `(scope, scopeId, departmentId, visitTypeKey)`: a tenant that already holds
+   * a live row at the key — whatever slug it points at — keeps it, which is what makes a re-sync safe
+   * to run unattended and the only way an existing tenant ever receives the bindings (the data
+   * migrations do not touch them).
+   *
+   * TENANT scope only: a DEPARTMENT or DOCTOR row names a department or user of the SOURCE tenant,
+   * topology that means nothing here — skipped and REPORTED, like the workflow-assignment kind.
+   *
+   * The write goes through `IDocumentTemplateAssignmentService.create`, so "the slug is servable in
+   * THIS tenant" is checked where it lives. A refusal (the tenant deleted or unpublished its copy of
+   * the template) is a reported skip, not a failure: the tenant decided.
+   */
+  private async copyDocumentTemplateAssignments(tenantId: string, summary: ReferenceSetSummary): Promise<void> {
+    const outcome = summary.kinds.documentTemplateAssignments;
+
+    let sources: Array<{ scope: PipelinePolicyScope; visitTypeKey: string; documentTemplateSlug: string }> = [];
+    try {
+      sources = await runInTenantContext(this.clsService, SYSTEM_TENANT_ID, () =>
+        this.documentTemplateAssignmentRepository.findAllForTenant(SYSTEM_TENANT_ID),
+      );
+    } catch (error) {
+      outcome.failed += 1;
+      this.warn(summary, 'documentTemplateAssignments: the SYSTEM bindings could not be read', { tenantId }, error);
+      return;
+    }
+    if (sources.length === 0) return;
+
+    const assignments = this.port<DocumentTemplateAssignmentWritePort>(IDocumentTemplateAssignmentService);
+    if (!assignments) {
+      outcome.failed += 1;
+      summary.warnings.push('documentTemplateAssignments: the document-template-assignment service is not wired, so no binding was provisioned.');
+      return;
+    }
+
+    for (const source of sources) {
+      if (source.scope !== PipelinePolicyScope.TENANT) {
+        outcome.skipped += 1;
+        summary.warnings.push(
+          `documentTemplateAssignments: the SYSTEM ${source.scope} binding for '${source.documentTemplateSlug}' was skipped — a ` +
+            'DEPARTMENT or DOCTOR row names a department or user of the source tenant, which is tenant topology and has no meaning here.',
+        );
+        continue;
+      }
+      const visitTypeKey = source.visitTypeKey ?? '';
       try {
         const existing = await runInTenantContext(this.clsService, tenantId, () =>
-          this.workflowAssignmentRepository.findForScopeSelector(
-            tenantId,
-            PipelinePolicyScope.TENANT,
-            null,
-            source.paletteKey,
-            source.selectorKey ?? '',
-          ),
+          this.documentTemplateAssignmentRepository.findLiveForKey(tenantId, PipelinePolicyScope.TENANT, null, null, visitTypeKey),
         );
         if (existing) {
           outcome.skipped += 1;
           continue;
         }
         await runInTenantContext(this.clsService, tenantId, () =>
-          assignments.upsert({
-            scope: PipelinePolicyScope.TENANT,
-            scopeId: null,
-            paletteKey: source.paletteKey,
-            workflowDefinitionSlug: source.workflowDefinitionSlug,
-            selectorTags: source.selectorKey ? source.selectorKey.split(',') : [],
-            reason: 'Provisioned from the platform reference set',
-          }),
+          assignments.create({ scope: PipelinePolicyScope.TENANT, visitTypeKey, documentTemplateSlug: source.documentTemplateSlug }),
         );
         outcome.added += 1;
       } catch (error) {
+        if (isRefusal(error)) {
+          outcome.skipped += 1;
+          this.warn(
+            summary,
+            `documentTemplateAssignments: '${visitTypeKey || 'any'}' -> '${source.documentTemplateSlug}' was not provisioned`,
+            { tenantId, visitTypeKey, documentTemplateSlug: source.documentTemplateSlug },
+            error,
+          );
+          continue;
+        }
         outcome.failed += 1;
         this.warn(
           summary,
-          `workflowAssignments: '${source.paletteKey}' -> '${source.workflowDefinitionSlug}' was not provisioned`,
-          { tenantId, paletteKey: source.paletteKey, workflowDefinitionSlug: source.workflowDefinitionSlug },
+          `documentTemplateAssignments: '${visitTypeKey || 'any'}' -> '${source.documentTemplateSlug}' was not provisioned`,
+          { tenantId, visitTypeKey, documentTemplateSlug: source.documentTemplateSlug },
           error,
         );
       }
