@@ -59,6 +59,9 @@ dependencies = [
     # without waiting out the 60s TTL. harness stores nothing in Redis and queues
     # nothing through it — its durable state is Temporal's.
     "redis>=8.1.0,<9.0",
+    # TASK-1108: AES-256-GCM for the Temporal payload codec (temporal/payload_codec.py).
+    # Already in the lock transitively; declared because the harness imports it directly.
+    "cryptography>=48.0.1",
     # --- Shared runtime contracts ---
     "hope-runtime-models",
     # --- Shared env-file loader: NODE_ENV -> .env.<env>, host env wins ---

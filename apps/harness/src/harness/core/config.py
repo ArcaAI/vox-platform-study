@@ -425,6 +425,99 @@ class McpConfig(BaseSettings):
         return v
 
 
+_PAYLOAD_ENCRYPTION_MODES = ("on", "off")
+
+
+class TemporalPayloadEncryptionConfig(BaseSettings):
+    """TASK-1108 — envelope encryption of every Temporal payload (``temporal/payload_codec.py``).
+
+    ``mode`` (``HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION``): ``on`` (default) | ``off``. ``off`` is
+    honoured only outside a deployed environment; in one, ``off`` — or ``on`` without the
+    Vault bootstrap below — is a start-up error (``Settings._reject_unencrypted_temporal_*``).
+
+    The Vault fields are the 09 BOOTSTRAP FLOOR (what is needed to authenticate to Vault),
+    process-lifetime, and are the ONLY credentials here: AppRole ``hope-harness``, granted
+    ``transit/datakey/wrapped/<key_name>`` + ``transit/decrypt/<key_name>`` and nothing else.
+    A raw secret id (dev) or a response-wrapped one (production, unwrapped once at login).
+    Each env name is set by a bare ``validation_alias`` (``populate_by_name`` off), so the
+    prefixed form of a Vault field is NOT also readable.
+
+    ``key_name`` and the three DEK bounds (owner decision OD-3: 15 min / 10,000 payloads per
+    data key, 1,000 unwrapped keys cached) are tuning with code defaults and an env override.
+    """
+
+    # Init > host env > secrets_dir (Vault Agent) > .env.<NODE_ENV> > default.
+    settings_customise_sources = hope_settings_sources
+
+    model_config = SettingsConfigDict(env_prefix="HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_")
+
+    # on | off — off only outside a deployed environment.
+    mode: str = Field(default="on", validation_alias="HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION")
+    # Vault server address (shared platform bootstrap variable).
+    vault_addr: str = Field(default="", validation_alias="VAULT_ADDR")
+    # PEM CA bundle that signs Vault's TLS certificate; empty = the system trust store.
+    vault_cacert: str = Field(default="", validation_alias="VAULT_CACERT")
+    # AppRole role id of the harness (`hope-harness`).
+    vault_role_id: str = Field(default="", validation_alias="HARNESS_VAULT_ROLE_ID")
+    # AppRole secret id (raw — local dev / test).
+    vault_secret_id: SecretStr = Field(
+        default=SecretStr(""), validation_alias="HARNESS_VAULT_SECRET_ID"
+    )
+    # Response-wrapped AppRole secret id (production); unwrapped once at first login.
+    vault_wrapped_secret_id: SecretStr = Field(
+        default=SecretStr(""), validation_alias="HARNESS_VAULT_WRAPPED_SECRET_ID"
+    )
+    # Transit mount and key that wrap the payload data keys.
+    transit_mount: str = "transit"
+    key_name: str = "hope-temporal"
+    # A data key is retired after this many seconds or this many payloads, whichever first.
+    dek_ttl_seconds: int = 900
+    dek_max_payloads: int = 10_000
+    # Bounded LRU of unwrapped data keys (decode of DEKs minted by other processes).
+    unwrap_cache_size: int = 1_000
+    # Per-request Vault timeout (seconds); transient failures retry a bounded 3 times.
+    vault_timeout_s: float = 5.0
+
+    @field_validator("mode", mode="before")
+    @classmethod
+    def _normalise_mode(cls, v: object) -> object:
+        if isinstance(v, str):
+            v = v.strip().lower()
+            if v not in _PAYLOAD_ENCRYPTION_MODES:
+                raise ValueError(
+                    f"HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION must be one of "
+                    f"{list(_PAYLOAD_ENCRYPTION_MODES)}"
+                )
+        return v
+
+    @field_validator("dek_ttl_seconds", "dek_max_payloads", "unwrap_cache_size")
+    @classmethod
+    def _positive_bound(cls, v: int) -> int:
+        if v < 1:
+            raise ValueError("a payload-encryption bound must be a positive integer")
+        return v
+
+    @field_validator("vault_timeout_s")
+    @classmethod
+    def _positive_timeout(cls, v: float) -> float:
+        if v <= 0:
+            raise ValueError("vault_timeout_s must be positive")
+        return v
+
+    @property
+    def enabled(self) -> bool:
+        return self.mode == "on"
+
+    @property
+    def vault_configured(self) -> bool:
+        """Address + role id + (raw or wrapped) secret id, placeholders counting as absent."""
+        return bool(
+            self.vault_addr.strip()
+            and real_secret(self.vault_role_id)
+            and first_real_secret(self.vault_secret_id, self.vault_wrapped_secret_id)
+        )
+
+
 class Settings(BaseSettings):
     """Root harness application settings."""
 
@@ -762,6 +855,10 @@ class Settings(BaseSettings):
     # MCP external-tools client tuning (default OFF; the path is
     # gated on HarnessPolicy.mcpToolsEnabled + McpServer.enabled + workflow.patched).
     mcp: McpConfig = Field(default_factory=McpConfig)
+    # TASK-1108 — Temporal payload encryption (codec + Vault transit bootstrap).
+    payload_encryption: TemporalPayloadEncryptionConfig = Field(
+        default_factory=TemporalPayloadEncryptionConfig
+    )
 
     @field_validator("log_level")
     @classmethod
@@ -803,6 +900,44 @@ class Settings(BaseSettings):
                 f"Temporal history growth."
             )
         return self
+
+    @model_validator(mode="after")
+    def _reject_unencrypted_temporal_outside_dev(self) -> Settings:
+        """TASK-1108 OD-5 — a deployed harness never writes clinical payloads to Temporal in clear.
+
+        Same shape as the claim-check guard above: the deployment signal is on the parent,
+        so the check is cross-field. The client factory and the worker re-check it
+        (``temporal/client.py:assert_payload_encryption_deployable``) because a settings
+        object can be mutated after validation.
+        """
+        problem = payload_encryption_problem(self)
+        if problem is not None and self.environment in _DEPLOYED_ENVIRONMENTS:
+            raise ValueError(problem)
+        return self
+
+
+def payload_encryption_problem(settings: Settings) -> str | None:
+    """Why Temporal payload encryption cannot run as configured, or ``None`` when it can.
+
+    ``off`` is reported too: the caller decides whether that is fatal (deployed) or a
+    warning (development / test).
+    """
+    cfg = settings.payload_encryption
+    if not cfg.enabled:
+        return (
+            f"Temporal payload encryption is off (HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION=off) in "
+            f"'{settings.environment}'. A deployed harness MUST encrypt every Temporal payload: "
+            f"set HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION=on with VAULT_ADDR, HARNESS_VAULT_ROLE_ID "
+            f"and HARNESS_VAULT_SECRET_ID (or HARNESS_VAULT_WRAPPED_SECRET_ID)."
+        )
+    if not cfg.vault_configured:
+        return (
+            f"Temporal payload encryption is on but Vault is not configured in "
+            f"'{settings.environment}': set VAULT_ADDR, HARNESS_VAULT_ROLE_ID and "
+            f"HARNESS_VAULT_SECRET_ID (or HARNESS_VAULT_WRAPPED_SECRET_ID). In local "
+            f"development without Vault only, HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION=off opts out."
+        )
+    return None
 
 
 def get_settings() -> Settings:
