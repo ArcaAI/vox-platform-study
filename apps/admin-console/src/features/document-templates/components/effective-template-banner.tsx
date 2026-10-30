@@ -28,7 +28,7 @@
 import { IconCircleCheck, IconInfoCircle } from '@tabler/icons-react';
 import { Alert, AlertDescription, AlertTitle } from '@arcaai/ui/components/shadcn/alert';
 import { PLATFORM_FALLBACK_SECTION_TITLES } from '../api/types';
-import { FALLBACK_EXPLANATION, type EffectiveTemplate } from '../lib/effective-template';
+import { FALLBACK_EXPLANATION, TIER_CHAIN_NOTE, type EffectiveTemplate } from '../lib/effective-template';
 
 /** Notes about HOW SURE the banner is — kept inside the one status region so a screen reader hears one message. */
 function ConfidenceNotes({ mismatch, serverUnavailable }: { mismatch?: boolean; serverUnavailable?: boolean }) {
@@ -62,9 +62,8 @@ export function EffectiveTemplateBanner({
           Generating “{effective.template.name}” (v{effective.versionNumber})
         </AlertTitle>
         <AlertDescription>
-          <p>
-            A generation node that names no template resolves this one, from the pinned version — never simply the latest published one.
-          </p>
+          <p>A generation node that names no template resolves this one, from the pinned version — never simply the latest published one.</p>
+          <p>{TIER_CHAIN_NOTE.serving}</p>
           <ConfidenceNotes mismatch={mismatch} serverUnavailable={serverUnavailable} />
         </AlertDescription>
       </Alert>
@@ -81,6 +80,7 @@ export function EffectiveTemplateBanner({
           Generation never fails for want of a template — it falls back to the platform shape ({PLATFORM_FALLBACK_SECTION_TITLES.join(', ')}), so
           consultations keep working. Nothing is broken; this is what is being produced today.
         </p>
+        <p>{TIER_CHAIN_NOTE.fallback}</p>
         <ConfidenceNotes mismatch={mismatch} serverUnavailable={serverUnavailable} />
       </AlertDescription>
     </Alert>

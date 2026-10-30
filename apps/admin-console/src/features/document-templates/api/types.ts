@@ -218,3 +218,86 @@ export interface PublishDocumentTemplateRequest {
 export interface PinDocumentTemplateVersionRequest {
   versionNumber: number;
 }
+
+// ---------------------------------------------------------------------------
+// TASK-1102 — visit-typed template assignments (`/admin/document-template-assignments`).
+// Mirrors `packages/applications/src/services/document-template-assignment/dto/`.
+// ---------------------------------------------------------------------------
+
+export type AssignmentScope = 'TENANT' | 'DEPARTMENT' | 'DOCTOR';
+
+/** `''` = "any visit type"; the other two are the platform's visit-type catalogue keys. */
+export type AssignmentVisitTypeKey = '' | 'new-visit' | 'revisit';
+
+export interface DocumentTemplateAssignment {
+  id: string;
+  tenantId: string;
+  scope: AssignmentScope;
+  /** DEPARTMENT: the department id. DOCTOR: the user id. TENANT: null. */
+  scopeId: string | null;
+  /** DOCTOR rows only; null = the doctor's general row. */
+  departmentId: string | null;
+  visitTypeKey: string;
+  documentTemplateSlug: string;
+  createdAt: string;
+  updatedAt: string;
+  /** Optimistic-concurrency counter; sent back as `If-Match` on PATCH and DELETE. */
+  version: number;
+}
+
+export interface CreateDocumentTemplateAssignmentRequest {
+  scope: AssignmentScope;
+  scopeId?: string | null;
+  departmentId?: string | null;
+  visitTypeKey?: string;
+  documentTemplateSlug: string;
+}
+
+/** Only the slug is editable; the key fields are the row's identity. No `expectedVersion` (the DTO forbids it). */
+export interface UpdateDocumentTemplateAssignmentRequest {
+  documentTemplateSlug: string;
+}
+
+export interface ListDocumentTemplateAssignmentsParams {
+  scope?: AssignmentScope;
+  scopeId?: string;
+  departmentId?: string;
+  visitTypeKey?: string;
+}
+
+export interface ResolveDocumentTemplateParams {
+  doctorId?: string;
+  departmentId?: string;
+  visitTypeKey?: string;
+}
+
+export type ResolvedFrom = 'explicit' | 'doctor' | 'department' | 'tenant' | 'default' | 'none';
+export type ResolvedVia = 'choice' | 'binding' | 'workflow' | 'tenant-default' | 'builtin' | 'profile';
+
+export interface DocumentTemplateAssignmentResolution {
+  slug: string;
+  name?: string | null;
+  /** Null when the built-in SOAP floor answered. */
+  templateId?: string | null;
+  versionNumber?: number | null;
+  resolvedFrom: ResolvedFrom;
+  resolvedVia: ResolvedVia;
+  /** `''` when an "any visit type" row matched; null for non-row sources. */
+  matchedVisitTypeKey?: string | null;
+  visitTypeKey: string;
+  /** Conformance would be enforced for this source. */
+  enforced: boolean;
+}
+
+/** Row source for the matrix — a read of the existing `admin/departments` route. */
+export interface AssignmentDepartment {
+  id: string;
+  name?: string;
+  code?: string;
+}
+
+/** Row source for doctor labels — a read of the existing `admin/users` route. */
+export interface AssignmentUser {
+  id: string;
+  username: string;
+}

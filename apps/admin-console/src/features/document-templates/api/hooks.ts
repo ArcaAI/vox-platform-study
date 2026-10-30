@@ -9,6 +9,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createDocumentTemplate,
+  createDocumentTemplateAssignment,
+  deleteDocumentTemplateAssignment,
+  listAssignmentDepartments,
+  listAssignmentUsers,
+  listDocumentTemplateAssignments,
+  resolveDocumentTemplate,
+  updateDocumentTemplateAssignment,
   deleteDocumentTemplate,
   getEffectiveDocumentTemplate,
   getDocumentTemplate,
@@ -21,7 +28,14 @@ import {
   updateDocumentTemplate,
 } from './client';
 import { documentTemplateKeys } from './keys';
-import type { CreateDocumentTemplateRequest, PublishDocumentTemplateRequest, UpdateDocumentTemplateRequest } from './types';
+import type {
+  CreateDocumentTemplateAssignmentRequest,
+  CreateDocumentTemplateRequest,
+  PublishDocumentTemplateRequest,
+  ResolveDocumentTemplateParams,
+  UpdateDocumentTemplateAssignmentRequest,
+  UpdateDocumentTemplateRequest,
+} from './types';
 
 export function useDocumentTemplates() {
   return useQuery({ queryKey: documentTemplateKeys.list(), queryFn: listDocumentTemplates });
@@ -46,7 +60,13 @@ export function useDocumentTemplateVersions(id: string) {
  * it backs a destructive confirm, and a consequence list that is minutes old is worse than none.
  */
 export function useDocumentTemplateUsage(id: string) {
-  return useQuery({ queryKey: documentTemplateKeys.usage(id), queryFn: () => getDocumentTemplateUsage(id), enabled: !!id, staleTime: 0, retry: false });
+  return useQuery({
+    queryKey: documentTemplateKeys.usage(id),
+    queryFn: () => getDocumentTemplateUsage(id),
+    enabled: !!id,
+    staleTime: 0,
+    retry: false,
+  });
 }
 
 /** TASK-1082 — read-only preview of a published version; `versionNumber: null` = nothing to preview yet. */
@@ -94,6 +114,58 @@ export function usePinDocumentTemplateVersion() {
   const invalidate = useInvalidateDocumentTemplates();
   return useMutation({
     mutationFn: ({ id, versionNumber }: { id: string; versionNumber: number }) => pinDocumentTemplateVersion(id, versionNumber),
+    onSuccess: invalidate,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// TASK-1102 — visit-typed assignments. Writes invalidate the whole namespace, so the matrix, the banner's
+// server reading and any shown dry run re-read together.
+// ---------------------------------------------------------------------------
+
+export function useDocumentTemplateAssignments() {
+  return useQuery({ queryKey: documentTemplateKeys.assignmentList(), queryFn: () => listDocumentTemplateAssignments() });
+}
+
+export function useAssignmentDepartments() {
+  return useQuery({ queryKey: documentTemplateKeys.assignmentDepartments(), queryFn: listAssignmentDepartments });
+}
+
+export function useAssignmentUsers() {
+  return useQuery({ queryKey: documentTemplateKeys.assignmentUsers(), queryFn: listAssignmentUsers });
+}
+
+/** Dry-run resolution; `params: null` = nothing asked yet. */
+export function useResolveDocumentTemplate(params: ResolveDocumentTemplateParams | null) {
+  return useQuery({
+    queryKey: documentTemplateKeys.assignmentResolve(params?.doctorId ?? '', params?.departmentId ?? '', params?.visitTypeKey ?? ''),
+    queryFn: () => resolveDocumentTemplate(params ?? {}),
+    enabled: params !== null,
+    retry: false,
+  });
+}
+
+export function useCreateDocumentTemplateAssignment() {
+  const invalidate = useInvalidateDocumentTemplates();
+  return useMutation({
+    mutationFn: (body: CreateDocumentTemplateAssignmentRequest) => createDocumentTemplateAssignment(body),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateDocumentTemplateAssignment() {
+  const invalidate = useInvalidateDocumentTemplates();
+  return useMutation({
+    mutationFn: ({ id, body, etag }: { id: string; body: UpdateDocumentTemplateAssignmentRequest; etag: string }) =>
+      updateDocumentTemplateAssignment(id, body, etag),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteDocumentTemplateAssignment() {
+  const invalidate = useInvalidateDocumentTemplates();
+  return useMutation({
+    mutationFn: ({ id, etag }: { id: string; etag: string }) => deleteDocumentTemplateAssignment(id, etag),
     onSuccess: invalidate,
   });
 }
