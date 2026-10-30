@@ -55,6 +55,7 @@ export interface ReferenceSetSeedSummary {
   documentTemplates: number;
   workflowDefinitions: number;
   workflowAssignments: number;
+  documentTemplateAssignments: number;
 }
 
 /**
@@ -663,53 +664,130 @@ async function copyWorkflowDefinitions(client: CorePrismaClient, tenantId: strin
 }
 
 /**
- * One TENANT-scope workflow assignment per SYSTEM TENANT-scope assignment (DEPARTMENT rows are
- * tenant topology and are skipped — §6.3), with its WORM change row. Written only when the slug
- * resolves to a PUBLISHED + ACTIVE definition in the tenant, and never over a row the tenant
- * already holds for that `(palette, selector)` — a tenant that decided keeps its decision.
+ * Every live SYSTEM TENANT-scope workflow assignment, with its `isDefault` and its WORM change row
+ * (DEPARTMENT rows are tenant topology and are skipped — §6.3).
+ *
+ * TASK-1102 (OD-12): a tier may now hold SEVERAL workflows for one `(scope, scopeId, palette,
+ * selector)` key, exactly one of them the default, so this copies EVERY row of a set rather than one
+ * per key, keyed on `(scope, paletteKey, selectorKey, workflowDefinitionSlug)`. Defaults go first.
+ * A key the tenant holds a row for that SYSTEM's set does not carry is DECIDED and left alone (a
+ * re-seed must not grow a decided tenant's picker); a source default lands as a plain sibling when
+ * the tenant already holds one (the live-row partial unique index on `isDefault` would refuse it).
+ *
+ * Written only when the slug resolves to a PUBLISHED + ACTIVE definition in the tenant, and never
+ * over a row the tenant already holds for that `(palette, selector, slug)`. Mirrors
+ * `TenantReferenceSetService.copyWorkflowAssignments`.
  */
 async function copyWorkflowAssignments(client: CorePrismaClient, tenantId: string): Promise<number> {
   const sources = await client.workflowAssignment.findMany({
     where: { tenantId: SYSTEM_TENANT_ID, scope: 'TENANT', resourceStatus: 'ENABLED' },
   });
+  // A "set" is the SYSTEM rows of one (palette, selector) key, defaults first.
+  const sets = new Map<string, typeof sources>();
+  for (const source of [...sources].sort((a, b) => Number(b.isDefault) - Number(a.isDefault))) {
+    const key = `${source.paletteKey}\u0000${source.selectorKey}`;
+    sets.set(key, [...(sets.get(key) ?? []), source]);
+  }
+
+  let added = 0;
+  for (const members of sets.values()) {
+    const { paletteKey, selectorKey } = members[0]!;
+    const held = (
+      await client.workflowAssignment.findMany({
+        where: { tenantId, scope: 'TENANT', scopeId: null, paletteKey, selectorKey, resourceStatus: 'ENABLED' },
+      })
+    ).map((row) => ({ workflowDefinitionSlug: row.workflowDefinitionSlug, isDefault: row.isDefault }));
+
+    // The tenant DECIDED this key when it holds a row SYSTEM's set does not carry (ArcaAI's phase-29
+    // TENANT default): leave the whole key alone. A tenant holding only members of the set is
+    // incomplete, not decided, and is filled in.
+    const systemSlugs = new Set(members.map((member) => member.workflowDefinitionSlug));
+    if (held.some((row) => !systemSlugs.has(row.workflowDefinitionSlug))) continue;
+
+    for (const source of members) {
+      if (held.some((row) => row.workflowDefinitionSlug === source.workflowDefinitionSlug)) continue;
+
+      const resolvable = await client.workflowDefinition.findFirst({
+        where: { tenantId, slug: source.workflowDefinitionSlug, status: 'PUBLISHED', isActive: true, resourceStatus: 'ENABLED' },
+        select: { id: true },
+      });
+      if (!resolvable) continue;
+
+      const isDefault = source.isDefault && !held.some((row) => row.isDefault);
+      await client.workflowAssignment.create({
+        data: {
+          id: cloneId(tenantId, 'workflow-assignment', source.id),
+          tenantId,
+          scope: 'TENANT',
+          scopeId: null,
+          paletteKey: source.paletteKey,
+          workflowDefinitionSlug: source.workflowDefinitionSlug,
+          selectorKey: source.selectorKey,
+          isDefault,
+          createdBy: SYSTEM_USER_ID,
+        },
+      });
+      await client.workflowAssignmentChange.create({
+        data: {
+          id: cloneId(tenantId, 'workflow-assignment-change', source.id),
+          tenantId,
+          scope: 'TENANT',
+          scopeId: null,
+          paletteKey: source.paletteKey,
+          changedBy: SYSTEM_USER_ID,
+          assignmentVersion: 1,
+          beforeSlug: null,
+          afterSlug: source.workflowDefinitionSlug,
+          reason: 'Provisioned from the platform reference set',
+        },
+      });
+      held.push({ workflowDefinitionSlug: source.workflowDefinitionSlug, isDefault });
+      added += 1;
+    }
+  }
+  return added;
+}
+
+/**
+ * TASK-1102 (OD-2, OD-7, AC-16) — one TENANT-tier document-template binding per SYSTEM TENANT-tier
+ * binding (`new-visit` / `revisit` -> the library templates, seeded by phase 27). DEPARTMENT and
+ * DOCTOR rows name topology of the source tenant and are never copied.
+ *
+ * CREATE-ONLY on `(scope, scopeId, departmentId, visitTypeKey)`: a tenant that already holds a live
+ * row at the key — whatever slug it points at — keeps it. Written only when the tenant holds a
+ * SERVABLE template of that slug (the document-template kind ran first), the same rule the runtime
+ * service enforces at write time (`DOCUMENT_TEMPLATE_NOT_SERVABLE`). Mirrors
+ * `TenantReferenceSetService.copyDocumentTemplateAssignments`.
+ */
+async function copyDocumentTemplateAssignments(client: CorePrismaClient, tenantId: string): Promise<number> {
+  const sources = await client.documentTemplateAssignment.findMany({
+    where: { tenantId: SYSTEM_TENANT_ID, scope: 'TENANT', resourceStatus: 'ENABLED' },
+  });
   let added = 0;
   for (const source of sources) {
-    const existing = await client.workflowAssignment.findFirst({
-      where: { tenantId, scope: 'TENANT', scopeId: null, paletteKey: source.paletteKey, selectorKey: source.selectorKey, resourceStatus: 'ENABLED' },
+    const existing = await client.documentTemplateAssignment.findFirst({
+      where: { tenantId, scope: 'TENANT', scopeId: null, departmentId: null, visitTypeKey: source.visitTypeKey, resourceStatus: 'ENABLED' },
       select: { id: true },
     });
     if (existing) continue;
 
-    const resolvable = await client.workflowDefinition.findFirst({
-      where: { tenantId, slug: source.workflowDefinitionSlug, status: 'PUBLISHED', isActive: true, resourceStatus: 'ENABLED' },
-      select: { id: true },
+    const template = await client.documentTemplate.findFirst({
+      where: { tenantId, slug: source.documentTemplateSlug, resourceStatus: 'ENABLED' },
+      select: { status: true, pinnedVersionNumber: true },
     });
-    if (!resolvable) continue;
+    const servable = template && template.pinnedVersionNumber !== null && (template.status === 'PUBLISHED' || template.status === 'APPROVED');
+    if (!servable) continue;
 
-    await client.workflowAssignment.create({
+    await client.documentTemplateAssignment.create({
       data: {
-        id: cloneId(tenantId, 'workflow-assignment', source.id),
+        id: cloneId(tenantId, 'document-template-assignment', source.id),
         tenantId,
         scope: 'TENANT',
         scopeId: null,
-        paletteKey: source.paletteKey,
-        workflowDefinitionSlug: source.workflowDefinitionSlug,
-        selectorKey: source.selectorKey,
+        departmentId: null,
+        visitTypeKey: source.visitTypeKey,
+        documentTemplateSlug: source.documentTemplateSlug,
         createdBy: SYSTEM_USER_ID,
-      },
-    });
-    await client.workflowAssignmentChange.create({
-      data: {
-        id: cloneId(tenantId, 'workflow-assignment-change', source.id),
-        tenantId,
-        scope: 'TENANT',
-        scopeId: null,
-        paletteKey: source.paletteKey,
-        changedBy: SYSTEM_USER_ID,
-        assignmentVersion: 1,
-        beforeSlug: null,
-        afterSlug: source.workflowDefinitionSlug,
-        reason: 'Provisioned from the platform reference set',
       },
     });
     added += 1;
@@ -732,6 +810,9 @@ async function copyWorkflowAssignments(client: CorePrismaClient, tenantId: strin
  * Workflow definitions and their TENANT-scope assignments come LAST (TASK-930 §6.3): a definition's
  * trigger is re-pointed at the schema clone made first, and an assignment is only written once
  * the definition it names resolves in the tenant.
+ *
+ * The document-template BINDINGS come after both (TASK-1102): a binding names a template slug that
+ * must already be servable in the tenant, and `REFERENCE_SET_KINDS` lists them last.
  */
 export async function provisionTenantReferenceSet(client: CorePrismaClient, tenantId: string): Promise<ReferenceSetSeedSummary> {
   if (!tenantId || tenantId === SYSTEM_TENANT_ID) {
@@ -744,7 +825,18 @@ export async function provisionTenantReferenceSet(client: CorePrismaClient, tena
   const documentTemplates = await copyDocumentTemplates(client, tenantId);
   const workflowDefinitions = await copyWorkflowDefinitions(client, tenantId);
   const workflowAssignments = await copyWorkflowAssignments(client, tenantId);
-  return { tenantId, contextSchemas, promptTemplates, agents, agentAssignments, documentTemplates, workflowDefinitions, workflowAssignments };
+  const documentTemplateAssignments = await copyDocumentTemplateAssignments(client, tenantId);
+  return {
+    tenantId,
+    contextSchemas,
+    promptTemplates,
+    agents,
+    agentAssignments,
+    documentTemplates,
+    workflowDefinitions,
+    workflowAssignments,
+    documentTemplateAssignments,
+  };
 }
 
 /** Every non-SYSTEM tenant that exists — the seed population, plus anything created since. */
@@ -769,7 +861,7 @@ export const seedTenantReferenceSets = async (client: CorePrismaClient): Promise
     console.log(
       `  ${summary.tenantId}: +${summary.contextSchemas} context schema(s), +${summary.promptTemplates} prompt template(s), ` +
         `+${summary.agents} agent(s), +${summary.agentAssignments} assignment(s), ` +
-        `+${summary.documentTemplates} document template(s), +${summary.workflowDefinitions} workflow definition(s), +${summary.workflowAssignments} workflow assignment(s)`,
+        `+${summary.documentTemplates} document template(s), +${summary.workflowDefinitions} workflow definition(s), +${summary.workflowAssignments} workflow assignment(s), +${summary.documentTemplateAssignments} document-template binding(s)`,
     );
   }
   if (summaries.length === 0) console.log('  (no non-SYSTEM tenants to provision)');

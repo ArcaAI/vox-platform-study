@@ -118,6 +118,7 @@ function makeClient() {
     documentTemplate: new Table('documentTemplate', log, ['tenantId', 'slug']),
     documentTemplateVersion: new Table('documentTemplateVersion', log),
     workflowDefinition: new Table('workflowDefinition', log),
+    documentTemplateAssignment: new Table('documentTemplateAssignment', log),
     workflowAssignment: new Table('workflowAssignment', log),
     workflowAssignmentChange: new Table('workflowAssignmentChange', log),
     tenant: new Table('tenant', log),

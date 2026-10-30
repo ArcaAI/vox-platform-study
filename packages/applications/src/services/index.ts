@@ -197,3 +197,4 @@ export * from './ai-activity-run';
 export * from './consultation/effective-department';
 export * from './dna-house-style';
 export * from './document-template/resolution';
+export * from './document-template-assignment';

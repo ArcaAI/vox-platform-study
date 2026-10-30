@@ -733,6 +733,38 @@ async function seedSystemLibrary(client: CorePrismaClient): Promise<void> {
 }
 
 /**
+ * TASK-1102 (OD-7 a) — the SYSTEM TENANT-tier template bindings: `new-visit` ->
+ * `consultation_note_new_visit`, `revisit` -> `consultation_note_revisit`.
+ *
+ * These are reference rows like the templates above, never read at runtime: phase 26
+ * (`copyDocumentTemplateAssignments`) copies them into each seeded tenant and the runtime service's
+ * `documentTemplateAssignments` kind copies them into every other one. A tenant's own TENANT-tier
+ * row at a key always wins (create-only), so shipping these changes no existing tenant's note.
+ *
+ * Id block `8c000000-…` is registered nowhere else. Upsert-by-id, so a re-seed is a no-op.
+ */
+export const SYSTEM_DOCUMENT_TEMPLATE_ASSIGNMENTS: readonly { id: string; visitTypeKey: string; documentTemplateSlug: string }[] = [
+  { id: '8c000000-0000-0000-0000-000000000001', visitTypeKey: 'new-visit', documentTemplateSlug: NEW_VISIT_NOTE_SLUG },
+  { id: '8c000000-0000-0000-0000-000000000002', visitTypeKey: 'revisit', documentTemplateSlug: REVISIT_NOTE_SLUG },
+];
+
+async function seedSystemTemplateAssignments(client: CorePrismaClient): Promise<void> {
+  for (const item of SYSTEM_DOCUMENT_TEMPLATE_ASSIGNMENTS) {
+    const row = {
+      id: item.id,
+      tenantId: SYSTEM_TENANT_ID,
+      scope: 'TENANT' as const,
+      scopeId: null,
+      departmentId: null,
+      visitTypeKey: item.visitTypeKey,
+      documentTemplateSlug: item.documentTemplateSlug,
+      createdBy: SYSTEM_USER_ID,
+    };
+    await client.documentTemplateAssignment.upsert({ where: { id: item.id }, update: row, create: row });
+  }
+}
+
+/**
  * Seed the SYSTEM reference library. The per-tenant clone is NOT here: phase 26
  * (`provisionTenantReferenceSet`) owns provisioning for every kind, this one
  * included, so the seed has one copier to keep in step with the runtime service
@@ -742,8 +774,12 @@ export const seedDocumentTemplateLibrary = async (client: CorePrismaClient): Pro
   console.log('Seeding the platform document-template reference library ...');
 
   await seedSystemLibrary(client);
+  await seedSystemTemplateAssignments(client);
   console.log(
     `  SYSTEM: ${DOCUMENT_TEMPLATE_LIBRARY.length} reference template(s) + v1 snapshot(s) [${DOCUMENT_TEMPLATE_LIBRARY.map((t) => t.slug).join(', ')}]`,
+  );
+  console.log(
+    `  SYSTEM: ${SYSTEM_DOCUMENT_TEMPLATE_ASSIGNMENTS.length} TENANT-tier binding(s) [${SYSTEM_DOCUMENT_TEMPLATE_ASSIGNMENTS.map((a) => `${a.visitTypeKey} -> ${a.documentTemplateSlug}`).join(', ')}]`,
   );
   console.log('  (tenant copies are provisioned by 26-tenant-reference-set)');
 };
