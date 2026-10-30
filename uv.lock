@@ -1782,6 +1782,7 @@ version = "0.1.0"
 source = { editable = "apps/harness" }
 dependencies = [
     { name = "boto3", marker = "sys_platform == 'darwin' or sys_platform == 'linux' or (extra == 'extra-3-stt-ml' and extra == 'extra-3-stt-nemo') or (extra == 'extra-3-stt-ml-gpu' and extra == 'extra-3-stt-nemo') or (extra == 'extra-3-stt-nemo' and extra == 'project-9-guardrail') or (extra == 'extra-7-harness-eval' and extra == 'extra-7-harness-eval-ragas') or (extra == 'extra-7-harness-eval-ragas' and extra == 'project-4-text')" },
+    { name = "cryptography", marker = "sys_platform == 'darwin' or sys_platform == 'linux' or (extra == 'extra-3-stt-ml' and extra == 'extra-3-stt-nemo') or (extra == 'extra-3-stt-ml-gpu' and extra == 'extra-3-stt-nemo') or (extra == 'extra-3-stt-nemo' and extra == 'project-9-guardrail') or (extra == 'extra-7-harness-eval' and extra == 'extra-7-harness-eval-ragas') or (extra == 'extra-7-harness-eval-ragas' and extra == 'project-4-text')" },
     { name = "fastapi", marker = "sys_platform == 'darwin' or sys_platform == 'linux' or (extra == 'extra-3-stt-ml' and extra == 'extra-3-stt-nemo') or (extra == 'extra-3-stt-ml-gpu' and extra == 'extra-3-stt-nemo') or (extra == 'extra-3-stt-nemo' and extra == 'project-9-guardrail') or (extra == 'extra-7-harness-eval' and extra == 'extra-7-harness-eval-ragas') or (extra == 'extra-7-harness-eval-ragas' and extra == 'project-4-text')" },
     { name = "hope-async-contract", marker = "sys_platform == 'darwin' or sys_platform == 'linux' or (extra == 'extra-3-stt-ml' and extra == 'extra-3-stt-nemo') or (extra == 'extra-3-stt-ml-gpu' and extra == 'extra-3-stt-nemo') or (extra == 'extra-3-stt-nemo' and extra == 'project-9-guardrail') or (extra == 'extra-7-harness-eval' and extra == 'extra-7-harness-eval-ragas') or (extra == 'extra-7-harness-eval-ragas' and extra == 'project-4-text')" },
     { name = "hope-env", marker = "sys_platform == 'darwin' or sys_platform == 'linux' or (extra == 'extra-3-stt-ml' and extra == 'extra-3-stt-nemo') or (extra == 'extra-3-stt-ml-gpu' and extra == 'extra-3-stt-nemo') or (extra == 'extra-3-stt-nemo' and extra == 'project-9-guardrail') or (extra == 'extra-7-harness-eval' and extra == 'extra-7-harness-eval-ragas') or (extra == 'extra-7-harness-eval-ragas' and extra == 'project-4-text')" },
@@ -1870,6 +1871,7 @@ requires-dist = [
     { name = "boto3-stubs", extras = ["bedrock-runtime", "bedrock"], marker = "extra == 'lint'", specifier = ">=1.43.72" },
     { name = "botocore-stubs", marker = "extra == 'dev'", specifier = ">=1.43.67" },
     { name = "botocore-stubs", marker = "extra == 'lint'", specifier = ">=1.43.67" },
+    { name = "cryptography", specifier = ">=48.0.1" },
     { name = "deepeval", marker = "extra == 'eval'", specifier = ">=4.1.8,<5" },
     { name = "fastapi", specifier = ">=0.141.1" },
     { name = "fastembed", marker = "extra == 'rag'", specifier = ">=0.4" },

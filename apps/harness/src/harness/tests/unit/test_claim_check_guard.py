@@ -44,6 +44,13 @@ _PRODUCTION_LIKE = ("production", "prod", "staging", "PRODUCTION", "Prod")
 def _clear(monkeypatch: pytest.MonkeyPatch) -> None:
     for var in _GUARD_ENV:
         monkeypatch.delenv(var, raising=False)
+    # TASK-1108: a deployed environment also requires Temporal payload encryption with Vault
+    # bootstrap config (pinned in temporal/test_task1108_client_factory.py). Satisfy it here
+    # so these cases isolate the claim-check guard.
+    monkeypatch.setenv("HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION", "on")
+    monkeypatch.setenv("VAULT_ADDR", "http://vault.test:8200")
+    monkeypatch.setenv("HARNESS_VAULT_ROLE_ID", "role")
+    monkeypatch.setenv("HARNESS_VAULT_SECRET_ID", "secret")
 
 
 class TestClaimCheckDeploymentGuard:

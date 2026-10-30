@@ -46,10 +46,10 @@ os.environ.setdefault("HARNESS_SERVICE_TOKEN", "")
 os.environ.setdefault("NODE_ENV", "test")
 
 from temporalio.client import Client  # noqa: E402
-from temporalio.contrib.pydantic import pydantic_data_converter  # noqa: E402
 from temporalio.worker import Worker  # noqa: E402
 
 from harness.temporal import activities  # noqa: E402
+from harness.temporal.client import build_data_converter  # noqa: E402
 from harness.temporal.models import (  # noqa: E402
     HarnessDocWorkflowInput,
     HarnessGateConfig,
@@ -166,7 +166,8 @@ async def main() -> int:
     server = HTTPServer(("127.0.0.1", GATEWAY_PORT), _Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
-    client = await Client.connect(TEMPORAL_TARGET, data_converter=pydantic_data_converter)
+    # TASK-1108: the harness converter factory — the payload codec when encryption is on.
+    client = await Client.connect(TEMPORAL_TARGET, data_converter=build_data_converter())
     consultation_id = f"live-{uuid.uuid4().hex[:8]}"
     tq = f"task687-{uuid.uuid4().hex[:8]}"
     recorder = StubRecorder()

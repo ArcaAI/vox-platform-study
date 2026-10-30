@@ -1,6 +1,6 @@
 {
   "$comment": "GENERATED FILE \u2014 DO NOT EDIT BY HAND. Produced by `pnpm env:python-surface` from the services' pydantic-settings declarations plus an AST scan of non-pydantic reads. `pnpm env:python-surface --check` fails when it is stale; `pnpm env:sync` consumes it to generate every apps/<svc>/.env.sample, turbo.json#globalEnv and the docs table.",
-  "distinctNames": 369,
+  "distinctNames": 381,
   "services": {
     "guardrail": {
       "port": 8863,
@@ -1689,6 +1689,150 @@
           "dataType": "string",
           "default": "harness-task-queue",
           "description": ""
+        },
+        {
+          "name": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "mode",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "on",
+          "description": "on | off \u2014 off only outside a deployed environment."
+        },
+        {
+          "name": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_DEK_MAX_PAYLOADS",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "dek_max_payloads",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 10000,
+          "description": ""
+        },
+        {
+          "name": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_DEK_TTL_SECONDS",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "dek_ttl_seconds",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 900,
+          "description": "A data key is retired after this many seconds or this many payloads, whichever first."
+        },
+        {
+          "name": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_KEY_NAME",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "key_name",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "hope-temporal",
+          "description": ""
+        },
+        {
+          "name": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_TRANSIT_MOUNT",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "transit_mount",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "transit",
+          "description": "Transit mount and key that wrap the payload data keys."
+        },
+        {
+          "name": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_UNWRAP_CACHE_SIZE",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "unwrap_cache_size",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 1000,
+          "description": "Bounded LRU of unwrapped data keys (decode of DEKs minted by other processes)."
+        },
+        {
+          "name": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_VAULT_TIMEOUT_S",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "vault_timeout_s",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 5.0,
+          "description": "Per-request Vault timeout (seconds); transient failures retry a bounded 3 times."
+        },
+        {
+          "name": "HARNESS_VAULT_ROLE_ID",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "vault_role_id",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "",
+          "description": "AppRole role id of the harness (`hope-harness`)."
+        },
+        {
+          "name": "HARNESS_VAULT_SECRET_ID",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "vault_secret_id",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": true,
+          "dataType": "secret",
+          "default": null,
+          "description": "AppRole secret id (raw \u2014 local dev / test)."
+        },
+        {
+          "name": "HARNESS_VAULT_WRAPPED_SECRET_ID",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "vault_wrapped_secret_id",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": true,
+          "dataType": "secret",
+          "default": null,
+          "description": "Response-wrapped AppRole secret id (production); unwrapped once at first login."
+        },
+        {
+          "name": "VAULT_ADDR",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "vault_addr",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "",
+          "description": "Vault server address (shared platform bootstrap variable)."
+        },
+        {
+          "name": "VAULT_CACERT",
+          "aliases": [],
+          "class": "TemporalPayloadEncryptionConfig",
+          "field": "vault_cacert",
+          "prefix": "HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_",
+          "required": false,
+          "secret": false,
+          "dataType": "string",
+          "default": "",
+          "description": "PEM CA bundle that signs Vault's TLS certificate; empty = the system trust store."
         }
       ]
     },

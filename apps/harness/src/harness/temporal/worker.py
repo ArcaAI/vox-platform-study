@@ -35,7 +35,7 @@ from harness.temporal.activities import (
     REASONING_ACTIVITIES,
     ping_activity,
 )
-from harness.temporal.client import get_temporal_client
+from harness.temporal.client import assert_payload_encryption_deployable, get_temporal_client
 from harness.temporal.compute_metering import (
     FLUSH_INTERVAL_S,
     ComputeMeteringInterceptor,
@@ -329,6 +329,10 @@ async def run_worker() -> None:
     warn_if_otel_enabled_flag_set()
 
     _assert_claim_check_store_is_deployable(settings)
+    # TASK-1108 OD-5 — a deployed worker never registers on the queue writing plaintext
+    # payloads. (`get_temporal_client` re-checks and applies the codec; the worker inherits
+    # the client's data converter, so it encrypts with the same codec as the API.)
+    assert_payload_encryption_deployable(settings)
 
     logger.info(
         "harness.worker.connecting",
