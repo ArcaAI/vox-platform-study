@@ -1376,6 +1376,9 @@ function digestOf(snapshot: NoteSourceSnapshot, mode: NotePlanMode, sections: re
   lines.push(
     `mode:${mode}`,
     `sections:${sections.map((s) => s.key).join(',')}`,
+    // TASK-1107 F2 — the section instructions the schema states; only when one is carried, so a
+    // plan without them keeps its digest.
+    ...(sections.some((s) => s.instruction) ? [`instructions:${sha256(JSON.stringify(sections.map((s) => [s.key, s.instruction ?? null])))}`] : []),
     `model:${snapshot.model.slug}:${snapshot.model.contextWindow}`,
     `background:${sha256(JSON.stringify(snapshot.background))}`,
     `results:${sha256(JSON.stringify(snapshot.results.map((r) => r.text)))}`,
@@ -2312,9 +2315,14 @@ export class NoteInputComposerService {
     if (!this.documentTemplates) return [];
     try {
       const resolved = await this.documentTemplates.resolveForGeneration(tenantId, slug ?? undefined);
+      // TASK-1107 F2 — each section's own instruction rides on its heading; the harness states it
+      // in that section's schema description. A blank one is no instruction.
       return (resolved.compiled?.checklist ?? [])
         .filter((entry) => entry.key && entry.title)
-        .map((entry) => ({ key: entry.key, title: entry.title }));
+        .map((entry) => {
+          const instruction = typeof entry.instruction === 'string' ? entry.instruction.trim() : '';
+          return { key: entry.key, title: entry.title, ...(instruction ? { instruction } : {}) };
+        });
     } catch (error) {
       this.logger.warn({
         message: 'Document template unresolved — planning against the note’s own headings',

@@ -84,6 +84,14 @@ describe('TASK-1045 — NotePlan v1 parity with the pinned fixture', () => {
     expect(plan.calls.flatMap((call) => call.sectionKeys)).toEqual(plan.headings.map((heading) => heading.key));
   });
 
+  it('TASK-1107 F2 — a heading may carry its template instruction; an empty one is refused', () => {
+    const plan = notePlanV1Schema.parse(fixture.notePlans.find((entry: { name: string }) => entry.name === 'template_section_instructions').plan);
+    expect(plan.headings.filter((heading) => heading.instruction).map((heading) => heading.key)).toEqual(['assessment', 'plan']);
+    const withInstruction = (instruction: string) => ({ ...fixture.notePlans[0].plan, headings: [{ key: 'plan', title: 'Plan', instruction }] });
+    expect(notePlanV1Schema.safeParse(withInstruction('Today only.')).success).toBe(true);
+    expect(notePlanV1Schema.safeParse(withInstruction('')).success).toBe(false);
+  });
+
   it('states the same conventions as the fixture', () => {
     const c = fixture.conventions;
     expect([...NOTE_BLOCK_ROLES]).toEqual(c.blockOrder);

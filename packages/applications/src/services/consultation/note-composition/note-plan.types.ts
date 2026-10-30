@@ -165,7 +165,18 @@ export const noteBlockSchema = z
   })
   .strict();
 
-export const noteHeadingSchema = z.object({ key: z.string(), title: z.string() }).strict();
+export const noteHeadingSchema = z
+  .object({
+    key: z.string(),
+    title: z.string(),
+    /**
+     * TASK-1107 F2 — the Document template's instruction for this section, when it declares one; the
+     * harness states it in the section's schema description. Absent on a plan planned against the
+     * note's own headings, and on every plan composed before it.
+     */
+    instruction: z.string().min(1).optional(),
+  })
+  .strict();
 
 /**
  * TASK-1047 FC-4 — the governance of the plan's system message, snake_case exactly as `apps/text`

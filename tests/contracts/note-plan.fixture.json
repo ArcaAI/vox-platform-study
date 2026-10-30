@@ -1060,6 +1060,198 @@
           ]
         }
       }
+    },
+    {
+      "name": "template_section_instructions",
+      "plan": {
+        "schema": "hope.note_plan.v1",
+        "planId": "0199a000-0000-7000-8000-000000001107",
+        "consultationId": "0199a000-0000-7000-8000-0000000000c1",
+        "tenantId": "0199a000-0000-7000-8000-0000000000e1",
+        "inputDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "mode": "final",
+        "model": {
+          "slug": "gemma-4-e2b",
+          "wireModelId": "gemma-4-e2b-it-qat",
+          "provider": "lmstudio",
+          "contextWindow": 32768
+        },
+        "budget": {
+          "contextWindow": 32768,
+          "singlePassRatio": 0.6,
+          "safetyTokens": 512,
+          "inputTokens": 1880,
+          "tokenizer": {
+            "mode": "exact",
+            "id": "lmstudio:gemma-4-e2b-it-qat"
+          },
+          "strategy": "single_pass",
+          "reductions": []
+        },
+        "sources": {
+          "encounters": [
+            {
+              "seq": 1,
+              "visitType": "new-visit",
+              "segmentCount": 3,
+              "rendered": "verbatim"
+            },
+            {
+              "seq": 2,
+              "visitType": "re-visit",
+              "segmentCount": 2,
+              "rendered": "verbatim"
+            }
+          ],
+          "results": [
+            {
+              "contextItemId": "0199a000-0000-7000-8000-0000000000a1",
+              "versionNumber": 1
+            }
+          ],
+          "attachmentTranscripts": [],
+          "draft": null,
+          "preSummary": {
+            "contextItemId": "0199a000-0000-7000-8000-0000000000b1",
+            "versionNumber": 1
+          }
+        },
+        "system": "You write the clinical case note for this consultation in English from the sources below. Cite every statement with its source label.",
+        "blocks": [
+          {
+            "key": "pre_summary",
+            "role": "pre_summary",
+            "label": "Pre-summary",
+            "content": "Known type 2 diabetes on metformin.",
+            "tokens": 12
+          },
+          {
+            "key": "encounter_1",
+            "role": "encounter_transcript",
+            "label": "Encounter 1 transcript (new-visit)",
+            "content": "[S1 E1 Doctor 00:04] What brings you in today?\n[S2 E1 Patient 00:09] Chest tightness for two days.\n[S3 E1 Doctor 01:12] I am sending you for an ECG and troponin.",
+            "tokens": 52
+          },
+          {
+            "key": "results",
+            "role": "results",
+            "label": "Results",
+            "content": "[R1] Troponin 12 ng/L (normal).",
+            "tokens": 11
+          },
+          {
+            "key": "encounter_2",
+            "role": "encounter_transcript",
+            "label": "Encounter 2 transcript (re-visit)",
+            "content": "[S4 E2 Doctor 00:02] Your ECG and troponin are normal.\n[S5 E2 Doctor 00:40] Increase metformin to 1000 mg twice daily and review in four weeks.",
+            "tokens": 41
+          }
+        ],
+        "headings": [
+          {
+            "key": "subjective",
+            "title": "Subjective"
+          },
+          {
+            "key": "objective",
+            "title": "Objective"
+          },
+          {
+            "key": "assessment",
+            "title": "Assessment",
+            "instruction": "Today's transcript only. The working or confirmed diagnosis, by name."
+          },
+          {
+            "key": "plan",
+            "title": "Plan",
+            "instruction": "- SOURCE: today's transcript only.\n* Treatment Orders*\n- Medications prescribed with: Name, Dosage, Route, Duration\n* Investigations Ordered*\n- List all tests/imaging with brief rationale.\n* Follow-up Arrangements*\n- Next review interval; Specialist referrals (if any)."
+          }
+        ],
+        "calls": [
+          {
+            "callId": "c1",
+            "sectionKeys": [
+              "subjective",
+              "objective",
+              "assessment",
+              "plan"
+            ],
+            "directive": "Write all sections: Subjective, Objective, Assessment, Plan.",
+            "maxTokens": 1792,
+            "promptTokens": 1880
+          }
+        ],
+        "coverage": {
+          "criticalFacts": [
+            {
+              "factId": "E2-F2",
+              "encounterSeq": 2,
+              "key": "med:metformin",
+              "kind": "dose_change",
+              "anchors": [
+                "metformin"
+              ],
+              "numbers": [
+                {
+                  "value": "1000",
+                  "unit": "mg"
+                }
+              ],
+              "citations": [
+                "S5"
+              ]
+            },
+            {
+              "factId": "E2-F3",
+              "encounterSeq": 2,
+              "key": "follow_up:review",
+              "kind": "follow_up",
+              "anchors": [
+                "review",
+                "four weeks"
+              ],
+              "numbers": [],
+              "citations": [
+                "S5"
+              ]
+            }
+          ],
+          "sourceIds": {
+            "S1": {
+              "id": "0199a000-0000-7000-8000-000000000051",
+              "v": 1,
+              "kind": "segment"
+            },
+            "S2": {
+              "id": "0199a000-0000-7000-8000-000000000052",
+              "v": 1,
+              "kind": "segment"
+            },
+            "S3": {
+              "id": "0199a000-0000-7000-8000-000000000053",
+              "v": 1,
+              "kind": "segment"
+            },
+            "S4": {
+              "id": "0199a000-0000-7000-8000-000000000054",
+              "v": 1,
+              "kind": "segment"
+            },
+            "S5": {
+              "id": "0199a000-0000-7000-8000-000000000055",
+              "v": 2,
+              "kind": "segment"
+            },
+            "R1": {
+              "id": "0199a000-0000-7000-8000-0000000000a1",
+              "v": 1,
+              "kind": "result"
+            }
+          },
+          "repairPasses": 1
+        },
+        "preserve": null
+      }
     }
   ],
   "coverageResults": [
