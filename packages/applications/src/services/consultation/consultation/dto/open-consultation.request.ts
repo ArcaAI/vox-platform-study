@@ -1,7 +1,6 @@
-import { IsString, IsOptional, IsDateString, IsObject, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { IsString, IsOptional, IsDateString, IsObject, IsNotEmpty, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { WORKFLOW_DEFINITION_SLUG_PATTERN } from '@arcaai/workflow-contract';
-import { DOCUMENT_TEMPLATE_SLUG_PATTERN } from '@arcaai/domains';
 
 /**
  * TASK-933 — the platform's own id GRAMMAR (8-4-4-4-12 hex), NOT `@IsUUID()`.
@@ -120,7 +119,9 @@ export class OpenConsultationRequest {
   })
   @ValidateIf((_object, value) => value !== null && value !== undefined)
   @IsString()
-  @Matches(DOCUMENT_TEMPLATE_SLUG_PATTERN, { message: 'documentTemplateSlug must be 2-48 lowercase alphanumerics or _' })
+  // A reference to an existing template; selectability is the service's check (TEMPLATE_NOT_SELECTABLE).
+  @IsNotEmpty()
+  @MaxLength(128)
   documentTemplateSlug?: string | null;
 
   /**

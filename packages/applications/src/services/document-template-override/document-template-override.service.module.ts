@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { CommonServiceModule } from '../baseServices';
 import { ConfigResolverModule } from '../config-resolver/config-resolver.module';
+import { ExpectedNoteTemplateModule } from '../consultation/note-composition/expected-note-template.module';
 import {
   DocumentTemplateAssignmentSelfService,
   IDocumentTemplateAssignmentSelfService,
@@ -23,7 +24,7 @@ import { IDocumentTemplateOverrideService } from './IDocumentTemplateOverrideSer
  */
 @Global()
 @Module({
-  imports: [CommonServiceModule, CoreDatabaseModule, ConfigResolverModule],
+  imports: [CommonServiceModule, CoreDatabaseModule, ConfigResolverModule, ExpectedNoteTemplateModule],
   providers: [
     DocumentTemplateOverrideService,
     { provide: IDocumentTemplateOverrideService, useExisting: DocumentTemplateOverrideService },

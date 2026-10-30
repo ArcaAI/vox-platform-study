@@ -284,6 +284,8 @@ export interface DocumentTemplateAssignmentResolution {
   resolvedVia: ResolvedVia;
   /** `''` when an "any visit type" row matched; null for non-row sources. */
   matchedVisitTypeKey?: string | null;
+  /** The department the matched row was bound to: set for the doctor's department binding and the department row; null otherwise. */
+  matchedDepartmentId?: string | null;
   visitTypeKey: string;
   /** Conformance would be enforced for this source. */
   enforced: boolean;

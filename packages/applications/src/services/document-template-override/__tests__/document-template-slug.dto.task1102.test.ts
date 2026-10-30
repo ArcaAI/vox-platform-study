@@ -31,8 +31,14 @@ describe.each([
     expect('documentTemplateSlug' in (plainToInstance(Dto as never, { ...base }) as object)).toBe(false);
   });
 
-  it('refuses a value that could never name a template', () => {
-    for (const bad of ['Bad Slug', 'x', 42, '']) expect(errorsFor({ documentTemplateSlug: bad }).length).toBeGreaterThan(0);
+  // A slug is a REFERENCE (browser pass, 2026-10-30): any non-empty bounded string passes the DTO, and the
+  // service decides whether it names a selectable template. Seeded tenants hold hyphenated slugs.
+  it('refuses a value that is not a non-empty bounded string', () => {
+    for (const bad of [42, '', 'x'.repeat(129)]) expect(errorsFor({ documentTemplateSlug: bad }).length).toBeGreaterThan(0);
+  });
+
+  it('accepts an existing hyphenated slug (the service checks selectability)', () => {
+    expect(errorsFor({ documentTemplateSlug: 'arcaai-surg-soap-new-visit' })).toEqual([]);
   });
 
   it('is declared on the class (forbidNonWhitelisted would otherwise reject the body)', () => {

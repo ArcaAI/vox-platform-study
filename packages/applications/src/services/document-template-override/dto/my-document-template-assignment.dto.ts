@@ -1,6 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
-import { DOCUMENT_TEMPLATE_SLUG_PATTERN } from '@arcaai/domains';
 
 /** The 36-character hyphenated hex id every platform row carries (UUIDv7 included). */
 const PLATFORM_ID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -37,8 +36,9 @@ export class PutMyDocumentTemplateAssignmentRequest {
   @ApiProperty({ description: 'Slug of a servable document template of this tenant.', example: 'surg_soap_new_visit' })
   @IsString()
   @IsNotEmpty()
-  @MaxLength(48)
-  @Matches(DOCUMENT_TEMPLATE_SLUG_PATTERN, { message: 'documentTemplateSlug must be 2-48 lowercase alphanumerics or _' })
+  // A REFERENCE to an existing template, not a new slug: existence and servability are checked by the
+  // service (400 DOCUMENT_TEMPLATE_NOT_SERVABLE). Seeded tenants hold hyphenated slugs.
+  @MaxLength(128)
   documentTemplateSlug!: string;
 }
 

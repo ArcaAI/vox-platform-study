@@ -390,3 +390,36 @@ describe('getWritingStyle (GET :id/writing-style) — never text', () => {
     await expect(make(false).getWritingStyle(CONSULTATION)).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
 });
+
+// TASK-1102 browser pass (2026-10-30): the read route must show the template the NOTE will use.
+// Generation resolves through ExpectedNoteTemplateService, which supplies the governing workflow's
+// tier and visit-branch slug (OD-1 D); calling the raw resolver without them let a tenant row beat
+// the department workflow's template in the provenance chip while generation used the workflow's.
+describe('getResolvedTemplate uses the generation path when it is wired', () => {
+  it('delegates to ExpectedNoteTemplateService.resolutionForConsultation', async () => {
+    const fromWorkflow = {
+      templateId: 't-surg',
+      slug: 'arcaai-surg-soap-new-visit',
+      versionNumber: 1,
+      documentTemplateVersionId: 'v1',
+      compiled: { responseFormat: {}, sectionKeys: [] },
+      resolvedFrom: 'department',
+      resolvedVia: 'workflow',
+      matchedVisitTypeKey: null,
+      matchedDepartmentId: null,
+      visitTypeKey: 'new-visit',
+      name: 'Surgery new visit',
+      overrideSlug: null,
+      enforced: true,
+    };
+    const expected = { resolutionForConsultation: vi.fn().mockResolvedValue({ resolved: fromWorkflow, workflowDefinitionSlug: 'arcaai-surg-consultation' }) };
+    const service = make();
+    (service as unknown as { expectedNoteTemplates?: unknown }).expectedNoteTemplates = expected;
+
+    const result = await service.getResolvedTemplate(CONSULTATION);
+
+    expect(expected.resolutionForConsultation).toHaveBeenCalledTimes(1);
+    expect(resolution.resolveForConsultation).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ slug: 'arcaai-surg-soap-new-visit', resolvedFrom: 'department', resolvedVia: 'workflow' });
+  });
+});

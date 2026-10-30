@@ -1,5 +1,4 @@
-import { ArrayMaxSize, IsString, IsOptional, IsBoolean, IsObject, IsArray, Matches, ValidateIf } from 'class-validator';
-import { DOCUMENT_TEMPLATE_SLUG_PATTERN } from '@arcaai/domains';
+import { ArrayMaxSize, IsString, IsOptional, IsBoolean, IsObject, IsArray, IsNotEmpty, MaxLength, ValidateIf } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class GenerateSummaryRequest {
@@ -40,7 +39,9 @@ export class GenerateSummaryRequest {
   })
   @ValidateIf((_object, value) => value !== null && value !== undefined)
   @IsString()
-  @Matches(DOCUMENT_TEMPLATE_SLUG_PATTERN, { message: 'documentTemplateSlug must be 2-48 lowercase alphanumerics or _' })
+  // A reference to an existing template; selectability is the service's check (TEMPLATE_NOT_SELECTABLE).
+  @IsNotEmpty()
+  @MaxLength(128)
   documentTemplateSlug?: string | null;
 
   @ApiPropertyOptional({ description: 'Include Named Entity Recognition' })

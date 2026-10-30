@@ -103,8 +103,10 @@ describe('winningStep', () => {
     [{ resolvedFrom: 'department', resolvedVia: 'workflow' }, 'department-workflow'],
     [{ resolvedFrom: 'tenant', resolvedVia: 'binding' }, 'tenant-row'],
     [{ resolvedFrom: 'tenant', resolvedVia: 'workflow' }, 'tenant-workflow'],
-    [{ resolvedFrom: 'default', resolvedVia: 'tenant-default' }, 'tenant-default'],
-    [{ resolvedFrom: 'none', resolvedVia: 'builtin' }, 'builtin'],
+    // The pairs the resolver actually emits (document-template-resolution.service.ts): the tenant
+    // default is tier `tenant` via `tenant-default`; the built-in floor is tier `default` via `builtin`.
+    [{ resolvedFrom: 'tenant', resolvedVia: 'tenant-default' }, 'tenant-default'],
+    [{ resolvedFrom: 'default', resolvedVia: 'builtin' }, 'builtin'],
     [{ resolvedFrom: 'explicit', resolvedVia: 'choice' }, 'explicit'],
   ] as const)('maps %j to %s', (partial, expected) => {
     expect(winningStep(resolution(partial), [], { doctorId: '', departmentId: '' })).toBe(expected);
@@ -118,6 +120,14 @@ describe('winningStep', () => {
     const withGeneralRow = [row({ scope: 'DOCTOR', scopeId: 'u-1', departmentId: null, visitTypeKey: 'new-visit', documentTemplateSlug: 'cardio' })];
     expect(winningStep(doctorWon, withDepartmentRow, { doctorId: 'u-1', departmentId: 'd-1' })).toBe('doctor-department');
     expect(winningStep(doctorWon, withGeneralRow, { doctorId: 'u-1', departmentId: 'd-1' })).toBe('doctor-general');
+  });
+
+  it('prefers the server-reported matchedDepartmentId over the loaded-row lookup', () => {
+    const viaDepartment = resolution({ resolvedFrom: 'doctor', resolvedVia: 'binding', matchedDepartmentId: 'd-1' });
+    const viaGeneral = resolution({ resolvedFrom: 'doctor', resolvedVia: 'binding', matchedDepartmentId: null });
+
+    expect(winningStep(viaDepartment, [], { doctorId: 'u-1', departmentId: 'd-1' })).toBe('doctor-department');
+    expect(winningStep(viaGeneral, [], { doctorId: 'u-1', departmentId: 'd-1' })).toBe('doctor-general');
   });
 });
 

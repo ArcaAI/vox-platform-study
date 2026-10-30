@@ -135,8 +135,16 @@ export function winningStep(
   context: { doctorId: string; departmentId: string },
 ): ResolutionStepId {
   const { resolvedFrom, resolvedVia } = resolution;
+  // `via` first: the resolver tags the tenant default as tier `tenant` and the built-in floor as tier
+  // `default`, so the tier alone cannot tell steps 6, 8 and 9 apart.
+  if (resolvedVia === 'builtin') return 'builtin';
+  if (resolvedVia === 'tenant-default') return 'tenant-default';
   if (resolvedFrom === 'explicit') return 'explicit';
   if (resolvedFrom === 'doctor') {
+    // The server names the department the matched row was bound to; prefer it when present.
+    if (resolution.matchedDepartmentId !== undefined) {
+      return resolution.matchedDepartmentId ? 'doctor-department' : 'doctor-general';
+    }
     // The response does not say whether the matched row was the department-specific or the general one; the
     // loaded bindings do, so look the row up rather than guess.
     const specific = assignments.some(
@@ -152,7 +160,6 @@ export function winningStep(
   }
   if (resolvedFrom === 'department') return resolvedVia === 'workflow' ? 'department-workflow' : 'department-row';
   if (resolvedFrom === 'tenant') return resolvedVia === 'workflow' ? 'tenant-workflow' : 'tenant-row';
-  if (resolvedFrom === 'default') return 'tenant-default';
   return 'builtin';
 }
 

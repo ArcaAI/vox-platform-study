@@ -39,7 +39,9 @@ import {
   readDocumentTemplateOverride,
   withDocumentTemplateOverride,
   type PersonalizationSubject,
+  type ResolvedConsultationTemplate,
 } from '../personalization/contracts';
+import { ExpectedNoteTemplateService } from '../consultation/note-composition/expected-note-template.service';
 import { LifecycleConflictCode } from '../consultation/lifecycle/lifecycle-errors';
 import {
   ConsultationDocumentTemplateResponse,
@@ -86,6 +88,9 @@ export class DocumentTemplateOverrideService extends BaseService implements IDoc
     @Optional() @Inject(IEffectiveDepartmentService) private readonly effectiveDepartment?: IEffectiveDepartmentService,
     @Optional() @Inject(IDocumentTemplateResolutionService) private readonly resolution?: IDocumentTemplateResolutionService,
     @Optional() @Inject(IWritingStyleResolutionService) private readonly writingStyle?: IWritingStyleResolutionService,
+    // TASK-1102 browser pass: the generation path's resolution (governing workflow tier + visit-branch
+    // slug, OD-1 D), so the read route and the sectionKeys check see the template the note will use.
+    @Optional() private readonly expectedNoteTemplates?: ExpectedNoteTemplateService,
   ) {
     super(eventEmitter, clsService, ResourceType.Consultation);
   }
@@ -211,7 +216,7 @@ export class DocumentTemplateOverrideService extends BaseService implements IDoc
         this.logger.warn({ message: 'Template resolver not wired; partial-regenerate template check skipped', consultationId: consultation.id });
         return;
       }
-      effective = (await this.resolution.resolveForConsultation(this.subjectOf(consultation, metadataAfter))).slug;
+      effective = (await this.resolveAsGeneration(consultation, metadataAfter)).slug;
     }
     if (effective === stamped) return;
 
@@ -227,7 +232,7 @@ export class DocumentTemplateOverrideService extends BaseService implements IDoc
 
   async getResolvedTemplate(consultationId: string): Promise<ConsultationDocumentTemplateResponse> {
     const consultation = await this.loadOwned(consultationId);
-    const resolved = await this.wired(this.resolution, 'Document template resolution').resolveForConsultation(this.subjectOf(consultation));
+    const resolved = await this.resolveAsGeneration(consultation);
     return {
       slug: resolved.slug,
       name: resolved.name ?? null,
@@ -328,6 +333,28 @@ export class DocumentTemplateOverrideService extends BaseService implements IDoc
       parentConsultationId: consultation.parentConsultationId,
       metadata,
     });
+  }
+
+  /**
+   * The template the NOTE will use: the generation path's resolution when it is wired (it supplies
+   * the governing workflow's tier and visit-branch slug), else the raw resolver without a workflow.
+   */
+  private async resolveAsGeneration(
+    consultation: ConsultationEntity,
+    metadata: unknown = consultation.metadata,
+  ): Promise<ResolvedConsultationTemplate> {
+    if (this.expectedNoteTemplates) {
+      const viaGeneration = await this.expectedNoteTemplates.resolutionForConsultation({
+        id: consultation.id,
+        tenantId: consultation.tenantId,
+        doctorId: consultation.doctorId,
+        departmentId: consultation.departmentId,
+        parentConsultationId: consultation.parentConsultationId,
+        metadata,
+      });
+      if (viaGeneration) return viaGeneration.resolved;
+    }
+    return this.wired(this.resolution, 'Document template resolution').resolveForConsultation(this.subjectOf(consultation, metadata));
   }
 
   /** The consultation, or 404 for a miss AND for another tenant's row (404-over-403). */
