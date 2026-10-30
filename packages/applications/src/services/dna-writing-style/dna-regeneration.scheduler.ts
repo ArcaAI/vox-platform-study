@@ -56,7 +56,8 @@ export interface DnaRegenerationRunResult {
   at: string;
   queued: number;
   skipped: DnaRegenerationSkipCounts;
-  jobs: Array<{ doctorId: string; jobId: string }>;
+  /** TASK-1102 — `departmentId` is present for a department profile, absent for the general one. */
+  jobs: Array<{ doctorId: string; jobId: string; departmentId?: string }>;
   errors: string[];
 }
 
@@ -219,27 +220,36 @@ export class DnaRegenerationScheduler implements OnModuleInit, OnModuleDestroy {
       errors: [],
     };
 
-    // Latest report per doctor in THIS tenant (explicit tenant: the tick has no request CLS).
+    // Latest report per OWNER in THIS tenant (explicit tenant: the tick has no request CLS).
+    // TASK-1102 (OD-9) — an owner is (doctor, department profile); `null` = the general profile.
     const reports = await this.dnaReportRepository.findAll({
       filters: { tenantId, isLatest: true, resourceStatus: ResourceStatusType.ENABLED },
     } as never);
-    const latestAt = new Map<string, Date>();
+    const owners = new Map<string, { doctorId: string; departmentId: string | null; latestAt: Date | null }>();
+    const ownerKey = (doctorId: string, departmentId: string | null): string => `${doctorId}\u0000${departmentId ?? ''}`;
     for (const report of reports ?? []) {
       if (!report?.doctorId) continue;
+      const departmentId = report.departmentId ?? null;
+      const key = ownerKey(report.doctorId, departmentId);
       const at = report.createdAt ? new Date(report.createdAt) : new Date(0);
-      const seen = latestAt.get(report.doctorId);
-      if (!seen || at > seen) latestAt.set(report.doctorId, at);
+      const seen = owners.get(key);
+      if (!seen || (seen.latestAt && at > seen.latestAt)) owners.set(key, { doctorId: report.doctorId, departmentId, latestAt: at });
     }
+    // A clinician with fresh samples and no profile at all starts their GENERAL profile.
     const withSamples = this.sampleRepository ? await this.sampleRepository.findDoctorIdsWithUnconsumedSince(tenantId, new Date(0)) : [];
-    const doctorIds = [...new Set([...latestAt.keys(), ...withSamples])].sort();
+    const doctorsWithProfiles = new Set([...owners.values()].map((owner) => owner.doctorId));
+    for (const doctorId of withSamples) {
+      if (!doctorsWithProfiles.has(doctorId)) owners.set(ownerKey(doctorId, null), { doctorId, departmentId: null, latestAt: null });
+    }
+    const ordered = [...owners.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, owner]) => owner);
 
     const isoWeek = isoWeekKey(now, config.timeZone);
     let spendable: boolean | null = null;
     let index = 0;
 
-    for (const doctorId of doctorIds) {
+    for (const { doctorId, departmentId, latestAt } of ordered) {
       try {
-        const since = latestAt.get(doctorId) ?? new Date(now.getTime() - NO_REPORT_WINDOW_MS);
+        const since = latestAt ?? new Date(now.getTime() - NO_REPORT_WINDOW_MS);
         const fresh = this.sampleRepository ? await this.sampleRepository.countUnconsumedSince(tenantId, doctorId, since) : 0;
         if (fresh === 0) {
           result.skipped.noFeedback++;
@@ -250,7 +260,9 @@ export class DnaRegenerationScheduler implements OnModuleInit, OnModuleDestroy {
           continue;
         }
         // DNA fails closed: no resolver ⇒ the opt-in cannot be read ⇒ do not learn.
-        const gate = this.configResolver ? await this.configResolver.resolveEffectiveDnaStyleEnabled({ tenantId, doctorId }) : null;
+        const gate = this.configResolver
+          ? await this.configResolver.resolveEffectiveDnaStyleEnabled(departmentId ? { tenantId, doctorId, departmentId } : { tenantId, doctorId })
+          : null;
         if (!gate?.effective) {
           result.skipped.optedOut++;
           continue;
@@ -261,7 +273,10 @@ export class DnaRegenerationScheduler implements OnModuleInit, OnModuleDestroy {
           continue;
         }
 
-        const idempotencyKey = `dna-regen:${tenantId}:${doctorId}:${isoWeek}`;
+        // The general profile keeps the pre-1102 key, so an in-flight week is not re-queued on deploy.
+        const idempotencyKey = departmentId
+          ? `dna-regen:${tenantId}:${doctorId}:${departmentId}:${isoWeek}`
+          : `dna-regen:${tenantId}:${doctorId}:${isoWeek}`;
         const jobId = idempotencyKey.replace(/:/g, '_');
         if (await this.dnaQueue.getJob(jobId)) continue; // already queued this week
 
@@ -273,9 +288,10 @@ export class DnaRegenerationScheduler implements OnModuleInit, OnModuleDestroy {
           isRegeneration: true,
           origin: 'scheduler',
           idempotencyKey,
+          ...(departmentId ? { departmentId } : {}),
         };
         await this.dnaQueue.add(JobQueue.GenerateDnaReport, payload, { jobId, delay: index * config.jobDelayMs });
-        result.jobs.push({ doctorId, jobId });
+        result.jobs.push(departmentId ? { doctorId, jobId, departmentId } : { doctorId, jobId });
         result.queued++;
         index++;
       } catch (error) {

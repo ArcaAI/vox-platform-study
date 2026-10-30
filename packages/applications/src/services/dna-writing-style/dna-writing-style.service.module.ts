@@ -25,6 +25,7 @@ import { RedisCacheModule } from '../baseServices/redis/redis-cache.module';
 import { DnaMemoryStore } from './dna-memory.store';
 import { DnaMemoryCaptureService } from './dna-memory-capture.service';
 import { DnaMemoryAdminService } from './dna-memory-admin.service';
+import { WritingStyleResolutionModule } from './resolution/writing-style-resolution.module';
 
 @Module({
   imports: [
@@ -73,6 +74,8 @@ import { DnaMemoryAdminService } from './dna-memory-admin.service';
     // schedule route uses), and Redis for the scheduler's per-tenant last-run record.
     EffectiveSettingsModule,
     RedisCacheModule.register(),
+    // TASK-1102 (AC-9) — the writing-style tier chain behind `getEffectiveStyleText` (sync path).
+    WritingStyleResolutionModule,
   ],
   providers: [
     DnaWritingStyleService,

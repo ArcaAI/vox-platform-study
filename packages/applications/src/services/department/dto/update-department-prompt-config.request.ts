@@ -19,7 +19,16 @@ export class UpdateDepartmentPromptConfigRequest {
 
   // Default DNA writing-style prompt template id for the
   // department. Loose string ref (parity with the sibling *PromptId slots).
-  @ApiPropertyOptional({ description: 'Default DNA writing-style prompt template ID' })
+  //
+  // TASK-1102 (OD-10, AC-16 migration 3) — DEPRECATED. Nothing reads it at runtime: a department's
+  // writing style is its DnaHouseStyle (`admin/dna-writing-styles/house-styles`). Still accepted
+  // and stored for one release, then removed with the column (deprecation register).
+  /** @deprecated TASK-1102 — use a DEPARTMENT `DnaHouseStyle`; removed after one release. */
+  @ApiPropertyOptional({
+    description:
+      'DEPRECATED (TASK-1102): never read at runtime. A department writing style is now a department house style (`admin/dna-writing-styles/house-styles`). Accepted for one release, then removed.',
+    deprecated: true,
+  })
   @IsOptional()
   @IsString()
   dnaWritingStylePromptId?: string;

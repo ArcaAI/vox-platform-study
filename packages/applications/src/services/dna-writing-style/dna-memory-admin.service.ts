@@ -79,12 +79,21 @@ export class DnaMemoryAdminService extends BaseService {
       this.sampleRepository.summarizeByDoctor(tenantId),
       this.reportRepository.findAll({ filters: { tenantId, isLatest: true, resourceStatus: ResourceStatusType.ENABLED } } as never),
     ]);
-    const latest = new Map<string, { id: string; at: Date }>();
+    // TASK-1102 — a clinician may hold a latest report per department profile. Still ONE row per
+    // clinician: `latestReportId` prefers the GENERAL profile (null department — what every
+    // department without its own falls back to), else the newest; `at` is the newest of them all.
+    const latest = new Map<string, { id: string; at: Date; general: boolean }>();
     for (const report of reports ?? []) {
       if (!report?.doctorId) continue;
       const at = new Date(report.createdAt ?? 0);
+      const general = !report.departmentId;
       const seen = latest.get(report.doctorId);
-      if (!seen || at > seen.at) latest.set(report.doctorId, { id: report.id, at });
+      if (!seen) {
+        latest.set(report.doctorId, { id: report.id, at, general });
+        continue;
+      }
+      const id = general && !seen.general ? report.id : !general && seen.general ? seen.id : at > seen.at ? report.id : seen.id;
+      latest.set(report.doctorId, { id, at: at > seen.at ? at : seen.at, general: seen.general || general });
     }
     const byDoctor = new Map(memory.map((m) => [m.doctorId, m]));
     const doctorIds = [...new Set([...byDoctor.keys(), ...latest.keys()])].sort();

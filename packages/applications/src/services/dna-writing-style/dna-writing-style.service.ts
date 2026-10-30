@@ -11,6 +11,7 @@ import {
   AiCostBasis,
   AiDeploymentKind,
   AiUsageUnit,
+  ConsultationRepository,
   DnaSampleSource,
   DnaWritingStyleReportRepository,
   DnaWritingStyleVersionRepository,
@@ -61,6 +62,7 @@ import { SecretsService } from '../baseServices/_meta/secrets';
 import { BaseService, encryptPhiFields } from '../../common';
 import { assertUserBelongsToTenant } from '../../common/tenant-guards';
 import { IActiveUserContext } from '../../interfaces';
+import { IWritingStyleResolutionService, PersonalizationErrorCode } from '../personalization/contracts';
 
 /** TASK-974 §4.1 — what a caller may say a writing sample IS. Explainability only; never a gate. */
 export type DnaWritingSampleKind = 'CASE_NOTE' | 'WORK_NOTE' | 'OTHER';
@@ -125,6 +127,11 @@ export interface GenerateDnaReportJobPayload {
   sampleIds?: string[];
   /** TASK-1034 — the scheduler's logical idempotency key, `dna-regen:<tenant>:<doctor>:<isoWeek>`. */
   idempotencyKey?: string;
+  /**
+   * TASK-1102 (OD-8, OD-9) — which of the doctor's profiles the job builds. Absent/null = the
+   * doctor's GENERAL profile; a value is one of the doctor's departments (validated at enqueue).
+   */
+  departmentId?: string | null;
 }
 
 export interface DnaReportJobResult {
@@ -194,6 +201,11 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
     @Optional() @Inject(DnaMemoryStore) private readonly memoryStore?: DnaMemoryStore,
     // TASK-1057 — the platform reason policy for `dnaSettings.update`. Optional + trailing.
     @Optional() @Inject(ActionConfirmationService) private readonly confirmations?: ActionConfirmationService,
+    // TASK-1102 — the writing-style tier chain (AC-9) behind the sync style accessor, and the
+    // consultation read that supplies its department. Optional + trailing for fixture arity; absent
+    // ⇒ the pre-1102 "doctor's latest report" read.
+    @Optional() @Inject(IWritingStyleResolutionService) private readonly writingStyleResolution?: IWritingStyleResolutionService,
+    @Optional() @Inject(ConsultationRepository) private readonly consultationRepository?: ConsultationRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.DnaWritingStyleReport);
   }
@@ -223,6 +235,7 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
     }
 
     await assertUserBelongsToTenant(this.userRoleAssignmentRepository, this.userDepartmentRepository, this.userRepository, doctorId, tenantId);
+    const departmentId = await this.resolveProfileDepartment(tenantId, doctorId, dto.departmentId);
 
     // TASK-974 §9.2 — the allowance and the ceiling, BEFORE anything is queued.
     await this.assertMaySpend(tenantId);
@@ -239,6 +252,8 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
       // Only carry sourceIds when the caller seeded from history;
       // keeps the legacy payload shape unchanged for plain generations.
       ...(dto.sourceIds && dto.sourceIds.length > 0 ? { sourceIds: dto.sourceIds } : {}),
+      // TASK-1102 — only a department profile carries the key; the general profile keeps the old shape.
+      ...(departmentId ? { departmentId } : {}),
       // L5/F7 — which surface asked. `GenerateDnaReportJobPayload` declares three origins and
       // only `ingest` was stamped, so a profile a clinician asked for themselves carried no
       // provenance at all.
@@ -302,6 +317,7 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
 
     const doctorId = await this.resolveIngestClinician(dto.clinicianUserId, caller, tenantId);
     await assertUserBelongsToTenant(this.userRoleAssignmentRepository, this.userDepartmentRepository, this.userRepository, doctorId, tenantId);
+    const departmentId = await this.resolveProfileDepartment(tenantId, doctorId, dto.departmentId);
 
     this.assertParsableWrittenAt(dto.items);
 
@@ -403,6 +419,7 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
       origin: 'ingest',
       requestedBy: { credentialClass: caller.credentialClass, principalId: caller.principalId },
       ...(memory.ids.length > 0 ? { sampleIds: memory.ids } : {}),
+      ...(departmentId ? { departmentId } : {}),
     };
 
     await this.dnaQueue.add(JobQueue.GenerateDnaReport, payload, { jobId });
@@ -772,7 +789,7 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
    * report/style, or the secrets backend is unwired, so callers can treat DNA as
    * purely additive.
    */
-  async getEffectiveStyleText(doctorId: string, explicitTenantId?: string): Promise<string | null> {
+  async getEffectiveStyleText(doctorId: string, explicitTenantId?: string, options?: { consultationId?: string | null }): Promise<string | null> {
     // `explicitTenantId` exists because the CLS getter is not always
     // populated: the v1-compat TEXT surface authenticates by API KEY, and only the
     // JWT strategy writes CLS `tenantId`. Its controller already resolves the
@@ -788,6 +805,11 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
     }
     await assertUserBelongsToTenant(this.userRoleAssignmentRepository, this.userDepartmentRepository, this.userRepository, doctorId, tenantId);
 
+    // TASK-1102 (AC-9) — the profile comes from the tier chain, never from a caller-chosen report.
+    if (this.writingStyleResolution) {
+      return this.resolveStyleTextThroughChain(tenantId, doctorId, options?.consultationId ?? null);
+    }
+
     // Effective = the tenant's `agent.dna_style` node AND the doctor's own toggle. Off ⇒ no
     // style. Resolved against the SAME tenant, not CLS again — `getDnaSettings` has the
     // identical CLS dependency and would re-introduce the failure here.
@@ -799,6 +821,49 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
 
     const { styleText } = await this.dnaReportRepository.decryptFieldsFromEntity(report, this.secretsService);
     return styleText?.trim() || null;
+  }
+
+  /**
+   * TASK-1102 (AC-9, OD-13) — the sync text-proxy path: the style gate decides WHETHER style
+   * applies (tenant DNA step AND the doctor's opt-in, for the consultation's department), the
+   * tier chain decides WHICH profile supplies it. Redaction rules have no sink on this path, so
+   * the redaction gate is passed off. `consultationId` contributes its department only when it is
+   * this tenant's consultation.
+   */
+  private async resolveStyleTextThroughChain(tenantId: string, doctorId: string, consultationId: string | null): Promise<string | null> {
+    let departmentId: string | null = null;
+    if (consultationId && this.consultationRepository) {
+      const consultation = await this.consultationRepository.findByIdOrNull(consultationId);
+      if (consultation && consultation.tenantId === tenantId) departmentId = consultation.departmentId ?? null;
+    }
+
+    const gate = await this.requireConfigResolver().resolveEffectiveDnaStyleEnabled({ tenantId, departmentId, doctorId });
+    if (!gate.effective) return null;
+
+    const resolved = await this.writingStyleResolution!.resolveWritingStyle(
+      { consultationId: consultationId ?? '', tenantId, doctorId, departmentId, visitTypeKey: '', workflowTier: null },
+      { styleOn: true, redactionOn: false },
+    );
+    return resolved.styleText?.trim() || null;
+  }
+
+  /**
+   * TASK-1102 (OD-9) — a generate/ingest `departmentId` names one of the doctor's OWN
+   * departments in this tenant; anything else is 400 `DEPARTMENT_NOT_ASSIGNED`. Absent ⇒ null,
+   * the doctor's general profile.
+   */
+  private async resolveProfileDepartment(tenantId: string, doctorId: string, departmentId: string | undefined): Promise<string | null> {
+    if (departmentId === undefined || departmentId === null || departmentId === '') return null;
+    const memberships = await this.userDepartmentRepository.findAll({
+      filters: { tenantId, userId: doctorId, departmentId, resourceStatus: ResourceStatusType.ENABLED },
+    } as never);
+    if (!memberships || memberships.length === 0) {
+      throw new BadRequestException({
+        code: PersonalizationErrorCode.DEPARTMENT_NOT_ASSIGNED,
+        message: "The department is not one of the clinician's departments.",
+      });
+    }
+    return departmentId;
   }
 
   /**
@@ -1052,7 +1117,9 @@ export class DnaWritingStyleService extends BaseService implements IDnaWritingSt
       return DnaWritingStyleDtoMapper.toReportResponse(report);
     }
 
-    const currentLatest = await this.dnaReportRepository.findLatestForDoctor(report.doctorId);
+    // TASK-1102 — one latest per OWNER (doctor + department, null = general): promoting a Surgery
+    // profile demotes the doctor's current Surgery profile, never their general one.
+    const currentLatest = await this.dnaReportRepository.findLatestForDoctor(report.doctorId, report.departmentId ?? null);
     if (currentLatest && currentLatest.id !== reportId) {
       currentLatest.unmarkAsLatest();
       await this.dnaReportRepository.update(currentLatest.id, currentLatest);
