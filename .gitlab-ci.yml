@@ -73,7 +73,9 @@ workflow:
     # .gitlab/ci/rules.yml. `scan-gitleaks` deliberately still runs — a secret
     # scan is not a vulnerability scan, and it is the cheap gate that stops a
     # credential landing. Must precede the generic /^dev-/ rule below.
-    - if: $CI_COMMIT_BRANCH == "dev-2.2"
+    # dev-2.3 (2026-10-30, owner): tests off like dev-2.2; vulnerability scans
+    # still run (dev-2.3 is not in `.skip-vuln-scan-on-dev-2-x`).
+    - if: $CI_COMMIT_BRANCH == "dev-2.2" || $CI_COMMIT_BRANCH == "dev-2.3"
       variables:
         PIPELINE_TYPE: "dev"
         SKIP_TESTS: "true"
