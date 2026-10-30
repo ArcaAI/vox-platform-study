@@ -196,3 +196,4 @@ export * from './tenant-checkpoint';
 export * from './ai-activity-run';
 export * from './consultation/effective-department';
 export * from './dna-house-style';
+export * from './document-template/resolution';

@@ -1,8 +1,10 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { WorkflowDefinitionRepository } from '@arcaai/domains';
 import { CORE_PALETTE_KEY } from '@arcaai/workflow-contract';
 
 import { IDocumentTemplateService } from '../../document-template/IDocumentTemplateService';
+import { personalizationSubjectOf, workflowTierOfAssignmentSource } from '../../document-template/resolution/personalization-subject';
+import { IDocumentTemplateResolutionService, type ResolvedConsultationTemplate, type WorkflowTier } from '../../personalization/contracts';
 import { IWorkflowAssignmentService } from '../../workflow-assignment/IWorkflowAssignmentService';
 import { readRecordedVisitType } from '../consultation/open-markers';
 import { readWorkflowSelectionMarker } from '../consultation/workflow-selection';
@@ -24,10 +26,14 @@ import { DEFAULT_NOTE_ADDONS, noteAddonsOf, type NoteAddons } from './note-addon
 export interface ExpectedNoteTemplate {
   /** The template's slug (`arcaai-bren-soap-revisit`). */
   slug: string;
-  templateId: string;
+  /** TASK-1102 — null only for an explicit choice of the built-in shape (it has no row). */
+  templateId: string | null;
   /** The visit-type catalogue key the branch was decided on (`new-visit` / `revisit`). */
   visitType: string;
-  /** The workflow whose visit branch named the template. */
+  /**
+   * The workflow whose visit branch named the template. TASK-1102: the governing workflow even when
+   * a choice or a binding supplied the template; `''` when no workflow governs.
+   */
   workflowDefinitionSlug: string;
   /** The template's sections, in the template's order, with their exact headings. */
   sections: TemplateSection[];
@@ -37,6 +43,8 @@ export interface ExpectedNoteTemplate {
 export interface ExpectedNoteTemplateSubject {
   id: string;
   tenantId: string;
+  /** TASK-1102 — the doctor tier keys on it. Absent ⇒ no doctor rows apply. */
+  doctorId?: string | null;
   departmentId?: string | null;
   parentConsultationId?: string | null;
   metadata?: unknown;
@@ -59,6 +67,16 @@ export interface ExpectedNoteTemplateSubject {
  *
  * `null` when there is nothing to enforce: no workflow, no node naming a template, or a slug that
  * does not resolve to a published template. NEVER throws.
+ *
+ * ## TASK-1102 — the workflow's template is one tier of the resolver
+ *
+ * With `IDocumentTemplateResolutionService` wired, step 3's slug is handed to the ONE resolver as
+ * the workflow tier (AC-2), so the explicit choice and the doctor / department / tenant bindings
+ * apply here exactly as they do in the live lane, and only `choice | binding | workflow` is
+ * enforced (AC-6). The workflow's tier is known when the assignment cascade chose it; a governing
+ * or selected workflow reports `null` (the resolver then places its template at the tenant tier).
+ * With no rows and no choice the result is byte-identical to the derivation above (AC-3). Unwired
+ * ⇒ the derivation above, unchanged.
  */
 @Injectable()
 export class ExpectedNoteTemplateService {
@@ -68,9 +86,15 @@ export class ExpectedNoteTemplateService {
     @Inject(WorkflowDefinitionRepository) private readonly definitions: Pick<WorkflowDefinitionRepository, 'findPublishedBySlug'>,
     @Inject(IWorkflowAssignmentService) private readonly assignments: Pick<IWorkflowAssignmentService, 'resolve'>,
     @Inject(IDocumentTemplateService) private readonly templates: Pick<IDocumentTemplateService, 'resolveForGeneration'>,
+    // TASK-1102 — the ONE template resolver. Optional + trailing so every positional fixture keeps
+    // its arity; ABSENT ⇒ the workflow-only derivation, exactly as before.
+    @Optional()
+    @Inject(IDocumentTemplateResolutionService)
+    private readonly resolution?: Pick<IDocumentTemplateResolutionService, 'resolveForConsultation'>,
   ) {}
 
   async forConsultation(consultation: ExpectedNoteTemplateSubject): Promise<ExpectedNoteTemplate | null> {
+    if (this.resolution) return expectedNoteTemplateOf(await this.resolutionForConsultation(consultation));
     try {
       const governing = await this.governingWorkflow(consultation);
       if (!governing) return null;
@@ -109,6 +133,51 @@ export class ExpectedNoteTemplateService {
   }
 
   /**
+   * TASK-1102 — the consultation's template as the ONE resolver chooses it, with its provenance
+   * (AC-4), whether or not it is enforced. `null` only when the resolver is not wired. The workflow
+   * tier is the derivation {@link forConsultation} documents; a failed workflow lookup resolves
+   * without a workflow template rather than without the rows. NEVER throws.
+   */
+  async resolutionForConsultation(consultation: ExpectedNoteTemplateSubject): Promise<ConsultationTemplateResolution | null> {
+    if (!this.resolution) return null;
+    try {
+      let workflowDefinitionSlug: string | null = null;
+      let laneSlug: string | null = null;
+      let workflowTier: WorkflowTier | null = null;
+      try {
+        const governing = await this.governingWorkflow(consultation);
+        if (governing) {
+          workflowDefinitionSlug = governing.workflowDefinitionSlug;
+          workflowTier = governing.workflowTier;
+          const lane = governing.definition?.compiledConfig ? buildRealtimeLane(governing.definition.compiledConfig as never) : null;
+          if (lane) {
+            const handles =
+              lane.conditions.length > 0
+                ? resolveBranchHandles(lane, { trigger: { context: { visit_type: governing.visitType } }, vars: {}, nodes: {} })
+                : [];
+            laneSlug = realtimeDocumentTemplateSlug(lane, handles);
+          }
+        }
+      } catch (error) {
+        this.logger.warn({
+          message: "The consultation's workflow could not be resolved — its template tier is skipped",
+          consultationId: consultation.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+      const resolved = await this.resolution.resolveForConsultation(personalizationSubjectOf(consultation, { workflowTier }), { laneSlug });
+      return { resolved, workflowDefinitionSlug };
+    } catch (error) {
+      this.logger.warn({
+        message: 'Document template resolution failed — the note template is not enforced on this write',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /**
    * TASK-1092 w6d — the case-note add-ons (`graph.settings.noteAddons`) of the consultation's
    * governing workflow — the SAME workflow {@link forConsultation} derives the template from, read
    * off its published version. No workflow, an unpublished slug, or a failed lookup ⇒ every add-on
@@ -132,6 +201,8 @@ export class ExpectedNoteTemplateService {
   private async governingWorkflow(consultation: ExpectedNoteTemplateSubject): Promise<{
     visitType: string;
     workflowDefinitionSlug: string;
+    /** TASK-1102 — where the workflow came from; `null` for a governing / selected workflow (not recorded). */
+    workflowTier: WorkflowTier | null;
     definition: Awaited<ReturnType<WorkflowDefinitionRepository['findPublishedBySlug']>>;
   } | null> {
     const visitType = DEFAULT_VISIT_TYPE_SERVICE.forConsultation(consultation.tenantId, {
@@ -139,16 +210,51 @@ export class ExpectedNoteTemplateService {
       recorded: readRecordedVisitType(consultation.metadata),
     }).key;
 
-    const workflowDefinitionSlug =
+    let workflowTier: WorkflowTier | null = null;
+    let workflowDefinitionSlug =
       readGoverningEngineMarker(consultation.metadata)?.workflowDefinitionSlug ||
       readWorkflowSelectionMarker(consultation.metadata)?.workflowDefinitionSlug ||
-      (await this.assignments.resolve(consultation.tenantId, CORE_PALETTE_KEY, consultation.departmentId ?? null, [`visit-type:${visitType}`]))
-        .workflowDefinitionSlug;
+      null;
+    if (!workflowDefinitionSlug) {
+      const assignment = await this.assignments.resolve(consultation.tenantId, CORE_PALETTE_KEY, consultation.departmentId ?? null, [
+        `visit-type:${visitType}`,
+      ]);
+      workflowDefinitionSlug = assignment.workflowDefinitionSlug;
+      workflowTier = workflowTierOfAssignmentSource(assignment.source);
+    }
     if (!workflowDefinitionSlug) return null;
 
     const definition = await this.definitions.findPublishedBySlug(consultation.tenantId, workflowDefinitionSlug);
-    return { visitType, workflowDefinitionSlug, definition };
+    return { visitType, workflowDefinitionSlug, workflowTier, definition };
   }
+}
+
+/** TASK-1102 — the resolver's answer for one consultation, and the workflow that governs it. */
+export interface ConsultationTemplateResolution {
+  resolved: ResolvedConsultationTemplate;
+  /** The governing workflow's slug, or `null` when none governs. */
+  workflowDefinitionSlug: string | null;
+}
+
+/**
+ * TASK-1102 AC-6 — the template a note must follow, from a resolution: only an ENFORCED one
+ * (`choice | binding | workflow`) with at least one section. Field-for-field what the workflow-only
+ * derivation returns, so a zero-row consultation is byte-identical (AC-3).
+ */
+export function expectedNoteTemplateOf(resolution: ConsultationTemplateResolution | null): ExpectedNoteTemplate | null {
+  if (!resolution?.resolved.enforced) return null;
+  const { resolved } = resolution;
+  const sections = (resolved.compiled?.checklist ?? [])
+    .filter((entry) => entry.key && entry.title)
+    .map((entry) => ({ key: entry.key, title: entry.title }));
+  if (sections.length === 0) return null;
+  return {
+    slug: resolved.slug,
+    templateId: resolved.templateId,
+    visitType: resolved.visitTypeKey,
+    workflowDefinitionSlug: resolution.workflowDefinitionSlug ?? '',
+    sections,
+  };
 }
 
 /** What a write path stores, and why. */
@@ -157,6 +263,11 @@ export interface ConsultationNoteConformance {
   gaps: TemplateConformanceGap[];
   /** `null` when no template applies (nothing was enforced). */
   expected: ExpectedNoteTemplate | null;
+  /**
+   * TASK-1102 AC-4 — the resolver's answer the conformance was decided on, enforced or not, for the
+   * `SummaryMeta` stamps. `null` when the resolver is unwired (or the double has no resolution read).
+   */
+  resolution: ResolvedConsultationTemplate | null;
   conformance: NoteTemplateConformance | null;
   /**
    * TASK-1092 w6d — the workflow's "Today's Recorded Facts" add-on. `false` ⇒ `content` carries no
@@ -176,7 +287,9 @@ export async function conformNoteForConsultation(
   consultation: ExpectedNoteTemplateSubject | null | undefined,
   content: string,
 ): Promise<ConsultationNoteConformance> {
-  if (!resolver || !consultation || !content.trim()) return { content, gaps: [], expected: null, conformance: null, recordedFacts: true };
+  if (!resolver || !consultation || !content.trim()) {
+    return { content, gaps: [], expected: null, resolution: null, conformance: null, recordedFacts: true };
+  }
   // TASK-1092 w6d — the workflow's add-ons. A resolver without the method (an older host) or one
   // that throws keeps every add-on on: the note as it was before add-ons were switchable.
   // swallow-ok: `noteAddonsForConsultation` never throws (it logs and answers the defaults).
@@ -188,15 +301,23 @@ export async function conformNoteForConsultation(
   // Add-on off: a recorded-facts block already in the note (a version written while it was on, or a
   // copy the model wrote) is not kept. Nothing else changes; a note without one is returned as is.
   const withAddons = (note: string): string => (recordedFacts ? note : withRecordedFacts(note, null));
+  // TASK-1102 — ONE resolution per write: the provenance stamped on the note and the template it is
+  // conformed to come from the same answer. A resolver without the read (an older host / a test
+  // double), or one not wired to the TASK-1102 resolver, takes the `forConsultation` path as before.
+  const resolution =
+    // swallow-ok: `resolutionForConsultation` never throws (it logs and answers null).
+    typeof resolver.resolutionForConsultation === 'function' ? await resolver.resolutionForConsultation(consultation).catch(() => null) : null;
   // A resolver that throws is treated like one that answers null — the note is stored as written.
   // swallow-ok: `forConsultation` never throws (it logs and answers null); never lose a note to a lookup.
-  const expected = await resolver.forConsultation(consultation).catch(() => null);
-  if (!expected) return { content: withAddons(content), gaps: [], expected: null, conformance: null, recordedFacts };
+  const expected = resolution ? expectedNoteTemplateOf(resolution) : await resolver.forConsultation(consultation).catch(() => null);
+  const resolved = resolution?.resolved ?? null;
+  if (!expected) return { content: withAddons(content), gaps: [], expected: null, resolution: resolved, conformance: null, recordedFacts };
   const conformance = conformNoteToTemplate(content, expected.sections);
   return {
     content: withAddons(conformance.content),
     gaps: templateConformanceGaps(conformance, { templateSlug: expected.slug, visitType: expected.visitType }),
     expected,
+    resolution: resolved,
     conformance,
     recordedFacts,
   };
@@ -204,7 +325,7 @@ export async function conformNoteForConsultation(
 
 /** What a note write path needs of {@link ExpectedNoteTemplateService}; the add-on read is optional (older hosts / test doubles). */
 export type NoteTemplateResolver = Pick<ExpectedNoteTemplateService, 'forConsultation'> &
-  Partial<Pick<ExpectedNoteTemplateService, 'noteAddonsForConsultation'>>;
+  Partial<Pick<ExpectedNoteTemplateService, 'noteAddonsForConsultation' | 'resolutionForConsultation'>>;
 
 /** PHI-free log fields of a conformance: counts, flags, and HEADINGS (template / model titles, never body text). */
 export function conformanceLogFields(result: ConsultationNoteConformance): Record<string, unknown> {

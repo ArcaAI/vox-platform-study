@@ -123,6 +123,8 @@ import {
   IDocumentTemplateService,
   type IDocumentTemplateService as IDocumentTemplateServicePort,
 } from '../../document-template/IDocumentTemplateService';
+import { personalizationSubjectOf } from '../../document-template/resolution/personalization-subject';
+import { IDocumentTemplateResolutionService } from '../../personalization/contracts';
 import type { CompiledDocumentTemplate } from '../../document-template/document-template-compiler';
 import { DEFAULT_VISIT_TYPE_SERVICE, VisitTypeService, type VisitTypeDefinition } from '../visit-type/visit-type.service';
 import { readRecordedVisitType } from '../consultation/open-markers';
@@ -419,6 +421,12 @@ export class SummaryService extends BaseService implements ISummaryService {
     @Optional() @Inject(IAiActivityRunServiceToken) private readonly activityRuns?: IAiActivityRunService,
     // The consultation-level content lock for summary edits. Optional + trailing; see `updateSummary`.
     @Optional() @Inject(IConsultationLifecycleGateToken) private readonly lifecycleGate?: Pick<IConsultationLifecycleGate, 'assertContentWritable'>,
+    // TASK-1102 (AC-5) — the ONE template resolver, so the edit-capture diff is keyed on the
+    // consultation's chosen / bound template. Optional; ABSENT ⇒ the tenant default. Placed BEFORE
+    // `moduleRef`, which positional fixtures address as the LAST slot (`SummaryService.length - 1`).
+    @Optional()
+    @Inject(IDocumentTemplateResolutionService)
+    private readonly templateResolution?: Pick<IDocumentTemplateResolutionService, 'resolveForConsultation'>,
     // Resolves the lifecycle command service lazily for the per-summary approve: the lifecycle
     // module imports this one (for the signing core), so this one cannot import it back.
     @Optional() private readonly moduleRef?: ModuleRef,
@@ -864,16 +872,29 @@ export class SummaryService extends BaseService implements ISummaryService {
    * catch here only covers an unreachable catalog. Either way the answer is
    * null and `diffContent` records a whole-document delta: a clinician's edit
    * or signature must never fail because a template could not be read.
+   *
+   * TASK-1102 (AC-5) — with the resolver wired, the consultation's template: its explicit choice,
+   * then its doctor / department / tenant bindings, then (as before) the tenant default and the
+   * built-in shape. The workflow's own template is deliberately NOT a tier here (no `laneSlug`): the
+   * diff was never keyed on it, so with no rows and no choice the vocabulary is unchanged (AC-3).
    */
-  private async resolveDiffTemplate(tenantId: string): Promise<CompiledDocumentTemplate | null> {
-    if (!this.documentTemplateService) return null;
+  private async resolveDiffTemplate(tenantId: string, consultationId?: string): Promise<CompiledDocumentTemplate | null> {
+    if (!this.documentTemplateService && !this.templateResolution) return null;
     try {
+      if (this.templateResolution && consultationId) {
+        const consultation = await this.consultationRepository.findById(consultationId);
+        if (!consultation || consultation.tenantId !== tenantId) return null;
+        const resolved = await this.templateResolution.resolveForConsultation(personalizationSubjectOf(consultation));
+        return resolved?.compiled ?? null;
+      }
+      if (!this.documentTemplateService) return null;
       const resolved = await this.documentTemplateService.resolveForGeneration(tenantId);
       return resolved?.compiled ?? null;
     } catch (error) {
       this.logger.warn({
         message: 'Failed to resolve document template for edit-capture diff (non-fatal; whole-document delta used)',
         tenantId,
+        consultationId: consultationId ?? null,
         error: error instanceof Error ? error.message : String(error),
       });
       return null;
@@ -941,7 +962,7 @@ export class SummaryService extends BaseService implements ISummaryService {
         : request.content;
     const editDelta =
       content !== undefined
-        ? diffContent(contextItem.content, content, await this.resolveDiffTemplate(tenantId))
+        ? diffContent(contextItem.content, content, await this.resolveDiffTemplate(tenantId, contextItem.consultationId))
         : { contentDiff: null, fieldChanges: null };
     version.contentDiff = editDelta.contentDiff;
     version.fieldChanges = editDelta.fieldChanges as unknown as JsonValue | null;
@@ -1195,7 +1216,7 @@ export class SummaryService extends BaseService implements ISummaryService {
     // `ai_draft_v1` snapshot (their signed note keeps null delta columns).
     const draftBaseline = await this.resolveAiDraftBaseline(contextItem.id);
     if (draftBaseline !== null) {
-      const signDelta = diffContent(draftBaseline, contextItem.content, await this.resolveDiffTemplate(tenantId));
+      const signDelta = diffContent(draftBaseline, contextItem.content, await this.resolveDiffTemplate(tenantId, contextItem.consultationId));
       version.contentDiff = signDelta.contentDiff;
       version.fieldChanges = signDelta.fieldChanges as unknown as JsonValue | null;
     }

@@ -126,6 +126,13 @@ import { HARNESS_DRAFT_PHASE, HARNESS_PROGRESS_FAILED_STAGE, HARNESS_PROGRESS_TE
 import { DEFAULT_VISIT_TYPE_SERVICE, VisitTypeService } from '../visit-type/visit-type.service';
 import { readRecordedVisitType } from '../consultation/open-markers';
 import { readGoverningEngineMarker, withGoverningEngineMarker } from '../governing-engine';
+import { personalizationSubjectOf } from '../../document-template/resolution/personalization-subject';
+import {
+  IWritingStyleResolutionService,
+  type ResolvedConsultationTemplate,
+  type ResolvedWritingStyle,
+  type WritingStyleGates,
+} from '../../personalization/contracts';
 import { draftVersionReason, withNoteVersionStamp } from '../summary/note-version-reason';
 import type {
   HarnessAssembleRequest,
@@ -502,6 +509,12 @@ export class HarnessInternalService extends BaseService {
     // TASK-1092 w6c (R20-8) — the consultation's clinician, named in the note's "prepared by" metadata.
     // Optional + trailing; absent ⇒ the clinician's name is not stated.
     @Optional() @Inject(UserRepository) private readonly userRepository?: Pick<UserRepository, 'findById'>,
+    // TASK-1102 (AC-9) — the clinician's writing style by tier: doctor + department → doctor general
+    // → department house style → hospital style → none. Optional + trailing; ABSENT ⇒ the pre-1102
+    // path (the caller's `dnaStyleId` behind the style gate, rules from the latest report).
+    @Optional()
+    @Inject(IWritingStyleResolutionService)
+    private readonly writingStyles?: Pick<IWritingStyleResolutionService, 'resolveWritingStyle'>,
   ) {
     super(eventEmitter as EventEmitter2, cls, ResourceType.Consultation);
   }
@@ -2038,18 +2051,24 @@ export class HarnessInternalService extends BaseService {
       ? await this.configResolver.resolvePreferredPromptTemplateId(consultation?.doctorId ?? null)
       : undefined;
 
-    // Gate the DNA style on the effective decision
-    // (tenant AND doctor). Drops to `undefined` (no DNA prompt) when the doctor
-    // has opted out or the tenant flag is off. No-op (passes the requested id
-    // through) when ConfigResolver is unwired (legacy fixtures).
-    const effectiveDnaStyleId = await this.resolveEffectiveDnaStyleId(tenantId, consultation?.departmentId, consultation?.doctorId, dto.dnaStyleId);
-    // TASK-1034 R3 — the redaction rules as INSTRUCTIONS, behind the REDACTION gate (not the style gate).
-    const dnaRedactionRulesText = await this.resolveDnaRedactionRulesText(
-      tenantId,
-      consultation?.departmentId,
-      consultation?.doctorId,
-      consultationId,
-    );
+    // TASK-1102 (AC-9) — the writing style and its redaction rules come from the TIER CHAIN, behind
+    // the two gates; a caller-supplied `dnaStyleId` no longer selects the profile. Unwired ⇒ the
+    // pre-1102 path below, unchanged.
+    let effectiveDnaStyleId: string | undefined;
+    let dnaRedactionRulesText: string | undefined;
+    if (this.writingStyles) {
+      const writingStyle = await this.resolveWritingStyleFor(consultation, tenantId);
+      effectiveDnaStyleId = dnaStyleIdOf(writingStyle);
+      dnaRedactionRulesText = this.dnaRulesPromptText(writingStyle, consultationId);
+    } else {
+      // Gate the DNA style on the effective decision
+      // (tenant AND doctor). Drops to `undefined` (no DNA prompt) when the doctor
+      // has opted out or the tenant flag is off. No-op (passes the requested id
+      // through) when ConfigResolver is unwired (legacy fixtures).
+      effectiveDnaStyleId = await this.resolveEffectiveDnaStyleId(tenantId, consultation?.departmentId, consultation?.doctorId, dto.dnaStyleId);
+      // TASK-1034 R3 — the redaction rules as INSTRUCTIONS, behind the REDACTION gate (not the style gate).
+      dnaRedactionRulesText = await this.resolveDnaRedactionRulesText(tenantId, consultation?.departmentId, consultation?.doctorId, consultationId);
+    }
 
     // Re-visit carry-forward (F-18). Both conditions are load-bearing: a first
     // visit has nothing to carry, and a deployment that has not opted in must
@@ -2509,6 +2528,10 @@ export class HarnessInternalService extends BaseService {
         // don't exist yet — finalizeAssurance backfills them). LEGACY: full meta +
         // `assuranceCompletedAt` stamped now so the sign-off guard treats the
         // single-shot draft as already assured.
+        // TASK-1102 AC-4 — the profile the tier chain resolves for this consultation. Re-resolved here
+        // (the assemble → generate → persist_draft hop carries no id, the warm-start precedent above);
+        // `null` when unwired or unreadable, which stamps nothing and never fails the delivery.
+        const writingStyle = this.writingStyles ? await this.resolveWritingStyleFor(consultation, tenantId) : null;
         const summaryMeta = SummaryMetaFactory.CreateSummaryMeta({
           tenantId,
           contextItemId,
@@ -2540,6 +2563,10 @@ export class HarnessInternalService extends BaseService {
           generatedAt: new Date(),
           // Plain status + count; the report (gap wording is clinical) is encrypted on write below.
           ...noteCoverageColumns(coverage),
+          // TASK-1102 AC-4 — which template the note was conformed against, and which writing-style
+          // profile the tier chain resolves, with the tier and route each came from.
+          ...documentTemplateStampsOf(templated.resolution),
+          ...writingStyleStampsOf(writingStyle),
         });
         // SummaryMeta is 1:1 with the ContextItem, so when the draft above
         // was ADOPTED rather than created we must re-stamp the existing meta row, not
@@ -2574,6 +2601,20 @@ export class HarnessInternalService extends BaseService {
           existingMeta.sessionAgentId = summaryMeta.sessionAgentId;
           existingMeta.sessionAgentPromptVersion = summaryMeta.sessionAgentPromptVersion;
           existingMeta.generatedAt = summaryMeta.generatedAt;
+          // TASK-1102 AC-4 — re-stamped only when this delivery resolved them: an unwired host must
+          // not erase the provenance an earlier delivery recorded.
+          if (templated.resolution) {
+            existingMeta.documentTemplateSlug = summaryMeta.documentTemplateSlug;
+            existingMeta.documentTemplateVersionId = summaryMeta.documentTemplateVersionId;
+            existingMeta.documentTemplateResolvedFrom = summaryMeta.documentTemplateResolvedFrom;
+            existingMeta.documentTemplateResolvedVia = summaryMeta.documentTemplateResolvedVia;
+            existingMeta.documentTemplateVisitTypeKey = summaryMeta.documentTemplateVisitTypeKey;
+          }
+          if (writingStyle) {
+            existingMeta.writingStyleProfileId = summaryMeta.writingStyleProfileId;
+            existingMeta.writingStyleResolvedFrom = summaryMeta.writingStyleResolvedFrom;
+            existingMeta.writingStyleRulesOnly = summaryMeta.writingStyleRulesOnly;
+          }
           // Coverage describes the content just delivered, so it moves only when that content was
           // applied; a delivery without a plan clears the previous run's report.
           if (!adoptionSkipped) {
@@ -3462,6 +3503,67 @@ export class HarnessInternalService extends BaseService {
   }
 
   /**
+   * TASK-1102 (AC-9) — the consultation's writing style from the tier chain, behind the two OD-13
+   * gates (`ConfigResolver`, unchanged). Each gate fails CLOSED on its own: a gate that throws is
+   * off for that half only. `null` when unwired, the row is unreadable, or the resolver fails —
+   * which applies no style and no rules. Logs ids only, never style text or rules.
+   */
+  private async resolveWritingStyleFor(consultation: ConsultationEntity | null | undefined, tenantId: string): Promise<ResolvedWritingStyle | null> {
+    if (!this.writingStyles || !consultation) return null;
+    try {
+      const gates = await this.writingStyleGates(tenantId, consultation.departmentId ?? null, consultation.doctorId ?? null);
+      return await this.writingStyles.resolveWritingStyle(personalizationSubjectOf(consultation), gates);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Writing style could not be resolved — generating without DNA style or rules (fail-safe)',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  private async writingStyleGates(tenantId: string, departmentId: string | null, doctorId: string | null): Promise<WritingStyleGates> {
+    if (!this.configResolver) return { styleOn: false, redactionOn: false };
+    const ctx = { tenantId, departmentId, doctorId };
+    const [style, redaction] = await Promise.allSettled([
+      this.configResolver.resolveEffectiveDnaStyleEnabled(ctx),
+      this.configResolver.resolveEffectiveDnaRedactionEnabled(ctx),
+    ]);
+    return {
+      styleOn: style.status === 'fulfilled' && style.value.effective === true,
+      redactionOn: redaction.status === 'fulfilled' && redaction.value.effective === true,
+    };
+  }
+
+  /**
+   * The resolved profile's redaction rules as the prompt's bullet list, or `undefined`. Accepts the
+   * persisted `{ rules }` JSON (validated, as the pre-1102 path did) or text already rendered.
+   * FAIL-SAFE: a malformed rule set yields no text — the deterministic pass stays the guarantee.
+   */
+  private dnaRulesPromptText(writingStyle: ResolvedWritingStyle | null, consultationId: string): string | undefined {
+    const raw = writingStyle?.rulesText?.trim();
+    if (!raw) return undefined;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return raw;
+    }
+    try {
+      return renderDnaRedactionRulesText(validateRedactionRuleSet(parsed).rules) || undefined;
+    } catch (error) {
+      this.logger.warn({
+        message: 'DNA redaction rules could not be rendered for the harness prompt — generating without them (fail-safe)',
+        consultationId,
+        profileId: writingStyle?.profileId ?? null,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
+  }
+
+  /**
    * Resolve the DNA style id to actually apply at the
    * harness generation boundary: the requested id when DNA is EFFECTIVE (tenant
    * AND doctor), else `undefined`. No-op pass-through when ConfigResolver is
@@ -3729,4 +3831,36 @@ export class HarnessInternalService extends BaseService {
 /** The prompt params with a composed note plan's blocks as the user message. */
 function withNoteInputs(params: PromptAssemblyParams, plan: Pick<NotePlanV1, 'blocks'>): PromptAssemblyParams {
   return { ...params, noteInputBlocks: plan.blocks.map(({ key, label, content }) => ({ key, label, content })) };
+}
+
+/**
+ * TASK-1102 (AC-9) — the profile id prompt assembly loads the style text by. Only a DOCTOR profile
+ * (a `DnaWritingStyleReport`) is loadable by id there; a house style's text has no such route yet,
+ * so it contributes its rules only (see the lane report). `undefined` when the style gate left no text.
+ */
+function dnaStyleIdOf(writingStyle: ResolvedWritingStyle | null): string | undefined {
+  if (!writingStyle?.styleText || writingStyle.profileKind !== 'doctor' || !writingStyle.profileId) return undefined;
+  return writingStyle.profileId;
+}
+
+/** TASK-1102 AC-4 — the template provenance columns of `SummaryMeta`; nothing when unresolved. */
+function documentTemplateStampsOf(resolution: ResolvedConsultationTemplate | null) {
+  if (!resolution) return {};
+  return {
+    documentTemplateSlug: resolution.slug,
+    documentTemplateVersionId: resolution.documentTemplateVersionId,
+    documentTemplateResolvedFrom: resolution.resolvedFrom,
+    documentTemplateResolvedVia: resolution.resolvedVia,
+    documentTemplateVisitTypeKey: resolution.matchedVisitTypeKey,
+  };
+}
+
+/** TASK-1102 AC-4 — the writing-style provenance columns of `SummaryMeta`; nothing when unresolved. */
+function writingStyleStampsOf(writingStyle: ResolvedWritingStyle | null) {
+  if (!writingStyle) return {};
+  return {
+    writingStyleProfileId: writingStyle.profileId,
+    writingStyleResolvedFrom: writingStyle.resolvedFrom,
+    writingStyleRulesOnly: writingStyle.rulesOnly,
+  };
 }
