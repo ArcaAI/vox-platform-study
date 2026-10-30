@@ -32,10 +32,14 @@ import hashlib
 import hmac
 import os
 from collections.abc import Awaitable, Callable
+from typing import TypeVar, cast
 
 # The carrier IS a plain dict: key → supported verdict. The same instance serves the L1
 # intra-pass memo and the L2 workflow-run carrier (threaded via additive activity I/O).
 VerdictCache = dict[str, bool]
+
+# A sensor's verdict: a boolean, or ``None`` when the judge returned nothing decidable.
+_Verdict = TypeVar("_Verdict", bound=bool | None)
 
 # Bump when the key construction changes (invalidates every prior entry).
 KEY_SCHEMA_VERSION = "v1"
@@ -81,22 +85,23 @@ async def cached_verdict(
     cache: VerdictCache | None,
     *,
     key: str,
-    compute: Callable[[], Awaitable[bool]],
-) -> bool:
+    compute: Callable[[], Awaitable[_Verdict]],
+) -> _Verdict:
     """Return a cached verdict on HIT, else ``await compute()`` and populate on MISS.
 
-    ``compute`` MUST already apply the sensor's conservative parsing (an unparseable / ambiguous
-    judge response ⇒ ``False`` / ungrounded) so only a final, conservative boolean is ever
-    cached. A miss ALWAYS re-judges (never assumes grounded). With ``cache is None`` this is a
-    straight passthrough (today's uncached behaviour).
+    ``compute`` MUST already apply the sensor's conservative parsing so only a final boolean is
+    ever cached. A ``None`` result (TASK-1107 lane E2: the judge's answer was cut off or held no
+    verdict — UNDETERMINED) is returned but NEVER cached, so the next pass re-judges it. A miss
+    ALWAYS re-judges (never assumes grounded). With ``cache is None`` this is a straight
+    passthrough (today's uncached behaviour).
 
     Note: intra-pass dedupe of two CONCURRENT identical-key claims is best-effort (both may miss
     before either populates — same input ⇒ same verdict, so parity is unaffected); the
     deterministic win is cross-pass reuse, where the cache is fully populated before the next pass.
     """
     if cache is not None and key in cache:
-        return cache[key]
+        return cast("_Verdict", cache[key])
     verdict = await compute()
-    if cache is not None:
+    if cache is not None and isinstance(verdict, bool):
         cache[key] = verdict
     return verdict

@@ -133,3 +133,93 @@ async def test_a_schema_capable_judge_gets_the_verdict_schema_and_a_short_budget
     assert VERDICT_SCHEMA["properties"] == {"supported": {"type": "boolean"}}
     assert VERDICT_SCHEMA["required"] == ["supported"]
     assert VERDICT_MAX_TOKENS <= 1024
+
+
+# ---------------------------------------------------------------------------------------------
+# TASK-1107 lane E2 — findings 2 (regen targets the section KEY) and 6 (a truncated verdict is
+# UNDETERMINED, not ungrounded).
+# ---------------------------------------------------------------------------------------------
+
+_TEMPLATE_NOTE = (
+    "## History of Present Illness\nPatient reports a dry cough for two weeks.\n\n"
+    "## Plan of Care\nStart salbutamol inhaler as needed."
+)
+
+
+@pytest.mark.asyncio
+async def test_an_ungrounded_statement_names_its_template_section_key() -> None:
+    claims = [
+        {
+            "id": "stmt-1",
+            "text": "Patient reports a dry cough.",
+            "section": "HPI",
+            "sectionKey": "hpi",
+        },
+        {
+            "id": "stmt-2",
+            "text": "Start salbutamol inhaler as needed.",
+            "section": "Plan of Care",
+            "sectionKey": "plan_of_care",
+        },
+    ]
+
+    result = await GroundednessSensor(threshold=0.8).arun(
+        _ctx(note=_TEMPLATE_NOTE), judge=_Judge(unsupported=("salbutamol",)), claims=claims
+    )
+
+    assert result.details["sections"] == ["plan_of_care"]
+
+
+class _TruncatingJudge(_Judge):
+    """A judge whose answer to some hypotheses is cut off mid-object (the budget ran out)."""
+
+    def __init__(self, *, truncated: tuple[str, ...]) -> None:
+        super().__init__()
+        self._truncated = truncated
+
+    async def complete(  # type: ignore[override]
+        self, messages: list[dict[str, str]], **kwargs: Any
+    ) -> str:
+        hypothesis = messages[-1]["content"].split("HYPOTHESIS:\n", 1)[1]
+        self.hypotheses.append(hypothesis)
+        if any(marker in hypothesis.lower() for marker in self._truncated):
+            return "<think>The premise says the patient"
+        return '{"supported": true}'
+
+
+@pytest.mark.asyncio
+async def test_a_truncated_verdict_is_undetermined_not_ungrounded() -> None:
+    verdicts: list[tuple[str, bool | None]] = []
+
+    async def on_claim(ref: str, supported: bool | None) -> None:
+        verdicts.append((ref, supported))
+
+    cache: dict[str, bool] = {}
+    result = await GroundednessSensor(threshold=0.8).arun(
+        _ctx(),
+        judge=_TruncatingJudge(truncated=("salbutamol",)),
+        on_claim=on_claim,
+        verdict_cache=cache,
+    )
+
+    assert result.degraded is False
+    assert result.claims_flagged == []
+    assert result.details["undetermined"] == ["stmt-2"]
+    assert result.details["sections"] == []
+    # Scored over the statements the judge could decide.
+    assert result.score == pytest.approx(1.0)
+    assert result.passed is True
+    # An undetermined verdict is re-judged next pass: it is never cached.
+    assert len(cache) == 1
+    assert sorted(verdicts) == [("stmt-1", True), ("stmt-2", None)]
+
+
+@pytest.mark.asyncio
+async def test_no_decidable_verdict_at_all_degrades_never_passes() -> None:
+    result = await GroundednessSensor(threshold=0.8).arun(
+        _ctx(), judge=_TruncatingJudge(truncated=("cough", "salbutamol"))
+    )
+
+    assert result.degraded is True
+    assert result.passed is False
+    assert "undetermined" in result.details["reason"]

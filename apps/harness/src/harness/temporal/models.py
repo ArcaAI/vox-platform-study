@@ -962,6 +962,12 @@ class RunInferentialSensorsInput(BaseModel):
     prior_verdicts: dict[str, bool] = Field(default_factory=dict)
     # ADDITIVE-OPTIONAL trajectory context (see TrajectoryContext).
     trajectory: TrajectoryContext | None = None
+    # TASK-1107 lane E2 — the NotePlan the note was written from (a PHI-free POINTER; the plan
+    # stays in apps/api's Redis). The activity fetches it and judges groundedness against the
+    # plan's source blocks — results, uploaded audio, ledger, earlier encounters — instead of
+    # the transcript alone. None (no plan, or a history recorded before it) ⇒ the transcript.
+    # Data only: no new workflow command, replay-safe.
+    note_plan_ref: NotePlanRef | None = None
 
 
 class InferentialRunOutput(BaseModel):

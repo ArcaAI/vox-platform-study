@@ -128,9 +128,10 @@ from harness.services.note_plan.fallback import (
     plan_attempts,
     walk_attempts,
 )
+from harness.services.note_plan.judge_premise import judge_premise
 from harness.services.note_plan.models import NotePlanRef, NotePlanV1
 from harness.services.note_plan.regen_sampling import regenerate_temperature, regenerate_top_p
-from harness.services.provenance import build_statement_claims
+from harness.services.provenance import build_statement_claims, statement_feed_labels
 from harness.services.reasoning_default import effective_reasoning
 from harness.services.reranker_client import RerankerClient
 from harness.services.sensor_runner import SensorRunOutput, run_computational_sensors
@@ -2714,6 +2715,8 @@ def _groundedness_decision(result: SensorResult) -> dict[str, Any]:
         "ragTriad": details.get("rag_triad"),
         "sections": list(details.get("sections", [])),
         "ungrounded": list(details.get("ungrounded", [])),
+        # TASK-1107 lane E2 — statements the judge's answer held no verdict for (cut off).
+        "undetermined": list(details.get("undetermined", [])),
         "claimsFlagged": list(result.claims_flagged),
     }
 
@@ -2839,10 +2842,37 @@ def _assemble_inferential_output(
     )
 
 
+async def _sensor_note_plan(
+    settings: Settings, payload: RunInferentialSensorsInput
+) -> NotePlanV1 | None:
+    """The NotePlan the judged note was written from, or ``None`` (best-effort).
+
+    Absent pointer or tenant, an unreachable gateway, or a plan that is not this run's ⇒
+    ``None`` and the transcript stays the premise: a lost plan reduces the premise back to what
+    it was, it never fails the assurance pass. The plan carries PHI, so nothing of it is logged.
+    """
+    ref = payload.note_plan_ref
+    if ref is None or not payload.tenant_id:
+        return None
+    try:
+        envelope = await _api_client(settings).get_note_plan(
+            ref.consultation_id, ref.plan_id, tenant_id=payload.tenant_id
+        )
+        _assert_plan_belongs(envelope.plan, ref, payload.tenant_id)
+    except Exception as exc:  # noqa: BLE001 — premise widening is best-effort, never fatal
+        activity.logger.warning(
+            "harness.groundedness.plan_premise_unavailable",
+            extra={"plan_id": ref.plan_id, "error_type": type(exc).__name__},
+        )
+        return None
+    return envelope.plan
+
+
 def _build_assurance_publisher(
     settings: Settings,
     payload: RunInferentialSensorsInput,
     claims: list[dict[str, Any]],
+    headings: Sequence[tuple[str, str]] | None = None,
 ) -> ClaimVerdictCallback | None:
     """Build the per-claim live publisher, or ``None`` when not streaming.
 
@@ -2852,6 +2882,10 @@ def _build_assurance_publisher(
     every error — the live feed can never degrade the durable assurance pass. ``total``
     mirrors the sensor's emission contract (one event per non-empty-text claim) so the
     UI sees a stable N-of-M counter.
+
+    TASK-1107 lane E2: each event carries a ``label`` — the statement's template section and its
+    ordinal within it ("Plan · statement 2"). The feed's contract is NO PHI, so the label is
+    built from configuration (the template heading) only, never from the note's text.
     """
     if not (payload.live_assurance and payload.consultation_id and payload.tenant_id):
         return None
@@ -2862,15 +2896,18 @@ def _build_assurance_publisher(
     # TASK-1107 OD-4: the sensor judges the note's statements, so the counter counts those.
     total = sum(1 for c in claims if str(c.get("text") or "").strip())
     ordinals = itertools.count(1)
+    labels = statement_feed_labels(claims, headings=headings)
 
-    async def _publish(claim_ref: str, supported: bool) -> None:
+    async def _publish(claim_ref: str, supported: bool | None) -> None:
+        verdict = "undetermined" if supported is None else "grounded" if supported else "ungrounded"
         try:
             await _progress_api_client(settings).report_assurance_event(
                 consultation_id,
                 tenant_id=tenant_id,
                 claim_id=claim_ref,
                 sensor=GROUNDEDNESS_NAME,
-                verdict="grounded" if supported else "ungrounded",
+                verdict=verdict,
+                label=labels.get(claim_ref),
                 ordinal=next(ordinals),
                 total=total,
                 job_id=job_id,
@@ -3030,6 +3067,16 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
     knowledge_chunks_in = await _resolve_knowledge_chunks(
         settings, payload.knowledge_chunks, payload.knowledge_chunks_ref
     )
+    # TASK-1107 lane E2 — the groundedness premise is what the note was written FROM: the
+    # NotePlan's source blocks (results, uploaded audio, ledger, earlier encounters, kept
+    # clinician sections), fetched here by its PHI-free pointer so no new PHI crosses workflow
+    # history. No usable plan ⇒ the transcript, as before.
+    sensor_plan = await _sensor_note_plan(settings, payload)
+    plan_premise = judge_premise(sensor_plan) if sensor_plan is not None else ""
+    premise_in = plan_premise if plan_premise.strip() else transcript_text_in
+    plan_headings = (
+        [(h.key, h.title) for h in sensor_plan.headings] if sensor_plan is not None else None
+    )
 
     # fail closed when the SYSTEM harness.judge selection is absent. The
     # judge is required for BOTH judge sensors (groundedness + citation-verify), so a
@@ -3094,11 +3141,12 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
         # TASK-1107 OD-4 — groundedness judges the NOTE's statements, which makes them
         # judge-bound. The note above is cleared for the in-boundary safety peer only, so the
         # statements are built from it here and gated on the JUDGE's transport, exactly like
-        # the claim texts of `citations_map` (identity on a local judge).
-        _, _, statement_map, _ = ensure_inferential_egress_safe(
+        # the claim texts of `citations_map` (identity on a local judge). Lane E2: the plan's
+        # source-block premise rides the same judge-transport gate.
+        _, groundedness_premise, statement_map, _ = ensure_inferential_egress_safe(
             note_text="",
-            transcript_text="",
-            citations_map={"claims": build_statement_claims(note_text_in)},
+            transcript_text=premise_in,
+            citations_map={"claims": build_statement_claims(note_text_in, headings=plan_headings)},
             knowledge_chunks={},
             judge_provider=judge_provider,
             safety_provider=None,
@@ -3127,6 +3175,8 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
         citations_map=citations_map,
         knowledge_chunks=knowledge_chunks,
     )
+    # Only groundedness reads the widened premise; every other sensor keeps the transcript.
+    groundedness_ctx = ctx.model_copy(update={"transcript_text": groundedness_premise})
 
     # Heartbeat for the whole pass (the costly, many-call part) so a
     # hung attempt / dead worker is detected at heartbeat_timeout (60s) instead of the
@@ -3192,10 +3242,10 @@ async def run_inferential_sensors(payload: RunInferentialSensorsInput) -> Infere
         # Stream each groundedness claim verdict to
         # apps/api as it resolves (optimistic ASSURANCE pass only). Best-effort: the
         # callback swallows every error so the live feed can NEVER degrade the pass.
-        on_claim = _build_assurance_publisher(settings, payload, statement_claims)
+        on_claim = _build_assurance_publisher(settings, payload, statement_claims, plan_headings)
         tasks = [
             groundedness.arun(
-                ctx,
+                groundedness_ctx,
                 judge=judge,
                 on_claim=on_claim,
                 verdict_cache=verdict_cache,

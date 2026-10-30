@@ -86,3 +86,83 @@ def test_prose_without_headings_is_split_and_duplicates_judged_once() -> None:
 def test_empty_note_has_no_claims() -> None:
     assert build_statement_claims("") == []
     assert build_statement_claims("Not discussed") == []
+
+
+# ---------------------------------------------------------------------------------------------
+# TASK-1107 lane E2 — review findings 2, 4 and 5.
+# ---------------------------------------------------------------------------------------------
+
+
+def test_the_section_not_generated_marker_is_never_judged() -> None:
+    from harness.services.note_plan.executor import SECTION_NOT_GENERATED_MARKER
+
+    note = (
+        "## Assessment\nViral upper respiratory infection.\n\n"
+        f"## Plan\n{SECTION_NOT_GENERATED_MARKER}\n"
+    )
+
+    assert _texts(build_statement_claims(note)) == ["Viral upper respiratory infection."]
+
+
+def test_common_clinical_abbreviations_do_not_end_a_statement() -> None:
+    note = (
+        "## Plan\n"
+        "Reviewed by Dr. Menon in clinic. "
+        "Pain relief, e.g. Paracetamol 1 g as needed. "
+        "Temperature 38.5 C on arrival. "
+        "Wound approx. 3 cm long. "
+        "Ibuprofen vs. Naproxen was discussed. "
+        "Metformin 500 mg b.d. (with meals). "
+        "Amlodipine 5 mg o.d. Review in two weeks."
+    )
+
+    assert _texts(build_statement_claims(note)) == [
+        "Reviewed by Dr. Menon in clinic.",
+        "Pain relief, e.g. Paracetamol 1 g as needed.",
+        "Temperature 38.5 C on arrival.",
+        "Wound approx. 3 cm long.",
+        "Ibuprofen vs. Naproxen was discussed.",
+        "Metformin 500 mg b.d. (with meals).",
+        # A dosing abbreviation before a capitalised word ends the sentence.
+        "Amlodipine 5 mg o.d.",
+        "Review in two weeks.",
+    ]
+
+
+def test_statements_carry_the_template_section_key_when_headings_are_known() -> None:
+    note = (
+        "## History of Present Illness\nDry cough for two weeks.\n\n"
+        "## Plan of Care\nStart salbutamol inhaler as needed.\n\n"
+        "## Unlisted Heading\nSeen with a relative today."
+    )
+    headings = [("hpi", "History of Present Illness"), ("plan_of_care", "Plan of care")]
+
+    claims = build_statement_claims(note, headings=headings)
+
+    assert [c.get("sectionKey") for c in claims] == ["hpi", "plan_of_care", None]
+    # The display title is unchanged.
+    assert claims[0]["section"] == "History of Present Illness"
+
+
+def test_feed_labels_name_only_configured_or_soap_sections() -> None:
+    from harness.services.provenance import statement_feed_labels
+
+    note = (
+        "## Plan\nStart salbutamol inhaler as needed. Review in two weeks.\n\n"
+        "## Mr Kumar's concerns\nWorried about the inhaler cost."
+    )
+
+    labels = statement_feed_labels(build_statement_claims(note))
+
+    # A model-written heading may carry PHI, so it never reaches the feed.
+    assert labels == {
+        "stmt-1": "Plan · statement 1",
+        "stmt-2": "Plan · statement 2",
+        "stmt-3": "Statement 3",
+    }
+
+
+def test_without_headings_no_section_key_is_invented() -> None:
+    claims = build_statement_claims("## Plan\nStart salbutamol inhaler as needed.")
+
+    assert "sectionKey" not in claims[0]
