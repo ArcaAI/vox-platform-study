@@ -70,7 +70,7 @@ describe('TASK-1107 OD-1 — ArcaAI department bodies', () => {
   it('keeps the LANGUAGE block byte-identical across all 22 bodies', () => {
     const distinct = new Set(DEPARTMENT_BODIES.map(([, body]) => languageOf(body)));
     expect(distinct.size).toBe(1);
-    expect([...distinct][0].length).toBeGreaterThan(200);
+    expect([...distinct][0]?.length ?? 0).toBeGreaterThan(200);
   });
 });
 
