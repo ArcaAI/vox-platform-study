@@ -50,6 +50,9 @@ WORKDIR /app
 #   lmcache         0.5.6      CVE-2026-105192
 #   pillow          13.0.0     CVE-2026-112393, -112398, -112403, -112900, -96639
 #   uv              0.13.4     GHSA-hq85-5cpj-mr62
+# lmcache 0.5.6 adds a hard Linux pin `grpcio-observability==1.78.0`, which itself pins
+# `grpcio==1.78.0`, so the base image's grpcio 1.84.0 has to move with it: both are pinned here
+# explicitly and left out of the frozen constraints (pipeline #1535, ResolutionImpossible).
 # Everything else stays CONSTRAINED to the base image's freeze, so torch/vllm/CUDA cannot move;
 # a dependency of the new versions that would need them to fails the build loudly.
 RUN apt-get update \
@@ -58,9 +61,10 @@ RUN apt-get update \
 RUN --mount=type=cache,target=/root/.cache/pip \
     python3 -m pip install "pip==26.2.2" \
     && python3 -m pip list --format=freeze \
-        | grep -viE '^(pip|certifi|lmcache|pillow|uv)==' > /tmp/base-constraints.txt \
+        | grep -viE '^(pip|certifi|lmcache|pillow|uv|grpcio|grpcio-observability)==' > /tmp/base-constraints.txt \
     && python3 -m pip install --constraint /tmp/base-constraints.txt \
         "certifi==2026.10.19" "lmcache==0.5.6" "pillow==13.0.0" "uv==0.13.4" \
+        "grpcio==1.78.0" "grpcio-observability==1.78.0" \
     && rm /tmp/base-constraints.txt
 
 # Layer 1: freeze what the base image ships, as plain name==version pins (`pip list
