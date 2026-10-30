@@ -129,6 +129,15 @@ set_env VAULT_ADDR "${VAULT_ADDR:-http://localhost:8201}"
 set_env VAULT_ROLE_ID "$ROLE_ID"
 set_env VAULT_SECRET_ID "$SECRET_ID"
 set_env VAULT_WRAPPED_SECRET_ID ""
+# TASK-1108: harness AppRole (hope-harness) for Temporal payload encryption.
+HARNESS_ROLE_ID="$(vault_exec "vault read -field=role_id auth/approle/role/hope-harness/role-id")"
+HARNESS_SECRET_ID="$(vault_exec "vault write -f -field=secret_id auth/approle/role/hope-harness/secret-id")"
+if [ -z "$HARNESS_ROLE_ID" ] || [ -z "$HARNESS_SECRET_ID" ]; then
+  red "ERROR: failed to read/mint hope-harness AppRole credentials from Vault."
+  exit 1
+fi
+set_env HARNESS_VAULT_ROLE_ID "$HARNESS_ROLE_ID"
+set_env HARNESS_VAULT_SECRET_ID "$HARNESS_SECRET_ID"
 set_env VAULT_KV_MOUNT "${VAULT_KV_MOUNT:-secret}"
 set_env VAULT_KV_PREFIX "${VAULT_KV_PREFIX:-hope}"
 set_env VAULT_TRANSIT_MOUNT "${VAULT_TRANSIT_MOUNT:-transit}"

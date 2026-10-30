@@ -116,6 +116,22 @@ set_env VAULT_ROLE_ID "${ROLE_ID}"
 set_env VAULT_SECRET_ID "${SECRET_ID}"
 set_env VAULT_WRAPPED_SECRET_ID ""   # raw path (blank the prod-only wrapped id)
 
+# TASK-1108: the harness API + Temporal worker use their OWN AppRole (hope-harness:
+# datakey/decrypt on transit/hope-temporal only) to envelope-encrypt Temporal payloads.
+# Created by test-init.sh in the same sidecar run, so it is ready once hope-app is.
+HARNESS_ROLE_ID="$(vault_exec 'vault read -field=role_id auth/approle/role/hope-harness/role-id' 2>/dev/null || true)"
+if [ -z "${HARNESS_ROLE_ID}" ]; then
+  red "ERROR: Vault AppRole 'hope-harness' not found (recreate hope-vault-init-test so test-init.sh re-runs)."
+  exit 1
+fi
+HARNESS_SECRET_ID="$(vault_exec 'vault write -f -field=secret_id auth/approle/role/hope-harness/secret-id')"
+if [ -z "${HARNESS_SECRET_ID}" ]; then
+  red "ERROR: failed to mint a hope-harness secret_id from Vault."
+  exit 1
+fi
+set_env HARNESS_VAULT_ROLE_ID "${HARNESS_ROLE_ID}"
+set_env HARNESS_VAULT_SECRET_ID "${HARNESS_SECRET_ID}"
+
 # The Vault rotation worker stat()s the audit-log file on boot; create it so it
 # does not crash on ENOENT (mirrors test-setup.sh Step 3). .env.sample's
 # default (./temp/vault.log) is repo-root-relative and the directory does not
