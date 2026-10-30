@@ -40,7 +40,7 @@ export interface EffectiveTemplate {
 }
 
 /** Copy of the server's `isServable`: published/approved AND carrying a pin. */
-function isServable(template: DocumentTemplate): boolean {
+export function isServable(template: DocumentTemplate): boolean {
   return template.pinnedVersionNumber != null && (template.status === 'PUBLISHED' || template.status === 'APPROVED');
 }
 
@@ -142,3 +142,14 @@ export function reconcileEffective(
     client.kind === 'PLATFORM_FALLBACK' ? client : { kind: 'PLATFORM_FALLBACK', template: client.template, versionNumber: null, reason: null };
   return { effective, mismatch: client.kind === 'SERVING', serverUnavailable: false };
 }
+
+/**
+ * TASK-1102 (AC-2) — the tenant default is ONE step of a longer chain, not the whole answer. The banner states
+ * the rest so an admin who sees “SOAP” (or this default) knows what else could have won.
+ */
+export const TIER_CHAIN_NOTE = {
+  serving:
+    'This is the tenant default, the last template step before the built-in SOAP note. It is used only when nothing nearer applies, and these are tried first: the clinician’s choice for the consultation, a doctor binding, a department binding, the department workflow’s own template, a tenant binding, then the tenant workflow’s own template. Bindings are set in the Assignments tab.',
+  fallback:
+    'The platform shape is the last step of the chain and applies only when no binding, workflow template or tenant default applies. A doctor, department or tenant binding (Assignments tab) or a template named by the workflow is tried before it.',
+} as const;

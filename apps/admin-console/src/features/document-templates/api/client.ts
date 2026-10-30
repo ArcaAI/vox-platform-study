@@ -11,10 +11,18 @@
  * exactly as on the context-schema surface.
  */
 
-import { deleteJson, getJson, getWithEtag, patchWithEtag, postJson, versionFromEtag } from '@/shared/api';
+import { deleteJson, getJson, getWithEtag, patchWithEtag, postJson, request, versionFromEtag } from '@/shared/api';
 import type { WithEtag } from '@/shared/api';
 import type {
+  AssignmentDepartment,
+  AssignmentUser,
+  CreateDocumentTemplateAssignmentRequest,
   CreateDocumentTemplateRequest,
+  DocumentTemplateAssignment,
+  DocumentTemplateAssignmentResolution,
+  ListDocumentTemplateAssignmentsParams,
+  ResolveDocumentTemplateParams,
+  UpdateDocumentTemplateAssignmentRequest,
   DocumentTemplate,
   DocumentTemplatePreview,
   DocumentTemplateUsage,
@@ -91,4 +99,57 @@ export function pinDocumentTemplateVersion(id: string, versionNumber: number): P
  */
 export function getEffectiveDocumentTemplate(): Promise<EffectiveDocumentTemplateBundle> {
   return getJson('tenants/me/document-template');
+}
+
+// ---------------------------------------------------------------------------
+// TASK-1102 — visit-typed assignments. PATCH and DELETE require If-Match (428 without, 412 on drift).
+// ---------------------------------------------------------------------------
+
+const ASSIGNMENTS_BASE = 'admin/document-template-assignments';
+
+const assignmentPath = (id: string) => `${ASSIGNMENTS_BASE}/${encodeURIComponent(id)}`;
+
+/** Strong validator for a row version, as the gateway mints it (`"7"`). */
+export function etagFromAssignmentVersion(version: number): string {
+  return `"${version}"`;
+}
+
+export function listDocumentTemplateAssignments(params?: ListDocumentTemplateAssignmentsParams): Promise<DocumentTemplateAssignment[]> {
+  return getJson(ASSIGNMENTS_BASE, { ...params });
+}
+
+export function createDocumentTemplateAssignment(body: CreateDocumentTemplateAssignmentRequest): Promise<DocumentTemplateAssignment> {
+  return postJson(ASSIGNMENTS_BASE, body);
+}
+
+/** Re-point one row at another template. The body carries ONLY the slug — the DTO whitelist rejects `expectedVersion`. */
+export function updateDocumentTemplateAssignment(
+  id: string,
+  body: UpdateDocumentTemplateAssignmentRequest,
+  etag: string,
+): Promise<DocumentTemplateAssignment> {
+  return patchWithEtag<DocumentTemplateAssignment>(assignmentPath(id), body, etag).then((res) => res.data);
+}
+
+/** Soft delete: the tier falls through to the next step of the chain. */
+export function deleteDocumentTemplateAssignment(id: string, etag: string): Promise<DocumentTemplateAssignment> {
+  return request<DocumentTemplateAssignment>(assignmentPath(id), { method: 'DELETE', etag }).then((res) => res.data);
+}
+
+/** Dry-run of the tier chain for a synthetic consultation. Writes nothing. */
+export function resolveDocumentTemplate(params: ResolveDocumentTemplateParams): Promise<DocumentTemplateAssignmentResolution> {
+  return getJson(`${ASSIGNMENTS_BASE}/resolve`, { ...params });
+}
+
+/**
+ * Matrix rows — a read of the EXISTING `admin/departments` route, re-implemented here because features never
+ * import each other (rule 13). It answers a plain array.
+ */
+export function listAssignmentDepartments(): Promise<AssignmentDepartment[]> {
+  return getJson('admin/departments', { includeDisabled: false });
+}
+
+/** Doctor labels — the existing `admin/users` list (offset-paginated envelope). */
+export function listAssignmentUsers(): Promise<AssignmentUser[]> {
+  return getJson<{ data: AssignmentUser[] }>('admin/users', { limit: 500 }).then((page) => page.data);
 }
