@@ -430,12 +430,7 @@ ensure_env_file() {
   [ -n "$snapshot" ] && _carry_forward_secrets "$target" "$snapshot"
 
   case "$mode" in
-    dev)
-      # TASK-1107 — the harness document:start stores the transcript in the claim-check store
-      # and refuses the per-process `memory` backend (the API writes, the worker reads), so the
-      # dev stack needs the dev MinIO store (`harness-claim-check` bucket, default :9000).
-      _set_env "$target" HARNESS_CLAIM_CHECK_STORE s3
-      ;;
+    dev) ;; # .env.sample values are already dev-shaped — nothing to override.
     test)
       _apply_test_overrides "$target"
       yellow "→ Applied test-environment overrides (DEV+100 ports, isolated test infra)."

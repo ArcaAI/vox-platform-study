@@ -258,8 +258,13 @@ apply_text_env() {
 apply_harness_env() {
     : "${HARNESS_TEXT_PROVIDER:=lm-studio}"
     : "${HARNESS_TEXT_MODEL:=${LM_STUDIO_MODEL}}"
-    export HARNESS_TEXT_PROVIDER HARNESS_TEXT_MODEL
+    # TASK-1107 — document:start stores the transcript in the claim-check store and refuses
+    # the per-process `memory` backend (the API writes, the worker reads). Set here, for the
+    # launched processes only, so the hermetic harness tests keep their `memory` default.
+    : "${HARNESS_CLAIM_CHECK_STORE:=s3}"
+    export HARNESS_TEXT_PROVIDER HARNESS_TEXT_MODEL HARNESS_CLAIM_CHECK_STORE
     ENV_REPORT+=(
+        "HARNESS_CLAIM_CHECK_STORE=$HARNESS_CLAIM_CHECK_STORE"
         "HARNESS_TEXT_PROVIDER=$HARNESS_TEXT_PROVIDER"
         "HARNESS_TEXT_MODEL=$HARNESS_TEXT_MODEL"
     )
