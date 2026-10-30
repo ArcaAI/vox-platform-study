@@ -19,9 +19,9 @@ disagree with those declarations.
 | … tier `env` | 115 |
 | … tier `global-kv` | 9 |
 | … tier `vault-kv` | 23 |
-| Python declared fields | 314 |
-| … distinct Python names (incl. aliases + `os.environ` reads) | 369 |
-| `turbo.json#globalEnv` entries | 527 |
+| Python declared fields | 326 |
+| … distinct Python names (incl. aliases + `os.environ` reads) | 381 |
+| `turbo.json#globalEnv` entries | 538 |
 
 ## Variables — the TypeScript platform surface
 
@@ -324,10 +324,20 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `HARNESS_SERVICE_TOKEN` | `apps/harness` | no | yes | `CHANGE_ME` | live | — |
 | `HARNESS_TEMPORAL_METRICS_HOST` | `apps/harness` | no | no | `127.0.0.1` | commented | — |
 | `HARNESS_TEMPORAL_METRICS_PORT` | `apps/harness` | no | no | `9464` | commented | — |
+| `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION` | `apps/harness` | no | no | `on` | commented | — |
+| `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_DEK_MAX_PAYLOADS` | `apps/harness` | no | no | `10000` | commented | — |
+| `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_DEK_TTL_SECONDS` | `apps/harness` | no | no | `900` | commented | — |
+| `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_KEY_NAME` | `apps/harness` | no | no | `hope-temporal` | commented | — |
+| `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_TRANSIT_MOUNT` | `apps/harness` | no | no | `transit` | commented | — |
+| `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_UNWRAP_CACHE_SIZE` | `apps/harness` | no | no | `1000` | commented | — |
+| `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_VAULT_TIMEOUT_S` | `apps/harness` | no | no | `5` | commented | — |
 | `HARNESS_TEXT_BASE_URL` | `apps/harness` | no | no | `http://localhost:8862` | commented | — |
 | `HARNESS_TEXT_MODEL` | `apps/harness` | no | no | — | commented | — |
 | `HARNESS_TEXT_PROVIDER` | `apps/harness` | no | no | — | commented | — |
 | `HARNESS_TEXT_TIMEOUT_S` | `apps/harness` | no | no | `120` | commented | — |
+| `HARNESS_VAULT_ROLE_ID` | `apps/harness` | no | no | `` | commented | — |
+| `HARNESS_VAULT_SECRET_ID` | `apps/harness` | no | yes | `CHANGE_ME` | live | — |
+| `HARNESS_VAULT_WRAPPED_SECRET_ID` | `apps/harness` | no | yes | `CHANGE_ME` | live | — |
 | `HF_HOME` | `apps/nlp` | no | no | `` | live | `NLP_HF_HOME` |
 | `HF_HUB_OFFLINE` | `apps/vllm` | no | no | `false` | commented | — |
 | `HUGGINGFACE_CACHE_DIR` | `apps/stt` | no | no | `<home>/.cache/huggingface/hub` | commented | — |
@@ -488,6 +498,8 @@ default — see `renderPythonExample()` in `scripts/env-sync.mts`.
 | `VAD_MIN_SILENCE_DURATION_MS__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `500` | commented | — |
 | `VAD_MIN_SPEECH_DURATION_MS__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `100` | commented | — |
 | `VAD_THRESHOLD__MOVED_TO_CONTROL_PLANE` | `apps/stt` | no | no | `0.5` | commented | — |
+| `VAULT_ADDR` | `apps/harness` | no | no | `` | commented | — |
+| `VAULT_CACERT` | `apps/harness` | no | no | `` | commented | — |
 | `VLLM_API_GATEWAY_URL` | `apps/vllm` | no | no | `http://localhost:8868/api/v1` | commented | — |
 | `VLLM_POOL` | `apps/vllm` | no | no | `default` | commented | — |
 | `VLLM_POOLS__MOVED_TO_CONTROL_PLANE` | `apps/vllm` | no | no | `{"default": {"acceptedKinds": ["asr"], "pins": [], "vramBudgetGiB": 6, "maxResidentEngines": 1, "inflightFactor": 2}, "asr": {"acceptedKinds": ["asr"], "pins": [], "vramBudgetGiB": 6, "maxResidentEngines": 1, "inflightFactor": 2}}` | commented | — |
