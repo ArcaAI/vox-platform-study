@@ -856,82 +856,37 @@ describe('ArcaAI Clinical Prompt Library Seed Data', () => {
     });
   });
 
-  it('should keep every version per template — v1 and v2 retained, v3 approved', () => {
-    // Older versions are not replaced by newer ones; they stay seeded so the
-    // approved pin is a one-field rollback with no content to restore.
-    const SEEDED_VERSIONS = [1, 2, 3];
-    expect(ARCAAI_CLINICAL_APPROVED_VERSION).toBe(3);
-    expect(ARCAAI_CLINICAL_VERSIONS.length).toBe(ARCAAI_CLINICAL_TEMPLATES.length * SEEDED_VERSIONS.length);
+  it('should seed exactly one version per template — version 1, approved', () => {
+    // TASK-1106 collapsed the former v1/v2/v3 snapshots into a single version.
+    expect(ARCAAI_CLINICAL_APPROVED_VERSION).toBe(1);
+    expect(ARCAAI_CLINICAL_VERSIONS).toHaveLength(ARCAAI_CLINICAL_TEMPLATES.length);
 
-    const byTemplate = new Map<string, number[]>();
-    ARCAAI_CLINICAL_VERSIONS.forEach((v) => byTemplate.set(v.promptTemplateId, [...(byTemplate.get(v.promptTemplateId) ?? []), v.versionNumber]));
-    expect(byTemplate.size).toBe(ARCAAI_CLINICAL_TEMPLATES.length);
-    byTemplate.forEach((versions, id) => expect([...versions].sort(), id).toEqual(SEEDED_VERSIONS));
-
-    // Version ids are unique, and carry the version number in the third UUID
-    // group (v1 keeps its original `…-0000-0001-…` mirror slot).
     const ids = ARCAAI_CLINICAL_VERSIONS.map((v) => v.id);
     expect(new Set(ids).size).toBe(ids.length);
     ARCAAI_CLINICAL_VERSIONS.forEach((v) => {
-      const group = v.versionNumber === 1 ? '0000' : String(v.versionNumber).padStart(4, '0');
-      expect(v.id.startsWith(`72000000-0000-${group}-0001-`)).toBe(true);
-      expect(v.content.length).toBeGreaterThan(0);
+      expect(v.versionNumber).toBe(1);
+      expect(v.id).toBe(`72${v.promptTemplateId.slice(2)}`);
     });
 
-    // v1 differs from every later version for every template.
-    byTemplate.forEach((_versions, templateId) => {
-      const [v1, ...later] = [1, 2, 3].map(
-        (n) => ARCAAI_CLINICAL_VERSIONS.find((v) => v.promptTemplateId === templateId && v.versionNumber === n)!.content,
-      );
-      later.forEach((body, i) => expect(body, `v${i + 2} of ${templateId} is byte-identical to v1`).not.toBe(v1));
-    });
+    // The template's mutable `content` column mirrors the approved version.
+    const versionById = new Map(ARCAAI_CLINICAL_VERSIONS.map((v) => [v.promptTemplateId, v.content]));
+    ARCAAI_CLINICAL_TEMPLATES.forEach((t) => expect(t.content).toBe(versionById.get(t.id)));
+    expect(versionById.get(ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY)).toBe(PRE_SUMMARY_CONTENT);
+    expect(versionById.get(ARCAAI_CLINICAL_TEMPLATE_IDS.SURGERY_NEW_REFERRAL)).toBe(SURGERY_NEW_REFERRAL_CONTENT);
 
-    // EVERY template's v3 now differs from its v2 — all 23, not just the pre-summary.
-    //
-    // It used to be exactly one. The v3 release changed only the pre-summary, and this assertion
-    // pinned that asymmetry so it could not drift unnoticed. The LANGUAGE directive (owner,
-    // 2026-09-14) is what changed it: the corpus was edited IN PLACE at v3 — deliberately, on the
-    // owner's instruction not to mint a v4 — so all 22 department bodies now carry the
-    // Malayalam→English translation block and none is byte-identical to its v2 any more.
-    //
-    // The assertion is kept, inverted rather than deleted: "all 23 differ" is as falsifiable as
-    // "exactly one differs", and it still catches the failure this test was written for — a body
-    // edited at v2 by accident, or a v3 body that silently reverted to its v2 text.
-    const identicalToV2 = ARCAAI_CLINICAL_TEMPLATES.filter((t) => {
-      const [v2, v3] = [2, 3].map((n) => ARCAAI_CLINICAL_VERSIONS.find((v) => v.promptTemplateId === t.id && v.versionNumber === n)!.content);
-      return v2 === v3;
-    }).map((t) => t.id);
-    expect(identicalToV2).toEqual([]);
-
-    // …and the LANGUAGE block is the reason, in every one of the 22 department bodies. Asserted
-    // per body rather than in aggregate: a single missed body is a consultation finalized in
-    // Malayalam, which is exactly the defect the directive exists to close.
+    // Every department body carries the LANGUAGE block — a missed body is a
+    // consultation finalized in Malayalam.
     ARCAAI_CLINICAL_TEMPLATES.filter((t) => t.id !== ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY).forEach((t) => {
-      const v3 = ARCAAI_CLINICAL_VERSIONS.find((v) => v.promptTemplateId === t.id && v.versionNumber === 3)!.content;
-      expect(v3, `${t.name} carries the LANGUAGE block`).toContain('- LANGUAGE. The transcript may be in Malayalam');
-      expect(v3, `${t.name} still says "conversation language"`).not.toContain('conversation language');
+      expect(t.content, `${t.name} carries the LANGUAGE block`).toContain('- LANGUAGE. The transcript may be in Malayalam');
+      expect(t.content, `${t.name} still says "conversation language"`).not.toContain('conversation language');
     });
-
-    // The template's mutable `content` column mirrors the APPROVED version.
-    const approvedById = new Map(
-      ARCAAI_CLINICAL_VERSIONS.filter((v) => v.versionNumber === ARCAAI_CLINICAL_APPROVED_VERSION).map((v) => [v.promptTemplateId, v.content]),
-    );
-    ARCAAI_CLINICAL_TEMPLATES.forEach((t) => expect(t.content).toBe(approvedById.get(t.id)));
-
-    // ...and v1 still holds the v1 body, byte-for-byte.
-    const v1ById = new Map(ARCAAI_CLINICAL_VERSIONS.filter((v) => v.versionNumber === 1).map((v) => [v.promptTemplateId, v.content]));
-    expect(v1ById.get(ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY)).toBe(PRE_SUMMARY_CONTENT);
-    expect(v1ById.get(ARCAAI_CLINICAL_TEMPLATE_IDS.SURGERY_NEW_REFERRAL)).toBe(SURGERY_NEW_REFERRAL_CONTENT);
   });
 
-  it.each([2, 3])('should carry the source-of-truth protocol on every v%i department prompt', (versionNumber) => {
-    // The defect v2 introduced Block A to close, and v3 keeps: prior case-note
-    // content restyled as today's findings. It must be present and identical in
-    // all 22 department prompts of the version.
+  it('should carry the source-of-truth protocol on every department prompt', () => {
+    // Prior case-note content restyled as today's findings is the defect this
+    // block closes. It must be present and identical in all 22 department prompts.
     const blockA = new Set<string>();
-    const prompts = ARCAAI_CLINICAL_VERSIONS.filter(
-      (v) => v.versionNumber === versionNumber && v.promptTemplateId !== ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY,
-    );
+    const prompts = ARCAAI_CLINICAL_VERSIONS.filter((v) => v.promptTemplateId !== ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY);
     expect(prompts).toHaveLength(22);
     prompts.forEach((v) => {
       const match = /=== SOURCE-OF-TRUTH PROTOCOL[\s\S]*?=== END SOURCE-OF-TRUTH PROTOCOL ===/.exec(v.content);
@@ -942,14 +897,12 @@ describe('ArcaAI Clinical Prompt Library Seed Data', () => {
     expect(blockA.size, 'Block A must be byte-identical across all 22 department prompts').toBe(1);
   });
 
-  it.each([2, 3])('should keep the v%i pre-summary literal and its parsing contracts intact', (versionNumber) => {
-    const preSummary = ARCAAI_CLINICAL_VERSIONS.find(
-      (v) => v.versionNumber === versionNumber && v.promptTemplateId === ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY,
-    );
+  it('should keep the pre-summary literal and its parsing contracts intact', () => {
+    const preSummary = ARCAAI_CLINICAL_VERSIONS.find((v) => v.promptTemplateId === ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY);
     expect(preSummary).toBeDefined();
 
-    // The five FORMAT titles are title-matched by PRE_SUMMARY_DISPLAY_TITLES;
-    // renaming one returns an EMPTY structured_data.sections.
+    // The five FORMAT titles are title-matched downstream; renaming one returns
+    // an EMPTY structured_data.sections.
     [
       'Confirmed & Provisional Diagnoses:',
       'Investigations (Latest Dept Note):',
@@ -958,15 +911,8 @@ describe('ArcaAI Clinical Prompt Library Seed Data', () => {
       'Medications Prescribed (Latest Dept Note):',
     ].forEach((title) => expect(preSummary!.content).toContain(`- ${title}`));
 
-    // The nine placeholders survive (markdown escaped them in the source;
-    // extraction unescapes). A lost placeholder ships a literal brace. v3
-    // makes the pre-summary English-only but RETAINS language_name, so the
-    // nine-variable contract is unchanged across versions.
-    //
-    // TASK-890 §3.2/§3.11 converted v3 (and ONLY v3 — v2 is a HISTORICAL
-    // snapshot, deliberately left single-brace, B-10) from the nine
-    // single-brace placeholders to the ONE `{{context.*}}` grammar.
-    const braceFor = (name: string) => (versionNumber === 3 ? `{{context.${name}}}` : `{${name}}`);
+    // The nine placeholders survive in the ONE `{{context.*}}` grammar. A lost
+    // placeholder ships a literal brace.
     [
       'current_department',
       'visit_type',
@@ -977,36 +923,33 @@ describe('ArcaAI Clinical Prompt Library Seed Data', () => {
       'formatted_test_results',
       'formatted_previous_visits',
       'language_name',
-    ].forEach((name) => expect(preSummary!.content).toContain(braceFor(name)));
+    ].forEach((name) => expect(preSummary!.content).toContain(`{{context.${name}}}`));
 
     // The pre-summary reads typed EMR text, not ASR output — the RULE 6
     // terminology-repair licence must NOT leak into it.
     expect(preSummary!.content).not.toContain('=== SOURCE-OF-TRUTH PROTOCOL');
   });
 
-  it('should require annotated ASR name repair on every v3 department prompt', () => {
-    // v3 RULE 6 requires repairing mangled names ("shell cal" → Shelcal), and
-    // the `(transcribed as "…")` annotation is the entire safety argument for
+  it('should require annotated ASR name repair on every department prompt', () => {
+    // RULE 6 requires repairing mangled names ("shell cal" → Shelcal), and the
+    // `(transcribed as "…")` annotation is the entire safety argument for
     // permitting repair at all — it must not be dropped from any prompt.
-    ARCAAI_CLINICAL_VERSIONS.filter((v) => v.versionNumber === 3 && v.promptTemplateId !== ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY).forEach((v) => {
+    ARCAAI_CLINICAL_VERSIONS.filter((v) => v.promptTemplateId !== ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY).forEach((v) => {
       expect(v.content, `no ASR repair annotation form in ${v.promptTemplateId}`).toContain('transcribed as');
     });
   });
 
-  it('should split provenance from event dating in the v3 pre-summary', () => {
-    // The v3 pre-summary defect: one date parenthesis meant both "filed on" and
-    // "measured on", so an old result inside a recent note read as new.
-    const v3 = ARCAAI_CLINICAL_VERSIONS.find((v) => v.versionNumber === 3 && v.promptTemplateId === ARCAAI_CLINICAL_TEMPLATE_IDS.PRE_SUMMARY);
-    expect(v3).toBeDefined();
-    ['Provenance date', 'Event date', '(recorded '].forEach((marker) => expect(v3!.content).toContain(marker));
+  it('should split provenance from event dating in the pre-summary', () => {
+    // One date parenthesis meaning both "filed on" and "measured on" made an old
+    // result inside a recent note read as new.
+    expect(PRE_SUMMARY_CONTENT).toBeDefined();
+    ['Provenance date', 'Event date', '(recorded '].forEach((marker) => expect(PRE_SUMMARY_CONTENT).toContain(marker));
   });
 
   it('should not seed author FILE METADATA comments into any ArcaAI prompt body', () => {
-    // PRE_SUMMARY_PROMPT_v3.md prefixes the source file with an HTML comment
-    // titled "FILE METADATA — DO NOT PASTE INTO HOPE". That annotation is for
-    // authors/generators, not the model. Extraction must strip it. Department
-    // bodies are fence-extracted and never contained it; this still scans every
-    // seeded version so a later corpus cannot leak it unnoticed.
+    // The client's source corpus prefixed its pre-summary with an HTML comment
+    // titled "FILE METADATA — DO NOT PASTE INTO HOPE" — for authors, not the
+    // model. Scan every seeded body so it can never leak in.
     [...ARCAAI_CLINICAL_VERSIONS, ...ARCAAI_CLINICAL_TEMPLATES].forEach((row) => {
       expect(row.content, `FILE METADATA leaked into ${'promptTemplateId' in row ? row.promptTemplateId : row.id}`).not.toContain('FILE METADATA');
       expect(row.content).not.toContain('DO NOT PASTE INTO HOPE');

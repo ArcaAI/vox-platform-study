@@ -19,7 +19,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { SEED_CUSTOMER_TENANT_IDS } from '../00-constants';
-import * as CORPUS from '../07b-arcaai-clinical-content-v3';
+import * as CORPUS from '../07b-arcaai-clinical-content';
 import { ARCAAI_ALL_CLINICAL_DEPARTMENTS } from '../04-department';
 import {
   ARCAAI_DEPARTMENT_DOCUMENT_TEMPLATES,
@@ -42,28 +42,28 @@ const bySlug = new Map(ARCAAI_DEPARTMENT_DOCUMENT_TEMPLATES.map((entry) => [entr
 
 /** Slug → the v3 corpus body whose headings that shape must reproduce. */
 const PROMPT_BODIES: Readonly<Record<string, string>> = {
-  'arcaai-gen-soap-new-visit': CORPUS.MEDICINE_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-gen-soap-revisit': CORPUS.MEDICINE_FOLLOWUP_CONTENT_V3,
-  'arcaai-surg-soap-new-visit': CORPUS.SURGERY_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-surg-soap-revisit': CORPUS.SURGERY_FOLLOWUP_CONTENT_V3,
-  'arcaai-rheum-soap-new-visit': CORPUS.RHEUMATOLOGY_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-rheum-soap-revisit': CORPUS.RHEUMATOLOGY_FOLLOWUP_CONTENT_V3,
-  'arcaai-neur-soap-new-visit': CORPUS.NEUROLOGY_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-neur-soap-revisit': CORPUS.NEUROLOGY_FOLLOWUP_CONTENT_V3,
-  'arcaai-orth-soap-new-visit': CORPUS.ORTHOPEDICS_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-orth-soap-revisit': CORPUS.ORTHOPEDICS_REVIEW_CONTENT_V3,
-  'arcaai-heme-soap-new-visit': CORPUS.HEMATOLOGY_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-heme-soap-revisit': CORPUS.HEMATOLOGY_REVISIT_CONTENT_V3,
-  'arcaai-bren-soap-new-visit': CORPUS.BREAST_ENDOCRINE_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-bren-soap-revisit': CORPUS.BREAST_ENDOCRINE_FOLLOWUP_CONTENT_V3,
-  'arcaai-derm-soap-new-visit': CORPUS.DERMATOLOGY_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-derm-soap-revisit': CORPUS.DERMATOLOGY_FOLLOWUP_CONTENT_V3,
-  'arcaai-diet-soap-new-visit': CORPUS.DIETETICS_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-diet-soap-revisit': CORPUS.DIETETICS_FOLLOWUP_CONTENT_V3,
-  'arcaai-neph-soap-new-visit': CORPUS.NEPHROLOGY_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-neph-soap-revisit': CORPUS.NEPHROLOGY_FOLLOWUP_CONTENT_V3,
-  'arcaai-sonc-soap-new-visit': CORPUS.SURGICAL_ONCOLOGY_NEW_REFERRAL_CONTENT_V3,
-  'arcaai-sonc-soap-revisit': CORPUS.SURGICAL_ONCOLOGY_FOLLOWUP_CONTENT_V3,
+  'arcaai-gen-soap-new-visit': CORPUS.MEDICINE_NEW_REFERRAL_CONTENT,
+  'arcaai-gen-soap-revisit': CORPUS.MEDICINE_FOLLOWUP_CONTENT,
+  'arcaai-surg-soap-new-visit': CORPUS.SURGERY_NEW_REFERRAL_CONTENT,
+  'arcaai-surg-soap-revisit': CORPUS.SURGERY_FOLLOWUP_CONTENT,
+  'arcaai-rheum-soap-new-visit': CORPUS.RHEUMATOLOGY_NEW_REFERRAL_CONTENT,
+  'arcaai-rheum-soap-revisit': CORPUS.RHEUMATOLOGY_FOLLOWUP_CONTENT,
+  'arcaai-neur-soap-new-visit': CORPUS.NEUROLOGY_NEW_REFERRAL_CONTENT,
+  'arcaai-neur-soap-revisit': CORPUS.NEUROLOGY_FOLLOWUP_CONTENT,
+  'arcaai-orth-soap-new-visit': CORPUS.ORTHOPEDICS_NEW_REFERRAL_CONTENT,
+  'arcaai-orth-soap-revisit': CORPUS.ORTHOPEDICS_REVIEW_CONTENT,
+  'arcaai-heme-soap-new-visit': CORPUS.HEMATOLOGY_NEW_REFERRAL_CONTENT,
+  'arcaai-heme-soap-revisit': CORPUS.HEMATOLOGY_REVISIT_CONTENT,
+  'arcaai-bren-soap-new-visit': CORPUS.BREAST_ENDOCRINE_NEW_REFERRAL_CONTENT,
+  'arcaai-bren-soap-revisit': CORPUS.BREAST_ENDOCRINE_FOLLOWUP_CONTENT,
+  'arcaai-derm-soap-new-visit': CORPUS.DERMATOLOGY_NEW_REFERRAL_CONTENT,
+  'arcaai-derm-soap-revisit': CORPUS.DERMATOLOGY_FOLLOWUP_CONTENT,
+  'arcaai-diet-soap-new-visit': CORPUS.DIETETICS_NEW_REFERRAL_CONTENT,
+  'arcaai-diet-soap-revisit': CORPUS.DIETETICS_FOLLOWUP_CONTENT,
+  'arcaai-neph-soap-new-visit': CORPUS.NEPHROLOGY_NEW_REFERRAL_CONTENT,
+  'arcaai-neph-soap-revisit': CORPUS.NEPHROLOGY_FOLLOWUP_CONTENT,
+  'arcaai-sonc-soap-new-visit': CORPUS.SURGICAL_ONCOLOGY_NEW_REFERRAL_CONTENT,
+  'arcaai-sonc-soap-revisit': CORPUS.SURGICAL_ONCOLOGY_FOLLOWUP_CONTENT,
 };
 
 /**
@@ -152,10 +152,7 @@ describe('TASK-932 §3.7 — ArcaAI department note shapes', () => {
     }
   });
 
-  it('keeps the platform protocol and the platform key for any heading the platform also declares', () => {
-    const inheritedKeyByTitle = new Map(
-      [...NEW_VISIT_NOTE_SHAPE.sections, ...REVISIT_NOTE_SHAPE.sections].map((section) => [section.title.toLowerCase(), section.key]),
-    );
+  it('keeps the platform protocol, and keys every section by its reference field name', () => {
     for (const entry of ARCAAI_DEPARTMENT_DOCUMENT_TEMPLATES) {
       expect(entry.shape.globalInstruction, entry.slug).toBe(REALTIME_NOTE_PROTOCOL);
       expect(entry.shape.schemaVersion).toBe('1.0');
@@ -163,19 +160,46 @@ describe('TASK-932 §3.7 — ArcaAI department note shapes', () => {
       const keys = entry.shape.sections.map((section) => section.key);
       expect(new Set(keys).size, `${entry.slug}: duplicate section key`).toBe(keys.length);
       for (const key of keys) expect(key, `${entry.slug}: ${key}`).toMatch(/^[a-z0-9_]{2,48}$/);
-
-      for (const section of entry.shape.sections) {
-        const inherited = inheritedKeyByTitle.get(section.title.toLowerCase());
-        if (inherited) expect(section.key, `${entry.slug}: "${section.title}"`).toBe(inherited);
-      }
     }
+    // TASK-1106: keys are the reference app's JSON output field names, not the platform's — so a
+    // heading the platform also declares no longer inherits the platform key.
+    expect(bySlug.get('arcaai-gen-soap-revisit')!.shape.sections.map((s) => s.key)).toEqual([
+      'last_visit_complaints',
+      'previous_diagnosis',
+      'current_medications',
+      'investigations_previous_vs_current',
+      'general_examination_and_vitals',
+      'current_diagnosis',
+      'treatment_plan',
+      'follow_up_plan',
+      'additional_data',
+      'doctors_instructions_and_orders',
+    ]);
+    expect(bySlug.get('arcaai-heme-soap-revisit')!.shape.sections.map((s) => s.key)).toEqual([
+      'patient_details',
+      'primary_diagnoses_and_comorbidities',
+      'presenting_complaints',
+      'history_of_presenting_illness',
+      'past_medical_and_surgical_history',
+      'family_history',
+      'investigations',
+      'clinical_summary_of_findings',
+      'discussion',
+      'treatment_options_considered',
+      'plan_of_care',
+      'follow_up_and_monitoring',
+      'prepared_by_and_signatories',
+    ]);
+    expect(bySlug.get('arcaai-sonc-soap-revisit')!.shape.sections.map((s) => s.key)).toContain('wound_or_drain');
   });
 
-  it('General Medicine`s shapes are the platform pair`s section list — the platform shapes were ported from that body', () => {
-    // The one department whose headings the platform axis already carries. If this drifts, either
-    // the corpus body or the platform shape moved, and the two are supposed to be the same list.
+  it('General Medicine`s shapes follow the platform pair, less the revisit "New Complaints" the reference does not carry', () => {
+    // The platform shapes were ported from the General Medicine body. TASK-1106 dropped the
+    // follow-up's "New Complaints" heading from the ArcaAI body; the SYSTEM revisit shape keeps it.
     expect(bySlug.get('arcaai-gen-soap-new-visit')!.shape.sections.map((s) => s.title)).toEqual(NEW_VISIT_NOTE_SHAPE.sections.map((s) => s.title));
-    expect(bySlug.get('arcaai-gen-soap-revisit')!.shape.sections.map((s) => s.title)).toEqual(REVISIT_NOTE_SHAPE.sections.map((s) => s.title));
+    expect(bySlug.get('arcaai-gen-soap-revisit')!.shape.sections.map((s) => s.title)).toEqual(
+      REVISIT_NOTE_SHAPE.sections.map((s) => s.title).filter((title) => title !== 'New Complaints'),
+    );
   });
 
   it('the department axis is REAL — the ten non-General shapes differ from the platform pair', () => {
@@ -186,7 +210,7 @@ describe('TASK-932 §3.7 — ArcaAI department note shapes', () => {
         const titles = shape.sections.map((section) => section.title);
         return JSON.stringify(titles) !== JSON.stringify(base.sections.map((section) => section.title));
       });
-      if (department.code === 'GEN') expect(differs).toEqual([false, false]);
+      if (department.code === 'GEN') expect(differs).toEqual([false, true]);
       else expect(differs.some(Boolean), `${department.code} must carry its own heading list`).toBe(true);
     }
   });

@@ -17,7 +17,7 @@
  * v1 once all phases have run — see {@link ARCAAI_TRANSCRIPTION_AGENT_SPEC}.
  *
  * `instruction.variables` is ABSENT on the department agents on purpose: the v3 department bodies
- * declare no variables and carry no `{{…}}` placeholder (`07b-arcaai-clinical-content-v3.ts` —
+ * declare no variables and carry no `{{…}}` placeholder (`07b-arcaai-clinical-content.ts` —
  * only the pre-summary does), so there is nothing to bind (F6 says "every DECLARED variable").
  *
  * TASK-951 (D-10) — the trigger references `arcaai_consultation_scribe`, the tenant's OWN

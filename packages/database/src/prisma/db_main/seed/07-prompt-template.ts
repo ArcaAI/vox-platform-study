@@ -399,7 +399,7 @@ const PRE_SUMMARY_SYSTEM_PROMPT = `You are a medical AI assistant producing clin
  * english") — the `{{context.language_name}}` LOCALIZATION block (write/translate
  * everything into that language, the parentheses localization policy, the
  * no-English-words self-check) is replaced by the English-only block the ArcaAI v3
- * pre-summary already carries (`07b-arcaai-clinical-content-v3.ts`). The
+ * pre-summary already carries (`07b-arcaai-clinical-content.ts`). The
  * placeholder is RETAINED and neutralised in the text, so the nine-variable
  * contract (`pre-summary-placeholder-guard.test.ts`,
  * `pre-summary-agent.task932.test.ts`) is unchanged. `PRE_SUMMARY_CONTENT` (v1
@@ -1708,7 +1708,7 @@ export const EXTRA_PROMPT_VERSIONS = [
 // GENERAL MEDICINE CONSULTATION SUMMARY (TASK-930 §8.3)
 //
 // The template the `general-medicine-summarization` agent binds. Derived from the ArcaAI
-// General Medicine v3 corpus (`07b-arcaai-clinical-content-v3.ts`: SAIL discipline, the
+// General Medicine v3 corpus (`07b-arcaai-clinical-content.ts`: SAIL discipline, the
 // source-of-truth tiers, gated + annotated ASR name repair, third person / past tense, omit
 // empty headings) but written in the PARTIAL / INCREMENTAL register: it runs on every live turn
 // over a growing transcript and ACCUMULATES the running note, so it never treats the transcript as

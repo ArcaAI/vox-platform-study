@@ -20,7 +20,7 @@ import {
   REVISIT_NOTE_SLUG,
   shapeChecksum,
 } from '../27-document-template-library';
-import { MEDICINE_FOLLOWUP_CONTENT_V3, MEDICINE_NEW_REFERRAL_CONTENT_V3 } from '../07b-arcaai-clinical-content-v3';
+import { MEDICINE_FOLLOWUP_CONTENT, MEDICINE_NEW_REFERRAL_CONTENT } from '../07b-arcaai-clinical-content';
 
 describe('the seeded rows are servable and idempotently addressable', () => {
   it('seeds exactly the two visit-type shapes', () => {
@@ -68,7 +68,7 @@ describe('the shared protocol is a traceable excerpt of the signed-off corpus', 
   const blockA = (body: string) => body.slice(body.indexOf('=== SOURCE-OF-TRUTH PROTOCOL'), body.indexOf('=== END SOURCE-OF-TRUTH PROTOCOL ==='));
 
   it('Block A really is shared between the two visit types', () => {
-    expect(blockA(MEDICINE_NEW_REFERRAL_CONTENT_V3)).toBe(blockA(MEDICINE_FOLLOWUP_CONTENT_V3));
+    expect(blockA(MEDICINE_NEW_REFERRAL_CONTENT)).toBe(blockA(MEDICINE_FOLLOWUP_CONTENT));
   });
 
   it.each([
@@ -78,7 +78,7 @@ describe('the shared protocol is a traceable excerpt of the signed-off corpus', 
     // Verbatim in the corpus (which hard-wraps); the seeded copy is unwrapped, so
     // compare on collapsed whitespace.
     const collapse = (value: string) => value.replace(/\s+/g, ' ');
-    expect(collapse(blockA(MEDICINE_NEW_REFERRAL_CONTENT_V3))).toContain(collapse(fragment));
+    expect(collapse(blockA(MEDICINE_NEW_REFERRAL_CONTENT))).toContain(collapse(fragment));
     expect(collapse(REALTIME_NOTE_PROTOCOL)).toContain(collapse(fragment));
   });
 
@@ -86,7 +86,7 @@ describe('the shared protocol is a traceable excerpt of the signed-off corpus', 
     // The corpus says "Omitting a heading is always correct". The compiler emits
     // a schema in which EVERY key is required and absence is the `null` sentinel,
     // so the verbatim sentence instructs the model to do what the decoder forbids.
-    expect(MEDICINE_NEW_REFERRAL_CONTENT_V3).toContain('Omitting a heading is always correct');
+    expect(MEDICINE_NEW_REFERRAL_CONTENT).toContain('Omitting a heading is always correct');
     expect(REALTIME_NOTE_PROTOCOL).not.toContain('Omitting a heading is always correct');
     // Its INTENT survives, restated against the sentinel the compiler emits.
     expect(REALTIME_NOTE_PROTOCOL).toContain('set the section to null instead');
@@ -94,7 +94,7 @@ describe('the shared protocol is a traceable excerpt of the signed-off corpus', 
   });
 
   it('fits inside the shape validator’s globalInstruction ceiling, which the full protocol does not', () => {
-    const fullProtocol = MEDICINE_NEW_REFERRAL_CONTENT_V3.slice(0, MEDICINE_NEW_REFERRAL_CONTENT_V3.indexOf('When the current encounter'));
+    const fullProtocol = MEDICINE_NEW_REFERRAL_CONTENT.slice(0, MEDICINE_NEW_REFERRAL_CONTENT.indexOf('When the current encounter'));
     // Measured, not assumed: this is why the protocol could not be lifted whole.
     expect(fullProtocol.length).toBeGreaterThan(10_000);
     expect(REALTIME_NOTE_PROTOCOL.length).toBeLessThanOrEqual(10_000);
@@ -114,12 +114,14 @@ describe('the section lists are the corpus heading lists', () => {
     return [...block.matchAll(/^\s*(?:\d+\.\s*)?\*\*(.+?)\*\*\s*$/gm)].map((match) => match[1]!.trim());
   };
 
+  // TASK-1106 dropped "New Complaints" from the ArcaAI General Medicine follow-up body; the
+  // platform revisit shape keeps it as its first section.
   it.each([
-    [NEW_VISIT_NOTE_SLUG, MEDICINE_NEW_REFERRAL_CONTENT_V3],
-    [REVISIT_NOTE_SLUG, MEDICINE_FOLLOWUP_CONTENT_V3],
-  ])('%s has one section per corpus heading, in source order', (slug, body) => {
+    [NEW_VISIT_NOTE_SLUG, MEDICINE_NEW_REFERRAL_CONTENT, []],
+    [REVISIT_NOTE_SLUG, MEDICINE_FOLLOWUP_CONTENT, ['New Complaints']],
+  ])('%s has one section per corpus heading, in source order', (slug, body, platformOnly) => {
     const entry = DOCUMENT_TEMPLATE_LIBRARY.find((candidate) => candidate.slug === slug)!;
-    const headings = corpusHeadings(body);
+    const headings = [...platformOnly, ...corpusHeadings(body)];
     expect(headings.length).toBeGreaterThan(0);
     expect(entry.shape.sections.length).toBe(headings.length);
     // Titles are the EMR's section keys, not prose (the corpus header says so), so

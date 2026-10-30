@@ -26,12 +26,9 @@
  * converted to the ONE `{{context.name}}` grammar in `SYSTEM_PRE_SUMMARY_DEFAULT_CONTENT`
  * (`07-prompt-template.ts`) and `SYSTEM_DEPT_FREE_PRE_SUMMARY_CONTENT`
  * (`07d-dept-free-pre-summary-default.ts`), the two SYSTEM defaults every
- * tenant resolves to today. `PRE_SUMMARY_CONTENT` (`07b-arcaai-clinical-content.ts`,
- * the v1 HISTORICAL snapshot) was deliberately left untouched (B-10, the
- * seed-conversion census scopes conversion to the SYSTEM default + the v3
- * corpus only) and still carries the single-brace form. The guard below is
- * therefore brace-STYLE-AWARE: it checks each body against the grammar it
- * actually carries, never a single hardcoded brace shape.
+ * tenant resolves to today, and the ArcaAI `PRE_SUMMARY_CONTENT`
+ * (`07b-arcaai-clinical-content.ts`) carries the same grammar. The guard is
+ * brace-STYLE-AWARE so the self-test can also prove a single-brace body fails.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -100,10 +97,8 @@ describe('seeded pre-summary bodies still carry all v1 placeholders', () => {
     expect(preSummaryTemplate!.variables).toEqual(NINE_V1_PLACEHOLDERS.map((name) => ({ name, type: 'string', required: true })));
   });
 
-  // v1 HISTORICAL snapshot — deliberately NOT converted (B-10); still
-  // single-brace.
-  it('PRE_SUMMARY_CONTENT (07b-arcaai-clinical-content.ts) contains all nine single-brace placeholders and not the regression phrase', () => {
-    const found = placeholdersPresentIn(PRE_SUMMARY_CONTENT, 'single');
+  it('PRE_SUMMARY_CONTENT (07b-arcaai-clinical-content.ts) contains all nine {{context.*}} placeholders and not the regression phrase', () => {
+    const found = placeholdersPresentIn(PRE_SUMMARY_CONTENT, 'context');
     expect(found, `missing placeholders: ${NINE_V1_PLACEHOLDERS.filter((n) => !found.includes(n)).join(', ')}`).toEqual([...NINE_V1_PLACEHOLDERS]);
     expect(PRE_SUMMARY_CONTENT).not.toContain(REGRESSION_PHRASE);
   });
@@ -146,7 +141,7 @@ describe('seeded pre-summary bodies still carry all v1 placeholders', () => {
     // against that copy. Nothing here touches the seed files on disk — the
     // "regression" is a local string only.
     it.each([
-      ['PRE_SUMMARY_CONTENT', PRE_SUMMARY_CONTENT, 'single'],
+      ['PRE_SUMMARY_CONTENT', PRE_SUMMARY_CONTENT, 'context'],
       ['SYSTEM_PRE_SUMMARY_DEFAULT_CONTENT', SYSTEM_PRE_SUMMARY_DEFAULT_CONTENT, 'context'],
       ['SYSTEM_DEPT_FREE_PRE_SUMMARY_CONTENT', SYSTEM_DEPT_FREE_PRE_SUMMARY_CONTENT, 'context'],
     ] as const)('%s: a de-parameterized copy fails both the placeholder-presence and regression-phrase checks', (_label, body, style) => {

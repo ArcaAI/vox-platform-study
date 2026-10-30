@@ -29,7 +29,7 @@
  * ## Where the shapes come from — the PromptTemplate reuse (Task A)
  *
  * They are the HEADING LISTS of the ArcaAI clinical prompt corpus
- * (`07b-arcaai-clinical-content-v3.ts`), the department x visit-type templates
+ * (`07b-arcaai-clinical-content.ts`), the department x visit-type templates
  * the customer already signed off. Those bodies are ~15 KB each and split three
  * ways: a ~10 KB safety protocol (byte-identical across all 22 bodies), a ~4-6 KB
  * HEADING BLOCK, and a ~0.9 KB emit checklist. Only the heading block is a
@@ -50,7 +50,7 @@
  * Three things stopped the prompt bodies being lifted MECHANICALLY, all
  * measured rather than assumed:
  *
- *  1. SIZE. The protocol block of `MEDICINE_NEW_REFERRAL_CONTENT_V3` is 10,119
+ *  1. SIZE. The protocol block of `MEDICINE_NEW_REFERRAL_CONTENT` is 10,119
  *     characters; `shape.globalInstruction` caps at 10,000
  *     (`document-template-shape.ts`). It does not fit, by 119 characters.
  *  2. SEMANTICS. The corpus's RULE 3 says "Omitting a heading is always correct
@@ -142,29 +142,29 @@ import type { CorePrismaClient } from '../../../client';
 import type { DocumentTemplateStatus } from '../../../generated/core-prisma-client/enums';
 import { SYSTEM_TENANT_ID, SYSTEM_USER_ID } from './00-constants';
 import {
-  BREAST_ENDOCRINE_FOLLOWUP_CONTENT_V3,
-  BREAST_ENDOCRINE_NEW_REFERRAL_CONTENT_V3,
-  DERMATOLOGY_FOLLOWUP_CONTENT_V3,
-  DERMATOLOGY_NEW_REFERRAL_CONTENT_V3,
-  DIETETICS_FOLLOWUP_CONTENT_V3,
-  DIETETICS_NEW_REFERRAL_CONTENT_V3,
-  HEMATOLOGY_NEW_REFERRAL_CONTENT_V3,
-  HEMATOLOGY_REVISIT_CONTENT_V3,
-  MEDICINE_FOLLOWUP_CONTENT_V3,
-  MEDICINE_NEW_REFERRAL_CONTENT_V3,
-  NEPHROLOGY_FOLLOWUP_CONTENT_V3,
-  NEPHROLOGY_NEW_REFERRAL_CONTENT_V3,
-  NEUROLOGY_FOLLOWUP_CONTENT_V3,
-  NEUROLOGY_NEW_REFERRAL_CONTENT_V3,
-  ORTHOPEDICS_NEW_REFERRAL_CONTENT_V3,
-  ORTHOPEDICS_REVIEW_CONTENT_V3,
-  RHEUMATOLOGY_FOLLOWUP_CONTENT_V3,
-  RHEUMATOLOGY_NEW_REFERRAL_CONTENT_V3,
-  SURGERY_FOLLOWUP_CONTENT_V3,
-  SURGERY_NEW_REFERRAL_CONTENT_V3,
-  SURGICAL_ONCOLOGY_FOLLOWUP_CONTENT_V3,
-  SURGICAL_ONCOLOGY_NEW_REFERRAL_CONTENT_V3,
-} from './07b-arcaai-clinical-content-v3';
+  BREAST_ENDOCRINE_FOLLOWUP_CONTENT,
+  BREAST_ENDOCRINE_NEW_REFERRAL_CONTENT,
+  DERMATOLOGY_FOLLOWUP_CONTENT,
+  DERMATOLOGY_NEW_REFERRAL_CONTENT,
+  DIETETICS_FOLLOWUP_CONTENT,
+  DIETETICS_NEW_REFERRAL_CONTENT,
+  HEMATOLOGY_NEW_REFERRAL_CONTENT,
+  HEMATOLOGY_REVISIT_CONTENT,
+  MEDICINE_FOLLOWUP_CONTENT,
+  MEDICINE_NEW_REFERRAL_CONTENT,
+  NEPHROLOGY_FOLLOWUP_CONTENT,
+  NEPHROLOGY_NEW_REFERRAL_CONTENT,
+  NEUROLOGY_FOLLOWUP_CONTENT,
+  NEUROLOGY_NEW_REFERRAL_CONTENT,
+  ORTHOPEDICS_NEW_REFERRAL_CONTENT,
+  ORTHOPEDICS_REVIEW_CONTENT,
+  RHEUMATOLOGY_FOLLOWUP_CONTENT,
+  RHEUMATOLOGY_NEW_REFERRAL_CONTENT,
+  SURGERY_FOLLOWUP_CONTENT,
+  SURGERY_NEW_REFERRAL_CONTENT,
+  SURGICAL_ONCOLOGY_FOLLOWUP_CONTENT,
+  SURGICAL_ONCOLOGY_NEW_REFERRAL_CONTENT,
+} from './07b-arcaai-clinical-content';
 import { canonicalJson } from './07e-consultation-note-context-schema';
 
 // =============================================================================
@@ -791,12 +791,12 @@ export const seedDocumentTemplateLibrary = async (client: CorePrismaClient): Pro
  * | `title` | the prompt heading, VERBATIM — the only thing the parser matches on |
  * | order | the prompt's order, VERBATIM |
  * | `instruction` | the prompt's own guidance lines under that heading, verbatim, de-indented |
- * | `key` | the base platform shape's key when the title is one the base already declares (so `examination_and_vitals` and friends stay stable); otherwise `snake_case(title)` |
- * | `form` | the base platform shape's form for an inherited key; otherwise `BULLETS`, which is how the corpus writes every heading |
+ * | `key` | the reference field name (TASK-1106): `snake_case(title)` with `&` → and, `/` → or, plus {@link REFERENCE_KEY_BY_TITLE} for the few that differ |
+ * | `form` | the base platform shape's form when the title is one the base declares; otherwise `BULLETS`, which is how the corpus writes every heading |
  * | `globalInstruction` | {@link REALTIME_NOTE_PROTOCOL}, the platform's, unchanged |
  *
  * Nothing here is authored. Every title and every instruction is text that already existed in
- * the corpus; the only new bytes are the derived keys.
+ * the corpus; the only new bytes are the keys.
  *
  * `required` stays absent on every section — the D-21 posture. Under `strict: true` a required
  * section forbids the decoder from representing "not discussed", so it invents one.
@@ -839,62 +839,62 @@ const ARCAAI_DEPARTMENT_SPECS: readonly ArcaaiDepartmentSpec[] = [
     code: 'GEN',
     slugPart: 'gen',
     name: 'General Medicine',
-    bodies: { 'new-visit': MEDICINE_NEW_REFERRAL_CONTENT_V3, revisit: MEDICINE_FOLLOWUP_CONTENT_V3 },
+    bodies: { 'new-visit': MEDICINE_NEW_REFERRAL_CONTENT, revisit: MEDICINE_FOLLOWUP_CONTENT },
   },
-  { code: 'SURG', slugPart: 'surg', name: 'Surgery', bodies: { 'new-visit': SURGERY_NEW_REFERRAL_CONTENT_V3, revisit: SURGERY_FOLLOWUP_CONTENT_V3 } },
+  { code: 'SURG', slugPart: 'surg', name: 'Surgery', bodies: { 'new-visit': SURGERY_NEW_REFERRAL_CONTENT, revisit: SURGERY_FOLLOWUP_CONTENT } },
   {
     code: 'RHEUM',
     slugPart: 'rheum',
     name: 'Rheumatology',
-    bodies: { 'new-visit': RHEUMATOLOGY_NEW_REFERRAL_CONTENT_V3, revisit: RHEUMATOLOGY_FOLLOWUP_CONTENT_V3 },
+    bodies: { 'new-visit': RHEUMATOLOGY_NEW_REFERRAL_CONTENT, revisit: RHEUMATOLOGY_FOLLOWUP_CONTENT },
   },
   {
     code: 'NEUR',
     slugPart: 'neur',
     name: 'Neurology',
-    bodies: { 'new-visit': NEUROLOGY_NEW_REFERRAL_CONTENT_V3, revisit: NEUROLOGY_FOLLOWUP_CONTENT_V3 },
+    bodies: { 'new-visit': NEUROLOGY_NEW_REFERRAL_CONTENT, revisit: NEUROLOGY_FOLLOWUP_CONTENT },
   },
   {
     code: 'ORTH',
     slugPart: 'orth',
     name: 'Orthopedics',
-    bodies: { 'new-visit': ORTHOPEDICS_NEW_REFERRAL_CONTENT_V3, revisit: ORTHOPEDICS_REVIEW_CONTENT_V3 },
+    bodies: { 'new-visit': ORTHOPEDICS_NEW_REFERRAL_CONTENT, revisit: ORTHOPEDICS_REVIEW_CONTENT },
   },
   {
     code: 'HEME',
     slugPart: 'heme',
     name: 'Hematology',
-    bodies: { 'new-visit': HEMATOLOGY_NEW_REFERRAL_CONTENT_V3, revisit: HEMATOLOGY_REVISIT_CONTENT_V3 },
+    bodies: { 'new-visit': HEMATOLOGY_NEW_REFERRAL_CONTENT, revisit: HEMATOLOGY_REVISIT_CONTENT },
   },
   {
     code: 'BREN',
     slugPart: 'bren',
     name: 'Breast & Endocrine',
-    bodies: { 'new-visit': BREAST_ENDOCRINE_NEW_REFERRAL_CONTENT_V3, revisit: BREAST_ENDOCRINE_FOLLOWUP_CONTENT_V3 },
+    bodies: { 'new-visit': BREAST_ENDOCRINE_NEW_REFERRAL_CONTENT, revisit: BREAST_ENDOCRINE_FOLLOWUP_CONTENT },
   },
   {
     code: 'DERM',
     slugPart: 'derm',
     name: 'Dermatology',
-    bodies: { 'new-visit': DERMATOLOGY_NEW_REFERRAL_CONTENT_V3, revisit: DERMATOLOGY_FOLLOWUP_CONTENT_V3 },
+    bodies: { 'new-visit': DERMATOLOGY_NEW_REFERRAL_CONTENT, revisit: DERMATOLOGY_FOLLOWUP_CONTENT },
   },
   {
     code: 'DIET',
     slugPart: 'diet',
     name: 'Dietetics',
-    bodies: { 'new-visit': DIETETICS_NEW_REFERRAL_CONTENT_V3, revisit: DIETETICS_FOLLOWUP_CONTENT_V3 },
+    bodies: { 'new-visit': DIETETICS_NEW_REFERRAL_CONTENT, revisit: DIETETICS_FOLLOWUP_CONTENT },
   },
   {
     code: 'NEPH',
     slugPart: 'neph',
     name: 'Nephrology',
-    bodies: { 'new-visit': NEPHROLOGY_NEW_REFERRAL_CONTENT_V3, revisit: NEPHROLOGY_FOLLOWUP_CONTENT_V3 },
+    bodies: { 'new-visit': NEPHROLOGY_NEW_REFERRAL_CONTENT, revisit: NEPHROLOGY_FOLLOWUP_CONTENT },
   },
   {
     code: 'SONC',
     slugPart: 'sonc',
     name: 'Surgical Oncology',
-    bodies: { 'new-visit': SURGICAL_ONCOLOGY_NEW_REFERRAL_CONTENT_V3, revisit: SURGICAL_ONCOLOGY_FOLLOWUP_CONTENT_V3 },
+    bodies: { 'new-visit': SURGICAL_ONCOLOGY_NEW_REFERRAL_CONTENT, revisit: SURGICAL_ONCOLOGY_FOLLOWUP_CONTENT },
   },
 ] as const;
 
@@ -1000,10 +1000,17 @@ function parsePromptHeadings(body: string, label: string): PromptHeading[] {
   return headings;
 }
 
-/** `Doctor’s Instructions & Orders` → `doctors_instructions_orders`, within the 48-char key limit. */
+/**
+ * The reference field name a heading's title derives: `&` reads "and", `/` reads "or", then
+ * snake_case within the 48-char key limit — `Doctor’s Instructions & Orders` →
+ * `doctors_instructions_and_orders`, `Wound/Drain` → `wound_or_drain`. These are the legacy
+ * app's JSON output field names (ALaaSDocs/prompt-templates `dept_visit_schemas.json`).
+ */
 function sectionKeyFromTitle(title: string): string {
   return title
     .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/\//g, ' or ')
     .replace(/['’]/g, '')
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
@@ -1011,15 +1018,20 @@ function sectionKeyFromTitle(title: string): string {
     .replace(/_+$/, '');
 }
 
-/**
- * The key and form a title already carries in the platform shapes, so a heading both a
- * department and the platform declare keeps ONE identity across the two.
- */
-const INHERITED_BY_TITLE = new Map<string, { key: string; form: DocumentSectionForm }>(
-  [...NEW_VISIT_NOTE_SHAPE.sections, ...REVISIT_NOTE_SHAPE.sections].map((section) => [
-    section.title.trim().toLowerCase(),
-    { key: section.key, form: section.form },
-  ]),
+/** The headings whose reference field name is not what {@link sectionKeyFromTitle} derives. */
+const REFERENCE_KEY_BY_TITLE: Readonly<Record<string, string>> = {
+  'Patient Global Health (PtGH)': 'patient_global_health',
+  'Obstetric History (if female)': 'obstetric_history',
+  'Primary Diagnoses & Co-morbidities': 'primary_diagnoses_and_comorbidities',
+  'Past Medical / Surgical History': 'past_medical_and_surgical_history',
+  'Discussion / Clinical Interpretation': 'discussion',
+  'Plan of Care / Further Management': 'plan_of_care',
+  'Follow-up and Monitoring Strategy': 'follow_up_and_monitoring',
+};
+
+/** The form a title already carries in the platform shapes, so a shared heading renders alike. */
+const INHERITED_FORM_BY_TITLE = new Map<string, DocumentSectionForm>(
+  [...NEW_VISIT_NOTE_SHAPE.sections, ...REVISIT_NOTE_SHAPE.sections].map((section) => [section.title.trim().toLowerCase(), section.form]),
 );
 
 /** One department x visit-type shape, built from that department's own prompt body. */
@@ -1028,14 +1040,18 @@ function shapeFromPromptBody(body: string, title: string, label: string): SeedDo
   const seen = new Set<string>();
 
   for (const heading of parsePromptHeadings(body, label)) {
-    const inherited = INHERITED_BY_TITLE.get(heading.title.trim().toLowerCase());
-    const key = inherited?.key ?? sectionKeyFromTitle(heading.title);
+    const key = REFERENCE_KEY_BY_TITLE[heading.title] ?? sectionKeyFromTitle(heading.title);
 
     if (!DOCUMENT_SECTION_KEY_PATTERN.test(key)) throw new Error(`${label}: heading "${heading.title}" derives the invalid section key "${key}"`);
     if (seen.has(key)) throw new Error(`${label}: heading "${heading.title}" derives the duplicate section key "${key}"`);
     seen.add(key);
 
-    sections.push({ key, title: heading.title, form: inherited?.form ?? 'BULLETS', instruction: heading.instruction });
+    sections.push({
+      key,
+      title: heading.title,
+      form: INHERITED_FORM_BY_TITLE.get(heading.title.trim().toLowerCase()) ?? 'BULLETS',
+      instruction: heading.instruction,
+    });
   }
 
   return { schemaVersion: '1.0', title, globalInstruction: REALTIME_NOTE_PROTOCOL, sections };

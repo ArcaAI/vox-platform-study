@@ -16,7 +16,7 @@
  * punctuation ignored, is the guidance, not the patient's record.
  *
  * The section instructions below are the seeded `arcaai-bren-soap-new-visit` template's own
- * (`07b-arcaai-clinical-content-v3.ts`); the clinical sentences are the round-17 live note's own
+ * (`07b-arcaai-clinical-content.ts`); the clinical sentences are the round-17 live note's own
  * (`e1-R17CA.jsonl` / `e2-R17CB.jsonl` snapshots). The template is owner-frozen.
  */
 import { describe, expect, it } from 'vitest';

@@ -23,8 +23,6 @@ const SEED_MODULES = [
   '07-prompt-template.ts',
   '07a-agent-golden-library.ts',
   '07b-arcaai-clinical-content.ts',
-  '07b-arcaai-clinical-content-v2.ts',
-  '07b-arcaai-clinical-content-v3.ts',
   '07b-arcaai-clinical-templates.ts',
   '07c-live-agent-defaults.ts',
   '07d-dept-free-pre-summary-default.ts',

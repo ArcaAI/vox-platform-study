@@ -35,7 +35,7 @@
  *     its content live from the template, so there never was a frozen "v1
  *     as originally shipped" snapshot distinct from the template's own
  *     content; versionNumber `ARCAAI_CLINICAL_APPROVED_VERSION` (3) for
- *     ArcaAI, whose `07b-arcaai-clinical-content-v3.ts` was corrected in
+ *     ArcaAI, whose `07b-arcaai-clinical-content.ts` was corrected in
  *     place by Task 3) is updated in place, found by
  *     `{ promptTemplateId, versionNumber }` rather than a hardcoded row id.
  *   - SOAP_SUMMARY is the one exception: its existing versionNumber 3

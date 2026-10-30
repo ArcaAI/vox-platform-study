@@ -999,12 +999,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000012",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -1014,7 +1014,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000013",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -1064,7 +1064,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "4481f4a95c45e0ba5baca3928e7d9cd0884848071634e3fcb8d017195bf62c78"
+      "checksum": "e04bec5a04d3fd1f0691fd06ff3393eded94536201c4b2b7ab23d13e9fbc65db"
     }
   },
   "ARCAAI:arcaai-surg-consultation": {
@@ -2053,12 +2053,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000010",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -2068,7 +2068,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000011",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -2118,7 +2118,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "da9a16ea1215a5b827ba507872292682ecba19ac4b8a5bf62b75b9b57bfef6a0"
+      "checksum": "2f1f584e91dd4c197bd64d1fde0a310ad4f401d885358c687aab67a499bbd982"
     }
   },
   "ARCAAI:arcaai-rheum-consultation": {
@@ -3107,12 +3107,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000014",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -3122,7 +3122,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000015",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -3172,7 +3172,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "3ad2c7c24452854600047e7f686e4a811395f86ed22a51bb2c7c865ab112dfff"
+      "checksum": "cc76d86b50646943f79769fc47f348ba98ff9a5ab6fabd7bbd460131564b4a89"
     }
   },
   "ARCAAI:arcaai-neur-consultation": {
@@ -4161,12 +4161,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000016",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -4176,7 +4176,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000017",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -4226,7 +4226,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "5c60c65df5e29ecbc6116aa2d86bcfca987ed0b9bf703229db57282facbf76ad"
+      "checksum": "c9f9e5e646126c4a702947c50ead47f4f62608c241d51115b8ee2ba23d97633c"
     }
   },
   "ARCAAI:arcaai-orth-consultation": {
@@ -5215,12 +5215,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000018",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -5230,7 +5230,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000019",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -5280,7 +5280,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "836b703356a27cc7c8003d4c87e6b43b54260c305d96bb3278b4878d7f105d1d"
+      "checksum": "217b5e4298877207ad6fd7d965cfb476c28f6f5eb357d9a0c7f26bf1063dad79"
     }
   },
   "ARCAAI:arcaai-heme-consultation": {
@@ -6269,12 +6269,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000020",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -6284,7 +6284,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000021",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -6334,7 +6334,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "4a98d56b84d602e2e3157de9d60c0e5ab48d95e09b82426821861096231d52dd"
+      "checksum": "3c3991572577dfbf100635845f9b24b0a2ca1ad2515fd9da632afd17b4fafae2"
     }
   },
   "ARCAAI:arcaai-bren-consultation": {
@@ -7323,12 +7323,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000022",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -7338,7 +7338,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000023",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -7388,7 +7388,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "5d5e7535856aec3d5e29b8c6b2c52dcb3909a414e790dc146b27ce5bb7929e4d"
+      "checksum": "897ccc3fd76bcd99c6bf948fb9ee2f1251cab1914f424038554cea0c87822499"
     }
   },
   "ARCAAI:arcaai-derm-consultation": {
@@ -8377,12 +8377,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000025",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -8392,7 +8392,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000026",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -8442,7 +8442,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "868923965635462094b6ebdd6cff71663e46d686c475be01f9f202f306f428ef"
+      "checksum": "aebb0fd37d2060f1ee65968e0d1a37fa06a4ced4713a19fb096a1cad7438b01c"
     }
   },
   "ARCAAI:arcaai-diet-consultation": {
@@ -9431,12 +9431,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000027",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -9446,7 +9446,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000028",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -9496,7 +9496,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "19ac39b9877073a0c8d65d39c1c6bf351e7220670cd3d9752fc4b062860733d5"
+      "checksum": "7976c5c677f75079393083e824d76339bd4ca2fe37d35e34beeb6630e7ff9ee5"
     }
   },
   "ARCAAI:arcaai-neph-consultation": {
@@ -10485,12 +10485,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000029",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -10500,7 +10500,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000030",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -10550,7 +10550,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "1b18edaa7b7390939354f252b4bab971839e48eacbe5d855aec617e833df0a4a"
+      "checksum": "ad1a6cdf86db2fd7c54be2f4bd0dfd4a202262c14cac242018df7e007e5945aa"
     }
   },
   "ARCAAI:arcaai-sonc-consultation": {
@@ -11539,12 +11539,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_presummary",
             "templateId": "71000000-0000-0000-0001-000000000024",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
             "templateId": "71000000-0000-0000-0001-000000000031",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_new",
@@ -11554,7 +11554,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           {
             "nodeId": "n_summary_revisit",
             "templateId": "71000000-0000-0000-0001-000000000032",
-            "versionNumber": 3
+            "versionNumber": 1
           },
           {
             "nodeId": "n_summary_revisit",
@@ -11604,7 +11604,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "1af384faeb8ad3af774f5f3878e620659f2f561e818e95e2236cbd2da6307f04"
+      "checksum": "ed5012aed0b5475b3e4ae126ac93a65700ca1ca6606d7be8415cce1ffb3627ac"
     }
   }
 };

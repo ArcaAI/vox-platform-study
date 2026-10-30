@@ -219,7 +219,7 @@ def whole_e1(**sections: str) -> dict[str, str]:
 
 
 # --- the Document templates (owner-frozen), as the system prompt carries them -----------------
-#: ``07b-arcaai-clinical-content-v3.ts`` BREAST_ENDOCRINE_FOLLOWUP_CONTENT_V3: its heading block, verbatim.
+#: ``07b-arcaai-clinical-content-v3.ts`` (removed by TASK-1106) BREAST_ENDOCRINE_FOLLOWUP_CONTENT_V3: its heading block, verbatim at round 20.
 TEMPLATE_REVISIT = (
     "\n"
     'When the current encounter’s department is "Breast & Endocrine Surgery" and the patient is a REVIEW (follow-up), produce a structured clinical summary using these headings in order:\n'
@@ -300,7 +300,7 @@ TEMPLATE_REVISIT = (
     "    - Signatories: [Co-signers & Dates]\n"
     "    - Fill each line only from supplied metadata. If it was not supplied, omit that line. Never output the bracketed placeholder text and never invent a name, role or date.\n"
 )
-#: ``07b-arcaai-clinical-content-v3.ts`` BREAST_ENDOCRINE_NEW_REFERRAL_CONTENT_V3: its heading block, verbatim.
+#: ``07b-arcaai-clinical-content-v3.ts`` (removed by TASK-1106) BREAST_ENDOCRINE_NEW_REFERRAL_CONTENT_V3: its heading block, verbatim at round 20.
 TEMPLATE_NEW = (
     'When the current encounter’s department is "Breast & Endocrine Surgery" and the patient is NEW or REFERRAL, produce a structured clinical summary using these headings in order:\n'
     "\n"
