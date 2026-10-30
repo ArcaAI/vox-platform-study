@@ -23,10 +23,29 @@ import type { GuardrailResultFields } from './guardrail';
 export interface GenerateSummaryRequest {
   /** Transcription text; if omitted, uses existing transcriptions on the consultation. */
   transcription?: string;
-  /** DNA Style ID for summarization. */
+  /**
+   * DNA Style ID for summarization.
+   *
+   * @deprecated TASK-1102: accepted and ignored. The writing style is chosen by tier (doctor ->
+   * department house style -> hospital style); read the outcome with
+   * `ConsultationHandle.writingStyle()`.
+   */
   dnaStyleId?: string;
-  /** Template to use for summarization. */
+  /**
+   * Template to use for summarization.
+   *
+   * @deprecated TASK-1102 AC-7: accepted and ignored. Use {@link documentTemplateSlug}.
+   */
   template?: string;
+  /**
+   * Explicit document template for this consultation, kept for every later write (sticky). A string
+   * sets it, `null` clears an earlier choice, omit to leave it. Must be one of
+   * `ConsultationHandle.selectableDocumentTemplates()`: 400 `TEMPLATE_NOT_SELECTABLE` otherwise;
+   * 403 `TEMPLATE_CHOICE_NOT_ALLOWED` unless the caller is the consultation's doctor (or a service
+   * account acting as that doctor); 409 `CONSULTATION_APPROVED` once approved; 409
+   * `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE` with `sectionKeys` and a different template.
+   */
+  documentTemplateSlug?: string | null;
   /** Include Named Entity Recognition. */
   includeNER?: boolean;
   /** Specific context item IDs to use for summarization. */

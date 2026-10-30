@@ -11,6 +11,7 @@
 import type { ConsultationStatus } from '../types/consultation';
 import { redactHeaders, redactText } from './redact';
 import { type RunGuardrailNotice, isRunGuardrailNotice } from './run-protocol';
+import { type PersonalizationErrorCode, isPersonalizationErrorCode } from '../types/personalization';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -284,6 +285,13 @@ export class NotFoundError extends HopeAPIError {
  *   state that does not allow it.
  * - `EXTERNAL_REF_CONFLICT` — `open` with an `externalRef` already bound to a different patient.
  * - `STT_SESSION_NOT_ACTIVE` — `recording.start` named an STT session that has already ended.
+ * - TASK-1102 personalization: `DEPARTMENT_FIXED_AT_OPEN`, `CONSULTATION_APPROVED` (a template choice
+ *   on an approved consultation), `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`,
+ *   `WORKFLOW_ASSIGNMENT_DUPLICATE`, `WORKFLOW_DEFAULT_IN_USE`, `DOCUMENT_TEMPLATE_ASSIGNMENT_EXISTS`.
+ *   Test with {@link isPersonalizationError}. (The 400s — `TEMPLATE_NOT_SELECTABLE`,
+ *   `DEPARTMENT_NOT_ASSIGNED`, `DEPARTMENT_REQUIRED`, `WORKFLOW_NOT_IN_DEPARTMENT`,
+ *   `VISIT_TYPE_INVALID`, `CLINICIAN_REQUIRED` — arrive as {@link BadRequestError}, the 403s as
+ *   {@link PermissionError}.)
  *
  * Before 4.1.0 every 409 was a {@link QuotaExceededError}; that class is now raised ONLY for
  * `DOMAIN.QUOTA_EXCEEDED` and extends this one, so `instanceof ConflictError` matches both.
@@ -815,5 +823,37 @@ export function fromResponse(response: Response, body: unknown, extra: FromRespo
       return new GatewayTimeoutError(common);
     default:
       return new HopeAPIError(common);
+  }
+}
+
+/**
+ * Whether `error` is a gateway refusal that carries a TASK-1102 personalization `code` — optionally
+ * a specific one. Narrows to {@link HopeAPIError}; read `status` for the class of refusal.
+ *
+ * @example
+ * try { await handle.generateSummary({ documentTemplateSlug }); }
+ * catch (e) { if (isPersonalizationError(e, 'TEMPLATE_NOT_SELECTABLE')) pickAgain(); else throw e; }
+ */
+export function isPersonalizationError(error: unknown, code?: PersonalizationErrorCode): error is HopeAPIError {
+  if (!(error instanceof HopeAPIError)) return false;
+  if (!isPersonalizationErrorCode(error.code)) return false;
+  return code === undefined || error.code === code;
+}
+
+/**
+ * Thrown locally, before any request, when a SERVICE-ACCOUNT client calls a clinician-owned
+ * personalization route without naming `clinicianUserId`. A machine has no clinician identity of its
+ * own; the gateway would answer 400 `CLINICIAN_REQUIRED` — this is that refusal, raised where the
+ * mistake is made. `code` matches the server's so one `switch` handles both.
+ */
+export class ClinicianRequiredError extends Error {
+  readonly code = 'CLINICIAN_REQUIRED' as const;
+
+  constructor(surface: string) {
+    super(
+      `${surface}: a service-account client must name \`clinicianUserId\` — a machine has no clinician identity of its own, so the binding it reads or writes must belong to a named clinician of its working tenant.`,
+    );
+    this.name = 'ClinicianRequiredError';
+    Object.setPrototypeOf(this, new.target.prototype);
   }
 }

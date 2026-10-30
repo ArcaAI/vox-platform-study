@@ -63,6 +63,11 @@ export {
   useConsultationSchema,
   useConsultationWorkflow,
   useSelectableConsultationWorkflows,
+  // TASK-1102: tiered personalization — resolved template + selectable set, writing-style
+  // provenance, the doctor's own template bindings. Plain reads/writes: no audio, no ML.
+  useDocumentTemplateResolution,
+  useWritingStyleProvenance,
+  useDocumentTemplatePreferences,
   // TASK-865: the ASR Agent picker's data source (no audio/ML — a plain read).
   useSelectableAsrAgents,
   // workflow invocation (run / watch / cancel). No audio or ML, so
@@ -112,6 +117,13 @@ export type {
   PollDnaJobOptions,
   UseConsultationWorkflowReturn,
   UseSelectableConsultationWorkflowsReturn,
+  UseSelectableConsultationWorkflowsOptions,
+  UseDocumentTemplateResolutionReturn,
+  UseWritingStyleProvenanceReturn,
+  UseDocumentTemplatePreferencesReturn,
+  DocumentTemplateBindingKey,
+  SetDocumentTemplateBindingInput,
+  ClearDocumentTemplateBindingInput,
   // workflow invocation.
   StartWorkflowRunOptions,
   UseWorkflowRunOptions,
@@ -209,6 +221,19 @@ export { toLifecycleState } from './types/consultation';
 // A note is ready when STOPPED + (IDLE with NOTE_READY | AWAITING_REVIEW); labels leave HOPE stripped.
 export { isNoteReady, NOTE_READY_REASON, stripCitationLabels, citationLabelsOf } from '@arcaai/types';
 export { LIFECYCLE_HEADER } from './core/constants';
+// TASK-1102 — tiered personalization vocabulary (shared with the gateway and `@arcaai/vox-node`).
+export { PERSONALIZATION_ERROR_CODES, isPersonalizationErrorCode } from '@arcaai/types';
+export type {
+  MyDocumentTemplateAssignment,
+  PersonalizationErrorCode,
+  ResolvedConsultationTemplateView,
+  SelectableDocumentTemplate,
+  SelectableDocumentTemplateList,
+  SelectableDocumentTemplateTier,
+  TierResolvedFrom,
+  TierResolvedVia,
+  WritingStyleProvenance,
+} from '@arcaai/types';
 // TASK-890 (OD-F) — invoking a published agent from the browser.
 export type { AgentInvocationFrame, AgentInvocationInput, AgentInvocationResult } from './types';
 export type { UseAgentInvocationReturn, UseWorkflowReviewReturn } from './hooks';
@@ -584,6 +609,8 @@ export {
   CONTEXT_ENDPOINTS,
   // TASK-974: DNA writing-style sample ingest (business plane).
   DNA_WRITING_STYLE_ENDPOINTS,
+  // TASK-1102: document-template selection endpoints.
+  DOCUMENT_TEMPLATE_ENDPOINTS,
   ENTITLEMENTS_ENDPOINTS,
   ENTITY_ENDPOINTS,
   HEALTH_ENDPOINTS,

@@ -22,6 +22,7 @@ import {
   AgentsResource,
   ConsultationsResource,
   DnaWritingStyleResource,
+  DocumentTemplatesResource,
   JobsResource,
   SttResource,
   TenantsResource,
@@ -159,6 +160,12 @@ export class HopeClient {
    */
   readonly dnaWritingStyle: DnaWritingStyleResource;
   /**
+   * `hope.documentTemplates` (TASK-1102) — the tenant's selectable document templates and a
+   * clinician's own per-visit-type bindings (`listSelectable`, `preferences.list/get/set/clear`).
+   * A service-account client must name `clinicianUserId` on every `preferences.*` call.
+   */
+  readonly documentTemplates: DocumentTemplatesResource;
+  /**
    * The `/api/v1/admin/**` administration plane — 48 areas, one property per
    * `svc:admin:*` scope.
    *
@@ -254,6 +261,7 @@ export class HopeClient {
     this.workflows = instrument('workflows', new WorkflowsResource(transport, isServiceAccount));
     this.agents = instrument('agents', new AgentsResource(transport));
     this.dnaWritingStyle = instrument('dnaWritingStyle', new DnaWritingStyleResource(transport));
+    this.documentTemplates = instrument('documentTemplates', new DocumentTemplatesResource(transport, isServiceAccount));
     this.admin = instrument('admin', new AdminNamespace(transport));
   }
 }

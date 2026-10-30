@@ -93,6 +93,10 @@ callers are unaffected). A key holding `consultation:*` satisfies every scope be
 | `agents.transcriptionJob`/`.subscribeTranscription`/`.waitForTranscription`                    | `stt:transcription:write`    |
 | `consultations.summaries.generateAsync*`, `.update`                                            | `consultation:report:write`  |
 | `consultations.summaries.list`/`.latest`/`.latestPreSummary`                                   | `consultation:report:read`   |
+| `handle.documentTemplate()`/`.selectableDocumentTemplates()`/`.writingStyle()` (TASK-1102)      | `consultation:session:read` (service account: `svc:consultation:session:read`) |
+| `consultations.listWorkflows` (TASK-1102) — a service account is refused (403)                  | `consultation:session:write` |
+| `documentTemplates.listSelectable` (TASK-1102)                                                  | `tenant:document-template:read` (`svc:tenant:document-template:read`) |
+| `documentTemplates.preferences.list/.get` / `.set/.clear` (TASK-1102)                           | `document-template:preference:read` / `:write` (`svc:document-template:preference:read` / `:write`) |
 
 ### Which credential reaches what
 
@@ -263,6 +267,29 @@ hidden `dna-writing-style-analyst` agent can regenerate a clinician's writing-st
 `waitForIngestJob` POLLS `getIngestJob` (no SSE on this route) and throws
 `DnaIngestJobTimeoutError` after `timeoutMs` (default 120000ms); a failed job resolves normally.
 
+### Tiered personalization — document templates and writing style (TASK-1102)
+
+A note's document template is chosen per consultation by one tier chain: explicit choice (sticky)
+-> the doctor's binding (this department, then general) -> the department's -> the department
+workflow's -> the tenant's -> the tenant workflow's -> the tenant default -> the built-in SOAP note.
+The writing style follows doctor -> department house style -> hospital style -> none.
+
+- `consultations.open({ departmentId?, documentTemplateSlug? })` — the department is fixed at open
+  (omitted = the clinician's default department); `documentTemplateSlug` is checked before the
+  consultation is created. `consultations.listWorkflows({ departmentId? })` lists that department's
+  workflow set with the tenant's, each entry with `tier` and `isDefault`.
+- `handle.generateSummary({ documentTemplateSlug })` — a string sets the sticky choice, `null` clears
+  it, omitted leaves it. `handle.documentTemplate()` says what a write would use now and why
+  (`resolvedFrom` / `resolvedVia`), `handle.selectableDocumentTemplates()` what may be chosen, and
+  `handle.writingStyle()` which profile applies (provenance only, never the text).
+- `hope.documentTemplates.listSelectable()` is the tenant picker; `.preferences.list/get/set/clear`
+  manage a clinician's own bindings. A service-account client MUST pass `clinicianUserId`
+  (`ClinicianRequiredError` before any request); `set`/`clear` send `If-Match` from the binding's
+  `version` (read first unless you pass `ifMatch`; `0` creates). No `X-Tenant-Id` is sent with a
+  service-account token.
+- Refusals keep their `code`: test with `isPersonalizationError(e, 'TEMPLATE_NOT_SELECTABLE')`.
+- `GenerateSummaryRequest.template` and `dnaStyleId` are `@deprecated` and ignored.
+
 ### Realtime consultations
 
 `open<TContext>()` fixes identity for the whole visit: `clinicianUserId` (-> `Consultation.doctorId`),
@@ -426,7 +453,7 @@ your process can afford to stay connected. See `examples/09-completion-signals.t
 Every non-2xx response throws a typed `HopeAPIError` subclass: `AuthenticationError` (401),
 `PermissionError` (403), `NotFoundError` (404), `ConflictError` (409, told apart by `error.code` —
 `CONSULTATION_NOT_RECORDABLE`, `CONSULTATION_TRANSITION_ILLEGAL`, `EXTERNAL_REF_CONFLICT`,
-`STT_SESSION_NOT_ACTIVE`; `QuotaExceededError extends ConflictError` and is raised only for
+`STT_SESSION_NOT_ACTIVE`, and the TASK-1102 personalization codes — see `isPersonalizationError`; `QuotaExceededError extends ConflictError` and is raised only for
 `DOMAIN.QUOTA_EXCEEDED`), `VersionConflictError` (412), `PreconditionRequiredError` (428), `RateLimitError` (429),
 `APIConnectionError`/`APITimeoutError` (no HTTP status — connection-phase failures). Streaming
 methods can also throw `HopeStreamError`.

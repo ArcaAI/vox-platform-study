@@ -69,6 +69,7 @@ import type {
   GuardrailNoticesResponse,
 } from '../types/guardrail';
 import { isGuardrailHoldReason } from '../types/guardrail';
+import type { ResolvedConsultationTemplateView, SelectableDocumentTemplateList, WritingStyleProvenance } from '../types/personalization';
 import type { SttTranscriptResult } from '../types/stt';
 import { ConsultationSummariesResource } from './consultation-summaries';
 import { JobsResource } from './jobs';
@@ -739,12 +740,48 @@ export class ConsultationHandle {
   async generateSummary(options: GenerateSummaryOptions = {}): Promise<AsyncJobResponse & { summary?: ConsultationSummaryResponse | null }> {
     const request: Record<string, unknown> = {};
     if (options.sectionKeys !== undefined) request.sectionKeys = options.sectionKeys;
+    // TASK-1102: a string sets the sticky template choice, `null` clears it, absent leaves it.
+    if (options.documentTemplateSlug !== undefined) request.documentTemplateSlug = options.documentTemplateSlug;
     const job = await this.#summaries.generateAsync(this.id, request, { signal: options.signal });
     if (!options.wait) return job;
     const finished = await this.#jobs.waitFor(job.jobId, { signal: options.signal, pollIntervalMs: options.pollIntervalMs });
     const summary =
       (finished.status as string).toLowerCase() === 'completed' ? await this.#summaries.latest(this.id, { signal: options.signal }) : undefined;
     return { ...job, status: (finished.status as string).toLowerCase() as AsyncJobResponse['status'], summary };
+  }
+
+  // ── personalization (TASK-1102) ───────────────────────────────────────────────────────────
+
+  /**
+   * `GET consultations/:id/document-template` — which template a note write would use now, and why:
+   * the slug, `resolvedFrom` (tier: explicit / doctor / department / tenant / default), `resolvedVia`
+   * (choice / binding / workflow / tenant-default / builtin) and the visit type that matched.
+   * No shape is returned; read `tenants/me/document-template?slug=` for that.
+   */
+  async documentTemplate(options: ConsultationHandleCallOptions = {}): Promise<ResolvedConsultationTemplateView> {
+    return this.#transport.request<ResolvedConsultationTemplateView>({ path: this.#path('/document-template'), signal: options.signal });
+  }
+
+  /**
+   * `GET consultations/:id/document-templates/selectable` — the templates that may be named as
+   * `documentTemplateSlug` for THIS consultation (its department's bindings, the tenant's, the
+   * servable catalog and the built-in default), each with its `tier`; `overrideSlug` is the current
+   * sticky choice.
+   */
+  async selectableDocumentTemplates(options: ConsultationHandleCallOptions = {}): Promise<SelectableDocumentTemplateList> {
+    return this.#transport.request<SelectableDocumentTemplateList>({
+      path: this.#path('/document-templates/selectable'),
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * `GET consultations/:id/writing-style` — which DNA writing-style profile applies: the tier, the
+   * profile kind and id, and whether its style and redaction rules would be applied. Provenance only;
+   * the style text and the rules never leave the gateway.
+   */
+  async writingStyle(options: ConsultationHandleCallOptions = {}): Promise<WritingStyleProvenance> {
+    return this.#transport.request<WritingStyleProvenance>({ path: this.#path('/writing-style'), signal: options.signal });
   }
 
   // ── attachments ───────────────────────────────────────────────────────────────────────────

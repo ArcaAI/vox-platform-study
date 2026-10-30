@@ -120,6 +120,13 @@ export interface GenerateSummaryOptions extends ConsultationHandleCallOptions {
   outputLanguage?: string;
   /** Regenerate only these sections; the others are carried over from the latest note version. */
   sectionKeys?: string[];
+  /**
+   * Choose the document template for this consultation (TASK-1102). A string sets the sticky choice,
+   * `null` clears it, omitting the field leaves it untouched. See `GenerateSummaryRequest.documentTemplateSlug`
+   * for the refusals (`TEMPLATE_NOT_SELECTABLE`, `TEMPLATE_CHOICE_NOT_ALLOWED`, `CONSULTATION_APPROVED`,
+   * `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`).
+   */
+  documentTemplateSlug?: string | null;
   /** Wait for the job and return the finished note. Default `false`. */
   wait?: boolean;
   pollIntervalMs?: number;

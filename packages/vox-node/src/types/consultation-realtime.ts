@@ -78,10 +78,26 @@ export interface OpenConsultationRequest<TContext extends Record<string, unknown
   /**
    * The department the visit belongs to. This is what SELECTS the governing
    * workflow (`WorkflowAssignment` resolves DEPARTMENT → TENANT), the
-   * department SOAP shape, and the department-scoped context schema — so an
-   * integration that omits it gets the tenant-wide default for all three.
+   * department SOAP shape, the department-scoped context schema, the document
+   * template and the writing style (TASK-1102).
+   *
+   * **Omitted**, the clinician's DEFAULT department is used (their primary
+   * membership); a clinician with no membership runs at tenant tier. The
+   * effective department is fixed at open. It must be one of the clinician's
+   * departments: 400 `DEPARTMENT_NOT_ASSIGNED` otherwise, and 400
+   * `DEPARTMENT_REQUIRED` when the clinician has memberships but no default. A
+   * `workflowDefinitionSlug` outside the department's and the tenant's set is
+   * 400 `WORKFLOW_NOT_IN_DEPARTMENT`. List the set with
+   * {@link ConsultationsResource.listWorkflows}.
    */
   departmentId?: string;
+  /**
+   * Explicit document template for this consultation, kept for every later write (sticky). `null`
+   * clears an earlier choice; omit to leave it. Must be in `hope.documentTemplates.listSelectable()`
+   * (400 `TEMPLATE_NOT_SELECTABLE`, checked before the consultation is created); 409
+   * `CONSULTATION_APPROVED` when `open` returns an approved consultation.
+   */
+  documentTemplateSlug?: string | null;
   /**
    * The PRIOR consultation, when this visit is a revisit or a referral. An
    * explicit parent always wins.

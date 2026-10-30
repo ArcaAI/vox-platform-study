@@ -953,6 +953,14 @@ export class AgenticClient {
   }
 
   /**
+   * DELETE with an `If-Match` strong validator, for OCC-guarded deletes (TASK-1102: a clinician's
+   * document-template binding). `ifMatch` is the raw header value, including the quotes.
+   */
+  async deleteWithIfMatch<T>(endpoint: string, ifMatch: string, options?: { signal?: AbortSignal }): Promise<T> {
+    return this.request<T>('DELETE', endpoint, undefined, { headers: { 'If-Match': ifMatch } }, options?.signal);
+  }
+
+  /**
    * DELETE request
    */
   async delete<T>(endpoint: string, options?: { signal?: AbortSignal; data?: unknown }): Promise<T> {
