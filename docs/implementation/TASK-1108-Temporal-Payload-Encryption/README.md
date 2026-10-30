@@ -1,6 +1,6 @@
 # TASK-1108 — Temporal payload encryption codec (Vault transit)
 
-**Status:** Pending (plan awaiting owner approval)
+**Status:** Review (app merged on dev-2.3, not pushed; deployment branch ready, not merged)
 **Type:** feature (security / PHI at rest)
 **Branch:** `dev-2.3`
 **Date:** 2026-10-30
@@ -102,8 +102,51 @@ API and worker processes. Temporal server, its database and the UI hold cipherte
 - Latency: per-run added time measured (encode/decode count × cost), reported.
 
 ## Implementation Summary
-_Not started._
+Merged into `dev-2.3` (not pushed): L1 `a42e82f94` (codec `temporal/payload_codec.py`, transit client
+`services/vault_transit.py`, one converter factory `client.py:build_data_converter`, deployed-env start-up guard;
+`cryptography>=48.0.1` declared), L2 `9361cf4fd` (`hope-temporal` transit key; `hope-harness` policy + AppRole —
+datakey/wrapped + decrypt on that key, token renew/lookup self; dev/test credential minting; single-deployment
+bootstrap; Vault runbook section), env surface regenerated `478c724fa`, `HARNESS_VAULT_WRAPPED_SECRET_ID` blanked in
+dev/test `040633534`, L4 `5517b176c` (codec server `/api/v1/codec/{encode,decode}`: OIDC via PyJWT 2.13.0,
+platform-admin role rule, exact CORS + namespace allow-lists, body/payload limits, per-principal token bucket, audit
+log event without content, disabled by default), env surface `cb1b54bb3`, security-review fixes `090f3de72`
+(failure messages + stack traces encoded via `DefaultFailureConverterWithEncodedAttributes`; encryption may be off
+only in `development`/`test` — allow-list).
+
+**L3 (deployment repo, NOT merged/pushed):** `hope-v2-deployment` branch `task-1108-temporal-encryption` @ `f2545d6`
+(worktree `~/Desktop/igglo/ARCAAI/hope-v2-deployment-task-1108`). The `vault-bootstrap` sidecar provisions transit
+key `hope-temporal`, policy + AppRole `hope-harness` (same TTLs as `hope-app`: secret_id 720h, num_uses 0, token
+1h/24h), writes Secret `hope-harness-vault-approle`, re-mints hourly with a login canary; both harness pods read
+`VAULT_ADDR` + the AppRole keys from it; the harness API pod gets the claim-check MinIO keys. Gates: all overlays
+render; config-refs 251 OK; envfrom-coverage, secret-keys (617), probes OK; patch-hygiene 0; kubeconform (dev) 176
+valid / 0 invalid. The sidecar shell is not executed by any gate.
+
+**Order of rollout:** merge the deployment branch → check the sidecar log (`HARNESS SURFACE READY`) and Secret
+`hope-harness-vault-approle` → only then push/promote dev-2.3 (otherwise harness + worker refuse to start).
+
+Contract: `HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION` (on|off; off only in development/test), `VAULT_ADDR`,
+`HARNESS_VAULT_ROLE_ID`, `HARNESS_VAULT_SECRET_ID`, `HARNESS_VAULT_WRAPPED_SECRET_ID` (prod), `VAULT_CACERT`; tuning
+`HARNESS_TEMPORAL_PAYLOAD_ENCRYPTION_{KEY_NAME,TRANSIT_MOUNT,DEK_TTL_SECONDS,DEK_MAX_PAYLOADS,UNWRAP_CACHE_SIZE,VAULT_TIMEOUT_S}`.
+DEK minting = `datakey/wrapped` then `decrypt` (Vault returns no plaintext from the wrapped endpoint).
+
+### Evidence (2026-10-30)
+- `pnpm harness:test` 4944 passed; replay tests 79 passed incl. a pre-codec history replayed with the codec on;
+  `harness:lint` clean; `scripts/__tests__/env-sync.test.ts` 55/55.
+- Benchmark (1000 payloads, warm DEK, encode+decode): 1 KiB 8.7 ms, 4 KiB 12.9 ms, 32 KiB 60.4 ms.
+- Search-attribute audit: only `HarnessTenantId` (tenant UUID); no memo; headers carry OTel context only.
+- Live dev run (General Medicine finalize, COMPLETED): 107 history events, 34 payloads `binary/encrypted`, 0
+  plaintext hits for transcript/note phrases (TASK-1107 found hits in 5 activity types). The 7 remaining
+  `json/plain` payloads are the `HarnessTenantId` search attribute and `workflow.patched` markers/version tags.
+
+### Open follow-ups (security review)
+| Sev | Item |
+|---|---|
+| MEDIUM | Vault traffic is plain http in-cluster (`VAULT_ADDR=http://hope-vault:8200`); the decrypt response carries the plaintext DEK. Platform-wide posture (same for `hope-app`). |
+| LOW–MED | AAD binds codec version + key id only, not namespace/workflow: with Temporal write access a payload can be moved between workflows. |
+| LOW | No strict mode rejecting plaintext payloads after rollout; unknown key ids hit Vault without a negative cache; JWKS fetch failure has no backoff; `typ`/`azp` not checked; dev unauthenticated mode's origin check is header-based. |
+| LOW | Codec access is a structured log event, not a WORM `AuditLog` row (no gateway internal audit route yet). |
 
 ## Change History
+- 2026-10-30 — L1, L2, L4 merged on dev-2.3; security review fixes; L3 on a deployment-repo branch.
 - 2026-10-30 — Owner decisions OD-1…OD-5 recorded; codec server (L4) added to scope.
 - 2026-10-30 — Created from the TASK-1107 round-2 security review; plan pending approval.
