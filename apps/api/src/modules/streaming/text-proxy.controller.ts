@@ -1516,45 +1516,55 @@ export class TextProxyController {
       promptTemplateName = template.name;
     }
 
+    // TASK-1102 (AC-9) — the writing style comes from the tier chain (doctor + the consultation's
+    // department → doctor general → department house style → tenant house style), behind the
+    // tenant AND doctor gate, exactly as on the async harness path. A caller-supplied
+    // `dna_writing_style_id` no longer SELECTS the profile (deprecated); the ownership check
+    // below survives only so a request naming a foreign or unknown id keeps failing as before.
+    const dnaUser = this.clsService.get('user') as { id?: string } | undefined;
+    const dnaTenantId = this.clsService.get('tenantId');
+    const dnaCallerId = dnaUser?.id;
+
     if (body.dna_writing_style_id) {
       const dnaStyle = await this.dnaWritingStyleRepository.findById(body.dna_writing_style_id);
-      // Cross-doctor DNA writing-style ownership check.
-      // The TEXT proxy assembles prompts on behalf of the caller; without
-      // this guard a doctor could reference another doctor's stylistic
-      // fingerprint (or a style from a different tenant) to imitate them.
+      // Cross-doctor DNA writing-style ownership check (compatibility only — it selects nothing).
       if (!dnaStyle) {
         throw new NotFoundException(`DNA writing style ${body.dna_writing_style_id} not found`);
       }
-      const user = this.clsService.get('user') as { id?: string } | undefined;
-      const tenantId = this.clsService.get('tenantId');
-      const callerId = user?.id;
       const styleOwner = (dnaStyle as { doctorId?: string | null }).doctorId ?? null;
       const styleTenant = (dnaStyle as { tenantId?: string | null }).tenantId ?? null;
 
-      if (!callerId || styleOwner !== callerId || (styleTenant !== null && tenantId && styleTenant !== tenantId)) {
+      if (!dnaCallerId || styleOwner !== dnaCallerId || (styleTenant !== null && dnaTenantId && styleTenant !== dnaTenantId)) {
         this.logger.warn({
           message: 'Cross-doctor DNA style usage rejected',
-          callerId,
-          callerTenant: tenantId,
+          callerId: dnaCallerId,
+          callerTenant: dnaTenantId,
           dnaStyleId: dnaStyle.id,
           styleOwner,
           styleTenant,
         });
         throw new ForbiddenException('You do not have access to this DNA writing style');
       }
+    }
 
-      // The ownership check above only proves the referenced report belongs
-      // to the caller — it must NOT be the source of the injected text. Route
-      // through the gated accessor
-      // (`IDnaWritingStyleService.getEffectiveStyleText`): it re-applies the
-      // tenant+doctor opt-out gate, resolves the doctor's LATEST report, and
-      // decrypts the ciphertext column. Reading `dnaStyle.styleText` directly
-      // from the repository row bypassed all of that (the column is
-      // ciphertext-only, so the field is never populated by a raw findById,
-      // and — more importantly — a doctor who opted out after generating this
-      // report would still have had it injected).
-      const effectiveStyleText = await this.dnaWritingStyleService?.getEffectiveStyleText(callerId, tenantId ?? undefined);
-      if (effectiveStyleText) styleText = effectiveStyleText;
+    if (dnaCallerId && this.dnaWritingStyleService) {
+      // The consultation (when every context item is one consultation's) supplies the department.
+      const dnaConsultationId = consultationIds.size === 1 ? [...consultationIds][0] : null;
+      try {
+        const effectiveStyleText = dnaConsultationId
+          ? await this.dnaWritingStyleService.getEffectiveStyleText(dnaCallerId, dnaTenantId ?? undefined, { consultationId: dnaConsultationId })
+          : await this.dnaWritingStyleService.getEffectiveStyleText(dnaCallerId, dnaTenantId ?? undefined);
+        if (effectiveStyleText) styleText = effectiveStyleText;
+      } catch (error) {
+        // A request that named a style keeps the pre-1102 posture (the failure surfaces); otherwise
+        // DNA is additive and generation proceeds without it. Never log the style itself.
+        if (body.dna_writing_style_id) throw error;
+        this.logger.warn({
+          message: 'DNA writing style unavailable for the assembled prompt; generating without it',
+          callerTenant: dnaTenantId,
+          error: error instanceof Error ? error.name : 'UnknownError',
+        });
+      }
     }
 
     let visitLabel: string | null = null;

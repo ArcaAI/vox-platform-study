@@ -220,6 +220,8 @@ export class DnaWritingStyleProcessor extends WorkerHost {
 
   private async processWithContext(job: Job<GenerateDnaReportJobPayload>): Promise<DnaReportJobResult> {
     const { doctorId, tenantId, userId, textSamples, sourceIds, samples: ingestedSamples, sampleIds: carriedSampleIds } = job.data;
+    // TASK-1102 (OD-9) — the owner this job builds: the doctor's department profile, or (null) general.
+    const departmentId = job.data.departmentId ?? null;
 
     this.clsService.set('tenantId', tenantId);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -519,19 +521,16 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         };
       }
 
-      const previousLatest = await this.dnaReportRepository.findLatestForDoctor(doctorId);
-      if (previousLatest) {
-        previousLatest.isLatest = false;
-        await this.dnaReportRepository.update(previousLatest.id, previousLatest);
-      }
-      // NOTE the demotion above stays OUTSIDE the transaction below, deliberately. The
-      // metering-failure path re-persists the four rows on their own, and if the demotion had
-      // rolled back with them nothing would re-issue it — leaving two `isLatest` reports for one
-      // doctor, which is worse than either problem it would have solved.
+      // TASK-1102 (W0 Q1) — the OWNER's previous latest (doctor + department). Its demotion is
+      // written by `persistReportWithUsage` in the SAME transaction as the new report (and is
+      // re-issued by the metering-failure re-persist), so one owner never holds two latest
+      // reports — which the partial unique index on the owner now refuses outright.
+      const previousLatest = await this.dnaReportRepository.findLatestForDoctor(doctorId, departmentId);
 
       const reportEntity = DnaWritingStyleReportFactory.CreateDnaWritingStyleReport({
         tenantId,
         doctorId,
+        departmentId,
         reportData,
         styleText,
         isLatest: true,
@@ -545,7 +544,7 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         this.dnaReportRepository.encryptFieldsIntoEntity(reportEntity, this.secretsService!),
       );
 
-      const saved = await this.persistReportWithUsage({ reportEntity, reportData, styleText, resolvedTemplate }, textResponse, {
+      const saved = await this.persistReportWithUsage({ reportEntity, reportData, styleText, resolvedTemplate, previousLatest }, textResponse, {
         tenantId,
         doctorId,
         userId,
@@ -618,6 +617,8 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       reportData: Record<string, unknown>;
       styleText: string;
       resolvedTemplate: { id: string; currentVersionNumber?: number | null } | null;
+      /** TASK-1102 — the owner's current latest report, demoted in the same unit of work. */
+      previousLatest?: Parameters<DnaWritingStyleReportRepository['update']>[1] | null;
     },
     textResponse: { usageDetail: TextUsageDetail | null; guardrailUsage: TextUsageDetail | null },
     attribution: { tenantId: string; doctorId: string; userId: string; jobId: string; origin?: UsageOrigin },
@@ -656,7 +657,14 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       ...DnaWritingStyleProcessor.stampJob(guardrailPair, attribution.jobId, attribution.origin),
     ];
 
+    const previousLatest = content.previousLatest && content.previousLatest.id !== content.reportEntity.id ? content.previousLatest : null;
     const persist = async (tx?: CorePrisma.TransactionClient): Promise<{ id: string }> => {
+      // Demote BEFORE create: the one-latest-per-owner index would refuse the new row otherwise.
+      if (previousLatest) {
+        previousLatest.isLatest = false;
+        if (tx) await this.dnaReportRepository.update(previousLatest.id, previousLatest, tx);
+        else await this.dnaReportRepository.update(previousLatest.id, previousLatest);
+      }
       const saved = await this.dnaReportRepository.create(content.reportEntity, tx);
 
       const versionEntity = DnaWritingStyleVersionFactory.CreateDnaWritingStyleVersion({
@@ -694,8 +702,15 @@ export class DnaWritingStyleProcessor extends WorkerHost {
       return saved;
     };
 
+    // Nothing to meter ⇒ no ledger transaction. A demotion still needs one of its own (TASK-1102):
+    // with no previous report the four plain creates stay byte-identical to the pre-metering path.
+    const persistAtomically = (): Promise<{ id: string }> =>
+      previousLatest && this.unitOfWorkService
+        ? this.unitOfWorkService.runInTransaction((tx: CorePrisma.TransactionClient) => persist(tx))
+        : persist();
+
     if (!this.usageLedgerService || !this.unitOfWorkService || inputs.length === 0) {
-      return persist();
+      return persistAtomically();
     }
 
     try {
@@ -714,9 +729,10 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         doctorId: attribution.doctorId,
         error: error instanceof Error ? error.message : String(error),
       });
-      // The transaction rolled back, so NOTHING was written. Re-persist on its own — losing a
-      // clinician's profile over a metering problem is strictly worse than losing the meter.
-      return persist();
+      // The transaction rolled back, so NOTHING was written — the demotion included. Re-persist
+      // on its own — losing a clinician's profile over a metering problem is strictly worse than
+      // losing the meter.
+      return persistAtomically();
     }
   }
 

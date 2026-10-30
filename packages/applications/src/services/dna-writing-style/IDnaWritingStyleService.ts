@@ -69,8 +69,12 @@ export abstract class IDnaWritingStyleService {
    * `tenantId` is empty — notably the API-key-authenticated v1-compat surface,
    * where only the JWT strategy populates CLS. Omit it and the CLS value is used
    * as before. Tenant membership of `doctorId` is asserted either way.
+   *
+   * TASK-1102 (AC-9): the profile is chosen by the writing-style tier chain (doctor + department →
+   * doctor general → department house style → tenant house style). `options.consultationId`
+   * supplies the department; a caller-chosen report id never selects the profile.
    */
-  abstract getEffectiveStyleText(doctorId: string, explicitTenantId?: string): Promise<string | null>;
+  abstract getEffectiveStyleText(doctorId: string, explicitTenantId?: string, options?: { consultationId?: string | null }): Promise<string | null>;
   /**
    * Read the caller doctor's DNA on/off settings
    * (effective = tenant AND doctor, plus the tenant gate + DOCTOR-row OCC

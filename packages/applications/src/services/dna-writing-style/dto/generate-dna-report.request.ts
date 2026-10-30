@@ -25,4 +25,15 @@ export class GenerateDnaReportRequest {
   @IsArray()
   @IsString({ each: true })
   sourceIds?: string[];
+
+  // TASK-1102 (OD-8, OD-9) — which of the doctor's profiles this generation refreshes. Omitted =
+  // the doctor's GENERAL profile (every department without a profile of its own).
+  @ApiPropertyOptional({
+    description:
+      "TASK-1102 — build the doctor's profile for this department (one of the doctor's departments, else 400 DEPARTMENT_NOT_ASSIGNED). Omit for the general profile.",
+    format: 'uuid',
+  })
+  @IsOptional()
+  @IsString()
+  departmentId?: string;
 }

@@ -109,4 +109,14 @@ export class IngestDnaWritingSamplesRequest {
   @IsOptional()
   @IsBoolean()
   generate?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      "TASK-1102 — the clinician's department profile these samples build (one of the clinician's departments, else 400 DEPARTMENT_NOT_ASSIGNED). Omit for the clinician's general profile.",
+    format: 'uuid',
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  departmentId?: string;
 }
