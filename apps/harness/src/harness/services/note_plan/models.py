@@ -146,6 +146,9 @@ class NotePlanBlock(_Wire):
 class NotePlanHeading(_Wire):
     key: str
     title: str
+    #: TASK-1107 F2 — the Document template's instruction for this section, when it declares one.
+    #: Optional: a plan composed before it (or against a note's own headings) carries none.
+    instruction: str | None = None
 
 
 class NotePlanCall(_Wire):

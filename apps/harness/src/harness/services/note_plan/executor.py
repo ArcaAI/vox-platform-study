@@ -60,6 +60,7 @@ from harness.services.note_plan.models import (
     MAX_NOTE_PLAN_CALLS,
     CoverageGap,
     CoverageResultV1,
+    NotePlanHeading,
     NotePlanV1,
 )
 from harness.services.note_plan.postpass import (
@@ -122,7 +123,64 @@ _SECTION_DESCRIPTION = (
 )
 
 
-def section_response_format(section_keys: Sequence[str]) -> dict[str, Any]:
+#: TASK-1107 F2 — the most of a heading's template instruction one schema property carries. The
+#: schema travels on EVERY call (strict decoding compiles it, and engines that render it into the
+#: prompt repeat each description), so a 5 000-char authored instruction must not ride twelve
+#: times. 1 200 keeps every seeded ArcaAI instruction but the two longest whole (p99 is 1 062 of
+#: 240), and bounds a twelve-section single-pass schema at ~15 k characters.
+MAX_SECTION_INSTRUCTION_CHARS = 1200
+
+#: TASK-1107 F2 — the marker sentence that follows a heading's own instruction. It overrides any
+#: "omit the heading" / "leave it null" the instruction says: this schema requires every key, as a
+#: string, so the marker is the only empty answer it can hold (OD-1).
+_SECTION_MARKER_SENTENCE = (
+    f"If no source states a fact for this heading, write exactly {EMPTY_SECTION_MARKER}"
+    " — never null, and never leave the heading out."
+)
+
+#: TASK-1107 OD-2 — a plan heading whose instruction names its groups keeps them in its ONE field.
+_GROUPED_PLAN_SENTENCE = (
+    "Write each group that has content as its own labelled line group; "
+    "a prescription made today belongs here."
+)
+
+#: A group header line in a template instruction: ``* Treatment Orders*`` / ``**Follow-up**``.
+_GROUP_HEADER = re.compile(r"^\*{1,2}[^*\n]{2,80}\*{1,2}$")
+_PLAN_HEADING = re.compile(r"\bplan\b", re.IGNORECASE)
+
+
+def _capped_instruction(instruction: str) -> str:
+    """``instruction`` within :data:`MAX_SECTION_INSTRUCTION_CHARS`, cut at the last whole line
+    (else the last sentence, else the cap) and marked ``…`` when cut."""
+    if len(instruction) <= MAX_SECTION_INSTRUCTION_CHARS:
+        return instruction
+    room = MAX_SECTION_INSTRUCTION_CHARS - 2  # "\n…" / " …"
+    head = instruction[:room]
+    cut = head.rfind("\n")
+    if cut > 0:
+        return f"{head[:cut].rstrip()}\n…"
+    cut = head.rfind(". ")
+    return f"{head[: cut + 1] if cut > 0 else head.rstrip()} …"
+
+
+def _section_description(heading: NotePlanHeading | None) -> str:
+    """What one section property says it holds: the heading's template instruction followed by the
+    marker sentence, or the generic description when the heading carries no instruction."""
+    instruction = (heading.instruction or "").strip() if heading is not None else ""
+    if not instruction:
+        return _SECTION_DESCRIPTION
+    parts = [_capped_instruction(instruction)]
+    groups = sum(1 for line in instruction.splitlines() if _GROUP_HEADER.match(line.strip()))
+    plan_like = _PLAN_HEADING.search(f"{heading.key.replace('_', ' ')} {heading.title}")
+    if groups >= 2 and plan_like:
+        parts.append(_GROUPED_PLAN_SENTENCE)
+    parts.append(_SECTION_MARKER_SENTENCE)
+    return "\n".join(parts)
+
+
+def section_response_format(
+    section_keys: Sequence[str], headings: Sequence[NotePlanHeading] = ()
+) -> dict[str, Any]:
     """The answer shape ONE call is asked for: one string per section it was given, keyed by
     section key, and nothing else.
 
@@ -136,9 +194,13 @@ def section_response_format(section_keys: Sequence[str]) -> dict[str, Any]:
     TASK-1079 P1 — every key stays REQUIRED, and each property says what a section with nothing
     recorded holds: exactly :data:`EMPTY_SECTION_MARKER`, the marker platform rule 4 and the
     finalizer prompt name too.
+
+    TASK-1107 F2 — given the plan's ``headings``, each property's description is that section's
+    template instruction followed by the marker sentence (:func:`_section_description`); a heading
+    with no instruction, or no headings at all, keeps the generic description.
     """
     keys = list(dict.fromkeys(section_keys))
-    section = {"type": "string", "description": _SECTION_DESCRIPTION}
+    by_key = {heading.key: heading for heading in headings}
     return {
         "type": "json_schema",
         "json_schema": {
@@ -148,7 +210,10 @@ def section_response_format(section_keys: Sequence[str]) -> dict[str, Any]:
                 "type": "object",
                 "additionalProperties": False,
                 "required": keys,
-                "properties": {key: dict(section) for key in keys},
+                "properties": {
+                    key: {"type": "string", "description": _section_description(by_key.get(key))}
+                    for key in keys
+                },
             },
         },
     }
@@ -610,7 +675,7 @@ async def execute_plan(
             system=system,
             user=_user(user_prefix, call.directive),
             max_tokens=call.max_tokens,
-            response_format=section_response_format(call.section_keys),
+            response_format=section_response_format(call.section_keys, plan.headings),
             system_governance=_call_governance(call),
         )
         for index, call in enumerate(plan.calls)
@@ -739,7 +804,7 @@ async def execute_plan(
                 call.max_tokens for call in plan.calls if set(call.section_keys) & set(repair_keys)
             ),
             kind="repair",
-            response_format=section_response_format(repair_keys),
+            response_format=section_response_format(repair_keys, plan.headings),
             # TASK-1049 F4 — the repair sends the SAME system prompt as every plan call, so it
             # carries the same gateway-verified claim; without it apps/text re-screened the whole
             # governed instruction as untrusted text on every repair.

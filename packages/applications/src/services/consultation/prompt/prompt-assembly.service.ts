@@ -131,14 +131,34 @@ const PRIOR_VISIT_SUMMARY_GUIDANCE = [
  * written from every encounter: later encounters override earlier ones on the same point, a
  * clinician's edited wording is kept, and an earlier AI draft is never a source on its own.
  */
-export const NOTE_INPUTS_GUIDANCE = [
-  "NOTE INPUTS — the data sections below are this consultation's complete record, oldest first:",
-  'background from earlier visits (reference only); each earlier encounter as its transcript, or as its fact ledger with the transcript lines that ledger cites;',
-  'results [R<n>] and uploaded-audio transcripts [A<n>]; then the latest encounter in full. Transcript lines are labelled [S<n> E<encounter> <speaker> mm:ss].',
-  'Every encounter belongs in the note: carry every allergy (with its reaction), current medication (with its dose), vital stated, result discussed (normal ones included), order, and follow-up or instruction to return from EVERY encounter into the note, each with its label; a fact from an earlier encounter stays unless a later encounter changes it. Where a later encounter changes something an earlier one stated (a dose, a diagnosis, the plan), the later encounter wins.',
-  'Clinician-edited sections are the clinician’s own wording: keep their meaning. The previous AI draft is a draft to check against the sources, never a source on its own.',
-  'Cite every statement with the labels of the lines it comes from.',
-].join('\n');
+const noteInputsGuidance = (labelled: boolean): string =>
+  [
+    "NOTE INPUTS — the data sections below are this consultation's complete record, oldest first:",
+    'background from earlier visits (reference only); each earlier encounter as its transcript, or as its fact ledger with the transcript lines that ledger cites;',
+    labelled
+      ? 'results [R<n>] and uploaded-audio transcripts [A<n>]; then the latest encounter in full. Transcript lines are labelled [S<n> E<encounter> <speaker> mm:ss].'
+      : 'results and uploaded-audio transcripts; then the latest encounter in full.',
+    `Every encounter belongs in the note: carry every allergy (with its reaction), current medication (with its dose), vital stated, result discussed (normal ones included), order, and follow-up or instruction to return from EVERY encounter into the note${labelled ? ', each with its label' : ''}; a fact from an earlier encounter stays unless a later encounter changes it. Where a later encounter changes something an earlier one stated (a dose, a diagnosis, the plan), the later encounter wins.`,
+    'Clinician-edited sections are the clinician’s own wording: keep their meaning. The previous AI draft is a draft to check against the sources, never a source on its own.',
+    ...(labelled ? ['Cite every statement with the labels of the lines it comes from.'] : []),
+  ].join('\n');
+
+export const NOTE_INPUTS_GUIDANCE = noteInputsGuidance(true);
+
+/**
+ * TASK-1107 F4 — the same guidance for a plan whose blocks rendered NO labelled line (a legacy,
+ * unlabelled TRANSCRIPT item): it does not describe labels or demand citations the model cannot
+ * give — told to, it invented labels or dropped them.
+ */
+export const NOTE_INPUTS_GUIDANCE_UNLABELLED = noteInputsGuidance(false);
+
+/** A line the note composer labelled: `[S<n> E<n> …]`, `[R<n>]` or `[A<n>]` starts it. */
+const LABELLED_INPUT_LINE = /^\[(?:S\d+ E\d+ |[RA]\d+\])/m;
+
+/** TASK-1107 F4 — whether any composed note-input block rendered at least one labelled line. */
+export function hasLabelledInputLine(blocks: ReadonlyArray<{ content: string }>): boolean {
+  return blocks.some((block) => LABELLED_INPUT_LINE.test(block.content));
+}
 
 /**
  * The bare names an instruction references, in the ONE grammar, with the namespace prefixes the
@@ -626,7 +646,8 @@ export class PromptAssemblyService {
     // the data sections (TASK-1047 D1 — never a runtime value; the doctor's style and rules are in
     // the STYLE REFERENCE section, and only what to do with them is said here).
     const contractParts: OutputContractPart[] = [
-      noteInputs ? { key: 'note-inputs', text: NOTE_INPUTS_GUIDANCE } : null,
+      // TASK-1107 F4 — the label-and-cite sentences only when the blocks carry a label to cite.
+      noteInputs ? { key: 'note-inputs', text: hasLabelledInputLine(noteInputs) ? NOTE_INPUTS_GUIDANCE : NOTE_INPUTS_GUIDANCE_UNLABELLED } : null,
       values.prior_visit_summary || noteInputs?.some((block) => block.key === 'prior_visit_summary')
         ? { key: 'prior-visit-summary', text: PRIOR_VISIT_SUMMARY_GUIDANCE }
         : null,
