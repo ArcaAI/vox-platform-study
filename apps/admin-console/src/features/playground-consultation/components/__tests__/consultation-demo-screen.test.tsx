@@ -713,6 +713,8 @@ describe('ConsultationDemoScreen — department-aware open and template choice (
     renderWithProviders(<ConsultationDemoScreen />);
     await openConsultation();
 
+    // The note settings sit behind a disclosure so the case note keeps its height.
+    fireEvent.click(await screen.findByRole('button', { name: 'Change note settings' }));
     const picker = (await screen.findByLabelText('Note template')) as HTMLSelectElement;
     fireEvent.change(picker, { target: { value: 'surg_soap' } });
     fireEvent.click(await screen.findByRole('button', { name: /generate note/i }));

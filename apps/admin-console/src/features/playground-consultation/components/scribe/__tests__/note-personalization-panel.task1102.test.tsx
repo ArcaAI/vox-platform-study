@@ -56,14 +56,22 @@ function stubFetch(world: World = {}) {
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? 'GET';
-      calls.push({ url, method, ifMatch: new Headers(init?.headers).get('if-match'), body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined });
+      calls.push({
+        url,
+        method,
+        ifMatch: new Headers(init?.headers).get('if-match'),
+        body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      });
       if (world.pending) return new Promise<Response>(() => undefined);
       if (url.endsWith('/document-template')) return Response.json(world.resolved ?? RESOLVED);
       if (url.endsWith('/document-templates/selectable')) return Response.json(world.selectable ?? SELECTABLE);
       if (url.endsWith('/writing-style')) return Response.json(world.style ?? STYLE);
       if (url.endsWith('/consultations/c-1')) {
         if (method === 'PATCH') return (world.patch ?? (() => Response.json({ id: 'c-1', departmentId: 'dept-2' }, { headers: { etag: '"6"' } })))();
-        return Response.json({ id: 'c-1', patientId: 'P', status: world.status ?? 'OPEN', departmentId: world.departmentId ?? 'dept-1' }, { headers: { etag: '"5"' } });
+        return Response.json(
+          { id: 'c-1', patientId: 'P', status: world.status ?? 'OPEN', departmentId: world.departmentId ?? 'dept-1' },
+          { headers: { etag: '"5"' } },
+        );
       }
       throw new Error(`Unexpected fetch in test: ${method} ${url}`);
     }),
@@ -76,7 +84,8 @@ const DEPARTMENTS = [
   { id: 'dept-2', name: 'Surgery', isPrimary: false },
 ];
 
-function renderPanel(overrides: Partial<NotePersonalizationPanelProps> = {}) {
+/** Most cases exercise the controls, so they open the disclosure first; `expand: false` keeps it collapsed. */
+function renderPanel(overrides: Partial<NotePersonalizationPanelProps> = {}, { expand = true } = {}) {
   const props: NotePersonalizationPanelProps = {
     consultationId: 'c-1',
     status: 'OPEN',
@@ -87,13 +96,47 @@ function renderPanel(overrides: Partial<NotePersonalizationPanelProps> = {}) {
     choiceNotAllowed: false,
     ...overrides,
   };
-  return { props, ...renderWithProviders(<NotePersonalizationPanel {...props} />) };
+  const view = renderWithProviders(<NotePersonalizationPanel {...props} />);
+  const toggle = screen.queryByRole('button', { name: 'Change note settings' });
+  if (expand && toggle) fireEvent.click(toggle);
+  return { props, ...view };
 }
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+describe('NotePersonalizationPanel — compact by default (the case note keeps its height)', () => {
+  it('starts collapsed: the summary chips show, the department and template controls do not', async () => {
+    stubFetch();
+    renderPanel({}, { expand: false });
+    await screen.findByTestId('provenance-template');
+    expect(screen.getByTestId('provenance-style')).toBeDefined();
+    const toggle = screen.getByRole('button', { name: 'Change note settings' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByLabelText('Note template')).toBeNull();
+    expect(screen.queryByLabelText('Department')).toBeNull();
+  });
+
+  it('opens and closes the controls from the disclosure button', async () => {
+    stubFetch();
+    renderPanel({}, { expand: false });
+    const toggle = screen.getByRole('button', { name: 'Change note settings' });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const picker = await screen.findByLabelText('Note template');
+    expect(picker.closest(`#${toggle.getAttribute('aria-controls')}`)).not.toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.queryByLabelText('Note template')).toBeNull();
+  });
+
+  it('says in the summary that an unsent template pick is waiting', async () => {
+    stubFetch();
+    renderPanel({ templateChoice: 'surg_soap' }, { expand: false });
+    expect((await screen.findByTestId('pending-template-choice')).textContent).toMatch(/applies when you generate/i);
+  });
 });
 
 describe('NotePersonalizationPanel — template picker', () => {
@@ -130,7 +173,10 @@ describe('NotePersonalizationPanel — template picker', () => {
   });
 
   it('shows the sticky choice as selected, and an unsent pick over it', async () => {
-    stubFetch({ selectable: { ...SELECTABLE, overrideSlug: 'derm_soap' }, resolved: { ...RESOLVED, slug: 'derm_soap', resolvedFrom: 'explicit', resolvedVia: 'choice', overrideSlug: 'derm_soap' } });
+    stubFetch({
+      selectable: { ...SELECTABLE, overrideSlug: 'derm_soap' },
+      resolved: { ...RESOLVED, slug: 'derm_soap', resolvedFrom: 'explicit', resolvedVia: 'choice', overrideSlug: 'derm_soap' },
+    });
     renderPanel();
     expect(((await screen.findByLabelText('Note template')) as HTMLSelectElement).value).toBe('derm_soap');
     cleanup();
@@ -154,7 +200,12 @@ describe('NotePersonalizationPanel — template picker', () => {
   });
 
   it('says so when the templates cannot be read, with a retry', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => (String(input).endsWith('/selectable') ? Response.json({ message: 'x' }, { status: 500 }) : Response.json(RESOLVED))));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) =>
+        String(input).endsWith('/selectable') ? Response.json({ message: 'x' }, { status: 500 }) : Response.json(RESOLVED),
+      ),
+    );
     renderPanel();
     expect((await screen.findByRole('alert')).textContent).toMatch(/could not load the note templates/i);
     expect(screen.getByRole('button', { name: /retry/i })).toBeDefined();
@@ -197,7 +248,11 @@ describe('NotePersonalizationPanel — department', () => {
     expect(select.value).toBe('dept-1');
     fireEvent.change(select, { target: { value: 'dept-2' } });
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH')).toBe(true));
-    expect(calls.find((call) => call.method === 'PATCH')).toMatchObject({ url: '/api/hope/consultations/c-1', ifMatch: '"5"', body: { departmentId: 'dept-2' } });
+    expect(calls.find((call) => call.method === 'PATCH')).toMatchObject({
+      url: '/api/hope/consultations/c-1',
+      ifMatch: '"5"',
+      body: { departmentId: 'dept-2' },
+    });
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
   });
 
