@@ -1,12 +1,13 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { IconMicrophone, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconDots, IconMicrophone, IconPlus } from '@tabler/icons-react';
 import { toast } from 'sonner';
 import { StatusDot } from '@arcaai/ui/components/metrics/status-dot';
 import { StatusBadge } from '@arcaai/ui/components/shared/status-badge';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@arcaai/ui/components/shadcn/dropdown-menu';
 import { Card, CardAction, CardContent, CardHeader } from '@arcaai/ui/components/shadcn/card';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
@@ -35,12 +36,16 @@ function ProfileRow({
   target,
   onToggle,
   onDelete,
+  onReRecord,
+  reRecordBlockedReason,
   isBusy,
 }: {
   profile: VoiceProfile;
   target?: VoiceProfileEnrollmentTarget;
   onToggle: () => void;
   onDelete: () => void;
+  onReRecord?: () => void;
+  reRecordBlockedReason?: string;
   isBusy: boolean;
 }) {
   const name = displayName(profile);
@@ -58,19 +63,33 @@ function ProfileRow({
         {/* Never colour alone (rule 11 §10): the badge carries the words, and the row below
             names the model that would match. */}
         {stale ? <Badge variant="destructive">Re-enroll needed</Badge> : null}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={`${profile.isActive ? 'Deactivate' : 'Set active'} ${name}`}
-          onClick={onToggle}
-          disabled={isBusy}
-        >
-          {profile.isActive ? 'Deactivate' : 'Set active'}
-        </Button>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Delete ${name}`} onClick={onDelete} disabled={isBusy}>
-          <IconTrash aria-hidden />
-        </Button>
+        {onReRecord ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label={`Re-record ${name}`}
+            title={reRecordBlockedReason}
+            onClick={onReRecord}
+            disabled={Boolean(reRecordBlockedReason)}
+          >
+            Re-record
+          </Button>
+        ) : null}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`More actions for ${name}`} disabled={isBusy}>
+              <IconDots aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={onToggle}>{profile.isActive ? 'Deactivate' : 'Set active'}</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+              Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       <div className="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         {profile.modelId ? <span className="font-mono">{profile.modelId}</span> : <span>Model pending</span>}
@@ -188,6 +207,8 @@ export function ProfileListCard({
                   target={target}
                   onToggle={() => toggle(profile)}
                   onDelete={() => setDeleteTarget(profile)}
+                  onReRecord={onEnroll}
+                  reRecordBlockedReason={enrollBlockedReason}
                   isBusy={setActive.isPending || deleteProfile.isPending}
                 />
               ))}
