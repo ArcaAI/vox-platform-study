@@ -168,8 +168,10 @@ const noteOf = (compiled: typeof NEW_VISIT, bodies: Readonly<Record<string, stri
 };
 const bodyOf = (compiled: typeof NEW_VISIT, sections: readonly { content?: string }[], key: string) =>
   sections[compiled.sectionKeys.indexOf(key)]!.content ?? '';
-const additions = (bodies: Readonly<Record<string, string>>): ParsedTurn =>
-  Object.fromEntries(Object.entries(bodies).map(([key, addition]) => [key, { addition }])) as ParsedTurn;
+const additions = (compiled: typeof NEW_VISIT, bodies: Readonly<Record<string, string>>): ParsedTurn => {
+  assertKnownKeys(compiled, bodies);
+  return Object.fromEntries(Object.entries(bodies).map(([key, addition]) => [key, { addition }])) as ParsedTurn;
+};
 const parsed = (compiled: typeof NEW_VISIT, bodies: Readonly<Record<string, string>>): ParsedTurn => {
   assertKnownKeys(compiled, bodies);
   return (
@@ -211,7 +213,12 @@ describe('R20-2: a symptom the patient denied is not written as present', () => 
 
   for (const labelled of [true, false]) {
     it(`the 63.7 s patch (utt-16${labelled ? '' : ', no speaker labels'}): "and some sweating" is written as the denial`, () => {
-      const applied = applyTurn(noteOf(NEW_VISIT, E1_AT_50), additions({ presenting_complaints: SENTENCE }), NEW_VISIT, grounding(E1, 16, labelled));
+      const applied = applyTurn(
+        noteOf(NEW_VISIT, E1_AT_50),
+        additions(NEW_VISIT, { presenting_complaints: SENTENCE }),
+        NEW_VISIT,
+        grounding(E1, 16, labelled),
+      );
       const complaints = bodyOf(NEW_VISIT, applied.sections, 'presenting_complaints');
       expect(complaints).not.toMatch(/some sweating/);
       expect(complaints).toMatch(/Associated symptoms include feeling a little short of breath\./);
@@ -235,7 +242,7 @@ describe('R20-2: a symptom the patient denied is not written as present', () => 
     const rows: Rows = [...E1.slice(0, 17), ['Patient', 'Actually I do get some sweating with it sometimes']];
     const applied = applyTurn(
       noteOf(NEW_VISIT, E1_AT_50),
-      additions({ presenting_complaints: SENTENCE }),
+      additions(NEW_VISIT, { presenting_complaints: SENTENCE }),
       NEW_VISIT,
       grounding(rows, rows.length - 1),
     );
@@ -244,7 +251,7 @@ describe('R20-2: a symptom the patient denied is not written as present', () => 
 
   it('a pertinent negative already in the sentence is left alone', () => {
     const text = 'No sweating or fainting with the episodes.';
-    const applied = applyTurn(noteOf(NEW_VISIT, E1_AT_50), additions({ presenting_complaints: text }), NEW_VISIT, grounding(E1, 16));
+    const applied = applyTurn(noteOf(NEW_VISIT, E1_AT_50), additions(NEW_VISIT, { presenting_complaints: text }), NEW_VISIT, grounding(E1, 16));
     expect(bodyOf(NEW_VISIT, applied.sections, 'presenting_complaints')).toContain(text);
   });
 });
@@ -291,7 +298,7 @@ describe('stale dose: a later clinician line that changes the dose corrects the 
   it('a turn that writes the old dose as current after the change is corrected the same way', () => {
     const applied = applyTurn(
       noteOf(REVISIT, { ...E2_AT_155, treatment_history_and_response: '' }),
-      additions({ treatment_history_and_response: 'Current medications: Metformin 500 mg twice a day and Atorvastatin 10 mg at night.' }),
+      additions(REVISIT, { treatment_history_and_response: 'Current medications: Metformin 500 mg twice a day and Atorvastatin 10 mg at night.' }),
       REVISIT,
       grounding(E2, 41),
     );
@@ -351,7 +358,7 @@ describe('placeholder lead-ins and labelled placeholders are not note text', () 
     expect(parsed(NEW_VISIT, { plan_of_care: 'none discussed today' }).plan_of_care).toBeUndefined();
     const applied = applyTurn(
       noteOf(NEW_VISIT, { ...E1_AT_239, plan_of_care: 'none discussed today' }),
-      additions({ plan_of_care: 'Starting Aspirin 75mg once daily after food.' }),
+      additions(NEW_VISIT, { plan_of_care: 'Starting Aspirin 75mg once daily after food.' }),
       NEW_VISIT,
       grounding(E1, 43),
     );
@@ -392,7 +399,7 @@ describe('the orphan "Do not wait." belongs to the safety net', () => {
   it('252.8 s flush: the plan carries the whole net, Education does not get "Do not wait." alone', () => {
     const applied = applyTurn(
       noteOf(NEW_VISIT, E1_AT_239),
-      additions({ plan_of_care: 'Very important if the chest pain comes at rest.', patient_education_and_consent: 'Do not wait.' }),
+      additions(NEW_VISIT, { plan_of_care: 'Very important if the chest pain comes at rest.', patient_education_and_consent: 'Do not wait.' }),
       NEW_VISIT,
       grounding(E1, 52),
     );
@@ -406,7 +413,12 @@ describe('the orphan "Do not wait." belongs to the safety net', () => {
       ...E1_AT_239,
       plan_of_care: `${E1_AT_239.plan_of_care}\n\nAdvised: very important if the chest pain comes at rest; lasts more than 15 minutes, or the patient feels sweaty or faint, go straight to the emergency department; do not wait.`,
     };
-    const applied = applyTurn(noteOf(NEW_VISIT, stored), additions({ patient_education_and_consent: 'Do not wait.' }), NEW_VISIT, grounding(E1, 52));
+    const applied = applyTurn(
+      noteOf(NEW_VISIT, stored),
+      additions(NEW_VISIT, { patient_education_and_consent: 'Do not wait.' }),
+      NEW_VISIT,
+      grounding(E1, 52),
+    );
     expect(applied.writes.some((write) => write.sectionKey === 'patient_education_and_consent')).toBe(false);
   });
 });
@@ -415,11 +427,20 @@ describe('X8 (live): the doctor’s question is not written as content', () => {
   it('81.7 s patch: "Any tightness at all while walking from the lab to here." is dropped; the answer stays', () => {
     const applied = applyTurn(
       noteOf(REVISIT, { presenting_complaints_and_updates: 'The patient reported that the chest tightness since this morning is still present.' }),
-      additions({ presenting_complaints_and_updates: 'A little better. Any tightness at all while walking from the lab to here.' }),
+      additions(REVISIT, { presenting_complaints_and_updates: 'A little better. Any tightness at all while walking from the lab to here.' }),
       REVISIT,
       grounding(E2, 17),
     );
     const complaints = bodyOf(REVISIT, applied.sections, 'presenting_complaints_and_updates');
     expect(complaints).not.toMatch(/Any tightness at all/);
+  });
+});
+
+describe('TASK-1110: a fixture key the template does not declare fails loudly', () => {
+  it('additions(), noteOf() and parsed() throw on a stale pre-TASK-1106 key', () => {
+    const stale = { risk_factors_exposures: '- Tobacco use: Stopped smoking five years ago.' };
+    expect(() => additions(NEW_VISIT, stale)).toThrow(/fixture keys not in the template: risk_factors_exposures/);
+    expect(() => noteOf(NEW_VISIT, stale)).toThrow(/fixture keys not in the template: risk_factors_exposures/);
+    expect(() => parsed(NEW_VISIT, stale)).toThrow(/fixture keys not in the template: risk_factors_exposures/);
   });
 });

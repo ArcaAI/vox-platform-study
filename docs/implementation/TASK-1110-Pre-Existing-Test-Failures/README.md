@@ -127,3 +127,7 @@ eslint-ignored by config. Stage ③ is the orchestrator's.
 ## Change History
 
 - 2026-10-31 — Created; all three fixes test-only (see above).
+- 2026-10-31 — Review fix (LOW): `additions()` skipped the known-key check, so a stale key passed
+  through it could still make an assertion vacuous. It now takes the compiled template and asserts like
+  `noteOf`/`parsed`; a new test proves all three throw on the stale key `risk_factors_exposures`.
+  Gate ②: `vitest related` 24/24 passed; `@arcaai/applications` typecheck exit 0.
