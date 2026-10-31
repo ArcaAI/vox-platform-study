@@ -177,6 +177,10 @@ export interface AgentNerInvocationResponse {
   provider: string | null;
   model: string | null;
   usage: null;
+  /** TASK-1114 OD-12 — apps/nlp's deterministically extracted vitals; `null` when none were found. */
+  vitals?: Array<{ name: string; value: number; unit?: string }> | null;
+  /** TASK-1114 OD-12 — the NER run metrics (wall clock, inference time, device, characters, model version). */
+  metrics?: RunMetricsResponse;
 }
 
 export interface AgentTranscriptionResponse {
@@ -903,16 +907,33 @@ export class AgentController {
       : await this.invocation.invokeNer(resolved, tenantId, body ?? {});
     this.emitInvocationUsage(this.buildNerUsage(tenantId, result), slug);
 
+    // Always the platform's own token-classification runtime: a NER agent resolves no
+    // provider connection at all (`compiledConfig.service` is null), so there is no vendor
+    // to attribute and the catalogue row's own provider is the whole truth.
+    const provider = resolved.compiledConfig.model.provider ?? null;
     const payload: AgentNerInvocationResponse = {
       agentSlug: resolved.slug,
       agentVersionId: resolved.agentVersionId,
       output: { entities: result.entities },
-      // Always the platform's own token-classification runtime: a NER agent resolves no
-      // provider connection at all (`compiledConfig.service` is null), so there is no vendor
-      // to attribute and the catalogue row's own provider is the whole truth.
-      provider: resolved.compiledConfig.model.provider ?? null,
+      provider,
       model: result.model,
       usage: null,
+      // TASK-1114 OD-12 / AC-16 — additive. The same shape `nerRunMetrics` builds in applications;
+      // spelled out here so this route does not depend on a helper newer than the built package.
+      vitals: result.vitals ?? null,
+      metrics: {
+        latencyMs: result.totalMs ?? null,
+        ttftMs: null,
+        inputTokens: null,
+        outputTokens: null,
+        costEstimate: null,
+        provider,
+        model: result.model,
+        inferenceMs: result.inferenceMs ?? null,
+        device: result.device ?? null,
+        charCount: result.charCount,
+        modelVersion: result.modelVersion ?? null,
+      },
     };
     return payload;
   }

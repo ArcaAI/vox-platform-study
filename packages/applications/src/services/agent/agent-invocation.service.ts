@@ -35,6 +35,7 @@ import type { TextEgressHints } from '../text-request/text-request-enrichment.se
 import { guardrailCorrelationHeaders } from '../text-request/guardrail-correlation';
 import { textGenerationNotices } from '../guardrail-notice/guardrail-generated-item';
 import { COMPUTE_DEVICES, type ComputeDevice } from '../usageLedger/usage-attributes';
+import type { RunMetricsResponse } from '../run-metrics/run-metrics.response';
 import {
   CONTEXT_NAMESPACE_ROOT,
   soleContextKindSchema,
@@ -144,6 +145,31 @@ export interface AgentNerEntity {
   start: number;
   end: number;
   score?: number;
+  /** TASK-1114 OD-12 — the ConText/NegEx polarity apps/nlp assigned; absent when it sent none. */
+  assertion?: AgentNerAssertion | null;
+  /** TASK-1114 OD-12 — apps/nlp's normalized surface form. */
+  normalizedText?: string | null;
+  /** TASK-1114 OD-12 — the ontology codes the entity linker resolved; only the non-null ones. */
+  codes?: AgentNerCodes;
+}
+
+/** TASK-1114 OD-12 — apps/nlp `AssertionStatus`, the closed vocabulary. */
+export const AGENT_NER_ASSERTIONS = ['PRESENT', 'ABSENT', 'HISTORICAL', 'FAMILY', 'HYPOTHETICAL'] as const;
+export type AgentNerAssertion = (typeof AGENT_NER_ASSERTIONS)[number];
+
+export interface AgentNerCodes {
+  snomed?: string;
+  icd?: string;
+  rxnorm?: string;
+  loinc?: string;
+  umls?: string;
+}
+
+/** TASK-1114 OD-12 — one deterministically extracted vital sign. */
+export interface AgentNerVital {
+  name: string;
+  value: number;
+  unit?: string;
 }
 
 export interface AgentNerInvocationResult {
@@ -170,6 +196,31 @@ export interface AgentNerInvocationResult {
    * not be coerced into the expensive unit.
    */
   device: ComputeDevice | null;
+  /** TASK-1114 OD-12 — apps/nlp's `vitals`, as name / value / unit; `null` when it found none. */
+  vitals: AgentNerVital[] | null;
+  /** TASK-1114 OD-12 — apps/nlp's `model_version`; `null` when it reported none. */
+  modelVersion: string | null;
+}
+
+/**
+ * TASK-1114 OD-12 — the run metrics of ONE NER call: the gateway's wall clock as `latencyMs`, and
+ * the NLP facts (inference time, device, characters, model version). Tokens and cost do not apply
+ * to token classification, so they are `null` — "not a token-metered run", never zero.
+ */
+export function nerRunMetrics(result: AgentNerInvocationResult, provider: string | null): RunMetricsResponse {
+  return {
+    latencyMs: result.totalMs,
+    ttftMs: null,
+    inputTokens: null,
+    outputTokens: null,
+    costEstimate: null,
+    provider,
+    model: result.model,
+    inferenceMs: result.inferenceMs,
+    device: result.device,
+    charCount: result.charCount,
+    modelVersion: result.modelVersion,
+  };
 }
 
 /** The TTS forward body the gateway's speech proxy already speaks (`SpeechSynthesizeRequest`). */
@@ -669,6 +720,8 @@ export class AgentInvocationService {
       inferenceMs: positiveMs(data.inference_ms),
       totalMs,
       device: computeDevice(data.device),
+      vitals: mapNerVitals(data.vitals),
+      modelVersion: typeof data.model_version === 'string' && data.model_version.length > 0 ? data.model_version : null,
     };
   }
 
@@ -1079,9 +1132,56 @@ function mapNerEntities(data: unknown): AgentNerEntity[] {
       start,
       end,
       ...(typeof entity.confidence === 'number' ? { score: entity.confidence } : {}),
+      // TASK-1114 OD-12 — additive: each is set only when the wire carried it.
+      ...((AGENT_NER_ASSERTIONS as readonly unknown[]).includes(entity.assertion) ? { assertion: entity.assertion as AgentNerAssertion } : {}),
+      ...(typeof entity.normalized_text === 'string' ? { normalizedText: entity.normalized_text } : {}),
+      ...nerCodesOf(entity),
     });
   }
   return entities;
+}
+
+/** apps/nlp `Entity` code columns → `AgentNerCodes`, keeping only the codes the linker resolved. */
+const NER_CODE_FIELDS: ReadonlyArray<readonly [keyof AgentNerCodes, string]> = [
+  ['snomed', 'snomed_code'],
+  ['icd', 'icd_code'],
+  ['rxnorm', 'rxnorm_code'],
+  ['loinc', 'loinc_code'],
+  ['umls', 'umls_cui'],
+];
+
+function nerCodesOf(entity: Record<string, unknown>): { codes?: AgentNerCodes } {
+  const codes: AgentNerCodes = {};
+  for (const [key, wire] of NER_CODE_FIELDS) {
+    const value = entity[wire];
+    if (typeof value === 'string' && value.length > 0) codes[key] = value;
+  }
+  return Object.keys(codes).length > 0 ? { codes } : {};
+}
+
+/**
+ * apps/nlp `Vitals` (`schemas/classification.py`) → `AgentNerVital[]`. The unit is the one the
+ * wire field NAMES (`systolic` is mmHg, `temperature_c` is °C); a field this map does not know is
+ * still relayed, without a unit. `null` when apps/nlp sent no vitals or every value was null.
+ */
+const NER_VITAL_UNITS: Readonly<Record<string, string>> = {
+  systolic: 'mmHg',
+  diastolic: 'mmHg',
+  heart_rate: 'bpm',
+  spo2: '%',
+  temperature_c: '°C',
+  weight_kg: 'kg',
+};
+
+function mapNerVitals(value: unknown): AgentNerVital[] | null {
+  const vitals = asRecord(value);
+  const out: AgentNerVital[] = [];
+  for (const [name, reading] of Object.entries(vitals)) {
+    if (typeof reading !== 'number' || !Number.isFinite(reading)) continue;
+    const unit = NER_VITAL_UNITS[name];
+    out.push({ name, value: reading, ...(unit ? { unit } : {}) });
+  }
+  return out.length > 0 ? out : null;
 }
 
 /**
