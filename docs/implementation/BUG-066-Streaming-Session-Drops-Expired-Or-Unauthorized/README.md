@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/66 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | High. A live session dies mid-consultation and the clinician must start a new one; audio captured after the drop is lost |
@@ -25,8 +25,53 @@ Comments on the issue: none at the time of reading. No session id, timestamp or 
 - Not yet known: the actual first close code and reason on the reporter's socket. The client collapses them (`onDisconnect` only sets status `reconnecting`, `use-live-stt-session.ts:396-400`; the close code is not surfaced).
 - A one-minute interval is suggestive but not proven: it is longer than the 30 s ticket TTL (so a reconnect always needs a refreshed ticket), and shorter than the 300 s STT idle reaper.
 
-## Root Cause
-Unproven. The reported failure is the terminal state after reconnect attempts are exhausted; the originating disconnect is unknown. Ranked hypotheses:
+## Owner Decisions
+- **OD-1 (approved 2026-10-31 by Tap Huynh):** fix the ROOT CAUSE of the mid-session "expired"/"unauthorized" drops, and KEEP the explicit "start a new session" step once reconnects are exhausted. No silent auto-replacement session.
+
+## Root Cause (2026-10-31, proven by test)
+Loki was not reachable from this lane (Grafana answered HTTP 530), so the cause is proven from code and pinned by a failing test, not from the reporter's logs.
+
+A momentary connectivity loss is fatal even though the gateway keeps the session resumable for 15 s:
+1. Any socket drop starts the SDK reconnect loop. Before each attempt the SDK awaits the `refreshTicket` callback; if it THROWS, the SDK aborts the WHOLE reconnect episode on that attempt and fires `onReconnectFailed` (`packages/agentic-sdk-v2/src/core/SttWebSocketClient.ts:1085-1099`, D-18). It never consumes the rest of its 5-attempt budget.
+2. The console's callback made exactly ONE refresh call and let any failure propagate (`apps/admin-console/src/features/playground-live-transcription/api/use-live-stt-session.ts:379-383`). The first attempt fires ~1-1.5 s after the drop. If the network is still down then (Wi-Fi roam, VPN hiccup, laptop network switch, a Cloudflare tunnel 502/503), the fetch throws, and the session is declared dead after one try.
+3. `onReconnectFailed` then always showed `GENERIC_AUTH_COPY` ("expired or unauthorized"), so a network blip was reported as an auth failure (`use-live-stt-session.ts:419-433`).
+
+Meanwhile the gateway held the session for the resume grace window (`sttStreaming.resumeGraceMs`, default 15 000 ms, `stt-ws.gateway.ts:1937-1939`): a refresh retried a few seconds later would have succeeded and the socket would have rebound onto the same session (`rebindSession`, `stt-ws.gateway.ts:1383`).
+
+Ruled out:
+- **The 30 s ticket TTL** (`stream-ticket.service.ts:25`). The SDK mints the ticket immediately before each connect (`SttWebSocketClient.ts:1087-1103`) and the connect times out at 10 s, so a ticket is always redeemed well inside 30 s. No TTL change is needed.
+- **Gateway auth on reconnect.** `handleConnection` consumes the fresh ticket, checks scope, tenant binding and owner (`stt-ws.gateway.ts:948-1007`) and rebinds within the grace window (`:1094-1098`). This is correct; a regression guard now pins that another tenant's, another user's, or an expired ticket is still refused on a reconnect into a live grace window.
+- **Refresh-ticket route.** A 404 there means the session was finalized (grace expired) or is not the caller's (404-over-403, `tenant-owned-resource.decorator.ts`). That is a correct, definitive answer; the client now treats it as terminal instead of retrying.
+
+Why "about a minute" in the report remains unproven: the originating drop is environmental (network, proxy). The keepalive (ping every 20 s, terminate after 2 misses, `stt-ws.gateway.ts:654-705`) can terminate a socket whose uplink is congested at 40-60 s, which would fit; but that path is designed to be resumable, and is resumable after this fix.
+
+## Implementation Plan (2026-10-31)
+Acceptance criteria:
+- AC-1: a refresh-ticket call that fails TRANSIENTLY (network error, 408, 429, 5xx) is retried on the reconnect backoff schedule, so a short outage inside the resume window recovers the SAME session.
+- AC-2: a DEFINITIVE refusal (401, 403, 404) is not retried; the reconnect ends at once.
+- AC-3: after reconnects are exhausted the error copy names the real cause (session ended on the server / connection lost / auth), and always tells the user to start a new session (OD-1). No automatic replacement session.
+- AC-4: a stop() during a refresh retry ends the retry (no hot loop after the user stopped).
+- AC-5: tenant isolation unchanged: a reconnect into a live grace window with another tenant's, another user's or an expired ticket is refused with 4401 and the session is not rebound.
+
+Test list (TDD):
+1. `use-live-stt-session.test.tsx` — refreshTicket retries a 503 and a network error, then returns the fresh ticket (RED today: rejects on the first failure).
+2. same — refreshTicket does NOT retry a 404; it rejects after one call.
+3. same — exhausted reconnect after a 404 refresh shows the "session ended" copy with the start-a-new-session step.
+4. same — exhausted reconnect after transient refresh failures shows the "connection lost" copy.
+5. same — stop() while a refresh is backing off ends the retry.
+6. existing exhaustion tests keep the generic auth copy when no refresh failure was seen (4401 path).
+7. `stt-ws.gateway.reconnect-auth.bug066.test.ts` — reconnect into a grace-window session with (a) another tenant's ticket, (b) another user's ticket, (c) an expired/consumed ticket: 4401, session not rebound, grace timer still running.
+
+Test-impact map:
+| Changed file | Tests |
+|---|---|
+| `apps/admin-console/src/features/playground-live-transcription/api/use-live-stt-session.ts` | `api/__tests__/use-live-stt-session.test.tsx`; the page tests that render the hook through mocks are unaffected (no export changed) |
+| `apps/api/src/modules/streaming/__tests__/stt-ws.gateway.reconnect-auth.bug066.test.ts` (new, test only) | itself |
+
+No SDK, public route or contract change. The retry reuses the reconnect policy this hook already hands the SDK (5 attempts, 1 s base, 15 s cap) rather than adding a new knob.
+
+## Root Cause (original hypotheses, 2026-10-30)
+Unproven at the time. The reported failure is the terminal state after reconnect attempts are exhausted; the originating disconnect is unknown. Ranked hypotheses:
 1. A socket drop (network, proxy idle timeout, or gateway keepalive termination) followed by a failed reconnect because the ticket refresh or handshake is refused (session already finalized or reaped, ownership/tenant claim mismatch, or the 30 s ticket expiring before the reconnect connects). Confidence: medium that it is in this family.
 2. The browser or an intermediary (the Cloudflare tunnel in front of the gateway, see rule 09) closing an idle or long-lived WebSocket at about a minute. Confidence: low; unverified, needs the close code and Loki lines for the gateway.
 3. Genuine auth expiry of the user JWT (about a minute is too short for the normal token TTL, so unlikely). Confidence: low.
@@ -54,9 +99,27 @@ Verification: `pnpm --filter @arcaai/admin-console test`, lint, then a live 5 mi
 - Tickets are 30 s single-use; if the refresh round trip plus connect exceeds that on a slow link, reconnect fails. Is 30 s enough for Windows laptops on poor networks?
 - Reproducibility is intermittent; need the reporter's network and browser, and whether other testers hit it.
 
-## Implementation Summary
-Not started.
+## Implementation Summary (2026-10-31, branch `agent/bug-066-stream-session-drop-dc7e39`)
+Files changed:
+- `apps/admin-console/src/features/playground-live-transcription/api/use-live-stt-session.ts` — `refreshTicketWithRetry`: a transient refresh failure (network error, 408, 429, 5xx) is retried on the reconnect backoff (`RECONNECT_POLICY`, the same 5 / 1 s / 15 s the SDK is given); 401/403/404 end it at once; a stop() or new start ends it. Exhaustion copy now names the cause: `SESSION_ENDED_COPY` (refresh 404), `CONNECTION_LOST_COPY` (transient failures ran out), `GENERIC_AUTH_COPY` otherwise (e.g. a 4401 on the reconnect handshake). Every copy keeps the explicit "start a new session" step (OD-1).
+- `.../api/__tests__/use-live-stt-session.test.tsx` — five BUG-066 cases (test list 1-5).
+- `apps/api/src/modules/streaming/__tests__/stt-ws.gateway.reconnect-auth.bug066.test.ts` (new) — test list 7. Passes on the unchanged gateway: it is a guard that tenant/owner/expiry checks hold on a reconnect into a live grace window.
+- No change to the gateway, the ticket service, the SDK, any route or contract.
+
+Evidence:
+- RED (before the fix): `AssertionError: promise rejected "TypeError: Failed to fetch" instead of resolving`; `expected 'Live session expired or unauthorized …' to match /ended/i`; `expected [ { …(3) } ] to have a length of 5 but got 1` — `Tests 3 failed | 15 passed (18)`.
+- GREEN: `use-live-stt-session.test.tsx` 18/18; `vitest related` (admin-console) `Test Files 3 passed (3)`, `Tests 47 passed (47)`; gateway guard `Tests 5 passed (5)`.
+- `pnpm --filter @arcaai/admin-console typecheck` and `lint` exit 0; `pnpm --filter @arcaai/api typecheck` exit 0, `lint` exit 0 (77 pre-existing warnings, none in changed files).
+
+E2E specs for the orchestrator's close gate (not run in this lane): `apps/api/tests/e2e/streaming-ticket-refresh.spec.ts`, `apps/api/tests/e2e/stt-session-cross-tenant.spec.ts`.
+
+Open items:
+- The client reconnect policy (5 attempts, 1 s base, 15 s cap) is still a client literal, now named once. Making it governed configuration needs the gateway to publish it (or `sttStreaming.resumeGraceMs`) on the session-create response: a contract change, deferred to the owner.
+- SDK defense in depth (separate ticket, needs an SDK release): `SttWebSocketClient` should not abandon the whole reconnect episode on the first `refreshTicket` throw (`SttWebSocketClient.ts:1090-1099`); every other SDK consumer has the same exposure.
+- Manual verification still owed: a live session with a deliberate 5-10 s network drop resumes the same session; a drop longer than the 15 s resume window ends with the "session ended" copy.
 
 ## Change History
+
+- 2026-10-31: OD-1 recorded (Tap Huynh). Root cause proven: one failed ticket refresh ended the reconnect episode. Client fix + tenancy regression guard; status Review.
 
 - 2026-10-30: created from GitHub issue #66 (read-only investigation).
