@@ -380,6 +380,14 @@ const PRE_SUMMARY_REASONS: Record<string, string> = {
   empty_pre_summary: 'The assistant returned an empty pre-summary.',
   // BUG-057 OD-2 — the linked previous visit has nothing saved; not a fault, not "nothing to summarise".
   previous_visit_no_note: 'The previous visit has no saved note.',
+  // BUG-068 OD-2 (2026-10-31) — one plain sentence per closed failure code; the detail stays in the logs.
+  context_overflow: 'The previous notes are too long for the assistant to read at once.',
+  kv_exhausted: 'The assistant is busy with other consultations. Try again in a moment.',
+  text_unavailable: 'The assistant could not be reached. Try again in a moment.',
+  timeout: 'The assistant took too long to answer.',
+  output_truncated: 'The assistant stopped before the pre-summary was finished.',
+  guardrail_blocked: 'A safety check stopped the pre-summary.',
+  redaction_unavailable: 'Privacy protection was unavailable, so nothing was sent to the assistant.',
 };
 
 /** Reasons that are facts about the record, not failures: an outline badge, never a destructive one. */

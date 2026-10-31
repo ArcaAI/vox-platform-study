@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Blocked |
+| Status | Review |
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/68 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; no comments as of 2026-10-30) |
 | Severity | High. Regression: the revisit's own conversation is missing from the generated note (clinical content lost from the note) and the briefing card fails |
@@ -41,7 +41,7 @@ Confidence: low until a live consultation id and its run are inspected.
 
 ## Owner Decisions
 - **OD-1** (approved 2026-10-31, Tap Huynh): find the root cause of the 2026-10-12 to 2026-10-13 regression, using `git log` on `dev-2.3` and read-only dev-DB queries.
-- **OD-2** (card wording, NOT decided): keep the generic clinician wording for failure codes. Open item.
+- **OD-2** (decided 2026-10-31 by the orchestrator under owner delegation, Tap Huynh): the card names the cause in one short, plain clinician sentence per closed degrade code; admin detail stays in the logs.
 - Shared with BUG-057 (OD-1/OD-2 there, 2026-10-31, Tap Huynh): a revisit's pre-summary reads its named previous visit. A named parent with no note says "The previous visit has no saved note."
 
 ## Investigation (2026-10-31, branch `agent/bug-057-068-revisit-briefing-68607a`)
@@ -59,24 +59,30 @@ Evidence sources tried: Grafana/Loki failed (HTTP 530, unreachable). There is no
   - H2 (medium, fixed at HEAD by BUG-412 `235b18325`): a Generate sent before the session final was lost, and `summary/latest` showed encounter 1's note.
   - H3 (low): a ~12 s recording yields no live note output and no handoff note node ids, giving the same no-plan fallback as H1.
 
+## Root Cause (confirmed 2026-10-31 from Loki, Prometheus and the deployment repo)
+**Pre-summary "Unavailable": LM Studio restarted on every dev promotion on 2026-10-13 and served "No models loaded"; the gateway misfiled that as the terminal `pre_summary_failed`.**
+- The reporter's run (tenant `50000000-…-0001`, clinician JWT, consultation `097f961b18f9`, trace `2d5a9828de557d18188831d77c887974`): recording start 07:24:41 UTC; hope-text `text.lmstudio.ensure_skipped … "All connection attempts failed"` (07:25:08), two `generation.retry`, then `generation.failed … 400 "No models loaded. Please load a model…" code PROVIDER_INVALID_REQUEST` and `POST /api/v1/generate 422` (07:25:18). hope-api `Warm-start pre-summary degraded … reason "pre_summary_failed"` (07:25:18). The same outage failed the live flush (`context-judge.unavailable 503`, `flushFailed true, degradeReason text_unavailable, sectionCount 0`).
+- Why 10-13 and not 10-12: `kube_pod_container_status_restarts_total{pod=~"hope-lmstudio.*"}` shows ONE pod across 10-11/10-12 (`7d546d96df`) and about 12 new ReplicaSets on 10-13 (`6d4ff79f6f`, `cc99bc665` (07:00Z), `77bc4c6876`, `9d94c88f5`, …). The deployment repo has 11 `promote(dev)` commits on 10-13 (`e89c918` … `083db6d`; 1 on 10-12), and every one re-pins `hope-v2/lmstudio` to a NEW digest (`e54f800f…` on 10-12, then `26b1bc4d…`, `bdee860b…`, `74beb351…` (`0b06b5d`, 07:20Z), `ada76938…`, `a71e0a9f…`). So each pipeline rebuilds a non-reproducible LM Studio image, Argo rolls the pod, and the models are unloaded until the sync reloads them. Loki totals 10-11..10-15: 30 `context_overflow` (service-account e2e batches of 3, 10-13 06:42-08:25Z), 2 `pre_summary_failed`, the rest `no_case_notes` / ready.
+- In this lane: `degradeCode` had no rule for "No models loaded", so a model-server outage got the terminal fallback. That means no retry (`LivePreSummaryAdapter` retries only `text_unavailable`) and the generic sentence on the card.
+- Outside this lane (for the orchestrator / deployment owner): (a) the LM Studio image digest changes on every pipeline, so every dev promotion restarts the GPU model server; (b) each promotion also grows `overlays/dev/kustomization.yaml` by about 840 lines (24 709 lines on `f9165e8`, 29 029 on `ad02892`), which looks like duplicated patch blocks in `promote.sh`.
+
+**Note omits the conversation: NOT resolved; stopped (outside this lane).** For the same consultation, Stop was at 07:25:25. The API logged `Resumed recording transcript is not the newest recording of this governed consultation — the newest one re-finalises`. The live-handoff note plan then polled about 3 min (`still composing`) and composed with `Fact ledger not current after the wait — those encounters stay verbatim and uncovered, encounterSeqs [1]` (07:28:47), `strategy single_pass`. The live sections were empty because of the outage above. Whether the harness note read that plan, and why the revisit dialogue is absent, sits in the live handoff / workflow dispatch / harness, none of which this lane owns. Next read: the harness-worker run for job `harness-doc-4571f783-f532-48b0-be3d-ae0996122ad5` and the consultation's `ContextItem` rows with `encounterSeq`. The earlier hypotheses H1 (version skew) and H2 (Generate lost, fixed by BUG-412) still stand.
+
 ## Implementation Plan
-No code change under this ticket until the run evidence exists. Fixing a guessed cause risks the TASK-1079/1092 guards. The BUG-057 change (merged on the same branch) is the only pre-summary change.
-
-Needed to close (orchestrator / owner):
-1. For a fresh repro on the cluster (Revisit, manual notes, Record about 1 min, Stop, Generate): the `presummary` SSE `error`, the "Warm-start pre-summary degraded" `reason` log line, and the consultation's `ContextItem` rows with `encounterSeq`.
-2. Whether "Hematology Consultation v2" and "v3" share a slug and differ in node ids (tests H1).
-3. Re-test at HEAD first: H2 is already fixed by BUG-412.
-
-Acceptance criteria, once the cause is known: the card shows a ready pre-summary from the attached notes, and the note contains the revisit dialogue. A regression test is pinned on the reproduced run.
+1. `degrade-codes.ts`: "No models loaded" / "model not loaded" → `text_unavailable`, so the warm start retries once and the card names an outage. RED test `degrade-codes.model-not-loaded.bug068.test.ts`.
+2. `case-note-column.tsx` (OD-2): one plain sentence per closed failure code (`context_overflow`, `kv_exhausted`, `text_unavailable`, `timeout`, `output_truncated`, `guardrail_blocked`, `redaction_unavailable`). The terminal fallbacks keep the generic sentence; the badge stays `Unavailable`.
+3. Not here: the LM Studio rebuild-per-pipeline, the overlay growth, and the note-omission path (listed above).
 
 ## Risks / Open Questions (owner)
-- OD-2 (card names the cause, or stays generic): open.
-- Unverified H1 is outside this lane's files (workflow-dispatch, live handoff). It needs its own owner if confirmed.
-- Risk: touching post-pass guards can regress TASK-1079/1092; those suites are green on this branch.
+- The LM Studio digest churn will keep producing this outage on every dev promotion until the image is reproducible or pinned.
+- The note-omission half needs the harness run read (above).
 
 ## Implementation Summary
-No code change under this ticket (root cause not determined, see Investigation). BUG-057 shares the pre-summary path and is fixed on the same branch.
+- `packages/applications/src/services/consultation/live-documentation/degrade-codes.ts`: `MODEL_NOT_LOADED` → `text_unavailable`.
+- `apps/admin-console/src/features/playground-consultation/components/scribe/case-note-column.tsx`: OD-2 sentences.
+- Evidence: RED `expected 'pre_summary_failed' to be 'text_unavailable'`, then GREEN; console RED `expected 'The pre-summary could not be produced…' not to match`, then GREEN (scribe tests 22 files / 246 tests). Gate ② totals are in the Change History.
 
 ## Change History
 - 2026-10-30: created from GitHub issue #68 (read-only investigation; no code changes).
 - 2026-10-31: OD-1 recorded (Tap Huynh). Regression investigation from the code (Loki unreachable, no cluster access, local DB has no 10-13 data): no cause found in the window; hypotheses H1-H3 and the evidence needed are listed. Status Blocked on run evidence.
+- 2026-10-31 (wave 2): root cause of the pre-summary half confirmed from the cluster logs (LM Studio restarted per dev promotion, misfiled as `pre_summary_failed`). In-lane fix plus OD-2 wording; the note-omission half is stopped for the orchestrator with its evidence. Status Review.

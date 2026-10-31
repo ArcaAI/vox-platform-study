@@ -149,6 +149,12 @@ const TIMEOUT = /\btimed?[ _-]?out\b|\btimeout\b|budget[ _]exceeded|etimedout|ec
  * `text_unavailable`. Matched in the MESSAGE too, because the graph executor keeps only that.
  */
 const GUARDRAIL_UNAVAILABLE = /\bGUARDRAIL_UNAVAILABLE\b/;
+/**
+ * BUG-068 — the model server answered, but has no model loaded (LM Studio right after a restart:
+ * TEXT's 422 `PROVIDER_INVALID_REQUEST` "No models loaded"). An outage of the engine, not a verdict
+ * about the request, so it is `text_unavailable` and retried like one.
+ */
+const MODEL_NOT_LOADED = /\bno models? (?:is |are )?loaded\b|\bmodels? (?:is |are )?not loaded\b/i;
 const UNAVAILABLE = /econnrefused|econnreset|enotfound|ehostunreach|socket hang up|service unavailable|bad gateway|status code 5\d\d/i;
 
 /** The JSON error body the transport carried, when it carried an object. */
@@ -274,7 +280,7 @@ export function degradeCode(error: unknown, fallback: string, hint?: KvBudgetHin
   if (NO_CASE_NOTES.test(message)) return 'no_case_notes';
   if (CONTEXT_OVERFLOW.test(haystack)) return 'context_overflow';
   if (TIMEOUT.test(haystack)) return 'timeout';
-  if ((status !== undefined && status >= 500) || UNAVAILABLE.test(haystack)) return 'text_unavailable';
+  if ((status !== undefined && status >= 500) || UNAVAILABLE.test(haystack) || MODEL_NOT_LOADED.test(haystack)) return 'text_unavailable';
   // Already a code — the realtime executor's own reasons arrive this way, and they are more
   // specific than anything this function could say about them.
   if (BARE_CODE.test(message.trim())) return message.trim();

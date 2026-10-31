@@ -609,6 +609,21 @@ describe('CaseNoteColumn — TASK-932 pre-summary panel', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it('BUG-068 OD-2: each closed failure code reads as its own plain sentence', () => {
+    const codes = ['context_overflow', 'kv_exhausted', 'text_unavailable', 'timeout', 'output_truncated', 'guardrail_blocked', 'redaction_unavailable'];
+    const sentences = new Set<string>();
+    for (const error of codes) {
+      const { unmount } = render(<CaseNoteColumn {...baseProps({ preSummary: { status: 'degraded', content: null, error, agentSlug: null, updatedAt: null } })} />);
+      const text = panel()!.querySelector('p')!.textContent ?? '';
+      expect(text).not.toMatch(/could not be produced for this consultation/i);
+      expect(text).not.toContain(error);
+      expect(screen.getByText(/^unavailable$/i)).toBeTruthy();
+      sentences.add(text);
+      unmount();
+    }
+    expect(sentences.size).toBe(codes.length);
+  });
+
   it('a real failure says so, and never leaves the clinician looking at a skeleton', () => {
     render(
       <CaseNoteColumn {...baseProps({ preSummary: { status: 'degraded', content: null, error: 'warm_start_unwired', agentSlug: null, updatedAt: null } })} />,
