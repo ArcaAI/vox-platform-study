@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review — item 2 fixed; item 1 closed as known limitation (OD-1); OD-2 stopped and reported (needs a code change outside this lane) |
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/64 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee listed as karanarca in the body, dohuta on the issue; board status Backlog) |
 | Severity | Medium to High. Clinicians see wrong-script and garbage rows in a live English transcript; the final note source is affected |
@@ -60,9 +60,28 @@ Verification: `pnpm stt:test:unit`, `pnpm stt:lint`, `pnpm stt:typecheck`; live 
 - Need the resolved agent slug, model and session id for the reporter's run to confirm the engine.
 - Filtering control-token garbage must not remove legitimate clinical punctuation or numerals.
 
+## Decisions (orchestrator under owner delegation, 2026-10-31)
+- **OD-1:** the 2026-10-22 TASK-1092 directive STANDS. No word or script filtering. Malayalam-script words in an English session are a documented known limitation, so issue #64 item 1 is closed as such (BUG-065 now presents it as an informational notice). Item 2 is fixed: decoder control / special-token garbage is stripped server-side in the streaming path, never legitimate punctuation or numerals. Tests prove both halves.
+- **OD-2:** an English selection should not route to the code-switch fine-tune where an English agent exists (`realtime-transcription-en` is seeded). Fix it in config (`25-agents.ts` or a language-mode table) if the choice lives there; if it needs a new setting, STOP and report.
+
+## OD-2 outcome: stopped, reported (2026-10-31)
+Where the choice is made, traced end to end:
+1. Playground "Tenant default" sends NO `agentSlug`, only `language` (`apps/admin-console/src/features/playground-live-transcription/components/live-transcription-screen.tsx:124`, `api/use-live-stt-session.ts:434`).
+2. The gateway then takes tier 3 of `AsrAgentResolverService.resolve`: the `SPEECH_TO_TEXT` assignment cascade "with NO selector tags (OD-3 = 3a)" (`packages/applications/src/services/stt/agent-resolver/asr-agent-resolver.service.ts:183-192`, `:372-383`). The seeded assignment is `realtime-transcription` (`25-agents.ts:1283`), whose model is the ml-en code-switch GGUF. The language only overrides `decoding.languageMode` on that same agent.
+3. `realtime-transcription-en` is seeded but "Selected by name (`agentSlug`), never by default assignment" (`25-agents.ts:516-522`, TASK-1079 D1(a)); only ALaaS passes it.
+
+So the choice is not data the seed can change: re-pointing the default assignment to `-en` would remove Malayalam code-switching for every tenant's unspecified sessions, and an assignment qualified by a `language:en` selector would be inert because the resolver passes no selector tags. `language_modes.py` runs inside `apps/stt` after the gateway has already chosen the agent and model, so it cannot re-route. Every option is code (outside this lane):
+- (a) the resolver adds a `language:<mode>` selector tag on tier 3 (reverses TASK-1002 OD-3 = 3a), after which a seeded `SPEECH_TO_TEXT` assignment `{ agentSlug: 'realtime-transcription-en', selectorKey: 'language:en' }` is pure config; or
+- (b) the Playground maps "English + Tenant default" to `agentSlug: 'realtime-transcription-en'` (lane C's / the playground screen's files), which is a client-side policy and does not help ALaaS-less API callers.
+Recommendation: (a), since it keeps the rule in config and applies to every caller.
+
 ## Implementation Summary
-Not started.
+- `apps/stt/src/stt/streaming/inference.py`: `_CONTROL_TOKEN_RE`, applied first in `StreamingInferenceWorker._sanitize_text`, which both `process_utterance` (finals) and `process_partial` call, so every engine behind the worker is covered. It replaces with a space: Whisper special tokens `<|…|>`, whisper.cpp token names `[_BEG_]` / `[_TT_n]` / `[_LANG_xx]`, `[BLANK_AUDIO]`, ASS/SSA override blocks `{\…}` and the `\h` / `\N` / `\n` escapes. `\h` is the ASS hard-space escape, which is why it appears in a model trained on subtitle text. A decode made only of markers publishes nothing.
+- Deliberately NOT stripped: `n() 5;` (ordinary punctuation and a numeral; removing it would be content filtering, so it is BUG-067's decode-on-non-speech territory), and every word in any script.
+- Tests: `apps/stt/tests/unit/streaming/test_bug064_control_tokens.py` (25 cases: finals, partials, marker-only decodes, clinical numerals/punctuation untouched, Malayalam kept). RED before the change: `19 failed, 6 passed` (e.g. `AssertionError: assert '[_BEG_] any cough [_TT_150]' == 'any cough'`); GREEN after: `25 passed`. `test_task1092_nl_malayalam_passthrough.py` is unchanged and still green, which is the proof that no word is filtered.
+- Origin of `\h` (model vs lexicon vs punctuation) is still unverified; the strip runs on the decoder output, BEFORE the lexicon and punctuation stages, so it covers the token only if the decoder emitted it. If the live check still shows `\\h`, a later stage is the source. Live check owed: an English Playground session on the tenant default, 5 minutes of finals inspected for markers.
 
 ## Change History
 
 - 2026-10-30: created from GitHub issue #64 (read-only investigation).
+- 2026-10-31: OD-1/OD-2 recorded. Item 2 fixed (control-token strip in the streaming worker); item 1 closed as known limitation; OD-2 traced and stopped (needs a resolver or console code change).

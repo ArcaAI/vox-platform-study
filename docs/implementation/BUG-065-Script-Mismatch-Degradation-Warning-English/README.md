@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/65 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Low to Medium. A warning, not data loss; but it is misleading wording and it recurs on every affected English session |
@@ -62,9 +62,17 @@ Verification: `pnpm --filter @arcaai/admin-console test`, `pnpm --filter @arcaai
 - Should the notice be shown at all for an English session on the code-switch model, given the standing "no word filtering" directive? An always-on warning on a known limitation trains users to ignore the banner.
 - The banner and toast are shared sandbox components (used outside Live Transcription); changes must not hide a genuine degradation.
 
+## Decisions (orchestrator under owner delegation, 2026-10-31)
+- **OD-1:** keep the detection, but present it as a one-time INFORMATIONAL notice for this known-limitation case ("This model may write some words in Malayalam script"), not a degradation warning, and only in that case. Genuine degradations still show the banner unchanged. The banner and toast are shared sandbox components, so prove other degradations are unaffected. (Follows BUG-064 OD-1: the TASK-1092 directive stands.)
+
 ## Implementation Summary
-Not started.
+- `apps/admin-console/src/shared/sandbox/api/asr-degradation.ts`: `AsrDegradation.kind?: 'notice'`; a `degraded` frame with reason `script_mismatch` becomes `{ key: 'script_mismatch', label: SCRIPT_MISMATCH_NOTICE, kind: 'notice' }`. `useAsrDegradations` raises `toast.info(notice)` once per key per session, and raises the degradation `toast.warning` only when the first genuine degradation arrives (before, any first item did). The old `script_mismatch` degradation label is removed. The worker, the frame and the metric are unchanged.
+- `apps/admin-console/src/shared/sandbox/components/asr-degradation-banner.tsx`: notices render in their own `role="status"` alert (info icon + text, `data-testid="asr-notice"`); degradations render the unchanged "Some optional processing is off for this session" banner. All three consumers (`streaming-tab.tsx`, `test-tab.tsx`, `use-sandbox-recording.ts`) pass `items` through untouched, so none was edited.
+- Tests: `src/shared/sandbox/api/__tests__/asr-degradation.bug065.test.tsx` (notice mapping; four other reasons stay degradations; one info toast and no warning for a notice alone; warning still raised once for vad/diarization after a notice; banner text unchanged for degradations; axe 0 violations with both alerts). RED: `4 failed | 10 passed (14)` with the TASK-1048 suite; GREEN: `14 passed (14)`.
+- Caveat: the wording names Malayalam because the only model that produces this case is the ml-en code-switch fine-tune; a `vi`-pinned session on another model would see the same sentence. The console does not know the model, so that would need the frame to carry it.
+- Owed: a manual English Playground session in both themes (not run in this lane).
 
 ## Change History
 
 - 2026-10-30: created from GitHub issue #65 (read-only investigation).
+- 2026-10-31: OD-1 recorded; `script_mismatch` presented as a one-time informational notice; degradation banner and toast unchanged for every other reason.
