@@ -20,20 +20,38 @@ key wins, SYSTEM connection otherwise).
 Security: the ``api-subscription-key`` header goes ONLY to the connection's
 ``base_url``. The presigned storage URLs authenticate by their own signature
 and never see the key; no URL, log line or exception carries it.
+
+The presigned URLs come from the VENDOR RESPONSE, and the vendor is whatever a tenant
+admin put in a BYO connection's ``baseUrl`` — so they are untrusted. Before each PUT/GET to
+one, :func:`_assert_public_https` requires ``https`` and refuses a host that is, or
+resolves to, a non-global address (loopback, private, link-local, CGNAT, unspecified,
+reserved, multicast; IPv4-mapped IPv6 unwrapped). A storage-URL failure reports its status
+code only, never the body. Residual risk: httpx re-resolves the name at connect time, so a
+DNS-rebinding answer between check and connect is not closed here (a pinned transport, as
+in ``apps/harness`` ``egress_transport``, would close it).
+
+Sarvam's job API has no cancel or delete endpoint (initiate / upload / start / status /
+download only; https://docs.sarvam.ai/api-reference/speech-to-text/llms.txt, read
+2026-10-31). A job that misses the deadline is therefore left to the vendor and the error
+is NON-retryable (:class:`CloudASRJobError`), so a broker retry never uploads the audio a
+second time.
 """
 
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import logging
+import socket
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, NoReturn
+from urllib.parse import urlsplit
 
 import httpx
 import numpy as np
 
-from stt.core.exceptions import CloudASRTranscriptionError
+from stt.core.exceptions import CloudASRJobError, CloudASRTranscriptionError
 from stt.core.metering import BYTE_SOURCE_WIRE
 from stt.core.metrics import STT_CLOUD_ASR_ERRORS_TOTAL
 from stt.models.cloud_asr import (
@@ -59,8 +77,21 @@ _TERMINAL_FAILED = frozenset({"Failed"})
 # job's own budget (`stt.transcription.timeoutSeconds`).
 POLL_INITIAL_S = 2.0
 POLL_MAX_S = 15.0
-# Per-request ceiling for one HTTP call (upload included); the job deadline bounds the whole.
+# Per-request ceiling for one HTTP call (upload included); each call is further capped by
+# what is left of the deadline.
 _REQUEST_TIMEOUT_S = 120.0
+# Transport margin (beside OD-3, also a mechanism constant): the caller subtracts it from
+# the job's remaining Dramatiq budget, so the poll deadline fires — and the job is failed
+# by name — before `TimeLimit` kills the actor mid-request.
+DEADLINE_MARGIN_S = 15.0
+
+#: hostname -> its addresses. Injected so tests never touch real DNS.
+HostResolver = Callable[[str], Awaitable[Sequence[str]]]
+
+
+async def _system_resolver(host: str) -> Sequence[str]:
+    infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    return [str(info[4][0]) for info in infos]
 
 
 async def sarvam_batch_transcribe(
@@ -75,6 +106,7 @@ async def sarvam_batch_transcribe(
     transport: httpx.AsyncBaseTransport | None = None,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     clock: Callable[[], float] = time.monotonic,
+    resolve: HostResolver = _system_resolver,
 ) -> dict[str, Any]:
     """Transcribe ``samples`` with one Sarvam batch job.
 
@@ -86,29 +118,66 @@ async def sarvam_batch_transcribe(
     Raises:
         CloudASRAuthError: 401/403 from the vendor.
         CloudASRQuotaError: 429.
-        CloudASRTranscriptionError: any other HTTP or transport error, a
-            ``Failed`` job or file, or the job not finishing before ``deadline_s``.
+        CloudASRTranscriptionError: any other HTTP or transport error (a presigned
+            storage URL's included — its 403 is an expired signature, not a bad key),
+            or a ``Failed`` job or file.
+        CloudASRJobError: (non-retryable) the job did not finish before
+            ``deadline_s``, or a vendor-returned storage URL was refused.
     """
     started = clock()
+    if deadline_s <= 0:
+        _raise_job_error("no job budget left to start a batch job; audio not uploaded")
     api = config.base_url.rstrip("/") + _JOB_PATH
     auth = {"api-subscription-key": config.api_key.get_secret_value()}
     sent = 0
     received = 0
+    over_budget = f"batch job did not finish within the job budget ({deadline_s:.0f}s)"
 
     async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT_S, transport=transport) as client:
+
+        async def send(method: str, url: str, label: str, **kwargs: Any) -> httpx.Response:
+            """One request, its timeout capped by the deadline. A timeout the deadline cut
+            short is the budget running out: non-retryable, like the poll deadline."""
+            remaining = deadline_s - (clock() - started)
+            if remaining <= 0:
+                _raise_job_error(f"{over_budget}, before the {label} call")
+            capped = remaining < _REQUEST_TIMEOUT_S
+            try:
+                return await client.request(
+                    method, url, timeout=min(_REQUEST_TIMEOUT_S, remaining), **kwargs
+                )
+            except httpx.TimeoutException as exc:
+                if capped:
+                    _raise_job_error(f"{over_budget}, during the {label} call")
+                raise_for_cloud_transport(PROVIDER, f"{label} {type(exc).__name__}")
+            except httpx.RequestError as exc:
+                raise_for_cloud_transport(PROVIDER, f"{label} {type(exc).__name__}")
+            raise AssertionError("unreachable: raise_for_cloud_transport always raises")
 
         async def call(
             method: str, url: str, *, headers: dict[str, str] | None = None, **kwargs: Any
         ) -> httpx.Response:
             nonlocal sent, received
-            try:
-                response = await client.request(method, url, headers=headers, **kwargs)
-            except httpx.RequestError as exc:
-                raise_for_cloud_transport(PROVIDER, type(exc).__name__)
+            response = await send(method, url, "vendor API", headers=headers, **kwargs)
             sent += len(response.request.content or b"")
             received += len(response.content)
             if response.status_code >= 400:
                 raise_for_cloud_status(PROVIDER, response.status_code, response.text[:500])
+            return response
+
+        async def storage_call(method: str, url: str, **kwargs: Any) -> httpx.Response:
+            """A request to a vendor-returned presigned URL: guarded, keyless, body-free errors."""
+            nonlocal sent, received
+            await _assert_public_https(url, resolve)
+            host = urlsplit(url).hostname
+            response = await send(method, url, f"storage ({host})", **kwargs)
+            sent += len(response.request.content or b"")
+            received += len(response.content)
+            if response.status_code >= 400:
+                _raise_job_error(
+                    f"storage {method} to {host} failed (HTTP {response.status_code})",
+                    retryable=True,
+                )
             return response
 
         params: dict[str, Any] = {
@@ -132,7 +201,7 @@ async def sarvam_batch_transcribe(
         put_headers = {"Content-Type": "audio/wav"}
         if str(upload.get("storage_container_type", "")).startswith("Azure"):
             put_headers["x-ms-blob-type"] = "BlockBlob"
-        await call(
+        await storage_call(
             "PUT",
             upload_url,
             headers=put_headers,
@@ -152,7 +221,10 @@ async def sarvam_batch_transcribe(
                 _raise_job_failed(job_id, status.get("error_message") or _file_error(status))
             remaining = deadline_s - (clock() - started)
             if remaining <= 0:
-                _raise_job_error(f"batch job {job_id} did not finish within {deadline_s:.0f}s")
+                _raise_job_error(
+                    f"batch job {job_id} did not finish within the job budget ({deadline_s:.0f}s); Sarvam has "
+                    "no cancel endpoint, so the job is not retried (that would re-upload the audio)"
+                )
             await sleep(min(interval, remaining))
             interval = min(interval * 2, poll_max_s)
 
@@ -165,7 +237,7 @@ async def sarvam_batch_transcribe(
                 json={"job_id": job_id, "files": [output]},
             )
         ).json()
-        payload = (await call("GET", download["download_urls"][output]["file_url"])).json()
+        payload = (await storage_call("GET", download["download_urls"][output]["file_url"])).json()
 
     return _map_result(payload, request_bytes=sent, response_bytes=received)
 
@@ -178,13 +250,61 @@ def _file_error(status: dict[str, Any]) -> str:
 
 
 def _raise_job_failed(job_id: str, message: str) -> NoReturn:
-    _raise_job_error(f"batch job {job_id} failed: {message}")
+    _raise_job_error(f"batch job {job_id} failed: {message}", retryable=True)
 
 
-def _raise_job_error(detail: str) -> NoReturn:
-    """A job-level failure (not an HTTP status): retryable, counted like any other."""
+def _raise_job_error(detail: str, *, retryable: bool = False) -> NoReturn:
+    """A job-level failure (not a vendor-API status), counted like any other.
+
+    ``retryable=False`` raises :class:`CloudASRJobError`, which the broker does not retry.
+    """
     STT_CLOUD_ASR_ERRORS_TOTAL.labels(provider=PROVIDER, **{"class": "transcription"}).inc()
-    raise CloudASRTranscriptionError(f"{PROVIDER} batch transcription error: {detail}")
+    message = f"{PROVIDER} batch transcription error: {detail}"
+    if retryable:
+        raise CloudASRTranscriptionError(message)
+    raise CloudASRJobError(message)
+
+
+def _is_public(address: str) -> bool:
+    """``True`` only for a globally routable unicast address; junk is not public."""
+    try:
+        ip = ipaddress.ip_address(address.split("%", 1)[0])
+    except ValueError:
+        return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not ip.is_multicast
+
+
+async def _assert_public_https(url: str, resolve: HostResolver) -> None:
+    """Refuse a vendor-returned storage URL that could reach an internal address.
+
+    Requires ``https``, no userinfo, and a host that is — or resolves ONLY to — public
+    addresses. Fails closed: an unresolvable name or an empty answer is refused. The error
+    names the host only, never the URL (it carries the presigned signature).
+    """
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+
+    def refuse(reason: str) -> NoReturn:
+        _raise_job_error(f"vendor storage URL refused ({reason}; host={host or '?'})")
+
+    if parts.scheme != "https":
+        refuse("not https")
+    if parts.username is not None or parts.password is not None:
+        refuse("userinfo not allowed")
+    if not host:
+        refuse("no host")
+    try:
+        ipaddress.ip_address(host.split("%", 1)[0])
+        addresses: Sequence[str] = [host]
+    except ValueError:
+        try:
+            addresses = await resolve(host)
+        except OSError:
+            refuse("unresolvable")
+    if not addresses or not all(_is_public(a) for a in addresses):
+        refuse("non-public address")
 
 
 def _output_name(job_id: str, status: dict[str, Any]) -> str:

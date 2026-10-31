@@ -15,8 +15,10 @@ loop, where :func:`job_context` applies it.
 
 from __future__ import annotations
 
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from hope_obs import bind_request_context, clear_request_context
@@ -25,6 +27,22 @@ from hope_otel.trace_propagation import extract_trace_context
 from opentelemetry import context as otel_context
 
 HOPE_TRACE_OPTION = "hope_trace"
+
+#: BUG-058 — ``time.monotonic()`` when the current job started; ``None`` outside a job.
+_JOB_STARTED_AT: ContextVar[float | None] = ContextVar("stt_job_started_at", default=None)
+
+
+def job_time_remaining(budget_s: float) -> float:
+    """Seconds left of ``budget_s`` (the job's Dramatiq ``TimeLimit``) for the current job.
+
+    Measured from :func:`job_context` entry, which is the first thing the actor does, so a
+    deadline derived from this fires before ``TimeLimit`` kills the actor. Outside a job
+    the whole budget remains.
+    """
+    started = _JOB_STARTED_AT.get()
+    if started is None:
+        return float(budget_s)
+    return float(budget_s) - (time.monotonic() - started)
 
 
 def _current_message() -> Any:
@@ -48,6 +66,7 @@ def current_trace_carrier() -> dict[str, Any] | None:
 @contextmanager
 def job_context(carrier: dict[str, Any] | None, *, tenant_id: str | None) -> Iterator[None]:
     """Continue the enqueuer's trace and bind ``requestId``/``tenantId`` for the job."""
+    started_token = _JOB_STARTED_AT.set(time.monotonic())
     fields: dict[str, str] = {}
     request_id = valid_request_id((carrier or {}).get("requestId"))
     if request_id:
@@ -67,3 +86,4 @@ def job_context(carrier: dict[str, Any] | None, *, tenant_id: str | None) -> Ite
         if token is not None:
             otel_context.detach(token)
         clear_request_context()
+        _JOB_STARTED_AT.reset(started_token)

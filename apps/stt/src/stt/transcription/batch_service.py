@@ -2238,11 +2238,13 @@ class BatchTranscriptionService:
         the ASR row's ``maxDecodeWindowSec`` (``config.max_decode_window_sec``, OD-2):
         audio up to it uses the synchronous ``/speech-to-text`` call, which the vendor
         caps; anything longer — or any audio when the row declares no window — goes
-        through the batch job, bounded by the job's own ``transcription_timeout_seconds``.
+        through the batch job, bounded by what is LEFT of the job's
+        ``transcription_timeout_seconds`` budget less ``DEADLINE_MARGIN_S``.
         Errors are already mapped to the ``CloudASR*`` taxonomy by both helpers.
         """
         from ..streaming import sarvam_asr
         from . import sarvam_batch
+        from .workers import job_context  # lazy: workers -> transcribe_file -> this module
 
         language = getattr(config, "language", None)
         window = getattr(config, "max_decode_window_sec", None)
@@ -2258,15 +2260,20 @@ class BatchTranscriptionService:
                 samples,
                 sample_rate,
                 language,
-                deadline_s=float(get_settings().transcription_timeout_seconds),
+                # What is LEFT of the job's Dramatiq budget (it also covers download, VAD and
+                # diarization), less a margin, so this fires before `TimeLimit` does.
+                deadline_s=job_context.job_time_remaining(
+                    float(get_settings().transcription_timeout_seconds)
+                )
+                - sarvam_batch.DEADLINE_MARGIN_S,
             )
         if progress_callback:
             progress_callback(1.0)
         return RawTranscription(
             text=result.get("text", ""),
-            # The sync path reports what was asked for (unchanged); the batch job echoes
-            # the detected language, which wins when present.
-            language=language if use_sync else (result.get("language") or language),
+            # The REQUESTED tag on both paths: downstream compares it (`ml`, `ml-en`), and the
+            # vendor's `language_code` (`ml-IN`) has no field of its own on this contract.
+            language=language,
             segments=result.get("segments", []),
             word_timestamps=result.get("word_timestamps", []),
             # TASK-959 §4.2 — the adapter measured the real request/response; carry
