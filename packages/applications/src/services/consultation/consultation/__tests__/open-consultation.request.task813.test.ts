@@ -67,8 +67,9 @@ describe('OpenConsultationRequest —  workflow selector wire contract', () => {
     });
     await expect(pipe.transform({ patientId: 'p-1', previousConsultationIds: 'c-1' }, metatype)).rejects.toBeInstanceOf(BadRequestException);
     await expect(pipe.transform({ patientId: 'p-1', previousConsultationIds: [7] }, metatype)).rejects.toBeInstanceOf(BadRequestException);
-    await expect(pipe.transform({ patientId: 'p-1', previousConsultationIds: ['a', 'b', 'c', 'd', 'e', 'f'] }, metatype)).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    // BUG-093: the count is enforced by the service (PREVIOUS_VISITS_TOO_MANY), not by a second bound here.
+    await expect(pipe.transform({ patientId: 'p-1', previousConsultationIds: ['a', 'b', 'c', 'd', 'e', 'f'] }, metatype)).resolves.toMatchObject({
+      previousConsultationIds: ['a', 'b', 'c', 'd', 'e', 'f'],
+    });
   });
 });

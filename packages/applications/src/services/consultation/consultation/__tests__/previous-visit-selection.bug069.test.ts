@@ -68,6 +68,17 @@ describe('BUG-069 — resolvePreviousVisitSelection', () => {
     expect((failure as BadRequestException).getResponse()).toMatchObject({ code: 'PREVIOUS_VISITS_TOO_MANY' });
   });
 
+  it('counts the parent: the cap of previous ids plus a distinct parent is too many (BUG-093)', async () => {
+    const previous = Array.from({ length: PREVIOUS_VISIT_SELECTION_MAX }, (_, index) => `v-${index}`);
+    const repo = repository([...previous, 'parent'].map((id, index) => visit(id, `2026-09-${String(index + 1).padStart(2, '0')}`)));
+
+    const failure = await resolvePreviousVisitSelection(repo, TENANT, PATIENT, { parentConsultationId: 'parent', previousConsultationIds: previous }).catch(
+      (error: unknown) => error,
+    );
+
+    expect((failure as BadRequestException).getResponse()).toMatchObject({ code: 'PREVIOUS_VISITS_TOO_MANY' });
+  });
+
   it("is 404 for a deleted or another tenant's visit and 400 for another patient's", async () => {
     const repo = repository([
       visit('v-1', '2026-10-01'),
