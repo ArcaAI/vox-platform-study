@@ -333,6 +333,7 @@ An LLM call never sets them. A TTS or NER call sets only its own fields.
 _Not started — awaiting go._
 
 ## Change History
+- 2026-10-31: the owner said **go** for W1. Four lanes were launched (opus, medium effort) in sibling worktrees `../hope-v2-task-1114-{proto,agentrun,tasks,inspector}` on branches `task-1114-*` from `e1466ccec`. node_modules are symlinked from the primary; there is no install in the worktrees. Lanes run only their own test files.
 - 2026-10-31: the owner accepted OD-9…OD-13. They are folded in as:
   - AC-13…AC-17
   - backend items 5–8
