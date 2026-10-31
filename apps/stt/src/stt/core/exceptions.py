@@ -152,6 +152,18 @@ class CloudASRTranscriptionError(CloudASRError):
     error_code = "CLOUD_ASR_TRANSCRIPTION_ERROR"
 
 
+class CloudASRJobError(CloudASRError):
+    """A cloud ASR job failed in a way a retry would only repeat — and repeat at a cost.
+
+    BUG-058: Sarvam's batch job API has no cancel/delete, so retrying a job that missed
+    its deadline uploads the patient audio AGAIN while the first job may still run; and a
+    vendor-returned storage URL refused by the egress check will be refused again. NOT
+    retried by the broker (``NON_RETRYABLE_EXCEPTIONS``).
+    """
+
+    error_code = "CLOUD_ASR_JOB_ERROR"
+
+
 # =============================================================================
 # Diarization Errors
 # =============================================================================
@@ -327,6 +339,7 @@ NON_RETRYABLE_EXCEPTIONS = (
     JobCancelledError,
     JobTerminalError,
     CloudASRAuthError,
+    CloudASRJobError,
 )
 
 # Exceptions that should trigger a retry

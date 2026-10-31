@@ -18,7 +18,9 @@ import pytest
 from pydantic import SecretStr
 
 from stt.core.exceptions import (
+    NON_RETRYABLE_EXCEPTIONS,
     CloudASRAuthError,
+    CloudASRJobError,
     CloudASRQuotaError,
     CloudASRTranscriptionError,
 )
@@ -26,13 +28,23 @@ from stt.core.metering import BYTE_SOURCE_WIRE
 from stt.models.base_loader import LoadedModel
 from stt.models.cloud_asr import CloudRestConfig
 from stt.pipeline.dto import AiModelFormat
+from stt.transcription import sarvam_batch
 from stt.transcription.sarvam_batch import sarvam_batch_transcribe
+from stt.transcription.workers import job_context as jc
 
 SR = 16000
 KEY = "sk-secret-bug058"
 BASE = "https://api.sarvam.example"
 UPLOAD_URL = "https://blob.example/container/audio.wav?sig=up"
 DOWNLOAD_URL = "https://blob.example/container/0.json?sig=down"
+PUBLIC_IP = "20.60.1.1"
+
+
+async def public_resolver(host: str) -> list[str]:
+    """No real DNS in tests: every name is a public address unless a test says otherwise."""
+    return [PUBLIC_IP]
+
+
 RESULT = {
     "transcript": "hello doctor. I have a cough.",
     "timestamps": {
@@ -68,7 +80,11 @@ class FakeSarvam:
         file_state: str = "Success",
         fail: dict[str, tuple[int, str]] | None = None,
         job_error: str = "",
+        upload_url: str = UPLOAD_URL,
+        download_url: str = DOWNLOAD_URL,
     ) -> None:
+        self.upload_url = upload_url
+        self.download_url = download_url
         self.states = list(states or ["Completed"])
         self.container = container
         self.file_state = file_state
@@ -121,10 +137,10 @@ class FakeSarvam:
                     "job_id": "job-1",
                     "job_state": "Accepted",
                     "storage_container_type": self.container,
-                    "upload_urls": {"audio.wav": {"file_url": UPLOAD_URL}},
+                    "upload_urls": {"audio.wav": {"file_url": self.upload_url}},
                 },
             )
-        if url == UPLOAD_URL:
+        if url == self.upload_url:
             return httpx.Response(201)
         if url.endswith("/job-1/start"):
             return httpx.Response(200, json=self._status_body("Pending"))
@@ -138,10 +154,10 @@ class FakeSarvam:
                     "job_id": "job-1",
                     "job_state": "Completed",
                     "storage_container_type": self.container,
-                    "download_urls": {"0.json": {"file_url": DOWNLOAD_URL}},
+                    "download_urls": {"0.json": {"file_url": self.download_url}},
                 },
             )
-        if url == DOWNLOAD_URL:
+        if url == self.download_url:
             return httpx.Response(200, content=json.dumps(RESULT).encode())
         return httpx.Response(404, text=f"unexpected {request.method} {url}")
 
@@ -161,7 +177,12 @@ class FakeClock:
 
 async def _run(fake: FakeSarvam, clock: FakeClock | None = None, **kwargs):
     clock = clock or FakeClock()
-    params = {"deadline_s": 600.0, "poll_initial_s": 2.0, "poll_max_s": 10.0}
+    params = {
+        "deadline_s": 600.0,
+        "poll_initial_s": 2.0,
+        "poll_max_s": 10.0,
+        "resolve": public_resolver,
+    }
     params.update(kwargs)
     return await sarvam_batch_transcribe(
         _config(),
@@ -229,6 +250,7 @@ class TestClientHappyPath:
             transport=httpx.MockTransport(fake.handler),
             sleep=clock.sleep,
             clock=clock.clock,
+            resolve=public_resolver,
         )
         assert json.loads(fake.requests[0].content)["job_parameters"]["language_code"] == "unknown"
 
@@ -275,11 +297,14 @@ class TestPolling:
         assert clock.sleeps == [2.0, 4.0, 8.0, 10.0, 10.0, 10.0]
 
     @pytest.mark.asyncio
-    async def test_deadline_raises_a_retryable_error(self):
+    async def test_deadline_raises_a_non_retryable_job_error(self):
+        """Sarvam's job API has no cancel/delete, so a retry would upload the audio again
+        and leave a second job running: the deadline error must not be retried."""
         fake = FakeSarvam(states=["Running"])
         clock = FakeClock()
-        with pytest.raises(CloudASRTranscriptionError, match="did not finish"):
+        with pytest.raises(CloudASRJobError, match="did not finish") as exc:
             await _run(fake, clock, deadline_s=30.0)
+        assert isinstance(exc.value, NON_RETRYABLE_EXCEPTIONS)
         assert clock.now <= 30.0
         # the final sleep is trimmed to the deadline, never past it
         assert sum(clock.sleeps) <= 30.0
@@ -326,6 +351,108 @@ class TestErrorTaxonomy:
                 transport=httpx.MockTransport(handler),
                 sleep=clock.sleep,
                 clock=clock.clock,
+                resolve=public_resolver,
+            )
+
+
+# =============================================================================
+# Presigned URLs — SSRF guard and storage-error mapping
+# =============================================================================
+
+
+def _resolver_returning(*addresses: str):
+    async def resolve(host: str) -> list[str]:
+        return list(addresses)
+
+    return resolve
+
+
+class TestPresignedUrlGuard:
+    @pytest.mark.parametrize(
+        "upload_url",
+        [
+            "http://blob.example/container/audio.wav?sig=up",  # not https
+            "https://127.0.0.1/x?sig=up",
+            "https://10.1.2.3/x?sig=up",
+            "https://169.254.169.254/latest/meta-data",
+            "https://[::1]/x",
+            "https://[::ffff:127.0.0.1]/x",
+            "https://[fe80::1]/x",
+            "https://0.0.0.0/x",
+            "https://user:pw@blob.example/x",
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_unsafe_upload_url_is_refused_before_any_request(self, upload_url):
+        fake = FakeSarvam(upload_url=upload_url)
+        with pytest.raises(CloudASRJobError, match="refused") as exc:
+            await _run(fake)
+        assert not any(r.method == "PUT" for r in fake.requests)
+        assert "sig=" not in str(exc.value)  # never echoes the signature
+        assert isinstance(exc.value, NON_RETRYABLE_EXCEPTIONS)
+
+    @pytest.mark.parametrize("address", ["10.0.0.5", "192.168.1.9", "100.64.0.1", "fd00::1"])
+    @pytest.mark.asyncio
+    async def test_a_name_resolving_to_a_private_address_is_refused(self, address):
+        fake = FakeSarvam(upload_url="https://qdrant.internal.example/collections")
+        with pytest.raises(CloudASRJobError, match="refused"):
+            await _run(fake, resolve=_resolver_returning(PUBLIC_IP, address))
+        assert not any(r.method == "PUT" for r in fake.requests)
+
+    @pytest.mark.asyncio
+    async def test_unresolvable_name_is_refused(self):
+        async def failing(host: str) -> list[str]:
+            raise OSError("no such host")
+
+        fake = FakeSarvam()
+        with pytest.raises(CloudASRJobError, match="refused"):
+            await _run(fake, resolve=failing)
+
+    @pytest.mark.asyncio
+    async def test_unsafe_download_url_is_refused(self):
+        fake = FakeSarvam(download_url="http://qdrant:6333/collections")
+        with pytest.raises(CloudASRJobError, match="refused"):
+            await _run(fake)
+        assert not any("qdrant" in str(r.url) for r in fake.requests)
+
+    @pytest.mark.asyncio
+    async def test_a_public_https_blob_url_is_accepted(self):
+        fake = FakeSarvam()
+        result = await _run(fake, resolve=_resolver_returning(PUBLIC_IP))
+        assert result["text"]
+
+
+class TestPresignedUrlErrors:
+    @pytest.mark.parametrize("fragment", ["sig=up", "sig=down"])
+    @pytest.mark.asyncio
+    async def test_expired_signature_is_a_job_error_not_a_credential_error(self, fragment):
+        fake = FakeSarvam(fail={fragment: (403, "INTERNAL-BODY-SECRET signature expired")})
+        with pytest.raises(CloudASRTranscriptionError) as exc:
+            await _run(fake)
+        assert not isinstance(exc.value, CloudASRAuthError)
+        assert "403" in str(exc.value)
+        assert "INTERNAL-BODY-SECRET" not in str(exc.value)  # status code only
+
+    @pytest.mark.asyncio
+    async def test_storage_transport_error_is_a_transcription_error(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.method == "PUT":
+                raise httpx.ConnectError("down", request=request)
+            return fake.handler(request)
+
+        fake = FakeSarvam()
+        clock = FakeClock()
+        with pytest.raises(CloudASRTranscriptionError):
+            await sarvam_batch_transcribe(
+                _config(),
+                _samples(40.0),
+                SR,
+                "ml",
+                deadline_s=600.0,
+                transport=httpx.MockTransport(handler),
+                sleep=clock.sleep,
+                clock=clock.clock,
+                resolve=public_resolver,
             )
 
 
@@ -389,10 +516,12 @@ class TestRouting:
         raw, sync, batch = await _route(service, 75.0, 30.0)
         sync.assert_not_awaited()
         batch.assert_awaited_once()
-        assert batch.await_args.kwargs["deadline_s"] == 600.0
+        # Correctness review A — time LEFT in the job budget, minus the margin.
+        assert batch.await_args.kwargs["deadline_s"] == 600.0 - sarvam_batch.DEADLINE_MARGIN_S
         assert raw.text == "long"
         assert raw.segments == ASYNC_RESULT["segments"]
-        assert raw.language == "ml-IN"
+        # Correctness review B — the REQUESTED tag, not the vendor's `ml-IN`.
+        assert raw.language == "ml"
         assert (raw.request_bytes, raw.response_bytes) == (100, 50)
 
     @pytest.mark.asyncio
@@ -414,3 +543,94 @@ class TestRouting:
         _, sync, batch = await _route(service, 5.0, window)
         sync.assert_not_awaited()
         batch.assert_awaited_once()
+
+
+# =============================================================================
+# Correctness review A — the poll deadline fires BEFORE the Dramatiq TimeLimit
+# =============================================================================
+
+
+class TestJobBudget:
+    def test_time_remaining_counts_from_job_start(self):
+        with patch.object(jc.time, "monotonic", side_effect=[100.0, 160.0]):
+            with jc.job_context(None, tenant_id=None):
+                assert jc.job_time_remaining(600.0) == 540.0
+
+    def test_outside_a_job_the_whole_budget_remains(self):
+        assert jc.job_time_remaining(600.0) == 600.0
+
+    @pytest.mark.asyncio
+    async def test_routing_uses_what_is_left_of_the_budget(self, service):
+        config = SimpleNamespace(language="ml", max_decode_window_sec=30.0)
+        batch = AsyncMock(return_value=ASYNC_RESULT)
+        with (
+            patch("stt.transcription.sarvam_batch.sarvam_batch_transcribe", batch),
+            patch(
+                "stt.transcription.batch_service.get_settings",
+                return_value=MagicMock(transcription_timeout_seconds=600),
+            ),
+            patch.object(jc, "job_time_remaining", return_value=200.0),
+        ):
+            await service._run_sarvam_inference(_samples(75.0), SR, _model(), config)
+        assert batch.await_args.kwargs["deadline_s"] == 200.0 - sarvam_batch.DEADLINE_MARGIN_S
+
+    @pytest.mark.asyncio
+    async def test_no_budget_left_means_no_upload(self):
+        fake = FakeSarvam()
+        with pytest.raises(CloudASRJobError, match="budget"):
+            await _run(fake, deadline_s=0.0)
+        assert fake.requests == []
+
+    @pytest.mark.asyncio
+    async def test_each_call_timeout_is_capped_by_the_time_remaining(self):
+        fake = FakeSarvam(states=["Running", "Running", "Completed"])
+        clock = FakeClock()
+        await _run(fake, clock, deadline_s=50.0)
+        reads = [r.extensions["timeout"]["read"] for r in fake.requests]
+        assert reads[0] == 50.0  # not the 120 s per-request ceiling
+        assert reads[-1] <= 50.0 - sum(clock.sleeps)  # shrinks as the budget is spent
+
+    @pytest.mark.asyncio
+    async def test_a_timeout_cut_short_by_the_budget_is_non_retryable(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/status"):
+                raise httpx.ReadTimeout("slow", request=request)
+            return fake.handler(request)
+
+        fake = FakeSarvam()
+        clock = FakeClock()
+        with pytest.raises(CloudASRJobError, match="budget"):
+            await sarvam_batch_transcribe(
+                _config(),
+                _samples(40.0),
+                SR,
+                "ml",
+                deadline_s=50.0,
+                transport=httpx.MockTransport(handler),
+                sleep=clock.sleep,
+                clock=clock.clock,
+                resolve=public_resolver,
+            )
+
+    @pytest.mark.asyncio
+    async def test_an_ordinary_timeout_stays_retryable(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            if request.url.path.endswith("/status"):
+                raise httpx.ReadTimeout("slow", request=request)
+            return fake.handler(request)
+
+        fake = FakeSarvam()
+        clock = FakeClock()
+        with pytest.raises(CloudASRTranscriptionError) as exc:
+            await sarvam_batch_transcribe(
+                _config(),
+                _samples(40.0),
+                SR,
+                "ml",
+                deadline_s=600.0,
+                transport=httpx.MockTransport(handler),
+                sleep=clock.sleep,
+                clock=clock.clock,
+                resolve=public_resolver,
+            )
+        assert not isinstance(exc.value, CloudASRJobError)
