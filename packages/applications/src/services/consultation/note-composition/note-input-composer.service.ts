@@ -17,7 +17,7 @@ import {
 } from '@arcaai/domains';
 import { ExpectedNoteTemplateService } from './expected-note-template.service';
 import { composeMessages, type SystemGovernance } from '@arcaai/workflow-contract';
-import { stripCitationLabels } from '@arcaai/types';
+import { stripCarriedCitations } from '../harness/prior-visit-summary';
 import { IGovernedPromptRegistry, type GovernedPieceInput } from '../../governed-prompt/IGovernedPromptRegistry';
 import { governedSystemWire, type SystemGovernanceWire } from '../../text-request/system-governance';
 import { SecretsService } from '../../baseServices/_meta/secrets';
@@ -665,7 +665,7 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
     if (!text) continue;
     // BUG-413 — earlier-visit history is uncited (OD-1): its labels name another consultation's segments.
     if (HISTORY_BACKGROUND_KEYS.has(entry.key)) {
-      const uncited = stripCitationLabels(text).trim();
+      const uncited = stripCarriedCitations(text).trim();
       if (uncited) history.push({ key: entry.key, label: `${HISTORY_LABEL_PREFIX}${entry.label}`, text: uncited });
     } else others.push({ key: entry.key, role: 'pre_summary', label: entry.label, lines: [text] });
   }

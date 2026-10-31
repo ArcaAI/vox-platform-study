@@ -36,13 +36,22 @@ const VISIT_A_NOTE = [
   'Presenting Complaint:',
   '- Feeling very tired for three weeks, with bleeding gums [S2 E1].',
   '- Mild fever at night and weight loss of about three kilos [S4 E1].',
+  '- Night sweats on most nights [S4, S6].',
+  '- Iron tablets stopped last month [E1-F3 medication].',
   'Plan:',
   '- CBC and peripheral smear ordered at this visit [S5 E1 Doctor 02:10].',
 ].join('\n');
 
 /** Visit B's own transcript — the only thing a `[S# E1]` label in B's input may name. */
 const VISIT_B_SEGMENTS = [
-  { id: 'b-2', versionNumber: 1, segmentSeq: 2, speaker: 'Patient', t0Ms: 8000, text: 'Yes doctor, here they are. The lab said my platelets are low.' },
+  {
+    id: 'b-2',
+    versionNumber: 1,
+    segmentSeq: 2,
+    speaker: 'Patient',
+    t0Ms: 8000,
+    text: 'Yes doctor, here they are. The lab said my platelets are low.',
+  },
   { id: 'b-4', versionNumber: 1, segmentSeq: 4, speaker: 'Patient', t0Ms: 15000, text: 'Is that serious?' },
   { id: 'b-5', versionNumber: 1, segmentSeq: 5, speaker: 'Doctor', t0Ms: 19000, text: 'We need a bone marrow biopsy to find out why.' },
 ];
@@ -78,6 +87,8 @@ describe('BUG-413 — earlier-visit history is uncited in the composed input', (
     expect(block!.label).toBe(`${HISTORY_LABEL_PREFIX}${label}`);
     expect(block!.content).toContain('Mild fever at night and weight loss of about three kilos.');
     expect(citationLabelsOf(block!.content)).toEqual([]);
+    expect(block!.content).toContain('- Night sweats on most nights.');
+    expect(block!.content).toContain('- Iron tablets stopped last month.');
   });
 
   it('two-visit regression: every segment label in B’s input names a line of B’s own transcript', async () => {
@@ -99,8 +110,10 @@ describe('BUG-413 — earlier-visit history is uncited in the composed input', (
       expect(line).toContain(byLabel.get(key)!);
     }
     // A's facts never sit on a labelled line.
-    for (const fact of ['weight loss', 'bleeding gums', 'peripheral smear']) {
-      expect(plan.blocks.flatMap((block) => block.content.split('\n')).filter((line) => line.includes(fact) && citationLabelsOf(line).length)).toEqual([]);
+    for (const fact of ['weight loss', 'bleeding gums', 'peripheral smear', 'Night sweats', 'Iron tablets']) {
+      expect(
+        plan.blocks.flatMap((block) => block.content.split('\n')).filter((line) => line.includes(fact) && citationLabelsOf(line).length),
+      ).toEqual([]);
     }
   });
 });

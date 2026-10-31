@@ -58,5 +58,29 @@ export async function selectAuthoritativeNoteText(reader: AuthoritativeNoteReade
  */
 export async function selectCarriedNoteText(reader: AuthoritativeNoteReader, consultationId: string): Promise<string | null> {
   const note = await selectAuthoritativeNoteText(reader, consultationId);
-  return note ? stripCitationLabels(note).trim() || null : null;
+  return note ? stripCarriedCitations(note).trim() || null : null;
+}
+
+/** One label part of a stored citation: `S4`, `S71-S73`, `S8 E1 Doctor 00:41`, `R1`, `A2`, `E1-F4 dose_change`. */
+const CARRIED_LABEL_PART = String.raw`(?:[SAR]\d+(?:[-–][SAR]?\d+)?|E\d+-F\d+)(?:[ \t][^\[\]\n,;]*)?`;
+/** A bracket naming only labels, comma / semicolon separated — the forms the harness stores (`coverage.py`). */
+const CARRIED_CITATION = String.raw`\[[ \t]*${CARRIED_LABEL_PART}(?:[ \t]*[,;][ \t]*${CARRIED_LABEL_PART})*[ \t]*\]`;
+
+/**
+ * BUG-413 — every citation a stored note can carry, removed: the export contract's labels
+ * ({@link stripCitationLabels}) plus the forms the harness post-pass writes and that contract does not
+ * strip — joined runs `[S2, S5]`, ledger-fact labels `[E1-F4 dose_change]`, and a ledger line quoted
+ * as its citation (`[E1-F4 allergy: … [S7, S33]]`, removed inside-out). A bracket naming no label
+ * (`[see attached]`) is kept. Spacing is handled as {@link stripCitationLabels} does.
+ */
+export function stripCarriedCitations(text: string): string {
+  const leading = new RegExp(`^([ \\t]*)(?:${CARRIED_CITATION}[ \\t]*)+`, 'gm');
+  const inline = new RegExp(`[ \\t]*${CARRIED_CITATION}`, 'g');
+  let previous: string;
+  let current = text;
+  do {
+    previous = current;
+    current = current.replace(leading, '$1').replace(inline, '');
+  } while (current !== previous);
+  return stripCitationLabels(current);
 }
