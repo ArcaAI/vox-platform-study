@@ -60,6 +60,30 @@ describe('sessionUtils', () => {
       });
     });
 
+    // BUG-069 — the prior consultations a revisit draws on, forwarded unchanged to
+    // `POST /consultations/open` when set, and absent from the body when not.
+    it('forwards previousConsultationIds unchanged when set', async () => {
+      mockApiClient.post.mockResolvedValue({ id: 'c-9', patientId: 'p-1', doctorId: 'd-1' });
+
+      await openSessionOperation(mockApiClient as any, mockStore as any, mockLogger as any, {
+        patientId: 'p-1',
+        previousConsultationIds: ['c-1', 'c-2'],
+      });
+
+      expect(mockApiClient.post).toHaveBeenCalledWith('/consultations/open', {
+        patientId: 'p-1',
+        previousConsultationIds: ['c-1', 'c-2'],
+      });
+    });
+
+    it('omits previousConsultationIds from the body when not set', async () => {
+      mockApiClient.post.mockResolvedValue({ id: 'c-9', patientId: 'p-1', doctorId: 'd-1' });
+
+      await openSessionOperation(mockApiClient as any, mockStore as any, mockLogger as any, { patientId: 'p-1' });
+
+      expect(mockApiClient.post.mock.calls[0][1]).not.toHaveProperty('previousConsultationIds');
+    });
+
     it('should call OPEN endpoint and update store', async () => {
       const consultation = {
         id: 'c-1',
