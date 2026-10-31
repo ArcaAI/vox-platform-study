@@ -149,8 +149,52 @@ Verification: `pnpm --filter @arcaai/applications test src/services/consultation
 
 Open question for the owner: is the Pre-summary card meant to show the previous visit's SIGNED NOTE (reporter's reading) or a summary of the previous visit's case notes (current code's reading)? See BUG-057 OD-1.
 
+## Spec Comparison (ALaaS PRD, 2026-10-31)
+
+Source: `ALaaSDocs/docs/technical/06-clinical-context.md` §B–C, `07-note-generation.md`, `00-decisions-register.md` D-01/D-02, `hope-coverage-assessment/07-prd-hope-conflicts.md` C-03.
+
+- In the PRD, "pre-summary context" means up to 8 raw EMR case notes from the past 365 days (at most 4 from the current department, the rest from other departments). It is an INPUT to note generation, not a panel the doctor reads. The doctor-facing view is the separate "AI Clinical Snapshot" (accordions per department), which must NOT feed the note (D-01).
+- Same-day revisit (US-24): one note over all of today's visits. Earlier transcripts go to the LLM in full, unsummarised, with visit headers. The PRD does not say a previous visit's SIGNED NOTE should appear in a pre-summary panel.
+- Consequence for the tester's first symptom: the expectation "past signed summary under Pre-summary — previous visit" is not in the spec. Under the spec the input would be EMR case notes (`previous_case_notes` context), which this tester session did not supply, so "nothing to summarise" is arguably correct. The owner question at the end of "Implementation Plan Extension (retest)" (signed note vs case notes) is answered by the spec as **case notes**. The panel label "Pre-summary — previous visit" invites the wrong expectation.
+- Known gap, not this bug: a chained same-day consultation passes the earlier NOTE, not its transcript (coverage assessment US-24-AC3, backlog G-11). That deviates from "earlier transcripts in full".
+
+## Local Reproduction (2026-10-31, dev-2.3 `4e500cc49`, Global tenant, doctor `doctor`, department `70000000-0000-0000-0003-000000000001`, workflow `general-medicine-consultation`)
+
+Driven over HTTP with no microphone. Transcript text was injected through `POST internal/stt/segments`, and the STT session final through `POST internal/stt/transcripts` with `metadata.sessionId`. Visit A: `01a18ffb-bc2c-788b-b6a6-9576126e5173` (generated, approved). Revisit B: `01a19025-7b11-70e8-a834-8004304eed9a` (opened with `parentConsultationId` = A).
+
+| Check | Result |
+|---|---|
+| Revisit opens its own child consultation, parent closed | PASS: B `isNew:true`, `visitType: revisit`; A `CLOSED_COMPLETE`. The original BUG-009 fix holds |
+| Revisit template | PASS: live template `consultation_note_revisit` |
+| Pre-summary panel on B (tester symptom 1) | REPRODUCED: the warm start ran `case-notes-pre-summary` and degraded with `reason=no_case_notes` (`LivePreSummaryAdapter`); `GET …/pre-summary/latest` returns 404. Expected per the spec comparison above when no EMR case notes are supplied |
+| B's own conversation in B's note (tester symptom 2) | NOT reproduced in this run: every clinical fact from B (Hb 8.2, platelets 45,000, blasts, bone marrow biopsy, folic acid 5 mg, haem-onc referral, one-week follow-up) is in the note |
+| Citations in B's note | **NEW DEFECT**: parent-visit facts are cited with B's segment labels. "Mild fever at night and weight loss" is cited `[S4 E1]`, which in B is "Is that serious?"; "tired for three weeks / gums bleed" `[S2 E1]` is B's "here they are"; "CBC ordered at the previous visit" `[S5 E1]` is B's biopsy line. Both consultations number their encounter as `E1`, so the labels collide. Parent content also lands in the wrong sections ("Last Visit Complaints" gets A's exam findings; A's presenting complaint sits under "Investigations") |
+
+The citation collision is now tracked as **BUG-413**.
+
+Other defects observed while reproducing (defect 1 is now tracked as **BUG-412**):
+
+1. **Generate before the session final is silently lost.**
+   - When Generate is clicked after Stop but before the STT session final arrives, `transcriptFinalPending` (`workflow-dispatch/encounter-refinalize.ts:51`) is true. The request is "coalesced" into the stop's generation (`encounter-refinalize.service.ts:283-295`, log "Note request joins the stop").
+   - The API still answers 201 with a `harness-doc-…` jobId, and that job stays `RUNNING` at 10% forever.
+   - When the final then arrived, the gateway logged "Governed session final (FULL_TRANSCRIPT) — left to the encounter re-finalisation", but nothing ran. Three Generate clicks on A were lost this way.
+   - A Generate after the final worked at once. With a slow or dropped STT final (compare BUG-066), the doctor's Generate does nothing, and the job never reports failure.
+2. **Job status disagrees with the consultation.** After a failed run, `GET consultations/jobs/:id` kept `RUNNING`/10 while the consultation showed `processing: FAILED`, `processingReason: SAFETY_CHECK_UNAVAILABLE`.
+3. **Local dev env: no LLM reachable after a reseed.**
+   - `.env.dev` lacks `SEED_LMSTUDIO_BASE_URL`, so the SYSTEM LM Studio connection is seeded as `http://hope-lmstudio:1234/v1` (`seed/17-ai-provider-connection.ts:67`). That host does not resolve on a laptop.
+   - Every LLM path, including the guardrail judge, fails with `SAFETY_CHECK_UNAVAILABLE`.
+   - `scripts/generate-env-file.sh:349` sets the variable for the test env only.
+   - Fixed locally for this reproduction by updating the SYSTEM row to `http://localhost:1234/v1` through `PUT admin/providers/llm/lm-studio?tenantId=00000000-…` as `super_admin`, then restarting `apps/text`.
+
+Status of the two retest symptoms:
+- **Symptom 1:** behaviour matches the PRD. The panel stays empty without EMR case notes. Close it with an explanation, and consider relabelling the panel.
+- **Symptom 2:** not reproduced. The citation collision and the parent-content placement are real, and may be what the tester read as "missing" content. Next step: inspect the cluster consultation `01a13edc-…` for the same pattern, and check whether its final arrived before Generate (defect 1).
+
 ## Change History
 
+- 2026-10-31 — Split two findings into their own tickets: BUG-412 (a Generate sent before the session final is lost) and BUG-413 (revisit citation collision).
+
+- 2026-10-31 — Spec comparison against ALaaS docs and local reproduction (see the two sections above). Retest symptom 1 matches the PRD's pre-summary definition; symptom 2 not reproduced. New findings: revisit citations collide with parent facts, an early Generate is lost with its job stuck `RUNNING`, job/consultation status mismatch, and the local seed LM Studio URL. No product code changed.
 - 2026-10-11 — Final verification against the deployed cluster passed; status Completed.
 
 - 2026-10-10 — Ticket scaffolded from GitHub issue #9 (no investigation yet).
