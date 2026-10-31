@@ -53,6 +53,8 @@ WORKDIR /app
 # lmcache 0.5.6 adds a hard Linux pin `grpcio-observability==1.78.0`, which itself pins
 # `grpcio==1.78.0`, so the base image's grpcio 1.84.0 has to move with it: both are pinned here
 # explicitly and left out of the frozen constraints (pipeline #1535, ResolutionImpossible). google-api-core, googleapis-common-protos and grpcio-status float with grpcio (pipeline #1536).
+# The base ships nvidia-nccl-cu13 newer than torch's own ==pin, so it cannot be a constraint;
+# it is restored to the base's exact version with --no-deps afterwards (pipeline #1537).
 # Everything else stays CONSTRAINED to the base image's freeze, so torch/vllm/CUDA cannot move;
 # a dependency of the new versions that would need them to fails the build loudly.
 RUN apt-get update \
@@ -60,11 +62,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 RUN --mount=type=cache,target=/root/.cache/pip \
     python3 -m pip install "pip==26.2.2" \
+    && NCCL_PIN="$(python3 -m pip list --format=freeze | grep -iE '^nvidia-nccl-cu13==')" \
     && python3 -m pip list --format=freeze \
-        | grep -viE '^(pip|certifi|lmcache|pillow|uv|grpcio|grpcio-observability|google-api-core|googleapis-common-protos|grpcio-status)==' > /tmp/base-constraints.txt \
+        | grep -viE '^(pip|certifi|lmcache|pillow|uv|grpcio|grpcio-observability|google-api-core|googleapis-common-protos|grpcio-status|nvidia-nccl-cu13)==' > /tmp/base-constraints.txt \
     && python3 -m pip install --constraint /tmp/base-constraints.txt \
         "certifi==2026.10.19" "lmcache==0.5.6" "pillow==13.0.0" "uv==0.13.4" \
         "grpcio==1.78.0" "grpcio-observability==1.78.0" \
+    && python3 -m pip install --no-deps "$NCCL_PIN" \
     && rm /tmp/base-constraints.txt
 
 # Layer 1: freeze what the base image ships, as plain name==version pins (`pip list
