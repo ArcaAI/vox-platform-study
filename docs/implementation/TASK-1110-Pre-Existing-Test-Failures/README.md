@@ -146,3 +146,4 @@ eslint-ignored by config. Stage ③ is the orchestrator's.
   - Gate: prettier + eslint clean on both specs; `tsc` over both specs (ad-hoc config, the package
     tsconfig excludes `*.spec.ts`) reports 0 errors in the spec files. e2e NOT RUN here; the orchestrator
     owns the test stack.
+- 2026-10-31: e2e on `dev-2.3` @ `5afda92ac` (orchestrator, live test gateway + STT + harness, no Temporal worker): `task-635-live-agent-lineage` passes (was 409 `STT_SESSION_NOT_ACTIVE`); `workflow-run-live-audio-cross-tenant` "another key of the SAME human…" passes. With the serial block no longer stopped there, the next test ("the owner binds once…") now runs and gets 503: a standalone workflow run needs the harness Temporal worker, which could not start next to another session's dev worker (`a harness.temporal.worker process is already running`). It is environment-bound and unrelated to this ticket; re-run it with a test worker.
