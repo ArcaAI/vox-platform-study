@@ -133,3 +133,5 @@
 ## Change History
 - 2026-10-31: ticket opened from BUG-068 (owner request, Tap Huynh). Plan written; awaiting approval of the plan and OD-1…OD-4.
 - 2026-10-31: implemented per the approved plan; gates ② and ③ green. The runtime check in a live console is NOT RUN (no harness note with stored coverage on the test stack). Status Review.
+
+- 2026-10-31 — TASK-1112 cluster e2e (dev-505fa361): API PASS (status field live); console warning render NOT RUN (Scribe lists only the caller's own consultations).

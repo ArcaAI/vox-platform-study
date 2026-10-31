@@ -208,3 +208,5 @@ Status of the two retest symptoms:
 - 2026-10-10 — OD-1..OD-3 recorded as the agreed direction (the owner accepted the recommendations).
 - 2026-10-10 — Second read-only investigation: Addendum added — open-key unique index blocks OD-1 as written (new OD-4), regression source 94c3a568d, RC-3 summary precedence.
 - 2026-10-30 — Reopened (Status In Progress): tester retest on 2026-10-15 failed (signed past summary not under "Pre-summary — previous visit"; current-conversation content missing, consultation `01a13edc-f194-7369-96c7-43936861c98f`). Added "Retest Failure" section, hypotheses with code references and plan extension; overlap with BUG-057 and BUG-068 noted. Read-only; no code changed.
+
+- 2026-10-31 — TASK-1112 cluster e2e (dev-505fa361): PASS — revisit chains its own consultation with a pre-summary; notes cite their own segments.
