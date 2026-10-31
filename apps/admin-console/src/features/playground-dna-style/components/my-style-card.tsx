@@ -216,7 +216,7 @@ export function MyStyleCard({
   return (
     <Card className="gap-4">
       <CardHeader>
-        <h2 className="text-sm leading-none font-medium">My writing style</h2>
+        <h2 className="text-sm leading-none font-medium">Current style{payload ? ` · v${payload.currentVersionNumber}` : ''}</h2>
         <CardAction>
           <span className="flex items-center gap-2">
             {settings.data ? (

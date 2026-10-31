@@ -14,16 +14,13 @@ import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import { useDnaJobProgress, useDnaSettings, useGenerateMyStyle, useMyDepartments, useMyRedactionRules, useMyReports, useMyStyle } from '../api';
 import { gatewayErrorCode } from '../api/error-code';
 import type { DnaJobStatus } from '../api';
-import { DnaErasureCard } from './dna-erasure-card';
-import { DnaRedactionCard } from './dna-redaction-card';
-import { DnaSettingsCard } from './dna-settings-card';
 import { dnaGuardrailFromError, dnaGuardrailFromJob, type DnaGuardrailState } from './generate-guardrail';
 import { GeneratePane } from './generate-pane';
 import { ImpersonationGatePanel } from './impersonation-gate-panel';
 import { IngestPane } from './ingest-pane';
 import { MyReportsCard } from './my-reports-card';
-import { ProfileScopeCard } from './profile-scope-card';
 import { MyStyleCard } from './my-style-card';
+import { PrivacyDataCard } from './privacy-data-card';
 
 /** Mirrors the gateway's DNA_DOCTOR_ROLES set behind `assertActingAsDoctor`. */
 const CLINICAL_ROLES = ['DOCTOR', 'SPECIALIST', 'CONSULTANT'];
@@ -159,15 +156,9 @@ function MyDnaStyleBody() {
       }
     >
       <div className="flex flex-col gap-6 py-6">
-        {/* Centered flow (\u00a74): gate/status \u2192 settings \u2192 current style \u2192
-                generate \u2192 ingest \u2192 history \u2192 erasure. The gate remains the
-                DESIGNED assertActingAsDoctor state; switching persona now happens in the
-                top-bar persona control. Erasure sits LAST, after the history it destroys. */}
+        {/* Board 50.4: gate → current style → generate → ingest → history → Privacy & data (drawer). */}
         <ImpersonationGatePanel session={safe} gated={gated} />
-        <DnaSettingsCard settings={settings} gated={gated} onGate={() => setGateHit(true)} />
         <MyStyleCard myStyle={myStyle} settings={settings} gated={gated} onGenerate={handleGenerate} generatePending={generate.isPending} />
-        <DnaRedactionCard myStyle={myStyle} redaction={redaction} settings={settings} gated={gated} />
-        <ProfileScopeCard departments={departments} value={profileDepartmentId} onChange={setProfileDepartmentId} disabled={gated} />
         <GeneratePane
           samplesText={samplesText}
           onSamplesTextChange={setSamplesText}
@@ -181,7 +172,17 @@ function MyDnaStyleBody() {
         />
         <IngestPane gated={gated} onGate={() => setGateHit(true)} departmentId={profileDepartmentId} scopeLabel={profileScopeLabel} />
         <MyReportsCard reports={mine} departments={departments.data ?? []} myStyleReportId={myStyle.data?.data.id ?? null} gated={gated} onGate={() => setGateHit(true)} />
-        <DnaErasureCard reports={mine} settings={settings} gated={gated} onGate={() => setGateHit(true)} />
+        <PrivacyDataCard
+          settings={settings}
+          myStyle={myStyle}
+          redaction={redaction}
+          departments={departments}
+          reports={mine}
+          profileDepartmentId={profileDepartmentId}
+          onProfileDepartmentChange={setProfileDepartmentId}
+          gated={gated}
+          onGate={() => setGateHit(true)}
+        />
       </div>
     </PlaygroundFrame>
   );
