@@ -611,6 +611,9 @@ export class PluginManager {
     // by choice, and one opened there because the primary ASR failed to load.
     sessionManager.onSessionCreated((response) => {
       this.callbacks.onSttSessionWarnings?.(response.warnings ?? []);
+      // BUG-066 OD-2 — the tenant's governed reconnect policy, clamped by the client to the shared
+      // bounds; absent from an older gateway, which keeps the client's own defaults.
+      if (response.reconnectPolicy) wsClient.applyReconnectPolicy(response.reconnectPolicy);
       if (!response.pipelineId) return; // older gateway — consumer keeps its request-derived value
       this.callbacks.onStreamingSessionCreated?.({
         pipelineId: response.pipelineId,

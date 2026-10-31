@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // under the TASK-865 client-AI import ban. The type is taken via `ReturnType`
 // rather than imported, so exactly ONE new name needs allow-listing.
 import { createAudioCapture, createStreamingResampler, float32ToInt16, type AudioCaptureHandle } from '@arcaai/stt';
+import { clampSttReconnectPolicy } from '@arcaai/types';
 import { SttWebSocketClient } from '@arcaai/vox/core';
 import { publicEnv } from '@/config/public-env';
 import { GatewayError } from '@/shared/api';
@@ -66,7 +67,8 @@ const GENERIC_AUTH_COPY = 'Live session expired or unauthorized — reconnect mi
  * not the caller's, which is why the copy never says which.
  */
 const SESSION_ENDED_COPY = 'Live session ended — the connection was not restored within the resume window. Start a new session to continue.';
-const CONNECTION_LOST_COPY = 'Connection lost — the gateway could not be reached to resume the live session. Check the network, then start a new session.';
+const CONNECTION_LOST_COPY =
+  'Connection lost — the gateway could not be reached to resume the live session. Check the network, then start a new session.';
 
 /**
  * BUG-066 OD-2 — COMPAT ONLY: the reconnect policy for a gateway that predates the served
@@ -377,7 +379,11 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
       setStatus('creating_session');
       let created;
       try {
-        created = await createStreamSession({ ...(options.agentSlug ? { agentSlug: options.agentSlug } : {}), sampleRate: SAMPLE_RATE, language: options.language });
+        created = await createStreamSession({
+          ...(options.agentSlug ? { agentSlug: options.agentSlug } : {}),
+          sampleRate: SAMPLE_RATE,
+          language: options.language,
+        });
       } catch (createError) {
         releaseAudio();
         if (createError instanceof GatewayError && createError.status === 429) {
@@ -392,8 +398,9 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
       sessionIdRef.current = created.sessionId;
       // Per-session: why THIS session's last refresh failed — never another session's.
       let lastRefreshFailure: RefreshFailure | null = null;
-      // BUG-066 OD-2 — the tenant's governed policy, or the compat set from an older gateway.
-      const reconnectPolicy = created.reconnectPolicy ?? COMPAT_RECONNECT_POLICY;
+      // BUG-066 OD-2 — the tenant's governed policy, or the compat set from an older gateway,
+      // clamped to the shared bounds (wave-2 review: defense in depth, the gateway clamps too).
+      const reconnectPolicy = clampSttReconnectPolicy(created.reconnectPolicy ?? COMPAT_RECONNECT_POLICY, COMPAT_RECONNECT_POLICY);
       addWarnings(created.warnings);
       setSession({
         sessionId: created.sessionId,
@@ -414,6 +421,9 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
           maxAttempts: reconnectPolicy.maxAttempts,
           baseDelayMs: reconnectPolicy.baseDelayMs,
           maxDelayMs: reconnectPolicy.maxDelayMs,
+          // Wave-2 review — no attempt starts after the gateway's resume window: the session is
+          // finalized by then, so the attempt could only be refused.
+          maxEpisodeMs: reconnectPolicy.resumeGraceMs,
           // BUG-066 — ONE refresh per attempt. A transient failure is retried by the SDK on its
           // next attempt (same budget); a 401/403/404 ends the episode (`isFatalRefreshError`
           // reads `GatewayError.status`). The kind is kept for the exhaustion copy.

@@ -12,6 +12,7 @@ import {
   STT_GATEWAY_DEFAULTS,
   STT_RESUME_GRACE_MS_KEY,
 } from '../../settings-registry/descriptors/stt-gateway.descriptors';
+import { clampSttReconnectPolicy } from '@arcaai/types';
 import type { ResolvedTenantSetting, TenantSettingsService } from '../../settings-registry/tenant-settings.service';
 
 export interface SttReconnectPolicy {
@@ -38,8 +39,16 @@ const FIELDS = {
   resumeGraceMs: STT_RESUME_GRACE_MS_KEY,
 } as const satisfies Record<keyof SttReconnectPolicy, keyof typeof STT_GATEWAY_DEFAULTS>;
 
+const CODE_DEFAULTS: SttReconnectPolicy = {
+  maxAttempts: STT_GATEWAY_DEFAULTS[STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY],
+  baseDelayMs: STT_GATEWAY_DEFAULTS[STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY],
+  maxDelayMs: STT_GATEWAY_DEFAULTS[STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY],
+  resumeGraceMs: STT_GATEWAY_DEFAULTS[STT_RESUME_GRACE_MS_KEY],
+};
+
 /**
- * Tenant row → SYSTEM row → code default, per field. A stored value that is not a positive
+ * Tenant row → SYSTEM row → code default, per field (`resumeGraceMs` is platform-only, so its
+ * tenant lane is never consulted). A stored value that is not a positive
  * integer (written before the descriptor validated it, or by hand) falls to the CODE DEFAULT: a
  * zero would silently disable reconnect, which no one meant.
  */
@@ -52,6 +61,7 @@ export function resolveSttReconnectPolicy(settings: Pick<TenantSettingsService, 
     policy[field] = usable ? (resolved.value as number) : STT_GATEWAY_DEFAULTS[key];
     sources[field] = usable ? resolved.source : 'code-default';
   }
-  policy.maxDelayMs = Math.max(policy.maxDelayMs, policy.baseDelayMs);
-  return { policy, sources };
+  // Wave-2 review — a stored value outside `STT_RECONNECT_POLICY_BOUNDS` (written before the
+  // validator bounded it) is clamped here, so the gateway never serves it raw.
+  return { policy: clampSttReconnectPolicy(policy, CODE_DEFAULTS), sources };
 }

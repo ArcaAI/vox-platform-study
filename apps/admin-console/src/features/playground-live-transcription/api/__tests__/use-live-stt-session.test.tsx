@@ -529,12 +529,19 @@ describe('useLiveSttSession', () => {
 });
 
 describe('useLiveSttSession — ASR degradations (TASK-1048)', () => {
-  const WARNING = { code: 'DIARIZATION_MODEL_MISSING', stage: 'diarization', severity: 'WARNING', message: 'Speaker diarization is off for this session.', agentSlug: 'asr-1' };
+  const WARNING = {
+    code: 'DIARIZATION_MODEL_MISSING',
+    stage: 'diarization',
+    severity: 'WARNING',
+    message: 'Speaker diarization is off for this session.',
+    agentSlug: 'asr-1',
+  };
 
   it('collects session-creation warnings and runtime degraded / denoise_degraded frames, deduped', async () => {
     stubFetch((call) => {
       const path = new URL(call.url, 'http://test.local').pathname;
-      if (call.method === 'POST' && path.endsWith('/stream/session')) return Response.json({ ...SESSION_RESPONSE, warnings: [WARNING] }, { status: 201 });
+      if (call.method === 'POST' && path.endsWith('/stream/session'))
+        return Response.json({ ...SESSION_RESPONSE, warnings: [WARNING] }, { status: 201 });
       return sessionHandler(call);
     });
     const hook = renderHook(() => useLiveSttSession());
@@ -556,7 +563,10 @@ describe('useLiveSttSession — ASR degradations (TASK-1048)', () => {
     stubFetch((call) => {
       const path = new URL(call.url, 'http://test.local').pathname;
       if (call.method === 'POST' && path.endsWith('/stream/session')) {
-        return Response.json({ statusCode: 404, message: 'No speech-to-text agent is assigned for this tenant', error: 'Not Found' }, { status: 404 });
+        return Response.json(
+          { statusCode: 404, message: 'No speech-to-text agent is assigned for this tenant', error: 'Not Found' },
+          { status: 404 },
+        );
       }
       return undefined;
     });
@@ -614,9 +624,24 @@ describe('useLiveSttSession — BUG-066 reconnect refresh', () => {
     hook.unmount();
   });
 
+  it('wave-2 review — the served resume window becomes the SDK episode deadline (no attempt starts after it)', async () => {
+    const { hook } = await startedHookWithRefresh([], {
+      reconnectPolicy: { maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 15_000, resumeGraceMs: 20_000 },
+    });
+    expect(reconnectOptionsOf()).toMatchObject({ maxEpisodeMs: 20_000 });
+    hook.unmount();
+  });
+
+  it('wave-2 review — a served policy outside the shared bounds is CLAMPED before it reaches the SDK', async () => {
+    const reconnectPolicy = { maxAttempts: 500, baseDelayMs: 1, maxDelayMs: 10 ** 9, resumeGraceMs: 10 ** 12 };
+    const { hook } = await startedHookWithRefresh([], { reconnectPolicy });
+    expect(reconnectOptionsOf()).toMatchObject({ maxAttempts: 10, baseDelayMs: 250, maxDelayMs: 30_000, maxEpisodeMs: 2 ** 31 - 1 });
+    hook.unmount();
+  });
+
   it('OD-2 — an older gateway with no reconnectPolicy gets the documented compat set (5 / 1 s / 15 s)', async () => {
     const { hook } = await startedHookWithRefresh([]);
-    expect(reconnectOptionsOf()).toMatchObject({ enabled: true, maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 15_000 });
+    expect(reconnectOptionsOf()).toMatchObject({ enabled: true, maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 15_000, maxEpisodeMs: 15_000 });
     hook.unmount();
   });
 
@@ -700,7 +725,8 @@ describe('useLiveSttSession — BUG-066 late reconnect-failed after stop', () =>
     });
   }
 
-  const deletesOf = (calls: RecordedCall[], id: string) => calls.filter((call) => call.method === 'DELETE' && call.url.endsWith(`/stream/session/${id}`));
+  const deletesOf = (calls: RecordedCall[], id: string) =>
+    calls.filter((call) => call.method === 'DELETE' && call.url.endsWith(`/stream/session/${id}`));
 
   it('stop() mid-reconnect, then a late reconnect-failed: status stays idle, one DELETE', async () => {
     const calls = stubTwoSessions();

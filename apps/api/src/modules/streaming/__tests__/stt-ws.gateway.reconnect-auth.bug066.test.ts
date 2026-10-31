@@ -9,7 +9,7 @@
 import { Logger } from '@nestjs/common';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STT_GATEWAY_DEFAULTS, STT_RESUME_GRACE_MS_KEY } from '@arcaai/applications';
+import { STT_GATEWAY_DEFAULTS, STT_RESUME_GRACE_MS_KEY, TenantSettingsService } from '@arcaai/applications';
 import { SttWsGateway, WS_CLOSE_CODES, WS_GENERIC_AUTH_REASON, WS_RESUME_GRACE_MS } from '../stt-ws.gateway';
 
 interface MockSocket {
@@ -164,14 +164,14 @@ describe('SttWsGateway — BUG-066 reconnect into a live grace window stays owne
 
   // BUG-066 OD-2 — the grace window cascades tenant → SYSTEM, resolved for the SESSION's tenant
   // at the drop, through the same resolver that serves it to the client on create.
-  describe('OD-2 — the resume grace window is resolved for the session tenant', () => {
-    const rebuildWithTenantSettings = (tenantRows: Record<string, Record<string, number>>) => {
-      const tenantSettings = {
-        resolve: vi.fn(<T>(key: string, tenantId: string | null) => {
-          const value = tenantId ? tenantRows[tenantId]?.[key] : undefined;
-          if (value !== undefined) return { key, value: value as T, source: 'tenant' as const };
-          return { key, value: STT_GATEWAY_DEFAULTS[key as keyof typeof STT_GATEWAY_DEFAULTS] as T, source: 'code-default' as const };
-        }),
+  // Wave-2 review (2026-10-31) — the resume grace window is PLATFORM-only: it holds GPU slots shared
+  // across tenants. Driven through a REAL `TenantSettingsService`, so the scope gate under test is the
+  // production one, not a double's.
+  describe('the resume grace window is platform-only', () => {
+    const rebuildWithRows = (rows: { system?: Record<string, unknown>; tenants?: Record<string, Record<string, unknown>> }) => {
+      const appSettings = {
+        getValueFromCache: vi.fn((key: string) => rows.system?.[key] ?? null),
+        getTenantValueFromCache: vi.fn((tenantId: string, key: string) => rows.tenants?.[tenantId]?.[key] ?? null),
       };
       gateway = new SttWsGateway(
         sessionService as never,
@@ -185,26 +185,23 @@ describe('SttWsGateway — BUG-066 reconnect into a live grace window stays owne
         undefined,
         undefined,
         undefined,
-        tenantSettings as never,
+        new TenantSettingsService(appSettings as never),
       );
-      return tenantSettings;
     };
 
-    it("a tenant's own longer window keeps its dropped session resumable past the SYSTEM default", async () => {
-      const tenantSettings = rebuildWithTenantSettings({ 'tenant-1': { [STT_RESUME_GRACE_MS_KEY]: 45_000 } });
+    it("a tenant's own row for the window is IGNORED — the session finalizes on the platform window", async () => {
+      rebuildWithRows({ tenants: { 'tenant-1': { [STT_RESUME_GRACE_MS_KEY]: 600_000 } } });
       await sessionInGraceWindow();
-      expect(tenantSettings.resolve).toHaveBeenCalledWith(STT_RESUME_GRACE_MS_KEY, 'tenant-1');
-
       await vi.advanceTimersByTimeAsync(WS_RESUME_GRACE_MS + 10);
-      expect(sessionService.removeSession).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(45_000 - WS_RESUME_GRACE_MS);
       expect(sessionService.removeSession).toHaveBeenCalledWith(SESSION, true, 'tenant-1');
     });
 
-    it('a tenant with no opinion gets the platform window', async () => {
-      rebuildWithTenantSettings({ 'tenant-other': { [STT_RESUME_GRACE_MS_KEY]: 45_000 } });
+    it('the platform (SYSTEM) row governs every tenant', async () => {
+      rebuildWithRows({ system: { [STT_RESUME_GRACE_MS_KEY]: 30_000 } });
       await sessionInGraceWindow();
       await vi.advanceTimersByTimeAsync(WS_RESUME_GRACE_MS + 10);
+      expect(sessionService.removeSession).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(30_000 - WS_RESUME_GRACE_MS);
       expect(sessionService.removeSession).toHaveBeenCalledWith(SESSION, true, 'tenant-1');
     });
   });

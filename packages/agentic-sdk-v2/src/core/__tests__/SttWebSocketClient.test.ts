@@ -7,6 +7,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SttWebSocketClient } from '../SttWebSocketClient';
+import { AgenticError } from '../../types/common';
 import { createMockLogger } from '../../__tests__/setup';
 import type { WsTranscriptResult, WsStatusMessage, WsErrorMessage } from '../../types/stt';
 
@@ -2888,10 +2889,123 @@ describe('SttWebSocketClient', () => {
       vi.useRealTimers();
     });
 
+    // Wave-2 review — the SDK's REAL refresh path (`StreamingSessionManager.refreshTicket` →
+    // `AgenticClient`) throws an `AgenticError` whose HTTP status lives in `context.status` and whose
+    // `code` is the status bucket. A synthetic `{ status }` error is not what production throws.
+    it.each([
+      ['NOT_FOUND', 404],
+      ['FORBIDDEN', 403],
+      ['AUTHENTICATION_ERROR', 401],
+    ] as const)('a real AgenticError %s (%i) from the refresh is DEFINITIVE', async (code, status) => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const refreshTicket = vi.fn().mockRejectedValue(new AgenticError(code, 'refused', { context: { status, endpoint: '/x' } }));
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
+      await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(refreshTicket).toHaveBeenCalledTimes(1);
+      expect(failedCb).toHaveBeenCalledTimes(1);
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    it('a real AgenticError that only carries the code (no context.status) is still recognised', async () => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const refreshTicket = vi.fn().mockRejectedValue(new AgenticError('NOT_FOUND', 'gone'));
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
+      await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(refreshTicket).toHaveBeenCalledTimes(1);
+      expect(failedCb).toHaveBeenCalledTimes(1);
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ['API_ERROR', 503],
+      ['NETWORK_ERROR', undefined],
+      ['RATE_LIMITED', 429],
+    ] as const)('a real AgenticError %s is TRANSIENT', async (code, status) => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const refreshTicket = vi
+        .fn()
+        .mockRejectedValueOnce(new AgenticError(code, 'blip', status ? { context: { status } } : undefined))
+        .mockResolvedValueOnce('fresh');
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
+      await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(refreshTicket).toHaveBeenCalledTimes(2);
+      expect(failedCb).not.toHaveBeenCalled();
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    // Wave-2 review (d) — the reconnect budget must fit inside the gateway's resume window: no
+    // attempt STARTS once the window has elapsed, because the session is finalized by then. With
+    // the default policy the attempts would start at 1, 3, 7, 15 and 30 s — past a 15 s window.
+    it('maxEpisodeMs: with the DEFAULT policy no attempt starts at or after a 15 s grace window', async () => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const startedAt: number[] = [];
+      const t0 = Date.now();
+      const refreshTicket = vi.fn(async () => {
+        startedAt.push(Date.now() - t0);
+        throw new Error('network down');
+      });
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket, {
+        maxAttempts: 5,
+        baseDelayMs: 1_000,
+        maxDelayMs: 15_000,
+        maxEpisodeMs: 15_000,
+      });
+      await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(60_000);
+
+      expect(startedAt).toEqual([1_000, 3_000, 7_000]);
+      expect(failedCb).toHaveBeenCalledTimes(1);
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    it('applyReconnectPolicy(): a SERVED policy is clamped to the shared bounds and bounds the episode', async () => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const startedAt: number[] = [];
+      const t0 = Date.now();
+      const refreshTicket = vi.fn(async () => {
+        startedAt.push(Date.now() - t0);
+        throw new Error('network down');
+      });
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
+      // Out of bounds on every field: 99 attempts, 1 ms base, an enormous cap and window.
+      reconnectClient.applyReconnectPolicy({ maxAttempts: 99, baseDelayMs: 1, maxDelayMs: 10 ** 9, resumeGraceMs: 4_000 });
+      await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(120_000);
+
+      // base clamped to 250 ms: attempts at 250, 750, 1750, 3750; the next (7750) is past 4 s.
+      expect(startedAt).toEqual([250, 750, 1_750, 3_750]);
+      expect(failedCb).toHaveBeenCalledTimes(1);
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
     it('a 5xx refresh is transient', async () => {
       vi.useFakeTimers();
       const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
-      const refreshTicket = vi.fn().mockRejectedValueOnce(Object.assign(new Error('bad gateway'), { status: 502 })).mockResolvedValueOnce('fresh');
+      const refreshTicket = vi
+        .fn()
+        .mockRejectedValueOnce(Object.assign(new Error('bad gateway'), { status: 502 }))
+        .mockResolvedValueOnce('fresh');
       const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
       await openThenDrop(reconnectClient);
 

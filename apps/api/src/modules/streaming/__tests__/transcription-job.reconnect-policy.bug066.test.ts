@@ -9,8 +9,8 @@ import {
   STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
   STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
   STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
-  STT_GATEWAY_DEFAULTS,
   STT_RESUME_GRACE_MS_KEY,
+  TenantSettingsService,
 } from '@arcaai/applications';
 import { StreamReconnectPolicyResponse, StreamSessionResponse } from '../dto';
 import { TranscriptionJobController } from '../transcription-job.controller';
@@ -30,16 +30,16 @@ const spec = {
   fallback: { kind: 'none', autoSwitch: true, switchAfterConsecutiveFailures: 2, chain: [], spec: null },
 };
 
-function build(tenantRows?: Record<string, Record<string, number>>) {
-  const tenantSettings = tenantRows
+function build(rows?: { system?: Record<string, unknown>; tenants?: Record<string, Record<string, unknown>> }) {
+  // A REAL TenantSettingsService over a fake settings cache, so the scope gate (tenant lane only for
+  // `maxScope: 'tenant'` keys) is the production one.
+  const appSettings = rows
     ? {
-        resolve: vi.fn(<T>(key: string, tenantId: string | null) => {
-          const value = tenantId ? tenantRows[tenantId]?.[key] : undefined;
-          if (value !== undefined) return { key, value: value as T, source: 'tenant' as const };
-          return { key, value: STT_GATEWAY_DEFAULTS[key as keyof typeof STT_GATEWAY_DEFAULTS] as T, source: 'code-default' as const };
-        }),
+        getValueFromCache: vi.fn((key: string) => rows.system?.[key] ?? null),
+        getTenantValueFromCache: vi.fn((tenantId: string, key: string) => rows.tenants?.[tenantId]?.[key] ?? null),
       }
     : undefined;
+  const tenantSettings = appSettings ? new TenantSettingsService(appSettings as never) : undefined;
   const controller = new TranscriptionJobController(
     { createStreamingJob: vi.fn() } as never,
     {} as never,
@@ -57,30 +57,42 @@ function build(tenantRows?: Record<string, Record<string, number>>) {
     undefined,
     tenantSettings as never,
   );
-  return { controller, tenantSettings };
+  return { controller, appSettings };
 }
 
 beforeEach(() => vi.clearAllMocks());
 
 describe('BUG-066 OD-2 — reconnectPolicy on the stream-session create response', () => {
   it('serves the SYSTEM defaults to a tenant with no opinion', async () => {
-    const { controller, tenantSettings } = build({});
+    const { controller, appSettings } = build({});
     const out = await controller.createStreamSession({} as never);
     expect(out.reconnectPolicy).toEqual({ maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 15_000, resumeGraceMs: 15_000 });
-    expect(tenantSettings!.resolve).toHaveBeenCalledWith(STT_RESUME_GRACE_MS_KEY, 'tenant-1');
+    expect(appSettings!.getTenantValueFromCache).toHaveBeenCalledWith('tenant-1', STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY);
   });
 
   it("serves the REQUEST tenant's own values", async () => {
     const { controller } = build({
-      'tenant-1': {
-        [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 9,
-        [STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY]: 500,
-        [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY]: 8_000,
-        [STT_RESUME_GRACE_MS_KEY]: 40_000,
+      system: { [STT_RESUME_GRACE_MS_KEY]: 20_000 },
+      tenants: {
+        'tenant-1': {
+          [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 9,
+          [STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY]: 500,
+          [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY]: 8_000,
+          // Platform-only: a tenant row for the window is never served.
+          [STT_RESUME_GRACE_MS_KEY]: 600_000,
+        },
       },
     });
     const out = await controller.createStreamSession({} as never);
-    expect(out.reconnectPolicy).toEqual({ maxAttempts: 9, baseDelayMs: 500, maxDelayMs: 8_000, resumeGraceMs: 40_000 });
+    expect(out.reconnectPolicy).toEqual({ maxAttempts: 9, baseDelayMs: 500, maxDelayMs: 8_000, resumeGraceMs: 20_000 });
+  });
+
+  it('a stored tenant value outside the bounds is served CLAMPED', async () => {
+    const { controller } = build({
+      tenants: { 'tenant-1': { [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 1_000, [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY]: 10 ** 10 } },
+    });
+    const out = await controller.createStreamSession({} as never);
+    expect(out.reconnectPolicy).toMatchObject({ maxAttempts: 10, maxDelayMs: 30_000 });
   });
 
   it('a gateway without the settings service omits the field (additive, never a fabricated policy)', async () => {
