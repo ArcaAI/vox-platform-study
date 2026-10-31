@@ -1,6 +1,6 @@
 # BUG-025 — Consultation Scribe: Pre-summary panel fills with the live note after Stop
 
-- **Status:** In Progress (reopened 2026-10-30 after the 2026-10-15 retest failure)
+- **Status:** Review (2026-10-31: original scenario re-verified locally; awaiting tester clarification of the 2026-10-15 retest; reopened 2026-10-30)
 - **Type:** bugfix
 - **Source:** https://github.com/ArcaAI/project-hope/issues/25 (JayaramNambiar, 2026-09-30; labels `bug`, `Playground`; comments: dohuta 2026-10-11 fix report, NeenaPanicker 2026-10-15 retest failure)
 - **Severity:** Medium (clinician-visible mislabelling of AI content; no data loss)
@@ -95,7 +95,20 @@ The "Cancel generation" half of the original report was not mentioned in the ret
 
 Verification: `pnpm --filter @arcaai/domains test ContextItemRepository`, `pnpm --filter @arcaai/applications test src/services/consultation/summary`, `pnpm --filter @arcaai/admin-console test src/features/playground-consultation/components/scribe`.
 
+## Local Reproduction (2026-10-31, dev-2.3 `4e500cc49`)
+
+- Original scenario (fresh consultation `01a18ffb-bc2c-788b-b6a6-9576126e5173`, no context, six transcript segments, Stop): `GET …/pre-summary/latest` returns **404** after Stop, and no `PRE_SUMMARY` / `LIVE_SOAP_SNAPSHOT` item exists. The snapshot leak stays fixed.
+- Revisit with a signed parent (`01a19025-7b11-70e8-a834-8004304eed9a`): the warm start degrades with `no_case_notes`, so no pre-summary is generated. This matches the tester's words and supports **Reading B**.
+- The ALaaS PRD (`06-clinical-context.md` §B, D-01/D-02) defines the pre-summary as ≤ 8 EMR case notes fed into note generation. With no case notes supplied, an empty panel is the specified behaviour, not a defect. Details: BUG-009 "Spec Comparison" and "Local Reproduction".
+- Recommendation: answer the tester that no pre-summary is expected without EMR case notes, and ask whether case notes were supplied in their session. If they were, reopen under BUG-068.
+
 ## Change History
+
+- 2026-10-31 — Status Review.
+  - No code change is needed for this ticket: the snapshot filter holds, and the retest wording matches a revisit with no case notes, which the PRD treats as an empty pre-summary.
+  - Related fixes merged and pushed on dev-2.3 (`44477a8db`): BUG-412 and BUG-413.
+  - Next: confirm the scenario with the tester; reopen under BUG-068 only if case notes were supplied.
+- 2026-10-31 — Local reproduction: the original scenario still passes (404, no leaked snapshot). The retest wording matches a revisit with no case notes, which the PRD treats as empty. No code changed.
 
 - 2026-10-11 — Final verification against the deployed cluster passed; status Completed.
 

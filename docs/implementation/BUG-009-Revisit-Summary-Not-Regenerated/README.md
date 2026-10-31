@@ -1,6 +1,6 @@
 # BUG-009 — Consultation Scribe revisit: old summary shown, no "Generate summary" action
 
-- **Status:** In Progress (reopened 2026-10-30 after the 2026-10-15 retest failure)
+- **Status:** Review (2026-10-31: awaiting tester retest on dev after the BUG-412 / BUG-413 fixes; reopened 2026-10-30 after the 2026-10-15 retest failure)
 - **Type:** bugfix (UI + application service `open`)
 - **Source:** https://github.com/ArcaAI/project-hope/issues/9 (NeenaPanicker, 2026-09-28; no labels; comments: dohuta 2026-10-11 fix report, NeenaPanicker 2026-10-15 retest failure, see "Retest Failure")
 - **Severity:** High / Blocker (per reporter)
@@ -192,6 +192,12 @@ Status of the two retest symptoms:
 
 ## Change History
 
+- 2026-10-31 — Status Review.
+  - BUG-412 (`5920fd0eb`) and BUG-413 (`ddbaaf038`) were merged into dev-2.3 and pushed (`44477a8db`); both were verified live locally.
+  - Revisit notes now cite only the revisit's own lines, and an early Generate is no longer lost.
+  - Retest symptom 1 (empty pre-summary) is expected per the PRD when no EMR case notes are supplied; reply to the tester with that.
+  - Symptom 2 was not reproduced; the most likely explanation is the citation collision fixed in BUG-413.
+  - Next: the tester retests on dev after promotion (cluster consultation `01a13edc-…` can be compared).
 - 2026-10-31 — Split two findings into their own tickets: BUG-412 (a Generate sent before the session final is lost) and BUG-413 (revisit citation collision).
 
 - 2026-10-31 — Spec comparison against ALaaS docs and local reproduction (see the two sections above). Retest symptom 1 matches the PRD's pre-summary definition; symptom 2 not reproduced. New findings: revisit citations collide with parent facts, an early Generate is lost with its job stuck `RUNNING`, job/consultation status mismatch, and the local seed LM Studio URL. No product code changed.
