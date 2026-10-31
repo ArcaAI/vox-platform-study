@@ -43,19 +43,20 @@ Acceptance criteria:
 - AC-2 Ancestors above the parent contribute their notes, newest first, at most 5 hops; the walk stops at another patient's/tenant's row, a cycle or an unreadable row (never throws).
 - AC-3 Same-day ancestors stay in the same-day prequel only (no duplicate block); a same-day parent with a note also satisfies the "anything to summarise" guard.
 - AC-4 Own case notes plus parent note: both reach the prompt.
+- AC-5b An explicit `caseNoteIds` selection follows the rule the same-day prequel has followed since TASK-1020: the prequel and the chain ride along with whatever was selected, but never stand in for a selection that picked nothing (that still fails as `no_case_notes`).
 - AC-5 Named parent, no readable note, no own notes ⇒ `BadRequestException` classified `previous_visit_no_note`; no parent and no notes ⇒ unchanged `no_case_notes`.
 - AC-6 Console shows "The previous visit has no saved note." with a non-destructive badge for `previous_visit_no_note`; `no_case_notes` rendering unchanged.
 - AC-7 TASK-1079 / TASK-1092 guard tests stay green (allergy guard, started medications).
 
 Tests (RED first):
 1. `summary/__tests__/summary.pre-summary.previous-visit-chain.bug057.test.ts`: AC-1..AC-5 at the `assemble` seam.
-2. `harness/__tests__/same-day-prequel.previous-visit-chain.bug057.test.ts`: the chain reader (order, depth cap, patient/tenant stop, cycle, same-day skip, no-note parent flag).
+2. `harness/__tests__/same-day-prequel.previous-visit-chain.bug057.test.ts`: the history reader (order, depth cap, patient/tenant stop, cycle, same-day skip, one walk, prequel parity).
 3. `live-documentation/__tests__/degrade-codes.previous-visit-no-note.bug057.test.ts`: the message classifies to `previous_visit_no_note`.
 4. `case-note-column` test: AC-6.
 
 Test-impact map: `summary.same-day-prequel.task1020.test.ts`, `summary.pre-summary.*`, `live-pre-summary.*`, `same-day-prequel.*`, `degrade-codes.*` (vocabulary list), `case-note-column*.test.tsx`.
 
-Files: `harness/same-day-prequel.ts` (`resolvePreviousVisitChain`), `summary/summary.service.ts` (`generatePreSummary`), `live-documentation/degrade-codes.ts`, `case-note-column.tsx`.
+Files: `harness/same-day-prequel.ts` (`resolveRevisitHistory`), `summary/summary.service.ts` (`generatePreSummary`), `live-documentation/degrade-codes.ts`, `case-note-column.tsx`.
 
 Verification (stage ②): `pnpm exec dotenv -e .env.test -- vitest related <changed files> --run`, typecheck + lint of `@arcaai/applications` and `@arcaai/admin-console`. Live repro is the orchestrator's.
 
@@ -68,7 +69,7 @@ Verification (stage ②): `pnpm exec dotenv -e .env.test -- vitest related <chan
 Root cause confirmed in code and on the local dev DB (read-only): revisit `01a19025-…` has no `CASE_NOTE` and no `PRE_SUMMARY` while its parent `01a18ffb-…` holds a `RAW_SUMMARY`. `generatePreSummary` guarded on the consultation's own case notes before it read any parent.
 
 Changes:
-- `packages/applications/src/services/consultation/harness/same-day-prequel.ts`: `resolvePreviousVisitChain`: walks `parentConsultationId` up to `SAME_DAY_PREQUEL_MAX_DEPTH` (5). It stops at another patient's or tenant's row, a cycle, or an unreadable row, and never throws. It renders each earlier-day ancestor's uncited authoritative note as a `<date> · Previous visit|Earlier visit · status <s>` record and skips same-day ancestors, which the prequel already carries.
+- `packages/applications/src/services/consultation/harness/same-day-prequel.ts`: `resolveRevisitHistory` (review fix, replaces `resolvePreviousVisitChain`): ONE walk yields both the same-day prequel (its leading same-day run, identical to `resolveSameDayPrequel`) and the earlier-day records, with each note read once. It walks `parentConsultationId` up to `SAME_DAY_PREQUEL_MAX_DEPTH` (5). It stops at another patient's or tenant's row, a cycle, or an unreadable row, and never throws. It renders each earlier-day ancestor's uncited authoritative note as a `<date> · Previous visit|Earlier visit · status <s>` record and skips same-day ancestors, which the prequel already carries.
 - `packages/applications/src/services/consultation/summary/summary.service.ts` (`generatePreSummary`): reads the same-day prequel and the chain BEFORE the guard. The chain records lead `previousVisits`, ahead of the client's own history, so the existing pre-summary budget trim drops the oldest records first and keeps the named parent's note (OD-1 cap). The chain notes also feed the TASK-1079 allergy guard. A named parent with nothing to summarise throws "The previous visit has no saved note…" (OD-2).
 - `packages/applications/src/services/consultation/live-documentation/degrade-codes.ts`: `PREVIOUS_VISIT_NO_NOTE` (`previous_visit_no_note`), added to the closed vocabulary and classified before `no_case_notes`.
 - `apps/admin-console/src/features/playground-consultation/components/scribe/case-note-column.tsx`: `previous_visit_no_note` shows the outline badge "No saved note" and the text "The previous visit has no saved note." `no_case_notes` rendering is unchanged.
@@ -85,3 +86,4 @@ Evidence (stage ②, 2026-10-31):
 ## Change History
 - 2026-10-30: created from GitHub issue #57 (read-only investigation; no code changes).
 - 2026-10-31: owner decisions OD-1/OD-2 recorded (Tap Huynh). Plan written, then implemented with TDD on branch `agent/bug-057-068-revisit-briefing-68607a`. Status Review.
+- 2026-10-31: post-merge review (orchestrator, merge `6f12fdfa5`), three low findings fixed. (1) An explicit `caseNoteIds` selection that picks nothing is no longer widened by the chain or the prequel: it fails `no_case_notes`, and a non-empty selection gets both alongside, as the prequel always did (AC-5b). (2) The prequel and the chain share ONE ancestor walk (`resolveRevisitHistory`); `resolveSameDayPrequel` keeps its behaviour for its other callers. (3) The unused `namedParentHasNote` was removed: the OD-2 message is chosen from `parentConsultationId`. Gate ②: `vitest related` 891/892 files, 11636/11637 tests; the one failure is the unrelated `ai-model-download.processor.task1023` J2 heartbeat test, which passed 3/3 when re-run alone. typecheck 0, eslint 0 errors.

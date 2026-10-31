@@ -184,31 +184,52 @@ export async function resolveSameDayPrequel(
   const consultations = readers.consultationRepository;
   const notes = readers.contextItemRepository;
   if (!subject?.parentConsultationId || !consultations || !notes) return NO_PREQUEL;
+  const ancestors = await walkAncestors(consultations, subject, (parent) => isSameDaySibling(subject, parent));
+  return renderPrequel(ancestors, (id) => selectCarriedNoteText(notes, id), options);
+}
 
+/**
+ * The ancestors of `subject` up `parentConsultationId`, NEAREST first, at most
+ * {@link SAME_DAY_PREQUEL_MAX_DEPTH} hops, stopping at the first one `keep` refuses, a cycle, or an
+ * unreadable row. Never throws.
+ */
+async function walkAncestors(
+  consultations: NonNullable<SameDayPrequelReaders['consultationRepository']>,
+  subject: SameDayPrequelSubject,
+  keep: (parent: SameDayPrequelSubject) => boolean,
+): Promise<SameDayPrequelSubject[]> {
+  const ancestors: SameDayPrequelSubject[] = [];
+  const visited = new Set<string>([subject.id]);
+  let current: SameDayPrequelSubject = subject;
+  for (let depth = 0; depth < SAME_DAY_PREQUEL_MAX_DEPTH; depth += 1) {
+    const parentId = current.parentConsultationId;
+    if (!parentId || visited.has(parentId)) break;
+    visited.add(parentId);
+    // A deleted parent is filtered out by the soft-delete extension and the repository THROWS —
+    // that ends the chain, it does not fail the prompt.
+    // swallow-ok: an unreadable ancestor ends the walk; the prequel is supplementary prompt context
+    const parent = (await consultations.findById(parentId).catch(() => null)) as SameDayPrequelSubject | null;
+    // A row answering for another id (never the subject itself) ends the chain too.
+    if (!parent || parent.id === subject.id || !keep(parent)) break;
+    ancestors.push(parent);
+    current = parent;
+  }
+  return ancestors;
+}
+
+/** The prequel blocks of the same-day ancestors (nearest first), oldest first. Never throws. */
+async function renderPrequel(
+  ancestors: readonly SameDayPrequelSubject[],
+  noteOf: (id: string) => Promise<string | null>,
+  options: SameDayPrequelOptions,
+): Promise<SameDayPrequel> {
   try {
-    const ancestors: SameDayPrequelSubject[] = [];
-    const visited = new Set<string>([subject.id]);
-    let current: SameDayPrequelSubject = subject;
-    for (let depth = 0; depth < SAME_DAY_PREQUEL_MAX_DEPTH; depth += 1) {
-      const parentId = current.parentConsultationId;
-      if (!parentId || visited.has(parentId)) break;
-      visited.add(parentId);
-      // A deleted parent is filtered out by the soft-delete extension and the repository THROWS —
-      // that ends the chain, it does not fail the prompt.
-      // swallow-ok: an unreadable ancestor ends the walk; the prequel is supplementary prompt context
-      const parent = (await consultations.findById(parentId).catch(() => null)) as SameDayPrequelSubject | null;
-      // A row answering for another id (never the subject itself) ends the chain too.
-      if (!parent || parent.id === subject.id || !isSameDaySibling(subject, parent)) break;
-      ancestors.push(parent);
-      current = parent;
-    }
-
     const timeZone = isValidTimeZone(options.timeZone) ? options.timeZone : CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_DEFAULT;
     const blocks: string[] = [];
     // Collected nearest-first; rendered oldest-first so the day reads in order.
-    for (const ancestor of ancestors.reverse()) {
+    for (const ancestor of [...ancestors].reverse()) {
       // BUG-413 — uncited: the ancestor's labels name ITS segments, not this consultation's.
-      const note = await selectCarriedNoteText(notes, ancestor.id);
+      const note = await noteOf(ancestor.id);
       if (note) blocks.push(renderBlock(ancestor, note, timeZone));
     }
     const summary = blocks.join('\n\n');
@@ -224,59 +245,61 @@ export async function resolveSameDayPrequel(
 // BUG-057 — the previous visits a revisit names, for its pre-summary
 // =================================================================================================
 
-/** What {@link resolvePreviousVisitChain} found. */
-export interface PreviousVisitChain {
+/** What {@link resolveRevisitHistory} found. */
+export interface RevisitHistory {
+  /** Exactly what {@link resolveSameDayPrequel} answers for the same subject. */
+  prequel: SameDayPrequel;
   /** One record per earlier-day ancestor with a note, the named parent first (newest first). */
-  records: string[];
-  /** Whether the named parent itself has a note — same day or not. */
-  namedParentHasNote: boolean;
+  previousVisits: string[];
 }
 
-const NO_CHAIN: PreviousVisitChain = Object.freeze({ records: [], namedParentHasNote: false });
+const NO_HISTORY: RevisitHistory = Object.freeze({ prequel: NO_PREQUEL, previousVisits: [] });
 
 /**
- * BUG-057 (OD-1, 2026-10-31, Tap Huynh) — the notes of the visits a revisit is chained to: the named
- * parent's authoritative note, then each ancestor's, up `parentConsultationId` at most
- * {@link SAME_DAY_PREQUEL_MAX_DEPTH} hops. The walk stops where {@link resolveSameDayPrequel}'s does —
- * another patient or tenant, a cycle, an unreadable row — but NOT at an earlier day.
+ * BUG-057 (OD-1, 2026-10-31, Tap Huynh) — a revisit's same-day prequel AND the notes of its
+ * earlier-day ancestors, from ONE walk up `parentConsultationId` (at most
+ * {@link SAME_DAY_PREQUEL_MAX_DEPTH} hops; each note read once).
  *
- * A same-day ancestor is walked past but not rendered: {@link resolveSameDayPrequel} carries it under
- * its own heading. Each record is `<YYYY-MM-DD> · Previous visit|Earlier visit · status <s>` then the
- * uncited note, the `previous_case_notes_summary` record shape (`previousVisitRecords`), so the
- * pre-summary budget trims whole records, oldest first. Never throws.
+ * The walk stops at another patient or tenant, a cycle or an unreadable row, but NOT at an earlier
+ * day. The prequel is its leading same-day run, which is exactly where {@link resolveSameDayPrequel}'s
+ * own walk stops. Every other ancestor with a note becomes a `previousVisits` record,
+ * `<YYYY-MM-DD> · Previous visit|Earlier visit · status <s>` then the uncited note: the
+ * `previous_case_notes_summary` record shape (`previousVisitRecords`), so the pre-summary budget
+ * trims whole records, oldest first. The two halves fail independently, as when they were two
+ * readers. Never throws.
  */
-export async function resolvePreviousVisitChain(
+export async function resolveRevisitHistory(
   readers: SameDayPrequelReaders,
   subject: SameDayPrequelSubject | null | undefined,
-): Promise<PreviousVisitChain> {
+  options: SameDayPrequelOptions = {},
+): Promise<RevisitHistory> {
   const consultations = readers.consultationRepository;
   const notes = readers.contextItemRepository;
-  if (!subject?.parentConsultationId || !consultations || !notes) return NO_CHAIN;
+  if (!subject?.parentConsultationId || !consultations || !notes) return NO_HISTORY;
 
+  const ancestors = await walkAncestors(consultations, subject, (parent) => isSameChain(subject, parent));
+  const sameDayRun = ancestors.findIndex((ancestor) => !isSameDaySibling(subject, ancestor));
+  const sameDay = sameDayRun === -1 ? ancestors : ancestors.slice(0, sameDayRun);
+  const cache = new Map<string, Promise<string | null>>();
+  const noteOf = (id: string): Promise<string | null> => {
+    if (!cache.has(id)) cache.set(id, selectCarriedNoteText(notes, id));
+    return cache.get(id)!;
+  };
+
+  const prequel = await renderPrequel(sameDay, noteOf, options);
+  let previousVisits: string[] = [];
   try {
-    const records: string[] = [];
-    let namedParentHasNote = false;
-    const visited = new Set<string>([subject.id]);
-    let current: SameDayPrequelSubject = subject;
-    for (let depth = 0; depth < SAME_DAY_PREQUEL_MAX_DEPTH; depth += 1) {
-      const parentId = current.parentConsultationId;
-      if (!parentId || visited.has(parentId)) break;
-      visited.add(parentId);
-      // swallow-ok: an unreadable ancestor ends the walk; the chain is supplementary prompt context
-      const parent = (await consultations.findById(parentId).catch(() => null)) as SameDayPrequelSubject | null;
-      if (!parent || parent.id === subject.id || !isSameChain(subject, parent)) break;
-      const note = await selectCarriedNoteText(notes, parent.id);
-      if (depth === 0) namedParentHasNote = note !== null;
-      if (note && !isSameDaySibling(subject, parent)) records.push(renderChainRecord(parent, note, depth === 0));
-      current = parent;
+    for (const [depth, ancestor] of ancestors.entries()) {
+      if (isSameDaySibling(subject, ancestor)) continue;
+      const note = await noteOf(ancestor.id);
+      if (note) previousVisits.push(renderChainRecord(ancestor, note, depth === 0));
     }
-    return { records, namedParentHasNote };
   } catch {
     // PHI-safe by construction: nothing about the failure is carried.
-    return NO_CHAIN;
+    previousVisits = [];
   }
+  return { prequel, previousVisits };
 }
-
 /** Same patient and same tenant — each side must STATE the patient; absence is never equality. */
 function isSameChain(subject: SameDayPrequelSubject, candidate: SameDayPrequelSubject): boolean {
   if (!subject.patientId || !candidate.patientId || subject.patientId !== candidate.patientId) return false;

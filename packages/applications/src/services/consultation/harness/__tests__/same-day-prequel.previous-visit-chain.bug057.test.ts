@@ -1,11 +1,12 @@
 /**
- * BUG-057 (OD-1, 2026-10-31, Tap Huynh) — `resolvePreviousVisitChain`: the named parent's note and its
- * ancestors' notes, for a revisit's pre-summary, as `previous_case_notes_summary` records.
+ * BUG-057 (OD-1, 2026-10-31, Tap Huynh) — `resolveRevisitHistory`: the named parent's note and its
+ * ancestors' notes, for a revisit's pre-summary, as `previous_case_notes_summary` records, and the
+ * same-day prequel, from ONE walk.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { ContextItemType } from '@arcaai/domains';
 
-import { resolvePreviousVisitChain, SAME_DAY_PREQUEL_MAX_DEPTH } from '../same-day-prequel';
+import { resolveRevisitHistory, resolveSameDayPrequel, SAME_DAY_PREQUEL_MAX_DEPTH } from '../same-day-prequel';
 
 const TENANT = 't-1';
 const PATIENT = 'p-1';
@@ -17,6 +18,7 @@ interface Row {
   appointmentDate?: Date | string;
   parentConsultationId?: string | null;
   status?: string;
+  createdAt?: Date;
 }
 
 const row = (id: string, parentConsultationId: string | null, day: string, overrides: Partial<Row> = {}): Row => ({
@@ -26,6 +28,7 @@ const row = (id: string, parentConsultationId: string | null, day: string, overr
   appointmentDate: day,
   parentConsultationId,
   status: 'CLOSED_COMPLETE',
+  createdAt: new Date(`${day}T04:15:00.000Z`),
   ...overrides,
 });
 
@@ -49,9 +52,9 @@ function readers(rows: Row[], notes: Record<string, string>) {
 
 const subject = row('c-0', 'c-1', '2026-10-20');
 
-describe('BUG-057 — resolvePreviousVisitChain', () => {
+describe('BUG-057 — resolveRevisitHistory', () => {
   it('renders the parent then each ancestor, newest first, uncited, with a dated heading', async () => {
-    const chain = await resolvePreviousVisitChain(
+    const history = await resolveRevisitHistory(
       readers([row('c-1', 'c-2', '2026-10-12'), row('c-2', null, '2026-09-01', { status: 'CLOSED_INCOMPLETE' })], {
         'c-1': 'Parent note [S3 E1]',
         'c-2': 'First note',
@@ -59,37 +62,36 @@ describe('BUG-057 — resolvePreviousVisitChain', () => {
       subject,
     );
 
-    expect(chain).toEqual({
-      records: [
-        '2026-10-12 · Previous visit · status CLOSED_COMPLETE\nParent note',
-        '2026-09-01 · Earlier visit · status CLOSED_INCOMPLETE\nFirst note',
-      ],
-      namedParentHasNote: true,
-    });
+    expect(history.previousVisits).toEqual([
+      '2026-10-12 · Previous visit · status CLOSED_COMPLETE\nParent note',
+      '2026-09-01 · Earlier visit · status CLOSED_INCOMPLETE\nFirst note',
+    ]);
+    expect(history.prequel.hasSameDayPrequel).toBe(false);
   });
 
-  it('skips a same-day ancestor (the prequel carries it) but keeps walking past it', async () => {
-    const chain = await resolvePreviousVisitChain(
-      readers([row('c-1', 'c-2', '2026-10-20'), row('c-2', null, '2026-10-01')], { 'c-1': 'Morning note', 'c-2': 'Older note' }),
-      subject,
-    );
+  it('puts a same-day ancestor in the prequel only, keeps walking past it, and walks once', async () => {
+    const wired = readers([row('c-1', 'c-2', '2026-10-20'), row('c-2', null, '2026-10-01')], { 'c-1': 'Morning note', 'c-2': 'Older note' });
 
-    expect(chain.records).toEqual(['2026-10-01 · Earlier visit · status CLOSED_COMPLETE\nOlder note']);
-    expect(chain.namedParentHasNote).toBe(true);
+    const history = await resolveRevisitHistory(wired, subject, { timeZone: 'UTC' });
+
+    expect(history.previousVisits).toEqual(['2026-10-01 · Earlier visit · status CLOSED_COMPLETE\nOlder note']);
+    expect(history.prequel).toEqual(
+      await resolveSameDayPrequel(readers([row('c-1', 'c-2', '2026-10-20')], { 'c-1': 'Morning note' }), subject, { timeZone: 'UTC' }),
+    );
+    expect(history.prequel.summary).toContain('Morning note');
+    // One walk, one note read per ancestor.
+    expect(wired.consultationRepository.findById).toHaveBeenCalledTimes(2);
+    expect(new Set(wired.contextItemRepository.findByType.mock.calls.map(([id, type]) => `${id}:${type}`)).size).toBe(
+      wired.contextItemRepository.findByType.mock.calls.length,
+    );
   });
 
   it("stops at another patient's or another tenant's row", async () => {
-    const otherPatient = await resolvePreviousVisitChain(
-      readers([row('c-1', null, '2026-10-12', { patientId: 'p-2' })], { 'c-1': 'Foreign' }),
-      subject,
-    );
-    const otherTenant = await resolvePreviousVisitChain(
-      readers([row('c-1', null, '2026-10-12', { tenantId: 't-2' })], { 'c-1': 'Foreign' }),
-      subject,
-    );
+    const otherPatient = await resolveRevisitHistory(readers([row('c-1', null, '2026-10-12', { patientId: 'p-2' })], { 'c-1': 'Foreign' }), subject);
+    const otherTenant = await resolveRevisitHistory(readers([row('c-1', null, '2026-10-12', { tenantId: 't-2' })], { 'c-1': 'Foreign' }), subject);
 
-    expect(otherPatient).toEqual({ records: [], namedParentHasNote: false });
-    expect(otherTenant).toEqual({ records: [], namedParentHasNote: false });
+    expect(otherPatient.previousVisits).toEqual([]);
+    expect(otherTenant.previousVisits).toEqual([]);
   });
 
   it('is cycle-safe and capped at the depth limit', async () => {
@@ -99,26 +101,29 @@ describe('BUG-057 — resolvePreviousVisitChain', () => {
     rows.push(row('c-cycle', 'c-0', '2026-08-01'));
     const notes = Object.fromEntries(rows.map((entry) => [entry.id, `note ${entry.id}`]));
 
-    const chain = await resolvePreviousVisitChain(readers(rows, notes), subject);
+    const history = await resolveRevisitHistory(readers(rows, notes), subject);
 
-    expect(chain.records).toHaveLength(SAME_DAY_PREQUEL_MAX_DEPTH);
+    expect(history.previousVisits).toHaveLength(SAME_DAY_PREQUEL_MAX_DEPTH);
   });
 
-  it('reports a named parent with no note, and never throws on an unreadable row', async () => {
-    const noNote = await resolvePreviousVisitChain(
+  it('skips a parent with no note, and never throws on an unreadable row or a failing note read', async () => {
+    const noNote = await resolveRevisitHistory(
       readers([row('c-1', 'c-2', '2026-10-12'), row('c-2', null, '2026-09-01')], { 'c-2': 'First' }),
       subject,
     );
-    const missing = await resolvePreviousVisitChain(readers([], {}), subject);
+    const missing = await resolveRevisitHistory(readers([], {}), subject);
+    const failing = readers([row('c-1', null, '2026-10-12')], {});
+    failing.contextItemRepository.findByType.mockRejectedValue(new Error('store down'));
 
-    expect(noNote).toEqual({ records: ['2026-09-01 · Earlier visit · status CLOSED_COMPLETE\nFirst'], namedParentHasNote: false });
-    expect(missing).toEqual({ records: [], namedParentHasNote: false });
+    expect(noNote.previousVisits).toEqual(['2026-09-01 · Earlier visit · status CLOSED_COMPLETE\nFirst']);
+    expect(missing.previousVisits).toEqual([]);
+    expect((await resolveRevisitHistory(failing, subject)).previousVisits).toEqual([]);
   });
 
   it('answers nothing for a first visit', async () => {
-    expect(await resolvePreviousVisitChain(readers([], {}), { ...subject, parentConsultationId: null })).toEqual({
-      records: [],
-      namedParentHasNote: false,
-    });
+    const history = await resolveRevisitHistory(readers([], {}), { ...subject, parentConsultationId: null });
+
+    expect(history.previousVisits).toEqual([]);
+    expect(history.prequel.hasSameDayPrequel).toBe(false);
   });
 });
