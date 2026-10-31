@@ -59,6 +59,39 @@ export interface LiveSessionMeta {
  */
 const GENERIC_AUTH_COPY = 'Live session expired or unauthorized — reconnect mints a fresh ticket; if it keeps failing, start a new session.';
 
+/**
+ * BUG-066 — exhaustion copy for the two causes the hook CAN tell apart, both ending on the
+ * explicit new-session step (OD-1: no silent replacement session). The refresh route answers
+ * 404 once the gateway finalized the session (resume window expired) — or for a session that is
+ * not the caller's, which is why the copy never says which.
+ */
+const SESSION_ENDED_COPY = 'Live session ended — the connection was not restored within the resume window. Start a new session to continue.';
+const CONNECTION_LOST_COPY = 'Connection lost — the gateway could not be reached to resume the live session. Check the network, then start a new session.';
+
+/**
+ * The reconnect policy handed to the SDK. It also bounds the ticket-refresh retry (BUG-066), so
+ * a refresh never outlives the reconnect budget it serves.
+ */
+const RECONNECT_POLICY = { maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 15_000 } as const;
+
+/** Why the last ticket refresh failed — decides the exhaustion copy. */
+type RefreshFailure = 'session_ended' | 'unauthorized' | 'unreachable';
+
+/**
+ * A network error, timeout, rate limit or 5xx may clear up inside the gateway's resume window,
+ * so it is retried. Any other answer is the server's final word on this session: 404 = finalized
+ * or not yours (404-over-403), 401/403 = the caller's own credentials.
+ */
+function classifyRefreshFailure(error: unknown): RefreshFailure | 'transient' {
+  if (!(error instanceof GatewayError)) return 'transient';
+  if (error.status === 408 || error.status === 429 || error.status >= 500) return 'transient';
+  return error.status === 404 ? 'session_ended' : 'unauthorized';
+}
+
+function refreshBackoffMs(attempt: number): number {
+  return Math.min(RECONNECT_POLICY.baseDelayMs * 2 ** (attempt - 1), RECONNECT_POLICY.maxDelayMs);
+}
+
 const SAMPLE_RATE = 16_000;
 
 /** Level-meter commit throttle so 80 ms frames do not re-render the tree. */
@@ -195,6 +228,7 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
   const resamplerRef = useRef<StreamingResampler | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const sessionIdRef = useRef<string | null>(null);
+  const refreshFailureRef = useRef<RefreshFailure | null>(null);
   const rowIdRef = useRef(0);
   const levelCommitAtRef = useRef(0);
 
@@ -226,6 +260,28 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
         void closeStreamSession(sessionIdRef.current).catch(() => {});
       }
     };
+  }, []);
+
+  /**
+   * BUG-066 — the SDK abandons the WHOLE reconnect episode the first time `refreshTicket`
+   * throws, so a single refresh made while the network was still down ended a session the
+   * gateway was holding resumable. Transient failures are retried on the reconnect backoff;
+   * a definitive refusal, or a stop()/new start in the meantime, ends the retry at once.
+   */
+  const refreshTicketWithRetry = useCallback(async (sessionId: string) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const refreshed = await refreshStreamTicket(sessionId);
+        refreshFailureRef.current = null;
+        return refreshed;
+      } catch (refreshError) {
+        const kind = classifyRefreshFailure(refreshError);
+        refreshFailureRef.current = kind === 'transient' ? 'unreachable' : kind;
+        if (kind !== 'transient' || attempt >= RECONNECT_POLICY.maxAttempts || sessionIdRef.current !== sessionId) throw refreshError;
+        await new Promise((resolve) => setTimeout(resolve, refreshBackoffMs(attempt)));
+        if (sessionIdRef.current !== sessionId) throw refreshError;
+      }
+    }
   }, []);
 
   const handleTranscript = useCallback((result: WsTranscriptPayload) => {
@@ -277,6 +333,7 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
       setLastGapReason(null);
       resetDegradations();
       rowIdRef.current = 0;
+      refreshFailureRef.current = null;
 
       // 1. Microphone first — a denied prompt must not burn a session
       //    (the one-shot ticket only lives ~30 s once minted).
@@ -373,11 +430,9 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
         undefined,
         {
           enabled: true,
-          maxAttempts: 5,
-          baseDelayMs: 1_000,
-          maxDelayMs: 15_000,
+          ...RECONNECT_POLICY,
           refreshTicket: async () => {
-            const refreshed = await refreshStreamTicket(created.sessionId);
+            const refreshed = await refreshTicketWithRetry(created.sessionId);
             setSession((previous) => (previous ? { ...previous, ticketExpiresAt: refreshed.ticketExpiresAt } : previous));
             return refreshed.ticket;
           },
@@ -428,7 +483,10 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
           sessionIdRef.current = null;
         }
         setSession(null);
-        setError(GENERIC_AUTH_COPY);
+        // BUG-066 — name the cause the refresh revealed; only a failure the hook cannot see
+        // (a 4401 handshake on the reconnect itself) keeps the generic auth copy.
+        const cause = refreshFailureRef.current;
+        setError(cause === 'session_ended' ? SESSION_ENDED_COPY : cause === 'unreachable' ? CONNECTION_LOST_COPY : GENERIC_AUTH_COPY);
         setStatus('error');
       });
       // C6-01 — the client silently drops outbound audio above its 1 MiB
@@ -501,7 +559,7 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
 
       setStatus('streaming');
     },
-    [handleTranscript, releaseAudio, addWarnings, addStatusFrame, resetDegradations],
+    [handleTranscript, refreshTicketWithRetry, releaseAudio, addWarnings, addStatusFrame, resetDegradations],
   );
 
   const stop = useCallback(async () => {

@@ -569,3 +569,127 @@ describe('useLiveSttSession — ASR degradations (TASK-1048)', () => {
     expect(hook.result.current.degradations).toEqual([]);
   });
 });
+
+/**
+ * BUG-066 — a momentary outage used to end the session: the SDK aborts the whole reconnect
+ * episode the first time `refreshTicket` throws, and the hook made exactly one refresh call, so
+ * a refresh attempted while the network was still down killed a session the gateway was still
+ * holding resumable. The refresh now rides the reconnect backoff for TRANSIENT failures and
+ * stops at once on a DEFINITIVE refusal (401/403/404 — 404 being "finalized or not yours").
+ */
+describe('useLiveSttSession — BUG-066 reconnect refresh', () => {
+  const REFRESH_PATH = '/api/hope/audio/transcription-jobs/stream/session/s-9d42/refresh-ticket';
+
+  /** Started hook whose refresh route answers from `refreshResponses` in order (a thrown value = network failure). */
+  async function startedHookWithRefresh(refreshResponses: Array<Response | Error>) {
+    const calls = stubFetch((call) => {
+      const path = new URL(call.url, 'http://test.local').pathname;
+      if (call.method === 'POST' && path === REFRESH_PATH) {
+        const next = refreshResponses.shift();
+        if (!next) throw new Error('refresh queue exhausted');
+        if (next instanceof Error) throw next;
+        return next;
+      }
+      return sessionHandler(call);
+    });
+    const hook = renderHook(() => useLiveSttSession());
+    await act(async () => {
+      await hook.result.current.start({ agentSlug: 'asr-1', tenantId: 'tnt-1' });
+    });
+    return { calls, hook, ws: FakeSttWsClient.instances[0] };
+  }
+
+  const refreshCalls = (calls: RecordedCall[]) => calls.filter((call) => call.method === 'POST' && call.url.endsWith('/refresh-ticket'));
+  const unavailable = () => Response.json({ statusCode: 503, message: 'Service Unavailable' }, { status: 503 });
+  const gone = () => Response.json({ statusCode: 404, message: 'Not Found', error: 'Not Found' }, { status: 404 });
+  const fresh = () => Response.json({ ticket: 'tkt-fresh', ticketExpiresAt: 1_900_000_030_000 });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('retries a transient refresh failure (network error, 503) and resumes the SAME session', async () => {
+    const { calls, hook, ws } = await startedHookWithRefresh([new TypeError('Failed to fetch'), unavailable(), fresh()]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    const pending = ws.reconnect!.refreshTicket!();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    await expect(pending).resolves.toBe('tkt-fresh');
+    expect(refreshCalls(calls)).toHaveLength(3);
+    // No replacement session was created (OD-1): exactly one create.
+    expect(calls.filter((call) => call.method === 'POST' && call.url.endsWith('/stream/session'))).toHaveLength(1);
+    hook.unmount();
+  });
+
+  it('does NOT retry a 404 (session finalized or not the caller’s) — one call, then the reconnect ends', async () => {
+    const { calls, hook, ws } = await startedHookWithRefresh([gone(), fresh()]);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    const pending = ws.reconnect!.refreshTicket!();
+    const settled = pending.then(
+      () => 'resolved',
+      () => 'rejected',
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    await expect(settled).resolves.toBe('rejected');
+    expect(refreshCalls(calls)).toHaveLength(1);
+    hook.unmount();
+  });
+
+  it('after a 404 refresh, exhaustion says the session ended and to start a new one — not "unauthorized"', async () => {
+    const { hook, ws } = await startedHookWithRefresh([gone()]);
+    await act(async () => {
+      await ws.reconnect!.refreshTicket!().catch(() => {});
+    });
+    act(() => ws.handlers.reconnectFailed?.());
+
+    expect(hook.result.current.status).toBe('error');
+    expect(hook.result.current.error).toMatch(/ended/i);
+    expect(hook.result.current.error).toMatch(/start a new session/i);
+    expect(hook.result.current.error).not.toMatch(/unauthorized/i);
+    hook.unmount();
+  });
+
+  it('after transient refresh failures run out, exhaustion says the connection was lost — not "unauthorized"', async () => {
+    const { calls, hook, ws } = await startedHookWithRefresh(Array.from({ length: 10 }, () => unavailable()));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    const settled = ws.reconnect!.refreshTicket!().then(
+      () => 'resolved',
+      () => 'rejected',
+    );
+    await vi.advanceTimersByTimeAsync(120_000);
+    await expect(settled).resolves.toBe('rejected');
+    // Bounded by the reconnect policy the hook already hands the SDK.
+    expect(refreshCalls(calls)).toHaveLength(5);
+
+    act(() => ws.handlers.reconnectFailed?.());
+    expect(hook.result.current.error).toMatch(/connection lost/i);
+    expect(hook.result.current.error).toMatch(/start a new session/i);
+    expect(hook.result.current.error).not.toMatch(/unauthorized/i);
+    hook.unmount();
+  });
+
+  it('stop() during a refresh backoff ends the retry', async () => {
+    const { calls, hook, ws } = await startedHookWithRefresh(Array.from({ length: 10 }, () => unavailable()));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    const settled = ws.reconnect!.refreshTicket!().then(
+      () => 'resolved',
+      () => 'rejected',
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(refreshCalls(calls)).toHaveLength(1);
+
+    await act(async () => {
+      await hook.result.current.stop();
+    });
+    await vi.advanceTimersByTimeAsync(120_000);
+
+    await expect(settled).resolves.toBe('rejected');
+    expect(refreshCalls(calls)).toHaveLength(1);
+    hook.unmount();
+  });
+});
