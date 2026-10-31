@@ -7,7 +7,7 @@
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DegradedBanner, TranscriptPane } from '../streaming-tab';
+import { DegradedBanner, SessionPanel, TranscriptPane } from '../streaming-tab';
 import type { LiveTranscriptRow, UseLiveSttSessionResult } from '../../api';
 
 afterEach(cleanup);
@@ -32,7 +32,7 @@ describe('TranscriptPane speaker rendering', () => {
     render(<TranscriptPane live={makeLive([finalRow(1, 'patient reports headache', 'Speaker 1')])} />);
 
     // The clinician sees "Speaker 1:" attribution ahead of the utterance.
-    expect(screen.getByText(/Speaker 1:/)).toBeTruthy();
+    expect(screen.getByText('Speaker 1')).toBeTruthy();
     expect(screen.getByText('patient reports headache')).toBeTruthy();
   });
 
@@ -87,5 +87,21 @@ describe('DegradedBanner (C6-01)', () => {
     expect(screen.getByRole('status')).toBeTruthy();
     // ...but there is no "0 frames dropped" noise.
     expect(screen.queryByText(/dropped on the current connection/i)).toBeNull();
+  });
+});
+
+describe('SessionPanel (board 50.2)', () => {
+  it('derives segment and distinct speaker counts from finals and shows the session id', () => {
+    const live = {
+      ...makeLive([finalRow(1, 'a', 'Speaker 1'), finalRow(2, 'b', 'Speaker 2'), finalRow(3, 'c', 'Speaker 1'), finalRow(4, 'd')]),
+      session: { sessionId: 'sess-9', currentActive: 1, maxConcurrent: 3 },
+      droppedFrameCount: 0,
+    } as unknown as UseLiveSttSessionResult;
+    render(<SessionPanel live={live} now={0} />);
+    expect(screen.getByText('Segments').nextSibling?.textContent).toBe('4');
+    expect(screen.getByText('Speakers').nextSibling?.textContent).toBe('2');
+    expect(screen.getByText('sess-9')).toBeTruthy();
+    expect(screen.getByText('Sessions 1/3')).toBeTruthy();
+    expect(screen.queryByText(/Agent chosen by/)).toBeNull();
   });
 });

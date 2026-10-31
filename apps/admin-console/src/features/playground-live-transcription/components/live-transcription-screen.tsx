@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryState } from 'nuqs';
 import { toast } from 'sonner';
 import { Label } from '@arcaai/ui/components/shadcn/label';
@@ -60,6 +60,11 @@ const CONNECTION: Record<LiveSttStatus, ConnectionState> = {
 /** Statuses during which starting another session makes no sense. */
 const BUSY_STATUSES: readonly LiveSttStatus[] = ['requesting_mic', 'creating_session', 'connecting', 'streaming', 'reconnecting', 'stopping'];
 
+function formatElapsed(ms: number): string {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
 function ScreenBody() {
   const session = useSession();
   const live = useLiveSttSession();
@@ -84,7 +89,6 @@ function ScreenBody() {
   const [language, setLanguage] = useState<string | null>(null);
 
   const agents = useMemo(() => agentsQuery.data ?? [], [agentsQuery.data]);
-  const selectedAgent = agents.find((agent) => agent.slug === agentSlug) ?? null;
 
   // BUG-014: a pending query that is NOT fetching never resolves, so the
   // skeleton would stand forever. Fold it in with the error case and render
@@ -97,6 +101,15 @@ function ScreenBody() {
   // tenant-bound admins use their home tenant. The WS tenant-claim guard
   // fails closed without this value.
   const tenantId = session.data ? (session.data.effectiveTenantId ?? session.data.user.tenantId) : null;
+
+  const [now, setNow] = useState(() => Date.now());
+  const recording = live.status === 'streaming' && live.session !== null;
+  useEffect(() => {
+    if (!recording) return;
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [recording]);
+  const progressLabel = recording && live.session ? `\u25cf Recording ${formatElapsed(now - live.session.startedAt)}` : undefined;
 
   const busy = BUSY_STATUSES.includes(live.status);
   // No agent is REQUIRED: with none selected the gateway resolves the tenant default.
@@ -124,6 +137,7 @@ function ScreenBody() {
           connection: CONNECTION[live.status],
           disabled: busy ? live.status === 'stopping' : !canStart,
           disabledReason: !busy && !tenantId ? 'Sessions need a tenant scope' : undefined,
+          progressLabel,
           runLabel: 'Start session',
           stopLabel: 'Stop session',
         }}
@@ -172,13 +186,16 @@ function ScreenBody() {
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-          </div>
-        }
-        tabs={
-          <TabsList variant="line">
-              <TabsTrigger value="streaming">Streaming session</TabsTrigger>
+            {/* The hook's start() takes no deviceId, so the mic is read-only: the browser default input. */}
+            <span className="text-muted-foreground text-xs">
+              Mic: <span className="text-foreground">{live.micLabel ?? 'System default'}</span>
+            </span>
+            {busy ? <span className="text-muted-foreground text-xs">Locked while recording</span> : null}
+            <TabsList variant="line" className="ml-auto">
+              <TabsTrigger value="streaming">Streaming</TabsTrigger>
               <TabsTrigger value="batch">Batch upload</TabsTrigger>
-          </TabsList>
+            </TabsList>
+          </div>
         }
         footer={
           // The session-lifecycle line and the session id were already
@@ -199,7 +216,7 @@ function ScreenBody() {
       >
         <div className="py-6">
           <TabsContent value="streaming">
-            <StreamingTab live={live} agentName={selectedAgent?.name ?? null} onStart={handleStart} />
+            <StreamingTab live={live} onStart={handleStart} />
           </TabsContent>
           <TabsContent value="batch">
 <BatchTab agentSlug={agentSlug} language={language} />
