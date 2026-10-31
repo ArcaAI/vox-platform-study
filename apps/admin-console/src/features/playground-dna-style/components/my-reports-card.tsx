@@ -26,6 +26,12 @@ interface ReportGroup {
 }
 
 /** General first, then the departments in the order the doctor's membership list gives them; unknown ids last. */
+/** BUG-059: a report's `currentVersionNumber` counts manual edits (v1 = as generated). */
+function editCountLabel(currentVersionNumber: number): string {
+  const edits = Math.max(0, currentVersionNumber - 1);
+  return edits === 0 ? 'Unedited' : `${edits} ${edits === 1 ? 'edit' : 'edits'}`;
+}
+
 function groupByDepartment(rows: readonly DnaReport[], departments: readonly DnaDepartmentOption[]): ReportGroup[] {
   const byDepartment = new Map<string | null, DnaReport[]>();
   for (const report of rows) {
@@ -180,7 +186,7 @@ export function MyReportsCard({
   } else if (reports.isError) {
     body = <ErrorState title={'Couldn\u2019t load your reports'} error={reports.error} onRetry={() => void reports.refetch()} />;
   } else if (reports.data.length === 0) {
-    body = <EmptyState icon={IconDna} title="No reports yet" description="Generated reports appear here with their version history." />;
+    body = <EmptyState icon={IconDna} title="No reports yet" description="Each generation creates its own report; a report\u2019s version counts your manual edits of it." />;
   } else {
     const rows = [...reports.data].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const renderRow = (report: DnaReport) => {
@@ -200,10 +206,12 @@ export function MyReportsCard({
               isSelected && 'bg-accent',
             )}
           >
-            <span className="font-mono break-all">{report.id}</span>
-            <span className="tabular-nums">v{report.currentVersionNumber}</span>
+            <span className="font-medium">Generated {formatDateTime(report.createdAt, 'datetime')}</span>
+            <span className="text-muted-foreground tabular-nums" title="Version = manual edits of this report; each generation creates a new report">
+              {editCountLabel(report.currentVersionNumber)}
+            </span>
             {report.isLatest ? <Badge variant="secondary">Default</Badge> : null}
-            <span className="text-muted-foreground ml-auto shrink-0">{formatDateTime(report.createdAt, 'date')}</span>
+            <span className="text-muted-foreground ml-auto font-mono text-[11px] break-all">{report.id}</span>
           </button>
           {!report.isLatest ? (
             <Button

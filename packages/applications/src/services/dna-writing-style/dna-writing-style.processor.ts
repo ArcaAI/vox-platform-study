@@ -470,7 +470,10 @@ export class DnaWritingStyleProcessor extends WorkerHost {
         // schema-mismatched response (missing key, extra key, or a value
         // outside its closed vocabulary — e.g. a free sentence smuggled into
         // `sectionOrderPreference`) hard-fails the job; no partial recovery.
-        if (!DnaWritingStyleProcessor.conformsToSchema(parsed, outputSchema)) {
+        if (
+          !DnaWritingStyleProcessor.normaliseSectionOrder(parsed, outputSchema) ||
+          !DnaWritingStyleProcessor.conformsToSchema(parsed, outputSchema)
+        ) {
           this.jobService.notifyFailed(job.data.jobId, 'DNA analysis returned an unparseable or non-conforming response');
           throw new Error('DNA analysis returned an unparseable or non-conforming response');
         }
@@ -1150,6 +1153,50 @@ export class DnaWritingStyleProcessor extends WorkerHost {
     const outputSchema = (promptConfig as Record<string, unknown>).outputSchema;
     if (!outputSchema || typeof outputSchema !== 'object' || Array.isArray(outputSchema)) return null;
     return outputSchema as Record<string, unknown>;
+  }
+
+  /**
+   * BUG-063: repair `sectionOrderPreference` in place so it is a comma-separated HEADING list, or
+   * report failure. Returns false when a non-blank value has no usable heading (job fails closed).
+   *
+   * The model is told "headings only" but writes sentences; the constrained decoder then cuts the
+   * value at `maxLength`, and the renderer's trailing "." produced "(." / "followed by a.". Repair:
+   * drop parenthetical asides and any unbalanced "(" tail, cut at the first sentence end, turn
+   * arrows into commas, strip markup characters, drop a last heading cut by the length cap, and
+   * keep only heading-shaped segments (capitalised, at most 5 words). A value longer than
+   * `maxLength` is left untouched so `conformsToSchema` still rejects it (PHI channel, TASK-700).
+   *
+   */
+  private static normaliseSectionOrder(parsed: unknown, schema: Record<string, unknown>): boolean {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return true;
+    const obj = parsed as Record<string, unknown>;
+    const raw = obj.sectionOrderPreference;
+    if (typeof raw !== 'string' || raw.trim() === '') return true;
+    const props = DnaWritingStyleProcessor.asRecord(schema.properties);
+    const maxLength = DnaWritingStyleProcessor.asRecord(props?.sectionOrderPreference)?.maxLength;
+    if (typeof maxLength === 'number' && raw.length > maxLength) return true;
+    const atCap = typeof maxLength === 'number' && raw.length >= maxLength;
+
+    let text = raw.replace(/\([^()]*\)/g, ' ');
+    const open = text.indexOf('(');
+    if (open !== -1) text = text.slice(0, open);
+    const sentenceEnd = text.search(/\.\s/);
+    if (sentenceEnd !== -1) text = text.slice(0, sentenceEnd);
+    text = text.replace(/->|=>|→/g, ',').replace(/[*_#`|"[\]{}<>]/g, ' ');
+
+    let segments = text
+      .split(/[,;\n]/)
+      .map((segment) =>
+        segment
+          .replace(/\s+/g, ' ')
+          .replace(/[.:\s]+$/, '')
+          .trim(),
+      )
+      .filter((segment) => segment.length > 0);
+    if (atCap) segments = segments.slice(0, -1);
+    const headings = segments.filter((segment) => /^[A-Z]/.test(segment) && segment.split(' ').length <= 5);
+    obj.sectionOrderPreference = [...new Set(headings)].join(', ');
+    return headings.length > 0;
   }
 
   /**

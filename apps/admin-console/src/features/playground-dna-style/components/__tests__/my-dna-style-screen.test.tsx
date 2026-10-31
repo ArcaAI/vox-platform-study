@@ -253,6 +253,20 @@ describe('MyDnaStyleScreen', () => {
     expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
   });
 
+  it('labels each report by its generation and shows the version as an edit count (BUG-059)', async () => {
+    stubDna();
+    renderWithProviders(<MyDnaStyleScreen />);
+
+    const list = await screen.findByRole('list', { name: 'My reports' });
+    const rows = list.querySelectorAll('li');
+    // rep-1 (currentVersionNumber 3) = 2 edits; rep-0 (currentVersionNumber 1) = never edited.
+    expect(rows[0].textContent).toContain('Generated');
+    expect(rows[0].textContent).toContain('2 edits');
+    expect(rows[1].textContent).toContain('Generated');
+    expect(rows[1].textContent).toContain('Unedited');
+    expect(rows[1].textContent).not.toMatch(/\bv1\b/);
+  });
+
   it('renders my style, the report list with the version timeline and the DNA chip (doctor context active)', async () => {
     stubDna();
     renderWithProviders(<MyDnaStyleScreen />);
