@@ -110,6 +110,19 @@ const OLD_VERSIONS: DnaVersion[] = [
   { id: 'ver-1', dnaReportId: 'rep-0', versionNumber: 1, changeReason: 'first pass', createdAt: '2026-06-02T10:00:00.000Z' },
 ];
 
+/** Board 50.4: settings / redaction / scope / erase live in the "Privacy & data" drawer. */
+async function openPrivacy(tab: 'Settings' | 'Redaction' | 'Profile scope' | 'Erase') {
+  if (!screen.queryByRole('dialog')) fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+  const trigger = await screen.findByRole('tab', { name: tab });
+  fireEvent.mouseDown(trigger);
+  fireEvent.click(trigger);
+}
+
+async function closePrivacy() {
+  fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+}
+
 interface RecordedCall {
   url: string;
   method: string;
@@ -317,10 +330,12 @@ describe('MyDnaStyleScreen', () => {
     expect(await screen.findByText('Formal, concise clinical prose.')).toBeDefined();
     const generate = screen.getByRole('button', { name: 'Generate my style' }) as HTMLButtonElement;
     expect(generate.disabled).toBe(true);
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Erase report rep-0' }) as HTMLButtonElement).disabled).toBe(true));
+    await openPrivacy('Settings');
     await waitFor(() => expect((screen.getByRole('switch', { name: 'Use my DNA style' }) as HTMLButtonElement).disabled).toBe(true));
     // Erasure is 403-gated by the same assertActingAsDoctor check.
-    expect((screen.getByRole('button', { name: 'Erase my profile' }) as HTMLButtonElement).disabled).toBe(true);
-    await waitFor(() => expect((screen.getByRole('button', { name: 'Erase report rep-0' }) as HTMLButtonElement).disabled).toBe(true));
+    await openPrivacy('Erase');
+    expect((await screen.findByRole('button', { name: 'Erase my profile' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('drops into the gate state reactively when generate answers 403 (no error toast)', async () => {
@@ -478,6 +493,7 @@ describe('MyDnaStyleScreen', () => {
   it('states that erasing is independent of the on/off toggle', async () => {
     stubDna();
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Erase');
 
     expect(await screen.findByRole('heading', { name: 'Erase my DNA profile' })).toBeDefined();
     // Opting out only stops FUTURE learning — the stored profile keeps being used.
@@ -495,6 +511,7 @@ describe('MyDnaStyleScreen', () => {
       return undefined;
     });
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Erase');
 
     const trigger = (await screen.findByRole('button', { name: 'Erase my profile' })) as HTMLButtonElement;
     await waitFor(() => expect(trigger.disabled).toBe(false));
@@ -533,6 +550,7 @@ describe('MyDnaStyleScreen', () => {
       return undefined;
     });
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Erase');
 
     const trigger = (await screen.findByRole('button', { name: 'Erase my profile' })) as HTMLButtonElement;
     await waitFor(() => expect(trigger.disabled).toBe(false));
@@ -569,6 +587,7 @@ describe('MyDnaStyleScreen', () => {
   it('renders the doctor’s existing redaction rule from GET /my-style/redaction-rules', async () => {
     stubDna();
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Redaction');
 
     expect(await screen.findByRole('heading', { name: 'Redaction rules' })).toBeDefined();
     // Rule seeded ⇒ the enable switch is on and the pattern is shown.
@@ -589,6 +608,7 @@ describe('MyDnaStyleScreen', () => {
       return undefined;
     });
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Redaction');
 
     // Empty set ⇒ toggle off; turn redaction on, then add + fill a rule.
     const toggle = (await screen.findByRole('switch', { name: 'Enable redaction rules' })) as HTMLButtonElement;
@@ -620,6 +640,7 @@ describe('MyDnaStyleScreen', () => {
       return undefined;
     });
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Redaction');
 
     const toggle = (await screen.findByRole('switch', { name: 'Enable redaction rules' })) as HTMLButtonElement;
     await waitFor(() => expect(toggle.getAttribute('data-state')).toBe('unchecked'));
@@ -663,20 +684,22 @@ describe('MyDnaStyleScreen', () => {
 
   it('has no axe violations (light theme) with the redaction editor mounted', async () => {
     stubDna();
-    const { container } = renderWithProviders(<MyDnaStyleScreen />);
+    renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Redaction');
     await screen.findByRole('heading', { name: 'Redaction rules' });
     await screen.findByLabelText('Pattern');
-    expect(await axe(container)).toHaveNoViolations();
+    expect(await axe(await screen.findByRole('dialog'))).toHaveNoViolations();
   });
 
   it('has no axe violations (dark theme) with the redaction editor mounted', async () => {
     document.documentElement.classList.add('dark');
     try {
       stubDna();
-      const { container } = renderWithProviders(<MyDnaStyleScreen />);
+      renderWithProviders(<MyDnaStyleScreen />);
+      await openPrivacy('Redaction');
       await screen.findByRole('heading', { name: 'Redaction rules' });
       await screen.findByLabelText('Pattern');
-      expect(await axe(container)).toHaveNoViolations();
+      expect(await axe(await screen.findByRole('dialog'))).toHaveNoViolations();
     } finally {
       document.documentElement.classList.remove('dark');
     }
@@ -690,6 +713,7 @@ describe('MyDnaStyleScreen', () => {
       return undefined;
     });
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Settings');
 
     const toggle = (await screen.findByRole('switch', { name: 'Use my DNA style' })) as HTMLButtonElement;
     await waitFor(() => expect(toggle.getAttribute('data-state')).toBe('checked'));
@@ -820,6 +844,7 @@ describe('MyDnaStyleScreen — department profiles (TASK-1102)', () => {
   it('explains the order profiles apply in, and that the DNA switch is global', async () => {
     stubDna();
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Profile scope');
     const scope = await screen.findByRole('region', { name: 'Which profile' });
     const steps = within(scope)
       .getAllByRole('listitem')
@@ -837,17 +862,21 @@ describe('MyDnaStyleScreen — department profiles (TASK-1102)', () => {
   it('generates the GENERAL profile by default and a department profile when one is chosen', async () => {
     const calls = stubDna();
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Profile scope');
     const scope = (await screen.findByLabelText('Build the profile for')) as HTMLSelectElement;
     expect(scope.value).toBe('');
     await waitFor(() => expect(within(scope).getByRole('option', { name: 'Surgery' })).toBeDefined());
+    await closePrivacy();
     const generate = screen.getByRole('button', { name: 'Generate my style' }) as HTMLButtonElement;
     await waitFor(() => expect(generate.disabled).toBe(false));
     fireEvent.click(generate);
     await waitFor(() => expect(calls.some((call) => call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/generate')).toBe(true));
     expect(calls.find((call) => call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/generate')?.body).toEqual({});
 
-    fireEvent.change(scope, { target: { value: 'dept-surg' } });
-    fireEvent.click(generate);
+    await openPrivacy('Profile scope');
+    fireEvent.change((await screen.findByLabelText('Build the profile for')) as HTMLSelectElement, { target: { value: 'dept-surg' } });
+    await closePrivacy();
+    fireEvent.click(screen.getByRole('button', { name: 'Generate my style' }));
     await waitFor(() => expect(calls.filter((call) => call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/generate')).toHaveLength(2));
     expect(calls.filter((call) => call.method === 'POST' && pathnameOf(call) === '/api/hope/dna-writing-styles/generate')[1]?.body).toEqual({ departmentId: 'dept-surg' });
   });
@@ -859,9 +888,11 @@ describe('MyDnaStyleScreen — department profiles (TASK-1102)', () => {
         : undefined,
     );
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Profile scope');
     const scope = (await screen.findByLabelText('Build the profile for')) as HTMLSelectElement;
     await waitFor(() => expect(within(scope).getByRole('option', { name: 'Surgery' })).toBeDefined());
     fireEvent.change(scope, { target: { value: 'dept-surg' } });
+    await closePrivacy();
     const generate = screen.getByRole('button', { name: 'Generate my style' }) as HTMLButtonElement;
     await waitFor(() => expect(generate.disabled).toBe(false));
     fireEvent.click(generate);
@@ -877,9 +908,11 @@ describe('MyDnaStyleScreen — department profiles (TASK-1102)', () => {
       return undefined;
     });
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Profile scope');
     const scope = (await screen.findByLabelText('Build the profile for')) as HTMLSelectElement;
     await waitFor(() => expect(within(scope).getByRole('option', { name: 'Surgery' })).toBeDefined());
     fireEvent.change(scope, { target: { value: 'dept-surg' } });
+    await closePrivacy();
     fireEvent.click(await screen.findByRole('button', { name: 'Add sample' }));
     fireEvent.change(screen.getByLabelText(/Writing sample/), { target: { value: 'A surgical follow-up note.' } });
     fireEvent.change(screen.getByLabelText(/Written at/), { target: { value: '2026-08-01T09:00' } });
@@ -913,6 +946,7 @@ describe('MyDnaStyleScreen — department profiles (TASK-1102)', () => {
     DEPARTMENTS = [];
     stubDna();
     renderWithProviders(<MyDnaStyleScreen />);
+    await openPrivacy('Profile scope');
     const scope = await screen.findByRole('region', { name: 'Which profile' });
     expect(within(scope).queryByLabelText('Build the profile for')).toBeNull();
     expect(within(scope).getAllByRole('listitem').length).toBeGreaterThan(0);
