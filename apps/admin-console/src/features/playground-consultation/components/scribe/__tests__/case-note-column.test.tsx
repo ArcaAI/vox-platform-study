@@ -596,6 +596,19 @@ describe('CaseNoteColumn — TASK-932 pre-summary panel', () => {
     expect(screen.queryByText(/^unavailable$/i)).toBeNull();
   });
 
+  it('BUG-057 OD-2: a linked previous visit with no saved note says so, neither benign nor a failure', async () => {
+    const { container } = render(
+      <CaseNoteColumn
+        {...baseProps({ isRevisit: true, preSummary: { status: 'degraded', content: null, error: 'previous_visit_no_note', agentSlug: null, updatedAt: null } })}
+      />,
+    );
+    expect(screen.getByText('The previous visit has no saved note.')).toBeTruthy();
+    expect(screen.getByText(/^no saved note$/i)).toBeTruthy();
+    expect(screen.queryByText(/nothing to summarise/i)).toBeNull();
+    expect(screen.queryByText(/^unavailable$/i)).toBeNull();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it('a real failure says so, and never leaves the clinician looking at a skeleton', () => {
     render(
       <CaseNoteColumn {...baseProps({ preSummary: { status: 'degraded', content: null, error: 'warm_start_unwired', agentSlug: null, updatedAt: null } })} />,

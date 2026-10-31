@@ -17,6 +17,7 @@
  * | code | what it means |
  * |---|---|
  * | `no_case_notes` | the ordinary case, not a fault: a first-ever visit has no prior record |
+ * | `previous_visit_no_note` | BUG-057 OD-2 — a revisit names a previous visit that has no saved note |
  * | `context_overflow` | the prompt did not fit the model's context window |
 | `kv_exhausted` | TASK-1059 — the prompt fit, but the engine's SHARED KV cache was exhausted by concurrent slots |
  * | `text_unavailable` | the TEXT service could not be reached, or answered 5xx |
@@ -93,8 +94,16 @@ export const LIVE_DEGRADE_REDACTION_UNAVAILABLE = 'redaction_unavailable';
  */
 export const LIVE_DEGRADE_KV_EXHAUSTED = 'kv_exhausted';
 
+/**
+ * BUG-057 (OD-2, 2026-10-31, Tap Huynh) — the revisit names a previous visit, and neither that visit
+ * nor its ancestors have a saved note to summarise. Not a fault, and not `no_case_notes` either: the
+ * clinician linked a visit, so "nothing to summarise" would read as the link being ignored.
+ */
+export const PREVIOUS_VISIT_NO_NOTE = 'previous_visit_no_note';
+
 export const LIVE_DEGRADE_CODES = Object.freeze([
   'no_case_notes',
+  PREVIOUS_VISIT_NO_NOTE,
   'context_overflow',
   LIVE_DEGRADE_KV_EXHAUSTED,
   'text_unavailable',
@@ -129,6 +138,7 @@ export const TRANSIENT_LIVE_DEGRADE_CODES: ReadonlySet<string> = new Set([
 const BARE_CODE = /^[a-z][a-z0-9_]*$/;
 
 const NO_CASE_NOTES = /no case notes/i;
+const NO_PREVIOUS_VISIT_NOTE = /previous visit has no saved note/i;
 /** Context-window wording across the providers we front, plus the size/length forms they use. */
 const CONTEXT_OVERFLOW =
   /context[ _-]?(window|length|size)|exceeds? the (model'?s? )?context|too (long|many tokens)|maximum context|prompt is too large/i;
@@ -260,6 +270,7 @@ export function degradeCode(error: unknown, fallback: string, hint?: KvBudgetHin
   if (/\bEGRESS_REDACTION_UNAVAILABLE\b/.test(codes)) return LIVE_DEGRADE_REDACTION_UNAVAILABLE;
   if (/CONTEXT_WINDOW_EXCEEDED/i.test(codes)) return isKvExhaustion(hint) ? LIVE_DEGRADE_KV_EXHAUSTED : 'context_overflow';
   if (GUARDRAIL_UNAVAILABLE.test(`${codes} ${message}`)) return 'text_unavailable';
+  if (NO_PREVIOUS_VISIT_NOTE.test(message)) return PREVIOUS_VISIT_NO_NOTE;
   if (NO_CASE_NOTES.test(message)) return 'no_case_notes';
   if (CONTEXT_OVERFLOW.test(haystack)) return 'context_overflow';
   if (TIMEOUT.test(haystack)) return 'timeout';

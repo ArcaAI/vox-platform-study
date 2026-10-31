@@ -221,6 +221,78 @@ export async function resolveSameDayPrequel(
 }
 
 // =================================================================================================
+// BUG-057 — the previous visits a revisit names, for its pre-summary
+// =================================================================================================
+
+/** What {@link resolvePreviousVisitChain} found. */
+export interface PreviousVisitChain {
+  /** One record per earlier-day ancestor with a note, the named parent first (newest first). */
+  records: string[];
+  /** Whether the named parent itself has a note — same day or not. */
+  namedParentHasNote: boolean;
+}
+
+const NO_CHAIN: PreviousVisitChain = Object.freeze({ records: [], namedParentHasNote: false });
+
+/**
+ * BUG-057 (OD-1, 2026-10-31, Tap Huynh) — the notes of the visits a revisit is chained to: the named
+ * parent's authoritative note, then each ancestor's, up `parentConsultationId` at most
+ * {@link SAME_DAY_PREQUEL_MAX_DEPTH} hops. The walk stops where {@link resolveSameDayPrequel}'s does —
+ * another patient or tenant, a cycle, an unreadable row — but NOT at an earlier day.
+ *
+ * A same-day ancestor is walked past but not rendered: {@link resolveSameDayPrequel} carries it under
+ * its own heading. Each record is `<YYYY-MM-DD> · Previous visit|Earlier visit · status <s>` then the
+ * uncited note, the `previous_case_notes_summary` record shape (`previousVisitRecords`), so the
+ * pre-summary budget trims whole records, oldest first. Never throws.
+ */
+export async function resolvePreviousVisitChain(
+  readers: SameDayPrequelReaders,
+  subject: SameDayPrequelSubject | null | undefined,
+): Promise<PreviousVisitChain> {
+  const consultations = readers.consultationRepository;
+  const notes = readers.contextItemRepository;
+  if (!subject?.parentConsultationId || !consultations || !notes) return NO_CHAIN;
+
+  try {
+    const records: string[] = [];
+    let namedParentHasNote = false;
+    const visited = new Set<string>([subject.id]);
+    let current: SameDayPrequelSubject = subject;
+    for (let depth = 0; depth < SAME_DAY_PREQUEL_MAX_DEPTH; depth += 1) {
+      const parentId = current.parentConsultationId;
+      if (!parentId || visited.has(parentId)) break;
+      visited.add(parentId);
+      // swallow-ok: an unreadable ancestor ends the walk; the chain is supplementary prompt context
+      const parent = (await consultations.findById(parentId).catch(() => null)) as SameDayPrequelSubject | null;
+      if (!parent || parent.id === subject.id || !isSameChain(subject, parent)) break;
+      const note = await selectCarriedNoteText(notes, parent.id);
+      if (depth === 0) namedParentHasNote = note !== null;
+      if (note && !isSameDaySibling(subject, parent)) records.push(renderChainRecord(parent, note, depth === 0));
+      current = parent;
+    }
+    return { records, namedParentHasNote };
+  } catch {
+    // PHI-safe by construction: nothing about the failure is carried.
+    return NO_CHAIN;
+  }
+}
+
+/** Same patient and same tenant — each side must STATE the patient; absence is never equality. */
+function isSameChain(subject: SameDayPrequelSubject, candidate: SameDayPrequelSubject): boolean {
+  if (!subject.patientId || !candidate.patientId || subject.patientId !== candidate.patientId) return false;
+  return !(subject.tenantId && candidate.tenantId && subject.tenantId !== candidate.tenantId);
+}
+
+function renderChainRecord(ancestor: SameDayPrequelSubject, note: string, named: boolean): string {
+  const heading = [
+    dayOf(ancestor.appointmentDate) ?? dayOf(ancestor.createdAt) ?? 'date unknown',
+    named ? 'Previous visit' : 'Earlier visit',
+    `status ${ancestor.status ? String(ancestor.status) : 'unknown'}`,
+  ].join(' · ');
+  return `${heading}\n${note}`;
+}
+
+// =================================================================================================
 // TASK-1068 D-1 — the consultation's OWN earlier encounters
 // =================================================================================================
 
