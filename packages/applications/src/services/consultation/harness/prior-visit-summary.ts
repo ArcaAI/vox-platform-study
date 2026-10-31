@@ -9,8 +9,12 @@
  * ({@link selectAuthoritativeNoteText}) that both the prior-visit carry-forward and the same-day
  * prequel (`same-day-prequel.ts`) pick a consultation's note with, so the two can never disagree
  * about which of a visit's notes is "the" note.
+ *
+ * BUG-413 — a note CARRIED into another consultation's prompt goes through
+ * {@link selectCarriedNoteText}, which drops its citation labels.
  */
 import { ContextItemType } from '@arcaai/domains';
+import { stripCitationLabels } from '@arcaai/types';
 
 /** The one repository read {@link selectAuthoritativeNoteText} needs — `ContextItemRepository.findByType`. */
 export interface AuthoritativeNoteReader {
@@ -41,4 +45,18 @@ export async function selectAuthoritativeNoteText(reader: AuthoritativeNoteReade
     return newest.content!.trim();
   }
   return null;
+}
+
+/**
+ * BUG-413 — {@link selectAuthoritativeNoteText} for a note carried into ANOTHER consultation's prompt
+ * (prior-visit carry-forward, same-day prequel), with its citation labels removed.
+ *
+ * Labels are per consultation: the earlier visit's `[S4 E1]` names its own segment 4, which in the
+ * later visit is a different utterance, and a model reuses the labels it is shown. Carried-over facts
+ * are therefore uncited (owner decision OD-1, 2026-10-31); only the current consultation's transcript
+ * is cited. The read model keeps the stored note as it is, so it reads {@link selectAuthoritativeNoteText}.
+ */
+export async function selectCarriedNoteText(reader: AuthoritativeNoteReader, consultationId: string): Promise<string | null> {
+  const note = await selectAuthoritativeNoteText(reader, consultationId);
+  return note ? stripCitationLabels(note).trim() || null : null;
 }

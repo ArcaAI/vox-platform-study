@@ -20,7 +20,8 @@
  *
  * Each ancestor's note is chosen by the SAME authority order the prior-visit carry-forward uses
  * (signed > clinician-modified > raw) through the ONE shared selection,
- * {@link selectAuthoritativeNoteText}. An ancestor with no note yet contributes no block.
+ * {@link selectAuthoritativeNoteText}, without its citation labels ({@link selectCarriedNoteText},
+ * BUG-413). An ancestor with no note yet contributes no block.
  *
  * ## Unconditional, and never throws
  *
@@ -39,7 +40,7 @@ import {
   CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_KEY,
   isValidTimeZone,
 } from '../../settings-registry/descriptors/consultation-appointment-day.descriptors';
-import { selectAuthoritativeNoteText, type AuthoritativeNoteReader } from './prior-visit-summary';
+import { selectCarriedNoteText, type AuthoritativeNoteReader } from './prior-visit-summary';
 
 /** How many ancestors the walk visits at most. */
 export const SAME_DAY_PREQUEL_MAX_DEPTH = 5;
@@ -206,7 +207,8 @@ export async function resolveSameDayPrequel(
     const blocks: string[] = [];
     // Collected nearest-first; rendered oldest-first so the day reads in order.
     for (const ancestor of ancestors.reverse()) {
-      const note = await selectAuthoritativeNoteText(notes, ancestor.id);
+      // BUG-413 — uncited: the ancestor's labels name ITS segments, not this consultation's.
+      const note = await selectCarriedNoteText(notes, ancestor.id);
       if (note) blocks.push(renderBlock(ancestor, note, timeZone));
     }
     const summary = blocks.join('\n\n');
