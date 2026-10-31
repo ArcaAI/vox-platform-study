@@ -173,21 +173,7 @@ export interface TextStreamFrame {
   data?: Record<string, unknown> | null;
 }
 
-// ─── Guardrails + NER tabs (verbatim upstream shapes) ───
-
-export const GUARDRAIL_TYPES = ['content_safety', 'pii_detection', 'prompt_injection', 'comprehensive'] as const;
-export type GuardrailType = (typeof GUARDRAIL_TYPES)[number];
-
-/** Guardrail service `POST /api/guardrail/analyze` verdict (proxied verbatim). */
-export interface GuardrailAnalysis {
-  safe: boolean;
-  issues: string[];
-  confidence: number;
-  processing_time_ms?: number;
-  request_id?: string;
-  timestamp?: string;
-  error?: string | null;
-}
+// ─── NER tab (verbatim upstream shapes) ───
 
 /** NLP token-classification entity (proxied verbatim). */
 export interface NerEntity {

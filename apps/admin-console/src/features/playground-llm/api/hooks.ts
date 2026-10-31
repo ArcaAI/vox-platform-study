@@ -3,9 +3,9 @@
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { cancelTask, generateAssembled, generateText, getTask, listGuardrailProviders, listPromptTemplates, listProviders } from './client';
 import { screenWithEffectiveRules } from './guardrail-screen-client';
-import { analyzeGuardrail, extractEntities } from './inference-client';
+import { extractEntities } from './inference-client';
 import { playgroundLlmKeys } from './keys';
-import type { AssembledGenerateRequest, EffectiveRulesScreenRequest, GenerateTextRequest, GuardrailType, ListPromptTemplatesParams } from './types';
+import type { AssembledGenerateRequest, EffectiveRulesScreenRequest, GenerateTextRequest, ListPromptTemplatesParams } from './types';
 
 export function useTextProviders(tenantKey?: string) {
   return useQuery({ queryKey: playgroundLlmKeys.providers(tenantKey), queryFn: () => listProviders(tenantKey) });
@@ -61,11 +61,6 @@ export function useGenerateAssembled() {
 
 export function useCancelTask() {
   return useMutation({ mutationFn: (taskId: string) => cancelTask(taskId) });
-}
-
-/** Guardrails tab: content-safety / PII / prompt-injection analysis. */
-export function useAnalyzeGuardrail() {
-  return useMutation({ mutationFn: (body: { text: string; guardrailType?: GuardrailType }) => analyzeGuardrail(body) });
 }
 
 /** NER tab: medical entity extraction (token classification). */

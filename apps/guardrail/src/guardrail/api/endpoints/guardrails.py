@@ -68,6 +68,15 @@ class GuardrailResponse(BaseModel):
     request_id: str = Field(..., description="Request ID for tracking")
     timestamp: str = Field(..., description="Analysis timestamp")
     error: str | None = Field(None, description="Error message if analysis failed")
+    confidence_kind: str | None = Field(
+        default=None,
+        description="'score' when `score` is a real model confidence, 'categorical' when "
+        "`confidence` only encodes the verdict (1.0 clean / 0.0 flagged)",
+    )
+    score: float | None = Field(
+        None, description="Real model confidence behind the verdict, if any"
+    )
+    pii_labels: list[str] | None = Field(default=None, description="Distinct PII labels that fired")
 
 
 class BatchGuardrailRequest(BaseModel):
@@ -128,6 +137,9 @@ async def analyze_content(
         request_id=request.request_id or f"req_{int(time.time() * 1000)}",
         timestamp=datetime.now(UTC).isoformat(),
         error=result.get("error"),
+        confidence_kind=result.get("confidence_kind"),
+        score=result.get("score"),
+        pii_labels=result.get("pii_labels"),
     )
 
 
@@ -171,7 +183,9 @@ async def analyze_batch(
     responses = []
     for i, result in enumerate(results):
         if isinstance(result, Exception):
-            logger.error("guardrail.analyze_batch.item_undetermined", error_type=type(result).__name__)
+            logger.error(
+                "guardrail.analyze_batch.item_undetermined", error_type=type(result).__name__
+            )
             responses.append(
                 GuardrailResponse(
                     safe=False,  # FAIL-CLOSED: no verdict is not a pass
@@ -181,6 +195,9 @@ async def analyze_batch(
                     request_id=f"{request.request_id or 'batch'}_{i}",
                     timestamp=datetime.now(UTC).isoformat(),
                     error=type(result).__name__,
+                    confidence_kind=None,
+                    score=None,
+                    pii_labels=None,
                 )
             )
         else:
@@ -193,6 +210,9 @@ async def analyze_batch(
                     request_id=f"{request.request_id or 'batch'}_{i}",
                     timestamp=datetime.now(UTC).isoformat(),
                     error=result.get("error"),
+                    confidence_kind=result.get("confidence_kind"),
+                    score=result.get("score"),
+                    pii_labels=result.get("pii_labels"),
                 )
             )
 

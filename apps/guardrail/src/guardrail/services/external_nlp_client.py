@@ -95,6 +95,9 @@ class PiiSpan:
     start: int
     end: int
     score: float
+    #: False when nlp sent no score for the span (``score`` is then a 0.0 placeholder,
+    #: not a model confidence). Redaction ignores it.
+    has_score: bool = True
 
 
 def _parse_scores(blob: Any, labels: dict[str, Any]) -> dict[str, dict[str, float]]:
@@ -375,6 +378,7 @@ class NlpGuardClient:
                         start=int(entity["start"]),
                         end=int(entity["end"]),
                         score=float(entity.get("score", 0.0)),
+                        has_score=isinstance(entity.get("score"), (int, float)),
                     )
                 )
             except (KeyError, TypeError, ValueError) as exc:

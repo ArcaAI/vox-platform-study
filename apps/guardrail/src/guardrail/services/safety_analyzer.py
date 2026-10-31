@@ -303,6 +303,7 @@ class SafetyAnalyzer:
         ran_something = False
         #: A REAL model score backing the verdict (PII span confidence), else None.
         score: float | None = None
+        pii_labels: list[str] = []
 
         tasks: Any = self.policy.tasks_for(guardrail_type)
         if self._injection is not None:
@@ -339,13 +340,16 @@ class SafetyAnalyzer:
             ran_something = True
             if entities:
                 safe = False
-                # Name the label that fired (BUG-061) so a reader can see WHY; the spans
-                # themselves are untouched, so `/guardrail/redact` is unaffected.
-                issues.extend(f"pii_detected:{entity.label}" for entity in entities)
+                # The public `issues` string stays `pii_detected`; WHICH labels fired rides in
+                # the additive `pii_labels` (BUG-061). The spans are untouched, so
+                # `/guardrail/redact` is unaffected.
+                issues.append("pii_detected")
+                pii_labels = list(dict.fromkeys(str(entity.label) for entity in entities))
                 span_scores = [
                     float(entity.score)
                     for entity in entities
-                    if isinstance(getattr(entity, "score", None), (int, float))
+                    if getattr(entity, "has_score", True)
+                    and isinstance(getattr(entity, "score", None), (int, float))
                 ]
                 if span_scores:
                     score = max(span_scores)
@@ -370,6 +374,7 @@ class SafetyAnalyzer:
             # real model confidence or None; consumers display it, never `confidence`.
             "confidence_kind": "score" if score is not None else "categorical",
             "score": score,
+            "pii_labels": pii_labels,
         }
 
     async def batch_analyze(
