@@ -811,4 +811,52 @@ describe('PlaygroundLlmScreen', () => {
     });
   });
 
+
+  describe('board 50.5 layout (TASK-1109 conformance)', () => {
+    it('lays the text tab out as setup rail · prompt over output · inspector', async () => {
+      stubLlm();
+      renderWithProviders(<PlaygroundLlmScreen />);
+      await screen.findByLabelText('Provider');
+      const rail = screen.getByRole('region', { name: 'Setup' });
+      const inspector = screen.getByRole('region', { name: 'Inspector' });
+      expect(within(rail).getByLabelText('Provider')).toBeDefined();
+      expect(within(rail).getByLabelText('Temperature')).toBeDefined();
+      expect(within(rail).queryByLabelText(/^Prompt/)).toBeNull();
+      expect(within(inspector).getByText((_, element) => element?.textContent === 'model gpt-5')).toBeDefined();
+    });
+
+    it('keeps the raw request collapsed until asked, then shows the last body sent', async () => {
+      stubLlm((call, parsed) => {
+        if (parsed.pathname === '/api/hope/admin/text-generations/generate' && call.method === 'POST') return Response.json(SYNC_RESULT);
+        return undefined;
+      });
+      renderWithProviders(<PlaygroundLlmScreen />);
+      await screen.findByLabelText('Provider');
+      fireEvent.click(screen.getByRole('switch', { name: /Streaming mode/ }));
+      await generateWithPrompt('Raw body check');
+      const toggle = await screen.findByRole('button', { name: 'Show raw request' });
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      fireEvent.click(toggle);
+      expect(await screen.findByText(/"prompt": "Raw body check"/)).toBeDefined();
+    });
+
+    it('passes a tokens · elapsed progress label to the header while streaming', async () => {
+      stubLlm((call, parsed) => {
+        if (parsed.pathname === '/api/hope/admin/text-generations/generate' && call.method === 'POST') return Response.json(STREAM_ACK);
+        return undefined;
+      });
+      renderWithProviders(<PlaygroundLlmScreen />);
+      await screen.findByLabelText('Provider');
+      await generateWithPrompt('Progress');
+      await waitFor(() => expect(FakeEventSource.instances).toHaveLength(1));
+      const source = FakeEventSource.instances[0];
+      act(() => {
+        source.open();
+        source.emit('chunk', chunk('a'));
+        source.emit('chunk', chunk('b'));
+        source.emit('chunk', chunk('c'));
+      });
+      expect(await screen.findByText(/^3 tokens · \d+s$/)).toBeDefined();
+    });
+  });
 });

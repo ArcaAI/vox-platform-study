@@ -80,21 +80,12 @@ function SwitchRow({
   );
 }
 
-export function PromptEditorCard({
-  form,
-  onPatch,
-  providers,
-  providersLoading,
-  selectedProvider,
-  selectedModel,
-  onProviderChange,
-  onModelChange,
-  canPinModel,
-  canDebug,
-  sourceHint,
-}: PromptEditorCardProps) {
-  const activeProvider = providers?.find((provider) => provider.name === selectedProvider);
-
+/**
+ * Board 50.5 — the centre-top prompt: the text the run sends. In assembled
+ * mode the context source (a message or context item IDs) sits here too,
+ * because it is the input the server assembles around.
+ */
+export function PromptEditorCard({ form, onPatch, sourceHint }: Pick<PromptEditorCardProps, 'form' | 'onPatch' | 'sourceHint'>) {
   return (
     <Card className="gap-4">
       <CardHeader>
@@ -123,18 +114,74 @@ export function PromptEditorCard({
           />
         </div>
 
+        {form.assembled ? (
+          <div className="flex flex-col gap-4 border-t pt-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="llm-message">Message</Label>
+              <Textarea
+                id="llm-message"
+                value={form.message}
+                onChange={(event) => onPatch({ message: event.target.value })}
+                placeholder="Ad-hoc message to assemble around…"
+                className="min-h-20 resize-none font-mono text-sm"
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="llm-context-ids">Context item IDs</Label>
+              <Input
+                id="llm-context-ids"
+                value={form.contextItemIds}
+                onChange={(event) => onPatch({ contextItemIds: event.target.value })}
+                placeholder="ctx-1, ctx-2 (comma-separated)"
+              />
+              <p className={sourceHint ? 'text-warning-strong text-xs' : 'text-muted-foreground text-xs'}>
+                {sourceHint ?? 'Exactly one context source: a message or context item IDs.'}
+              </p>
+            </div>
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * Board 50.5 — the left setup rail: provider/model, template, parameters,
+ * reasoning, mode switches and the assembled-mode options.
+ */
+export function SetupRailCard({
+  form,
+  onPatch,
+  providers,
+  providersLoading,
+  selectedProvider,
+  selectedModel,
+  onProviderChange,
+  onModelChange,
+  canPinModel,
+  canDebug,
+}: Omit<PromptEditorCardProps, 'sourceHint'>) {
+  const activeProvider = providers?.find((provider) => provider.name === selectedProvider);
+
+  return (
+    <Card className="gap-4">
+      <CardHeader>
+        <CardTitle>Setup</CardTitle>
+        <CardDescription>Model, parameters and mode for the next run</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
         {!canPinModel ? (
           <p className="text-muted-foreground rounded-md border border-dashed p-3 text-sm">
             The model is selected by this tenant’s TEXT_GENERATION agent. Pinning a provider and model is reserved to platform
             administrators.
           </p>
         ) : providersLoading ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3">
             <Skeleton className="h-9 w-full" />
             <Skeleton className="h-9 w-full" />
           </div>
         ) : providers && providers.length > 0 ? (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3">
             <div className="flex flex-col gap-2">
               <Label htmlFor="llm-provider">Provider</Label>
               <NativeSelect id="llm-provider" value={selectedProvider} onChange={(event) => onProviderChange(event.target.value)}>
@@ -172,7 +219,7 @@ export function PromptEditorCard({
           </p>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3">
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="llm-temperature">Temperature</Label>
@@ -221,7 +268,7 @@ export function PromptEditorCard({
 
         {form.assembled ? (
           <div className="flex flex-col gap-4 border-t pt-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="llm-assembled-type">Type</Label>
                 <NativeSelect
@@ -245,29 +292,7 @@ export function PromptEditorCard({
                 </NativeSelect>
               </div>
             </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="llm-message">Message</Label>
-              <Textarea
-                id="llm-message"
-                value={form.message}
-                onChange={(event) => onPatch({ message: event.target.value })}
-                placeholder="Ad-hoc message to assemble around…"
-                className="min-h-20 resize-none font-mono text-sm"
-              />
-            </div>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="llm-context-ids">Context item IDs</Label>
-              <Input
-                id="llm-context-ids"
-                value={form.contextItemIds}
-                onChange={(event) => onPatch({ contextItemIds: event.target.value })}
-                placeholder="ctx-1, ctx-2 (comma-separated)"
-              />
-              <p className={sourceHint ? 'text-warning-strong text-xs' : 'text-muted-foreground text-xs'}>
-                {sourceHint ?? 'Exactly one context source: a message or context item IDs.'}
-              </p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="llm-template-id">Template</Label>
                 <TemplatePicker id="llm-template-id" value={form.templateId} onChange={(templateId) => onPatch({ templateId })} />
@@ -325,7 +350,7 @@ function ReasoningControl({
   const showSupport = support && form.reasoningMode !== 'inherit';
   return (
     <div className="flex flex-col gap-3 border-t pt-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3">
         <div className="flex flex-col gap-2">
           <Label htmlFor="llm-reasoning-mode">Reasoning / thinking</Label>
           <NativeSelect

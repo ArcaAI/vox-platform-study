@@ -23,8 +23,10 @@
  * `StatusFooter`; header/tabs stay width-matched to the 1440px work canvas.
  */
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { Button } from '@arcaai/ui/components/shadcn/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@arcaai/ui/components/shadcn/collapsible';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { useSession } from '@/shared/auth';
@@ -41,7 +43,7 @@ import { useTaskStream } from '../api/use-task-stream';
 import type { TaskStreamState } from '../api/use-task-stream';
 import { OutputPane, runStateFromGenerateError, runStateFromGenerateResult } from './output-pane';
 import type { RunState } from './output-pane';
-import { PromptEditorCard } from './prompt-editor-card';
+import { PromptEditorCard, SetupRailCard } from './prompt-editor-card';
 import type { LlmFormState } from './prompt-editor-card';
 import { ProvidersCard } from './providers-card';
 
@@ -108,7 +110,7 @@ function RequestSummaryStrip({
     </span>
   );
   return (
-    <div className="bg-card text-foreground flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-3 py-2 font-mono text-xs">
+    <div className="bg-card text-foreground flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border px-3 py-2 font-mono text-xs break-all">
       {providersLoading ? (
         <Skeleton className="h-4 w-48" />
       ) : pinned ? (
@@ -201,6 +203,49 @@ function footerStatus(run: RunState, stream: TaskStreamState, isPending: boolean
   }
 }
 
+/** Board 50.5 inspector — the exact body of the last request, collapsed by default. */
+function RawRequest({ request }: { request: LlmRequest | null }) {
+  const [open, setOpen] = useState(false);
+  if (!request) return null;
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} className="bg-card flex flex-col gap-2 rounded-md border p-3">
+      <CollapsibleTrigger asChild>
+        <Button variant="ghost" size="sm" className="self-start">
+          {open ? 'Hide raw request' : 'Show raw request'}
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <p className="text-muted-foreground mb-1 font-mono text-xs">
+          POST {request.assembled ? 'text-generations/generate/assembled' : 'text-generations/generate'}
+        </p>
+        <pre className="bg-muted max-h-80 overflow-auto rounded-md p-2 font-mono text-xs whitespace-pre-wrap">
+          {JSON.stringify(request.body, null, 2)}
+        </pre>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/** Whole seconds since `startedAt` while `live`; ticks once a second. */
+function useElapsedSeconds(startedAt: number | null, live: boolean): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!live) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [live, startedAt]);
+  if (startedAt === null) return null;
+  return Math.max(0, Math.round((now - startedAt) / 1000));
+}
+
+/** Header status (board 50.5): tokens · elapsed while a stream runs. */
+function progressLabel(run: RunState, stream: TaskStreamState, elapsed: number | null): string | undefined {
+  if (run.kind !== 'stream' || elapsed === null) return undefined;
+  if (stream.status !== 'streaming' && stream.status !== 'done') return undefined;
+  const tokens = stream.usage?.completion_tokens ?? stream.chunkCount;
+  return `${tokens} tokens \u00b7 ${elapsed}s`;
+}
+
 export function PlaygroundLlmScreen() {
   return (
     <WorkingTenantGate
@@ -259,9 +304,11 @@ function PlaygroundLlmBody() {
   // provider/model line, so the read must be reactive.
   const [lastRequest, setLastRequest] = useState<LlmRequest | null>(null);
   const isPending = generateMutation.isPending || assembledMutation.isPending;
+  const [startedAt, setStartedAt] = useState<number | null>(null);
 
   const runRequest = (request: LlmRequest) => {
     setLastRequest(request);
+    setStartedAt(Date.now());
     const handleSuccess = (outcome: AssembledGenerateResponse) => {
       if (isStreamingAck(outcome)) setRun({ kind: 'stream', taskId: outcome.task_id });
       // TASK-1050: a warn keeps the generation and carries its notices (banner above the output).
@@ -352,6 +399,7 @@ function PlaygroundLlmBody() {
   // (not cancellable), a stream is live (Stop cancels the task).
   const streamLive = run.kind === 'stream' && (stream.status === 'connecting' || stream.status === 'streaming');
   const running = isPending || streamLive;
+  const elapsed = useElapsedSeconds(startedAt, running);
   const connection: ConnectionState = isPending || stream.status === 'connecting' ? 'connecting' : streamLive ? 'live' : run.kind === 'stream' && stream.status === 'error' && !recovered ? 'error' : 'idle';
 
   const handleRefreshCatalogs = () => {
@@ -369,6 +417,7 @@ function PlaygroundLlmBody() {
           onRun: handleGenerate,
           onStop: handleCancel,
           connection,
+          progressLabel: progressLabel(run, stream, elapsed),
           disabled: running ? !streamLive || cancelMutation.isPending : !canGenerate,
           disabledReason: running ? undefined : !canGenerate ? (form.assembled ? 'Provide exactly one context source' : 'Write a prompt first') : undefined,
         }}
@@ -390,19 +439,10 @@ function PlaygroundLlmBody() {
         }
       >
         <div className="flex flex-col gap-6 py-6">
-          <TabsContent value="text" className="flex flex-col gap-4">
-            <RequestSummaryStrip
-              providersLoading={providersQuery.isLoading}
-              pinned={pinned}
-              selectedProvider={selectedProvider}
-              selectedModel={selectedModel}
-              temperature={form.temperature}
-              maxTokens={parseMaxTokens(form.maxTokens)}
-              streaming={form.streaming}
-              taskId={run.kind === 'stream' ? run.taskId : null}
-            />
-            <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]">
-              <PromptEditorCard
+          {/* Board 50.5 — setup rail · prompt over output · inspector; one column below lg. */}
+          <TabsContent value="text" className="grid items-start gap-4 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,20rem)]">
+            <section aria-label="Setup" className="flex min-w-0 flex-col gap-4">
+              <SetupRailCard
                 form={form}
                 onPatch={patch}
                 providers={providers}
@@ -416,8 +456,10 @@ function PlaygroundLlmBody() {
                 onModelChange={setModelChoice}
                 canPinModel={canPinModel}
                 canDebug={canDebug}
-                sourceHint={sourceHint}
               />
+            </section>
+            <div className="flex min-w-0 flex-col gap-4">
+              <PromptEditorCard form={form} onPatch={patch} sourceHint={sourceHint} />
               <OutputPane
                 run={run}
                 stream={stream}
@@ -426,6 +468,18 @@ function PlaygroundLlmBody() {
                 streamProviderModel={formatSentProviderModel(lastRequest)}
                 onRetry={handleRetry}
                 onReattach={stream.reopen}
+              />
+            </div>
+            <section aria-label="Inspector" className="flex min-w-0 flex-col gap-4 lg:col-span-2 xl:col-span-1">
+              <RequestSummaryStrip
+                providersLoading={providersQuery.isLoading}
+                pinned={pinned}
+                selectedProvider={selectedProvider}
+                selectedModel={selectedModel}
+                temperature={form.temperature}
+                maxTokens={parseMaxTokens(form.maxTokens)}
+                streaming={form.streaming}
+                taskId={run.kind === 'stream' ? run.taskId : null}
               />
               <ProvidersCard
                 providers={providers}
@@ -440,7 +494,8 @@ function PlaygroundLlmBody() {
                 onGlobalCatalogChange={setGlobalCatalog}
                 workingTenantName={workingTenantName}
               />
-            </div>
+              <RawRequest request={lastRequest} />
+            </section>
           </TabsContent>
 
           {/* Guardrails + NER: user-plane `ai/*` gateway proxies over
