@@ -26,6 +26,8 @@ export interface NoteCoverageGaps {
   consultationId: string;
   encounterSeq: number | null;
   available: boolean;
+  /** TASK-1111 — the stored report's status; `null` when none was stored. */
+  status: 'complete' | 'gaps' | 'unchecked' | null;
   reviewRequired: boolean;
   counts: { total: number; safetyCritical: number };
   gaps: NoteCoverageGap[];

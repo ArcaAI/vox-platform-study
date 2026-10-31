@@ -130,6 +130,7 @@ describe('buildNoteCoverageGaps', () => {
       expect(buildNoteCoverageGaps({ ...base, noteContent: NOTE, report: r })).toEqual({
         ...base,
         available: false,
+        status: null,
         reviewRequired: false,
         counts: { total: 0, safetyCritical: 0 },
         gaps: [],

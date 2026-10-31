@@ -1,5 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { COVERAGE_GAP_CATEGORIES, type CoverageGapCategory, type NoteCoverageGap, type NoteCoverageGaps } from '../note-coverage-gaps';
+import { NOTE_COVERAGE_STATUSES } from '../../note-composition/note-plan.types';
+import {
+  COVERAGE_GAP_CATEGORIES,
+  type CoverageGapCategory,
+  type NoteCoverageGap,
+  type NoteCoverageGaps,
+  type NoteCoverageStatus,
+} from '../note-coverage-gaps';
 
 export class NoteCoverageGapResponse implements NoteCoverageGap {
   @ApiProperty({
@@ -41,6 +48,13 @@ export class NoteCoverageGapsResponse implements NoteCoverageGaps {
   @ApiProperty() consultationId!: string;
   @ApiProperty({ type: Number, nullable: true, description: 'The encounter the note was written in.' }) encounterSeq!: number | null;
   @ApiProperty({ description: '`false` when no coverage report was stored for the note (it then carries no gaps).' }) available!: boolean;
+  @ApiProperty({
+    enum: NOTE_COVERAGE_STATUSES,
+    nullable: true,
+    description:
+      'The stored report`s status: `complete`, `gaps`, or `unchecked` (the check did not run, or ran before the encounter`s final transcript). `null` when `available` is `false`.',
+  })
+  status!: NoteCoverageStatus | null;
   @ApiProperty({ description: '`true` when the coverage check left gaps a reviewer must resolve.' }) reviewRequired!: boolean;
   @ApiProperty({ type: NoteCoverageCountsResponse }) counts!: NoteCoverageCountsResponse;
   @ApiProperty({ type: NoteCoverageGapResponse, isArray: true, description: 'Safety-critical gaps first, then in the note`s section order.' })

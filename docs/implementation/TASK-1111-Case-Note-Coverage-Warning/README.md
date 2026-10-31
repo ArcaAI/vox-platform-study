@@ -2,7 +2,8 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending (plan awaiting approval) |
+| Status | Review |
+| Approval | 2026-10-31, Tap Huynh: plan approved with the recommended OD-1, OD-2, OD-3 and OD-4 |
 | Type | feature (UI) + additive API field |
 | Tier | Major (risk flag: public API response contract, additive only) |
 | Origin | BUG-068 follow-up, 2026-10-31. Owner request (Tap Huynh): "show a warning on the case note when the harness reports coverage gaps (coverageGapCount > 0 or coverageStatus unchecked)" |
@@ -88,7 +89,47 @@
 **Lanes:** none. One writer, sequential, about 7 files.
 
 ## Implementation Summary
-Not started.
+**API (additive).**
+- `NoteCoverageGaps.status` (`complete | gaps | unchecked | null`) is set from the stored report, and is `null` when none was stored (`packages/applications/src/services/consultation/history/note-coverage-gaps.ts`).
+- `reviewRequired` is unchanged (OD-1).
+- The DTO gains `status` with the enum (`…/history/dto/note-coverage-gaps.response.ts`).
+- The five artifacts are regenerated; the only diff is the new field (`apps/api/openapi.json`, both admin-console api-docs JSONs, `packages/vox-node/src/resources/admin/schemas.ts`), and the route manifest is unchanged.
+
+**Console.**
+- `playground-consultation/api/note-coverage.ts` (new):
+  - `getNoteCoverage` reads the business route; a 404 returns `null`.
+  - `useNoteCoverage(consultationId, noteId, version)` is keyed on the version (key `noteCoverage` in `keys.ts`, exported from the barrel).
+- `components/scribe/note-coverage-warning.tsx` (new): an `Alert role="status"` with a warning-tinted icon.
+  - Copy per OD-2.
+  - A collapsed `<details>` lists the gaps in the gateway's order, with a "Safety-critical" badge (OD-3).
+  - Nothing renders for `available: false`, or for `complete` with no gaps.
+- `case-note-column.tsx`: an optional `coverage` prop, rendered first in the draft block.
+- `consultation-demo-screen.tsx`: passes `useNoteCoverage(consultationId, draftId, draft.data?.version)`.
+- `features/consultations/api/coverage-gaps.ts`: the type gains `status` (no behaviour change).
+
+**Files changed:** 3 in applications (+1 new test), 4 generated, 6 in admin-console (+2 new modules, +2 new tests).
+
+### Gate evidence (2026-10-31)
+- RED seen:
+  - applications `note-coverage-gaps.task1111.test.ts`: `AssertionError: expected undefined to be 'complete'` (×3; `status` absent).
+  - console tests: `Failed to resolve import "../note-coverage"` and `"../note-coverage-warning"`. The modules did not exist; this is RED by absence, not by behaviour.
+- GREEN:
+  - applications history suite 8 files / 46 tests.
+  - console `note-coverage.task1111` 4/4.
+  - `note-coverage-warning.task1111` 11/11, including axe 0 violations, the column wiring and the AC-1…AC-4 and AC-7 cases.
+- ② related:
+  - `vitest related` (applications): 1310 files / 16 669 passed, 1 skipped.
+  - `vitest related` (admin-console): 34 files / 306 passed.
+  - `playground-consultation` + `consultations` features: 74 files / 669 passed.
+  - `tsc --noEmit` (admin-console, applications, api) clean; eslint clean on the touched files.
+  - `api:openapi:check` OK; `api:portal:check` no drift (admin 794, business 230 ops); `vox-node gen:admin:check` no drift.
+- Test-impact map: `note-coverage-gaps.task1066.test.ts` gains `status: null` in its unavailable-shape `toEqual`, an expected update because the field is new. The admin activity fixtures needed no change.
+- ③ `pnpm turbo run build lint typecheck test --filter='...[HEAD]' --filter='!@arcaai/ui' --continue`: 30/30 tasks successful (9m21s). Test files: applications 1679 passed / 1 skipped, api 477 / 2 skipped, admin-console 669, vox-node 66. No e2e spec covers this route's body, and the route manifest is unchanged, so the authz matrix needs no re-run.
+- NOT RUN: the rule-13 runtime check in a running console (both themes, live axe).
+  - The test stack runs no TEXT model, so no harness note with a stored coverage report exists to render.
+  - The coverage report is Vault-Transit ciphertext, so it cannot be hand-seeded.
+  - Another session holds the dev console. Both themes therefore rely on the semantic tokens (`text-warning`, `Alert`, `Badge`), and a11y is covered by the jsdom axe test only.
 
 ## Change History
 - 2026-10-31: ticket opened from BUG-068 (owner request, Tap Huynh). Plan written; awaiting approval of the plan and OD-1…OD-4.
+- 2026-10-31: implemented per the approved plan; gates ② and ③ green. The runtime check in a live console is NOT RUN (no harness note with stored coverage on the test stack). Status Review.

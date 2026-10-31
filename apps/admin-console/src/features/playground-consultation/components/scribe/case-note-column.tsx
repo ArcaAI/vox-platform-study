@@ -55,9 +55,11 @@ import {
   type SummaryResult,
 } from '../../api';
 import { HighlightedNoteText } from './highlighted-note-text';
+import { NoteCoverageWarning } from './note-coverage-warning';
 import { composeAutofill, formatSoapSections } from '../../lib/soap-autofill';
 import type { DocumentSectionView, DocumentView, SectionState } from '../../api/document-sections';
 import type { PreSummaryView } from '../../api/hooks';
+import type { NoteCoverage } from '../../api/note-coverage';
 
 /** Humanizes a `DocumentTemplate.slug` (`soap_note` → "Soap Note") — no join to the template needed. */
 function humanizeDocumentKey(documentKey: string): string {
@@ -533,6 +535,11 @@ export interface CaseNoteColumnProps {
    * to do, and it would be worse here because the draft is a rewrite of the transcript.
    */
   namedEntities?: NamedEntitiesAggregate | null;
+  /**
+   * TASK-1111 — the coverage of the draft on screen (`GET …/notes/:noteId/coverage-gaps`). Warns when
+   * the harness left gaps or did not check (`unchecked`). Absent or null ⇒ no warning.
+   */
+  coverage?: NoteCoverage | null;
 }
 
 export function CaseNoteColumn(props: CaseNoteColumnProps) {
@@ -561,6 +568,7 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
     editor,
     loopActivity = [],
     namedEntities = null,
+    coverage = null,
   } = props;
   const noteFieldId = useId();
   // Editing is only offered on a persisted, unsigned draft: the server locks an
@@ -677,6 +685,8 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
           </div>
         ) : draft ? (
           <div className="flex flex-col gap-3">
+            <NoteCoverageWarning coverage={coverage} />
+
             {/* A newer machine draft landed on top of unsaved text. Announced
                 politely (role=status) — it is information, not an emergency —
                 and NEVER applied without the clinician saying so. */}

@@ -60,6 +60,7 @@ import {
   useLiveAssistStream,
   useLatestSummary,
   useNamedEntities,
+  useNoteCoverage,
   useScopingDepartments,
   useStartRecording,
   useSummaryJobProgress,
@@ -412,6 +413,8 @@ function ScribeWorkspace() {
   const draftId = draft.data?.id ?? null;
   const provenance = useSummaryProvenance(consultationId, draftId, !!draftId);
   const transcripts = useTranscriptions(consultationId, !!draftId);
+  // TASK-1111 — the draft's coverage; keyed on its version so a regenerate or a re-finalisation refetches it.
+  const coverage = useNoteCoverage(consultationId, draftId, draft.data?.version);
 
   // TASK-1102 — a note written by the harness (not by this screen's Generate) stamps its template and
   // writing-style provenance too: re-read the chips whenever a new draft lands.
@@ -975,6 +978,7 @@ function ScribeWorkspace() {
               editor={noteEditor}
               loopActivity={loop.feed}
               namedEntities={namedEntities.data ?? null}
+              coverage={coverage.data ?? null}
               documentSections={documentSections.documents}
               onConfirmSection={handleConfirmSection}
               confirmSectionPending={confirmSection.isPending}

@@ -1,4 +1,4 @@
-import { coverageResultV1Schema, type CoverageResultV1 } from '../note-composition/note-plan.types';
+import { coverageResultV1Schema, type CoverageResultV1, type NOTE_COVERAGE_STATUSES } from '../note-composition/note-plan.types';
 import { splitHeadedNote } from '../summary/final-note-sections';
 import { TEMPLATE_MISMATCH_DETAIL } from '../summary/note-template-conformance';
 
@@ -32,6 +32,9 @@ export type CoverageGapCategory = (typeof COVERAGE_GAP_CATEGORIES)[number];
 
 type StoredGap = CoverageResultV1['gaps'][number];
 
+/** `complete` | `gaps` | `unchecked` — the stored report's own status. */
+export type NoteCoverageStatus = (typeof NOTE_COVERAGE_STATUSES)[number];
+
 export interface NoteCoverageGap {
   kind: string;
   category: CoverageGapCategory;
@@ -49,6 +52,8 @@ export interface NoteCoverageGaps {
   consultationId: string;
   encounterSeq: number | null;
   available: boolean;
+  /** The stored report's status; `null` when no report was stored. `unchecked` = the check did not run (or ran before the final transcript). */
+  status: NoteCoverageStatus | null;
   reviewRequired: boolean;
   counts: { total: number; safetyCritical: number };
   gaps: NoteCoverageGap[];
@@ -160,7 +165,7 @@ export function buildNoteCoverageGaps(input: {
   const head = { noteId: input.noteId, consultationId: input.consultationId, encounterSeq: input.encounterSeq };
   const parsed = input.report == null ? null : coverageResultV1Schema.safeParse(input.report);
   if (!parsed?.success) {
-    return { ...head, available: false, reviewRequired: false, counts: { total: 0, safetyCritical: 0 }, gaps: [] };
+    return { ...head, available: false, status: null, reviewRequired: false, counts: { total: 0, safetyCritical: 0 }, gaps: [] };
   }
 
   const headings = noteHeadings(input.noteContent);
@@ -190,6 +195,7 @@ export function buildNoteCoverageGaps(input: {
   return {
     ...head,
     available: true,
+    status: parsed.data.status,
     reviewRequired: parsed.data.status === 'gaps',
     counts: { total: gaps.length, safetyCritical: gaps.filter((gap) => gap.safetyCritical).length },
     gaps,

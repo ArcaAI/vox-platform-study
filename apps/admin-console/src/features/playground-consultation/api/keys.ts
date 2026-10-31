@@ -13,4 +13,7 @@ export const playgroundConsultationKeys = {
   consultationDetail: (consultationId: string) => [...playgroundConsultationKeys.root, 'consultation-detail', consultationId] as const,
   selectableWorkflows: (departmentId: string) => [...playgroundConsultationKeys.root, 'selectable-workflows', departmentId] as const,
   documentSectionsHydrate: (consultationId: string) => [...playgroundConsultationKeys.root, 'document-sections-hydrate', consultationId] as const,
+  /** TASK-1111 — the coverage of one note version. */
+  noteCoverage: (consultationId: string, noteId: string, version: number) =>
+    [...playgroundConsultationKeys.root, 'note-coverage', consultationId, noteId, version] as const,
 };

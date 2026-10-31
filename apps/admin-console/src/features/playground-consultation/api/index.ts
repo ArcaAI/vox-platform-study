@@ -4,3 +4,4 @@ export * from './client';
 export * from './hooks';
 export * from './personalization';
 export * from './personalization-hooks';
+export * from './note-coverage';

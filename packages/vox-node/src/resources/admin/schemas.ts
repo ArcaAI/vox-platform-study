@@ -6250,6 +6250,8 @@ export interface NoteCoverageGapsResponse {
   noteId: string;
   /** `true` when the coverage check left gaps a reviewer must resolve. */
   reviewRequired: boolean;
+  /** The stored report`s status: `complete`, `gaps`, or `unchecked` (the check did not run, or ran before the encounter`s final transcript). `null` when `available` is `false`. */
+  status: 'complete' | 'gaps' | 'unchecked' | null;
 }
 
 export interface NoteParallelGainResponse {

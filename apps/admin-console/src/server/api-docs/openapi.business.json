@@ -24026,6 +24026,16 @@
           "reviewRequired": {
             "description": "`true` when the coverage check left gaps a reviewer must resolve.",
             "type": "boolean"
+          },
+          "status": {
+            "description": "The stored report`s status: `complete`, `gaps`, or `unchecked` (the check did not run, or ran before the encounter`s final transcript). `null` when `available` is `false`.",
+            "enum": [
+              "complete",
+              "gaps",
+              "unchecked"
+            ],
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -24033,6 +24043,7 @@
           "consultationId",
           "encounterSeq",
           "available",
+          "status",
           "reviewRequired",
           "counts",
           "gaps"
