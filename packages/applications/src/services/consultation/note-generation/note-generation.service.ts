@@ -28,17 +28,15 @@ import {
 } from '../events/consultation.events';
 import { IConsultationJobService } from '../jobs/consultation-job.service';
 import { NOTE_READY_REASON } from '../lifecycle/legacy-status-projection';
-import { NOTE_REFINALIZE_CLAIM_TTL_SECONDS } from '../workflow-dispatch/encounter-refinalize';
+import { NOTE_REFINALIZE_CLAIM_TTL_SECONDS, noteJobWatchKey } from '../workflow-dispatch/encounter-refinalize';
 import { EncounterRefinalizeService } from '../workflow-dispatch/encounter-refinalize.service';
 import { INoteGenerationService } from './INoteGenerationService';
 import { GenerateParams, GenerationDecision, GenerationDecisionHarness, GenerationTrigger, HARNESS_SUPPORTED_TRIGGERS } from './types';
 import { tenantWorkflowGoverns } from '../governing-engine';
 import { gatherSensorTranscript } from './sensor-transcript';
 
-/** The note jobs no run carries (see `watchNoteJob`), per consultation. */
-export function noteJobWatchKey(consultationId: string): string {
-  return `consultation:note-job-watch:${consultationId}`;
-}
+/** The note jobs no run carries (see `watchNoteJob`), per consultation — shared with the job registry. */
+export { noteJobWatchKey } from '../workflow-dispatch/encounter-refinalize';
 
 /**
  * TASK-1074 — what a note job no run carries reports while the note is being (re)written. The

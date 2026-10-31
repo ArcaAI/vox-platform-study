@@ -7,13 +7,15 @@ import { ConsultationProcessing, ConsultationRepository, JobQueue } from '@arcaa
 import { IRedisCacheService } from '../../baseServices/redis';
 import { RedisSubscriberService } from '../../stt/realtime/redisSubscriber.service';
 import { HarnessGatewayService } from '../harness/harness-gateway.service';
-import { pendingNoteRequestKey } from '../workflow-dispatch/encounter-refinalize';
+import { noteJobWatchKey, pendingNoteRequestKey } from '../workflow-dispatch/encounter-refinalize';
 import { GeneratePreSummaryJobPayload, ConsultationJobStatus, JobResponse, JobStatusResponse } from './dto';
 import { JobIdempotencyService } from './job-idempotency.service';
 import type { IdempotencyScope } from './job-idempotency.service';
 
 /** Terminal job statuses. `CANCELED` is accepted as an alias of `CANCELLED` on read (G14). */
 const TERMINAL_JOB_STATUSES = new Set<string>(['COMPLETED', 'FAILED', 'CANCELLED', 'CANCELED']);
+/** BUG-412 — is this job in its consultation's note-job watch? */
+const WATCHED_SCRIPT = "return redis.call('SISMEMBER', KEYS[1], ARGV[1])";
 /** G10 — an idle job stream sends an SSE comment this often, so a proxy never reaps it. */
 export const CONSULTATION_JOB_STREAM_KEEPALIVE_MS = 15_000;
 
@@ -215,10 +217,12 @@ export class ConsultationJobService implements IConsultationJobService {
   }
 
   /**
-   * BUG-412 — a SUMMARY job still PENDING/RUNNING whose consultation's note path FAILED after the
-   * job was registered: the failure was the job's run (or the run it joined), and no lifecycle change
-   * is left to settle it — so it is settled FAILED with the consultation's reason. A failure older
-   * than the job, or a note request still waiting for its session final, leaves the job alone.
+   * BUG-412 — a WATCHED note job (one no run carries; `NoteGenerationService.watchNoteJob`) still
+   * PENDING/RUNNING whose consultation's processing went FAILED after the job was registered. The
+   * watch settles exactly that on the lifecycle change; when no change fired (processing was already
+   * FAILED, or the event was lost) it never would — so the read settles it FAILED with the
+   * consultation's reason. A job a harness run carries completes itself and is never touched here; a
+   * failure older than the job, or a note request still waiting for its session final, leaves it alone.
    * Best-effort: a read failure answers the stored record. Returns the settled status, or `null`.
    */
   private async settleOrphanedNoteJob(status: JobStatusResponse): Promise<JobStatusResponse | null> {
@@ -229,6 +233,8 @@ export class ConsultationJobService implements IConsultationJobService {
       const failedAt = consultation.processingUpdatedAt ? new Date(consultation.processingUpdatedAt).getTime() : NaN;
       if (!(failedAt > status.createdAt.getTime())) return null;
       if (await this.cacheService.get(pendingNoteRequestKey(status.consultationId))) return null;
+      const watched = await this.cacheService.eval(WATCHED_SCRIPT, 1, noteJobWatchKey(status.consultationId), status.jobId);
+      if (Number(watched) !== 1) return null;
       await this.notifyFailed(status.jobId, consultation.processingReason || 'NOTE_GENERATION_FAILED');
       return await this.readJobStatus(status.jobId);
     } catch (error) {
@@ -286,7 +292,10 @@ export class ConsultationJobService implements IConsultationJobService {
         // consultation, or a refusal ⇒ not cancellable, never a fake CANCELLED.
         if (!this.harnessGateway || !status.consultationId) return false;
         try {
-          await this.harnessGateway.cancelDocumentWorkflow(status.consultationId, { tenantId: status.tenantId, reason: `consultation job ${jobId} cancelled` });
+          await this.harnessGateway.cancelDocumentWorkflow(status.consultationId, {
+            tenantId: status.tenantId,
+            reason: `consultation job ${jobId} cancelled`,
+          });
         } catch (err) {
           this.logger.warn({ message: 'Harness refused to cancel the summary job', jobId, error: err instanceof Error ? err.message : String(err) });
           return false;

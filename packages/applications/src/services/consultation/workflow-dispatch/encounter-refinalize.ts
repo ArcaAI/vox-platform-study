@@ -87,6 +87,19 @@ export function pendingNoteRequestKey(consultationId: string): string {
   return `consultation:note-refinalize:pending-request:${consultationId}`;
 }
 
+/** BUG-412 — the job ids of every Generate that joined the waiting request (a set). */
+export function pendingNoteRequestJobsKey(consultationId: string): string {
+  return `consultation:note-refinalize:pending-request:jobs:${consultationId}`;
+}
+
+/**
+ * The note jobs no run carries — watched until the consultation's note lands or fails
+ * (`NoteGenerationService.watchNoteJob`), per consultation. Here so the job registry reads the same key.
+ */
+export function noteJobWatchKey(consultationId: string): string {
+  return `consultation:note-job-watch:${consultationId}`;
+}
+
 /** BUG-412 — the waiting requests by deadline (a sorted set of consultation ids, score = deadline ms). */
 export const PENDING_NOTE_REQUEST_DUE_KEY = 'consultation:note-refinalize:pending-request:due';
 

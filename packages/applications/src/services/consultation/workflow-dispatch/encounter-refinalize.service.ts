@@ -41,6 +41,7 @@ import {
   classifySessionFinal,
   noteBeforeFinalKey,
   noteRefinalizeClaimKey,
+  pendingNoteRequestJobsKey,
   pendingNoteRequestKey,
   refinalizeStateKey,
   transcriptFinalPending,
@@ -343,7 +344,7 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
         return { kind: 'coalesced', lane: pendingLane, jobId: null };
       }
       // Nowhere to record it: run now on the live segments (coverage `unchecked`) rather than drop it.
-      return this.runNoteRequestBeforeFinal(consultation, item, input, { supersede: true });
+      return this.runNoteRequestBeforeFinal(consultation, item, input, { supersede: true, finalPending: true });
     }
     // An explicit request on encounter 1: a note being written is joined; a note already written
     // (TASK-1074 — including one parked at its review gate, whose run writes nothing more) is a
@@ -457,8 +458,16 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     }
   }
 
-  /** SUMMARIZING for a generation this call starts; an attachment in progress keeps its marker. */
-  private async markSummarizing(consultation: { id: string; processing?: ConsultationProcessing | string | null }): Promise<void> {
+  /**
+   * SUMMARIZING for a generation this call starts; an attachment in progress keeps its marker.
+   * `keepFinalizing` — BUG-412: a note started before its final keeps a stop's FINALIZING_TRANSCRIPT,
+   * the note writer's signal that the final is still pending (coverage `unchecked`, TASK-1092 N3).
+   */
+  private async markSummarizing(
+    consultation: { id: string; processing?: ConsultationProcessing | string | null },
+    opts: { keepFinalizing?: boolean } = {},
+  ): Promise<void> {
+    if (opts.keepFinalizing && consultation.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT) return;
     if (consultation.processing !== ConsultationProcessing.PROCESSING_ATTACHMENT) {
       await this.setProcessing(consultation.id, ConsultationProcessing.SUMMARIZING);
     }
@@ -470,6 +479,7 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     claimKey: string;
     input: RefinalizeInput;
     regenerate: boolean;
+    keepFinalizing?: boolean;
   }): Promise<RefinalizeOutcome> {
     const { consultation, stateKey, claimKey, input } = ctx;
     if (!this.dispatch?.supersedeGoverningRun) {
@@ -489,7 +499,7 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     });
     // Only a superseding run reports SUMMARIZING: a duplicate starts nothing that would settle it.
     if (result.superseded) {
-      await this.markSummarizing(consultation);
+      await this.markSummarizing(consultation, { keepFinalizing: ctx.keepFinalizing });
       await this.claim(claimKey, { lane: 'governed', jobId: result.runId }, false);
       this.logger.log({
         message: 'Stop re-finalises the governed note over the whole consultation (governing run superseded)',
@@ -690,15 +700,17 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
         });
         outcome = { kind: 'failed', lane: 'harness-doc', reason: NOTE_REQUEST_NOT_RUN };
       }
-      if (outcome.kind === 'failed') await this.failNoteJob(request.jobId, outcome.reason);
+      // Every Generate that joined the waiting request handed its client a job: settle them all.
+      const jobIds = [...new Set([request.jobId, ...(request.joinedJobIds ?? [])])];
+      if (outcome.kind === 'failed') for (const jobId of jobIds) await this.failNoteJob(jobId, outcome.reason);
       if (outcome.kind === 'not-refinalize') {
         this.logger.warn({
           message: 'Waiting note request not run — the consultation can no longer take it',
           consultationId: request.consultationId,
-          jobId: request.jobId,
+          jobIds,
           reason: outcome.reason,
         });
-        await this.failNoteJob(request.jobId, NOTE_REQUEST_NOT_RUN);
+        for (const jobId of jobIds) await this.failNoteJob(jobId, NOTE_REQUEST_NOT_RUN);
       }
     });
   }
@@ -723,6 +735,13 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
       jobId: request.jobId,
     };
     if (!transcriptFinalPending(consultation, item)) {
+      // The stop is still awaiting this final (FINALIZING_TRANSCRIPT) and the final started nothing —
+      // a generation it started would read SUMMARIZING by now. The explicit rules would "join" the
+      // first note being written, and there is none: start it.
+      const kind = classifySessionFinal({ status: String(consultation.status), currentEncounterSeq: consultation.currentEncounterSeq }, item);
+      if (kind === 'first' && consultation.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT) {
+        return this.runNoteRequestBeforeFinal(consultation, item, input, { supersede: false });
+      }
       const outcome = await this.refinalize(input);
       if (outcome.kind !== 'not-refinalize' || (outcome.reason !== 'first' && outcome.reason !== 'not-full-transcript')) return outcome;
       return this.runNoteRequestBeforeFinal(consultation, item, input, { supersede: false });
@@ -751,7 +770,7 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
       lane,
       jobId: request.jobId,
     });
-    return this.runNoteRequestBeforeFinal(consultation, item, input, { supersede: true });
+    return this.runNoteRequestBeforeFinal(consultation, item, input, { supersede: true, finalPending: true });
   }
 
   /**
@@ -773,18 +792,19 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     },
     item: { id: string; currentVersionNumber: number; content?: string | null } | null,
     input: RefinalizeInput,
-    opts: { supersede: boolean },
+    /** `finalPending` — the final has not folded the speech in: keep a stop's FINALIZING_TRANSCRIPT. */
+    opts: { supersede: boolean; finalPending?: boolean },
   ): Promise<RefinalizeOutcome> {
     const lane: RefinalizeLane = tenantWorkflowGoverns(consultation.metadata) ? 'governed' : 'harness-doc';
     const stateKey = item ? refinalizeStateKey(item) : `segments:${consultation.segmentSeqHead ?? 0}`;
     const claimKey = noteRefinalizeClaimKey(consultation.id, stateKey);
     if (lane === 'governed') {
       await this.claim(claimKey, { lane, jobId: null }, false);
-      return this.refinalizeGoverned({ consultation, stateKey, claimKey, input, regenerate: true });
+      return this.refinalizeGoverned({ consultation, stateKey, claimKey, input, regenerate: true, keepFinalizing: opts.finalPending });
     }
     const jobId = input.jobId ?? `harness-doc-${randomUUID()}`;
     await this.claim(claimKey, { lane, jobId }, false);
-    await this.markSummarizing(consultation);
+    await this.markSummarizing(consultation, { keepFinalizing: opts.finalPending });
     return this.refinalizeHarnessDoc({ consultation, item, stateKey, claimKey, input, jobId, supersede: opts.supersede });
   }
 
@@ -827,13 +847,15 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     try {
       await this.redis.eval(
         RECORD_SCRIPT,
-        2,
+        3,
         pendingNoteRequestKey(consultationId),
         PENDING_NOTE_REQUEST_DUE_KEY,
+        pendingNoteRequestJobsKey(consultationId),
         JSON.stringify(request),
         NOTE_REFINALIZE_CLAIM_TTL_SECONDS,
         request.deadlineAt,
         consultationId,
+        input.jobId,
       );
       return true;
     } catch (error) {
@@ -849,12 +871,20 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
   /** BUG-412 — take (read + forget, atomically) the waiting request; `null` when none or unreadable. */
   private async takePendingNoteRequest(consultationId: string): Promise<PendingNoteRequest | null> {
     if (!this.redis) return null;
-    const raw = await this.redis.eval(TAKE_SCRIPT, 2, pendingNoteRequestKey(consultationId), PENDING_NOTE_REQUEST_DUE_KEY, consultationId);
-    if (typeof raw !== 'string') return null;
+    const raw = await this.redis.eval(
+      TAKE_SCRIPT,
+      3,
+      pendingNoteRequestKey(consultationId),
+      PENDING_NOTE_REQUEST_DUE_KEY,
+      pendingNoteRequestJobsKey(consultationId),
+      consultationId,
+    );
+    const [record, joined] = Array.isArray(raw) ? raw : [];
+    if (typeof record !== 'string') return null;
     try {
-      const parsed = JSON.parse(raw) as Partial<PendingNoteRequest>;
+      const parsed = JSON.parse(record) as Partial<PendingNoteRequest>;
       if (typeof parsed?.jobId !== 'string' || typeof parsed.tenantId !== 'string' || parsed.consultationId !== consultationId) return null;
-      return parsed as PendingNoteRequest;
+      return { ...(parsed as PendingNoteRequest), joinedJobIds: Array.isArray(joined) ? joined.map(String) : [] };
     } catch {
       return null; // swallow-ok: not a request record — nothing to run
     }
@@ -1032,15 +1062,21 @@ interface PendingNoteRequest {
   jobId: string;
   /** Epoch ms after which it runs on the live segments. */
   deadlineAt: number;
+  /** Every job handed out while it waited (the first one included), read back when it is taken. */
+  joinedJobIds?: string[];
 }
 
 /** BUG-412 — how often each replica looks for waiting requests past their bound. */
 const PENDING_NOTE_REQUEST_SWEEP_MS = 5_000;
 const PENDING_NOTE_REQUEST_SWEEP_BATCH = 50;
-/** The first request records; a later one while it waits finds it and joins it. */
+/** The first request records; a later one while it waits joins it (its job id is kept beside it). */
 const RECORD_SCRIPT =
+  "redis.call('SADD', KEYS[3], ARGV[5]); redis.call('EXPIRE', KEYS[3], ARGV[2]); " +
   "if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', ARGV[2]) then redis.call('ZADD', KEYS[2], ARGV[3], ARGV[4]) return 1 end return 0";
-const TAKE_SCRIPT = "local v = redis.call('GET', KEYS[1]); redis.call('DEL', KEYS[1]); redis.call('ZREM', KEYS[2], ARGV[1]); return v";
+/** Read and forget the request and its joined job ids in one step: whoever gets it runs it. */
+const TAKE_SCRIPT =
+  "local v = redis.call('GET', KEYS[1]); local j = redis.call('SMEMBERS', KEYS[3]); " +
+  "redis.call('DEL', KEYS[1], KEYS[3]); redis.call('ZREM', KEYS[2], ARGV[1]); return {v, j}";
 const DUE_SCRIPT = "return redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, ARGV[2])";
 
 /** TASK-1092 N4 — where that request waits (one per consultation). */

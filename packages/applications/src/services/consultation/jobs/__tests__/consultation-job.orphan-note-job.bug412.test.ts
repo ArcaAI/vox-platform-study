@@ -16,14 +16,15 @@ const CID = '01a18ffb-bc2c-788b-b6a6-9576126e5173';
 const JOB = 'harness-doc-fc941fc5';
 const CREATED = new Date('2026-10-31T10:00:00.000Z');
 
-function build(opts: { job: Record<string, unknown>; consultation: Record<string, unknown> | null; pending?: boolean }) {
+function build(opts: { job: Record<string, unknown>; consultation: Record<string, unknown> | null; pending?: boolean; watched?: boolean }) {
   const store = new Map<string, string>([[`consultation_job:${JOB}`, JSON.stringify(opts.job)]]);
   if (opts.pending) store.set(pendingNoteRequestKey(CID), JSON.stringify({ jobId: 'other' }));
   const cache = {
     get: vi.fn(async (key: string) => store.get(key) ?? null),
     setex: vi.fn(async (key: string, _ttl: number, value: string) => void store.set(key, value)),
     publish: vi.fn().mockResolvedValue(undefined),
-    eval: vi.fn().mockResolvedValue(null),
+    // SISMEMBER on the note-job watch: 1 when watched (the default — a job no run carries).
+    eval: vi.fn(async (script: string) => (script.includes('SISMEMBER') ? (opts.watched === false ? 0 : 1) : null)),
     del: vi.fn().mockResolvedValue(undefined),
   };
   const consultations = { findByIdOrNull: vi.fn(async () => opts.consultation) };
@@ -60,6 +61,16 @@ describe('BUG-412 — a note job nothing will finish', () => {
     expect(status).toMatchObject({ status: 'FAILED', error: 'NOTE_REFINALIZE_FAILED' });
     expect(h.cache.publish).toHaveBeenCalledWith(`consultation_job_updates:${JOB}`, expect.stringContaining('"FAILED"'));
     expect(JSON.parse((await h.cache.get(`consultation_job:${JOB}`))!).status).toBe('FAILED');
+  });
+
+  it('a job a harness run carries (not in the note-job watch) completes itself ⇒ never settled here', async () => {
+    const h = build({
+      job: runningJob,
+      consultation: { id: CID, processing: 'FAILED', processingReason: 'ATTACHMENT_FAILED', processingUpdatedAt: new Date(CREATED.getTime() + 5_000) },
+      watched: false,
+    });
+
+    expect(await h.service.getJobStatus(JOB)).toMatchObject({ status: 'RUNNING' });
   });
 
   it('a FAILED that predates the job is an earlier note path, not this one ⇒ left RUNNING', async () => {

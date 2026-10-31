@@ -58,6 +58,7 @@ function transcript(version: number, segmentCount: number) {
 function fakeRedis() {
   const store = new Map<string, string>();
   const zsets = new Map<string, Map<string, number>>();
+  const sets = new Map<string, Set<string>>();
   const zset = (key: string) => {
     if (!zsets.has(key)) zsets.set(key, new Map());
     return zsets.get(key)!;
@@ -67,7 +68,8 @@ function fakeRedis() {
     zsets,
     eval: vi.fn(async (script: string, _n: number, ...args: (string | number)[]) => {
       if (script.includes('ZADD')) {
-        const [key, dueKey, value, , score, member] = args.map(String);
+        const [key, dueKey, jobsKey, value, , score, member, jobId] = args.map(String);
+        sets.set(jobsKey, new Set([...(sets.get(jobsKey) ?? []), jobId]));
         if (store.has(key)) return 0;
         store.set(key, value);
         zset(dueKey).set(member, Number(score));
@@ -78,11 +80,13 @@ function fakeRedis() {
         return [...zset(dueKey).entries()].filter(([, s]) => s <= Number(max)).map(([m]) => m);
       }
       if (script.includes('ZREM')) {
-        const [key, dueKey, member] = args.map(String);
+        const [key, dueKey, jobsKey, member] = args.map(String);
         const value = store.get(key) ?? null;
+        const joined = [...(sets.get(jobsKey) ?? [])];
         store.delete(key);
+        sets.delete(jobsKey);
         zset(dueKey).delete(member);
-        return value;
+        return [value, joined];
       }
       const [key, value] = args.map(String);
       if (script.includes("'NX'") && store.has(key)) return null;
@@ -219,6 +223,42 @@ describe('BUG-412 — Generate before the session final, governed, nothing runni
     await h.service.onTranscriptionCreated(finalEvent);
 
     expect(h.jobs.notifyFailed).toHaveBeenCalledWith('harness-doc-explicit-1', 'NOTE_REFINALIZE_FAILED');
+  });
+
+  it('the run cannot start: EVERY job that joined the waiting request is settled FAILED', async () => {
+    const h = build({ consultation: row(), item: null });
+    h.dispatch.supersedeGoverningRun.mockResolvedValueOnce({ superseded: false, skippedReason: 'no-definition' });
+    await h.service.onExplicitRequest(explicit);
+    await h.service.onExplicitRequest({ ...explicit, jobId: 'harness-doc-explicit-2' });
+
+    h.setItem(transcript(1, 12));
+    await h.service.onTranscriptionCreated(finalEvent);
+
+    expect(h.jobs.notifyFailed).toHaveBeenCalledWith('harness-doc-explicit-1', 'NOTE_REFINALIZE_FAILED');
+    expect(h.jobs.notifyFailed).toHaveBeenCalledWith('harness-doc-explicit-2', 'NOTE_REFINALIZE_FAILED');
+  });
+
+  it('the stop is still awaiting this final (FINALIZING_TRANSCRIPT) and nothing started: the request starts the note, never "joins" nothing', async () => {
+    // The open-time governing run has ended: nothing will write the first note at the final.
+    const ended = { governingEngine: { ...GOVERNED_META.governingEngine, runStatus: 'FAILED' } };
+    const h = build({ consultation: row({ processing: 'FINALIZING_TRANSCRIPT', processingReason: null, metadata: ended }), item: null });
+    await h.service.onExplicitRequest(explicit);
+
+    h.setItem(transcript(1, 12));
+    await h.service.onTranscriptionCreated(finalEvent);
+
+    expect(h.dispatch.supersedeGoverningRun).toHaveBeenCalledTimes(1);
+    expect(h.gate.setProcessing).toHaveBeenCalledWith(CID, 'SUMMARIZING');
+  });
+
+  it('past the bound with the stop still FINALIZING_TRANSCRIPT: the run keeps that marker (the note writer reads it as final-pending ⇒ coverage unchecked)', async () => {
+    const h = build({ consultation: row({ processing: 'FINALIZING_TRANSCRIPT', processingReason: null }), item: null, waitSeconds: 20 });
+    await h.service.onExplicitRequest(explicit);
+
+    await h.service.sweepPendingNoteRequests(Date.now() + 21_000);
+
+    expect(h.dispatch.supersedeGoverningRun).toHaveBeenCalledTimes(1);
+    expect(h.gate.setProcessing).not.toHaveBeenCalledWith(CID, 'SUMMARIZING');
   });
 
   it('a pending request on a consultation that was approved meanwhile fails its job by name', async () => {

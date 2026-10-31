@@ -74,7 +74,14 @@ What changed (OD-1, "wait, bounded"):
 4. **No orphaned job.** A waiting request that cannot run settles its job `FAILED` directly (`IConsultationJobService.notifyFailed`), which does not depend on a lifecycle change firing:
    - a start that fails: the start's reason, e.g. `NOTE_REFINALIZE_FAILED`;
    - a consultation that was approved, closed, reopened or deleted meanwhile: `NOTE_REQUEST_NOT_RUN`.
-   `ConsultationJobService.getJobStatus` also settles a non-terminal `SUMMARY` job `FAILED` (with `processingReason`) when its consultation went `processing: FAILED` after the job was created and no request is waiting. A failure older than the job is left alone. Internal reads go through `readJobStatus`, so settling cannot recurse.
+   Every job handed out while the request waited (a second click's included, kept in `…:pending-request:jobs:<id>`) is settled.
+   `ConsultationJobService.getJobStatus` also settles a **watched** note job (one no run carries, i.e. in `consultation:note-job-watch:<id>`) that is still non-terminal `FAILED`, with `processingReason`, when its consultation went `processing: FAILED` after the job was created and no request is waiting. This is the lifecycle watch's own rule, applied when no lifecycle change fired. A job a harness run carries completes itself and is never touched; a failure older than the job is left alone. Internal reads go through `readJobStatus`, so settling cannot recurse.
+5. **Review fixes (opus correctness pass).**
+   - A final that lands while Stop is still waiting for it (`FINALIZING_TRANSCRIPT`, encounter 1, nothing started) no longer "joins" a first note nobody writes; the request starts it.
+   - A run past the bound keeps a stop's `FINALIZING_TRANSCRIPT` instead of overwriting it with `SUMMARIZING`, so the note writer still sees the final as pending and reports `unchecked`.
+   - The job-registry settle is limited to watched jobs, so a still-running harness-doc job is never failed by an unrelated failure.
+   - The jobs of a second click are settled too.
+   - `noteJobWatchKey` moved to `encounter-refinalize.ts` and is re-exported from `note-generation.service.ts`; behaviour is unchanged.
 
 **New setting:** `consultation.noteRequest.finalTranscriptWaitSeconds`. `global-kv`, `number`, tenant → SYSTEM, `open-to-default`. Default **90**, whole seconds 15–900.
 
@@ -85,9 +92,23 @@ What changed (OD-1, "wait, bounded"):
 - `packages/applications/src/services/consultation/jobs/consultation-job.service.ts` — orphaned note-job settle on read (`ConsultationRepository`, optional)
 - `packages/applications/src/services/settings-registry/descriptors/consultation-note-request.descriptors.ts` (new) + `registry.ts` (one line)
 - `packages/applications/src/common/worker-session.ts` — worker kind `pending-note-request`
+- `packages/applications/src/services/consultation/note-generation/note-generation.service.ts` — `noteJobWatchKey` now re-exported from `encounter-refinalize.ts` (same key)
 - Tests (new): `workflow-dispatch/__tests__/encounter-refinalize.pending-request.bug412.test.ts`, `jobs/__tests__/consultation-job.orphan-note-job.bug412.test.ts`, `settings-registry/__tests__/consultation-note-request.descriptors.bug412.test.ts`
 
 No migration and no API change. The live end-to-end check (the reproduction recipe above) has not been run.
+
+### Evidence (2026-10-31, worktree)
+
+- `pnpm --filter @arcaai/applications test src/services/consultation`: 591 of 592 files and 6075 of 6085 tests pass. The 10 failures are all in `live-documentation/realtime/__tests__/turn-contract.e2e-r20.task1092-w6b.test.ts`, and they fail identically on the base commit `f8d3dba47`. They are pre-existing and out of scope.
+- `pnpm --filter @arcaai/applications build`: exit 0.
+- ESLint on every touched TS file: exit 0, no warnings.
+- RED was seen first for both new suites (13 failing) and for the FINALIZING_TRANSCRIPT review fix.
+
+### Residual (not fixed here)
+
+- On the default lane, a final that arrives AFTER a run past the bound counts as the encounter's `first` final. The TASK-1092 N3 late-final re-finalisation is governed-only, so that note keeps `unchecked` coverage and is not re-written automatically. A Generate re-writes it.
+- A job joined to a governing run that never writes and never fails (processing stuck `SUMMARIZING`) still waits for its job TTL. This predates BUG-412 and needs a governing-run liveness bound.
+- On the default lane with auto-summary on, the final can reach both the auto-pipeline and the waiting request. The harness answers the second plain start `already_running` (`internal.py`, `WorkflowAlreadyStartedError`), so only one run happens.
 
 ## Change History
 
