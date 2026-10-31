@@ -141,6 +141,23 @@ def _resolve_chunking(config: Any) -> tuple[float, int, int]:
     return chunk_length_s, int(default.stride_length_sec[0]), int(default.stride_length_sec[1])
 
 
+def _sarvam_needs_whole_file(model: Any, config: Any) -> bool:
+    """BUG-058 — should a Sarvam job skip per-VAD-segment calls and send the whole file?
+
+    Per-segment calls stay on Sarvam's synchronous REST endpoint only when every piece
+    fits the ASR row's ``maxDecodeWindowSec`` (pieces are at most ``chunk_length_s``).
+    Otherwise each segment would become its own async batch job, so the file goes through
+    ONE job instead (``_run_sarvam_inference`` picks async for it). Non-Sarvam: ``False``.
+    """
+    if getattr(model, "format", None) != AiModelFormat.SARVAM:
+        return False
+    window = getattr(config, "max_decode_window_sec", None)
+    if not isinstance(window, (int, float)) or isinstance(window, bool) or window <= 0:
+        return True
+    chunk_length_s, _, _ = _resolve_chunking(config)
+    return chunk_length_s > window
+
+
 def _segment_bounds(seg: dict[str, Any]) -> tuple[float, float]:
     """``(start, end)`` seconds of a segment dict, in either spelling this file uses.
 
@@ -595,7 +612,11 @@ class BatchTranscriptionService:
             # ASR model (e.g. whisper-large-v3-turbo). The context manager is
             # exception-safe so the gauge never leaks on inference failure.
             with track_model_inference(asr_model.model_slug):
-                if processed.vad_applied and processed.segments:
+                if (
+                    processed.vad_applied
+                    and processed.segments
+                    and not _sarvam_needs_whole_file(asr_model, spec.inference)
+                ):
                     # Per-segment ASR — transcribe each speech segment independently
                     # with sub-splitting for segments > chunk_length_s
                     raw_result = await self._run_per_segment_inference(
@@ -615,7 +636,8 @@ class BatchTranscriptionService:
                         tenant_id=tenant_id,
                     )
                 else:
-                    # Full-audio ASR (no VAD or no segments detected)
+                    # Full-audio ASR (no VAD, no segments detected, or a Sarvam job whose
+                    # per-segment calls would each become an async batch job — BUG-058)
                     raw_result = await self._run_inference(
                         processed.samples,
                         processed.sample_rate,

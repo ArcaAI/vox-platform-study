@@ -268,6 +268,10 @@ describe('the platform model catalogue (36 SYSTEM rows)', () => {
     }
   });
 
+  it('declares the Sarvam sync REST cap as the ASR decode window (BUG-058)', () => {
+    expect(bySlug('sarvam-saaras-v4')?.metaData?.asr?.maxDecodeWindowSec).toBe(30);
+  });
+
   it('carries the load-bearing metaData payloads over verbatim', () => {
     expect(bySlug('medical-ner')?.metaData?.clinicalTaxonomy?.linker?.vocabulary?.length).toBeGreaterThan(30);
     expect(bySlug('gliner2-privacy-filter-pii-multi')?.metaData?.labelTaxonomy?.labels).toHaveLength(48);

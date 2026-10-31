@@ -52,9 +52,11 @@ _INPUT_NAME = "audio.wav"
 _TERMINAL_OK = frozenset({"Completed", "PartiallyCompleted"})
 _TERMINAL_FAILED = frozenset({"Failed"})
 
-# Poll schedule (OD-2, option A — pending owner confirmation, see the BUG-058 README):
-# exponential backoff from the initial interval, capped. The overall DEADLINE is not
-# here: callers pass the job's own budget (`stt.transcription.timeoutSeconds`).
+# Polling CADENCE — how often to check the vendor job's status — not a clinical or
+# business threshold. Exponential backoff from the initial interval, capped; injected as
+# parameters so a future config source changes only the caller (OD-3, open with the owner:
+# promote to `AsrSpecModelMetadata`). The overall DEADLINE is not here: callers pass the
+# job's own budget (`stt.transcription.timeoutSeconds`).
 POLL_INITIAL_S = 2.0
 POLL_MAX_S = 15.0
 # Per-request ceiling for one HTTP call (upload included); the job deadline bounds the whole.
