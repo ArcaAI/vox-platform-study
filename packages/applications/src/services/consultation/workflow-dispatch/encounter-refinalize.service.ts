@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { HttpException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { HttpException, Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import {
@@ -14,6 +14,12 @@ import { IActiveUserContext } from '../../../interfaces';
 import { SecretsService } from '../../baseServices/_meta/secrets';
 import { IRedisCacheService } from '../../baseServices/redis';
 import { ConfigResolver } from '../../config-resolver';
+import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
+import {
+  CONSULTATION_NOTE_REQUEST_FINAL_WAIT_KEY,
+  resolveNoteRequestFinalWaitSeconds,
+} from '../../settings-registry/descriptors/consultation-note-request.descriptors';
+import { IConsultationJobService } from '../jobs/consultation-job.service';
 import { isGuardrailHoldReason } from '@arcaai/types';
 import {
   ConsultationPipelineEvent,
@@ -30,9 +36,12 @@ import { NOTE_INPUT_EXCEEDS_CONTEXT, SAFETY_CHECK_UNAVAILABLE, type NotePlanRef 
 import {
   NOTE_REFINALIZE_CLAIM_TTL_SECONDS,
   NOTE_REFINALIZE_FAILED,
+  NOTE_REQUEST_NOT_RUN,
+  PENDING_NOTE_REQUEST_DUE_KEY,
   classifySessionFinal,
   noteBeforeFinalKey,
   noteRefinalizeClaimKey,
+  pendingNoteRequestKey,
   refinalizeStateKey,
   transcriptFinalPending,
   type SessionFinalKind,
@@ -110,8 +119,10 @@ const SECTION_REQUEST_REFUSALS: ReadonlySet<string> = new Set(['NOTE_SECTION_UNK
  * IDLE + NOTE_READY (or AWAITING_REVIEW); a start that fails is FAILED with a reason.
  */
 @Injectable()
-export class EncounterRefinalizeService {
+export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(EncounterRefinalizeService.name);
+  private sweepTimer: ReturnType<typeof setInterval> | null = null;
+  private sweeping = false;
 
   constructor(
     private readonly consultationRepository: ConsultationRepository,
@@ -134,7 +145,25 @@ export class EncounterRefinalizeService {
     @Inject(IWritingStyleResolutionService)
     private readonly writingStyles?: Pick<IWritingStyleResolutionService, 'resolveWritingStyle'>,
     @Optional() @Inject(DnaHouseStyleRepository) private readonly houseStyleRepository?: DnaHouseStyleRepository,
+    // BUG-412 — the bounded wait of a note request that arrived before its session final.
+    @Optional()
+    @Inject(EffectiveSettingsService)
+    private readonly effectiveSettings?: Pick<EffectiveSettingsService, 'resolveEffective'>,
+    // BUG-412 — settles the job of a waiting note request that could not run (never RUNNING forever).
+    @Optional() @Inject(IConsultationJobService) private readonly jobs?: Pick<IConsultationJobService, 'notifyFailed'>,
   ) {}
+
+  /** BUG-412 — every replica sweeps the waiting note requests; taking one is atomic, so each runs once. */
+  onModuleInit(): void {
+    if (!this.redis) return;
+    this.sweepTimer = setInterval(() => void this.sweepPendingNoteRequests(), PENDING_NOTE_REQUEST_SWEEP_MS);
+    this.sweepTimer.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+    this.sweepTimer = null;
+  }
 
   /** The stop trigger: a session final folded new speech into the FULL_TRANSCRIPT. */
   @OnEvent(ConsultationPipelineEvent.TranscriptionCreated, { async: true })
@@ -144,13 +173,17 @@ export class EncounterRefinalizeService {
       this.cls.set('tenantId', payload.tenantId);
       this.cls.set('user', createWorkerSession({ userId: payload.userId, tenantId: payload.tenantId, kind: 'transcription-created-event' }));
       try {
-        return await this.refinalize({
+        const outcome = await this.refinalize({
           consultationId: payload.consultationId,
           tenantId: payload.tenantId,
           userId: payload.userId,
           trigger: 'stop',
           contextItemId: payload.contextItemId,
         });
+        // BUG-412 — after the stop's own decision, so a note request that waited for this final
+        // joins a generation the final just started instead of starting a second one.
+        await this.runPendingOnFinal(payload.consultationId, payload.tenantId);
+        return outcome;
       } catch (error) {
         this.logger.error({
           message: 'Encounter re-finalisation check failed — the note was not re-generated for this stop',
@@ -279,20 +312,37 @@ export class EncounterRefinalizeService {
     const kind = classifySessionFinal({ status: String(consultation.status), currentEncounterSeq: consultation.currentEncounterSeq }, item);
     // An explicit request that arrives before the stop's session final folded the new speech in
     // would generate for a transcript state that is about to change (and the stop then generates
-    // again). The stop path owns that generation; the request joins it.
+    // again). It waits for that final instead.
     if (input.trigger === 'explicit' && String(consultation.status) === 'STOPPED' && transcriptFinalPending(consultation, item)) {
       const pendingLane: RefinalizeLane = tenantWorkflowGoverns(consultation.metadata) ? 'governed' : 'harness-doc';
       // TASK-1092 N4 — the stop re-writes the WHOLE note; a section regenerate is not that. Its target
       // is queued and run, as a section regenerate, once the joined note is written.
-      const queued = input.sectionKeys?.length ? await this.queueSectionRegenerate(consultation.id, input) : false;
-      this.logger.log({
-        message: queued
-          ? 'Section regenerate joins the stop — queued; it runs for its sections once the stop’s note is written'
-          : 'Note request joins the stop — its session final has not folded the new speech into the transcript yet',
-        consultationId: consultation.id,
-        lane: pendingLane,
-      });
-      return { kind: 'coalesced', lane: pendingLane, jobId: null };
+      if (input.sectionKeys?.length) {
+        const queued = await this.queueSectionRegenerate(consultation.id, input);
+        this.logger.log({
+          message: queued
+            ? 'Section regenerate joins the stop — queued; it runs for its sections once the stop’s note is written'
+            : 'Section regenerate joins the stop — it could not be queued; only the stop’s note will be written',
+          consultationId: consultation.id,
+          lane: pendingLane,
+        });
+        return { kind: 'coalesced', lane: pendingLane, jobId: null };
+      }
+      // BUG-412 (OD-1) — the stop path does not always generate (a governing workflow, auto-summary
+      // off), so the request is RECORDED and runs exactly once: when the final lands, or on the live
+      // segments once its bound passes. Its job is watched and settles with the note that lands.
+      const waitSeconds = await this.noteRequestFinalWaitSeconds(consultation);
+      if (await this.recordPendingNoteRequest(consultation.id, input, waitSeconds)) {
+        this.logger.log({
+          message: 'Note request waits for its session final — it runs once the final folds the new speech in, or on the live segments after the bound',
+          consultationId: consultation.id,
+          lane: pendingLane,
+          waitSeconds,
+        });
+        return { kind: 'coalesced', lane: pendingLane, jobId: null };
+      }
+      // Nowhere to record it: run now on the live segments (coverage `unchecked`) rather than drop it.
+      return this.runNoteRequestBeforeFinal(consultation, item, input, { supersede: true });
     }
     // An explicit request on encounter 1: a note being written is joined; a note already written
     // (TASK-1074 — including one parked at its review gate, whose run writes nothing more) is a
@@ -461,13 +511,17 @@ export class EncounterRefinalizeService {
 
   private async refinalizeHarnessDoc(ctx: {
     consultation: { id: string; tenantId: string; patientId?: string | null; doctorId?: string | null; departmentId?: string | null };
-    item: { id: string; content?: string | null };
+    /** `null` — BUG-412: no FULL_TRANSCRIPT yet; the run is composed from the live segments. */
+    item: { id: string; content?: string | null } | null;
     stateKey: string;
     claimKey: string;
     input: RefinalizeInput;
     jobId: string;
+    /** `false` — BUG-412: a first note's plain start, which leaves an auto-pipeline run of the same final alone. */
+    supersede?: boolean;
   }): Promise<RefinalizeOutcome> {
     const { consultation, item, stateKey, claimKey, input, jobId } = ctx;
+    const supersede = ctx.supersede ?? true;
     const sectionKeys = input.sectionKeys?.length ? [...input.sectionKeys] : undefined;
 
     let notePlanRef: NotePlanRef | undefined;
@@ -511,11 +565,11 @@ export class EncounterRefinalizeService {
         userId: input.userId,
         jobId,
         correlationId: jobId,
-        contextItemId: item.id,
-        transcriptText: item.content ?? undefined,
+        contextItemId: item?.id,
+        transcriptText: item?.content ?? undefined,
         redactionRules,
         externalPatientId: consultation.patientId ?? undefined,
-        supersede: true,
+        ...(supersede ? { supersede: true } : {}),
         ...(notePlanRef ? { notePlanRef } : {}),
       });
     } catch (error) {
@@ -560,6 +614,251 @@ export class EncounterRefinalizeService {
         message: 'Consultation processing could not be updated for the note re-finalisation (best-effort)',
         consultationId,
         processing,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * BUG-412 — the session final for a consultation with a waiting note request landed. Once the
+   * final has folded all the speech in, the request is TAKEN (atomically: one runner) and run.
+   */
+  private async runPendingOnFinal(consultationId: string, tenantId: string): Promise<void> {
+    if (!this.redis) return;
+    try {
+      if (!(await this.redis.get(pendingNoteRequestKey(consultationId)))) return;
+      const consultation = await this.consultationRepository.findByIdOrNull(consultationId);
+      if (!consultation || consultation.tenantId !== tenantId) return;
+      const found = await this.contextItemRepository.findFullTranscript(consultation.id);
+      const item = found && found.consultationId === consultation.id ? found : null;
+      // A final that has not folded all the speech yet (another session still to come): keep waiting.
+      if (transcriptFinalPending(consultation, item)) return;
+      const request = await this.takePendingNoteRequest(consultationId);
+      if (request) await this.runPendingNoteRequest(request);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Waiting note request could not be checked at the session final — the bounded sweep runs it',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * BUG-412 — run the waiting note requests whose bound has passed (the final never arrived, e.g.
+   * a dropped STT session). Each is taken atomically, so a replica, a late final and a repeat sweep
+   * never run one twice. Returns how many ran.
+   */
+  async sweepPendingNoteRequests(now: number = Date.now()): Promise<number> {
+    if (!this.redis || this.sweeping) return 0;
+    this.sweeping = true;
+    let ran = 0;
+    try {
+      const due = await this.redis.eval(DUE_SCRIPT, 1, PENDING_NOTE_REQUEST_DUE_KEY, now, PENDING_NOTE_REQUEST_SWEEP_BATCH);
+      for (const consultationId of Array.isArray(due) ? due.map(String) : []) {
+        const request = await this.takePendingNoteRequest(consultationId);
+        if (!request) continue;
+        ran += 1;
+        await this.runPendingNoteRequest(request);
+      }
+    } catch (error) {
+      this.logger.warn({
+        message: 'Waiting note requests could not be swept (best-effort; the next sweep retries)',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      this.sweeping = false;
+    }
+    return ran;
+  }
+
+  /** BUG-412 — run one taken request; whatever cannot run settles its job FAILED by name. */
+  private async runPendingNoteRequest(request: PendingNoteRequest): Promise<void> {
+    await this.cls.run(async () => {
+      this.cls.set('tenantId', request.tenantId);
+      this.cls.set('user', createWorkerSession({ userId: request.userId, tenantId: request.tenantId, kind: 'pending-note-request' }));
+      let outcome: RefinalizeOutcome;
+      try {
+        outcome = await this.resumeNoteRequest(request);
+      } catch (error) {
+        this.logger.error({
+          message: 'Waiting note request failed to run',
+          consultationId: request.consultationId,
+          jobId: request.jobId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        outcome = { kind: 'failed', lane: 'harness-doc', reason: NOTE_REQUEST_NOT_RUN };
+      }
+      if (outcome.kind === 'failed') await this.failNoteJob(request.jobId, outcome.reason);
+      if (outcome.kind === 'not-refinalize') {
+        this.logger.warn({
+          message: 'Waiting note request not run — the consultation can no longer take it',
+          consultationId: request.consultationId,
+          jobId: request.jobId,
+          reason: outcome.reason,
+        });
+        await this.failNoteJob(request.jobId, NOTE_REQUEST_NOT_RUN);
+      }
+    });
+  }
+
+  /**
+   * BUG-412 — what a waiting request does now:
+   *  - the final is in — exactly what a Generate sent after the final does (`refinalize`), and where
+   *    that leaves the start to the caller (no note yet, nothing running), the request's own start;
+   *  - the final is still missing past the bound — a generation already in flight is joined (its
+   *    note settles the watched job); otherwise it runs on the live segments.
+   */
+  private async resumeNoteRequest(request: PendingNoteRequest): Promise<RefinalizeOutcome> {
+    const consultation = await this.consultationRepository.findByIdOrNull(request.consultationId);
+    if (!consultation || consultation.tenantId !== request.tenantId) return { kind: 'not-refinalize', reason: 'not-found' };
+    const found = await this.contextItemRepository.findFullTranscript(consultation.id);
+    const item = found && found.consultationId === consultation.id ? found : null;
+    const input: RefinalizeInput = {
+      consultationId: consultation.id,
+      tenantId: request.tenantId,
+      userId: request.userId,
+      trigger: 'explicit',
+      jobId: request.jobId,
+    };
+    if (!transcriptFinalPending(consultation, item)) {
+      const outcome = await this.refinalize(input);
+      if (outcome.kind !== 'not-refinalize' || (outcome.reason !== 'first' && outcome.reason !== 'not-full-transcript')) return outcome;
+      return this.runNoteRequestBeforeFinal(consultation, item, input, { supersede: false });
+    }
+    if (String(consultation.status) !== 'STOPPED') {
+      // Approved / closed (`locked`), or recording again (`not-stopped`): nothing to write a note for now.
+      const anyTranscript = { type: 'FULL_TRANSCRIPT', currentVersionNumber: 1 };
+      const kind = classifySessionFinal({ status: String(consultation.status), currentEncounterSeq: consultation.currentEncounterSeq }, anyTranscript);
+      return { kind: 'not-refinalize', reason: kind === 'refinalize' ? 'not-stopped' : kind };
+    }
+    const lane: RefinalizeLane = tenantWorkflowGoverns(consultation.metadata) ? 'governed' : 'harness-doc';
+    if (consultation.processing === ConsultationProcessing.SUMMARIZING) {
+      this.logger.log({
+        message: 'Waiting note request past its bound joins the generation in flight',
+        consultationId: consultation.id,
+        lane,
+      });
+      return { kind: 'coalesced', lane, jobId: null };
+    }
+    this.logger.log({
+      message: 'Session final not delivered within the bound — the note request runs on the live segments (coverage unchecked)',
+      consultationId: consultation.id,
+      lane,
+      jobId: request.jobId,
+    });
+    return this.runNoteRequestBeforeFinal(consultation, item, input, { supersede: true });
+  }
+
+  /**
+   * BUG-412 — start the note for an explicit request without the explicit-request rules: on the
+   * governed lane a superseding run of the governing graph, on the default lane a harness-doc run on
+   * the request's own job id. With no FULL_TRANSCRIPT the state is the live segments; the note writer
+   * reports a note written before its final as coverage `unchecked` (TASK-1092 N3).
+   */
+  private async runNoteRequestBeforeFinal(
+    consultation: {
+      id: string;
+      tenantId: string;
+      segmentSeqHead?: number | null;
+      metadata?: unknown;
+      processing?: ConsultationProcessing | string | null;
+      patientId?: string | null;
+      doctorId?: string | null;
+      departmentId?: string | null;
+    },
+    item: { id: string; currentVersionNumber: number; content?: string | null } | null,
+    input: RefinalizeInput,
+    opts: { supersede: boolean },
+  ): Promise<RefinalizeOutcome> {
+    const lane: RefinalizeLane = tenantWorkflowGoverns(consultation.metadata) ? 'governed' : 'harness-doc';
+    const stateKey = item ? refinalizeStateKey(item) : `segments:${consultation.segmentSeqHead ?? 0}`;
+    const claimKey = noteRefinalizeClaimKey(consultation.id, stateKey);
+    if (lane === 'governed') {
+      await this.claim(claimKey, { lane, jobId: null }, false);
+      return this.refinalizeGoverned({ consultation, stateKey, claimKey, input, regenerate: true });
+    }
+    const jobId = input.jobId ?? `harness-doc-${randomUUID()}`;
+    await this.claim(claimKey, { lane, jobId }, false);
+    await this.markSummarizing(consultation);
+    return this.refinalizeHarnessDoc({ consultation, item, stateKey, claimKey, input, jobId, supersede: opts.supersede });
+  }
+
+  /** BUG-412 — the bounded wait, tenant → SYSTEM → code default; unresolved ⇒ the default (`open-to-default`). */
+  private async noteRequestFinalWaitSeconds(consultation: { id: string; tenantId: string; departmentId?: string | null; doctorId?: string | null }): Promise<number> {
+    let value: unknown;
+    try {
+      value = (
+        await this.effectiveSettings?.resolveEffective(CONSULTATION_NOTE_REQUEST_FINAL_WAIT_KEY, {
+          tenantId: consultation.tenantId,
+          departmentId: consultation.departmentId ?? null,
+          doctorId: consultation.doctorId ?? null,
+        })
+      )?.value;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Note request wait unresolved — using the default',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    return resolveNoteRequestFinalWaitSeconds(value);
+  }
+
+  /** BUG-412 — record the waiting request (a second one while it waits joins it). `false` ⇒ not recorded. */
+  private async recordPendingNoteRequest(consultationId: string, input: RefinalizeInput, waitSeconds: number): Promise<boolean> {
+    if (!this.redis || !input.jobId) return false;
+    const request: PendingNoteRequest = {
+      consultationId,
+      tenantId: input.tenantId,
+      userId: input.userId,
+      jobId: input.jobId,
+      deadlineAt: Date.now() + waitSeconds * 1000,
+    };
+    try {
+      await this.redis.eval(
+        RECORD_SCRIPT,
+        2,
+        pendingNoteRequestKey(consultationId),
+        PENDING_NOTE_REQUEST_DUE_KEY,
+        JSON.stringify(request),
+        NOTE_REFINALIZE_CLAIM_TTL_SECONDS,
+        request.deadlineAt,
+        consultationId,
+      );
+      return true;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Note request could not be recorded to wait for its session final',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+  }
+
+  /** BUG-412 — take (read + forget, atomically) the waiting request; `null` when none or unreadable. */
+  private async takePendingNoteRequest(consultationId: string): Promise<PendingNoteRequest | null> {
+    if (!this.redis) return null;
+    const raw = await this.redis.eval(TAKE_SCRIPT, 2, pendingNoteRequestKey(consultationId), PENDING_NOTE_REQUEST_DUE_KEY, consultationId);
+    if (typeof raw !== 'string') return null;
+    try {
+      const parsed = JSON.parse(raw) as Partial<PendingNoteRequest>;
+      if (typeof parsed?.jobId !== 'string' || typeof parsed.tenantId !== 'string' || parsed.consultationId !== consultationId) return null;
+      return parsed as PendingNoteRequest;
+    } catch {
+      return null; // swallow-ok: not a request record — nothing to run
+    }
+  }
+
+  private async failNoteJob(jobId: string, reason: string): Promise<void> {
+    try {
+      await this.jobs?.notifyFailed(jobId, reason);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Note job could not be settled FAILED (best-effort)',
+        jobId,
+        reason,
         error: error instanceof Error ? error.message : String(error),
       });
     }
@@ -714,6 +1013,26 @@ interface QueuedSectionRegenerate {
   jobId?: string;
   userId?: string;
 }
+
+/** BUG-412 — a note request waiting for its session final (`pendingNoteRequestKey`). */
+interface PendingNoteRequest {
+  consultationId: string;
+  tenantId: string;
+  userId?: string;
+  /** The job id the client was handed; the run that answers the request settles it. */
+  jobId: string;
+  /** Epoch ms after which it runs on the live segments. */
+  deadlineAt: number;
+}
+
+/** BUG-412 — how often each replica looks for waiting requests past their bound. */
+const PENDING_NOTE_REQUEST_SWEEP_MS = 5_000;
+const PENDING_NOTE_REQUEST_SWEEP_BATCH = 50;
+/** The first request records; a later one while it waits finds it and joins it. */
+const RECORD_SCRIPT =
+  "if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', ARGV[2]) then redis.call('ZADD', KEYS[2], ARGV[3], ARGV[4]) return 1 end return 0";
+const TAKE_SCRIPT = "local v = redis.call('GET', KEYS[1]); redis.call('DEL', KEYS[1]); redis.call('ZREM', KEYS[2], ARGV[1]); return v";
+const DUE_SCRIPT = "return redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', ARGV[1], 'LIMIT', 0, ARGV[2])";
 
 /** TASK-1092 N4 — where that request waits (one per consultation). */
 function pendingSectionKey(consultationId: string): string {

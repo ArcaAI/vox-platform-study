@@ -3,10 +3,11 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { Observable } from 'rxjs';
 import { uuidv7 } from 'uuidv7';
-import { JobQueue } from '@arcaai/domains';
+import { ConsultationProcessing, ConsultationRepository, JobQueue } from '@arcaai/domains';
 import { IRedisCacheService } from '../../baseServices/redis';
 import { RedisSubscriberService } from '../../stt/realtime/redisSubscriber.service';
 import { HarnessGatewayService } from '../harness/harness-gateway.service';
+import { pendingNoteRequestKey } from '../workflow-dispatch/encounter-refinalize';
 import { GeneratePreSummaryJobPayload, ConsultationJobStatus, JobResponse, JobStatusResponse } from './dto';
 import { JobIdempotencyService } from './job-idempotency.service';
 import type { IdempotencyScope } from './job-idempotency.service';
@@ -92,6 +93,9 @@ export class ConsultationJobService implements IConsultationJobService {
     // TASK-1038 B3a (G14) — a SUMMARY job is a harness document run; cancelling it asks the
     // harness to cancel that workflow. Optional + trailing: absent ⇒ SUMMARY stays uncancellable.
     @Optional() private readonly harnessGateway?: HarnessGatewayService,
+    // BUG-412 — reads whether a note job's consultation has already failed its note path.
+    // Optional + trailing: absent ⇒ a job read reports the stored record as it is.
+    @Optional() @Inject(ConsultationRepository) private readonly consultationRepository?: Pick<ConsultationRepository, 'findByIdOrNull'>,
   ) {
     this.idempotency = new JobIdempotencyService(cacheService);
     this.logger.log('ConsultationJobService initialized');
@@ -201,9 +205,44 @@ export class ConsultationJobService implements IConsultationJobService {
   }
 
   /**
-   * Get job status from Redis
+   * Get job status from Redis. A note job that nothing will finish any more is settled here
+   * (BUG-412 — see `settleOrphanedNoteJob`).
    */
   async getJobStatus(jobId: string): Promise<JobStatusResponse | null> {
+    const status = await this.readJobStatus(jobId);
+    if (!status) return null;
+    return (await this.settleOrphanedNoteJob(status)) ?? status;
+  }
+
+  /**
+   * BUG-412 — a SUMMARY job still PENDING/RUNNING whose consultation's note path FAILED after the
+   * job was registered: the failure was the job's run (or the run it joined), and no lifecycle change
+   * is left to settle it — so it is settled FAILED with the consultation's reason. A failure older
+   * than the job, or a note request still waiting for its session final, leaves the job alone.
+   * Best-effort: a read failure answers the stored record. Returns the settled status, or `null`.
+   */
+  private async settleOrphanedNoteJob(status: JobStatusResponse): Promise<JobStatusResponse | null> {
+    if (status.type !== 'SUMMARY' || isTerminalJobStatus(status.status) || !status.consultationId || !this.consultationRepository) return null;
+    try {
+      const consultation = await this.consultationRepository.findByIdOrNull(status.consultationId);
+      if (!consultation || consultation.processing !== ConsultationProcessing.FAILED) return null;
+      const failedAt = consultation.processingUpdatedAt ? new Date(consultation.processingUpdatedAt).getTime() : NaN;
+      if (!(failedAt > status.createdAt.getTime())) return null;
+      if (await this.cacheService.get(pendingNoteRequestKey(status.consultationId))) return null;
+      await this.notifyFailed(status.jobId, consultation.processingReason || 'NOTE_GENERATION_FAILED');
+      return await this.readJobStatus(status.jobId);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Note job could not be checked against its consultation (best-effort)',
+        jobId: status.jobId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
+  /** The stored job record, as stored (no settling). */
+  private async readJobStatus(jobId: string): Promise<JobStatusResponse | null> {
     const data = await this.cacheService.get(`${this.JOB_KEY_PREFIX}${jobId}`);
     if (!data) return null;
 
@@ -407,7 +446,7 @@ export class ConsultationJobService implements IConsultationJobService {
    * Update job status and publish notification
    */
   private async updateJobStatus(jobId: string, update: Partial<ConsultationJobStatus>): Promise<void> {
-    const current = await this.getJobStatus(jobId);
+    const current = await this.readJobStatus(jobId);
     if (!current) return;
     // A terminal job is final: a late progress/failure/completion never revives a CANCELLED job
     // (G14 — a cancelled harness run may still report back).
@@ -428,7 +467,7 @@ export class ConsultationJobService implements IConsultationJobService {
    * Notify job progress (called by processors)
    */
   async notifyProgress(jobId: string, progress: number, currentStep: string): Promise<void> {
-    const current = await this.getJobStatus(jobId);
+    const current = await this.readJobStatus(jobId);
     const startedAt = current?.startedAt || new Date();
 
     await this.updateJobStatus(jobId, {

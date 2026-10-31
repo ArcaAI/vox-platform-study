@@ -77,3 +77,18 @@ export function noteBeforeFinalKey(consultationId: string, encounterSeq: number)
 
 /** How long the mark lives: as long as a session final may still arrive (the transcript-record marker TTL). */
 export const NOTE_BEFORE_FINAL_TTL_SECONDS = 86_400;
+
+/**
+ * BUG-412 (OD-1, "wait, bounded") — an explicit note request that arrived before the stop's session
+ * final, waiting to run exactly once: when the final lands, or on the live segments once its bound
+ * (`consultation.noteRequest.finalTranscriptWaitSeconds`) has passed. One per consultation.
+ */
+export function pendingNoteRequestKey(consultationId: string): string {
+  return `consultation:note-refinalize:pending-request:${consultationId}`;
+}
+
+/** BUG-412 — the waiting requests by deadline (a sorted set of consultation ids, score = deadline ms). */
+export const PENDING_NOTE_REQUEST_DUE_KEY = 'consultation:note-refinalize:pending-request:due';
+
+/** BUG-412 — the job error a waiting note request that could not run at all settles its job with. */
+export const NOTE_REQUEST_NOT_RUN = 'NOTE_REQUEST_NOT_RUN';
