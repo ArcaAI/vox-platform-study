@@ -165,10 +165,31 @@ Deviation from plan: the empty-state Start was removed instead of kept as a seco
 - `npx vitest run` (admin-console): **661 files, 5,743 tests passed** (−1 net: the persona-bar test file was replaced). `pnpm typecheck` and `pnpm lint` clean. `pnpm build` exit 0.
 - Runtime: on this session's dev server (:5178), `/playground/consultation` renders the frame header (h1, plain subtitle, identity chip) above the column workspace and the ScribeFooter. The console shows HTTP 500s from the gateway (`/tenants/me/config`, `/consultations?limit=50`, `/users/me/settings` …); the API side is failing, independent of this change, so the columns stayed on their skeleton/empty state and no consultation flow was exercised in the browser.
 
+### Design-board lanes (2026-10-31)
+Five parallel worktree sessions rebuilt one screen each to its board, using only data the screen already has. Lanes ran no gates (owner rule); the orchestrator merged them into `dev-2.3` and ran every gate once.
+
+| Lane | Branch → merge commit | Tier |
+|---|---|---|
+| Consultation Scribe (50.1): lifecycle stepper, header "Resolve & sign", 4th "Needs attention" column | `agent/task-1109-scribe-1bd400` → `2b0b9bff6` | Opus · high |
+| LLM (50.5): setup rail · prompt/output · inspector | `agent/task-1109-llm-20ace0` → `1d4f5d6a9` | Opus · medium |
+| Live Transcription (50.2): config bar with mic, level strip, session panel | `agent/task-1109-transcription-aa3acf` → `1326adb67` | Sonnet · high |
+| Voice Profiles (50.3): enrollment stepper, profile rows (New profile stays disabled + reason, owner decision) | `agent/task-1109-voice-0dffcd` → `e9b3ada19` | Sonnet · medium |
+| DNA writing style (50.4): current-style card, history, "Privacy & data" drawer | `agent/task-1109-dna-953eab` → `023912e8c` | Sonnet · high |
+
+Not built (need new data or features): LLM Compare / Diff / Recent runs / first-token latency; Live Transcription Pause and previous sessions; Voice "Test match"; DNA before/after preview and Restore.
+
+### Evidence — after merge (2026-10-31, `dev-2.3` @ `023912e8c`)
+- `npx vitest run` (admin-console): **665 files, 5,765 tests passed**.
+- `pnpm typecheck` exit 0 · `pnpm lint` (`--max-warnings 0`) exit 0 · `pnpm build` exit 0. Its five "Ecmascript file had an error" lines are the pre-existing Edge-runtime warnings in `instrumentation.ts`.
+- Nothing broke, so no fix commits were needed.
+- Runtime, signed in as the seeded `doctor`: all five routes render on the frame with live data. Console errors are designed or pre-existing states: 403 from the persona control's impersonation lookup (doctor is not an admin), 409 from the voice enrollment target with diarization off (the "Speaker diarization is off" state shown), and one 400 not traced to these screens. At an 800px viewport the Scribe's four columns are tight; not checked at desktop width, in light theme or at phone width.
+- Lane worktrees removed and their branches deleted after the merge.
+
 ### Follow-ups
 1. ~~LLM → frame~~ done. 2. ~~Voice + DNA → frame~~ done. 3. ~~Consultation Scribe → frame; delete the persona bar~~ done. 4. Live STT pause/resume (hook + capture) to unlock Space = pause. 5. Plain-language pass on remaining developer copy (LLM prompt card routes, DNA card-header routes, WorkingTenantGate `meta` routes).
 
 ## Change History
+- 2026-10-31 — Five design-board lanes merged into dev-2.3; gates run once post-merge, all green.
 - 2026-10-31 — Design conformance pass: shell header/RunBar now match board 00; per-screen gaps audited (table above).
 - 2026-10-31 — Consultation Scribe moved onto the frame (fill mode); PlaygroundPersonaBar, FRAMED_PLAYGROUND_ROUTES and the playground layout deleted; tests/lint/typecheck/build green.
 - 2026-10-31 — Voice Profiles and DNA writing style moved onto the narrow frame; PlaygroundCanvas removed; tests/lint/typecheck/build green.
