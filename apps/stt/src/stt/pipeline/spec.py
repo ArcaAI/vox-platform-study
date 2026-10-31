@@ -237,6 +237,17 @@ class AsrSpecModelProfileDecoding(_Wire):
     hotwords_in_prompt: bool | None = None
 
 
+#: BUG-058 OD-3 — inclusive ``(min, max)`` seconds for the async batch poll cadence. Mirrors
+#: ``AI_MODEL_ASR_PROFILE_BATCH_RANGES`` (``packages/types/src/asr-model-profile.ts``) EXACTLY;
+#: both test suites pin the same literal. Enforced at spec parse below AND clamped again by the
+#: batch caller and client, so a 0 can never spin the poll loop against the vendor.
+ASR_PROFILE_BATCH_RANGES: dict[str, tuple[float, float]] = {
+    "batch_poll_interval_sec": (1.0, 60.0),
+    "batch_poll_max_interval_sec": (1.0, 300.0),
+    "batch_deadline_margin_sec": (0.0, 300.0),
+}
+
+
 class AsrSpecModelMetadata(_Wire):
     """TASK-880 / TASK-934 — the ``AiModel._metadata.asr`` decode profile that rides the row.
 
@@ -281,9 +292,21 @@ class AsrSpecModelMetadata(_Wire):
     #: BUG-058 OD-3 — the async batch job's poll cadence (how often to check the vendor
     #: job) and the margin kept back from the job budget. Tuning: absent = the client's
     #: own named constants.
-    batch_poll_interval_sec: float | None = None
-    batch_poll_max_interval_sec: float | None = None
-    batch_deadline_margin_sec: float | None = None
+    batch_poll_interval_sec: float | None = Field(
+        default=None,
+        ge=ASR_PROFILE_BATCH_RANGES["batch_poll_interval_sec"][0],
+        le=ASR_PROFILE_BATCH_RANGES["batch_poll_interval_sec"][1],
+    )
+    batch_poll_max_interval_sec: float | None = Field(
+        default=None,
+        ge=ASR_PROFILE_BATCH_RANGES["batch_poll_max_interval_sec"][0],
+        le=ASR_PROFILE_BATCH_RANGES["batch_poll_max_interval_sec"][1],
+    )
+    batch_deadline_margin_sec: float | None = Field(
+        default=None,
+        ge=ASR_PROFILE_BATCH_RANGES["batch_deadline_margin_sec"][0],
+        le=ASR_PROFILE_BATCH_RANGES["batch_deadline_margin_sec"][1],
+    )
     #: BUG-088 OD-1 — the endpoint speaks the OpenAI Realtime WebSocket. Absent = REST-only.
     #: STRICT: it selects a transport, so ``"yes"`` is drift, not ``True``.
     supports_realtime: StrictBool | None = None
