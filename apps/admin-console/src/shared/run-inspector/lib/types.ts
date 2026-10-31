@@ -3,38 +3,18 @@
  * watch (a v2 agent/workflow run, a draft TEXT task stream, a TTS blob, an ASR job detail), so
  * every studio renders the same tree, waterfall, detail and log.
  *
- * `ModelResponseData` is a LOCAL copy of the frozen W1 `model.response` schema
- * (README "Frozen W1 contract — model.response"). Lane L-PROTO adds the same type to
- * `shared/sandbox/api/run-protocol.ts`; after the W1 merge this copy is replaced by a re-export.
+ * `ModelResponseData` is the frozen W1 `model.response` schema from `shared/sandbox/api/run-protocol.ts`.
  */
-import type { BoundInput, GuardrailEventData, ModelRequestData, PromptComposedData, RunTokens } from '@/shared/sandbox/api/run-protocol';
+import type {
+  BoundInput,
+  GuardrailEventData,
+  ModelRequestData,
+  ModelResponseData,
+  PromptComposedData,
+  RunTokens,
+} from '@/shared/sandbox/api/run-protocol';
 
-/** RECONCILE AFTER W1 MERGE: re-export from `shared/sandbox/api/run-protocol.ts`. */
-export interface ModelResponseData {
-  attempt: number;
-  provider: string;
-  model: string;
-  connectionId?: string;
-  fundingTier?: 'byok' | 'platform';
-  outcome: 'ok' | 'error' | 'cancelled';
-  errorCode?: string;
-  finishReason?: string;
-  ttftMs?: number;
-  latencyMs: number;
-  tokens?: { in: number; out: number };
-  costEstimate?: { amount: number; currency: string };
-  requestId?: string;
-  composedPromptId?: string;
-  /** Media fields (OD-11, OD-12): an LLM call never sets them; TTS / NER set only their own. */
-  ttfaMs?: number;
-  audioSeconds?: number;
-  characters?: number;
-  sampleRate?: number;
-  format?: string;
-  device?: string;
-  inferenceMs?: number;
-  modelVersion?: string;
-}
+export type { ModelResponseData };
 
 /**
  * A v2 envelope as the inspector reads it. Looser than `RunEvent` on purpose: `type` is any string
