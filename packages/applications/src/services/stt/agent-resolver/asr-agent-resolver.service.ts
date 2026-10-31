@@ -217,7 +217,23 @@ export class AsrAgentResolverService {
   async resolve(input: ResolveAsrSpecInput): Promise<ResolvedAsrSession> {
     const { tenantId } = input;
     const { agent, workflowDefinitionSlug, consultation } = await this.resolvePrimary(input);
+    return this.sessionFor(agent, tenantId, { workflowDefinitionSlug, consultation });
+  }
 
+  /**
+   * TASK-1114 OD-9 — the session for an agent the caller ALREADY resolved (a draft under test,
+   * resolved in memory by `AgentResolverService.resolveDraft`): the same fallback, credential and
+   * spec build as {@link resolve}, minus the primary-agent selection.
+   */
+  async resolveFromAgent(agent: ResolvedAgent, tenantId: string): Promise<ResolvedAsrSession> {
+    return this.sessionFor(agent, tenantId, {});
+  }
+
+  private async sessionFor(
+    agent: ResolvedAgent,
+    tenantId: string,
+    { workflowDefinitionSlug, consultation }: { workflowDefinitionSlug?: string; consultation?: ConsultationAsrContext },
+  ): Promise<ResolvedAsrSession> {
     // TASK-1048 (OD-1) — every optional stage switched off / fallback skipped while resolving.
     const warnings: AsrSessionWarning[] = [];
     const fallbackAgent = await this.resolveFallbackAgent(agent, tenantId, warnings);

@@ -5,6 +5,7 @@ import { BadRequestException, ConflictException, Inject, Injectable, Logger, Not
 import { ClsService } from 'nestjs-cls';
 import type { Readable } from 'node:stream';
 import { TENANTLESS, internalServiceHeaders, resolveInternalAccessToken } from '../../common';
+import type { ResolvedAgent } from '@arcaai/types';
 import type { IActiveUserContext } from '../../interfaces';
 import { SecretsService } from '../baseServices/_meta/secrets';
 import { readGenerationId } from '../text-request/text-stream-open';
@@ -84,6 +85,54 @@ export interface DraftTestSubmitInput {
   agentSlug?: string | null;
 }
 
+/** TASK-1114 OD-13 — the test-only overrides a non-text draft test may carry (never persisted). */
+export interface DraftTaskOverrides {
+  voice?: string;
+  speed?: number;
+  language?: string;
+  languageMode?: string;
+}
+
+/** TASK-1114 OD-9 — one non-text draft test: the DRAFT resolved in memory, and what to run it on. */
+export interface DraftTaskRunInput {
+  resolved: ResolvedAgent;
+  tenantId: string;
+  /** The test's `input` (`text` / `ssml` / `language` …), exactly as the published route would take it. */
+  input: Record<string, unknown>;
+  /** SPEECH_TO_TEXT — the uploaded media to transcribe. */
+  mediaId?: string;
+  overrides?: DraftTaskOverrides;
+}
+
+/** TASK-1114 OD-9 — the frozen task-shaped result (`AgentTestTaskResultResponse`). */
+export type DraftTaskResult =
+  | { kind: 'ner'; entities: unknown[]; vitals: Array<{ name: string; value: number; unit?: string }> | null; metrics: Record<string, unknown> }
+  | {
+      kind: 'tts';
+      mediaId: string;
+      url: string;
+      expiresAt: string;
+      format: string;
+      sampleRate: number | null;
+      durationMs: number | null;
+      metrics: Record<string, unknown>;
+    }
+  | { kind: 'stt'; jobId: string };
+
+/**
+ * TASK-1114 OD-9 — runs a draft SPEECH_TO_TEXT / TEXT_TO_SPEECH / NAMED_ENTITY_RECOGNITION spec
+ * through that task's OWN gateway path (the speech proxy, the batch transcription job, the NLP
+ * token classification), marked `runKind=test`.
+ *
+ * Those paths live in the gateway (`AgentController`), which this package cannot import, so the
+ * gateway REGISTERS its implementation here at boot ({@link AgentDraftTestService.registerTaskRunner}).
+ * This keeps ONE copy of each path: a second copy for the bench would be a bench that tests code
+ * production does not run.
+ */
+export interface DraftTaskRunner {
+  runDraftTask(input: DraftTaskRunInput): Promise<DraftTaskResult>;
+}
+
 /**
  * TASK-890 §3.8 / §3.13 — the TRANSPORT half of the draft-agent test bench.
  *
@@ -121,6 +170,18 @@ export interface DraftTestSubmitInput {
 export class AgentDraftTestService {
   private readonly logger = new Logger(AgentDraftTestService.name);
   private readonly textServiceUrl: string;
+  /** TASK-1114 OD-9 — set by the gateway at boot; absent ⇒ a non-text draft test is a named 503. */
+  private taskRunner: DraftTaskRunner | null = null;
+
+  /** TASK-1114 OD-9 — the gateway hands over its per-task paths. The last registration wins. */
+  registerTaskRunner(runner: DraftTaskRunner): void {
+    this.taskRunner = runner;
+  }
+
+  /** The registered non-text runner, or null when the gateway has not registered one. */
+  get draftTaskRunner(): DraftTaskRunner | null {
+    return this.taskRunner;
+  }
 
   constructor(
     private readonly clsService: ClsService<IActiveUserContext>,

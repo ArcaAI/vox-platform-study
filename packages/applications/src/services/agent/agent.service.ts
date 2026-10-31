@@ -1,4 +1,14 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import { createHash } from 'node:crypto';
@@ -114,6 +124,7 @@ import type { InferenceReadinessSnapshot, ModelReadiness } from '../ai-readiness
 // and this is the one parser for them.
 import { parsePromptVariableDeclarations, type PromptVariableDeclarationDto } from '../prompt-management/dto/prompt-variable-declaration.dto';
 import { AgentDraftTestService } from './agent-draft-test.service';
+import { AgentResolverService } from './agent-resolver.service';
 import { redactConditionDetail } from './agent-condition-detail';
 import { textWireProvider } from './text-generation-spec';
 import type { CompiledModelRef } from './agent-wire-model';
@@ -334,6 +345,9 @@ export class AgentService extends BaseService implements IAgentService {
     // @Optional() like every dependency above; the module always wires it, and only a hand-built
     // fixture omits it (absent ⇒ no policy, no stamp).
     @Optional() private readonly confirmations?: ActionConfirmationService,
+    // TASK-1114 OD-9 — resolves a DRAFT row in memory for a non-text draft test. TRAILING and
+    // @Optional() like every dependency above; absent ⇒ that test is a named 503.
+    @Optional() private readonly draftResolver?: AgentResolverService,
   ) {
     super(eventEmitter, clsService, ResourceType.Agent);
   }
@@ -1067,12 +1081,9 @@ export class AgentService extends BaseService implements IAgentService {
     if (dto.dryRun ?? true) return ack;
 
     if (entity.task !== AgentTask.TEXT_GENERATION) {
-      // ASR / TTS drafts answer dry-run only: there is no prompt to stream and the resolved-spec
-      // preview IS the useful answer. Saying so beats pretending to run something.
-      throw new BadRequestException({
-        message: `A ${entity.task} agent can only be dry-run: there is nothing to stream. Re-send with \`dryRun: true\` to see its resolved spec.`,
-        code: 'DRY_RUN_ONLY',
-      });
+      // TASK-1114 OD-9 — a SPEECH_TO_TEXT / TEXT_TO_SPEECH / NAMED_ENTITY_RECOGNITION draft runs
+      // through its task's OWN path (it used to answer 400 `DRY_RUN_ONLY`).
+      return { ...ack, mode: 'run', result: await this.runDraftTask(entity, compiled, dto) };
     }
     if (inputText.length === 0) {
       // Refused rather than sent: an empty prompt spends the tenant's own `monthlyLlmTokens`
@@ -1113,6 +1124,53 @@ export class AgentService extends BaseService implements IAgentService {
       generation: asRecord(compiled.parameters)?.generation,
     });
     return { ...ack, mode: 'stream', taskId: submission.taskId, streamUrl: submission.streamUrl };
+  }
+
+  /**
+   * TASK-1114 OD-9 / AC-13 / AC-17 — run a NON-TEXT draft once, through the gateway's own path for
+   * its task (`DraftTaskRunner`, registered by the gateway at boot), marked `runKind=test`.
+   *
+   * The draft is resolved IN MEMORY from the row under test (`resolveDraft`), never by slug, so a
+   * published version of the lineage is never what runs. `overrides` reach that one run and are
+   * never written anywhere — this method persists nothing.
+   */
+  private async runDraftTask(
+    entity: AgentEntity,
+    compiled: AgentCompiledConfig,
+    dto: TestAgentRequest,
+  ): Promise<NonNullable<AgentTestAckResponse['result']>> {
+    const input = dto.input ?? {};
+    if (entity.task === AgentTask.SPEECH_TO_TEXT) {
+      if (!dto.mediaId) {
+        throw new BadRequestException({ message: 'A live SPEECH_TO_TEXT test needs audio to transcribe: supply `mediaId`.', code: 'TEST_MEDIA_REQUIRED' });
+      }
+    } else {
+      const field = entity.task === AgentTask.TEXT_TO_SPEECH ? '`input.text` or `input.ssml`' : '`input.text`';
+      const hasText = typeof input.text === 'string' && input.text.length > 0;
+      const hasSsml = entity.task === AgentTask.TEXT_TO_SPEECH && typeof input.ssml === 'string' && input.ssml.length > 0;
+      if (!hasText && !hasSsml) {
+        throw new BadRequestException({ message: `A live ${entity.task} test needs something to run on: supply ${field}.`, code: 'TEST_INPUT_REQUIRED' });
+      }
+    }
+    const runner = this.draftTest?.draftTaskRunner ?? null;
+    if (!this.draftResolver || !runner) {
+      throw new ServiceUnavailableException({
+        message: `A live ${entity.task} draft test cannot run: the gateway has not wired its test path.`,
+        code: 'DRAFT_TEST_RUNNER_UNAVAILABLE',
+      });
+    }
+    // ASR is a chain plane (`AsrAgentResolverService` resolves its primary with `mark`): a primary
+    // whose named connection cannot serve fails that chain closed rather than the whole test.
+    const binding = entity.task === AgentTask.SPEECH_TO_TEXT ? 'mark' : 'fail-closed';
+    const resolved = await this.draftResolver.resolveDraft(entity, compiled, entity.tenantId, binding);
+    const overrides = dto.overrides ? { ...dto.overrides } : undefined;
+    return (await runner.runDraftTask({
+      resolved,
+      tenantId: entity.tenantId,
+      input,
+      ...(dto.mediaId ? { mediaId: dto.mediaId } : {}),
+      ...(overrides && Object.keys(overrides).length > 0 ? { overrides } : {}),
+    })) as NonNullable<AgentTestAckResponse['result']>;
   }
 
   /** §3.8 — read the finished run back SERVER-SIDE and record what it consumed (`trigger: AGENT_TEST`). */

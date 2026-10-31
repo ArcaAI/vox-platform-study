@@ -64,8 +64,35 @@ export class AgentTestCompositionResponse {
  * here is the warning publish will report. A BLOCKING finding never reaches this response: it is
  * a 400 carrying the same list.
  */
+/**
+ * TASK-1114 OD-9 — the task-shaped result of a NON-TEXT draft test (frozen W1 shape), one of:
+ *  - `{ kind: 'ner', entities, vitals, metrics }`
+ *  - `{ kind: 'tts', mediaId, url, expiresAt, format, sampleRate, durationMs, metrics }`
+ *  - `{ kind: 'stt', jobId }` — the client polls the job, then reads its admin detail.
+ */
+export class AgentTestTaskResultResponse {
+  @ApiProperty({ enum: ['ner', 'tts', 'stt'] }) kind!: 'ner' | 'tts' | 'stt';
+  @ApiPropertyOptional({ type: [Object], description: 'NER — the extracted entities, in the agent’s output vocabulary.' })
+  entities?: unknown[];
+  @ApiPropertyOptional({ type: [Object], nullable: true, description: 'NER — extracted vitals `{ name, value, unit? }`.' })
+  vitals?: Array<{ name: string; value: number; unit?: string }> | null;
+  @ApiPropertyOptional({ type: Object, description: 'NER — run metrics; TTS — the synthesis telemetry.' })
+  metrics?: Record<string, unknown>;
+  @ApiPropertyOptional({ description: 'TTS — the stored synthesis' }) mediaId?: string;
+  @ApiPropertyOptional({ description: 'TTS — a short-lived signed GET URL' }) url?: string;
+  @ApiPropertyOptional() expiresAt?: string;
+  @ApiPropertyOptional() format?: string;
+  @ApiPropertyOptional({ type: Number, nullable: true }) sampleRate?: number | null;
+  @ApiPropertyOptional({ type: Number, nullable: true }) durationMs?: number | null;
+  @ApiPropertyOptional({ description: 'STT — the transcription job to poll' }) jobId?: string;
+}
+
 export class AgentTestAckResponse {
-  @ApiProperty({ enum: ['dry-run', 'stream'] }) mode!: 'dry-run' | 'stream';
+  @ApiProperty({
+    enum: ['dry-run', 'stream', 'run'],
+    description: '`run` (TASK-1114) — a non-text draft test that ran; its answer is `result`.',
+  })
+  mode!: 'dry-run' | 'stream' | 'run';
   @ApiProperty({ type: [AgentFindingResponse], description: 'Non-blocking findings from compiling the draft in memory.' })
   findings!: AgentFindingResponse[];
   @ApiPropertyOptional({
@@ -86,4 +113,6 @@ export class AgentTestAckResponse {
   taskId?: string;
   @ApiPropertyOptional({ description: 'Stream mode only — the GATEWAY-relative SSE path (never a service-relative one).' })
   streamUrl?: string;
+  @ApiPropertyOptional({ type: AgentTestTaskResultResponse, description: 'TASK-1114 — `run` mode only: the non-text task’s result.' })
+  result?: AgentTestTaskResultResponse;
 }
