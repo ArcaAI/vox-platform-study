@@ -56,8 +56,6 @@ function Harness({
         assurance={null}
         onGenerate={null}
         generatePending={false}
-        onApprove={vi.fn()}
-        approvePending={false}
         approved={false}
         editor={editor}
       />
@@ -130,8 +128,6 @@ describe('CaseNoteColumn — editing surface', () => {
         assurance={null}
         onGenerate={null}
         generatePending={false}
-        onApprove={vi.fn()}
-        approvePending={false}
         approved
       />,
     );

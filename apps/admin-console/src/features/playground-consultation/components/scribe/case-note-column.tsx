@@ -7,9 +7,10 @@
  * plain and harness paths) once one exists. The harness assurance envelope is
  * folded in as a compact status strip (stage progress → gate/safety outcome,
  * expandable to per-claim verdicts) so the Documentation-review tab's
- * safety-relevant signals survive the single-view redesign. Sign & save runs
- * the existing approve mutation; the server-enforced safety gate surfaces here
- * as the pre-emptive override affordance rather than a surprising 409.
+ * safety-relevant signals survive the single-view redesign. Signing, the
+ * guardrail panels, corrections, suggestions and cited evidence moved out in
+ * TASK-1109 (board 50.1): sign lives in the frame's action slot
+ * (`SignAction`), the rest in the "Needs attention" column.
  */
 
 import { useId, useMemo, useState, type ReactNode } from 'react';
@@ -33,7 +34,6 @@ import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@arcaai/ui/components/shadcn/alert';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
-import { Checkbox } from '@arcaai/ui/components/shadcn/checkbox';
 import { Collapsible, CollapsibleTrigger } from '@arcaai/ui/components/shadcn/collapsible';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Progress } from '@arcaai/ui/components/shadcn/progress';
@@ -42,15 +42,10 @@ import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { cn } from '@arcaai/ui';
 import { EmptyState } from '@/shared/state/empty-state';
-import { GuardrailWarningDialog } from '@/shared/guardrail/guardrail-warning-dialog';
-import type { GuardrailNotice } from '@/shared/guardrail/notice';
-import type { GuardrailHoldResolution, HoldResolution } from '@arcaai/types';
-import { ResolveAndSignDialog } from './resolve-and-sign-dialog';
 import type { LoopActivityEntry } from '../../hooks/use-loop-activity';
 import type { UseNoteEditorResult } from '../../hooks/use-note-editor';
 import {
   claimVerdictBucket,
-  type CitedSegment,
   type HarnessAssuranceSnapshot,
   type HarnessProgressSnapshot,
   type LiveSummaryEntity,
@@ -59,14 +54,10 @@ import {
   type NamedEntitiesAggregate,
   type SummaryResult,
 } from '../../api';
-import { CitationEvidencePanel } from './citation-evidence-panel';
 import { HighlightedNoteText } from './highlighted-note-text';
-import { ClinicalSuggestionsPanel } from './clinical-suggestions-panel';
-import { CorrectionProposalsPanel } from './correction-proposals-panel';
 import { composeAutofill, formatSoapSections } from '../../lib/soap-autofill';
 import type { DocumentSectionView, DocumentView, SectionState } from '../../api/document-sections';
 import type { PreSummaryView } from '../../api/hooks';
-import type { ClinicalSuggestion, CorrectionProposal, CorrectionsEnvelope } from '../../api/live-assist';
 
 /** Humanizes a `DocumentTemplate.slug` (`soap_note` → "Soap Note") — no join to the template needed. */
 function humanizeDocumentKey(documentKey: string): string {
@@ -500,34 +491,9 @@ export interface CaseNoteColumnProps {
   generateStatus?: string | null;
   /** Cancels the running generation job. Rendered only while one is running. */
   onCancelGenerate?: (() => void) | null;
-  /** TASK-1050: `acknowledgeGuardrailNotices` — the confirm step showed the outstanding warnings (§9.8.3). */
-  onApprove: (options: { overrideSafetyFlag: boolean; acknowledgeGuardrailNotices?: boolean; resolveHold?: GuardrailHoldResolution }) => void;
-  approvePending: boolean;
   approved: boolean;
-  /**
-   * TASK-1050 — the open guardrail warnings signing will acknowledge. Non-empty ⇒ Sign & save shows
-   * them in a confirm step first and approves with `acknowledgeGuardrailNotices: true`, in ONE action;
-   * warnings never block signing.
-   */
-  approveWarnings?: readonly GuardrailNotice[];
-  /**
-   * TASK-1050 OD-24 — an INBOUND guardrail hold that may be resolved and signed in ONE action: Sign &
-   * save opens a "Resolve & sign" step offering only these resolutions.
-   */
-  approveHold?: { notice: GuardrailNotice; resolutions: readonly HoldResolution[] } | null;
-  /** TASK-1050 — why signing is unavailable right now (a guardrail hold); shown beside the button. */
-  approveDisabledReason?: string | null;
-  /** TASK-1050 — the guardrail block panel / warning banner, rendered at the top of the note. */
-  guardrailSlot?: ReactNode;
   /** TASK-1050 — the inline guardrail badge in the note's header (live warnings). */
   guardrailBadge?: ReactNode;
-  /** Cited transcript segments for the delivered draft (evidence panel). Absent/empty renders no panel. */
-  citedSegments?: CitedSegment[];
-  /** Persisted transcript text — the evidence panel slices it locally for the snippet. */
-  transcriptText?: string | null;
-  /** The citation currently highlighted in the live-session column. */
-  selectedCitationId?: string | null;
-  onSelectCitation?: (segment: CitedSegment) => void;
   /**
    * W1/R5 — the clinician's editing buffer and its two-writer conflict state
    * ({@link useNoteEditor}). Absent ⇒ the note renders read-only, exactly as
@@ -550,32 +516,6 @@ export interface CaseNoteColumnProps {
    * to do, and it would be worse here because the draft is a rewrite of the transcript.
    */
   namedEntities?: NamedEntitiesAggregate | null;
-  /**
-   * W2/R3 — spelling / medical-term / drug-name correction PROPOSALS, off the `live-assist`
-   * stream ( brokered contract; shapes in `api/live-assist.ts`). Fed live by
-   * `useLiveAssistStream` — the gateway route is up.
-   *
-   * An accepted proposal is written through `editor.change` — the clinician's OWN buffer — so
-   * it is a clinician edit, never a machine write, and the R5 two-writer contract in
-   * `use-note-editor.ts` is untouched. That edit corrects the NOTE; promoting the SAME
-   * correction over the raw TRANSCRIPT (`feedback.capture`) is a separate,
-   * explicit step — see `onAcceptCorrectionForPromotion`.
-   */
-  correctionProposals?: CorrectionsEnvelope | null;
-  /**
-   * fires alongside `onAccept` the moment the clinician accepts a proposal
-   * (the SAME click — there is deliberately no second "promote" control; accepting a
-   * correction already IS the clinician's judgement that it is right). The parent accumulates
-   * these and threads them into `stopRecording` so `feedback.capture` has
-   * something to promote over the raw transcript when the endpoint sequence runs.
-   */
-  onProposalAccepted?: (proposal: CorrectionProposal) => void;
-  /** W2/R3 — intelligent suggestions, same stream. */
-  suggestions?: readonly ClinicalSuggestion[] | null;
-  /** The interpreter node that produced the suggestions, for provenance. */
-  suggestionsNodeType?: string;
-  /** Re-request corrections after a digest mismatch (796 rule 2). */
-  onCorrectionsStale?: () => void;
 }
 
 export function CaseNoteColumn(props: CaseNoteColumnProps) {
@@ -599,45 +539,13 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
     generatePending,
     generateStatus = null,
     onCancelGenerate = null,
-    onApprove,
-    approvePending,
     approved,
-    approveWarnings = [],
-    approveDisabledReason = null,
-    approveHold = null,
-    guardrailSlot = null,
     guardrailBadge = null,
-    citedSegments = [],
-    transcriptText = null,
-    selectedCitationId = null,
-    onSelectCitation,
     editor,
     loopActivity = [],
     namedEntities = null,
-    correctionProposals = null,
-    onProposalAccepted,
-    suggestions = null,
-    suggestionsNodeType,
-    onCorrectionsStale,
   } = props;
-  const [overrideSafety, setOverrideSafety] = useState(false);
-  const [confirmSignOpen, setConfirmSignOpen] = useState(false);
-  const [resolveSignOpen, setResolveSignOpen] = useState(false);
   const noteFieldId = useId();
-
-  function handleSign() {
-    // TASK-1050 OD-24: an inbound hold is resolved and signed in one action.
-    if (approveHold && approveHold.resolutions.length > 0) {
-      setResolveSignOpen(true);
-      return;
-    }
-    // TASK-1050 §9.8.3: show the outstanding warnings, then acknowledge-and-approve in one action.
-    if (approveWarnings.length > 0) {
-      setConfirmSignOpen(true);
-      return;
-    }
-    onApprove({ overrideSafetyFlag: overrideSafety });
-  }
   // Editing is only offered on a persisted, unsigned draft: the server locks an
   // approved summary ("Summary is approved and locked", 400), so offering the
   // control after sign-off would promise a write that cannot succeed.
@@ -676,16 +584,6 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
   // sections, which is what hides the affordance entirely rather than offering a no-op.
   const autofillBlock = useMemo(() => formatSoapSections(live?.sections ?? []), [live]);
 
-  /**
-   * Corrections rewrite text, so they are offered live ONLY while the clinician is editing —
-   * that is the only moment a buffer exists to write into. Outside it they stay visible but
-   * inert, with the reason stated (rule 11 §5: a disabled control needs a visible reason).
-   */
-  const correctionsDisabledReason = approved
-    ? 'This note is signed — corrections can no longer be applied.'
-    : isEditing
-      ? null
-      : 'Choose "Edit note" to accept or reject a correction.';
 
   const provenance = useMemo(() => {
     const meta = draft?.structuredData;
@@ -748,7 +646,6 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
           No role/aria-label here — the parent <section aria-label="Case note"> already names this area, and a
           nested region with the same name is screen-reader noise. */}
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3" tabIndex={0}>
-        {guardrailSlot}
         <AssuranceStrip progress={progress} assurance={assurance} />
         <PreSummaryPanel preSummary={preSummary} isRevisit={isRevisit} />
 
@@ -1001,28 +898,6 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
           </div>
         ) : null}
 
-        <CorrectionProposalsPanel
-          corrections={correctionProposals}
-          onStale={onCorrectionsStale}
-          onProposalAccepted={onProposalAccepted}
-          // Checked against what the clinician is actually looking at: the buffer while
-          // editing, the persisted draft otherwise. A proposal whose offsets stop matching
-          // simply stops being offered.
-          text={editor ? editor.value : (draft?.content ?? '')}
-          onAccept={(next) => editor?.change(next)}
-          disabledReason={correctionsDisabledReason}
-        />
-
-        <ClinicalSuggestionsPanel suggestions={suggestions} nodeType={suggestionsNodeType} />
-
-        {draft ? (
-          <CitationEvidencePanel
-            citedSegments={citedSegments}
-            transcriptText={transcriptText}
-            selectedSegmentId={selectedCitationId}
-            onSelectCitation={onSelectCitation}
-          />
-        ) : null}
       </div>
 
       {personalizationSlot}
@@ -1075,60 +950,7 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
             ) : null}
           </>
         ) : null}
-        <div className="ms-auto flex items-center gap-3">
-          {assurance?.safetyFlag && draft && !approved ? (
-            <label className="text-destructive flex items-center gap-1.5 text-xs font-medium">
-              <Checkbox
-                checked={overrideSafety}
-                onCheckedChange={(checked) => setOverrideSafety(checked === true)}
-                aria-label="Override safety flag"
-              />
-              Override safety flag
-            </label>
-          ) : null}
-          {approveDisabledReason && !approved ? <span className="text-muted-foreground text-xs">{approveDisabledReason}</span> : null}
-          <Button
-            size="sm"
-            onClick={handleSign}
-            disabled={
-              !draft || approvePending || approved || isEditing || !!approveDisabledReason || (assurance?.safetyFlag === true && !overrideSafety)
-            }
-          >
-            {approvePending ? <Spinner aria-hidden /> : <IconCheck aria-hidden />}
-            {approved ? 'Signed' : 'Sign & save'}
-          </Button>
-        </div>
       </div>
-      {approveHold ? (
-        <ResolveAndSignDialog
-          open={resolveSignOpen}
-          onOpenChange={setResolveSignOpen}
-          hold={approveHold.notice}
-          resolutions={approveHold.resolutions}
-          warnings={approveWarnings}
-          onResolveAndSign={(resolution) => {
-            setResolveSignOpen(false);
-            onApprove({
-              overrideSafetyFlag: overrideSafety,
-              acknowledgeGuardrailNotices: true,
-              resolveHold: { noticeId: approveHold.notice.noticeId, resolution },
-            });
-          }}
-        />
-      ) : null}
-      <GuardrailWarningDialog
-        open={confirmSignOpen}
-        onOpenChange={setConfirmSignOpen}
-        notices={approveWarnings}
-        title="Sign with safety warnings?"
-        description="Signing acknowledges these warnings on your behalf and records it on the approval. Review the note first if you have not."
-        actionLabel="Acknowledge and sign"
-        cancelLabel="Back to the note"
-        onAcknowledge={() => {
-          setConfirmSignOpen(false);
-          onApprove({ overrideSafetyFlag: overrideSafety, acknowledgeGuardrailNotices: true });
-        }}
-      />
     </section>
   );
 }

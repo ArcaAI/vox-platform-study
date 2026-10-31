@@ -224,7 +224,7 @@ describe('ConsultationDemoScreen (scribe workspace)', () => {
     expect(sdk.arca.session.listConsultations).not.toHaveBeenCalled();
   });
 
-  it('renders the three columns, the real consultation list and the footer language picker', async () => {
+  it('renders the four columns, the real consultation list and the footer language picker', async () => {
     stubFetch();
     renderWithProviders(<ConsultationDemoScreen />);
 
@@ -232,6 +232,11 @@ describe('ConsultationDemoScreen (scribe workspace)', () => {
     expect(await screen.findByRole('region', { name: /consultations/i })).toBeTruthy();
     expect(screen.getByRole('region', { name: /live session/i })).toBeTruthy();
     expect(screen.getByRole('region', { name: /case note/i })).toBeTruthy();
+    // Board 50.1 — the 4th column, and ONE sign control, in the frame's header action slot.
+    expect(screen.getByRole('region', { name: 'Needs attention' })).toBeTruthy();
+    const signButtons = screen.getAllByRole('button', { name: /sign & save/i });
+    expect(signButtons).toHaveLength(1);
+    expect(screen.getByRole('region', { name: /case note/i }).contains(signButtons[0])).toBe(false);
 
     // TASK-1109 — the workspace sits on the wide PlaygroundFrame (fill mode): one h1,
     // and the three columns inside the frame.

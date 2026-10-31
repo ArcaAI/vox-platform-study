@@ -47,8 +47,6 @@ function props(overrides: Partial<React.ComponentProps<typeof CaseNoteColumn>> =
     assurance: null,
     onGenerate: vi.fn(),
     generatePending: false,
-    onApprove: vi.fn(),
-    approvePending: false,
     approved: false,
     ...overrides,
   };

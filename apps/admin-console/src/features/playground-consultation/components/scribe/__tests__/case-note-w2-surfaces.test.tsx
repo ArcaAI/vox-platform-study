@@ -1,18 +1,13 @@
 /**
- * the three clinician surfaces, wired into the case note.
- *
- * Corrections write through the clinician's OWN edit buffer (`editor.change`), so the
- * two-writer contract in `use-note-editor.ts` is untouched: an accepted correction is a
- * clinician edit, not a machine write, and it can only happen while the clinician is editing.
+ * the W2 surface that stays in the case note: the live SOAP autofill. Corrections and
+ * suggestions moved to the "Needs attention" column in TASK-1109 (needs-attention-column.test.tsx).
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type React from 'react';
 import { CaseNoteColumn } from '../case-note-column';
 import type { UseNoteEditorResult } from '../../../hooks/use-note-editor';
-import type { ClinicalSuggestion, CorrectionsEnvelope } from '../../../api/live-assist';
-import { sha256Hex } from '../../../lib/text-digest';
 import type { LiveSummarySnapshot, SummaryResult } from '../../../api';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -44,31 +39,6 @@ function editor(overrides: Partial<UseNoteEditorResult> = {}): UseNoteEditorResu
   };
 }
 
-async function corrections(): Promise<CorrectionsEnvelope> {
-  return {
-  applied: false,
-  appliedCount: 0,
-  textSha256: await sha256Hex(NOTE),
-  proposals: [
-    {
-      proposalId: 'p1',
-      start: 16,
-      end: 25,
-      original: 'metfromin',
-      proposed: 'metformin',
-      category: 'drugName',
-      confidence: 0.93,
-      rationale: 'misspelling of metformin',
-      detectedBy: 'nlp.ner',
-      proposedBy: 'lmstudio:hope-scribe',
-      status: 'PROPOSED',
-    },
-  ],
-  };
-}
-
-const SUGGESTIONS: ClinicalSuggestion[] = [{ suggestionId: 's1', text: 'Ask about ankle swelling.', category: 'history', status: 'PROPOSED' }];
-
 const LIVE: LiveSummarySnapshot = {
   consultationId: 'c-1',
   runningSummary: 'running',
@@ -91,45 +61,12 @@ function props(overrides: Partial<React.ComponentProps<typeof CaseNoteColumn>> =
     assurance: null,
     onGenerate: vi.fn(),
     generatePending: false,
-    onApprove: vi.fn(),
-    approvePending: false,
     approved: false,
     ...overrides,
   };
 }
 
 describe('CaseNoteColumn — W2 surfaces ', () => {
-  it('shows correction proposals while the clinician is editing', async () => {
-    render(<CaseNoteColumn {...props({ editor: editor(), correctionProposals: await corrections() })} />);
-    expect(screen.getByRole('button', { name: /accept correction: metfromin/i })).toBeTruthy();
-  });
-
-  it('an accepted correction goes through the clinician edit buffer, never around it', async () => {
-    const change = vi.fn();
-    render(<CaseNoteColumn {...props({ editor: editor({ change }), correctionProposals: await corrections() })} />);
-    fireEvent.click(screen.getByRole('button', { name: /accept correction: metfromin/i }));
-
-    // The SHA-256 gate (796 rule 2) runs first, so the write lands on a later tick.
-    await waitFor(() => expect(change).toHaveBeenCalledWith('Patient started metformin 500mg.'));
-  });
-
-  it('offers corrections read-only, with a stated reason, when not editing', async () => {
-    render(<CaseNoteColumn {...props({ editor: editor({ isEditing: false }), correctionProposals: await corrections() })} />);
-    expect((screen.getByRole('button', { name: /accept correction: metfromin/i }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('Choose "Edit note" to accept or reject a correction.')).toBeTruthy();
-  });
-
-  it('blocks corrections on a signed note', async () => {
-    render(<CaseNoteColumn {...props({ approved: true, editor: editor({ isEditing: false }), correctionProposals: await corrections() })} />);
-    expect((screen.getByRole('button', { name: /accept correction: metfromin/i }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('This note is signed — corrections can no longer be applied.')).toBeTruthy();
-  });
-
-  it('shows suggestions', () => {
-    render(<CaseNoteColumn {...props({ suggestions: SUGGESTIONS })} />);
-    expect(screen.getByText('Ask about ankle swelling.')).toBeTruthy();
-  });
-
   it('offers a SOAP autofill while editing when live sections exist', () => {
     render(<CaseNoteColumn {...props({ live: LIVE, isRecording: true, editor: editor() })} />);
     expect(screen.getByRole('button', { name: /fill from live summary/i })).toBeTruthy();
@@ -153,9 +90,9 @@ describe('CaseNoteColumn — W2 surfaces ', () => {
     expect(screen.queryByRole('button', { name: /fill from live summary/i })).toBeNull();
   });
 
-  it('0 axe violations with all three surfaces present', async () => {
+  it('0 axe violations with the live SOAP autofill present', async () => {
     const { container } = render(
-      <CaseNoteColumn {...props({ live: LIVE, isRecording: true, editor: editor(), correctionProposals: await corrections(), suggestions: SUGGESTIONS })} />,
+      <CaseNoteColumn {...props({ live: LIVE, isRecording: true, editor: editor() })} />,
     );
     expect(await axe(container)).toHaveNoViolations();
   });

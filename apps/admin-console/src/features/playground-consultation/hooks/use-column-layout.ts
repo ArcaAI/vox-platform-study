@@ -3,7 +3,7 @@
 /**
  * Per-user column layout for the Consultation Scribe workspace.
  *
- * The three resizable columns (consultations / live session / case note) are a
+ * The four resizable columns (consultations / live session / case note / needs attention) are a
  * personalized interface setting: sizes persist per user through the SDK's own
  * `useUserSettings` hook (`PATCH users/me/settings/:namespace/:key`), the same
  * per-user settings plane the data-grid layout uses. Persistence is BEST-EFFORT
@@ -24,17 +24,30 @@ export const SCRIBE_LAYOUT_NAMESPACE = 'ui.consultation-playground';
 export const SCRIBE_LAYOUT_KEY = 'columns';
 
 const DEBOUNCE_MS = 600;
-const PANEL_COUNT = 3;
+const PANEL_COUNT = 4;
 
-/** Default percentages for [consultations, live session, case note] (≈100). */
-export const DEFAULT_SCRIBE_SIZES: readonly number[] = [24, 38, 38];
+/** Default percentages for [consultations, live session, case note, needs attention] (≈100). */
+export const DEFAULT_SCRIBE_SIZES: readonly number[] = [20, 30, 30, 20];
+
+/**
+ * TASK-1109 — layouts saved before the "Needs attention" column existed hold three sizes. Keep the
+ * user's first two columns and split their case-note share between the note and the new column in
+ * the default ratio, so the total (and everything left of the note) is unchanged.
+ */
+function migrateSizes(sizes: unknown): unknown {
+  if (!Array.isArray(sizes) || sizes.length !== 3) return sizes;
+  const [consultations, live, note] = sizes as number[];
+  if (typeof note !== 'number') return sizes;
+  const noteShare = DEFAULT_SCRIBE_SIZES[2] / (DEFAULT_SCRIBE_SIZES[2] + DEFAULT_SCRIBE_SIZES[3]);
+  return [consultations, live, note * noteShare, note * (1 - noteShare)];
+}
 
 interface StoredLayout {
   v: 1;
   sizes: number[];
 }
 
-/** A layout is valid only as three finite, strictly-positive percentages. */
+/** A layout is valid only as four finite, strictly-positive percentages. */
 function isValidSizes(sizes: unknown): sizes is number[] {
   return Array.isArray(sizes) && sizes.length === PANEL_COUNT && sizes.every((n) => typeof n === 'number' && Number.isFinite(n) && n > 0);
 }
@@ -69,7 +82,8 @@ export function useColumnLayout(): UseColumnLayoutResult {
         const row = rows.find((r) => r?.namespace === SCRIBE_LAYOUT_NAMESPACE && r?.key === SCRIBE_LAYOUT_KEY);
         if (!row || typeof row.value !== 'string') return;
         const parsed = JSON.parse(row.value) as StoredLayout;
-        if (isValidSizes(parsed?.sizes)) setSizes(parsed.sizes);
+        const stored = migrateSizes(parsed?.sizes);
+        if (isValidSizes(stored)) setSizes(stored);
       })
       .catch(() => {
         // best-effort: keep defaults on any miss/parse/transport error

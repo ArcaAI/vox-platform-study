@@ -4,9 +4,11 @@
  * Frame 50 — Consultation Scribe workspace (matrix row 34;
  * redesign of the former two-tab demo). A single live 3-column clinical-scribe
  * view built on `@arcaai/vox`: a real consultation list (col 1), the live
- * session — level-driven waveform + `LiveTranscript` (col 2), and the
- * personalized case note with the harness assurance envelope folded in and
- * sign-off (col 3). Columns are user-resizable and persist per user through the
+ * session — level-driven waveform + `LiveTranscript` (col 2), the
+ * personalized case note with the harness assurance envelope folded in
+ * (col 3), and "Needs attention" — guardrail, corrections, suggestions,
+ * cited evidence (col 4, TASK-1109 board 50.1). The header carries the
+ * Capture → Transcript → Review note → Sign stepper and the one sign control. Columns are user-resizable and persist per user through the
  * SDK settings plane ({@link useColumnLayout}); the footer surfaces the ASR +
  * note model selectors and real per-session metrics.
  *
@@ -86,7 +88,10 @@ import { cancelGenerationErrorMessage } from '../lib/cancel-generation-error';
 import { deriveSummaryLanguages } from '../lib/summary-languages';
 import { GoverningWorkflowMeta } from './scribe/governing-workflow-meta';
 import { LiveSessionColumn, type SdkTranscriptSegment, type TranscriptReviewHighlight } from './scribe/live-session-column';
+import { NeedsAttentionColumn } from './scribe/needs-attention-column';
 import { ScribeFooter } from './scribe/scribe-footer';
+import { ScribeStepper } from './scribe/scribe-stepper';
+import { SignAction } from './scribe/sign-action';
 
 // ─── helpers ───
 
@@ -137,8 +142,8 @@ async function resolveStreamingSessionId(storeApi: { getState: () => unknown }, 
 export function ConsultationDemoSkeleton() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      <div className="bg-card grid min-h-0 flex-1 grid-cols-[1fr_2px_1.6fr_2px_1.6fr] overflow-hidden rounded-xl border">
-        {[0, 1, 2].map((column) => (
+      <div className="bg-card grid min-h-0 flex-1 grid-cols-[1fr_2px_1.5fr_2px_1.5fr_2px_1fr] overflow-hidden rounded-xl border">
+        {[0, 1, 2, 3].map((column) => (
           <div
             key={column}
             className={column === 0 ? 'flex flex-col gap-3 p-4' : 'flex flex-col gap-3 border-l p-4'}
@@ -835,18 +840,35 @@ function ScribeWorkspace() {
 
   return (
     // `PlaygroundFrame` (TASK-1109) in `fill` mode (rule 11 §1): the resizable
-    // 3-column group owns the remaining height and each column scrolls
+    // 4-column group owns the remaining height and each column scrolls
     // internally, so nothing is nested inside a second scroll area.
     // `ScribeFooter` — already an IDE-style bottom bar — rides the pinned
-    // `footer` slot. No header action: capture, generate and sign-off are
-    // per-consultation steps that live in the columns.
+    // `footer` slot. Board 50.1: the header action is the one sign control;
+    // capture and generate stay in their columns.
     <PlaygroundFrame
       contentMode="fill"
       title="Consultation Scribe"
       description="Capture a consultation, review the transcript and sign off the note"
       badges={
-        // Which engine is actually writing this note.
-        <GoverningWorkflowMeta workflow={governingWorkflow.workflow} isLoading={governingWorkflow.isLoading} hasConsultation={!!consultationId} />
+        <>
+          {/* Board 50.1 — where the visit is, from its lifecycle status. */}
+          <ScribeStepper status={consultation?.status} hasNote={!!draft.data} />
+          {/* Which engine is actually writing this note. */}
+          <GoverningWorkflowMeta workflow={governingWorkflow.workflow} isLoading={governingWorkflow.isLoading} hasConsultation={!!consultationId} />
+        </>
+      }
+      actions={
+        <SignAction
+          hasNote={!!draft.data}
+          isEditing={noteEditor.isEditing}
+          safetyFlag={assurance.snapshot?.safetyFlag === true}
+          onApprove={handleApprove}
+          approvePending={approve.isPending}
+          approved={approved}
+          approveWarnings={guardrail.outstandingWarnings}
+          approveHold={approveHold}
+          approveDisabledReason={approveHold ? null : holdSignReason}
+        />
       }
       footer={
         <ScribeFooter
@@ -861,10 +883,10 @@ function ScribeWorkspace() {
       {layout.isReady ? (
         <ResizablePanelGroup
           orientation="horizontal"
-          defaultLayout={{ consultations: layout.sizes[0], live: layout.sizes[1], note: layout.sizes[2] }}
+          defaultLayout={{ consultations: layout.sizes[0], live: layout.sizes[1], note: layout.sizes[2], attention: layout.sizes[3] }}
           onLayoutChanged={(next, meta) => {
             if (!meta.isUserInteraction) return;
-            const sizes = [next.consultations, next.live, next.note];
+            const sizes = [next.consultations, next.live, next.note, next.attention];
             if (sizes.every((size) => typeof size === 'number' && Number.isFinite(size))) layout.persist(sizes);
           }}
           className="bg-card min-h-0 flex-1 overflow-hidden rounded-xl border"
@@ -945,37 +967,13 @@ function ScribeWorkspace() {
               generatePending={summaryAsync.isPending || (!!summaryJobId && !summaryJob.isTerminal)}
               generateStatus={summaryJob.job?.currentStep ?? null}
               onCancelGenerate={summaryJobId ? handleCancelGenerate : null}
-              onApprove={handleApprove}
-              approvePending={approve.isPending}
               approved={approved}
-              approveWarnings={guardrail.outstandingWarnings}
-              approveHold={approveHold}
-              approveDisabledReason={approveHold ? null : holdSignReason}
-              guardrailSlot={
-                <ConsultationGuardrailSlot
-                  blocking={guardrail.blocking}
-                  errorBlock={guardrail.errorBlock}
-                  liveWarnings={guardrail.liveWarnings}
-                  onResume={guardrail.resume}
-                  resumePending={guardrail.resumePending}
-                  pendingResolution={guardrail.pendingResolution}
-                />
-              }
               guardrailBadge={
                 <ConsultationGuardrailBadge held={!!guardrail.blocking || !!guardrail.errorBlock} warnings={guardrail.liveWarnings.length} />
               }
-              citedSegments={citedSegments}
-              transcriptText={transcriptText}
-              selectedCitationId={selectedCitationId}
-              onSelectCitation={(segment) => setSelectedCitationId(segment.id)}
               editor={noteEditor}
               loopActivity={loop.feed}
               namedEntities={namedEntities.data ?? null}
-              correctionProposals={liveAssist.corrections}
-              onProposalAccepted={handleProposalAccepted}
-              onCorrectionsStale={liveAssist.reopen}
-              suggestions={liveAssist.suggestions}
-              suggestionsNodeType={liveAssist.suggestionsNodeType ?? undefined}
               documentSections={documentSections.documents}
               onConfirmSection={handleConfirmSection}
               confirmSectionPending={confirmSection.isPending}
@@ -992,6 +990,35 @@ function ScribeWorkspace() {
                   choiceNotAllowed={choiceNotAllowed}
                 />
               }
+            />
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel id="attention" defaultSize={layout.sizes[3]} minSize={16} className="min-w-0">
+            <NeedsAttentionColumn
+              hasConsultation={!!consultation}
+              hasNote={!!draft.data}
+              noteText={draft.data?.content ?? ''}
+              approved={approved}
+              guardrailSlot={
+                <ConsultationGuardrailSlot
+                  blocking={guardrail.blocking}
+                  errorBlock={guardrail.errorBlock}
+                  liveWarnings={guardrail.liveWarnings}
+                  onResume={guardrail.resume}
+                  resumePending={guardrail.resumePending}
+                  pendingResolution={guardrail.pendingResolution}
+                />
+              }
+              editor={noteEditor}
+              correctionProposals={liveAssist.corrections}
+              onProposalAccepted={handleProposalAccepted}
+              onCorrectionsStale={liveAssist.reopen}
+              suggestions={liveAssist.suggestions}
+              suggestionsNodeType={liveAssist.suggestionsNodeType ?? undefined}
+              citedSegments={citedSegments}
+              transcriptText={transcriptText}
+              selectedCitationId={selectedCitationId}
+              onSelectCitation={(segment) => setSelectedCitationId(segment.id)}
             />
           </ResizablePanel>
         </ResizablePanelGroup>
