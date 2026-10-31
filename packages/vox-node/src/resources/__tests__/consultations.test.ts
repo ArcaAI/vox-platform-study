@@ -430,6 +430,18 @@ describe('ConsultationsResource#open — languageMode', () => {
   });
 });
 
+describe('ConsultationsResource#open — BUG-069 previousConsultationIds', () => {
+  it('forwards the selected previous visits verbatim in the open() body', async () => {
+    const fetchImpl = fetchMock(async () => jsonResponse(201, { ...CONSULTATION, isNew: true }));
+    const resource = new ConsultationsResource(new Transport({ baseUrl: 'http://localhost:8868', fetch: fetchImpl }));
+
+    await resource.open({ patientId: 'p1', previousConsultationIds: ['c1', 'c0'] });
+
+    const [, init] = fetchImpl.mock.calls[0]!;
+    expect(JSON.parse((init as RequestInit).body as string)).toEqual({ patientId: 'p1', previousConsultationIds: ['c1', 'c0'] });
+  });
+});
+
 // -----------------------------------------------------------------------------
 // open — the TASK-1020 typed response (status / visitType / externalRef / recordable)
 // -----------------------------------------------------------------------------

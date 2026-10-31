@@ -291,6 +291,9 @@ export async function resolveRevisitHistory(
 
   const prequel = await renderPrequel(sameDay, noteOf, options);
   const refs = readPreviousVisitRefs(subject.metadata);
+  // By consultation id: every read returns a fresh row, so a selected visit that is also a same-day
+  // ancestor is a different object from the one the prequel holds (BUG-069 review).
+  const inPrequel = new Set(sameDay.map((visit) => visit.id));
   let previousVisits: string[] = [];
   try {
     const visits =
@@ -301,7 +304,7 @@ export async function resolveRevisitHistory(
     for (const { visit, named } of visits) {
       // The prequel carries its same-day run. With one parent that is every same-day ancestor (the
       // pre-BUG-069 rule); a same-day visit SELECTED beside it is not in the prequel, so it is kept.
-      if (refs.length === 0 ? isSameDaySibling(subject, visit) : sameDay.includes(visit)) continue;
+      if (refs.length === 0 ? isSameDaySibling(subject, visit) : inPrequel.has(visit.id)) continue;
       const note = await noteOf(visit.id);
       if (note) rendered.push({ visit, record: renderChainRecord(visit, note, named) });
     }

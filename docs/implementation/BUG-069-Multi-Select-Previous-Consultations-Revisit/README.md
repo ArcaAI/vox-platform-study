@@ -35,6 +35,7 @@ Not a defect: a product limitation. The model has one parent per consultation an
 - **OD-2**: the primary is the newest selected. BUG-009's close-the-named-parent applies to the primary only.
 - **OD-3**: the selected visits plus their chains are capped at the existing depth cap (5, `SAME_DAY_PREQUEL_MAX_DEPTH`) and the existing pre-summary budget trim.
 - **OD-4**: candidates are only the clinician's visible rows. The new open-consultation field is OPTIONAL and additive.
+- **OD-5** (orchestrator under owner delegation, 2026-10-31, Tap Huynh) — deliberate: every extra selected visit follows exactly the read rule `parentConsultationId` has today: same tenant, same patient, not soft-deleted. So a revisit may draw on OTHER clinicians' notes for the SAME patient, consistent with the existing shared-patient history. No per-caller ability check is added.
 
 ## Implementation Plan
 Acceptance criteria:
@@ -63,3 +64,4 @@ Public contract: additive optional request field. The five API artifacts (route 
 - 2026-10-30: created from GitHub issue #69 (read-only investigation; no code changes).
 - 2026-10-31: OD-1..OD-4 recorded; implemented with TDD on `agent/bug-057-068-revisit-briefing-68607a`. Gate ②: applications `vitest related` 909/910 files, 11805/11806 tests; the one failure is the `failed-flush-recovery.task1079` timing test, which passes 6/6 alone. Console `vitest related` 10 files / 160 tests. typecheck 0 (both packages), eslint 0 errors. Status Review; console forward pending.
 - 2026-10-31: console forward added (orchestrator approval). Screen test RED `expected { patientId: 'P-448' } to match object { …previousConsultationIds }`, then GREEN; `vitest related` 1 file / 24 tests, typecheck 0, eslint 0.
+- 2026-10-31 (review): (1) MEDIUM fixed. The prequel skip compared row objects, so a ticked visit that is also a same-day ancestor rendered twice (a real repository returns a fresh row per read). It now compares by consultation id. RED `expected '2026-10-20 · Previous visit …' not to contain 'G note'` (fake made to return fresh rows), then GREEN. (2) OD-5 recorded. (3) `@arcaai/vox-node` `OpenConsultationRequest.previousConsultationIds?` (hand-mirrored type; the body is forwarded as is). RED TS2561, then GREEN. Gate ②: applications `vitest related` 894/894 files, 11654 tests; vox-node 33 tests; typecheck 0 (both); eslint 0 errors.

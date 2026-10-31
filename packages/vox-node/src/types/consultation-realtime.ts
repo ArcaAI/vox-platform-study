@@ -127,6 +127,14 @@ export interface OpenConsultationRequest<TContext extends Record<string, unknown
    */
   parentConsultationId?: string;
   /**
+   * BUG-069 — several previous visits of the same patient for a revisit (at most 5,
+   * `parentConsultationId` included). The NEWEST becomes the parent (and is the one closed when it
+   * is still open); the others are carried as context for the pre-summary. Each must be in the
+   * caller's tenant (404) and of the same patient (400 `PARENT_PATIENT_MISMATCH`); more than 5 is
+   * 400 `PREVIOUS_VISITS_TOO_MANY`.
+   */
+  previousConsultationIds?: string[];
+  /**
    * An explicit workflow override, authorized against the tenant's own
    * published `consultation`-palette definitions.
    *

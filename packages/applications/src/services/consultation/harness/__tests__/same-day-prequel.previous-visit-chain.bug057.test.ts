@@ -39,7 +39,8 @@ function readers(rows: Row[], notes: Record<string, string>) {
       findById: vi.fn(async (id: string) => {
         const found = byId.get(id);
         if (!found) throw new Error('DataNotFound');
-        return found;
+        // A fresh row per read, as a real repository returns.
+        return { ...found };
       }),
     },
     contextItemRepository: {
@@ -176,4 +177,18 @@ describe('BUG-069 — resolveRevisitHistory reads the other selected visits too'
     expect(history.previousVisits.some((record) => record.endsWith('note x-1'))).toBe(true);
     expect(new Set(history.previousVisits).size).toBe(history.previousVisits.length);
   });
+
+  it('review #1: a selected visit that is also a same-day ancestor appears once, in the prequel only', async () => {
+    // P (the parent) and its parent G are both on the visit's day; the clinician ticked both.
+    const history = await resolveRevisitHistory(
+      readers([row('c-1', 'c-g', '2026-10-20'), row('c-g', null, '2026-10-20')], { 'c-1': 'P note', 'c-g': 'G note' }),
+      selecting(['c-g']),
+      { timeZone: 'UTC' },
+    );
+
+    expect(history.prequel.summary.match(/G note/g)).toHaveLength(1);
+    expect(history.previousVisits.join('\n')).not.toContain('G note');
+    expect(history.previousVisits.join('\n')).not.toContain('P note');
+  });
 });
+
