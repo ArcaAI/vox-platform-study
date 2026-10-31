@@ -352,7 +352,10 @@ class TestRecording:
             "locality": "cloud",
             "system": calls[0]["system_prompt"],
             "user": calls[0]["prompt"],
+            # TASK-1114: the harness pre-allocates the record id it also puts on prompt.composed.
+            "id": body["id"],
         }
+        assert isinstance(body["id"], str) and body["id"]
 
     @pytest.mark.asyncio
     async def test_only_the_serving_candidate_is_recorded(self, run) -> None:
