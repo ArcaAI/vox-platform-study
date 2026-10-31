@@ -14,6 +14,37 @@ const MIME: Readonly<Record<SpeechBlobFormat, string>> = Object.freeze({
   ogg: 'audio/ogg',
 });
 
+/**
+ * TASK-1114 OD-11 / AC-15 — what apps/tts reported about ONE synthesis (its `X-Tts-*` headers), in
+ * the frozen W1 names. Every member is optional: a header apps/tts did not send is ABSENT here,
+ * never a guessed value. `synthesisMs` exists only for a batch synthesis — a streamed one cannot
+ * know its total at header time and apps/tts omits the header.
+ */
+export interface SpeechBlobMetrics {
+  ttfaMs?: number;
+  synthesisMs?: number;
+  audioSeconds?: number;
+  characters?: number;
+  sampleRate?: number;
+  format?: string;
+  /** The closed compute-device vocabulary (`cuda` | `mps` | `cpu`); absent for a cloud engine. */
+  device?: string;
+  provider?: string;
+  model?: string;
+  connectionId?: string;
+  byteSource?: 'wire' | 'app';
+  responseBytes?: number;
+}
+
+/** Drops the undefined members, so an unreported fact is absent rather than `undefined` on the wire. */
+export function compactSpeechMetrics(metrics: { [K in keyof SpeechBlobMetrics]: SpeechBlobMetrics[K] | null | undefined }): SpeechBlobMetrics {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(metrics)) {
+    if (value !== null && value !== undefined && value !== '') out[key] = value;
+  }
+  return out as SpeechBlobMetrics;
+}
+
 /** What `POST /agents/:slug/speech` answers with `delivery: 'blob'`. */
 export interface SpeechBlobResponse {
   mediaId: string;
@@ -23,6 +54,8 @@ export interface SpeechBlobResponse {
   format: SpeechBlobFormat;
   sampleRate: number | null;
   durationMs: number | null;
+  /** TASK-1114 OD-11 — the synthesis telemetry; absent when the caller supplied none. */
+  metrics?: SpeechBlobMetrics;
 }
 
 export interface SpeechBlobDeps {

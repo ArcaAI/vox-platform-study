@@ -1,4 +1,5 @@
 import {
+  AgentDraftTestService,
   AgentInvocationService,
   AgentResolverService,
   AsrAgentResolverService,
@@ -48,6 +49,9 @@ import type {
   ByteSource,
   ComputeAugmentedBatch,
   ComputeDevice,
+  DraftTaskResult,
+  DraftTaskRunInput,
+  DraftTaskRunner,
   GuardrailDisposition,
   IBlobStorageService as IBlobStorageServiceType,
   ResolvedAgent,
@@ -71,6 +75,7 @@ import {
   Inject,
   Logger,
   NotFoundException,
+  OnModuleInit,
   Optional,
   Param,
   Post,
@@ -84,6 +89,7 @@ import { ApiBearerAuth, ApiBody, ApiHeader, ApiOperation, ApiParam, ApiQuery, Ap
 import { Throttle } from '@nestjs/throttler';
 import type { AxiosError } from 'axios';
 import type { Request, Response } from 'express';
+import type { Readable } from 'node:stream';
 import {
   RUN_EVENTS_KEY,
   RUN_PROTOCOL_HEADER,
@@ -117,7 +123,7 @@ import {
 } from './agent-run.service';
 import { AgentRunGuardrailBlockedError, AgentRunStreamFailedError } from './agent-run-guardrail';
 import { AgentTextStreamReader } from './agent-text-stream';
-import { persistSpeechBlob, type SpeechBlobFormat } from './tts-blob-delivery';
+import { compactSpeechMetrics, persistSpeechBlob, type SpeechBlobFormat, type SpeechBlobMetrics, type SpeechBlobResponse } from './tts-blob-delivery';
 import { AgentTranscriptionRequest } from './dto/agent-transcription.request';
 
 /** Plain interfaces (not class-validator DTOs) so the global pipe passes the body through; TIER 3 validation runs against the agent's own `inputSchema`. */
@@ -177,6 +183,28 @@ export interface AgentNerInvocationResponse {
   provider: string | null;
   model: string | null;
   usage: null;
+  /** TASK-1114 OD-12 — apps/nlp's deterministically extracted vitals; `null` when none were found. */
+  vitals?: Array<{ name: string; value: number; unit?: string }> | null;
+  /** TASK-1114 OD-12 — the NER run metrics (wall clock, inference time, device, characters, model version). */
+  metrics?: RunMetricsResponse;
+}
+
+/** One opened `apps/tts` synthesis — what `openSynthesis` hands the stream / blob back halves. */
+interface AgentSpeechSynthesis {
+  stream: Readable;
+  headers: Record<string, unknown>;
+  contentType: string;
+  responseFormat: unknown;
+  characters: number;
+  provider: string | undefined;
+  connectionId: string | null;
+  synthesisMs: number | null;
+  device: ComputeDevice | null;
+  reportedBytes: number | null;
+  reportedByteSource: ByteSource | null;
+  relay(bytes: number): void;
+  relayedBytes(): number;
+  emitUsage(interrupted: boolean): void;
 }
 
 export interface AgentTranscriptionResponse {
@@ -264,6 +292,8 @@ export interface AgentRunStatusResponse {
  * something else.
  */
 const AGENT_INVOCATION_TRIGGER = 'AGENT_INVOCATION' as const;
+/** TASK-1114 OD-9 — the draft-agent test bench's activity (`usage-attributes.ts`). */
+const AGENT_TEST_TRIGGER = 'AGENT_TEST' as const;
 
 /**
  * TASK-959 — a positive number off an untyped upstream block, or `null`.
@@ -312,7 +342,7 @@ function byteSourceHeader(value: unknown): ByteSource | null {
 @ApiBearerAuth()
 @ApiTags('agents')
 @Controller('agents')
-export class AgentController {
+export class AgentController implements OnModuleInit, DraftTaskRunner {
   private readonly logger = new Logger(AgentController.name);
 
   constructor(
@@ -370,7 +400,70 @@ export class AgentController {
     // TASK-1083 — server-measured latency / ttft / cost estimate for a text invocation. Trailing and
     // @Optional() like everything above; absent ⇒ no `metrics` object and no `metrics` stream frame.
     @Optional() private readonly runMetricsService?: RunMetricsService,
+    // TASK-1114 OD-9 — the draft-test bench this controller registers its per-task paths with
+    // (`onModuleInit`). Trailing and @Optional() like everything above; absent ⇒ nothing registers
+    // and a non-text draft test answers its named 503.
+    @Optional() private readonly draftTests?: AgentDraftTestService,
   ) {}
+
+  /** TASK-1114 OD-9 — hand this gateway's per-task paths to the draft-test bench (`AgentService.testDraft`). */
+  onModuleInit(): void {
+    this.draftTests?.registerTaskRunner(this);
+  }
+
+  /**
+   * TASK-1114 OD-9 / AC-13 — run a DRAFT SPEECH_TO_TEXT / TEXT_TO_SPEECH / NAMED_ENTITY_RECOGNITION
+   * agent (resolved in memory by `AgentService`, never by slug) through the SAME path its published
+   * form runs on this controller, marked as a test: NER is a `test` run in the agent run history and
+   * `AGENT_TEST` usage; TTS is a blob synthesis with `AGENT_TEST` usage; ASR is a batch job on the
+   * draft's own spec. `overrides` apply to this run only.
+   */
+  async runDraftTask(input: DraftTaskRunInput): Promise<DraftTaskResult> {
+    const { resolved, tenantId } = input;
+    const body = (input.input ?? {}) as AgentInvocationBody;
+    switch (resolved.task) {
+      case AgentTask.NAMED_ENTITY_RECOGNITION: {
+        await this.precheckNer(resolved, tenantId, body);
+        const ledger = this.invocationLedger(resolved, tenantId, body, 'test');
+        let payload: AgentNerInvocationResponse;
+        try {
+          payload = await this.executeNer(resolved, tenantId, resolved.slug, body, undefined, AGENT_TEST_TRIGGER);
+        } catch (error) {
+          ledger({ status: 'FAILED', error });
+          throw error;
+        }
+        ledger({ status: 'COMPLETED', output: payload.output as unknown as Record<string, unknown> });
+        return { kind: 'ner', entities: payload.output.entities, vitals: payload.vitals ?? null, metrics: { ...(payload.metrics ?? {}) } };
+      }
+      case AgentTask.TEXT_TO_SPEECH: {
+        const { delivery: _delivery, ...speechInput } = body as unknown as AgentSpeechBody;
+        const synthesis = await this.openSynthesis(resolved, tenantId, resolved.slug, speechInput, 'blob', {
+          overrides: input.overrides,
+          trigger: AGENT_TEST_TRIGGER,
+        });
+        const answer = await this.collectSpeechBlob(resolved, tenantId, resolved.slug, synthesis);
+        return { kind: 'tts', ...answer, metrics: { ...answer.metrics } };
+      }
+      case AgentTask.SPEECH_TO_TEXT: {
+        if (!input.mediaId) throw new BadRequestException({ message: '`mediaId` is required.', code: 'TEST_MEDIA_REQUIRED' });
+        // The same normalization the transcriptions route applies (400 LANGUAGE_MODE_UNKNOWN).
+        const requestedMode = requestedLanguageMode({ languageMode: input.overrides?.languageMode, language: input.overrides?.language });
+        await this.billing?.assertSpendLimit(tenantId);
+        if (!this.asrResolver) {
+          throw new HttpException({ detail: 'Batch transcription is not configured on this gateway' }, HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        const session = await this.asrResolver.resolveFromAgent(resolved, tenantId);
+        const job = await this.dispatchTranscription(tenantId, session, {
+          mediaId: input.mediaId,
+          ...(input.overrides?.language ? { language: input.overrides.language } : {}),
+          requestedMode,
+        });
+        return { kind: 'stt', jobId: job.id };
+      }
+      default:
+        throw new BadRequestException(`A ${resolved.task} draft is not run by this path.`);
+    }
+  }
 
   @Get()
   @Authorize()
@@ -897,22 +990,41 @@ export class AgentController {
     body: AgentInvocationBody,
     // TASK-1038 E2 (fix 4) — an agent RUN's abort (cancel / ceiling); absent on the synchronous route.
     signal?: AbortSignal,
+    // TASK-1114 OD-9 — a draft test's usage is `AGENT_TEST`, the bench's activity, not an invocation.
+    trigger: typeof AGENT_INVOCATION_TRIGGER | typeof AGENT_TEST_TRIGGER = AGENT_INVOCATION_TRIGGER,
   ): Promise<AgentNerInvocationResponse> {
     const result = signal
       ? await this.invocation.invokeNer(resolved, tenantId, body ?? {}, { signal })
       : await this.invocation.invokeNer(resolved, tenantId, body ?? {});
-    this.emitInvocationUsage(this.buildNerUsage(tenantId, result), slug);
+    this.emitInvocationUsage(this.buildNerUsage(tenantId, result, trigger), slug);
 
+    // Always the platform's own token-classification runtime: a NER agent resolves no
+    // provider connection at all (`compiledConfig.service` is null), so there is no vendor
+    // to attribute and the catalogue row's own provider is the whole truth.
+    const provider = resolved.compiledConfig.model.provider ?? null;
     const payload: AgentNerInvocationResponse = {
       agentSlug: resolved.slug,
       agentVersionId: resolved.agentVersionId,
       output: { entities: result.entities },
-      // Always the platform's own token-classification runtime: a NER agent resolves no
-      // provider connection at all (`compiledConfig.service` is null), so there is no vendor
-      // to attribute and the catalogue row's own provider is the whole truth.
-      provider: resolved.compiledConfig.model.provider ?? null,
+      provider,
       model: result.model,
       usage: null,
+      // TASK-1114 OD-12 / AC-16 — additive. The same shape `nerRunMetrics` builds in applications;
+      // spelled out here so this route does not depend on a helper newer than the built package.
+      vitals: result.vitals ?? null,
+      metrics: {
+        latencyMs: result.totalMs ?? null,
+        ttftMs: null,
+        inputTokens: null,
+        outputTokens: null,
+        costEstimate: null,
+        provider,
+        model: result.model,
+        inferenceMs: result.inferenceMs ?? null,
+        device: result.device ?? null,
+        charCount: result.charCount,
+        modelVersion: result.modelVersion ?? null,
+      },
     };
     return payload;
   }
@@ -1329,7 +1441,11 @@ export class AgentController {
   }
 
   /** The `ner.extract` ledger row for ONE agent invocation — the shared shape, with this route's trigger. */
-  private buildNerUsage(tenantId: string, result: AgentNerInvocationResult): ComputeAugmentedBatch | null {
+  private buildNerUsage(
+    tenantId: string,
+    result: AgentNerInvocationResult,
+    trigger: typeof AGENT_INVOCATION_TRIGGER | typeof AGENT_TEST_TRIGGER = AGENT_INVOCATION_TRIGGER,
+  ): ComputeAugmentedBatch | null {
     const batch = withUsageTrigger(
       buildNerUsageEvent({
         tenantId,
@@ -1346,7 +1462,7 @@ export class AgentController {
         totalMs: result.totalMs,
         device: result.device,
       }),
-      AGENT_INVOCATION_TRIGGER,
+      trigger,
     );
     // A NER row can only ever be SELF_HOSTED on the platform's own weights, so it has no
     // tenant-funded half and never a platform leg to split off (`usageLedger/compute-units.ts`).
@@ -1418,6 +1534,56 @@ export class AgentController {
     const tenantId = this.requireTenant();
     const resolved = await this.resolver.resolve({ tenantId, task: AgentTask.TEXT_TO_SPEECH, agentSlug: slug });
     const { delivery: _delivery, ...speechInput } = body ?? {};
+    const synthesis = await this.openSynthesis(resolved, tenantId, slug, speechInput, delivery);
+
+    if (delivery === 'blob') {
+      const answer = await this.collectSpeechBlob(resolved, tenantId, slug, synthesis);
+      res.setHeader('X-Agent-Slug', resolved.slug);
+      res.setHeader('X-Agent-Version-Id', resolved.agentVersionId);
+      res.status(HttpStatus.OK).json(answer);
+      return;
+    }
+
+    const { stream, contentType, emitUsage } = synthesis;
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'no-store, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.setHeader('X-Agent-Slug', resolved.slug);
+    res.setHeader('X-Agent-Version-Id', resolved.agentVersionId);
+    res.flushHeaders();
+    stream.on('data', (chunk: Buffer) => {
+      synthesis.relay(chunk.length);
+      res.write(chunk);
+    });
+    stream.on('end', () => {
+      res.end();
+      emitUsage(false);
+    });
+    stream.on('error', (err: Error) => {
+      this.logger.error({ message: 'Agent speech stream error', agentSlug: slug, error: err.message });
+      res.end();
+      emitUsage(true);
+    });
+    res.on('close', () => {
+      stream.destroy();
+      emitUsage(true);
+    });
+  }
+
+  /**
+   * The shared front half of a synthesis: resolve the agent's chain, apply the quota and spend
+   * prechecks, open the upstream `apps/tts` request, and build the usage emitter. Used by
+   * `POST :slug/speech` and (TASK-1114 OD-9) by a TEXT_TO_SPEECH draft test, so the bench runs the
+   * exact path a published agent runs.
+   */
+  private async openSynthesis(
+    resolved: ResolvedAgent,
+    tenantId: string,
+    slug: string,
+    speechInput: Record<string, unknown>,
+    delivery: 'stream' | 'blob',
+    options: { overrides?: { voice?: string; speed?: number }; trigger?: typeof AGENT_TEST_TRIGGER } = {},
+  ): Promise<AgentSpeechSynthesis> {
     const agentRequest = this.invocation.buildSpeechRequest(resolved, { ...speechInput });
 
     // The SAME resolution the speech proxy applies (`tts-tenant-config.ts`), mapped onto the
@@ -1444,6 +1610,11 @@ export class AgentController {
       if (providerOverrides && Object.keys(providerOverrides).length > 0) forwardBody.provider_overrides = providerOverrides;
       boundConnectionId = spec.primary.connection?.connectionId ?? null;
     }
+
+    // TASK-1114 OD-13 — a draft test's voice / speed apply to THIS synthesis only, over the
+    // agent's own; nothing is written back. An unknown voice is refused by apps/tts (404).
+    if (options.overrides?.voice) forwardBody.voice = options.overrides.voice;
+    if (options.overrides?.speed !== undefined) forwardBody.speed = options.overrides.speed;
 
     if (this.entitlementsService) {
       await this.entitlementsService.assertMeterQuota(tenantId, 'monthlyTtsCharacters', [...agentRequest.input].length);
@@ -1550,7 +1721,7 @@ export class AgentController {
           requestId,
           // Allow-listed dimensions only (usage-attributes.ts); the agent identity is
           // on the response headers. `trigger` names the ACTIVITY (TASK-890 OD-E).
-          attributesJson: { interrupted, trigger: AGENT_INVOCATION_TRIGGER },
+          attributesJson: { interrupted, trigger: options.trigger ?? AGENT_INVOCATION_TRIGGER },
         },
         units: [{ unit: AiUsageUnit.CHARACTER, quantity: characters }],
       };
@@ -1576,70 +1747,83 @@ export class AgentController {
       }
     };
 
-    const stream = upstream.data;
+    return {
+      stream: upstream.data,
+      headers: upstream.headers as Record<string, unknown>,
+      contentType,
+      responseFormat: forwardBody.response_format,
+      characters,
+      provider,
+      connectionId,
+      synthesisMs,
+      device,
+      reportedBytes,
+      reportedByteSource,
+      relay: (bytes: number) => {
+        relayedBytes += bytes;
+      },
+      relayedBytes: () => relayedBytes,
+      emitUsage,
+    };
+  }
 
-    if (delivery === 'blob') {
-      // TASK-1036 §3.2 — buffer the whole synthesis, store it in the tenant bucket, answer JSON.
-      const chunks: Buffer[] = [];
-      try {
-        await new Promise<void>((resolve, reject) => {
-          stream.on('data', (chunk: Buffer) => {
-            relayedBytes += chunk.length;
-            chunks.push(chunk);
-          });
-          stream.on('end', () => resolve());
-          stream.on('error', (err: Error) => reject(err));
+  /** The `delivery: 'blob'` back half: buffer the synthesis, store it, answer JSON with its metrics. */
+  private async collectSpeechBlob(
+    resolved: ResolvedAgent,
+    tenantId: string,
+    slug: string,
+    synthesis: AgentSpeechSynthesis,
+  ): Promise<SpeechBlobResponse & { metrics: SpeechBlobMetrics }> {
+    const { stream, headers, contentType, characters, provider, connectionId, synthesisMs, device, reportedBytes, reportedByteSource, emitUsage } =
+      synthesis;
+    // TASK-1036 §3.2 — buffer the whole synthesis, store it in the tenant bucket, answer JSON.
+    const chunks: Buffer[] = [];
+    try {
+      await new Promise<void>((resolve, reject) => {
+        stream.on('data', (chunk: Buffer) => {
+          synthesis.relay(chunk.length);
+          chunks.push(chunk);
         });
-      } catch (err) {
-        this.logger.error({ message: 'Agent speech stream error', agentSlug: slug, error: err instanceof Error ? err.message : String(err) });
-        emitUsage(true);
-        throw new HttpException({ detail: 'Speech synthesis failed' }, HttpStatus.BAD_GATEWAY);
-      }
-      emitUsage(false);
-      if (!this.tenantBuckets || !this.blobStorage || !this.mediaService) {
-        throw new ServiceUnavailableException({ code: 'TTS_BLOB_STORAGE_UNAVAILABLE', message: 'Blob delivery is not configured on this gateway.' });
-      }
-      const reportedSeconds = positiveNumber(upstream.headers['x-tts-audio-seconds']);
-      const answer = await persistSpeechBlob(
-        { blobStorage: this.blobStorage, tenantBuckets: this.tenantBuckets, media: this.mediaService, settings: this.tenantSettings },
-        {
-          tenantId,
-          agentSlug: resolved.slug,
-          audio: Buffer.concat(chunks),
-          format: speechBlobFormat(upstream.headers['x-tts-audio-format'], forwardBody.response_format, contentType),
-          sampleRate: positiveNumber(upstream.headers['x-tts-sample-rate']),
-          durationMs: reportedSeconds === null ? null : Math.round(reportedSeconds * 1000),
-        },
-      );
-      res.setHeader('X-Agent-Slug', resolved.slug);
-      res.setHeader('X-Agent-Version-Id', resolved.agentVersionId);
-      res.status(HttpStatus.OK).json(answer);
-      return;
+        stream.on('end', () => resolve());
+        stream.on('error', (err: Error) => reject(err));
+      });
+    } catch (err) {
+      this.logger.error({ message: 'Agent speech stream error', agentSlug: slug, error: err instanceof Error ? err.message : String(err) });
+      emitUsage(true);
+      throw new HttpException({ detail: 'Speech synthesis failed' }, HttpStatus.BAD_GATEWAY);
     }
-
-    res.setHeader('Content-Type', contentType);
-    res.setHeader('Cache-Control', 'no-store, no-transform');
-    res.setHeader('X-Accel-Buffering', 'no');
-    res.setHeader('X-Agent-Slug', resolved.slug);
-    res.setHeader('X-Agent-Version-Id', resolved.agentVersionId);
-    res.flushHeaders();
-    stream.on('data', (chunk: Buffer) => {
-      relayedBytes += chunk.length;
-      res.write(chunk);
+    emitUsage(false);
+    if (!this.tenantBuckets || !this.blobStorage || !this.mediaService) {
+      throw new ServiceUnavailableException({ code: 'TTS_BLOB_STORAGE_UNAVAILABLE', message: 'Blob delivery is not configured on this gateway.' });
+    }
+    const reportedSeconds = positiveNumber(headers['x-tts-audio-seconds']);
+    const answer = await persistSpeechBlob(
+      { blobStorage: this.blobStorage, tenantBuckets: this.tenantBuckets, media: this.mediaService, settings: this.tenantSettings },
+      {
+        tenantId,
+        agentSlug: resolved.slug,
+        audio: Buffer.concat(chunks),
+        format: speechBlobFormat(headers['x-tts-audio-format'], synthesis.responseFormat, contentType),
+        sampleRate: positiveNumber(headers['x-tts-sample-rate']),
+        durationMs: reportedSeconds === null ? null : Math.round(reportedSeconds * 1000),
+      },
+    );
+    // TASK-1114 OD-11 / AC-15 — the `X-Tts-*` facts this gateway already read, on the answer.
+    const metrics = compactSpeechMetrics({
+      ttfaMs: positiveNumber(headers['x-tts-ttfa-ms']),
+      synthesisMs,
+      audioSeconds: reportedSeconds,
+      characters: positiveNumber(headers['x-tts-characters']) ?? characters,
+      sampleRate: answer.sampleRate,
+      format: answer.format,
+      device,
+      provider,
+      model: resolved.compiledConfig.model.slug,
+      connectionId,
+      byteSource: reportedByteSource ?? (reportedBytes === null && synthesis.relayedBytes() > 0 ? 'app' : null),
+      responseBytes: reportedBytes ?? (synthesis.relayedBytes() > 0 ? synthesis.relayedBytes() : null),
     });
-    stream.on('end', () => {
-      res.end();
-      emitUsage(false);
-    });
-    stream.on('error', (err: Error) => {
-      this.logger.error({ message: 'Agent speech stream error', agentSlug: slug, error: err.message });
-      res.end();
-      emitUsage(true);
-    });
-    res.on('close', () => {
-      stream.destroy();
-      emitUsage(true);
-    });
+    return { ...answer, metrics };
   }
 
   @Post(':slug/transcriptions')
@@ -1705,18 +1889,47 @@ export class AgentController {
       departmentId: null,
       ...(inherit ? { consultationId: body.consultationId, inheritConsultationLanguage: true } : {}),
     });
+    const job = await this.dispatchTranscription(tenantId, resolved, {
+      mediaId: body.mediaId,
+      consultationId: body.consultationId,
+      language: body.language,
+      requestedMode,
+    });
     const { spec } = resolved;
-    const effective = resolveEffectiveLanguageMode({ request: requestedMode, consultation: resolved.consultationLanguageMode ?? null });
+    return {
+      id: job.id,
+      status: String(job.status),
+      agentSlug: spec.agent.slug,
+      agentVersionId: spec.agent.versionId,
+      sseUrl: `/api/v1/audio/transcription-jobs/${job.id}/stream`,
+    };
+  }
+
+  /**
+   * Create the batch job for an ALREADY-resolved ASR session and dispatch it to the worker — the
+   * back half of `POST :slug/transcriptions`, shared (TASK-1114 OD-9) with a SPEECH_TO_TEXT draft
+   * test so the bench runs the exact job path a published agent runs.
+   */
+  private async dispatchTranscription(
+    tenantId: string,
+    resolved: Awaited<ReturnType<AsrAgentResolverService['resolve']>>,
+    input: { mediaId: string; consultationId?: string; language?: string; requestedMode: ReturnType<typeof requestedLanguageMode> },
+  ): Promise<{ id: string; status: unknown }> {
+    if (!this.jobService || !this.realtimeService || !this.mediaService) {
+      throw new HttpException({ detail: 'Batch transcription is not configured on this gateway' }, HttpStatus.SERVICE_UNAVAILABLE);
+    }
+    const { spec } = resolved;
+    const effective = resolveEffectiveLanguageMode({ request: input.requestedMode, consultation: resolved.consultationLanguageMode ?? null });
     const language =
       effective.source === 'request' || effective.source === 'consultation'
         ? { languageMode: effective.mode, languageModeSource: effective.source }
         : {};
-    const media = await this.mediaService.fetchById(body.mediaId);
+    const media = await this.mediaService.fetchById(input.mediaId);
     const job = await this.jobService.createBatchJob({
       agentVersionId: spec.agent.versionId,
       resolvedSpec: spec as unknown as Record<string, unknown>,
-      mediaId: body.mediaId,
-      consultationId: body.consultationId,
+      mediaId: input.mediaId,
+      consultationId: input.consultationId,
     });
     try {
       await this.realtimeService.dispatchDramatiqJob({
@@ -1724,9 +1937,9 @@ export class AgentController {
         tenantId,
         resolvedSpec: spec,
         audioUri: media.uri,
-        consultationId: body.consultationId,
-        mediaId: body.mediaId,
-        language: body.language,
+        consultationId: input.consultationId,
+        mediaId: input.mediaId,
+        language: input.language,
         userId: this.cls.get('user')?.id,
         // TASK-1004 — request > consultation, as the named kwargs; absent → STT applies the agent's own.
         ...language,
@@ -1737,13 +1950,7 @@ export class AgentController {
       await this.jobService.failJob(job.id, message, 'SETUP_ERROR').catch(() => undefined);
       throw error instanceof HttpException ? error : new HttpException({ detail: 'Batch transcription dispatch failed' }, HttpStatus.BAD_GATEWAY);
     }
-    return {
-      id: job.id,
-      status: String(job.status),
-      agentSlug: spec.agent.slug,
-      agentVersionId: spec.agent.versionId,
-      sseUrl: `/api/v1/audio/transcription-jobs/${job.id}/stream`,
-    };
+    return job;
   }
 
   /**

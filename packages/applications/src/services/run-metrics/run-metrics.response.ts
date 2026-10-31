@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /** A price-book ESTIMATE of what a run cost, in whole currency units (not micros). */
 export class RunCostEstimateResponse {
@@ -49,4 +49,19 @@ export class RunMetricsResponse {
 
   @ApiProperty({ type: String, nullable: true, description: 'The provider-native model id that served the run.' })
   model: string | null;
+
+  // TASK-1114 OD-12 — the non-LLM facts a NER (token-classification) run reports. OPTIONAL and
+  // absent for an LLM run; a NER run sets only the ones apps/nlp actually reported.
+
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'Model inference milliseconds the NLP service measured (NER runs).' })
+  inferenceMs?: number | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'The compute device the model ran on: `cuda` | `mps` | `cpu` (NER runs).' })
+  device?: string | null;
+
+  @ApiPropertyOptional({ type: Number, description: 'Characters sent for classification, the unit NER is metered on (NER runs).' })
+  charCount?: number;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'The model version the NLP service reported (NER runs).' })
+  modelVersion?: string | null;
 }

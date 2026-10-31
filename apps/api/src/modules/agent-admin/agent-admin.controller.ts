@@ -358,7 +358,11 @@ export class AgentAdminController {
       'variable scope (`context.*` / `trigger.*`, `input.*`, and the bare names from `instruction.variables` overlaid by this request’s ' +
       '`variables`), and reports the resolved `{provider, model, fundingTier}`. `dryRun` DEFAULTS TO TRUE: a dry run generates nothing, ' +
       'costs nothing and meters nothing. With `dryRun: false` the run is charged to the tenant’s own `monthlyLlmTokens` quota (checked ' +
-      'BEFORE anything is sent) and answers a `taskId` + gateway-relative `streamUrl`.',
+      'BEFORE anything is sent) and answers a `taskId` + gateway-relative `streamUrl`. TASK-1114: a SPEECH_TO_TEXT, TEXT_TO_SPEECH or ' +
+      'NAMED_ENTITY_RECOGNITION draft with `dryRun: false` runs the DRAFT spec through its task’s own path as a test run and answers ' +
+      '`mode: "run"` with `result` — `{ kind: "ner", entities, vitals, metrics }`, `{ kind: "tts", mediaId, url, expiresAt, format, ' +
+      'sampleRate, durationMs, metrics }` or `{ kind: "stt", jobId }` (poll the job, then read its admin detail). `mediaId` is the audio ' +
+      'an ASR test transcribes; `overrides` (`voice`, `speed`, `language`, `languageMode`) apply to that run only and are never saved.',
   })
   @ApiParam({ name: 'id', type: String })
   @ApiResponse({ status: 200, type: AgentTestAckResponse })
@@ -366,11 +370,12 @@ export class AgentAdminController {
     status: 400,
     description:
       'Blocking findings (same `code` + `findings` shape as publish), an unresolved prompt variable (`PROMPT_VARIABLE_UNRESOLVED`, naming the path), ' +
-      'a context payload that violates the agent’s bound schema (`CONTEXT_SCHEMA_VIOLATION`), a partial `{provider, model}` pair, or a non-TEXT_GENERATION agent asked for a live run.',
+      'a context payload that violates the agent’s bound schema (`CONTEXT_SCHEMA_VIOLATION`), a partial `{provider, model}` pair, or a live non-text test with nothing to run on (`TEST_INPUT_REQUIRED`, `TEST_MEDIA_REQUIRED`).',
   })
   @ApiResponse({ status: 404, description: 'Not found (also returned for another tenant’s agent, and for a SYSTEM template).' })
   @ApiResponse({ status: 409, description: 'The row is PUBLISHED/DEPRECATED — a published agent is INVOKED, not tested.' })
   @ApiResponse({ status: 429, description: 'Rate limited, or the tenant’s `monthlyLlmTokens` allowance is exhausted.' })
+  @ApiResponse({ status: 503, description: '`DRAFT_TEST_RUNNER_UNAVAILABLE` — a live non-text test, and this gateway has not wired its test path.' })
   async test(@Param('id') id: string, @Body() request: TestAgentRequest): Promise<AgentTestAckResponse> {
     return this.agentService.testDraft(id, request ?? {});
   }

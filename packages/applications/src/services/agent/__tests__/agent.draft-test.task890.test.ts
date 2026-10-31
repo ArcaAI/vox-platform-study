@@ -287,10 +287,15 @@ describe('testDraft — the gates', () => {
     expect(readByModel({ system_prompt: ack.assembledSystemPrompt, prompt: ack.assembledUserPrompt })).toBe(withPlatformRules('Age 41.'));
   });
 
-  it('a non-TEXT_GENERATION draft answers dry-run only', async () => {
+  // TASK-1114 OD-9 — a non-TEXT_GENERATION draft is no longer dry-run only: it runs through its
+  // task's own path (pinned in `agent.draft-test.tasks.task1114.test.ts`). This fixture wires no
+  // draft resolver / gateway runner, so the honest answer here is the named 503, not DRY_RUN_ONLY.
+  it('a non-TEXT_GENERATION draft is no longer refused as dry-run only', async () => {
     mockAgentRepository.findByIdVisible.mockResolvedValue(agent({ task: AgentTask.TEXT_TO_SPEECH, instruction: null, parameters: null }));
     mockAiModelRepository.findById.mockResolvedValue({ ...LLM_MODEL, taskType: 'TEXT_TO_SPEECH', provider: 'built-in', availability: 'AVAILABLE' });
-    await expect(makeService().testDraft('agent-1', { dryRun: false })).rejects.toMatchObject({ response: { code: 'DRY_RUN_ONLY' } });
+    await expect(makeService().testDraft('agent-1', { dryRun: false, input: { text: 'Hello' } })).rejects.toMatchObject({
+      response: { code: 'DRAFT_TEST_RUNNER_UNAVAILABLE' },
+    });
   });
 });
 

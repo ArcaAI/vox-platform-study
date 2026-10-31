@@ -368,6 +368,37 @@ export class AgentResolverService {
   }
 
   /**
+   * TASK-1114 OD-9 — a DRAFT row, compiled in memory by the bench, as the same `ResolvedAgent` a
+   * published row resolves to: the same model materialisation (primary, enabled fallbacks, ASR
+   * auxiliaries) and the same primary-connection credential rule. Nothing is read by slug, so a
+   * published version of the lineage is never what a draft test runs.
+   */
+  async resolveDraft(
+    entity: AgentEntity,
+    compiledConfig: AgentCompiledConfig,
+    tenantId: string,
+    primaryBinding: PrimaryBindingPolicy = 'fail-closed',
+  ): Promise<ResolvedAgentWithDocument> {
+    const models = await this.materialiseModels(entity, compiledConfig, tenantId);
+    const override = await this.providerOverrideFor(entity.slug, compiledConfig, models, tenantId, primaryBinding);
+    const documentTemplate = await this.documentTemplateFor(compiledConfig, tenantId);
+    return {
+      agentId: entity.id,
+      agentVersionId: entity.id,
+      slug: entity.slug,
+      versionNumber: entity.versionNumber,
+      task: entity.task,
+      tenantId: entity.tenantId,
+      source: 'explicit',
+      capabilities: capabilitiesOfTags(entity.tags),
+      compiledConfig,
+      models,
+      ...(override ? { providerOverride: override.entry, fundingTier: override.fundingTier } : {}),
+      ...(documentTemplate ? { documentTemplate } : {}),
+    };
+  }
+
+  /**
    * TASK-1036 OD-7 / OD-22 / W3 — the document template the agent names
    * (`instruction.documentTemplate.slug`), resolved to the LATEST approved / published version in
    * the REQUEST tenant. Deliberately read on every resolve and never frozen into `compiledConfig`:
