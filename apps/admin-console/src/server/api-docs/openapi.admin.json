@@ -34135,6 +34135,10 @@
             "description": "Media ID (for batch jobs)",
             "type": "string"
           },
+          "noSpeech": {
+            "description": "BUG-090 — `true` when the job COMPLETED with no speech detected (`resultWordCount` measured at `0`). `false` otherwise, including a job never measured.",
+            "type": "boolean"
+          },
           "progress": {
             "description": "Progress (0-100)",
             "type": "number"
@@ -34224,6 +34228,7 @@
         "required": [
           "id",
           "jobType",
+          "noSpeech",
           "status",
           "progress",
           "queuedAt",

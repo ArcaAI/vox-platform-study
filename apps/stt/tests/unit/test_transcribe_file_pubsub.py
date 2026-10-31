@@ -558,6 +558,76 @@ class TestWorkerWithConsultation:
         assert pubsub_capture.status_events[-1]["data"]["status"] == "COMPLETED"
 
 
+class TestWorkerNoSpeech:
+    """BUG-090 — a file with no speech COMPLETES with an empty transcript.
+
+    Previously the worker sent the engine's empty text to ``/complete``, the
+    gateway's DTO refused it with 400 ("resultText should not be empty"), and the
+    job ended FAILED with the HTTP client's message. The gateway now accepts
+    ``""`` and flags the job ``noSpeech``; the worker must not write an empty
+    transcript context item for notes to summarise.
+    """
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("engine_text", ["", "  \n\t "])
+    async def test_no_speech_completes_with_empty_text_and_no_context_item(
+        self, pubsub_capture, engine_text
+    ):
+        api = AsyncMock()
+        api.start_job = AsyncMock()
+        api.update_job_progress = AsyncMock()
+        api.complete_job = AsyncMock()
+        api.fail_job = AsyncMock()
+        api.create_transcript = AsyncMock(return_value={"contextItemId": "ctx-1"})
+
+        p1, p2, p3, p4, p5, *_ = _patch_worker_deps(
+            api_client=api, result=_make_result(text=engine_text)
+        )
+
+        with p1, p2, p3, p4, p5, _patch_publisher(pubsub_capture):
+            await _transcribe_file_async(
+                job_id="j-090",
+                tenant_id="t-1",
+                resolved_spec=make_spec(),
+                audio_uri="s3://tone.wav",
+                consultation_id="c-090",
+            )
+
+        api.create_transcript.assert_not_awaited()
+        api.fail_job.assert_not_awaited()
+        api.complete_job.assert_awaited_once()
+        complete_kwargs = api.complete_job.call_args.kwargs
+        assert complete_kwargs["result_text"] == ""
+        assert complete_kwargs["result_metadata"]["context_item_id"] is None
+        assert pubsub_capture.status_events[-1]["data"]["status"] == "COMPLETED"
+
+    @pytest.mark.asyncio
+    async def test_speech_still_creates_the_context_item_with_the_text_unchanged(
+        self, pubsub_capture
+    ):
+        api = AsyncMock()
+        api.start_job = AsyncMock()
+        api.update_job_progress = AsyncMock()
+        api.complete_job = AsyncMock()
+        api.create_transcript = AsyncMock(return_value={"contextItemId": "ctx-2"})
+
+        p1, p2, p3, p4, p5, *_ = _patch_worker_deps(
+            api_client=api, result=_make_result(text=" hello ")
+        )
+
+        with p1, p2, p3, p4, p5, _patch_publisher(pubsub_capture):
+            await _transcribe_file_async(
+                job_id="j-091",
+                tenant_id="t-1",
+                resolved_spec=make_spec(),
+                audio_uri="s3://audio.wav",
+                consultation_id="c-091",
+            )
+
+        api.create_transcript.assert_awaited_once()
+        assert api.complete_job.call_args.kwargs["result_text"] == " hello "
+
+
 # =============================================================================
 # Error paths: verify error events + status transitions
 # =============================================================================

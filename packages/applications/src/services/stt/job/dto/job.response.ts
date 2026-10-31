@@ -76,6 +76,12 @@ export class TranscriptionJobResponse {
   @ApiPropertyOptional({ description: 'TASK-999 — characters in the produced transcript. `null` = never measured.', nullable: true })
   resultCharCount?: number | null;
 
+  @ApiProperty({
+    description:
+      'BUG-090 — `true` when the job COMPLETED with no speech detected (`resultWordCount` measured at `0`). `false` otherwise, including a job never measured.',
+  })
+  noSpeech: boolean;
+
   @ApiPropertyOptional({
     description: 'TASK-999 — `completedAt - startedAt` in milliseconds; `null` while the job is still running or never started.',
     nullable: true,
