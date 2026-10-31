@@ -61,3 +61,4 @@ Live re-run of the reported payload not done (needs dev tenant); open item for t
 ## Change History
 - 2026-10-30: created from GitHub issue #61 (read-only investigation).
 - 2026-10-31: OD-1 approved (Tap Huynh); verdict-confidence + policy-path fix implemented.
+- 2026-10-31: review fixes — `issues` keeps the single public `pii_detected` (labels in additive `pii_labels`, de-duplicated); `confidence_kind`/`score`/`pii_labels` added as optional fields on `GuardrailResponse` (single + batch), tested at the endpoint; `PiiSpan.has_score` so a span with no model score is never a "real" 0.0; orphaned `useAnalyzeGuardrail`/`analyzeGuardrail`/`GUARDRAIL_TYPES`/`GuardrailAnalysis` removed. Redaction untouched.

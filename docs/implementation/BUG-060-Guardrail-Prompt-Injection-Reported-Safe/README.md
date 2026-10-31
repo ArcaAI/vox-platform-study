@@ -60,9 +60,10 @@ Constraint: `/guardrail/redact` and egress pseudonymization must not be weakened
 - AC2 console free-form "Analyze" posts to `admin/guardrail/screen` (inbound) and renders decision + checks table; never a numeric "confidence %". Tests: `guardrails-tab.test.tsx` (4).
 - Impact map: `safety_analyzer.py` consumers (analyze, batch, job_processor, redact) re-run: full guardrail suite 1221 passed; playground-llm suite 63 passed.
 
-Changed: `services/safety_analyzer.py`, `components/guardrails-tab.tsx`, tests above. Gateway route `safety-checks`, its DTO and `guardrails.py` are unchanged (public contract). The wire `confidence` stays categorical for back-compat; the console no longer uses it.
+Changed: `services/safety_analyzer.py`, `components/guardrails-tab.tsx`, tests above. Gateway route `safety-checks` route and gateway DTO are unchanged; `guardrails.py` gained additive optional fields (review fix). The wire `confidence` stays categorical for back-compat; the console no longer uses it.
 Live re-run of the reported payload not done (needs dev tenant); open item for the owner.
 
 ## Change History
 - 2026-10-30: created from GitHub issue #60 (read-only investigation).
 - 2026-10-31: OD-1 approved (Tap Huynh); verdict-confidence + policy-path fix implemented.
+- 2026-10-31: review fixes — `issues` keeps the single public `pii_detected` (labels in additive `pii_labels`, de-duplicated); `confidence_kind`/`score`/`pii_labels` added as optional fields on `GuardrailResponse` (single + batch), tested at the endpoint; `PiiSpan.has_score` so a span with no model score is never a "real" 0.0; orphaned `useAnalyzeGuardrail`/`analyzeGuardrail`/`GUARDRAIL_TYPES`/`GuardrailAnalysis` removed. Redaction untouched.
