@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/57 (NeenaPanicker, 2026-10-12, labels `bug`, `Playground`; assignee dohuta; no comments as of 2026-10-30) |
 | Severity | High. A revisit linked to its previous visit gets no previous-visit briefing at all (reporter: 100% reproducible) |
@@ -31,35 +31,57 @@ Hypothesis (confidence: high on the code path, medium on the full picture until 
 
 To confirm: for the new consultation, `GET consultations/<id>/summary/pre-summary/latest` is 404, and `ContextItem` rows of type `CASE_NOTE` for the child are 0 while the parent has a signed `RAW_SUMMARY`.
 
+## Owner Decisions
+- **OD-1** (approved 2026-10-31, Tap Huynh): a revisit's pre-summary is fed by the NAMED parent's authoritative note (signed > clinician-modified > raw, `selectCarriedNoteText`, uncited per BUG-413) PLUS each ancestor's note up the `parentConsultationId` chain, to the existing depth cap (`SAME_DAY_PREQUEL_MAX_DEPTH` = 5). The prompt text is capped: the records ride the `previous_case_notes_summary` history block, which the existing pre-summary budget (`agentic.context.realtimePrompt.maxTokens`, `prompt-assembly.service.ts` trim, `trimHistoryOldestFirst`) cuts whole records oldest first, so a long chain degrades to "N older history records omitted" instead of `context_overflow`.
+- **OD-2** (approved 2026-10-31, Tap Huynh): a revisit with a named parent but no readable note (and nothing else to summarise) says "the previous visit has no saved note", not the benign "Nothing to summarise". New PHI-safe degrade code `previous_visit_no_note`.
+
 ## Implementation Plan
-TDD, layer order Services > Console. No schema change expected.
+TDD, Services > Console. No schema, migration or route change. The new degrade code is an additive value of the existing open-string `presummary.error` field (SDK types it `string`).
 
-Tests first (RED):
-1. `packages/applications/src/services/consultation/summary/__tests__/` (new `summary.service.pre-summary-parent.bug057.test.ts`): a consultation with zero own case notes and a `parentConsultationId` whose latest authoritative note exists (signed > modified > raw, via `selectAuthoritativeNoteText`) produces a pre-summary whose prompt carries that note and does not throw `No case notes`.
-2. Same file: own case notes plus a parent note are both passed, deduplicated; parent of another tenant/patient contributes nothing (404-over-403 posture, no leak).
-3. Same file: no own notes and no parent (or a parent with no note) still throws `No case notes` so the benign `no_case_notes` path stays.
-4. `live-pre-summary.adapter` test: a revisit with only a parent note yields `status: 'ready'`.
-5. Console `case-note-column.test.tsx`: revisit with `no_case_notes` still shows the benign badge (unchanged); no new console test unless OD-1 changes the label.
+Acceptance criteria:
+- AC-1 A revisit with no own `CASE_NOTE` and a named parent whose note exists produces a pre-summary; the prompt carries the parent's note (uncited) as a dated `previous_case_notes_summary` record.
+- AC-2 Ancestors above the parent contribute their notes, newest first, at most 5 hops; the walk stops at another patient's/tenant's row, a cycle or an unreadable row (never throws).
+- AC-3 Same-day ancestors stay in the same-day prequel only (no duplicate block); a same-day parent with a note also satisfies the "anything to summarise" guard.
+- AC-4 Own case notes plus parent note: both reach the prompt.
+- AC-5 Named parent, no readable note, no own notes ⇒ `BadRequestException` classified `previous_visit_no_note`; no parent and no notes ⇒ unchanged `no_case_notes`.
+- AC-6 Console shows "The previous visit has no saved note." with a non-destructive badge for `previous_visit_no_note`; `no_case_notes` rendering unchanged.
+- AC-7 TASK-1079 / TASK-1092 guard tests stay green (allergy guard, started medications).
 
-File order:
-1. `summary.service.ts` `generatePreSummary` (`:518-526`): widen the input to the previous visit(s) via the existing chain readers (decide between `findCaseNotesFromChain` and `selectAuthoritativeNoteText`, see OD-1); keep the empty guard on the widened set.
-2. Prompt assembly input (`promptAssemblyService.assemble`, `:560-595`): pass the parent note as `previousVisits` / `caseNotes` under its own heading, dated and attributed.
-3. No console change unless OD-2.
+Tests (RED first):
+1. `summary/__tests__/summary.pre-summary.previous-visit-chain.bug057.test.ts`: AC-1..AC-5 at the `assemble` seam.
+2. `harness/__tests__/same-day-prequel.previous-visit-chain.bug057.test.ts`: the chain reader (order, depth cap, patient/tenant stop, cycle, same-day skip, no-note parent flag).
+3. `live-documentation/__tests__/degrade-codes.previous-visit-no-note.bug057.test.ts`: the message classifies to `previous_visit_no_note`.
+4. `case-note-column` test: AC-6.
 
-Verification:
-- `pnpm --filter @arcaai/applications test src/services/consultation/summary`
-- `pnpm --filter @arcaai/applications build`
-- Orchestrator: live repro (sign a visit, open a Revisit naming it, Record, Stop) and confirm the card shows `ready` with the previous visit's content.
+Test-impact map: `summary.same-day-prequel.task1020.test.ts`, `summary.pre-summary.*`, `live-pre-summary.*`, `same-day-prequel.*`, `degrade-codes.*` (vocabulary list), `case-note-column*.test.tsx`.
+
+Files: `harness/same-day-prequel.ts` (`resolvePreviousVisitChain`), `summary/summary.service.ts` (`generatePreSummary`), `live-documentation/degrade-codes.ts`, `case-note-column.tsx`.
+
+Verification (stage ②): `pnpm exec dotenv -e .env.test -- vitest related <changed files> --run`, typecheck + lint of `@arcaai/applications` and `@arcaai/admin-console`. Live repro is the orchestrator's.
 
 ## Risks / Open Questions (owner)
-- OD-1: which source feeds the revisit pre-summary: the parent's signed/authoritative NOTE (what a clinician means by "previous visit"), the parent's `CASE_NOTE` items, or both; and how many ancestors (the chain, or only the named parent). Recommendation: the named parent's authoritative note plus ancestors' notes up to the existing depth cap.
-- OD-2: should a revisit with a named parent and no readable note keep the benign "Nothing to summarise" or say "the previous visit has no saved note"?
-- Risk: PHI/prompt size. A long chain could hit `context_overflow` / `kv_exhausted` (`degrade-codes.ts`); cap the text.
-- Overlap: BUG-009's retest failure (signed past summary not under the card) is the same defect; fix once, retest both. BUG-068 shows a different card state ("Unavailable") on the manual-notes path and may share a second cause.
-- Unverified: the issue has no screenshot; no live repro was run.
+- Closed: OD-1, OD-2 (above).
+- Risk: PHI/prompt size, bounded by the existing budget trim (whole records, oldest first).
+- Overlap: BUG-009's retest failure is the same defect; retest both. BUG-069 (several parents) builds on `resolvePreviousVisitChain`.
 
 ## Implementation Summary
-Not started.
+Root cause confirmed in code and on the local dev DB (read-only): revisit `01a19025-…` has no `CASE_NOTE` and no `PRE_SUMMARY` while its parent `01a18ffb-…` holds a `RAW_SUMMARY`. `generatePreSummary` guarded on the consultation's own case notes before it read any parent.
+
+Changes:
+- `packages/applications/src/services/consultation/harness/same-day-prequel.ts`: `resolvePreviousVisitChain`: walks `parentConsultationId` up to `SAME_DAY_PREQUEL_MAX_DEPTH` (5). It stops at another patient's or tenant's row, a cycle, or an unreadable row, and never throws. It renders each earlier-day ancestor's uncited authoritative note as a `<date> · Previous visit|Earlier visit · status <s>` record and skips same-day ancestors, which the prequel already carries.
+- `packages/applications/src/services/consultation/summary/summary.service.ts` (`generatePreSummary`): reads the same-day prequel and the chain BEFORE the guard. The chain records lead `previousVisits`, ahead of the client's own history, so the existing pre-summary budget trim drops the oldest records first and keeps the named parent's note (OD-1 cap). The chain notes also feed the TASK-1079 allergy guard. A named parent with nothing to summarise throws "The previous visit has no saved note…" (OD-2).
+- `packages/applications/src/services/consultation/live-documentation/degrade-codes.ts`: `PREVIOUS_VISIT_NO_NOTE` (`previous_visit_no_note`), added to the closed vocabulary and classified before `no_case_notes`.
+- `apps/admin-console/src/features/playground-consultation/components/scribe/case-note-column.tsx`: `previous_visit_no_note` shows the outline badge "No saved note" and the text "The previous visit has no saved note." `no_case_notes` rendering is unchanged.
+
+No schema, migration, route or SDK change. `presummary.error` was already an open string, and the new code is additive.
+
+Evidence (stage ②, 2026-10-31):
+- RED: the 14 new tests failed (`resolvePreviousVisitChain is not a function`; `expected undefined to be 'previous_visit_no_note'`). The console test failed with `Unable to find an element with the text: The previous visit has no saved note.`
+- GREEN: `vitest related` over the changed `@arcaai/applications` files: `Test Files 898 passed (898)`, `Tests 11690 passed (11690)`. This includes the TASK-1079 / TASK-1092 guard suites.
+- `vitest related` over the console files: `Test Files 9 passed (9)`, `Tests 102 passed (102)`.
+- `pnpm --filter @arcaai/applications typecheck` exit 0. `pnpm --filter @arcaai/admin-console typecheck` exit 0. eslint: 0 errors, no new warnings.
+- Not done (orchestrator stage ③): live repro (sign a visit, open a Revisit naming it, Record, Stop) and the BUG-009 retest.
 
 ## Change History
 - 2026-10-30: created from GitHub issue #57 (read-only investigation; no code changes).
+- 2026-10-31: owner decisions OD-1/OD-2 recorded (Tap Huynh). Plan written, then implemented with TDD on branch `agent/bug-057-068-revisit-briefing-68607a`. Status Review.

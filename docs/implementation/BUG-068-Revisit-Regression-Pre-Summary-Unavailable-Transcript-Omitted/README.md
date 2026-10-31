@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Blocked |
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/68 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; no comments as of 2026-10-30) |
 | Severity | High. Regression: the revisit's own conversation is missing from the generated note (clinical content lost from the note) and the briefing card fails |
@@ -39,33 +39,44 @@ Not determined. Hypotheses, ranked:
 3. (Low) ASR content too thin to yield facts.
 Confidence: low until a live consultation id and its run are inspected.
 
+## Owner Decisions
+- **OD-1** (approved 2026-10-31, Tap Huynh): find the root cause of the 2026-10-12 to 2026-10-13 regression, using `git log` on `dev-2.3` and read-only dev-DB queries.
+- **OD-2** (card wording, NOT decided): keep the generic clinician wording for failure codes. Open item.
+- Shared with BUG-057 (OD-1/OD-2 there, 2026-10-31, Tap Huynh): a revisit's pre-summary reads its named previous visit. A named parent with no note says "The previous visit has no saved note."
+
+## Investigation (2026-10-31, branch `agent/bug-057-068-revisit-briefing-68607a`)
+Evidence sources tried: Grafana/Loki failed (HTTP 530, unreachable). There is no cluster kube context on this machine. The local dev DB only holds consultations from 2026-10-30 on, so the 10-13 run cannot be read.
+
+**Pre-summary "Unavailable"**: no code cause found in the window.
+- `generatePreSummary` as of `d63862658` (end of 2026-10-13) differs from 2026-10-12 only by the encounter stamp on the saved item (`42a31e59f`, `summary.service.ts`, after the TEXT call). Nothing in that diff throws.
+- "Unavailable" is drawn only for an SSE `presummary` `degraded` with a code other than `no_case_notes` (`case-note-column.tsx`, `PreSummaryPanel`). The code therefore came from `degradeCode` on a thrown error: TEXT/timeout/KV/guardrail, or the `pre_summary_failed` fallback.
+- The most likely class is a TEXT-side failure: the same day's TASK-1066 serving changes (`4508ef64f`, `6126e128f`: live lane borrows user-lane permits) run the warm start concurrently with the first live flushes. This is unproven. The code is in the API log line "Warm-start pre-summary degraded" (`reason`) for that consultation.
+
+**Note omits the revisit conversation**: no defect found in the TASK-1066 stamping commits.
+- Segments are stamped from a fresh consultation read (`transcript-record.service.ts:163`), and the composer carries the last encounter verbatim (`note-input-composer.service.ts`).
+- Ranked hypotheses, unproven:
+  - H1 (medium-low, present at HEAD): version skew on an appended encounter. The re-run uses the version the encounter-1 run executed (`consultation-workflow-dispatch.service.ts` ~`:611`). The live lane takes the newest published version of the slug (`live-documentation.service.ts:3316`, `findPublishedBySlug`). If Hematology v2 and v3 differ in node ids, `readLiveHandoff` filters the note outputs away (`:9941`), no note plan is attached, and the note is written without the transcript. This fits "v2 on 10-12, v3 on 10-13".
+  - H2 (medium, fixed at HEAD by BUG-412 `235b18325`): a Generate sent before the session final was lost, and `summary/latest` showed encounter 1's note.
+  - H3 (low): a ~12 s recording yields no live note output and no handoff note node ids, giving the same no-plan fallback as H1.
+
 ## Implementation Plan
-Step 0 is investigative (orchestrator-owned, read-only on the cluster/dev stack, no DB writes):
-0. Reproduce on dev: open a Revisit with manual notes (and one with a linked parent), Record 1 to 2 minutes of clear dialogue, Stop, Generate. Capture: the `presummary` SSE event (`status`, `error`), the API warn log "Warm-start pre-summary degraded", the consultation's context items with `encounterSeq`, and the harness run for the note. Pull the same data for `01a13edc-f194-7369-96c7-43936861c98f` if reachable.
+No code change under this ticket until the run evidence exists. Fixing a guessed cause risks the TASK-1079/1092 guards. The BUG-057 change (merged on the same branch) is the only pre-summary change.
 
-Then TDD (RED first), depending on step 0:
-1. `case-note-column.test.tsx` (or the console reason map): every closed degrade code from `degrade-codes.ts` renders a distinct, PHI-safe sentence; unknown codes keep the generic one.
-2. `packages/applications` summary test: a consultation with own case notes whose pre-summary prompt path throws/times out degrades with the expected code; with notes present and the post-pass guards active it still returns content (guards never throw).
-3. Revisit finalize test (harness/live-documentation): a consultation whose encounter 1 was staged at open and begun at first Start includes its transcript lines in the note input and in the post-pass "current encounter" set; dialogue is not removed as earlier-encounter text.
-4. Regression test pinned on the reproduction from step 0.
+Needed to close (orchestrator / owner):
+1. For a fresh repro on the cluster (Revisit, manual notes, Record about 1 min, Stop, Generate): the `presummary` SSE `error`, the "Warm-start pre-summary degraded" `reason` log line, and the consultation's `ContextItem` rows with `encounterSeq`.
+2. Whether "Hematology Consultation v2" and "v3" share a slug and differ in node ids (tests H1).
+3. Re-test at HEAD first: H2 is already fixed by BUG-412.
 
-File order (provisional): console reason map (`case-note-column.tsx:386-390`) > the failing stage found in step 0 (`summary.service.ts` or the note-composition / post-pass modules named by the run) > seed/prompt fix if v3 is the cause.
-
-Verification:
-- `pnpm --filter @arcaai/applications test src/services/consultation/summary src/services/consultation/live-documentation`
-- `pnpm --filter @arcaai/admin-console test src/features/playground-consultation/components/scribe`
-- `pnpm --filter @arcaai/applications build`, `pnpm admin:typecheck`
-- Orchestrator: headed repro, both themes; the note must contain the revisit dialogue (tennis elbow, Diclofenac in the reporter's case).
+Acceptance criteria, once the cause is known: the card shows a ready pre-summary from the attached notes, and the note contains the revisit dialogue. A regression test is pinned on the reproduced run.
 
 ## Risks / Open Questions (owner)
-- OD-1: what changed between 2026-10-12 (v2, worked) and 2026-10-13 (v3, regression)? Is a governance/seed version bump the trigger, or a code deploy? Need the deployed api digest and the Hematology v3 publish time.
-- OD-2: should the card name the cause (closed code to sentence), or stay generic for clinicians and keep detail for admins?
-- Need from the reporter or the dev DB: a consultation id for this repro (none was given in the issue).
-- Overlap: BUG-057 (same card, linked-parent path) and the BUG-009 retest (same missing-content symptom). Triage together so one root cause is not fixed twice; the pre-summary data source gap in BUG-057 is real and independent of this ticket's "Unavailable" state.
-- Risk: touching post-pass guards can regress the safety guards added in TASK-1079/1092 (allergy, started medications); keep those tests green.
+- OD-2 (card names the cause, or stays generic): open.
+- Unverified H1 is outside this lane's files (workflow-dispatch, live handoff). It needs its own owner if confirmed.
+- Risk: touching post-pass guards can regress TASK-1079/1092; those suites are green on this branch.
 
 ## Implementation Summary
-Not started.
+No code change under this ticket (root cause not determined, see Investigation). BUG-057 shares the pre-summary path and is fixed on the same branch.
 
 ## Change History
 - 2026-10-30: created from GitHub issue #68 (read-only investigation; no code changes).
+- 2026-10-31: OD-1 recorded (Tap Huynh). Regression investigation from the code (Loki unreachable, no cluster access, local DB has no 10-13 data): no cause found in the window; hypotheses H1-H3 and the evidence needed are listed. Status Blocked on run evidence.

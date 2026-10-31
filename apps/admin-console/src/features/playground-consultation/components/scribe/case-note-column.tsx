@@ -378,6 +378,14 @@ const PRE_SUMMARY_REASONS: Record<string, string> = {
   no_case_notes: 'No previous case notes were available for this patient, so there is nothing to summarise.',
   warm_start_unwired: 'The pre-summary service is not available in this environment.',
   empty_pre_summary: 'The assistant returned an empty pre-summary.',
+  // BUG-057 OD-2 — the linked previous visit has nothing saved; not a fault, not "nothing to summarise".
+  previous_visit_no_note: 'The previous visit has no saved note.',
+};
+
+/** Reasons that are facts about the record, not failures: an outline badge, never a destructive one. */
+const PRE_SUMMARY_NOTICE_BADGES: Record<string, string> = {
+  no_case_notes: 'Nothing to summarise',
+  previous_visit_no_note: 'No saved note',
 };
 
 function PreSummaryPanel({ preSummary, isRevisit = false }: { preSummary: PreSummaryView | null; isRevisit?: boolean }) {
@@ -386,7 +394,8 @@ function PreSummaryPanel({ preSummary, isRevisit = false }: { preSummary: PreSum
   // BUG-009 OD-3 — on a revisit the warm start summarises the PREVIOUS visit, not this one.
   const title = isRevisit ? 'Pre-summary — previous visit' : 'Pre-summary';
 
-  const isBenign = preSummary.status === 'degraded' && preSummary.error === 'no_case_notes';
+  const noticeBadge = preSummary.status === 'degraded' ? PRE_SUMMARY_NOTICE_BADGES[preSummary.error ?? ''] : undefined;
+  const isBenign = noticeBadge !== undefined;
 
   return (
     <section
@@ -413,7 +422,7 @@ function PreSummaryPanel({ preSummary, isRevisit = false }: { preSummary: PreSum
         ) : (
           <Badge variant={isBenign ? 'outline' : 'destructive'} className="gap-1.5" aria-live="polite">
             {isBenign ? null : <IconAlertTriangle aria-hidden className="size-3.5" />}
-            {isBenign ? 'Nothing to summarise' : 'Unavailable'}
+            {noticeBadge ?? 'Unavailable'}
           </Badge>
         )}
       </div>

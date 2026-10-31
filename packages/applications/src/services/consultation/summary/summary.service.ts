@@ -95,7 +95,12 @@ import { BaseService, TENANTLESS, assertParentInScope, encryptPhiFields, interna
 import { IActiveUserContext } from '../../../interfaces';
 import { PromptAssemblyService, type AssembledPrompt } from '../prompt/prompt-assembly.service';
 import { clientCaseNoteRenderings, clientClinicalContextReaderFor, type ClientClinicalContext } from '../context/client-clinical-context';
-import { resolveEarlierEncounters, resolveSameDayPrequel, resolveSameDayPrequelTimeZone } from '../harness/same-day-prequel';
+import {
+  resolveEarlierEncounters,
+  resolvePreviousVisitChain,
+  resolveSameDayPrequel,
+  resolveSameDayPrequelTimeZone,
+} from '../harness/same-day-prequel';
 import { SecretsService } from '../../baseServices/_meta/secrets';
 import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { IBillingService } from '../../billing/IBillingService';
@@ -531,8 +536,25 @@ export class SummaryService extends BaseService implements ISummaryService {
     }
     const content = caseNotes.map((c) => c.content).join('\n\n');
 
-    if (!content.trim()) {
-      throw new BadRequestException('No case notes found for pre-summary generation');
+    // BUG-057 (OD-1, 2026-10-31) — a revisit is fed by the visits it names: the same-day prequel
+    // below, and the earlier-day notes up the chain. Both are read BEFORE the "is there anything to
+    // summarise" guard, because a revisit since BUG-009 is a new consultation with no case notes of
+    // its own, and its previous visit's note IS the thing to summarise. Neither throws.
+    const chainReaders = { consultationRepository: this.consultationRepository, contextItemRepository: this.contextItemRepository };
+    const prequelTimeZone = await resolveSameDayPrequelTimeZone(this.effectiveSettings, tenantId);
+    const [chainedPrequel, previousVisitChain] = await Promise.all([
+      resolveSameDayPrequel(chainReaders, consultation, { timeZone: prequelTimeZone }),
+      resolvePreviousVisitChain(chainReaders, consultation),
+    ]);
+
+    if (!content.trim() && !chainedPrequel.hasSameDayPrequel && previousVisitChain.records.length === 0) {
+      // BUG-057 OD-2 — a named previous visit with nothing saved says so (`previous_visit_no_note`);
+      // only a visit that names none is the benign `no_case_notes`.
+      throw new BadRequestException(
+        consultation.parentConsultationId
+          ? 'The previous visit has no saved note for pre-summary generation'
+          : 'No case notes found for pre-summary generation',
+      );
     }
 
     // The client's own context. Read AFTER the "is there anything to summarise" guard, which is
@@ -543,14 +565,8 @@ export class SummaryService extends BaseService implements ISummaryService {
     // TASK-1020 — the client's lab results and the same-day prequel (the patient's EARLIER visits
     // today): at a same-day return this briefing is exactly where the morning's note and the labs
     // taken in between belong. Both never throw; both are spread only when present.
-    const prequelTimeZone = await resolveSameDayPrequelTimeZone(this.effectiveSettings, tenantId);
-    const [testResults, chainedPrequel, earlierEncounters] = await Promise.all([
+    const [testResults, earlierEncounters] = await Promise.all([
       clientClinicalContextReaderFor(this.contextItemRepository, this.secretsService).readTestResults(consultationId),
-      resolveSameDayPrequel(
-        { consultationRepository: this.consultationRepository, contextItemRepository: this.contextItemRepository },
-        consultation,
-        { timeZone: prequelTimeZone },
-      ),
       // TASK-1092 w3c (N11, e2e r18) — and this consultation's OWN earlier encounters: a revisit's
       // briefing otherwise lists the clinic's record ("Medications prescribed: Metformin, Atorvastatin")
       // and leaves out what encounter 1 of the same consultation just started (Aspirin). The live prompt
@@ -566,6 +582,9 @@ export class SummaryService extends BaseService implements ISummaryService {
     // history in front of the model under two different headings.
     const duplicated = client.previousVisits ? clientCaseNoteRenderings(client.raw.previousVisits) : null;
     const promptCaseNotes = caseNotes.map((note) => (note.content ?? '').trim()).filter((text) => text.length > 0 && !duplicated?.has(text));
+    // BUG-057 — the chain's records lead the history block (newest first, as the block reads), so
+    // the budget trim drops the client's oldest record before the named parent's note.
+    const previousVisits = [...previousVisitChain.records, client.previousVisits ?? ''].filter((part) => part.trim().length > 0).join('\n\n');
 
     const assembledPrompt = await this.promptAssemblyService.assemble({
       departmentId: consultation.departmentId ?? undefined,
@@ -587,7 +606,7 @@ export class SummaryService extends BaseService implements ISummaryService {
       transcript: '',
       caseNotes: promptCaseNotes,
       vitals: client.vitals,
-      previousVisits: client.previousVisits,
+      ...(previousVisits ? { previousVisits } : {}),
       ...(testResults ? { testResults } : {}),
       ...(sameDayPrequel.hasSameDayPrequel ? { sameDayPrequelSummary: sameDayPrequel.summary } : {}),
       conversationLanguage: (await this.resolveNoteOutputLanguage(tenantId)).tag,
@@ -618,6 +637,8 @@ export class SummaryService extends BaseService implements ISummaryService {
     const allergyGuarded = guardPreSummaryAllergies(textResponse.summary, [
       ...client.raw.previousVisits,
       ...promptCaseNotes.map((text) => ({ text })),
+      // BUG-057 — an allergy the previous visit recorded is a prior record too.
+      ...previousVisitChain.records.map((text) => ({ text })),
     ]);
     // TASK-1092 W4-B (N11) — a medicine an earlier encounter of this consultation started is never left out.
     const preSummaryText = guardPreSummaryStartedMedications(
