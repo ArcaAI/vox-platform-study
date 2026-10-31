@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Blocked — OD-1 tuning cannot be shown to address it without a code gate or a reversed owner decision (stopped and reported, 2026-10-31) |
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/67 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Medium to High. Phantom phrases enter the clinical transcript and later the note; reporter says deterministic on any pause or ambient room noise |
@@ -67,9 +67,33 @@ Verification: `pnpm stt:test:unit`, `pnpm stt:lint`, `pnpm stt:typecheck`, then 
 - Need to know if the audio contained a real second voice; "hallucination" versus "correct decode in the wrong language" changes the fix (BUG-064).
 - The VAD may run in the browser or on the server depending on capture settings; rule 08 says the browser runs no model, so this is server-side.
 
+## Decisions
+- **OD-1 (orchestrator under owner delegation, 2026-10-31):** tune the agent defaults in `packages/database/src/prisma/db_main/seed/25-agents.ts` (`no_speech_thold` / `logprob_thold` / `energy_veto_enabled` / VAD threshold) instead of adding a code gate; if tuning cannot address it without a code gate, STOP and report with evidence.
+
+## OD-1 outcome: stopped, reported with evidence (2026-10-31)
+No seed value was changed. Each of the four named knobs, checked against the code on `dev-2.3`:
+
+| Knob | Reachable from the agent row? | Can it stop silence hallucinations here? |
+|---|---|---|
+| `energy_veto_enabled` | **No.** Not an agent field: `apps/stt/src/stt/streaming/preprocessor.py:296-301` says it is deliberately unwired until MR-2 arm 3 measures it. Wiring it needs `streaming/session_manager.py`, `pipeline/spec.py` and `packages/types/src/asr-spec.ts` (lane D's files, plus a contract change). | **No, even if wired.** `_apply_energy_veto` (`preprocessor.py:1094-1097`) returns the probability unchanged when Silero is not loaded, and the seeded agents run with `audioFrontEnd.vad.enabled: false` (TASK-977 owner decision D-1, `25-agents.ts:591`). |
+| `audioFrontEnd.vad.threshold` | Yes (TASK-985 M-13: read whether or not Silero is on). | **Weak.** With Silero off it gates the ENERGY segmenter: probability = `rms / (2 × 2.5 × adaptive_floor)` (`preprocessor.py:1143-1145`), so 0.5 opens at 2.5× the adapted room floor, 0.6 at 3×, which is +1.6 dB. The floor already adapts to steady room tone; the reported noise (pauses with ambient sound, a possible second voice) is non-stationary and crosses either value, while every step up costs quiet-speech recall. No measurement backs a value. |
+| `decoding.noSpeechThreshold` (whisper.cpp `no_speech_thold`) | Yes (`build-resolved-asr-spec.ts:352`, `spec.py:650-652`, `whisper_cpp_asr.py:729-731`). | **Not calibratable.** whisper.cpp skips a segment as no-speech only when `no_speech_prob > no_speech_thold` AND `avg_logprob < logprob_thold` (upstream since v1.7.5; the bundled lib is 1.8.4; not verified against this binary). pywhispercpp 1.5.0 binds no getter for either quantity (`whisper_cpp_asr.py:442-447`), so the runtime can neither log nor calibrate them, and the ml-en GGUF is not on this machine to measure. |
+| `decoding.logprobThreshold` (`logprob_thold`) | Yes. | **Same.** It only matters as the second half of the joint gate above (with `temperature_inc: 0` there is no fallback re-decode for it to trigger); the adapter notes logprob behaves differently on this code-switch fine-tune. |
+
+Not tunable at all from an agent row: the worker's hallucination gate (`inference.py:73-74`, `_HALLUCINATION_SHORT_WORD_COUNT = 3`, which is why a 7-token loop is never RMS-gated) lives only on `InferenceConfig` defaults.
+
+Characterisation of the reported loop line (`എന്ന് വെച്ചാൽ നിന്ന് വെച്ചാൽ നിന്ന് വെച്ചാൽ നിന്ന് വെച്ച`): the whisper.cpp adapter's `_polish` collapses it to `എന്ന് വെച്ചാൽ നിന്ന് വെച്ച`, while the worker-level `collapse_repeats` at default `RepeatGuardConfig()` returns it unchanged. So the published line most likely came from a path that skips `_polish` (the CTranslate2 fallback, entry 2 of the chain). Not verified against the reporter's session.
+
+### What would address it (needs a decision; not taken here)
+1. **Config, needs an owner decision:** enable Silero (`audioFrontEnd.vad.enabled: true`) on the realtime agents. That reverses TASK-977 D-1 for the platform default, changes segmentation for every tenant, and was not measured by TASK-985/TASK-994 (both measured with VAD off). It is the only config lever that is an actual speech detector.
+2. **Code (lane D files + contract):** wire `audioFrontEnd.vad.energyVeto` through `asr-spec.ts` → `spec.py` → `session_manager.py`; only useful after (1).
+3. **Code gate (the alternative OD-1 rejected):** an RMS / duration gate in `_is_hallucination` not limited to 3 words, with its thresholds on the spec.
+4. **Measurement owed before any value:** the scorecard harness on a noise-in-the-room corpus (ST-4 clips are not committed), plus a live 3-minute Playground session with pauses.
+
 ## Implementation Summary
-Not started.
+No code or seed change. Stopped under OD-1 and reported to the orchestrator (2026-10-31).
 
 ## Change History
 
 - 2026-10-30: created from GitHub issue #67 (read-only investigation).
+- 2026-10-31: OD-1 recorded; tuning evaluated knob by knob and stopped with evidence (see "OD-1 outcome"). Nothing changed in the seed.
