@@ -127,3 +127,53 @@ describe('BUG-057 — resolveRevisitHistory', () => {
     expect(history.prequel.hasSameDayPrequel).toBe(false);
   });
 });
+
+describe('BUG-069 — resolveRevisitHistory reads the other selected visits too', () => {
+  const selecting = (refs: string[]) => ({ ...subject, metadata: { previousVisitRefs: refs } });
+
+  it('adds each selected visit (Previous visit) and its ancestors (Earlier visit), newest first', async () => {
+    const history = await resolveRevisitHistory(
+      readers([row('c-1', null, '2026-10-12'), row('x-1', 'x-2', '2026-09-15'), row('x-2', null, '2026-08-01')], {
+        'c-1': 'Parent note',
+        'x-1': 'Selected note',
+        'x-2': 'Its earlier note',
+      }),
+      selecting(['x-1']),
+    );
+
+    expect(history.previousVisits).toEqual([
+      '2026-10-12 · Previous visit · status CLOSED_COMPLETE\nParent note',
+      '2026-09-15 · Previous visit · status CLOSED_COMPLETE\nSelected note',
+      '2026-08-01 · Earlier visit · status CLOSED_COMPLETE\nIts earlier note',
+    ]);
+  });
+
+  it('drops a selected visit of another patient or tenant, a deleted one, and the subject itself', async () => {
+    const history = await resolveRevisitHistory(
+      readers(
+        [
+          row('c-1', null, '2026-10-12'),
+          row('x-other', null, '2026-09-01', { patientId: 'p-2' }),
+          row('x-foreign', null, '2026-09-02', { tenantId: 't-2' }),
+        ],
+        { 'c-1': 'Parent note', 'x-other': 'Foreign', 'x-foreign': 'Foreign' },
+      ),
+      selecting(['x-other', 'x-foreign', 'x-deleted', 'c-0']),
+    );
+
+    expect(history.previousVisits).toEqual(['2026-10-12 · Previous visit · status CLOSED_COMPLETE\nParent note']);
+  });
+
+  it('counts each visit once when the chains meet, and keeps the selected visits within the cap (OD-3)', async () => {
+    const parentChain = Array.from({ length: SAME_DAY_PREQUEL_MAX_DEPTH }, (_, index) =>
+      row(`c-${index + 1}`, index + 1 < SAME_DAY_PREQUEL_MAX_DEPTH ? `c-${index + 2}` : null, `2026-09-${String(25 - index).padStart(2, '0')}`),
+    );
+    const notes = Object.fromEntries([...parentChain.map((entry) => [entry.id, `note ${entry.id}`]), ['x-1', 'note x-1']]);
+
+    const history = await resolveRevisitHistory(readers([...parentChain, row('x-1', 'c-2', '2026-08-01')], notes), selecting(['x-1']));
+
+    expect(history.previousVisits).toHaveLength(SAME_DAY_PREQUEL_MAX_DEPTH);
+    expect(history.previousVisits.some((record) => record.endsWith('note x-1'))).toBe(true);
+    expect(new Set(history.previousVisits).size).toBe(history.previousVisits.length);
+  });
+});

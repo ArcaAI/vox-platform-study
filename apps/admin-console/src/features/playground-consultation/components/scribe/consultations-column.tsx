@@ -10,6 +10,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { IconInbox, IconPlus, IconSearch, IconX } from '@tabler/icons-react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
+import { Checkbox } from '@arcaai/ui/components/shadcn/checkbox';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@arcaai/ui/components/shadcn/select';
@@ -138,6 +139,12 @@ export interface OpenConsultationOptions {
   /** Present ⇒ this is a REVISIT of that consultation. */
   parentConsultationId?: string;
   /**
+   * BUG-069 — several previous visits, newest first (sent instead of `parentConsultationId` when the
+   * clinician picks more than one). The gateway makes the newest the parent and carries the others
+   * as context for the pre-summary.
+   */
+  previousConsultationIds?: string[];
+  /**
    * The prior record the clinician pasted, submitted as a CASE_NOTE before recording starts so
    * the warm-start pre-summary has something to read. Empty ⇒ nothing is submitted.
    */
@@ -206,8 +213,14 @@ function WorkflowOption({ workflow }: { workflow: WorkflowSelectionOption }) {
  */
 const ASSIGNED_WORKFLOW = '__assigned__';
 
-/** Sentinel for "this revisit names no parent" — Radix Select forbids an empty-string value. */
-const NO_PARENT = '__none__';
+/** BUG-069 OD-3 — at most this many previous visits (the gateway's cap, the chain's depth cap). */
+const MAX_PREVIOUS_VISITS = 5;
+
+/** One pick keeps the single-parent request; several are sent as `previousConsultationIds` (newest first). */
+function previousVisitPayload(ids: readonly string[]): Pick<OpenConsultationOptions, 'parentConsultationId' | 'previousConsultationIds'> {
+  if (ids.length === 0) return {};
+  return ids.length === 1 ? { parentConsultationId: ids[0] } : { previousConsultationIds: [...ids] };
+}
 
 /**
  * Sentinel for "declare no spoken language", the DEFAULT: nothing is sent and the consultation
@@ -293,7 +306,8 @@ export function ConsultationsColumn({
   // TASK-932 §3.7 — the three new axes of the New form. Local state, because none of them
   // survives the open: the consultation carries them from that moment on.
   const [visitType, setVisitType] = useState<'new-visit' | 'revisit'>('new-visit');
-  const [parentConsultationId, setParentConsultationId] = useState('');
+  // BUG-069 — the previous visits a revisit names (ids; ordered by the candidate list at submit).
+  const [previousVisitIds, setPreviousVisitIds] = useState<string[]>([]);
   const [previousCaseNotes, setPreviousCaseNotes] = useState('');
 
   // Toggle the New form; closing it discards any half-typed input.
@@ -302,7 +316,7 @@ export function ConsultationsColumn({
       setPatientId('');
       setPatientIdError(null);
       setVisitType('new-visit');
-      setParentConsultationId('');
+      setPreviousVisitIds([]);
       setPreviousCaseNotes('');
     }
     setShowNewForm((previous) => !previous);
@@ -357,6 +371,13 @@ export function ConsultationsColumn({
       .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
   }, [rows, patientId]);
 
+  /** The picked previous visits, newest first, limited to this patient's candidates. */
+  const selectedPrevious = useMemo(() => parentCandidates.filter((row) => previousVisitIds.includes(row.id)), [parentCandidates, previousVisitIds]);
+
+  function togglePreviousVisit(id: string, checked: boolean) {
+    setPreviousVisitIds((current) => (checked ? (current.includes(id) ? current : [...current, id]) : current.filter((entry) => entry !== id)));
+  }
+
   async function handleOpenSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = patientId.trim();
@@ -382,7 +403,7 @@ export function ConsultationsColumn({
         // A revisit is DECLARED by naming its parent; picking "Revisit" without one leaves the
         // consultation a new visit, which is what the platform would have derived anyway. The
         // control says so rather than silently disagreeing with the badge.
-        ...(visitType === 'revisit' && parentConsultationId ? { parentConsultationId } : {}),
+        ...(visitType === 'revisit' ? previousVisitPayload(selectedPrevious.map((row) => row.id)) : {}),
         ...(previousCaseNotes.trim() ? { previousCaseNotes: previousCaseNotes.trim() } : {}),
       });
       setShowNewForm(false);
@@ -621,7 +642,7 @@ export function ConsultationsColumn({
                     size="sm"
                     onClick={() => {
                       setVisitType(option.value);
-                      if (option.value === 'new-visit') setParentConsultationId('');
+                      if (option.value === 'new-visit') setPreviousVisitIds([]);
                     }}
                   >
                     {option.label}
@@ -631,28 +652,56 @@ export function ConsultationsColumn({
               {visitType === 'revisit' ? (
                 parentCandidates.length > 0 ? (
                   <>
-                    <Label htmlFor="scribe-parent-consultation">Previous consultation</Label>
-                    <Select
-                      value={parentConsultationId || NO_PARENT}
-                      onValueChange={(next) => setParentConsultationId(next === NO_PARENT ? '' : next)}
-                    >
-                      <SelectTrigger id="scribe-parent-consultation" className="w-full">
-                        <SelectValue placeholder="Pick the visit this follows" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NO_PARENT}>Not linked</SelectItem>
-                        {parentCandidates.map((row) => (
-                          <SelectItem key={row.id} value={row.id}>
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <span className="truncate">{row.createdAt ? formatDateTime(row.createdAt) : row.id}</span>
-                              <span className="text-muted-foreground truncate text-xs">{statusMeta(row.status).label}</span>
-                            </span>
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <p className="text-muted-foreground text-xs">
-                      A revisit is declared by naming the visit it follows. Leave it unlinked and this opens as a new visit.
+                    <fieldset className="flex flex-col gap-2" aria-describedby="scribe-previous-visits-help">
+                      <legend className="text-sm font-medium">Previous consultations</legend>
+                      {selectedPrevious.length > 0 ? (
+                        <ul aria-label="Selected previous consultations" className="flex flex-wrap gap-1.5">
+                          {selectedPrevious.map((row) => {
+                            const label = row.createdAt ? formatDateTime(row.createdAt) : row.id;
+                            return (
+                              <li key={row.id}>
+                                <Badge variant="secondary" className="gap-1 pr-0.5">
+                                  {label}
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon"
+                                    className="size-5"
+                                    aria-label={`Remove ${label}`}
+                                    onClick={() => togglePreviousVisit(row.id, false)}
+                                  >
+                                    <IconX aria-hidden className="size-3" />
+                                  </Button>
+                                </Badge>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      ) : null}
+                      <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
+                        {parentCandidates.map((row) => {
+                          const checked = previousVisitIds.includes(row.id);
+                          const boxId = `scribe-previous-visit-${row.id}`;
+                          return (
+                            <div key={row.id} className="flex min-h-8 items-center gap-2">
+                              <Checkbox
+                                id={boxId}
+                                checked={checked}
+                                disabled={!checked && selectedPrevious.length >= MAX_PREVIOUS_VISITS}
+                                onCheckedChange={(next) => togglePreviousVisit(row.id, next === true)}
+                              />
+                              <Label htmlFor={boxId} className="flex min-w-0 items-center gap-1.5 font-normal">
+                                <span className="truncate">{row.createdAt ? formatDateTime(row.createdAt) : row.id}</span>
+                                <span className="text-muted-foreground truncate text-xs">{statusMeta(row.status).label}</span>
+                              </Label>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                    <p id="scribe-previous-visits-help" className="text-muted-foreground text-xs">
+                      A revisit is declared by naming the visit it follows; pick up to {MAX_PREVIOUS_VISITS}. The newest is the visit this one
+                      follows. Leave all unticked and this opens as a new visit.
                     </p>
                   </>
                 ) : (

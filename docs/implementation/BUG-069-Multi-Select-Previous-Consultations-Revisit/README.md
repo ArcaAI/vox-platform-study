@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | feature |
 | Source | https://github.com/ArcaAI/project-hope/issues/69 (NeenaPanicker, 2026-10-13, labels `enhancement`, `Playground`; assignee dohuta; no comments as of 2026-10-30) |
 | Severity | Medium (enhancement; clinicians need longitudinal history in the pre-summary) |
@@ -30,38 +30,36 @@ Read-only, `dev-2.3`.
 ## Root Cause
 Not a defect: a product limitation. The model has one parent per consultation and the pre-summary has one source (own case notes).
 
+## Owner Decisions (orchestrator under owner delegation, 2026-10-31, Tap Huynh)
+- **OD-1 (a)**: keep ONE `parentConsultationId` (the newest selected visit). The other selected visits are context references in the consultation's metadata (`previousVisitRefs`). No migration, no new table.
+- **OD-2**: the primary is the newest selected. BUG-009's close-the-named-parent applies to the primary only.
+- **OD-3**: the selected visits plus their chains are capped at the existing depth cap (5, `SAME_DAY_PREQUEL_MAX_DEPTH`) and the existing pre-summary budget trim.
+- **OD-4**: candidates are only the clinician's visible rows. The new open-consultation field is OPTIONAL and additive.
+
 ## Implementation Plan
-This ticket depends on BUG-057 landing first (the single-parent revisit must produce a pre-summary) and on an owner design decision (OD-1). Plan assumes OD-1 = "one primary parent plus additional context references".
+Acceptance criteria:
+- AC-1 `OpenConsultationRequest.previousConsultationIds?: string[]` (array of strings, at most 5); absent ⇒ unchanged behaviour.
+- AC-2 Every id (the named parent included) passes the parent's guards: tenant and soft delete → 404 (`assertParentInScope`), other patient → 400 `PARENT_PATIENT_MISMATCH`. More than 5 distinct ids → 400 `PREVIOUS_VISITS_TOO_MANY`.
+- AC-3 The newest selected becomes `parentConsultationId` before any guard, visit-type, workflow or BUG-009 decision reads it; the others are written to the server-owned `previousVisitRefs` marker (newest first). A caller-posted marker is dropped.
+- AC-4 The pre-summary reads the parent's chain plus each selected visit and its chain, each visit once, selected visits first, at most 5, rendered newest first ("Previous visit" for selected, "Earlier visit" for ancestors), through the same budget trim.
+- AC-5 Console: checkboxes over this patient's visible visits, the selection shown as removable badges, at most 5; one pick sends `parentConsultationId`, several send `previousConsultationIds`.
 
-TDD (RED first):
-1. `packages/applications` open tests: request with `parentConsultationId` plus `previousConsultationIds[]` (name TBD) validates tenant and patient for every id (400 mismatch, 404 foreign), de-duplicates, rejects more than N.
-2. Summary tests: the pre-summary input contains the authoritative note/case notes of every referenced consultation, dated and ordered oldest first.
-3. DTO test: class-validator whitelist (`forbidNonWhitelisted`) accepts the new field and rejects non-arrays.
-4. Console tests (`consultations-column` tests): multi-select with checkboxes; selected items rendered as removable badges; removing a badge drops it from the request; at least one kept item is the primary parent.
-5. Accessibility: keyboard operable, labels, axe 0 violations (rule 11).
+Tests (RED first): `consultation/__tests__/previous-visit-selection.bug069.test.ts`, `open-consultation.request.task813.test.ts` (+1), `consultation.service.open-episode.task1045.test.ts` (+2), `harness/__tests__/same-day-prequel.previous-visit-chain.bug057.test.ts` (+3), `summary/__tests__/summary.pre-summary.previous-visit-chain.bug057.test.ts` (+1), `scribe/__tests__/consultations-column.test.tsx` (+4, 2 adapted).
 
-File order:
-1. Domain/DB only if OD-1 requires a link table (migration per `02-database-prisma.md`); otherwise store the extra ids in consultation metadata.
-2. `open-consultation.request.ts` DTO + `consultation.service.ts` validation (`:339-348`).
-3. `summary.service.ts` pre-summary input (after BUG-057).
-4. Regenerate the five API artifacts (`05-nestjs-api.md` Definition of Done) because the request DTO changes: `pnpm api:build && pnpm api:route-manifest && pnpm api:openapi && pnpm api:portal && pnpm --filter @arcaai/vox-node gen:admin`; SDK types in `packages/agentic-sdk-v2` / `packages/vox-node` for `open`.
-5. `consultations-column.tsx`: replace `Select` with a multi-select (shadcn primitives in `@arcaai/ui`; a Popover with Checkbox list or a Combobox), badges with remove buttons.
-
-Verification:
-- `pnpm --filter @arcaai/applications test src/services/consultation`
-- `pnpm --filter @arcaai/admin-console test src/features/playground-consultation`
-- `pnpm admin:typecheck`, `pnpm admin:lint`, `pnpm api:openapi:check`
-- Headed pass in both themes.
-
-## Risks / Open Questions (owner)
-- OD-1: data model. A single `parentConsultationId` cannot express several parents. Options: (a) keep one parent (the newest selected) and carry the rest as context references in metadata; (b) a `ConsultationLink` table (migration, domain trio, allow-lists); (c) client-side only: copy the selected visits' notes into `previousCaseNotes` at open (no backend change, but duplicates PHI and loses provenance).
-- OD-2: which selected consultation is "the" parent for visit type, and does BUG-009's close-the-named-parent behaviour apply to all selected visits or only the primary one.
-- OD-3: ceiling on the number of visits and on the prompt size (`context_overflow`).
-- Also unverified: whether tenant-wide candidates beyond the doctor's loaded list should be offered (today only the clinician's visible rows).
-- Public API change: SDK consumers (ALaaS) see a new optional field; decide whether to expose it outside the Playground.
+Public contract: additive optional request field. The five API artifacts (route manifest, openapi, portal, vox-node admin) are NOT regenerated here; the orchestrator does that after merging. The SDK `OpenSessionInput` type is unchanged here.
 
 ## Implementation Summary
-Not started.
+- `packages/applications/src/services/consultation/consultation/dto/open-consultation.request.ts`: `previousConsultationIds` (`@IsArray @ArrayMaxSize(5) @IsString({ each: true })`).
+- `.../consultation/previous-visit-selection.ts` (new): `resolvePreviousVisitSelection` (dedupe, cap, guards, newest = parent).
+- `.../consultation/previous-visit-refs.ts` (new): `previousVisitRefs` marker read/write (its own module, because several suites mock `open-markers` wholesale).
+- `.../consultation/consultation.service.ts` (`getOrCreate`): selection resolved first; the request's parent is rewritten to the primary; the marker is server-owned and stamped on the new row's metadata.
+- `.../harness/same-day-prequel.ts`: `resolveRevisitHistory` adds the selected visits and their chains (`withSelectedVisits`). The single-parent path is unchanged.
+- `apps/admin-console/.../scribe/consultations-column.tsx`: checkbox list + removable badges, cap 5.
+- `apps/admin-console/.../components/consultation-demo-screen.tsx` (allowed by the orchestrator, 2026-10-31): `handleOpenPatient` forwards `previousConsultationIds` with a narrow cast (`Partial<Parameters<typeof sdkSession.open>[0]>`), commented as pending `OpenSessionInput.previousConsultationIds` in lane C's SDK bump; the orchestrator removes the cast on merge. Screen test: the field reaches the `session.open` body and no `parentConsultationId` is sent.
+- Limitation: the marker is written on the CREATE path (BUG-009's new consultation for a named parent). A staged next encounter of an open consultation keeps its row's existing metadata.
+- Gate ② output: see the Change History.
 
 ## Change History
 - 2026-10-30: created from GitHub issue #69 (read-only investigation; no code changes).
+- 2026-10-31: OD-1..OD-4 recorded; implemented with TDD on `agent/bug-057-068-revisit-briefing-68607a`. Gate ②: applications `vitest related` 909/910 files, 11805/11806 tests; the one failure is the `failed-flush-recovery.task1079` timing test, which passes 6/6 alone. Console `vitest related` 10 files / 160 tests. typecheck 0 (both packages), eslint 0 errors. Status Review; console forward pending.
+- 2026-10-31: console forward added (orchestrator approval). Screen test RED `expected { patientId: 'P-448' } to match object { …previousConsultationIds }`, then GREEN; `vitest related` 1 file / 24 tests, typecheck 0, eslint 0.

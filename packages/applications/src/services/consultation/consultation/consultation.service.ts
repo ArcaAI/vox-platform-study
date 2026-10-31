@@ -92,6 +92,8 @@ import {
   withPendingEncounter,
   withVisitTypeMarker,
 } from './open-markers';
+import { CONSULTATION_PREVIOUS_VISIT_REFS_MARKER, withPreviousVisitRefs } from './previous-visit-refs';
+import { resolvePreviousVisitSelection } from './previous-visit-selection';
 import { DEFAULT_VISIT_TYPE_SERVICE, VisitTypeService } from '../visit-type/visit-type.service';
 import { PolicyEngine } from '../../../authorization/policy.engine';
 import { TenantSettingsService } from '../../settings-registry/tenant-settings.service';
@@ -132,6 +134,8 @@ const SERVER_OWNED_METADATA_KEYS: readonly string[] = [
   DEPARTMENT_SOURCE_METADATA_KEY,
   WORKFLOW_SELECTION_METADATA_KEY,
   GOVERNING_ENGINE_METADATA_KEY,
+  // BUG-069 — written by open from validated ids only.
+  CONSULTATION_PREVIOUS_VISIT_REFS_MARKER,
 ];
 
 /** Caller metadata without the server-owned markers; `undefined` stays `undefined`. */
@@ -1323,6 +1327,14 @@ export class ConsultationService extends BaseService implements IConsultationSer
       throw new BadRequestException('Tenant ID is required');
     }
 
+    // BUG-069 (OD-1/OD-2) — several named previous visits collapse to ONE parent, the newest, before
+    // anything below reads `parentConsultationId`: the tenant guard, the visit type, the governing
+    // workflow and BUG-009's close all act on it alone. The others are recorded on the new row.
+    const previousVisits = await resolvePreviousVisitSelection(this.consultationRepository, tenantId, request.patientId, request);
+    if (request.previousConsultationIds?.length) {
+      request = { ...request, parentConsultationId: previousVisits.parentConsultationId ?? undefined } as OpenConsultationRequest;
+    }
+
     // TASK-1004 — the declared spoken-language mode, normalized ONCE and refused here (400
     // `LANGUAGE_MODE_UNKNOWN`) before any read or write: a pure check, so it costs nothing.
     const declaredLanguageMode = requestedLanguageMode(request);
@@ -1410,7 +1422,10 @@ export class ConsultationService extends BaseService implements IConsultationSer
     // replaced — see `workflow-selection.ts` for why the key is not stripped from caller input.
     // W4 B3 — the server-owned TASK-1102 markers are dropped from the caller's metadata first; the
     // ones this open derives are stamped below, and the template choice only by its own service.
-    const callerMetadata = withoutServerOwnedMarkers(request.metadata);
+    const strippedMetadata = withoutServerOwnedMarkers(request.metadata);
+    const callerMetadata = previousVisits.previousVisitRefs.length
+      ? withPreviousVisitRefs(strippedMetadata, previousVisits.previousVisitRefs)
+      : strippedMetadata;
     const withSelection = request.workflowDefinitionSlug
       ? withWorkflowSelectionMarker(callerMetadata, request.workflowDefinitionSlug)
       : callerMetadata;

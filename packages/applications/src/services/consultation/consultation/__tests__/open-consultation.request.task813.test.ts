@@ -42,7 +42,9 @@ describe('OpenConsultationRequest —  workflow selector wire contract', () => {
     // AMENDED: reused the node-id grammar, which admits no hyphen, while
     // every seeded definition is hyphenated — so no real workflow could ever be selected.
     for (const slug of ['arcaai-consultation-medical-ner', 'arcaai-consultation-soap', 'platform-default-summarization']) {
-      await expect(pipe.transform({ patientId: 'p-1', workflowDefinitionSlug: slug }, metatype)).resolves.toMatchObject({ workflowDefinitionSlug: slug });
+      await expect(pipe.transform({ patientId: 'p-1', workflowDefinitionSlug: slug }, metatype)).resolves.toMatchObject({
+        workflowDefinitionSlug: slug,
+      });
     }
   });
 
@@ -57,5 +59,16 @@ describe('OpenConsultationRequest —  workflow selector wire contract', () => {
 
   it('still rejects the @deprecated `department` field — undeclared by design, and this ticket does not change that', async () => {
     await expect(pipe.transform({ patientId: 'p-1', department: 'cardiology' }, metatype)).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('BUG-069: accepts an optional list of previous consultation ids and rejects anything else', async () => {
+    await expect(pipe.transform({ patientId: 'p-1', previousConsultationIds: ['c-1', 'c-2'] }, metatype)).resolves.toMatchObject({
+      previousConsultationIds: ['c-1', 'c-2'],
+    });
+    await expect(pipe.transform({ patientId: 'p-1', previousConsultationIds: 'c-1' }, metatype)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(pipe.transform({ patientId: 'p-1', previousConsultationIds: [7] }, metatype)).rejects.toBeInstanceOf(BadRequestException);
+    await expect(pipe.transform({ patientId: 'p-1', previousConsultationIds: ['a', 'b', 'c', 'd', 'e', 'f'] }, metatype)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
   });
 });

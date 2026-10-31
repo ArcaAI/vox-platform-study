@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsDateString, IsObject, IsNotEmpty, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsString, IsOptional, IsDateString, IsObject, IsNotEmpty, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { WORKFLOW_DEFINITION_SLUG_PATTERN } from '@arcaai/workflow-contract';
 
@@ -65,6 +65,18 @@ export class OpenConsultationRequest {
   @IsOptional()
   @IsString()
   parentConsultationId?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'BUG-069 — several previous visits of the same patient for a revisit (at most 5, `parentConsultationId` included). The NEWEST becomes the parent (and is the one closed when it is still open, BUG-009); the others are carried as context references for the pre-summary. Each must be in the caller tenant (404) and of the same patient (400 `PARENT_PATIENT_MISMATCH`); more than 5 is 400 `PREVIOUS_VISITS_TOO_MANY`.',
+    type: [String],
+    maxItems: 5,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(5)
+  @IsString({ each: true })
+  previousConsultationIds?: string[];
 
   /**
    * the caller's workflow SELECTION for this consultation.
