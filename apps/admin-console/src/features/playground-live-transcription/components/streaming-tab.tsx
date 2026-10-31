@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { IconAlertTriangle, IconBroadcast, IconMicrophone, IconPlayerPlayFilled, IconPlayerStopFilled, IconRefresh } from '@tabler/icons-react';
+import { IconAlertTriangle, IconBroadcast, IconMicrophone, IconPlayerPlayFilled, IconRefresh } from '@tabler/icons-react';
 import { AudioMeter } from '@arcaai/ui/components/custom/audio-meter';
 import { StatusDot } from '@arcaai/ui/components/metrics/status-dot';
 import { StatusBadge, type StatusColorRole } from '@arcaai/ui/components/shared/status-badge';
@@ -107,15 +107,12 @@ function SessionControlsCard({
   live,
   agentName,
   now,
-  onStop,
 }: {
   live: UseLiveSttSessionResult;
   agentName: string | null;
   now: number;
-  onStop: () => void;
 }) {
   const meta = STATUS_META[live.status];
-  const busy = live.status === 'stopping';
   const ticketRemainingSec = live.session ? Math.max(0, Math.ceil((live.session.ticketExpiresAt - now) / 1000)) : null;
 
   return (
@@ -195,12 +192,6 @@ function SessionControlsCard({
               : ' \u2014 the transcript above is incomplete.'}
           </p>
         ) : null}
-
-        {/* ≥44px touch target on the record control (rule 11 §7). */}
-        <Button variant="destructive" className="h-11 w-full" onClick={onStop} disabled={busy}>
-          <IconPlayerStopFilled aria-hidden />
-          Stop session
-        </Button>
 
         <div className="text-muted-foreground flex flex-col gap-1 font-mono text-xs">
           <span>
@@ -297,12 +288,11 @@ export function TranscriptPane({ live }: { live: UseLiveSttSessionResult }) {
 export function StreamingTab({
   live,
   agentName,
-  canStart,
   onStart,
 }: {
   live: UseLiveSttSessionResult;
   agentName: string | null;
-  canStart: boolean;
+  /** Recovery only (quota Retry, error Restart) — TASK-1109 OD-2 puts Start/Stop in the frame header. */
   onStart: () => void;
 }) {
   // 1 s tick drives the elapsed clock and the ticket countdown while a
@@ -335,13 +325,7 @@ export function StreamingTab({
       <EmptyState
         icon={IconBroadcast}
         title="No live session"
-        description="Pick an agent and start a session to stream microphone audio to stt in real time."
-        action={
-          <Button onClick={onStart} disabled={!canStart} className="h-11">
-            <IconPlayerPlayFilled aria-hidden />
-            Start session
-          </Button>
-        }
+        description="Pick an agent, then press Start session (or ⌘/Ctrl+Enter) to stream your microphone in real time."
       />
     );
   }
@@ -351,10 +335,6 @@ export function StreamingTab({
     return (
       <div className="flex flex-col gap-4">
         <div className="flex items-center gap-2">
-          <Button onClick={onStart} disabled={!canStart} className="h-11">
-            <IconPlayerPlayFilled aria-hidden />
-            Start session
-          </Button>
           <span className="text-muted-foreground flex items-center gap-1 text-xs">
             <IconMicrophone aria-hidden className="size-3.5" />
             Previous session transcript shown below.
@@ -369,7 +349,7 @@ export function StreamingTab({
     <div className="flex flex-col gap-4">
       {live.audioLostThisSession ? <DegradedBanner droppedFrameCount={live.droppedFrameCount} /> : null}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-        <SessionControlsCard live={live} agentName={agentName} now={now} onStop={() => void live.stop()} />
+        <SessionControlsCard live={live} agentName={agentName} now={now} />
         <TranscriptPane live={live} />
       </div>
     </div>

@@ -16,6 +16,12 @@ import { renderWithProviders } from '@/test/render';
 import type { PlaygroundTranscriptionJob } from '../../api/types';
 import { LiveTranscriptionScreen } from '../live-transcription-screen';
 
+// The frame's identity chip (PersonaControl) refreshes the router on a persona switch.
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  usePathname: () => '/playground/live-transcription',
+}));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -335,9 +341,9 @@ describe('LiveTranscriptionScreen', () => {
     expect(await screen.findByRole('tab', { name: /streaming/i })).toBeDefined();
     expect(screen.getByRole('tab', { name: /batch upload/i })).toBeDefined();
 
-    // Canvas-header subtitle (the playground banner moved to the
-    // top-bar persona control — no page-level statusBanner strip here).
-    expect(screen.getByText(/Streaming session .* runs under your own account/)).toBeDefined();
+    // TASK-1109 — plain-language subtitle; who the session runs as is the
+    // frame's identity chip, not subtitle copy.
+    expect(screen.getByText('Stream your microphone to a transcription agent')).toBeDefined();
 
     // TASK-865: nothing is preselected — an empty value means "the tenant
     // assignment cascade decides"; the published tenant default is the hint.
@@ -395,17 +401,18 @@ describe('LiveTranscriptionScreen', () => {
     expect(screen.getByText(/~320 ms/)).toBeDefined();
   });
 
-  it('offers exactly one Start session control while idle, inside the empty state (BUG-026)', async () => {
+  it('offers exactly one Start session control while idle, in the frame header (TASK-1109 OD-2)', async () => {
     stubScreen();
     renderWithProviders(<LiveTranscriptionScreen />);
     await screen.findByText('No live session');
 
     const starts = screen.getAllByRole('button', { name: /start session/i });
     expect(starts).toHaveLength(1);
+    expect(starts[0].closest('[data-slot="playground-frame"]')).not.toBeNull();
     expect(screen.queryByRole('button', { name: /stop session/i })).toBeNull();
   });
 
-  it('shows only Stop session while streaming and exactly one Start session after stopping with a transcript (BUG-026)', async () => {
+  it('swaps the header control to Stop while streaming and back to one Start after stopping (TASK-1109 OD-2)', async () => {
     stubScreen();
     renderWithProviders(<LiveTranscriptionScreen />);
     await screen.findByLabelText('Transcription agent');
@@ -416,12 +423,27 @@ describe('LiveTranscriptionScreen', () => {
 
     expect(screen.getAllByRole('button', { name: /stop session/i })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /start session/i })).toBeNull();
+    // The pickers lock while a session runs.
+    expect((screen.getByLabelText('Transcription agent') as HTMLSelectElement).disabled).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: /stop session/i }));
     await screen.findByText('Previous session transcript shown below.');
 
     expect(screen.getAllByRole('button', { name: /start session/i })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /stop session/i })).toBeNull();
+  });
+
+  it('starts on ⌘+Enter and stops on Esc from inside the frame (TASK-1109 OD-3)', async () => {
+    stubScreen();
+    renderWithProviders(<LiveTranscriptionScreen />);
+    await screen.findByText('No live session');
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: /streaming/i }), { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(FakeSttWsClient.instances.length).toBe(1));
+    await screen.findByText('Streaming');
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: /streaming/i }), { key: 'Escape' });
+    await screen.findByRole('button', { name: /start session/i });
   });
 
   it('renders the designed 429 quota panel when the tenant is at maxConcurrentSessions', async () => {
@@ -575,7 +597,7 @@ describe('LiveTranscriptionScreen — queries that never fetch', () => {
     stubScreen();
     renderOffline();
 
-    expect(await screen.findByText(/agents did not load/i)).toBeDefined();
+    expect(await screen.findByText("Couldn't load transcription agents")).toBeDefined();
     expect(screen.getByRole('button', { name: /retry loading agents/i })).toBeDefined();
     expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
   });
@@ -601,9 +623,11 @@ describe('LiveTranscriptionScreen — queries that never fetch', () => {
     });
     renderWithProviders(<LiveTranscriptionScreen />);
 
-    expect(await screen.findByText(/agents did not load/i)).toBeDefined();
+    expect(await screen.findByText("Couldn't load transcription agents")).toBeDefined();
     expect(screen.getByRole('button', { name: /retry loading agents/i })).toBeDefined();
     expect(screen.queryByText(/No agents published/)).toBeNull();
+    // TASK-1109 R4 — the route is a debugging aid behind a closed disclosure, not copy.
+    expect((screen.getByText(/GET \/agents\?task=SPEECH_TO_TEXT/).closest('details') as HTMLDetailsElement).open).toBe(false);
     expect(document.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
   });
 });

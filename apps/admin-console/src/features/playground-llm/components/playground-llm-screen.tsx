@@ -23,15 +23,13 @@
  * `StatusFooter`; header/tabs stay width-matched to the 1440px work canvas.
  */
 
-import { IconPlayerPlay } from '@tabler/icons-react';
 import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
-import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { useSession } from '@/shared/auth';
-import { CanvasHeader, PlaygroundCanvas } from '@/features/playground-shared/components/playground-canvas';
-import { ScreenTemplate } from '@/shared/page/screen-template';
+import { PlaygroundFrame } from '@/features/playground-shared/components/playground-frame';
+import type { ConnectionState } from '@/features/playground-shared/components/run-bar';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import { GuardrailsTab } from './guardrails-tab';
@@ -350,6 +348,12 @@ function PlaygroundLlmBody() {
     });
   };
 
+  // TASK-1109 — the header RunBar reflects the run: a sync call is pending
+  // (not cancellable), a stream is live (Stop cancels the task).
+  const streamLive = run.kind === 'stream' && (stream.status === 'connecting' || stream.status === 'streaming');
+  const running = isPending || streamLive;
+  const connection: ConnectionState = isPending || stream.status === 'connecting' ? 'connecting' : streamLive ? 'live' : run.kind === 'stream' && stream.status === 'error' && !recovered ? 'error' : 'idle';
+
   const handleRefreshCatalogs = () => {
     void providersQuery.refetch();
     void guardrailsQuery.refetch();
@@ -357,29 +361,23 @@ function PlaygroundLlmBody() {
 
   return (
     <Tabs defaultValue="text" className="flex min-h-0 flex-1 flex-col">
-      <ScreenTemplate
-        header={
-          <div className="mx-auto w-full max-w-[1440px] px-4">
-            <CanvasHeader
-              title="LLM Playground"
-              description={'Compose → run → stream · runs under your own account'}
-              actions={
-                <Button onClick={handleGenerate} disabled={isPending || !canGenerate}>
-                  <IconPlayerPlay aria-hidden />
-                  Run
-                </Button>
-              }
-            />
-          </div>
-        }
+      <PlaygroundFrame
+        title="LLM Playground"
+        description="Compose a prompt, run it and watch the response stream"
+        run={{
+          running,
+          onRun: handleGenerate,
+          onStop: handleCancel,
+          connection,
+          disabled: running ? !streamLive || cancelMutation.isPending : !canGenerate,
+          disabledReason: running ? undefined : !canGenerate ? (form.assembled ? 'Provide exactly one context source' : 'Write a prompt first') : undefined,
+        }}
         tabs={
-          <div className="mx-auto w-full max-w-[1440px] px-4">
-            <TabsList variant="line">
+          <TabsList variant="line">
               <TabsTrigger value="text">Text generation</TabsTrigger>
               <TabsTrigger value="guardrails">Guardrails</TabsTrigger>
               <TabsTrigger value="ner">NER</TabsTrigger>
-            </TabsList>
-          </div>
+          </TabsList>
         }
         footer={
           // The header's Run action is text generation on every tab, so the
@@ -391,7 +389,7 @@ function PlaygroundLlmBody() {
           <StatusFooter start={footerStatus(run, stream, isPending, recovered)} />
         }
       >
-        <PlaygroundCanvas className="max-w-[1440px]">
+        <div className="flex flex-col gap-6 py-6">
           <TabsContent value="text" className="flex flex-col gap-4">
             <RequestSummaryStrip
               providersLoading={providersQuery.isLoading}
@@ -426,8 +424,6 @@ function PlaygroundLlmBody() {
                 isPending={isPending}
                 postMortem={postMortemQuery.data}
                 streamProviderModel={formatSentProviderModel(lastRequest)}
-                onCancel={handleCancel}
-                cancelPending={cancelMutation.isPending}
                 onRetry={handleRetry}
                 onReattach={stream.reopen}
               />
@@ -455,8 +451,8 @@ function PlaygroundLlmBody() {
           <TabsContent value="ner">
             <NerTab />
           </TabsContent>
-        </PlaygroundCanvas>
-      </ScreenTemplate>
+        </div>
+      </PlaygroundFrame>
     </Tabs>
   );
 }

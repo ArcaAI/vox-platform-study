@@ -10,7 +10,7 @@
  * SDK settings plane ({@link useColumnLayout}); the footer surfaces the ASR +
  * note model selectors and real per-session metrics.
  *
- * Frame: `ScreenTemplate` with `contentMode="fill"` (rule 11 §1) — the column
+ * Frame: `PlaygroundFrame` (TASK-1109) with `contentMode="fill"` (rule 11 §1) — the column
  * group takes the remaining height and each column scrolls internally, and
  * `ScribeFooter` rides the pinned `footer` slot it was already shaped for.
  *
@@ -40,8 +40,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@arcaai/ui
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { publicEnv } from '@/config/public-env';
 import { useSession } from '@/shared/auth';
-import { PageHeader } from '@/shared/page/page-header';
-import { ScreenTemplate } from '@/shared/page/screen-template';
+import { PlaygroundFrame } from '@/features/playground-shared/components/playground-frame';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import {
   getLatestSummary,
@@ -835,28 +834,19 @@ function ScribeWorkspace() {
   const harnessActive = !!progress.snapshot && (progress.snapshot.stages?.length ?? 0) > 0;
 
   return (
-    // `ScreenTemplate` in `fill` mode (rule 11 §1): the resizable 3-column
-    // group owns the remaining height and each column scrolls internally, so
-    // nothing is nested inside a second scroll area. `ScribeFooter` — already
-    // an IDE-style bottom bar — rides the pinned `footer` slot; the `header`
-    // gives the workspace the page-level h1 it previously lacked (rule 11 §6).
-    <ScreenTemplate
+    // `PlaygroundFrame` (TASK-1109) in `fill` mode (rule 11 §1): the resizable
+    // 3-column group owns the remaining height and each column scrolls
+    // internally, so nothing is nested inside a second scroll area.
+    // `ScribeFooter` — already an IDE-style bottom bar — rides the pinned
+    // `footer` slot. No header action: capture, generate and sign-off are
+    // per-consultation steps that live in the columns.
+    <PlaygroundFrame
       contentMode="fill"
-      header={
-        <PageHeader
-          title="Consultation Scribe"
-          meta={
-            <>
-              <span>Live capture → transcription → personalized note → sign-off, on @arcaai/vox.</span>
-              {/* Which engine is actually writing this note. */}
-              <GoverningWorkflowMeta
-                workflow={governingWorkflow.workflow}
-                isLoading={governingWorkflow.isLoading}
-                hasConsultation={!!consultationId}
-              />
-            </>
-          }
-        />
+      title="Consultation Scribe"
+      description="Capture a consultation, review the transcript and sign off the note"
+      badges={
+        // Which engine is actually writing this note.
+        <GoverningWorkflowMeta workflow={governingWorkflow.workflow} isLoading={governingWorkflow.isLoading} hasConsultation={!!consultationId} />
       }
       footer={
         <ScribeFooter
@@ -1031,6 +1021,6 @@ function ScribeWorkspace() {
         defaultPurpose="AI_DOCUMENTATION"
         onRecorded={() => void consentQuery.refetch()}
       />
-    </ScreenTemplate>
+    </PlaygroundFrame>
   );
 }

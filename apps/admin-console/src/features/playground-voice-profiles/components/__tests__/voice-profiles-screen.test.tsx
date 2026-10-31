@@ -15,6 +15,12 @@ import { renderWithProviders } from '@/test/render';
 import type { VoiceProfile } from '../../api/types';
 import { VoiceProfilesScreen } from '../voice-profiles-screen';
 
+// The frame's identity chip (PersonaControl) refreshes the router on a persona switch.
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  usePathname: () => '/playground/voice-profiles',
+}));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -145,6 +151,10 @@ describe('VoiceProfilesScreen', () => {
     // the "runs under your own account" framing moved to the top-bar persona
     // control, so there is no page-level playground banner or status footer).
     expect(screen.getByText(/enroll & manage speaker profiles/i)).toBeDefined();
+    // TASK-1109 — on the narrow PlaygroundFrame, with New profile in its one action slot.
+    const frame = document.querySelector('[data-slot="playground-frame"]') as HTMLElement;
+    expect(frame.dataset.width).toBe('narrow');
+    expect(frame.contains(screen.getByRole('button', { name: 'New profile' }))).toBe(true);
     expect(screen.getByText(/user-owned only/i)).toBeDefined();
 
     expect(await screen.findByText('Default profile')).toBeDefined();

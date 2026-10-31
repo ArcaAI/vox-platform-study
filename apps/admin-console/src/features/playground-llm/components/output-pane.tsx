@@ -1,6 +1,6 @@
 'use client';
 
-import { IconAlertTriangle, IconChevronDown, IconPlayerStop, IconPlugConnected, IconRefresh, IconSparkles } from '@tabler/icons-react';
+import { IconAlertTriangle, IconChevronDown, IconPlugConnected, IconRefresh, IconSparkles } from '@tabler/icons-react';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@arcaai/ui/components/shadcn/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@arcaai/ui/components/shadcn/collapsible';
@@ -68,8 +68,6 @@ interface OutputPaneProps {
   postMortem: TextTask | undefined;
   /** Effective provider/model for the in-flight stream request (streams never echo it back). */
   streamProviderModel: string;
-  onCancel: () => void;
-  cancelPending: boolean;
   onRetry: () => void;
   onReattach: () => void;
 }
@@ -283,8 +281,6 @@ export function OutputPane({
   isPending,
   postMortem,
   streamProviderModel,
-  onCancel,
-  cancelPending,
   onRetry,
   onReattach,
 }: OutputPaneProps) {
@@ -308,6 +304,7 @@ export function OutputPane({
             : 'Runs under your own account'}
         </CardDescription>
         <CardAction>
+          {/* TASK-1109 — cancelling a stream is the PlaygroundFrame header's Stop; no second control here. */}
           <div className="flex items-center gap-2">
             <div role="status" className="flex items-center gap-1.5">
               {isStreamRun ? recovered ? <StatusBadge label="Done" colorRole="success" /> : streamStatusChip(stream.status) : null}
@@ -315,12 +312,6 @@ export function OutputPane({
               {run.kind === 'sync' && run.debug ? <StatusBadge label="Debug" colorRole="ai" /> : null}
               {isStreamRun && stream.chunkCount > 0 ? <StatusBadge label={`${stream.chunkCount} tokens`} colorRole="neutral" /> : null}
             </div>
-            {streamLive ? (
-              <Button variant="ghost" size="sm" onClick={onCancel} disabled={cancelPending}>
-                <IconPlayerStop aria-hidden />
-                Cancel
-              </Button>
-            ) : null}
           </div>
         </CardAction>
       </CardHeader>

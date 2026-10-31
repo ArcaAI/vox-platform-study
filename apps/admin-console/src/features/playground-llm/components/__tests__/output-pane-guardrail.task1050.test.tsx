@@ -61,8 +61,6 @@ function renderPane(run: RunState, onRetry = vi.fn(), stream: TaskStreamState = 
       isPending={false}
       postMortem={undefined}
       streamProviderModel=""
-      onCancel={vi.fn()}
-      cancelPending={false}
       onRetry={onRetry}
       onReattach={vi.fn()}
     />,

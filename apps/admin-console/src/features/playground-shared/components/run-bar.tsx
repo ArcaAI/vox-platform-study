@@ -1,8 +1,10 @@
 'use client';
 
+import { useId } from 'react';
 import { IconPlayerPlayFilled, IconPlayerStopFilled } from '@tabler/icons-react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
+import { Kbd } from '@arcaai/ui/components/shadcn/kbd';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 
 export type ConnectionState = 'idle' | 'connecting' | 'live' | 'closed' | 'error';
@@ -31,6 +33,7 @@ export function RunBar({
   disabled = false,
   runLabel = 'Run',
   stopLabel = 'Stop',
+  disabledReason,
 }: {
   running: boolean;
   onRun: () => void;
@@ -41,22 +44,21 @@ export function RunBar({
   disabled?: boolean;
   runLabel?: string;
   stopLabel?: string;
+  /** Visible reason shown beside a disabled control (rule 11 §5), wired via aria-describedby. */
+  disabledReason?: string;
 }) {
+  const reasonId = useId();
+  const describedBy = disabled && disabledReason ? reasonId : undefined;
   const chip = connection === 'idle' ? null : CONNECTION[connection];
 
+  // Design 00: status (reason, connection chip, progress) reads left of the action.
   return (
     <div className="flex flex-wrap items-center gap-3">
-      {running ? (
-        <Button variant="destructive" onClick={onStop} disabled={disabled}>
-          <IconPlayerStopFilled className="size-4" aria-hidden />
-          {stopLabel}
-        </Button>
-      ) : (
-        <Button onClick={onRun} disabled={disabled}>
-          <IconPlayerPlayFilled className="size-4" aria-hidden />
-          {runLabel}
-        </Button>
-      )}
+      {describedBy ? (
+        <span id={reasonId} className="text-muted-foreground text-xs">
+          {disabledReason}
+        </span>
+      ) : null}
       {chip ? (
         <Badge variant={chip.variant} className="gap-1.5">
           {connection === 'connecting' ? <Spinner className="size-3" /> : null}
@@ -64,6 +66,20 @@ export function RunBar({
         </Badge>
       ) : null}
       {progressLabel ? <span className="text-muted-foreground font-mono text-xs">{progressLabel}</span> : null}
+      {running ? (
+        <Button variant="destructive" onClick={onStop} disabled={disabled} aria-describedby={describedBy} aria-keyshortcuts="Escape">
+          <IconPlayerStopFilled className="size-4" aria-hidden />
+          {stopLabel}
+          {/* Design 00: the shortcut rides on the control; aria-keyshortcuts carries it for AT. */}
+          <Kbd aria-hidden className="bg-background/20 text-current">Esc</Kbd>
+        </Button>
+      ) : (
+        <Button onClick={onRun} disabled={disabled} aria-describedby={describedBy} aria-keyshortcuts="Meta+Enter Control+Enter">
+          <IconPlayerPlayFilled className="size-4" aria-hidden />
+          {runLabel}
+          <Kbd aria-hidden className="bg-background/20 text-current">⌘↵</Kbd>
+        </Button>
+      )}
     </div>
   );
 }

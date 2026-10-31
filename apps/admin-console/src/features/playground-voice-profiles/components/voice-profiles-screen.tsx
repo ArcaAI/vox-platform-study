@@ -4,8 +4,7 @@ import { useId, useRef } from 'react';
 import { IconFingerprint, IconPlus } from '@tabler/icons-react';
 import { StatusBadge } from '@arcaai/ui/components/shared/status-badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
-import { CanvasHeader, PlaygroundCanvas } from '@/features/playground-shared/components/playground-canvas';
-import { ScreenTemplate } from '@/shared/page/screen-template';
+import { PlaygroundFrame } from '@/features/playground-shared/components/playground-frame';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { isDiarizationDisabledError, useVoiceProfileEnrollmentTarget, useVoiceProfiles } from '../api';
 import { EnrollmentBlockedCard } from './enrollment-blocked-card';
@@ -52,28 +51,23 @@ export function VoiceProfilesScreen() {
   }
 
   return (
-    <ScreenTemplate
-      header={
-        <div className="mx-auto w-full max-w-[760px] px-4">
-          <CanvasHeader
-            title="My Voice Enrollment & Profiles"
-            description={'Enroll & manage speaker profiles · runs under your own account'}
-            badges={<StatusBadge label={'Biometric · user-owned only'} colorRole="info" icon={<IconFingerprint aria-hidden />} />}
-            actions={
-              <>
-                {diarizationDisabled ? (
-                  <span id={blockedReasonId} className="text-muted-foreground text-xs">
-                    Diarization is off for your agent
-                  </span>
-                ) : null}
-                <Button onClick={focusWizard} disabled={diarizationDisabled} aria-describedby={diarizationDisabled ? blockedReasonId : undefined}>
-                  <IconPlus aria-hidden />
-                  New profile
-                </Button>
-              </>
-            }
-          />
-        </div>
+    <PlaygroundFrame
+      width="narrow"
+      title="My Voice Enrollment & Profiles"
+      description="Enroll & manage speaker profiles for live sessions"
+      badges={<StatusBadge label={'Biometric · user-owned only'} colorRole="info" icon={<IconFingerprint aria-hidden />} />}
+      actions={
+        <>
+          {diarizationDisabled ? (
+            <span id={blockedReasonId} className="text-muted-foreground text-xs">
+              Diarization is off for your agent
+            </span>
+          ) : null}
+          <Button onClick={focusWizard} disabled={diarizationDisabled} aria-describedby={diarizationDisabled ? blockedReasonId : undefined}>
+            <IconPlus aria-hidden />
+            New profile
+          </Button>
+        </>
       }
       footer={
         <StatusFooter
@@ -100,7 +94,7 @@ export function VoiceProfilesScreen() {
         />
       }
     >
-      <PlaygroundCanvas>
+      <div className="flex flex-col gap-6 py-6">
         {diarizationDisabled ? (
           <EnrollmentBlockedCard ref={wizardRef} detail={enrollmentTarget.error?.message} />
         ) : (
@@ -112,7 +106,7 @@ export function VoiceProfilesScreen() {
           onEnroll={focusWizard}
           enrollBlockedReason={diarizationDisabled ? 'Enrollment is unavailable while diarization is off for your agent.' : undefined}
         />
-      </PlaygroundCanvas>
-    </ScreenTemplate>
+      </div>
+    </PlaygroundFrame>
   );
 }

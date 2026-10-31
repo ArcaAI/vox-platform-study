@@ -15,6 +15,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/render';
 import { ConsultationDemoScreen } from '../consultation-demo-screen';
 
+// The frame's identity chip (PersonaControl) refreshes the router on a persona switch.
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  usePathname: () => '/playground/consultation',
+}));
+
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- the SDK double models only the consumed surface */
@@ -226,6 +232,13 @@ describe('ConsultationDemoScreen (scribe workspace)', () => {
     expect(await screen.findByRole('region', { name: /consultations/i })).toBeTruthy();
     expect(screen.getByRole('region', { name: /live session/i })).toBeTruthy();
     expect(screen.getByRole('region', { name: /case note/i })).toBeTruthy();
+
+    // TASK-1109 — the workspace sits on the wide PlaygroundFrame (fill mode): one h1,
+    // and the three columns inside the frame.
+    const frame = document.querySelector('[data-slot="playground-frame"]') as HTMLElement;
+    expect(frame.dataset.width).toBe('wide');
+    expect(screen.getByRole('heading', { level: 1, name: 'Consultation Scribe' })).toBeTruthy();
+    expect(frame.contains(screen.getByRole('region', { name: /case note/i }))).toBe(true);
 
     // Real list from the SDK.
     await waitFor(() => expect(sdk.arca.session.listConsultations).toHaveBeenCalled());

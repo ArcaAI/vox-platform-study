@@ -1,17 +1,16 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { IconAlertTriangle, IconRefresh } from '@tabler/icons-react';
 import { useQueryState } from 'nuqs';
 import { toast } from 'sonner';
-import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { NativeSelect, NativeSelectOption } from '@arcaai/ui/components/shadcn/native-select';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { useSession } from '@/shared/auth';
-import { CanvasHeader, PlaygroundCanvas } from '@/features/playground-shared/components/playground-canvas';
-import { ScreenTemplate } from '@/shared/page/screen-template';
+import { PlaygroundError } from '@/features/playground-shared/components/playground-error';
+import { PlaygroundFrame } from '@/features/playground-shared/components/playground-frame';
+import type { ConnectionState } from '@/features/playground-shared/components/run-bar';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import { useLiveSttSession, usePlaygroundAsrAgents } from '../api';
@@ -44,6 +43,18 @@ const FOOTER_STATUS: Record<LiveSttStatus, string> = {
   reconnecting: 'Reconnecting with a fresh ticket',
   stopping: 'Stopping the session',
   error: 'Session closed',
+};
+
+/** TASK-1109 — the header RunBar's connection chip for each session status. */
+const CONNECTION: Record<LiveSttStatus, ConnectionState> = {
+  idle: 'idle',
+  requesting_mic: 'connecting',
+  creating_session: 'connecting',
+  connecting: 'connecting',
+  streaming: 'live',
+  reconnecting: 'connecting',
+  stopping: 'closed',
+  error: 'error',
 };
 
 /** Statuses during which starting another session makes no sense. */
@@ -102,29 +113,32 @@ function ScreenBody() {
 
   return (
     <Tabs className="flex min-h-0 flex-1 flex-col" value={tab} onValueChange={(next) => void setTabParam(next === 'streaming' ? null : next)}>
-      <ScreenTemplate
-        header={
-          <div className="mx-auto w-full max-w-[1100px] px-4">
-            {/* BUG-026: no header actions \u2014 Start lives in the streaming tab's
-                empty state / previous-session row, Stop in its session controls card. */}
-            <CanvasHeader title="Live Transcription" description={'Streaming session \u00b7 runs under your own account'} />
-          </div>
-        }
+      <PlaygroundFrame
+        title="Live Transcription"
+        description="Stream your microphone to a transcription agent"
+        run={{
+          // TASK-1109 OD-2 — the header run slot is the ONLY Start/Stop (reverses BUG-026).
+          running: busy,
+          onRun: handleStart,
+          onStop: () => void live.stop(),
+          connection: CONNECTION[live.status],
+          disabled: busy ? live.status === 'stopping' : !canStart,
+          disabledReason: !busy && !tenantId ? 'Sessions need a tenant scope' : undefined,
+          runLabel: 'Start session',
+          stopLabel: 'Stop session',
+        }}
         toolbar={
-          <div className="mx-auto flex w-full max-w-[1100px] flex-wrap items-center gap-x-3 gap-y-2 px-4">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             {/* No control to point at while the picker is unavailable. */}
             <Label htmlFor={pickerFailed ? undefined : 'agent-picker'}>Transcription agent</Label>
             {pickerFailed ? (
-              <div role="status" className="border-destructive/40 flex items-center gap-2 rounded-md border px-3 py-1.5">
-                <IconAlertTriangle aria-hidden className="text-destructive size-4 shrink-0" />
-                <span className="text-sm">
-                  Agents did not load <span className="text-muted-foreground">{'·'} GET /agents?task=SPEECH_TO_TEXT</span>
-                </span>
-                <Button variant="outline" size="sm" aria-label="Retry loading agents" onClick={() => void agentsQuery.refetch()}>
-                  <IconRefresh aria-hidden />
-                  Retry
-                </Button>
-              </div>
+              <PlaygroundError
+                title="Couldn't load transcription agents"
+                description="Sessions use the tenant default agent until the list loads."
+                onRetry={() => void agentsQuery.refetch()}
+                retryLabel="Retry loading agents"
+                details={{ method: 'GET', path: '/agents?task=SPEECH_TO_TEXT' }}
+              />
             ) : agentsQuery.isPending ? (
               <Skeleton className="h-9 w-64" />
             ) : (
@@ -161,12 +175,10 @@ function ScreenBody() {
           </div>
         }
         tabs={
-          <div className="mx-auto w-full max-w-[1100px] px-4">
-            <TabsList variant="line">
+          <TabsList variant="line">
               <TabsTrigger value="streaming">Streaming session</TabsTrigger>
               <TabsTrigger value="batch">Batch upload</TabsTrigger>
-            </TabsList>
-          </div>
+          </TabsList>
         }
         footer={
           // The session-lifecycle line and the session id were already
@@ -185,15 +197,15 @@ function ScreenBody() {
           />
         }
       >
-        <PlaygroundCanvas className="max-w-[1100px]">
+        <div className="py-6">
           <TabsContent value="streaming">
-            <StreamingTab live={live} agentName={selectedAgent?.name ?? null} canStart={canStart} onStart={handleStart} />
+            <StreamingTab live={live} agentName={selectedAgent?.name ?? null} onStart={handleStart} />
           </TabsContent>
           <TabsContent value="batch">
 <BatchTab agentSlug={agentSlug} language={language} />
           </TabsContent>
-        </PlaygroundCanvas>
-      </ScreenTemplate>
+        </div>
+      </PlaygroundFrame>
     </Tabs>
   );
 }

@@ -8,8 +8,7 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { GatewayError } from '@/shared/api';
 import { useSession } from '@/shared/auth';
-import { CanvasHeader, PlaygroundCanvas } from '@/features/playground-shared/components/playground-canvas';
-import { ScreenTemplate } from '@/shared/page/screen-template';
+import { PlaygroundFrame } from '@/features/playground-shared/components/playground-frame';
 import { StatusFooter } from '@/shared/page/status-footer';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import { useDnaJobProgress, useDnaSettings, useGenerateMyStyle, useMyDepartments, useMyRedactionRules, useMyReports, useMyStyle } from '../api';
@@ -124,32 +123,27 @@ function MyDnaStyleBody() {
   }
 
   return (
-    <ScreenTemplate
-      header={
-        <div className="mx-auto w-full max-w-[760px] px-4">
-          <CanvasHeader
-            title="My DNA Writing Style"
-            description={'Your personal writing style \u00b7 versioned \u00b7 generation streams over SSE'}
-            badges={
-              mine.data ? (
-                <span className="text-muted-foreground text-xs">
-                  {mine.data.length} {mine.data.length === 1 ? 'report' : 'reports'}
-                </span>
-              ) : mine.isPending ? (
-                <Skeleton className="h-4 w-16" />
-              ) : null
-            }
-            actions={
-              <>
-                {gated ? <span className="text-muted-foreground text-xs">Requires acting as a doctor</span> : null}
-                <Button onClick={handleGenerate} disabled={gated || generate.isPending}>
-                  {generate.isPending ? <Spinner /> : <IconBolt aria-hidden />}
-                  Generate my style
-                </Button>
-              </>
-            }
-          />
-        </div>
+    <PlaygroundFrame
+      width="narrow"
+      title="My DNA Writing Style"
+      description="Your personal writing style, learned from your notes and versioned"
+      badges={
+        mine.data ? (
+          <span className="text-muted-foreground text-xs">
+            {mine.data.length} {mine.data.length === 1 ? 'report' : 'reports'}
+          </span>
+        ) : mine.isPending ? (
+          <Skeleton className="h-4 w-16" />
+        ) : null
+      }
+      actions={
+        <>
+          {gated ? <span className="text-muted-foreground text-xs">Requires acting as a doctor</span> : null}
+          <Button onClick={handleGenerate} disabled={gated || generate.isPending}>
+            {generate.isPending ? <Spinner /> : <IconBolt aria-hidden />}
+            Generate my style
+          </Button>
+        </>
       }
       footer={
         <StatusFooter
@@ -164,7 +158,7 @@ function MyDnaStyleBody() {
         />
       }
     >
-      <PlaygroundCanvas>
+      <div className="flex flex-col gap-6 py-6">
         {/* Centered flow (\u00a74): gate/status \u2192 settings \u2192 current style \u2192
                 generate \u2192 ingest \u2192 history \u2192 erasure. The gate remains the
                 DESIGNED assertActingAsDoctor state; switching persona now happens in the
@@ -188,8 +182,8 @@ function MyDnaStyleBody() {
         <IngestPane gated={gated} onGate={() => setGateHit(true)} departmentId={profileDepartmentId} scopeLabel={profileScopeLabel} />
         <MyReportsCard reports={mine} departments={departments.data ?? []} myStyleReportId={myStyle.data?.data.id ?? null} gated={gated} onGate={() => setGateHit(true)} />
         <DnaErasureCard reports={mine} settings={settings} gated={gated} onGate={() => setGateHit(true)} />
-      </PlaygroundCanvas>
-    </ScreenTemplate>
+      </div>
+    </PlaygroundFrame>
   );
 }
 

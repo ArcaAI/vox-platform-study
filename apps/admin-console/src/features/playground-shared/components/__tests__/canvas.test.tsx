@@ -1,27 +1,14 @@
 /**
- * Playground canvas primitives. PlaygroundCanvas (centered
- * work column), SplitCanvas (input | live-output), and RunBar (Run/Stop +
+ * Playground canvas primitives. SplitCanvas (input | live-output), and RunBar (Run/Stop +
  * connection/progress chips) that standardize the per-page SSE/WS state.
  */
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PlaygroundCanvas, SplitCanvas } from '../playground-canvas';
+import { SplitCanvas } from '../playground-canvas';
 import { RunBar } from '../run-bar';
 
 afterEach(cleanup);
-
-describe('PlaygroundCanvas', () => {
-  it('renders children in a centered, width-capped column', () => {
-    const { container } = render(
-      <PlaygroundCanvas>
-        <p>work</p>
-      </PlaygroundCanvas>,
-    );
-    expect(screen.getByText('work')).toBeDefined();
-    expect(container.querySelector('.max-w-\\[760px\\]')).not.toBeNull();
-  });
-});
 
 describe('SplitCanvas', () => {
   it('renders both the input and output panes', () => {

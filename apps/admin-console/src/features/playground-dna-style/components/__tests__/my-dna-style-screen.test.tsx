@@ -17,6 +17,12 @@ import { renderWithProviders } from '@/test/render';
 import type { DnaReport, DnaSettings, DnaVersion } from '../../api/types';
 import { MyDnaStyleScreen } from '../my-dna-style-screen';
 
+// The frame's identity chip (PersonaControl) refreshes the router on a persona switch.
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  usePathname: () => '/playground/dna-writing-style',
+}));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -283,6 +289,10 @@ describe('MyDnaStyleScreen', () => {
     // The empty-state CTA generates (doctor context active in this session).
     const ctas = screen.getAllByRole('button', { name: 'Generate my style' }) as HTMLButtonElement[];
     expect(ctas.some((button) => !button.disabled)).toBe(true);
+    // TASK-1109 — the screen sits on the narrow PlaygroundFrame; the header CTA is its action slot.
+    const frame = document.querySelector('[data-slot="playground-frame"]') as HTMLElement;
+    expect(frame.dataset.width).toBe('narrow');
+    expect(ctas.some((button) => button.closest('[data-slot="playground-frame"]') === frame)).toBe(true);
   });
 
   it('shows the GATE 403 panel proactively for a non-impersonating admin and disables the gated actions', async () => {

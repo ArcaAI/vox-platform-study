@@ -18,6 +18,12 @@ import { renderWithProviders } from '@/test/render';
 import type { GenerateTextResponse, TextProvider, StreamingGenerateAck } from '../../api/types';
 import { PlaygroundLlmScreen } from '../playground-llm-screen';
 
+// The frame's identity chip (PersonaControl) refreshes the router on a persona switch.
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: vi.fn() }),
+  usePathname: () => '/playground/llm',
+}));
+
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
@@ -370,11 +376,32 @@ describe('PlaygroundLlmScreen', () => {
       source.emit('chunk', chunk('partial'));
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    // TASK-1109 — the header Stop is the only cancel control; the output pane carries none.
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
 
     await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.url.includes('/text-generations/tasks/t-5531/cancel'))).toBe(true));
     await waitFor(() => expect(source.closed).toBe(true));
     expect(await screen.findByText('Cancelled')).toBeDefined();
+  });
+
+  it('runs from the PlaygroundFrame header: a visible reason while empty, ⌘+Enter outside the prompt (TASK-1109)', async () => {
+    const calls = stubLlm();
+    renderWithProviders(<PlaygroundLlmScreen />);
+
+    await screen.findByLabelText('Provider');
+    const runButton = screen.getByRole('button', { name: 'Run' }) as HTMLButtonElement;
+    expect(runButton.closest('[data-slot="playground-frame"]')).not.toBeNull();
+    expect(runButton.disabled).toBe(true);
+    expect(screen.getByText('Write a prompt first')).toBeDefined();
+
+    const prompt = screen.getByLabelText(/^Prompt/);
+    fireEvent.change(prompt, { target: { value: 'Summarize' } });
+    // ⌘+Enter inside the prompt textarea is the textarea's own; elsewhere in the frame it runs.
+    fireEvent.keyDown(prompt, { key: 'Enter', metaKey: true });
+    expect(calls.some((call) => call.method === 'POST' && call.url.includes('/text-generations/generate'))).toBe(false);
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Text generation' }), { key: 'Enter', metaKey: true });
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.url.includes('/text-generations/generate'))).toBe(true));
   });
 
   it('renders the designed 422 fail-closed panel (no model resolved) instead of a toast, with a retry', async () => {
