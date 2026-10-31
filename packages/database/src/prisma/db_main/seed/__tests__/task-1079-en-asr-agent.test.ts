@@ -37,10 +37,22 @@ describe('TASK-1079 D1(a) — the English-only ASR agent', () => {
     expect(spec.id).not.toBe(ml.id);
   });
 
-  it('is never the default assignment: SPEECH_TO_TEXT stays on realtime-transcription', () => {
+  // BUG-064 OD-2 (orchestrator under owner delegation, 2026-10-31) — no longer "never assigned":
+  // it is assigned ONLY under the `language:en` selector, so an English request reaches it and
+  // every other request keeps the untagged default.
+  it('is never the DEFAULT assignment: the unqualified SPEECH_TO_TEXT row stays on realtime-transcription', () => {
     for (const rows of [PLATFORM_AGENT_ASSIGNMENTS, GLOBAL_AGENT_ASSIGNMENTS]) {
-      expect(rows.filter((r) => r.agentSlug === EN_ASR_AGENT_SLUG)).toEqual([]);
-      expect(rows.find((r) => r.task === 'SPEECH_TO_TEXT')!.agentSlug).toBe(ASR_AGENT_SLUG);
+      const stt = rows.filter((r) => r.task === 'SPEECH_TO_TEXT');
+      expect(stt.filter((r) => !r.selectorKey).map((r) => r.agentSlug)).toEqual([ASR_AGENT_SLUG]);
+    }
+  });
+
+  it('BUG-064 OD-2 — is assigned under `language:en` at TENANT scope in both authoring tenants', () => {
+    for (const rows of [PLATFORM_AGENT_ASSIGNMENTS, GLOBAL_AGENT_ASSIGNMENTS]) {
+      const tagged = rows.filter((r) => r.agentSlug === EN_ASR_AGENT_SLUG);
+      expect(tagged).toHaveLength(1);
+      expect(tagged[0]).toMatchObject({ task: 'SPEECH_TO_TEXT', selectorKey: 'language:en' });
+      expect(tagged[0]!.tenantId).toBe(rows[0]!.tenantId);
     }
   });
 });

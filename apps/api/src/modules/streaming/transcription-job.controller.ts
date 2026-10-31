@@ -261,6 +261,9 @@ export class TranscriptionJobController {
       consultationId: consultationId ?? null,
       ...(inheritConsultationLanguage ? { inheritConsultationLanguage } : {}),
       ...(workflowSlug ? { workflowSlug } : {}),
+      // BUG-064 OD-3 — the REQUESTED mode selects among the cascade's `language:<mode>` rows. An
+      // explicit agent is never re-selected, so the mode is only sent when there is none.
+      ...(requestedMode && !agentSlug ? { languageMode: requestedMode } : {}),
     });
   }
 

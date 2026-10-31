@@ -227,17 +227,19 @@ describe('TASK-930 §8.3 — Global and SYSTEM carry the identical agent set', (
     }
   });
 
-  it('TASK-932 — the warm start is the ONE qualified row, and an unqualified request can never see it', () => {
+  it('TASK-932 / BUG-064 — the qualified rows are the warm start and the English ASR row, and an unqualified request can never see either', () => {
     for (const assignments of [PLATFORM_AGENT_ASSIGNMENTS, GLOBAL_AGENT_ASSIGNMENTS]) {
       const qualified = assignments.filter((a) => a.selectorKey);
-      expect(qualified).toHaveLength(1);
-      expect(qualified[0]).toMatchObject({ task: 'TEXT_GENERATION', agentSlug: 'case-notes-pre-summary', selectorKey: 'phase:pre-summary' });
+      expect(qualified.map((a) => [a.task, a.agentSlug, a.selectorKey])).toEqual([
+        ['TEXT_GENERATION', 'case-notes-pre-summary', 'phase:pre-summary'],
+        ['SPEECH_TO_TEXT', 'realtime-transcription-en', 'language:en'],
+      ]);
       // `AgentAssignmentService.tierCandidates` admits a row whose selector is a SUBSET of the
       // request's tags, so a request carrying none sees only the unqualified rows. Two
       // unqualified TEXT_GENERATION rows in one tier WOULD be a coin toss; there is exactly one.
       expect(assignments.filter((a) => a.task === 'TEXT_GENERATION' && !a.selectorKey)).toHaveLength(1);
     }
-    // Ids are unique across BOTH tenants' assignment blocks (SYSTEM 1-5, Global 11-15).
+    // Ids are unique across BOTH tenants' assignment blocks (SYSTEM 1-6, Global 11-16).
     const ids = [...PLATFORM_AGENT_ASSIGNMENTS, ...GLOBAL_AGENT_ASSIGNMENTS].map((a) => a.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
@@ -300,13 +302,14 @@ describe('TASK-930 — seedAgents against an in-memory client', () => {
     return { client, agents, fallbacks, assignments };
   }
 
-  it('seeds eighteen agents (9 SYSTEM + 9 Global), their fallback chains and ten assignments; a second run is a no-op', async () => {
+  it('seeds eighteen agents (9 SYSTEM + 9 Global), their fallback chains and twelve assignments; a second run is a no-op', async () => {
     const { client, agents, fallbacks, assignments } = fakeClient();
     const first = await seedAgents(client);
-    // Ten assignments, not sixteen: the DNA analyst is deliberately unassigned (TASK-974 D-1) and so is
+    // Twelve assignments: the DNA analyst is deliberately unassigned (TASK-974 D-1) and so is
     // the fact-ledger extractor (TASK-1045: named by slug by its producer),
-    // and NER/TTS/STT/TEXT_GENERATION plus the one qualified pre-summary row make five per tenant.
-    expect(first).toEqual({ created: 18, skippedExisting: 0, skippedUnresolvable: 0, assignmentsCreated: 10 });
+    // and NER/TTS/STT/TEXT_GENERATION plus the qualified pre-summary row and the BUG-064
+    // `language:en` ASR row make six per tenant.
+    expect(first).toEqual({ created: 18, skippedExisting: 0, skippedUnresolvable: 0, assignmentsCreated: 12 });
     const system = agents.get(PLATFORM_AGENT_SPECS.find((s) => s.slug === 'general-medicine-summarization')!.id);
     // TASK-1001 (OD-8) — a COMPOSITE: the General Medicine body, then SYSTEM's own output-language policy.
     expect(system.compiledConfig.resolvedPrompt).toMatchObject({
@@ -320,12 +323,14 @@ describe('TASK-930 — seedAgents against an in-memory client', () => {
     expect(fallbacks.filter((f) => f.agentId === PLATFORM_AGENT_SPECS.find((s) => s.slug === 'realtime-transcription')!.id)).toHaveLength(2);
     expect(new Set(fallbacks.map((f) => f.id)).size).toBe(fallbacks.length);
     const byTenant = (tenantId: string) => [...assignments.values()].filter((a) => a.tenantId === tenantId);
-    expect(byTenant(SYSTEM_TENANT_ID)).toHaveLength(5);
-    expect(byTenant(SEED_TENANT_ID)).toHaveLength(5);
+    expect(byTenant(SYSTEM_TENANT_ID)).toHaveLength(6);
+    expect(byTenant(SEED_TENANT_ID)).toHaveLength(6);
     for (const row of assignments.values()) expect(row).toMatchObject({ scope: 'TENANT', scopeId: null });
-    // Four unqualified rows per tenant plus the one `phase:pre-summary` row (TASK-932 D-9).
+    // Four unqualified rows per tenant plus the `phase:pre-summary` row (TASK-932 D-9) and the
+    // `language:en` ASR row (BUG-064 OD-2).
     expect([...assignments.values()].filter((a) => a.selectorKey === '')).toHaveLength(8);
     expect([...assignments.values()].filter((a) => a.selectorKey === 'phase:pre-summary')).toHaveLength(2);
+    expect([...assignments.values()].filter((a) => a.selectorKey === 'language:en')).toHaveLength(2);
 
     const second = await seedAgents(client);
     expect(second).toEqual({ created: 0, skippedExisting: 18, skippedUnresolvable: 0, assignmentsCreated: 0 });
@@ -335,8 +340,8 @@ describe('TASK-930 — seedAgents against an in-memory client', () => {
     const missingNer = fakeClient({ models: Object.keys(REGISTRY).filter((slug) => slug !== 'medical-ner') });
     const result = await seedAgents(missingNer.client);
     expect(result.skippedUnresolvable).toBe(2);
-    // 5 declared rows per tenant, minus the NER one whose agent was skipped.
-    expect(result.assignmentsCreated).toBe(8);
+    // 6 declared rows per tenant, minus the NER one whose agent was skipped.
+    expect(result.assignmentsCreated).toBe(10);
 
     const unapproved = fakeClient({ approvedTemplates: false });
     const result2 = await seedAgents(unapproved.client);

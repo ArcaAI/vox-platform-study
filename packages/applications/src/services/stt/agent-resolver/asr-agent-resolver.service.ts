@@ -28,6 +28,7 @@ import type {
   ProviderFunding,
 } from '../../ai-provider-connection/IProviderConnectionService';
 import type { SttProviderOverrides } from '../stt-provider-overrides';
+import { normalizeLanguageMode } from '../../../common/language';
 import {
   AsrSpecBuildError,
   asrChainModels,
@@ -70,6 +71,27 @@ export interface ResolveAsrSpecInput {
    * exactly as tier 2 reads a consultation's governing workflow; an unknown slug is a 404.
    */
   workflowSlug?: string | null;
+  /**
+   * BUG-064 OD-2 — the spoken-language mode the REQUEST names. On the assignment cascade (no
+   * `agentSlug`) a concrete mode becomes the selector tag `language:<mode>`, so a tenant's
+   * `language:en` row wins for an English session and its untagged row still serves everything
+   * else (TASK-884: tagged rows first, untagged last, within each tier). `auto` / absent /
+   * unknown → no tag. Never consulted for an explicit agent or a workflow-named one.
+   */
+  languageMode?: string | null;
+}
+
+/**
+ * BUG-064 OD-2 — `language:<mode>` for a concrete requested mode, else nothing.
+ *
+ * Reverses TASK-1002 OD-3 = 3a ("the cascade carries NO selector tags"), orchestrator under owner
+ * delegation 2026-10-31: the requested language is exactly the opinion an English agent row
+ * exists to answer, and the cascade's own untagged-last ordering keeps every tenant without a
+ * `language:*` row on the agent it already had.
+ */
+function languageSelectorTags(languageMode: string | null | undefined): string[] {
+  const mode = normalizeLanguageMode(languageMode);
+  return mode && mode !== 'auto' ? [`language:${mode}`] : [];
 }
 
 /** What one STT session / batch job needs from the gateway: the spec, plus the credentials that ride beside it. */
@@ -188,7 +210,8 @@ export class AsrAgentResolverService {
    *     (two such nodes, or a named agent that will not resolve → 409
    *     `WORKFLOW_ASR_AGENT_UNAVAILABLE`; no ASR node → tier 3)
    *  3. the assignment cascade under the consultation's department
-   *     (else the input's), with NO selector tags (OD-3 = 3a)            → `department` | `tenant`
+   *     (else the input's), tagged `language:<mode>` for a concrete requested mode
+   *     (BUG-064 OD-2, reversing TASK-1002 OD-3 = 3a; untagged rows still serve) → `department` | `tenant`
    *  4. nothing                                                         → `AGENT_NOT_ASSIGNED`
    */
   async resolve(input: ResolveAsrSpecInput): Promise<ResolvedAsrSession> {
@@ -371,6 +394,8 @@ export class AsrAgentResolverService {
     input: ResolveAsrSpecInput,
   ): Promise<{ agent: ResolvedAgent; workflowDefinitionSlug?: string; consultation?: ConsultationAsrContext }> {
     const { tenantId } = input;
+    // BUG-064 OD-2 — only the assignment cascade is tagged; an explicit slug is never re-selected.
+    const selectorTags = input.agentSlug ? [] : languageSelectorTags(input.languageMode);
     const cascade = (departmentId: string | null) =>
       this.agents.resolve({
         tenantId,
@@ -382,6 +407,8 @@ export class AsrAgentResolverService {
         // that chain closed and switches to the fallback; a 409 here would take the
         // fallback out with it.
         primaryBinding: 'mark',
+        // Omitted, never `[]`, when untagged: the call stays identical to the pre-BUG-064 one.
+        ...(selectorTags.length > 0 ? { selectorTags } : {}),
       });
 
     // TASK-1042 (C1) — a session opened for a STANDALONE workflow run: that workflow's single
