@@ -6,7 +6,7 @@
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/68 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; no comments as of 2026-10-30) |
 | Severity | High. Regression: the revisit's own conversation is missing from the generated note (clinical content lost from the note) and the briefing card fails |
-| Related | BUG-057 (linked visit: "Nothing to summarise"), BUG-009 (retest failed 2026-10-15: current-conversation content missing from the summary, consultation `01a13edc-f194-7369-96c7-43936861c98f`), BUG-025 (retest: "No pre-summary is generated"), BUG-069, TASK-1092, TASK-1094, TASK-1096 |
+| Related | TASK-1111 (coverage warning on the case note), BUG-057 (linked visit: "Nothing to summarise"), BUG-009 (retest failed 2026-10-15: current-conversation content missing from the summary, consultation `01a13edc-f194-7369-96c7-43936861c98f`), BUG-025 (retest: "No pre-summary is generated"), BUG-069, TASK-1092, TASK-1094, TASK-1096 |
 
 ## Requirement Analysis
 Playground > Consultation Scribe, Windows 11, web admin console. Governance "Hematology Consultation v3" (the reporter says v2 on 2026-10-12, v3 on 2026-10-13). Reproducibility: deterministic regression observed 2026-10-13.
