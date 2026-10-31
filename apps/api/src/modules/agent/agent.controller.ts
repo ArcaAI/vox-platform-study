@@ -436,7 +436,7 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
         return { kind: 'ner', entities: payload.output.entities, vitals: payload.vitals ?? null, metrics: { ...(payload.metrics ?? {}) } };
       }
       case AgentTask.TEXT_TO_SPEECH: {
-        const { delivery: _delivery, ...speechInput } = body as AgentSpeechBody;
+        const { delivery: _delivery, ...speechInput } = body as unknown as AgentSpeechBody;
         const synthesis = await this.openSynthesis(resolved, tenantId, resolved.slug, speechInput, 'blob', {
           overrides: input.overrides,
           trigger: AGENT_TEST_TRIGGER,
