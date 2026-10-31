@@ -405,7 +405,9 @@ class AgentRunCallTrace {
       latencyMs: wholeMs(metrics?.latencyMs) ?? Math.max(0, Date.now() - this.startedAt),
       // A token count is a TEXT call's; a NER run reports none (its `{0,0}` is not a measurement).
       ...(result && !ner ? { tokens: { in: result.tokens.in, out: result.tokens.out } } : {}),
-      ...(cost && typeof cost.amount === 'number' && nonEmpty(cost.currency) ? { costEstimate: { amount: cost.amount, currency: cost.currency } } : {}),
+      ...(cost && typeof cost.amount === 'number' && nonEmpty(cost.currency)
+        ? { costEstimate: { amount: cost.amount, currency: cost.currency } }
+        : {}),
       ...(requestId ? { requestId } : {}),
       ...(this.composed ? { composedPromptId: this.composed.id } : {}),
       ...(device ? { device } : {}),
@@ -621,6 +623,37 @@ export class AgentRunService {
     const entity = await this.runs.findAgentRun(tenantId, runId);
     if (!entity || entity.tenantId !== tenantId || entity.agentSlug !== slug) throw new NotFoundException('Agent run not found');
     return agentRunStateOf(entity);
+  }
+
+  /**
+   * TASK-1114 — the run as the ADMIN TRACE needs it (`GET admin/workflow-runs/:runId/trace/stream`):
+   * by id within `tenantId` only (any slug — the trace is addressed by run id), `null` when this
+   * tenant has no such agent run. The caller has already passed the trace's audience check.
+   */
+  async findTraceableRun(
+    tenantId: string,
+    runId: string,
+  ): Promise<{
+    runId: string;
+    slug: string;
+    versionNumber: number;
+    status: RunStatus;
+    startedAt: string;
+    endedAt: string | null;
+    isSandbox: boolean;
+  } | null> {
+    const entity = await this.runs.findAgentRun(tenantId, runId);
+    if (!entity || entity.tenantId !== tenantId) return null;
+    const state = agentRunStateOf(entity);
+    return {
+      runId: state.runId,
+      slug: state.slug,
+      versionNumber: state.versionNumber,
+      status: state.status,
+      startedAt: state.createdAt,
+      endedAt: state.endedAt,
+      isSandbox: entity.isSandbox === true,
+    };
   }
 
   /** Idempotent: a terminal run is returned as it is; a RUNNING one becomes CANCELED. */
