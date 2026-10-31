@@ -63,11 +63,24 @@ export function NerTab() {
           ) : extract.data ? (
             <NerEntities data={extract.data} />
           ) : (
-            <p className="text-muted-foreground text-sm">Run an extraction to see the detected entities.</p>
+            <div className="flex flex-col gap-2">
+              <p className="text-muted-foreground text-sm">Run an extraction to see the detected entities.</p>
+              <NerLimitationNote />
+            </div>
           )}
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+/** BUG-062 (OD-2): a plain statement of what a token tagger can and cannot do. Shown with the scores. */
+function NerLimitationNote() {
+  return (
+    <p className="text-muted-foreground text-xs">
+      This tagger labels each word from its local context, so it can mislabel homonyms (for example “cold” or “discharge”) in non-clinical text.
+      Treat the scores as a hint, not a guarantee.
+    </p>
   );
 }
 
@@ -89,6 +102,7 @@ function NerEntities({ data }: { data: NerResult }) {
           </li>
         ))}
       </ul>
+      <NerLimitationNote />
       {data.model_version ? <p className="text-muted-foreground font-mono text-xs">model {data.model_version}</p> : null}
     </div>
   );

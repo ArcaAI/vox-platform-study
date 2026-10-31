@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Completed (known limitation) |
 | Type | bugfix / model-quality (likely a limitation to document or mitigate) |
 | Source | https://github.com/ArcaAI/project-hope/issues/62 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Low-medium. Adversarial, non-clinical input; playground only. Real notes use the live-lane hygiene filters |
@@ -44,7 +44,9 @@ Verification: `pnpm nlp:test`, `pnpm nlp:lint`, `pnpm --filter @arcaai/applicati
 - A global floor could hide real low-confidence clinical entities; the live lane's recall must be re-checked before any shared default changes.
 
 ## Implementation Summary
-Not started.
+Owner delegation 2026-10-31 (orchestrator): **OD-1** accept as a model limitation: no model change, no global confidence floor, no shared-default change (live lane recall untouched). **OD-2** the QA acceptance criterion becomes "the playground states the limitation".
+Implemented: `ner-tab.tsx` shows a short plain note (local-context tagger can mislabel homonyms in non-clinical text) with the idle prompt and next to the per-entity scores. Tests: `ner-tab.test.tsx` (note present before/after a run + axe, RED first). Gate ②: playground-llm vitest 8 files, eslint clean, no tsc errors in playground-llm.
 
 ## Change History
 - 2026-10-30: created from GitHub issue #62 (read-only investigation).
+- 2026-10-31: OD-1/OD-2 recorded; limitation note added to the NER tab; closed as known limitation.
