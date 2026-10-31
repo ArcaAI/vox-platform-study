@@ -181,7 +181,7 @@ export function EnrollmentCard({ ref }: { ref?: Ref<HTMLDivElement> }) {
   }
 
   return (
-    <Card ref={ref} tabIndex={-1} className="gap-4">
+    <Card size="sm" ref={ref} tabIndex={-1}>
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">Enroll a profile</h2>
         {/* The POST /voice-profiles/enroll hint lives in the screen footer. */}

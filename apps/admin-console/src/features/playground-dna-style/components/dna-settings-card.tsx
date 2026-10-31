@@ -96,7 +96,7 @@ export function DnaSettingsCard({ settings, gated, onGate }: { settings: ReturnT
   }
 
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">DNA settings</h2>
         <CardAction>

@@ -42,7 +42,7 @@ export function PrivacyDataCard({
 
   return (
     <>
-      <Card>
+      <Card size="sm">
         <CardContent className="flex items-center gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <h2 className="text-sm leading-none font-medium">Privacy &amp; data</h2>

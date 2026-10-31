@@ -214,7 +214,7 @@ function ScreenBody() {
           />
         }
       >
-        <div className="py-6">
+        <div>
           <TabsContent value="streaming">
             <StreamingTab live={live} onStart={handleStart} />
           </TabsContent>

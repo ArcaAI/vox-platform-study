@@ -123,17 +123,17 @@ describe('PlaygroundFrame', () => {
     expect(screen.getByRole('button', { name: 'New profile' })).toBeDefined();
   });
 
-  it('caps every region at the reading measure with width="narrow" (OD-1)', () => {
+  it("uses the whole content area with the console's own gutters: no width cap, no extra padding", () => {
     render(
-      <PlaygroundFrame title="T" width="narrow">
+      <PlaygroundFrame title="T" toolbar={<span>toolbar</span>}>
         <p>body</p>
       </PlaygroundFrame>,
     );
     const frame = document.querySelector('[data-slot="playground-frame"]') as HTMLElement;
-    expect(frame.dataset.width).toBe('narrow');
-    // Header and content share one column, so the title lines up with the cards.
-    expect(screen.getByRole('heading', { level: 1 }).closest('.max-w-\\[760px\\]')).not.toBeNull();
-    expect(screen.getByText('body').closest('.max-w-\\[760px\\]')).not.toBeNull();
+    expect(frame.querySelector('[class*="max-w-"]')).toBeNull();
+    expect(frame.querySelector('[class*="px-4"], [class*="px-6"]')).toBeNull();
+    // Same heading scale as every other console screen (`PageHeader`).
+    expect(screen.getByRole('heading', { level: 1 }).className).toContain('text-2xl');
   });
 
   it('forwards toolbar, tabs and footer to the screen template', () => {

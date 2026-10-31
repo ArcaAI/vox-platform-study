@@ -53,7 +53,7 @@ function FreeFormAnalyzer() {
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardTitle>Analyze text</CardTitle>
           <CardDescription>Checks content safety, PII, and prompt injection against the tenant guardrail engine.</CardDescription>
@@ -86,7 +86,7 @@ function FreeFormAnalyzer() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardTitle>Verdict</CardTitle>
         </CardHeader>
@@ -152,7 +152,7 @@ function RulesTestCard() {
 
   return (
     <section aria-labelledby={headingId}>
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <h2 id={headingId} className="leading-none font-medium">
             Test my rules

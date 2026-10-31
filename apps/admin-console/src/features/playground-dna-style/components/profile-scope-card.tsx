@@ -38,7 +38,7 @@ export function ProfileScopeCard({
   const list = departments.data ?? [];
 
   return (
-    <Card className="gap-4" role="region" aria-labelledby={`${uid}-heading`}>
+    <Card size="sm" role="region" aria-labelledby={`${uid}-heading`}>
       <CardHeader>
         <h2 id={`${uid}-heading`} className="text-sm leading-none font-medium">
           Which profile

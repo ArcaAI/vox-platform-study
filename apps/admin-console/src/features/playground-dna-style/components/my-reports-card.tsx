@@ -253,7 +253,7 @@ export function MyReportsCard({
   }
 
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">History {reports.data ? `(${reports.data.length})` : ''}</h2>
         <CardAction>

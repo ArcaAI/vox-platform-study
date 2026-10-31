@@ -121,7 +121,6 @@ function MyDnaStyleBody() {
 
   return (
     <PlaygroundFrame
-      width="narrow"
       title="My DNA Writing Style"
       description="Your personal writing style, learned from your notes and versioned"
       badges={
@@ -155,9 +154,13 @@ function MyDnaStyleBody() {
         />
       }
     >
-      <div className="flex flex-col gap-6 py-6">
-        {/* Board 50.4: gate → current style → generate → ingest → history → Privacy & data (drawer). */}
-        <ImpersonationGatePanel session={safe} gated={gated} />
+      {/* Board 50.4, full width: the gate spans both columns; style + generate + ingest on the
+          left, history + Privacy & data on the right (stacked below xl). */}
+      <div data-slot="playground-columns" className="grid items-start gap-4 xl:grid-cols-2">
+        <div className="empty:hidden xl:col-span-2">
+          <ImpersonationGatePanel session={safe} gated={gated} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
         <MyStyleCard myStyle={myStyle} settings={settings} gated={gated} onGenerate={handleGenerate} generatePending={generate.isPending} />
         <GeneratePane
           samplesText={samplesText}
@@ -171,6 +174,8 @@ function MyDnaStyleBody() {
           scopeLabel={profileScopeLabel}
         />
         <IngestPane gated={gated} onGate={() => setGateHit(true)} departmentId={profileDepartmentId} scopeLabel={profileScopeLabel} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
         <MyReportsCard reports={mine} departments={departments.data ?? []} myStyleReportId={myStyle.data?.data.id ?? null} gated={gated} onGate={() => setGateHit(true)} />
         <PrivacyDataCard
           settings={settings}
@@ -183,6 +188,7 @@ function MyDnaStyleBody() {
           gated={gated}
           onGate={() => setGateHit(true)}
         />
+        </div>
       </div>
     </PlaygroundFrame>
   );

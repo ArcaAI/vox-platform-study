@@ -438,7 +438,7 @@ function PlaygroundLlmBody() {
           <StatusFooter start={footerStatus(run, stream, isPending, recovered)} />
         }
       >
-        <div className="flex flex-col gap-6 py-6">
+        <div className="flex flex-col gap-4">
           {/* Board 50.5 — setup rail · prompt over output · inspector; one column below lg. */}
           <TabsContent value="text" className="grid items-start gap-4 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,20rem)]">
             <section aria-label="Setup" className="flex min-w-0 flex-col gap-4">

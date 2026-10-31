@@ -93,7 +93,7 @@ export function ProvidersCard({
   workingTenantName,
 }: ProvidersCardProps) {
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader>
         <CardTitle>Providers &amp; guardrails</CardTitle>
         <CardDescription>

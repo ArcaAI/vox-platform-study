@@ -214,7 +214,7 @@ export function MyStyleCard({
   }
 
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">Current style{payload ? ` · v${payload.currentVersionNumber}` : ''}</h2>
         <CardAction>

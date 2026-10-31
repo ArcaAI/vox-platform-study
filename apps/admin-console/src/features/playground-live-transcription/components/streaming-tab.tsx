@@ -29,7 +29,7 @@ function formatClock(epochMs: number): string {
 /** Frame 51 designed error state — 429 at maxConcurrentSessions. */
 function QuotaPanel({ onRetry }: { onRetry: () => void }) {
   return (
-    <Card role="alert" className="border-destructive/40 flex flex-col items-center gap-3 p-10 text-center">
+    <Card size="sm" role="alert" className="border-destructive/40 flex flex-col items-center gap-3 p-10 text-center">
       <IconAlertTriangle aria-hidden className="text-destructive size-8" />
       <div className="flex flex-col gap-1">
         <p className="text-destructive font-medium">Session quota reached</p>
@@ -48,7 +48,7 @@ function QuotaPanel({ onRetry }: { onRetry: () => void }) {
 /** Generic close panel — all WS handshake failures collapse to 4401 (no cause leak). */
 function SessionErrorPanel({ message, onRestart }: { message: string; onRestart: () => void }) {
   return (
-    <Card role="alert" className="border-destructive/40 flex flex-col items-center gap-3 p-10 text-center">
+    <Card size="sm" role="alert" className="border-destructive/40 flex flex-col items-center gap-3 p-10 text-center">
       <IconAlertTriangle aria-hidden className="text-destructive size-8" />
       <div className="flex flex-col gap-1">
         <p className="text-destructive font-medium">Session error</p>
@@ -175,7 +175,7 @@ export function TranscriptPane({ live }: { live: UseLiveSttSessionResult }) {
   }, [live.finals, live.partial]);
 
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm leading-none font-medium">
           Live transcript{' '}

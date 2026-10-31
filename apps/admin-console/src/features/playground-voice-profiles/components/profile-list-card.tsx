@@ -149,7 +149,7 @@ export function ProfileListCard({
 
   return (
     <>
-      <Card className="gap-4">
+      <Card size="sm">
         <CardHeader>
           <h2 className="text-sm leading-none font-medium">My profiles</h2>
           <CardAction>

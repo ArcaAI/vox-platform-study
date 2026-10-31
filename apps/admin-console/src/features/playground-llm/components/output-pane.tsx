@@ -293,7 +293,7 @@ export function OutputPane({
   const streamBlock = stream.guardrailNotices.find(isBlockedNotice) ?? null;
 
   return (
-    <Card className={isActive ? 'border-primary/20 gap-4' : 'gap-4'}>
+    <Card size="sm" className={isActive ? 'border-primary/20' : undefined}>
       <CardHeader>
         <CardTitle>Response</CardTitle>
         <CardDescription>

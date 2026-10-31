@@ -77,7 +77,7 @@ export function DnaErasureCard({
   }
 
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">Erase my DNA profile</h2>
         <CardAction>

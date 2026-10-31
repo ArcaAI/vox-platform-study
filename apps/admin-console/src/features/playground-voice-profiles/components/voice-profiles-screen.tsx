@@ -52,7 +52,6 @@ export function VoiceProfilesScreen() {
 
   return (
     <PlaygroundFrame
-      width="narrow"
       title="My Voice Enrollment & Profiles"
       description="Enroll & manage speaker profiles for live sessions"
       badges={<StatusBadge label={'Biometric · user-owned only'} colorRole="info" icon={<IconFingerprint aria-hidden />} />}
@@ -94,7 +93,8 @@ export function VoiceProfilesScreen() {
         />
       }
     >
-      <div className="flex flex-col gap-6 py-6">
+      {/* Full width: enrollment beside the profile list on wide screens, stacked below xl. */}
+      <div data-slot="playground-columns" className="grid items-start gap-4 xl:grid-cols-2">
         {diarizationDisabled ? (
           <EnrollmentBlockedCard ref={wizardRef} detail={enrollmentTarget.error?.message} />
         ) : (

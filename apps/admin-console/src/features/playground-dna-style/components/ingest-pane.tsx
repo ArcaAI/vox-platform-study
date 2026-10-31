@@ -377,7 +377,7 @@ export function IngestPane({ gated, onGate, departmentId = '', scopeLabel }: { g
   }
 
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">Ingest writing samples</h2>
         <CardAction>

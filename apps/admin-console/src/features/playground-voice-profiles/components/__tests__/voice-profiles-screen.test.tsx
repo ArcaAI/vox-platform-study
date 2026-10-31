@@ -155,9 +155,10 @@ describe('VoiceProfilesScreen', () => {
     // the "runs under your own account" framing moved to the top-bar persona
     // control, so there is no page-level playground banner or status footer).
     expect(screen.getByText(/enroll & manage speaker profiles/i)).toBeDefined();
-    // TASK-1109 — on the narrow PlaygroundFrame, with New profile in its one action slot.
+    // TASK-1109 — full-width PlaygroundFrame: enrollment and the profile list share a
+    // responsive two-column grid; New profile sits in the frame's one action slot.
     const frame = document.querySelector('[data-slot="playground-frame"]') as HTMLElement;
-    expect(frame.dataset.width).toBe('narrow');
+    expect(frame.querySelector('[data-slot="playground-columns"]')?.className).toContain('xl:grid-cols-2');
     expect(frame.contains(screen.getByRole('button', { name: 'New profile' }))).toBe(true);
     expect(screen.getByText(/user-owned only/i)).toBeDefined();
 

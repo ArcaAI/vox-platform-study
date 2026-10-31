@@ -142,7 +142,7 @@ function UploadCard({ onEnqueue }: { onEnqueue: (files: File[]) => void }) {
       : null;
 
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">
           Batch upload{' '}
@@ -379,7 +379,7 @@ function QueueCard({
   const empty = items.length === 0;
 
   return (
-    <Card role="region" aria-label="Batch queue" className="gap-4">
+    <Card size="sm" role="region" aria-label="Batch queue">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm leading-none font-medium">
           Queue ({items.length}){' '}
@@ -548,7 +548,7 @@ function ResultPanel({ selection, items }: { selection: Selection; items: BatchQ
   }
 
   return (
-    <Card role="region" aria-label="Transcript" className="gap-4">
+    <Card size="sm" role="region" aria-label="Transcript">
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">
           Transcript{' '}
@@ -668,7 +668,7 @@ function MyJobsStrip({ selection, onSelectJob }: { selection: Selection; onSelec
   }
 
   return (
-    <Card role="region" aria-label="My jobs" className="gap-4">
+    <Card size="sm" role="region" aria-label="My jobs">
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">
           My jobs{jobsQuery.data ? ` (${jobsQuery.data.total})` : ''}{' '}

@@ -302,9 +302,9 @@ describe('MyDnaStyleScreen', () => {
     // The empty-state CTA generates (doctor context active in this session).
     const ctas = screen.getAllByRole('button', { name: 'Generate my style' }) as HTMLButtonElement[];
     expect(ctas.some((button) => !button.disabled)).toBe(true);
-    // TASK-1109 — the screen sits on the narrow PlaygroundFrame; the header CTA is its action slot.
+    // TASK-1109 — full-width PlaygroundFrame with a responsive two-column grid; the header CTA is its action slot.
     const frame = document.querySelector('[data-slot="playground-frame"]') as HTMLElement;
-    expect(frame.dataset.width).toBe('narrow');
+    expect(frame.querySelector('[data-slot="playground-columns"]')?.className).toContain('xl:grid-cols-2');
     expect(ctas.some((button) => button.closest('[data-slot="playground-frame"]') === frame)).toBe(true);
   });
 

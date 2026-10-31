@@ -238,10 +238,11 @@ describe('ConsultationDemoScreen (scribe workspace)', () => {
     expect(signButtons).toHaveLength(1);
     expect(screen.getByRole('region', { name: /case note/i }).contains(signButtons[0])).toBe(false);
 
-    // TASK-1109 — the workspace sits on the wide PlaygroundFrame (fill mode): one h1,
-    // and the three columns inside the frame.
+    // TASK-1109 — the workspace sits on the full-width PlaygroundFrame (fill mode): one h1,
+    // and the columns inside the frame.
     const frame = document.querySelector('[data-slot="playground-frame"]') as HTMLElement;
-    expect(frame.dataset.width).toBe('wide');
+    // Full width: the frame adds no cap of its own.
+    expect(frame.querySelector('[class*="max-w-["]')).toBeNull();
     expect(screen.getByRole('heading', { level: 1, name: 'Consultation Scribe' })).toBeTruthy();
     expect(frame.contains(screen.getByRole('region', { name: /case note/i }))).toBe(true);
 

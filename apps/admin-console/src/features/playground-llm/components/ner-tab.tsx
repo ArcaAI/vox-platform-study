@@ -24,7 +24,7 @@ export function NerTab() {
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardTitle>Extract entities</CardTitle>
           <CardDescription>Runs medical named-entity recognition (token classification) over the text.</CardDescription>
@@ -47,7 +47,7 @@ export function NerTab() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card size="sm">
         <CardHeader>
           <CardTitle>Entities</CardTitle>
         </CardHeader>

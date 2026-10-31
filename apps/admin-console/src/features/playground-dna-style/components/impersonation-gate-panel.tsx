@@ -19,7 +19,7 @@ export function ImpersonationGatePanel({ session, gated }: { session: SafeSessio
   if (!gated) {
     const actingAs = session?.impersonatingUsername ?? session?.impersonatingUserId;
     return (
-      <Card className="gap-4">
+      <Card size="sm">
         <CardHeader>
           <h2 className="text-sm leading-none font-medium">Doctor context</h2>
           <CardAction>
@@ -38,7 +38,7 @@ export function ImpersonationGatePanel({ session, gated }: { session: SafeSessio
   }
 
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">Impersonation gate</h2>
         <CardAction>

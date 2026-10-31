@@ -185,10 +185,17 @@ Not built (need new data or features): LLM Compare / Diff / Recent runs / first-
 - Runtime, signed in as the seeded `doctor`: all five routes render on the frame with live data. Console errors are designed or pre-existing states: 403 from the persona control's impersonation lookup (doctor is not an admin), 409 from the voice enrollment target with diarization off (the "Speaker diarization is off" state shown), and one 400 not traced to these screens. At an 800px viewport the Scribe's four columns are tight; not checked at desktop width, in light theme or at phone width.
 - Lane worktrees removed and their branches deleted after the merge.
 
+### Full width + density pass (2026-10-31, owner request)
+- **OD-1 revised:** the frame no longer caps width (the 1920 / 760 caps and the `width` prop are gone). It also adds no gutters of its own: the console shell already pads `p-4 md:p-6`, and the frame's extra `px-4 md:px-6` doubled that. The h1 uses the console's `PageHeader` scale (`text-2xl`).
+- Voice Profiles and DNA use a `data-slot="playground-columns"` grid (`xl:grid-cols-2`): enrollment | profiles; style + generate + ingest | history + Privacy & data, with the doctor gate spanning both columns.
+- **Card density:** `@arcaai/ui` `Card` gained `size="sm"` (`data-size`, `py-4 gap-4`, 16px header/content/footer gutters via `group-data-[size=sm]/card`). Every playground card uses it, and the redundant `gap-4` overrides and the screens' extra `py-6` wrappers are removed.
+- Evidence: admin-console vitest 665 files / 5,765 tests passed; `@arcaai/ui` suite 266 files / 850 tests passed (run because `Card` changed, rule 01); typecheck and lint clean in both packages (one prettier warning on `card.tsx` fixed); `pnpm build` exit 0. Runtime at 1680px: DNA, Voice and LLM fill the width.
+
 ### Follow-ups
 1. ~~LLM → frame~~ done. 2. ~~Voice + DNA → frame~~ done. 3. ~~Consultation Scribe → frame; delete the persona bar~~ done. 4. Live STT pause/resume (hook + capture) to unlock Space = pause. 5. Plain-language pass on remaining developer copy (LLM prompt card routes, DNA card-header routes, WorkingTenantGate `meta` routes).
 
 ## Change History
+- 2026-10-31 — Full-width frame + compact `Card size="sm"` on all playground screens.
 - 2026-10-31 — Five design-board lanes merged into dev-2.3; gates run once post-merge, all green.
 - 2026-10-31 — Design conformance pass: shell header/RunBar now match board 00; per-screen gaps audited (table above).
 - 2026-10-31 — Consultation Scribe moved onto the frame (fill mode); PlaygroundPersonaBar, FRAMED_PLAYGROUND_ROUTES and the playground layout deleted; tests/lint/typecheck/build green.

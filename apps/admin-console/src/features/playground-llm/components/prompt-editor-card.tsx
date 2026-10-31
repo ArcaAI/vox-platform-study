@@ -87,7 +87,7 @@ function SwitchRow({
  */
 export function PromptEditorCard({ form, onPatch, sourceHint }: Pick<PromptEditorCardProps, 'form' | 'onPatch' | 'sourceHint'>) {
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader>
         <CardTitle>Prompt</CardTitle>
         <CardDescription>POST /text-generations/generate — assembled mode posts /text-generations/generate/assembled instead</CardDescription>
@@ -164,7 +164,7 @@ export function SetupRailCard({
   const activeProvider = providers?.find((provider) => provider.name === selectedProvider);
 
   return (
-    <Card className="gap-4">
+    <Card size="sm">
       <CardHeader>
         <CardTitle>Setup</CardTitle>
         <CardDescription>Model, parameters and mode for the next run</CardDescription>

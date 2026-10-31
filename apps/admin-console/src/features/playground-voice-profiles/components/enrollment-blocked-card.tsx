@@ -22,7 +22,7 @@ const SPEECH_TO_TEXT_AGENTS_HREF = '/agents?task=SPEECH_TO_TEXT';
  */
 export function EnrollmentBlockedCard({ ref, detail }: { ref?: Ref<HTMLDivElement>; detail?: string }) {
   return (
-    <Card ref={ref} tabIndex={-1} className="gap-4">
+    <Card size="sm" ref={ref} tabIndex={-1}>
       <CardHeader>
         <h2 className="text-sm leading-none font-medium">Enroll a profile</h2>
       </CardHeader>
