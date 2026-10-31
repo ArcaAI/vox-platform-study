@@ -41,6 +41,39 @@ function formatClock(totalSeconds: number): string {
   return `${minutes}:${seconds}`;
 }
 
+const ENROLLMENT_STEPS = ['Consent', `Record ${MAX_SAMPLES} samples`, 'Verify'] as const;
+
+/** Board 50.3 stepper: text labels carry the state (never colour alone); the current step is `aria-current`. */
+function EnrollmentStepper({ current }: { current: 0 | 1 | 2 }) {
+  return (
+    <ol aria-label="Enrollment steps" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {ENROLLMENT_STEPS.map((label, index) => {
+        const done = index < current;
+        const active = index === current;
+        return (
+          <li key={label} aria-current={active ? 'step' : undefined} className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className={
+                done || active
+                  ? 'bg-primary text-primary-foreground flex size-6 items-center justify-center rounded-full text-xs font-semibold'
+                  : 'bg-muted text-muted-foreground flex size-6 items-center justify-center rounded-full text-xs font-semibold'
+              }
+            >
+              {done ? <IconCheck className="size-3.5" /> : index + 1}
+            </span>
+            <span className={active ? 'text-sm font-semibold' : 'text-muted-foreground text-sm'}>
+              {label}
+              {done ? <span className="sr-only"> (done)</span> : null}
+            </span>
+            {index < ENROLLMENT_STEPS.length - 1 ? <span aria-hidden className={done ? 'bg-primary h-0.5 w-6' : 'bg-border h-0.5 w-6'} /> : null}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 /**
  * Template slot row ("Sample 1/2/3"): staged files fill the three fixed slots
  * in index order — a filled slot shows a success check + the sample's
@@ -121,6 +154,9 @@ export function EnrollmentCard({ ref }: { ref?: Ref<HTMLDivElement> }) {
 
   const atCapacity = samples.length >= MAX_SAMPLES;
   const hasInvalidSample = samples.some((sample) => sample.error !== null);
+  // Consent until the first sample is staged, Record while collecting, Verify once all slots are
+  // filled or the enroll call is in flight.
+  const step: 0 | 1 | 2 = enroll.isPending || samples.length >= MAX_SAMPLES ? 2 : samples.length > 0 ? 1 : 0;
   const canSubmit = samples.length > 0 && !hasInvalidSample && !enroll.isPending;
 
   function handleUploadChange(event: React.ChangeEvent<HTMLInputElement>): void {
@@ -162,6 +198,12 @@ export function EnrollmentCard({ ref }: { ref?: Ref<HTMLDivElement> }) {
         ) : null}
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        <EnrollmentStepper current={step} />
+        {step === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            Your voice is biometric data, visible only to you. Recording or uploading a sample is your consent to enroll it.
+          </p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2">
           {recorder.phase === 'recording' ? (
             <Button type="button" variant="destructive" className="h-11" onClick={recorder.stop}>

@@ -33,6 +33,10 @@ afterEach(() => {
   FakeMediaRecorder.instances = [];
 });
 
+function openRowMenu(name: string): void {
+  fireEvent.keyDown(screen.getByRole('button', { name: `More actions for ${name}` }), { key: 'Enter' });
+}
+
 function profile(overrides: Partial<VoiceProfile> = {}): VoiceProfile {
   return {
     id: 'vp-1',
@@ -368,7 +372,8 @@ describe('VoiceProfilesScreen', () => {
     renderWithProviders(<VoiceProfilesScreen />);
     await screen.findByText('Default profile');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Deactivate Default profile' }));
+    openRowMenu('Default profile');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Deactivate' }));
 
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH' && call.url.includes('/voice-profiles/vp-1/deactivate'))).toBe(true));
     await waitFor(() => expect(toast.success).toHaveBeenCalled());
@@ -385,7 +390,8 @@ describe('VoiceProfilesScreen', () => {
     renderWithProviders(<VoiceProfilesScreen />);
     await screen.findByText('Default profile');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Set active Untitled profile' }));
+    openRowMenu('Untitled profile');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Set active' }));
 
     await waitFor(() => expect(calls.some((call) => call.method === 'PATCH' && call.url.includes('/voice-profiles/vp-2/activate'))).toBe(true));
   });
@@ -400,7 +406,8 @@ describe('VoiceProfilesScreen', () => {
     renderWithProviders(<VoiceProfilesScreen />);
     await screen.findByText('Default profile');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Default profile' }));
+    openRowMenu('Default profile');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText(/biometric/i)).toBeDefined();
 
@@ -409,7 +416,8 @@ describe('VoiceProfilesScreen', () => {
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Default profile' }));
+    openRowMenu('Default profile');
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }));
     const reopened = await screen.findByRole('alertdialog');
     fireEvent.click(within(reopened).getByRole('button', { name: /delete profile/i }));
 
@@ -536,8 +544,9 @@ describe('VoiceProfilesScreen', () => {
       renderWithProviders(<VoiceProfilesScreen />);
 
       expect(await screen.findByText('Default profile')).toBeDefined();
-      expect(screen.getByRole('button', { name: 'Deactivate Default profile' })).toBeDefined();
-      expect(screen.getByRole('button', { name: 'Delete Default profile' })).toBeDefined();
+      openRowMenu('Default profile');
+      expect(await screen.findByRole('menuitem', { name: 'Deactivate' })).toBeDefined();
+      expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeDefined();
     });
 
     it('disables the empty-state enroll action with a visible reason when there are no profiles', async () => {
@@ -550,6 +559,35 @@ describe('VoiceProfilesScreen', () => {
       expect(cta.disabled).toBe(true);
       const reason = document.getElementById(cta.getAttribute('aria-describedby') as string);
       expect(reason?.textContent).toMatch(/diarization is off/i);
+    });
+  });
+
+  describe('design board 50.3', () => {
+    it('shows a 3-step stepper with text labels and the current step marked', async () => {
+      stubFetch();
+      renderWithProviders(<VoiceProfilesScreen />);
+      const steps = await screen.findByRole('list', { name: 'Enrollment steps' });
+      const items = within(steps).getAllByRole('listitem');
+      expect(items.map((item) => item.textContent)).toEqual([expect.stringContaining('Consent'), expect.stringContaining('Record 3 samples'), expect.stringContaining('Verify')]);
+      expect(items[0].getAttribute('aria-current')).toBe('step');
+      expect(items[1].getAttribute('aria-current')).toBeNull();
+    });
+
+    it('moves the current step to Record once a sample is staged', async () => {
+      stubFetch();
+      renderWithProviders(<VoiceProfilesScreen />);
+      const steps = await screen.findByRole('list', { name: 'Enrollment steps' });
+      const input = screen.getByLabelText('Upload audio samples') as HTMLInputElement;
+      fireEvent.change(input, { target: { files: [new File(['a'], 'a.wav', { type: 'audio/wav' })] } });
+      await waitFor(() => expect(within(steps).getAllByRole('listitem')[1].getAttribute('aria-current')).toBe('step'));
+    });
+
+    it('offers Re-record on a profile row and a labelled more-actions menu', async () => {
+      stubFetch();
+      renderWithProviders(<VoiceProfilesScreen />);
+      await screen.findByText('Default profile');
+      expect(screen.getAllByRole('button', { name: /^Re-record/ }).length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: 'More actions for Default profile' })).toBeDefined();
     });
   });
 });
