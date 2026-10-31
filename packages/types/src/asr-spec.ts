@@ -87,6 +87,12 @@ export interface AsrSpecModelMetadata {
   decoding?: AiModelAsrProfileDecoding;
   /** TASK-934 (OD-11) — the priming prompt this fine-tune was measured with, verbatim. */
   initialPrompt?: string;
+  /** BUG-058 OD-3 — async batch poll cadence (seconds); absent = the runtime's own constant. */
+  batchPollIntervalSec?: number;
+  batchPollMaxIntervalSec?: number;
+  batchDeadlineMarginSec?: number;
+  /** BUG-088 OD-1 — the endpoint speaks the OpenAI Realtime WebSocket. Absent = REST-only (OD-2). */
+  supportsRealtime?: boolean;
 }
 
 /** One resolved registry row — the fields `apps/stt`'s `AiModelConfig` consumes. */

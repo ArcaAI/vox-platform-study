@@ -23,6 +23,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import { parseAiModelAsrProfile } from '@arcaai/types';
 
 import {
   AI_MODEL_LIBRARIES,
@@ -270,6 +271,20 @@ describe('the platform model catalogue (36 SYSTEM rows)', () => {
 
   it('declares the Sarvam sync REST cap as the ASR decode window (BUG-058)', () => {
     expect(bySlug('sarvam-saaras-v4')?.metaData?.asr?.maxDecodeWindowSec).toBe(30);
+  });
+
+  it('seeds the Sarvam batch poll cadence and the OpenAI realtime capability (BUG-058 OD-3, BUG-088 OD-2)', () => {
+    expect(bySlug('sarvam-saaras-v4')?.metaData?.asr).toMatchObject({
+      batchPollIntervalSec: 2,
+      batchPollMaxIntervalSec: 15,
+      batchDeadlineMarginSec: 15,
+    });
+    expect(bySlug('openai-gpt4o-transcribe')?.metaData?.asr?.supportsRealtime).toBe(true);
+    // Every seeded ASR row's profile must survive the read-side parser untouched.
+    for (const m of DEFAULT_AI_MODELS) {
+      const asr = m.metaData?.asr;
+      if (asr) expect(parseAiModelAsrProfile(asr).rejected, m.slug).toEqual([]);
+    }
   });
 
   it('carries the load-bearing metaData payloads over verbatim', () => {

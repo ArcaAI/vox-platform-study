@@ -701,9 +701,15 @@ export const AUDIO_AI_MODELS: AiModelSeed[] = [
     // ("Please use the batch API for longer audio files"; https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/batch-api,
     // read 2026-10-31). `apps/stt` sends audio up to this window to the sync call and anything
     // longer through one async batch job per file; with no window declared, every call goes async.
+    // BUG-058 OD-3 — the async batch job's poll cadence (how often to check the vendor job, not a
+    // clinical threshold) and the margin kept back from the job budget. Same values as the
+    // client's fail-safe constants; tune per model here.
     metaData: {
       asr: {
         maxDecodeWindowSec: 30,
+        batchPollIntervalSec: 2,
+        batchPollMaxIntervalSec: 15,
+        batchDeadlineMarginSec: 15,
       },
     },
   },
@@ -736,6 +742,14 @@ export const AUDIO_AI_MODELS: AiModelSeed[] = [
     memorySizeMb: 0,
     computeType: 'cloud',
     tags: ['cloud', 'openai', 'byok', 'multilingual'],
+    // BUG-088 OD-2 — the official OpenAI endpoint serves the Realtime WebSocket, so this row keeps
+    // today's duplex path. Absent = REST-only: a self-hosted OpenAI-compatible row stays REST
+    // unless an admin declares it (vLLM Whisper should use the `vllm` format instead).
+    metaData: {
+      asr: {
+        supportsRealtime: true,
+      },
+    },
   },
 
   // =========================================================================

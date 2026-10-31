@@ -35,6 +35,7 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
+    StrictBool,
     StringConstraints,
     model_serializer,
 )
@@ -261,13 +262,31 @@ class AsrSpecModelMetadata(_Wire):
     """
 
     OPTIONAL_FIELDS: ClassVar[frozenset[str]] = frozenset(
-        {"max_decode_window_sec", "partial_window_sec", "decoding", "initial_prompt"}
+        {
+            "max_decode_window_sec",
+            "partial_window_sec",
+            "decoding",
+            "initial_prompt",
+            "batch_poll_interval_sec",
+            "batch_poll_max_interval_sec",
+            "batch_deadline_margin_sec",
+            "supports_realtime",
+        }
     )
 
     max_decode_window_sec: float | None = None
     partial_window_sec: float | None = None
     decoding: AsrSpecModelProfileDecoding | None = None
     initial_prompt: str | None = None
+    #: BUG-058 OD-3 — the async batch job's poll cadence (how often to check the vendor
+    #: job) and the margin kept back from the job budget. Tuning: absent = the client's
+    #: own named constants.
+    batch_poll_interval_sec: float | None = None
+    batch_poll_max_interval_sec: float | None = None
+    batch_deadline_margin_sec: float | None = None
+    #: BUG-088 OD-1 — the endpoint speaks the OpenAI Realtime WebSocket. Absent = REST-only.
+    #: STRICT: it selects a transport, so ``"yes"`` is drift, not ``True``.
+    supports_realtime: StrictBool | None = None
 
 
 class AsrSpecModel(_Wire):
@@ -928,6 +947,19 @@ def pipeline_spec_from_resolved(core: AsrSpecCore) -> tuple[PipelineSpec, dict[s
     asr_metadata = models.asr.metadata
     if asr_metadata is not None and asr_metadata.max_decode_window_sec is not None:
         inference_kwargs["max_decode_window_sec"] = float(asr_metadata.max_decode_window_sec)
+    # BUG-058 OD-3 / BUG-088 OD-1 — the row's transport facts, forwarded only when declared,
+    # so an absent one leaves the dataclass default (and the client's constants) standing.
+    if asr_metadata is not None:
+        for _field in (
+            "batch_poll_interval_sec",
+            "batch_poll_max_interval_sec",
+            "batch_deadline_margin_sec",
+        ):
+            _value = getattr(asr_metadata, _field)
+            if _value is not None:
+                inference_kwargs[_field] = float(_value)
+        if asr_metadata.supports_realtime is not None:
+            inference_kwargs["supports_realtime"] = asr_metadata.supports_realtime
     inference_kwargs["initial_prompt_text"] = core.instruction.initial_prompt
     inference_kwargs["hotwords"] = list(core.instruction.hotwords)
     # TASK-946 (OD-1) — the hotword-prompt switch, forwarded only when a tier decided

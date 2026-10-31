@@ -801,6 +801,15 @@ class InferenceConfig:
     # this replaces the platform key `stt.whisperCpp.maxAudioSeconds`, which
     # applied ONE number to every engine on the box.
     max_decode_window_sec: float = 0.0
+    # BUG-058 OD-3 — `models.asr.metadata.batch*` (`AiModel._metadata.asr`): the async batch
+    # job's poll cadence and deadline margin, seconds. `None` = the batch client's own named
+    # constants (tuning fails safe).
+    batch_poll_interval_sec: float | None = None
+    batch_poll_max_interval_sec: float | None = None
+    batch_deadline_margin_sec: float | None = None
+    # BUG-088 OD-1/OD-2 — `models.asr.metadata.supportsRealtime`. Only an OPENAI-format engine
+    # reads it: `False` (absent) = REST-only, so no Realtime WebSocket is ever attempted.
+    supports_realtime: bool = False
     # TASK-861 — agent hotwords (ResolvedAsrSpec.instruction.hotwords). Carried
     # for engines that accept them; not yet wired into every adapter.
     hotwords: list[str] = field(default_factory=list)
