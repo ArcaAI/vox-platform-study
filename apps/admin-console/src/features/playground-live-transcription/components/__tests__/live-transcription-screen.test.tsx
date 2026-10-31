@@ -394,7 +394,6 @@ describe('LiveTranscriptionScreen', () => {
       }),
     );
     expect(transcript.getByText('Patient reports morning headaches.')).toBeDefined();
-    expect(transcript.getByText('final')).toBeDefined();
     expect(transcript.queryByText('partial')).toBeNull();
     // Footer meta: seq + latency.
     expect(screen.getByText(/seq 47/)).toBeDefined();

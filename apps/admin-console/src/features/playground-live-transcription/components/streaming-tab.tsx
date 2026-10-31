@@ -26,13 +26,6 @@ function formatClock(epochMs: number): string {
   return new Date(epochMs).toLocaleTimeString(undefined, { hour12: false });
 }
 
-function formatElapsed(ms: number): string {
-  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-}
-
 /** Frame 51 designed error state — 429 at maxConcurrentSessions. */
 function QuotaPanel({ onRetry }: { onRetry: () => void }) {
   return (
@@ -103,109 +96,71 @@ export function DegradedBanner({ droppedFrameCount }: { droppedFrameCount: numbe
   );
 }
 
-function SessionControlsCard({
-  live,
-  agentName,
-  now,
-}: {
-  live: UseLiveSttSessionResult;
-  agentName: string | null;
-  now: number;
-}) {
-  const meta = STATUS_META[live.status];
-  const ticketRemainingSec = live.session ? Math.max(0, Math.ceil((live.session.ticketExpiresAt - now) / 1000)) : null;
-
+/** Board 50.2 input strip: level meter + uplink/latency above the transcript. */
+function InputStrip({ live }: { live: UseLiveSttSessionResult }) {
   return (
-    <Card className="gap-4">
-      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm leading-none font-medium">Session controls</h2>
-        <div className="flex items-center gap-2">
-          <StatusBadge label={meta.label} colorRole={meta.role} icon={<StatusDot colorRole={meta.role} size="sm" />} />
-          {live.session && live.status === 'streaming' ? (
-            <span className="text-muted-foreground text-xs tabular-nums">{formatElapsed(now - live.session.startedAt)}</span>
-          ) : null}
+    <div className="bg-card flex flex-wrap items-center gap-4 rounded-xl border px-4 py-3">
+      <AudioMeter level={live.level} isCapturing={live.status === 'streaming'} isSpeaking={live.level > 5} isMuted={false} />
+      <p className="text-sm">
+        {live.level > 5 ? 'Input level good' : 'Input level low'}
+        <span className="text-muted-foreground">
+          {live.lastLatencyMs !== null ? ` \u00b7 ${live.lastLatencyMs} ms lag` : ''}
+        </span>
+      </p>
+      <span className="text-muted-foreground ml-auto text-xs">Auto-scroll on</span>
+    </div>
+  );
+}
+
+/** Board 50.2 right-hand "Session" panel — everything here is already on the hook. */
+export function SessionPanel({ live, now }: { live: UseLiveSttSessionResult; now: number }) {
+  const ticketRemainingSec = live.session ? Math.max(0, Math.ceil((live.session.ticketExpiresAt - now) / 1000)) : null;
+  const speakers = new Set(live.finals.map((row) => row.speakerLabel).filter(Boolean)).size;
+  return (
+    <aside aria-label="Session" className="bg-card flex flex-col gap-4 rounded-xl border p-5">
+      <h2 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Session</h2>
+      <div className="grid grid-cols-2 gap-2.5">
+        <div className="rounded-lg border p-2.5">
+          <div className="text-muted-foreground text-xs">Segments</div>
+          <div className="text-lg font-semibold tabular-nums">{live.finals.length}</div>
         </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 text-sm">
-          <dt className="text-muted-foreground text-xs">Mic</dt>
-          <dd className="truncate text-xs" title={live.micLabel ?? undefined}>
-            {live.micLabel ?? '\u2014'}
-          </dd>
-          <dt className="text-muted-foreground text-xs">Transcription agent</dt>
-          <dd className="truncate text-xs">{agentName ?? '\u2014'}</dd>
-          <dt className="text-muted-foreground text-xs">Capture</dt>
-          {/*
-            TASK-985 M-69 — "VAD auto-pause on" was false for every tenant.
-            Nothing in this hook runs a VAD: the browser never runs a model
-            (TASK-865), so segmentation is a server-side decision of the
-            tenant's ASR agent. A clinician reading that line would have
-            attributed a mid-sentence cut to a client feature that does not
-            exist, and looked for a switch that is not there.
-
-            The rate is REPORTED, not asserted: `new AudioContext({ sampleRate })`
-            is a request some browsers clamp, and the honest line is the rate
-            capture actually got. When they differ, the frames are converted to
-            the declared 16 kHz before they go on the wire (M-55).
-          */}
-          <dd className="text-xs">
-            {live.captureSampleRate ? `${(live.captureSampleRate / 1000).toFixed(live.captureSampleRate % 1000 === 0 ? 0 : 1)} kHz` : '16 kHz'} mono{' '}
-            {'\u00b7'} echo cancel on {'\u00b7'} noise suppression on {'\u00b7'} segmentation by the ASR agent
-            {live.captureSampleRate && live.captureSampleRate !== 16_000 ? ` \u00b7 resampled to 16 kHz` : ''}
-          </dd>
-          {live.session ? (
-            <>
-              <dt className="text-muted-foreground text-xs">Session</dt>
-              <dd className="truncate font-mono text-xs" title={live.session.sessionId}>
-                {live.session.sessionId}
-              </dd>
-            </>
-          ) : null}
-        </dl>
-
-        <AudioMeter level={live.level} isCapturing={live.status === 'streaming'} isSpeaking={live.level > 5} isMuted={false} />
-
-        <div className="flex flex-wrap items-center gap-2">
-          {live.session ? <StatusBadge label={`Sessions ${live.session.currentActive}/${live.session.maxConcurrent}`} colorRole="info" /> : null}
-          {live.session?.voiceProfileSeeded ? (
-            <StatusBadge label="Voice profile seeded" colorRole="success" icon={<StatusDot colorRole="success" size="sm" />} />
-          ) : null}
-          {live.reconnectAttempt > 0 ? <StatusBadge label={`Reconnect attempt ${live.reconnectAttempt}`} colorRole="warning" /> : null}
-          {live.droppedFrameCount > 0 ? <StatusBadge label={`Audio dropped ${live.droppedFrameCount}`} colorRole="warning" /> : null}
-          {live.transcriptGapThisSession ? <StatusBadge label="Transcript incomplete" colorRole="warning" /> : null}
+        <div className="rounded-lg border p-2.5">
+          <div className="text-muted-foreground text-xs">Speakers</div>
+          <div className="text-lg font-semibold tabular-nums">{speakers}</div>
         </div>
-
-        {/*
-          TASK-985 M-43 — a gap is TEXT the gateway produced and then discarded,
-          which no amount of scrolling back will recover. It is deliberately not
-          folded into the "Audio dropped" badge above: that one is audio that
-          never arrived, and telling a clinician to check their microphone when
-          the microphone is fine sends them after the wrong thing. It persists
-          for the rest of the session because the transcript stays incomplete
-          for the rest of the session.
-        */}
-        {live.transcriptGapThisSession ? (
-          <p role="status" className="bg-warning/10 text-foreground rounded-md border px-2 py-1 text-xs">
-            Some transcript text was dropped before it reached this screen
-            {live.lastGapReason === 'egress_partial_dropped'
-              ? ' (live previews only \u2014 the finalized text is unaffected).'
-              : ' \u2014 the transcript above is incomplete.'}
-          </p>
-        ) : null}
-
-        <div className="text-muted-foreground flex flex-col gap-1 font-mono text-xs">
-          <span>
-            refresh-ticket on reconnect
-            {ticketRemainingSec !== null ? ` \u00b7 ticket expires in ${ticketRemainingSec}s` : ''}
+      </div>
+      {live.session ? (
+        <div className="flex flex-col gap-1">
+          <span className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">Session id</span>
+          <span className="truncate font-mono text-xs" title={live.session.sessionId}>
+            {live.session.sessionId}
           </span>
-          <span>DELETE {'\u2026'}/stream/session/:sessionId on stop</span>
         </div>
-
-        <p className="bg-warning/10 text-foreground rounded-md border px-2 py-1 text-xs">
-          Mic permission: {live.micPermission === 'unknown' ? 'prompt on first start' : live.micPermission}
+      ) : null}
+      <div className="flex flex-wrap items-center gap-2">
+        {live.session ? <StatusBadge label={`Sessions ${live.session.currentActive}/${live.session.maxConcurrent}`} colorRole="info" /> : null}
+        {live.session?.voiceProfileSeeded ? (
+          <StatusBadge label="Voice profile seeded" colorRole="success" icon={<StatusDot colorRole="success" size="sm" />} />
+        ) : null}
+        {live.reconnectAttempt > 0 ? <StatusBadge label={`Reconnect attempt ${live.reconnectAttempt}`} colorRole="warning" /> : null}
+        {live.droppedFrameCount > 0 ? <StatusBadge label={`Audio dropped ${live.droppedFrameCount}`} colorRole="warning" /> : null}
+        {live.transcriptGapThisSession ? <StatusBadge label="Transcript incomplete" colorRole="warning" /> : null}
+      </div>
+      {live.transcriptGapThisSession ? (
+        <p role="status" className="bg-warning/10 text-foreground rounded-md border px-2 py-1 text-xs">
+          Some transcript text was dropped before it reached this screen
+          {live.lastGapReason === 'egress_partial_dropped'
+            ? ' (live previews only \u2014 the finalized text is unaffected).'
+            : ' \u2014 the transcript is incomplete.'}
         </p>
-      </CardContent>
-    </Card>
+      ) : null}
+      <p className="text-muted-foreground text-xs">
+        {ticketRemainingSec !== null ? `Ticket refreshes on reconnect \u00b7 expires in ${ticketRemainingSec}s` : ''}
+      </p>
+      <p className="text-muted-foreground text-xs">
+        Microphone: {live.micPermission === 'unknown' ? 'prompt on first start' : live.micPermission}
+      </p>
+    </aside>
   );
 }
 
@@ -246,19 +201,16 @@ export function TranscriptPane({ live }: { live: UseLiveSttSessionResult }) {
             <li className="text-muted-foreground text-xs">Listening {'\u2014'} final and partial segments land here.</li>
           ) : null}
           {live.finals.map((row) => (
-            <li key={row.id} className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-baseline gap-x-3 text-sm">
+            <li key={row.id} className="grid grid-cols-[4.5rem_6rem_minmax(0,1fr)] items-baseline gap-x-3 border-b py-2 text-sm last:border-b-0">
               <span className="text-muted-foreground font-mono text-xs tabular-nums">{formatClock(row.receivedAt)}</span>
-              <span className="text-muted-foreground text-xs">final</span>
-              <span>
-                {row.speakerLabel ? <span className="text-muted-foreground mr-1 text-xs">{row.speakerLabel}:</span> : null}
-                {row.text}
-              </span>
+              <span className="text-foreground truncate font-semibold">{row.speakerLabel ?? ''}</span>
+              <span>{row.text}</span>
             </li>
           ))}
           {live.partial ? (
-            <li className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-baseline gap-x-3 text-sm">
+            <li className="grid grid-cols-[4.5rem_6rem_minmax(0,1fr)] items-baseline gap-x-3 py-2 text-sm">
               <span className="text-muted-foreground font-mono text-xs tabular-nums">{formatClock(live.partial.receivedAt)}</span>
-              <span className="text-muted-foreground text-xs italic">partial</span>
+              <span className="text-muted-foreground truncate text-xs italic">{live.partial.speakerLabel ?? 'partial'}</span>
               <span className="text-muted-foreground italic">
                 {'\u2026'}
                 {live.partial.text}
@@ -287,11 +239,9 @@ export function TranscriptPane({ live }: { live: UseLiveSttSessionResult }) {
  */
 export function StreamingTab({
   live,
-  agentName,
   onStart,
 }: {
   live: UseLiveSttSessionResult;
-  agentName: string | null;
   /** Recovery only (quota Retry, error Restart) — TASK-1109 OD-2 puts Start/Stop in the frame header. */
   onStart: () => void;
 }) {
@@ -348,9 +298,12 @@ export function StreamingTab({
   return (
     <div className="flex flex-col gap-4">
       {live.audioLostThisSession ? <DegradedBanner droppedFrameCount={live.droppedFrameCount} /> : null}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-        <SessionControlsCard live={live} agentName={agentName} now={now} />
-        <TranscriptPane live={live} />
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <InputStrip live={live} />
+          <TranscriptPane live={live} />
+        </div>
+        <SessionPanel live={live} now={now} />
       </div>
     </div>
   );
