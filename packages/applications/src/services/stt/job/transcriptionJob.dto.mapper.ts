@@ -1,4 +1,4 @@
-import { TranscriptionJobEntity } from '@arcaai/domains';
+import { TranscriptionJobEntity, TranscriptionJobStatus } from '@arcaai/domains';
 import { ServedByResponse, TranscriptionJobResponse } from './dto';
 import { languageResolutionFromWire } from '../../../common/language';
 
@@ -21,6 +21,9 @@ export class TranscriptionJobDtoMapper {
       ),
       resultWordCount: entity.resultWordCount ?? null,
       resultCharCount: entity.resultCharCount ?? null,
+      // BUG-090 — derived from the typed word count the writer measured at completion; `null`
+      // (never measured) is not guessed into "no speech".
+      noSpeech: entity.status === TranscriptionJobStatus.COMPLETED && entity.resultWordCount === 0,
       // Computed, never stored: the entity already derives it from
       // `completedAt - startedAt` and the mapper simply stopped omitting it.
       durationMs: entity.durationMs ?? null,

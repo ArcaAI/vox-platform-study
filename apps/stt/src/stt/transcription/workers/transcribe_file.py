@@ -480,6 +480,14 @@ async def _transcribe_file_impl(
         # Check for cancellation before uploading results
         await _check_cancelled()
 
+        # BUG-090 — no speech is a real outcome: the job completes with an empty
+        # transcript (the gateway reads it back as `noSpeech`), but no transcript
+        # context item is written for notes to summarise.
+        no_speech = not result.text.strip()
+        if no_speech:
+            result.text = ""
+            logger.info("stt.batch.no_speech", job=redact_id(job_id))
+
         # Step 5: Upload transcript to storage
         logger.info("stt.batch.uploading_transcript", job=redact_id(job_id))
         transcript_uri = await blob_service.upload_transcript(
@@ -509,7 +517,7 @@ async def _transcribe_file_impl(
 
         # Step 6: Create transcript context item (if consultation provided)
         context_item_id = None
-        if consultation_id:
+        if consultation_id and not no_speech:
             logger.info("stt.batch.creating_context_item", job=redact_id(job_id))
             try:
                 response = await api_client.create_transcript(

@@ -8996,6 +8996,8 @@ export interface TranscriptionJobResponse {
   maxRetries: number;
   /** Media ID (for batch jobs) */
   mediaId?: string;
+  /** BUG-090 — `true` when the job COMPLETED with no speech detected (`resultWordCount` measured at `0`). `false` otherwise, including a job never measured. */
+  noSpeech: boolean;
   /** Progress (0-100) */
   progress: number;
   /** Queued at timestamp */

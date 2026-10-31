@@ -180,11 +180,12 @@ export class InternalStartJobRequest {
  * Request from STT-v2 service to complete a job
  */
 export class InternalCompleteJobRequest {
+  // BUG-090 — `""` is a real outcome (the engine heard no speech) and completes the job; the read
+  // side answers it as `noSpeech: true`. Refusing it used to fail the job with an opaque 400.
   @ApiProperty({
-    description: 'Transcription result text',
+    description: 'Transcription result text. An empty string means the engine detected no speech; the job completes and reads back `noSpeech: true`.',
   })
   @IsString()
-  @IsNotEmpty()
   resultText: string;
 
   @ApiPropertyOptional({
