@@ -210,7 +210,7 @@ export function TranscriptPane({ live }: { live: UseLiveSttSessionResult }) {
           {live.partial ? (
             <li className="grid grid-cols-[4.5rem_6rem_minmax(0,1fr)] items-baseline gap-x-3 py-2 text-sm">
               <span className="text-muted-foreground font-mono text-xs tabular-nums">{formatClock(live.partial.receivedAt)}</span>
-              <span className="text-muted-foreground truncate text-xs italic">{live.partial.speakerLabel ?? ''}</span>
+              <span className="text-muted-foreground truncate text-xs italic">{live.partial.speakerLabel ?? 'partial'}</span>
               <span className="text-muted-foreground italic">
                 {'\u2026'}
                 {live.partial.text}
