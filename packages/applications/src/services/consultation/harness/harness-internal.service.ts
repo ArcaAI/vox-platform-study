@@ -69,7 +69,7 @@ import { HarnessAssuranceService } from './harness-assurance.service';
 import { HarnessProgressService } from './harness-progress.service';
 import { ConfigResolver } from '../../config-resolver';
 import { HarnessPolicyService } from '../../harness-policy/harness-policy.service';
-import { selectAuthoritativeNoteText } from './prior-visit-summary';
+import { selectCarriedNoteText } from './prior-visit-summary';
 import { resolveSameDayPrequel, resolveSameDayPrequelTimeZone } from './same-day-prequel';
 import { clinicianNameOf, clinicianNoteResults, noteIdentityOf } from './note-inputs';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
@@ -877,8 +877,9 @@ export class HarnessInternalService extends BaseService {
 
     try {
       // TASK-1020 — the selection is shared with the same-day prequel, so the two never disagree
-      // about which of a visit's notes is "the" note.
-      const note = await selectAuthoritativeNoteText(this.contextItemRepository, parentConsultationId);
+      // about which of a visit's notes is "the" note. BUG-413 — carried uncited: the parent's
+      // labels name the parent's segments.
+      const note = await selectCarriedNoteText(this.contextItemRepository, parentConsultationId);
       return note ?? null;
     } catch (error) {
       this.logger.warn({

@@ -9,8 +9,12 @@
  * ({@link selectAuthoritativeNoteText}) that both the prior-visit carry-forward and the same-day
  * prequel (`same-day-prequel.ts`) pick a consultation's note with, so the two can never disagree
  * about which of a visit's notes is "the" note.
+ *
+ * BUG-413 — a note CARRIED into another consultation's prompt goes through
+ * {@link selectCarriedNoteText}, which drops its citation labels.
  */
 import { ContextItemType } from '@arcaai/domains';
+import { stripCitationLabels } from '@arcaai/types';
 
 /** The one repository read {@link selectAuthoritativeNoteText} needs — `ContextItemRepository.findByType`. */
 export interface AuthoritativeNoteReader {
@@ -41,4 +45,42 @@ export async function selectAuthoritativeNoteText(reader: AuthoritativeNoteReade
     return newest.content!.trim();
   }
   return null;
+}
+
+/**
+ * BUG-413 — {@link selectAuthoritativeNoteText} for a note carried into ANOTHER consultation's prompt
+ * (prior-visit carry-forward, same-day prequel), with its citation labels removed.
+ *
+ * Labels are per consultation: the earlier visit's `[S4 E1]` names its own segment 4, which in the
+ * later visit is a different utterance, and a model reuses the labels it is shown. Carried-over facts
+ * are therefore uncited (owner decision OD-1, 2026-10-31); only the current consultation's transcript
+ * is cited. The read model keeps the stored note as it is, so it reads {@link selectAuthoritativeNoteText}.
+ */
+export async function selectCarriedNoteText(reader: AuthoritativeNoteReader, consultationId: string): Promise<string | null> {
+  const note = await selectAuthoritativeNoteText(reader, consultationId);
+  return note ? stripCarriedCitations(note).trim() || null : null;
+}
+
+/** One label part of a stored citation: `S4`, `S71-S73`, `S8 E1 Doctor 00:41`, `R1`, `A2`, `E1-F4 dose_change`. */
+const CARRIED_LABEL_PART = String.raw`(?:[SAR]\d+(?:[-–][SAR]?\d+)?|E\d+-F\d+)(?:[ \t][^\[\]\n,;]*)?`;
+/** A bracket naming only labels, comma / semicolon separated — the forms the harness stores (`coverage.py`). */
+const CARRIED_CITATION = String.raw`\[[ \t]*${CARRIED_LABEL_PART}(?:[ \t]*[,;][ \t]*${CARRIED_LABEL_PART})*[ \t]*\]`;
+
+/**
+ * BUG-413 — every citation a stored note can carry, removed: the export contract's labels
+ * ({@link stripCitationLabels}) plus the forms the harness post-pass writes and that contract does not
+ * strip — joined runs `[S2, S5]`, ledger-fact labels `[E1-F4 dose_change]`, and a ledger line quoted
+ * as its citation (`[E1-F4 allergy: … [S7, S33]]`, removed inside-out). A bracket naming no label
+ * (`[see attached]`) is kept. Spacing is handled as {@link stripCitationLabels} does.
+ */
+export function stripCarriedCitations(text: string): string {
+  const leading = new RegExp(`^([ \\t]*)(?:${CARRIED_CITATION}[ \\t]*)+`, 'gm');
+  const inline = new RegExp(`[ \\t]*${CARRIED_CITATION}`, 'g');
+  let previous: string;
+  let current = text;
+  do {
+    previous = current;
+    current = current.replace(leading, '$1').replace(inline, '');
+  } while (current !== previous);
+  return stripCitationLabels(current);
 }

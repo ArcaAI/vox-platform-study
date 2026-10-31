@@ -211,6 +211,21 @@ describe('HarnessInternalService — re-visit carry-forward (F-18)', () => {
     expect(promptAssemblyService.assemble).toHaveBeenCalledWith(expect.objectContaining({ priorVisitSummary: 'NEW-MARKER' }));
   });
 
+  // BUG-413 OD-1 — the parent's labels name the PARENT's segments; carried facts are uncited.
+  it('carries the parent note without its citation labels', async () => {
+    const { service, promptAssemblyService } = build({
+      carryForward: true,
+      parentConsultationId: PARENT,
+      parentItems: { SIGNED_NOTE: [contextItem('c-signed', 'SIGNED_NOTE', 'Mild fever and weight loss [S4 E1]. CBC ordered [S5 E1 Doctor 01:10].')] },
+    });
+
+    await service.assemble(CONSULTATION, assembleDto);
+
+    expect(promptAssemblyService.assemble).toHaveBeenCalledWith(
+      expect.objectContaining({ priorVisitSummary: 'Mild fever and weight loss. CBC ordered.' }),
+    );
+  });
+
   // The note composer budgets the prior visit against the model window (note-composition/__tests__/
   // note-budget-planner.task1045.test.ts); assembly itself never cuts it.
   it('carries an oversized prior-visit note whole, with no truncation marker', async () => {
