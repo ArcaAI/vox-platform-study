@@ -124,3 +124,15 @@ Not done: nothing pushed; the fixes have not been re-verified on the cluster, si
 - 2026-10-31 — run 1: L2 verdicts recorded (BUG-066 PASS); L1 and L3 blocked on auth; open items listed.
 
 - 2026-10-31 — defect fixes F-1…F-6 merged (BUG-090…095); stage ③ / Python / e2e evidence recorded.
+
+## Cluster re-verification of the fixes (2026-10-31, promote `dev-1eebabd9`, deployment `602e321`)
+Rollout confirmed: `hope-api-6bcd44765c-gzb2d` runs api `sha256:41b7cc68…`, which is in `602e321` and not in `a68655c`. The stt-worker, harness and harness-worker pods also rolled to new ReplicaSets. Checks used the owner's super_admin console session, with working tenant ArcaAI (now cleared).
+
+| Ticket | Verdict | Evidence |
+|---|---|---|
+| BUG-090 | **PASS** | A 36 s tone-only WAV with `sarvam-saaras-v4` produced job `01a192bc-0b0d-7c17-bae0-961fc6ddc16e`: `COMPLETED`, `noSpeech: true`, empty `resultText`. Run 1 ended FAILED with a 400. |
+| BUG-091 | **PASS** | `core."AiActivityRun"` has `stt:01a192bc-…:01a192bc-…:0`, status OK, created 16:12:48Z. No `run_record_failed` in the hope-api logs since the rollout. The run-1 job `01a19249-…` has no row. |
+| BUG-093 | **PASS** | `POST consultations/open` with 6 `previousConsultationIds` → 400 `PREVIOUS_VISITS_TOO_MANY`, "A revisit may name at most 5 previous visits." Run 1 returned `VALIDATION.FAILED`. |
+| BUG-094 | **PASS** (with a caveat) | The L1 revisit was replayed through local ALaaS (parent `01a192bd-cdbd-…`, revisit `01a192bf-099d-74df…`, note `01a192bf-b98e-7f58-93ab-1f1b5f03bf89`). The note says "Blood pressure was 142 over 90 mmHg [S5 E1]". Coverage is `gaps` with 2 gaps, 0 safety-critical, and neither concerns BP. Both gaps are removed "no new …" filler lines. The orchestrator re-read Loki: "Harness draft persisted" 16:16:40.959Z, `coverageGapCount 2`. The draft was posted by the new `hope-harness-worker-556645c5b7`. Caveat: the model worded the sentence differently from run 2 ("was" rather than "today is"), so this run is not a byte-identical replay. |
+
+Residue: new synthetic consultations in ArcaAI (two from the BUG-094 replay); job `01a192bc-…` with its MinIO objects; one Sarvam vendor job. The ALaaS pg/redis containers are stopped again. HOPE test pg/redis are restarted, but empty, because that container does not persist data: run `pnpm setup:test`, or `RUN_SEED=all NODE_ENV=test pnpm test:db:reset`, before the next integration or e2e run.

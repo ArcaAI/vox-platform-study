@@ -142,3 +142,5 @@ The console does not yet show anything for `noSpeech` (batch tab, job detail dra
 - 2026-10-31 — ticket opened from TASK-1112 F-1; Phases 1–3 written.
 - 2026-10-31 — **Plan approved** by the user (Tap Huynh). OD-1 = (b) COMPLETED + empty transcript + `noSpeech` flag (against the recommendation (a)); plan revised to match.
 - 2026-10-31 — implemented TDD on branch `agent/bug-090-091-stt-batch-0b1c38`; gate ② and the artifact checks green; status Review.
+
+- 2026-10-31 — re-verified on the dev cluster after promote dev-1eebabd9: PASS (TASK-1112).

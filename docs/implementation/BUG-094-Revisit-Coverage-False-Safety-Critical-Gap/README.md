@@ -105,3 +105,5 @@ AC-3 holds by construction.
 ## Change History
 - 2026-10-31 — Ticket opened from TASK-1112 F-4; reproduced read-only on the dev cluster; root cause found.
 - 2026-10-31 — Fix + tests committed; status Review.
+
+- 2026-10-31 — re-verified on the dev cluster after promote dev-1eebabd9: PASS (TASK-1112).

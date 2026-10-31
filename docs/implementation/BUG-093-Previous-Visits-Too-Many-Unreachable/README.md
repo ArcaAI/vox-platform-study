@@ -38,3 +38,5 @@ Test-impact map (grep `previousConsultationIds`): `open-consultation.request.tas
 
 ## Change History
 - 2026-10-31 ticket opened; fixed; status Review.
+
+- 2026-10-31 — re-verified on the dev cluster after promote dev-1eebabd9: PASS (TASK-1112).

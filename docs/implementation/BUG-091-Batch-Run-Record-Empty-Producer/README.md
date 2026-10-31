@@ -91,3 +91,5 @@ Gate ②: `vitest related` in `packages/applications` 889 files / 11627 tests pa
 - 2026-10-31 — ticket opened from TASK-1112 F-2; Phases 1–3 written.
 - 2026-10-31 — **Plan approved** by the user (Tap Huynh). OD-1 = `stt:<jobId>:<jobId>:0` (recommended).
 - 2026-10-31 — implemented TDD on branch `agent/bug-090-091-stt-batch-0b1c38`; gate ② green; status Review. Not yet verified on the cluster (needs a deploy).
+
+- 2026-10-31 — re-verified on the dev cluster after promote dev-1eebabd9: PASS (TASK-1112).
