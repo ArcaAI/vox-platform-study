@@ -18,9 +18,9 @@
  * Needs the full local stack (gateway + STT + infra) and an audio file. It SELF-SKIPS when either is
  * missing, so it is inert in CI and on a laptop with nothing running:
  *
- * The ASR agent slug matters: `streaming.helper.ts` defaults to `example-transcription`, which the
- * DEV seed does not carry (it seeds `realtime-transcription`). Set `STREAM_E2E_AGENT_SLUG`
- * accordingly, or the session creation 404s and this spec SKIPS rather than failing.
+ * The ASR agent slug matters: `streaming.helper.ts` defaults to `realtime-transcription`, the agent
+ * the seed carries. Set `STREAM_E2E_AGENT_SLUG` only to point at another agent; a slug the seed
+ * does not carry 404s at session creation and this spec SKIPS rather than failing.
  *
  * ```bash
  * pnpm setup:test && pnpm test:up:api            # terminal 1

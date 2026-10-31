@@ -55,8 +55,10 @@ export const STREAM_SAMPLE_RATE = 16000;
 /**
  * The ASR agent every streaming e2e session names explicitly.
  *
- * `example-transcription` (`25-agents.ts`) is PUBLISHED to the `__GLOBAL__`
- * tenant and binds `arcaai-whisper-large-ml-en-gguf`.
+ * `realtime-transcription` (`25-agents.ts`) is PUBLISHED to SYSTEM and to every
+ * seeded tenant (`__GLOBAL__` included) and binds `arcaai-whisper-large-ml-en-gguf`.
+ * It replaced `example-transcription` (TASK-930); a default naming a slug the seed
+ * no longer carries 404s at session create and SKIPS every live-session spec.
  *
  * KNOWN CONSTRAINT — that model lives in a PRIVATE Hub repo, and the SYSTEM
  * `model-registry:huggingface` connection is seeded blank + disabled, so on a
@@ -67,7 +69,7 @@ export const STREAM_SAMPLE_RATE = 16000;
  * run now needs either a Hub token on that connection or locally staged weights.
  * Override with `STREAM_E2E_AGENT_SLUG` to point the suite at another agent.
  */
-export const DEFAULT_STREAM_AGENT_SLUG: string = process.env.STREAM_E2E_AGENT_SLUG?.trim() || 'example-transcription';
+export const DEFAULT_STREAM_AGENT_SLUG: string = process.env.STREAM_E2E_AGENT_SLUG?.trim() || 'realtime-transcription';
 
 /**
  * Committed 16 kHz mono PCM16 fixture (≈107 s real Malayalam speech). Override
