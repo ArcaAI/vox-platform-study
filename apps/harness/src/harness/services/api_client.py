@@ -632,7 +632,9 @@ class ApiClient:
     async def record_composed_prompt(self, body: dict[str, Any], *, tenant_id: str) -> None:
         """OD-9 — ``POST /api/v1/internal/composed-prompts``: store one composed LLM request.
 
-        The gateway encrypts it with Vault Transit and answers ``202``. A sibling mount of the
+        The gateway encrypts it with Vault Transit and answers ``202``. TASK-1114 — the body may
+        carry the caller's pre-allocated ``id``; a record already stored under it in this tenant is
+        a no-op (still ``202``). A sibling mount of the
         harness prefix, so the URL is built off the base url (the ``resolve_agent`` reason), and
         ``service=harness`` names the token being presented, as every ``InternalServiceTokenGuard``
         route requires. ONE attempt at the client's own timeout; raises :class:`ApiServiceError`

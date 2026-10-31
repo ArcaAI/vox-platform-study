@@ -58,6 +58,8 @@ export const ADMIN_RUN_EVENT_TYPES = Object.freeze([
   'transcript.final',
   'prompt.composed',
   'model.request',
+  // TASK-1114: one per model call, when it settles (ok | error | cancelled).
+  'model.response',
   'guardrail.inbound',
   'guardrail.outbound',
   'output.validated',
@@ -67,7 +69,7 @@ export type PublicRunEventType = (typeof PUBLIC_RUN_EVENT_TYPES)[number];
 export type AdminRunEventType = (typeof ADMIN_RUN_EVENT_TYPES)[number];
 export type RunEventType = PublicRunEventType | AdminRunEventType;
 
-/** All 25 types, public first. */
+/** All 26 types, public first. */
 export const RUN_EVENT_TYPES: readonly RunEventType[] = Object.freeze([...PUBLIC_RUN_EVENT_TYPES, ...ADMIN_RUN_EVENT_TYPES]);
 
 /** The three events that end a run. */
@@ -393,6 +395,31 @@ export interface RunEventDataMap {
     readonly fallback: boolean;
     readonly stream: boolean;
     readonly parameters?: { readonly temperature?: number; readonly maxTokens?: number };
+  };
+  /** TASK-1114: the metrics of ONE settled call (never its content); media fields only on a TTS / NER call. */
+  'model.response': {
+    readonly attempt: number;
+    readonly provider: string;
+    readonly model: string;
+    readonly connectionId?: string;
+    readonly fundingTier?: 'byok' | 'platform';
+    readonly outcome: 'ok' | 'error' | 'cancelled';
+    readonly errorCode?: string;
+    readonly finishReason?: string;
+    readonly ttftMs?: number;
+    readonly latencyMs: number;
+    readonly tokens?: { readonly in: number; readonly out: number };
+    readonly costEstimate?: { readonly amount: number; readonly currency: string };
+    readonly requestId?: string;
+    readonly composedPromptId?: string;
+    readonly ttfaMs?: number;
+    readonly audioSeconds?: number;
+    readonly characters?: number;
+    readonly sampleRate?: number;
+    readonly format?: string;
+    readonly device?: string;
+    readonly inferenceMs?: number;
+    readonly modelVersion?: string;
   };
   'guardrail.inbound': GuardrailEventData;
   'guardrail.outbound': GuardrailEventData;

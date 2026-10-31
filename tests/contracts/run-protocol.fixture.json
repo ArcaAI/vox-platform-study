@@ -25,6 +25,7 @@
     "transcript.final": "admin",
     "prompt.composed": "admin",
     "model.request": "admin",
+    "model.response": "admin",
     "guardrail.inbound": "admin",
     "guardrail.outbound": "admin",
     "output.validated": "admin"
@@ -50,6 +51,7 @@
     "transcript.final": "optional",
     "prompt.composed": "required",
     "model.request": "required",
+    "model.response": "required",
     "guardrail.inbound": "required",
     "guardrail.outbound": "required",
     "output.validated": "required"
@@ -343,6 +345,99 @@
             "temperature": 0.2,
             "maxTokens": 2048
           }
+        }
+      }
+    },
+    {
+      "name": "model.response",
+      "event": {
+        "seq": 10,
+        "runId": "run_01J9ZQ4V8W3K2N5P7R9T1X3Z5B",
+        "type": "model.response",
+        "ts": "2026-10-04T10:00:00.000Z",
+        "nodeId": "n_note",
+        "data": {
+          "attempt": 1,
+          "provider": "lm-studio",
+          "model": "gemma-4-e2b-it-qat",
+          "connectionId": "conn_01J9ZQ",
+          "fundingTier": "platform",
+          "outcome": "ok",
+          "finishReason": "stop",
+          "ttftMs": 180,
+          "latencyMs": 5120,
+          "tokens": {
+            "in": 1390,
+            "out": 412
+          },
+          "costEstimate": {
+            "amount": 0.0021,
+            "currency": "USD"
+          },
+          "requestId": "req_01J9ZQ4V8W",
+          "composedPromptId": "01928f3e-7b1a-7c3d-9e2f-0a1b2c3d4e60"
+        }
+      }
+    },
+    {
+      "name": "model.response-error",
+      "event": {
+        "seq": 11,
+        "runId": "run_01J9ZQ4V8W3K2N5P7R9T1X3Z5B",
+        "type": "model.response",
+        "ts": "2026-10-04T10:00:00.000Z",
+        "nodeId": "n_note",
+        "data": {
+          "attempt": 2,
+          "provider": "azure-openai",
+          "model": "gpt-5.4-mini",
+          "fundingTier": "byok",
+          "outcome": "error",
+          "errorCode": "MODEL_ERROR",
+          "latencyMs": 340
+        }
+      }
+    },
+    {
+      "name": "model.response-cancelled",
+      "event": {
+        "seq": 12,
+        "runId": "run_01J9ZQ4V8W3K2N5P7R9T1X3Z5B",
+        "type": "model.response",
+        "ts": "2026-10-04T10:00:00.000Z",
+        "nodeId": "n_note",
+        "data": {
+          "attempt": 1,
+          "provider": "lm-studio",
+          "model": "gemma-4-e2b-it-qat",
+          "outcome": "cancelled",
+          "latencyMs": 90
+        }
+      }
+    },
+    {
+      "name": "model.response-media",
+      "event": {
+        "seq": 13,
+        "runId": "run_01J9ZQ4V8W3K2N5P7R9T1X3Z5B",
+        "type": "model.response",
+        "ts": "2026-10-04T10:00:00.000Z",
+        "nodeId": "n_note",
+        "data": {
+          "attempt": 1,
+          "provider": "azure-tts",
+          "model": "en-US-JennyNeural",
+          "connectionId": "conn_01J9ZT",
+          "outcome": "ok",
+          "latencyMs": 640,
+          "ttfaMs": 180,
+          "audioSeconds": 3.4,
+          "characters": 52,
+          "sampleRate": 24000,
+          "format": "wav",
+          "device": "cpu",
+          "inferenceMs": 410,
+          "modelVersion": "2026-09"
         }
       }
     },
@@ -1161,6 +1256,79 @@
           "attempt": 1,
           "fallback": false,
           "stream": true
+        }
+      }
+    },
+    {
+      "name": "model-response-carries-content",
+      "event": {
+        "seq": 10,
+        "runId": "run_01J9ZQ4V8W3K2N5P7R9T1X3Z5B",
+        "type": "model.response",
+        "ts": "2026-10-04T10:00:00.000Z",
+        "nodeId": "n_note",
+        "data": {
+          "attempt": 1,
+          "provider": "lm-studio",
+          "model": "gemma",
+          "outcome": "ok",
+          "latencyMs": 10,
+          "content": "THE ANSWER"
+        }
+      },
+      "problem": "content"
+    },
+    {
+      "name": "model-response-unknown-outcome",
+      "event": {
+        "seq": 10,
+        "runId": "run_01J9ZQ4V8W3K2N5P7R9T1X3Z5B",
+        "type": "model.response",
+        "ts": "2026-10-04T10:00:00.000Z",
+        "nodeId": "n_note",
+        "data": {
+          "attempt": 1,
+          "provider": "lm-studio",
+          "model": "gemma",
+          "outcome": "timeout",
+          "latencyMs": 10
+        }
+      },
+      "problem": "outcome"
+    },
+    {
+      "name": "model-response-without-latency",
+      "event": {
+        "seq": 10,
+        "runId": "run_01J9ZQ4V8W3K2N5P7R9T1X3Z5B",
+        "type": "model.response",
+        "ts": "2026-10-04T10:00:00.000Z",
+        "nodeId": "n_note",
+        "data": {
+          "attempt": 1,
+          "provider": "lm-studio",
+          "model": "gemma",
+          "outcome": "ok"
+        }
+      },
+      "problem": "latencyMs"
+    },
+    {
+      "name": "model-response-on-the-public-plane",
+      "plane": "public",
+      "problem": "admin",
+      "event": {
+        "seq": 10,
+        "runId": "run_01J9ZQ4V8W3K2N5P7R9T1X3Z5B",
+        "type": "model.response",
+        "ts": "2026-10-04T10:00:00.000Z",
+        "nodeId": "n_note",
+        "data": {
+          "attempt": 1,
+          "provider": "lm-studio",
+          "model": "gemma",
+          "outcome": "ok",
+          "latencyMs": 10
         }
       }
     }

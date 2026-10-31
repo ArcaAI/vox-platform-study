@@ -14,6 +14,11 @@ Three properties are the whole point of this module:
 
 A failure is logged with COUNTS only — the composed messages are PHI and never reach a log line.
 
+TASK-1114 AC-6 — the record's id is the CALLER's: it pre-allocates one with
+:func:`new_composed_prompt_id` before the call, sends it as ``id`` (the gateway stores the record
+under it, a repeat being a no-op) and names the same id on the run stream's ``prompt.composed`` /
+``model.response``, so the console reads the messages by it.
+
 Activity / node code only. It is I/O and uses the running event loop, so it must never be
 called from ``@workflow.defn`` code.
 """
@@ -21,6 +26,9 @@ called from ``@workflow.defn`` code.
 from __future__ import annotations
 
 import asyncio
+import os
+import time
+import uuid
 from collections.abc import Mapping
 from typing import Any, Literal
 
@@ -35,6 +43,7 @@ __all__ = [
     "composed_prompt_body",
     "drain_pending",
     "locality_of",
+    "new_composed_prompt_id",
     "record_composed_prompt",
 ]
 
@@ -50,6 +59,20 @@ Locality = Literal["local", "cloud"]
 
 #: Strong references, so a scheduled post is not garbage-collected mid-flight.
 _PENDING: set[asyncio.Task[None]] = set()
+
+
+def new_composed_prompt_id() -> str:
+    """A UUIDv7 (RFC 9562: 48-bit ms timestamp, version 7, variant 10) for one LLM call's record.
+
+    ACTIVITY ONLY (wall clock + randomness). The same construction as
+    ``interpreter/guardrail_hold.uuid7``; re-stated here so this service module does not import
+    the interpreter package.
+    """
+    millis = time.time_ns() // 1_000_000
+    raw = bytearray(millis.to_bytes(6, "big") + os.urandom(10))
+    raw[6] = (raw[6] & 0x0F) | 0x70
+    raw[8] = (raw[8] & 0x3F) | 0x80
+    return str(uuid.UUID(bytes=bytes(raw)))
 
 
 def locality_of(egress: Any) -> Locality:
@@ -68,9 +91,12 @@ def composed_prompt_body(
     user: str,
     consultation_id: str | None = None,
     agent_slug: str | None = None,
+    record_id: str | None = None,
 ) -> dict[str, Any]:
     """The wire body. Absent optionals are omitted, never sent as ``null``."""
     body: dict[str, Any] = {}
+    if record_id:
+        body["id"] = record_id
     if consultation_id:
         body["consultationId"] = consultation_id
     if agent_slug:
@@ -127,8 +153,12 @@ def record_composed_prompt(
     user: str | None,
     consultation_id: str | None = None,
     agent_slug: str | None = None,
+    record_id: str | None = None,
 ) -> None:
-    """Schedule one record post and return immediately. Never raises."""
+    """Schedule one record post and return immediately. Never raises.
+
+    ``record_id`` is the pre-allocated id (:func:`new_composed_prompt_id`) the run stream names.
+    """
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
@@ -145,6 +175,7 @@ def record_composed_prompt(
             user=user or "",
             consultation_id=consultation_id,
             agent_slug=agent_slug,
+            record_id=record_id,
         )
         task = loop.create_task(_record(body, tenant_id))
         _PENDING.add(task)
