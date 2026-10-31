@@ -2456,6 +2456,63 @@ class TestTranscribeTimingMetrics:
         mock_per_seg.assert_called_once()
         mock_full.assert_not_called()
 
+    @pytest.mark.parametrize(
+        ("window", "chunk", "expect_whole_file"),
+        [
+            (0.0, 15.0, True),  # no declared window -> async -> ONE job for the file
+            (30.0, 45.0, True),  # sub-split pieces would exceed the sync window
+            (30.0, 15.0, False),  # every piece fits the sync REST call
+        ],
+    )
+    @pytest.mark.asyncio
+    async def test_bug058_sarvam_async_runs_one_job_per_file_not_per_vad_segment(
+        self, service, window, chunk, expect_whole_file
+    ):
+        """BUG-058 — when Sarvam's per-segment calls would go async, the whole file goes
+        through ONE batch job instead of one job per VAD segment."""
+        from stt.transcription.dto import AudioSegment as DtoAudioSegment
+
+        pipeline = create_complete_pipeline_config()
+        pipeline.spec.inference.max_decode_window_sec = window
+        pipeline.spec.inference.chunk_length_sec = chunk
+        loaded_model = create_complete_loaded_model()
+        loaded_model.format = AiModelFormat.SARVAM
+        audio_bytes = create_valid_wav_audio(duration_seconds=2.0)
+
+        with (
+            patch.object(service, "_load_models") as mock_load,
+            patch("stt.transcription.batch_service.get_preprocessor") as mock_preproc,
+            patch.object(service, "_run_per_segment_inference") as mock_per_seg,
+            patch.object(service, "_run_inference") as mock_full,
+            patch.object(service, "_postprocess") as mock_postproc,
+        ):
+            mock_load.return_value = {"asr": loaded_model, "vad": None, "denoise": None}
+            mock_preprocessor = AsyncMock()
+            mock_preprocessor.process = AsyncMock(
+                return_value=ProcessedAudio(
+                    samples=np.zeros(32000, dtype=np.float32),
+                    sample_rate=16000,
+                    duration_seconds=2.0,
+                    vad_applied=True,
+                    segments=[DtoAudioSegment(0.0, 1.0, is_speech=True)],
+                )
+            )
+            mock_preproc.return_value = mock_preprocessor
+            mock_per_seg.return_value = RawTranscription(text="seg")
+            mock_full.return_value = RawTranscription(text="file")
+            mock_postproc.return_value = TranscriptionResult(text="x", duration_seconds=2.0)
+
+            await service.transcribe(
+                job_id="j-bug058", audio_bytes=audio_bytes, pipeline_config=pipeline
+            )
+
+        if expect_whole_file:
+            mock_full.assert_called_once()
+            mock_per_seg.assert_not_called()
+        else:
+            mock_per_seg.assert_called_once()
+            mock_full.assert_not_called()
+
     @pytest.mark.asyncio
     async def test_transcribe_inline_diarization_uses_tracker_speaker_ids(self, service):
         """Inline diarization should read speaker ids from tracker public API."""

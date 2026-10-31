@@ -678,7 +678,7 @@ export const AUDIO_AI_MODELS: AiModelSeed[] = [
     name: 'Sarvam Saaras v4 (STT)',
     slug: 'sarvam-saaras-v4',
     description:
-      'Sarvam AI speech-to-text (saaras:v4, code-switch capable, 10+ Indic languages + English). Cloud; per-tenant BYOK via the `stt`/`sarvam` provider connection. Single-shot REST (multipart POST /speech-to-text) today — native duplex streaming is not wired yet (TASK-998).',
+      'Sarvam AI speech-to-text (saaras:v4, code-switch capable, 10+ Indic languages + English). Cloud; per-tenant BYOK via the `stt`/`sarvam` provider connection. Batch: audio up to `maxDecodeWindowSec` uses the synchronous REST call (multipart POST /speech-to-text); longer audio uses the asynchronous batch job API (POST /speech-to-text/job/v1, BUG-058). Live streaming uses the vendor duplex socket.',
     category: ModelCategory.AUDIO,
     taskType: ModelTaskType.AUTOMATIC_SPEECH_RECOGNITION,
     modelType: ModelType.BASE_MODEL,
@@ -697,6 +697,15 @@ export const AUDIO_AI_MODELS: AiModelSeed[] = [
     memorySizeMb: 0,
     computeType: 'cloud',
     tags: ['cloud', 'sarvam', 'byok', 'multilingual'],
+    // BUG-058 — the vendor's synchronous REST cap: POST /speech-to-text rejects audio over 30 s
+    // ("Please use the batch API for longer audio files"; https://docs.sarvam.ai/api/api-guides-tutorials/speech-to-text/batch-api,
+    // read 2026-10-31). `apps/stt` sends audio up to this window to the sync call and anything
+    // longer through one async batch job per file; with no window declared, every call goes async.
+    metaData: {
+      asr: {
+        maxDecodeWindowSec: 30,
+      },
+    },
   },
   {
     // OD-2 (open): OpenAI lists `gpt-transcribe` (default) and

@@ -141,6 +141,23 @@ def _resolve_chunking(config: Any) -> tuple[float, int, int]:
     return chunk_length_s, int(default.stride_length_sec[0]), int(default.stride_length_sec[1])
 
 
+def _sarvam_needs_whole_file(model: Any, config: Any) -> bool:
+    """BUG-058 — should a Sarvam job skip per-VAD-segment calls and send the whole file?
+
+    Per-segment calls stay on Sarvam's synchronous REST endpoint only when every piece
+    fits the ASR row's ``maxDecodeWindowSec`` (pieces are at most ``chunk_length_s``).
+    Otherwise each segment would become its own async batch job, so the file goes through
+    ONE job instead (``_run_sarvam_inference`` picks async for it). Non-Sarvam: ``False``.
+    """
+    if getattr(model, "format", None) != AiModelFormat.SARVAM:
+        return False
+    window = getattr(config, "max_decode_window_sec", None)
+    if not isinstance(window, (int, float)) or isinstance(window, bool) or window <= 0:
+        return True
+    chunk_length_s, _, _ = _resolve_chunking(config)
+    return chunk_length_s > window
+
+
 def _segment_bounds(seg: dict[str, Any]) -> tuple[float, float]:
     """``(start, end)`` seconds of a segment dict, in either spelling this file uses.
 
@@ -595,7 +612,11 @@ class BatchTranscriptionService:
             # ASR model (e.g. whisper-large-v3-turbo). The context manager is
             # exception-safe so the gauge never leaks on inference failure.
             with track_model_inference(asr_model.model_slug):
-                if processed.vad_applied and processed.segments:
+                if (
+                    processed.vad_applied
+                    and processed.segments
+                    and not _sarvam_needs_whole_file(asr_model, spec.inference)
+                ):
                     # Per-segment ASR — transcribe each speech segment independently
                     # with sub-splitting for segments > chunk_length_s
                     raw_result = await self._run_per_segment_inference(
@@ -615,7 +636,8 @@ class BatchTranscriptionService:
                         tenant_id=tenant_id,
                     )
                 else:
-                    # Full-audio ASR (no VAD or no segments detected)
+                    # Full-audio ASR (no VAD, no segments detected, or a Sarvam job whose
+                    # per-segment calls would each become an async batch job — BUG-058)
                     raw_result = await self._run_inference(
                         processed.samples,
                         processed.sample_rate,
@@ -2209,20 +2231,43 @@ class BatchTranscriptionService:
         config: Any,
         progress_callback: Callable[[float], None] | None = None,
     ) -> RawTranscription:
-        """Run whole-audio inference via the Sarvam speech-to-text REST API.
+        """Run whole-audio inference via Sarvam: sync REST for short audio, the async
+        batch job for long audio (BUG-058, OD-1).
 
-        ``model.model`` is a ``CloudRestConfig`` (from ``SarvamLoader``). Errors
-        are already mapped to the ``CloudASR*`` taxonomy by the recognize helper.
+        ``model.model`` is a ``CloudRestConfig`` (from ``SarvamLoader``). The cutoff is
+        the ASR row's ``maxDecodeWindowSec`` (``config.max_decode_window_sec``, OD-2):
+        audio up to it uses the synchronous ``/speech-to-text`` call, which the vendor
+        caps; anything longer — or any audio when the row declares no window — goes
+        through the batch job, bounded by the job's own ``transcription_timeout_seconds``.
+        Errors are already mapped to the ``CloudASR*`` taxonomy by both helpers.
         """
-        from ..streaming.sarvam_asr import sarvam_recognize_utterance
+        from ..streaming import sarvam_asr
+        from . import sarvam_batch
 
         language = getattr(config, "language", None)
-        result = await sarvam_recognize_utterance(model.model, samples, sample_rate, language)
+        window = getattr(config, "max_decode_window_sec", None)
+        duration = len(samples) / float(sample_rate)
+        use_sync = isinstance(window, (int, float)) and window > 0 and duration <= window
+        if use_sync:
+            result = await sarvam_asr.sarvam_recognize_utterance(
+                model.model, samples, sample_rate, language
+            )
+        else:
+            result = await sarvam_batch.sarvam_batch_transcribe(
+                model.model,
+                samples,
+                sample_rate,
+                language,
+                deadline_s=float(get_settings().transcription_timeout_seconds),
+            )
         if progress_callback:
             progress_callback(1.0)
         return RawTranscription(
             text=result.get("text", ""),
-            language=language,
+            # The sync path reports what was asked for (unchanged); the batch job echoes
+            # the detected language, which wins when present.
+            language=language if use_sync else (result.get("language") or language),
+            segments=result.get("segments", []),
             word_timestamps=result.get("word_timestamps", []),
             # TASK-959 §4.2 — the adapter measured the real request/response; carry
             # them up so the completion callback can report them per job.
