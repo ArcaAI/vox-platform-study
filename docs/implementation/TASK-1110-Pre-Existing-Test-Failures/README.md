@@ -132,3 +132,17 @@ eslint-ignored by config. Stage ③ is the orchestrator's.
   `noteOf`/`parsed`; a new test proves all three throw on the stale key `risk_factors_exposures`.
   Gate ②: `vitest related` 24/24 passed; `@arcaai/applications` typecheck exit 0.
 - 2026-10-31: stage ③ on `dev-2.3` @ `d24620ad0` (orchestrator, wave 2 + review fixes, artifacts regenerated in `b5c1cfa95`, no drift after the fix round): `turbo build lint typecheck` 34/34; `turbo test` (ui excluded) — api 477, applications 1678, database 140, domains 206, types 17, utils 6, vox-node 66, vox 248 files green; admin-console 666/667, the one failure (`settings-registry-screen`) is a load flake that passes 44/44 alone, twice; `pytest apps/stt/tests` 4473 passed. e2e (live test gateway :8968 + STT :8961 + harness :8966, full suite): 1520 passed, 67 skipped, 4 failed, all unrelated to this ticket: two need the text/LLM service the test stack does not run (503 `GATEWAY.DOWNSTREAM_UNAVAILABLE`), and two are stale specs (`task-635` sends a random `sttSessionId`, refused since TASK-1045 with 409 `STT_SESSION_NOT_ACTIVE`; `workflow-run-live-audio-cross-tenant` compares 404 messages that embed different ids). All 16 streaming tests passed, including `streaming-resume-after-drop`, now unskipped. Opus correctness + security review findings fixed in the wave-2 review-fix merges.
+- 2026-10-31 — Scope addition (orchestrator, owner delegation): the two stale e2e specs above.
+  - `apps/api/tests/e2e/task-635-live-agent-lineage.spec.ts`: mints a REAL STT session
+    (`createStreamSession` with the consultation, closed in `afterAll`) instead of `randomUUID()`, which
+    TASK-1045 (`8d3c7dbfd`) correctly refuses with 409 `STT_SESSION_NOT_ACTIVE`; it only passed when STT
+    was down and the liveness check was skipped. XADD feed, `[200, 201]` start expectation and R-N1
+    assertions unchanged. Skips (like `task-939-note-accumulation-replay`) when STT cannot mint a session.
+  - `apps/api/tests/e2e/workflow-run-live-audio-cross-tenant.spec.ts`: "another key of the SAME human gets
+    the 404 an unknown session gets" now asserts both are 404, the body carries a string `code`, and the
+    whole error body (code, message, every field) is equal once each body's own session id is replaced
+    by `<sttSessionId>` and the per-request `correlationId` dropped. The raw `message` compare embedded two
+    different ids and could never pass.
+  - Gate: prettier + eslint clean on both specs; `tsc` over both specs (ad-hoc config, the package
+    tsconfig excludes `*.spec.ts`) reports 0 errors in the spec files. e2e NOT RUN here; the orchestrator
+    owns the test stack.
