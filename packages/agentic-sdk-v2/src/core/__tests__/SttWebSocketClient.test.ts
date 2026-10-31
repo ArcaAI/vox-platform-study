@@ -2806,36 +2806,160 @@ describe('SttWebSocketClient', () => {
       vi.useRealTimers();
     });
 
-    it('aborts the reconnect and fires onReconnectFailed when refreshTicket throws', async () => {
-      vi.useFakeTimers();
-      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
-
-      const refreshTicket = vi.fn().mockRejectedValue(new Error('network down'));
+    // BUG-066 — a TRANSIENT refresh failure (network down, 5xx) used to abandon the whole
+    // reconnect episode on its first attempt, so a refresh made while the network was still down
+    // ended a session the gateway was still holding resumable. It now spends one attempt of the
+    // same budget and the next attempt tries again; only a DEFINITIVE refusal ends the episode.
+    const reconnectClientWith = (refreshTicket: () => Promise<string>, extra: Record<string, unknown> = {}) => {
       const reconnectClient = new SttWebSocketClient(mockLogger, {
         enabled: true,
         maxAttempts: 3,
         baseDelayMs: 100,
         maxDelayMs: 5000,
         refreshTicket,
+        ...extra,
       });
       const failedCb = vi.fn();
       reconnectClient.onReconnectFailed(failedCb);
+      return { reconnectClient, failedCb };
+    };
 
+    const openThenDrop = async (reconnectClient: SttWebSocketClient) => {
       const p = reconnectClient.connect('wss://example.com/ws?sessionId=sess-1&ticket=tkt&tenantId=test-tenant');
       lastMockWs!.simulateOpen();
       await p;
       const initialMock = lastMockWs;
-
       lastMockWs!.close(1006, 'lost');
-      await vi.advanceTimersByTimeAsync(101);
-      // Let the rejected promise propagate.
-      await Promise.resolve();
-      await Promise.resolve();
+      return initialMock;
+    };
 
-      expect(refreshTicket).toHaveBeenCalled();
-      expect(failedCb).toHaveBeenCalled();
-      // No new WebSocket should have been created.
+    it('a transient refreshTicket failure spends an attempt and the NEXT attempt reconnects', async () => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const refreshTicket = vi.fn().mockRejectedValueOnce(new Error('network down')).mockResolvedValueOnce('fresh-2');
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
+      const initialMock = await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(101); // attempt 1: refresh rejects
+      await vi.advanceTimersByTimeAsync(201); // attempt 2: refresh resolves, socket reopens
+
+      expect(refreshTicket).toHaveBeenCalledTimes(2);
+      expect(failedCb).not.toHaveBeenCalled();
+      expect(lastMockWs).not.toBe(initialMock);
+      expect(lastMockWs!.url).toContain('ticket=fresh-2');
+      expect(reconnectClient.getReconnectAttempts()).toBe(2);
+
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    it('transient refresh failures on every attempt end in onReconnectFailed once the budget is spent', async () => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const refreshTicket = vi.fn().mockRejectedValue(new Error('network down'));
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
+      const initialMock = await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(refreshTicket).toHaveBeenCalledTimes(3);
+      expect(failedCb).toHaveBeenCalledTimes(1);
+      // No new WebSocket was ever created — there was never a ticket to open one with.
       expect(lastMockWs).toBe(initialMock);
+
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    it.each([401, 403, 404])('a refresh refused with HTTP %i is DEFINITIVE: the episode ends at once', async (status) => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const refused = Object.assign(new Error('refused'), { status });
+      const refreshTicket = vi.fn().mockRejectedValue(refused);
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
+      await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(refreshTicket).toHaveBeenCalledTimes(1);
+      expect(failedCb).toHaveBeenCalledTimes(1);
+
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    it('a 5xx refresh is transient', async () => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const refreshTicket = vi.fn().mockRejectedValueOnce(Object.assign(new Error('bad gateway'), { status: 502 })).mockResolvedValueOnce('fresh');
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
+      await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(refreshTicket).toHaveBeenCalledTimes(2);
+      expect(failedCb).not.toHaveBeenCalled();
+
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    it('a caller-supplied isFatalRefreshError decides what is definitive', async () => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      const refreshTicket = vi.fn().mockRejectedValue(new Error('session gone'));
+      const isFatalRefreshError = vi.fn((error: unknown) => (error as Error).message === 'session gone');
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket, { isFatalRefreshError });
+      await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(isFatalRefreshError).toHaveBeenCalled();
+      expect(refreshTicket).toHaveBeenCalledTimes(1);
+      expect(failedCb).toHaveBeenCalledTimes(1);
+
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    it('disconnect() while a refresh is in flight: no reconnect-failed, no new socket', async () => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      let rejectRefresh!: (error: unknown) => void;
+      const refreshTicket = vi.fn(() => new Promise<string>((_resolve, reject) => (rejectRefresh = reject)));
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
+      const initialMock = await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(101); // attempt 1 starts; refresh pending
+      expect(refreshTicket).toHaveBeenCalledTimes(1);
+
+      reconnectClient.disconnect(); // the user stopped
+      rejectRefresh(Object.assign(new Error('refused'), { status: 404 }));
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(failedCb).not.toHaveBeenCalled();
+      expect(refreshTicket).toHaveBeenCalledTimes(1);
+      expect(lastMockWs).toBe(initialMock);
+
+      mathRandomSpy.mockRestore();
+      vi.useRealTimers();
+    });
+
+    it('disconnect() while a refresh is in flight that then RESOLVES opens no socket', async () => {
+      vi.useFakeTimers();
+      const mathRandomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
+      let resolveRefresh!: (ticket: string) => void;
+      const refreshTicket = vi.fn(() => new Promise<string>((resolve) => (resolveRefresh = resolve)));
+      const { reconnectClient, failedCb } = reconnectClientWith(refreshTicket);
+      const initialMock = await openThenDrop(reconnectClient);
+
+      await vi.advanceTimersByTimeAsync(101);
+      reconnectClient.disconnect();
+      resolveRefresh('late-ticket');
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(lastMockWs).toBe(initialMock);
+      expect(failedCb).not.toHaveBeenCalled();
 
       mathRandomSpy.mockRestore();
       vi.useRealTimers();

@@ -33,6 +33,8 @@ import {
   sttGatewayFirstPartialSeconds,
   STT_SESSION_SUPERSEDED_EVENT,
   type SttSessionSupersededEvent,
+  resolveSttReconnectPolicy,
+  TenantSettingsService,
 } from '@arcaai/applications';
 import { Inject, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -552,6 +554,11 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // feeds (sandbox Test tab or governed run). Optional and TRAILING like the rest; absent => no mirror.
     @Optional()
     private readonly runTranscriptMirror?: SttRunTranscriptMirror,
+    // BUG-066 OD-2 — the tenant → SYSTEM cascade for the resume grace window, through the SAME
+    // resolver the create route serves to the client. Optional and TRAILING like the rest; absent
+    // => the platform budget below (stored row → deprecated env seed → code default).
+    @Optional()
+    private readonly tenantSettings?: TenantSettingsService,
   ) {}
 
   /**
@@ -579,6 +586,20 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       return envSeed;
     }
     return codeDefault;
+  }
+
+  /**
+   * BUG-066 OD-2 — the resume grace window for THIS session's tenant: tenant row → SYSTEM row
+   * (both through `resolveSttReconnectPolicy`, the resolver the create route serves to the
+   * client), and only when neither holds a value, the platform budget's deprecated env seed and
+   * code default. The env seed must not beat a tenant's own row, so it is consulted last.
+   */
+  private resolveResumeGraceMs(tenantId: string | null): number {
+    if (this.tenantSettings) {
+      const resolved = resolveSttReconnectPolicy(this.tenantSettings, tenantId);
+      if (resolved.sources.resumeGraceMs !== 'code-default') return resolved.policy.resumeGraceMs;
+    }
+    return this.resolveBudget(STT_RESUME_GRACE_MS_KEY, WS_RESUME_GRACE_MS_ENV);
   }
 
   /** One WARN per key per process — a per-session line would be one per consultation. */
@@ -1934,7 +1955,7 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // like the watermark: the window is a property of the DISCONNECT, and a session that opened
     // an hour ago should be governed by the operator's current answer, not the one in force
     // when it started.
-    const graceMs = this.resolveBudget(STT_RESUME_GRACE_MS_KEY, WS_RESUME_GRACE_MS_ENV);
+    const graceMs = this.resolveResumeGraceMs(session.tenantId);
     const timer = setTimeout(() => this.finalizeSession(session, 'grace window expired'), graceMs);
     (timer as unknown as { unref?: () => void }).unref?.();
     session.graceTimer = timer;

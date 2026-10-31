@@ -60,9 +60,10 @@ describe('TASK-944 — sttStreaming.sessionCreateTimeoutMs', () => {
 // defect (D8 §8 N-7) in one. The other three never existed and are registered here rather than
 // added as fresh literals, for the same reason.
 describe('TASK-985 ST-5 — the WS transport budgets are governed', () => {
+  // `resumeGraceMs` left this list with BUG-066 OD-2: it is now tenant → SYSTEM (pinned in
+  // `stt/streaming/__tests__/stt-reconnect-policy.bug066.test.ts`).
   const KEYS = [
     STT_EGRESS_HIGH_WATERMARK_BYTES_KEY,
-    STT_RESUME_GRACE_MS_KEY,
     STT_RESUME_MAX_REPLAY_AGE_MS_KEY,
     STT_WS_PING_INTERVAL_MS_KEY,
     STT_WS_PING_MISSES_KEY,

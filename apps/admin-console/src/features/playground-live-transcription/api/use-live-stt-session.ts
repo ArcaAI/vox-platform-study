@@ -22,7 +22,7 @@ import { publicEnv } from '@/config/public-env';
 import { GatewayError } from '@/shared/api';
 import { useAsrDegradations, type AsrDegradation, type AsrStatusFrame } from '@/shared/sandbox/api/asr-degradation';
 import { buildStreamWsUrl, closeStreamSession, createStreamSession, refreshStreamTicket } from './client';
-import type { WsErrorPayload, WsTranscriptPayload } from './types';
+import type { StreamReconnectPolicy, WsErrorPayload, WsTranscriptPayload } from './types';
 
 type StreamingResampler = ReturnType<typeof createStreamingResampler>;
 
@@ -69,52 +69,28 @@ const SESSION_ENDED_COPY = 'Live session ended — the connection was not restor
 const CONNECTION_LOST_COPY = 'Connection lost — the gateway could not be reached to resume the live session. Check the network, then start a new session.';
 
 /**
- * The reconnect policy handed to the SDK. It also bounds the ticket-refresh retry (BUG-066), so
- * a refresh never outlives the reconnect budget it serves.
+ * BUG-066 OD-2 — COMPAT ONLY: the reconnect policy for a gateway that predates the served
+ * `reconnectPolicy` on the stream-session create response. The real policy is governed
+ * configuration (`sttStreaming.clientReconnect*` + `sttStreaming.resumeGraceMs`, tenant → SYSTEM)
+ * and arrives with every session; these are the SYSTEM defaults at the time it became
+ * configurable, so an old gateway behaves exactly as before. Delete once no supported gateway
+ * omits the field.
  */
-const RECONNECT_POLICY = { maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 15_000 } as const;
+const COMPAT_RECONNECT_POLICY: StreamReconnectPolicy = { maxAttempts: 5, baseDelayMs: 1_000, maxDelayMs: 15_000, resumeGraceMs: 15_000 };
 
 /** Why the last ticket refresh failed — decides the exhaustion copy. */
 type RefreshFailure = 'session_ended' | 'unauthorized' | 'unreachable';
 
 /**
- * A network error, timeout, rate limit or 5xx may clear up inside the gateway's resume window,
- * so it is retried. Any other answer is the server's final word on this session: 404 = finalized
- * or not yours (404-over-403), 401/403 = the caller's own credentials.
+ * Which exhaustion copy a refresh failure earns. Whether it is RETRIED is the SDK's decision
+ * (`isFatalRefreshError`, default: 401/403/404 definitive): a network error, timeout, rate limit
+ * or 5xx may clear up inside the gateway's resume window; 404 = finalized or not yours
+ * (404-over-403), 401/403 = the caller's own credentials.
  */
 function classifyRefreshFailure(error: unknown): RefreshFailure | 'transient' {
   if (!(error instanceof GatewayError)) return 'transient';
   if (error.status === 408 || error.status === 429 || error.status >= 500) return 'transient';
   return error.status === 404 ? 'session_ended' : 'unauthorized';
-}
-
-function refreshBackoffMs(attempt: number): number {
-  return Math.min(RECONNECT_POLICY.baseDelayMs * 2 ** (attempt - 1), RECONNECT_POLICY.maxDelayMs);
-}
-
-/**
- * Wall-clock budget for one refresh retry, measured from its first call. The gateway keeps a
- * dropped session resumable for the resume grace window (`sttStreaming.resumeGraceMs`, 15 s by
- * default, the same value as `maxDelayMs`); the SDK's own first backoff (base + up to 50 %
- * jitter) has already spent part of it before the first refresh runs, so that is subtracted. A
- * retry that would START after the window is pointless: the session is finalized by then.
- */
-const REFRESH_RETRY_BUDGET_MS = RECONNECT_POLICY.maxDelayMs - RECONNECT_POLICY.baseDelayMs * 1.5;
-
-/** A backoff sleep that an abort (stop / unmount / new start) cuts short by rejecting. */
-function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal.aborted) return reject(signal.reason);
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
 }
 
 const SAMPLE_RATE = 16_000;
@@ -253,8 +229,6 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
   const resamplerRef = useRef<StreamingResampler | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const sessionIdRef = useRef<string | null>(null);
-  /** Aborts the CURRENT session's refresh backoff; replaced per session, fired on stop / unmount. */
-  const refreshAbortRef = useRef<AbortController | null>(null);
   const rowIdRef = useRef(0);
   const levelCommitAtRef = useRef(0);
 
@@ -281,39 +255,11 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
         void audioContextRef.current.close().catch(() => {});
       }
       mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
-      refreshAbortRef.current?.abort();
       wsClientRef.current?.disconnect();
       if (sessionIdRef.current) {
         void closeStreamSession(sessionIdRef.current).catch(() => {});
       }
     };
-  }, []);
-
-  /**
-   * BUG-066 — the SDK abandons the WHOLE reconnect episode the first time `refreshTicket`
-   * throws, so a single refresh made while the network was still down ended a session the
-   * gateway was holding resumable. Transient failures are retried on the reconnect backoff;
-   * a definitive refusal, an exhausted budget, or an abort (stop / unmount / new start) ends it.
-   * The failure kind is reported through `onFailure` so it lands on the session that owns this
-   * retry, never on whichever session is current when a late failure arrives.
-   */
-  const refreshTicketWithRetry = useCallback(async (sessionId: string, signal: AbortSignal, onFailure: (kind: RefreshFailure | null) => void) => {
-    const firstAt = Date.now();
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        const refreshed = await refreshStreamTicket(sessionId);
-        onFailure(null);
-        return refreshed;
-      } catch (refreshError) {
-        const kind = classifyRefreshFailure(refreshError);
-        onFailure(kind === 'transient' ? 'unreachable' : kind);
-        const delay = refreshBackoffMs(attempt);
-        if (kind !== 'transient' || attempt >= RECONNECT_POLICY.maxAttempts || Date.now() - firstAt + delay >= REFRESH_RETRY_BUDGET_MS) throw refreshError;
-        await abortableSleep(delay, signal).catch(() => {
-          throw refreshError;
-        });
-      }
-    }
   }, []);
 
   const handleTranscript = useCallback((result: WsTranscriptPayload) => {
@@ -444,11 +390,10 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
         return;
       }
       sessionIdRef.current = created.sessionId;
-      // Per-session: why THIS session's last refresh failed, and the handle that cancels its backoff.
+      // Per-session: why THIS session's last refresh failed — never another session's.
       let lastRefreshFailure: RefreshFailure | null = null;
-      refreshAbortRef.current?.abort();
-      const refreshAbort = new AbortController();
-      refreshAbortRef.current = refreshAbort;
+      // BUG-066 OD-2 — the tenant's governed policy, or the compat set from an older gateway.
+      const reconnectPolicy = created.reconnectPolicy ?? COMPAT_RECONNECT_POLICY;
       addWarnings(created.warnings);
       setSession({
         sessionId: created.sessionId,
@@ -466,11 +411,22 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
         undefined,
         {
           enabled: true,
-          ...RECONNECT_POLICY,
+          maxAttempts: reconnectPolicy.maxAttempts,
+          baseDelayMs: reconnectPolicy.baseDelayMs,
+          maxDelayMs: reconnectPolicy.maxDelayMs,
+          // BUG-066 — ONE refresh per attempt. A transient failure is retried by the SDK on its
+          // next attempt (same budget); a 401/403/404 ends the episode (`isFatalRefreshError`
+          // reads `GatewayError.status`). The kind is kept for the exhaustion copy.
           refreshTicket: async () => {
-            const refreshed = await refreshTicketWithRetry(created.sessionId, refreshAbort.signal, (kind) => {
-              lastRefreshFailure = kind;
-            });
+            let refreshed;
+            try {
+              refreshed = await refreshStreamTicket(created.sessionId);
+            } catch (refreshError) {
+              const kind = classifyRefreshFailure(refreshError);
+              lastRefreshFailure = kind === 'transient' ? 'unreachable' : kind;
+              throw refreshError;
+            }
+            lastRefreshFailure = null;
             setSession((previous) => (previous ? { ...previous, ticketExpiresAt: refreshed.ticketExpiresAt } : previous));
             return refreshed.ticket;
           },
@@ -510,9 +466,9 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
         }
       });
       client.onReconnectFailed(() => {
-        // BUG-066 review — bound to the client and session it was registered for. The SDK fires
-        // this even after an intentional disconnect when a reconnect callback was already
-        // running (stop() during a refresh backoff), so a late call must be a no-op: for a
+        // BUG-066 review — bound to the client and session it was registered for. Older SDKs
+        // fired this even after an intentional disconnect when a reconnect callback was already
+        // running (stop() during a refresh), so a late call must be a no-op here as well: for a
         // stopped session it would paint an error over the idle surface, and once a NEW session
         // has started it would null the new socket, release the new mic and DELETE the new
         // session.
@@ -522,7 +478,6 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
         // handshake-fail cleanup (:335-341): release the mic and DELETE
         // the gateway session so a dead session leaks neither a hot mic
         // (privacy) nor the tenant concurrency slot (held until it reaps).
-        refreshAbort.abort();
         wsClientRef.current = null;
         releaseAudio();
         void closeStreamSession(created.sessionId).catch(() => {});
@@ -604,15 +559,12 @@ export function useLiveSttSession(): UseLiveSttSessionResult {
 
       setStatus('streaming');
     },
-    [handleTranscript, refreshTicketWithRetry, releaseAudio, addWarnings, addStatusFrame, resetDegradations],
+    [handleTranscript, releaseAudio, addWarnings, addStatusFrame, resetDegradations],
   );
 
   const stop = useCallback(async () => {
     if (!wsClientRef.current && !sessionIdRef.current) return;
     setStatus('stopping');
-    // BUG-066 review — a refresh sleeping in its backoff ends now, not after its delay.
-    refreshAbortRef.current?.abort();
-    refreshAbortRef.current = null;
 
     // TASK-985 M-53 — release the converter's guard region before the mic goes
     // away. It holds back one kernel reach of input (~2 ms at 48 kHz, ~10 ms at

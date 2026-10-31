@@ -17,6 +17,9 @@ export * from './stt-gateway.metrics';
 // here. NAMED, not `export *`: adding a descriptor to that file must not silently widen this
 // package's public API.
 export {
+  STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
+  STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
+  STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
   STT_EGRESS_HIGH_WATERMARK_BYTES_KEY,
   STT_GATEWAY_DEFAULTS,
   STT_RESUME_GRACE_MS_KEY,
@@ -25,4 +28,6 @@ export {
   STT_WS_PING_INTERVAL_MS_KEY,
   STT_WS_PING_MISSES_KEY,
 } from '../../settings-registry/descriptors/stt-gateway.descriptors';
+// BUG-066 OD-2 — the tenant-resolved reconnect policy served on stream-session create.
+export * from './stt-reconnect-policy';
 export * from './streamingSession.service.module';

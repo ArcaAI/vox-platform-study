@@ -254,6 +254,12 @@ export interface OpenSessionInput {
    */
   parentConsultationId?: string;
   /**
+   * BUG-069 — the earlier consultations of this patient that a revisit draws on, when the
+   * clinician picks more than one. Forwarded unchanged to `POST /consultations/open`; omit it and
+   * the body carries no such field (the gateway then uses {@link parentConsultationId} alone).
+   */
+  previousConsultationIds?: string[];
+  /**
    * The consultation-context payload for this open, `{ [kindKey]: payload }`, validated per kind
    * against the department-effective schema. Visit type and encounter identity travel here as
    * schema-marked fields (for ArcaAI, `context.encounter.event_id` is the `externalRef`): the same

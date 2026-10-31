@@ -9,7 +9,7 @@
 import { Logger } from '@nestjs/common';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { STT_GATEWAY_DEFAULTS } from '@arcaai/applications';
+import { STT_GATEWAY_DEFAULTS, STT_RESUME_GRACE_MS_KEY } from '@arcaai/applications';
 import { SttWsGateway, WS_CLOSE_CODES, WS_GENERIC_AUTH_REASON, WS_RESUME_GRACE_MS } from '../stt-ws.gateway';
 
 interface MockSocket {
@@ -39,7 +39,7 @@ const framesOn = (socket: MockSocket): Array<Record<string, unknown>> =>
 
 const settings = {
   hasSetting: vi.fn((key: string) => key in STT_GATEWAY_DEFAULTS),
-  getValueWithDefault: vi.fn(<T,>(key: string, fallback: T) =>
+  getValueWithDefault: vi.fn(<T>(key: string, fallback: T) =>
     key in STT_GATEWAY_DEFAULTS ? (STT_GATEWAY_DEFAULTS[key as keyof typeof STT_GATEWAY_DEFAULTS] as unknown as T) : fallback,
   ),
 };
@@ -59,6 +59,7 @@ describe('SttWsGateway — BUG-066 reconnect into a live grace window stays owne
   let sessionService: { getSessionStatus: ReturnType<typeof vi.fn>; removeSession: ReturnType<typeof vi.fn> };
   let sessionBinding: { clear: ReturnType<typeof vi.fn>; lookupBinding: ReturnType<typeof vi.fn> };
   let bridgeService: { subscribeToResults: ReturnType<typeof vi.fn> };
+  let streamTicketService: { issueTicket: ReturnType<typeof vi.fn>; consumeTicket: ReturnType<typeof vi.fn> };
 
   const connect = async (ticket: string): Promise<MockSocket> => {
     const socket = createMockSocket();
@@ -77,7 +78,7 @@ describe('SttWsGateway — BUG-066 reconnect into a live grace window stays owne
       unsubscribeFromResults: vi.fn(),
     } as never;
     const consumed = new Set<string>();
-    const streamTicketService = {
+    streamTicketService = {
       issueTicket: vi.fn(),
       // Single-use, like the real service: a replayed ticket is null.
       consumeTicket: vi.fn(async (ticket: string) => {
@@ -159,5 +160,52 @@ describe('SttWsGateway — BUG-066 reconnect into a live grace window stays owne
     await vi.advanceTimersByTimeAsync(WS_RESUME_GRACE_MS + 10);
     expect(sessionService.removeSession).toHaveBeenCalledWith(SESSION, true, 'tenant-1');
     expect(sessionBinding.clear).toHaveBeenCalledWith(SESSION);
+  });
+
+  // BUG-066 OD-2 — the grace window cascades tenant → SYSTEM, resolved for the SESSION's tenant
+  // at the drop, through the same resolver that serves it to the client on create.
+  describe('OD-2 — the resume grace window is resolved for the session tenant', () => {
+    const rebuildWithTenantSettings = (tenantRows: Record<string, Record<string, number>>) => {
+      const tenantSettings = {
+        resolve: vi.fn(<T>(key: string, tenantId: string | null) => {
+          const value = tenantId ? tenantRows[tenantId]?.[key] : undefined;
+          if (value !== undefined) return { key, value: value as T, source: 'tenant' as const };
+          return { key, value: STT_GATEWAY_DEFAULTS[key as keyof typeof STT_GATEWAY_DEFAULTS] as T, source: 'code-default' as const };
+        }),
+      };
+      gateway = new SttWsGateway(
+        sessionService as never,
+        bridgeService as never,
+        streamTicketService as never,
+        sessionBinding as never,
+        { enqueue: vi.fn() } as never,
+        { publishLocalCount: vi.fn().mockResolvedValue(undefined), publishLocalTenantCounts: vi.fn().mockResolvedValue(undefined) } as never,
+        undefined,
+        settings as never,
+        undefined,
+        undefined,
+        undefined,
+        tenantSettings as never,
+      );
+      return tenantSettings;
+    };
+
+    it("a tenant's own longer window keeps its dropped session resumable past the SYSTEM default", async () => {
+      const tenantSettings = rebuildWithTenantSettings({ 'tenant-1': { [STT_RESUME_GRACE_MS_KEY]: 45_000 } });
+      await sessionInGraceWindow();
+      expect(tenantSettings.resolve).toHaveBeenCalledWith(STT_RESUME_GRACE_MS_KEY, 'tenant-1');
+
+      await vi.advanceTimersByTimeAsync(WS_RESUME_GRACE_MS + 10);
+      expect(sessionService.removeSession).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(45_000 - WS_RESUME_GRACE_MS);
+      expect(sessionService.removeSession).toHaveBeenCalledWith(SESSION, true, 'tenant-1');
+    });
+
+    it('a tenant with no opinion gets the platform window', async () => {
+      rebuildWithTenantSettings({ 'tenant-other': { [STT_RESUME_GRACE_MS_KEY]: 45_000 } });
+      await sessionInGraceWindow();
+      await vi.advanceTimersByTimeAsync(WS_RESUME_GRACE_MS + 10);
+      expect(sessionService.removeSession).toHaveBeenCalledWith(SESSION, true, 'tenant-1');
+    });
   });
 });

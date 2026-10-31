@@ -76,6 +76,17 @@ export interface StreamSessionResponse {
   voiceProfileSeeded?: boolean;
   /** TASK-1048 — optional stages switched off for this session (never an error). */
   warnings?: AsrSessionWarningWire[];
+  /** BUG-066 OD-2 — the tenant-resolved reconnect policy. Absent from a gateway that predates it. */
+  reconnectPolicy?: StreamReconnectPolicy;
+}
+
+/** BUG-066 OD-2 — StreamReconnectPolicyResponse. */
+export interface StreamReconnectPolicy {
+  maxAttempts: number;
+  baseDelayMs: number;
+  maxDelayMs: number;
+  /** How long the gateway keeps a dropped session resumable. */
+  resumeGraceMs: number;
 }
 
 /** POST …/stream/session/:sessionId/refresh-ticket. */
