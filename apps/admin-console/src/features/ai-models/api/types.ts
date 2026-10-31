@@ -91,6 +91,12 @@ export interface AiModelAsrProfile {
   quantization?: AiModelAsrProfileQuantization;
   /** TASK-1010 — decoder context in tokens a serving engine sizes its cache for (Whisper: 448). */
   maxModelLen?: number;
+  /** BUG-058 OD-3 — async batch poll cadence and deadline margin, seconds (absent = the runtime default). */
+  batchPollIntervalSec?: number;
+  batchPollMaxIntervalSec?: number;
+  batchDeadlineMarginSec?: number;
+  /** BUG-088 OD-1 — the endpoint speaks the OpenAI Realtime WebSocket (absent = REST-only). */
+  supportsRealtime?: boolean;
 }
 
 /** Mirrors `AI_MODEL_ASR_PROFILE_QUANTIZATIONS` (`@arcaai/types`). */
@@ -102,6 +108,15 @@ interface AsrProfileRange {
   readonly max: number;
   readonly integer?: boolean;
 }
+
+/** Mirrors `AI_MODEL_ASR_PROFILE_BATCH_RANGES` (`@arcaai/types`). */
+export const AI_MODEL_ASR_PROFILE_BATCH_RANGES: Readonly<
+  Record<'batchPollIntervalSec' | 'batchPollMaxIntervalSec' | 'batchDeadlineMarginSec', AsrProfileRange>
+> = {
+  batchPollIntervalSec: { min: 1, max: 60 },
+  batchPollMaxIntervalSec: { min: 1, max: 300 },
+  batchDeadlineMarginSec: { min: 0, max: 300 },
+};
 
 /** Mirrors `AI_MODEL_ASR_PROFILE_WINDOW_RANGES` (`@arcaai/types`). */
 export const AI_MODEL_ASR_PROFILE_WINDOW_RANGES: Readonly<Record<'maxDecodeWindowSec' | 'partialWindowSec', AsrProfileRange>> = {

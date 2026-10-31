@@ -203,6 +203,11 @@ function specModelMetadata(profile: AiModelAsrProfile, partialWindowSecOverride?
   if (partialWindowSec !== undefined) out.partialWindowSec = partialWindowSec;
   if (profile.decoding) out.decoding = profile.decoding;
   if (profile.initialPrompt !== undefined) out.initialPrompt = profile.initialPrompt;
+  // BUG-058 OD-3 / BUG-088 OD-1 — the ROW's own transport facts, always.
+  if (profile.batchPollIntervalSec !== undefined) out.batchPollIntervalSec = profile.batchPollIntervalSec;
+  if (profile.batchPollMaxIntervalSec !== undefined) out.batchPollMaxIntervalSec = profile.batchPollMaxIntervalSec;
+  if (profile.batchDeadlineMarginSec !== undefined) out.batchDeadlineMarginSec = profile.batchDeadlineMarginSec;
+  if (profile.supportsRealtime !== undefined) out.supportsRealtime = profile.supportsRealtime;
   return Object.keys(out).length > 0 ? out : undefined;
 }
 

@@ -16,6 +16,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  AI_MODEL_ASR_PROFILE_BATCH_RANGES,
   AI_MODEL_ASR_PROFILE_DECODING_RANGES,
   AI_MODEL_ASR_PROFILE_HOTWORDS_MAX_ITEMS,
   AI_MODEL_ASR_PROFILE_INITIAL_PROMPT_MAX_LENGTH,
@@ -27,6 +28,7 @@ import {
 
 const DECODING = AI_MODEL_ASR_PROFILE_DECODING_RANGES;
 const WINDOW = AI_MODEL_ASR_PROFILE_WINDOW_RANGES;
+const BATCH = AI_MODEL_ASR_PROFILE_BATCH_RANGES;
 
 /**
  * TASK-985 (QW-8) — `AiModel._metadata.asr.decoding.{partial,final}` on the wire.
@@ -379,4 +381,48 @@ export class AsrProfileRequest {
   @IsInt()
   @Min(AI_MODEL_ASR_PROFILE_SERVING_RANGES.maxModelLen.min)
   maxModelLen?: number;
+
+  /** BUG-058 OD-3 — async batch poll cadence (how often to check the vendor job). */
+  @ApiPropertyOptional({
+    description: 'Async batch jobs: first poll interval, seconds. Backs off up to `batchPollMaxIntervalSec`. Absent = the runtime default.',
+    minimum: BATCH.batchPollIntervalSec.min,
+    maximum: BATCH.batchPollIntervalSec.max,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(BATCH.batchPollIntervalSec.min)
+  @Max(BATCH.batchPollIntervalSec.max)
+  batchPollIntervalSec?: number;
+
+  @ApiPropertyOptional({
+    description: 'Async batch jobs: the cap the poll interval backs off to, seconds. Absent = the runtime default.',
+    minimum: BATCH.batchPollMaxIntervalSec.min,
+    maximum: BATCH.batchPollMaxIntervalSec.max,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(BATCH.batchPollMaxIntervalSec.min)
+  @Max(BATCH.batchPollMaxIntervalSec.max)
+  batchPollMaxIntervalSec?: number;
+
+  @ApiPropertyOptional({
+    description:
+      "Async batch jobs: seconds kept back from the job's time budget so the poll deadline fires before the worker's time limit. Absent = the runtime default.",
+    minimum: BATCH.batchDeadlineMarginSec.min,
+    maximum: BATCH.batchDeadlineMarginSec.max,
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(BATCH.batchDeadlineMarginSec.min)
+  @Max(BATCH.batchDeadlineMarginSec.max)
+  batchDeadlineMarginSec?: number;
+
+  /** BUG-088 OD-1 — the endpoint speaks the OpenAI Realtime WebSocket. Absent = REST-only (OD-2). */
+  @ApiPropertyOptional({
+    description:
+      'OPENAI-format models: the endpoint supports the Realtime WebSocket (`/realtime?intent=transcription`). Absent or false = REST-only streaming (local VAD + `POST /audio/transcriptions`). Self-hosted vLLM Whisper should use the `vllm` format instead.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  supportsRealtime?: boolean;
 }

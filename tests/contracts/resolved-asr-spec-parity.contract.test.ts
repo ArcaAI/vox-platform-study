@@ -152,6 +152,22 @@ describe('ResolvedAsrSpec parity — producer half', () => {
     }
   });
 
+  it('carries the batch poll cadence and supportsRealtime verbatim, omitted when undeclared (BUG-058 OD-3, BUG-088 OD-1)', () => {
+    const declared = fixture.cloudBatchCadenceAndRealtime as FixtureCase;
+    expect(declared.expected.models.asr.metadata).toEqual({
+      batchPollIntervalSec: 3,
+      batchPollMaxIntervalSec: 20,
+      batchDeadlineMarginSec: 10,
+      supportsRealtime: true,
+    });
+    for (const [name, { expected }] of cases) {
+      if (name === 'cloudBatchCadenceAndRealtime') continue;
+      for (const key of ['batchPollIntervalSec', 'batchPollMaxIntervalSec', 'batchDeadlineMarginSec', 'supportsRealtime']) {
+        expect(expected.models.asr.metadata ?? {}).not.toHaveProperty(key);
+      }
+    }
+  });
+
   it('carries AiModel._metadata.asr per CHAIN, and omits it on a row that declares none (TASK-880)', () => {
     // The geometry that used to be `stt.whisperCpp.maxAudioSeconds` and
     // `stt.streaming.partialWindowS` — one number for every engine on the box — now belongs

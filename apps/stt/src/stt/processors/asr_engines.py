@@ -482,6 +482,13 @@ class OpenAIEngine(AsrEngine):
         loader validated, so the socket authenticates with the same BYO key the
         REST path uses.
         """
+        # BUG-088 OD-1/OD-2 — "format is OPENAI" is not "speaks Realtime": a self-hosted
+        # OpenAI-compatible server (vLLM, Ollama, LocalAI) exposes only REST. Only a model
+        # that DECLARES `supportsRealtime` gets the socket; anything else returns `None`, so
+        # the session takes the local-VAD + `make_streaming_callable` REST path. No hostname
+        # is consulted (OD-1), and a failed `open()` is not degraded to REST (OD-3).
+        if getattr(inference_config, "supports_realtime", False) is not True:
+            return None
         factory = _resolve_duplex_factory("openai")
         if factory is None:
             return None

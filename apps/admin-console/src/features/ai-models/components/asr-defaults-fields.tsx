@@ -5,6 +5,7 @@ import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Switch } from '@arcaai/ui/components/shadcn/switch';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import {
+  AI_MODEL_ASR_PROFILE_BATCH_RANGES,
   AI_MODEL_ASR_PROFILE_DECODING_RANGES,
   AI_MODEL_ASR_PROFILE_HOTWORDS_MAX_ITEMS,
   AI_MODEL_ASR_PROFILE_INITIAL_PROMPT_MAX_LENGTH,
@@ -32,6 +33,11 @@ export interface AsrValues {
   hotwords: string;
   hotwordsInPrompt: boolean;
   initialPrompt: string;
+  batchPollIntervalSec: string;
+  batchPollMaxIntervalSec: string;
+  batchDeadlineMarginSec: string;
+  /** Tri-state: `undefined` = not declared (REST-only, OD-2); an explicit `false` round-trips. */
+  supportsRealtime: boolean | undefined;
 }
 
 function numOrEmpty(value: number | undefined): string {
@@ -60,6 +66,10 @@ export function asrValuesFromProfile(profile: AiModelAsrProfile | null | undefin
     hotwords: profile?.decoding?.hotwords?.join(', ') ?? '',
     hotwordsInPrompt: profile?.decoding?.hotwordsInPrompt ?? false,
     initialPrompt: profile?.initialPrompt ?? '',
+    batchPollIntervalSec: numOrEmpty(profile?.batchPollIntervalSec),
+    batchPollMaxIntervalSec: numOrEmpty(profile?.batchPollMaxIntervalSec),
+    batchDeadlineMarginSec: numOrEmpty(profile?.batchDeadlineMarginSec),
+    supportsRealtime: profile?.supportsRealtime,
   };
 }
 
@@ -88,6 +98,11 @@ export function toAsrProfileRequest(values: AsrValues): AiModelAsrProfile | null
   const decoding = toDecoding(values);
   if (decoding) profile.decoding = decoding;
   if (values.initialPrompt.trim()) profile.initialPrompt = values.initialPrompt.trim();
+  // BUG-058 OD-3 / BUG-088 OD-1 — rendered so a save never erases a seeded value.
+  if (values.batchPollIntervalSec.trim()) profile.batchPollIntervalSec = Number(values.batchPollIntervalSec);
+  if (values.batchPollMaxIntervalSec.trim()) profile.batchPollMaxIntervalSec = Number(values.batchPollMaxIntervalSec);
+  if (values.batchDeadlineMarginSec.trim()) profile.batchDeadlineMarginSec = Number(values.batchDeadlineMarginSec);
+  if (values.supportsRealtime !== undefined) profile.supportsRealtime = values.supportsRealtime;
   return Object.keys(profile).length > 0 ? profile : null;
 }
 
@@ -103,7 +118,11 @@ export function isOutOfRange(value: string, range: { min: number; max: number; i
 export function hasAsrValidationError(values: AsrValues): boolean {
   const { maxDecodeWindowSec, partialWindowSec } = AI_MODEL_ASR_PROFILE_WINDOW_RANGES;
   const r = AI_MODEL_ASR_PROFILE_DECODING_RANGES;
+  const b = AI_MODEL_ASR_PROFILE_BATCH_RANGES;
   return (
+    isOutOfRange(values.batchPollIntervalSec, b.batchPollIntervalSec) ||
+    isOutOfRange(values.batchPollMaxIntervalSec, b.batchPollMaxIntervalSec) ||
+    isOutOfRange(values.batchDeadlineMarginSec, b.batchDeadlineMarginSec) ||
     isOutOfRange(values.maxDecodeWindowSec, maxDecodeWindowSec) ||
     isOutOfRange(values.partialWindowSec, partialWindowSec) ||
     isOutOfRange(values.beamSize, r.beamSize) ||
@@ -167,6 +186,7 @@ function RangedNumberField({
 export function AsrDefaultsFields({ uid, values, onChange }: { uid: string; values: AsrValues; onChange: <K extends keyof AsrValues>(key: K, value: AsrValues[K]) => void }) {
   const win = AI_MODEL_ASR_PROFILE_WINDOW_RANGES;
   const dec = AI_MODEL_ASR_PROFILE_DECODING_RANGES;
+  const b = AI_MODEL_ASR_PROFILE_BATCH_RANGES;
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted-foreground text-xs">
@@ -204,6 +224,22 @@ export function AsrDefaultsFields({ uid, values, onChange }: { uid: string; valu
           </span>
         </div>
         <Switch id={`${uid}-asr-hotwords-in-prompt`} checked={values.hotwordsInPrompt} onCheckedChange={(checked) => onChange('hotwordsInPrompt', checked)} />
+      </div>
+      <div className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">
+        <div className="flex flex-col">
+          <Label htmlFor={`${uid}-asr-supports-realtime`}>Supports the OpenAI Realtime WebSocket</Label>
+          <span className="text-muted-foreground text-xs">
+            OpenAI-format models only. Off: live sessions use local voice detection and the REST transcription endpoint, which is what self-hosted
+            OpenAI-compatible servers (Ollama, LocalAI) need. Turn on only for an endpoint that serves <code>/realtime</code>, such as api.openai.com.
+            Self-hosted vLLM Whisper should use the vLLM format instead.
+          </span>
+        </div>
+        <Switch id={`${uid}-asr-supports-realtime`} checked={values.supportsRealtime === true} onCheckedChange={(checked) => onChange('supportsRealtime', checked)} />
+      </div>
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <RangedNumberField id={`${uid}-asr-batch-poll-interval`} label="Batch poll interval (s)" value={values.batchPollIntervalSec} onChange={(v) => onChange('batchPollIntervalSec', v)} range={b.batchPollIntervalSec} placeholder="2" />
+        <RangedNumberField id={`${uid}-asr-batch-poll-max-interval`} label="Batch poll max interval (s)" value={values.batchPollMaxIntervalSec} onChange={(v) => onChange('batchPollMaxIntervalSec', v)} range={b.batchPollMaxIntervalSec} placeholder="15" />
+        <RangedNumberField id={`${uid}-asr-batch-deadline-margin`} label="Batch deadline margin (s)" value={values.batchDeadlineMarginSec} onChange={(v) => onChange('batchDeadlineMarginSec', v)} range={b.batchDeadlineMarginSec} placeholder="15" />
       </div>
       <Field id={`${uid}-asr-initial-prompt`} label="Initial prompt">
         <Textarea

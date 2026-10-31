@@ -171,6 +171,22 @@ export type AiModelAsrProfile = {
    * cache for (vLLM `--max-model-len`). A fact about the weights: Whisper's decoder is 448.
    */
   maxModelLen?: number;
+  /**
+   * BUG-058 OD-3 — the async batch job's poll CADENCE (how often to check the vendor job),
+   * not a clinical threshold. Tuning: absent or out of range, the runtime's own constant
+   * stands. Used by the Sarvam batch client today.
+   */
+  batchPollIntervalSec?: number;
+  /** BUG-058 OD-3 — the cap the poll interval backs off to, seconds. */
+  batchPollMaxIntervalSec?: number;
+  /** BUG-058 OD-3 — seconds kept back from the job's time budget so the poll deadline fires before the worker's time limit. */
+  batchDeadlineMarginSec?: number;
+  /**
+   * BUG-088 OD-1 — whether this endpoint speaks the OpenAI Realtime WebSocket. Absent =
+   * REST-only (OD-2): a self-hosted OpenAI-compatible server never gets a `/v1/realtime`
+   * connection unless an admin declares it.
+   */
+  supportsRealtime?: boolean;
 }
 
 /** TASK-1010 — the closed vocabulary of {@link AiModelAsrProfile.quantization}. */
@@ -184,6 +200,15 @@ export interface AiModelAsrProfileRange {
   /** Whole numbers only — the engine field is an `int`, so `2.5` is a typo, not a value. */
   readonly integer?: boolean;
 }
+
+/** BUG-058 OD-3 — the async batch poll cadence ranges. */
+export const AI_MODEL_ASR_PROFILE_BATCH_RANGES: Readonly<
+  Record<'batchPollIntervalSec' | 'batchPollMaxIntervalSec' | 'batchDeadlineMarginSec', AiModelAsrProfileRange>
+> = Object.freeze({
+  batchPollIntervalSec: Object.freeze({ min: 1, max: 60 }),
+  batchPollMaxIntervalSec: Object.freeze({ min: 1, max: 300 }),
+  batchDeadlineMarginSec: Object.freeze({ min: 0, max: 300 }),
+});
 
 /** The two window members' ranges. */
 export const AI_MODEL_ASR_PROFILE_WINDOW_RANGES: Readonly<Record<'maxDecodeWindowSec' | 'partialWindowSec', AiModelAsrProfileRange>> =
@@ -411,7 +436,27 @@ export function parseAiModelAsrProfile(raw: unknown): ParsedAiModelAsrProfile {
     else rejected.push('maxModelLen');
   }
 
-  const known = new Set([...Object.keys(AI_MODEL_ASR_PROFILE_WINDOW_RANGES), 'decoding', 'initialPrompt', 'quantization', 'maxModelLen']);
+  // BUG-058 OD-3 / BUG-088 OD-1 — tuning and a capability flag: drop and name a bad value.
+  for (const [key, range] of Object.entries(AI_MODEL_ASR_PROFILE_BATCH_RANGES)) {
+    const value = raw[key];
+    if (value === undefined) continue;
+    if (inRange(value, range)) (profile as Rec)[key] = value;
+    else rejected.push(key);
+  }
+  if (raw.supportsRealtime !== undefined) {
+    if (typeof raw.supportsRealtime === 'boolean') profile.supportsRealtime = raw.supportsRealtime;
+    else rejected.push('supportsRealtime');
+  }
+
+  const known = new Set([
+    ...Object.keys(AI_MODEL_ASR_PROFILE_WINDOW_RANGES),
+    ...Object.keys(AI_MODEL_ASR_PROFILE_BATCH_RANGES),
+    'decoding',
+    'initialPrompt',
+    'quantization',
+    'maxModelLen',
+    'supportsRealtime',
+  ]);
   for (const key of Object.keys(raw)) if (!known.has(key)) rejected.push(key);
   return { profile, rejected };
 }

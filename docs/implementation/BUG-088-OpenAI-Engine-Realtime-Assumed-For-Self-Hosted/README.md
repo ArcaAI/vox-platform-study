@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/88 (nitikdias, 2026-10-23, no labels; assignee dohuta) |
 | Severity | Medium. Only affects a self-hosted OpenAI-compatible endpoint configured under the `OPENAI` format. Official OpenAI and the `vllm` format are unaffected. The session fails to open; no data is lost |
@@ -53,6 +53,11 @@ File order:
 
 Verification: `pnpm stt:test:unit` (new tests green, paste output), `pnpm stt:lint`, `pnpm stt:typecheck`; if the spec changed, `pnpm --filter @arcaai/types build` and the parity contract test; manual check against a local `vllm serve openai/whisper-large-v3-turbo --port 9000` configured as OPENAI format.
 
+## Owner Decisions (orchestrator under owner delegation, 2026-10-31)
+- **OD-1:** the capability is declared on the MODEL, in the same contract as BUG-058 OD-3: optional `supportsRealtime: boolean` on `AiModel._metadata.asr`, carried to `ResolvedAsrSpec.models.asr.metadata.supportsRealtime` → `InferenceConfig.supports_realtime`. No hostname sniffing.
+- **OD-2:** absent → REST-only (safe default). Seeded `true` on the official `openai-gpt4o-transcribe` row so today's official path keeps the Realtime socket. Self-hosted / proxy OPENAI rows stay REST unless an admin turns it on (AiModel edit sheet → ASR defaults → "Supports the OpenAI Realtime WebSocket").
+- **OD-3:** a failed Realtime `open()` does NOT silently degrade to REST: selection stays fail-closed, and the session reaches `create_session`'s existing fallback path as before. A vLLM-served Whisper endpoint should use the `vllm` format (TASK-1021 `VllmEngine`, REST-only by design); Ollama / LocalAI stay OPENAI format with `supportsRealtime` unset.
+
 ## Risks / Open Questions (owner)
 - OD-1: where does "supports Realtime" live (model metadata vs connection vs derived from `base_url` host)? Host sniffing is rejected by the config rules; a declared field needs an admin-console toggle or default.
 - OD-2: default for existing OPENAI rows with a custom `base_url`: assume REST-only (safe, loses the OD-1 realtime path for Azure-OpenAI / proxy users) or assume Realtime (keeps today's behaviour, leaves the bug)? Is any tenant currently relying on a proxied Realtime endpoint? Unknown.
@@ -61,8 +66,16 @@ Verification: `pnpm stt:test:unit` (new tests green, paste output), `pnpm stt:li
 - Reporter's branch and environment are not stated; the cited commit is missing here, so which branch it was observed on is unconfirmed.
 
 ## Implementation Summary
-Not started.
+- `OpenAIEngine.make_streaming_session` (`apps/stt/src/stt/processors/asr_engines.py`) returns `None` unless `inference_config.supports_realtime is True`, so `_probe_duplex_session` registers nothing and the session builds local VAD + the `make_streaming_callable` REST path (`POST {base_url}/audio/transcriptions`). No `session_manager.py` change was needed.
+- Contract: `supportsRealtime` on `AiModelAsrProfile` (parsed strictly: a non-boolean is dropped and named), `AsrSpecModelMetadata` (TS) and its pydantic mirror (`StrictBool`, so `"yes"` is contract drift, not `true`), the spec builder, the admin `AsrProfileRequest` (`@IsBoolean`), and the admin-console ASR defaults form (switch; tri-state so an explicit `false` round-trips and an undeclared one stays absent). Shared with BUG-058 OD-3 (the batch poll cadence fields).
+- Seed: `openai-gpt4o-transcribe` → `metaData.asr.supportsRealtime: true`; `sarvam-saaras-v4` → the OD-3 cadence. A re-seed upserts `metaData` on existing rows.
+- Tests: `apps/stt/tests/unit/test_bug088_od3_model_capabilities.py` (REST-only custom `base_url` → no duplex session and the factory is never called; declared → duplex session; REST callable still served; spec → `InferenceConfig` mapping; strict-bool drift; Sarvam cadence from the model with constants as the floor). TS: `asr-model-profile.bug088-od3.test.ts`, `aiModel.asr-profile.bug088-od3.test.ts`, `asr-defaults-fields.bug088-od3.test.ts`, parity fixture case `cloudBatchCadenceAndRealtime` + assertion, seed assertions.
+- RED: Python `9 failed, 1 passed` (incl. `assert <MagicMock name='make_openai_duplex_session()'> is None` — the bug reproduced); types `4` failed; DTO `5` failed against the original DTO; admin form `3` failed; seed `expected { maxDecodeWindowSec: 30 } to match object { batchPollIntervalSec: 2, … }`.
+- Not done: a manual check against a live `vllm serve` / Ollama server configured as OPENAI format.
+
+
 
 ## Change History
 
 - 2026-10-30: created from GitHub issue #88 (read-only investigation).
+- 2026-10-31: OD-1..OD-3 decided (orchestrator under owner delegation); `supportsRealtime` model capability implemented with BUG-058 OD-3 in one contract change; status Review.

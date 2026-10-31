@@ -141,6 +141,14 @@ def _resolve_chunking(config: Any) -> tuple[float, int, int]:
     return chunk_length_s, int(default.stride_length_sec[0]), int(default.stride_length_sec[1])
 
 
+def _model_seconds(config: Any, field: str, default: float) -> float:
+    """BUG-058 OD-3 — a model-declared cadence value, or ``default`` when absent / not numeric."""
+    value = getattr(config, field, None)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return float(value)
+    return default
+
+
 def _sarvam_needs_whole_file(model: Any, config: Any) -> bool:
     """BUG-058 — should a Sarvam job skip per-VAD-segment calls and send the whole file?
 
@@ -2265,7 +2273,16 @@ class BatchTranscriptionService:
                 deadline_s=job_context.job_time_remaining(
                     float(get_settings().transcription_timeout_seconds)
                 )
-                - sarvam_batch.DEADLINE_MARGIN_S,
+                - _model_seconds(
+                    config, "batch_deadline_margin_sec", sarvam_batch.DEADLINE_MARGIN_S
+                ),
+                # BUG-058 OD-3 — the model's own cadence; the named constants are the floor.
+                poll_initial_s=_model_seconds(
+                    config, "batch_poll_interval_sec", sarvam_batch.POLL_INITIAL_S
+                ),
+                poll_max_s=_model_seconds(
+                    config, "batch_poll_max_interval_sec", sarvam_batch.POLL_MAX_S
+                ),
             )
         if progress_callback:
             progress_callback(1.0)
