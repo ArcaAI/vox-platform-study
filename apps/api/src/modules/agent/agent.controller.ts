@@ -117,7 +117,7 @@ import {
 } from './agent-run.service';
 import { AgentRunGuardrailBlockedError, AgentRunStreamFailedError } from './agent-run-guardrail';
 import { AgentTextStreamReader } from './agent-text-stream';
-import { persistSpeechBlob, type SpeechBlobFormat } from './tts-blob-delivery';
+import { compactSpeechMetrics, persistSpeechBlob, type SpeechBlobFormat } from './tts-blob-delivery';
 import { AgentTranscriptionRequest } from './dto/agent-transcription.request';
 
 /** Plain interfaces (not class-validator DTOs) so the global pipe passes the body through; TIER 3 validation runs against the agent's own `inputSchema`. */
@@ -1611,9 +1611,24 @@ export class AgentController {
           durationMs: reportedSeconds === null ? null : Math.round(reportedSeconds * 1000),
         },
       );
+      // TASK-1114 OD-11 / AC-15 — the `X-Tts-*` facts this gateway already read, on the answer.
+      const metrics = compactSpeechMetrics({
+        ttfaMs: positiveNumber(upstream.headers['x-tts-ttfa-ms']),
+        synthesisMs,
+        audioSeconds: reportedSeconds,
+        characters: positiveNumber(upstream.headers['x-tts-characters']) ?? characters,
+        sampleRate: answer.sampleRate,
+        format: answer.format,
+        device,
+        provider,
+        model: resolved.compiledConfig.model.slug,
+        connectionId,
+        byteSource: reportedByteSource ?? (reportedBytes === null && relayedBytes > 0 ? 'app' : null),
+        responseBytes: reportedBytes ?? (relayedBytes > 0 ? relayedBytes : null),
+      });
       res.setHeader('X-Agent-Slug', resolved.slug);
       res.setHeader('X-Agent-Version-Id', resolved.agentVersionId);
-      res.status(HttpStatus.OK).json(answer);
+      res.status(HttpStatus.OK).json({ ...answer, metrics });
       return;
     }
 
