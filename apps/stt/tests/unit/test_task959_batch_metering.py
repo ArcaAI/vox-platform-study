@@ -186,7 +186,11 @@ class TestTheCloudBatchAdaptersForwardTheirByteCounts:
             ),
         ):
             raw = await service._run_sarvam_inference(
-                SAMPLES, SR, self._cloud_model(AiModelFormat.SARVAM), MagicMock(language="ml")
+                SAMPLES,
+                SR,
+                self._cloud_model(AiModelFormat.SARVAM),
+                # BUG-058 — short audio within the row's sync window takes the REST call.
+                MagicMock(language="ml", max_decode_window_sec=30.0),
             )
 
         assert raw.request_bytes == 4096
