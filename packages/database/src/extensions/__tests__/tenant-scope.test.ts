@@ -182,7 +182,22 @@ describe('TENANT_SCOPED_MODELS allow-list', () => {
     // ConsultationFeedbackDailyRollup, AiActivityRun.
     // +1 (97): TASK-1047 adds `GovernedPromptPiece` — tenant-owned governed-prompt registry row (also SYSTEM-shared-read).
     // +3 (100): TASK-1050 adds `GuardrailEvaluation`, `GuardrailNotice`, `GuardrailPolicyRevision` (never shared-read).
-    expect(TENANT_SCOPED_MODELS.size).toBe(100);
+    // +2 (102): TASK-1102 (`78f79aeda`) adds `DnaHouseStyle` (DEPARTMENT/TENANT-owned house style,
+    // PHI ciphertext) and `DocumentTemplateAssignment` (per-scope template preference). Both are
+    // tenant-owned rows, never SYSTEM-shared-read (TASK-1110 found the list grew but this count did not).
+    expect(TENANT_SCOPED_MODELS.size).toBe(102);
+  });
+
+  it('TASK-1102 — scopes DnaHouseStyle + DocumentTemplateAssignment reads and never widens them to SYSTEM', async () => {
+    const cfg = captureExtensionConfig({ getTenantId: () => 'tenant-a', isSuperAdmin: () => false });
+    for (const model of ['DnaHouseStyle', 'DocumentTemplateAssignment']) {
+      expect(TENANT_SCOPED_MODELS.has(model), model).toBe(true);
+      expect(SYSTEM_SHARED_READ_MODELS.has(model), `${model} must not be SYSTEM-shared-read`).toBe(false);
+      const query = vi.fn().mockResolvedValue([]);
+      await cfg.query.$allModels.findMany!({ model, args: { where: { resourceStatus: 'ENABLED' } }, query });
+      // The caller's tenant is injected; a row of any other tenant (SYSTEM included) cannot match.
+      expect(query).toHaveBeenCalledWith({ where: { resourceStatus: 'ENABLED', tenantId: 'tenant-a' } });
+    }
   });
 
   it('TASK-1050 — scopes the three guardrail models and never widens them to SYSTEM', () => {
