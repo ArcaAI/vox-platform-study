@@ -284,8 +284,13 @@ describe('GET …/events — run protocol v2 over SSE', () => {
     await flush();
     const res = fakeRes();
     await controller.runEvents('scribe', runId, { headers: { 'last-event-id': '3' }, query: {} } as never, res as never);
-    const seqs = frames(res).map((frame) => (frame.kind === 'event' ? frame.event.seq : -1));
-    expect(seqs).toEqual([4, 5]);
+    const parsed = frames(res);
+    const seqs = parsed.map((frame) => (frame.kind === 'event' ? frame.event.seq : -1));
+    // TASK-1114 OD-6 — the run's admin model events share the seq space and are dropped on this plane,
+    // so the public resume skips their seqs: what follows seq 3 is the last two PUBLIC events.
+    expect(parsed.map((frame) => (frame.kind === 'event' ? frame.event.type : null))).toEqual(['node.completed', 'run.completed']);
+    expect(seqs.every((seq) => seq > 3)).toBe(true);
+    expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
   });
 
   it('answers run.resync { cursor_invalid } for a cursor past the end', async () => {

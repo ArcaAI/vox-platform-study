@@ -238,7 +238,12 @@ describe('POST runs — token frames and guardrail details', () => {
     const deltas = events.filter((event) => event.type === 'output.text.delta').map((event) => (event.data as { text: string }).text);
     expect(deltas).toEqual(['The ', 'note', '.']);
     expect(events.at(-1)).toMatchObject({ type: 'run.completed', data: { tokens: { in: 9, out: 3 }, result: { value: { text: 'The note.' } } } });
-    for (const event of events) expect(runEventProblems(event, { runKind: 'agent', plane: 'public' })).toEqual([]);
+    // TASK-1114 OD-6 — the run also stores its admin model events; each must conform on its own plane.
+    const adminTypes = new Set(['prompt.composed', 'model.request', 'model.response']);
+    for (const event of events) {
+      expect(runEventProblems(event, { runKind: 'agent', plane: adminTypes.has(event.type) ? 'admin' : 'public' })).toEqual([]);
+    }
+    expect(events.filter((event) => adminTypes.has(event.type)).map((event) => event.type)).toEqual(['model.request', 'model.response']);
   });
 
   it('a stream that ends in a block fails the run as GUARDRAIL_BLOCKED with the notices on run.failed', async () => {

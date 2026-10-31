@@ -115,6 +115,7 @@ import { RunEventStreamHub } from '../workflows/run-event-stream-hub';
 import {
   AgentRunService,
   agentRunLinks,
+  type AgentRunModelTarget,
   type AgentRunOutcome,
   type AgentRunSink,
   type AgentRunState,
@@ -224,6 +225,22 @@ const SSE_HEARTBEAT_INTERVAL_MS = 15_000;
  */
 function isTestRunKind(runKind: unknown): boolean {
   return runKind === 'test';
+}
+
+/**
+ * TASK-1114 OD-6 — the run's model call target, known before the call: the agent's resolved primary
+ * model. Funding is derived the same way the ledger derives it (`fundingTier === 'tenant'` ⇒ BYO key).
+ * Without a provider and model there is nothing to name, and the run emits no model events.
+ */
+function agentRunModelTarget(resolved: ResolvedAgent): AgentRunModelTarget | undefined {
+  const { provider, slug } = resolved.compiledConfig.model;
+  if (!provider || !slug) return undefined;
+  return {
+    provider,
+    model: slug,
+    stream: resolved.task === AgentTask.TEXT_GENERATION,
+    fundingTier: resolved.fundingTier === 'tenant' ? 'byok' : 'platform',
+  };
 }
 
 /** TASK-1086 — writes one synchronous invocation to the run ledger once it ended (best effort, once). */
@@ -1096,7 +1113,18 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
       execute = (signal, sink) => this.executeTextStreamed(resolved, tenantId, slug, body, signal, sink);
     } else if (resolved.task === AgentTask.NAMED_ENTITY_RECOGNITION) {
       await this.precheckNer(resolved, tenantId, body);
-      execute = async (signal) => ({ output: (await this.executeNer(resolved, tenantId, slug, body, signal)).output, tokens: { in: 0, out: 0 } });
+      execute = async (signal) => {
+        const answer = await this.executeNer(resolved, tenantId, slug, body, signal);
+        // TASK-1114 OD-6 — the classifier's runtime facts, for the run's admin `model.response`.
+        const call = {
+          provider: answer.provider,
+          model: answer.model,
+          inferenceMs: answer.metrics?.inferenceMs ?? null,
+          device: answer.metrics?.device ?? null,
+          modelVersion: answer.metrics?.modelVersion ?? null,
+        };
+        return { output: answer.output, tokens: { in: 0, out: 0 }, metrics: answer.metrics ?? null, call };
+      };
     } else {
       throw new BadRequestException({
         message: `Agent '${resolved.slug}' is a ${resolved.task} agent; a run applies to TEXT_GENERATION and NAMED_ENTITY_RECOGNITION agents. Use its own route (\`/speech\`, \`/transcriptions\`).`,
@@ -1113,6 +1141,7 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
       idempotencyKey: key,
       principal,
       test: isTestRunKind(runKind),
+      model: agentRunModelTarget(resolved),
       execute,
     });
     return { runId: state.runId, status: state.status, links: agentRunLinks(state.slug, state.runId) };
