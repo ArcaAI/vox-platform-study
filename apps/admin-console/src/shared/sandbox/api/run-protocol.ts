@@ -42,6 +42,7 @@ export const RUN_TRACE_EVENT_TYPES = [
   'transcript.final',
   'prompt.composed',
   'model.request',
+  'model.response',
   'guardrail.inbound',
   'guardrail.outbound',
   'output.validated',
@@ -151,6 +152,36 @@ export interface ModelRequestData {
   parameters?: { temperature?: number; maxTokens?: number };
 }
 
+/**
+ * TASK-1114 — `model.response`: the metrics of ONE settled model call, never its content. `composedPromptId` is
+ * the stored `ComposedPromptRecord.id` (read through `GET admin/composed-prompts/:id`). The media fields are set
+ * only by a TTS / NER call.
+ */
+export interface ModelResponseData {
+  attempt: number;
+  provider: string;
+  model: string;
+  connectionId?: string;
+  fundingTier?: 'byok' | 'platform';
+  outcome: 'ok' | 'error' | 'cancelled';
+  errorCode?: string;
+  finishReason?: string;
+  ttftMs?: number;
+  latencyMs: number;
+  tokens?: RunTokens;
+  costEstimate?: { amount: number; currency: string };
+  requestId?: string;
+  composedPromptId?: string;
+  ttfaMs?: number;
+  audioSeconds?: number;
+  characters?: number;
+  sampleRate?: number;
+  format?: string;
+  device?: string;
+  inferenceMs?: number;
+  modelVersion?: string;
+}
+
 export interface RunEventDataMap {
   'run.started': { kind: 'workflow' | 'agent'; slug: string; versionNumber: number; mode?: string };
   'run.completed': {
@@ -196,6 +227,7 @@ export interface RunEventDataMap {
   'transcript.final': { text: string; utteranceIndex?: number; start?: number; end?: number; speaker?: string; language?: string };
   'prompt.composed': PromptComposedData;
   'model.request': ModelRequestData;
+  'model.response': ModelResponseData;
   'guardrail.inbound': GuardrailEventData;
   'guardrail.outbound': GuardrailEventData;
   'output.validated': { valid: boolean; problems: string[]; field?: string };

@@ -156,6 +156,8 @@ export const ADMIN_RUN_EVENT_TYPES = Object.freeze([
   'transcript.final',
   'prompt.composed',
   'model.request',
+  // TASK-1114 AC-5: one per LLM candidate call, when it settles (ok | error | cancelled).
+  'model.response',
   'guardrail.inbound',
   'guardrail.outbound',
   'output.validated',
@@ -450,9 +452,41 @@ export interface RunEventDataMap {
     readonly stream: boolean;
     readonly parameters?: { readonly temperature?: number; readonly maxTokens?: number };
   };
+  /**
+   * TASK-1114 (frozen W1 contract): the metrics of ONE settled call, never its content. `composedPromptId` is the
+   * stored `ComposedPromptRecord.id` (read through the Prompt Inspector). The media fields (OD-11, OD-12) are set
+   * only by a TTS / NER call; an LLM call never sets them.
+   */
+  'model.response': ModelResponseData;
   'guardrail.inbound': GuardrailEventData;
   'guardrail.outbound': GuardrailEventData;
   'output.validated': { readonly valid: boolean; readonly problems: readonly string[]; readonly field?: string };
+}
+
+/** `model.response` data (TASK-1114) — see {@link RunEventDataMap}. */
+export interface ModelResponseData {
+  readonly attempt: number;
+  readonly provider: string;
+  readonly model: string;
+  readonly connectionId?: string;
+  readonly fundingTier?: 'byok' | 'platform';
+  readonly outcome: 'ok' | 'error' | 'cancelled';
+  readonly errorCode?: string;
+  readonly finishReason?: string;
+  readonly ttftMs?: number;
+  readonly latencyMs: number;
+  readonly tokens?: { readonly in: number; readonly out: number };
+  readonly costEstimate?: { readonly amount: number; readonly currency: string };
+  readonly requestId?: string;
+  readonly composedPromptId?: string;
+  readonly ttfaMs?: number;
+  readonly audioSeconds?: number;
+  readonly characters?: number;
+  readonly sampleRate?: number;
+  readonly format?: string;
+  readonly device?: string;
+  readonly inferenceMs?: number;
+  readonly modelVersion?: string;
 }
 
 /**
@@ -873,6 +907,33 @@ export const RUN_EVENT_DATA_SCHEMAS: Readonly<Record<RunEventType, RunEventDataS
       parameters: closed({ temperature: NUM0, maxTokens: INT1 }),
     },
     ['provider', 'model', 'attempt', 'fallback', 'stream'],
+  ),
+  'model.response': closed(
+    {
+      attempt: INT1,
+      provider: STR1,
+      model: STR1,
+      connectionId: STR1,
+      fundingTier: Object.freeze({ type: 'string', enum: Object.freeze(['byok', 'platform']) }),
+      outcome: Object.freeze({ type: 'string', enum: Object.freeze(['ok', 'error', 'cancelled']) }),
+      errorCode: STR1,
+      finishReason: STR1,
+      ttftMs: INT0,
+      latencyMs: INT0,
+      tokens: TOKENS,
+      costEstimate: closed({ amount: NUM0, currency: STR1 }, ['amount', 'currency']),
+      requestId: STR1,
+      composedPromptId: STR1,
+      ttfaMs: INT0,
+      audioSeconds: NUM0,
+      characters: INT0,
+      sampleRate: INT1,
+      format: STR1,
+      device: STR1,
+      inferenceMs: INT0,
+      modelVersion: STR1,
+    },
+    ['attempt', 'provider', 'model', 'outcome', 'latencyMs'],
   ),
   'guardrail.inbound': GUARDRAIL,
   'guardrail.outbound': GUARDRAIL,

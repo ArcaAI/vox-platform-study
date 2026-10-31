@@ -1947,8 +1947,11 @@ async def _run_note_plan_finalizer(
     attempts = plan_attempts(plan, primary_attempt, chain_candidates(fallback))
     # Run protocol v2 only: the admin trace names the composition once and every candidate tried.
     trace = _GenerationTrace(payload) if payload.protocol == 2 and payload.run_id else None
+    # TASK-1114 AC-6 — every plan call gets its own record id; the composition is announced ONCE,
+    # so it names the id of the FIRST call issued (whichever plan call / candidate that is).
+    first_record_id = [composed_prompt_recorder.new_composed_prompt_id()]
     if trace is not None:
-        await trace.composed(composed, 0)
+        await trace.composed(composed, 0, composed_prompt_id=first_record_id[0])
 
     async def _on_attempt(attempt: PlanAttempt, index: int) -> None:
         if trace is not None:
@@ -1987,7 +1990,12 @@ async def _run_note_plan_finalizer(
     ) -> NoteCallResult:
         # TASK-1079 N2-C — the repair puts back what a call lost: the agent's own sampling.
         varied = request.kind == "call"
-        result = await _text_client(settings).generate(
+        record_id = (
+            first_record_id.pop()
+            if first_record_id
+            else composed_prompt_recorder.new_composed_prompt_id()
+        )
+        call = _text_client(settings).generate(
             tenant_id=payload.tenant_id,
             prompt=request.user,
             system_prompt=request.system,
@@ -2028,6 +2036,15 @@ async def _run_note_plan_finalizer(
             # Round 2 — the agent whose composition this plan call sends.
             agent_slug=candidate.slug,
         )
+        result = await _settle_traced(
+            trace,
+            call,
+            index,
+            provider=attempt.provider,
+            model=attempt.model,
+            funding_tier=attempt.funding_tier,
+            composed_prompt_id=record_id,
+        )
         composed_prompt_recorder.record_composed_prompt(
             tenant_id=payload.tenant_id,
             consultation_id=consultation_id,
@@ -2037,6 +2054,7 @@ async def _run_note_plan_finalizer(
             egress=getattr(result, "egress", None),
             system=request.system,
             user=request.user,
+            record_id=record_id,
         )
         known = {notice["noticeId"] for notice in plan_notices}
         fresh = [
@@ -2411,8 +2429,10 @@ async def _run_text_generation(
         system_prompt = composed.system
         user_prompt = composed.user
         streaming = trace is not None and trace.streams_text
+        # TASK-1114 AC-6 — this candidate call's record id, announced before the call.
+        record_id = composed_prompt_recorder.new_composed_prompt_id()
         if trace is not None:
-            await trace.composed(composed, index)
+            await trace.composed(composed, index, composed_prompt_id=record_id)
         _LOGGER.info(
             "core.agent.output_language",
             node_id=payload.node_id,
@@ -2451,39 +2471,47 @@ async def _run_text_generation(
             _text_client(settings).generate_stream if streaming else _text_client(settings).generate
         )
         try:
-            result = await generate(
-                **call_kwargs,
-                tenant_id=payload.tenant_id,
-                prompt=user_prompt,
-                system_prompt=system_prompt or None,
+            result = await _settle_traced(
+                trace,
+                generate(
+                    **call_kwargs,
+                    tenant_id=payload.tenant_id,
+                    prompt=user_prompt,
+                    system_prompt=system_prompt or None,
+                    provider=provider,
+                    model=model,
+                    temperature=generation.get("temperature"),
+                    max_tokens=generation.get("maxTokens"),
+                    top_p=generation.get("topP"),
+                    response_format=wire_format,
+                    # TASK-1035 §5.0 — per CANDIDATE, from ITS deployment kind only; absent ⇒ no
+                    # stamp and text fails closed to cloud.
+                    provider_locality=provider_locality(provider, candidate.model.deployment_kind),
+                    known_phi=known_phi,
+                    # TASK-958 G3 — THIS candidate's own connection. The gateway resolved it from
+                    # the model row's `sourceConnectionId`, so a sibling-bound agent authenticates
+                    # as the account it names; without it the client fell back to a lookup by
+                    # provider NAME, which is the tenant's DEFAULT account for that vendor. Each
+                    # candidate of the chain carries its own, so a fallback does not inherit the
+                    # primary's.
+                    provider_override=candidate.provider_override,
+                    # THIS candidate's reasoning posture (`parameters.generation.reasoning`), else the
+                    # platform default (TASK-1069: reasoning OFF unless the platform raised it).
+                    reasoning=await effective_reasoning(generation.get("reasoning")),
+                    # TASK-1050 — the evaluation record's correlation, and a resolved hold's one-shot
+                    # override (set by the walk only on the node's re-run).
+                    correlation=_guardrail_correlation(payload, step_offset=_LLM_CALL_STEP_OFFSET),
+                    guardrail_override=payload.guardrail_override,
+                    # Round 2 — the agent THIS candidate runs (a fallback names its own). The item the
+                    # output becomes is not known here (it is persisted later, if at all), so no
+                    # `response_items` is guessed.
+                    agent_slug=candidate.slug,
+                ),
+                index,
                 provider=provider,
                 model=model,
-                temperature=generation.get("temperature"),
-                max_tokens=generation.get("maxTokens"),
-                top_p=generation.get("topP"),
-                response_format=wire_format,
-                # TASK-1035 §5.0 — per CANDIDATE, from ITS deployment kind only; absent ⇒ no
-                # stamp and text fails closed to cloud.
-                provider_locality=provider_locality(provider, candidate.model.deployment_kind),
-                known_phi=known_phi,
-                # TASK-958 G3 — THIS candidate's own connection. The gateway resolved it from
-                # the model row's `sourceConnectionId`, so a sibling-bound agent authenticates
-                # as the account it names; without it the client fell back to a lookup by
-                # provider NAME, which is the tenant's DEFAULT account for that vendor. Each
-                # candidate of the chain carries its own, so a fallback does not inherit the
-                # primary's.
-                provider_override=candidate.provider_override,
-                # THIS candidate's reasoning posture (`parameters.generation.reasoning`), else the
-                # platform default (TASK-1069: reasoning OFF unless the platform raised it).
-                reasoning=await effective_reasoning(generation.get("reasoning")),
-                # TASK-1050 — the evaluation record's correlation, and a resolved hold's one-shot
-                # override (set by the walk only on the node's re-run).
-                correlation=_guardrail_correlation(payload, step_offset=_LLM_CALL_STEP_OFFSET),
-                guardrail_override=payload.guardrail_override,
-                # Round 2 — the agent THIS candidate runs (a fallback names its own). The item the
-                # output becomes is not known here (it is persisted later, if at all), so no
-                # `response_items` is guessed.
-                agent_slug=candidate.slug,
+                funding_tier=candidate.funding_tier,
+                composed_prompt_id=record_id,
             )
         except TextGuardrailBlocked as refused:
             # TASK-1050 §9.8.1 — a hold, never a switch (see `_guardrail_hold_result`).
@@ -2521,6 +2549,7 @@ async def _run_text_generation(
             egress=getattr(result, "egress", None),
             system=system_prompt,
             user=user_prompt,
+            record_id=record_id,
         )
 
         if trace is not None:
@@ -2673,12 +2702,88 @@ def _streamed_io(streaming: bool) -> dict[str, Any] | None:
     return {"streamed": ["text"]} if streaming else None
 
 
+def _wire_funding_tier(tier: str | None) -> str | None:
+    """TASK-1114 — the gateway-derived funding tier (``tenant`` | ``platform``) in the
+    ``model.response`` vocabulary (``byok`` | ``platform``); anything else stays absent."""
+    if tier in ("tenant", "byok"):
+        return "byok"
+    return "platform" if tier == "platform" else None
+
+
+def _str1(value: Any) -> str | None:
+    return value[:255] if isinstance(value, str) and value else None
+
+
+def _count(value: Any, *, positive: bool = False) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    if value != value or value in (float("inf"), float("-inf")):
+        return None
+    count = round(value)
+    return count if (count > 0 if positive else count >= 0) else None
+
+
+def _elapsed_ms(started: float) -> int:
+    return max(0, round((perf_counter() - started) * 1000.0))
+
+
+def _response_intent(index: int, call_id: str | None) -> str:
+    # One settle per CALL: a NotePlan issues several calls per candidate, so the call's own id
+    # keeps them apart (the dedupe key already carries the activity attempt).
+    return f"response:{index}:{call_id}" if call_id else f"response:{index}"
+
+
+async def _settle_traced(
+    trace: _GenerationTrace | None,
+    call: Any,
+    index: int,
+    *,
+    provider: str,
+    model: str,
+    funding_tier: str | None,
+    composed_prompt_id: str,
+) -> Any:
+    """TASK-1114 AC-5 — await one candidate call and report its settle exactly once.
+
+    ``call`` is the un-awaited text-service coroutine; its outcome (result or exception) is
+    returned / re-raised unchanged, so the caller's own handling is untouched.
+    """
+    started = perf_counter()
+    try:
+        result = await call
+    except BaseException as exc:
+        if trace is not None:
+            await trace.model_failed(
+                exc,
+                index,
+                provider=provider,
+                model=model,
+                started=started,
+                funding_tier=funding_tier,
+                call_id=composed_prompt_id,
+            )
+        raise
+    if trace is not None:
+        await trace.model_response(
+            result,
+            index,
+            provider=provider,
+            model=model,
+            started=started,
+            funding_tier=funding_tier,
+            composed_prompt_id=composed_prompt_id,
+        )
+    return result
+
+
 class _GenerationTrace:
     """TASK-1038 R6/R8 — what a text generation reports on the run stream (run protocol v2).
 
     Admin: ``prompt.composed`` (layer SIZES only — the content is read through the Prompt
     Inspector), ``model.request`` per candidate, ``guardrail.inbound`` / ``guardrail.outbound``
-    from the text service's report. Public: ``output.text.delta { field: 'text' }`` for a node
+    from the text service's report. TASK-1114 AC-5 — ``model.response`` once per call when it
+    settles (:func:`_settle_traced`); AC-6 — ``prompt.composed`` / ``model.response`` name the
+    call's pre-allocated ``composedPromptId``. Public: ``output.text.delta { field: 'text' }`` for a node
     wired into End or flagged ``stream`` (OD-24), generated with ``stream: true``.
     """
 
@@ -2715,26 +2820,26 @@ class _GenerationTrace:
             dedupe_key=self._key(intent) if intent else None,
         )
 
-    async def composed(self, composed: Any, index: int) -> None:
+    async def composed(
+        self, composed: Any, index: int, composed_prompt_id: str | None = None
+    ) -> None:
         layers = [{"name": name, "chars": chars} for name, chars in composed.layers]
-        await self._append(
-            "prompt.composed",
-            {
-                "layers": layers,
-                "charsTotal": sum(layer["chars"] for layer in layers),
-                "selected": list(composed.selected),
-                "excluded": [
-                    {"key": exclusion.key, "reason": exclusion.reason}
-                    for exclusion in composed.excluded
-                    if exclusion.reason in ("condition_false", "condition_error")
-                ],
-                "blocks": [
-                    {"key": b.key, "chars": b.chars, "truncated": b.truncated}
-                    for b in composed.blocks
-                ],
-            },
-            f"prompt:{index}",
-        )
+        data: dict[str, Any] = {
+            "layers": layers,
+            "charsTotal": sum(layer["chars"] for layer in layers),
+            "selected": list(composed.selected),
+            "excluded": [
+                {"key": exclusion.key, "reason": exclusion.reason}
+                for exclusion in composed.excluded
+                if exclusion.reason in ("condition_false", "condition_error")
+            ],
+            "blocks": [
+                {"key": b.key, "chars": b.chars, "truncated": b.truncated} for b in composed.blocks
+            ],
+        }
+        if composed_prompt_id:
+            data["composedPromptId"] = composed_prompt_id
+        await self._append("prompt.composed", data, f"prompt:{index}")
 
     async def model_request(
         self, provider: str, model: str, index: int, stream: bool, generation: dict[str, Any]
@@ -2756,6 +2861,123 @@ class _GenerationTrace:
         if parameters:
             data["parameters"] = parameters
         await self._append("model.request", data, f"model:{index}")
+
+    async def model_response(
+        self,
+        result: Any,
+        index: int,
+        *,
+        provider: str,
+        model: str,
+        started: float,
+        funding_tier: str | None = None,
+        composed_prompt_id: str | None = None,
+    ) -> None:
+        """TASK-1114 AC-5 — the ``ok`` settle of candidate ``index``, from the TEXT reply.
+
+        Text's ``stats`` win over the flat deprecated fields; a value Text did not report stays
+        absent (never estimated). ``costEstimate`` is never set: the harness prices nothing.
+        """
+        stats = getattr(result, "stats", None)
+        stats = stats if isinstance(stats, dict) else {}
+        usage = getattr(result, "usage", None)
+        usage = usage if isinstance(usage, dict) else {}
+        detail = getattr(result, "usage_detail", None)
+        detail = detail if isinstance(detail, dict) else {}
+        data = self._settle_base(
+            index,
+            provider=_str1(getattr(result, "provider", None)) or provider,
+            model=_str1(getattr(result, "model", None)) or model,
+            outcome="ok",
+            latency_ms=(
+                _count(stats.get("total_ms"), positive=True)
+                or _count(getattr(result, "latency_ms", None), positive=True)
+                or _elapsed_ms(started)
+            ),
+            funding_tier=funding_tier,
+        )
+        finish = _str1(getattr(result, "finish_reason", None)) or _str1(stats.get("stop_reason"))
+        if finish:
+            data["finishReason"] = finish
+        ttft = _count(stats.get("ttft_ms"))
+        if ttft is not None:
+            data["ttftMs"] = ttft
+        tokens_in = _count(usage.get("prompt_tokens"))
+        tokens_out = _count(usage.get("completion_tokens"))
+        if tokens_in is None or tokens_out is None:
+            tokens_in = _count(stats.get("prompt_tokens"))
+            tokens_out = _count(stats.get("predicted_tokens"))
+        if tokens_in is not None and tokens_out is not None:
+            data["tokens"] = {"in": tokens_in, "out": tokens_out}
+        for key, wire in (("connection_id", "connectionId"), ("request_id", "requestId")):
+            value = _str1(detail.get(key))
+            if value:
+                data[wire] = value
+        if composed_prompt_id:
+            data["composedPromptId"] = composed_prompt_id
+        await self._append("model.response", data, _response_intent(index, composed_prompt_id))
+
+    async def model_failed(
+        self,
+        exc: BaseException,
+        index: int,
+        *,
+        provider: str,
+        model: str,
+        started: float,
+        funding_tier: str | None = None,
+        call_id: str | None = None,
+    ) -> None:
+        """TASK-1114 AC-5 — the ``error`` / ``cancelled`` settle of candidate ``index``.
+
+        The code is a fixed one, never the exception's text. No ``composedPromptId``: a record is
+        posted only for a call that served. Never raises — the caller re-raises ``exc``.
+        """
+        import asyncio  # noqa: PLC0415
+
+        try:
+            cancelled = isinstance(exc, asyncio.CancelledError)
+            data = self._settle_base(
+                index,
+                provider=provider,
+                model=model,
+                outcome="cancelled" if cancelled else "error",
+                latency_ms=_elapsed_ms(started),
+                funding_tier=funding_tier,
+            )
+            if not cancelled:
+                data["errorCode"] = (
+                    "GUARDRAIL_BLOCKED"
+                    if isinstance(exc, TextGuardrailBlocked)
+                    else "MODEL_ERROR"
+                    if isinstance(exc, TextServiceError)
+                    else "INTERNAL_ERROR"
+                )
+            await self._append("model.response", data, _response_intent(index, call_id))
+        except Exception:  # noqa: BLE001 — the trace never masks the call's own failure
+            _LOGGER.warning("core.agent.model_response_failed", node_id=self._payload.node_id)
+
+    @staticmethod
+    def _settle_base(
+        index: int,
+        *,
+        provider: str,
+        model: str,
+        outcome: str,
+        latency_ms: int,
+        funding_tier: str | None,
+    ) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "attempt": index + 1,
+            "provider": provider,
+            "model": model,
+            "outcome": outcome,
+            "latencyMs": latency_ms,
+        }
+        tier = _wire_funding_tier(funding_tier)
+        if tier:
+            data["fundingTier"] = tier
+        return data
 
     def delta_sink(self, index: int) -> Any:
         """The ``on_delta`` of candidate ``index``. A fallback candidate that starts streaming
