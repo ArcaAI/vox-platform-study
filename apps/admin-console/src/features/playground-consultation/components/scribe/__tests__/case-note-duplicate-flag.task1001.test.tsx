@@ -52,8 +52,6 @@ function renderSections(sections: DocumentSectionView[]) {
       assurance={null}
       onGenerate={vi.fn()}
       generatePending={false}
-      onApprove={vi.fn()}
-      approvePending={false}
       approved={false}
       documentSections={[{ documentKey: 'soap_note', sections }]}
     />,

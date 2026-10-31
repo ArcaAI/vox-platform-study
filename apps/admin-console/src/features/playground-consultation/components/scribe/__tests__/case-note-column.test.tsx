@@ -48,8 +48,6 @@ function baseProps(overrides: Partial<React.ComponentProps<typeof CaseNoteColumn
     assurance: null,
     onGenerate: vi.fn(),
     generatePending: false,
-    onApprove: vi.fn(),
-    approvePending: false,
     approved: false,
     ...overrides,
   };
@@ -97,27 +95,6 @@ describe('CaseNoteColumn', () => {
     render(<CaseNoteColumn {...baseProps()} />);
     expect(screen.getByText(/follow-up for hypertension/i)).toBeTruthy();
     expect(screen.getByText(/hope-scribe-v2/)).toBeTruthy();
-  });
-
-  it('signs the note via onApprove', () => {
-    const onApprove = vi.fn();
-    render(<CaseNoteColumn {...baseProps({ onApprove })} />);
-    fireEvent.click(screen.getByRole('button', { name: /sign & save/i }));
-    expect(onApprove).toHaveBeenCalledWith({ overrideSafetyFlag: false });
-  });
-
-  it('blocks sign-off behind the safety override, then allows it', () => {
-    const onApprove = vi.fn();
-    const assurance: HarnessAssuranceSnapshot = { claims: [], safetyFlag: true, updatedAt: 'now', closed: true };
-    render(<CaseNoteColumn {...baseProps({ onApprove, assurance })} />);
-
-    const sign = screen.getByRole('button', { name: /sign & save/i }) as HTMLButtonElement;
-    expect(sign.disabled).toBe(true);
-
-    fireEvent.click(screen.getByLabelText(/override safety flag/i));
-    expect(sign.disabled).toBe(false);
-    fireEvent.click(sign);
-    expect(onApprove).toHaveBeenCalledWith({ overrideSafetyFlag: true });
   });
 
   it('hides the manual generate action when the harness owns drafting', () => {
@@ -452,42 +429,6 @@ describe('CaseNoteColumn', () => {
     });
   });
 
-  // click-to-source evidence panel at sign-off.
-  describe('citation evidence panel', () => {
-    const SEGMENTS = [{ id: 'seg-1', idx: 0, t0Ms: 0, t1Ms: 3000, speaker: 'patient', charStart: 0, charEnd: 27 }];
-
-    it('shows cited evidence for a persisted draft', () => {
-      render(<CaseNoteColumn {...baseProps({ citedSegments: SEGMENTS, transcriptText: 'Patient reports chest pain. More.' })} />);
-      expect(screen.getByText('Patient reports chest pain.')).toBeTruthy();
-    });
-
-    it('reports the clicked citation via onSelectCitation', () => {
-      const onSelectCitation = vi.fn();
-      render(<CaseNoteColumn {...baseProps({ citedSegments: SEGMENTS, transcriptText: 'Patient reports chest pain. More.', onSelectCitation })} />);
-      fireEvent.click(screen.getByText('Patient reports chest pain.'));
-      expect(onSelectCitation).toHaveBeenCalledWith(SEGMENTS[0]);
-    });
-
-    it('shows no evidence panel while only the live view is showing (no persisted draft yet)', () => {
-      render(
-        <CaseNoteColumn
-          {...baseProps({
-            draft: null,
-            isRecording: true,
-            citedSegments: SEGMENTS,
-            transcriptText: 'Patient reports chest pain. More.',
-            live: { consultationId: 'c-1', runningSummary: 'Running…', sections: [], entities: [], updatedAt: 'now' },
-          })}
-        />,
-      );
-      expect(screen.queryByLabelText(/cited transcript evidence/i)).toBeNull();
-    });
-
-    it('renders no evidence panel when nothing was cited', () => {
-      render(<CaseNoteColumn {...baseProps()} />);
-      expect(screen.queryByLabelText(/cited transcript evidence/i)).toBeNull();
-    });
-  });
 });
 
 /**

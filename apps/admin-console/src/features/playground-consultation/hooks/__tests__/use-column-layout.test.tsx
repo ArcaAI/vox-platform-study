@@ -48,14 +48,25 @@ afterEach(() => {
 
 describe('useColumnLayout', () => {
   it('loads the persisted layout and reports ready', async () => {
-    settings.list.mockResolvedValue(settingsRow(JSON.stringify({ v: 1, sizes: [30, 40, 30] })));
+    settings.list.mockResolvedValue(settingsRow(JSON.stringify({ v: 1, sizes: [20, 30, 30, 20] })));
 
     const { result } = renderHook(() => useColumnLayout());
     expect(result.current.isReady).toBe(false);
 
     await act(async () => {});
     expect(result.current.isReady).toBe(true);
-    expect(result.current.sizes).toEqual([30, 40, 30]);
+    expect(result.current.sizes).toEqual([20, 30, 30, 20]);
+  });
+
+  it('migrates a stored 3-column layout by splitting the case-note share with Needs attention', async () => {
+    settings.list.mockResolvedValue(settingsRow(JSON.stringify({ v: 1, sizes: [24, 38, 38] })));
+
+    const { result } = renderHook(() => useColumnLayout());
+    await act(async () => {});
+    expect(result.current.sizes).toHaveLength(4);
+    expect(result.current.sizes.slice(0, 2)).toEqual([24, 38]);
+    expect(result.current.sizes[2] + result.current.sizes[3]).toBeCloseTo(38);
+    expect(result.current.sizes.every((size) => size > 0)).toBe(true);
   });
 
   it('falls back to defaults when no row exists', async () => {
@@ -68,8 +79,8 @@ describe('useColumnLayout', () => {
   it.each([
     ['malformed JSON', 'not-json'],
     ['wrong panel count', JSON.stringify({ v: 1, sizes: [50, 50] })],
-    ['non-numeric sizes', JSON.stringify({ v: 1, sizes: ['a', 'b', 'c'] })],
-    ['non-positive sizes', JSON.stringify({ v: 1, sizes: [0, 50, 50] })],
+    ['non-numeric sizes', JSON.stringify({ v: 1, sizes: ['a', 'b', 'c', 'd'] })],
+    ['non-positive sizes', JSON.stringify({ v: 1, sizes: [0, 50, 25, 25] })],
   ])('keeps defaults on %s', async (_label, value) => {
     settings.list.mockResolvedValue(settingsRow(value));
 
@@ -93,8 +104,8 @@ describe('useColumnLayout', () => {
     await act(async () => {});
     expect(result.current.isReady).toBe(true);
 
-    act(() => result.current.persist([20, 45, 35]));
-    expect(result.current.sizes).toEqual([20, 45, 35]);
+    act(() => result.current.persist([20, 45, 35, 10]));
+    expect(result.current.sizes).toEqual([20, 45, 35, 10]);
     expect(settings.updateByKey).not.toHaveBeenCalled();
 
     // The debounced save resolves through a microtask — flush via async act.
@@ -102,7 +113,7 @@ describe('useColumnLayout', () => {
       vi.advanceTimersByTime(700);
     });
     expect(settings.updateByKey).toHaveBeenCalledTimes(1);
-    expect(settings.updateByKey).toHaveBeenCalledWith(SCRIBE_LAYOUT_NAMESPACE, SCRIBE_LAYOUT_KEY, JSON.stringify({ v: 1, sizes: [20, 45, 35] }));
+    expect(settings.updateByKey).toHaveBeenCalledWith(SCRIBE_LAYOUT_NAMESPACE, SCRIBE_LAYOUT_KEY, JSON.stringify({ v: 1, sizes: [20, 45, 35, 10] }));
   });
 
   it('collapses rapid resizes into one trailing save', async () => {
@@ -110,21 +121,21 @@ describe('useColumnLayout', () => {
     await act(async () => {});
     expect(result.current.isReady).toBe(true);
 
-    act(() => result.current.persist([25, 40, 35]));
+    act(() => result.current.persist([25, 40, 35, 10]));
     act(() => {
       vi.advanceTimersByTime(200);
     });
-    act(() => result.current.persist([26, 39, 35]));
+    act(() => result.current.persist([26, 39, 35, 10]));
     act(() => {
       vi.advanceTimersByTime(200);
     });
-    act(() => result.current.persist([28, 37, 35]));
+    act(() => result.current.persist([28, 37, 35, 10]));
     await act(async () => {
       vi.advanceTimersByTime(700);
     });
 
     expect(settings.updateByKey).toHaveBeenCalledTimes(1);
-    expect(settings.updateByKey).toHaveBeenCalledWith(SCRIBE_LAYOUT_NAMESPACE, SCRIBE_LAYOUT_KEY, JSON.stringify({ v: 1, sizes: [28, 37, 35] }));
+    expect(settings.updateByKey).toHaveBeenCalledWith(SCRIBE_LAYOUT_NAMESPACE, SCRIBE_LAYOUT_KEY, JSON.stringify({ v: 1, sizes: [28, 37, 35, 10] }));
   });
 
   it('ignores invalid sizes passed to persist()', async () => {
@@ -148,12 +159,12 @@ describe('useColumnLayout', () => {
     await act(async () => {});
     expect(result.current.isReady).toBe(true);
 
-    act(() => result.current.persist([22, 40, 38]));
+    act(() => result.current.persist([22, 40, 38, 10]));
     await act(async () => {
       vi.advanceTimersByTime(700);
       await Promise.resolve();
     });
 
-    expect(result.current.sizes).toEqual([22, 40, 38]);
+    expect(result.current.sizes).toEqual([22, 40, 38, 10]);
   });
 });
