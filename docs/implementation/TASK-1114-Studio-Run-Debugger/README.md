@@ -330,9 +330,45 @@ An LLM call never sets them. A TTS or NER call sets only its own fields.
 - **Not on this list:** no DB migration; the `gen:*` checks run if the DTOs change OpenAPI.
 
 ## Implementation Summary
-_Not started — awaiting go._
+### W1 — merged into `dev-2.3` 2026-11-01 (local, not pushed)
+| Lane | Merge | What landed |
+|---|---|---|
+| L-PROTO | `9ea1b1029` | Admin-only `model.response` in the harness vocabulary plus all four TS mirrors and the fixture. The harness emits one per call settle. It pre-allocates a uuidv7 `composedPromptId`, puts it on `prompt.composed` and on ok `model.response`, and sends it as the record `id`. Error and cancelled responses carry no id, because no record is written for them. |
+| L-AGENT-RUN | `755d84d7f` | `RecordComposedPromptRequest.id` (idempotent), and the recorder reads the CLS `composedPromptId`. Agent runs (TEXT and NER) emit admin `prompt.composed`, `model.request` and `model.response`; `toPublicRunEvent` drops them on the public plane. The admin trace stream admits `kind=AGENT` runs. |
+| L-TASKS | `e79a5abce` | Draft test for STT, TTS and NER (no more `DRY_RUN_ONLY`), with test-only overrides. `GET admin/audio/transcription-jobs/:id/detail`: segments and words come from `encryptedResultMetadata`, masked by default, and reveal is audited. TTS blob `metrics`. NER keeps assertion, codes and vitals, and `RunMetrics` gains inferenceMs, device, charCount and modelVersion. |
+| L-INSPECTOR | `640a2b80c` | `shared/run-inspector/**`: the fold plus adapters (`fromTaskStream`, `fromTtsBlob`, `fromTranscriptionJobDetail`), header, ARIA span tree, waterfall, span detail tabs, log console, JSON viewer, announcer and `useComposedPrompt`. 58 tests with axe in both themes. Not mounted yet (W2). |
+
+**Orchestrator integration fixes after the merges:**
+- `592a577b0`:
+  - Real `ModelResponseData` and CLS keys in agent-run, plus the async-contract barrel export.
+  - The `workflow_run_trace:` ticket mint also finds agent runs. The console's ticketed SSE for an agent run was a 404 before; there is a new test for it.
+- `24cb003f2`:
+  - Agent runs pass the model target and NER call facts, so failed TEXT runs and NER runs also emit `model.response`.
+  - Two run tests had expected only public events and fixed seqs. They now check each event on its own plane.
+- `7e680eb14`:
+  - The agent barrel exports `AgentDraftTestService` (the gateway typecheck had failed on it).
+  - The Workflow Studio event list categorises and summarises `model.response`.
+- `a591e64c4`: the inspector re-exports the merged type.
+
+**Integration checks run, between waves only:**
+- `pnpm --filter @arcaai/api exec tsc --noEmit` exit 0
+- admin-console `tsc --noEmit` exit 0
+- vox-node and vox `typecheck` exit 0
+- `@arcaai/async-contract` and `@arcaai/applications` build exit 0
+
+**Stage-③ gates NOT RUN yet:** turbo build/lint/test, `harness:test`, e2e, the five API artifacts, and the browser check. Per the owner rule they run once, after the last wave.
+
+**Known follow-ups:**
+- An ASR test job is not flagged as a test, because `TranscriptionJob` has no test flag.
+- The ASR detail's `sampleRate` is never stored.
+- `payload:'expired'` is never emitted for ASR, because nothing purges the ciphertext.
+- Inspector "attempt n/N" counts only the calls seen so far.
 
 ## Change History
+- 2026-11-01: W1 merged into `dev-2.3` in this order: L-PROTO → L-AGENT-RUN → L-INSPECTOR → L-TASKS. L-INSPECTOR went before L-TASKS because it touches only its new folder.
+  - The orchestrator verified each lane's tests itself before merging, and made the integration fixes listed in the Implementation Summary.
+  - The W1 worktrees and branches were removed after merging.
+  - Lane note: L-AGENT-RUN, L-TASKS and L-INSPECTOR ran `vitest related` (wider than "own tests only"). Nothing broke; recorded for the next brief.
 - 2026-10-31: the owner said **go** for W1. Four lanes were launched (opus, medium effort) in sibling worktrees `../hope-v2-task-1114-{proto,agentrun,tasks,inspector}` on branches `task-1114-*` from `e1466ccec`. node_modules are symlinked from the primary; there is no install in the worktrees. Lanes run only their own test files.
 - 2026-10-31: the owner accepted OD-9…OD-13. They are folded in as:
   - AC-13…AC-17
