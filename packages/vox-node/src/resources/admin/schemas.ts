@@ -842,6 +842,12 @@ export interface AsrProfileDecodingRequest {
 }
 
 export interface AsrProfileRequest {
+  /** Async batch jobs: seconds kept back from the job's time budget so the poll deadline fires before the worker's time limit. Absent = the runtime default. */
+  batchDeadlineMarginSec?: number;
+  /** Async batch jobs: first poll interval, seconds. Backs off up to `batchPollMaxIntervalSec`. Absent = the runtime default. */
+  batchPollIntervalSec?: number;
+  /** Async batch jobs: the cap the poll interval backs off to, seconds. Absent = the runtime default. */
+  batchPollMaxIntervalSec?: number;
   /** Recommended decode knobs for this fine-tune. */
   decoding?: AsrProfileDecodingRequest;
   /** The priming prompt this fine-tune was measured with (OD-11) — a per-model property, not an agent-wide truth. */
@@ -854,6 +860,8 @@ export interface AsrProfileRequest {
   partialWindowSec?: number;
   /** How the weights on this row are quantised, for a serving engine that must be told (vLLM `--quantization`). `none` = the checkpoint dtype (`computeType`). A quantised variant is its own registry row. */
   quantization?: 'none' | 'fp8' | 'awq' | 'gptq' | 'int8';
+  /** OPENAI-format models: the endpoint supports the Realtime WebSocket (`/realtime?intent=transcription`). Absent or false = REST-only streaming (local VAD + `POST /audio/transcriptions`). Self-hosted vLLM Whisper should use the `vllm` format instead. */
+  supportsRealtime?: boolean;
 }
 
 export interface AssignDepartmentPromptRequest {

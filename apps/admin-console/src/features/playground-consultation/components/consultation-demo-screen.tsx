@@ -549,8 +549,7 @@ function ScribeWorkspace() {
         ...(options.workflowDefinitionSlug ? { workflowDefinitionSlug: options.workflowDefinitionSlug } : {}),
         ...(options.language ? { language: options.language } : {}),
         ...(options.parentConsultationId ? { parentConsultationId: options.parentConsultationId } : {}),
-        // BUG-069 — cast pending `previousConsultationIds` on the SDK's `OpenSessionInput`.
-        ...(options.previousConsultationIds?.length ? ({ previousConsultationIds: options.previousConsultationIds } as Partial<Parameters<typeof sdkSession.open>[0]>) : {}),
+        ...(options.previousConsultationIds?.length ? { previousConsultationIds: options.previousConsultationIds } : {}),
       });
 
       /**

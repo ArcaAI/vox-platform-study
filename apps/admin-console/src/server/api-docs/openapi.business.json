@@ -3479,6 +3479,24 @@
       },
       "AsrProfileRequest": {
         "properties": {
+          "batchDeadlineMarginSec": {
+            "description": "Async batch jobs: seconds kept back from the job's time budget so the poll deadline fires before the worker's time limit. Absent = the runtime default.",
+            "maximum": 300,
+            "minimum": 0,
+            "type": "number"
+          },
+          "batchPollIntervalSec": {
+            "description": "Async batch jobs: first poll interval, seconds. Backs off up to `batchPollMaxIntervalSec`. Absent = the runtime default.",
+            "maximum": 60,
+            "minimum": 1,
+            "type": "number"
+          },
+          "batchPollMaxIntervalSec": {
+            "description": "Async batch jobs: the cap the poll interval backs off to, seconds. Absent = the runtime default.",
+            "maximum": 300,
+            "minimum": 1,
+            "type": "number"
+          },
           "decoding": {
             "allOf": [
               {
@@ -3519,6 +3537,10 @@
               "int8"
             ],
             "type": "string"
+          },
+          "supportsRealtime": {
+            "description": "OPENAI-format models: the endpoint supports the Realtime WebSocket (`/realtime?intent=transcription`). Absent or false = REST-only streaming (local VAD + `POST /audio/transcriptions`). Self-hosted vLLM Whisper should use the `vllm` format instead.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -24408,6 +24430,14 @@
             "description": "Patient identifier",
             "type": "string"
           },
+          "previousConsultationIds": {
+            "description": "BUG-069 — several previous visits of the same patient for a revisit (at most 5, `parentConsultationId` included). The NEWEST becomes the parent (and is the one closed when it is still open, BUG-009); the others are carried as context references for the pre-summary. Each must be in the caller tenant (404) and of the same patient (400 `PARENT_PATIENT_MISMATCH`); more than 5 is 400 `PREVIOUS_VISITS_TOO_MANY`.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "type": "array"
+          },
           "workflowDefinitionSlug": {
             "description": "Workflow definition slug to govern this consultation, overriding the assignment cascade. Must be one of the tenant's own published, active `consultation`-palette definitions: an invisible slug is 404, a visible-but-unselectable one 403. Honoured on `open` only.",
             "example": "discharge_summary",
@@ -31864,6 +31894,33 @@
         ],
         "type": "object"
       },
+      "StreamReconnectPolicyResponse": {
+        "properties": {
+          "baseDelayMs": {
+            "description": "Wait before the first reconnect attempt (ms); doubles per attempt",
+            "type": "number"
+          },
+          "maxAttempts": {
+            "description": "Reconnect attempts after a socket drop before the client stops and asks for a new session",
+            "type": "number"
+          },
+          "maxDelayMs": {
+            "description": "Longest wait between two reconnect attempts (ms); never below baseDelayMs",
+            "type": "number"
+          },
+          "resumeGraceMs": {
+            "description": "How long the gateway keeps a dropped session resumable (ms)",
+            "type": "number"
+          }
+        },
+        "required": [
+          "maxAttempts",
+          "baseDelayMs",
+          "maxDelayMs",
+          "resumeGraceMs"
+        ],
+        "type": "object"
+      },
       "StreamSessionResponse": {
         "properties": {
           "activeEngine": {
@@ -31912,6 +31969,14 @@
           "maxConcurrent": {
             "description": "Maximum concurrent sessions allowed",
             "type": "number"
+          },
+          "reconnectPolicy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StreamReconnectPolicyResponse"
+              }
+            ],
+            "description": "The reconnect policy for this session, resolved for the caller's tenant (tenant, then platform default). Absent from a gateway that predates it; a client then uses its own defaults."
           },
           "sessionEpochMs": {
             "description": "Epoch ms at session creation; segment times are relative to it",
