@@ -7,6 +7,7 @@
 // keys are bounded (`STT_RECONNECT_POLICY_BOUNDS`, `@arcaai/types`) at write and at resolution.
 
 import { describe, expect, it } from 'vitest';
+import { isTenantVisibleSetting } from '../../../settings-registry/catalog-visibility';
 import { HOPE_SETTINGS_REGISTRY } from '../../../settings-registry/registry';
 import {
   STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
@@ -45,6 +46,20 @@ describe('BUG-066 OD-2 — reconnect policy descriptors', () => {
     expect(descriptor.globalOnly).toBeFalsy();
     expect(descriptor.failMode).toBe('open-to-default');
     expect(descriptor.consumedBy).toBeUndefined();
+  });
+
+  // Stage-③ finding (2026-10-31): `Service Runtime` is a platform-only category in the tenant
+  // catalog (`settings-catalog.controller.test.ts`). The tenant-editable client keys live under the
+  // existing live-transcription category instead, and a tenant admin can actually see them.
+  it.each(CLIENT_KEYS)('%s is in the tenant-visible "STT Streaming" category, not "Service Runtime"', (key) => {
+    const descriptor = HOPE_SETTINGS_REGISTRY.getOrThrow(key);
+    expect(descriptor.category).toBe('STT Streaming');
+    expect(isTenantVisibleSetting(descriptor)).toBe(true);
+  });
+
+  it('no tenant-visible key sits in the platform-only "Service Runtime" category', () => {
+    const leaked = HOPE_SETTINGS_REGISTRY.list().filter((d) => d.category === 'Service Runtime' && isTenantVisibleSetting(d));
+    expect(leaked.map((d) => d.key)).toEqual([]);
   });
 
   it('the resume grace window is PLATFORM-only again (wave-2 review)', () => {

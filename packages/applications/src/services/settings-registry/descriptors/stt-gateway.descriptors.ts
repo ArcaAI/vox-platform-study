@@ -356,7 +356,9 @@ export const STT_GATEWAY_SETTINGS: SettingDescriptor[] = [
     editableBy: 'GlobalSetting',
     globalOnly: false,
     failMode: 'open-to-default',
-    category: 'Service Runtime',
+    // The live-transcription category a TENANT admin sees. Not `Service Runtime`: that category is
+    // platform-only in the tenant catalog (every other key in it is `maxScope: 'system'`).
+    category: 'STT Streaming',
     // Bounded (wave-2 review): `STT_RECONNECT_POLICY_BOUNDS` — the bounds the resolver and both
     // clients clamp to.
     validate: (value: unknown) => sttReconnectPolicyProblem(field, value),
