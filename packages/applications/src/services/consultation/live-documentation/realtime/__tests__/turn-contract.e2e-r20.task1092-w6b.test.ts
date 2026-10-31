@@ -153,37 +153,52 @@ const grounding = (rows: Rows, last: number, labelled = true): TurnGrounding => 
   ...(labelled ? { utterances: rows.slice(0, last + 1).map(([speaker, text]) => ({ speaker, text })) } : {}),
 });
 
-const noteOf = (compiled: typeof NEW_VISIT, bodies: Readonly<Record<string, string>>) =>
-  compiled.sectionKeys.map((key, idx) => ({ title: compiled.checklist[idx]!.title, content: bodies[key] ?? '' }));
+/**
+ * TASK-1110 — a fixture key the template does not declare is a test bug, never a silent drop: after
+ * TASK-1106 renamed the section keys, the stale ones made `noteOf` lose stored text and `parsed`
+ * discard the addition, so "is not written" assertions passed without testing anything.
+ */
+const assertKnownKeys = (compiled: typeof NEW_VISIT, bodies: Readonly<Record<string, string>>) => {
+  const unknown = Object.keys(bodies).filter((key) => !compiled.sectionKeys.includes(key));
+  if (unknown.length > 0) throw new Error(`fixture keys not in the template: ${unknown.join(', ')}`);
+};
+const noteOf = (compiled: typeof NEW_VISIT, bodies: Readonly<Record<string, string>>) => {
+  assertKnownKeys(compiled, bodies);
+  return compiled.sectionKeys.map((key, idx) => ({ title: compiled.checklist[idx]!.title, content: bodies[key] ?? '' }));
+};
 const bodyOf = (compiled: typeof NEW_VISIT, sections: readonly { content?: string }[], key: string) =>
   sections[compiled.sectionKeys.indexOf(key)]!.content ?? '';
 const additions = (bodies: Readonly<Record<string, string>>): ParsedTurn =>
   Object.fromEntries(Object.entries(bodies).map(([key, addition]) => [key, { addition }])) as ParsedTurn;
-const parsed = (compiled: typeof NEW_VISIT, bodies: Readonly<Record<string, string>>): ParsedTurn =>
-  parseTurnJson(
-    JSON.stringify(Object.fromEntries(Object.entries(bodies).map(([key, addition]) => [key, { addition, revision: null, contradiction: null }]))),
-    compiled,
-  ) ?? {};
+const parsed = (compiled: typeof NEW_VISIT, bodies: Readonly<Record<string, string>>): ParsedTurn => {
+  assertKnownKeys(compiled, bodies);
+  return (
+    parseTurnJson(
+      JSON.stringify(Object.fromEntries(Object.entries(bodies).map(([key, addition]) => [key, { addition, revision: null, contradiction: null }]))),
+      compiled,
+    ) ?? {}
+  );
+};
 
 // -- encounter 1 notes (summary.snapshot frames) ----------------------------------------------------
 
 /** 50.5 s (utt-8): the note the 63.7 s flush folded onto. */
 const E1_AT_50: Readonly<Record<string, string>> = {
   presenting_complaints: 'Patient reports being a bit tired.',
-  past_medical_surgical_history:
+  past_medical_and_surgical_history:
     'Earlier record (2026-06-20): Type 2 diabetes, was on metformin 500 mg BD. HbA1c 7.8 %. Advised diet control. Atorvastatin 10 mg HS started. Occasional palpitations reported previously.',
   physical_examination: 'Vitals (HR 88 bpm). BP 152/94 mmHg.',
 };
 
 /** 239.5 s (utt-50): the note the last flush (252.8 s, utt-52) folded onto. */
 const E1_AT_239: Readonly<Record<string, string>> = {
-  risk_factors_exposures: '- Tobacco use: Stopped smoking five years ago.\n\n- Family history of heart disease was denied.',
+  risk_factors_and_exposures: '- Tobacco use: Stopped smoking five years ago.\n\n- Family history of heart disease was denied.',
   family_history: '- Mother had diabetes.',
   presenting_complaints:
     'Patient reports being a bit tired.\n\nPatient reports a tightness in the chest for the last two days. The tightness occurs when climbing stairs to the second floor of their office. It lasts about five minutes and goes away when sitting down. Associated symptoms include feeling a little short of breath and some sweating.',
-  past_medical_surgical_history: E1_AT_50.past_medical_surgical_history!,
+  past_medical_and_surgical_history: E1_AT_50.past_medical_and_surgical_history!,
   treatment_history: 'Current medications: Metformin 500 mg twice a day for diabetes and Atorvastatin ten milligrams at night.',
-  medications_allergies: '- Allergies: Penicillin with a rash.',
+  medications_and_allergies: '- Allergies: Penicillin with a rash.',
   physical_examination: 'Vitals (HR 88 bpm). BP 152/94 mmHg.\n\nHeart sounds are normal, no murmur. The chest is clear on both sides.',
   investigations: 'Ordering an ECG and a troponin blood test today, and an HbA1c for diabetes.',
   plan_of_care:
@@ -240,27 +255,27 @@ describe('R20-2: a symptom the patient denied is not written as present', () => 
 const E2_AT_155: Readonly<Record<string, string>> = {
   patient_identifiers: 'Name: Not stated',
   interval_since_last_visit: '6 minutes',
-  review_of_previous_plan_adherence:
+  review_of_previous_plan_and_adherence:
     'The plan from the previous visit was to order an ECG and a troponin blood test today, and an HbA1c for diabetes. The patient was advised to avoid climbing stairs quickly and heavy exercise until results are available.',
-  presenting_complaints_updates:
+  presenting_complaints_and_updates:
     'The patient reported that the chest tightness since this morning is still present.\n\nA little better. Any tightness at all while walking from the lab to here.',
   clinical_examination_updates: 'BP 146/90 mmHg, HR 82 bpm',
   investigations_compared:
     'The ECG and troponin blood test results were done at the lab. The HbA1c result was also available.\n\nThe ECG was normal with no signs of a heart attack. The troponin result was 12, which is normal. The HbA1c result was 9.2%.',
-  treatment_history_response: 'The patient is on metformin 500 milligrams twice a day for diabetes and Atorvastatin ten milligrams at night.',
-  new_findings_complications: 'The patient confirmed that the tests went smoothly at the lab.',
+  treatment_history_and_response: 'The patient is on metformin 500 milligrams twice a day for diabetes and Atorvastatin ten milligrams at night.',
+  new_findings_and_complications: 'The patient confirmed that the tests went smoothly at the lab.',
   plan_of_care_current:
     "The patient's diabetes is not well controlled due to recent carelessness with sweets. The plan from the previous visit was to order an ECG and a troponin blood test today, and an HbA1c for diabetes.\n\nIncreasing Metformin to 1000mg twice daily, because the sugars are high. Starting amlodipine 5mg once daily, for the blood pressure.",
-  follow_up_monitoring_strategy:
+  follow_up_and_monitoring_strategy:
     'The plan from the previous visit was to order an ECG and a troponin blood test today, and an HbA1c for diabetes.\n\nContinue the aspirin and the atorvastatin as before. Referring the patient for a treadmill stress test next week to check the heart properly.',
-  patient_education_consent:
+  patient_education_and_consent:
     'Some people get mild ankle swelling or dizziness at first. If it is bad, call the clinic Continue the aspirin and the atorvastatin as before.',
 };
 
 describe('stale dose: a later clinician line that changes the dose corrects the note', () => {
   it('utt-41 quiet flush: Treatment History no longer says the patient is on metformin 500 mg', () => {
     const applied = applyTurn(noteOf(REVISIT, E2_AT_155), {}, REVISIT, grounding(E2, 41));
-    const treatment = bodyOf(REVISIT, applied.sections, 'treatment_history_response');
+    const treatment = bodyOf(REVISIT, applied.sections, 'treatment_history_and_response');
     expect(treatment).not.toMatch(/is on metformin 500/i);
     expect(treatment).toMatch(/was on metformin 500 milligrams twice a day/i);
     expect(treatment).toMatch(/Metformin increased to 1000mg twice daily\./);
@@ -270,29 +285,29 @@ describe('stale dose: a later clinician line that changes the dose corrects the 
     );
     // Corrected once: the next flush leaves it alone.
     const again = applyTurn(applied.sections, {}, REVISIT, grounding(E2, 41));
-    expect(again.writes.some((write) => write.sectionKey === 'treatment_history_response')).toBe(false);
+    expect(again.writes.some((write) => write.sectionKey === 'treatment_history_and_response')).toBe(false);
   });
 
   it('a turn that writes the old dose as current after the change is corrected the same way', () => {
     const applied = applyTurn(
-      noteOf(REVISIT, { ...E2_AT_155, treatment_history_response: '' }),
-      additions({ treatment_history_response: 'Current medications: Metformin 500 mg twice a day and Atorvastatin 10 mg at night.' }),
+      noteOf(REVISIT, { ...E2_AT_155, treatment_history_and_response: '' }),
+      additions({ treatment_history_and_response: 'Current medications: Metformin 500 mg twice a day and Atorvastatin 10 mg at night.' }),
       REVISIT,
       grounding(E2, 41),
     );
-    const treatment = bodyOf(REVISIT, applied.sections, 'treatment_history_response');
+    const treatment = bodyOf(REVISIT, applied.sections, 'treatment_history_and_response');
     expect(treatment).toMatch(/Metformin 500 mg twice a day and Atorvastatin 10 mg at night\. Metformin increased to 1000mg twice daily\./);
   });
 
   it('before the doctor changes it, the dose stands as written', () => {
     const applied = applyTurn(noteOf(REVISIT, E2_AT_155), {}, REVISIT, grounding(E2, 19));
-    expect(bodyOf(REVISIT, applied.sections, 'treatment_history_response')).toBe(E2_AT_155.treatment_history_response);
+    expect(bodyOf(REVISIT, applied.sections, 'treatment_history_and_response')).toBe(E2_AT_155.treatment_history_and_response);
   });
 
   it('a past-tense or earlier-record statement of the old dose is not stale', () => {
     const text = 'Earlier record (2026-06-20): Type 2 diabetes, was on metformin 500 mg BD.';
-    const applied = applyTurn(noteOf(REVISIT, { ...E2_AT_155, treatment_history_response: text }), {}, REVISIT, grounding(E2, 41));
-    expect(bodyOf(REVISIT, applied.sections, 'treatment_history_response')).toBe(text);
+    const applied = applyTurn(noteOf(REVISIT, { ...E2_AT_155, treatment_history_and_response: text }), {}, REVISIT, grounding(E2, 41));
+    expect(bodyOf(REVISIT, applied.sections, 'treatment_history_and_response')).toBe(text);
   });
 });
 
@@ -302,18 +317,20 @@ describe('N8/F9 with the speaker labels: the stated advice, review and safety ne
   // advice, the review and the safety net were never written — the gen 7-10 `appended=0` freeze.
   it('reproduction: the same flush without speaker labels writes none of the advice', () => {
     const applied = applyTurn(noteOf(REVISIT, E2_AT_155), {}, REVISIT, grounding(E2, 41, false));
-    const plan = [bodyOf(REVISIT, applied.sections, 'plan_of_care_current'), bodyOf(REVISIT, applied.sections, 'follow_up_monitoring_strategy')].join(
-      '\n',
-    );
+    const plan = [
+      bodyOf(REVISIT, applied.sections, 'plan_of_care_current'),
+      bodyOf(REVISIT, applied.sections, 'follow_up_and_monitoring_strategy'),
+    ].join('\n');
     expect(plan).not.toMatch(/cut down on sweets/);
     expect(plan).not.toMatch(/Review in 4 weeks/);
   });
 
   it('encounter 2, utt-41 quiet flush onto the 155.6 s note', () => {
     const applied = applyTurn(noteOf(REVISIT, E2_AT_155), {}, REVISIT, grounding(E2, 41));
-    const plan = [bodyOf(REVISIT, applied.sections, 'plan_of_care_current'), bodyOf(REVISIT, applied.sections, 'follow_up_monitoring_strategy')].join(
-      '\n',
-    );
+    const plan = [
+      bodyOf(REVISIT, applied.sections, 'plan_of_care_current'),
+      bodyOf(REVISIT, applied.sections, 'follow_up_and_monitoring_strategy'),
+    ].join('\n');
     expect(plan).toMatch(/cut down on sweets and rice, and walk 30 minutes daily on flat ground/);
     expect(plan).toMatch(/use the lift for now/);
     expect(plan).toMatch(/Review in 4 weeks with a fasting sugar/);
@@ -345,9 +362,9 @@ describe('placeholder lead-ins and labelled placeholders are not note text', () 
 
   it.each([
     ['patient_demographics', 'Name: Not stated'],
-    ['personal_reproductive_history', 'Menstrual history: Not discussed.'],
+    ['personal_and_reproductive_history', 'Menstrual history: Not discussed.'],
     ['physical_examination', 'Systemic findings not detailed beyond vitals.'],
-    ['history_of_illness', 'No new history recorded today.'],
+    ['history_of_present_illness', 'No new history recorded today.'],
   ])('%s: "%s" is not written', (key, text) => {
     expect(parsed(NEW_VISIT, { [key]: text })[key]).toBeUndefined();
   });
@@ -357,17 +374,17 @@ describe('placeholder lead-ins and labelled placeholders are not note text', () 
   });
 
   it('a real labelled statement stays', () => {
-    expect(parsed(NEW_VISIT, { risk_factors_exposures: '- Tobacco use: Stopped smoking five years ago.' }).risk_factors_exposures?.addition).toBe(
-      '- Tobacco use: Stopped smoking five years ago.',
-    );
+    expect(
+      parsed(NEW_VISIT, { risk_factors_and_exposures: '- Tobacco use: Stopped smoking five years ago.' }).risk_factors_and_exposures?.addition,
+    ).toBe('- Tobacco use: Stopped smoking five years ago.');
   });
 });
 
 describe('a guidance line used as a label keeps only the clinical part', () => {
   it('"- Drug/contrast allergies: Penicillin with a rash." → "- Allergies: Penicillin with a rash."', () => {
-    expect(parsed(NEW_VISIT, { medications_allergies: '- Drug/contrast allergies: Penicillin with a rash.' }).medications_allergies?.addition).toBe(
-      '- Allergies: Penicillin with a rash.',
-    );
+    expect(
+      parsed(NEW_VISIT, { medications_and_allergies: '- Drug/contrast allergies: Penicillin with a rash.' }).medications_and_allergies?.addition,
+    ).toBe('- Allergies: Penicillin with a rash.');
   });
 });
 
@@ -375,13 +392,13 @@ describe('the orphan "Do not wait." belongs to the safety net', () => {
   it('252.8 s flush: the plan carries the whole net, Education does not get "Do not wait." alone', () => {
     const applied = applyTurn(
       noteOf(NEW_VISIT, E1_AT_239),
-      additions({ plan_of_care: 'Very important if the chest pain comes at rest.', patient_education_consent: 'Do not wait.' }),
+      additions({ plan_of_care: 'Very important if the chest pain comes at rest.', patient_education_and_consent: 'Do not wait.' }),
       NEW_VISIT,
       grounding(E1, 52),
     );
     const plan = bodyOf(NEW_VISIT, applied.sections, 'plan_of_care');
     expect(plan).toMatch(/go straight to the emergency department; do not wait\./);
-    expect(bodyOf(NEW_VISIT, applied.sections, 'patient_education_consent')).not.toMatch(/Do not wait/);
+    expect(bodyOf(NEW_VISIT, applied.sections, 'patient_education_and_consent')).not.toMatch(/Do not wait/);
   });
 
   it('a later "Do not wait." alone is not written beside a stored net that carries it', () => {
@@ -389,20 +406,20 @@ describe('the orphan "Do not wait." belongs to the safety net', () => {
       ...E1_AT_239,
       plan_of_care: `${E1_AT_239.plan_of_care}\n\nAdvised: very important if the chest pain comes at rest; lasts more than 15 minutes, or the patient feels sweaty or faint, go straight to the emergency department; do not wait.`,
     };
-    const applied = applyTurn(noteOf(NEW_VISIT, stored), additions({ patient_education_consent: 'Do not wait.' }), NEW_VISIT, grounding(E1, 52));
-    expect(applied.writes.some((write) => write.sectionKey === 'patient_education_consent')).toBe(false);
+    const applied = applyTurn(noteOf(NEW_VISIT, stored), additions({ patient_education_and_consent: 'Do not wait.' }), NEW_VISIT, grounding(E1, 52));
+    expect(applied.writes.some((write) => write.sectionKey === 'patient_education_and_consent')).toBe(false);
   });
 });
 
 describe('X8 (live): the doctor’s question is not written as content', () => {
   it('81.7 s patch: "Any tightness at all while walking from the lab to here." is dropped; the answer stays', () => {
     const applied = applyTurn(
-      noteOf(REVISIT, { presenting_complaints_updates: 'The patient reported that the chest tightness since this morning is still present.' }),
-      additions({ presenting_complaints_updates: 'A little better. Any tightness at all while walking from the lab to here.' }),
+      noteOf(REVISIT, { presenting_complaints_and_updates: 'The patient reported that the chest tightness since this morning is still present.' }),
+      additions({ presenting_complaints_and_updates: 'A little better. Any tightness at all while walking from the lab to here.' }),
       REVISIT,
       grounding(E2, 17),
     );
-    const complaints = bodyOf(REVISIT, applied.sections, 'presenting_complaints_updates');
+    const complaints = bodyOf(REVISIT, applied.sections, 'presenting_complaints_and_updates');
     expect(complaints).not.toMatch(/Any tightness at all/);
   });
 });

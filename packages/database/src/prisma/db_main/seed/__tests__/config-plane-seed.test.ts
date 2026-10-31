@@ -30,7 +30,7 @@
  * tenant-scoped, SYSTEM-shared for reads, and soft-deleting.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -296,7 +296,7 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
     });
   });
 
-  it('addresses every PLATFORM-RUN self-host engine by its cluster Service name, not a workstation', () => {
+  it('addresses every PLATFORM-RUN self-host engine by its cluster Service name, not a workstation', async () => {
     /*
      * A SYSTEM-tenant row is the PLATFORM default every tenant without an
      * opinion inherits, so its endpoint has to be an address the platform's own
@@ -308,10 +308,19 @@ describe('AiProviderConnection SYSTEM seed rows', () => {
      * `llm:ollama` is deliberately NOT in this list: the platform runs no Ollama
      * and seeds no Ollama model (owner decision 2026-08-17). Its row is the
      * endpoint a BYO tenant overrides, not an engine the platform hosts.
+     *
+     * TASK-1110 — this asserts the PLATFORM default, so the seed-time laptop
+     * override (`SEED_LMSTUDIO_BASE_URL`, set to localhost by `.env.test` for the
+     * native test stack, TASK-869) is cleared and the module re-evaluated.
+     * Reading it from the ambient env made this red locally and green in CI.
      */
+    vi.stubEnv('SEED_LMSTUDIO_BASE_URL', '');
+    vi.resetModules();
+    const { SYSTEM_AI_PROVIDER_CONNECTIONS: platformDefaults } = await import('../17-ai-provider-connection');
+    vi.unstubAllEnvs();
     const PLATFORM_RUN_ENGINES = ['llm:lm-studio', 'llm:vllm', 'llm:llama-cpp'] as const;
     PLATFORM_RUN_ENGINES.forEach((pair) => {
-      const row = SYSTEM_AI_PROVIDER_CONNECTIONS.find((c) => `${c.service}:${c.provider}` === pair);
+      const row = platformDefaults.find((c) => `${c.service}:${c.provider}` === pair);
       expect(row, `${pair} must have a SYSTEM connection row`).toBeDefined();
       expect(row!.baseUrl, `${pair} must carry an endpoint`).toBeTruthy();
       expect(row!.baseUrl, `${pair} must not point the platform default at a workstation`).not.toMatch(
