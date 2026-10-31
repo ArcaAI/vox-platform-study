@@ -24442,11 +24442,10 @@
             "type": "string"
           },
           "previousConsultationIds": {
-            "description": "BUG-069 — several previous visits of the same patient for a revisit (at most 5, `parentConsultationId` included). The NEWEST becomes the parent (and is the one closed when it is still open, BUG-009); the others are carried as context references for the pre-summary. Each must be in the caller tenant (404) and of the same patient (400 `PARENT_PATIENT_MISMATCH`); more than 5 is 400 `PREVIOUS_VISITS_TOO_MANY`.",
+            "description": "BUG-069 — several previous visits of the same patient for a revisit (at most 5, `parentConsultationId` included). The NEWEST becomes the parent (and is the one closed when it is still open, BUG-009); the others are carried as context references for the pre-summary. Each must be in the caller tenant (404) and of the same patient (400 `PARENT_PATIENT_MISMATCH`); more than 5 is 400 `PREVIOUS_VISITS_TOO_MANY` (enforced by the service, `PREVIOUS_VISIT_SELECTION_MAX`; the DTO sets no bound so that code is the one clients get).",
             "items": {
               "type": "string"
             },
-            "maxItems": 5,
             "type": "array"
           },
           "workflowDefinitionSlug": {
