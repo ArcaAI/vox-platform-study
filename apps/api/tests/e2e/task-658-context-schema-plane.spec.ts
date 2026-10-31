@@ -229,8 +229,11 @@ test.describe.serial('Context-schema plane end to end', () => {
    * `consultation_gen_arcaai`, which does not declare this spec's kind, and the whole serial
    * block died on "does not declare a kind".
    *
-   * A departmentless consultation skips the DEPARTMENT tier entirely, so the TENANT-scoped probe
-   * schema below is the one that resolves — which is precisely what these tests are about.
+   * The probe therefore needs a consultation whose department carries NO department-scoped
+   * default schema, so the TENANT-scoped probe schema below is the one that resolves — which is
+   * precisely what these tests are about. TASK-1102 (AC-10) gives every open the doctor's default
+   * department when none is sent, so "departmentless" is no longer reachable for a seeded
+   * clinician; the precondition is asserted on the department's schemas instead.
    */
   let planeConsultationId: string;
 
@@ -255,14 +258,16 @@ test.describe.serial('Context-schema plane end to end', () => {
     const rows = (await schemas.json()) as Array<{ id: string; scope: string; departmentId: string | null; isDefault: boolean }>;
     previousDefaultId = rows.find((row) => row.scope === 'TENANT' && !row.departmentId && row.isDefault)?.id;
 
-    // No `departmentId` — see `planeConsultationId` above.
+    // No `departmentId` sent — the doctor's default department applies (TASK-1102 AC-10).
     const consultation = await request.post('/api/v1/consultations/open', {
       headers: auth(arcaaiDoctorToken),
       data: { patientId: `task675-probe-${Date.now()}` },
     });
-    expect(consultation.status(), 'arcaai_doctor can open a departmentless consultation').toBe(201);
+    expect(consultation.status(), 'arcaai_doctor can open a consultation').toBe(201);
     const opened = await consultation.json();
-    expect(opened.departmentId ?? null, 'the probe consultation must have no department').toBeNull();
+    const departmentId: string | null = opened.departmentId ?? null;
+    const shadowing = rows.filter((row) => row.scope === 'DEPARTMENT' && row.departmentId === departmentId && row.isDefault);
+    expect(shadowing, "the probe consultation's department must carry no department default schema").toEqual([]);
     planeConsultationId = opened.id;
   });
 

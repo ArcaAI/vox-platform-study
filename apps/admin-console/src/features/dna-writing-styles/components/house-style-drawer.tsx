@@ -30,6 +30,11 @@ function isOccError(error: unknown): boolean {
   return error instanceof GatewayError && (error.isVersionConflict || error.isMissingPrecondition);
 }
 
+/** The rules are optional: an empty editor is valid, not "Invalid JSON". */
+function validateOptionalRules(text: string) {
+  return text.trim() === '' ? ({ ok: true } as const) : validateJson(text);
+}
+
 /** Pretty JSON for the editor; `''` when the style carries no rules. */
 function rulesToText(rules: Record<string, unknown> | null | undefined): string {
   return rules ? JSON.stringify(rules, null, 2) : '';
@@ -271,7 +276,14 @@ function HouseStyleForm({
         </div>
         <div className="flex flex-col gap-2">
           <p className="text-sm font-medium">Redaction rules</p>
-          <CodeEditor aria-label="Redaction rules" value={rulesText} onChange={setRulesText} language="json" className="min-h-48" />
+          <CodeEditor
+            aria-label="Redaction rules"
+            value={rulesText}
+            onChange={setRulesText}
+            language="json"
+            validate={validateOptionalRules}
+            className="min-h-48"
+          />
           {rulesInvalid ? (
             <p role="alert" className="text-destructive text-sm">
               Redaction rules are not valid JSON{rulesCheck && !rulesCheck.ok ? `: ${rulesCheck.message}` : ''}

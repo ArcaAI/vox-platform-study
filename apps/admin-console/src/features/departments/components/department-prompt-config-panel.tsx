@@ -135,7 +135,7 @@ function PromptConfigForm({
             {field.key === 'dnaWritingStylePromptId' ? (
               <p className="text-muted-foreground text-xs">
                 Superseded by{' '}
-                <Link href={HOUSE_STYLES_HREF} className="text-foreground hover:underline">
+                <Link href={HOUSE_STYLES_HREF} className="text-foreground underline underline-offset-2">
                   House styles
                 </Link>
                 . This slot is no longer read for new notes; clear it once the department has a house style.
@@ -198,7 +198,7 @@ export function DepartmentPromptConfigPanel({ departmentId, onEdit }: { departme
           </p>
           <p className="text-muted-foreground text-xs">
             Graph-based authoring is moving to{' '}
-            <Link href="/workflow-studio" className="text-foreground inline-flex items-center gap-0.5 hover:underline">
+            <Link href="/workflow-studio" className="text-foreground inline-flex items-center gap-0.5 underline underline-offset-2">
               Workflow Studio
               <IconArrowRight aria-hidden className="size-3" />
             </Link>

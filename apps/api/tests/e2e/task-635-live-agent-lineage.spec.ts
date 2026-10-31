@@ -233,15 +233,13 @@ test.describe.serial('Live agent lineage is frozen for the session (R-N1)', () =
     expect(login, `tenant_admin login (${DEFAULT_TENANT_KEY}) failed`).toBeTruthy();
     token = login!.token;
 
-    const departments = await request.get('/api/v1/admin/departments?take=1', { headers: bearer(token) });
-    expect(departments.status(), 'GET /admin/departments').toBe(200);
-    // List envelopes are not uniform across admin surfaces — some return a bare
-    // array, some the `PaginatedResponse.data` wrapper. Tolerate both (the house
-    // `asArray` idiom, e.g. password-security-hardening.spec.ts) rather than
-    // pinning one shape and failing setup on an unrelated contract detail.
-    const deptList = listOf<{ id: string }>(await departments.json());
-    expect(deptList.length, 'the tenant must have at least one seeded department').toBeGreaterThan(0);
-    departmentId = deptList[0].id;
+    // TASK-1102: a sent department must be one of the caller's own (400 DEPARTMENT_NOT_ASSIGNED
+    // otherwise), so take the caller's primary membership rather than the tenant's first department.
+    const departments = await request.get('/api/v1/users/me/departments', { headers: bearer(token) });
+    expect(departments.status(), 'GET /users/me/departments').toBe(200);
+    const memberships = listOf<{ departmentId: string; isPrimary?: boolean }>(await departments.json());
+    expect(memberships.length, 'the seeded tenant admin must belong to at least one department').toBeGreaterThan(0);
+    departmentId = (memberships.find((m) => m.isPrimary) ?? memberships[0]).departmentId;
 
     // DISCOVER which tier the live chain will report — never provision. Authoring a
     // published definition from an e2e fixture would be a second implementation of the

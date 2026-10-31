@@ -14,9 +14,35 @@ import { HouseStylesTab } from '../house-styles-tab';
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock('@arcaai/ui', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
-  CodeEditor: ({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void; 'aria-label'?: string }) => (
-    <textarea aria-label={rest['aria-label']} value={value} onChange={(event) => onChange(event.target.value)} />
-  ),
+  // Renders the real editor's error text from the `validate` it is given (default: strict JSON).
+  CodeEditor: ({
+    value,
+    onChange,
+    validate,
+    ...rest
+  }: {
+    value: string;
+    onChange: (v: string) => void;
+    validate?: (v: string) => { ok: boolean };
+    'aria-label'?: string;
+  }) => {
+    const ok = validate
+      ? validate(value).ok
+      : (() => {
+          try {
+            JSON.parse(value);
+            return true;
+          } catch {
+            return false;
+          }
+        })();
+    return (
+      <>
+        <textarea aria-label={rest['aria-label']} value={value} onChange={(event) => onChange(event.target.value)} />
+        {ok ? null : <span>Invalid JSON</span>}
+      </>
+    );
+  },
 }));
 
 beforeAll(() => {
@@ -189,6 +215,15 @@ describe('HouseStylesTab', () => {
     expect(within(footer).getByRole('button', { name: 'Cancel' })).toBeDefined();
     expect(within(footer).getByText(/enter a name/i)).toBeDefined();
     expect(within(drawer).getByLabelText(/^Name/).getAttribute('aria-required')).toBe('true');
+  });
+
+  it('the empty, optional redaction rules editor shows no JSON error', async () => {
+    stubFetch([HOSPITAL]);
+    renderWithProviders(<HouseStylesTab />);
+    await screen.findByText('Hospital voice');
+    fireEvent.click(screen.getByRole('button', { name: 'New house style' }));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).queryByText(/Invalid JSON/i)).toBeNull();
   });
 
   it('blocks Save with a visible message when the redaction rules are not valid JSON', async () => {
