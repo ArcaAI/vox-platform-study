@@ -1,12 +1,12 @@
 # TASK-1102 — Tiered personalization: visit-typed document templates and DNA writing style (doctor → department → tenant → default), department workflow sets
 
-**Status:** Review · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-03 (2026-10-26) · **Stories:** US-31 (AC1–AC8), US-32-AC5 · **Implements:** [BUG-032](../BUG-032-Doctor-Dept-Hospital-Template-Fallback/README.md) Option A
+**Status:** Completed · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-03 (2026-10-26) · **Stories:** US-31 (AC1–AC8), US-32-AC5 · **Implements:** [BUG-032](../BUG-032-Doctor-Dept-Hospital-Template-Fallback/README.md) Option A
 
 ## Summary
 **Goal.** One tier resolver chooses both a note's document template and its writing-style profile per consultation. **Template order:** explicit choice (sticky) → doctor (this department, then general) → department row → department workflow's template → tenant row → tenant workflow's template → tenant `isDefault` → built-in SOAP. **Writing-style order:** doctor → department house style → hospital style → skip. A `resolvedFrom` value is stamped on the note.
 **Also:** departments get workflow sets with one default per visit type. The client sends the department at open, falling back to the doctor's default department. A new `DEPARTMENT_ADMIN` role. Personal templates and the cross-tenant style copy come in later waves.
-**Status.** Wave 1 has shipped on `dev-2.3`: W0–W3 plus the W4 review and fix wave, merged 2026-10-31, with a security re-review and one finding fixed. Status: Review.
-**Next step.** The owner confirms completion. Then come the open follow-ups (§Change History 2026-10-31), wave 2 (doctor-authored templates, AC-19) and wave 3 (cross-tenant style copy, AC-20).
+**Status.** Wave 1 has shipped on `dev-2.3`: W0–W3 plus the W4 review and fix wave, merged 2026-10-31, with a security re-review and one finding fixed. Status: Completed (owner confirmed 2026-10-31).
+**Next step.** The open follow-ups (§Change History 2026-10-31), wave 2 (doctor-authored templates, AC-19) and wave 3 (cross-tenant style copy, AC-20).
 
 ## Requirement Analysis
 
@@ -794,3 +794,4 @@ Also: the resolve preview's "Chosen here" label used `text-primary`, which the c
   - **Console pass** (super admin on Global, seeded doctor), both themes, axe WCAG 2.2 AA: Document Templates (catalog, assignments, binding drawer, resolve preview), Departments, DNA writing styles (house styles), Workflow Assignments (set panel), Account, My DNA Writing Style, and Consultation Scribe (note personalization). A department binding was created, resolved ("Department binding — chosen here") and removed through the UI.
   - **Fixed:** the house-style drawer's empty, optional redaction-rules editor showed "Invalid JSON — line 1, column 1" before any input; it now passes an empty-is-valid validator (test pinned). Two in-text links in the department prompt-config panel (House styles, Workflow Studio) were colour-only (axe `link-in-text-block`, 1.82:1); they are now underlined.
   - **Consultation Scribe layout (fixed, owner go-ahead):** the note-personalization panel was a fixed 201px strip that left the case-note body 73px at 1280×800. The provenance chips are now a one-line, truncated summary (full text on hover), and the department and template controls sit behind a "Change" disclosure (`aria-expanded`/`aria-controls`), collapsed by default; an unsent template pick shows as a summary badge. Measured at 1280×800: panel 71px, note body 203px; axe 0 in both states.
+- 2026-10-31 — Owner confirmed completion; status → Completed. BUG-032 closed in the same commit. Re-ran `agentic-policy` and `task-933` with guardrail, harness and text up: still 503, because prompt screening and note generation need an LLM (LM Studio not running locally) and `task-933` also needs STT (:8961) and a harness worker — environment, not code. Archive move waits for the next archive sweep (`docs/archive/**` is off-limits this sprint).

@@ -1,6 +1,6 @@
 # BUG-032 — Case-note template resolution: Doctor -> Department -> Hospital, per visit type
 
-- **Status:** Pending
+- **Status:** Completed
 - **Type:** feature (enhancement, filed as issue #32; ticket file keeps the BUG- prefix by request)
 - **Source:** https://github.com/ArcaAI/project-hope/issues/32 (JayaramNambiar, 2026-10-01; labels `enhancement`, `Knowledge & Agents`, `Clinical`)
 - **Severity:** Medium-High scope (data model + resolver + console UI); no defect
@@ -60,3 +60,4 @@ Not started. Awaiting owner decisions (plan -> OD round -> go).
 ## Change History
 
 - 2026-10-06 — Ticket created from GitHub issue #32 (read-only investigation).
+- 2026-10-31 — Implemented by TASK-1102 (Option A); owner answers to Q1–Q8 recorded there as OD-1..7. Status → Completed.
