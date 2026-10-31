@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Completed (absorbed into TASK-1098 W0/W1) |
 | Type | bugfix / performance investigation |
 | Source | https://github.com/ArcaAI/project-hope/issues/89 (nitikdias, 2026-10-26, labels `bug`, `bug:performance-resource`; assignee dohuta). Issue title says "BRANCH DEV2.2" |
 | Severity | High for the 100-concurrent goal (failures reported beyond about 32 concurrent users), but the root cause is unproven |
@@ -78,3 +78,4 @@ Not started.
 ## Change History
 
 - 2026-10-30: created from GitHub issue #89 (read-only investigation).
+- 2026-10-31: OD-1 decided by the orchestrator under owner delegation: measure first. This ticket is absorbed into TASK-1098 (W0 measures the Redis audio writer against the 32+ concurrent failure; W1 sizes the pool/scale-out only on that evidence). OD-2 (Redis Cluster/Sentinel vs single instance) stays deferred, as TASK-1098 already records. No code change under this ticket; the open reporter questions (environment, failure signature) move to TASK-1098 W0.

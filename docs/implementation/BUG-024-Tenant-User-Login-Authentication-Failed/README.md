@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review |
+| Status | Completed |
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/24 |
 | Reporter / date | JayaramNambiar, 2026-09-30 |
@@ -101,3 +101,4 @@ Verified: the login form label reads "Tenant key or ID (optional for super admin
 |---|---|
 | 2026-10-06 | Created from GitHub issue #24 (read-only triage). |
 - 2026-10-11 — Fixed (OD-1 key or ID, OD-2 400/503); tests, build, lint, live login checks green. Status Review.
+- 2026-10-31 — Closed as Completed by the orchestrator under owner delegation, on the 2026-10-11 cluster verification (§Final Verification, api `0.0.0-dev-2-2.b4c248f9`).
