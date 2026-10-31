@@ -521,10 +521,32 @@ export function isModelCallSpan(span: Span): boolean {
   return CALL_KINDS.has(span.kind);
 }
 
-/** The events that built a span (the Raw tab). */
+/** Every span under `spanId`, depth-first (the span itself excluded). */
+export function descendantsOf(trace: RunTrace, spanId: string): Span[] {
+  const out: Span[] = [];
+  const walk = (id: string) => {
+    for (const child of trace.spans[id]?.children ?? []) {
+      const span = trace.spans[child];
+      if (!span) continue;
+      out.push(span);
+      walk(child);
+    }
+  };
+  walk(spanId);
+  return out;
+}
+
+/** The events that built a span and its descendants (the Raw tab), in seq order. */
 export function eventsOfSpan(trace: RunTrace, span: Span): TraceEnvelope[] {
-  const seqs = new Set(span.seqs);
+  const seqs = new Set([span, ...descendantsOf(trace, span.id)].flatMap((s) => s.seqs));
   return trace.events.filter((event) => seqs.has(event.seq));
+}
+
+/** The first failed leaf-level span (a call, check or validation), else the deepest failed span. */
+export function failingSpanOf(trace: RunTrace): Span | undefined {
+  const order = [trace.spans[trace.rootId]!, ...descendantsOf(trace, trace.rootId)];
+  const failed = order.filter((span) => span.status === 'error');
+  return failed.find((span) => span.kind !== 'run' && span.kind !== 'node' && span.kind !== 'attempt') ?? failed[failed.length - 1];
 }
 
 export function isTerminalTrace(trace: RunTrace): boolean {
