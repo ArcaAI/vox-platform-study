@@ -516,8 +516,10 @@ export const ASR_AGENT_SLUG = 'realtime-transcription';
 /**
  * TASK-1079 D1(a) — the ENGLISH-ONLY ASR agent. ALaaS passes this slug as `agentSlug` when a
  * consultation's `languageMode` is `en`. Seeded like `realtime-transcription` (Global authors,
- * SYSTEM is the promoted copy, tenants receive it through the reference-set clone) but NEVER
- * assigned: the tenant default ASR assignment stays `realtime-transcription`.
+ * SYSTEM is the promoted copy, tenants receive it through the reference-set clone). Never the
+ * DEFAULT assignment — the tenant's unqualified ASR row stays `realtime-transcription` — but since
+ * BUG-064 OD-2 it is assigned under the `language:en` selector, so an English request that names
+ * no agent reaches it too.
  */
 export const EN_ASR_AGENT_SLUG = 'realtime-transcription-en';
 
@@ -1058,7 +1060,7 @@ function catalogue(
       slug: EN_ASR_AGENT_SLUG,
       name: 'Realtime transcription (English)',
       description:
-        'Realtime + batch speech-to-text for English-only consultations on the CTranslate2 faster-whisper large-v3-turbo (int8), energy segmentation (Silero VAD bound but OFF), Cadence punctuation. No fallback chain, no Malayalam code-switching. Selected by name (`agentSlug`), never by default assignment.',
+        'Realtime + batch speech-to-text for English-only consultations on the CTranslate2 faster-whisper large-v3-turbo (int8), energy segmentation (Silero VAD bound but OFF), Cadence punctuation. No fallback chain, no Malayalam code-switching. Selected by name (`agentSlug`) or by the `language:en` assignment selector, never as the default assignment.',
       task: 'SPEECH_TO_TEXT',
       modelSlug: 'faster-whisper-large-v3-turbo-int8',
       fallbackModelSlugs: [],
@@ -1294,6 +1296,13 @@ const assignmentsFor = (tenantId: string, offset: number): SeedAgentAssignment[]
   // nothing depends on this row today — it is what a tenant re-points to change the warm start
   // without editing its graph.
   { id: assignmentId(offset + 5), tenantId, task: 'TEXT_GENERATION', agentSlug: PRE_SUMMARY_AGENT_SLUG, selectorKey: 'phase:pre-summary' },
+  // BUG-064 OD-2 (orchestrator under owner delegation, 2026-10-31) — an English request reaches
+  // the English agent instead of the code-switch fine-tune. `AsrAgentResolverService` tags its
+  // tier-3 cascade `language:<requested mode>` (reversing TASK-1002 OD-3 = 3a), and TASK-884
+  // orders a tier's tagged rows before its untagged one, so every other request — `ml`, `ml-en`,
+  // `auto`, no language — still resolves the unqualified `realtime-transcription` row above.
+  // Cloned into each tenant by the reference set like every other row here.
+  { id: assignmentId(offset + 6), tenantId, task: 'SPEECH_TO_TEXT', agentSlug: EN_ASR_AGENT_SLUG, selectorKey: 'language:en' },
 ];
 
 /**

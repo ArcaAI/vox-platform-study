@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Blocked — OD-1 tuning cannot be shown to address it without a code gate or a reversed owner decision (stopped and reported, 2026-10-31) |
+| Status | In Progress — repeat-loop defect fixed (OD-2); measurement owed before any threshold or VAD change |
 | Type | bugfix |
 | Source | https://github.com/ArcaAI/project-hope/issues/67 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Medium to High. Phantom phrases enter the clinical transcript and later the note; reporter says deterministic on any pause or ambient room noise |
@@ -70,6 +70,8 @@ Verification: `pnpm stt:test:unit`, `pnpm stt:lint`, `pnpm stt:typecheck`, then 
 ## Decisions
 - **OD-1 (orchestrator under owner delegation, 2026-10-31):** tune the agent defaults in `packages/database/src/prisma/db_main/seed/25-agents.ts` (`no_speech_thold` / `logprob_thold` / `energy_veto_enabled` / VAD threshold) instead of adding a code gate; if tuning cannot address it without a code gate, STOP and report with evidence.
 
+- **OD-2 (orchestrator under owner delegation, 2026-10-31, answering the OD-1 stop):** no platform-wide Silero flip without measurement (it would reverse TASK-977 D-1 unmeasured) and no new code gate. Fix the characterised defect instead: the worker-level `collapse_repeats` with the default `RepeatGuardConfig()` must collapse the reported repeat-loop shape that the adapter's `_polish` already collapses. Keep the ticket open as "measurement owed".
+
 ## OD-1 outcome: stopped, reported with evidence (2026-10-31)
 No seed value was changed. Each of the four named knobs, checked against the code on `dev-2.3`:
 
@@ -91,9 +93,17 @@ Characterisation of the reported loop line (`എന്ന് വെച്ചാ�
 4. **Measurement owed before any value:** the scorecard harness on a noise-in-the-room corpus (ST-4 clips are not committed), plus a live 3-minute Playground session with pauses.
 
 ## Implementation Summary
-No code or seed change. Stopped under OD-1 and reported to the orchestrator (2026-10-31).
+- OD-1: no seed change (stopped, see above).
+- OD-2: `apps/stt/src/stt/postprocessing/repeat_guard.py` — `_truncated_tail_loop`, run inside `collapse_repeats` before the allowance scan. It rewinds to the first occurrence an n-gram (n >= 2) loop that reaches the END of the decode with at least `tail_loop_min_copies` (default 2, `0` = off, mapping key `tailLoopMinCopies`) whole copies followed by a copy cut off MID-TOKEN (last token a strict prefix of the expected one). A speaker never stops half-way through a word; a decoder still looping when its window ends does, so the cut-off is the discriminator. The QW-10 (c) allowances (8 repeats for 1-2-grams) are untouched, so clinical repetition survives. The reported line `എന്ന് വെച്ചാൽ നിന്ന് വെച്ചാൽ നിന്ന് വെച്ചാൽ നിന്ന് വെച്ച` → `എന്ന് വെച്ചാൽ നിന്ന്` (finding `വെച്ചാൽ നിന്ന്`, 5 tokens dropped). The guard config has no wire block, so this is a module default with no contract change.
+- Tests: `apps/stt/tests/unit/postprocessing/test_repeat_guard_bug067.py` — the exact reported line (direct and through `StreamingInferenceWorker`), an English cut-off loop, and nine lines that must stay byte-identical (`on the left side of the left side`, `I caught fever it was 104 degree`, `twice a day twice a day`, `metformin 500 mg metformin 500 mg`, `no no no`, `chest pain chest pain chest`, a truncated token mid-text, one copy plus a cut-off). RED: `AssertionError: assert 'എന്ന് വെച്ചാ... നിന്ന് വെച്ച' == 'എന്ന് വെച്ചാൽ നിന്ന്'`; GREEN with the TASK-985 guard suite: `40 passed`.
+
+## Remaining step — measurement owed (ticket stays open)
+1. Record or collect a noise-in-the-room corpus (pauses, ambient noise, a faint second voice; the ST-4 scorecard clips are not committed) and run the streaming scorecard harness on it with the current defaults, logging per-final RMS and VAD probabilities.
+2. A live 3-minute Playground streaming session with pauses on the tenant default agent (Not declared · code-switch), finals inspected.
+3. Only then decide on (a) Silero `vad.enabled` for the realtime agents (reverses TASK-977 D-1, needs the measurement), (b) wiring `energyVeto` (lane D files), or (c) decode thresholds — none is changed until the corpus says which helps without costing quiet speech.
 
 ## Change History
 
 - 2026-10-30: created from GitHub issue #67 (read-only investigation).
 - 2026-10-31: OD-1 recorded; tuning evaluated knob by knob and stopped with evidence (see "OD-1 outcome"). Nothing changed in the seed.
+- 2026-10-31: OD-2 recorded; worker repeat guard rewinds a loop cut off mid-token at the end of a decode. Measurement still owed.

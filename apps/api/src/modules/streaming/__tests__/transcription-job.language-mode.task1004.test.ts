@@ -146,10 +146,23 @@ describe('TASK-1004 — stream session language', () => {
     expect(m.binding.bindSessionMeta).toHaveBeenCalledWith('sess-1', expect.objectContaining({ languageResolution: RECEIPT }));
   });
 
-  it('the language never changes the agent: two modes, the same resolver call shape', async () => {
+  // BUG-064 OD-3 (orchestrator under owner delegation, 2026-10-31) reverses "the language never
+  // changes the agent" for the assignment cascade: with no explicit agent the requested mode is a
+  // `language:<mode>` selector, so an English request can reach a tenant's English ASR row. The
+  // resolver applies it; the controller only forwards the request's own mode.
+  it('BUG-064 — with no explicit agent the requested mode is forwarded to the resolver as its selector input', async () => {
     const { controller, m } = build();
     await controller.createStreamSession({ languageMode: 'ml-en' } as never);
     await controller.createStreamSession({ languageMode: 'en' } as never);
+    expect(m.asrResolver.resolve.mock.calls[0]![0]).toMatchObject({ agentSlug: null, languageMode: 'ml-en' });
+    expect(m.asrResolver.resolve.mock.calls[1]![0]).toMatchObject({ agentSlug: null, languageMode: 'en' });
+  });
+
+  it('an explicit agent never carries the mode to the resolver: two modes, the same call shape', async () => {
+    const { controller, m } = build();
+    await controller.createStreamSession({ agentSlug: 'platform-transcription', languageMode: 'ml-en' } as never);
+    await controller.createStreamSession({ agentSlug: 'platform-transcription', languageMode: 'en' } as never);
     expect(m.asrResolver.resolve.mock.calls[0]).toEqual(m.asrResolver.resolve.mock.calls[1]);
+    expect(m.asrResolver.resolve.mock.calls[0]![0]).not.toHaveProperty('languageMode');
   });
 });

@@ -59,6 +59,10 @@ DEFAULT_LONG_NGRAM_MAX_REPEATS = 3
 #: benefit: a loop of more than six tokens is already caught at a shorter period
 #: (a repeated 8-gram repeats its own 4-gram).
 DEFAULT_MAX_NGRAM = 6
+#: BUG-067 — full copies of an n-gram (n >= 2) that, run to the END of a decode and followed by a
+#: copy cut off MID-TOKEN, mark a loop the decoder was still in when its window ended. Two = the
+#: phrase once, one machine repeat, then the truncated continuation. ``0`` disables the rule.
+DEFAULT_TAIL_LOOP_MIN_COPIES = 2
 
 _WHITESPACE = re.compile(r"\s+")
 #: Characters that belong to the sentence rather than the word. Stripped for the
@@ -93,6 +97,7 @@ class RepeatGuardConfig:
     max_repeats: Mapping[int, int] = field(default_factory=lambda: dict(DEFAULT_MAX_REPEATS))
     long_ngram_max_repeats: int = DEFAULT_LONG_NGRAM_MAX_REPEATS
     stock_phrases: tuple[str, ...] = ()
+    tail_loop_min_copies: int = DEFAULT_TAIL_LOOP_MIN_COPIES
 
     def allowance(self, n: int) -> int:
         if n in self.max_repeats:
@@ -138,6 +143,43 @@ def _normalize_phrase(phrase: str) -> tuple[str, ...]:
     return tuple(_norm(t) for t in _WHITESPACE.split(phrase.strip()) if _norm(t))
 
 
+def _truncated_tail_loop(normed: Sequence[str], cfg: RepeatGuardConfig) -> tuple[int, int, int] | None:
+    """BUG-067 — ``(start, n, copies)`` of a loop the decode was cut off inside, else ``None``.
+
+    Matches only when, from ``start`` to the END of the tokens, an n-gram (n >= 2) appears
+    ``copies >= tail_loop_min_copies`` times back to back and is followed by a PARTIAL copy whose
+    last token is a strict prefix of the n-gram's token at that position (``വെച്ച`` for
+    ``വെച്ചാൽ``). A speaker does not stop half-way through a word; a decoder still looping when
+    its window or token budget runs out does — which is what keeps "twice a day twice a day"
+    (no cut-off copy) and "chest pain chest pain chest" (whole tokens) out of this rule.
+    The earliest start wins, then the shortest period, as in the main scan.
+    """
+    min_copies = int(cfg.tail_loop_min_copies)
+    if min_copies < 2:
+        return None
+    total = len(normed)
+    max_ngram = max(2, int(cfg.max_ngram))
+    for start in range(total):
+        for n in range(2, max_ngram + 1):
+            if start + n * min_copies + 1 > total:
+                break
+            gram = list(normed[start : start + n])
+            if not all(gram):
+                continue
+            copies = 1
+            j = start + n
+            while j + n <= total and list(normed[j : j + n]) == gram:
+                copies += 1
+                j += n
+            tail = list(normed[j:])
+            if copies < min_copies or not 1 <= len(tail) <= n:
+                continue
+            *whole, cut = tail
+            if whole == gram[: len(whole)] and cut and len(cut) < len(gram[len(whole)]) and gram[len(whole)].startswith(cut):
+                return start, n, copies
+    return None
+
+
 def collapse_repeats(
     text: str,
     config: RepeatGuardConfig | None = None,
@@ -168,10 +210,27 @@ def collapse_repeats(
         return text, RepeatGuardReport()
 
     normed = [_norm(t) for t in tokens]
+    findings: list[RepeatFinding] = []
+
+    # BUG-067 — a loop cut off at the end of the decode, rewound to its first occurrence before
+    # the allowance scan (which, by design, lets a short n-gram repeat eight times).
+    tail_loop = _truncated_tail_loop(normed, cfg)
+    if tail_loop is not None:
+        start, n, copies = tail_loop
+        findings.append(
+            RepeatFinding(
+                ngram=" ".join(tokens[start : start + n]),
+                length=n,
+                repeats=copies - 1,
+                dropped_tokens=len(tokens) - (start + n),
+            )
+        )
+        tokens = tokens[: start + n]
+        normed = normed[: start + n]
+
     max_ngram = max(1, min(int(cfg.max_ngram), len(tokens) // 2))
 
     out: list[str] = []
-    findings: list[RepeatFinding] = []
     i = 0
     while i < len(tokens):
         best_n = 0
@@ -258,6 +317,7 @@ def config_from_mapping(raw: Mapping[str, object] | None) -> RepeatGuardConfig |
     long_max = raw.get("longNgramMaxRepeats", raw.get("long_ngram_max_repeats"))
     table_raw = raw.get("maxRepeats", raw.get("max_repeats"))
     stock_raw = raw.get("stockPhrases", raw.get("stock_phrases"))
+    tail_raw = raw.get("tailLoopMinCopies", raw.get("tail_loop_min_copies"))
 
     table: dict[int, int] = dict(base.max_repeats)
     if isinstance(table_raw, Mapping):
@@ -284,4 +344,7 @@ def config_from_mapping(raw: Mapping[str, object] | None) -> RepeatGuardConfig |
         if isinstance(long_max, int) and not isinstance(long_max, bool) and long_max >= 0
         else base.long_ngram_max_repeats,
         stock_phrases=stock,
+        tail_loop_min_copies=int(tail_raw)
+        if isinstance(tail_raw, int) and not isinstance(tail_raw, bool) and tail_raw >= 0
+        else base.tail_loop_min_copies,
     )

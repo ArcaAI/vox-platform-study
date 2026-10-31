@@ -47,7 +47,8 @@ const modelBySlug = (slug: string) => DEFAULT_AI_MODELS.find((model) => model.sl
 
 describe('managed ASR is an add-on, never the platform-funded default', () => {
   describe('the platform-default ASR agent is self-hosted', () => {
-    const assignments = PLATFORM_AGENT_ASSIGNMENTS.filter((assignment) => assignment.task === 'SPEECH_TO_TEXT');
+    // The platform DEFAULT is the unqualified row; BUG-064's `language:en` row is a selector, not a default.
+    const assignments = PLATFORM_AGENT_ASSIGNMENTS.filter((assignment) => assignment.task === 'SPEECH_TO_TEXT' && !assignment.selectorKey);
     const agent = PLATFORM_AGENT_SPECS.find((spec) => spec.slug === assignments[0]?.agentSlug);
 
     it('SYSTEM assigns exactly one SPEECH_TO_TEXT agent, and it is PUBLISHED + active', () => {
