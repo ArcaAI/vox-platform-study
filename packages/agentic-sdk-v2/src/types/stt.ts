@@ -15,7 +15,7 @@
  * @see SDK-206 Gap Analysis — Layer 0 Foundation
  */
 
-import type { AsrSessionWarning } from '@arcaai/types';
+import type { AsrSessionWarning, SttReconnectPolicyShape } from '@arcaai/types';
 import type { LanguageModeId, LanguageResolution } from './language';
 
 /**
@@ -204,6 +204,11 @@ export interface StreamingSessionResponse {
   ticket?: string;
   /** Epoch milliseconds when the stream ticket expires. */
   ticketExpiresAt?: number;
+  /**
+   * BUG-066 OD-2 — the reconnect policy resolved for the caller's tenant. Absent from a gateway that
+   * predates it. Clamped by the client to `STT_RECONNECT_POLICY_BOUNDS` before use.
+   */
+  reconnectPolicy?: SttReconnectPolicyShape;
   /**
    * The RESOLVED ASR pipeline this session opened with. Differs from
    * the requested id whenever the client sent none — the gateway resolves one,

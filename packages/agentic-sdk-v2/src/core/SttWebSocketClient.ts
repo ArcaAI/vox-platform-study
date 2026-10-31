@@ -33,7 +33,12 @@ import type {
   WsTranscriptResult,
   WsTranscriptWirePayload,
 } from '../types/stt';
+import { MAX_TIMER_DELAY_MS, clampSttReconnectPolicy, type SttReconnectPolicyShape } from '@arcaai/types';
+import { AgenticError, type AgenticErrorCode } from '../types/common';
 import type { ISDKLogger } from './logger';
+
+/** BUG-066 — the `AgenticError` codes of a refresh the gateway refused for good (401 / 403 / 404). */
+const DEFINITIVE_REFUSAL_CODES: ReadonlySet<AgenticErrorCode> = new Set<AgenticErrorCode>(['AUTHENTICATION_ERROR', 'FORBIDDEN', 'NOT_FOUND']);
 
 /**
  * TASK-951 — hard ceiling on ONE {@link SttWebSocketClient.setMetadata} object, in bytes of
@@ -124,6 +129,13 @@ export interface WsReconnectOptions {
    * (404-over-403). Everything else is transient.
    */
   isFatalRefreshError?: (error: unknown) => boolean;
+  /**
+   * BUG-066 — the longest a reconnect EPISODE may run, measured from the drop: no attempt starts
+   * at or after it, and `onReconnectFailed` fires instead. Set it to the gateway's resume grace
+   * window (`reconnectPolicy.resumeGraceMs` on the stream-session response): past it the session
+   * is finalized and an attempt can only be refused. Absent ⇒ bounded by `maxAttempts` alone.
+   */
+  maxEpisodeMs?: number;
   // v1-compatibility
   requireTenantClaim?: boolean;
 }
@@ -288,9 +300,10 @@ export class SttWebSocketClient {
   private onGapCb?: (gap: WsGapMessage) => void;
 
   /** Reconnection configuration */
-  private reconnectOptions: Required<Omit<WsReconnectOptions, 'refreshTicket' | 'isFatalRefreshError'>> & {
+  private reconnectOptions: Required<Omit<WsReconnectOptions, 'refreshTicket' | 'isFatalRefreshError' | 'maxEpisodeMs'>> & {
     refreshTicket: (() => Promise<string>) | null;
     isFatalRefreshError: (error: unknown) => boolean;
+    maxEpisodeMs: number | null;
   };
   /** Backpressure configuration. */
   private backpressureOptions: Required<WsBackpressureOptions>;
@@ -298,6 +311,8 @@ export class SttWebSocketClient {
   private droppedFrameCount = 0;
   /** Number of reconnection attempts since last successful connect */
   private reconnectAttempts = 0;
+  /** BUG-066 — when the current reconnect episode began (the drop); `null` outside one. */
+  private reconnectEpisodeStartedAt: number | null = null;
   /** Last URL used for connect (needed for reconnection) */
   private lastUrl: string | null = null;
   /** Last connect options used (needed for reconnection) */
@@ -390,6 +405,10 @@ export class SttWebSocketClient {
       maxDelayMs: reconnect?.maxDelayMs ?? 30_000,
       refreshTicket: reconnect?.refreshTicket ?? null,
       isFatalRefreshError: reconnect?.isFatalRefreshError ?? SttWebSocketClient.isDefinitiveRefusal,
+      maxEpisodeMs:
+        typeof reconnect?.maxEpisodeMs === 'number' && Number.isFinite(reconnect.maxEpisodeMs) && reconnect.maxEpisodeMs > 0
+          ? Math.min(reconnect.maxEpisodeMs, MAX_TIMER_DELAY_MS)
+          : null,
       requireTenantClaim: reconnect?.requireTenantClaim ?? true,
     };
     this.backpressureOptions = {
@@ -1035,6 +1054,31 @@ export class SttWebSocketClient {
   acknowledgeConnection(): void {
     this.isReconnecting = false;
     this.reconnectAttempts = 0;
+    this.reconnectEpisodeStartedAt = null;
+  }
+
+  /**
+   * BUG-066 OD-2 — adopt the reconnect policy the gateway SERVED for this session
+   * (`StreamingSessionResponse.reconnectPolicy`). Every field is clamped to
+   * `STT_RECONNECT_POLICY_BOUNDS` first (a tenant-settable value never schedules a runaway loop
+   * however it arrived), and `resumeGraceMs` becomes the episode deadline (`maxEpisodeMs`).
+   * Takes effect from the next drop.
+   */
+  applyReconnectPolicy(policy: SttReconnectPolicyShape): void {
+    const current = this.reconnectOptions;
+    const clamped = clampSttReconnectPolicy(policy, {
+      maxAttempts: current.maxAttempts,
+      baseDelayMs: current.baseDelayMs,
+      maxDelayMs: current.maxDelayMs,
+      resumeGraceMs: current.maxEpisodeMs ?? MAX_TIMER_DELAY_MS,
+    });
+    this.reconnectOptions = {
+      ...current,
+      maxAttempts: clamped.maxAttempts,
+      baseDelayMs: clamped.baseDelayMs,
+      maxDelayMs: clamped.maxDelayMs,
+      maxEpisodeMs: clamped.resumeGraceMs,
+    };
   }
 
   /** Cancel any pending reconnection timer */
@@ -1045,6 +1089,7 @@ export class SttWebSocketClient {
     }
     this.reconnectAttempts = 0;
     this.isReconnecting = false;
+    this.reconnectEpisodeStartedAt = null;
   }
 
   /**
@@ -1073,11 +1118,28 @@ export class SttWebSocketClient {
       return;
     }
 
-    this.isReconnecting = true;
-    this.reconnectAttempts++;
-    const exponentialDelay = Math.min(this.reconnectOptions.baseDelayMs * Math.pow(2, this.reconnectAttempts - 1), this.reconnectOptions.maxDelayMs);
+    this.reconnectEpisodeStartedAt ??= Date.now();
+    const nextAttempt = this.reconnectAttempts + 1;
+    const exponentialDelay = Math.min(this.reconnectOptions.baseDelayMs * Math.pow(2, nextAttempt - 1), this.reconnectOptions.maxDelayMs);
     const jitter = Math.random() * exponentialDelay * 0.5;
     const delay = Math.round(exponentialDelay + jitter);
+
+    // BUG-066 — an attempt that would START at or after the episode deadline (the gateway's resume
+    // window) can only be refused: the session is finalized by then. End the episode now instead.
+    const { maxEpisodeMs } = this.reconnectOptions;
+    if (maxEpisodeMs !== null && Date.now() - this.reconnectEpisodeStartedAt + delay >= maxEpisodeMs) {
+      this.isReconnecting = false;
+      this.logger?.error('WebSocket reconnection failed — the next attempt would start after the resume window', {
+        operation: 'attemptReconnect',
+        component: 'SttWebSocketClient',
+        attributes: { attempt: nextAttempt, maxEpisodeMs, delayMs: delay },
+      });
+      this.fireReconnectFailed();
+      return;
+    }
+
+    this.isReconnecting = true;
+    this.reconnectAttempts = nextAttempt;
 
     this.logger?.debug(`WebSocket reconnecting in ${delay}ms (attempt ${this.reconnectAttempts}/${this.reconnectOptions.maxAttempts})`, {
       operation: 'attemptReconnect',
@@ -1157,10 +1219,19 @@ export class SttWebSocketClient {
   // Internal
   // =========================================================================
 
-  /** BUG-066 — the default {@link WsReconnectOptions.isFatalRefreshError}: HTTP 401, 403 or 404. */
+  /**
+   * BUG-066 — the default {@link WsReconnectOptions.isFatalRefreshError}: HTTP 401, 403 or 404.
+   *
+   * Two shapes carry that status. The SDK's own refresh path (`StreamingSessionManager` →
+   * `AgenticClient`) throws an `AgenticError` with the status in `context.status` and the bucket in
+   * `code`; a caller's own fetch wrapper (the admin console's `GatewayError`) carries a top-level
+   * `status`. A status, when present, decides; otherwise the `AgenticError` code does.
+   */
   private static isDefinitiveRefusal(error: unknown): boolean {
-    const status = (error as { status?: unknown } | null)?.status;
-    return status === 401 || status === 403 || status === 404;
+    const candidate = error as { status?: unknown; code?: unknown; context?: { status?: unknown } } | null;
+    const status = typeof candidate?.status === 'number' ? candidate.status : candidate?.context?.status;
+    if (typeof status === 'number') return status === 401 || status === 403 || status === 404;
+    return error instanceof AgenticError && DEFINITIVE_REFUSAL_CODES.has(error.code);
   }
 
   /** Fire every reconnect-failed listener, over a copy so a detach mid-fire is safe. */

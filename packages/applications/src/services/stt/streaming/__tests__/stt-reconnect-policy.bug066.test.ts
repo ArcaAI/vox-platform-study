@@ -1,12 +1,13 @@
-// BUG-066 OD-2 (owner decision 2026-10-31) — the client reconnect policy and the resume grace
-// window are GOVERNED configuration on the standard tenant → SYSTEM cascade, resolved by the
-// gateway for the request tenant and served to the client on the stream-session create response.
+// BUG-066 OD-2 (owner decision 2026-10-31) — the client reconnect policy is GOVERNED configuration
+// on the standard tenant → SYSTEM cascade, resolved by the gateway for the request tenant and served
+// to the client on the stream-session create response.
 //
-// Before this, the policy was a literal in the admin console hook (5 / 1 s / 15 s) and the grace
-// window was platform-only, so a tenant on a poor network could neither lengthen its reconnect
-// budget nor the window the gateway holds a dropped session for.
+// Wave-2 review (orchestrator under owner delegation, 2026-10-31): the resume grace window it is
+// served beside is PLATFORM-only (it holds GPU slots shared across tenants), and the three client
+// keys are bounded (`STT_RECONNECT_POLICY_BOUNDS`, `@arcaai/types`) at write and at resolution.
 
 import { describe, expect, it } from 'vitest';
+import { isTenantVisibleSetting } from '../../../settings-registry/catalog-visibility';
 import { HOPE_SETTINGS_REGISTRY } from '../../../settings-registry/registry';
 import {
   STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
@@ -17,16 +18,11 @@ import {
 } from '../../../settings-registry/descriptors/stt-gateway.descriptors';
 import { resolveSttReconnectPolicy } from '../stt-reconnect-policy';
 
-const POLICY_KEYS = [
-  STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
-  STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
-  STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
-  STT_RESUME_GRACE_MS_KEY,
-];
+const CLIENT_KEYS = [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY, STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY, STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY];
 
 /**
- * A `TenantSettingsService.resolve` double with the real cascade semantics: tenant row (when the
- * key is tenant-scoped and a tenant is named) → SYSTEM row → descriptor default.
+ * A `TenantSettingsService.resolve` double with the real cascade semantics: tenant row (only when
+ * the key's `maxScope` admits a tenant and a tenant is named) → SYSTEM row → descriptor default.
  */
 function settingsWith(rows: { system?: Record<string, unknown>; tenants?: Record<string, Record<string, unknown>> }) {
   return {
@@ -42,7 +38,7 @@ function settingsWith(rows: { system?: Record<string, unknown>; tenants?: Record
 }
 
 describe('BUG-066 OD-2 — reconnect policy descriptors', () => {
-  it.each(POLICY_KEYS)('%s is a TENANT-cascaded tuning knob (tenant → SYSTEM), not platform-only', (key) => {
+  it.each(CLIENT_KEYS)('%s is a TENANT-cascaded tuning knob (tenant → SYSTEM)', (key) => {
     const descriptor = HOPE_SETTINGS_REGISTRY.getOrThrow(key);
     expect(descriptor.tier).toBe('global-kv');
     expect(descriptor.dataType).toBe('number');
@@ -52,21 +48,45 @@ describe('BUG-066 OD-2 — reconnect policy descriptors', () => {
     expect(descriptor.consumedBy).toBeUndefined();
   });
 
+  // Stage-③ finding (2026-10-31): `Service Runtime` is a platform-only category in the tenant
+  // catalog (`settings-catalog.controller.test.ts`). The tenant-editable client keys live under the
+  // existing live-transcription category instead, and a tenant admin can actually see them.
+  it.each(CLIENT_KEYS)('%s is in the tenant-visible "STT Streaming" category, not "Service Runtime"', (key) => {
+    const descriptor = HOPE_SETTINGS_REGISTRY.getOrThrow(key);
+    expect(descriptor.category).toBe('STT Streaming');
+    expect(isTenantVisibleSetting(descriptor)).toBe(true);
+  });
+
+  it('no tenant-visible key sits in the platform-only "Service Runtime" category', () => {
+    const leaked = HOPE_SETTINGS_REGISTRY.list().filter((d) => d.category === 'Service Runtime' && isTenantVisibleSetting(d));
+    expect(leaked.map((d) => d.key)).toEqual([]);
+  });
+
+  it('the resume grace window is PLATFORM-only again (wave-2 review)', () => {
+    const descriptor = HOPE_SETTINGS_REGISTRY.getOrThrow(STT_RESUME_GRACE_MS_KEY);
+    expect(descriptor.maxScope).toBe('system');
+    expect(descriptor.globalOnly).toBe(true);
+  });
+
   it('SYSTEM defaults are today’s 5 attempts / 1 s / 15 s cap / 15 s grace — a retiering, not a re-tuning', () => {
     expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY).default).toBe(5);
     expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY).default).toBe(1_000);
     expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY).default).toBe(15_000);
     expect(HOPE_SETTINGS_REGISTRY.getOrThrow(STT_RESUME_GRACE_MS_KEY).default).toBe(15_000);
-    for (const key of POLICY_KEYS)
+    for (const key of [...CLIENT_KEYS, STT_RESUME_GRACE_MS_KEY]) {
       expect(HOPE_SETTINGS_REGISTRY.getOrThrow(key).default).toBe(STT_GATEWAY_DEFAULTS[key as keyof typeof STT_GATEWAY_DEFAULTS]);
+    }
   });
 
-  it.each(POLICY_KEYS)('%s refuses a write that is not a positive integer', (key) => {
+  it.each([
+    [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY, [0, 11, 2.5, -1], [1, 10]],
+    [STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY, [249, 10_001, 0], [250, 10_000]],
+    [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY, [249, 30_001], [250, 30_000]],
+    [STT_RESUME_GRACE_MS_KEY, [0, -1, 1.5, 2 ** 31], [1, 2 ** 31 - 1]],
+  ])('%s refuses out-of-bounds writes and accepts its edges', (key, refused, accepted) => {
     const validate = HOPE_SETTINGS_REGISTRY.getOrThrow(key).validate!;
-    expect(validate(0)).toEqual(expect.any(String));
-    expect(validate(-1)).toEqual(expect.any(String));
-    expect(validate(1.5)).toEqual(expect.any(String));
-    expect(validate(3)).toBeUndefined();
+    for (const value of refused) expect(validate(value), `${key}=${value}`).toEqual(expect.any(String));
+    for (const value of accepted) expect(validate(value), `${key}=${value}`).toBeUndefined();
   });
 });
 
@@ -87,17 +107,21 @@ describe('BUG-066 OD-2 — resolveSttReconnectPolicy', () => {
 
   it("the tenant's own row overrides SYSTEM — and only for that tenant", () => {
     const settings = settingsWith({
-      system: { [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 8, [STT_RESUME_GRACE_MS_KEY]: 30_000 },
-      tenants: { 'tenant-a': { [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 12, [STT_RESUME_GRACE_MS_KEY]: 45_000 } },
+      system: { [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 8 },
+      tenants: { 'tenant-a': { [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 9 } },
     });
     const a = resolveSttReconnectPolicy(settings, 'tenant-a');
-    expect(a.policy.maxAttempts).toBe(12);
-    expect(a.policy.resumeGraceMs).toBe(45_000);
+    expect(a.policy.maxAttempts).toBe(9);
     expect(a.sources.maxAttempts).toBe('tenant');
     // Another tenant still gets the SYSTEM value — a tenant row never leaks across tenants.
-    const b = resolveSttReconnectPolicy(settings, 'tenant-b');
-    expect(b.policy.maxAttempts).toBe(8);
-    expect(b.policy.resumeGraceMs).toBe(30_000);
+    expect(resolveSttReconnectPolicy(settings, 'tenant-b').policy.maxAttempts).toBe(8);
+  });
+
+  it('a tenant row for the PLATFORM-only resume grace window is ignored', () => {
+    const settings = settingsWith({ system: { [STT_RESUME_GRACE_MS_KEY]: 30_000 }, tenants: { 'tenant-a': { [STT_RESUME_GRACE_MS_KEY]: 600_000 } } });
+    const resolved = resolveSttReconnectPolicy(settings, 'tenant-a');
+    expect(resolved.policy.resumeGraceMs).toBe(30_000);
+    expect(resolved.sources.resumeGraceMs).toBe('system');
   });
 
   it('no tenant in context resolves SYSTEM only', () => {
@@ -115,11 +139,28 @@ describe('BUG-066 OD-2 — resolveSttReconnectPolicy', () => {
     expect(resolved.policy.baseDelayMs).toBe(1_000);
   });
 
+  it('a stored value outside the bounds (written before they existed) is clamped, never served raw', () => {
+    const settings = settingsWith({
+      tenants: {
+        'tenant-a': {
+          [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 500,
+          [STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY]: 10,
+          [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY]: 10 ** 9,
+        },
+      },
+    });
+    expect(resolveSttReconnectPolicy(settings, 'tenant-a').policy).toEqual({
+      maxAttempts: 10,
+      baseDelayMs: 250,
+      maxDelayMs: 30_000,
+      resumeGraceMs: 15_000,
+    });
+  });
+
   it('a cap below the base delay is raised to the base — the backoff never shrinks', () => {
     const settings = settingsWith({
       tenants: { 'tenant-a': { [STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY]: 4_000, [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY]: 2_000 } },
     });
-    const resolved = resolveSttReconnectPolicy(settings, 'tenant-a');
-    expect(resolved.policy.maxDelayMs).toBe(4_000);
+    expect(resolveSttReconnectPolicy(settings, 'tenant-a').policy.maxDelayMs).toBe(4_000);
   });
 });

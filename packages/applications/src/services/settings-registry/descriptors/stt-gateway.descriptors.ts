@@ -44,6 +44,7 @@
 // `consultation.realtime.textTimeoutMs`) rather than the `stt.*` pull family, so the two
 // namespaces stay legible.
 
+import { MAX_TIMER_DELAY_MS, sttReconnectPolicyProblem } from '@arcaai/types';
 import { SettingDescriptor } from '../registry.types';
 
 /** The governed gateway→STT session-create budget (ms). */
@@ -113,9 +114,11 @@ export const STT_GATEWAY_DEFAULTS = {
   [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY]: 15_000,
 } as const;
 
-/** BUG-066 OD-2 — refuse a reconnect-policy write that is not a positive integer. */
-function positiveInteger(value: unknown): string | void {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) return 'Must be a positive whole number.';
+/** BUG-066 — the resume grace window is a timer: a positive whole number a `setTimeout` can hold. */
+function graceWindowProblem(value: unknown): string | void {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > MAX_TIMER_DELAY_MS) {
+    return `Must be a whole number from 1 to ${MAX_TIMER_DELAY_MS}.`;
+  }
 }
 
 /**
@@ -239,14 +242,14 @@ export const STT_GATEWAY_SETTINGS: SettingDescriptor[] = [
     tier: 'global-kv',
     dataType: 'number',
     sensitivity: 'internal',
-    // BUG-066 OD-2 (owner, 2026-10-31) — TENANT → SYSTEM, no longer platform-only: a tenant on a
-    // poor network may hold dropped sessions longer (and pays for it in its own concurrency cap).
-    // The client's reconnect budget has to fit inside this window, so they cascade together.
-    maxScope: 'tenant',
+    // PLATFORM-only (BUG-066 wave-2 review, 2026-10-31): an in-grace session holds GPU slots
+    // shared across tenants, so the window is not a tenant preference. It is still SERVED to the
+    // client on session create, which starts no reconnect attempt after it.
+    maxScope: 'system',
     editableBy: 'GlobalSetting',
-    globalOnly: false,
+    globalOnly: true,
     failMode: 'open-to-default',
-    validate: positiveInteger,
+    validate: graceWindowProblem,
     category: 'Service Runtime',
     label: 'STT WS resume grace window (ms)',
     // DEPRECATED ENV OVERRIDE (TASK-985, removed in R4) — same contract as the watermark above.
@@ -255,9 +258,8 @@ export const STT_GATEWAY_SETTINGS: SettingDescriptor[] = [
       'How long a TRANSIENT socket drop keeps the session — its resume buffer, its seq counter and its upstream ' +
       'STT session — alive so the same client can reconnect and continue. The cost of a longer window is real: an ' +
       'in-grace session still holds an upstream STT session, a model pin and a GPU slot, and it counts against the ' +
-      "tenant's concurrency cap for the whole window. Resolved for the session's tenant at the moment the socket " +
-      'drops, so a change reaches the next disconnect. Also served to the client on session create, which sizes its ' +
-      'reconnect attempts to it.',
+      "tenant's concurrency cap for the whole window. Resolved at the moment the socket drops, so a change reaches " +
+      'the next disconnect. Also served to the client on session create: no reconnect attempt starts after it.',
     default: STT_GATEWAY_DEFAULTS[STT_RESUME_GRACE_MS_KEY],
   },
   {
@@ -323,6 +325,7 @@ export const STT_GATEWAY_SETTINGS: SettingDescriptor[] = [
     [
       {
         key: STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
+        field: 'maxAttempts',
         label: 'Live transcription: client reconnect attempts',
         description:
           'How many times a live-transcription client tries to reconnect after its socket drops before it stops and ' +
@@ -332,17 +335,19 @@ export const STT_GATEWAY_SETTINGS: SettingDescriptor[] = [
       },
       {
         key: STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
+        field: 'baseDelayMs',
         label: 'Live transcription: client reconnect base delay (ms)',
         description:
           'The wait before the first reconnect attempt; each later attempt doubles it (plus up to 50 % jitter), up to ' + 'the reconnect delay cap.',
       },
       {
         key: STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
+        field: 'maxDelayMs',
         label: 'Live transcription: client reconnect delay cap (ms)',
         description: 'The longest wait between two reconnect attempts. A value below the base delay is treated as the base delay.',
       },
     ] as const
-  ).map((entry): SettingDescriptor => ({
+  ).map(({ field, ...entry }): SettingDescriptor => ({
     ...entry,
     tier: 'global-kv',
     dataType: 'number',
@@ -351,8 +356,12 @@ export const STT_GATEWAY_SETTINGS: SettingDescriptor[] = [
     editableBy: 'GlobalSetting',
     globalOnly: false,
     failMode: 'open-to-default',
-    category: 'Service Runtime',
-    validate: positiveInteger,
+    // The live-transcription category a TENANT admin sees. Not `Service Runtime`: that category is
+    // platform-only in the tenant catalog (every other key in it is `maxScope: 'system'`).
+    category: 'STT Streaming',
+    // Bounded (wave-2 review): `STT_RECONNECT_POLICY_BOUNDS` — the bounds the resolver and both
+    // clients clamp to.
+    validate: (value: unknown) => sttReconnectPolicyProblem(field, value),
     default: STT_GATEWAY_DEFAULTS[entry.key],
   })),
   // ── TASK-992 — batch-job crash recovery ────────────────────────────────────

@@ -23,6 +23,8 @@ export * from './agent.js';
 // TASK-861 — the gateway-resolved ASR runtime contract (gateway → apps/stt), replacing AsrPipeline.configYaml.
 export * from './asr-spec.js';
 export * from './asr-degradation.js';
+// BUG-066 — the live-transcription reconnect policy shape and its bounds, shared by the gateway and both SDKs.
+export * from './stt-reconnect-policy.js';
 
 // TASK-934 — the per-model ASR decode profile (`AiModel._metadata.asr`) the spec builder folds in.
 export * from './asr-model-profile.js';
