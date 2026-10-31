@@ -301,6 +301,8 @@ class SafetyAnalyzer:
         issues: list[str] = []
         safe = True
         ran_something = False
+        #: A REAL model score backing the verdict (PII span confidence), else None.
+        score: float | None = None
 
         tasks: Any = self.policy.tasks_for(guardrail_type)
         if self._injection is not None:
@@ -337,7 +339,16 @@ class SafetyAnalyzer:
             ran_something = True
             if entities:
                 safe = False
-                issues.append("pii_detected")
+                # Name the label that fired (BUG-061) so a reader can see WHY; the spans
+                # themselves are untouched, so `/guardrail/redact` is unaffected.
+                issues.extend(f"pii_detected:{entity.label}" for entity in entities)
+                span_scores = [
+                    float(entity.score)
+                    for entity in entities
+                    if isinstance(getattr(entity, "score", None), (int, float))
+                ]
+                if span_scores:
+                    score = max(span_scores)
 
         if not ran_something:
             # A verdict nothing computed is not a pass.
@@ -354,6 +365,11 @@ class SafetyAnalyzer:
             # inventing a number: 1.0 when the taxonomy ran clean, 0.0 when it
             # flagged. The verdict, not the number, is what callers gate on.
             "confidence": 1.0 if safe else 0.0,
+            # BUG-060/061: say what backs the verdict instead of letting the categorical
+            # number above read as a probability ("safe, 100%" / "Unsafe, 0%"). `score` is a
+            # real model confidence or None; consumers display it, never `confidence`.
+            "confidence_kind": "score" if score is not None else "categorical",
+            "score": score,
         }
 
     async def batch_analyze(
