@@ -1,6 +1,12 @@
-import { ListTranscriptionJobsQuery, TranscriptionJobService } from '@arcaai/applications';
-import { Controller, Get, Param, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  GetTranscriptionJobDetailQuery,
+  ListTranscriptionJobsQuery,
+  TranscriptionJobDetailResponse,
+  TranscriptionJobDetailService,
+  TranscriptionJobService,
+} from '@arcaai/applications';
+import { Controller, Get, Optional, Param, Query, ServiceUnavailableException } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CanManage, CanRead, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
 
 /**
@@ -36,7 +42,12 @@ import { CanManage, CanRead, ForbidApiKey, RequiredSvcScopes } from '../../decor
 @Controller('admin/audio/transcription-jobs')
 @CanManage('Tenant')
 export class AdminTranscriptionJobController {
-  constructor(private readonly jobService: TranscriptionJobService) {}
+  constructor(
+    private readonly jobService: TranscriptionJobService,
+    // TASK-1114 OD-10 — the detail read. Trailing and @Optional() so a positional fixture keeps
+    // constructing; absent ⇒ the detail route answers a named 503.
+    @Optional() private readonly detailService?: TranscriptionJobDetailService,
+  ) {}
 
   /**
    * TASK-999 (D-5(a)) — the list now carries BOTH kinds: batch jobs and the
@@ -73,5 +84,31 @@ export class AdminTranscriptionJobController {
   async getByStatus(@Param('status') status: string) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return this.jobService.getByStatus(status as any);
+  }
+
+  /**
+   * TASK-1114 OD-10 / AC-14 — one job's ASR detail: timing, audio, detected language, `servedBy`
+   * and the transcript segments with their words. The transcript is PHI: masked by default (text
+   * null, words omitted); `reveal=true` unmasks and is audited. The audience is narrower than
+   * `read:TranscriptionJob`: SUPER_ADMIN, or TENANT_ADMIN of this tenant — the service checks it
+   * BEFORE reading the row, the same gate as the composed-prompt reads.
+   */
+  @Get(':id/detail')
+  @CanRead('TranscriptionJob')
+  @ApiOperation({
+    summary: 'One transcription job’s ASR detail (segments, words, language, servedBy) — masked unless revealed',
+    description:
+      'Segment text is null and words are omitted unless `reveal=true`; every reveal is written to the audit log. `payload` says whether the ' +
+      'encrypted result metadata the segments come from is present. SUPER_ADMIN or TENANT_ADMIN of the working tenant only.',
+  })
+  @ApiParam({ name: 'id', type: String })
+  @ApiResponse({ status: 200, type: TranscriptionJobDetailResponse })
+  @ApiResponse({ status: 403, description: '`TRANSCRIPTION_DETAIL_FORBIDDEN` — the caller is neither SUPER_ADMIN nor TENANT_ADMIN of this tenant.' })
+  @ApiResponse({ status: 404, description: 'Another tenant’s job or an unknown one — one answer.' })
+  async getDetail(@Param('id') id: string, @Query() query: GetTranscriptionJobDetailQuery): Promise<TranscriptionJobDetailResponse> {
+    if (!this.detailService) {
+      throw new ServiceUnavailableException({ code: 'TRANSCRIPTION_DETAIL_UNAVAILABLE', message: 'The transcription detail read is not wired.' });
+    }
+    return this.detailService.getDetail(id, query?.reveal === true);
   }
 }
