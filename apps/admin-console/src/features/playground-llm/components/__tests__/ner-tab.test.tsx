@@ -83,7 +83,7 @@ describe('NerTab', () => {
   it('states the homonym limitation (BUG-062) before and after a run, and passes axe', async () => {
     stubFetch({ entities: [{ id: 'e1', text: 'cold', entity_type: 'DISEASE', confidence: 0.4 }], model_version: 'ner-2.1' });
     const { container } = renderWithProviders(<NerTab />);
-    const note = /labels each word from its local context.*non-clinical text.*mislabel/i;
+    const note = /labels each word from its local context.*mislabel homonyms.*non-clinical text/i;
     expect(screen.getByText(note)).toBeDefined();
 
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'It was a cold day.' } });
