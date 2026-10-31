@@ -16,6 +16,9 @@ describe('event categories', () => {
   it('puts each type in one category and flags warnings on top', () => {
     expect(categoriesOf(ev('node.started', { kind: 'core.agent' }, 'n'))).toEqual(['steps']);
     expect(categoriesOf(ev('model.request', { provider: 'p', model: 'm', attempt: 1, fallback: false, stream: true }, 'n'))).toEqual(['model']);
+    // TASK-1114 — one settled model call; a failed one is also a warning.
+    expect(categoriesOf(ev('model.response', { provider: 'p', model: 'm', attempt: 1, outcome: 'ok', latencyMs: 9 }, 'n'))).toEqual(['model']);
+    expect(categoriesOf(ev('model.response', { provider: 'p', model: 'm', attempt: 1, outcome: 'error', latencyMs: 9 }, 'n'))).toEqual(['model', 'warnings']);
     expect(categoriesOf(ev('guardrail.inbound', { action: 'ALLOW', detected: 0 }, 'n'))).toEqual(['guardrails']);
     expect(categoriesOf(ev('guardrail.outbound', { action: 'REDACT', detected: 1 }, 'n'))).toEqual(['guardrails', 'warnings']);
     expect(categoriesOf(ev('data.bound', { inputs: [] }, 'n'))).toEqual(['data']);
@@ -55,6 +58,15 @@ describe('describeEvent', () => {
     );
     expect(describeEvent(ev('model.request', { provider: 'lmstudio', model: 'gemma', attempt: 2, fallback: true, stream: true }, 'n'), labelOf)).toBe(
       'lmstudio · gemma, attempt 2, fallback, streaming',
+    );
+    expect(
+      describeEvent(
+        ev('model.response', { provider: 'lmstudio', model: 'gemma', attempt: 1, outcome: 'ok', latencyMs: 2900, ttftMs: 410, finishReason: 'stop', tokens: { in: 1204, out: 380 } }, 'n'),
+        labelOf,
+      ),
+    ).toBe('lmstudio · gemma, ok, 2.9 s, first token 410 ms, 1,204 → 380 tokens, stop');
+    expect(describeEvent(ev('model.response', { provider: 'lmstudio', model: 'gemma', attempt: 1, outcome: 'error', errorCode: 'MODEL_ERROR', latencyMs: 8000 }, 'n'), labelOf)).toBe(
+      'lmstudio · gemma, error MODEL_ERROR, 8.0 s',
     );
     expect(describeEvent(ev('guardrail.outbound', { action: 'REDACT', detected: 1 }, 'n'), labelOf)).toBe('Outbound guardrail: REDACT, 1 finding');
     expect(describeEvent(ev('consultation.read', { consultationId: 'c', snapshot: 'node-start', fields: [{ path: 'a', phiClass: 'PHI' }] }, 'n'), labelOf)).toBe(

@@ -35,6 +35,7 @@ const PRIMARY: Record<RunEvent['type'], Exclude<EventCategory, 'warnings'>> = {
   ping: 'steps',
   'prompt.composed': 'model',
   'model.request': 'model',
+  'model.response': 'model',
   'output.text.delta': 'model',
   'guardrail.inbound': 'guardrails',
   'guardrail.outbound': 'guardrails',
@@ -74,6 +75,8 @@ export function isWarningEvent(event: RunEvent): boolean {
     case 'input.validated':
     case 'output.validated':
       return data.valid !== true;
+    case 'model.response':
+      return data.outcome === 'error';
     default:
       return false;
   }
@@ -240,6 +243,17 @@ export function describeEvent(event: RunEvent, labelOf: (nodeId: string) => stri
         ...(data.stream === true ? ['streaming'] : []),
       ];
       return `${String(data.provider ?? '?')} · ${String(data.model ?? '?')}, ${flags.join(', ')}`;
+    }
+    case 'model.response': {
+      const tokens = isRecord(data.tokens) ? data.tokens : null;
+      const parts = [
+        data.outcome === 'error' ? `error ${String(data.errorCode ?? '?')}` : String(data.outcome ?? '?'),
+        formatDuration(data.latencyMs),
+        ...(typeof data.ttftMs === 'number' ? [`first token ${formatDuration(data.ttftMs)}`] : []),
+        ...(tokens ? [`${Number(tokens.in ?? 0).toLocaleString('en-US')} → ${count(Number(tokens.out ?? 0), 'token')}`] : []),
+        ...(typeof data.finishReason === 'string' ? [data.finishReason] : []),
+      ];
+      return `${String(data.provider ?? '?')} · ${String(data.model ?? '?')}, ${parts.join(', ')}`;
     }
     case 'guardrail.inbound':
     case 'guardrail.outbound':

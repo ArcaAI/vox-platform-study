@@ -9,6 +9,8 @@ export * from './platform-managed-parameters';
 export * from './agent-reasoning';
 export * from './agent.dto.mapper';
 export * from './agent.service';
+// TASK-1114 OD-9 — the draft bench for every task; the gateway registers the STT/TTS/NER runner.
+export * from './agent-draft-test.service';
 export * from './agent-resolver.service';
 // TASK-1038 — one PINNED version, same materialisation (GET internal/agents/:slug/versions/:n/resolved).
 export * from './agent-version-resolver.service';
