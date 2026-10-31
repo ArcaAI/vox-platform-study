@@ -93,6 +93,34 @@ New defects found (follow-ups):
 2. Docker change: swap HOPE test infra for ALaaS pg/redis on 5433/6380.
 3. Re-seed or reference-set sync on dev, or approval of a whisper.cpp model load, to get live verdicts for BUG-064/065/067/088.
 
+## Defect fixes (2026-10-31): merged into dev-2.3
+
+Each fix was made in its own session and worktree, with the owner approving each plan in that session.
+
+| Finding | Ticket | Branch → merge |
+|---|---|---|
+| F-1 | BUG-090 | `agent/bug-090-091-stt-batch-0b1c38` (`3000be54a`) |
+| F-2 | BUG-091 | same branch (`adcecf003`) |
+| F-3 | BUG-092 | `agent/bug-092-093-small-fixes-5ad008` (`4162d51cd`). Not reproduced from source; only a guard test was added. |
+| F-4 | BUG-094 | `agent/bug-094-coverage-grounding-ca4171` (`6927935e0`) |
+| F-5 | BUG-093 | `agent/bug-092-093-small-fixes-5ad008` (`4162d51cd`) |
+| F-6 | BUG-095 (ALaaS) | ALaaS `agent/bug-095-previous-visits-97f3c8` (`39586f8`), merged into `design/web-ui-shadcn-redesign` as `821b031` |
+
+Gate evidence after the merges:
+- **API artifacts:** all five regenerated (`api:build`, `route-manifest`, `openapi`, `portal`, vox-node `gen:admin`). No diff, so the merged artifacts are consistent.
+- **Stage ③** (`turbo build lint typecheck test --filter=...[3429d5514]`): 29 of 30 tasks passed. Results: api 5575 passed / 5 skipped, vox-node 917, admin-console 5815 passed / 1 failed. That one failure is the flaky `settings-registry-screen.test.tsx`: a different test failed on each of 3 runs, at about 1 s each, then it passed 44/44 twice. The merges do not touch that feature.
+- **Python:** `stt:test` 4510 passed / 21 skipped; `harness:test` 5042 passed.
+- **ALaaS after the merge:** the broker build passes. Broker jest: 1729 passed, with 3 failures all in `logger.service.spec.ts`, which passes 3/3 alone and is untouched by the merge. web_ui: tests and `tsc` pass.
+- **API e2e:**
+  - `task-932-consultation-open-language`: all pass. This spec covers the changed open DTO.
+  - `task-933-service-account-consultation`: NOT GREEN, blocked by the environment. The streaming test got a 502 because the test STT cannot resolve its whisper.cpp weights: `/Volumes/aillusion` is not mounted. The drive test fails earlier, with "recording/start must record the governing run". The merges do not touch that path; their only change in `consultation/` is the open-consultation DTO's array bound. The likeliest cause is this freshly reset test seed or its Temporal state, but it is not proven. Re-run with the model volume mounted and a clean `setup:test`.
+  - The internal STT job-complete route (BUG-090) has no e2e spec.
+- **Environment notes:** HOPE test Postgres keeps no data across a container restart, so the test DB was reset with `RUN_SEED=all` (as `scripts/test-setup.sh:159` does). A harness worker not started by this session was already running and was left alone.
+
+Not done: nothing pushed; the fixes have not been re-verified on the cluster, since that needs a deploy.
+
 ## Change History
 - 2026-10-31 — ticket created; three lanes launched.
 - 2026-10-31 — run 1: L2 verdicts recorded (BUG-066 PASS); L1 and L3 blocked on auth; open items listed.
+
+- 2026-10-31 — defect fixes F-1…F-6 merged (BUG-090…095); stage ③ / Python / e2e evidence recorded.
