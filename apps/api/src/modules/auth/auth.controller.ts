@@ -46,11 +46,13 @@ import {
   Inject,
   Logger,
   NotFoundException,
+  Optional,
   Post,
   Request,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
@@ -59,6 +61,7 @@ import { randomBytes } from 'crypto';
 import { ClsService } from 'nestjs-cls';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import { AgentRunService } from '../agent/agent-run.service';
 import { getDnaJobStatus } from '../dna-writing-style/dna-writing-style-job-stream';
 import { type StreamSessionBinding, StreamSessionTenantBindingService } from '../../common';
 import { Authorize, Public, ForbidApiKey } from '../../decorators';
@@ -159,6 +162,9 @@ export class AuthController {
     // TASK-1057 — the impersonation reason is the `impersonation.start` action confirmation (platform switch, off by default).
     // TS-optional + trailing for the positional fixtures; absent, impersonation fails CLOSED (503).
     private readonly confirmations?: ActionConfirmationService,
+    // TASK-1114 — reaches `AgentRunService` (provided by `AgentModule`) so a `workflow_run_trace:`
+    // mint also finds an AGENT run. TS-optional + trailing for the positional fixtures.
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
 
   /**
@@ -1207,8 +1213,27 @@ export class AuthController {
         this.logger.error({ message: 'Stream-ticket workflow run (trace) lookup failed', error, runId });
         throw error;
       }
+      if (await this.agentRunExists(activeTenantId, runId)) {
+        return;
+      }
       throw new NotFoundException('Run not found');
     }
+  }
+
+  /**
+   * TASK-1114 — an AGENT run (`kind = AGENT`) of this tenant. `getRun` reads workflow session keys,
+   * which never match an agent run; asked only after the audience check, tenant-scoped, so a foreign
+   * id stays the house 404 (same lookup as `WorkflowRunTraceController`).
+   */
+  private async agentRunExists(tenantId: string, runId: string): Promise<boolean> {
+    let agentRuns: AgentRunService | undefined;
+    try {
+      agentRuns = this.moduleRef?.get(AgentRunService, { strict: false });
+    } catch {
+      // swallow-ok: no AgentModule in this Nest context ⇒ no agent runs to trace.
+      return false;
+    }
+    return agentRuns ? (await agentRuns.findTraceableRun(tenantId, runId)) !== null : false;
   }
 
   /** Scope prefix for DNA generation job SSE tickets (`dna_job:<jobId>`). */

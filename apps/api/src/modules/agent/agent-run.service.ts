@@ -16,6 +16,8 @@ import {
   AGENT_RUN_GUARDRAIL_KEY,
   AGENT_RUN_METRICS_KEY,
   AGENT_RUN_SOURCE_KEY,
+  COMPOSED_PROMPT_ID_CLS_KEY,
+  COMPOSED_PROMPT_OBSERVER_CLS_KEY,
   agentRunGuardrailRecord,
   inlineRunResultWithInput,
   type AgentRunSource,
@@ -29,6 +31,7 @@ import {
   AGENT_RUN_NODE_ID,
   RUN_RESULT_INLINE_MAX_BYTES,
   runErrorMessage,
+  type ModelResponseData,
   type RunError,
   type RunEventType,
   type RunSnapshot,
@@ -251,41 +254,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // TASK-1114 OD-6 — the admin debug events of the run's one model call
 // ---------------------------------------------------------------------------------------------
 
-/**
- * The CLS keys shared with `ComposedPromptRecorder`
- * (`packages/applications/src/services/composed-prompt/composed-prompt.recorder.ts`,
- * `COMPOSED_PROMPT_ID_CLS_KEY` / `COMPOSED_PROMPT_OBSERVER_CLS_KEY`). Local copies until the gateway
- * builds against an `@arcaai/applications` that exports them — then import them.
- */
-export const AGENT_RUN_COMPOSED_PROMPT_ID_CLS_KEY = 'composedPromptId';
-export const AGENT_RUN_COMPOSED_PROMPT_OBSERVER_CLS_KEY = 'composedPromptObserver';
+/** The CLS keys shared with `ComposedPromptRecorder` — re-exported under the names the tests use. */
+export const AGENT_RUN_COMPOSED_PROMPT_ID_CLS_KEY = COMPOSED_PROMPT_ID_CLS_KEY;
+export const AGENT_RUN_COMPOSED_PROMPT_OBSERVER_CLS_KEY = COMPOSED_PROMPT_OBSERVER_CLS_KEY;
 
-/**
- * The frozen W1 `model.response` data (TASK-1114 README, "Frozen W1 contract"). A LOCAL type until
- * `@arcaai/async-contract` carries `model.response` (lane L-PROTO); then this is that type.
- */
-export interface AgentRunModelResponseData {
-  attempt: number;
-  provider: string;
-  model: string;
-  connectionId?: string;
-  fundingTier?: 'byok' | 'platform';
-  outcome: 'ok' | 'error' | 'cancelled';
-  errorCode?: string;
-  finishReason?: string;
-  ttftMs?: number;
-  latencyMs: number;
-  tokens?: { in: number; out: number };
-  costEstimate?: { amount: number; currency: string };
-  requestId?: string;
-  composedPromptId?: string;
-  device?: string;
-  inferenceMs?: number;
-  modelVersion?: string;
-}
+/** The frozen W1 `model.response` data (TASK-1114 README, "Frozen W1 contract"). */
+export type AgentRunModelResponseData = ModelResponseData;
 
-/** Not yet in the resolved contract's `RunEventType` union (see {@link AgentRunModelResponseData}). */
-const MODEL_RESPONSE_EVENT = 'model.response' as RunEventType;
+const MODEL_RESPONSE_EVENT: RunEventType = 'model.response';
 
 /** What the recorder's observer is told — ids and sizes only, never a message. */
 interface ComposedPromptObservation {

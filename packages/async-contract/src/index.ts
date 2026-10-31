@@ -97,4 +97,5 @@ export type {
   RunAppendCommand,
   ParsedStoredRunEvent,
   RunResumePlan,
+  ModelResponseData,
 } from './run-protocol';
