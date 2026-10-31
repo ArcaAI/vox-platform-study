@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ConflictException, HttpException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { ClsService } from 'nestjs-cls';
 import {
   IRedisCacheService,
   TenantSettingsService,
@@ -29,6 +30,7 @@ import {
   RUN_RESULT_INLINE_MAX_BYTES,
   runErrorMessage,
   type RunError,
+  type RunEventType,
   type RunSnapshot,
   type RunStatus,
   type RunTokens,
@@ -78,6 +80,33 @@ export interface AgentRunGuardrailOutcome {
   blockedCode: string | null;
 }
 
+/**
+ * TASK-1114 — what the run's ONE model call targets, when the executor's owner knows it before the
+ * call (the resolved agent). Optional: without it the run names the model from the settle-time
+ * metrics, and a call that settles with neither emits no model events rather than invent one.
+ */
+export interface AgentRunModelTarget {
+  provider: string;
+  model: string;
+  stream?: boolean;
+  parameters?: { temperature?: number; maxTokens?: number };
+  connectionId?: string;
+  fundingTier?: 'byok' | 'platform';
+}
+
+/** TASK-1114 — settle-time facts of the call that `metrics` does not carry (finish reason, the NER runtime). */
+export interface AgentRunCallFacts {
+  provider?: string | null;
+  model?: string | null;
+  finishReason?: string | null;
+  requestId?: string | null;
+  connectionId?: string | null;
+  fundingTier?: 'byok' | 'platform' | null;
+  inferenceMs?: number | null;
+  device?: string | null;
+  modelVersion?: string | null;
+}
+
 /** What one execution of the agent produced. */
 export interface AgentRunOutcome {
   output: Record<string, unknown>;
@@ -86,6 +115,8 @@ export interface AgentRunOutcome {
   metrics?: RunMetricsResponse | null;
   /** TASK-1086 — `null`/absent for a task the guardrail does not screen (NER). */
   guardrail?: AgentRunGuardrailOutcome | null;
+  /** TASK-1114 — the call's own facts for the admin `model.response`; never persisted, never public. */
+  call?: AgentRunCallFacts | null;
 }
 
 /**
@@ -120,6 +151,8 @@ export interface StartAgentRunInput {
   principal?: RunPrincipal | null;
   /** TASK-1086 — a console TEST run (`runKind=test`): recorded with `isSandbox = true`. */
   test?: boolean;
+  /** TASK-1114 — the model call's target, when known before it starts (see {@link AgentRunModelTarget}). */
+  model?: AgentRunModelTarget;
   execute: AgentRunExecutor;
 }
 
@@ -214,6 +247,193 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
+// ---------------------------------------------------------------------------------------------
+// TASK-1114 OD-6 — the admin debug events of the run's one model call
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * The CLS keys shared with `ComposedPromptRecorder`
+ * (`packages/applications/src/services/composed-prompt/composed-prompt.recorder.ts`,
+ * `COMPOSED_PROMPT_ID_CLS_KEY` / `COMPOSED_PROMPT_OBSERVER_CLS_KEY`). Local copies until the gateway
+ * builds against an `@arcaai/applications` that exports them — then import them.
+ */
+export const AGENT_RUN_COMPOSED_PROMPT_ID_CLS_KEY = 'composedPromptId';
+export const AGENT_RUN_COMPOSED_PROMPT_OBSERVER_CLS_KEY = 'composedPromptObserver';
+
+/**
+ * The frozen W1 `model.response` data (TASK-1114 README, "Frozen W1 contract"). A LOCAL type until
+ * `@arcaai/async-contract` carries `model.response` (lane L-PROTO); then this is that type.
+ */
+export interface AgentRunModelResponseData {
+  attempt: number;
+  provider: string;
+  model: string;
+  connectionId?: string;
+  fundingTier?: 'byok' | 'platform';
+  outcome: 'ok' | 'error' | 'cancelled';
+  errorCode?: string;
+  finishReason?: string;
+  ttftMs?: number;
+  latencyMs: number;
+  tokens?: { in: number; out: number };
+  costEstimate?: { amount: number; currency: string };
+  requestId?: string;
+  composedPromptId?: string;
+  device?: string;
+  inferenceMs?: number;
+  modelVersion?: string;
+}
+
+/** Not yet in the resolved contract's `RunEventType` union (see {@link AgentRunModelResponseData}). */
+const MODEL_RESPONSE_EVENT = 'model.response' as RunEventType;
+
+/** What the recorder's observer is told — ids and sizes only, never a message. */
+interface ComposedPromptObservation {
+  id: string;
+  systemChars: number;
+  userChars: number;
+}
+
+function isComposedPromptObservation(value: unknown): value is ComposedPromptObservation {
+  if (!isRecord(value)) return false;
+  return typeof value.id === 'string' && value.id.length > 0 && Number.isSafeInteger(value.systemChars) && Number.isSafeInteger(value.userChars);
+}
+
+function nonEmpty(value: string | null | undefined): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+function wholeMs(value: number | null | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
+}
+
+type CallSettle = { outcome: 'ok'; result: AgentRunOutcome } | { outcome: 'error'; errorCode: string } | { outcome: 'cancelled' };
+
+/** Appends one admin event of the call behind the run's token frames; `key` scopes its dedupe key. */
+type CallEventSink = (type: RunEventType, data: Record<string, unknown>, key: string) => Promise<void>;
+
+/**
+ * The run's ONE model call as admin events (`attempt: 1`; an agent run has no retry of its own):
+ * - `prompt.composed` when the gateway recorder accepted the composed prompt under this call's
+ *   `composedPromptId` (sizes and the id only — the content is read through the audited Prompt
+ *   Inspector, `GET admin/composed-prompts/:id`);
+ * - `model.request` once provider AND model are known (the declared target, else the settle-time
+ *   metrics);
+ * - `model.response` exactly once, at settle (ok, error or cancelled). A call that settles with no
+ *   nameable provider or model emits neither model event: nothing is invented.
+ * Every event carries a dedupe key, so a duplicate attempt to append one is a no-op.
+ */
+class AgentRunCallTrace {
+  readonly composedPromptId = generateId();
+  private composed: ComposedPromptObservation | null = null;
+  private requested = false;
+  private settled = false;
+  private streamed = false;
+  private readonly startedAt = Date.now();
+
+  constructor(
+    private readonly task: AgentRunTask,
+    private readonly target: AgentRunModelTarget | undefined,
+    private readonly emit: CallEventSink,
+  ) {}
+
+  /** Before the call: a call with no prompt to compose (NER) announces its declared target now. */
+  begin(): void {
+    if (this.task === 'NAMED_ENTITY_RECOGNITION' && this.target) this.request(this.target.provider, this.target.model);
+  }
+
+  /** The recorder's observer — synchronous, at egress. Never throws (the recorder swallows anyway). */
+  readonly observe = (observation: unknown): void => {
+    if (this.settled || this.composed || !isComposedPromptObservation(observation)) return;
+    this.composed = observation;
+    void this.emit(
+      'prompt.composed',
+      {
+        // The gateway's composed SYSTEM message is the agent's instruction (with the platform's own
+        // pieces folded in); the USER message is the data. Sizes only.
+        layers: [
+          { name: 'instruction', chars: observation.systemChars },
+          { name: 'data', chars: observation.userChars },
+        ],
+        charsTotal: observation.systemChars + observation.userChars,
+        selected: [],
+        excluded: [],
+        blocks: [],
+        composedPromptId: observation.id,
+      },
+      'prompt:composed',
+    );
+    if (this.target) this.request(this.target.provider, this.target.model);
+  };
+
+  textStreamed(): void {
+    this.streamed = true;
+  }
+
+  /** The call settled. The first settle wins; any later one (cancel racing the executor) is a no-op. */
+  settle(how: CallSettle): Promise<void> {
+    if (this.settled) return Promise.resolve();
+    this.settled = true;
+    const result = how.outcome === 'ok' ? how.result : null;
+    const metrics = result?.metrics ?? null;
+    const facts = result?.call ?? null;
+    // Who SERVED the call (TEXT may have fallen back) before who was asked.
+    const provider = nonEmpty(metrics?.provider) ?? nonEmpty(facts?.provider) ?? this.target?.provider;
+    const model = nonEmpty(metrics?.model) ?? nonEmpty(facts?.model) ?? this.target?.model;
+    if (!provider || !model) return Promise.resolve();
+    this.request(this.target?.provider ?? provider, this.target?.model ?? model);
+    const connectionId = nonEmpty(facts?.connectionId) ?? this.target?.connectionId;
+    const fundingTier = facts?.fundingTier ?? this.target?.fundingTier;
+    const finishReason = nonEmpty(facts?.finishReason);
+    const requestId = nonEmpty(facts?.requestId);
+    const ttftMs = wholeMs(metrics?.ttftMs);
+    const ner = this.task === 'NAMED_ENTITY_RECOGNITION';
+    const inferenceMs = ner ? wholeMs(facts?.inferenceMs) : undefined;
+    const device = ner ? nonEmpty(facts?.device) : undefined;
+    const modelVersion = ner ? nonEmpty(facts?.modelVersion) : undefined;
+    const cost = metrics?.costEstimate;
+    const data: AgentRunModelResponseData = {
+      attempt: 1,
+      provider,
+      model,
+      ...(connectionId ? { connectionId } : {}),
+      ...(fundingTier ? { fundingTier } : {}),
+      outcome: how.outcome,
+      ...(how.outcome === 'error' ? { errorCode: how.errorCode } : {}),
+      ...(finishReason ? { finishReason } : {}),
+      ...(ttftMs !== undefined ? { ttftMs } : {}),
+      latencyMs: wholeMs(metrics?.latencyMs) ?? Math.max(0, Date.now() - this.startedAt),
+      // A token count is a TEXT call's; a NER run reports none (its `{0,0}` is not a measurement).
+      ...(result && !ner ? { tokens: { in: result.tokens.in, out: result.tokens.out } } : {}),
+      ...(cost && typeof cost.amount === 'number' && nonEmpty(cost.currency) ? { costEstimate: { amount: cost.amount, currency: cost.currency } } : {}),
+      ...(requestId ? { requestId } : {}),
+      ...(this.composed ? { composedPromptId: this.composed.id } : {}),
+      ...(device ? { device } : {}),
+      ...(inferenceMs !== undefined ? { inferenceMs } : {}),
+      ...(modelVersion ? { modelVersion } : {}),
+    };
+    return this.emit(MODEL_RESPONSE_EVENT, data as unknown as Record<string, unknown>, 'model:response');
+  }
+
+  private request(provider: string, model: string): void {
+    if (this.requested) return;
+    this.requested = true;
+    const parameters = this.target?.parameters;
+    void this.emit(
+      'model.request',
+      {
+        provider,
+        model,
+        attempt: 1,
+        fallback: false,
+        stream: this.target?.stream ?? this.streamed,
+        ...(parameters && Object.keys(parameters).length > 0 ? { parameters } : {}),
+      },
+      'model:request',
+    );
+  }
+}
+
 /** The row → the run as the routes answer it. */
 export function agentRunStateOf(entity: WorkflowRunEntity): AgentRunState {
   const meta: Record<string, unknown> = entity.metaData ?? {};
@@ -281,12 +501,16 @@ export class AgentRunService {
   readonly events: AgentRunEventStream;
   /** The runs THIS instance is executing, by runId — what a cancel or the ceiling aborts. */
   private readonly inFlight = new Map<string, AbortController>();
+  /** TASK-1114 — the model call THIS instance is making for a run, so a cancel here can settle it. */
+  private readonly inFlightCalls = new Map<string, AgentRunCallTrace>();
   now: () => Date = () => new Date();
 
   constructor(
     private readonly runs: WorkflowRunRepository,
     @Optional() @Inject(IRedisCacheService) redis?: IRedisCacheService,
     @Optional() private readonly settings?: TenantSettingsService,
+    // TASK-1114 — scopes `composedPromptId` to one invocation. Absent ⇒ no composed-prompt link.
+    @Optional() private readonly cls?: ClsService,
   ) {
     this.events = new AgentRunEventStream(redis);
   }
@@ -381,7 +605,7 @@ export class AgentRunService {
       data: { kind: 'core.agent', label: input.slug, attempt: 1 },
       dedupeKey: `wf:run:${runId}:node:${AGENT_RUN_NODE_ID}:1:started`,
     });
-    void this.execute(state, input.execute, input.body ?? {}).catch((error) =>
+    void this.execute(state, input.execute, input.body ?? {}, input.model).catch((error) =>
       this.logger.error({
         message: 'Agent run could not record its outcome',
         runId,
@@ -412,7 +636,10 @@ export class AgentRunService {
     if (!saved) return this.get(tenantId, slug, runId);
     // R2 — stop the model call this instance is making for it (another instance notices at its
     // next status re-check).
+    const call = this.inFlightCalls.get(runId);
     this.abortInFlight(runId, 'cancelled');
+    // TASK-1114 — the call settles `cancelled` BEFORE the terminal event closes the stream.
+    await call?.settle({ outcome: 'cancelled' });
     const next = agentRunStateOf(saved);
     await this.safeAppend({
       runId,
@@ -477,7 +704,22 @@ export class AgentRunService {
 
   // ---------------------------------------------------------------------------------------------
 
-  private async execute(state: AgentRunState, execute: AgentRunExecutor, body: unknown): Promise<void> {
+  /**
+   * TASK-1114 — run ONE invocation with its own `composedPromptId` (and the observer that hears the
+   * record) in CLS, so the gateway recorder stores the record under the id the events name. A
+   * nested context: the key never outlives the invocation, and two runs never share it.
+   */
+  private withCallContext<T>(call: AgentRunCallTrace, work: () => Promise<T>): Promise<T> {
+    const cls = this.cls;
+    if (!cls) return work();
+    return cls.run({ ifNested: 'inherit' }, () => {
+      cls.set(AGENT_RUN_COMPOSED_PROMPT_ID_CLS_KEY, call.composedPromptId);
+      cls.set(AGENT_RUN_COMPOSED_PROMPT_OBSERVER_CLS_KEY, call.observe);
+      return work();
+    });
+  }
+
+  private async execute(state: AgentRunState, execute: AgentRunExecutor, body: unknown, target?: AgentRunModelTarget): Promise<void> {
     const startedAt = Date.parse(state.createdAt);
     const controller = new AbortController();
     this.inFlight.set(state.runId, controller);
@@ -492,10 +734,27 @@ export class AgentRunService {
     let open = true;
     let streamed = false;
     let deltas: Promise<void> = Promise.resolve();
+    // TASK-1114 — the call's admin events share the token frames' chain, so they land in call order.
+    const call = new AgentRunCallTrace(state.task ?? 'TEXT_GENERATION', target, (type, data, key) => {
+      const ts = new Date().toISOString();
+      deltas = deltas.then(() =>
+        this.safeAppend({
+          runId: state.runId,
+          type,
+          ts,
+          nodeId: AGENT_RUN_NODE_ID,
+          data,
+          dedupeKey: `wf:run:${state.runId}:node:${AGENT_RUN_NODE_ID}:1:${key}`,
+        }),
+      );
+      return deltas;
+    });
+    this.inFlightCalls.set(state.runId, call);
     const sink: AgentRunSink = {
       textDelta: (text: string) => {
         if (!open || controller.signal.aborted || typeof text !== 'string' || text.length === 0) return;
         streamed = true;
+        call.textStreamed();
         deltas = deltas.then(() =>
           this.safeAppend({
             runId: state.runId,
@@ -509,22 +768,30 @@ export class AgentRunService {
     };
     let outcome: AgentRunOutcome;
     try {
-      outcome = await execute(controller.signal, sink);
+      call.begin();
+      outcome = await this.withCallContext(call, () => execute(controller.signal, sink));
     } catch (error) {
       open = false;
       await deltas;
       const reason = controller.signal.aborted ? (controller.signal.reason as AbortReason | undefined) : undefined;
       // Cancelled (here or elsewhere): the row already says so — nothing to record, nothing to warn.
-      if (reason === 'cancelled') return;
-      await this.fail(state, error, startedAt, reason === 'timeout' ? { code: 'RUN_TIMED_OUT' } : undefined);
+      if (reason === 'cancelled') {
+        await call.settle({ outcome: 'cancelled' });
+        return;
+      }
+      const override = reason === 'timeout' ? { code: 'RUN_TIMED_OUT' } : undefined;
+      await call.settle({ outcome: 'error', errorCode: override?.code ?? agentRunErrorCode(error) });
+      await this.fail(state, error, startedAt, override);
       return;
     } finally {
       open = false;
       clearTimeout(deadline);
       clearInterval(recheck);
       if (this.inFlight.get(state.runId) === controller) this.inFlight.delete(state.runId);
+      if (this.inFlightCalls.get(state.runId) === call) this.inFlightCalls.delete(state.runId);
     }
     await deltas;
+    await call.settle({ outcome: 'ok', result: outcome });
     const endedAt = new Date();
     const durationMs = Math.max(0, endedAt.getTime() - startedAt);
     const notices = this.relayable(outcome.guardrail?.notices);

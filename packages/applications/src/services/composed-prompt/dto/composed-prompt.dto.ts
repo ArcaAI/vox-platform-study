@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 /** The egress locality a composed prompt was stamped with. */
 export const COMPOSED_PROMPT_LOCALITIES = ['local', 'cloud'] as const;
@@ -11,6 +11,16 @@ export type ComposedPromptLocality = (typeof COMPOSED_PROMPT_LOCALITIES)[number]
  * The tenant comes from `X-Tenant-Id`, never from the body.
  */
 export class RecordComposedPromptRequest {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description:
+      'TASK-1114 — the id to store the record under, pre-allocated by the caller (a uuidv7) so its run events can name it. ' +
+      'A record that already has this id in the tenant is left as it is (the call is still accepted). Absent ⇒ a fresh id.',
+  })
+  @IsOptional()
+  @IsUUID('all')
+  id?: string;
+
   @ApiPropertyOptional({ format: 'uuid', description: 'The consultation the call generated for, when there is one.' })
   @IsOptional()
   @IsString()
