@@ -171,6 +171,24 @@ describe('BUG-057 — generatePreSummary reads the named previous visit', () => 
     expect(assemble).not.toHaveBeenCalled();
   });
 
+  it('review #1: an explicit caseNoteIds selection that picks nothing is not widened by the chain', async () => {
+    const { service, assemble } = buildService({ ownCaseNotes: ['Own note'] });
+
+    const failure = await service.generatePreSummary(CID, { caseNoteIds: ['not-a-note'] } as never).catch((error: unknown) => error);
+
+    expect(degradeCode(failure, PRE_SUMMARY_DEGRADE_FALLBACK)).toBe('no_case_notes');
+    expect(assemble).not.toHaveBeenCalled();
+  });
+
+  it('review #1: a selection that picks a note gets the chain alongside, as the same-day prequel always has', async () => {
+    const { service, assemble } = buildService({ ownCaseNotes: ['Own note'] });
+
+    await service.generatePreSummary(CID, { caseNoteIds: ['cn-0'] } as never);
+
+    expect(paramsOf(assemble).caseNotes).toEqual(['Own note']);
+    expect(paramsOf(assemble).previousVisits).toContain('PARENT-SIGNED');
+  });
+
   it('AC-5: a first visit with nothing to summarise keeps no_case_notes', async () => {
     const { service } = buildService({ rows: [subject({ parentConsultationId: null })] });
 
