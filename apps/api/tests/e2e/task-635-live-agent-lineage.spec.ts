@@ -28,7 +28,8 @@
  *      columns) — `pnpm db:migrate`.
  *   2. Seed run (`pnpm test:db:seed`) — seeded departments, prompt templates,
  *      `SEEDED_USERS`.
- *   3. API on 8868 (`pnpm test:up:api`), TEXT on 8862, NLP on 8864.
+ *   3. API on 8868 (`pnpm test:up:api`), TEXT on 8862, NLP on 8864, STT on 8861 (a real
+ *      streaming session is minted; the spec SKIPS when STT cannot mint one).
  *   4. The live-documentation engine ENABLED for the tenant
  *      (`GET/PUT admin/harness/live/config`).
  *   5. A workflow node on the department's governing definition with a live
@@ -42,8 +43,8 @@
  *
  */
 import { test, expect, type APIRequestContext } from '@playwright/test';
-import { randomUUID } from 'crypto';
 import { SEEDED_USERS, DEFAULT_TENANT_KEY, loginUser } from '../../../../tests/helpers';
+import { closeStreamSession, createStreamSession } from '../../../../tests/helpers/streaming.helper';
 
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -380,6 +381,7 @@ test.describe.serial('Live agent lineage is frozen for the session (R-N1)', () =
   test.afterAll(async ({ request }) => {
     // Nothing to tear down on the binding side any more: the spec DISCOVERS a
     // live-bound node rather than creating a row it has to clean up.
+    if (sttSessionId) await closeStreamSession(request, token, sttSessionId);
     await request.delete(`/api/v1/consultations/${consultationId}`, { headers: bearer(token) }).catch(() => undefined);
   });
 
@@ -395,7 +397,14 @@ test.describe.serial('Live agent lineage is frozen for the session (R-N1)', () =
     // Attach a session id so LiveDocumentationService subscribes to
     // `stt:result:{sessionId}` (recording.dto.ts documents exactly this use).
     // Without it, attachSttStream() never runs and no transcript can arrive.
-    sttSessionId = randomUUID();
+    //
+    // TASK-1110 — the session must be a REAL, active STT session: since TASK-1045 (`8d3c7dbfd`)
+    // recording/start refuses any other with 409 STT_SESSION_NOT_ACTIVE ("unknown" for a random
+    // id), so the old `randomUUID()` only passed when STT was down and the check was skipped. The
+    // transcript is still fed by XADD below; no audio is streamed.
+    const created = await createStreamSession(request, { token, consultationId });
+    test.skip(!('session' in created), `streaming session unavailable (is STT running?): ${'reason' in created ? created.reason : ''}`);
+    sttSessionId = 'session' in created ? created.session.sessionId : null;
     const started = await request.post(`/api/v1/consultations/${consultationId}/recording/start`, {
       headers: bearer(token),
       data: { sessionId: sttSessionId },
@@ -409,7 +418,7 @@ test.describe.serial('Live agent lineage is frozen for the session (R-N1)', () =
     // threshold, so a flush fires on the count rather than waiting out the idle
     // debounce. XADD happens AFTER recording/start() so the subscriber's consumer
     // group already exists.
-    await xaddFinalSegments(redisUrl!, sttSessionId, [
+    await xaddFinalSegments(redisUrl!, sttSessionId!, [
       'Doctor: What brings you in today?',
       'Patient: I have had a dry cough and a low-grade fever for four days.',
       'Doctor: Any shortness of breath? Patient: Only when I climb stairs. Doctor: Blood pressure is 128 over 82.',

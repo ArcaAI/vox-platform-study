@@ -251,7 +251,18 @@ test.describe('TASK-1042 — live audio bound to a standalone workflow run', () 
       const asB = await startRun(request, socketSlug!, { 'X-API-Key': keyB.rawKey }, { mic: { sttSessionId: session.id } });
       const unknown = await startRun(request, socketSlug!, { 'X-API-Key': keyB.rawKey }, { mic: { sttSessionId: SYNTHETIC_SESSION_ID } });
       expect(asB.status(), await asB.text()).toBe(404);
-      expect((await asB.json()).message, 'indistinguishable from an unknown session').toBe((await unknown.json()).message);
+      expect(unknown.status(), await unknown.text()).toBe(404);
+      // TASK-1110 — indistinguishable means the same status, code and body shape; the message embeds
+      // the caller's own session id (`STT session '<id>' not found.`), so each id is normalised before
+      // comparing, and the per-request `correlationId` is dropped. A raw message compare could never pass.
+      const comparable = (body: Record<string, unknown>, sessionId: string) => {
+        const { correlationId: _correlationId, ...rest } = body;
+        return JSON.parse(JSON.stringify(rest).split(sessionId).join('<sttSessionId>')) as Record<string, unknown>;
+      };
+      const bodyB = (await asB.json()) as Record<string, unknown>;
+      const bodyUnknown = (await unknown.json()) as Record<string, unknown>;
+      expect(typeof bodyB.code, 'the 404 carries a machine code').toBe('string');
+      expect(comparable(bodyB, session.id!), 'indistinguishable from an unknown session').toEqual(comparable(bodyUnknown, SYNTHETIC_SESSION_ID));
     });
 
     test("another tenant's session is 404", async ({ request }) => {
