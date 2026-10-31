@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | In Progress (implemented on branch; awaiting stage ③ gates + owner check) |
 | Type | bugfix (detection quality, plus a misleading confidence display) |
 | Source | https://github.com/ArcaAI/project-hope/issues/60 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Medium-high. A safety control gives a false "safe"; the 100% figure is misleading. Playground only, but the same engine backs real screening |
@@ -48,7 +48,21 @@ Verification: `pnpm guardrail:test`, `pnpm guardrail:lint`, `pnpm guardrail:type
 - Unverified: whether the reporter ran "Comprehensive" or "Prompt injection".
 
 ## Implementation Summary
-Not started.
+
+## Owner decision (OD-1, approved 2026-10-31 by Tap Huynh): "Confidence + policy path"
+1. Make the confidence shown to users honest (one shared fix for BUG-060 and BUG-061): no "100% safe" on an undetected injection, no "Unsafe" at 0%.
+2. Route the free-form playground analyzer through the policy-aware screen (`POST admin/guardrail/screen`, TASK-1050), so it matches production, including the quasi-identifier warn-not-Unsafe allowance.
+3. No model, threshold or `guardrail.injection` selection change (platform-admin config). Detection recall is out of scope.
+Constraint: `/guardrail/redact` and egress pseudonymization must not be weakened; the change stays on the verdict path.
+
+## Acceptance criteria / test list / impact map
+- AC1 analyzer verdict carries `confidence_kind` (`score`|`categorical`) and a real `score` or null; PII issues are `pii_detected:<label>`. Tests: `apps/guardrail/src/guardrail/tests/test_bug060_061_verdict_confidence.py` (4, incl. redaction spans unchanged).
+- AC2 console free-form "Analyze" posts to `admin/guardrail/screen` (inbound) and renders decision + checks table; never a numeric "confidence %". Tests: `guardrails-tab.test.tsx` (4).
+- Impact map: `safety_analyzer.py` consumers (analyze, batch, job_processor, redact) re-run: full guardrail suite 1221 passed; playground-llm suite 63 passed.
+
+Changed: `services/safety_analyzer.py`, `components/guardrails-tab.tsx`, tests above. Gateway route `safety-checks`, its DTO and `guardrails.py` are unchanged (public contract). The wire `confidence` stays categorical for back-compat; the console no longer uses it.
+Live re-run of the reported payload not done (needs dev tenant); open item for the owner.
 
 ## Change History
 - 2026-10-30: created from GitHub issue #60 (read-only investigation).
+- 2026-10-31: OD-1 approved (Tap Huynh); verdict-confidence + policy-path fix implemented.

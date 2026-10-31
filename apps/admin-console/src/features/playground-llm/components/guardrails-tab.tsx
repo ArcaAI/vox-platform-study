@@ -20,15 +20,8 @@ import {
   guardrailVerdictLabel,
 } from '@/shared/guardrail/labels';
 import { toGuardrailNotices } from '@/shared/guardrail/notice';
-import { useAnalyzeGuardrail, useScreenWithEffectiveRules } from '../api/hooks';
-import { GUARDRAIL_TYPES, type EffectiveRulesScreenResult, type GuardrailAnalysis, type GuardrailType } from '../api/types';
-
-const TYPE_LABELS: Record<GuardrailType, string> = {
-  content_safety: 'Content safety',
-  pii_detection: 'PII detection',
-  prompt_injection: 'Prompt injection',
-  comprehensive: 'Comprehensive',
-};
+import { useScreenWithEffectiveRules } from '../api/hooks';
+import type { EffectiveRulesScreenResult } from '../api/types';
 
 /**
  * LLM Playground → Guardrails tab. Input → content-safety / PII /
@@ -44,19 +37,24 @@ export function GuardrailsTab() {
   );
 }
 
-/** The free-form analyzer (unchanged): content safety / PII / injection, NOT the tenant's rules. */
+/**
+ * The free-form analyzer. BUG-060/061: it screens through the SAME policy-aware route as production
+ * (`admin/guardrail/screen`, inbound), so the playground shows the tenant's effective rules (including the
+ * quasi-identifier warn-not-block allowance) and per-check scores. It never prints a single "confidence %":
+ * the legacy `safety-checks` figure was categorical (1.0 clean / 0.0 flagged), not a probability.
+ */
 function FreeFormAnalyzer() {
+  const verdictId = useId();
   const [text, setText] = useState('');
-  const [type, setType] = useState<GuardrailType>('comprehensive');
-  const analyze = useAnalyzeGuardrail();
-  const canRun = text.trim().length > 0 && !analyze.isPending;
+  const screenText = useScreenWithEffectiveRules();
+  const canRun = text.trim().length > 0 && !screenText.isPending;
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <Card size="sm">
         <CardHeader>
           <CardTitle>Analyze text</CardTitle>
-          <CardDescription>Checks content safety, PII, and prompt injection against the tenant guardrail engine.</CardDescription>
+          <CardDescription>Checks content safety, PII, and prompt injection under this tenant’s effective guardrail rules.</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
@@ -69,18 +67,8 @@ function FreeFormAnalyzer() {
               className="min-h-40 resize-none"
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="gr-type">Check type</Label>
-            <NativeSelect id="gr-type" className="w-56" value={type} onChange={(event) => setType(event.target.value as GuardrailType)}>
-              {GUARDRAIL_TYPES.map((value) => (
-                <NativeSelectOption key={value} value={value}>
-                  {TYPE_LABELS[value]}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </div>
-          <Button className="self-start" disabled={!canRun} onClick={() => analyze.mutate({ text, guardrailType: type })}>
-            {analyze.isPending ? <Spinner /> : <IconShieldCheck aria-hidden />}
+          <Button className="self-start" disabled={!canRun} onClick={() => screenText.mutate({ direction: 'inbound', text })}>
+            {screenText.isPending ? <Spinner /> : <IconShieldCheck aria-hidden />}
             Analyze
           </Button>
         </CardContent>
@@ -88,48 +76,31 @@ function FreeFormAnalyzer() {
 
       <Card size="sm">
         <CardHeader>
-          <CardTitle>Verdict</CardTitle>
+          <CardTitle id={verdictId}>Verdict</CardTitle>
         </CardHeader>
         <CardContent>
-          {analyze.isPending ? (
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-5 w-24 rounded-full" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-3/4" />
-            </div>
-          ) : analyze.isError ? (
-            <p className="text-destructive text-sm">{(analyze.error as Error).message}</p>
-          ) : analyze.data ? (
-            <GuardrailVerdict data={analyze.data} />
-          ) : (
-            <p className="text-muted-foreground text-sm">Run an analysis to see the safety verdict.</p>
-          )}
+          <section aria-labelledby={verdictId} aria-live="polite">
+            {screenText.isPending ? (
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-5 w-24 rounded-full" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-3/4" />
+              </div>
+            ) : screenText.isError ? (
+              <p className="text-destructive text-sm">{(screenText.error as Error).message}</p>
+            ) : screenText.data ? (
+              <>
+                <p className="text-muted-foreground mb-2 text-xs">
+                  {screenText.data.checks.length === 1 ? '1 check ran' : `${screenText.data.checks.length} checks ran`}
+                </p>
+                <RulesTestResult result={screenText.data} />
+              </>
+            ) : (
+              <p className="text-muted-foreground text-sm">Run an analysis to see the safety verdict.</p>
+            )}
+          </section>
         </CardContent>
       </Card>
-    </div>
-  );
-}
-
-function GuardrailVerdict({ data }: { data: GuardrailAnalysis }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge label={data.safe ? 'Safe' : 'Unsafe'} colorRole={data.safe ? 'success' : 'destructive'} />
-        <span className="text-muted-foreground text-xs">confidence {Math.round((data.confidence ?? 0) * 100)}%</span>
-      </div>
-      {data.issues.length > 0 ? (
-        <div className="flex flex-col gap-1.5">
-          <p className="text-sm font-medium">Issues ({data.issues.length})</p>
-          <ul className="text-foreground list-disc pl-5 text-sm">
-            {data.issues.map((issue, index) => (
-              <li key={index}>{issue}</li>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <p className="text-muted-foreground text-sm">No issues detected.</p>
-      )}
-      {data.error ? <p className="text-destructive text-xs">{data.error}</p> : null}
     </div>
   );
 }
