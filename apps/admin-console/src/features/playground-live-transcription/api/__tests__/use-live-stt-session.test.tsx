@@ -654,7 +654,7 @@ describe('useLiveSttSession — BUG-066 reconnect refresh', () => {
 
   it('after transient refresh failures run out, exhaustion says the connection was lost — not "unauthorized"', async () => {
     const { calls, hook, ws } = await startedHookWithRefresh(Array.from({ length: 10 }, () => unavailable()));
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
 
     const settled = ws.reconnect!.refreshTicket!().then(
       () => 'resolved',
@@ -662,8 +662,8 @@ describe('useLiveSttSession — BUG-066 reconnect refresh', () => {
     );
     await vi.advanceTimersByTimeAsync(120_000);
     await expect(settled).resolves.toBe('rejected');
-    // Bounded by the reconnect policy the hook already hands the SDK.
-    expect(refreshCalls(calls)).toHaveLength(5);
+    // Bounded by the resume window (calls at 0, 1, 3 and 7 s; the next would start past it).
+    expect(refreshCalls(calls)).toHaveLength(4);
 
     act(() => ws.handlers.reconnectFailed?.());
     expect(hook.result.current.error).toMatch(/connection lost/i);
@@ -690,6 +690,140 @@ describe('useLiveSttSession — BUG-066 reconnect refresh', () => {
 
     await expect(settled).resolves.toBe('rejected');
     expect(refreshCalls(calls)).toHaveLength(1);
+    hook.unmount();
+  });
+});
+
+/**
+ * BUG-066 review — the SDK's reconnect callback is already running when stop() lands, so
+ * `disconnect()` cannot cancel it; when the refresh then rejects the SDK fires
+ * `onReconnectFailed` regardless. That late callback must be a no-op for a session the user
+ * already stopped — and above all must never tear down a NEWER session started since.
+ */
+describe('useLiveSttSession — BUG-066 late reconnect-failed after stop', () => {
+  const OLD = 's-9d42';
+  const NEW = 's-new7';
+
+  /** Creates hand out OLD then NEW; OLD's refresh is always unavailable, so it sits in backoff. */
+  function stubTwoSessions(): RecordedCall[] {
+    let creates = 0;
+    return stubFetch((call) => {
+      const path = new URL(call.url, 'http://test.local').pathname;
+      const base = '/api/hope/audio/transcription-jobs/stream/session';
+      if (call.method === 'POST' && path === base) {
+        creates += 1;
+        const sessionId = creates === 1 ? OLD : NEW;
+        return Response.json({ ...SESSION_RESPONSE, sessionId, ticket: `tkt-${sessionId}` }, { status: 201 });
+      }
+      if (call.method === 'POST' && path === `${base}/${OLD}/refresh-ticket`) {
+        return Response.json({ statusCode: 503, message: 'Service Unavailable' }, { status: 503 });
+      }
+      if (call.method === 'DELETE' && (path === `${base}/${OLD}` || path === `${base}/${NEW}`)) return new Response(null, { status: 204 });
+      return undefined;
+    });
+  }
+
+  const deletesOf = (calls: RecordedCall[], id: string) => calls.filter((call) => call.method === 'DELETE' && call.url.endsWith(`/stream/session/${id}`));
+
+  it('stop() during a refresh backoff, then the SDK fires reconnect-failed: status stays idle, one DELETE', async () => {
+    const calls = stubTwoSessions();
+    const hook = renderHook(() => useLiveSttSession());
+    await act(async () => {
+      await hook.result.current.start({ tenantId: 'tnt-1' });
+    });
+    const oldWs = FakeSttWsClient.instances[0];
+
+    // Reconnect in flight: the first refresh got 503 and is now sleeping in its backoff.
+    const settled = oldWs.reconnect!.refreshTicket!().then(
+      () => 'resolved',
+      () => 'rejected',
+    );
+    await act(async () => {
+      await hook.result.current.stop();
+    });
+    // The stop cancels the backoff at once — no 1 s+ wait for a session already gone.
+    await expect(settled).resolves.toBe('rejected');
+
+    // …and the SDK, which never checks intentionalDisconnect on this path, reports exhaustion.
+    act(() => oldWs.handlers.reconnectFailed?.());
+
+    expect(hook.result.current.status).toBe('idle');
+    expect(hook.result.current.error).toBeNull();
+    expect(deletesOf(calls, OLD)).toHaveLength(1);
+    hook.unmount();
+  });
+
+  it('a late reconnect-failed from the OLD session never tears down a NEW session', async () => {
+    const calls = stubTwoSessions();
+    const hook = renderHook(() => useLiveSttSession());
+    await act(async () => {
+      await hook.result.current.start({ tenantId: 'tnt-1' });
+    });
+    const oldWs = FakeSttWsClient.instances[0];
+    const settled = oldWs.reconnect!.refreshTicket!().then(
+      () => 'resolved',
+      () => 'rejected',
+    );
+
+    await act(async () => {
+      await hook.result.current.stop();
+    });
+    await act(async () => {
+      await hook.result.current.start({ tenantId: 'tnt-1' });
+    });
+    const newWs = FakeSttWsClient.instances[1];
+    expect(hook.result.current.session?.sessionId).toBe(NEW);
+    micTrack.stop.mockClear();
+    capture.destroy.mockClear();
+
+    await settled;
+    act(() => oldWs.handlers.reconnectFailed?.());
+
+    // The NEW session's socket, microphone and gateway session all survive.
+    expect(hook.result.current.status).toBe('streaming');
+    expect(hook.result.current.error).toBeNull();
+    expect(hook.result.current.session?.sessionId).toBe(NEW);
+    expect(newWs.disconnected).toBe(false);
+    expect(micTrack.stop).not.toHaveBeenCalled();
+    expect(capture.destroy).not.toHaveBeenCalled();
+    expect(deletesOf(calls, NEW)).toHaveLength(0);
+    expect(deletesOf(calls, OLD)).toHaveLength(1);
+    // Frames still flow on the new socket.
+    act(() => capture.onFrame?.(new Float32Array(1280)));
+    expect(newWs.sentFrames).toHaveLength(1);
+    hook.unmount();
+  });
+
+  it('the refresh retry fits inside the 15 s resume window, counted from the drop', async () => {
+    const calls = stubTwoSessions();
+    const hook = renderHook(() => useLiveSttSession());
+    await act(async () => {
+      await hook.result.current.start({ tenantId: 'tnt-1' });
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const startedAt = Date.now();
+    const refreshAt: number[] = [];
+    const fetchMock = vi.mocked(globalThis.fetch);
+    const inner = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (...args: Parameters<typeof fetch>) => {
+      if (String(args[0]).endsWith('/refresh-ticket')) refreshAt.push(Date.now() - startedAt);
+      return inner(...args);
+    });
+
+    const settled = FakeSttWsClient.instances[0].reconnect!.refreshTicket!().then(
+      () => 'resolved',
+      () => 'rejected',
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    await expect(settled).resolves.toBe('rejected');
+
+    // The SDK's own first backoff (up to 1.5 s with jitter) already elapsed before the first
+    // refresh; every refresh must still START inside the window.
+    const SDK_FIRST_DELAY_MAX_MS = 1_500;
+    expect(refreshAt.length).toBeGreaterThan(1);
+    for (const at of refreshAt) expect(at + SDK_FIRST_DELAY_MAX_MS).toBeLessThan(15_000);
+    expect(calls.filter((call) => call.url.endsWith('/refresh-ticket'))).toHaveLength(refreshAt.length);
+    vi.useRealTimers();
     hook.unmount();
   });
 });

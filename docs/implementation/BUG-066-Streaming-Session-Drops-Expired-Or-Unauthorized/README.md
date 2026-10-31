@@ -120,6 +120,8 @@ Open items:
 
 ## Change History
 
+- 2026-10-31: review fix (HIGH race, found after merge 862e2d135). The SDK fires `onReconnectFailed` even after an intentional disconnect when its reconnect callback is already running, so a stop() during the refresh backoff later showed an error, and after a new start it tore down the NEW session (socket, mic, gateway DELETE). Now: the handler is bound to the client and session it was registered for and returns early otherwise (or while stopping/idle), DELETEs only its own session id; the backoff sleep is aborted on stop / unmount / new start; the refresh failure kind is held per session; the retry stops before an attempt would start past the 15 s resume window (`REFRESH_RETRY_BUDGET_MS` = `maxDelayMs` minus the SDK's max first backoff; refreshes at 0, 1, 3, 7 s). RED: `expected 'error' to be 'idle'`, `expected 'error' to be 'streaming'`, `expected 16500 to be less than 15000`. GREEN: hook suite 21/21; `vitest related` 3 files / 50 tests; admin-console typecheck and lint exit 0.
+
 - 2026-10-31: OD-1 recorded (Tap Huynh). Root cause proven: one failed ticket refresh ended the reconnect episode. Client fix + tenancy regression guard; status Review.
 
 - 2026-10-30: created from GitHub issue #66 (read-only investigation).
