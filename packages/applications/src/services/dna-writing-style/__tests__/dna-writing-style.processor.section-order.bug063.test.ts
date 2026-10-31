@@ -255,28 +255,50 @@ describe('DnaWritingStyleProcessor — BUG-063 section order', () => {
     expect(saved.reportData.sectionOrderPreference).toBe('Clinical Note, Physical Exam/Labs, Care Coordination & Plan');
   });
 
-  it('drops a final heading cut at the length cap and never ends on a dangling fragment', async () => {
-    const full =
-      'Subjective, Objective, Assessment, Plan, Care Coordination, Disposition, Follow Up, Patient Education, Medication Reconciliation, Social History, Famil';
-    const padded = (full + 'x'.repeat(200)).slice(0, 200);
-    const saved = await run(padded);
-    expect(saved.reportData.sectionOrderPreference.endsWith('Famil')).toBe(false);
-    expect(saved.reportData.sectionOrderPreference).not.toMatch(/x{5}/);
-  });
-
   it('strips leaked markup characters from headings', async () => {
     const saved = await run('**Subjective**, `Objective`, | Assessment |, # Plan');
     expect(saved.reportData.sectionOrderPreference).toBe('Subjective, Objective, Assessment, Plan');
   });
 
-  it('rejects (never stores) a value that is a sentence with no usable headings', async () => {
-    primeTemplateWithSchema();
-    mockHttpService.axiosRef.post.mockResolvedValue(
-      createAxiosTextResponse(
-        JSON.stringify({ ...VALID_PROFILE, sectionOrderPreference: 'This physician generally structures every note in a clinical flow.' }),
-      ),
-    );
-    await expect(buildProcessor().process(createMockJob({ textSamples: ['sample'] }) as never)).rejects.toThrow(/unparseable or non-conforming/i);
-    expect(mockDnaReportRepo.create).not.toHaveBeenCalled();
+  it('stores an empty section order, without failing the report, when no usable heading remains', async () => {
+    const saved = await run('(a parenthetical only)');
+    expect(saved.reportData.sectionOrderPreference).toBe('');
+    expect(saved.styleText).not.toContain('Preferred section order');
+  });
+
+  it('keeps lowercase headings as written', async () => {
+    const saved = await run('subjective, objective, assessment, plan');
+    expect(saved.reportData.sectionOrderPreference).toBe('subjective, objective, assessment, plan');
+  });
+
+  it('keeps non-Latin-script headings (Malayalam)', async () => {
+    const value = 'ആമുഖം, പരിശോധന, രോഗനിർണയം, ചികിത്സ';
+    const saved = await run(value);
+    expect(saved.reportData.sectionOrderPreference).toBe(value);
+  });
+
+  it('keeps every heading of a clean list that is exactly 200 characters long', async () => {
+    const heads = ['Subjective', 'Objective', 'Assessment', 'Plan', 'Disposition', 'Follow Up', 'Patient Education'];
+    let value = heads.join(', ');
+    let i = 0;
+    while (value.length < 200) value += `, H${i++}`;
+    value = value.slice(0, 200);
+    expect(value.length).toBe(200);
+    // make the cut land on a heading boundary: pad the final heading to reach exactly 200
+    const parts = value.split(', ');
+    const last = parts.pop() as string;
+    const clean = [...parts, last.padEnd(200 - parts.join(', ').length - 2, 'x')].join(', ');
+    expect(clean.length).toBe(200);
+    const saved = await run(clean);
+    expect(saved.reportData.sectionOrderPreference).toBe(clean);
+  });
+
+  it('drops the half-written last heading when a sentence runs into the 200-character cap', async () => {
+    const value = ('Vitals, Symptoms, Labs. ' + 'The physician condenses data using arrows, trends and shorthand, followed by a short Assess')
+      .slice(0, 200)
+      .padEnd(200, 'z');
+    expect(value.length).toBe(200);
+    const saved = await run(value);
+    expect(saved.reportData.sectionOrderPreference).toBe('Vitals, Symptoms, Labs');
   });
 });
