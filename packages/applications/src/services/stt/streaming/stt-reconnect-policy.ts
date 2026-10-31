@@ -1,0 +1,57 @@
+// BUG-066 OD-2 — the ONE resolution of the live-transcription reconnect policy.
+//
+// The gateway resolves it for the request tenant on stream-session create and serves it to the
+// client (`StreamSessionResponse.reconnectPolicy`); the WS gateway resolves the SAME resume grace
+// window for the session's tenant when a socket drops. Both go through this function so the
+// window the client sizes its attempts to is the window the gateway actually holds.
+
+import {
+  STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
+  STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
+  STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
+  STT_GATEWAY_DEFAULTS,
+  STT_RESUME_GRACE_MS_KEY,
+} from '../../settings-registry/descriptors/stt-gateway.descriptors';
+import type { ResolvedTenantSetting, TenantSettingsService } from '../../settings-registry/tenant-settings.service';
+
+export interface SttReconnectPolicy {
+  /** Reconnect attempts before the client stops and asks for a new session. */
+  maxAttempts: number;
+  /** Wait before the first attempt; doubles per attempt. */
+  baseDelayMs: number;
+  /** Longest wait between two attempts. Never below `baseDelayMs`. */
+  maxDelayMs: number;
+  /** How long the gateway keeps a dropped session resumable. */
+  resumeGraceMs: number;
+}
+
+export interface ResolvedSttReconnectPolicy {
+  policy: SttReconnectPolicy;
+  /** Which cascade tier answered each field — for the gateway's deprecated-env fallback and for logs. */
+  sources: Record<keyof SttReconnectPolicy, ResolvedTenantSetting['source']>;
+}
+
+const FIELDS = {
+  maxAttempts: STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
+  baseDelayMs: STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
+  maxDelayMs: STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
+  resumeGraceMs: STT_RESUME_GRACE_MS_KEY,
+} as const satisfies Record<keyof SttReconnectPolicy, keyof typeof STT_GATEWAY_DEFAULTS>;
+
+/**
+ * Tenant row → SYSTEM row → code default, per field. A stored value that is not a positive
+ * integer (written before the descriptor validated it, or by hand) falls to the CODE DEFAULT: a
+ * zero would silently disable reconnect, which no one meant.
+ */
+export function resolveSttReconnectPolicy(settings: Pick<TenantSettingsService, 'resolve'>, tenantId: string | null): ResolvedSttReconnectPolicy {
+  const policy = {} as SttReconnectPolicy;
+  const sources = {} as ResolvedSttReconnectPolicy['sources'];
+  for (const [field, key] of Object.entries(FIELDS) as Array<[keyof SttReconnectPolicy, (typeof FIELDS)[keyof SttReconnectPolicy]]>) {
+    const resolved = settings.resolve<unknown>(key, tenantId);
+    const usable = typeof resolved.value === 'number' && Number.isInteger(resolved.value) && resolved.value > 0;
+    policy[field] = usable ? (resolved.value as number) : STT_GATEWAY_DEFAULTS[key];
+    sources[field] = usable ? resolved.source : 'code-default';
+  }
+  policy.maxDelayMs = Math.max(policy.maxDelayMs, policy.baseDelayMs);
+  return { policy, sources };
+}

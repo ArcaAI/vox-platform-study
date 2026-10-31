@@ -27,6 +27,7 @@ Comments on the issue: none at the time of reading. No session id, timestamp or 
 
 ## Owner Decisions
 - **OD-1 (approved 2026-10-31 by Tap Huynh):** fix the ROOT CAUSE of the mid-session "expired"/"unauthorized" drops, and KEEP the explicit "start a new session" step once reconnects are exhausted. No silent auto-replacement session.
+- **OD-2 (owner decision, 2026-10-31, relayed by the orchestrator):** the client reconnect policy (attempts, base delay, cap) and the resume grace window become GOVERNED configuration on the standard tenant → SYSTEM cascade (settings-registry descriptors; SYSTEM defaults 5 / 1 s / 15 s / 15 s). The gateway resolves the policy for the request tenant and returns it on the stream-session CREATE response as an additive optional field; the console hook uses it, and falls back to ONE documented compat constant against an older gateway. The SDK must not abandon a reconnect episode on a transient `refreshTicket` failure, nor fire `onReconnectFailed` after an intentional disconnect.
 
 ## Root Cause (2026-10-31, proven by test)
 Loki was not reachable from this lane (Grafana answered HTTP 530), so the cause is proven from code and pinned by a failing test, not from the reporter's logs.
@@ -118,7 +119,30 @@ Open items:
 - SDK defense in depth (separate ticket, needs an SDK release): `SttWebSocketClient` should not abandon the whole reconnect episode on the first `refreshTicket` throw (`SttWebSocketClient.ts:1090-1099`); every other SDK consumer has the same exposure.
 - Manual verification still owed: a live session with a deliberate 5-10 s network drop resumes the same session; a drop longer than the 15 s resume window ends with the "session ended" copy.
 
+## Wave 2 — OD-2 configurable policy + SDK defense in depth (2026-10-31)
+Files changed:
+- `packages/applications/src/services/settings-registry/descriptors/stt-gateway.descriptors.ts` — three new keys `sttStreaming.clientReconnectMaxAttempts` (5), `…BaseDelayMs` (1000), `…MaxDelayMs` (15000): `global-kv`, `maxScope: 'tenant'`, not `globalOnly`, `open-to-default`, positive-integer `validate`. `sttStreaming.resumeGraceMs` moved from platform-only to `maxScope: 'tenant'` (default unchanged, 15000; its deprecated env seed still applies, below any stored row).
+- `packages/applications/src/services/stt/streaming/stt-reconnect-policy.ts` (new) — `resolveSttReconnectPolicy(tenantSettings, tenantId)`: tenant row → SYSTEM row → code default per field; an unusable stored value falls to the code default; the cap is raised to the base if below it. Exported through `stt/streaming/index.ts`.
+- `apps/api/src/modules/streaming/transcription-job.controller.ts` + `dto/transcription-job.dto.ts` — `StreamSessionResponse.reconnectPolicy?: StreamReconnectPolicyResponse { maxAttempts, baseDelayMs, maxDelayMs, resumeGraceMs }`, resolved for the request tenant; omitted when `TenantSettingsService` is not wired (no fabricated policy).
+- `apps/api/src/modules/streaming/stt-ws.gateway.ts` — the grace timer resolves the window for the SESSION's tenant through the same resolver; only with no stored row anywhere does it fall back to the deprecated env seed / code default.
+- `packages/agentic-sdk-v2/src/core/SttWebSocketClient.ts` — a transient `refreshTicket` failure spends that attempt and the next attempt retries (same budget); a definitive one (new option `isFatalRefreshError`, default `status` 401/403/404) ends the episode; `fireReconnectFailed` is a no-op after an intentional disconnect; a refresh that settles after `disconnect()` opens no socket and reports nothing. Changeset `.changeset/bug-066-reconnect-refresh-retry.md` (`@arcaai/vox` minor).
+- `apps/admin-console/.../use-live-stt-session.ts` + `types.ts` — the SDK budget comes from `created.reconnectPolicy ?? COMPAT_RECONNECT_POLICY` (documented compat set for an older gateway). The hook's own retry loop and backoff budget (wave-1 review fix) are REMOVED: the SDK now owns the one retry loop, under the served policy. The hook makes one refresh per attempt, keeps the per-session failure kind for the exhaustion copy, and keeps the client/session guards on `onReconnectFailed`.
+
+Design note: the wave-1 rule "no refresh starts after the resume window" is now carried by the gateway's answer, not a client clock. Once the window expires the session is finalized and the refresh gets a definitive 404, which ends the episode at once with the "session ended" copy. The window itself is served to the client in `reconnectPolicy.resumeGraceMs`.
+
+Evidence (RED before each fix):
+- applications: `Cannot find module '../stt-reconnect-policy'`.
+- api gateway: `expected "vi.fn()" to be called with arguments: [ 'sttStreaming.resumeGraceMs', …(1) ]`; controller: `expected undefined to deeply equal { maxAttempts: 5, …(3) }`, `expected undefined to be defined`.
+- SDK: `Tests 6 failed | 4 passed` in "fresh ticket on reconnect" (e.g. `expected "vi.fn()" to be called 2 times, but got 1 times`).
+- console (new tests run against the wave-1 hook): `expected { enabled: true, maxAttempts: 5, …(3) } to match object { enabled: true, maxAttempts: 9, …(2) }`, `Failed Tests 7`.
+
+Gate ② (GREEN): `vitest related` — applications `Test Files 993 passed`, `Tests 12627 passed`; agentic-sdk-v2 `28 passed`, `338 passed`; admin-console `3 passed`, `52 passed`; api `37 passed | 2 skipped`, `446 passed | 4 skipped`. Typecheck exit 0 for api, applications, admin-console, vox. Lint exit 0 for all four; no finding in a changed file (the remaining warnings are on older lines).
+
+Artifacts to regenerate after merge (orchestrator; not committed here): `apps/api/route-manifest.json` (`pnpm api:route-manifest`), `openapi.json` (`pnpm api:openapi`), the portal (`pnpm api:portal`), `packages/vox-node` admin (`pnpm --filter @arcaai/vox-node gen:admin`). Only the response schema changed (`StreamSessionResponse.reconnectPolicy`, new `StreamReconnectPolicyResponse`); no route was added. SDK release: `pnpm changeset:version` (moves the fixed group, with the other pending changesets). No DB migration.
+
 ## Change History
+
+- 2026-10-31: wave 2 — OD-2 recorded; reconnect policy + resume grace governed (tenant → SYSTEM) and served on stream-session create; SDK retries transient refresh failures and stays silent after an intentional disconnect; hook uses the served policy with a compat fallback.
 
 - 2026-10-31: review fix (HIGH race, found after merge 862e2d135). The SDK fires `onReconnectFailed` even after an intentional disconnect when its reconnect callback is already running, so a stop() during the refresh backoff later showed an error, and after a new start it tore down the NEW session (socket, mic, gateway DELETE). Now: the handler is bound to the client and session it was registered for and returns early otherwise (or while stopping/idle), DELETEs only its own session id; the backoff sleep is aborted on stop / unmount / new start; the refresh failure kind is held per session; the retry stops before an attempt would start past the 15 s resume window (`REFRESH_RETRY_BUDGET_MS` = `maxDelayMs` minus the SDK's max first backoff; refreshes at 0, 1, 3, 7 s). RED: `expected 'error' to be 'idle'`, `expected 'error' to be 'streaming'`, `expected 16500 to be less than 15000`. GREEN: hook suite 21/21; `vitest related` 3 files / 50 tests; admin-console typecheck and lint exit 0.
 

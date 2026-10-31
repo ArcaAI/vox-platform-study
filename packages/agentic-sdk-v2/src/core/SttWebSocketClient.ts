@@ -108,9 +108,22 @@ export interface WsReconnectOptions {
    * Callback invoked before each reconnect attempt. Must
    * return a new single-use stream ticket. The previous ticket is consumed
    * by the gateway on the first WS open, so reconnects MUST mint a fresh
-   * ticket. When the callback returns null / throws, the attempt is aborted.
+   * ticket.
+   *
+   * When it throws, {@link isFatalRefreshError} decides what happens (BUG-066): a TRANSIENT
+   * failure (network down, a 5xx) spends this attempt and the next attempt of the same budget
+   * tries again; a DEFINITIVE refusal ends the reconnect episode at once and fires
+   * `onReconnectFailed`. Before BUG-066 every throw ended the episode, so a refresh made while the
+   * network was still down ended a session the gateway was still holding resumable.
    */
   refreshTicket?: () => Promise<string>;
+  /**
+   * BUG-066 — whether a `refreshTicket` failure is DEFINITIVE (no later attempt can succeed).
+   * Default: an error carrying a numeric `status` of 401, 403 or 404 — the gateway's answer for
+   * expired credentials, a refused caller, and a session that is finalized or not the caller's
+   * (404-over-403). Everything else is transient.
+   */
+  isFatalRefreshError?: (error: unknown) => boolean;
   // v1-compatibility
   requireTenantClaim?: boolean;
 }
@@ -275,8 +288,9 @@ export class SttWebSocketClient {
   private onGapCb?: (gap: WsGapMessage) => void;
 
   /** Reconnection configuration */
-  private reconnectOptions: Required<Omit<WsReconnectOptions, 'refreshTicket'>> & {
+  private reconnectOptions: Required<Omit<WsReconnectOptions, 'refreshTicket' | 'isFatalRefreshError'>> & {
     refreshTicket: (() => Promise<string>) | null;
+    isFatalRefreshError: (error: unknown) => boolean;
   };
   /** Backpressure configuration. */
   private backpressureOptions: Required<WsBackpressureOptions>;
@@ -375,6 +389,7 @@ export class SttWebSocketClient {
       baseDelayMs: reconnect?.baseDelayMs ?? 1000,
       maxDelayMs: reconnect?.maxDelayMs ?? 30_000,
       refreshTicket: reconnect?.refreshTicket ?? null,
+      isFatalRefreshError: reconnect?.isFatalRefreshError ?? SttWebSocketClient.isDefinitiveRefusal,
       requireTenantClaim: reconnect?.requireTenantClaim ?? true,
     };
     this.backpressureOptions = {
@@ -1085,17 +1100,33 @@ export class SttWebSocketClient {
       if (this.reconnectOptions.refreshTicket) {
         try {
           const freshTicket = await this.reconnectOptions.refreshTicket();
+          // BUG-066 — the user may have stopped while the refresh was in flight; `disconnect()`
+          // cannot cancel an awaited callback, so the check is here.
+          if (this.intentionalDisconnect) return;
           reconnectUrl = SttWebSocketClient.replaceTicketParam(reconnectUrl, freshTicket);
           this.lastUrl = reconnectUrl;
         } catch (err) {
-          this.logger?.error('Failed to refresh stream ticket — aborting reconnect (D-18)', {
+          if (this.intentionalDisconnect) return;
+          if (this.reconnectOptions.isFatalRefreshError(err)) {
+            this.logger?.error('Stream ticket refresh refused — ending the reconnect episode (D-18)', {
+              operation: 'attemptReconnect',
+              component: 'SttWebSocketClient',
+              error: err as Error,
+              attributes: { attempt: this.reconnectAttempts },
+            });
+            this.isReconnecting = false;
+            this.fireReconnectFailed();
+            return;
+          }
+          // BUG-066 — transient: this attempt is spent; the next one (or `onReconnectFailed`, once
+          // the budget is gone) is scheduled by `attemptReconnect` itself.
+          this.logger?.warn('Stream ticket refresh failed transiently — retrying on the next attempt', {
             operation: 'attemptReconnect',
             component: 'SttWebSocketClient',
             error: err as Error,
             attributes: { attempt: this.reconnectAttempts },
           });
-          this.isReconnecting = false;
-          this.fireReconnectFailed();
+          this.attemptReconnect();
           return;
         }
       }
@@ -1126,8 +1157,18 @@ export class SttWebSocketClient {
   // Internal
   // =========================================================================
 
+  /** BUG-066 — the default {@link WsReconnectOptions.isFatalRefreshError}: HTTP 401, 403 or 404. */
+  private static isDefinitiveRefusal(error: unknown): boolean {
+    const status = (error as { status?: unknown } | null)?.status;
+    return status === 401 || status === 403 || status === 404;
+  }
+
   /** Fire every reconnect-failed listener, over a copy so a detach mid-fire is safe. */
   private fireReconnectFailed(): void {
+    // BUG-066 — an episode that outlived an intentional disconnect (a reconnect callback already
+    // running when the user stopped) must not report a failure for a session the caller ended:
+    // a consumer that already started a NEW session would tear that one down instead.
+    if (this.intentionalDisconnect) return;
     this.clearReadyGraceTimer();
     this.pendingResumeSessionId = null;
     for (const cb of [...this.onReconnectFailedCbs]) cb();

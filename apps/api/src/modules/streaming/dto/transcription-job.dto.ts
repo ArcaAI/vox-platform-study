@@ -271,6 +271,25 @@ export class AsrSessionWarningResponse implements AsrSessionWarning {
   agentVersionNumber?: number;
 }
 
+/**
+ * BUG-066 OD-2 — the reconnect policy for this session, resolved for the request tenant
+ * (tenant → SYSTEM). `resumeGraceMs` is the window the gateway keeps a dropped session
+ * resumable for; the attempts are meant to fit inside it.
+ */
+export class StreamReconnectPolicyResponse {
+  @ApiProperty({ description: 'Reconnect attempts after a socket drop before the client stops and asks for a new session' })
+  maxAttempts!: number;
+
+  @ApiProperty({ description: 'Wait before the first reconnect attempt (ms); doubles per attempt' })
+  baseDelayMs!: number;
+
+  @ApiProperty({ description: 'Longest wait between two reconnect attempts (ms); never below baseDelayMs' })
+  maxDelayMs!: number;
+
+  @ApiProperty({ description: 'How long the gateway keeps a dropped session resumable (ms)' })
+  resumeGraceMs!: number;
+}
+
 export class StreamSessionResponse {
   @ApiProperty({ description: 'Session ID' })
   sessionId!: string;
@@ -396,6 +415,18 @@ export class StreamSessionResponse {
       'runs). Absent when there are none.',
   })
   warnings?: AsrSessionWarningResponse[];
+
+  /**
+   * BUG-066 OD-2 — the tenant-resolved reconnect policy. ADDITIVE and optional: a client built
+   * against an older gateway that never sent it keeps its own compat defaults.
+   */
+  @ApiPropertyOptional({
+    type: StreamReconnectPolicyResponse,
+    description:
+      "The reconnect policy for this session, resolved for the caller's tenant (tenant, then platform default). " +
+      'Absent from a gateway that predates it; a client then uses its own defaults.',
+  })
+  reconnectPolicy?: StreamReconnectPolicyResponse;
 }
 
 export class BatchTranscribeResponse {

@@ -21,7 +21,9 @@ import {
   jsonSchemaValueProblems,
   requestedLanguageMode,
   resolveEffectiveLanguageMode,
+  resolveSttReconnectPolicy,
   StreamingSessionService,
+  TenantSettingsService,
   TranscriptionJobService,
   TranscriptionRealtimeService,
 } from '@arcaai/applications';
@@ -224,6 +226,10 @@ export class TranscriptionJobController {
     // TASK-1038 B3a — `Idempotency-Key` on `POST transcribe`. Optional + TRAILING for the
     // positional fixtures; absent, the header is ignored (every call starts a job, as before).
     @Optional() private readonly jobIdempotency?: JobIdempotencyService,
+    // BUG-066 OD-2 — resolves the reconnect policy (tenant → SYSTEM) served on stream-session
+    // create. Optional + TRAILING for the positional fixtures; absent, the field is omitted and the
+    // client keeps its own compat defaults.
+    @Optional() private readonly tenantSettings?: TenantSettingsService,
   ) {}
 
   /**
@@ -1181,6 +1187,9 @@ export class TranscriptionJobController {
       // TASK-1048 — optional stages switched off instead of refusing the session (owner rule 3:
       // the user starting it gets a notice). Never sent to STT; absent when there are none.
       ...withAsrWarnings(resolved),
+      // BUG-066 OD-2 — the reconnect policy for THIS tenant, from the same resolver the WS gateway
+      // sizes the resume grace window with.
+      ...(this.tenantSettings ? { reconnectPolicy: resolveSttReconnectPolicy(this.tenantSettings, tenantId).policy } : {}),
     };
   }
 

@@ -61,6 +61,15 @@ export const STT_EGRESS_HIGH_WATERMARK_BYTES_KEY = 'sttStreaming.egressHighWater
 /** TASK-985 (ST-5) — the resume grace window (ms) a transient socket drop keeps the session for. */
 export const STT_RESUME_GRACE_MS_KEY = 'sttStreaming.resumeGraceMs';
 
+/**
+ * BUG-066 OD-2 — the CLIENT reconnect policy, resolved by the gateway for the request tenant and
+ * served on the stream-session create response (`reconnectPolicy`). Tenant → SYSTEM cascade, like
+ * the resume grace window it has to fit inside.
+ */
+export const STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY = 'sttStreaming.clientReconnectMaxAttempts';
+export const STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY = 'sttStreaming.clientReconnectBaseDelayMs';
+export const STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY = 'sttStreaming.clientReconnectMaxDelayMs';
+
 /** TASK-985 (ST-5) — the oldest a buffered PARTIAL may be and still be replayed on resume (ms). */
 export const STT_RESUME_MAX_REPLAY_AGE_MS_KEY = 'sttStreaming.resumeMaxReplayAgeMs';
 
@@ -98,7 +107,16 @@ export const STT_GATEWAY_DEFAULTS = {
   [STT_RESUME_MAX_REPLAY_AGE_MS_KEY]: 10_000,
   [STT_WS_PING_INTERVAL_MS_KEY]: 20_000,
   [STT_WS_PING_MISSES_KEY]: 2,
+  // BUG-066 OD-2 — the values the admin console hard-coded until now (5 attempts, 1 s base, 15 s cap).
+  [STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY]: 5,
+  [STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY]: 1_000,
+  [STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY]: 15_000,
 } as const;
+
+/** BUG-066 OD-2 — refuse a reconnect-policy write that is not a positive integer. */
+function positiveInteger(value: unknown): string | void {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) return 'Must be a positive whole number.';
+}
 
 /**
  * TASK-992 — code defaults for batch-job crash recovery.
@@ -221,10 +239,14 @@ export const STT_GATEWAY_SETTINGS: SettingDescriptor[] = [
     tier: 'global-kv',
     dataType: 'number',
     sensitivity: 'internal',
-    maxScope: 'system',
+    // BUG-066 OD-2 (owner, 2026-10-31) — TENANT → SYSTEM, no longer platform-only: a tenant on a
+    // poor network may hold dropped sessions longer (and pays for it in its own concurrency cap).
+    // The client's reconnect budget has to fit inside this window, so they cascade together.
+    maxScope: 'tenant',
     editableBy: 'GlobalSetting',
-    globalOnly: true,
+    globalOnly: false,
     failMode: 'open-to-default',
+    validate: positiveInteger,
     category: 'Service Runtime',
     label: 'STT WS resume grace window (ms)',
     // DEPRECATED ENV OVERRIDE (TASK-985, removed in R4) — same contract as the watermark above.
@@ -233,8 +255,9 @@ export const STT_GATEWAY_SETTINGS: SettingDescriptor[] = [
       'How long a TRANSIENT socket drop keeps the session — its resume buffer, its seq counter and its upstream ' +
       'STT session — alive so the same client can reconnect and continue. The cost of a longer window is real: an ' +
       'in-grace session still holds an upstream STT session, a model pin and a GPU slot, and it counts against the ' +
-      "tenant's concurrency cap for the whole window. Resolved at the moment the socket drops, so a change reaches " +
-      'the next disconnect.',
+      "tenant's concurrency cap for the whole window. Resolved for the session's tenant at the moment the socket " +
+      'drops, so a change reaches the next disconnect. Also served to the client on session create, which sizes its ' +
+      'reconnect attempts to it.',
     default: STT_GATEWAY_DEFAULTS[STT_RESUME_GRACE_MS_KEY],
   },
   {
@@ -292,6 +315,46 @@ export const STT_GATEWAY_SETTINGS: SettingDescriptor[] = [
       'reconnect for a GPU slot.',
     default: STT_GATEWAY_DEFAULTS[STT_WS_PING_MISSES_KEY],
   },
+  // ── BUG-066 OD-2 — the client reconnect policy ─────────────────────────────
+  // Served to the client on the stream-session create response, resolved for the request tenant.
+  // Tenant → SYSTEM: a tenant whose clinicians work on poor networks may give them a longer
+  // reconnect budget. Absent everywhere ⇒ the values the console hard-coded until now.
+  ...(
+    [
+      {
+        key: STT_CLIENT_RECONNECT_MAX_ATTEMPTS_KEY,
+        label: 'Live transcription: client reconnect attempts',
+        description:
+          'How many times a live-transcription client tries to reconnect after its socket drops before it stops and ' +
+          'asks the user to start a new session. Each attempt mints a fresh single-use ticket. Attempts that start ' +
+          'after the resume grace window are answered "session ended" at once, so raising this past what fits in the ' +
+          'window buys nothing; lengthen the window instead.',
+      },
+      {
+        key: STT_CLIENT_RECONNECT_BASE_DELAY_MS_KEY,
+        label: 'Live transcription: client reconnect base delay (ms)',
+        description:
+          'The wait before the first reconnect attempt; each later attempt doubles it (plus up to 50 % jitter), up to ' + 'the reconnect delay cap.',
+      },
+      {
+        key: STT_CLIENT_RECONNECT_MAX_DELAY_MS_KEY,
+        label: 'Live transcription: client reconnect delay cap (ms)',
+        description: 'The longest wait between two reconnect attempts. A value below the base delay is treated as the base delay.',
+      },
+    ] as const
+  ).map((entry): SettingDescriptor => ({
+    ...entry,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    maxScope: 'tenant',
+    editableBy: 'GlobalSetting',
+    globalOnly: false,
+    failMode: 'open-to-default',
+    category: 'Service Runtime',
+    validate: positiveInteger,
+    default: STT_GATEWAY_DEFAULTS[entry.key],
+  })),
   // ── TASK-992 — batch-job crash recovery ────────────────────────────────────
   // All three are PLATFORM-owned (`globalOnly`): they govern the platform's own
   // Dramatiq workers and its own maintenance tick, not a clinical preference a
