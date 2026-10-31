@@ -202,3 +202,96 @@ class TestSarvamCadenceFromTheModel:
         assert kwargs["poll_initial_s"] == sarvam_batch.POLL_INITIAL_S
         assert kwargs["poll_max_s"] == sarvam_batch.POLL_MAX_S
         assert kwargs["deadline_s"] == 600.0 - sarvam_batch.DEADLINE_MARGIN_S
+
+
+# =============================================================================
+# BUG-058 OD-3 review — the cadence bounds mirror the TS DTO exactly, at parse AND in the client
+# =============================================================================
+
+
+class TestCadenceBounds:
+    def test_the_python_table_mirrors_the_ts_ranges(self) -> None:
+        """Same literal as `asr-model-profile.bug088-od3.test.ts` asserts for
+        `AI_MODEL_ASR_PROFILE_BATCH_RANGES`; a change on one side must change both."""
+        from stt.pipeline.spec import ASR_PROFILE_BATCH_RANGES
+
+        assert ASR_PROFILE_BATCH_RANGES == {
+            "batch_poll_interval_sec": (1.0, 60.0),
+            "batch_poll_max_interval_sec": (1.0, 300.0),
+            "batch_deadline_margin_sec": (0.0, 300.0),
+        }
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("batchPollIntervalSec", 0),
+            ("batchPollIntervalSec", 0.5),
+            ("batchPollIntervalSec", 61),
+            ("batchPollMaxIntervalSec", 0),
+            ("batchPollMaxIntervalSec", 301),
+            ("batchDeadlineMarginSec", -1),
+            ("batchDeadlineMarginSec", 301),
+        ],
+    )
+    def test_an_out_of_range_value_is_refused_at_spec_parse(self, field: str, value: float) -> None:
+        raw = json.loads(json.dumps(FIXTURE[CASE]["expected"]))
+        raw["models"]["asr"]["metadata"][field] = value
+        with pytest.raises(ValidationError):
+            ResolvedAsrSpec.model_validate(raw)
+
+    @pytest.mark.parametrize(
+        ("field", "value"),
+        [
+            ("batchPollIntervalSec", 1),
+            ("batchPollIntervalSec", 60),
+            ("batchPollMaxIntervalSec", 300),
+            ("batchDeadlineMarginSec", 0),
+        ],
+    )
+    def test_the_bounds_themselves_are_accepted(self, field: str, value: float) -> None:
+        raw = json.loads(json.dumps(FIXTURE[CASE]["expected"]))
+        raw["models"]["asr"]["metadata"][field] = value
+        ResolvedAsrSpec.model_validate(raw)
+
+    @pytest.mark.asyncio
+    async def test_a_zero_from_an_unvalidated_config_is_clamped_before_the_client(self) -> None:
+        config = SimpleNamespace(
+            language="ml",
+            max_decode_window_sec=30.0,
+            batch_poll_interval_sec=0.0,
+            batch_poll_max_interval_sec=0.0,
+            batch_deadline_margin_sec=-5.0,
+        )
+        kwargs = (await _route(config)).await_args.kwargs
+        assert kwargs["poll_initial_s"] == 1.0
+        assert kwargs["poll_max_s"] == 1.0
+        assert kwargs["deadline_s"] == 600.0  # margin clamped to 0
+
+    @pytest.mark.asyncio
+    async def test_the_client_never_sleeps_less_than_the_floor(self) -> None:
+        """Defence in depth: a direct caller passing 0 must not spin against the vendor."""
+        import httpx
+
+        from tests.unit.transcription.test_sarvam_batch_bug058 import (  # type: ignore[import-not-found]
+            FakeClock,
+            FakeSarvam,
+            _config,
+            public_resolver,
+        )
+
+        fake = FakeSarvam(states=["Pending", "Pending", "Running", "Completed"])
+        clock = FakeClock()
+        await sarvam_batch.sarvam_batch_transcribe(
+            _config(),
+            np.zeros(16000 * 40, dtype=np.float32),
+            16000,
+            "ml",
+            deadline_s=600.0,
+            poll_initial_s=0.0,
+            poll_max_s=0.0,
+            transport=httpx.MockTransport(fake.handler),
+            sleep=clock.sleep,
+            clock=clock.clock,
+            resolve=public_resolver,
+        )
+        assert clock.sleeps and min(clock.sleeps) >= 1.0

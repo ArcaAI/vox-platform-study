@@ -60,6 +60,7 @@ from stt.models.cloud_asr import (
     raise_for_cloud_transport,
     wav_bytes_from_samples,
 )
+from stt.pipeline.spec import ASR_PROFILE_BATCH_RANGES
 from stt.streaming.sarvam_asr import _normalize_language_for_sarvam
 
 logger = logging.getLogger(__name__)
@@ -125,6 +126,12 @@ async def sarvam_batch_transcribe(
             ``deadline_s``, or a vendor-returned storage URL was refused.
     """
     started = clock()
+    # Defence in depth (BUG-058 OD-3 review): whatever the caller passed, the poll loop never
+    # runs faster than the contract's floor (`ASR_PROFILE_BATCH_RANGES`).
+    poll_low, poll_high = ASR_PROFILE_BATCH_RANGES["batch_poll_interval_sec"]
+    max_low, max_high = ASR_PROFILE_BATCH_RANGES["batch_poll_max_interval_sec"]
+    poll_initial_s = min(max(poll_initial_s, poll_low), poll_high)
+    poll_max_s = min(max(poll_max_s, max_low, poll_initial_s), max_high)
     if deadline_s <= 0:
         _raise_job_error("no job budget left to start a batch job; audio not uploaded")
     api = config.base_url.rstrip("/") + _JOB_PATH

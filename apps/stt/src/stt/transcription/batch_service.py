@@ -142,11 +142,19 @@ def _resolve_chunking(config: Any) -> tuple[float, int, int]:
 
 
 def _model_seconds(config: Any, field: str, default: float) -> float:
-    """BUG-058 OD-3 — a model-declared cadence value, or ``default`` when absent / not numeric."""
+    """BUG-058 OD-3 — a model-declared cadence value, or ``default`` when absent / not numeric.
+
+    Clamped to ``ASR_PROFILE_BATCH_RANGES`` (the TS DTO bounds): the spec parse already
+    refuses an out-of-range value, but a config built any other way must not reach the
+    poll loop with a 0.
+    """
+    from ..pipeline.spec import ASR_PROFILE_BATCH_RANGES
+
     value = getattr(config, field, None)
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return float(value)
-    return default
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return default
+    low, high = ASR_PROFILE_BATCH_RANGES[field]
+    return min(max(float(value), low), high)
 
 
 def _sarvam_needs_whole_file(model: Any, config: Any) -> bool:
@@ -2276,7 +2284,8 @@ class BatchTranscriptionService:
                 - _model_seconds(
                     config, "batch_deadline_margin_sec", sarvam_batch.DEADLINE_MARGIN_S
                 ),
-                # BUG-058 OD-3 — the model's own cadence; the named constants are the floor.
+                # BUG-058 OD-3 — the model's own cadence, clamped to the contract bounds; the
+                # named constants apply only when the model declares nothing.
                 poll_initial_s=_model_seconds(
                     config, "batch_poll_interval_sec", sarvam_batch.POLL_INITIAL_S
                 ),
