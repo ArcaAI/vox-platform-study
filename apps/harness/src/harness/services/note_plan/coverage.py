@@ -1018,11 +1018,18 @@ _NOT_A_DRUG = frozenset(
 #: A vital reading as a note or a transcript states it (normalised text): blood pressure as a
 #: paired value ("152/94", or "152 by 94" as it is often spoken), pulse as one value ("88",
 #: "88/min"). "PR" is the pulse rate, but an ECG's "PR interval" is not.
+#: BUG-094 — spoken "your pressure today is 142 over 90" names a BP with no "blood"; a pressure
+#: another word names (pulse, intraocular, venous…) is not one.
+_BP_NAME = (
+    r"(?<![a-z])(?:bp|b\.p\.?|blood pressure"
+    r"|(?<!pulse )(?<!intraocular )(?<!ocular )(?<!eye )(?<!venous )(?<!airway )"
+    r"(?<!intracranial )(?<!partial )pressure)(?![a-z])"
+)
 _VITAL_READINGS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "BP",
         re.compile(
-            r"(?<![a-z])(?:bp|b\.p\.?|blood pressure)(?![a-z])[^.;!?\d]{0,30}?"
+            _BP_NAME + r"[^.;!?\d]{0,30}?"
             r"(?P<high>\d{2,3})\s*(?:/|\bby\b)\s*(?P<low>\d{2,3})(?!\d|\.\d|/)"
         ),
     ),
@@ -1118,7 +1125,7 @@ def _readings(text: str) -> dict[str, list[str]]:
 #: sentence ("The nurse checked your blood pressure again. It is 146/90, and your pulse is 82", e2e
 #: r14 S66): :data:`_VITAL_READINGS` stops at the full stop, so encounter 1's 152/94 counted as this
 #: visit's BP. One transcript line is one utterance: its one paired value after the name is the BP.
-_BP_NAMED = re.compile(r"(?<![a-z])(?:bp|b\.p\.?|blood pressure)(?![a-z])")
+_BP_NAMED = re.compile(_BP_NAME)
 _PAIRED_VALUE = re.compile(r"(?<![\d/.])(?P<high>\d{2,3})\s*/\s*(?P<low>\d{2,3})(?![\d/]|\.\d)")
 
 
