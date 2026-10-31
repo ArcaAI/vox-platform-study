@@ -6,6 +6,10 @@
  * mid-session `status` frames (`degraded` / `denoise_degraded`). Both fold into one
  * {@link AsrDegradation} list a banner renders. Codes mirror `@arcaai/types` `asr-degradation.ts`;
  * they are matched as plain strings here so an unknown/newer code still renders (generic copy).
+ *
+ * BUG-065 — one reason switches nothing off: `script_mismatch` is the TASK-946 tripwire reporting
+ * a known model limitation (TASK-1092: the words are published unchanged). It is a `notice`, shown
+ * once in its own informational wording, never under "Some optional processing is off".
  */
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -36,9 +40,21 @@ export interface AsrDegradation {
   label: string;
   /** Extra plain-language context (the server's own sentence when it sent one). */
   detail?: string;
+  /** BUG-065 — `notice` = informational, nothing is off. Absent = a degradation. */
+  kind?: 'notice';
 }
 
 export const GENERIC_DEGRADATION_LABEL = 'An optional processing stage is off';
+
+/** BUG-065 — the known-limitation notice for `script_mismatch` (BUG-064 OD-1). */
+export const SCRIPT_MISMATCH_NOTICE = 'This model may write some words in Malayalam script';
+
+/** Runtime reasons that are informational notices rather than degradations. */
+const RUNTIME_REASON_NOTICES: Record<string, string> = {
+  script_mismatch: SCRIPT_MISMATCH_NOTICE,
+};
+
+const DEGRADATION_TOAST_TITLE = 'Some optional processing is off for this session';
 
 const SESSION_CODE_LABELS: Record<string, string> = {
   DIARIZATION_MODEL_MISSING: 'Speaker labels are off — no speaker model is configured',
@@ -48,7 +64,6 @@ const SESSION_CODE_LABELS: Record<string, string> = {
 };
 
 const RUNTIME_REASON_LABELS: Record<string, string> = {
-  script_mismatch: 'Transcript script did not match the expected language',
   diarization_unavailable: 'Speaker labels are off — the speaker model could not load',
   voice_profiles_unavailable: 'Enrolled voices could not be loaded — speakers are labelled anonymously',
   vad_unavailable: 'Voice activity detection is off — speech is split by loudness instead',
@@ -70,6 +85,8 @@ export function describeStatusFrame(frame: AsrStatusFrame): AsrDegradation | nul
   }
   if (frame.status === 'degraded') {
     const reason = frame.reason ?? '';
+    const notice = RUNTIME_REASON_NOTICES[reason];
+    if (notice) return { key: reason, label: notice, kind: 'notice' };
     return { key: reason || 'degraded', label: RUNTIME_REASON_LABELS[reason] ?? GENERIC_DEGRADATION_LABEL };
   }
   return null;
@@ -84,23 +101,27 @@ export interface AsrDegradationsApi {
 
 /**
  * Collects degradations for ONE session, deduped by key, and raises a single `toast.warning`
- * the first time the list becomes non-empty (the persistent banner is the durable surface).
+ * the first time a DEGRADATION arrives (the persistent banner is the durable surface). A notice
+ * (BUG-065) raises its own `toast.info` once and never the degradation warning.
  */
 export function useAsrDegradations(): AsrDegradationsApi {
   const [items, setItems] = useState<AsrDegradation[]>([]);
-  const seen = useRef<Set<string>>(new Set());
+  const seen = useRef<Map<string, AsrDegradation>>(new Map());
 
   const add = useCallback((incoming: AsrDegradation[]) => {
-    const wasEmpty = seen.current.size === 0;
+    const hadDegradation = [...seen.current.values()].some((entry) => entry.kind !== 'notice');
     const unique: AsrDegradation[] = [];
     for (const entry of incoming) {
       if (seen.current.has(entry.key)) continue;
-      seen.current.add(entry.key);
+      seen.current.set(entry.key, entry);
       unique.push(entry);
     }
     if (unique.length === 0) return;
     setItems((previous) => [...previous, ...unique]);
-    if (wasEmpty) toast.warning('Some optional processing is off for this session', { description: 'Transcription is still running.' });
+    for (const entry of unique) if (entry.kind === 'notice') toast.info(entry.label);
+    if (!hadDegradation && unique.some((entry) => entry.kind !== 'notice')) {
+      toast.warning(DEGRADATION_TOAST_TITLE, { description: 'Transcription is still running.' });
+    }
   }, []);
 
   const addWarnings = useCallback(
@@ -117,7 +138,7 @@ export function useAsrDegradations(): AsrDegradationsApi {
     [add],
   );
   const reset = useCallback(() => {
-    seen.current = new Set();
+    seen.current = new Map();
     setItems([]);
   }, []);
 
