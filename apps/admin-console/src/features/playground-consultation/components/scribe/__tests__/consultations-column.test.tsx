@@ -490,10 +490,9 @@ describe('ConsultationsColumn — TASK-932 visit type, spoken language and the p
     fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-448' } });
     fireEvent.click(screen.getByRole('radio', { name: /^revisit$/i }));
 
-    expect(screen.getByLabelText(/previous consultation/i)).toBeTruthy();
+    expect(screen.getByRole('group', { name: /previous consultations/i })).toBeTruthy();
 
-    // Radix `Select` is not driveable by `fireEvent.change`; assert the wiring through the
-    // submit path instead by picking the option through the component's own state.
+    // Nothing picked yet: the submit path proves the default.
     fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
     // With no parent chosen this still opens as a NEW visit, which is the honest outcome.
     await waitFor(() => expect(props.onOpenPatient).toHaveBeenCalledWith('P-448', {}));
@@ -505,7 +504,7 @@ describe('ConsultationsColumn — TASK-932 visit type, spoken language and the p
     fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-brand-new' } });
     fireEvent.click(screen.getByRole('radio', { name: /^revisit$/i }));
 
-    expect(screen.queryByLabelText(/previous consultation/i)).toBeNull();
+    expect(screen.queryByRole('group', { name: /previous consultations/i })).toBeNull();
     // `getByRole('status')` is ambiguous here — the department-scoping notice is one too. Match
     // the sentence, which is the thing the clinician actually has to be told.
     expect(screen.getByText(/open as a new visit/i)).toBeTruthy();
@@ -646,3 +645,63 @@ describe('ConsultationsColumn — tiered workflow picker', () => {
     expect(alert.textContent).toMatch(/not available for this department/i);
   });
 });
+
+/**
+ * BUG-069 (OD-1..OD-4, 2026-10-31) — a revisit may name several previous visits. Candidates stay the
+ * clinician's own visible rows (OD-4); one pick still sends `parentConsultationId`, several send
+ * `previousConsultationIds` (the gateway makes the newest the parent), at most five (OD-3).
+ */
+describe('ConsultationsColumn — BUG-069 several previous consultations', () => {
+  const HISTORY: ConsultationListRow[] = [
+    { id: 'c-1', patientId: 'P-448', status: 'STOPPED', createdAt: '2026-07-06T14:02:00.000Z' },
+    { id: 'c-3', patientId: 'P-448', status: 'CLOSED_COMPLETE', createdAt: '2026-06-01T09:00:00.000Z' },
+    { id: 'c-4', patientId: 'P-448', status: 'CLOSED_COMPLETE', createdAt: '2026-05-01T09:00:00.000Z' },
+    { id: 'c-2', patientId: 'P-702', status: 'CLOSED', createdAt: '2026-07-05T09:00:00.000Z' },
+  ];
+
+  function openRevisit() {
+    const rendered = setup({ rows: HISTORY });
+    fireEvent.click(screen.getByRole('button', { name: /^new$/i }));
+    fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-448' } });
+    fireEvent.click(screen.getByRole('radio', { name: /^revisit$/i }));
+    return rendered;
+  }
+  const boxes = () => screen.getAllByRole('checkbox');
+
+  it("lists only this patient's visits, newest first, as checkboxes", () => {
+    openRevisit();
+    expect(boxes()).toHaveLength(3);
+  });
+
+  it('one pick still sends the single parent', async () => {
+    const { props } = openRevisit();
+    fireEvent.click(boxes()[1]!);
+    fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
+
+    await waitFor(() => expect(props.onOpenPatient).toHaveBeenCalledWith('P-448', { parentConsultationId: 'c-3' }));
+  });
+
+  it('several picks show as removable badges and are sent as previousConsultationIds, newest first', async () => {
+    const { props } = openRevisit();
+    fireEvent.click(boxes()[2]!);
+    fireEvent.click(boxes()[0]!);
+    fireEvent.click(boxes()[1]!);
+
+    const selected = screen.getByRole('list', { name: /selected previous consultations/i });
+    expect(within(selected).getAllByRole('listitem')).toHaveLength(3);
+    // Remove one before starting.
+    fireEvent.click(within(selected).getAllByRole('button', { name: /^remove /i })[1]!);
+    expect(within(selected).getAllByRole('listitem')).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
+    await waitFor(() => expect(props.onOpenPatient).toHaveBeenCalledWith('P-448', { previousConsultationIds: ['c-1', 'c-4'] }));
+  });
+
+  it('has no axe violations with visits selected', async () => {
+    const { container } = openRevisit();
+    fireEvent.click(boxes()[0]!);
+    fireEvent.click(boxes()[1]!);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+

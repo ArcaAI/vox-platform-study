@@ -189,6 +189,26 @@ describe('BUG-057 — generatePreSummary reads the named previous visit', () => 
     expect(paramsOf(assemble).previousVisits).toContain('PARENT-SIGNED');
   });
 
+  it('BUG-069: the other selected visits reach the prompt beside the parent', async () => {
+    const { service, assemble } = buildService({
+      rows: [
+        { ...subject(), metadata: { previousVisitRefs: [GRANDPARENT] } } as Row,
+        parent(),
+        parent({ id: GRANDPARENT, appointmentDate: new Date('2026-09-01T00:00:00.000Z') }),
+      ],
+      notes: {
+        [PARENT]: { [ContextItemType.SIGNED_NOTE]: 'PARENT-SIGNED' },
+        [GRANDPARENT]: { [ContextItemType.SIGNED_NOTE]: 'SELECTED-SIGNED' },
+      },
+    });
+
+    await service.generatePreSummary(CID, {} as never);
+
+    expect(paramsOf(assemble).previousVisits).toBe(
+      '2026-10-12 · Previous visit · status CLOSED_COMPLETE\nPARENT-SIGNED\n\n2026-09-01 · Previous visit · status CLOSED_COMPLETE\nSELECTED-SIGNED',
+    );
+  });
+
   it('AC-5: a first visit with nothing to summarise keeps no_case_notes', async () => {
     const { service } = buildService({ rows: [subject({ parentConsultationId: null })] });
 

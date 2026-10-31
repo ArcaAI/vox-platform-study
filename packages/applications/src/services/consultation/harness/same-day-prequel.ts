@@ -40,6 +40,7 @@ import {
   CONSULTATION_APPOINTMENT_DAY_TIME_ZONE_KEY,
   isValidTimeZone,
 } from '../../settings-registry/descriptors/consultation-appointment-day.descriptors';
+import { readPreviousVisitRefs } from '../consultation/previous-visit-refs';
 import { selectCarriedNoteText, type AuthoritativeNoteReader } from './prior-visit-summary';
 
 /** How many ancestors the walk visits at most. */
@@ -56,6 +57,8 @@ export interface SameDayPrequelSubject {
   createdAt?: Date | string | null;
   /** The consultation's current encounter — read by {@link resolveEarlierEncounters}. */
   currentEncounterSeq?: number | null;
+  /** BUG-069 — carries the other selected previous visits (`previousVisitRefs`). */
+  metadata?: unknown;
 }
 
 /** The two repository reads the producer needs. Both optional so an unwired caller degrades. */
@@ -287,18 +290,74 @@ export async function resolveRevisitHistory(
   };
 
   const prequel = await renderPrequel(sameDay, noteOf, options);
+  const refs = readPreviousVisitRefs(subject.metadata);
   let previousVisits: string[] = [];
   try {
-    for (const [depth, ancestor] of ancestors.entries()) {
-      if (isSameDaySibling(subject, ancestor)) continue;
-      const note = await noteOf(ancestor.id);
-      if (note) previousVisits.push(renderChainRecord(ancestor, note, depth === 0));
+    const visits =
+      refs.length === 0
+        ? ancestors.map((ancestor, depth) => ({ visit: ancestor, named: depth === 0 }))
+        : await withSelectedVisits(consultations, subject, ancestors, refs);
+    const rendered: Array<{ visit: SameDayPrequelSubject; record: string }> = [];
+    for (const { visit, named } of visits) {
+      // The prequel carries its same-day run. With one parent that is every same-day ancestor (the
+      // pre-BUG-069 rule); a same-day visit SELECTED beside it is not in the prequel, so it is kept.
+      if (refs.length === 0 ? isSameDaySibling(subject, visit) : sameDay.includes(visit)) continue;
+      const note = await noteOf(visit.id);
+      if (note) rendered.push({ visit, record: renderChainRecord(visit, note, named) });
     }
+    // One parent: already newest first by construction. Several: ordered by visit date, so the
+    // budget trim (oldest first) reads the history the way it is rendered.
+    if (refs.length > 0) rendered.sort((a, b) => visitTime(b.visit) - visitTime(a.visit));
+    previousVisits = rendered.map((entry) => entry.record);
   } catch {
     // PHI-safe by construction: nothing about the failure is carried.
     previousVisits = [];
   }
   return { prequel, previousVisits };
+}
+
+/**
+ * BUG-069 (OD-1/OD-3) — the parent's chain plus the other selected visits and their chains, each
+ * visit once, at most {@link SAME_DAY_PREQUEL_MAX_DEPTH}. The selected visits come first, so a deep
+ * ancestor never pushes out a visit the clinician picked. Every extra visit passes the walk's own
+ * stops: same patient and tenant, readable (a soft-deleted row throws), never the subject.
+ */
+async function withSelectedVisits(
+  consultations: NonNullable<SameDayPrequelReaders['consultationRepository']>,
+  subject: SameDayPrequelSubject,
+  ancestors: readonly SameDayPrequelSubject[],
+  refs: readonly string[],
+): Promise<Array<{ visit: SameDayPrequelSubject; named: boolean }>> {
+  const keep = (candidate: SameDayPrequelSubject) => candidate.id !== subject.id && isSameChain(subject, candidate);
+  const selected: SameDayPrequelSubject[] = [];
+  const extraChains: SameDayPrequelSubject[] = [];
+  for (const id of refs) {
+    // swallow-ok: an unreadable or deleted selected visit is left out; the history is supplementary
+    const visit = (await consultations.findById(id).catch(() => null)) as SameDayPrequelSubject | null;
+    if (!visit || visit.id !== id || !keep(visit)) continue;
+    selected.push(visit);
+    extraChains.push(...(await walkAncestors(consultations, visit, keep)));
+  }
+  const ordered = [
+    ...(ancestors[0] ? [{ visit: ancestors[0], named: true }] : []),
+    ...selected.map((visit) => ({ visit, named: true })),
+    ...ancestors.slice(1).map((visit) => ({ visit, named: false })),
+    ...extraChains.map((visit) => ({ visit, named: false })),
+  ];
+  const seen = new Set<string>();
+  const visits: Array<{ visit: SameDayPrequelSubject; named: boolean }> = [];
+  for (const entry of ordered) {
+    if (seen.has(entry.visit.id)) continue;
+    seen.add(entry.visit.id);
+    visits.push(entry);
+  }
+  return visits.slice(0, SAME_DAY_PREQUEL_MAX_DEPTH);
+}
+
+/** A visit's time for ordering: its appointment day, else its creation. */
+function visitTime(visit: SameDayPrequelSubject): number {
+  const day = dayOf(visit.appointmentDate) ?? dayOf(visit.createdAt);
+  return day ? Date.parse(day) : Number.NEGATIVE_INFINITY;
 }
 /** Same patient and same tenant — each side must STATE the patient; absence is never equality. */
 function isSameChain(subject: SameDayPrequelSubject, candidate: SameDayPrequelSubject): boolean {

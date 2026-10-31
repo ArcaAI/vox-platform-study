@@ -576,6 +576,37 @@ describe('ConsultationService — TASK-1045 open resolves the encounter of an ep
       expect(created.parentConsultationId).toBe(named.id);
     });
 
+    it('BUG-069 OD-1/OD-2: several named visits chain to the NEWEST; the others ride the metadata, a caller-posted marker never does', async () => {
+      const older = seed(consultation({ id: 'c-older', status: ConsultationStatus.CLOSED_COMPLETE, appointmentDate: new Date('2026-08-01') }));
+      const newest = seed(consultation({ id: 'c-newest', status: ConsultationStatus.CLOSED_COMPLETE, appointmentDate: new Date('2026-09-20') }));
+      const middle = seed(consultation({ id: 'c-middle', status: ConsultationStatus.CLOSED_COMPLETE, appointmentDate: new Date('2026-09-01') }));
+
+      const result = await open({
+        previousConsultationIds: [older.id, newest.id, middle.id],
+        metadata: { previousVisitRefs: ['c-forged'] },
+      } as Partial<OpenConsultationRequest>);
+
+      const created: ConsultationEntity = consultationRepository.create.mock.calls[0][0];
+      expect(created.parentConsultationId).toBe(newest.id);
+      expect((created.metadata as any).previousVisitRefs).toEqual([middle.id, older.id]);
+      expect(result.visitType).toBe('revisit');
+    });
+
+    it('BUG-069 OD-2: the BUG-009 close applies to the primary only', async () => {
+      const older = seed(consultation({ id: 'c-older', status: ConsultationStatus.CLOSED_COMPLETE, appointmentDate: new Date('2026-08-01') }));
+      const primary = seed(consultation({ id: 'c-primary', status: ConsultationStatus.STOPPED, appointmentDate: new Date('2026-10-01') }), []);
+      encountersByConsultation.set(primary.id, [encounter(primary, { endedAt: new Date('2026-10-05T09:00:00Z') })]);
+      consultationRepository.findOpenByKey.mockResolvedValue(primary);
+
+      await open({ previousConsultationIds: [older.id, primary.id] } as Partial<OpenConsultationRequest>);
+
+      expect(lifecycle.close).toHaveBeenCalledTimes(1);
+      expect(lifecycle.close).toHaveBeenCalledWith(primary.id, { clinicianUserId: DOCTOR });
+      const created: ConsultationEntity = consultationRepository.create.mock.calls[0][0];
+      expect(created.parentConsultationId).toBe(primary.id);
+      expect((created.metadata as any).previousVisitRefs).toEqual([older.id]);
+    });
+
     it('a race on the open-key unique index returns the winner', async () => {
       const winner = seed(consultation({ id: 'c-winner' }));
       consultationRepository.findOpenByKey.mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
