@@ -227,6 +227,9 @@ grep CUDA_DEVICE_ORDER` confirms the daemon inherited it.
 
 ### Measured facts about the vendor CLI (`llmster` 0.0.23-1)
 
+> The image pins **0.0.27-1** since TASK-1113 (2026-10-31). These facts were measured on 0.0.23-1
+> and are NOT yet re-measured on 0.0.27-1 — that re-check is TASK-1113's open verification item.
+
 Observed by running the vendor's own binary in a container. Several correct claims a prior
 investigation ticket got wrong, and are the reason the entrypoint is written the way it is:
 

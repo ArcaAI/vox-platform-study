@@ -29,10 +29,10 @@
 #
 # So we never run the installer's selection logic. We fetch ONE pinned URL and
 # verify a pinned SHA-512. The two bundles are provably different artifacts
-# (verified 2026-08-30 by fetching both .sha512 files):
+# (re-verified 2026-10-31 for 0.0.27-1 by fetching both .sha512 files):
 #
-#   full+cuda12.tar.gz 145d84440b8797614edb39b1019085c90fbc215c... <- we pin
-#   full.tar.gz 29464e0cc52bdf31f6feb9d280d1f499cbef494f... <- CPU
+#   full+cuda12.tar.gz c8f7351210709e197446eb6e106e5c80662b7f38... <- we pin
+#   full.tar.gz 58bcbb74cb23230e0ce0a97ab62d9429b3d5eeab... <- CPU
 #
 # Therefore a CPU tarball CANNOT satisfy this build: sha512sum -c aborts it.
 # That closes the BUILD half of A-3. The RUNTIME half — a correct image landing
@@ -47,10 +47,11 @@
 ARG BASE_IMAGE=nvidia/cuda:12.8.1-runtime-ubuntu24.04
 FROM ${BASE_IMAGE}
 
-ARG LLMSTER_VERSION=0.0.23-1
-ARG LLMSTER_ARTIFACT=0.0.23-1-linux-x64.full+cuda12.tar.gz
-# VERIFIED 2026-08-30 against llmster.lmstudio.ai/download/<artifact>.sha512
-ARG LLMSTER_SHA512=145d84440b8797614edb39b1019085c90fbc215ccf2d73e74bce645a15513b092997c604e3a4ab86092e40b28601eaf85b627393169345f2a0c2a3df8f464367
+ARG LLMSTER_VERSION=0.0.27-1
+ARG LLMSTER_ARTIFACT=0.0.27-1-linux-x64.full+cuda12.tar.gz
+# VERIFIED 2026-10-31 against llmster.lmstudio.ai/download/<artifact>.sha512
+# (TASK-1113; was 0.0.23-1 / 145d8444…). CPU full.tar.gz is 58bcbb74… — differs.
+ARG LLMSTER_SHA512=c8f7351210709e197446eb6e106e5c80662b7f38dafc3b89f0ac02a77c3c51fb9f9521eb0108740fd2caaed64e57de6ebcc96274fe99ac9387c7b80b7a0217e0
 # What this image is BUILT to accelerate with. Baked in, not passed at runtime,
 # so a manifest cannot weaken it. The entrypoint refuses to serve if the
 # daemon's actual runtime does not match.

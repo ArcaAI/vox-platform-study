@@ -42,10 +42,12 @@
 // so the two namespaces are unioned and `gpuSplitConfig` is declared in `load`.
 // Putting it under `llm.load.` would be silently dropped.
 //
-// `llm.load.numParallelSessions` is the odd one out: SDK 1.5.0 on npm has no
-// `parallel` anywhere, so it cannot be reached through the typed config at all
+// `llm.load.numParallelSessions` is the odd one out: SDK 1.5.0 on npm had no
+// `parallel` anywhere, so it could not be reached through the typed config at all
 // — which is the reason this module hand-assembles the field list instead of
-// filling in `LLMLoadModelConfig` and letting the SDK convert. The name and
+// filling in `LLMLoadModelConfig` and letting the SDK convert. (SDK 2.1.0,
+// TASK-1113, does map `maxParallelPredictions` onto this exact key — measured by
+// running its converter — which confirms the name; the hand-built list stays.) The name and
 // scope come from the shipping `lms` binary, which maps its own CLI-side
 // `maxParallelPredictions` onto `numParallelSessions` inside the `llm.load`
 // scope:
@@ -87,7 +89,8 @@ export class KvConfigError extends Error {
 }
 
 /**
- * `LLMLlamaCacheQuantizationType`, @lmstudio/sdk 1.5.0 index.d.ts:4797.
+ * `LLMLlamaCacheQuantizationType`, @lmstudio/sdk 2.1.0 index.d.ts:3910
+ * (unchanged from 1.5.0 index.d.ts:4797).
  * Exported so the test asserts against the SDK's list rather than a copy of it
  * that could drift.
  */
@@ -105,7 +108,10 @@ export const CACHE_QUANTIZATION_TYPES = Object.freeze([
 /**
  * `gpuSplitConfig.strategy`.
  *
- * The two copies of "@lmstudio/sdk@1.5.0" DISAGREE about this union, and the
+ * @lmstudio/sdk 2.1.0 on npm declares all four (index.d.ts:3020), so npm now
+ * agrees with the vendored copy described next (TASK-1113).
+ *
+ * The two copies of "@lmstudio/sdk@1.5.0" DISAGREED about this union, and the
  * disagreement is real, not a misreading: the npm tarball declares
  * `"custom" | "evenly" | "priorityOrder"`, while the copy vendored inside the
  * llmster image (same version string, different build, CRLF line endings)
