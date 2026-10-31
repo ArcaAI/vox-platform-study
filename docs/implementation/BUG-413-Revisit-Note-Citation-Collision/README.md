@@ -107,7 +107,21 @@ Not verified here: the model's OUTPUT on a live revisit. The orchestrator runs a
 
 No migration, no API change, no settings change.
 
+## Live Verification (2026-10-31, merged dev-2.3 `ddbaaf038`, local stack)
+
+Revisit B `01a19025-7b11-70e8-a834-8004304eed9a`, parent A `01a18ffb-bc2c-788b-b6a6-9576126e5173` (signed; its stored note carries `[S# E1]` labels):
+
+- **Prompt** (`POST admin/consultations/:id/prompt-preview`, phase `finalize`): PASS.
+  - The parent note arrives in the `same_day_prequel` block with **no** citation labels.
+  - All nine labels in the prompt belong to B's own transcript (`[S1 E1 Doctor 00:00]` … `[S7 E1 Doctor 00:24]`, plus `[S5]` and `[S7]` in today's facts).
+- **Regenerated note** (job `harness-doc-413352cd…`, `COMPLETED`): PASS. Every citation points at the right line of B: `[S3 E1]` Hb/platelets/blasts, `[S5 E1]` biopsy/folic acid/referral, `[S7 E1]` one-week return. The parent's facts appear uncited.
+- **Residual, out of OD-1 scope** (placement, also listed under Requirement Analysis):
+  - The model still prefixes the parent's same-day facts with "Earlier record:", although the prompt tells it not to.
+  - It puts the parent's presenting complaint under "New Complaints" while "Last Visit Complaints" says "Not discussed".
+  - This is prompt adherence, not provenance. It can be tracked separately if wanted.
+
 ## Change History
 
+- 2026-10-31 — Merged into dev-2.3 (`ddbaaf038`); live verification recorded above. Ready for owner sign-off (Completed); placement residual noted.
 - 2026-10-31 — Fixed under OD-1. H1 confirmed. Earlier-visit notes are carried uncited (producers plus composer). Review follow-up: the harness's joined and ledger-fact citation forms are stripped too. Status Review.
 - 2026-10-31 — Created from the BUG-009 local reproduction (visit A `01a18ffb…`, revisit B `01a19025…`). Read-only; no code changed.

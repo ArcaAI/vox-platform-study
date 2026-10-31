@@ -110,7 +110,20 @@ No migration and no API change. The live end-to-end check (the reproduction reci
 - A job joined to a governing run that never writes and never fails (processing stuck `SUMMARIZING`) still waits for its job TTL. This predates BUG-412 and needs a governing-run liveness bound.
 - On the default lane with auto-summary on, the final can reach both the auto-pipeline and the waiting request. The harness answers the second plain start `already_running` (`internal.py`, `WorkflowAlreadyStartedError`), so only one run happens.
 
+## Live Verification (2026-10-31, merged dev-2.3 `ddbaaf038`, gateway `0.0.0-dev-2-3.ddbaaf03`, local stack)
+
+| Scenario | Result |
+|---|---|
+| Generate after Stop, final delivered ~15 s later (`01a19072-7851-7d85-9eb1-7bdd97d66770`) | PASS. Log: "Note request waits for its session final … waitSeconds=90". The same job `harness-doc-fbeb8a02…` went `COMPLETED`; the consultation reached `IDLE`/`NOTE_READY`; the note is correctly cited |
+| Same, while LM Studio was down (`01a19067-29d9-…`) | PASS for the no-hang guarantee: the job ended `FAILED` / `SAFETY_CHECK_UNAVAILABLE`, matching the consultation's `processing: FAILED`, instead of staying `RUNNING` |
+| Generate after Stop, final never sent (`01a19073-24fe-764e-9d51-da8536b8d4ec`) | Note written in 13 s with coverage `complete`. The governed run's own live handoff wrote it from the segments, and the job attached to that run. The 90 s timeout fallback was NOT exercised live; the unit tests cover it |
+
+Post-merge gates on `dev-2.3`:
+- `@arcaai/applications` build and `api:build` pass; the changed files lint with 0 warnings.
+- `vitest run src/services/consultation src/services/settings-registry`: 662/663 files, 6,742/6,752 tests. The 10 failures are pre-existing in `turn-contract.e2e-r20.task1092-w6b.test.ts` and identical before the merge.
+
 ## Change History
 
+- 2026-10-31 — Merged into dev-2.3 (`5920fd0eb`), post-merge gates and live verification recorded above. Ready for owner sign-off (Completed).
 - 2026-10-31 — Created from the BUG-009 local reproduction (consultation `01a18ffb-bc2c-788b-b6a6-9576126e5173`, lost jobs `harness-doc-fc941fc5…`, `harness-doc-c133d195…`, `harness-doc-2440a716…`; the first, `harness-doc-dc7d22bb…`, did run and failed with `SAFETY_CHECK_UNAVAILABLE` because of the local LLM setup). Read-only; no code changed.
 - 2026-10-31 — Implemented OD-1 ("wait, bounded") on branch `agent/bug-412-lost-generate-507f2f`; status Review. See Implementation Summary. Live check pending.
