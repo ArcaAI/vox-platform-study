@@ -59,6 +59,19 @@ _MAX_SEGMENT_TEXT_CHARS = 1200
 # not a business threshold — it never affects decoding, engine choice or routing.
 _SCRIPT_PROFILE_LOG_EVERY_N_FINALS = 20
 
+# BUG-064 (OD-1) — decoder control / special-token markers. Every pattern is the
+# SYNTAX of a decoder or of the subtitle corpus Whisper was trained on, never speech,
+# so stripping them filters no word (the TASK-1092 directive stands):
+#   - Whisper special tokens: ``<|en|>``, ``<|0.00|>``, ``<|endoftext|>``, ``<|nocaptions|>``;
+#   - whisper.cpp's printed token names (``[_BEG_]``, ``[_TT_150]``, ``[_LANG_en]``) and
+#     its silence marker ``[BLANK_AUDIO]``;
+#   - ASS/SSA subtitle markup: ``{\an8}``-style override blocks and the ``\h`` (hard
+#     space) / ``\N`` / ``\n`` (line break) escapes — the reported ``\h this thing.\h``.
+# Ordinary brackets, punctuation and numerals do not match any of them.
+_CONTROL_TOKEN_RE = re.compile(
+    r"<\|[^|<>\s]{1,40}\|>|\[_[A-Za-z0-9_]{1,40}\]|\[BLANK_AUDIO\]|\{\\[^{}]{0,80}\}|\\[hNn]"
+)
+
 # TASK-985 §7 — call sites for series the observability lane (D7) defines. Resolved
 # by name so this file never fails to import against a metrics module that has not
 # landed them yet, and never DEFINES one (a metric with two definitions has two
@@ -1712,7 +1725,8 @@ class StreamingInferenceWorker:
 
     def _sanitize_text(self, text: str) -> str:
         """Apply lightweight normalization for streaming transcript quality."""
-        cleaned = (text or "").strip()
+        # BUG-064 — markers become a space, so ``patient\hsays`` keeps its word boundary.
+        cleaned = _CONTROL_TOKEN_RE.sub(" ", text or "").strip()
         if not cleaned:
             return ""
 
