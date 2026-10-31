@@ -57,6 +57,8 @@ export class ComposedPromptService extends BaseService implements IComposedPromp
    */
   acceptInternal(dto: RecordComposedPromptRequest, tenantId: string): void {
     this.recorder.record({
+      // TASK-1114 — the harness's pre-allocated id; a repeat of it is a no-op in the recorder.
+      ...(dto.id ? { id: dto.id } : {}),
       tenantId,
       consultationId: dto.consultationId ?? null,
       agentSlug: dto.agentSlug ?? null,

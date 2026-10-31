@@ -2,18 +2,36 @@ import { IActiveUserContext, IWorkflowRunService, WorkflowRunTraceAccessService,
 import type { WorkflowRunStatusResponse } from '@arcaai/applications';
 import { RUN_PROTOCOL_HEADER } from '@arcaai/async-contract';
 import { ResourceType, SysEventType } from '@arcaai/domains';
-import { Controller, ForbiddenException, Get, Headers, Inject, Optional, Param, Query, Res } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, Headers, Inject, NotFoundException, Optional, Param, Query, Res } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { ClsService } from 'nestjs-cls';
 import { CanRead, ForbidApiKey, ForbidServiceAccount } from '../../decorators';
+import { AgentRunService } from '../agent/agent-run.service';
 import { StreamScope } from '../auth/decorators/stream-scope.decorator';
 import { resolveRunProtocol } from './run-protocol-delivery';
 import { WorkflowStreamService } from './workflow-stream.service';
 
 /** TASK-1038 E2 (fix 2) — the admin trace's own stream-ticket namespace (never `workflow_run`). */
 export const WORKFLOW_RUN_TRACE_TICKET_NAMESPACE = 'workflow_run_trace';
+
+/** TASK-1114 — an AGENT run as the trace reads it. */
+type TraceableAgentRun = NonNullable<Awaited<ReturnType<AgentRunService['findTraceableRun']>>>;
+
+/** An agent run's status in the shape the stream's R-2 terminal re-read takes. */
+function agentStatusOf(run: TraceableAgentRun): WorkflowRunStatusResponse {
+  return {
+    runId: run.runId,
+    slug: run.slug,
+    workflowVersionNumber: run.versionNumber,
+    status: run.status,
+    stages: [],
+    startedAt: run.startedAt,
+    endedAt: run.endedAt,
+  } as unknown as WorkflowRunStatusResponse;
+}
 
 /**
  * `WorkflowRunTraceController` — TASK-1038 B3a deliverable 3: the ADMIN TRACE of a run,
@@ -48,6 +66,9 @@ export class WorkflowRunTraceController {
     // TASK-1036 (lane B6b) — the audited-view broadcast. `@Optional()`: a Nest context without the
     // event bus still streams; the sys-event fan-out is what persists the audit row.
     @Optional() private readonly eventEmitter?: EventEmitter2,
+    // TASK-1114 — reaches `AgentRunService` (provided by `AgentModule`) for an AGENT run's row, without
+    // this module importing that one. `@Optional()`: absent, an agent run is the 404 it always was.
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
 
   @Get(':runId/trace/stream')
@@ -96,6 +117,8 @@ export class WorkflowRunTraceController {
     // The FIRST successful ownership read is the open; the stream re-reads status (R-2) without
     // re-auditing. A 404 never reaches the audit.
     let audited = false;
+    // TASK-1114 — whether this id named an AGENT run, decided on the first read.
+    let agentRun = false;
 
     await this.workflowStreamService.streamRun({
       runId,
@@ -106,22 +129,58 @@ export class WorkflowRunTraceController {
       after,
       // Ownership (404 for a foreign or unknown run) AND the R-2 terminal re-read: the run read model.
       readStatus: async (): Promise<WorkflowRunStatusResponse> => {
-        const run = await this.workflowRunService.getRun(tenantId, runId);
+        const run = await this.readTraceableRun(tenantId, runId, agentRun);
+        agentRun = run.kind === 'agent';
         if (!audited) {
           audited = true;
-          this.auditTraceOpened(tenantId, run);
+          if (run.kind === 'agent') this.auditAgentTraceOpened(tenantId, run.agent);
+          else this.auditTraceOpened(tenantId, run.workflow);
         }
-        return {
-          runId: run.runId,
-          slug: run.workflowSlug,
-          workflowVersionNumber: run.workflowVersionNumber,
-          status: run.status,
-          stages: [],
-          startedAt: run.startedAt,
-          endedAt: run.endedAt,
-        } as unknown as WorkflowRunStatusResponse;
+        return run.status;
       },
     });
+  }
+
+  /**
+   * The run the trace is addressed to, in the working tenant. A WORKFLOW run is looked up by
+   * `IWorkflowRunService.getRun`, whose session keys never match an AGENT run (TASK-1114); on that
+   * lookup's 404 — and only then — the tenant's agent runs are asked, and when there is none either
+   * the original 404 stands. Once a run is known to be an agent run, its re-reads go straight there.
+   */
+  private async readTraceableRun(
+    tenantId: string,
+    runId: string,
+    knownAgentRun: boolean,
+  ): Promise<
+    | { kind: 'workflow'; workflow: Awaited<ReturnType<IWorkflowRunService['getRun']>>; status: WorkflowRunStatusResponse }
+    | { kind: 'agent'; agent: TraceableAgentRun; status: WorkflowRunStatusResponse }
+  > {
+    if (!knownAgentRun) {
+      try {
+        const run = await this.workflowRunService.getRun(tenantId, runId);
+        return {
+          kind: 'workflow',
+          workflow: run,
+          status: {
+            runId: run.runId,
+            slug: run.workflowSlug,
+            workflowVersionNumber: run.workflowVersionNumber,
+            status: run.status,
+            stages: [],
+            startedAt: run.startedAt,
+            endedAt: run.endedAt,
+          } as unknown as WorkflowRunStatusResponse,
+        };
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) throw error;
+        const agent = await this.agentRunOrNull(tenantId, runId);
+        if (!agent) throw error;
+        return { kind: 'agent', agent, status: agentStatusOf(agent) };
+      }
+    }
+    const agent = await this.agentRunOrNull(tenantId, runId);
+    if (!agent) throw new NotFoundException('Run not found');
+    return { kind: 'agent', agent, status: agentStatusOf(agent) };
   }
 
   /**
@@ -143,6 +202,43 @@ export class WorkflowRunTraceController {
         runId: run.runId,
         workflowSlug: run.workflowSlug,
         workflowVersionNumber: run.workflowVersionNumber,
+        isSandbox: run.isSandbox,
+      },
+    });
+  }
+
+  /**
+   * TASK-1114 — an AGENT run (`kind = AGENT`) of the working tenant, or `null`. Workflow runs are
+   * looked up by `IWorkflowRunService.getRun`, whose session keys never match an agent run; asked
+   * only after the audience check passed, and tenant-scoped, so a foreign id stays the house 404.
+   */
+  private async agentRunOrNull(tenantId: string, runId: string): Promise<TraceableAgentRun | null> {
+    let agentRuns: AgentRunService | undefined;
+    try {
+      agentRuns = this.moduleRef?.get(AgentRunService, { strict: false });
+    } catch {
+      // swallow-ok: no AgentModule in this Nest context ⇒ no agent runs to trace.
+      return null;
+    }
+    return agentRuns ? agentRuns.findTraceableRun(tenantId, runId) : null;
+  }
+
+  /** The same audited open as a workflow run's, naming the agent instead of a workflow. Identifiers only. */
+  private auditAgentTraceOpened(tenantId: string, run: TraceableAgentRun): void {
+    const user = this.cls.get('user');
+    this.eventEmitter?.emit(SysEventType.ResourceViewed, {
+      responsibleEntityId: user?.id,
+      resourceType: ResourceType.WorkflowRun,
+      resourceId: run.runId,
+      correlationId: this.cls.get('correlationId') ?? undefined,
+      tenantId,
+      forceAuditLog: true,
+      data: {
+        action: 'workflowRunTraceOpened',
+        runId: run.runId,
+        kind: 'AGENT',
+        agentSlug: run.slug,
+        agentVersionNumber: run.versionNumber,
         isSandbox: run.isSandbox,
       },
     });
