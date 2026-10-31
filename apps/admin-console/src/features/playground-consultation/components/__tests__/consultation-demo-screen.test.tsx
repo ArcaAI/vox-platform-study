@@ -430,6 +430,27 @@ describe('ConsultationDemoScreen — workflow selection and governance', () => {
     expect(sdk.arca.session.open.mock.calls[0][0]).toMatchObject({ patientId: 'P-900' });
   });
 
+  // BUG-069 — several picked previous visits reach the open body as `previousConsultationIds`.
+  it('forwards several picked previous visits as previousConsultationIds', async () => {
+    stubFetch();
+    const history = [
+      ...CONSULTATIONS,
+      { id: 'c-3', patientId: 'P-448', status: 'CLOSED_COMPLETE', createdAt: '2026-06-01T09:00:00.000Z' },
+    ];
+    sdk.arca.session.listConsultations.mockResolvedValue({ data: history, total: history.length, page: 1, limit: 50 });
+    renderWithProviders(<ConsultationDemoScreen />);
+    await openNewForm();
+
+    fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-448' } });
+    fireEvent.click(screen.getByRole('radio', { name: /^revisit$/i }));
+    for (const box of screen.getAllByRole('checkbox')) fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: /^open$/i }));
+
+    await waitFor(() => expect(sdk.arca.session.open).toHaveBeenCalled());
+    expect(sdk.arca.session.open.mock.calls[0][0]).toMatchObject({ patientId: 'P-448', previousConsultationIds: ['c-1', 'c-3'] });
+    expect(sdk.arca.session.open.mock.calls[0][0]).not.toHaveProperty('parentConsultationId');
+  });
+
   it('sends the slug the clinician actually picked', async () => {
     stubFetch();
     renderWithProviders(<ConsultationDemoScreen />);

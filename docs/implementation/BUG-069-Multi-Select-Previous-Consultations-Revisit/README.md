@@ -55,10 +55,11 @@ Public contract: additive optional request field. The five API artifacts (route 
 - `.../consultation/consultation.service.ts` (`getOrCreate`): selection resolved first; the request's parent is rewritten to the primary; the marker is server-owned and stamped on the new row's metadata.
 - `.../harness/same-day-prequel.ts`: `resolveRevisitHistory` adds the selected visits and their chains (`withSelectedVisits`). The single-parent path is unchanged.
 - `apps/admin-console/.../scribe/consultations-column.tsx`: checkbox list + removable badges, cap 5.
-- **Not wired yet (outside this lane):** `consultation-demo-screen.tsx` `handleOpenPatient` builds the open body field by field, so `previousConsultationIds` needs a one-line forward there (and the SDK `OpenSessionInput` type). Until then a multi-pick from the console sends no previous visit. Asked the orchestrator on 2026-10-31.
+- `apps/admin-console/.../components/consultation-demo-screen.tsx` (allowed by the orchestrator, 2026-10-31): `handleOpenPatient` forwards `previousConsultationIds` with a narrow cast (`Partial<Parameters<typeof sdkSession.open>[0]>`), commented as pending `OpenSessionInput.previousConsultationIds` in lane C's SDK bump; the orchestrator removes the cast on merge. Screen test: the field reaches the `session.open` body and no `parentConsultationId` is sent.
 - Limitation: the marker is written on the CREATE path (BUG-009's new consultation for a named parent). A staged next encounter of an open consultation keeps its row's existing metadata.
 - Gate ② output: see the Change History.
 
 ## Change History
 - 2026-10-30: created from GitHub issue #69 (read-only investigation; no code changes).
 - 2026-10-31: OD-1..OD-4 recorded; implemented with TDD on `agent/bug-057-068-revisit-briefing-68607a`. Gate ②: applications `vitest related` 909/910 files, 11805/11806 tests; the one failure is the `failed-flush-recovery.task1079` timing test, which passes 6/6 alone. Console `vitest related` 10 files / 160 tests. typecheck 0 (both packages), eslint 0 errors. Status Review; console forward pending.
+- 2026-10-31: console forward added (orchestrator approval). Screen test RED `expected { patientId: 'P-448' } to match object { …previousConsultationIds }`, then GREEN; `vitest related` 1 file / 24 tests, typecheck 0, eslint 0.
