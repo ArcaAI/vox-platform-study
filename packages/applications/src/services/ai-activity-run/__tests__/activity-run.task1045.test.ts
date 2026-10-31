@@ -29,6 +29,7 @@ import {
 import { AgentTrajectoryService } from '../../agent-trajectory/agent-trajectory.service';
 import type { CreateAgentTrajectoryStepInput } from '../../agent-trajectory/dto';
 import { buildTextActivityRun, parseTextUsageDetail } from '../../consultation/summary/text-usage';
+import { sttBatchRunKey } from '../../consultation/transcript-record/transcript-record.keys';
 import { ActivityRunMapper } from '../activity-run.mapper';
 import { AiActivityRunService } from '../ai-activity-run.service';
 import type { AiActivityRunInput } from '../IAiActivityRunService';
@@ -115,6 +116,11 @@ describe('AiActivityRunService.record', () => {
 
   it('accepts the empty run-id sentinel of a non-Temporal session', async () => {
     await service().record(runInput({ runKey: 'trajectory:live-1::0' }));
+    expect(repository.upsertByRunKey).toHaveBeenCalledTimes(1);
+  });
+
+  it('BUG-091: accepts the key a batch STT job records its run under', async () => {
+    await service().record(runInput({ runKey: sttBatchRunKey('01a19249-0126-788b-9c8d-5a62077ef15d') }));
     expect(repository.upsertByRunKey).toHaveBeenCalledTimes(1);
   });
 });

@@ -23,6 +23,7 @@ import {
 } from '@arcaai/domains';
 import { ConsultationPipelineEvent } from '../../events';
 import { TranscriptRecordService, stopAwaitingFinalRedisKey } from '../transcript-record.service';
+import { isRunKey } from '../../../ai-activity-run/activity-run.mapper';
 import { sttBatchRunKey, sttFinalRedisKey, sttStreamRunKey } from '../transcript-record.keys';
 import { SttInternalService } from '../../../stt/internal/sttInternal.service';
 import { ContextService } from '../../context/context.service';
@@ -254,7 +255,16 @@ const emitted = (w: ReturnType<typeof world>) => w.emitter.emit.mock.calls.map((
 describe('STT run keys', () => {
   it('are stt:<sttSessionId>:<runId|empty>:<seq>', () => {
     expect(sttStreamRunKey('abc123')).toBe('stt:abc123::0');
-    expect(sttBatchRunKey('job-1')).toBe('stt::job-1:0');
+    // BUG-091 — the batch key used to be `stt::<jobId>:0`, which the run-key validator refuses
+    // (the session slot may not be empty), so no batch job ever had a run record.
+    expect(sttBatchRunKey('job-1')).toBe('stt:job-1:job-1:0');
+  });
+
+  it('BUG-091: the batch key passes the run-key validator and never equals a streaming key', () => {
+    const jobId = '01a19249-0126-788b-9c8d-5a62077ef15d';
+    expect(isRunKey(sttBatchRunKey(jobId))).toBe(true);
+    expect(isRunKey(sttStreamRunKey(jobId))).toBe(true);
+    expect(sttBatchRunKey(jobId)).not.toBe(sttStreamRunKey(jobId));
   });
 });
 

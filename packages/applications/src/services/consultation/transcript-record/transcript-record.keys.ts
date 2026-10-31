@@ -19,9 +19,13 @@ export function sttStreamRunKey(sttSessionId: string): string {
   return `stt:${sttSessionId}::0`;
 }
 
-/** A batch STT job (no session; the job is the run): `stt::<jobId>:0`. */
+/**
+ * A batch STT job: `stt:<jobId>:<jobId>:0`. There is no streaming session, so the job fills both
+ * the session slot (the run-key validator refuses an empty one — BUG-091) and the run slot, which
+ * also keeps it distinct from every streaming key (whose run slot is empty).
+ */
 export function sttBatchRunKey(jobId: string): string {
-  return `stt::${jobId}:0`;
+  return `stt:${jobId}:${jobId}:0`;
 }
 
 /**
