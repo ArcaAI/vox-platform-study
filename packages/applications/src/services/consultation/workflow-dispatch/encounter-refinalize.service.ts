@@ -334,7 +334,8 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
       const waitSeconds = await this.noteRequestFinalWaitSeconds(consultation);
       if (await this.recordPendingNoteRequest(consultation.id, input, waitSeconds)) {
         this.logger.log({
-          message: 'Note request waits for its session final — it runs once the final folds the new speech in, or on the live segments after the bound',
+          message:
+            'Note request waits for its session final — it runs once the final folds the new speech in, or on the live segments after the bound',
           consultationId: consultation.id,
           lane: pendingLane,
           waitSeconds,
@@ -729,7 +730,10 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     if (String(consultation.status) !== 'STOPPED') {
       // Approved / closed (`locked`), or recording again (`not-stopped`): nothing to write a note for now.
       const anyTranscript = { type: 'FULL_TRANSCRIPT', currentVersionNumber: 1 };
-      const kind = classifySessionFinal({ status: String(consultation.status), currentEncounterSeq: consultation.currentEncounterSeq }, anyTranscript);
+      const kind = classifySessionFinal(
+        { status: String(consultation.status), currentEncounterSeq: consultation.currentEncounterSeq },
+        anyTranscript,
+      );
       return { kind: 'not-refinalize', reason: kind === 'refinalize' ? 'not-stopped' : kind };
     }
     const lane: RefinalizeLane = tenantWorkflowGoverns(consultation.metadata) ? 'governed' : 'harness-doc';
@@ -785,7 +789,12 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
   }
 
   /** BUG-412 — the bounded wait, tenant → SYSTEM → code default; unresolved ⇒ the default (`open-to-default`). */
-  private async noteRequestFinalWaitSeconds(consultation: { id: string; tenantId: string; departmentId?: string | null; doctorId?: string | null }): Promise<number> {
+  private async noteRequestFinalWaitSeconds(consultation: {
+    id: string;
+    tenantId: string;
+    departmentId?: string | null;
+    doctorId?: string | null;
+  }): Promise<number> {
     let value: unknown;
     try {
       value = (

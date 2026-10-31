@@ -24,6 +24,8 @@ export type WorkerSessionKind =
   | 'encounter-stopped-event'
   // TASK-1092 N4 — a note was written: run the section regenerate that joined the stop.
   | 'note-written-event'
+  // BUG-412 — a note request that waited for its session final runs (at the final, or past its bound).
+  | 'pending-note-request'
   | 'summary-generated-event'
   | 'ner-extracted-event'
   // Inbound harness gate adapter (entities/assemble/draft).

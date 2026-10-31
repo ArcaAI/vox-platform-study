@@ -1,6 +1,6 @@
 # BUG-412 — Generate clicked before the STT session final is silently lost; its job stays RUNNING
 
-- **Status:** Pending
+- **Status:** Review
 - **Type:** bugfix
 - **Source:** Found during the local reproduction of BUG-009 on 2026-10-31 (no GitHub issue yet). Local-only number.
 - **Severity:** High. The clinician's explicit Generate does nothing, and the UI is told it is running. No error ever surfaces.
@@ -60,8 +60,36 @@ Reproduction recipe (local, no microphone):
 5. Poll `GET consultations/jobs/:jobId`.
 
 ## Implementation Summary
-Not started.
+
+Confirmed **H1 + H2**. On encounter 1 of a governed consultation whose earlier run had ended (processing `FAILED`), the session final classifies as `first`, the stop path starts nothing, and the coalesced request had no marker, so nothing ever ran it. The job was watched (`NoteGenerationService.watchNoteJob`), but the watch only settles on a lifecycle change, and none came. H3 is not the cause: the watched job is the correct one to hand back once something runs.
+
+What changed (OD-1, "wait, bounded"):
+
+1. **Pending marker on coalesce.** `EncounterRefinalizeService.refinalize`: a whole-note explicit request that arrives while the final is pending is recorded at `consultation:note-refinalize:pending-request:<id>`, with its deadline in the sorted set `…:pending-request:due`. The record uses `SET NX`, so a second click while waiting joins the same request. The caller still gets `coalesced`, so the client's job stays watched. Section regenerates keep the TASK-1092 N4 queue unchanged. With no Redis to record in, the request runs at once on the live segments instead of being dropped.
+2. **Run once on the final.** `onTranscriptionCreated` first makes the stop's own decision, then `runPendingOnFinal`. Once FULL_TRANSCRIPT covers `segmentSeqHead`, the request is taken atomically (Lua GET+DEL+ZREM) and replayed exactly as a Generate sent after the final would be (`refinalize`, trigger `explicit`). A request that would join a generation the final just started coalesces onto it. Where the explicit rules leave the start to the caller (default lane, no note yet), it starts harness-doc on the client's own `jobId` without `supersede`, so an auto-pipeline run of the same final is not terminated.
+3. **Bounded fallback.** `sweepPendingNoteRequests` runs every 5 s on each replica, and taking a request is atomic. A request past its deadline:
+   - joins a generation already in flight (`SUMMARIZING`);
+   - otherwise runs on the live segments: on the governed lane as a governing-run supersede keyed `refinalize:segments:<head>:<jobId>`, on the default lane as a harness-doc start on the client's `jobId` with `supersede`.
+   The note writer reports a note written before its final as coverage `unchecked`, and the late final re-finalises it (TASK-1092 N3, `harness-internal.service.ts`, unchanged).
+4. **No orphaned job.** A waiting request that cannot run settles its job `FAILED` directly (`IConsultationJobService.notifyFailed`), which does not depend on a lifecycle change firing:
+   - a start that fails: the start's reason, e.g. `NOTE_REFINALIZE_FAILED`;
+   - a consultation that was approved, closed, reopened or deleted meanwhile: `NOTE_REQUEST_NOT_RUN`.
+   `ConsultationJobService.getJobStatus` also settles a non-terminal `SUMMARY` job `FAILED` (with `processingReason`) when its consultation went `processing: FAILED` after the job was created and no request is waiting. A failure older than the job is left alone. Internal reads go through `readJobStatus`, so settling cannot recurse.
+
+**New setting:** `consultation.noteRequest.finalTranscriptWaitSeconds`. `global-kv`, `number`, tenant → SYSTEM, `open-to-default`. Default **90**, whole seconds 15–900.
+
+### Files changed
+
+- `packages/applications/src/services/consultation/workflow-dispatch/encounter-refinalize.service.ts` — pending record, run-on-final, sweep, forced start, job settle
+- `packages/applications/src/services/consultation/workflow-dispatch/encounter-refinalize.ts` — `pendingNoteRequestKey`, `PENDING_NOTE_REQUEST_DUE_KEY`, `NOTE_REQUEST_NOT_RUN`
+- `packages/applications/src/services/consultation/jobs/consultation-job.service.ts` — orphaned note-job settle on read (`ConsultationRepository`, optional)
+- `packages/applications/src/services/settings-registry/descriptors/consultation-note-request.descriptors.ts` (new) + `registry.ts` (one line)
+- `packages/applications/src/common/worker-session.ts` — worker kind `pending-note-request`
+- Tests (new): `workflow-dispatch/__tests__/encounter-refinalize.pending-request.bug412.test.ts`, `jobs/__tests__/consultation-job.orphan-note-job.bug412.test.ts`, `settings-registry/__tests__/consultation-note-request.descriptors.bug412.test.ts`
+
+No migration and no API change. The live end-to-end check (the reproduction recipe above) has not been run.
 
 ## Change History
 
 - 2026-10-31 — Created from the BUG-009 local reproduction (consultation `01a18ffb-bc2c-788b-b6a6-9576126e5173`, lost jobs `harness-doc-fc941fc5…`, `harness-doc-c133d195…`, `harness-doc-2440a716…`; the first, `harness-doc-dc7d22bb…`, did run and failed with `SAFETY_CHECK_UNAVAILABLE` because of the local LLM setup). Read-only; no code changed.
+- 2026-10-31 — Implemented OD-1 ("wait, bounded") on branch `agent/bug-412-lost-generate-507f2f`; status Review. See Implementation Summary. Live check pending.
