@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Completed |
 | Type | bugfix (possibly a product-semantics decision, see OD-1) |
 | Source | https://github.com/ArcaAI/project-hope/issues/59 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Low. Cosmetic/semantic; the generated style text itself is correct. No data loss |
@@ -44,8 +44,15 @@ Verification: `pnpm --filter @arcaai/applications test -- dna-writing-style`, `p
 - OD-2 (Option A): the old reports from past generations stay separate; no backfill unless the owner asks. Weekly regeneration (TASK-1034) and the scope model (TASK-1064) must be re-checked for assumptions of one row per run.
 - Encrypted columns (`reportData`/`styleText`) must be re-encrypted on the append path.
 
+## Decisions (orchestrator under owner delegation, 2026-10-31)
+- OD-1: Option B, by design. One report per generation; a report's version counts manual edits of that report. The UI makes this legible.
+- OD-2: no data model change, no backfill.
+
 ## Implementation Summary
-Not started.
+Console only (`apps/admin-console/src/features/playground-dna-style/components/my-reports-card.tsx`): each report row is labelled `Generated <date time>`, the `vN` badge is replaced by an edit count (`Unedited`, `1 edit`, `N edits` = `currentVersionNumber - 1`, with a tooltip explaining the semantics), the report id moved to a muted trailing mono label, and the empty-state copy explains the model. Version timeline unchanged (`vN` there is per-report edit history). Aria labels unchanged.
+Test: `my-dna-style-screen.test.tsx` "labels each report by its generation and shows the version as an edit count (BUG-059)". RED: `expected 'rep-1v3DefaultJul 1, 2026' to contain 'Generated'`; GREEN: playground-dna-style 66/66 tests.
+No backend change, so no re-encryption path touched.
 
 ## Change History
 - 2026-10-30: created from GitHub issue #59 (read-only investigation).
+- 2026-10-31: OD-1/OD-2 recorded; UI labelling implemented; status Completed.

@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Completed |
 | Type | bugfix (truncation and syntax leak), plus a feature gap (layout tokens) and a model-quality item |
 | Source | https://github.com/ArcaAI/project-hope/issues/63 (NeenaPanicker, 2026-10-13, labels `bug`, `Playground`; assignee dohuta; board status Backlog) |
 | Severity | Medium. The persisted style text is injected into note generation prompts, so malformed text degrades output; no data loss |
@@ -57,8 +57,18 @@ Verification: `pnpm --filter @arcaai/applications test -- dna-writing-style`, `p
 - OD-3: model choice for the hidden analyst (platform-admin config) vs deterministic features.
 - Existing stored reports with truncated text will not self-heal; regeneration (weekly job) refreshes them; no backfill unless asked.
 
+## Decisions (orchestrator under owner delegation, 2026-10-31)
+- OD-1: keep the `maxLength: 200` cap (PHI channel, TASK-700). Validate and normalise in the processor; add a "headings only, comma separated" rule to the `DNA_ANALYSIS` seed prompt.
+- OD-2: layout tokens (Markdown table, inline slash) OUT of scope: they would change the DNA contract consumed by note generation.
+- OD-3: keep the current analyst model; no deterministic abbreviation feature in this ticket (abbreviation false positives remain a model-quality item).
+
 ## Implementation Summary
-Not started.
+- `dna-writing-style.processor.ts`: new `normaliseSectionOrder`, run before `conformsToSchema`. Drops parenthetical asides and unbalanced `(` tails, cuts at the first sentence end, turns arrows into commas, strips markup characters, drops a last heading cut at the length cap, keeps only heading-shaped segments (capitalised, <= 5 words), dedupes. No usable heading from a non-blank value => job fails closed (`unparseable or non-conforming`, nothing stored). A value over `maxLength` is untouched so the existing hard-fail holds. The repaired `reportData` is what the existing path encrypts, so `reportData`/`styleText` are re-encrypted unchanged.
+- `07-prompt-template.ts`: `DNA_ANALYSIS_CONTENT_V3` gains the headings-only rule. `25-agents.ts` imports this constant as the analyst `instruction.systemPrompt` and its `outputSchema` is the shared `DNA_OUTPUT_SCHEMA`, so the analyst agent picks the rule up with NO edit to `25-agents.ts`. Reaches existing tenants via reseed / reference-set sync / promote-to-system.
+- Proposed `25-agents.ts` diff: none required.
+- Tests: `dna-writing-style.processor.section-order.bug063.test.ts` (5 cases). RED: 5 failed (e.g. `expected '**Subjective**, `Objective`, | Assessment |, # Plan' to be 'Subjective, Objective, Assessment, Plan'`). GREEN: `src/services/dna-writing-style` 28 files / 402 tests, `.phi-containment` included.
+- Existing stored truncated reports do not self-heal; weekly regeneration refreshes them. No backfill.
 
 ## Change History
 - 2026-10-30: created from GitHub issue #63 (read-only investigation).
+- 2026-10-31: OD-1..3 recorded; processor normalisation + seed prompt rule implemented; status Completed.
