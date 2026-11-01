@@ -260,10 +260,29 @@ Evidence = pasted command output, including the RED line for each of T1-T12 befo
 - OD-6: **(a)** offset pagination, `limit` ≤ 100.
 
 ## Implementation Summary
-Not started.
+Implemented in W2 (services/API/SDK lanes merged into `dev-2.3` @ `38d77a367`), followed by the W2
+review-fix lane (`task-1103/w2-fix`).
+
+### Changelog / behaviour notes
+- **Stricter list query.** `GET consultations` now validates its query: `page=0` and `limit>100` are
+  400 (previously clamped silently); `departmentId` is now APPLIED as a filter and must be a platform
+  department id.
+- **Legacy params accepted and ignored.** `doctorId` and `hasSummary` are still accepted (no 400 for
+  old clients) and have no effect; `doctorId` never widens or moves the caller's scope (pinned in
+  `consultation.service.list.task1103.test.ts`).
+- **`q` also matches the encounters' `externalRef`** (owner-relevant verdict): that column is an EMR
+  event identifier, not clinical text, and the match is within the caller's scope only. `q` never
+  touches note content (ciphertext). `%`, `_` and `\` in `q` are escaped and match literally.
+- **W2 review fixes.** `TagRepository.upsertByKey` retries a lost insert race (P2002 on
+  `Tag_tenantId_resource_key_unique`) as an update, so two concurrent first `PUT …/external-sync`
+  calls are both an idempotent 200; the summary-tag GET/DELETE routes are bound to `:id` (404 for an
+  item of another consultation) and DELETE refuses any non-`ContextItem` tag (an EMR-sync tag is never
+  deletable there); a failed `noteSync` read logs a warning and answers `noteSync: null` instead of
+  failing the list/history page.
 
 ## Change History
 - 2026-10-26 — Drafted from ALaaS coverage assessment G-04 (stories US-02, US-03). Code verified on `dev-2.3`; findings F-1..F-7 recorded.
 - 2026-10-31 — Owner ruled on all ODs (see Owner Decisions). Owner approved the five-ticket program plan: Phase A re-verification, Phase B detailed plans with a second approval gate, waves 1104+1103+1101 → 1100 → 1105, merges into `dev-2.3`, pushes to `origin`. Implementation not yet approved.
 - 2026-10-31 — Phase B plan refresh: re-verified every file:line at HEAD `056723b92` (list `:985`, history `:1006`, `verifyPatientAccess` `:706`, `getDoctorId` `:408`, `callerOf` `:464`, `resolveActingClinicianId` `:506`, version reads `:2195/:2208/:2344`, service `:2046/:2113/:2189`, `ContextService` `:1264/:1277`, repository `:333/:384`); applied OD-4 = (b) (removed the `Consultation.visitType` column, back-fill, index, migration, DB lane and T11 integration test; visit-type sort is client-side); added the file-collision contract with TASK-1101, the Test-impact map, lane/branch/gate-2 plan and stage-3 verification. Status unchanged: Pending.
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved; this ticket runs in W2.
+- 2026-11-01 — W2 review-fix lane: P2002-safe tag upsert, summary-tag routes bound to their consultation, `noteSync` failure isolation, LIKE-escaped `q`, `doctorId`-ignored pin; Changelog / behaviour notes added under Implementation Summary.

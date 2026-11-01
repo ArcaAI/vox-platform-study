@@ -1270,6 +1270,14 @@ export class ContextService extends BaseService implements IContextService {
    * caller's tenant: anything else is a 404, answered before any version row is read. Without it a
    * clinician with access to consultation A read B's note versions by putting B's item under A's URL.
    */
+  /**
+   * TASK-1103 (W2 review) — 404 unless `contextItemId` is an item of `consultationId` in the caller's
+   * tenant. The public face of the F-3 binding, for routes outside this service (summary tags).
+   */
+  async assertContextItemOfConsultation(contextItemId: string, consultationId: string): Promise<void> {
+    await this.assertItemOfConsultation(contextItemId, consultationId);
+  }
+
   private async assertItemOfConsultation(contextItemId: string, consultationId: string): Promise<string> {
     const tenantId = this.tenantId;
     if (!tenantId) {

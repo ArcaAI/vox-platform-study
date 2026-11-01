@@ -78,6 +78,11 @@ export interface ConsultationNoteVersionRef {
  * never disagree about which rows exist (T5). Relation filters (`Encounters`, `Department`,
  * `Doctor.UserProfile`) are expressed here, in the database, never applied in memory after paging.
  */
+/** Escape the LIKE metacharacters (`%`, `_`) and the escape char (`\`) so a needle matches literally. */
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export function buildConsultationListWhere(scope: ConsultationListScope, filter: ConsultationListFilter = {}): Record<string, unknown> {
   const where: Record<string, unknown> = {
     tenantId: scope.tenantId,
@@ -101,7 +106,10 @@ export function buildConsultationListWhere(scope: ConsultationListScope, filter:
   if (filter.visitType) where.Encounters = { some: { visitType: filter.visitType } };
 
   if (filter.q) {
-    const contains = { contains: filter.q, mode: 'insensitive' };
+    // Prisma's `contains` is `LIKE '%' || value || '%'` and does NOT escape the value: `%`, `_` and
+    // the escape char `\` must be escaped here (Postgres' default LIKE escape is `\`), or `q=__`
+    // would match every row.
+    const contains = { contains: escapeLikePattern(filter.q), mode: 'insensitive' };
     and.push({
       OR: [
         { externalRef: contains },

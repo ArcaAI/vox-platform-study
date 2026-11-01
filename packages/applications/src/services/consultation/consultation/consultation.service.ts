@@ -119,6 +119,7 @@ import { IContextUserIdentityService, extractUserIdentityValue } from '../../use
 // service that already knows how (schema pin, canonical content, Vault-Transit encryption, the
 // v1 audit version, the live fan-out). Reproducing those five things here is how they drift.
 import { IContextService } from '../context/IContextService';
+import type { ConsultationNoteSyncResponse } from '../external-sync/dto/external-sync.dto';
 import {
   ISummaryTriggerService,
   SUMMARY_RELEASE_METADATA_KEY,
@@ -2211,11 +2212,24 @@ export class ConsultationService extends BaseService implements IConsultationSer
     });
   }
 
-  /** A list page as responses carrying `noteSync` (OD-5); one batched read for the whole page. */
+  /**
+   * A list page as responses carrying `noteSync` (OD-5); one batched read for the whole page.
+   * `noteSync` is decoration: if the note-ref or tag read fails, the page is still answered, with
+   * `noteSync: null` on every row, and the failure is logged.
+   */
   private async mapListWithNoteSync(rows: ConsultationEntity[]): Promise<ConsultationResponse[]> {
     const responses = await this.mapList(rows);
     if (responses.length === 0) return responses;
-    const bySync = (await this.contextService?.noteSyncForConsultations(responses.map((response) => response.id))) ?? new Map();
+    let bySync: ReadonlyMap<string, ConsultationNoteSyncResponse> = new Map();
+    try {
+      bySync = (await this.contextService?.noteSyncForConsultations(responses.map((response) => response.id))) ?? new Map();
+    } catch (error) {
+      this.logger.warn({
+        message: 'noteSync read failed — answering the list page with noteSync: null',
+        rowCount: responses.length,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
     return ConsultationDtoMapper.withNoteSync(responses, bySync);
   }
 

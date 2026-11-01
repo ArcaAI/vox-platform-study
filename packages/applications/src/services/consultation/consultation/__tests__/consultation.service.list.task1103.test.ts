@@ -204,6 +204,20 @@ describe('ConsultationService list / history for a named clinician (TASK-1103)',
       );
     });
 
+    // W2 review — the legacy `doctorId` query param is accepted for back-compat and IGNORED: it never
+    // widens or moves the scope, for a human or for an API key.
+    it('a legacy doctorId=OTHER is ignored: a JWT and an API key still list only their own scope', async () => {
+      await build().listConsultations(q({ doctorId: OTHER } as any), { caller: JWT, sharingEnabled: true });
+      await build().listConsultations(q({ doctorId: OTHER } as any), { caller: keyFor(ME), sharingEnabled: true });
+      expect(consultationRepository.findListPage).toHaveBeenCalledTimes(2);
+      for (const [call] of consultationRepository.findListPage.mock.calls) {
+        expect(call.scope.access.doctorId).toBe(ME);
+        expect(JSON.stringify(call.filter ?? {})).not.toContain(OTHER);
+      }
+      for (const [call] of consultationRepository.countList.mock.calls) expect(call.scope.access.doctorId).toBe(ME);
+      expect(consultationRepository.findDistinctPatientIds).not.toHaveBeenCalledWith(TENANT, OTHER);
+    });
+
     it('an UNBOUND API key names nobody by default: 400 CLINICIAN_REQUIRED', async () => {
       const err = await build()
         .listConsultations(q(), { caller: keyFor(null), sharingEnabled: true })
@@ -299,6 +313,21 @@ describe('ConsultationService list / history for a named clinician (TASK-1103)',
       targets: [{ target: 'behive', status: 'COMMITTED', syncedAt: '2026-10-26T09:12:00.000Z', externalRef: 'CN-1' }],
     });
     expect(page.data[1].noteSync).toBeNull();
+  });
+
+  // W2 review — `noteSync` is decoration: a failed note/tag read must not fail the whole page.
+  it('a failing noteSync read answers the page with noteSync: null on every row (list)', async () => {
+    contextService.noteSyncForConsultations.mockRejectedValue(new Error('tag read failed'));
+    const page = await build().listConsultations(q(), { caller: JWT, sharingEnabled: true });
+    expect(page.data.map((r) => r.id)).toEqual(['c-1', 'c-2']);
+    expect(page.data.every((r) => r.noteSync === null)).toBe(true);
+  });
+
+  it('a failing noteSync read answers the page with noteSync: null on every row (patient history)', async () => {
+    contextService.noteSyncForConsultations.mockRejectedValue(new Error('note-ref read failed'));
+    const page = await build().getPatientHistoryPaginated('MRN-1', hq(), { caller: JWT });
+    expect(page.data).toHaveLength(2);
+    expect(page.data.every((r) => r.noteSync === null)).toBe(true);
   });
 
   it('an empty page is data: [], count: 0', async () => {

@@ -120,6 +120,19 @@ describe('ContextService version reads bound to their consultation (TASK-1103 F-
     });
   });
 
+  // W2 review fix — the summary-tag routes bind their item to `:id` through the same check.
+  describe('assertContextItemOfConsultation', () => {
+    it('resolves for an item of THIS consultation', async () => {
+      await expect(build().assertContextItemOfConsultation('item-A', A)).resolves.toBeUndefined();
+    });
+
+    it('404 for an item of another consultation, another tenant, or an unknown item', async () => {
+      await expect(build().assertContextItemOfConsultation('item-A', B)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(build().assertContextItemOfConsultation('item-other-tenant', A)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(build().assertContextItemOfConsultation('item-missing', A)).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
   it('versions carry externalSync[] (ordered by target; empty when never synced), from ONE tag read', async () => {
     const versions = await build().getVersionHistory('item-A', A);
     expect(versions.map((v) => v.versionNumber)).toEqual([2, 1]);

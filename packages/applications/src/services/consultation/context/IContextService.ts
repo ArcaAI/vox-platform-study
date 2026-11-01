@@ -57,6 +57,8 @@ export abstract class IContextService {
   // of ANOTHER consultation (or tenant) is a 404. Each version carries its `externalSync[]` (OD-5).
   abstract getVersionHistory(contextItemId: string, consultationId: string): Promise<ContextItemVersionResponse[]>;
   abstract getVersion(contextItemId: string, versionNumber: number, consultationId: string): Promise<ContextItemVersionResponse | null>;
+  /** TASK-1103 (W2 review) — 404 unless the item belongs to `consultationId` (same check as the version reads). */
+  abstract assertContextItemOfConsultation(contextItemId: string, consultationId: string): Promise<void>;
   abstract diffVersions(contextItemId: string, fromVersion: number, toVersion: number, consultationId: string): Promise<VersionDiffResponse>;
   /**
    * TASK-1103 (OD-5) — for a list page: each consultation's current note at its newest version, with
