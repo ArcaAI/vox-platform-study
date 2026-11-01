@@ -24,6 +24,7 @@ import {
   DnaWritingStyleResource,
   DocumentTemplatesResource,
   JobsResource,
+  NotificationsResource,
   SttResource,
   TenantsResource,
   WorkflowsResource,
@@ -166,6 +167,13 @@ export class HopeClient {
    */
   readonly documentTemplates: DocumentTemplatesResource;
   /**
+   * `hope.notifications` (TASK-1104) — the clinician notification inbox: `list` / `iterate` /
+   * `unreadCount` / `markRead` / `markAllRead`, plus `subscribe` (one clinician) and
+   * `subscribeTenant` (service account, the whole working tenant). A service-account client must
+   * name `clinicianUserId` on every owner-scoped call.
+   */
+  readonly notifications: NotificationsResource;
+  /**
    * The `/api/v1/admin/**` administration plane — 48 areas, one property per
    * `svc:admin:*` scope.
    *
@@ -262,6 +270,7 @@ export class HopeClient {
     this.agents = instrument('agents', new AgentsResource(transport));
     this.dnaWritingStyle = instrument('dnaWritingStyle', new DnaWritingStyleResource(transport));
     this.documentTemplates = instrument('documentTemplates', new DocumentTemplatesResource(transport, isServiceAccount));
+    this.notifications = instrument('notifications', new NotificationsResource(transport, isServiceAccount));
     this.admin = instrument('admin', new AdminNamespace(transport));
   }
 }

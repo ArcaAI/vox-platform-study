@@ -583,6 +583,22 @@ export const DOCUMENT_TEMPLATE_ENDPOINTS = {
 } as const;
 
 /**
+ * TASK-1104 — the clinician notification inbox. A browser caller acts as its own user, so none of
+ * these carry `clinicianUserId`. `STREAM(userId)` needs the REAL user id (the ticket scope is
+ * `user_notifications:<userId>`; the `me` alias works only with a bearer on the server route).
+ */
+export const NOTIFICATION_ENDPOINTS = {
+  LIST: '/notifications',
+  UNREAD_COUNT: '/notifications/unread-count',
+  READ_ALL: '/notifications/read-all',
+  ITEM: (id: string) => `/notifications/${encodeURIComponent(id)}`,
+  STREAM: (userId: string) => `/notifications/stream/${encodeURIComponent(userId)}`,
+} as const;
+
+/** SSE ticket scope for the per-user inbox stream (must match `@StreamScope({ namespace: 'user_notifications' })`). */
+export const userNotificationsScopeFor = (userId: string): string => `user_notifications:${userId}`;
+
+/**
  * Storage management endpoints
  */
 export const STORAGE_ENDPOINTS = {

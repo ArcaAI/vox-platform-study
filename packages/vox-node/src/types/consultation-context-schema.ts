@@ -127,6 +127,15 @@ export interface ContextKindDeclaration {
    * every transcript segment of it.
    */
   streamContext?: true;
+  /**
+   * Marks the ONE property of a `STRUCTURED`, `cardinality: 'ONE'` kind's `fields.properties` that
+   * carries the patient's DISPLAY name (TASK-1104). When a note notification is written, the value
+   * (if the client sent one) is copied into the notification's Vault-encrypted body and surfaces as
+   * `patient.displayName` on the inbox item; it never reaches a title or a stream frame. Optional by
+   * design: no marker, or no value, means an ids-only notification. A singleton like the other
+   * role markers; read when the notification is written, not at `open`, and it authorizes nothing.
+   */
+  patientDisplay?: { field: string };
   [key: string]: unknown;
 }
 

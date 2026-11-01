@@ -70,3 +70,16 @@ export type {
   SetDocumentTemplatePreferenceRequest,
 } from './document-templates';
 export { DocumentTemplatePreferencesResource, DocumentTemplatesResource } from './document-templates';
+
+export type {
+  InboxNotification,
+  InboxPage,
+  ListNotificationsOptions,
+  MarkAllNotificationsReadOptions,
+  MarkNotificationReadOptions,
+  NotificationCategory,
+  NotificationData,
+  NotificationRequestOptions,
+  NotificationStreamEvent,
+} from './notifications';
+export { NotificationsResource } from './notifications';
