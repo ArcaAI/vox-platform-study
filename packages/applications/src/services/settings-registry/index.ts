@@ -60,3 +60,5 @@ export * from './descriptors/workflow-runs.descriptors';
 export * from './descriptors/media-upload.descriptors';
 export * from './descriptors/workflow-definitions.descriptors';
 export * from './descriptors/console-public-url.descriptors';
+// TASK-1101 — the `consultation.summaryTrigger` key constant (L3 routes write it).
+export * from './descriptors/consultation-summary-trigger.descriptors';
