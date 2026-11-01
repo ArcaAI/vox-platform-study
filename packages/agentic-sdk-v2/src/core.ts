@@ -68,6 +68,8 @@ export {
   useDocumentTemplateResolution,
   useWritingStyleProvenance,
   useDocumentTemplatePreferences,
+  // TASK-1104: the clinician notification inbox (list + badge + live per-user SSE).
+  useNotifications,
   // TASK-865: the ASR Agent picker's data source (no audio/ML — a plain read).
   useSelectableAsrAgents,
   // workflow invocation (run / watch / cancel). No audio or ML, so
@@ -121,6 +123,13 @@ export type {
   UseDocumentTemplateResolutionReturn,
   UseWritingStyleProvenanceReturn,
   UseDocumentTemplatePreferencesReturn,
+  InboxNotification,
+  MarkAllNotificationsReadInput,
+  NotificationCategory,
+  NotificationStreamFrame,
+  NotificationsStreamStatus,
+  UseNotificationsOptions,
+  UseNotificationsReturn,
   DocumentTemplateBindingKey,
   SetDocumentTemplateBindingInput,
   ClearDocumentTemplateBindingInput,

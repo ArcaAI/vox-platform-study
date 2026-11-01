@@ -158,3 +158,15 @@ export {
   type UseSharedWSOptions,
   type UseSharedWSReturn,
 } from './useSharedConnection';
+
+// TASK-1104: the clinician notification inbox — list, unread badge, live per-user SSE, mark read.
+export {
+  useNotifications,
+  type InboxNotification,
+  type MarkAllNotificationsReadInput,
+  type NotificationCategory,
+  type NotificationStreamFrame,
+  type NotificationsStreamStatus,
+  type UseNotificationsOptions,
+  type UseNotificationsReturn,
+} from './useNotifications';
