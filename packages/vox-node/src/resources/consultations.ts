@@ -15,7 +15,7 @@
  * a consultation.
  */
 
-import { FinalNoteTimeoutError, FinalNoteUnavailableError, NotFoundError } from '../core/errors';
+import { ClinicianRequiredError, FinalNoteTimeoutError, FinalNoteUnavailableError, NotFoundError } from '../core/errors';
 import { encodePathSegment } from '../core/url';
 import { toStrongValidator } from '../core/if-match';
 import type { Transport } from '../core/transport';
@@ -23,8 +23,13 @@ import type {
   AddContextRequest,
   ConsultationGetResponse,
   ConsultationStatus,
+  ConsultationListItem,
   ConsultationSummaryResponse,
   ContextItemResponse,
+  ContextItemVersionResponse,
+  ListConsultationsQuery,
+  PaginatedConsultations,
+  PatientHistoryQuery,
 } from '../types/consultation';
 import type {
   CloseConsultationRequest,
@@ -46,6 +51,12 @@ import { ConsultationWorkflowsResource } from './workflows';
 export interface ConsultationRequestOptions {
   signal?: AbortSignal;
 }
+
+/** Options for {@link ConsultationsResource.list}: the gateway query plus a signal. */
+export type ListConsultationsOptions = ListConsultationsQuery & ConsultationRequestOptions;
+
+/** Options for {@link ConsultationsResource.patientHistory}: the gateway query plus a signal. */
+export type PatientHistoryOptions = PatientHistoryQuery & ConsultationRequestOptions;
 
 /** Options for {@link ConsultationsResource.waitForFinalNote}. */
 export interface WaitForFinalNoteOptions {
@@ -210,6 +221,7 @@ export class ConsultationsResource {
   readonly streams: ConsultationStreamsResource;
 
   private readonly transport: Transport;
+  private readonly isServiceAccount: boolean;
   private readonly handleOptions: ConsultationsResourceOptions;
 
   /**
@@ -220,6 +232,7 @@ export class ConsultationsResource {
   constructor(transport: Transport, isServiceAccount = false, options: ConsultationsResourceOptions = {}) {
     // Every consultation call asks for the real seven-value status.
     this.transport = withLifecycleHeader(transport);
+    this.isServiceAccount = isServiceAccount;
     this.handleOptions = options;
     this.summaries = new ConsultationSummariesResource(transport);
     this.workflows = new ConsultationWorkflowsResource(transport, isServiceAccount);
@@ -346,6 +359,97 @@ export class ConsultationsResource {
       fetch: this.handleOptions.fetch,
       sleep: this.handleOptions.sleep,
       random: this.handleOptions.random,
+    });
+  }
+
+  private requireClinician(clinicianUserId: string | undefined, surface: string): void {
+    if (this.isServiceAccount && !clinicianUserId) throw new ClinicianRequiredError(surface);
+  }
+
+  /**
+   * `GET /api/v1/consultations` — one offset page of ONE clinician's consultations (TASK-1103).
+   * Filters: `from`/`to` (appointment date), `departmentId`, `status` (repeated), `processing`,
+   * `visitType` (approximate: any encounter), `q` (2-64 chars; never note content), `patientId`,
+   * `sort`, `page`, `limit` (at most 100). Rows carry `noteSync`.
+   *
+   * A service account MUST name `clinicianUserId`; a bearer user must not.
+   *
+   * @throws ClinicianRequiredError — locally, for a service account without `clinicianUserId`.
+   * @throws BadRequestError — `CLINICIAN_NOT_ALLOWED`, `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER`,
+   * `DATE_RANGE_INVALID`. A clinician outside the tenant is a {@link NotFoundError}.
+   */
+  async list(options: ListConsultationsOptions = {}): Promise<PaginatedConsultations> {
+    this.requireClinician(options.clinicianUserId, 'consultations.list');
+    const { signal, ...query } = options;
+    return this.transport.request<PaginatedConsultations>({ path: 'consultations', query: { ...query }, signal });
+  }
+
+  /** Every matching consultation, fetching the next page only when the consumer asks for it. Starts at `options.page` (default 1). */
+  async *iterate(options: ListConsultationsOptions = {}): AsyncGenerator<ConsultationListItem, void, undefined> {
+    yield* this.pages((page) => this.list({ ...options, page }), options.page);
+  }
+
+  /**
+   * `GET /api/v1/consultations/patient/:patientId/history` — the patient's consultation history
+   * for ONE clinician that has seen the patient (403 without that relationship or without
+   * `HISTORY_RETRIEVAL` consent). Same clinician rule as {@link list}.
+   *
+   * @throws ClinicianRequiredError — locally, for a service account without `clinicianUserId`.
+   */
+  async patientHistory(patientId: string, options: PatientHistoryOptions = {}): Promise<PaginatedConsultations> {
+    this.requireClinician(options.clinicianUserId, 'consultations.patientHistory');
+    const { signal, ...query } = options;
+    return this.transport.request<PaginatedConsultations>({
+      path: `consultations/patient/${encodePathSegment(patientId)}/history`,
+      query: { ...query },
+      signal,
+    });
+  }
+
+  /** Every consultation of the patient's history, page by page. */
+  async *iteratePatientHistory(patientId: string, options: PatientHistoryOptions = {}): AsyncGenerator<ConsultationListItem, void, undefined> {
+    yield* this.pages((page) => this.patientHistory(patientId, { ...options, page }), options.page);
+  }
+
+  private async *pages(
+    fetchPage: (page: number) => Promise<PaginatedConsultations>,
+    startPage = 1,
+  ): AsyncGenerator<ConsultationListItem, void, undefined> {
+    let page = startPage;
+    for (;;) {
+      const result = await fetchPage(page);
+      yield* result.data;
+      if (result.data.length === 0 || result.page * result.limit >= result.count) return;
+      page = result.page + 1;
+    }
+  }
+
+  /**
+   * `GET /api/v1/consultations/:id/context/:contextItemId/versions` — the versions of one context
+   * item of THIS consultation, newest first, each with `externalSync[]`. An item of another
+   * consultation is a 404.
+   */
+  async contextVersions(
+    consultationId: string,
+    contextItemId: string,
+    options: ConsultationRequestOptions = {},
+  ): Promise<ContextItemVersionResponse[]> {
+    return this.transport.request<ContextItemVersionResponse[]>({
+      path: `consultations/${encodePathSegment(consultationId)}/context/${encodePathSegment(contextItemId)}/versions`,
+      signal: options.signal,
+    });
+  }
+
+  /** `GET /api/v1/consultations/:id/context/:contextItemId/versions/:versionNumber` — one version with its full content. */
+  async contextVersion(
+    consultationId: string,
+    contextItemId: string,
+    versionNumber: number,
+    options: ConsultationRequestOptions = {},
+  ): Promise<ContextItemVersionResponse | null> {
+    return this.transport.request<ContextItemVersionResponse | null>({
+      path: `consultations/${encodePathSegment(consultationId)}/context/${encodePathSegment(contextItemId)}/versions/${versionNumber}`,
+      signal: options.signal,
     });
   }
 

@@ -206,6 +206,10 @@ export type {
   // Summary tag
   SummaryTag,
   SummaryVersionEntry,
+  ExternalSyncEntry,
+  ExternalSyncStatus,
+  ExternalSyncResponse,
+  SetExternalSyncInput,
   // WS-3: Summary versioning types
   UpdateSummaryOptions,
   // Version diff result

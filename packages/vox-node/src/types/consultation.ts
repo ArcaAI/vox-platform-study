@@ -586,3 +586,113 @@ export interface ContextItemResponse {
   createdAt: string;
   updatedAt: string;
 }
+
+// -----------------------------------------------------------------------------
+// TASK-1103 — consultation list / patient history, note versions, EMR sync
+// -----------------------------------------------------------------------------
+
+/** Status of a note version's EMR-sync record. */
+export type ExternalSyncStatus = 'COMMITTED' | 'FAILED' | 'ISOLATED';
+
+/** One target's EMR-sync status on a note version (`ExternalSyncEntryResponse`). */
+export interface ExternalSyncEntry {
+  target: string;
+  status: ExternalSyncStatus;
+  /** ISO 8601. */
+  syncedAt: string;
+  externalRef: string | null;
+}
+
+/** `ConsultationResponse.noteSync` — sync state of the current note at its NEWEST version. */
+export interface ConsultationNoteSync {
+  contextItemId: string;
+  versionNumber: number;
+  /** Empty when that version was never synced. */
+  targets: ExternalSyncEntry[];
+}
+
+/**
+ * A row of `GET consultations` / `GET consultations/patient/:patientId/history`. A PARTIAL VIEW of
+ * the gateway's `ConsultationResponse`, like {@link ConsultationGetResponse}, plus `noteSync`.
+ */
+export interface ConsultationListItem extends Omit<ConsultationGetResponse, 'governingRun'> {
+  /** The EMR-sync state of the current note's newest version; `null` when there is no note yet. */
+  noteSync?: ConsultationNoteSync | null;
+}
+
+/** An offset page (`PaginatedConsultationResponse`): `count` is the TOTAL matching rows. */
+export interface PaginatedConsultations {
+  data: ConsultationListItem[];
+  count: number;
+  page: number;
+  limit: number;
+}
+
+/** The query of `GET consultations/patient/:patientId/history` (and the base of {@link ListConsultationsQuery}). */
+export interface PatientHistoryQuery {
+  /** REQUIRED for a service account ({@link ClinicianRequiredError} locally). A bearer user never sends it. */
+  clinicianUserId?: string;
+  /** Earliest appointment date, inclusive, `YYYY-MM-DD`. */
+  from?: string;
+  /** Latest appointment date, inclusive, `YYYY-MM-DD`; not before `from` (400 `DATE_RANGE_INVALID`). */
+  to?: string;
+  departmentId?: string;
+  /** Sent as a repeated parameter. */
+  status?: readonly ConsultationLifecycleStatus[];
+  /** `field:asc|desc` from the gateway allow-list. */
+  sort?: string;
+  /** 1-based. */
+  page?: number;
+  /** 1..100. */
+  limit?: number;
+}
+
+/** The query of `GET consultations`. */
+export interface ListConsultationsQuery extends PatientHistoryQuery {
+  patientId?: string;
+  processing?: ConsultationProcessing;
+  /** APPROXIMATE: matches a consultation if ANY of its encounters has the type. */
+  visitType?: string;
+  /** 2-64 chars over external reference, patient id, department and doctor name. Never note content. */
+  q?: string;
+}
+
+/** A version of a context item / note (`ContextItemVersionResponse`). */
+export interface ContextItemVersionResponse {
+  id: string;
+  contextItemId: string;
+  versionNumber: number;
+  content?: string;
+  contentDiff?: string;
+  changeReason?: string;
+  changeSummary?: string;
+  changedBy?: string;
+  changeSource?: string;
+  fieldChanges?: Record<string, unknown>;
+  createdAt: string;
+  /** EMR-sync status of THIS version per target; empty when never synced. */
+  externalSync: ExternalSyncEntry[];
+}
+
+/** `GET :id/summary/:contextItemId/diff` (`VersionDiffResponse`). */
+export interface VersionDiffResponse {
+  contextItemId: string;
+  from: ContextItemVersionResponse;
+  to: ContextItemVersionResponse;
+}
+
+/** Body of `PUT :id/summary/:contextItemId/versions/:versionNumber/external-sync`. */
+export interface SetExternalSyncRequest {
+  /** Target system slug, `^[a-z][a-z0-9-]{1,31}$`. One status is kept per (version, target). */
+  target: string;
+  status: ExternalSyncStatus;
+  /** ISO 8601. */
+  syncedAt: string;
+  /** The target's own id for the note, at most 128 chars. NEVER patient data. */
+  externalRef?: string;
+}
+
+/** The PUT answer. */
+export interface ExternalSyncResponse extends ExternalSyncEntry {
+  versionNumber: number;
+}

@@ -19,6 +19,8 @@ import type {
   SummaryTag,
   CreateSummaryTagInput,
   VersionDiff,
+  ExternalSyncResponse,
+  SetExternalSyncInput,
 } from '../types';
 import type { SummaryApprovalResponse } from '../types/summary';
 import type { SummaryGenerationOptions, ComprehensiveSummaryGenerationOptions } from '../types/summary';
@@ -353,6 +355,21 @@ export function useArcaSummary() {
     [store],
   );
 
+  /**
+   * Record whether a note version reached an external system (EMR) — TASK-1103. One status is
+   * kept per `(version, target)`; a repeat replaces it. `externalRef` must never carry patient data.
+   */
+  const setExternalSync = useCallback(
+    async (contextItemId: string, versionNumber: number, input: SetExternalSyncInput): Promise<ExternalSyncResponse> => {
+      const { apiClient, consultation } = store;
+      if (!apiClient) throw new Error('SDK not initialized');
+      if (!consultation) throw new Error('No active consultation');
+
+      return apiClient.put<ExternalSyncResponse>(SUMMARY_ENDPOINTS.EXTERNAL_SYNC(consultation.id, contextItemId, versionNumber), input);
+    },
+    [store],
+  );
+
   /** List the tags attached to a summary. */
   const getSummaryTags = useCallback(
     async (contextItemId: string): Promise<SummaryTag[]> => {
@@ -413,6 +430,7 @@ export function useArcaSummary() {
       compareSummaryVersions,
       approveSummary,
       diffSummaryVersions,
+      setExternalSync,
       getSummaryTags,
       tagSummary,
       deleteSummaryTag,
@@ -437,6 +455,7 @@ export function useArcaSummary() {
       compareSummaryVersions,
       approveSummary,
       diffSummaryVersions,
+      setExternalSync,
       getSummaryTags,
       tagSummary,
       deleteSummaryTag,

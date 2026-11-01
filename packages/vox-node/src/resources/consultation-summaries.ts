@@ -15,10 +15,14 @@ import type {
   ApproveSummaryRequest,
   AsyncJobResponse,
   ConsultationSummaryResponse,
+  ContextItemVersionResponse,
+  ExternalSyncResponse,
   GeneratePreSummaryRequest,
   GenerateSummaryRequest,
+  SetExternalSyncRequest,
   SummaryApprovalResponse,
   UpdateSummaryRequest,
+  VersionDiffResponse,
 } from '../types/consultation';
 
 /** Per-call options shared by every read/list method on {@link ConsultationSummariesResource}. */
@@ -167,6 +171,74 @@ export class ConsultationSummariesResource {
       path: `${consultationSummaryPath(consultationId)}/${encodePathSegment(contextItemId)}/approve`,
       body: request,
       headers: { 'If-Match': toStrongValidator(options.ifMatch) },
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * `GET /api/v1/consultations/:id/summary/:contextItemId/versions` — the revisions of a note of
+   * THIS consultation, newest first, each with `externalSync[]` (its EMR-sync status per target;
+   * empty when never synced). A note of another consultation is a 404.
+   */
+  async versions(
+    consultationId: string,
+    contextItemId: string,
+    options: ConsultationSummaryRequestOptions = {},
+  ): Promise<ContextItemVersionResponse[]> {
+    return this.transport.request<ContextItemVersionResponse[]>({
+      path: `${consultationSummaryPath(consultationId)}/${encodePathSegment(contextItemId)}/versions`,
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * `GET /api/v1/consultations/:id/context/:contextItemId/versions/:versionNumber` — one revision
+   * with its full content (a note is a context item). `null` when the gateway has no such version.
+   */
+  async version(
+    consultationId: string,
+    contextItemId: string,
+    versionNumber: number,
+    options: ConsultationSummaryRequestOptions = {},
+  ): Promise<ContextItemVersionResponse | null> {
+    return this.transport.request<ContextItemVersionResponse | null>({
+      path: `consultations/${encodePathSegment(consultationId)}/context/${encodePathSegment(contextItemId)}/versions/${versionNumber}`,
+      signal: options.signal,
+    });
+  }
+
+  /** `GET /api/v1/consultations/:id/summary/:contextItemId/diff?from=&to=` — both snapshots, verbatim. */
+  async diff(
+    consultationId: string,
+    contextItemId: string,
+    from: number,
+    to: number,
+    options: ConsultationSummaryRequestOptions = {},
+  ): Promise<VersionDiffResponse> {
+    return this.transport.request<VersionDiffResponse>({
+      path: `${consultationSummaryPath(consultationId)}/${encodePathSegment(contextItemId)}/diff`,
+      query: { from, to },
+      signal: options.signal,
+    });
+  }
+
+  /**
+   * `PUT /api/v1/consultations/:id/summary/:contextItemId/versions/:versionNumber/external-sync` —
+   * record whether a note version reached an external system (EMR). One status per `(version,
+   * target)`; a repeat replaces it (last write wins). Needs `svc:consultation:report:write`.
+   * `externalRef` must never carry patient data.
+   */
+  async setExternalSync(
+    consultationId: string,
+    contextItemId: string,
+    versionNumber: number,
+    request: SetExternalSyncRequest,
+    options: ConsultationSummaryRequestOptions = {},
+  ): Promise<ExternalSyncResponse> {
+    return this.transport.request<ExternalSyncResponse>({
+      method: 'PUT',
+      path: `${consultationSummaryPath(consultationId)}/${encodePathSegment(contextItemId)}/versions/${versionNumber}/external-sync`,
+      body: request,
       signal: options.signal,
     });
   }
