@@ -3,6 +3,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import { OptimisticConcurrencyException } from '@arcaai/exceptions';
 import {
+  AiActivityRunEntity,
+  AiActivityRunRepository,
   ResourceType,
   SysEventType,
   WorkflowRunEntity,
@@ -25,6 +27,7 @@ import {
   RecordRunFinishedInput,
   RecordRunStartedInput,
   RecordRunSupersededInput,
+  RunCallResponse,
   RunNodeRollupResponse,
   RunGateStateResponse,
   RunTraceResponse,
@@ -159,9 +162,39 @@ export function foldStepsIntoNodeRollups(steps: AgentTrajectoryStepResponse[]): 
     group.attemptSeqs = [step.seq];
     group.attemptCount = 1;
     group.attemptGroupingIsDerived = true;
+    group.calls = [];
     groups.push(group);
   }
   return groups;
+}
+
+/** Upper bound on the one `AiActivityRun` read per trace. */
+const MAX_RUN_CALL_ROWS = 2000;
+const MICROS_PER_UNIT = 1_000_000;
+
+const CALL_OUTCOME: Record<string, RunCallResponse['outcome']> = { OK: 'ok', SKIPPED: 'cancelled' };
+
+function toRunCall(row: AiActivityRunEntity, index: number): RunCallResponse {
+  const call = new RunCallResponse();
+  call.attempt = row.callIndex != null ? row.callIndex + 1 : index + 1;
+  if (row.provider) call.provider = row.provider;
+  if (row.model) call.model = row.model;
+  call.outcome = CALL_OUTCOME[row.status] ?? 'error';
+  if (row.errorCode) call.errorCode = row.errorCode;
+  if (row.stopReason) call.finishReason = row.stopReason;
+  if (row.durationMs != null) call.latencyMs = row.durationMs;
+  if (row.tokensIn != null && row.tokensOut != null) call.tokens = { in: row.tokensIn, out: row.tokensOut };
+  // costMicros is integer micros of the price-book currency; the row stores no currency, so USD
+  // (the price-book default) as RunMetricsService does (run-metrics.service.ts:117).
+  if (row.costMicros != null) call.costEstimate = { amount: Number(row.costMicros) / MICROS_PER_UNIT, currency: 'USD' };
+  if (row.usageRequestId) call.requestId = row.usageRequestId;
+  call.startedAt = row.startedAt.toISOString();
+  if (row.endedAt) call.endedAt = row.endedAt.toISOString();
+  if (row.agentSlug) call.agentSlug = row.agentSlug;
+  if (row.agentVersion != null) call.agentVersion = row.agentVersion;
+  if (row.promptTemplateId) call.promptTemplateId = row.promptTemplateId;
+  if (row.promptVersion != null) call.promptVersion = row.promptVersion;
+  return call;
 }
 
 /**
@@ -199,6 +232,8 @@ export class WorkflowRunService extends BaseService implements IWorkflowRunServi
     // Optional for the same reason. The gate's LIVE state is deliberately not in the read
     // model — see `IWorkflowRunService.getRunGate`.
     @Optional() private readonly harnessGatewayService?: HarnessGatewayService,
+    // TASK-1114 OD-7 — per-node historical calls; optional so older fixtures construct without it.
+    @Optional() private readonly aiActivityRunRepository?: AiActivityRunRepository,
   ) {
     // Telemetry exemption — never broadcasts, so the ResourceType is inert
     // (same placeholder-constructor posture as AgentTrajectoryService).
@@ -360,6 +395,7 @@ export class WorkflowRunService extends BaseService implements IWorkflowRunServi
       });
     const steps = page.items;
     const nodes = foldStepsIntoNodeRollups(steps);
+    await this.attachCalls(tenantId, entity.runId, nodes);
 
     return {
       run: WorkflowRunDtoMapper.toResponse(entity),
@@ -368,6 +404,30 @@ export class WorkflowRunService extends BaseService implements IWorkflowRunServi
       truncated: page.hasMore,
       tracePruned: this.computeTracePruned(entity.startedAt, steps.length),
     };
+  }
+
+  /**
+   * TASK-1114 OD-7 — ONE tenant-scoped `AiActivityRun` read for the run, grouped by `nodeId` in
+   * memory (no per-node query). Rows without a nodeId cannot be attributed and are left out; groups
+   * sharing a nodeId (a node re-entered non-consecutively) show the same list.
+   */
+  private async attachCalls(tenantId: string, runId: string, nodes: RunNodeRollupResponse[]): Promise<void> {
+    if (!this.aiActivityRunRepository || nodes.length === 0) return;
+    const rows = await this.aiActivityRunRepository.findAll({
+      where: { tenantId, workflowRunId: runId },
+      sort: [{ startedAt: 'asc' }, { callIndex: 'asc' }],
+      limit: MAX_RUN_CALL_ROWS,
+    });
+    const byNode = new Map<string, AiActivityRunEntity[]>();
+    for (const row of rows) {
+      if (!row.nodeId) continue;
+      const list = byNode.get(row.nodeId) ?? [];
+      list.push(row);
+      byNode.set(row.nodeId, list);
+    }
+    for (const node of nodes) {
+      node.calls = (node.nodeId ? (byNode.get(node.nodeId) ?? []) : []).map(toRunCall);
+    }
   }
 
   /**
