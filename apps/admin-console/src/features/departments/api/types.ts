@@ -1,5 +1,8 @@
 import type { BaseResource } from '@/shared/api';
 
+/** TASK-1101 — wire vocabulary of the note-generation trigger. */
+export type SummaryTriggerMode = 'MANUAL' | 'AUTO_ON_STOP';
+
 /**
  * GET /admin/departments rows (DepartmentResponse — a bespoke DTO, NOT a
  * BaseResponse: only the fields below exist on the wire; timestamps are ISO
@@ -21,6 +24,8 @@ export interface Department {
   dnaWritingStylePromptId?: string;
   promptConfig?: Record<string, unknown>;
   resourceStatus?: 'ENABLED' | 'DISABLED';
+  /** TASK-1101 — the department's note-generation trigger opinion; absent = inherit tenant/system. */
+  summaryTrigger?: SummaryTriggerMode;
   /** OCC row version — echoed back as If-Match/`expectedVersion` on PATCH. */
   version: number;
 }
@@ -110,4 +115,9 @@ export interface DepartmentHouseStyleSummary {
   departmentId: string | null;
   name: string;
   isActive: boolean;
+}
+
+/** PATCH :id/summary-trigger body — If-Match route; `null` clears the opinion (inherit). Version added by the client. */
+export interface UpdateDepartmentSummaryTriggerRequest {
+  summaryTrigger: SummaryTriggerMode | null;
 }

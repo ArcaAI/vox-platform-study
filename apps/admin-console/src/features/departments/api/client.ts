@@ -18,6 +18,7 @@ import type {
   PromptTemplateOption,
   UpdateDepartmentPromptConfigRequest,
   UpdateDepartmentRequest,
+  UpdateDepartmentSummaryTriggerRequest,
 } from './types';
 
 const BASE = 'admin/departments';
@@ -85,6 +86,11 @@ export function updateDepartment(id: string, patch: UpdateDepartmentRequest, eta
 /** OCC PATCH of the prompt slots (bridges to Agents & Prompt Templates). */
 export function updateDepartmentPromptConfig(id: string, patch: UpdateDepartmentPromptConfigRequest, etag: string): Promise<WithEtag<Department>> {
   return patchWithEtag(`${BASE}/${encodeURIComponent(id)}/prompt-config`, { ...patch, expectedVersion: versionFromEtag(etag) }, etag);
+}
+
+/** TASK-1101 — OCC PATCH of the note-generation trigger (narrow route; null = inherit). */
+export function updateDepartmentSummaryTrigger(id: string, patch: UpdateDepartmentSummaryTriggerRequest, etag: string): Promise<WithEtag<Department>> {
+  return patchWithEtag(`${BASE}/${encodeURIComponent(id)}/summary-trigger`, { ...patch, expectedVersion: versionFromEtag(etag) }, etag);
 }
 
 /** Soft delete (400 when the department still has children). */
