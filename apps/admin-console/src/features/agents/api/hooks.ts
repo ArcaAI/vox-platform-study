@@ -8,6 +8,7 @@ import {
   createAgentAssignment,
   deleteAgent,
   archiveAgentLineage,
+  cancelAgentRun,
   deprecateAgent,
   restoreAgentLineage,
   exportAgent,
@@ -274,4 +275,9 @@ export function useAgentRun(slug: string | null, runId: string | null) {
  */
 export function useRevealAgentRun() {
   return useMutation({ mutationFn: ({ slug, runId }: { slug: string; runId: string }) => getAgentRun(slug, runId, true) });
+}
+
+/** TASK-1114 OD-5 — Stop on the studio's Live run. */
+export function useCancelAgentRun() {
+  return useMutation({ mutationFn: ({ slug, runId }: { slug: string; runId: string }) => cancelAgentRun(slug, runId) });
 }

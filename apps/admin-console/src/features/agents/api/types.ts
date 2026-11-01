@@ -604,3 +604,43 @@ export interface AgentRunDetail extends AgentRunHistoryItem {
   output: unknown;
   guardrail: { outcome: AgentRunGuardrailOutcome; code: string | null; notices: unknown[] } | null;
 }
+
+// ---------------------------------------------------------------------------------------------
+// TASK-1114 OD-5 — an agent RUN on the business plane (`POST agents/:slug/runs`), the Agent
+// Studio's Live transport. Shapes mirror `apps/api/src/modules/agent/agent.controller.ts`
+// (`AgentRunStartResponse`, `AgentRunStatusResponse`, the cancel answer).
+// ---------------------------------------------------------------------------------------------
+
+export interface AgentRunLinks {
+  self: string;
+  events: string;
+  result: string;
+  cancel: string;
+}
+
+/** `POST agents/:slug/runs` — 202, answered at once; the run continues in the background. */
+export interface AgentRunStart {
+  runId: string;
+  status: string;
+  links: AgentRunLinks;
+}
+
+/** `GET agents/:slug/runs/:runId`. */
+export interface AgentRunState {
+  runId: string;
+  agentSlug: string;
+  agentVersionId: string;
+  versionNumber: number;
+  status: string;
+  createdAt: string;
+  endedAt: string | null;
+  durationMs: number | null;
+  error: { code: string; message: string } | null;
+  links: AgentRunLinks;
+}
+
+/** `POST agents/:slug/runs/:runId/cancel` — idempotent. */
+export interface AgentRunCancel {
+  runId: string;
+  status: string;
+}
