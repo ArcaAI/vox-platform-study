@@ -38,7 +38,9 @@
  */
 
 import { SocketUnavailableError } from './errors';
+import { SPEAKER_ROLES, SPEAKER_ROLE_METADATA_KEY, isSpeakerRole } from '../types/stt';
 import type {
+  SttClockFrame,
   SttErrorMessage,
   SttGapMessage,
   SttReadyMessage,
@@ -139,6 +141,17 @@ export interface RealtimeSttSocketOptions {
   refreshSkewMs?: number;
   /** Injectable clock, for tests. */
   now?: () => number;
+  /**
+   * TASK-1100 (OD-6) — send the capture-clock `clock` frame for you. `true` = a frame immediately
+   * before the first audio frame of every connection (the first connect and each resume), which is
+   * where the gateway wants it: it places the mark at the session's current audio offset, so a frame
+   * sent at connect time with audio starting later would skew the alignment. `{ intervalMs }` also
+   * repeats it on that cadence while connected (the contract suggests 10 000). The value is
+   * `options.now()` (epoch ms) — pass a `now` that reads the ONE capture clock shared by every mic
+   * of the group. Off by default: an ungrouped session's wire stays byte-identical. Prefer calling
+   * {@link RealtimeSttSocket.sendClock} yourself when you hold a more exact capture timestamp.
+   */
+  captureClock?: boolean | { intervalMs?: number };
   /** Injectable sleep, for tests. */
   sleep?: (ms: number) => Promise<void>;
 }
@@ -215,6 +228,9 @@ export class RealtimeSttSocket {
   private requestedClose = false;
   private resuming = false;
   private observedSeq = 0;
+  /** TASK-1100: a clock frame is owed before the next audio frame (set on every attach when `captureClock` is on). */
+  private clockPending = false;
+  private clockTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(options: RealtimeSttSocketOptions) {
     this.options = options;
@@ -268,7 +284,30 @@ export class RealtimeSttSocket {
    */
   sendPcm16(frame: ArrayBuffer | ArrayBufferView): void {
     const socket = this.requireSocket();
+    if (this.clockPending) this.sendClock();
     socket.send(frame);
+  }
+
+  /**
+   * TASK-1100 (OD-6) — tell the gateway "the audio I send NEXT was captured at `captureMs`"
+   * (epoch ms, UTC). The gateway places a clock mark at the session's current audio offset, which is
+   * how the members of a capture group line up on ONE capture clock. Send it immediately before the
+   * first audio frame and after each resume, optionally every 10 s — or let the socket do that with
+   * the `captureClock` option. A value further than the platform's `stt.clock.maxSkewMs` from the
+   * gateway clock is ignored with the non-fatal `CLOCK_INVALID` error event; the gateway then uses
+   * its own marks. Ordering only, never authentication.
+   *
+   * @param captureMs defaults to `options.now()`.
+   * @throws RangeError when `captureMs` is not a finite number.
+   */
+  sendClock(captureMs: number = (this.options.now ?? Date.now)()): void {
+    if (typeof captureMs !== 'number' || !Number.isFinite(captureMs)) {
+      throw new RangeError('sendClock: captureMs must be a finite number of epoch milliseconds.');
+    }
+    const socket = this.requireSocket();
+    const frame: SttClockFrame = { type: 'clock', captureMs };
+    socket.send(JSON.stringify(frame));
+    this.clockPending = false;
   }
 
   /**
@@ -296,11 +335,19 @@ export class RealtimeSttSocket {
    * the value already in force is free — the server coalesces it — so a periodic re-send over a
    * lossy link costs nothing.
    *
+   * TASK-1100 (PB-1): `speaker_role`, when present, must be a {@link SpeakerRole}
+   * (`CLINICIAN | PATIENT | ATTENDANT | OTHER`); `speaker_label` is free display text. A nurse is
+   * `ATTENDANT`.
+   *
+   * @throws TypeError when `speaker_role` is present and not a `SpeakerRole` — nothing is sent.
    * @throws RangeError when the object exceeds 2048 bytes of JSON. Thrown HERE rather than
    * answered by the server, so the caller sees it at the call site instead of on an async error
    * event two frames later.
    */
   setMetadata(value: Record<string, unknown>): void {
+    if (SPEAKER_ROLE_METADATA_KEY in value && !isSpeakerRole(value[SPEAKER_ROLE_METADATA_KEY])) {
+      throw new TypeError(`Stream metadata \`${SPEAKER_ROLE_METADATA_KEY}\` must be one of ${SPEAKER_ROLES.join(', ')}.`);
+    }
     const bytes = new TextEncoder().encode(JSON.stringify(value)).length;
     if (bytes > MAX_STT_METADATA_BYTES) {
       throw new RangeError(`Stream metadata is ${bytes} bytes; the maximum is ${MAX_STT_METADATA_BYTES}.`);
@@ -539,6 +586,16 @@ export class RealtimeSttSocket {
   }
 
   private attach(socket: SocketLike): void {
+    this.stopClockTimer();
+    const captureClock = this.options.captureClock;
+    this.clockPending = captureClock !== undefined && captureClock !== false;
+    const intervalMs = typeof captureClock === 'object' ? captureClock.intervalMs : undefined;
+    if (intervalMs !== undefined && intervalMs > 0) {
+      this.clockTimer = setInterval(() => {
+        if (this.socket === socket) this.sendClock();
+      }, intervalMs);
+      (this.clockTimer as { unref?: () => void }).unref?.();
+    }
     socket.addEventListener('message', ((event: { data: unknown }) => this.handleMessage(event.data)) as (event: never) => void);
     socket.addEventListener('error', (() => {
       // A transport-level error on a live socket. The `close` that follows is
@@ -551,10 +608,16 @@ export class RealtimeSttSocket {
       if (this.socket !== socket && this.closingSocket !== socket) return;
       this.socket = null;
       this.closingSocket = null;
+      this.stopClockTimer();
       const resuming = this.shouldAutoResume();
       this.emit('close', { code: event?.code, requested: this.requestedClose, resuming });
       if (resuming) void this.autoResume();
     }) as (event: never) => void);
+  }
+
+  private stopClockTimer(): void {
+    if (this.clockTimer !== undefined) clearInterval(this.clockTimer);
+    this.clockTimer = undefined;
   }
 
   private shouldAutoResume(): boolean {
