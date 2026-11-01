@@ -60,6 +60,32 @@ describe('TASK-1101 T11a — MANUAL_REQUEST is recorded on an explicit request i
     expect(summaryTrigger.recordManualRequest).toHaveBeenCalledWith(CID, { jobId: (decision as { harnessJobId: string }).harnessJobId });
   });
 
+  // W1 review (finding 3) — a fast run's persistDraft reads the record to stamp MANUAL_REQUEST on the
+  // note row; written after the start/release, a quick delivery could miss it.
+  it('records the request BEFORE the run is started or released', async () => {
+    for (const outcome of [
+      { kind: 'not-refinalize', reason: 'first' } as const,
+      { kind: 'coalesced', lane: 'governed', jobId: null } as const,
+      { kind: 'started', lane: 'harness-doc', jobId: 'will-be-replaced' } as const,
+    ]) {
+      const { service, summaryTrigger, coordinator, harnessGateway } = world('manual', outcome);
+      if (outcome.kind === 'started') coordinator.onExplicitRequest.mockImplementation(async (input: { jobId: string }) => ({ ...outcome, jobId: input.jobId }));
+      await service.generate(GenerationTrigger.SUMMARY_REGENERATE, request);
+
+      const recordedAt = summaryTrigger.recordManualRequest.mock.invocationCallOrder[0];
+      expect(recordedAt).toBeLessThan(coordinator.onExplicitRequest.mock.invocationCallOrder[0]);
+      if (harnessGateway.start.mock.calls.length) expect(recordedAt).toBeLessThan(harnessGateway.start.mock.invocationCallOrder[0]);
+      expect(summaryTrigger.recordManualRequest).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('a request that joins another job’s harness-doc run: the record names THAT job (the delivery that answers it)', async () => {
+    const { service, summaryTrigger } = world('manual', { kind: 'coalesced', lane: 'harness-doc', jobId: 'job-in-flight' });
+    const decision = await service.generate(GenerationTrigger.SUMMARY_REGENERATE, request);
+    expect((decision as { harnessJobId: string }).harnessJobId).toBe('job-in-flight');
+    expect(summaryTrigger.recordManualRequest).toHaveBeenLastCalledWith(CID, { jobId: 'job-in-flight' });
+  });
+
   it('auto_on_stop: nothing is recorded', async () => {
     const { service, summaryTrigger } = world('auto_on_stop', { kind: 'not-refinalize', reason: 'first' });
     await service.generate(GenerationTrigger.SUMMARY_REGENERATE, request);

@@ -1267,12 +1267,14 @@ export class HarnessInternalService extends BaseService {
       // TASK-1101 (AC-8) — manual mode: the run was held at its live handoff and nobody requested the
       // note before the ceiling. The consultation is where the stop left it — transcript ready, no note
       // — and the marker (stamped above) lets the next request supersede the ended run.
+      // SUMMARIZING here is a release that went stale (it named an older transcript state, which a
+      // late final then moved on): this run is the only writer of the note and it ended without one,
+      // so the row comes back to TRANSCRIPT_READY and the clinician can request again (W1 review).
       if (await this.heldHandoffExpired(consultation, input.runId)) {
-        if (
-          this.lifecycleGate &&
-          consultation.processing === ConsultationProcessing.IDLE &&
-          consultation.processingReason !== TRANSCRIPT_READY_REASON
-        ) {
+        const settleable =
+          (consultation.processing === ConsultationProcessing.IDLE && consultation.processingReason !== TRANSCRIPT_READY_REASON) ||
+          consultation.processing === ConsultationProcessing.SUMMARIZING;
+        if (this.lifecycleGate && settleable) {
           await this.lifecycleGate.setProcessing(consultation.id, ConsultationProcessing.IDLE, TRANSCRIPT_READY_REASON);
         }
         this.logger.log({

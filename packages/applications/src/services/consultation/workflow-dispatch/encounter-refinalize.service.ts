@@ -85,6 +85,8 @@ interface RefinalizeInput {
    * governed lane the superseding run's marker names them and its live handoff composes that plan.
    */
   sectionKeys?: readonly string[];
+  /** BUG-412 — a waiting note request being run now (it already waited; it is never recorded again). */
+  resumed?: boolean;
 }
 
 /** Composer refusals that fail the note path closed (never a run over truncated input). */
@@ -329,7 +331,16 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     // An explicit request that arrives before the stop's session final folded the new speech in
     // would generate for a transcript state that is about to change (and the stop then generates
     // again). It waits for that final instead.
-    if (input.trigger === 'explicit' && String(consultation.status) === 'STOPPED' && transcriptFinalPending(consultation, item)) {
+    // TASK-1101 (W1 review) — in manual mode a stop still FINALIZING_TRANSCRIPT waits too, even when
+    // the segment counts read as folded: a release names ONE transcript state, and the late final
+    // rebuilds FULL_TRANSCRIPT as a new version the release would not match (the run stays held while
+    // processing says SUMMARIZING). Recorded, it runs on the state the final writes.
+    const awaitingStopFinal = manual && !input.resumed && consultation.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT;
+    if (
+      input.trigger === 'explicit' &&
+      String(consultation.status) === 'STOPPED' &&
+      (transcriptFinalPending(consultation, item) || awaitingStopFinal)
+    ) {
       const pendingLane: RefinalizeLane = tenantWorkflowGoverns(consultation.metadata) ? 'governed' : 'harness-doc';
       // TASK-1092 N4 — the stop re-writes the WHOLE note; a section regenerate is not that. Its target
       // is queued and run, as a section regenerate, once the joined note is written.
@@ -786,6 +797,7 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
       userId: request.userId,
       trigger: 'explicit',
       jobId: request.jobId,
+      resumed: true,
     };
     if (!transcriptFinalPending(consultation, item)) {
       // The stop is still awaiting this final (FINALIZING_TRANSCRIPT) and the final started nothing —
@@ -853,7 +865,10 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     const claimKey = noteRefinalizeClaimKey(consultation.id, stateKey);
     if (lane === 'governed') {
       await this.claim(claimKey, { lane, jobId: null }, false);
-      return this.refinalizeGoverned({ consultation, stateKey, claimKey, input, regenerate: true, keepFinalizing: opts.finalPending });
+      // TASK-1101 — manual mode: the superseding run would otherwise be held at its handoff; the
+      // request it answers releases it.
+      const releaseRun = await this.isManual(consultation);
+      return this.refinalizeGoverned({ consultation, stateKey, claimKey, input, regenerate: true, keepFinalizing: opts.finalPending, releaseRun });
     }
     const jobId = input.jobId ?? `harness-doc-${randomUUID()}`;
     await this.claim(claimKey, { lane, jobId }, false);
@@ -1095,9 +1110,10 @@ function explicitFirstRequest(consultation: {
 /**
  * TASK-1101 — a manual-mode governed consultation whose first note is not being written yet: the
  * open-time run is parked at the handoff. SUMMARIZING (already released) and a guardrail hold are joins.
+ * A stop still FINALIZING_TRANSCRIPT is not released here: the request waits for its final (W1 review).
  */
 function heldForRequest(consultation: { processing?: ConsultationProcessing | string | null }): boolean {
-  return consultation.processing === ConsultationProcessing.IDLE || consultation.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT;
+  return consultation.processing === ConsultationProcessing.IDLE;
 }
 
 /** `true` when the governing marker records a re-finalisation of exactly this transcript state. */

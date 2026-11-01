@@ -27,6 +27,7 @@ import { SandboxRunCancelResponse, SandboxRunResponse, SandboxRunStatusResponse,
 import { IWorkflowSandboxRunService } from './IWorkflowSandboxRunService';
 import { WorkflowSandboxRunDtoMapper } from './workflow-sandbox-run.dto.mapper';
 import { sandboxRunPayload, type SandboxMediaReference } from './sandbox-input-shape';
+import { withSummaryTriggerStamp } from '../consultation/summary-trigger/summary-trigger';
 
 /** Self-hosted MinIO bucket for the compiled-config claim-check — mirrors
  *  `WorkflowExposureService`'s `DEFAULT_CLAIM_CHECK_BUCKET`, itself mirroring the harness's own
@@ -288,7 +289,12 @@ export class WorkflowSandboxRunService extends BaseService implements IWorkflowS
       doctorId,
       patientId: `sandbox:${runId}`,
       appointmentDate: new Date(),
-      metadata: { sandbox: { workflowDefinitionId: definitionId, runId, sttSessionId: job.streamSessionId ?? null } },
+      // TASK-1101 — stamped auto_on_stop: a studio run never waits for a manual note request (an
+      // unstamped row would resolve live, to `manual` by default, and hold the run at its handoff).
+      metadata: withSummaryTriggerStamp(
+        { sandbox: { workflowDefinitionId: definitionId, runId, sttSessionId: job.streamSessionId ?? null } },
+        { mode: 'auto_on_stop', source: 'code-default', resolvedAt: new Date().toISOString() },
+      ) as Parameters<typeof ConsultationFactory.CreateConsultation>[0]['metadata'],
       createdBy: doctorId,
     });
     const saved = await this.consultationRepository!.create(consultation);

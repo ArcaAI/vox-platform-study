@@ -42,7 +42,7 @@ function consultationFixture(overrides: Record<string, unknown>): ConsultationEn
 
 function build(
   consultation: ConsultationEntity | null,
-  opts: { ownDrafts?: Array<Record<string, unknown>>; summaryTrigger?: ReturnType<typeof summaryTriggerStub> } = {},
+  opts: { ownDrafts?: Array<Record<string, unknown>>; summaryTrigger?: ReturnType<typeof summaryTriggerStub>; transcriptVersion?: number } = {},
 ) {
   // `failGovernedRun` asks whether the harness already wrote this consultation's note.
   const contextItemRepository = {
@@ -66,7 +66,7 @@ function build(
   const service = new HarnessInternalService(
     {
       ...contextItemRepository,
-      findFullTranscript: vi.fn(async () => ({ id: 'ft-1', consultationId: CONSULTATION, currentVersionNumber: 1 })),
+      findFullTranscript: vi.fn(async () => ({ id: 'ft-1', consultationId: CONSULTATION, currentVersionNumber: opts.transcriptVersion ?? 1 })),
     } as never,
     consultationRepository as never,
     undefined as never, // namedEntityRepository
@@ -154,6 +154,23 @@ describe('TASK-1101 T8 — a manual-mode handoff that expired settles TRANSCRIPT
 
     expect(result).toMatchObject({ transitioned: true, processing: ConsultationProcessing.FAILED });
     expect(lifecycleGate.setProcessing).toHaveBeenCalledWith(CONSULTATION, ConsultationProcessing.FAILED, 'n_output schema failure');
+  });
+
+  // W1 review (MAJOR) — a release that went stale (it named v1, the late final moved the transcript to
+  // v2) left the run held and the consultation SUMMARIZING; at the ceiling the row must come back to
+  // TRANSCRIPT_READY so the clinician can request the note again, never stay SUMMARIZING.
+  it('a STALE release (named an older transcript state) left SUMMARIZING: settled to IDLE + TRANSCRIPT_READY, not FAILED', async () => {
+    const trigger = summaryTriggerStub('manual');
+    await trigger.release(CONSULTATION, { stateKey: 'ft-1:v1', runId: RUN_ID });
+    const row = consultationFixture({ status: ConsultationStatus.STOPPED, processing: ConsultationProcessing.SUMMARIZING, metadata: GOVERNED });
+    const { service, lifecycleGate, progressService } = build(row, { summaryTrigger: trigger, transcriptVersion: 2 });
+
+    const result = await service.failGovernedRun(CONSULTATION, failedRun);
+
+    expect(result).toEqual({ transitioned: false, status: ConsultationStatus.STOPPED });
+    expect(lifecycleGate.setProcessing).toHaveBeenCalledWith(CONSULTATION, ConsultationProcessing.IDLE, TRANSCRIPT_READY_REASON);
+    expect(lifecycleGate.setProcessing).not.toHaveBeenCalledWith(CONSULTATION, ConsultationProcessing.FAILED, expect.anything());
+    expect(progressService.reportProgress).not.toHaveBeenCalled();
   });
 
   it('auto_on_stop: unchanged — FAILED with the run reason', async () => {

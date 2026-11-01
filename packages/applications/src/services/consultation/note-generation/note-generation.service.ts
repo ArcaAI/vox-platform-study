@@ -134,14 +134,21 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
 
     const harnessJobId = `harness-doc-${randomUUID()}`;
 
-    // TASK-1101 (AC-11) — an explicit request in manual mode is the clinician spending the tokens:
-    // recorded once the job the caller is handed is known. The seam trigger stays SUMMARY_REGENERATE.
+    // TASK-1101 (AC-11) — an explicit request in manual mode is the clinician spending the tokens.
+    // Recorded BEFORE anything is started or released, so even a fast run's delivery reads it; the
+    // seam trigger stays SUMMARY_REGENERATE. The record is a versioned metadata write (it bumps the
+    // consultation version, like `metadata.summaryRelease` — `updateWithVersion` is the only metadata
+    // writer), so a client holding an older If-Match re-reads before its next write.
     const manualRequest = trigger === GenerationTrigger.SUMMARY_REGENERATE && (await this.isManualRequest(params.consultationId));
+    if (manualRequest) await this.summaryTrigger?.recordManualRequest(params.consultationId, { jobId: harnessJobId });
 
     if (trigger === GenerationTrigger.SUMMARY_REGENERATE) {
       const refinalized = await this.refinalizeOnRequest(params, harnessJobId);
       if (refinalized) {
-        if (manualRequest) await this.summaryTrigger?.recordManualRequest(params.consultationId, { jobId: refinalized.harnessJobId });
+        // Joined another job's harness-doc run: that run's delivery answers this request.
+        if (manualRequest && refinalized.harnessJobId !== harnessJobId) {
+          await this.summaryTrigger?.recordManualRequest(params.consultationId, { jobId: refinalized.harnessJobId });
+        }
         return refinalized;
       }
     }
@@ -191,7 +198,6 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
       contextItemId: params.contextItemId,
     });
 
-    if (manualRequest) await this.summaryTrigger?.recordManualRequest(params.consultationId, { jobId: harnessJobId });
     return { generator: 'harness', harnessJobId };
   }
 
