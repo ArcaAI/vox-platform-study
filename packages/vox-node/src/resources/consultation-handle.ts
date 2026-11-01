@@ -72,7 +72,8 @@ import type {
 } from '../types/guardrail';
 import { isGuardrailHoldReason } from '../types/guardrail';
 import type { ResolvedConsultationTemplateView, SelectableDocumentTemplateList, WritingStyleProvenance } from '../types/personalization';
-import type { SttTranscriptResult } from '../types/stt';
+import { CAPTURE_GROUP_MAX_MICROPHONES_CEILING } from '../types/stt';
+import type { CaptureGroupStartEcho, SttTranscriptResult } from '../types/stt';
 import { ConsultationSummariesResource } from './consultation-summaries';
 import { JobsResource } from './jobs';
 import type { SttResource } from './stt';
@@ -527,6 +528,45 @@ export class ConsultationHandle {
     const state = await this.#startCommand(sttSessionId, options.signal);
     const own = this.#socket;
     if (own && own.sessionId !== sttSessionId) this.#detachSocket(true);
+    return state;
+  }
+
+  /**
+   * TASK-1100 — bind a CAPTURE GROUP: N unmixed per-microphone STT sessions (from
+   * `hope.stt.createCaptureGroup`) that stream one consultation. Sends
+   * `POST :id/start { sessionIds }` — never `sessionId` — and nothing else: no session is created and
+   * no socket is opened, so connect each member's {@link RealtimeSttSocket} yourself (a clock frame
+   * before the first audio of each). The gateway checks that every id is live, belongs to this
+   * consultation and caller, and shares one `captureGroupId` with distinct `micId`s.
+   *
+   * @returns the capture state plus the echo (`sessionIds`, `captureGroupId`).
+   * @throws TypeError — locally, for 0 or more than 4 ids, or a blank or repeated id.
+   * @throws ConflictError — 409 `CONSULTATION_NOT_RECORDABLE`, `STT_SESSION_NOT_ACTIVE` or
+   * `CONSULTATION_TRANSITION_ILLEGAL`. A 400 `CAPTURE_GROUP_INVALID` / `CAPTURE_GROUP_TOO_LARGE`
+   * means the ids do not form one group of an allowed size.
+   */
+  async startGroup(
+    sessionIds: readonly string[],
+    options: ConsultationHandleCallOptions = {},
+  ): Promise<CaptureState & Partial<CaptureGroupStartEcho>> {
+    if (sessionIds.length < 1 || sessionIds.length > CAPTURE_GROUP_MAX_MICROPHONES_CEILING) {
+      throw new TypeError(`startGroup: pass 1 to ${CAPTURE_GROUP_MAX_MICROPHONES_CEILING} STT session ids, got ${sessionIds.length}.`);
+    }
+    if (sessionIds.some((id) => typeof id !== 'string' || id.trim() === '')) {
+      throw new TypeError('startGroup: every session id must be a non-empty string.');
+    }
+    if (new Set(sessionIds).size !== sessionIds.length) throw new TypeError('startGroup: a session id is repeated.');
+    const state = await this.#transport.request<CaptureState & Partial<CaptureGroupStartEcho>>({
+      method: 'POST',
+      path: this.#path('/start'),
+      body: { sessionIds: [...sessionIds] },
+      signal: options.signal,
+    });
+    this.#lastCapture = state;
+    this.#apply(state);
+    this.#emit('capture-state', { state: 'capturing', sessionId: state.sessionId ?? sessionIds[0] });
+    const own = this.#socket;
+    if (own && !sessionIds.includes(own.sessionId)) this.#detachSocket(true);
     return state;
   }
 

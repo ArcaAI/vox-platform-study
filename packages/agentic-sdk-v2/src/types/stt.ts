@@ -15,7 +15,7 @@
  * @see SDK-206 Gap Analysis — Layer 0 Foundation
  */
 
-import type { AsrSessionWarning, SttReconnectPolicyShape } from '@arcaai/types';
+import type { AsrSessionWarning, CaptureTranscriptFields, SttClockFrame, SttReconnectPolicyShape } from '@arcaai/types';
 import type { LanguageModeId, LanguageResolution } from './language';
 
 /**
@@ -318,7 +318,13 @@ export type WsClientMessage = WsAudioFrame | WsStopMessage | WsCloseMessage | Ws
  *
  * @see apps/api/src/modules/stt/dto/streaming-protocol.dto.ts
  */
-export interface WsTranscriptResult {
+/**
+ * TASK-1100 — a segment of a capture-group session also carries the {@link CaptureTranscriptFields}
+ * (`speakerRole`, `micId`, `captureGroupId`, `wallStartMs`/`wallEndMs` on the shared capture clock,
+ * `levelDbfs`). All absent on an ungrouped session; `speakerRole` is also present when an ungrouped
+ * session declared one with `setMetadata({ speaker_role })`.
+ */
+export interface WsTranscriptResult extends CaptureTranscriptFields {
   type: 'transcript';
   /** Transcribed text */
   text: string;
@@ -433,6 +439,9 @@ export interface WsMetadataSpan {
   to: number;
   value: Record<string, unknown>;
 }
+
+/** TASK-1100 — client → server capture-clock frame (`{type:'clock', captureMs}`); see `SttWebSocketClient.sendClock`. */
+export type WsClockMessage = SttClockFrame;
 
 /**
  * Client → server metadata declaration (TASK-951).

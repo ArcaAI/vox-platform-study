@@ -21,6 +21,7 @@
 
 import type {
   WsAudioFrame,
+  WsClockMessage,
   WsErrorMessage,
   WsGapMessage,
   WsReadyMessage,
@@ -33,7 +34,15 @@ import type {
   WsTranscriptResult,
   WsTranscriptWirePayload,
 } from '../types/stt';
-import { MAX_TIMER_DELAY_MS, clampSttReconnectPolicy, type SttReconnectPolicyShape } from '@arcaai/types';
+import {
+  MAX_TIMER_DELAY_MS,
+  MIC_ID_PATTERN,
+  SPEAKER_ROLES,
+  SPEAKER_ROLE_METADATA_KEY,
+  clampSttReconnectPolicy,
+  isSpeakerRole,
+  type SttReconnectPolicyShape,
+} from '@arcaai/types';
 import { AgenticError, type AgenticErrorCode } from '../types/common';
 import type { ISDKLogger } from './logger';
 
@@ -628,11 +637,33 @@ export class SttWebSocketClient {
    */
   setMetadata(value: Record<string, unknown>): void {
     this.requireConnection();
+    if (SPEAKER_ROLE_METADATA_KEY in value && !isSpeakerRole(value[SPEAKER_ROLE_METADATA_KEY])) {
+      throw new TypeError(`Stream metadata \`${SPEAKER_ROLE_METADATA_KEY}\` must be one of ${SPEAKER_ROLES.join(', ')}.`);
+    }
     const bytes = new TextEncoder().encode(JSON.stringify(value)).length;
     if (bytes > MAX_STREAM_METADATA_BYTES) {
       throw new RangeError(`Stream metadata is ${bytes} bytes; the maximum is ${MAX_STREAM_METADATA_BYTES}.`);
     }
     const frame: WsMetadataMessage = { type: 'metadata', metadata: value };
+    this.ws!.send(JSON.stringify(frame));
+  }
+
+  /**
+   * TASK-1100 (OD-6) — tell the gateway "the audio I send NEXT was captured at `captureMs`"
+   * (epoch ms, UTC), so the members of a capture group align on one capture clock. Send it
+   * immediately before the first audio frame and after each resume (optionally every 10 s). A value
+   * outside the platform's `stt.clock.maxSkewMs` is ignored with a non-fatal `CLOCK_INVALID` error;
+   * the gateway then uses its own marks. Not subject to audio backpressure: a rare control frame.
+   *
+   * @param captureMs defaults to `Date.now()`.
+   * @throws RangeError when `captureMs` is not a finite number.
+   */
+  sendClock(captureMs: number = Date.now()): void {
+    this.requireConnection();
+    if (typeof captureMs !== 'number' || !Number.isFinite(captureMs)) {
+      throw new RangeError('sendClock: captureMs must be a finite number of epoch milliseconds.');
+    }
+    const frame: WsClockMessage = { type: 'clock', captureMs };
     this.ws!.send(JSON.stringify(frame));
   }
 
@@ -1560,6 +1591,16 @@ export class SttWebSocketClient {
       if (spans.length > 0) {
         normalized.metadataSpans = spans;
       }
+    }
+
+    // Capture-group fields (TASK-1100). Same rule as the metadata above: a malformed value is
+    // dropped on its own, never the caption, and an ungrouped session gains no keys.
+    if (isSpeakerRole(msg.speakerRole)) normalized.speakerRole = msg.speakerRole;
+    if (typeof msg.micId === 'string' && MIC_ID_PATTERN.test(msg.micId)) normalized.micId = msg.micId;
+    if (typeof msg.captureGroupId === 'string' && msg.captureGroupId.length > 0) normalized.captureGroupId = msg.captureGroupId;
+    for (const key of ['wallStartMs', 'wallEndMs', 'levelDbfs'] as const) {
+      const value = msg[key];
+      if (typeof value === 'number' && Number.isFinite(value)) normalized[key] = value;
     }
 
     return normalized;
