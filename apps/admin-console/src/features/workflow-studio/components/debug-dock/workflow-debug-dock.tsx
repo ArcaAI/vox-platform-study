@@ -22,6 +22,7 @@ import { RunInspector, RunStatusChip } from '@/shared/run-inspector';
 import { GatewayError } from '@/shared/api';
 import type { TestRunController } from '../test-tab/use-test-run';
 import { DOCK_MAX_HEIGHT, DOCK_MIN_HEIGHT, clampDockHeight, useDockPreferences } from './dock-preferences';
+import { useRunConnectionNames } from './use-connection-names';
 import { useSpanNodeSelection, useStudioRunTrace } from './use-studio-run-trace';
 
 const STEP_PX = 24;
@@ -48,6 +49,7 @@ export function WorkflowDebugDock({ controller, onOpenTest, rerunBlockedReason =
   const { preferences, setOpen, setHeight, setLayout } = useDockPreferences();
   const { trace, loading, connection } = useStudioRunTrace(controller);
   const { selectedSpanId, onSelectSpan } = useSpanNodeSelection(trace);
+  const connectionNames = useRunConnectionNames(preferences.open);
   const titleId = useId();
   const bodyId = useId();
 
@@ -188,6 +190,7 @@ export function WorkflowDebugDock({ controller, onOpenTest, rerunBlockedReason =
             trace={trace}
             loading={loading}
             connection={connection}
+            connectionNames={connectionNames}
             onStop={() => void stop()}
             stopping={controller.cancelling}
             onRerun={canRerun ? () => void rerun() : undefined}

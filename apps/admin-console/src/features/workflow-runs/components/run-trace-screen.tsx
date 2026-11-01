@@ -37,6 +37,7 @@ import { RunStatusBadge } from './run-status-badge';
 import { StopRunButton } from './stop-run-button';
 import { RunTraceListView } from './run-trace-list-view';
 import { TracePrunedState } from './trace-pruned-state';
+import { useRunConnectionNames } from './use-run-connection-names';
 
 const VIEW_VALUES = ['canvas', 'list'] as const;
 type View = (typeof VIEW_VALUES)[number];
@@ -112,6 +113,8 @@ function TraceBody({ runId }: { runId: string }) {
     [adminTrace.events, runId],
   );
   const inspectorLoading = !inspectorTrace && !traceUnavailable && adminTrace.status === 'connecting';
+  // TASK-1114 AC-3 (review U-2) — the inspector names the connection a model call ran on.
+  const connectionNames = useRunConnectionNames(inspectorTrace !== null);
   const [pickedSpanId, setPickedSpanId] = useState<string | null>(null);
   const trace = traceQuery.data;
   const isLiveRun = isNonTerminalRunStatus(trace?.run.status);
@@ -458,6 +461,7 @@ function TraceBody({ runId }: { runId: string }) {
               connection={inspectorTrace && isLive ? (adminTrace.status === 'connecting' ? 'reconnecting' : 'live') : undefined}
               selectedSpanId={inspectorSelectedSpanId}
               onSelectSpan={setPickedSpanId}
+              connectionNames={connectionNames}
             />
           </div>
         </div>

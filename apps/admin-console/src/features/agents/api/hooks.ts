@@ -1,6 +1,7 @@
 'use client';
 
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import {
   activateAgent,
   cloneAgent,
@@ -24,6 +25,8 @@ import {
   listAgentRuns,
   listAgentVersions,
   listAgents,
+  listRunConnections,
+  listRunPlatformConnections,
   listDepartments,
   newAgentVersion,
   publishAgent,
@@ -38,6 +41,7 @@ import { agentKeys } from './keys';
 import { TERMINAL_TRANSCRIPTION_STATUSES } from './types';
 import type {
   AgentLineage,
+  RunConnectionRow,
   AgentRunHistoryFilters,
   AgentTask,
   CloneAgentRequest,
@@ -280,4 +284,34 @@ export function useRevealAgentRun() {
 /** TASK-1114 OD-5 — Stop on the studio's Live run. */
 export function useCancelAgentRun() {
   return useMutation({ mutationFn: ({ slug, runId }: { slug: string; runId: string }) => cancelAgentRun(slug, runId) });
+}
+
+const RUN_CONNECTION_SERVICES = ['llm', 'stt', 'tts'] as const;
+
+/**
+ * TASK-1114 AC-3 (review U-2) — `{ connectionId: name }` for the Run Inspector, so a model call
+ * names the account it ran on. Both tiers of the cascade: the tenant's own rows (its name, else
+ * the slug) and the platform rows it inherits (`Platform · <provider>`), the same labels the
+ * consumption screen uses. A failed or forbidden read degrades to no names — the inspector then
+ * shows the id, which still tells two accounts apart.
+ */
+export function useRunConnectionNames(): Readonly<Record<string, string>> {
+  const query = useQuery({
+    queryKey: agentKeys.runConnectionNames(),
+    queryFn: async () => {
+      const [tenant, platform] = await Promise.all([
+        Promise.all(RUN_CONNECTION_SERVICES.map((service) => listRunConnections(service).catch(() => [] as RunConnectionRow[]))),
+        Promise.all(RUN_CONNECTION_SERVICES.map((service) => listRunPlatformConnections(service).catch(() => ({}) as { connections?: RunConnectionRow[] }))),
+      ]);
+      return { tenant: tenant.flat(), platform: platform.flatMap((defaults) => defaults.connections ?? []) };
+    },
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+  return useMemo(() => {
+    const names: Record<string, string> = {};
+    for (const row of query.data?.platform ?? []) if (row.id) names[row.id] = `Platform · ${row.provider}`;
+    for (const row of query.data?.tenant ?? []) if (row.id) names[row.id] = row.name?.trim() || row.slug || row.provider;
+    return names;
+  }, [query.data]);
 }

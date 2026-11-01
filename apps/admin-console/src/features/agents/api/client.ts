@@ -27,6 +27,7 @@ import type {
   MediaUploadResult,
   NewAgentVersionRequest,
   PublishAgentRequest,
+  RunConnectionRow,
   TestAgentRequest,
   UpdateAgentRequest,
   UpsertAgentAssignmentRequest,
@@ -341,4 +342,14 @@ export async function getAgentRunResult(slug: string, runId: string): Promise<un
 /** Cancel a run (idempotent): the model call in flight is aborted and the stream ends `run.cancelled`. */
 export function cancelAgentRun(slug: string, runId: string): Promise<AgentRunCancel> {
   return postJson(`${AGENTS}/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}/cancel`, {});
+}
+
+/** TASK-1114 (review U-2) — the working tenant's connections for one capability (tenancy from the proxy's `X-Tenant-Id`). */
+export function listRunConnections(service: 'llm' | 'stt' | 'tts'): Promise<RunConnectionRow[]> {
+  return getJson(`admin/providers/${service}`);
+}
+
+/** TASK-1114 (review U-2) — the PLATFORM rows the working tenant inherits: a platform-funded call carries a SYSTEM row's id. */
+export function listRunPlatformConnections(service: 'llm' | 'stt' | 'tts'): Promise<{ connections?: RunConnectionRow[] }> {
+  return getJson(`admin/providers/${service}/platform-defaults`);
 }

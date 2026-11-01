@@ -25,4 +25,6 @@ export const agentKeys = {
   runs: (slug: string, filters: AgentRunHistoryFilters) => [...agentKeys.root, 'runs', slug, filters] as const,
   /** TASK-1086 — one run, MASKED. A revealed read is never cached (it is a mutation). */
   run: (slug: string, runId: string) => [...agentKeys.root, 'run', slug, runId] as const,
+  /** TASK-1114 (review U-2) — `{ connectionId: name }` for the Run Inspector, both tiers. */
+  runConnectionNames: () => [...agentKeys.root, 'run-connection-names'] as const,
 };

@@ -38,7 +38,7 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { RunInspector, type RunTrace } from '@/shared/run-inspector';
 import { EmptyState } from '@/shared/state/empty-state';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
-import { AGENT_TASK_LABEL, useAgent, useAgentLineageBySlug, useAgentLineageVersions, useUpdateAgent, type Agent, type AgentLineage } from '../../api';
+import { AGENT_TASK_LABEL, useAgent, useAgentLineageBySlug, useAgentLineageVersions, useRunConnectionNames, useUpdateAgent, type Agent, type AgentLineage } from '../../api';
 import { buildDraftPatch, draftSaveBlockedReason, isDraftDirty, type DraftForm } from '../../lib/draft-patch';
 import { AgentConfigurationSummary, FindingsList } from '../agent-overview';
 import { DraftConfigForm, draftFromAgent, type SchemaValidity } from '../draft-config-form';
@@ -179,6 +179,7 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
 
   // --- the run, owned by whichever panel is mounted --------------------------------------------
   const live = useLiveAgentRun(lineage?.slug ?? null);
+  const connectionNames = useRunConnectionNames();
   const [panelTrace, setPanelTrace] = useState<RunTrace | null>(null);
   const [traceSource, setTraceSource] = useState<'live' | 'panel'>('panel');
   const [running, setRunning] = useState(false);
@@ -475,6 +476,7 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
             trace={trace}
             loading={running && !trace}
             connection={traceSource === 'live' ? live.connection : undefined}
+            connectionNames={connectionNames}
             onRerun={!running && !draftBlocked && (canRerun || canRun) ? () => void rerunNow() : undefined}
             onRun={canRun && !running ? () => void runNow() : undefined}
             defaultLayout={layout.inspector}
