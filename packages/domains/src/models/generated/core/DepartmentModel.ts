@@ -17,6 +17,7 @@ export class Department extends BaseTenantDataModel {
   public newPatientPromptId: string | null;
   public revisitPromptId: string | null;
   public dnaWritingStylePromptId: string | null;
+  public summaryTrigger: Enums.SummaryTriggerMode | null;
   public promptConfig: JsonValue | null;
   public parentDepartmentId: string | null;
   public resourceStatus: Enums.ResourceStatusType;
@@ -45,6 +46,7 @@ export class Department extends BaseTenantDataModel {
     this.newPatientPromptId = data.newPatientPromptId;
     this.revisitPromptId = data.revisitPromptId;
     this.dnaWritingStylePromptId = data.dnaWritingStylePromptId;
+    this.summaryTrigger = data.summaryTrigger;
     this.promptConfig = data.promptConfig;
     this.parentDepartmentId = data.parentDepartmentId;
     this.resourceStatus = data.resourceStatus;

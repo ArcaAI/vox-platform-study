@@ -14,6 +14,14 @@ model Notification {
   type            NotificationType
   read            Boolean          @default(false)
 
+  // TASK-1104 inbox fields. `subjectType`/`subjectId` are an FK-less, non-PHI pointer
+  // (e.g. "Consultation" + consultationId); `dedupeKey` makes a producer's write idempotent.
+  category    NotificationCategory @default(GENERAL)
+  readAt      DateTime?
+  dedupeKey   String?
+  subjectType String?
+  subjectId   String?
+
   // Data Encryption Initiative — Vault-Transit (hope-phi) ciphertext of the
   // message body (messageText / messageRichText / messageContent) plus the
   // shared Transit key version. These ciphertext columns are now the
@@ -45,6 +53,9 @@ model Notification {
 
   // indexing
   @@index([tenantId], name: "Notification_tenantId_index")
+  @@index([tenantId, targetUserId, read, createdAt], name: "Notification_inbox_idx")
+  @@index([tenantId, subjectType, subjectId], name: "Notification_subject_idx")
+  @@unique([tenantId, targetUserId, dedupeKey], map: "Notification_tenant_target_dedupe_key")
   @@schema("core")
 }
 

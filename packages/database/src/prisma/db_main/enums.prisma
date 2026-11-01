@@ -187,6 +187,24 @@ enum NotificationType {
   @@schema("core")
 }
 
+// TASK-1104: inbox category; the title is chosen from a fixed catalogue per category
+enum NotificationCategory {
+  GENERAL
+  NOTE_READY
+  NOTE_FAILED
+  GATE_ABANDONED
+
+  @@schema("core")
+}
+
+// TASK-1101: department override of consultation.summaryTrigger (registry values manual | auto_on_stop)
+enum SummaryTriggerMode {
+  MANUAL
+  AUTO_ON_STOP
+
+  @@schema("core")
+}
+
 // =============================================================================
 // TENANT STORAGE ENUMS
 // =============================================================================

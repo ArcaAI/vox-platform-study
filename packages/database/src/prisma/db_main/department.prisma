@@ -22,6 +22,8 @@ model Department {
   newPatientPromptId     String? // Prompt ID for new/referral patients in this department
   revisitPromptId        String? // Prompt ID for revisit/follow-up patients
   dnaWritingStylePromptId String? // Default DNA writing-style PromptTemplate id (loose ref, like siblings)
+  // TASK-1101: consultation.summaryTrigger department override; null = no opinion (tenant -> SYSTEM applies)
+  summaryTrigger         SummaryTriggerMode?
   promptConfig           Json?   @db.JsonB // Department prompt configuration (contextVariables, preferredSections, abbreviationDensity)
 
   // Optional: parent department for hierarchy

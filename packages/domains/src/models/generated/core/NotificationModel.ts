@@ -15,6 +15,11 @@ export class Notification extends BaseTenantDataModel {
   // encrypted and remains a plaintext column.
   public type: Enums.NotificationType;
   public read: boolean;
+  public category: Enums.NotificationCategory;
+  public readAt: Date | null;
+  public dedupeKey: string | null;
+  public subjectType: string | null;
+  public subjectId: string | null;
   // Vault-Transit ciphertext columns + shared key version.
   public encryptedMessageText: Uint8Array | null;
   public encryptedMessageRichText: Uint8Array | null;
@@ -36,6 +41,11 @@ export class Notification extends BaseTenantDataModel {
     this.title = data.title;
     this.type = data.type;
     this.read = data.read;
+    this.category = data.category;
+    this.readAt = data.readAt;
+    this.dedupeKey = data.dedupeKey;
+    this.subjectType = data.subjectType;
+    this.subjectId = data.subjectId;
     this.encryptedMessageText = data.encryptedMessageText;
     this.encryptedMessageRichText = data.encryptedMessageRichText;
     this.encryptedMessageContent = data.encryptedMessageContent;
