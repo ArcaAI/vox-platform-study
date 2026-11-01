@@ -56,10 +56,10 @@ export class NotificationRetentionService extends BaseService {
     private readonly tenantRepository: TenantRepository,
     protected override readonly eventEmitter: EventEmitter2,
     protected override readonly clsService: ClsService<IActiveUserContext>,
-    @Optional() private readonly settings?: Pick<TenantSettingsService, 'resolve'>,
+    @Optional() @Inject(TenantSettingsService) private readonly settings?: Pick<TenantSettingsService, 'resolve'>,
     @Optional() @Inject(IRedisCacheService) private readonly redis?: Pick<IRedisCacheService, 'eval' | 'del'>,
     // Optional: absent, rows are still swept and audited; only the live refresh is skipped.
-    @Optional() private readonly fanout?: Pick<NotificationFanoutPublisher, 'publishExpired'>,
+    @Optional() @Inject(NotificationFanoutPublisher) private readonly fanout?: Pick<NotificationFanoutPublisher, 'publishExpired'>,
   ) {
     super(eventEmitter, clsService, ResourceType.Notification);
   }

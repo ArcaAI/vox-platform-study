@@ -89,7 +89,7 @@ export class ConsultationNoteNotifier {
     private readonly schemaVersionRepository: ConsultationContextSchemaVersionRepository,
     @Inject(INotificationInboxService) private readonly inbox: INotificationInboxService,
     private readonly cls: ClsService<IActiveUserContext>,
-    @Optional() private readonly settings?: Pick<TenantSettingsService, 'resolve'>,
+    @Optional() @Inject(TenantSettingsService) private readonly settings?: Pick<TenantSettingsService, 'resolve'>,
     // Decrypts the marked context item. Absent (env-mode dev/test), the transient plaintext is used.
     @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
   ) {}
