@@ -63,3 +63,16 @@ describe('TASK-1115 — userIdentity name fields on the context-kind declaration
     }>();
   });
 });
+
+describe('TASK-1100 — capture-group SDK types are public from the package root', () => {
+  it('exports CaptureGroup and CaptureGroupMemberInput', async () => {
+    const root = await import('../index.js');
+    type Group = import('../index.js').CaptureGroup;
+    type Member = import('../index.js').CaptureGroupMemberInput;
+    const member: Member = { micId: 'mic-a', speakerRole: 'CLINICIAN' };
+    const group: Pick<Group, 'captureGroupId'> = { captureGroupId: 'g' };
+    expect(member.micId).toBe('mic-a');
+    expect(group.captureGroupId).toBe('g');
+    expect(root).toBeDefined();
+  });
+});

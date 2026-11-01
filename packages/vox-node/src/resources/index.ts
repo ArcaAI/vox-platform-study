@@ -49,7 +49,7 @@ export { ConsultationRecordingResource } from './consultation-recording';
 export type { LiveSummaryHandlers } from './consultation-streams';
 export { ConsultationStreamsResource } from './consultation-streams';
 
-export type { SttRequestOptions, SttSocketOptions } from './stt';
+export type { CaptureGroup, CaptureGroupMemberInput, SttRequestOptions, SttSocketOptions } from './stt';
 export { SttResource } from './stt';
 
 export type { ContextSchemaDiscoveryOptions } from './tenants';
