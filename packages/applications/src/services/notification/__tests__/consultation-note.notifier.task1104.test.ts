@@ -3,7 +3,7 @@
  *
  * Driven by `processing_changed` lifecycle events, classified by `isNoteReady` (one definition across
  * the SDKs, OD-6): a guardrail hold and a transcript-only stop (TASK-1101) are NOT a ready note.
- * Addressed to `consultation.doctorId`, idempotent on the lifecycle `version`, best-effort, and the
+ * Addressed to `consultation.doctorId`, idempotent on the lifecycle EVENT (version + seq + at), best-effort, and the
  * optional patient name comes from the schema-marked context item into the encrypted body only.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -111,7 +111,7 @@ describe('ConsultationNoteNotifier — what counts', () => {
       tenantId: TENANT,
       targetUserId: 'doctor-1',
       category: NotificationCategory.NOTE_READY,
-      dedupeKey: `note:${CONSULTATION}:v14:NOTE_READY`,
+      dedupeKey: `note:${CONSULTATION}:v14:s7:2026-10-26T09:14:03.000Z:NOTE_READY`,
       subject: { type: 'Consultation', id: CONSULTATION },
       data: { consultationId: CONSULTATION, encounterSeq: 2, patientId: 'MRN-0042', lifecycleVersion: 14, processingReason: NOTE_READY_REASON },
       patientDisplayName: 'Jane Roe',
@@ -148,7 +148,10 @@ describe('ConsultationNoteNotifier — what counts', () => {
     await notifier.onLifecycleChanged(payload(event({ processing: 'FAILED', processingReason: 'SUMMARY_FAILED' } as never)) as never);
 
     expect(inbox.createSystem).toHaveBeenCalledWith(
-      expect.objectContaining({ category: NotificationCategory.NOTE_FAILED, dedupeKey: `note:${CONSULTATION}:v14:NOTE_FAILED` }),
+      expect.objectContaining({
+        category: NotificationCategory.NOTE_FAILED,
+        dedupeKey: `note:${CONSULTATION}:v14:s7:2026-10-26T09:14:03.000Z:NOTE_FAILED`,
+      }),
     );
     expect(inbox.supersedeNoteFailures).not.toHaveBeenCalled();
   });
@@ -181,7 +184,29 @@ describe('ConsultationNoteNotifier — idempotency and supersede (AC-5, AC-6)', 
     await notifier.onLifecycleChanged(payload() as never);
 
     const keys = inbox.createSystem.mock.calls.map((c: unknown[]) => (c[0] as { dedupeKey: string }).dedupeKey);
-    expect(keys).toEqual([`note:${CONSULTATION}:v14:NOTE_READY`, `note:${CONSULTATION}:v14:NOTE_READY`]);
+    const key = `note:${CONSULTATION}:v14:s7:2026-10-26T09:14:03.000Z:NOTE_READY`;
+    expect(keys).toEqual([key, key]);
+  });
+
+  it('a regenerated note at the SAME consultation version is a new write and a new key (setProcessing does not bump the version)', async () => {
+    const { notifier, inbox } = build();
+
+    // IDLE + NOTE_READY (v14) → SUMMARIZING → IDLE + NOTE_READY (v14): two lifecycle publishes.
+    await notifier.onLifecycleChanged(payload() as never);
+    await notifier.onLifecycleChanged(payload(event({ seq: 9, at: '2026-10-26T09:20:41.512Z' })) as never);
+
+    const keys = inbox.createSystem.mock.calls.map((c: unknown[]) => (c[0] as { dedupeKey: string }).dedupeKey);
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it('a regenerated note is a new key even when the lifecycle seq is unavailable (Redis down ⇒ seq 0)', async () => {
+    const { notifier, inbox } = build();
+
+    await notifier.onLifecycleChanged(payload(event({ seq: 0 })) as never);
+    await notifier.onLifecycleChanged(payload(event({ seq: 0, at: '2026-10-26T09:20:41.512Z' })) as never);
+
+    const keys = inbox.createSystem.mock.calls.map((c: unknown[]) => (c[0] as { dedupeKey: string }).dedupeKey);
+    expect(new Set(keys).size).toBe(2);
   });
 
   it('NOTE_READY supersedes the unread NOTE_FAILED of the same consultation + encounter', async () => {

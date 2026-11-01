@@ -40,12 +40,20 @@ const NOTIFICATION_PLAINTEXT_BODY_KEYS = ['messageText', 'messageRichText', 'mes
 
 /**
  * A copy of an entity-derived payload (`toObject()` / `changes` / `previousData`) without the message
- * body in either form — ciphertext AND plaintext — so a sys-event never carries it.
+ * body in either form — ciphertext AND plaintext — and without `metaData.data`, so a sys-event never
+ * carries them. `metaData.data` is the structured payload: on a note notification it holds `patientId`
+ * (PB-1 — plaintext data only, never a frame, the audit log or a webhook). Other `metaData` keys (e.g.
+ * `supersededBy`) are ids and stay.
  */
 export function stripNotificationBody(payload: object): Record<string, unknown> {
   const clone = { ...(payload as Record<string, unknown>) };
   for (const key of [...NOTIFICATION_CIPHERTEXT_KEYS, ...NOTIFICATION_PLAINTEXT_BODY_KEYS]) {
     delete clone[key];
+  }
+  const meta = clone.metaData;
+  if (typeof meta === 'object' && meta !== null && !Array.isArray(meta) && 'data' in meta) {
+    const { data: _data, ...rest } = meta as Record<string, unknown>;
+    clone.metaData = rest;
   }
   return clone;
 }

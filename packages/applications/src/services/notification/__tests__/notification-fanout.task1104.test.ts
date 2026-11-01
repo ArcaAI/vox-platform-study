@@ -81,8 +81,42 @@ describe('NotificationFanoutPublisher', () => {
     await publisher.publishReadAll(TENANT, USER);
 
     const frames = (cache.publish.mock.calls as [string, string][]).map(([, raw]) => JSON.parse(raw));
-    expect(frames[0]).toEqual({ type: 'read', userId: USER, id: entity.id, category: 'NOTE_READY', consultationId: 'consult-1', unread: 0 });
+    expect(frames[0]).toEqual({
+      type: 'read',
+      userId: USER,
+      id: entity.id,
+      category: 'NOTE_READY',
+      consultationId: 'consult-1',
+      read: false,
+      unread: 0,
+    });
     expect(frames[2]).toEqual({ type: 'read_all', userId: USER, unread: 0 });
+  });
+
+  it("a `read` frame carries the row's new read flag, so a mark-UNREAD is not shown as read", async () => {
+    const { publisher, cache } = build();
+    const entity = noteReady();
+
+    entity.read = true;
+    await publisher.publishRead(entity);
+    entity.read = false;
+    await publisher.publishRead(entity);
+
+    const frames = (cache.publish.mock.calls as [string, string][]).filter((_, i) => i % 2 === 0).map(([, raw]) => JSON.parse(raw));
+    expect(frames.map((f) => f.read)).toEqual([true, false]);
+  });
+
+  it("publishes an ids-only `expired` frame (retention swept some of the owner's rows)", async () => {
+    const { publisher, cache, repository } = build({ countUnread: vi.fn(async () => 1) });
+
+    await publisher.publishExpired(TENANT, USER);
+
+    expect(repository.countUnread).toHaveBeenCalledWith(TENANT, USER);
+    const frames = (cache.publish.mock.calls as [string, string][]).map(([, raw]) => JSON.parse(raw));
+    expect(frames).toEqual([
+      { type: 'expired', userId: USER, unread: 1 },
+      { type: 'expired', userId: USER, unread: 1 },
+    ]);
   });
 
   it('is best-effort: a Redis or count failure never throws', async () => {

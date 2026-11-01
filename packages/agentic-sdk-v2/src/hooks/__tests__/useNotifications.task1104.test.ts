@@ -97,7 +97,9 @@ describe('useNotifications', () => {
     const { result } = renderHook(() => useNotifications({ userId: 'u1' }));
     await waitFor(() => expect(result.current.items).toHaveLength(2));
     get.mockImplementation(async (url: string) =>
-      url.startsWith('/notifications/unread-count') ? { unread: 3 } : { data: [ITEM('n3'), ITEM('n1'), ITEM('n2')], nextCursor: null, hasMore: false },
+      url.startsWith('/notifications/unread-count')
+        ? { unread: 3 }
+        : { data: [ITEM('n3'), ITEM('n1'), ITEM('n2')], nextCursor: null, hasMore: false },
     );
     frame({ type: 'created', userId: 'u1', id: 'n3', unread: 3 });
     expect(result.current.unread).toBe(3);
@@ -114,15 +116,50 @@ describe('useNotifications', () => {
     expect(get.mock.calls.length).toBe(calls);
   });
 
+  it('a read frame with read:false (mark unread elsewhere) flips the row back to unread', async () => {
+    get.mockImplementation(async (url: string) =>
+      url.startsWith('/notifications/unread-count')
+        ? { unread: 0 }
+        : { data: [ITEM('n1', true), ITEM('n2', true)], nextCursor: null, hasMore: false },
+    );
+    const { result } = renderHook(() => useNotifications({ userId: 'u1' }));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    frame({ type: 'read', userId: 'u1', id: 'n1', read: false, unread: 1 });
+    const row = result.current.items.find((i) => i.id === 'n1');
+    expect(row?.read).toBe(false);
+    expect(row?.readAt).toBeNull();
+    expect(result.current.unread).toBe(1);
+  });
+
+  it('a read frame with read:true marks the row read', async () => {
+    const { result } = renderHook(() => useNotifications({ userId: 'u1' }));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    frame({ type: 'read', userId: 'u1', id: 'n2', read: true, unread: 1 });
+    expect(result.current.items.find((i) => i.id === 'n2')?.read).toBe(true);
+  });
+
   it('a read_all frame zeroes the badge and reloads', async () => {
     const { result } = renderHook(() => useNotifications({ userId: 'u1' }));
     await waitFor(() => expect(result.current.items).toHaveLength(2));
     get.mockImplementation(async (url: string) =>
-      url.startsWith('/notifications/unread-count') ? { unread: 0 } : { data: [ITEM('n1', true), ITEM('n2', true)], nextCursor: null, hasMore: false },
+      url.startsWith('/notifications/unread-count')
+        ? { unread: 0 }
+        : { data: [ITEM('n1', true), ITEM('n2', true)], nextCursor: null, hasMore: false },
     );
     frame({ type: 'read_all', userId: 'u1', unread: 0 });
     await waitFor(() => expect(result.current.items.every((i) => i.read)).toBe(true));
     expect(result.current.unread).toBe(0);
+  });
+
+  it('an expired frame (retention swept rows) takes the frame unread count and reloads', async () => {
+    const { result } = renderHook(() => useNotifications({ userId: 'u1' }));
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+    get.mockImplementation(async (url: string) =>
+      url.startsWith('/notifications/unread-count') ? { unread: 1 } : { data: [ITEM('n2')], nextCursor: null, hasMore: false },
+    );
+    frame({ type: 'expired', userId: 'u1', unread: 1 });
+    expect(result.current.unread).toBe(1);
+    await waitFor(() => expect(result.current.items.map((i) => i.id)).toEqual(['n2']));
   });
 
   it('ignores a malformed frame', async () => {

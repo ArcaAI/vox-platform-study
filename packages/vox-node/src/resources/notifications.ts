@@ -92,13 +92,18 @@ export interface MarkAllNotificationsReadOptions extends NotificationRequestOpti
   consultationId?: string;
 }
 
-/** One SSE frame. Ids and counters only. `unread` is the owner's count after the change. */
+/**
+ * One SSE frame. Ids and counters only. `unread` is the owner's count after the change. `expired`: the
+ * retention sweep removed some of the owner's rows (no id — re-list).
+ */
 export interface NotificationStreamEvent {
-  type: 'created' | 'read' | 'read_all';
+  type: 'created' | 'read' | 'read_all' | 'expired';
   userId: string;
   id?: string;
   category?: NotificationCategory;
   consultationId?: string;
+  /** `read` frames only: the row's new read flag (`false` = marked unread). Absent from older gateways. */
+  read?: boolean;
   unread: number;
 }
 
