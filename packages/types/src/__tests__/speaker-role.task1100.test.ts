@@ -52,7 +52,8 @@ describe('mic id grammar', () => {
 
   it('refuses empty, over-long, spaces, slashes and other punctuation', () => {
     expect(MIC_ID_MAX_LENGTH).toBe(64);
-    for (const bad of ['', 'x'.repeat(MIC_ID_MAX_LENGTH + 1), 'usb left', 'a/b', 'mic:1', 'mic\n', 'ä']) {
+    // W3 review — must START with a letter or digit, so `.` / `..` (path-shaped ids) are refused.
+    for (const bad of ['', 'x'.repeat(MIC_ID_MAX_LENGTH + 1), 'usb left', 'a/b', 'mic:1', 'mic\n', 'ä', '.', '..', '.hidden', '-mic', '_mic']) {
       expect(MIC_ID_PATTERN.test(bad)).toBe(false);
     }
   });

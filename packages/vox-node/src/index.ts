@@ -261,6 +261,28 @@ export type {
 /** ASR degradation vocabulary (TASK-1048): the runtime `degraded` reasons and the status-frame guard. */
 export { ASR_RUNTIME_DEGRADED_REASONS, isSttDegradedStatus } from './types';
 
+/** Capture groups (TASK-1100): speaker roles, the `clock` frame, the per-mic member echo and the group refusal codes. */
+export {
+  CAPTURE_GROUP_ERROR_CODES,
+  CAPTURE_GROUP_MAX_MICROPHONES_CEILING,
+  MIC_ID_MAX_LENGTH,
+  MIC_ID_PATTERN,
+  SPEAKER_LABEL_METADATA_KEY,
+  SPEAKER_ROLES,
+  SPEAKER_ROLE_METADATA_KEY,
+  isClockFrame,
+  isSpeakerRole,
+} from './types';
+export type {
+  CaptureGroupErrorCode,
+  CaptureGroupStartEcho,
+  CaptureMember,
+  CaptureTranscriptFields,
+  SpeakerRole,
+  SttClockFrame,
+  SttSpeakerDeclaration,
+} from './types';
+
 /** Note-ready predicate and the citation-label helpers (labels are stripped before text leaves HOPE for an EMR). */
 export {
   NOTE_READY_REASON,

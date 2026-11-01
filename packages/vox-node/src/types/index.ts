@@ -8,6 +8,28 @@
  */
 
 export { ASR_RUNTIME_DEGRADED_REASONS, isSttDegradedStatus } from './stt';
+
+/** Capture groups — N unmixed per-mic sessions of one consultation (TASK-1100). */
+export {
+  CAPTURE_GROUP_ERROR_CODES,
+  CAPTURE_GROUP_MAX_MICROPHONES_CEILING,
+  MIC_ID_MAX_LENGTH,
+  MIC_ID_PATTERN,
+  SPEAKER_LABEL_METADATA_KEY,
+  SPEAKER_ROLES,
+  SPEAKER_ROLE_METADATA_KEY,
+  isClockFrame,
+  isSpeakerRole,
+} from './stt';
+export type {
+  CaptureGroupErrorCode,
+  CaptureGroupStartEcho,
+  CaptureMember,
+  CaptureTranscriptFields,
+  SpeakerRole,
+  SttClockFrame,
+  SttSpeakerDeclaration,
+} from './stt';
 export { CONTEXT_CONTENT_MAX_LENGTH } from './consultation';
 
 /** Guardrail notices, holds and the one-call approve (TASK-1050). */

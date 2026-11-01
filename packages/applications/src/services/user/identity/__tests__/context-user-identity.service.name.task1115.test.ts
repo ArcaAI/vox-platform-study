@@ -53,7 +53,15 @@ interface ProfileRow {
 }
 
 function build(
-  opts: { profiles?: ProfileRow[]; txProfiles?: Array<{ userId: string; User: { resourceStatus: ResourceStatusType } }>; casCount?: number } = {},
+  opts: {
+    profiles?: ProfileRow[];
+    /** W3 — the second `findAll` (the race loser re-reading the winner's profile). */
+    profilesAfterRace?: ProfileRow[];
+    txProfiles?: Array<{ userId: string; User: { resourceStatus: ResourceStatusType } }>;
+    casCount?: number;
+    /** W3 — the matched user, as the fill guard reads it under the lock. */
+    owner?: { isServiceAccount: boolean; UserRoleAssignments: Array<{ tenantId: string; Role: { name: string } }> } | null;
+  } = {},
 ) {
   const settings: Record<string, unknown> = {
     [IDENTITY_AUTO_PROVISION_ENABLED_KEY]: true,
@@ -77,10 +85,13 @@ function build(
 
   const executeRaw = vi.fn(async () => 1);
   const txUpdateMany = vi.fn(async () => ({ count: opts.casCount ?? 1 }));
+  const owner =
+    opts.owner === undefined ? { isServiceAccount: false, UserRoleAssignments: [{ tenantId: TENANT, Role: { name: 'DOCTOR' } }] } : opts.owner;
+  const txUserFindUnique = vi.fn(async () => owner);
   const tx = {
     $executeRaw: executeRaw,
     userProfile: { findMany: vi.fn(async () => opts.txProfiles ?? []), updateMany: txUpdateMany },
-    user: { update: vi.fn(async () => ({})) },
+    user: { update: vi.fn(async () => ({})), findUnique: txUserFindUnique },
   };
   const $transaction = vi.fn(async (cb: (t: unknown) => unknown) => cb(tx));
   const databaseService = {
@@ -106,7 +117,9 @@ function build(
     { isEnforcementEnabled: () => false, assertQuantityQuota: vi.fn() } as never,
   );
 
-  return { service, userProfileRepository, userRepository, eventEmitter, $transaction, executeRaw, txUpdateMany };
+  if (opts.profilesAfterRace) userProfileRepository.findAll.mockResolvedValueOnce([]).mockResolvedValueOnce(opts.profilesAfterRace as never);
+
+  return { service, userProfileRepository, userRepository, eventEmitter, $transaction, executeRaw, txUpdateMany, txUserFindUnique };
 }
 
 const existing = (over: Partial<ProfileRow> = {}): ProfileRow => ({ id: 'p-1', userId: 'u-1', firstName: '', lastName: '', version: 4, ...over });
@@ -178,13 +191,47 @@ describe('provision with a name (AC-2)', () => {
 
 // ── T4 / AC-6 — the loser of the provisioning race ──────────────────────────
 describe('the provisioning race (AC-6)', () => {
-  it('the loser takes the winner and writes no name', async () => {
+  it('the loser takes the winner and writes no name when the winner has none to offer and the loser sent none', async () => {
     const t = build({ profiles: [], txProfiles: [{ userId: 'u-winner', User: { resourceStatus: ResourceStatusType.ENABLED } }] });
+
+    await expect(t.service.resolveOrProvision(input())).resolves.toEqual({ userId: 'u-winner', provisioned: false });
+
+    expect(t.userProfileRepository.findAll).toHaveBeenCalledTimes(1);
+    expect(t.txUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("W3 — the loser fills the WINNER's profile when it is still blank (fill-blank-only, after the race)", async () => {
+    const t = build({
+      profiles: [],
+      profilesAfterRace: [existing({ id: 'p-winner', userId: 'u-winner', firstName: null, lastName: null, version: 1 })],
+      txProfiles: [{ userId: 'u-winner', User: { resourceStatus: ResourceStatusType.ENABLED } }],
+    });
+
+    await expect(t.service.resolveOrProvision(input({ name: { firstName: FIRST, lastName: LAST } }))).resolves.toEqual({
+      userId: 'u-winner',
+      provisioned: false,
+    });
+
+    expect(t.userProfileRepository.create).not.toHaveBeenCalled();
+    expect(t.txUpdateMany).toHaveBeenCalledTimes(1);
+    expect(t.txUpdateMany.mock.calls[0][0]).toMatchObject({
+      where: { id: 'p-winner', version: 1, firstName: null, lastName: null },
+      data: { firstName: FIRST, lastName: LAST, updatedBy: 'svc-1' },
+    });
+  });
+
+  it("the loser does not touch the winner's name when the winner already set one", async () => {
+    const t = build({
+      profiles: [],
+      profilesAfterRace: [existing({ id: 'p-winner', userId: 'u-winner', firstName: 'Winner', lastName: 'Name' })],
+      txProfiles: [{ userId: 'u-winner', User: { resourceStatus: ResourceStatusType.ENABLED } }],
+    });
 
     await expect(t.service.resolveOrProvision(input({ name: { firstName: 'Loser', lastName: 'Name' } }))).resolves.toEqual({
       userId: 'u-winner',
       provisioned: false,
     });
+    expect(t.userProfileRepository.findAll).toHaveBeenCalledTimes(2);
 
     expect(t.userProfileRepository.create).not.toHaveBeenCalled();
     expect(t.txUpdateMany).not.toHaveBeenCalled();
@@ -224,7 +271,8 @@ describe('an existing user with a BLANK profile name (AC-3, AC-7)', () => {
         lastName: names.lastName,
         resourceStatus: { not: ResourceStatusType.DELETED },
       },
-      data: { firstName: FIRST, lastName: LAST, version: { increment: 1 } },
+      // W3 — the actor is stamped: the service account, never the clinician.
+      data: { firstName: FIRST, lastName: LAST, updatedBy: 'svc-1', version: { increment: 1 } },
     });
     // Never a provisioning act: the gate and the four-row write are not involved.
     expect(t.userRepository.create).not.toHaveBeenCalled();
@@ -236,7 +284,7 @@ describe('an existing user with a BLANK profile name (AC-3, AC-7)', () => {
 
     await t.service.resolveOrProvision(input({ name: { lastName: LAST } }));
 
-    expect((t.txUpdateMany.mock.calls[0][0] as { data: unknown }).data).toEqual({ lastName: LAST, version: { increment: 1 } });
+    expect((t.txUpdateMany.mock.calls[0][0] as { data: unknown }).data).toEqual({ lastName: LAST, updatedBy: 'svc-1', version: { increment: 1 } });
   });
 
   it('broadcasts ResourceUpdated for the UserProfile with field NAMES only, after the write', async () => {
@@ -264,6 +312,52 @@ describe('an existing user with a BLANK profile name (AC-3, AC-7)', () => {
 
     expect(t.txUpdateMany).toHaveBeenCalledTimes(1);
     expect(emitted(t.eventEmitter, SysEventType.ResourceUpdated)).toEqual([]);
+  });
+});
+
+// ── W3 — who a context payload may name ─────────────────────────────────────
+describe('W3 — the fill is skipped (silently) for a user a clinical payload must not rename', () => {
+  it.each([
+    ['a SUPER_ADMIN', { isServiceAccount: false, UserRoleAssignments: [{ tenantId: TENANT, Role: { name: 'SUPER_ADMIN' } }] }],
+    ['a service account', { isServiceAccount: true, UserRoleAssignments: [{ tenantId: TENANT, Role: { name: 'DOCTOR' } }] }],
+    [
+      'a user with a role in another tenant',
+      {
+        isServiceAccount: false,
+        UserRoleAssignments: [
+          { tenantId: TENANT, Role: { name: 'DOCTOR' } },
+          { tenantId: 'tenant-b', Role: { name: 'DOCTOR' } },
+        ],
+      },
+    ],
+    ['a user that vanished under the lock', null],
+  ])('%s: no write, no event, no error', async (_label, owner) => {
+    const t = build({ profiles: [existing()], owner });
+
+    await expect(t.service.resolveOrProvision(input({ name: { firstName: FIRST, lastName: LAST } }))).resolves.toEqual({
+      userId: 'u-1',
+      provisioned: false,
+    });
+
+    expect(t.txUserFindUnique).toHaveBeenCalledTimes(1);
+    expect(t.txUpdateMany).not.toHaveBeenCalled();
+    expect(emitted(t.eventEmitter, SysEventType.ResourceUpdated)).toEqual([]);
+  });
+
+  it('reads the owner under the lock, through tx, counting every non-deleted assignment', async () => {
+    const t = build({ profiles: [existing()] });
+
+    await t.service.resolveOrProvision(input({ name: { firstName: FIRST } }));
+
+    expect(t.executeRaw.mock.invocationCallOrder[0]).toBeLessThan(t.txUserFindUnique.mock.invocationCallOrder[0]);
+    expect(t.txUserFindUnique.mock.calls[0][0]).toMatchObject({
+      where: { id: 'u-1' },
+      select: {
+        isServiceAccount: true,
+        UserRoleAssignments: { where: { resourceStatus: { not: ResourceStatusType.DELETED } } },
+      },
+    });
+    expect(t.txUpdateMany).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -314,6 +408,32 @@ describe('an invalid name is refused with 400 USER_IDENTITY_NAME_INVALID (AC-5)'
     ['a left-to-right mark', { lastName: 'Love\u200elace' }],
     ['a word joiner', { lastName: 'Love\u2060lace' }],
     ['a byte-order mark', { lastName: '﻿Lovelace' }],
+    // W3 review — the deny list is now every \p{Cf} except ZWNJ/ZWJ, plus the non-Cf invisibles.
+    ['a tag character (U+E0041)', { lastName: 'Love\u{e0041}lace' }],
+    ['the tag block end (U+E007F)', { lastName: 'Love\u{e007f}lace' }],
+    ['the tag block start (U+E0000)', { lastName: 'Love\u{e0000}lace' }],
+    ['a Hangul filler (U+3164)', { lastName: 'Love\u3164lace' }],
+    ['a Hangul choseong filler (U+115F)', { lastName: 'Love\u115flace' }],
+    ['a Hangul jungseong filler (U+1160)', { lastName: 'Love\u1160lace' }],
+    ['a halfwidth Hangul filler (U+FFA0)', { lastName: 'Love\uffa0lace' }],
+    ['a Braille blank (U+2800)', { lastName: 'Love\u2800lace' }],
+    ['a soft hyphen (U+00AD)', { lastName: 'Love\u00adlace' }],
+    ['a combining grapheme joiner (U+034F)', { lastName: 'Love\u034flace' }],
+    ['a deprecated format control (U+206A)', { lastName: 'Love\u206alace' }],
+    ['a deprecated format control (U+206F)', { lastName: 'Love\u206flace' }],
+    ['an interlinear annotation anchor (U+FFF9)', { lastName: 'Love\ufff9lace' }],
+    ['an interlinear annotation terminator (U+FFFB)', { lastName: 'Love\ufffblace' }],
+    ['a variation selector (U+FE00)', { lastName: 'Love\ufe00lace' }],
+    ['a variation selector (U+FE0F)', { lastName: 'Love\ufe0flace' }],
+    ['a supplementary variation selector (U+E0100)', { lastName: 'Love\u{e0100}lace' }],
+    ['a supplementary variation selector (U+E01EF)', { lastName: 'Love\u{e01ef}lace' }],
+    ['a Mongolian free variation selector (U+180B)', { lastName: 'Love\u180blace' }],
+    ['a Mongolian free variation selector (U+180D)', { lastName: 'Love\u180dlace' }],
+    ['a Mongolian vowel separator (U+180E)', { lastName: 'Love\u180elace' }],
+    ['an Arabic letter mark (U+061C)', { lastName: 'Love\u061clace' }],
+    ['ZWJ alone (no visible character)', { firstName: '\u200d' }],
+    ['ZWNJ and spaces alone', { firstName: ' \u200c \u200c ' }],
+    ['punctuation only (no letter or digit)', { firstName: '-.' }],
   ];
 
   it.each(cases)('refuses %s, before any lookup or write — for a new user', async (_label, name) => {
@@ -381,6 +501,14 @@ describe('an invalid name is refused with 400 USER_IDENTITY_NAME_INVALID (AC-5)'
     expect(error).toBeInstanceOf(BadRequestException);
     expect((error as BadRequestException).getResponse()).toMatchObject({ code: 'USER_IDENTITY_NAME_INVALID' });
     expect(t.userProfileRepository.create).not.toHaveBeenCalled();
+  });
+
+  it('stores the name NFC-normalised (a decomposed é becomes the precomposed one)', async () => {
+    const t = build({ profiles: [] });
+
+    await t.service.resolveOrProvision(input({ name: { firstName: 'Jose\u0301' } }));
+
+    expect(t.userProfileRepository.create.mock.calls[0][0]).toMatchObject({ firstName: 'Jos\u00e9' });
   });
 
   it('accepts non-Latin scripts and combining marks', async () => {
