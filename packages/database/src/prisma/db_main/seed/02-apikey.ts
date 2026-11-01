@@ -131,6 +131,7 @@ function extractPrefix(rawKey: string): string {
  * | `hope.agents.list` / `vox-codegen --agents` | `AgentBusinessController` | `agent:definition:read` |
  * | `hope.workflows.list` / `vox-codegen --workflows` | `WorkflowExposureController` | `workflow:definition:read` |
  * | `@arcaai/vox` OTLP exporter | `TelemetryController` | `telemetry:write` |
+ * | `GET/PATCH/POST notifications*` | `NotificationInboxController` | `notification:inbox:read|write` |
  *
  * NOT included, deliberately:
  *   - Any `admin:*` scope. Makes `/api/v1/admin/*` a JWT-only plane
@@ -159,6 +160,9 @@ const SDK_DAY_ONE_SCOPE_SET = new Set<string>([
   // purpose (they are not "open a consultation" and not "generate types").
   'platform:changelog:read',
   'tenant:account:read',
+  // TASK-1104: the clinician notification inbox (`GET notifications[/unread-count]`, `PATCH notifications/:id`, `POST notifications/read-all`).
+  'notification:inbox:read',
+  'notification:inbox:write',
 ]);
 
 /** The de-duplicated union, frozen as a tuple so downstream `as const` usage keeps working. */

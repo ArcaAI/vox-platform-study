@@ -143,6 +143,8 @@ const SDK_BUSINESS_PLANE_SCOPES: ReadonlyArray<readonly [scope: string, why: str
   ['dna-writing-style:ingest', 'POST /dna-writing-styles/ingest — hope.dnaWritingStyle.ingest / useDnaWritingStyle()'],
   ['telemetry:write', 'POST /telemetry/v1/{traces,logs} — the browser SDK`s OTLP exporter (TASK-1071)'],
   ['agent:definition:read', 'hope.agents.list / vox-codegen --api-key --agents — the types-codegen preset (D-6)'],
+  ['notification:inbox:read', 'GET /notifications, /notifications/unread-count — the clinician inbox (TASK-1104)'],
+  ['notification:inbox:write', 'PATCH /notifications/:id, POST /notifications/read-all (TASK-1104)'],
   ['workflow:definition:read', 'hope.workflows.list / vox-codegen --api-key --workflows — the types-codegen preset (D-6)'],
 ];
 

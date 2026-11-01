@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsEnum, IsInt, IsISO8601, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsISO8601, IsOptional, IsString, Max, Min, Matches } from 'class-validator';
+import { INBOX_PLATFORM_ID_PATTERN } from './inbox-id';
 import { NotificationCategory, NOTIFICATION_INBOX_MAX_LIMIT } from '@arcaai/domains';
 
 const toBoolean = ({ value }: { value: unknown }) =>
@@ -10,7 +11,8 @@ const toBoolean = ({ value }: { value: unknown }) =>
 export class NotificationInboxQueryRequest {
   @ApiPropertyOptional({ description: 'The clinician whose inbox to read. REQUIRED for a service account; a human may name only themselves.' })
   @IsOptional()
-  @IsUUID()
+  @IsString()
+  @Matches(INBOX_PLATFORM_ID_PATTERN, { message: 'clinicianUserId must be a 36-character hyphenated hex id' })
   clinicianUserId?: string;
 
   @ApiPropertyOptional({ description: 'Only read (`true`) or unread (`false`) notifications.', type: Boolean })
@@ -26,7 +28,8 @@ export class NotificationInboxQueryRequest {
 
   @ApiPropertyOptional({ description: 'Only notifications about this consultation.' })
   @IsOptional()
-  @IsUUID()
+  @IsString()
+  @Matches(INBOX_PLATFORM_ID_PATTERN, { message: 'consultationId must be a 36-character hyphenated hex id' })
   consultationId?: string;
 
   @ApiPropertyOptional({
