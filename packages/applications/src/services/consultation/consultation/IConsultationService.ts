@@ -1,5 +1,6 @@
 import { ConsultationProcessing, ConsultationStatus } from '@arcaai/domains';
 import type { ClinicalCaller } from '../summary/clinician-attribution';
+import type { StartCaptureGroup } from '../lifecycle/IConsultationLifecycleService';
 import {
   OpenConsultationRequest,
   UpdateConsultationRequest,
@@ -22,6 +23,8 @@ export interface StartRecordingOptions {
    * live. Set by a caller that holds no in-process binding to replace.
    */
   supersedeByDurableBinding?: boolean;
+  /** TASK-1100 — the capture group the session belongs to, when it declared one: the supersede then spares its siblings. */
+  captureGroup?: StartCaptureGroup;
 }
 
 /**

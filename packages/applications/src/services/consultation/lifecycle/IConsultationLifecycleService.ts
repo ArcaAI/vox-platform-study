@@ -10,12 +10,44 @@ export interface ClinicalCaller {
 }
 
 /**
+ * TASK-1100 — the capture group a `start` binds, as the gateway's session bindings declare it. The
+ * gateway reads it (tenant-scoped, after its 404 ownership checks); the lifecycle owns the rules.
+ */
+export interface StartCaptureGroup {
+  captureGroupId: string;
+  /** Every ACTIVE member session of the group on this consultation (the started ones among them), with its mic. */
+  members: ReadonlyArray<{ sessionId: string; micId: string }>;
+}
+
+/** What `start` is told about the capture it is starting. */
+export interface StartCaptureOptions {
+  /** One STT streaming session (the single-id form). */
+  sttSessionId?: string;
+  /**
+   * TASK-1100 (AC-2) — the member sessions of ONE capture group, bound together. Mutually exclusive
+   * with `sttSessionId` (400 `START_SESSION_TARGET_CONFLICT`).
+   */
+  sttSessionIds?: string[];
+  /**
+   * TASK-1100 — the group the started session(s) belong to. Required with `sttSessionIds` (absent ⇒
+   * 400 `CAPTURE_GROUP_INVALID`); with `sttSessionId` it only makes the supersede group-aware.
+   */
+  captureGroup?: StartCaptureGroup;
+  /**
+   * Supersede, by the DURABLE binding, older live STT sessions of this consultation. Group-aware:
+   * a sibling of the started group is never superseded.
+   */
+  supersedeByDurableBinding?: boolean;
+}
+
+/**
  * The consultation lifecycle commands. Every method resolves the consultation inside the
  * caller's tenant (404 otherwise) and refuses an illegal transition with
  * 409 `CONSULTATION_TRANSITION_ILLEGAL`.
  */
 export abstract class IConsultationLifecycleService {
-  abstract start(consultationId: string, options?: { sttSessionId?: string; supersedeByDurableBinding?: boolean }): Promise<CaptureState>;
+  /** A group start (`sttSessionIds`) answers `CaptureState` with the `CaptureGroupStartEcho` fields (`sessionIds`, `captureGroupId`). */
+  abstract start(consultationId: string, options?: StartCaptureOptions): Promise<CaptureState>;
   /**
    * `guardrail_hold`: capture stopped by a guardrail block (TASK-1050 §9.7.5) — recorded as the transition reason,
    * and (TASK-1072) on the row, so the hold's release resumes the capture it stopped; `noticeId` rides on the

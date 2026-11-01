@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
-import { isGuardrailHoldReason, type CaptureState, type StopResult } from '@arcaai/types';
+import { CAPTURE_GROUP_MAX_MICROPHONES_CEILING, isGuardrailHoldReason, type CaptureState, type StopResult } from '@arcaai/types';
 import {
   ConsultationClosedReason,
   ConsultationEncounterRepository,
@@ -25,6 +25,10 @@ import {
   CONSULTATION_REOPEN_ALLOW_CLOSED_COMPLETE_KEY,
   CONSULTATION_STOP_FINAL_TRANSCRIPT_TIMEOUT_KEY,
 } from '../../settings-registry/descriptors/consultation-lifecycle.descriptors';
+import {
+  STT_CAPTURE_GROUP_MAX_MICROPHONES_DEFAULT,
+  STT_CAPTURE_GROUP_MAX_MICROPHONES_KEY,
+} from '../../settings-registry/descriptors/stt-capture-group.descriptors';
 import { StreamingAudioBridgeService } from '../../stt/streaming/streamingAudioBridge.service';
 import { StreamingSessionService } from '../../stt/streaming/streamingSession.service';
 import type { IStreamingSessionService } from '../../stt/streaming/IStreamingSessionService';
@@ -42,8 +46,13 @@ import { resolveAttributedActor } from './attributed-actor';
 import { guardrailHoldPausedCapture, toCaptureState, withGuardrailHoldPausedCapture } from './capture-state';
 import { ConsultationApprovalService, toSignerCaller, type ApproveOptions } from './consultation-approval.service';
 import { ConsultationLifecycleGate } from './consultation-lifecycle.gate';
-import { IConsultationLifecycleService, type ClinicalCaller } from './IConsultationLifecycleService';
-import { LifecycleConflictCode, applyLifecycleTransition, lifecycleConflict } from './lifecycle-errors';
+import {
+  IConsultationLifecycleService,
+  type ClinicalCaller,
+  type StartCaptureGroup,
+  type StartCaptureOptions,
+} from './IConsultationLifecycleService';
+import { LifecycleBadRequestCode, LifecycleConflictCode, applyLifecycleTransition, lifecycleBadRequest, lifecycleConflict } from './lifecycle-errors';
 import { ConsultationLifecycleEventPublisher, type LifecycleSubject } from './lifecycle-event.publisher';
 
 /**
@@ -120,7 +129,16 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
 
   // ── start / pause ──────────────────────────────────────────────────────────────────────────
 
-  async start(consultationId: string, options: { sttSessionId?: string; supersedeByDurableBinding?: boolean } = {}): Promise<CaptureState> {
+  async start(consultationId: string, options: StartCaptureOptions = {}): Promise<CaptureState> {
+    if (options.sttSessionId !== undefined && options.sttSessionIds !== undefined) {
+      throw lifecycleBadRequest(
+        LifecycleBadRequestCode.START_SESSION_TARGET_CONFLICT,
+        'Name either sessionId (one STT session) or sessionIds (a capture group), not both.',
+      );
+    }
+    // TASK-1100 — the sessions this start binds: one, or every named member of one capture group.
+    const grouped = options.sttSessionIds !== undefined;
+    const sessionIds = grouped ? [...(options.sttSessionIds ?? [])] : options.sttSessionId ? [options.sttSessionId] : [];
     let consultation = await this.load(consultationId);
     if (!consultation.isRecordable) {
       throw lifecycleConflict(
@@ -138,7 +156,11 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
         { processingReason: consultation.processingReason },
       );
     }
-    if (options.sttSessionId) {
+    if (grouped) {
+      // Existence and ownership (404) are the gateway's; then liveness (409), then the group rules (400).
+      await this.assertSttSessionsLive(consultation, sessionIds);
+      await this.assertCaptureGroupStart(consultation, sessionIds, options.captureGroup);
+    } else if (options.sttSessionId) {
       await this.assertSttSessionLive(consultation, options.sttSessionId);
     }
 
@@ -159,17 +181,64 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     if (changed && from === ConsultationStatus.PAUSED) {
       await this.sendControl(await this.liveBoundSessions(consultation), 'resume', consultationId);
     }
-    if (options.sttSessionId) {
-      await this.stampRecordingOffset(consultation, options.sttSessionId);
-    }
+    // Each stamp never throws, and the members' rows are independent.
+    await Promise.all(sessionIds.map((sessionId) => this.stampRecordingOffset(consultation, sessionId)));
     await this.stampEncounterRecordingStart(consultation);
-    if (options.sttSessionId && options.supersedeByDurableBinding) {
-      await this.supersedeByDurableBinding(consultation, options.sttSessionId);
+    if (sessionIds.length > 0 && options.supersedeByDurableBinding) {
+      await this.supersedeByDurableBinding(consultation, sessionIds, options.captureGroup);
     }
     if (changed) {
       await this.events.publish(current, 'started');
     }
-    return toCaptureState(current, options.sttSessionId);
+    if (!grouped) return toCaptureState(current, options.sttSessionId);
+    return { ...toCaptureState(current), sessionIds, captureGroupId: options.captureGroup?.captureGroupId };
+  }
+
+  /**
+   * TASK-1100 (AC-2) — a group start names members of ONE capture group, each an active member of it
+   * (the gateway passes the group's members on this consultation), on distinct mics, and no more of
+   * them than the tenant's `stt.captureGroup.maxMicrophones`. 400 otherwise; nothing is written.
+   */
+  private async assertCaptureGroupStart(
+    consultation: ConsultationEntity,
+    sessionIds: string[],
+    captureGroup: StartCaptureGroup | undefined,
+  ): Promise<void> {
+    if (!captureGroup || sessionIds.length === 0) {
+      throw lifecycleBadRequest(LifecycleBadRequestCode.CAPTURE_GROUP_INVALID, 'The named STT sessions do not share one capture group.');
+    }
+    const micOf = new Map(captureGroup.members.map((member) => [member.sessionId, member.micId]));
+    const strangers = sessionIds.filter((id) => !micOf.has(id));
+    if (strangers.length > 0) {
+      throw lifecycleBadRequest(
+        LifecycleBadRequestCode.CAPTURE_GROUP_INVALID,
+        'Every named STT session must be an active member of the same capture group.',
+        { captureGroupId: captureGroup.captureGroupId, sessionIds: strangers },
+      );
+    }
+    const mics = sessionIds.map((id) => micOf.get(id) as string);
+    const repeated = mics.find((mic, index) => mics.indexOf(mic) !== index);
+    if (repeated !== undefined) {
+      throw lifecycleBadRequest(LifecycleBadRequestCode.CAPTURE_GROUP_INVALID, `Two named STT sessions carry the same micId '${repeated}'.`, {
+        captureGroupId: captureGroup.captureGroupId,
+        micId: repeated,
+      });
+    }
+    const max = await this.captureGroupMaxMicrophones(consultation);
+    if (sessionIds.length > max) {
+      throw lifecycleBadRequest(LifecycleBadRequestCode.CAPTURE_GROUP_TOO_LARGE, `A capture group start binds at most ${max} microphones.`, {
+        max,
+        requested: sessionIds.length,
+      });
+    }
+  }
+
+  /** `open-to-default`: a value that is not a whole number in 1..ceiling (or none at all) serves the default. */
+  private async captureGroupMaxMicrophones(consultation: ConsultationEntity): Promise<number> {
+    const value = await this.readSetting(STT_CAPTURE_GROUP_MAX_MICROPHONES_KEY, consultation);
+    return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= CAPTURE_GROUP_MAX_MICROPHONES_CEILING
+      ? value
+      : STT_CAPTURE_GROUP_MAX_MICROPHONES_DEFAULT;
   }
 
   /**
@@ -767,10 +836,31 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
   }
 
   /**
-   * One live STT session per consultation, last writer wins: every OLDER binding apps/stt REPORTS
-   * active is superseded (its listener finalizes it). Never throws.
+   * TASK-1100 — {@link assertSttSessionLive} over every member of a group start, asked in parallel;
+   * the first refusal in the order the ids were named is the one answered.
    */
-  private async supersedeByDurableBinding(consultation: ConsultationEntity, sttSessionId: string): Promise<void> {
+  private async assertSttSessionsLive(consultation: ConsultationEntity, sttSessionIds: string[]): Promise<void> {
+    const outcomes = await Promise.allSettled(sttSessionIds.map((id) => this.assertSttSessionLive(consultation, id)));
+    const refused = outcomes.find((outcome): outcome is PromiseRejectedResult => outcome.status === 'rejected');
+    if (refused) throw refused.reason;
+  }
+
+  /**
+   * Supersede by the durable binding, GROUP-AWARE (TASK-1100 AC-3; TASK-1003 last-writer-wins for
+   * an ungrouped start, which is a group of one). For each open STREAMING binding of the
+   * consultation that apps/stt REPORTS active, other than a started session:
+   *   - a member of the started group G (`captureGroup.members`) is a SIBLING and is never
+   *     superseded — unless it carries the same `micId` as a started session and is older than it
+   *     (a mic hot-swap), when that started session supersedes it;
+   *   - any other binding (another group, or ungrouped) is superseded when it is not newer than the
+   *     newest started session, so two racing starts can never supersede each other.
+   * Each superseded session is announced once (its listener finalizes it). Never throws.
+   */
+  private async supersedeByDurableBinding(
+    consultation: ConsultationEntity,
+    startedSessionIds: string[],
+    captureGroup?: StartCaptureGroup,
+  ): Promise<void> {
     if (!this.transcriptionJobs) return;
     let rows: Array<{ streamSessionId?: string | null; createdAt: Date }>;
     try {
@@ -781,19 +871,40 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     } catch {
       return;
     }
-    const own = rows.find((row) => row.streamSessionId === sttSessionId);
-    const older = new Set<string>();
-    for (const row of rows) {
-      if (!row.streamSessionId || row.streamSessionId === sttSessionId) continue;
-      if (own && row.createdAt > own.createdAt) continue;
-      older.add(row.streamSessionId);
+    // Read the group first, then compute the superseded set (README instruction 3).
+    const started = new Set(startedSessionIds);
+    const micOf = new Map((captureGroup?.members ?? []).map((member) => [member.sessionId, member.micId]));
+    const startedByMic = new Map<string, string>();
+    for (const id of startedSessionIds) {
+      const mic = micOf.get(id);
+      if (mic !== undefined && !startedByMic.has(mic)) startedByMic.set(mic, id);
     }
-    for (const supersededSessionId of await this.verifiedActiveSessions(consultation, [...older])) {
+    const createdAtOf = (sessionId: string) => rows.find((row) => row.streamSessionId === sessionId)?.createdAt;
+    const startedAt = startedSessionIds.map(createdAtOf).filter((at): at is Date => at instanceof Date);
+    const newestStarted = startedAt.length > 0 ? new Date(Math.max(...startedAt.map((at) => at.getTime()))) : undefined;
+
+    const superseding = new Map<string, string>();
+    for (const row of rows) {
+      const id = row.streamSessionId;
+      if (!id || started.has(id) || superseding.has(id)) continue;
+      const mic = micOf.get(id);
+      if (mic !== undefined) {
+        const replacement = startedByMic.get(mic);
+        if (!replacement) continue; // a sibling of the started group
+        const replacementAt = createdAtOf(replacement);
+        if (replacementAt && row.createdAt > replacementAt) continue;
+        superseding.set(id, replacement);
+        continue;
+      }
+      if (newestStarted && row.createdAt > newestStarted) continue;
+      superseding.set(id, startedSessionIds[0]);
+    }
+    for (const supersededSessionId of await this.verifiedActiveSessions(consultation, [...superseding.keys()])) {
       const event: SttSessionSupersededEvent = {
         tenantId: consultation.tenantId,
         consultationId: consultation.id,
         supersededSessionId,
-        supersedingSessionId: sttSessionId,
+        supersedingSessionId: superseding.get(supersededSessionId) as string,
       };
       try {
         this.eventEmitter.emit(STT_SESSION_SUPERSEDED_EVENT, event);
