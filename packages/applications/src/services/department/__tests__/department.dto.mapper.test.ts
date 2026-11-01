@@ -160,6 +160,7 @@ describe('DepartmentDtoMapper', () => {
         defaultSummaryTemplate: 'tmpl-1',
         newPatientPromptId: 'np-1',
         revisitPromptId: 'rv-1',
+        summaryTrigger: null, // TASK-1101: explicit null = no department opinion
         promptConfig: { active: true },
       });
     });

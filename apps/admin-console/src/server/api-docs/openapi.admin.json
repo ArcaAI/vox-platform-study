@@ -10621,11 +10621,12 @@
             "type": "string"
           },
           "summaryTrigger": {
-            "description": "TASK-1101: department opinion on the note-generation trigger; absent = no opinion (tenant / SYSTEM value applies).",
+            "description": "TASK-1101: department opinion on the note-generation trigger; null = no opinion (tenant / SYSTEM value applies).",
             "enum": [
               "MANUAL",
               "AUTO_ON_STOP"
             ],
+            "nullable": true,
             "type": "string"
           },
           "updatedAt": {

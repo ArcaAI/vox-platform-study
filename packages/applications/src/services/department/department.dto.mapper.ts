@@ -17,7 +17,8 @@ export class DepartmentDtoMapper {
       newPatientPromptId: entity.newPatientPromptId ?? undefined,
       revisitPromptId: entity.revisitPromptId ?? undefined,
       dnaWritingStylePromptId: entity.dnaWritingStylePromptId ?? undefined,
-      summaryTrigger: entity.summaryTrigger ?? undefined,
+      // TASK-1101: explicit null = no department opinion (tenant / SYSTEM value applies).
+      summaryTrigger: entity.summaryTrigger ?? null,
       promptConfig: (entity.promptConfig as Record<string, unknown>) ?? undefined,
       resourceStatus: entity.resourceStatus ?? undefined,
       // Surface `_version` so SDK clients

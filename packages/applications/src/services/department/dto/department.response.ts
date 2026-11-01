@@ -46,10 +46,11 @@ export class DepartmentResponse {
   dnaWritingStylePromptId?: string;
 
   @ApiPropertyOptional({
-    description: 'TASK-1101: department opinion on the note-generation trigger; absent = no opinion (tenant / SYSTEM value applies).',
+    description: 'TASK-1101: department opinion on the note-generation trigger; null = no opinion (tenant / SYSTEM value applies).',
     enum: SummaryTriggerMode,
+    nullable: true,
   })
-  summaryTrigger?: SummaryTriggerMode;
+  summaryTrigger?: SummaryTriggerMode | null;
 
   @ApiPropertyOptional({ description: 'Department prompt configuration' })
   promptConfig?: Record<string, unknown>;

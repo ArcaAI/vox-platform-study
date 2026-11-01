@@ -80,7 +80,7 @@ describe('DepartmentService.updateSummaryTrigger (TASK-1101)', () => {
     const res = await service.updateSummaryTrigger('dept-1', { summaryTrigger: null, expectedVersion: 3 });
 
     expect((repo.updateWithVersion.mock.calls[0][1] as { changes: object }).changes).toEqual({ summaryTrigger: null });
-    expect(res.summaryTrigger).toBeUndefined();
+    expect(res.summaryTrigger).toBeNull();
   });
 
   it('foreign tenant row -> 404, guard and write never run', async () => {

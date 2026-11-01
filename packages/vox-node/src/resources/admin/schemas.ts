@@ -2667,8 +2667,8 @@ export interface DepartmentResponse {
   resourceStatus?: 'ENABLED' | 'DISABLED';
   /** Prompt template ID for revisit patients */
   revisitPromptId?: string;
-  /** TASK-1101: department opinion on the note-generation trigger; absent = no opinion (tenant / SYSTEM value applies). */
-  summaryTrigger?: 'MANUAL' | 'AUTO_ON_STOP';
+  /** TASK-1101: department opinion on the note-generation trigger; null = no opinion (tenant / SYSTEM value applies). */
+  summaryTrigger?: 'MANUAL' | 'AUTO_ON_STOP' | null;
   /** Last update timestamp */
   updatedAt: string;
   /** Row version for optimistic concurrency control. Echo back as `If-Match: "<version>"` or `expectedVersion` on PATCH. */
