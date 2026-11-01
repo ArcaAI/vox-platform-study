@@ -47,7 +47,11 @@ const staffId = (tag: string) => `DR-1115-${tag}-${RUN}`;
 const patientId = () => `PAT-T1115-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 const svcHeaders = (token: string) => ({ 'X-Service-Account-Token': token, 'Content-Type': 'application/json' });
-const adminHeaders = (jwt: string, tenant = ARCAAI_TENANT) => ({ Authorization: `Bearer ${jwt}`, 'X-Tenant-Id': tenant, 'Content-Type': 'application/json' });
+const adminHeaders = (jwt: string, tenant = ARCAAI_TENANT) => ({
+  Authorization: `Bearer ${jwt}`,
+  'X-Tenant-Id': tenant,
+  'Content-Type': 'application/json',
+});
 
 const ctx = (id: string, first?: string, last?: string) => ({
   [KIND_KEY]: {
@@ -137,12 +141,17 @@ test.describe('TASK-1115 — clinician name capture from the context payload', (
     const after = await request.get(`${SCHEMAS}/${schemaId}/versions`, { headers: adminHeaders(adminJwt) });
     const marked = ((await after.json()) as Array<{ versionNumber: number; definition: { kinds?: Array<Record<string, unknown>> } }>)
       .filter((version) =>
-        (version.definition.kinds ?? []).some((declared) => (declared.userIdentity as { firstNameField?: string } | undefined)?.firstNameField === FIRST_FIELD),
+        (version.definition.kinds ?? []).some(
+          (declared) => (declared.userIdentity as { firstNameField?: string } | undefined)?.firstNameField === FIRST_FIELD,
+        ),
       )
       .sort((a, b) => b.versionNumber - a.versionNumber)[0];
     expect(marked, 'a version carrying the name marker').toBeTruthy();
     if ((await publish.json()).pinnedVersionNumber !== marked!.versionNumber) {
-      const pin = await request.post(`${SCHEMAS}/${schemaId}/pin`, { headers: adminHeaders(adminJwt), data: { versionNumber: marked!.versionNumber } });
+      const pin = await request.post(`${SCHEMAS}/${schemaId}/pin`, {
+        headers: adminHeaders(adminJwt),
+        data: { versionNumber: marked!.versionNumber },
+      });
       expect(pin.status(), await pin.text()).toBe(201);
     }
   });
@@ -155,7 +164,10 @@ test.describe('TASK-1115 — clinician name capture from the context payload', (
       });
     }
     if (schemaId && originalPinnedVersion) {
-      const pin = await request.post(`${SCHEMAS}/${schemaId}/pin`, { headers: adminHeaders(adminJwt), data: { versionNumber: originalPinnedVersion } });
+      const pin = await request.post(`${SCHEMAS}/${schemaId}/pin`, {
+        headers: adminHeaders(adminJwt),
+        data: { versionNumber: originalPinnedVersion },
+      });
       expect(pin.status(), await pin.text()).toBe(201);
     }
   });
@@ -260,7 +272,7 @@ test.describe('TASK-1115 — clinician name capture from the context payload', (
 
   // -- 6 -----------------------------------------------------------------------------------------
 
-  test('6. a staff id also held by ANOTHER tenant\'s user does not touch that user', async ({ request }) => {
+  test("6. a staff id also held by ANOTHER tenant's user does not touch that user", async ({ request }) => {
     const SID_X = staffId('X');
     const before = await profileOf(request, SEEDED_USERS.doctor.id, GLOBAL_TENANT);
     globalDoctorOriginalStaffId = before.staffId ?? null;
