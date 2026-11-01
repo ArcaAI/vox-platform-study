@@ -321,10 +321,15 @@ describe('AC-4 / OD-5 — takeover', () => {
     expect(forA).toEqual([expect.objectContaining({ reason: 'takeover' })]);
   });
 
-  it('from PAUSED: started and capture_taken_over are both published', async () => {
+  it('from PAUSED: capture_taken_over (committed at the claim, review #2) then started are both published', async () => {
     mockConsultationRepository.findByIdOrNull.mockResolvedValue(makeEntity(ConsultationStatus.PAUSED));
+    // The publisher reads the subject when called: record the status at that moment.
+    const statuses: string[] = [];
+    mockEvents.publish.mockImplementation(async (subject: { status: string }) => void statuses.push(subject.status));
     await makeService().start(CID, { sttSessionId: 's-b', takeover: true, capturePrincipal: SA });
-    expect(publishedTypes()).toEqual(['started', 'capture_taken_over']);
+    expect(publishedTypes()).toEqual(['capture_taken_over', 'started']);
+    // The takeover frame reports the consultation as the claim found it; `started` the transition.
+    expect(statuses).toEqual([ConsultationStatus.PAUSED, ConsultationStatus.RECORDING]);
   });
 });
 
@@ -573,5 +578,139 @@ describe('AC-9 — captureHeld on pause; the GET capture view', () => {
     mockConsultationRepository.findByIdOrNull.mockResolvedValue(makeEntity(ConsultationStatus.OPEN, null, 'tenant-2'));
     await expect(makeService().captureView(CID)).rejects.toThrow('Consultation not found');
     expect(mockLock.peek).not.toHaveBeenCalled();
+  });
+});
+
+// ── TASK-1105 review fixes ────────────────────────────────────────────────────────────────────
+
+describe('review #1 — takeover when the lease does not know the live holder (flush / failover / Redis down)', () => {
+  beforeEach(() => {
+    mockConsultationRepository.findByIdOrNull.mockResolvedValue(makeEntity(ConsultationStatus.RECORDING));
+    rowsAre([openRow('s-a', '2026-11-01T09:59:00Z', { type: 'user', id: 'u-other' }), openRow('s-b', '2026-11-01T10:00:00Z')]);
+  });
+
+  it('acquired + takeover + a live competitor of another principal → superseded (takeover), framed, audited; the lease is kept and the start proceeds', async () => {
+    const state = await makeService().start(CID, { sttSessionId: 's-b', takeover: true, capturePrincipal: DOCTOR });
+
+    expect(state).toMatchObject({ status: ConsultationStatus.RECORDING, sessionId: 's-b', captureHeld: true });
+    expect(supersedeEmits()).toEqual([
+      { tenantId: TENANT, consultationId: CID, supersededSessionId: 's-a', supersedingSessionId: 's-b', reason: 'takeover' },
+    ]);
+    expect(publishedTypes()).toEqual(['capture_taken_over']);
+    expect(mockEvents.auditCaptureTakeover).toHaveBeenCalledWith(expect.objectContaining({ id: CID }), {
+      sessionIds: ['s-b'],
+      replacedSessionIds: ['s-a'],
+    });
+    expect(mockLock.release).not.toHaveBeenCalled();
+  });
+
+  it('unavailable + takeover + a live competitor → the same takeover, with no lease', async () => {
+    claimAnswers({ outcome: 'unavailable', reason: 'down' });
+
+    const state = await makeService().start(CID, { sttSessionId: 's-b', takeover: true, capturePrincipal: DOCTOR });
+
+    expect(state).toMatchObject({ status: ConsultationStatus.RECORDING, captureHeld: true });
+    expect(supersedeEmits()).toEqual([expect.objectContaining({ supersededSessionId: 's-a', reason: 'takeover' })]);
+    expect(publishedTypes()).toEqual(['capture_taken_over']);
+    expect(mockEvents.auditCaptureTakeover).toHaveBeenCalledTimes(1);
+  });
+
+  it('without takeover the derived competitor is still refused (unchanged)', async () => {
+    claimAnswers({ outcome: 'unavailable', reason: 'down' });
+    const error = await rejectionOf(makeService().start(CID, { sttSessionId: 's-b', capturePrincipal: DOCTOR }));
+    expect(bodyOf(error).code).toBe('CONSULTATION_CAPTURE_HELD');
+    expect(mockEvents.auditCaptureTakeover).not.toHaveBeenCalled();
+  });
+});
+
+describe('review #2 — a takeover is announced and audited before the fallible writes', () => {
+  beforeEach(() => {
+    claimAnswers({
+      outcome: 'taken_over',
+      lease: lease({ holderKey: 'session:s-b', sessionIds: ['s-b'], principal: SA }),
+      replaced: lease({ holderKey: 'session:s-a', sessionIds: ['s-a'] }),
+    });
+  });
+
+  it('taken_over, then the persist throws → the takeover was already superseded, framed and audited; the claimant keeps the lease', async () => {
+    mockConsultationRepository.findByIdOrNull.mockResolvedValue(makeEntity(ConsultationStatus.PAUSED));
+    mockConsultationRepository.updateWithVersion.mockRejectedValueOnce(new Error('occ'));
+
+    await expect(makeService().start(CID, { sttSessionId: 's-b', takeover: true, capturePrincipal: SA })).rejects.toThrow('occ');
+
+    expect(supersedeEmits()).toEqual([expect.objectContaining({ supersededSessionId: 's-a', reason: 'takeover' })]);
+    expect(publishedTypes()).toEqual(['capture_taken_over']);
+    expect(mockEvents.auditCaptureTakeover).toHaveBeenCalledWith(expect.objectContaining({ id: CID }), {
+      sessionIds: ['s-b'],
+      replacedSessionIds: ['s-a'],
+    });
+    expect(mockLock.release).not.toHaveBeenCalled();
+  });
+
+  it('taken_over, then the staged-encounter consent throws → audited before the consent write', async () => {
+    mockConsultationRepository.findByIdOrNull.mockResolvedValue(makeEntity(ConsultationStatus.OPEN, { pendingEncounter: { seq: 1 } }));
+    mockConsent.recordEncounterConsent.mockRejectedValueOnce(new Error('consent down'));
+
+    await expect(makeService().start(CID, { sttSessionId: 's-b', takeover: true, capturePrincipal: SA })).rejects.toThrow('consent down');
+
+    expect(mockEvents.auditCaptureTakeover).toHaveBeenCalledTimes(1);
+    expect(mockEvents.auditCaptureTakeover.mock.invocationCallOrder[0]).toBeLessThan(mockConsent.recordEncounterConsent.mock.invocationCallOrder[0]);
+    expect(mockLock.release).not.toHaveBeenCalled();
+  });
+});
+
+describe('review #3 — a start with no sessionId and no lease still respects a live competitor (OD-4)', () => {
+  it('free + a live session of another principal → 409, nothing written', async () => {
+    mockConsultationRepository.findByIdOrNull.mockResolvedValue(makeEntity(ConsultationStatus.PAUSED));
+    rowsAre([openRow('s-a', '2026-11-01T09:59:00Z', { type: 'user', id: 'u-other' })]);
+
+    const error = await rejectionOf(makeService().start(CID, { capturePrincipal: DOCTOR }));
+
+    expect(bodyOf(error)).toMatchObject({ code: 'CONSULTATION_CAPTURE_HELD', holder: { heldByCaller: false, leaseExpiresAt: null } });
+    expectNothingWritten();
+  });
+
+  it('free + a live session of the SAME principal → resumes (PB-3)', async () => {
+    mockConsultationRepository.findByIdOrNull.mockResolvedValue(makeEntity(ConsultationStatus.PAUSED));
+    rowsAre([openRow('s-a', '2026-11-01T09:59:00Z', { type: 'user', id: 'doctor-1' })]);
+
+    const state = await makeService().start(CID, { capturePrincipal: DOCTOR });
+
+    expect(state).toMatchObject({ status: ConsultationStatus.RECORDING, captureHeld: false });
+  });
+});
+
+describe("review #4 — naming the holder's session joins only for the holder's own principal", () => {
+  beforeEach(() => {
+    mockConsultationRepository.findByIdOrNull.mockResolvedValue(makeEntity(ConsultationStatus.PAUSED));
+    claimAnswers({ outcome: 'joined', lease: lease({ holderKey: 'session:s-a', sessionIds: ['s-a'], principal: DOCTOR }) });
+  });
+
+  it('own principal → joins and resumes', async () => {
+    const state = await makeService().start(CID, { sttSessionId: 's-a', capturePrincipal: DOCTOR });
+    expect(state).toMatchObject({ status: ConsultationStatus.RECORDING, captureHeld: true });
+  });
+
+  it('a foreign principal naming the holder session → 409 held (heldByCaller false), nothing written, nothing released', async () => {
+    const error = await rejectionOf(makeService().start(CID, { sttSessionId: 's-a', capturePrincipal: SA }));
+
+    expect(bodyOf(error)).toMatchObject({ code: 'CONSULTATION_CAPTURE_HELD', holder: { heldByCaller: false, credentialClass: 'jwt' } });
+    expectNothingWritten();
+    expect(mockLock.release).not.toHaveBeenCalled();
+  });
+
+  it('takeover does not turn naming a foreign session into a join', async () => {
+    const error = await rejectionOf(makeService().start(CID, { sttSessionId: 's-a', takeover: true, capturePrincipal: SA }));
+    expect(bodyOf(error).code).toBe('CONSULTATION_CAPTURE_HELD');
+    expect(mockEvents.auditCaptureTakeover).not.toHaveBeenCalled();
+  });
+});
+
+describe('review #7 — captureView reads the flag before the consultation', () => {
+  it('exclusive off ⇒ undefined without loading the consultation', async () => {
+    exclusive(false);
+    expect(await makeService().captureView(CID, { capturePrincipal: DOCTOR })).toBeUndefined();
+    expect(mockConsultationRepository.findByIdOrNull).not.toHaveBeenCalled();
+    expect(mockLock.resolvePolicy).toHaveBeenCalledWith(TENANT);
   });
 });

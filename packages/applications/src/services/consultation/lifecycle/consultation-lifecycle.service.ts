@@ -53,7 +53,6 @@ import {
   IConsultationCaptureLockServiceToken,
   isSameCapturePrincipal,
   type CaptureClaimant,
-  type CaptureLease,
   type CaptureLockTarget,
   type CapturePrincipal,
   type IConsultationCaptureLockService,
@@ -102,10 +101,19 @@ type ControlAction = 'finalize' | 'pause' | 'resume';
 interface CaptureDecision {
   /** `captureHeld` for the answer and the frames. */
   held: boolean;
-  /** This start CREATED the lease (`acquired`): a failure after the claim undoes it. */
+  /** This start CREATED the lease (`acquired`, no takeover): a failure after the claim undoes it. */
   created: boolean;
-  /** OD-5 — the live holder this start took the capture from. */
-  takenOver?: CaptureLease;
+  /**
+   * OD-5 — the sessions of the live holder this start took the capture from: the replaced lease's,
+   * or (review #1) the live competitors the derived check found when the lease did not know them.
+   */
+  takenOverSessionIds?: readonly string[];
+}
+
+/** A bound STREAMING session the derived check found live, of another holder and another principal. */
+interface LiveCompetitor {
+  sessionId: string;
+  holder: CaptureHeldHolder;
 }
 
 /** The STREAMING job row's `metaData.owner` (`STREAM_SESSION_OWNER_KEY`, TASK-1042) as a credential class. */
@@ -223,6 +231,13 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     await this.assertStopNotFinal(consultation);
     const capture = await this.claimCapture(consultation, sessionIds, options);
     const captureHeld = capture?.held;
+    // OD-5 (review #2) — a takeover is COMMITTED by the claim: the replaced holder's next renew reads
+    // `lost` and closes 4409 whatever happens below, so it is announced, framed and audited NOW,
+    // before the fallible writes. A start that then fails leaves a complete, audited takeover whose
+    // lease the claimant keeps (a retry joins), never an unaudited one. Each step never throws.
+    const announced = capture?.takenOverSessionIds
+      ? await this.commitTakeover(consultation, capture.takenOverSessionIds, sessionIds)
+      : new Set<string>();
 
     try {
       consultation = await this.appendStagedEncounter(consultation, captureHeld);
@@ -245,18 +260,12 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       // Each stamp never throws, and the members' rows are independent.
       await Promise.all(sessionIds.map((sessionId) => this.stampRecordingOffset(consultation, sessionId)));
       await this.stampEncounterRecordingStart(consultation);
-      // OD-5 — the taken-over holder is finalized through the ordinary supersede, with its reason,
-      // whether or not the durable supersede runs; that one then skips what was announced here.
-      const announced = capture?.takenOver ? this.announceTakeover(consultation, capture.takenOver, sessionIds) : new Set<string>();
+      // The durable supersede skips what the takeover already announced (with its own reason).
       if (sessionIds.length > 0 && options.supersedeByDurableBinding) {
         await this.supersedeByDurableBinding(consultation, sessionIds, options.captureGroup, announced);
       }
       if (changed) {
         await this.publishFrame(current, 'started', undefined, captureHeld);
-      }
-      if (capture?.takenOver) {
-        await this.events.publish(current, 'capture_taken_over', { captureHeld: true });
-        this.events.auditCaptureTakeover(current, { sessionIds, replacedSessionIds: capture.takenOver.sessionIds });
       }
       if (!grouped) return withCaptureHeld(toCaptureState(current, options.sttSessionId), captureHeld);
       return withCaptureHeld({ ...toCaptureState(current), sessionIds, captureGroupId: options.captureGroup?.captureGroupId }, captureHeld);
@@ -297,48 +306,70 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
         if (isSameCapturePrincipal(peeked.lease.principal, principal)) return { held: true, created: false };
         throw captureHeldConflict(toCaptureHeldHolder(peeked.lease, principal, consultation.status));
       }
-      if (peeked.outcome === 'unavailable') await this.assertNoLiveCompetitor(consultation, { sessionIds, principal });
+      // Review #3 — `free` may be a lease lost to a flush or a failover: tab 2 (another principal)
+      // must not resume tab 1's paused capture through it, so the derived check runs here too.
+      await this.assertNoLiveCompetitor(consultation, { sessionIds, principal });
       return { held: false, created: false };
     }
 
+    const takeover = options.takeover === true;
     const captureGroupId = options.captureGroup?.captureGroupId;
     const claimant: CaptureClaimant = { sessionIds, ...(captureGroupId ? { captureGroupId } : {}), principal };
-    const claimed = await this.captureLock.claim(target, claimant, { takeover: options.takeover === true });
+    const claimed = await this.captureLock.claim(target, claimant, { takeover });
     switch (claimed.outcome) {
       case 'held':
         throw captureHeldConflict(toCaptureHeldHolder(claimed.holder, principal, consultation.status));
       case 'joined':
+        // Review #4 — the SAME holder key is a join only for the holder's own principal: naming
+        // another principal's session must not ride its lease (no 409, no audit, no 4409). The
+        // lease is untouched (the join only re-added the named sessions and refreshed the TTL).
+        // `takeover` does not help: a takeover replaces the holder with the caller's OWN session.
+        if (!isSameCapturePrincipal(claimed.lease.principal, principal)) {
+          throw captureHeldConflict(toCaptureHeldHolder(claimed.lease, principal, consultation.status));
+        }
         return { held: true, created: false };
       case 'taken_over':
-        return { held: true, created: false, takenOver: claimed.replaced };
-      case 'acquired':
+        return { held: true, created: false, takenOverSessionIds: claimed.replaced.sessionIds };
+      case 'acquired': {
         // OD-1 / PB-3 — a NEW lease still respects a live competitor the lease does not know about
-        // (a flush, a failover): undo it and refuse.
-        try {
-          await this.assertNoLiveCompetitor(consultation, claimant);
-        } catch (error) {
-          await this.releaseCapture(target, { sessionIds });
-          throw error;
-        }
-        return { held: true, created: true };
-      case 'unavailable':
-        // AC-10 — Redis down: the durable check alone decides; there is no lease to undo.
-        await this.assertNoLiveCompetitor(consultation, claimant);
-        return { held: true, created: false };
+        // (a flush, a failover): undo it and refuse — or, on a takeover (review #1), take it over.
+        const competitors = await this.liveCompetitors(consultation, claimant);
+        if (competitors.length === 0) return { held: true, created: true };
+        if (takeover) return { held: true, created: false, takenOverSessionIds: competitors.map((competitor) => competitor.sessionId) };
+        await this.releaseCapture(target, { sessionIds });
+        throw captureHeldConflict(competitors[0].holder);
+      }
+      case 'unavailable': {
+        // AC-10 — Redis down: the durable check alone decides; there is no lease to undo. A
+        // takeover (review #1) supersedes the live competitors instead of looping on 409.
+        const competitors = await this.liveCompetitors(consultation, claimant);
+        if (competitors.length === 0) return { held: true, created: false };
+        if (takeover) return { held: true, created: false, takenOverSessionIds: competitors.map((competitor) => competitor.sessionId) };
+        throw captureHeldConflict(competitors[0].holder);
+      }
     }
   }
 
-  /**
-   * AC-10 / PB-3 — the DERIVED check: refuse when a bound STREAMING session apps/stt REPORTS active
-   * belongs to another holder (not one of the claimant's sessions, not a sibling of its group) AND
-   * another principal (or one the row does not name). A binding it cannot read or verify is not a
-   * known-live competitor.
-   */
+  /** {@link liveCompetitors}, refusing (409) on the first one. */
   private async assertNoLiveCompetitor(
     consultation: ConsultationEntity,
     claimant: { sessionIds: readonly string[]; captureGroupId?: string; principal: CapturePrincipal },
   ): Promise<void> {
-    if (!this.transcriptionJobs) return;
+    const [first] = await this.liveCompetitors(consultation, claimant);
+    if (first) throw captureHeldConflict(first.holder);
+  }
+
+  /**
+   * AC-10 / PB-3 — the DERIVED check: the bound STREAMING sessions apps/stt REPORTS active that
+   * belong to another holder (not one of the claimant's sessions, not a sibling of its group) AND
+   * another principal (or one the row does not name), newest first. A binding it cannot read or
+   * verify is not a known-live competitor.
+   */
+  private async liveCompetitors(
+    consultation: ConsultationEntity,
+    claimant: { sessionIds: readonly string[]; captureGroupId?: string; principal: CapturePrincipal },
+  ): Promise<LiveCompetitor[]> {
+    if (!this.transcriptionJobs) return [];
     let rows: Array<{ streamSessionId?: string | null; createdAt: Date; metaData?: unknown }>;
     try {
       rows = (await this.transcriptionJobs.findAll({
@@ -347,7 +378,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
         sort: [{ createdAt: 'desc' }],
       })) as Array<{ streamSessionId?: string | null; createdAt: Date; metaData?: unknown }>;
     } catch {
-      return;
+      return [];
     }
     const mine = new Set(claimant.sessionIds);
     const others = rows.filter((row) => {
@@ -356,19 +387,24 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       return !(claimant.captureGroupId && group === claimant.captureGroupId);
     });
     const active = new Set(await this.verifiedActiveSessions(consultation, [...new Set(others.map((row) => row.streamSessionId as string))]));
+    const competitors: LiveCompetitor[] = [];
     for (const row of others) {
-      if (!active.has(row.streamSessionId as string)) continue;
+      const sessionId = row.streamSessionId as string;
+      if (!active.has(sessionId) || competitors.some((competitor) => competitor.sessionId === sessionId)) continue;
       const owner = this.ownerPrincipalOf(row.metaData);
       if (owner && isSameCapturePrincipal(owner, claimant.principal)) continue;
-      const holder: CaptureHeldHolder = {
-        heldSince: new Date(row.createdAt).toISOString(),
-        leaseExpiresAt: null,
-        credentialClass: owner?.credentialClass ?? null,
-        heldByCaller: false,
-        status: consultation.status,
-      };
-      throw captureHeldConflict(holder);
+      competitors.push({
+        sessionId,
+        holder: {
+          heldSince: new Date(row.createdAt).toISOString(),
+          leaseExpiresAt: null,
+          credentialClass: owner?.credentialClass ?? null,
+          heldByCaller: false,
+          status: consultation.status,
+        },
+      });
     }
+    return competitors;
   }
 
   private ownerPrincipalOf(metaData: unknown): CapturePrincipal | null {
@@ -377,10 +413,23 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     return credentialClass && typeof owner?.id === 'string' && owner.id ? { credentialClass, principalId: owner.id } : null;
   }
 
+  /**
+   * OD-5 — commit a takeover: announce the replaced sessions as superseded (reason `takeover`),
+   * publish the state-only `capture_taken_over` frame and write the `captureTakeover` audit, all
+   * against the consultation as it is BEFORE this start's writes. Never throws (each step is
+   * best-effort by contract). Answers the announced sessions, which the durable supersede skips.
+   */
+  private async commitTakeover(consultation: ConsultationEntity, replacedSessionIds: readonly string[], sessionIds: string[]): Promise<Set<string>> {
+    const announced = this.announceTakeover(consultation, replacedSessionIds, sessionIds);
+    await this.events.publish(consultation, 'capture_taken_over', { captureHeld: true });
+    this.events.auditCaptureTakeover(consultation, { sessionIds, replacedSessionIds });
+    return announced;
+  }
+
   /** OD-5 — announce each session of the taken-over holder as superseded (reason `takeover`). Never throws. */
-  private announceTakeover(consultation: ConsultationEntity, replaced: CaptureLease, sessionIds: string[]): Set<string> {
+  private announceTakeover(consultation: ConsultationEntity, replacedSessionIds: readonly string[], sessionIds: string[]): Set<string> {
     const announced = new Set<string>();
-    for (const supersededSessionId of replaced.sessionIds) {
+    for (const supersededSessionId of replacedSessionIds) {
       if (sessionIds.includes(supersededSessionId)) continue;
       announced.add(supersededSessionId);
       this.emitSuperseded({
@@ -439,8 +488,13 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
   }
 
   async captureView(consultationId: string, options: { capturePrincipal?: CapturePrincipal } = {}): Promise<ConsultationCaptureView | undefined> {
+    if (!this.captureLock) return undefined;
+    // Review #7 — the flag first, for the REQUEST tenant: off ⇒ no consultation read per `GET :id`.
+    // `load` then pins the consultation to that same tenant (404 otherwise); no request tenant ⇒
+    // `load` refuses (400) as before.
+    const requestTenantId = this.clsService.get('tenantId') || null;
+    if (requestTenantId && !(await this.captureExclusive(requestTenantId))) return undefined;
     const consultation = await this.load(consultationId);
-    if (!this.captureLock || !(await this.captureExclusive(consultation.tenantId))) return undefined;
     const peeked = await this.captureLock.peek(this.captureTarget(consultation));
     if (peeked.outcome === 'unavailable') return undefined;
     return toCaptureView(peeked.outcome === 'held' ? peeked.lease : null, options.capturePrincipal ?? this.capturePrincipalOf({}));
