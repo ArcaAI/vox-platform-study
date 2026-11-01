@@ -4,6 +4,7 @@ import { ContextItemResponse } from '../../context/dto';
 import type { GoverningRunSummary } from '../../governing-engine';
 import type { GoverningRunWaitingOn } from '@arcaai/types';
 import { EncounterResponse } from './encounter.response';
+import { ConsultationNoteSyncResponse } from '../../external-sync/dto/external-sync.dto';
 
 /**
  * Doctor Info (embedded in consultation response)
@@ -366,4 +367,17 @@ export class ConsultationResponse {
       "When this consultation's note is generated, fixed when it was opened: `manual` (stop finalises the transcript only; processingReason TRANSCRIPT_READY; request the note with POST :id/summary/async) or `auto_on_stop` (the note is written when recording stops), and which tier decided it. Null for a consultation opened before this setting existed; it follows the current department, tenant or platform value.",
   })
   summaryTrigger: ConsultationSummaryTriggerResponse | null;
+
+  /**
+   * TASK-1103 (OD-5) — on LIST answers only (`GET /consultations`, patient history): the EMR-sync
+   * state of this consultation's current note at its newest version. `null` when there is no note.
+   * Absent on single-consultation answers.
+   */
+  @ApiPropertyOptional({
+    nullable: true,
+    type: () => ConsultationNoteSyncResponse,
+    description:
+      "List answers only. The EMR-sync state of the consultation's current note at its NEWEST version: `targets` lists one status per target system (COMMITTED / FAILED / ISOLATED), empty when that version was never synced. Null when the consultation has no note yet.",
+  })
+  noteSync?: ConsultationNoteSyncResponse | null;
 }

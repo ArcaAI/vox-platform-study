@@ -8,6 +8,7 @@ import { readSummaryTriggerStamp } from '../summary-trigger/summary-trigger';
 import { ContextDtoMapper } from '../context/context.dto.mapper';
 import { EncounterDtoMapper, type EncounterLike } from '../encounter/encounter.dto.mapper';
 import type { ConsultationLifecycleView } from '../encounter/lifecycle-view';
+import type { ConsultationNoteSyncResponse } from '../external-sync/dto/external-sync.dto';
 
 const VISIT_TYPE_KEYS: ReadonlySet<string> = new Set(['new-visit', 'revisit']);
 
@@ -96,6 +97,14 @@ export class ConsultationDtoMapper {
       response.encounterAppended = extras.encounterAppended;
     }
     return response;
+  }
+
+  /**
+   * TASK-1103 (OD-5) — a LIST page's `noteSync`: each row's entry from `bySync`, `null` when the
+   * consultation has no note. Single-consultation answers never carry the field.
+   */
+  static withNoteSync(responses: ConsultationResponse[], bySync: ReadonlyMap<string, ConsultationNoteSyncResponse>): ConsultationResponse[] {
+    return responses.map((response) => ({ ...response, noteSync: bySync.get(response.id) ?? null }));
   }
 
   /**

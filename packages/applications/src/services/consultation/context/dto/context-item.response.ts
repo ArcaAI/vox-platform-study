@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ContextItemType, ContextItemSource } from '@arcaai/domains';
+import { ExternalSyncEntryResponse } from '../../external-sync/dto/external-sync.dto';
 
 /**
  * Audio Recording Response
@@ -196,6 +197,16 @@ export class ContextItemVersionResponse {
 
   @ApiProperty()
   createdAt: string;
+
+  /**
+   * TASK-1103 (OD-5, US-03-AC4) — this version's EMR-sync status per target system. Empty when the
+   * version was never synced.
+   */
+  @ApiProperty({
+    type: () => [ExternalSyncEntryResponse],
+    description: 'EMR-sync status of THIS version, one entry per target system (COMMITTED / FAILED / ISOLATED). Empty when never synced.',
+  })
+  externalSync: ExternalSyncEntryResponse[];
 }
 
 /**

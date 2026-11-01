@@ -1,5 +1,6 @@
 import { ContextItemEntity, ContextItemVersionEntity, AudioRecordingEntity, SummaryMetaEntity, NamedEntityEntity } from '@arcaai/domains';
 import { ContextItemResponse, ContextItemVersionResponse, AudioRecordingResponse, SummaryMetaResponse, NamedEntityResponse } from './dto';
+import type { ExternalSyncEntryResponse } from '../external-sync/dto/external-sync.dto';
 
 /**
  * Storage-resolved media fields for a context-item
@@ -64,7 +65,7 @@ export class ContextDtoMapper {
     }
 
     if (entity.Versions && entity.Versions.length > 0) {
-      response.versions = entity.Versions.map(this.toVersionResponse);
+      response.versions = entity.Versions.map((version) => this.toVersionResponse(version));
     }
 
     return response;
@@ -161,7 +162,12 @@ export class ContextDtoMapper {
   /**
    * Map ContextItemVersionEntity to ContextItemVersionResponse
    */
-  static toVersionResponse(entity: ContextItemVersionEntity): ContextItemVersionResponse {
+  /**
+   * `externalSync` (TASK-1103, OD-5): the version's EMR-sync entries, `[]` when none were read or
+   * recorded. Callers pass them explicitly — never `versions.map(ContextDtoMapper.toVersionResponse)`,
+   * which would hand the array INDEX in as the second argument.
+   */
+  static toVersionResponse(entity: ContextItemVersionEntity, externalSync?: ExternalSyncEntryResponse[]): ContextItemVersionResponse {
     return {
       id: entity.id,
       contextItemId: entity.contextItemId,
@@ -174,6 +180,7 @@ export class ContextDtoMapper {
       changeSource: entity.changeSource ?? undefined,
       fieldChanges: entity.fieldChanges as Record<string, unknown> | undefined,
       createdAt: entity.createdAt.toISOString(),
+      externalSync: Array.isArray(externalSync) ? externalSync : [],
     };
   }
 }

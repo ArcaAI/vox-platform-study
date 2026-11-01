@@ -2,6 +2,7 @@ import {
   Injectable,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
   ServiceUnavailableException,
   Inject,
@@ -41,8 +42,13 @@ import {
   PaginatedConsultationResponse,
   ConsultationSort,
   DEFAULT_CONSULTATION_SORT,
+  parseUserConsultationSort,
+  type ListConsultationsQuery,
+  type PatientHistoryQuery,
 } from './dto';
 import { ConsultationDtoMapper } from './consultation.dto.mapper';
+import { boundedPage, historyFilterOf, resolveListClinician } from './list-scope';
+import { tenantRoleReaderFor } from '../summary/clinician-attribution';
 import type { ClinicalCaller } from '../summary/clinician-attribution';
 import {
   IConsultationLifecycleService,
@@ -2064,39 +2070,43 @@ export class ConsultationService extends BaseService implements IConsultationSer
   }
 
   /**
-   * Get paginated consultation history for a patient.
+   * Paginated, filtered consultation history for a patient (TASK-1103).
    *
-   * Uses the repository's findAll with skip/take for efficient DB-level pagination.
+   * OD-2 (a): gated by the ACTING clinician's relationship with the patient — the NAMED clinician for
+   * a machine caller, the authenticated human otherwise (`resolveListClinician`). Past the gate the
+   * history is the patient's whole history in the tenant (every doctor), as before. Page and count
+   * share one WHERE (`ConsultationRepository.findListPage` / `countList`).
    */
-  async getPatientHistoryPaginated(patientId: string, page: number, limit: number): Promise<PaginatedConsultationResponse> {
+  async getPatientHistoryPaginated(
+    patientId: string,
+    query: PatientHistoryQuery,
+    options: { caller?: ClinicalCaller } = {},
+  ): Promise<PaginatedConsultationResponse> {
     const tenantId = this.tenantId;
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
 
+    const clinicianId = await this.resolveListClinicianFor(tenantId, query.clinicianUserId, options.caller);
+    if (!(await this.doctorHasPatientRelationship(clinicianId, patientId, tenantId))) {
+      throw new ForbiddenException('You do not have access to this patient');
+    }
+
+    const { page, limit } = boundedPage(query);
+    const sort = parseUserConsultationSort(query.sort);
+    const filter = { patientId, ...historyFilterOf(query) };
+    const scope = { tenantId };
+
     const [consultations, count] = await Promise.all([
-      this.consultationRepository.findPaginatedWithRelations({
-        filters: { tenantId, patientId },
-        sort: [{ appointmentDate: 'desc' }],
-        page,
-        limit,
-      }),
-      this.consultationRepository.count({
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        filters: { tenantId, patientId } as any,
-      }),
+      this.consultationRepository.findListPage({ scope, filter, sort, page, limit }),
+      this.consultationRepository.countList({ scope, filter }),
     ]);
 
     this.broadcastSysEvent(SysEventType.ResourceViewed, {
-      data: { patientId, page, limit, count },
+      data: { patientId, clinicianId, page, limit, count, filters: Object.keys(filter) },
     });
 
-    return {
-      data: await this.mapList(consultations),
-      count,
-      page,
-      limit,
-    };
+    return { data: await this.mapListWithNoteSync(consultations), count, page, limit };
   }
 
   /**
@@ -2131,75 +2141,82 @@ export class ConsultationService extends BaseService implements IConsultationSer
   }
 
   /**
-   * List consultations the doctor owns plus consultations from other
-   * doctors for patients the doctor has a relationship with (shared-patient
-   * access for continuity of care).
+   * The clinician list (TASK-1103): the ACTING clinician's own consultations plus — when the
+   * tenant's sharing gate is on (`sharingEnabled`, resolved by the caller through the
+   * `enable-consultation-sharing` cascade) — those of the patients that clinician has seen, for
+   * continuity of care. With the gate OFF the shared-patient rows are excluded (F-4: the list no
+   * longer shows rows that `GET :id` would then refuse).
+   *
+   * OD-1 (a): the acting clinician comes from `resolveListClinician` (a service account names one;
+   * an API key is its bound user; a human is itself). OD-3: `q` is never logged, only its length.
    */
-  async listConsultations(params: { page: number; pageSize: number; doctorId?: string; patientId?: string }): Promise<PaginatedConsultationResponse> {
+  async listConsultations(
+    query: ListConsultationsQuery,
+    options: { caller?: ClinicalCaller; sharingEnabled: boolean },
+  ): Promise<PaginatedConsultationResponse> {
     const tenantId = this.tenantId;
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
     }
 
-    const { page, pageSize, doctorId, patientId } = params;
+    const clinicianId = await this.resolveListClinicianFor(tenantId, query.clinicianUserId, options.caller);
+    const { page, limit } = boundedPage(query);
+    const sort = parseUserConsultationSort(query.sort);
+    const filter = {
+      ...(query.patientId ? { patientId: query.patientId } : {}),
+      ...historyFilterOf(query),
+      ...(query.processing ? { processing: query.processing } : {}),
+      ...(query.visitType ? { visitType: query.visitType } : {}),
+      ...(query.q ? { q: query.q } : {}),
+    };
 
-    if (doctorId) {
-      const sharedPatientIds = await this.consultationRepository.findDistinctPatientIds(tenantId, doctorId);
-
-      const [consultations, count] = await Promise.all([
-        this.consultationRepository.findPaginatedWithSharedAccess({
-          tenantId,
-          doctorId,
-          sharedPatientIds,
-          patientIdFilter: patientId,
-          sort: [{ appointmentDate: 'desc' }],
-          page,
-          limit: pageSize,
-        }),
-        this.consultationRepository.countWithSharedAccess({
-          tenantId,
-          doctorId,
-          sharedPatientIds,
-          patientIdFilter: patientId,
-        }),
-      ]);
-
-      this.broadcastSysEvent(SysEventType.ResourceViewed, {
-        data: { page, pageSize, doctorId, patientId, count },
-      });
-
-      return {
-        data: await this.mapList(consultations),
-        count,
-        page,
-        limit: pageSize,
-      };
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const filters: any = { tenantId };
-    if (patientId) filters.patientId = patientId;
+    const sharedPatientIds = options.sharingEnabled ? await this.consultationRepository.findDistinctPatientIds(tenantId, clinicianId) : [];
+    const scope = { tenantId, access: { doctorId: clinicianId, sharedPatientIds } };
 
     const [consultations, count] = await Promise.all([
-      this.consultationRepository.findPaginatedWithRelations({
-        filters,
-        sort: [{ appointmentDate: 'desc' }],
-        page,
-        limit: pageSize,
-      }),
-      this.consultationRepository.count({ filters }),
+      this.consultationRepository.findListPage({ scope, filter, sort, page, limit }),
+      this.consultationRepository.countList({ scope, filter }),
     ]);
 
+    const { q, ...loggable } = filter;
     this.broadcastSysEvent(SysEventType.ResourceViewed, {
-      data: { page, pageSize, doctorId, patientId, count },
+      data: {
+        page,
+        limit,
+        clinicianId,
+        patientId: query.patientId,
+        count,
+        sharingEnabled: options.sharingEnabled,
+        filters: Object.keys(loggable),
+        ...(q ? { qLength: q.length } : {}),
+      },
     });
 
-    return {
-      data: await this.mapList(consultations),
-      count,
-      page,
-      limit: pageSize,
-    };
+    return { data: await this.mapListWithNoteSync(consultations), count, page, limit };
+  }
+
+  /** TASK-1103 — the acting clinician of a list/history read (OD-1 a), with this service's repositories. */
+  private resolveListClinicianFor(tenantId: string, named: string | undefined, caller: ClinicalCaller | undefined): Promise<string> {
+    return resolveListClinician({
+      named,
+      caller,
+      tenantId,
+      requestUserId: this.requestUserId,
+      readTenantRoles: tenantRoleReaderFor(this.userRoleAssignmentRepository),
+      membership: {
+        userRoleAssignmentRepository: this.userRoleAssignmentRepository,
+        userDepartmentRepository: this.userDepartmentRepository,
+        userRepository: this.userRepository,
+      },
+    });
+  }
+
+  /** A list page as responses carrying `noteSync` (OD-5); one batched read for the whole page. */
+  private async mapListWithNoteSync(rows: ConsultationEntity[]): Promise<ConsultationResponse[]> {
+    const responses = await this.mapList(rows);
+    if (responses.length === 0) return responses;
+    const bySync = (await this.contextService?.noteSyncForConsultations(responses.map((response) => response.id))) ?? new Map();
+    return ConsultationDtoMapper.withNoteSync(responses, bySync);
   }
 
   /**

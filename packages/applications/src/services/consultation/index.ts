@@ -58,6 +58,8 @@ export * from './encounter';
 export * from './lifecycle';
 // TASK-1101 — the summary-trigger resolver (`consultation.summaryTrigger`), OD-4 refusal and release store.
 export * from './summary-trigger';
+// TASK-1103 — EMR-sync status of note versions (OD-5 a: a Tag per version and target).
+export * from './external-sync';
 export * from './transcript-record';
 export * from './note-composition';
 

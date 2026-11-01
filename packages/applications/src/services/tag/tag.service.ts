@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { ResourceType, SysEventType, EntityId, TagEntity, TagFactory, TagRepository } from '@arcaai/domains';
+import { ResourceType, SysEventType, EntityId, TagEntity, TagFactory, TagRepository, type TagRecord, type TagResourceKey } from '@arcaai/domains';
 import { InternalServerErrorException, ArgumentInvalidException } from '@arcaai/exceptions';
 import { ITagService } from './ITagService';
 import { CreateTagRequest, UpdateTagRequest } from './dto';
@@ -45,6 +45,30 @@ export class TagService extends BaseService implements ITagService {
       data: tag.toObject() as object,
     });
     return tag;
+  }
+
+  /**
+   * TASK-1103 (OD-5) — write the ONE tag of a (resource, key): created the first time, its value
+   * replaced after (re-enabled if it had been soft-deleted). The key is server-built by the caller,
+   * never taken from a request body. Broadcasts `ResourceCreated` or `ResourceUpdated`.
+   */
+  async upsertByKey(
+    key: TagResourceKey,
+    values: { tagValue: string; metaData?: Record<string, unknown> | null },
+  ): Promise<{ tag: TagEntity; record: TagRecord; created: boolean }> {
+    const { tag, record, created, previous } = await this.tagRepository.upsertByKey(key, { ...values, actorUserId: this.requestUser?.id ?? null });
+    const data = { resourceTypeName: key.resourceTypeName, resourceId: key.resourceId, tagKey: key.tagKey, tagValue: record.tagValue };
+
+    if (created) {
+      this.broadcastSysEvent(SysEventType.ResourceCreated, { resourceId: tag.id, createdAt: record.createdAt, data });
+    } else {
+      this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+        resourceId: tag.id,
+        data,
+        previousData: previous ? { tagKey: previous.tagKey, tagValue: previous.tagValue } : undefined,
+      });
+    }
+    return { tag, record, created };
   }
 
   /**
