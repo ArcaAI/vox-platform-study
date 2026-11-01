@@ -65,14 +65,42 @@ describe('SpanMessages', () => {
     stubFetch(404, { statusCode: 404, message: 'Not Found' });
     renderWithProviders(<SpanMessages span={serving} />);
     expect(await screen.findByText("This call's messages weren't recorded")).toBeTruthy();
+    expect(screen.getByText(/expired/)).toBeTruthy();
   });
 
-  it('does not fetch when the call carries no record id', () => {
+  it('does not fetch when the call carries no record id, and says so (review U-2)', () => {
     const fetchMock = stubFetch(200, RECORD);
     const bare = { ...serving, model: { ...serving.model!, composedPromptId: undefined, response: { ...serving.model!.response!, composedPromptId: undefined } } };
     renderWithProviders(<SpanMessages span={bare} />);
-    expect(screen.getByText("This call's messages weren't recorded")).toBeTruthy();
+    expect(screen.getByText('No prompt record on this call')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/encryption/i);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('says a failed call with no record id never sent its messages (review U-2)', () => {
+    stubFetch(200, RECORD);
+    const failed = { ...serving, status: 'error' as const, model: { ...serving.model!, composedPromptId: undefined, response: { ...serving.model!.response!, composedPromptId: undefined } } };
+    renderWithProviders(<SpanMessages span={failed} />);
+    expect(screen.getByText('No prompt record on this call')).toBeTruthy();
+    expect(screen.getByText(/did not complete/)).toBeTruthy();
+  });
+
+  it('waits for a running call to settle before reading its record, then reads it (review U-2)', async () => {
+    const fetchMock = stubFetch(200, RECORD);
+    const running = { ...serving, status: 'running' as const, model: { ...serving.model!, response: undefined, composedPromptId: 'cp_1' } };
+    const { rerender } = renderWithProviders(<SpanMessages span={running} />);
+    expect(screen.getByText('Messages appear when this call settles')).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+    rerender(<SpanMessages span={serving} />);
+    await screen.findByText('System');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits on an in-flight call that has no record id yet (review U-2)', () => {
+    stubFetch(200, RECORD);
+    const running = { ...serving, status: 'running' as const, model: { ...serving.model!, response: undefined, composedPromptId: undefined } };
+    renderWithProviders(<SpanMessages span={running} />);
+    expect(screen.getByText('Messages appear when this call settles')).toBeTruthy();
   });
 
   it('has no axe violations in either theme', async () => {

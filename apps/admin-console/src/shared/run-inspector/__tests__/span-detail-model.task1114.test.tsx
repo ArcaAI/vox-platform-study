@@ -49,6 +49,16 @@ describe('SpanModel', () => {
     expect(valueOf('Request id')).toContain('req_2');
   });
 
+  it('says "Platform default" only on a platform-funded call; otherwise "Not reported" (review U-2)', () => {
+    const unreported = { ...serving, model: { ...serving.model!, response: { ...serving.model!.response!, fundingTier: undefined, connectionId: undefined } } };
+    render(<SpanModel trace={trace} span={unreported} />);
+    expect(valueOf('Connection')).toBe('Not reported');
+    cleanup();
+    const byok = { ...serving, model: { ...serving.model!, response: { ...serving.model!.response!, fundingTier: 'byok' as const, connectionId: undefined } } };
+    render(<SpanModel trace={trace} span={byok} />);
+    expect(valueOf('Connection')).toBe('Not reported');
+  });
+
   it('lists the fallback chain with each failed candidate\'s error code', () => {
     render(<SpanModel trace={trace} span={serving} />);
     const chain = within(screen.getByRole('list', { name: 'Fallback chain' })).getAllByRole('listitem');
