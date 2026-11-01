@@ -167,3 +167,4 @@ Not done: an e2e T8 (no live identity-provisioning e2e harness was set up); the 
 - 2026-10-31 — Drafted from the owner's requirement (split from TASK-1104 OD-2) and a read of TASK-950's code at HEAD `056723b92`. Status: Pending; awaiting OQ-1..OQ-6 and plan approval.
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved.
 - 2026-11-01 — Implemented, reviewed and pushed to origin/dev-2.3 (ea7cc3c37). Awaiting owner closure.
+- 2026-11-01 — T8 e2e `task-1115-clinician-name-capture.spec.ts` added and run live: 9/9 green (provision with name, fill-blank-only, admin name kept, U+200B / bidi / >200 refused with 400 and no echo, Malayalam ZWJ accepted, cross-tenant untouched). The spec temporarily pins a marker version of the ArcaAI schema (owner-approved) and restores the pin (verified: arcaai_consultation_scribe pinned v1).
