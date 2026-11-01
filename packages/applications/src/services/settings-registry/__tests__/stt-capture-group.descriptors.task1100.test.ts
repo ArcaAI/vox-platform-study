@@ -98,6 +98,36 @@ describe('TASK-1100 — capture-group settings descriptors', () => {
         expect(problem(CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY, bad), JSON.stringify(bad)).toEqual(expect.any(String));
       }
     });
+    it('W3 — refuses markup, control, bidi and invisible characters, and a label with no letter or digit', () => {
+      const base = { ...CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_DEFAULT };
+      for (const label of [
+        '<b>Nurse</b>',
+        'Nurse>',
+        'Nur\nse',
+        'Nur\tse',
+        'Nurse\u0000',
+        'Nur\u202ese',
+        'Nur\u2066se',
+        'Nur\u200bse',
+        'Nur\u00adse',
+        'Nur\u3164se',
+        'Nur\u{e0041}se',
+        'Nur\ufe0fse',
+        '\u200d',
+        '--',
+      ]) {
+        expect(problem(CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY, { ...base, ATTENDANT: label }), JSON.stringify(label)).toEqual(
+          expect.any(String),
+        );
+        expect(resolveSpeakerRoleDisplayLabels({ ...base, ATTENDANT: label }).ATTENDANT).toBe('Attendant');
+      }
+    });
+    it('W3 — still accepts non-Latin labels, including Malayalam with ZWJ', () => {
+      const base = { ...CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_DEFAULT };
+      for (const label of ['Infirmière', '\u0d28\u0d34\u0d4d\u200d\u0d38\u0d4d', 'Dr. (on call)']) {
+        expect(problem(CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY, { ...base, ATTENDANT: label }), JSON.stringify(label)).toBeUndefined();
+      }
+    });
     it('resolveSpeakerRoleDisplayLabels serves the default for anything invalid (open-to-default)', () => {
       const custom = { CLINICIAN: 'Dr', PATIENT: 'Pt', ATTENDANT: 'Nurse', OTHER: 'Other' };
       expect(resolveSpeakerRoleDisplayLabels(custom)).toEqual(custom);

@@ -18,6 +18,7 @@ import {
 } from '@arcaai/domains';
 import { ArgumentInvalidException } from '@arcaai/exceptions';
 import { BaseService } from '../../../common';
+import { normaliseDisplayText, type DisplayTextProblem } from '../../../common/display-text';
 import { IActiveUserContext } from '../../../interfaces';
 import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
@@ -64,26 +65,19 @@ const CONTROL_CHARACTERS = /[\x00-\x1f\x7f]/;
 const MAX_NAME_PART_LENGTH = 200;
 
 /**
- * TASK-1115 — control characters refused in a name: the staff-id class (C0 + DEL), plus the C1
- * block and the Unicode line / paragraph separators. Checked on the RAW value, BEFORE whitespace is
- * collapsed — otherwise a newline would be silently turned into a space instead of refused.
+ * TASK-1115 (owner OQ-3, hardened in the W3 review) — the character rule for a name part lives in
+ * `normaliseDisplayText` (`common/display-text.ts`), shared with the speaker-role display labels:
+ * control characters refused on the RAW value; every `\p{Cf}` except ZWNJ/ZWJ (owner decision
+ * 2026-11-01 — Malayalam chillus, Indic conjuncts, Persian names) plus the non-`Cf` invisibles
+ * refused; NFC first; and at least one letter or digit must remain.
  */
-const NAME_CONTROL_CHARACTERS = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/;
-
-/**
- * TASK-1115 (owner OQ-3) — bidi controls and zero-width / invisible format characters.
- *
- * A name is DISPLAYED (admin console, the consultation response, the clinical note), so these are
- * a display-spoofing vector the staff-id guard never had to consider: an RLO reverses what follows,
- * an isolate re-orders it, a zero-width character makes two different stored names look identical.
- * U+061C ALM, U+180E MVS, U+200B ZWSP, U+200E–U+200F (LRM/RLM), U+202A–U+202E (embeddings and
- * overrides), U+2060–U+2064 (word joiner, invisible operators), U+2066–U+2069 (isolates), U+FEFF.
- *
- * U+200C ZWNJ and U+200D ZWJ are deliberately ALLOWED (owner decision 2026-11-01): Malayalam and
- * other Indic scripts need them for chillu letters and conjunct control, and Persian names use
- * ZWNJ between morphemes. Refusing them would refuse real clinicians' names.
- */
-const NAME_INVISIBLE_CHARACTERS = /[\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+const NAME_PROBLEM_REASONS: Record<DisplayTextProblem, string> = {
+  control: 'contains control characters, which a name never legitimately does',
+  invisible: 'contains bidirectional-control or invisible characters, which can disguise what is displayed',
+  markup: 'contains markup characters',
+  blank: 'is present but blank',
+  'no-visible': 'contains no letter or digit',
+};
 
 /** TASK-1115 — the profile name parts a context payload may set. */
 const NAME_PARTS = ['firstName', 'lastName'] as const;
@@ -274,13 +268,10 @@ export class ContextUserIdentityService extends BaseService implements IContextU
     };
 
     if (typeof raw !== 'string') return refuse('is not a string');
-    // On the RAW value: collapsing whitespace first would turn a newline into a space.
-    if (NAME_CONTROL_CHARACTERS.test(raw)) return refuse('contains control characters, which a name never legitimately does');
-    if (NAME_INVISIBLE_CHARACTERS.test(raw))
-      return refuse('contains bidirectional-control or zero-width characters, which can disguise what is displayed');
+    const checked = normaliseDisplayText(raw);
+    if ('problem' in checked) return refuse(NAME_PROBLEM_REASONS[checked.problem]);
 
-    const value = raw.replace(/\s+/g, ' ').trim();
-    if (value.length === 0) return refuse('is present but blank');
+    const { value } = checked;
     if (value.length > MAX_NAME_PART_LENGTH) return refuse(`is ${value.length} characters; the maximum is ${MAX_NAME_PART_LENGTH}`);
     return value;
   }
@@ -436,6 +427,10 @@ export class ContextUserIdentityService extends BaseService implements IContextU
    * Through the raw `tx` delegate (an un-extended client: soft delete restated) because the
    * repository's `updateWithVersion` takes no `tx` and would run outside the lock. `_version` is
    * bumped here so an admin console edit holding an older `If-Match` sees the conflict.
+   *
+   * W3 review: skipped — silently, like a lost CAS — when the user is a SUPER_ADMIN, a service
+   * account, or holds a role assignment in any OTHER tenant. One tenant's context payload must
+   * never rename a platform administrator or a person another tenant also sees.
    */
   private async fillBlankName(
     tenantId: string,
@@ -451,6 +446,20 @@ export class ContextUserIdentityService extends BaseService implements IContextU
       const tx = txClient as unknown as Record<string, any>;
       await this.lockStaffId(tx, tenantId, staffId);
 
+      // W3 — a clinical payload may only name a plain clinician of THIS tenant. Read under the lock
+      // through `tx` (un-extended: DELETED restated), so the answer cannot move before the CAS.
+      const owner: FillCandidateOwner | null = await tx.user.findUnique({
+        where: { id: profile.userId },
+        select: {
+          isServiceAccount: true,
+          UserRoleAssignments: {
+            where: { resourceStatus: { not: ResourceStatusType.DELETED } },
+            select: { tenantId: true, Role: { select: { name: true } } },
+          },
+        },
+      });
+      if (!isNameFillable(owner, tenantId)) return false;
+
       const result: { count: number } = await tx.userProfile.updateMany({
         where: {
           id: profile.id,
@@ -459,7 +468,8 @@ export class ContextUserIdentityService extends BaseService implements IContextU
           lastName: profile.lastName,
           resourceStatus: { not: ResourceStatusType.DELETED },
         },
-        data: { ...name, version: { increment: 1 } },
+        // The ACTOR is the service account (plan D-11), never the clinician being named.
+        data: { ...name, updatedBy: provenance.serviceAccountId, version: { increment: 1 } },
       });
       return result.count > 0;
     });
@@ -701,7 +711,12 @@ export class ContextUserIdentityService extends BaseService implements IContextU
       return { userId: createdUser.id, provisioned: true as const, createdUser, createdProfile, createdRoleAssignment, createdDepartment };
     });
 
-    if (!outcome.provisioned) return { userId: outcome.userId, provisioned: false };
+    if (!outcome.provisioned) {
+      // W3 review — the race LOSER keeps its name: fill-blank-only, under the same rules and the
+      // same lock as any other existing-user fill. The winner's own name (set on create) wins.
+      if (name) await this.fillBlankNameAfterRace(tenantId, staffId, outcome.userId, name, provenance);
+      return { userId: outcome.userId, provisioned: false };
+    }
 
     // Broadcast AFTER commit, so a rolled-back attempt emits no audit noise. `broadcastSysEvent`
     // (not the pre-session `emitSysEvent` the JIT path uses) because this runs IN-session: CLS
@@ -746,6 +761,19 @@ export class ContextUserIdentityService extends BaseService implements IContextU
     return { userId: outcome.userId, provisioned: true };
   }
 
+  /** Re-read the winner's profile (outside the closed transaction) and fill it only while blank. */
+  private async fillBlankNameAfterRace(
+    tenantId: string,
+    staffId: string,
+    winnerUserId: string,
+    name: NormalisedName,
+    provenance: UserIdentityProvenance,
+  ): Promise<void> {
+    const profile = await this.findProfileByStaffId(tenantId, staffId);
+    if (profile?.userId !== winnerUserId || !isBlankName(profile)) return;
+    await this.fillBlankName(tenantId, staffId, profile, name, provenance);
+  }
+
   /** `auto_<16 hex>` (plan OD-7). The staff id NEVER appears in it — it may be PII. */
   private generateUsername(): string {
     return `${PROVISIONED_USERNAME_PREFIX}${randomBytes(8).toString('hex')}`;
@@ -771,4 +799,16 @@ export class ContextUserIdentityService extends BaseService implements IContextU
 /** OQ-2 — a profile name is EMPTY only when BOTH parts are null or blank; any non-blank part blocks a fill. */
 function isBlankName(profile: Pick<MatchedProfile, 'firstName' | 'lastName'>): boolean {
   return (profile.firstName ?? '').trim().length === 0 && (profile.lastName ?? '').trim().length === 0;
+}
+
+/** The matched user as the name-fill guard reads it under the lock (W3 review). */
+interface FillCandidateOwner {
+  isServiceAccount: boolean;
+  UserRoleAssignments: Array<{ tenantId: string; Role: { name: string } | null }>;
+}
+
+/** W3 — a plain user whose every live role assignment is in the request tenant, none of them SUPER_ADMIN. */
+function isNameFillable(owner: FillCandidateOwner | null, tenantId: string): boolean {
+  if (!owner || owner.isServiceAccount) return false;
+  return owner.UserRoleAssignments.every((assignment) => assignment.tenantId === tenantId && assignment.Role?.name !== SUPER_ADMIN_ROLE);
 }

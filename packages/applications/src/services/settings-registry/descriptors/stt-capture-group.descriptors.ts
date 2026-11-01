@@ -22,6 +22,7 @@
 // None of these is `consumedBy` a Python service: the gateway reads all four, and `apps/stt`
 // never learns that a session belongs to a group.
 import { CAPTURE_GROUP_MAX_MICROPHONES_CEILING, SPEAKER_ROLES, type SpeakerRole } from '@arcaai/types';
+import { normaliseDisplayText } from '../../../common/display-text';
 import { SettingDescriptor } from '../registry.types';
 import { CONSULTATION_PIPELINE_CATEGORY } from './consultation-gates.descriptors';
 
@@ -85,6 +86,11 @@ function displayLabelsProblem(value: unknown): string | undefined {
     const label = value[role];
     if (typeof label !== 'string' || label.trim().length === 0 || label.length > SPEAKER_ROLE_DISPLAY_LABEL_MAX_LENGTH) {
       return `${role} needs a label of 1 to ${SPEAKER_ROLE_DISPLAY_LABEL_MAX_LENGTH} characters`;
+    }
+    // W3 review — the same display-text rule as a clinician's name (`common/display-text.ts`), plus
+    // no markup: a label is rendered beside every transcript turn.
+    if ('problem' in normaliseDisplayText(label, { refuseMarkup: true })) {
+      return `${role} label must not contain markup, control, bidirectional or invisible characters, and needs a letter or digit`;
     }
   }
   return undefined;

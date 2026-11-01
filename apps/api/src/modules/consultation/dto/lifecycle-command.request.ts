@@ -1,7 +1,19 @@
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ApproveResolveHoldRequest, CAPTURE_GROUP_MAX_MICROPHONES_CEILING, StopRecordingRequest } from '@arcaai/applications';
+import { ApproveResolveHoldRequest, CAPTURE_GROUP_MAX_MICROPHONES_CEILING, PLATFORM_ID_PATTERN, StopRecordingRequest } from '@arcaai/applications';
 
 /** Body of `POST consultations/:id/start`. */
 export class StartConsultationRequest {
@@ -30,13 +42,19 @@ export class StartConsultationRequest {
     type: [String],
     minItems: 1,
     maxItems: CAPTURE_GROUP_MAX_MICROPHONES_CEILING,
+    uniqueItems: true,
   })
   @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(CAPTURE_GROUP_MAX_MICROPHONES_CEILING)
+  // W3 review — distinct, bounded, and platform ids: a stream session id is `uuidv7()`
+  // (`TranscriptionJobController.createStreamSession`), so anything else names no session.
+  @ArrayUnique()
   @IsString({ each: true })
   @MinLength(1, { each: true })
+  @MaxLength(64, { each: true })
+  @Matches(PLATFORM_ID_PATTERN, { each: true, message: 'each sessionIds entry must be a 36-character hyphenated hex id' })
   sessionIds?: string[];
 }
 

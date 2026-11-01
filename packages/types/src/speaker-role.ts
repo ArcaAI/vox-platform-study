@@ -31,8 +31,11 @@ export function isSpeakerRole(value: unknown): value is SpeakerRole {
 /** Longest accepted `micId`. */
 export const MIC_ID_MAX_LENGTH = 64;
 
-/** `micId` grammar: 1–64 characters of `[A-Za-z0-9._-]`. A device label, never free text. */
-export const MIC_ID_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+/**
+ * `micId` grammar: 1–64 characters of `[A-Za-z0-9._-]`, the FIRST a letter or digit (so `.` / `..`
+ * and other path-shaped ids are refused). A device label, never free text.
+ */
+export const MIC_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /**
  * Hard ceiling on a group's size. The tenant setting `stt.captureGroup.maxMicrophones` (default 3)

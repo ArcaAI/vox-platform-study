@@ -79,8 +79,13 @@ export interface ContextKindDeclaration {
    * resolves it to a tenant user — creating one when none exists — and that
    * user becomes the consultation's clinician. Presence of the VALUE is still
    * governed by the kind/property's own `required` flags, not by this marker.
+   *
+   * `firstNameField` / `lastNameField` (TASK-1115, optional) name sibling
+   * properties carrying the clinician's given and family name. HOPE sets them
+   * on a newly provisioned user, and fills an EXISTING user's profile only
+   * while both of its name parts are still blank — it never overwrites a name.
    */
-  userIdentity?: { field: string };
+  userIdentity?: { field: string; firstNameField?: string; lastNameField?: string };
   /**
    * Marks the ONE property of a `STRUCTURED`, `cardinality: 'ONE'` kind's
    * `fields.properties` that names the DEPARTMENT this consultation belongs
