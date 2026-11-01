@@ -4,6 +4,7 @@
 import { BusinessException } from '@arcaai/exceptions';
 import { BaseTenantEntity, IBaseTenantEntity } from '../../../common';
 import * as Entities from '../../../entities';
+import * as Enums from '../../../enums';
 
 export interface IDepartmentEntity extends IBaseTenantEntity {
   code?: string | null;
@@ -17,6 +18,8 @@ export interface IDepartmentEntity extends IBaseTenantEntity {
   newPatientPromptId?: string | null;
   revisitPromptId?: string | null;
   dnaWritingStylePromptId?: string | null;
+  // TASK-1101 — department layer of `consultation.summaryTrigger`; null = no opinion.
+  summaryTrigger?: Enums.SummaryTriggerMode | null;
   promptConfig?: Record<string, unknown> | null;
 
   ParentDepartment?: Entities.DepartmentEntity | null;
@@ -34,6 +37,7 @@ export class DepartmentEntity extends BaseTenantEntity {
   private _newPatientPromptId?: IDepartmentEntity['newPatientPromptId'];
   private _revisitPromptId?: IDepartmentEntity['revisitPromptId'];
   private _dnaWritingStylePromptId?: IDepartmentEntity['dnaWritingStylePromptId'];
+  private _summaryTrigger?: IDepartmentEntity['summaryTrigger'];
   private _promptConfig?: IDepartmentEntity['promptConfig'];
   private _ParentDepartment?: IDepartmentEntity['ParentDepartment'];
   private _ChildDepartments?: IDepartmentEntity['ChildDepartments'];
@@ -50,6 +54,7 @@ export class DepartmentEntity extends BaseTenantEntity {
     this._newPatientPromptId = init.newPatientPromptId;
     this._revisitPromptId = init.revisitPromptId;
     this._dnaWritingStylePromptId = init.dnaWritingStylePromptId;
+    this._summaryTrigger = init.summaryTrigger;
     this._promptConfig = init.promptConfig;
     this._ParentDepartment = init.ParentDepartment;
     this._ChildDepartments = init.ChildDepartments;
@@ -126,6 +131,14 @@ export class DepartmentEntity extends BaseTenantEntity {
 
   set dnaWritingStylePromptId(value: IDepartmentEntity['dnaWritingStylePromptId']) {
     this.setProperty('dnaWritingStylePromptId', value);
+  }
+
+  get summaryTrigger(): IDepartmentEntity['summaryTrigger'] {
+    return this._summaryTrigger;
+  }
+
+  set summaryTrigger(value: IDepartmentEntity['summaryTrigger']) {
+    this.setProperty('summaryTrigger', value);
   }
 
   get promptConfig(): IDepartmentEntity['promptConfig'] {

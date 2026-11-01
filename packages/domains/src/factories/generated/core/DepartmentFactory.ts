@@ -19,6 +19,7 @@ export interface CreateDepartmentProps extends BaseEntityFactoryCreateProps {
   newPatientPromptId?: IDepartmentEntity['newPatientPromptId'];
   revisitPromptId?: IDepartmentEntity['revisitPromptId'];
   dnaWritingStylePromptId?: IDepartmentEntity['dnaWritingStylePromptId'];
+  summaryTrigger?: IDepartmentEntity['summaryTrigger'];
   promptConfig?: IDepartmentEntity['promptConfig'];
 
   createdAt?: IDepartmentEntity['createdAt'];
@@ -55,6 +56,7 @@ export class DepartmentFactory {
       newPatientPromptId: props.newPatientPromptId ?? null,
       revisitPromptId: props.revisitPromptId ?? null,
       dnaWritingStylePromptId: props.dnaWritingStylePromptId ?? null,
+      summaryTrigger: props.summaryTrigger ?? null,
       promptConfig: props.promptConfig ?? null,
     });
   }
