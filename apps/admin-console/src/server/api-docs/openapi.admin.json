@@ -91614,7 +91614,7 @@
     },
     "/api/v1/notifications/stream": {
       "get": {
-        "description": "Server-Sent Events, one frame per change: `{type: \"created\"|\"read\"|\"read_all\", userId, id?, category?, consultationId?, unread}`. Frames carry ids, the category and the unread count only, never content. Authenticated with the service-account token.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:notification:inbox:read`).\n\n**API key scopes** — `notification:inbox:read`.\n\n**Abilities** — `read:Notification`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Server-Sent Events, one frame per change: `{type: \"created\"|\"read\"|\"read_all\"|\"expired\", userId, id?, read?, category?, consultationId?, unread}` (`read` is set on a \"read\" frame; \"expired\" follows a retention sweep). Frames carry ids, the category and the unread count only, never content. Authenticated with the service-account token.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:notification:inbox:read`).\n\n**API key scopes** — `notification:inbox:read`.\n\n**Abilities** — `read:Notification`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "NotificationInboxController_streamTenant",
         "parameters": [],
         "responses": {
@@ -91668,7 +91668,7 @@
     },
     "/api/v1/notifications/stream/{userId}": {
       "get": {
-        "description": "Server-Sent Events, one frame per change to that user's inbox: `{type: \"created\"|\"read\"|\"read_all\", userId, id?, category?, consultationId?, unread}`. Accepts `Authorization: Bearer <jwt>` (`:userId` is `me` or the caller`s own id), an API key (its bound user), or a single-use `?ticket=<ticket>` from `POST /auth/stream-ticket` with scope `user_notifications:<userId>`. A service account streams `GET notifications/stream` instead.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:notification:inbox:read`).\n\n**API key scopes** — `notification:inbox:read`.\n\n**Abilities** — `read:Notification`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Server-Sent Events, one frame per change to that user's inbox: `{type: \"created\"|\"read\"|\"read_all\"|\"expired\", userId, id?, read?, category?, consultationId?, unread}` (`read` is set on a \"read\" frame; \"expired\" follows a retention sweep). Accepts `Authorization: Bearer <jwt>` (`:userId` is `me` or the caller`s own id), an API key (its bound user), or a single-use `?ticket=<ticket>` from `POST /auth/stream-ticket` with scope `user_notifications:<userId>`. A service account streams `GET notifications/stream` instead.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:notification:inbox:read`).\n\n**API key scopes** — `notification:inbox:read`.\n\n**Abilities** — `read:Notification`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "NotificationInboxController_streamUser",
         "parameters": [
           {

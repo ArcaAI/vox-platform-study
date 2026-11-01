@@ -128,7 +128,7 @@ export class NotificationInboxController {
   @ApiOperation({
     summary: 'Stream every notification event of the working tenant via SSE (service accounts only)',
     description:
-      'Server-Sent Events, one frame per change: `{type: "created"|"read"|"read_all", userId, id?, category?, consultationId?, unread}`. ' +
+      'Server-Sent Events, one frame per change: `{type: "created"|"read"|"read_all"|"expired", userId, id?, read?, category?, consultationId?, unread}` (`read` is set on a "read" frame; "expired" follows a retention sweep). ' +
       'Frames carry ids, the category and the unread count only, never content. Authenticated with the service-account token.',
   })
   @ApiResponse({ status: 403, description: 'Not a service account (a human token or an API key).' })
@@ -151,7 +151,7 @@ export class NotificationInboxController {
   @ApiOperation({
     summary: "Stream one user's notification events via SSE",
     description:
-      'Server-Sent Events, one frame per change to that user\'s inbox: `{type: "created"|"read"|"read_all", userId, id?, category?, consultationId?, unread}`. ' +
+      'Server-Sent Events, one frame per change to that user\'s inbox: `{type: "created"|"read"|"read_all"|"expired", userId, id?, read?, category?, consultationId?, unread}` (`read` is set on a "read" frame; "expired" follows a retention sweep). ' +
       'Accepts `Authorization: Bearer <jwt>` (`:userId` is `me` or the caller`s own id), an API key (its bound user), or a single-use ' +
       '`?ticket=<ticket>` from `POST /auth/stream-ticket` with scope `user_notifications:<userId>`. A service account streams `GET notifications/stream` instead.',
   })
