@@ -16,7 +16,8 @@
  *     with workflowSlug: 400 `CAPTURE_GROUP_INVALID` (body `code`).
  *   - a duplicate micId in a live group: 400 `CAPTURE_GROUP_INVALID` at start (docs: "repeat a micId"),
  *     and possibly already at create; the spec accepts either point but requires the code.
- *   - > stt.captureGroup.maxMicrophones (default 3): 400 `CAPTURE_GROUP_TOO_LARGE` at start.
+ *   - > stt.captureGroup.maxMicrophones (default 3): 400 `CAPTURE_GROUP_TOO_LARGE` at session create
+ *     (verified live 2026-11-01: the 4th member's create is refused; it never reaches start).
  *   - start { sessionIds, sessionId }: 400 `START_SESSION_TARGET_CONFLICT`.
  *   - start with a foreign / unknown id: 404 (controller throws NotFoundException).
  *   - stop of a group with no transcript audio completes (`finalTranscript.state` complete|pending);
@@ -224,7 +225,10 @@ test.describe('TASK-1100 — capture groups (session declare + group start)', ()
   test('an id that is no live session of this tenant + consultation is refused (404), nothing starts', async ({ request }) => {
     const consultationId = await openConsultation(request, doctorToken, adminToken, 'unknown-id');
     const h = { ...bearer(doctorToken), ...lifecycleV2 };
-    const res = await request.post(`/api/v1/consultations/${consultationId}/start`, { headers: h, data: { sessionIds: [randomUUID(), randomUUID()] } });
+    const res = await request.post(`/api/v1/consultations/${consultationId}/start`, {
+      headers: h,
+      data: { sessionIds: [randomUUID(), randomUUID()] },
+    });
     expect([404, 400]).toContain(res.status());
     if (res.status() === 400) expect(await codeOf(res)).toBe('CAPTURE_GROUP_INVALID');
 
@@ -249,16 +253,15 @@ test.describe('TASK-1100 — capture groups (session declare + group start)', ()
     test.setTimeout(90_000);
     const consultationId = await openConsultation(request, doctorToken, adminToken, 'too-large');
     const groupId = newGroupId();
-    const ids: string[] = [];
-    for (const mic of ['mic-1', 'mic-2', 'mic-3', 'mic-4']) {
-      ids.push((await groupedSession(request, consultationId, groupId, mic, 'OTHER')).sessionId);
+    // The cap is enforced at session CREATE (the 4th member is refused before it exists), not
+    // deferred to start: three members are admitted, the fourth is 400 CAPTURE_GROUP_TOO_LARGE.
+    for (const mic of ['mic-1', 'mic-2', 'mic-3']) {
+      await groupedSession(request, consultationId, groupId, mic, 'OTHER');
     }
-    const res = await request.post(`/api/v1/consultations/${consultationId}/start`, {
-      headers: { ...bearer(doctorToken), ...lifecycleV2 },
-      data: { sessionIds: ids },
-    });
-    expect(res.status(), await res.text()).toBe(400);
-    expect(await codeOf(res)).toBe('CAPTURE_GROUP_TOO_LARGE');
+    const fourth = await createSession(request, doctorToken, { consultationId, captureGroupId: groupId, micId: 'mic-4', speakerRole: 'OTHER' });
+    if (fourth.status() === 201) openSessions.push(((await fourth.json()) as { sessionId: string }).sessionId);
+    expect(fourth.status(), await fourth.text()).toBe(400);
+    expect(await codeOf(fourth)).toBe('CAPTURE_GROUP_TOO_LARGE');
   });
 
   test('a single-session start behaves exactly as before (no group fields)', async ({ request }) => {
