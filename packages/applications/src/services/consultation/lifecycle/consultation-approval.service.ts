@@ -149,7 +149,11 @@ export class ConsultationApprovalService extends BaseService {
     super(eventEmitter, clsService, ResourceType.Consultation);
   }
 
-  async approve(consultationId: string, options: ApproveOptions): Promise<ConsultationResponse> {
+  /**
+   * `frame` — TASK-1105 (AC-9): extra state the lifecycle frames of this approval carry
+   * (`captureHeld: false` while exclusive capture is on; the lifecycle releases the lease after).
+   */
+  async approve(consultationId: string, options: ApproveOptions, frame: { captureHeld?: boolean } = {}): Promise<ConsultationResponse> {
     const tenantId = this.tenantId;
     if (!tenantId) {
       throw new BadRequestException('Tenant ID is required');
@@ -283,9 +287,9 @@ export class ConsultationApprovalService extends BaseService {
       this.logger.log({ message: 'Late sign-off on an incomplete-closed consultation: reopened, approved and closed', consultationId });
     }
 
-    await this.events.publish(updated, 'approved', { userId: approvedBy });
+    await this.events.publish(updated, 'approved', { userId: approvedBy, ...frame });
     if (lateSignOff) {
-      await this.events.publish(updated, 'closed', { userId: approvedBy });
+      await this.events.publish(updated, 'closed', { userId: approvedBy, ...frame });
     }
     await this.noteSigner.afterSessionSigned({ tenantId, consultation: updated, note, approvedBy, actor });
 

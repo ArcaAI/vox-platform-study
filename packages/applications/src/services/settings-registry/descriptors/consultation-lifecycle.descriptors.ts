@@ -18,6 +18,12 @@ import { CONSULTATION_PIPELINE_CATEGORY } from './consultation-gates.descriptors
 export const CONSULTATION_AUTO_CLOSE_KEY = 'consultation.autoClose';
 export const CONSULTATION_REOPEN_ALLOW_CLOSED_COMPLETE_KEY = 'consultation.reopen.allowClosedComplete';
 export const CONSULTATION_STOP_FINAL_TRANSCRIPT_TIMEOUT_KEY = 'consultation.stop.finalTranscriptTimeoutSeconds';
+/** TASK-1105 (OD-2) — exclusive capture: a second live session's `start` is refused (409 CONSULTATION_CAPTURE_HELD). */
+export const CONSULTATION_CAPTURE_EXCLUSIVE_KEY = 'consultation.capture.exclusive';
+/** TASK-1105 (OD-1) — the capture lease TTL; the WS gateway renews every third of it. */
+export const CONSULTATION_CAPTURE_LEASE_SECONDS_KEY = 'consultation.capture.leaseSeconds';
+/** TASK-1105 (OD-6) — stop is final: `start` from STOPPED with no staged encounter is refused (409 CONSULTATION_STOP_FINAL). */
+export const CONSULTATION_CAPTURE_STOP_IS_FINAL_KEY = 'consultation.capture.stopIsFinal';
 
 export type ConsultationAutoCloseMode = 'idle' | 'daily';
 
@@ -39,6 +45,26 @@ export const CONSULTATION_REOPEN_ALLOW_CLOSED_COMPLETE_DEFAULT = false;
 export const CONSULTATION_STOP_FINAL_TRANSCRIPT_TIMEOUT_DEFAULT_SECONDS = 30;
 const STOP_TIMEOUT_MIN_SECONDS = 5;
 const STOP_TIMEOUT_MAX_SECONDS = 120;
+
+export const CONSULTATION_CAPTURE_EXCLUSIVE_DEFAULT = false;
+export const CONSULTATION_CAPTURE_STOP_IS_FINAL_DEFAULT = false;
+/** ≥ 2 × the default WS resume grace (15 s), so a reconnect inside the grace never loses the lease. */
+export const CONSULTATION_CAPTURE_LEASE_SECONDS_DEFAULT = 45;
+export const CONSULTATION_CAPTURE_LEASE_SECONDS_MIN = 20;
+export const CONSULTATION_CAPTURE_LEASE_SECONDS_MAX = 300;
+
+/** The reason a value is not a usable lease length, or `undefined` when it is one. */
+export function captureLeaseSecondsProblem(value: unknown): string | undefined {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < CONSULTATION_CAPTURE_LEASE_SECONDS_MIN ||
+    value > CONSULTATION_CAPTURE_LEASE_SECONDS_MAX
+  ) {
+    return `must be a whole number of seconds from ${CONSULTATION_CAPTURE_LEASE_SECONDS_MIN} to ${CONSULTATION_CAPTURE_LEASE_SECONDS_MAX}`;
+  }
+  return undefined;
+}
 
 const DAILY_AT_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -126,5 +152,57 @@ export const CONSULTATION_LIFECYCLE_SETTINGS: SettingDescriptor[] = [
         return `must be a whole number of seconds from ${STOP_TIMEOUT_MIN_SECONDS} to ${STOP_TIMEOUT_MAX_SECONDS}`;
       }
     },
+  },
+  {
+    key: CONSULTATION_CAPTURE_EXCLUSIVE_KEY,
+    tier: 'global-kv',
+    dataType: 'boolean',
+    sensitivity: 'internal',
+    maxScope: 'tenant',
+    editableBy: 'GlobalSetting',
+    failMode: 'open-to-default',
+    category: CONSULTATION_PIPELINE_CATEGORY,
+    label: 'Exclusive capture (one recording device at a time)',
+    description:
+      'When on, only one live recording session (or one multi-microphone capture group) may capture a consultation at a time. ' +
+      'A start from another tab or device is refused with 409 CONSULTATION_CAPTURE_HELD until the holder stops, closes or ' +
+      'approves, its lease lapses, or the caller retries with takeover. Pause, stop and close are never refused. Off by ' +
+      'default: the newest recording session simply replaces the previous one.',
+    default: CONSULTATION_CAPTURE_EXCLUSIVE_DEFAULT,
+  },
+  {
+    key: CONSULTATION_CAPTURE_LEASE_SECONDS_KEY,
+    tier: 'global-kv',
+    dataType: 'number',
+    sensitivity: 'internal',
+    maxScope: 'system',
+    editableBy: 'GlobalSetting',
+    globalOnly: true,
+    failMode: 'open-to-default',
+    category: CONSULTATION_PIPELINE_CATEGORY,
+    label: 'Exclusive capture: lease length (seconds)',
+    description:
+      'How long the exclusive capture lease outlives its last renewal. The recording socket renews it every third of this ' +
+      'while it is open or reconnecting, so a crashed tab frees the consultation after at most this long. Keep it at least ' +
+      'twice the STT WS resume grace window (sttStreaming.resumeGraceMs), or a reconnecting holder can lose the capture. ' +
+      'Whole seconds, 20 to 300. Default 45.',
+    default: CONSULTATION_CAPTURE_LEASE_SECONDS_DEFAULT,
+    validate: captureLeaseSecondsProblem,
+  },
+  {
+    key: CONSULTATION_CAPTURE_STOP_IS_FINAL_KEY,
+    tier: 'global-kv',
+    dataType: 'boolean',
+    sensitivity: 'internal',
+    maxScope: 'tenant',
+    editableBy: 'GlobalSetting',
+    failMode: 'open-to-default',
+    category: CONSULTATION_PIPELINE_CATEGORY,
+    label: 'Stop is final',
+    description:
+      'When on, a stopped recording cannot be started again for the same encounter: start answers 409 ' +
+      'CONSULTATION_STOP_FINAL. Opening the consultation again (the next encounter) or reopening a closed consultation are ' +
+      'still allowed. Off by default: start after stop continues the same encounter.',
+    default: CONSULTATION_CAPTURE_STOP_IS_FINAL_DEFAULT,
   },
 ];

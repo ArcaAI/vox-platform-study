@@ -2,7 +2,14 @@ import { Inject, Injectable, Logger, Optional, type MessageEvent } from '@nestjs
 import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import type { Observable } from 'rxjs';
-import type { ConsultationClosedReason, ConsultationProcessing, ConsultationStatus, LifecycleEvent, LifecycleEventType } from '@arcaai/types';
+import {
+  CAPTURE_LIFECYCLE_EVENT_TYPES,
+  type ConsultationClosedReason,
+  type ConsultationProcessing,
+  type ConsultationStatus,
+  type LifecycleEvent,
+  type LifecycleEventType,
+} from '@arcaai/types';
 import { ResourceType, SysEventType } from '@arcaai/domains';
 import { BaseService } from '../../../common';
 import { sseFromRedisChannel } from '../../../common/sse/redis-channel-sse';
@@ -52,6 +59,12 @@ return 1
 
 const REPLAY_SCRIPT = `return redis.call('LRANGE', KEYS[1], 0, -1)`;
 
+/**
+ * TASK-1105 — capture-ownership frames are SSE-only: no lifecycle sys-event (owner PB-2: they never
+ * reach webhooks; a takeover is audited by its own `captureTakeover` sys-event instead).
+ */
+const CAPTURE_EVENT_TYPES: ReadonlySet<string> = new Set(CAPTURE_LIFECYCLE_EVENT_TYPES);
+
 /** The consultation fields a lifecycle frame reports. */
 export interface LifecycleSubject {
   id: string;
@@ -94,7 +107,7 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
   async publish(
     subject: LifecycleSubject,
     type: LifecycleEventType,
-    extras: { encounterSeq?: number; userId?: string; noticeId?: string } = {},
+    extras: { encounterSeq?: number; userId?: string; noticeId?: string; captureHeld?: boolean } = {},
   ): Promise<LifecycleEvent> {
     // TASK-1050 — `noticeId` is a POINTER (a guardrail hold's notice), never content: the frame
     // stays state-only and the client reads the notice by id (`GET consultations/:id/guardrail-notices`).
@@ -106,6 +119,8 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
       ...(subject.processingReason ? { processingReason: subject.processingReason } : {}),
       ...(subject.closedReason ? { closedReason: subject.closedReason as ConsultationClosedReason } : {}),
       encounterSeq: extras.encounterSeq ?? subject.currentEncounterSeq,
+      // TASK-1105 (AC-9) — only while exclusive capture is on; absent, the frame is unchanged.
+      ...(extras.captureHeld !== undefined ? { captureHeld: extras.captureHeld } : {}),
       version: subject.version,
       ...(extras.noticeId ? { noticeId: extras.noticeId } : {}),
       at: new Date().toISOString(),
@@ -134,9 +149,39 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
         error: error instanceof Error ? error.message : String(error),
       });
     }
-    this.broadcastLifecycle(event);
+    if (!CAPTURE_EVENT_TYPES.has(type)) {
+      this.broadcastLifecycle(event);
+    }
 
     return event;
+  }
+
+  /**
+   * TASK-1105 (OD-5) — the audit row of a capture takeover: one `Consultation` sys-event,
+   * `data.action = 'captureTakeover'`, ids only. The actor (the credential that took over) is
+   * stamped from the request by `broadcastSysEvent`. Best-effort, like every publish.
+   */
+  auditCaptureTakeover(subject: LifecycleSubject, ids: { sessionIds: readonly string[]; replacedSessionIds: readonly string[] }): void {
+    try {
+      this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+        resourceId: subject.id,
+        resourceType: ResourceType.Consultation,
+        createdAt: new Date(),
+        data: {
+          action: 'captureTakeover',
+          status: subject.status,
+          encounterSeq: subject.currentEncounterSeq,
+          sessionIds: [...ids.sessionIds],
+          replacedSessionIds: [...ids.replacedSessionIds],
+        },
+      });
+    } catch (error) {
+      this.logger.warn({
+        message: 'Capture takeover audit not broadcast (best-effort, the takeover stands)',
+        consultationId: subject.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   /**
@@ -152,7 +197,9 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
     if (event.seq > 0) {
       await this.pushFrame(payload.consultationId, event);
     }
-    this.broadcastLifecycle(event);
+    if (!CAPTURE_EVENT_TYPES.has(event.type)) {
+      this.broadcastLifecycle(event);
+    }
   }
 
   /** Buffered frames with `seq > since` (all of them when `since` is absent), oldest first. */

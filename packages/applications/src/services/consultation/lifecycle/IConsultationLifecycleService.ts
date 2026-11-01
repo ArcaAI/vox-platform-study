@@ -1,4 +1,5 @@
-import type { CaptureState, ConsultationProcessing, GuardrailHoldResolution, StopResult } from '@arcaai/types';
+import type { CaptureState, ConsultationCaptureView, ConsultationProcessing, GuardrailHoldResolution, StopResult } from '@arcaai/types';
+import type { CapturePrincipal } from '../capture-lock/consultation-capture-lock.interface';
 import type { ConsultationResponse } from '../consultation/dto/consultation.response';
 
 /** Who is acting, as resolved by the controller (human JWT, API key, or service account). */
@@ -38,6 +39,18 @@ export interface StartCaptureOptions {
    * a sibling of the started group is never superseded.
    */
   supersedeByDurableBinding?: boolean;
+  /**
+   * TASK-1105 (OD-5) — take the exclusive capture over from a different live holder. Only read
+   * while the tenant's `consultation.capture.exclusive` is on. The caller has already passed
+   * `verifyConsultationOwnership`.
+   */
+  takeover?: boolean;
+  /**
+   * TASK-1105 (OD-4, AC-11) — the CREDENTIAL principal starting the capture (the controller's
+   * `ClinicalCaller` class + principal id). Absent ⇒ read from the request (service account, then
+   * API key, then the human JWT).
+   */
+  capturePrincipal?: CapturePrincipal;
 }
 
 /**
@@ -46,7 +59,13 @@ export interface StartCaptureOptions {
  * 409 `CONSULTATION_TRANSITION_ILLEGAL`.
  */
 export abstract class IConsultationLifecycleService {
-  /** A group start (`sttSessionIds`) answers `CaptureState` with the `CaptureGroupStartEcho` fields (`sessionIds`, `captureGroupId`). */
+  /**
+   * A group start (`sttSessionIds`) answers `CaptureState` with the `CaptureGroupStartEcho` fields (`sessionIds`, `captureGroupId`).
+   *
+   * TASK-1105 — two opt-in refusals, both before anything is written: 409 `CONSULTATION_STOP_FINAL`
+   * (`consultation.capture.stopIsFinal`, STOPPED with no staged encounter) and 409
+   * `CONSULTATION_CAPTURE_HELD` (`consultation.capture.exclusive`, another live holder, no `takeover`).
+   */
   abstract start(consultationId: string, options?: StartCaptureOptions): Promise<CaptureState>;
   /**
    * `guardrail_hold`: capture stopped by a guardrail block (TASK-1050 §9.7.5) — recorded as the transition reason,
@@ -57,6 +76,12 @@ export abstract class IConsultationLifecycleService {
     consultationId: string,
     options?: { reason?: 'user' | 'stale_recording' | 'guardrail_hold'; noticeId?: string },
   ): Promise<CaptureState>;
+  /**
+   * TASK-1105 (AC-9) — the capture lease as the reader sees it, for `GET consultations/:id`
+   * `capture`. `undefined` while exclusive capture is off (the field is then absent), or when the
+   * lease cannot be read. 404 for another tenant's consultation.
+   */
+  abstract captureView(consultationId: string, options?: { capturePrincipal?: CapturePrincipal }): Promise<ConsultationCaptureView | undefined>;
   /** Idempotent on STOPPED: returns the current `finalTranscript` state. */
   abstract stop(consultationId: string, options?: { waitForFinal?: boolean }): Promise<StopResult>;
   /**

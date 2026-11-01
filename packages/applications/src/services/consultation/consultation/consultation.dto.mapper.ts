@@ -9,6 +9,7 @@ import { ContextDtoMapper } from '../context/context.dto.mapper';
 import { EncounterDtoMapper, type EncounterLike } from '../encounter/encounter.dto.mapper';
 import type { ConsultationLifecycleView } from '../encounter/lifecycle-view';
 import type { ConsultationNoteSyncResponse } from '../external-sync/dto/external-sync.dto';
+import type { ConsultationCaptureView } from '@arcaai/types';
 
 const VISIT_TYPE_KEYS: ReadonlySet<string> = new Set(['new-visit', 'revisit']);
 
@@ -105,6 +106,17 @@ export class ConsultationDtoMapper {
    */
   static withNoteSync(responses: ConsultationResponse[], bySync: ReadonlyMap<string, ConsultationNoteSyncResponse>): ConsultationResponse[] {
     return responses.map((response) => ({ ...response, noteSync: bySync.get(response.id) ?? null }));
+  }
+
+  /**
+   * TASK-1105 (AC-9) — `capture`, the exclusive-capture lease as the reader sees it
+   * (`IConsultationLifecycleService.captureView`). `undefined` (exclusive off, or the lease
+   * unreadable) leaves the response unchanged, without the key.
+   */
+  static withCapture(response: ConsultationResponse, view: ConsultationCaptureView | undefined): ConsultationResponse {
+    if (view === undefined) return response;
+    response.capture = { ...view };
+    return response;
   }
 
   /**

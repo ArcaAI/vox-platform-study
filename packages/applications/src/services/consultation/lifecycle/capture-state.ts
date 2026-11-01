@@ -17,6 +17,14 @@ export function toCaptureState(entity: ConsultationEntity, sessionId?: string): 
 }
 
 /**
+ * TASK-1105 (AC-9) — `state` with `captureHeld` while exclusive capture is on; `undefined` (off)
+ * returns it unchanged, so the pre-TASK-1105 shape is kept byte for byte.
+ */
+export function withCaptureHeld<T extends CaptureState>(state: T, captureHeld: boolean | undefined): T {
+  return captureHeld === undefined ? state : { ...state, captureHeld };
+}
+
+/**
  * TASK-1072 — the `Consultation.metadata` key a guardrail hold sets when IT paused a RECORDING
  * consultation (`pause({ reason: 'guardrail_hold' })`), so the hold's release resumes the capture it
  * stopped. Any `start` clears it; a clinician's own pause never sets it.

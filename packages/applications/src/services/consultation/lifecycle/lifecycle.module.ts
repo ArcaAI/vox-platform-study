@@ -17,6 +17,7 @@ import { LazySessionNoteSigner } from './lazy-session-note-signer';
 import { SESSION_NOTE_SIGNER } from './session-note-signer';
 import { TranscriptRecordServiceModule } from '../transcript-record/transcript-record.service.module';
 import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module';
+import { ConsultationCaptureLockModule } from '../capture-lock/consultation-capture-lock.module';
 
 /**
  * The lifecycle GATE on its own (content lock, activity clock, processing axis) plus the event
@@ -63,6 +64,8 @@ export class ConsultationLifecycleGateModule {}
     ConsentServiceModule,
     // TASK-1101 — a manual-mode stop settles IDLE + TRANSCRIPT_READY.
     SummaryTriggerModule,
+    // TASK-1105 — the exclusive capture lease (claim on start, release on stop / close / approve).
+    ConsultationCaptureLockModule,
   ],
   providers: [
     ConsultationApprovalService,
@@ -71,6 +74,6 @@ export class ConsultationLifecycleGateModule {}
     { provide: SESSION_NOTE_SIGNER, useExisting: LazySessionNoteSigner },
     { provide: IConsultationLifecycleServiceToken, useExisting: ConsultationLifecycleService },
   ],
-  exports: [IConsultationLifecycleServiceToken, ConsultationLifecycleService, ConsultationLifecycleGateModule],
+  exports: [IConsultationLifecycleServiceToken, ConsultationLifecycleService, ConsultationLifecycleGateModule, ConsultationCaptureLockModule],
 })
 export class ConsultationLifecycleModule {}
