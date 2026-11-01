@@ -15,6 +15,7 @@ import { ContextServiceModule } from '../context/context.service.module';
 import { ConsultationEncounterServiceModule } from '../encounter/consultation-encounter.service.module';
 import { ConsultationLifecycleModule } from '../lifecycle/lifecycle.module';
 import { EffectiveDepartmentServiceModule } from '../effective-department/effective-department.service.module';
+import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module';
 
 @Module({
   // EffectiveSettingsModule resolves the
@@ -22,6 +23,8 @@ import { EffectiveDepartmentServiceModule } from '../effective-department/effect
   // ConsultationWorkflowDispatchServiceModule supplies the optional
   // IConsultationWorkflowDispatchService that `getOrCreate` calls on create.
   imports: [
+    // TASK-1101 — the summary trigger stamped at open.
+    SummaryTriggerModule,
     // The episode encounters and the lifecycle commands the deprecated methods delegate to.
     ConsultationEncounterServiceModule,
     ConsultationLifecycleModule,

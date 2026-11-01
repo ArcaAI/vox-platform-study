@@ -49,7 +49,7 @@ import {
 } from '@arcaai/domains';
 import { OptimisticConcurrencyException } from '@arcaai/exceptions';
 import { sttFinalRedisKey } from '../transcript-record/transcript-record.keys';
-import { NOTE_BEFORE_FINAL_TTL_SECONDS, noteBeforeFinalKey } from '../workflow-dispatch/encounter-refinalize';
+import { NOTE_BEFORE_FINAL_TTL_SECONDS, noteBeforeFinalKey, refinalizeStateKey } from '../workflow-dispatch/encounter-refinalize';
 import { attachSegmentEvidence, extractAndStripSegmentCitationMarkers, type SegmentOffsetRef } from '../lib/transcript-segments';
 import { HarnessAuditService } from '../../harness-audit';
 // Imported from the leaf modules rather than the package barrel: the barrel
@@ -166,6 +166,7 @@ import {
 } from '../../guardrail-notice/guardrail-hold.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
 import { NOTE_READY_REASON } from '../lifecycle/legacy-status-projection';
+import { ISummaryTriggerService, TRANSCRIPT_READY_REASON } from '../summary-trigger/summary-trigger';
 import { noteComposedSystem, styleReferenceBackground } from './note-plan-governance';
 
 /**
@@ -515,6 +516,11 @@ export class HarnessInternalService extends BaseService {
     @Optional()
     @Inject(IWritingStyleResolutionService)
     private readonly writingStyles?: Pick<IWritingStyleResolutionService, 'resolveWritingStyle'>,
+    // TASK-1101 (AC-8) — a manual-mode governed run whose handoff was never released ended at its
+    // ceiling: that is "no note requested", not a failed note. Unwired ⇒ the pre-1101 FAILED settle.
+    @Optional()
+    @Inject(ISummaryTriggerService)
+    private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual' | 'isReleased'>,
   ) {
     super(eventEmitter as EventEmitter2, cls, ResourceType.Consultation);
   }
@@ -1257,6 +1263,27 @@ export class HarnessInternalService extends BaseService {
         return { transitioned: false, status: consultation.status };
       }
 
+      // TASK-1101 (AC-8) — manual mode: the run was held at its live handoff and nobody requested the
+      // note before the ceiling. The consultation is where the stop left it — transcript ready, no note
+      // — and the marker (stamped above) lets the next request supersede the ended run.
+      if (await this.heldHandoffExpired(consultation, input.runId)) {
+        if (
+          this.lifecycleGate &&
+          consultation.processing === ConsultationProcessing.IDLE &&
+          consultation.processingReason !== TRANSCRIPT_READY_REASON
+        ) {
+          await this.lifecycleGate.setProcessing(consultation.id, ConsultationProcessing.IDLE, TRANSCRIPT_READY_REASON);
+        }
+        this.logger.log({
+          message:
+            'Governed run ended while held for a note request (manual summary trigger) — no note was requested; processing stays TRANSCRIPT_READY',
+          consultationId,
+          runId: input.runId,
+          runStatus: input.status,
+        });
+        return { transitioned: false, status: consultation.status };
+      }
+
       // TASK-1045 — a consultation the note path already FAILED by name (`NOTE_INPUT_EXCEEDS_CONTEXT`
       // at the handoff) keeps that reason: the run's own reason is downstream of it and less specific.
       const keptReason = consultation.processing === ConsultationProcessing.FAILED ? consultation.processingReason || null : null;
@@ -1318,6 +1345,18 @@ export class HarnessInternalService extends BaseService {
 
       return { transitioned: true, status: consultation.status, processing: ConsultationProcessing.FAILED };
     });
+  }
+
+  /**
+   * TASK-1101 — a STOPPED manual-mode consultation whose governing run was never released for its
+   * current transcript state: the run waited at the handoff and the ceiling expired.
+   */
+  private async heldHandoffExpired(consultation: ConsultationEntity, runId: string): Promise<boolean> {
+    if (!this.summaryTrigger || consultation.status !== ConsultationStatus.STOPPED) return false;
+    if (!(await this.summaryTrigger.isManual(consultation))) return false;
+    const found = await this.contextItemRepository.findFullTranscript(consultation.id);
+    const stateKey = found && found.consultationId === consultation.id ? refinalizeStateKey(found) : 'none';
+    return !(await this.summaryTrigger.isReleased(consultation, { stateKey, runId }));
   }
 
   /**

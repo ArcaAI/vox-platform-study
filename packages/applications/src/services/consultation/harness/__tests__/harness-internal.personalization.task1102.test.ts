@@ -189,8 +189,9 @@ function build(options: BuildOptions = {}) {
     expectedNoteTemplates,
     undefined, // userRepository
   ];
-  // TASK-1102 — the writing-style resolver is the trailing dependency.
-  expect(positional.length).toBe(HarnessInternalService.length - 1);
+  // TASK-1102 — the writing-style resolver; TASK-1101 appended the summary-trigger resolver after it
+  // (left unwired here: the pre-1101 settle).
+  expect(positional.length).toBe(HarnessInternalService.length - 2);
   positional.push(options.wired === false ? undefined : writingStyles);
   const service = new (HarnessInternalService as unknown as new (...args: unknown[]) => HarnessInternalService)(...positional);
   return { service, contextItemRepository, summaryMetaRepository, promptAssemblyService, writingStyles, resolver, dnaReportRepository };

@@ -24,9 +24,12 @@ import { ConsultationWorkflowDispatchServiceModule } from '../workflow-dispatch/
 import { TenantLockModule } from '../../tenant-checkpoint/lock/tenant-lock.module';
 import { ConsultationLifecycleGateModule } from '../lifecycle/lifecycle.module';
 import { ContextMedicalJudgeServiceModule } from '../../guardrail-context-judge/context-medical-judge.service.module';
+import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module';
 
 @Module({
   imports: [
+    // TASK-1101 — a manual-mode session final starts no note (auto-pipeline handler).
+    SummaryTriggerModule,
     // The processing axis for the auto-pipeline handler.
     ConsultationLifecycleGateModule,
     TenantLockModule,

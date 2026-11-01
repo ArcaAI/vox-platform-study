@@ -243,6 +243,8 @@ import {
   type WorkflowTier,
 } from '../../personalization/contracts';
 import { readWorkflowTier } from '../workflow-dispatch/workflow-tier-marker';
+import { refinalizeStateKey } from '../workflow-dispatch/encounter-refinalize';
+import { ISummaryTriggerService, SUMMARY_TRIGGER_MANUAL_PENDING_REASON } from '../summary-trigger/summary-trigger';
 import { dnaStyleReportIdOf, resolveWritingStyleThroughChain } from '../workflow-dispatch/refinalize-start-context';
 import {
   DEFAULT_LIVE_TOOL_PLAN,
@@ -2320,6 +2322,11 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     @Inject(IWritingStyleResolutionService)
     private readonly writingStyles?: Pick<IWritingStyleResolutionService, 'resolveWritingStyle'>,
     @Optional() @Inject(DnaHouseStyleRepository) private readonly houseStyleRepository?: DnaHouseStyleRepository,
+    // TASK-1101 (AC-5, OD-3a) — a STOPPED manual-mode consultation holds its governed handoff until a
+    // summary request releases the current transcript state. Unwired ⇒ STOPPED is ended (pre-1101).
+    @Optional()
+    @Inject(ISummaryTriggerService)
+    private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual' | 'isReleased'>,
   ) {
     this.nlpServiceUrl = this.configService.get<string>('NLP_URL') ?? 'http://localhost:8864';
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -9929,6 +9936,11 @@ return 0`;
     // first recording's note on the spot.
     const stillLive = consultation !== null && LIVE_CAPTURE_STATUSES.has(String(consultation.status ?? ''));
     if (stillLive || (await this.isHandoffPending(consultationId))) return { ended: false, outputs: {}, context: {} };
+    // TASK-1101 (AC-5) — manual mode: the stop finalised the transcript only. The run waits, declared
+    // as such, until a summary request releases this transcript state (OD-3a; its 2 h ceiling still applies).
+    if (consultation && (await this.heldForSummaryRequest(consultation, runId))) {
+      return { ended: false, outputs: {}, context: {}, pendingReason: SUMMARY_TRIGGER_MANUAL_PENDING_REASON };
+    }
 
     // Capture is over and no usable record exists — the owner's pod went away, or the stop reached
     // an instance that never held the session, or the only record is an earlier encounter's. Rebuild
@@ -9954,6 +9966,19 @@ return 0`;
       // whenever the live session froze a template, even if the row itself cannot be read.
       context: { ...(await this.resolveHandoffContext(consultation)), ...documentHeadingsContext(record?.documentHeadings) },
     };
+  }
+
+  /**
+   * TASK-1101 — whether a STOPPED manual-mode consultation's handoff is still held: no release names
+   * its current transcript state (the FULL_TRANSCRIPT at its current version; `none` before one exists)
+   * and, when the read carries one, this run.
+   */
+  private async heldForSummaryRequest(consultation: ConsultationEntity, runId?: string): Promise<boolean> {
+    if (!this.summaryTrigger || String(consultation.status) !== 'STOPPED') return false;
+    if (!(await this.summaryTrigger.isManual(consultation))) return false;
+    const found = await this.contextItemRepository?.findFullTranscript(consultation.id);
+    const stateKey = found && found.consultationId === consultation.id ? refinalizeStateKey(found) : 'none';
+    return !(await this.summaryTrigger.isReleased(consultation, { stateKey, ...(runId ? { runId } : {}) }));
   }
 
   /**

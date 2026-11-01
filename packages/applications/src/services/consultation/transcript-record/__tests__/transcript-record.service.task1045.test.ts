@@ -28,6 +28,8 @@ import { sttBatchRunKey, sttFinalRedisKey, sttStreamRunKey } from '../transcript
 import { SttInternalService } from '../../../stt/internal/sttInternal.service';
 import { ContextService } from '../../context/context.service';
 import { SecretsService } from '../../../baseServices/_meta/secrets/SecretsService';
+import { summaryTriggerStub } from '../../summary-trigger/__tests__/summary-trigger.test-stub';
+import { TRANSCRIPT_READY_REASON } from '../../summary-trigger/summary-trigger';
 import type { ISecretsProvider } from '../../../baseServices/_meta/secrets/ISecretsProvider';
 
 const TENANT = '01900000-0000-7000-8000-000000000001';
@@ -79,7 +81,7 @@ interface ConsultationRow {
   version?: number;
 }
 
-function world() {
+function world(opts: { summaryTrigger?: unknown } = {}) {
   const items = new Map<string, ContextItemEntity>();
   const versions: ContextItemVersionEntity[] = [];
   const consultation: ConsultationRow = {
@@ -168,7 +170,8 @@ function world() {
       consultation.segmentSeqHead += count;
       return { first: consultation.segmentSeqHead - count + 1, last: consultation.segmentSeqHead };
     }),
-    setProcessing: vi.fn(async (_id: string, processing: string, options: { prior?: string | null } = {}) => {
+    setProcessing: vi.fn(async (_id: string, processing: string, options: { prior?: string | null; onlyIfProcessing?: string } = {}) => {
+      if (options.onlyIfProcessing !== undefined && consultation.processing !== options.onlyIfProcessing) return false;
       consultation.processing = processing;
       if (options.prior !== undefined) consultation.processingPrior = options.prior;
       return true;
@@ -213,6 +216,7 @@ function world() {
     redis as any,
     uow as any,
     encounterRepository as any,
+    opts.summaryTrigger as any,
   );
 
   return {
@@ -358,6 +362,21 @@ describe('TranscriptRecordService.ingestSegments', () => {
 // FULL_TRANSCRIPT
 // ---------------------------------------------------------------------------
 
+/** The `full transcript` suite's seeding, for a world built with its own options. */
+async function seedSegments(w: ReturnType<typeof world>): Promise<void> {
+  w.jobs.push({ id: 'job-1', streamSessionId: SID, metaData: { recordingOffsetMs: 0 }, tenantId: TENANT });
+  const status = w.consultation.status;
+  w.consultation.status = ConsultationStatus.RECORDING;
+  await w.service.ingestSegments({
+    tenantId: TENANT,
+    consultationId: CID,
+    sttSessionId: SID,
+    audioOffsetMs: 0,
+    segments: [seg(0, 'hello there', 0, 'doctor'), seg(1, 'my knee hurts', 1000, 'patient')],
+  });
+  w.consultation.status = status;
+}
+
 describe('TranscriptRecordService full transcript', () => {
   let w: ReturnType<typeof world>;
   beforeEach(async () => {
@@ -467,6 +486,31 @@ describe('TranscriptRecordService full transcript', () => {
       });
       const order = emitted(w);
       expect(order.indexOf(ConsultationPipelineEvent.LifecycleChanged)).toBeLessThan(order.indexOf(ConsultationPipelineEvent.TranscriptionCreated));
+    });
+
+    it('TASK-1101 — manual mode: restores IDLE + TRANSCRIPT_READY in a compare-and-set and announces the reason', async () => {
+      const manual = world({ summaryTrigger: summaryTriggerStub('manual') });
+      Object.assign(manual.consultation, { status: ConsultationStatus.STOPPED, processing: 'FINALIZING_TRANSCRIPT', processingPrior: null, version: 3 });
+      await seedSegments(manual);
+      await manual.service.onSessionFinal({ tenantId: TENANT, consultationId: CID, sttSessionId: SID });
+
+      expect(manual.consultationRepository.setProcessing).toHaveBeenCalledWith(CID, 'IDLE', {
+        prior: null,
+        reason: TRANSCRIPT_READY_REASON,
+        onlyIfProcessing: 'FINALIZING_TRANSCRIPT',
+      });
+      const frame = manual.emitter.emit.mock.calls.find((c) => c[0] === ConsultationPipelineEvent.LifecycleChanged)?.[1] as {
+        event: Record<string, unknown>;
+      };
+      expect(frame.event).toMatchObject({ type: 'transcript_final', processing: 'IDLE', processingReason: TRANSCRIPT_READY_REASON });
+    });
+
+    it('TASK-1101 — auto_on_stop: the restore is unchanged (no reason)', async () => {
+      const auto = world({ summaryTrigger: summaryTriggerStub('auto_on_stop') });
+      Object.assign(auto.consultation, { status: ConsultationStatus.STOPPED, processing: 'FINALIZING_TRANSCRIPT', processingPrior: null, version: 3 });
+      await seedSegments(auto);
+      await auto.service.onSessionFinal({ tenantId: TENANT, consultationId: CID, sttSessionId: SID });
+      expect(auto.consultationRepository.setProcessing).toHaveBeenCalledWith(CID, 'IDLE', { prior: null });
     });
 
     it('restores the processing value the stop replaced', async () => {

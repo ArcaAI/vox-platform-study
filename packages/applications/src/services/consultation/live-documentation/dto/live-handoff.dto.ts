@@ -38,9 +38,10 @@ export class LiveHandoffResponse {
 
   @ApiPropertyOptional({
     description:
-      'Why `ended` is false although capture is over. `NOTE_PLAN_COMPOSING`: the live session handed off, but the note plan is still being composed (it waits for each encounter’s fact ledger). The read waits for it only for a bound well below the harness client timeout, then answers this; the composition finishes in the background and the next poll is answered from the handoff record. Absent on every other answer.',
+      'Why `ended` is false although capture is over. `NOTE_PLAN_COMPOSING`: the live session handed off, but the note plan is still being composed (it waits for each encounter’s fact ledger). The read waits for it only for a bound well below the harness client timeout, then answers this; the composition finishes in the background and the next poll is answered from the handoff record. `SUMMARY_TRIGGER_MANUAL` (TASK-1101): the consultation is stopped, its summary trigger is manual, and no note request has released this transcript state yet; the run keeps polling until one does. Absent on every other answer.',
+    enum: ['NOTE_PLAN_COMPOSING', 'SUMMARY_TRIGGER_MANUAL'],
   })
-  pendingReason?: 'NOTE_PLAN_COMPOSING';
+  pendingReason?: 'NOTE_PLAN_COMPOSING' | 'SUMMARY_TRIGGER_MANUAL';
 
   @ApiProperty({
     description:

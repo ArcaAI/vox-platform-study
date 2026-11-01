@@ -343,4 +343,27 @@ export class ConsultationResponse {
       "The tenant-authored workflow run governing this consultation, or null when the default loop does. Always present. `status` is the PERSISTED vocabulary (RUNNING | COMPLETED | FAILED | CANCELED | TIMED_OUT) — never the interpreter's SUCCEEDED/DEGRADED; `degraded` is a flag on a COMPLETED run; `waitingOn` says what a RUNNING run is parked on.",
   })
   governingRun: GoverningRunSummary | null;
+
+  /**
+   * TASK-1101 — the note trigger fixed on this consultation when it was opened. `manual`: a stop
+   * finalises the transcript only (processing IDLE + `TRANSCRIPT_READY`) and the note is written on
+   * `POST :id/summary/async`. `null` for a consultation opened before the trigger existed; it
+   * follows the department → tenant → platform value in force.
+   */
+  @ApiProperty({
+    nullable: true,
+    type: () => ConsultationSummaryTriggerResponse,
+    description:
+      "When this consultation's note is generated, fixed when it was opened: `manual` (stop finalises the transcript only; processingReason TRANSCRIPT_READY; request the note with POST :id/summary/async) or `auto_on_stop` (the note is written when recording stops), and which tier decided it. Null for a consultation opened before this setting existed; it follows the current department, tenant or platform value.",
+  })
+  summaryTrigger: ConsultationSummaryTriggerResponse | null;
+}
+
+/** TASK-1101 — `ConsultationResponse.summaryTrigger`. */
+export class ConsultationSummaryTriggerResponse {
+  @ApiProperty({ enum: ['manual', 'auto_on_stop'], example: 'manual' })
+  mode: 'manual' | 'auto_on_stop';
+
+  @ApiProperty({ enum: ['department', 'tenant', 'system', 'code-default'], example: 'system' })
+  source: 'department' | 'tenant' | 'system' | 'code-default';
 }
