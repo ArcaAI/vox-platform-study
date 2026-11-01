@@ -77,6 +77,8 @@ describe('RunInspector', () => {
     expect(alert.textContent).toContain('ALL_MODELS_FAILED');
     expect(alert.textContent).toContain('Partial output kept');
     selectTab('Input / Output');
+    expect(document.body.textContent).not.toContain('Subjective');
+    fireEvent.click(screen.getByRole('button', { name: 'Reveal' }));
     expect(screen.getByText(/Subjective: symptoms\./)).toBeTruthy();
     fireEvent.click(within(alert).getByRole('button', { name: 'Open the failing span' }));
     expect(onSelectSpan).toHaveBeenCalledWith('node:agent/a1/c1');

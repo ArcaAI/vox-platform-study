@@ -1,14 +1,15 @@
 'use client';
 
 /**
- * TASK-1114 — the Input / Output tab. Bound inputs are PHI-masked until Reveal; outputs are the
- * run's own result (already on screen in the studio's output pane) and are kept after a failure
- * or cancel, labelled as partial.
+ * TASK-1114 — the Input / Output tab. Bound inputs AND outputs are PHI-masked until the tab's one
+ * Reveal (review PHI-2): text becomes a length placeholder, objects masked JSON. Outputs are kept
+ * after a failure or cancel, labelled as partial.
  */
 import { IconEye, IconEyeOff } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { JsonViewer } from '../json-viewer';
+import { maskText } from '../lib/mask';
 import { descendantsOf } from '../lib/run-trace';
 import type { RunTrace, Span } from '../lib/types';
 
@@ -36,17 +37,18 @@ export function SpanIo({ trace, span }: { trace: RunTrace; span: Span }) {
 
   return (
     <div data-slot="span-io" className="flex flex-col gap-4">
-      <section aria-label="Input" className="flex flex-col gap-2">
+      {inputs.length > 0 || outputs.length > 0 ? (
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-xs font-semibold">Input · bound variables</h4>
-          {inputs.length > 0 ? (
-            <Button type="button" variant="outline" size="xs" onClick={() => setReveal((value) => !value)}>
-              {reveal ? <IconEyeOff aria-hidden /> : <IconEye aria-hidden />}
-              {reveal ? 'Hide' : 'Reveal'}
-            </Button>
-          ) : null}
+          <p className="text-muted-foreground text-xs">{reveal ? 'Values shown as recorded.' : 'Values are masked: they can contain patient information.'}</p>
+          <Button type="button" variant="outline" size="xs" onClick={() => setReveal((value) => !value)}>
+            {reveal ? <IconEyeOff aria-hidden /> : <IconEye aria-hidden />}
+            {reveal ? 'Hide' : 'Reveal'}
+          </Button>
         </div>
-        {inputs.length > 0 ? <JsonViewer value={inputValue} reveal={reveal} label={`${inputs.length} input${inputs.length === 1 ? '' : 's'}`} /> : <p className="text-muted-foreground text-xs">No bound inputs on this span.</p>}
+      ) : null}
+      <section aria-label="Input" className="flex flex-col gap-2">
+        <h4 className="text-xs font-semibold">Input · bound variables</h4>
+        {inputs.length > 0 ? <JsonViewer value={inputValue} reveal={reveal} payload label={`${inputs.length} input${inputs.length === 1 ? '' : 's'}`} /> : <p className="text-muted-foreground text-xs">No bound inputs on this span.</p>}
       </section>
       <section aria-label="Output" className="flex flex-col gap-2">
         <h4 className="text-xs font-semibold">{partial ? 'Output · so far (partial output kept)' : 'Output'}</h4>
@@ -57,9 +59,9 @@ export function SpanIo({ trace, span }: { trace: RunTrace; span: Span }) {
               {output.owner} · {output.field}
             </span>
             {typeof output.value === 'string' ? (
-              <p className="rounded-md border px-3 py-2 text-sm whitespace-pre-wrap break-words">{output.value}</p>
+              <p className="rounded-md border px-3 py-2 text-sm whitespace-pre-wrap break-words">{reveal ? output.value : <span className="text-muted-foreground font-mono text-xs">{maskText(output.value)}</span>}</p>
             ) : (
-              <JsonViewer value={output.value} reveal />
+              <JsonViewer value={output.value} reveal={reveal} payload />
             )}
           </div>
         ))}

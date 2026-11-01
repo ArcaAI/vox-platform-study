@@ -36,11 +36,14 @@ describe('SpanMessages', () => {
     expect(fetchMock.mock.calls[0]![0]).toBe('/api/hope/admin/composed-prompts/cp_1');
     expect(screen.getByText('User')).toBeTruthy();
     expect(screen.getByText('Assistant')).toBeTruthy();
-    expect(screen.getByText('Subjective: symptoms.')).toBeTruthy();
     expect(document.body.textContent).not.toContain('SYSTEM SECRET');
+    expect(document.body.textContent).not.toContain('Subjective');
     expect(screen.getAllByText('••• masked (13 chars)')).toHaveLength(1);
+    expect(screen.getByText('••• masked (21 chars)')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'Reveal' })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Reveal' }));
+    expect(screen.getByText('Subjective: symptoms.')).toBeTruthy();
     expect(screen.getByText('SYSTEM SECRET')).toBeTruthy();
     expect(screen.getByText('USER SECRET')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Hide' })).toBeTruthy();

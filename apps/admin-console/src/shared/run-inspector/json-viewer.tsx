@@ -8,6 +8,8 @@ export interface JsonViewerProps extends Omit<React.ComponentProps<'div'>, 'chil
   value: unknown;
   /** Show the values as they are. Default masked: what is shown is what Copy copies. */
   reveal?: boolean;
+  /** The whole value is payload (its top-level keys are field names): mask every leaf. */
+  payload?: boolean;
   /** Visible caption above the JSON (e.g. `model.response · seq 49`). */
   label?: string;
   /** Show the Copy JSON control (default true). */
@@ -15,8 +17,8 @@ export interface JsonViewerProps extends Omit<React.ComponentProps<'div'>, 'chil
 }
 
 /** Masked, copyable JSON. Copy copies exactly the text shown. */
-export function JsonViewer({ value, reveal = false, label, copyable = true, className, ...props }: JsonViewerProps) {
-  const text = toDisplayJson(value, reveal);
+export function JsonViewer({ value, reveal = false, payload = false, label, copyable = true, className, ...props }: JsonViewerProps) {
+  const text = toDisplayJson(value, reveal, { payload });
   return (
     <div data-slot="json-viewer" className={cn('bg-muted/50 min-w-0 rounded-md border', className)} {...props}>
       {label || copyable ? (

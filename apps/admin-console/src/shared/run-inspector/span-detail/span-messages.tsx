@@ -1,8 +1,9 @@
 'use client';
 
 /**
- * TASK-1114 AC-4 — the Messages tab of a model call: the stored system/user messages (masked until
- * Reveal; opening them is audited server-side) next to the streamed assistant output.
+ * TASK-1114 AC-4 — the Messages tab of a model call: the stored system/user messages (opening them
+ * is audited server-side) next to the streamed assistant output. All three are masked until the
+ * tab's one Reveal (review PHI-2): the assistant output is the model's answer about the patient.
  */
 import { IconEye, IconEyeOff, IconLock, IconFileOff } from '@tabler/icons-react';
 import { useState } from 'react';
@@ -99,15 +100,20 @@ export function SpanMessages({ span }: SpanMessagesProps) {
         </div>
       ) : null}
 
+      {(state === 'ready' && record) || assistant ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-muted-foreground text-xs">
+            {state === 'ready' && record ? 'Exact messages sent to the model, read from the encrypted prompt record. Opening them is audited.' : 'Messages are masked: they can contain patient information.'}
+          </p>
+          <Button type="button" variant="outline" size="xs" onClick={() => setReveal((value) => !value)}>
+            {reveal ? <IconEyeOff aria-hidden /> : <IconEye aria-hidden />}
+            {reveal ? 'Hide' : 'Reveal'}
+          </Button>
+        </div>
+      ) : null}
+
       {state === 'ready' && record ? (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-muted-foreground text-xs">Exact messages sent to the model, read from the encrypted prompt record. Opening them is audited.</p>
-            <Button type="button" variant="outline" size="xs" onClick={() => setReveal((value) => !value)}>
-              {reveal ? <IconEyeOff aria-hidden /> : <IconEye aria-hidden />}
-              {reveal ? 'Hide' : 'Reveal'}
-            </Button>
-          </div>
           <MessageBlock role="System" text={record.system ?? ''} reveal={reveal} />
           <MessageBlock role="User" text={record.user ?? ''} reveal={reveal} />
         </>
@@ -119,7 +125,9 @@ export function SpanMessages({ span }: SpanMessagesProps) {
           {span.status === 'running' ? <Badge variant="secondary">Streaming</Badge> : null}
           {span.model?.response?.finishReason ? <span className="text-muted-foreground text-xs">finish {span.model.response.finishReason}</span> : null}
         </header>
-        <p className="px-3 py-2 text-sm whitespace-pre-wrap break-words">{assistant || <span className="text-muted-foreground text-xs">No output yet.</span>}</p>
+        <p className="px-3 py-2 text-sm whitespace-pre-wrap break-words">
+          {!assistant ? <span className="text-muted-foreground text-xs">No output yet.</span> : reveal ? assistant : <span className="text-muted-foreground font-mono text-xs">{maskText(assistant)}</span>}
+        </p>
       </section>
     </div>
   );
