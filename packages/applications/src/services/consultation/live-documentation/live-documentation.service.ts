@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
+// TASK-1100: one ordering/dedup rule for the live note and the transcript record (lane L4).
+import { mergeMicTimeline, type MicTimelineEntry } from '../transcript-record/mic-timeline';
 import { hostname } from 'node:os';
 import {
   ConflictException,
@@ -1049,142 +1051,8 @@ function segmentKeySessionId(sessionId: string | undefined, segment: LiveTranscr
   return segment?.captureGroupId ? segment.sttSessionId : sessionId;
 }
 
-/**
- * TASK-1100 L7b — what the live merge knows about one capture-group final. The SAME shape as
- * `MicTimelineEntry` in `transcript-record/mic-timeline.ts` (lane L4), so the live note and the
- * transcript record order and de-duplicate one dialogue by one rule.
- */
-interface LiveMicTimelineEntry {
-  id: string;
-  encounterSeq?: number | null;
-  segmentSeq?: number | null;
-  t0Ms?: number | null;
-  t1Ms?: number | null;
-  text: string;
-  captureGroupId?: string;
-  micId?: string;
-  wallStartMs?: number;
-  wallEndMs?: number;
-  levelDbfs?: number;
-}
-
-/**
- * TASK-1100 L7b — a MIRROR of `mergeMicTimeline` (`transcript-record/mic-timeline.ts`, lane L4, not
- * on this lane's base), same signature and same rule, so the orchestrator can replace this function
- * with that import at merge time and delete the mirror below:
- *
- * 1. no grouped entry → input order unchanged;
- * 2. order by `(encounterSeq, wallStartMs, segmentSeq)` within an encounter whose entries all carry a
- *    wall time, else `(encounterSeq, t0Ms, segmentSeq)`;
- * 3. a duplicate = different `micId`s of the same group and encounter, overlap ≥ `overlapRatio` of
- *    the LONGER window, character-Levenshtein similarity ≥ `similarity`;
- * 4. keep the higher `levelDbfs` (missing loses; a tie keeps the lower `segmentSeq`).
- */
-function mergeLiveMicTimeline<T extends LiveMicTimelineEntry>(
-  entries: readonly T[],
-  policy: CrossMicDedupPolicy,
-): { ordered: T[]; duplicateOf: Map<string, string> } {
-  const duplicateOf = new Map<string, string>();
-  if (!entries.some((entry) => entry.captureGroupId)) return { ordered: [...entries], duplicateOf };
-  const ordered = orderLiveMicTimeline(entries);
-  if (!policy.enabled) return { ordered, duplicateOf };
-  for (const bucket of liveMicBuckets(ordered)) suppressLiveMicDuplicates(bucket, policy, duplicateOf);
-  return { ordered: ordered.filter((entry) => !duplicateOf.has(entry.id)), duplicateOf };
-}
-
-function orderLiveMicTimeline<T extends LiveMicTimelineEntry>(entries: readonly T[]): T[] {
-  const encounterOf = (entry: T) => entry.encounterSeq ?? 0;
-  const wallEncounters = new Set<number>();
-  const missingWall = new Set<number>();
-  for (const entry of entries) (entry.wallStartMs === undefined ? missingWall : wallEncounters).add(encounterOf(entry));
-  for (const encounter of missingWall) wallEncounters.delete(encounter);
-  const keyOf = (entry: T) => (wallEncounters.has(encounterOf(entry)) ? entry.wallStartMs! : (entry.t0Ms ?? 0));
-  return [...entries].sort((a, b) => encounterOf(a) - encounterOf(b) || keyOf(a) - keyOf(b) || (a.segmentSeq ?? 0) - (b.segmentSeq ?? 0));
-}
-
-function liveMicBuckets<T extends LiveMicTimelineEntry>(ordered: readonly T[]): T[][] {
-  const buckets = new Map<string, T[]>();
-  for (const entry of ordered) {
-    if (!entry.captureGroupId || !entry.micId) continue;
-    const key = `${entry.encounterSeq ?? 0}\u0000${entry.captureGroupId}`;
-    const bucket = buckets.get(key);
-    if (bucket) bucket.push(entry);
-    else buckets.set(key, [entry]);
-  }
-  for (const bucket of buckets.values()) bucket.sort((a, b) => liveMicWindow(a).start - liveMicWindow(b).start);
-  return [...buckets.values()];
-}
-
-function liveMicWindow(entry: LiveMicTimelineEntry): { start: number; end: number } {
-  const start = entry.wallStartMs ?? entry.t0Ms ?? 0;
-  const end = entry.wallStartMs !== undefined ? (entry.wallEndMs ?? start) : (entry.t1Ms ?? start);
-  return { start, end: Math.max(end, start + 1) };
-}
-
-function suppressLiveMicDuplicates<T extends LiveMicTimelineEntry>(
-  bucket: readonly T[],
-  policy: CrossMicDedupPolicy,
-  duplicateOf: Map<string, string>,
-): void {
-  const matches = new Map<T, T[]>();
-  const link = (x: T, y: T) => {
-    const list = matches.get(x);
-    if (list) list.push(y);
-    else matches.set(x, [y]);
-  };
-  for (let i = 0; i < bucket.length; i++) {
-    const a = bucket[i]!;
-    const wa = liveMicWindow(a);
-    for (let j = i + 1; j < bucket.length; j++) {
-      const b = bucket[j]!;
-      const wb = liveMicWindow(b);
-      if (wb.start >= wa.end) break;
-      if (a.micId === b.micId) continue;
-      const overlap = Math.min(wa.end, wb.end) - Math.max(wa.start, wb.start);
-      const longer = Math.max(wa.end - wa.start, wb.end - wb.start);
-      if (overlap / longer < policy.overlapRatio) continue;
-      if (liveMicTextSimilarity(a.text, b.text) < policy.similarity) continue;
-      link(a, b);
-      link(b, a);
-    }
-  }
-  if (matches.size === 0) return;
-  const level = (entry: T) => entry.levelDbfs ?? Number.NEGATIVE_INFINITY;
-  const candidates = [...matches.keys()].sort((a, b) => level(b) - level(a) || (a.segmentSeq ?? 0) - (b.segmentSeq ?? 0));
-  const kept = new Set<T>();
-  for (const candidate of candidates) {
-    if (duplicateOf.has(candidate.id)) continue;
-    kept.add(candidate);
-    for (const other of matches.get(candidate)!) {
-      if (!kept.has(other) && !duplicateOf.has(other.id)) duplicateOf.set(other.id, candidate.id);
-    }
-  }
-}
-
-function liveMicTextSimilarity(a: string, b: string): number {
-  const normalise = (text: string) =>
-    text
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}\s]/gu, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-  const x = normalise(a);
-  const y = normalise(b);
-  const longer = Math.max(x.length, y.length);
-  if (longer === 0) return 1;
-  let previous = Array.from({ length: y.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= x.length; i++) {
-    const current = [i];
-    for (let j = 1; j <= y.length; j++) {
-      current[j] = Math.min(previous[j]! + 1, current[j - 1]! + 1, previous[j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
-    }
-    previous = current;
-  }
-  return 1 - previous[y.length]! / longer;
-}
-
-/** A capture-group final as a {@link LiveMicTimelineEntry}: its arrival is its `segmentSeq` (and id). */
-function liveMicEntry(segment: LiveTranscriptSegment, arrival: number): LiveMicTimelineEntry & { arrival: number } {
+/** A capture-group final as a {@link MicTimelineEntry}: its arrival is its `segmentSeq` (and id). */
+function liveMicEntry(segment: LiveTranscriptSegment, arrival: number): MicTimelineEntry & { arrival: number } {
   return {
     id: String(arrival),
     arrival,
@@ -7564,7 +7432,7 @@ return 0`;
 
   /**
    * Hold a member's final until it can be appended in order — unless the merge rule (AC-8,
-   * {@link mergeLiveMicTimeline}, the tenant's `consultation.transcript.crossMicDedup`) judges it the
+   * {@link mergeMicTimeline}, the tenant's `consultation.transcript.crossMicDedup`) judges it the
    * quieter copy of a held or appended twin (dropped), or the louder copy of a held twin (it takes the
    * twin's place). A twin already in the transcript stays: the note is append-only.
    */
@@ -7572,7 +7440,7 @@ return 0`;
     const incoming = { segment, heldAtMs: Date.now(), arrival: state.arrivals++ };
     const id = String(incoming.arrival);
     const releasedIds = new Set(state.released.map((released) => String(released.arrival)));
-    const { duplicateOf } = mergeLiveMicTimeline(
+    const { duplicateOf } = mergeMicTimeline(
       [...state.released, ...state.held, incoming].map((entry) => liveMicEntry(entry.segment, entry.arrival)),
       state.dedup,
     );
@@ -7597,7 +7465,7 @@ return 0`;
     state.releaseTimer = undefined;
     // The order of the merge rule (wall clock, then arrival), with de-duplication already applied at hold.
     const byArrival = new Map(state.held.map((held) => [held.arrival, held]));
-    state.held = mergeLiveMicTimeline(
+    state.held = mergeMicTimeline(
       state.held.map((held) => liveMicEntry(held.segment, held.arrival)),
       { ...state.dedup, enabled: false },
     ).ordered.map((entry) => byArrival.get(entry.arrival)!);
