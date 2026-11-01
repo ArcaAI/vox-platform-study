@@ -285,6 +285,8 @@ export class NotFoundError extends HopeAPIError {
  *   state that does not allow it.
  * - `EXTERNAL_REF_CONFLICT` — `open` with an `externalRef` already bound to a different patient.
  * - `STT_SESSION_NOT_ACTIVE` — `recording.start` named an STT session that has already ended.
+ * - `CONSULTATION_NOT_STOPPED` (TASK-1101) — `generateSummary` while capture is live and the summary trigger is
+ *   `manual`. Test with {@link isConsultationNotStoppedError}.
  * - TASK-1102 personalization: `DEPARTMENT_FIXED_AT_OPEN`, `CONSULTATION_APPROVED` (a template choice
  *   on an approved consultation), `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`,
  *   `WORKFLOW_ASSIGNMENT_DUPLICATE`, `WORKFLOW_DEFAULT_IN_USE`, `DOCUMENT_TEMPLATE_ASSIGNMENT_EXISTS`.
@@ -842,6 +844,15 @@ export function isPersonalizationError(error: unknown, code?: PersonalizationErr
   if (!(error instanceof HopeAPIError) && !(error instanceof ClinicianRequiredError)) return false;
   if (!isPersonalizationErrorCode(error.code)) return false;
   return code === undefined || error.code === code;
+}
+
+/**
+ * TASK-1101: whether `error` is the 409 `CONSULTATION_NOT_STOPPED` a manual-mode summary request
+ * answers while capture is still live (`OPEN`, `RECORDING`, `PAUSED`). Stop the consultation, then retry.
+ * It is a {@link ConflictError}; the code is the discriminator.
+ */
+export function isConsultationNotStoppedError(error: unknown): error is ConflictError {
+  return error instanceof ConflictError && error.code === 'CONSULTATION_NOT_STOPPED';
 }
 
 /**

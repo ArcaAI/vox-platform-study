@@ -170,6 +170,8 @@ describe('useConsultation', () => {
     expect(renderHook(() => useConsultation()).result.current.noteReady).toBe(false);
     session.consultation = { id: 'c1', status: 'STOPPED', version: 4 };
     expect(renderHook(() => useConsultation()).result.current.noteReady).toBe(false);
+    session.consultation = { id: 'c1', status: 'STOPPED', processing: 'IDLE', processingReason: 'TRANSCRIPT_READY', version: 4 };
+    expect(renderHook(() => useConsultation()).result.current.noteReady).toBe(false);
   });
 
   it('history() and recap() return the typed pages', async () => {

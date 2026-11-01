@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isNoteReady } from '@arcaai/types';
+import { isNoteReady, isTranscriptReadyForNote } from '@arcaai/types';
 import type {
   CaptureState,
   ConsultationActivityPage,
@@ -17,6 +17,7 @@ import type {
   GuardrailApproveResponseAdditions,
   GuardrailHoldResolution,
   GuardrailNotice,
+  ConsultationSummaryTrigger,
   StopResult,
 } from '@arcaai/types';
 import { useAgenticStore } from '../store';
@@ -99,6 +100,19 @@ export interface UseConsultationReturn {
   processingReason: string | null;
   /** STOPPED with the note finished (IDLE + `NOTE_READY`) or waiting on a human (AWAITING_REVIEW). */
   noteReady: boolean;
+  /**
+   * TASK-1101: how the note is started after a stop (`manual` or `auto_on_stop`) and which tier decided it;
+   * `null` when the gateway reports none.
+   */
+  summaryTrigger: ConsultationSummaryTrigger | null;
+  /** TASK-1101: STOPPED + IDLE + `TRANSCRIPT_READY` — the final transcript is in and no note was requested. Not {@link noteReady}. */
+  transcriptReady: boolean;
+  /**
+   * TASK-1101: the "Generate summary" call-to-action is live — STOPPED and neither SUMMARIZING nor
+   * FINALIZING_TRANSCRIPT. Before the stop a manual-mode request is a 409 `CONSULTATION_NOT_STOPPED`
+   * (`isConsultationNotStoppedError`).
+   */
+  canGenerateSummary: boolean;
   /**
    * TASK-1050: `true` while the consultation waits on a guardrail hold (`processingReason` `GUARDRAIL_HOLD` or
    * `EGRESS_REDACTION_UNAVAILABLE`). Show the blocking notice's `defaultMessage` and offer {@link resumeHold}.
@@ -276,6 +290,9 @@ export function useConsultation(opts: UseConsultationOptions = {}): UseConsultat
   const onGuardrailHold = isGuardrailHoldReason(processingReason);
   // A hold is AWAITING_REVIEW too, but its note was blocked or withheld — never "ready".
   const noteReady = !onGuardrailHold && isNoteReady({ status, processing, processingReason });
+  const transcriptReady = isTranscriptReadyForNote({ status, processing, processingReason });
+  const canGenerateSummary = status === 'STOPPED' && processing !== 'SUMMARIZING' && processing !== 'FINALIZING_TRANSCRIPT';
+  const summaryTrigger = (consultation as { summaryTrigger?: ConsultationSummaryTrigger | null } | null)?.summaryTrigger ?? null;
 
   // Guardrail notices of THIS consultation, deduplicated by noticeId; cleared when another consultation is opened.
   const [noticeState, setNoticeState] = useState<{ consultationId: string | null; notices: readonly GuardrailNotice[] }>({
@@ -594,6 +611,9 @@ export function useConsultation(opts: UseConsultationOptions = {}): UseConsultat
       processing,
       processingReason,
       noteReady,
+      summaryTrigger,
+      transcriptReady,
+      canGenerateSummary,
       onGuardrailHold,
       guardrailNotices,
       isCapturing: audio.isCapturing,
@@ -622,6 +642,9 @@ export function useConsultation(opts: UseConsultationOptions = {}): UseConsultat
       processing,
       processingReason,
       noteReady,
+      summaryTrigger,
+      transcriptReady,
+      canGenerateSummary,
       onGuardrailHold,
       guardrailNotices,
       audio.isCapturing,

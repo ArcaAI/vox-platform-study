@@ -31,6 +31,9 @@ export type {
   ConsultationClosedReason,
   ConsultationLifecycleFields,
   ConsultationProcessing,
+  ConsultationSummaryTrigger,
+  SummaryTriggerMode,
+  SummaryTriggerSource,
   EncounterBlock,
   EncounterRecap,
   EncounterSummary,
@@ -247,6 +250,17 @@ export type CaptureStateName = 'capturing' | 'paused' | 'pause_expired' | 'stopp
 
 /** The `processingReason` a finished, ready-to-read note carries while `processing` is IDLE. */
 export const NOTE_READY_REASON = 'NOTE_READY';
+
+/** TASK-1101: STOPPED + IDLE + this reason = transcript final, no note requested yet (manual trigger). Not a ready note. */
+export const TRANSCRIPT_READY_REASON = 'TRANSCRIPT_READY';
+
+/** The `code` of the 409 a manual-mode `generateSummary` answers while capture is still live. */
+export const CONSULTATION_NOT_STOPPED_CODE = 'CONSULTATION_NOT_STOPPED';
+
+/** STOPPED, transcript final, no note requested yet (manual mode). Distinct from {@link isNoteReady}. */
+export function isTranscriptReadyForNote(state: { status: string; processing: string; processingReason?: string | null }): boolean {
+  return state.status === 'STOPPED' && state.processing === 'IDLE' && state.processingReason === TRANSCRIPT_READY_REASON;
+}
 
 /**
  * A note is ready to read when the consultation is STOPPED and either processing is IDLE with the

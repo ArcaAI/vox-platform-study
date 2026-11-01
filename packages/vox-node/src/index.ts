@@ -188,6 +188,7 @@ export {
   HopeAPIError,
   HopeStreamError,
   isPersonalizationError,
+  isConsultationNotStoppedError,
   NotFoundError,
   PermissionError,
   PreconditionRequiredError,
@@ -259,7 +260,16 @@ export type {
 export { ASR_RUNTIME_DEGRADED_REASONS, isSttDegradedStatus } from './types';
 
 /** Note-ready predicate and the citation-label helpers (labels are stripped before text leaves HOPE for an EMR). */
-export { NOTE_READY_REASON, isNoteReady, CITATION_LABEL_PATTERN, citationLabelsOf, stripCitationLabels } from './types';
+export {
+  NOTE_READY_REASON,
+  isNoteReady,
+  TRANSCRIPT_READY_REASON,
+  CONSULTATION_NOT_STOPPED_CODE,
+  isTranscriptReadyForNote,
+  CITATION_LABEL_PATTERN,
+  citationLabelsOf,
+  stripCitationLabels,
+} from './types';
 
 /** The spoken-language selection contract shared with `apps/stt`, `@arcaai/vox`, and ALaaS (TASK-1004). */
 export type {

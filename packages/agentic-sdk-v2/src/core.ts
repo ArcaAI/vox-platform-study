@@ -228,8 +228,11 @@ export type {
 export type { ConsultationLifecycleStatus, ConsultationProcessingState } from './types/consultation';
 export { toLifecycleState } from './types/consultation';
 // A note is ready when STOPPED + (IDLE with NOTE_READY | AWAITING_REVIEW); labels leave HOPE stripped.
-export { isNoteReady, NOTE_READY_REASON, stripCitationLabels, citationLabelsOf } from '@arcaai/types';
+export { isNoteReady, NOTE_READY_REASON, TRANSCRIPT_READY_REASON, isTranscriptReadyForNote, stripCitationLabels, citationLabelsOf } from '@arcaai/types';
 export { LIFECYCLE_HEADER } from './core/constants';
+// TASK-1101 — manual summary trigger: the typed 409 and the shared vocabulary.
+export { isConsultationNotStoppedError } from './core/summary-trigger';
+export type { ConsultationSummaryTrigger, SummaryTriggerMode, SummaryTriggerSource } from '@arcaai/types';
 // TASK-1102 — tiered personalization vocabulary (shared with the gateway and `@arcaai/vox-node`).
 export { PERSONALIZATION_ERROR_CODES, isPersonalizationErrorCode } from '@arcaai/types';
 export { isPersonalizationError } from './core/personalizationErrors';
