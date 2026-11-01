@@ -394,7 +394,45 @@ The slot between the studio and the task panels was frozen first, in `8918b4db4`
 - The old Events panel's "jump the run view back to this event" is gone; Freeze, Step and Play remain.
 - The new read of a node's past model calls fails the whole trace read on a repository error. The step-history read beside it tolerates a 404.
 
+### W3 — merged into `dev-2.3` 2026-11-01 (local, not pushed)
+- **L-RUNS** (`3cf8dc64f`): `/workflow-runs/[runId]` shows a read-only Run Inspector fed by the stream the screen already opened. For a finished run that stream replays every stored v2 event, so there is still one stream per run. Graph ↔ span selection is synced. The node drawer gets a "Model calls" section from `calls[]`. A pruned trace keeps the old views.
+
+### Review (three lenses, opus · high, read-only) and fixes
+All three reviewers worked from the same scope: the 155 files changed since `e1466ccec`. The orchestrator re-verified every major finding against the code before fixing it.
+
+| ID | Lens | Finding | Fix |
+|---|---|---|---|
+| PHI-1 | PHI | A service account holding only `svc:admin:transcription-job:read` could read revealed ASR transcripts. `assertPromptInspectorAccess` passes every service account. | `0f7186435`: the detail service refuses a service account before any row is read |
+| PHI-2 | PHI | Span outputs were shown unmasked by default | `3bb80c393` (lane `18f231f6f`) |
+| PHI-3 | PHI | Masking kept structural keys at any depth (`name`, `message`, `label` inside output values), including in the masked download | `3bb80c393` (`a69e1bc64`): everything under a payload key is masked |
+| C-1 | correctness | NotePlan calls (several `model.response` events per candidate) collapsed into one span | `3bb80c393` (`b22221b7f`, `b122d2d1b`): one span per settled call; the node sums tokens and cost |
+| C-2 | correctness | A terminal `run.resync` left call spans `running` | `3bb80c393` (`991f3dce0`) |
+| U-1…U-7 | UX/a11y | Esc cancelled a run while closing a popup; Re-run skipped the save; focus was lost on Run/Stop; a single announcer was needed with a visible Pause; a lost stream showed no state; reflow at 200% zoom and the dock height; connection names; Messages and connection copy; a keyboard path from a log row to its step | `3bb80c393` + `b25b25647` (lane commits listed in the lane reports), `4108529b4` (shortcut hint) |
+| C-7 | correctness | A superseded live run was cancelled only in the browser | `b25b25647` (`1fac854af`) |
+
+**Deferred: minor, recorded and not fixed.**
+- **PHI-4:** the TTS blob `metrics.connectionId` is on the business-plane `/speech` response. It is an internal id, not a secret.
+- **Correctness:**
+  - **C-3:** `composedPromptId` is announced before its record exists, so a failed call shows "Not recorded". A NotePlan record holds the plan call's own messages.
+  - **C-4:** with no Transit provider, the gateway emits `model.request` only at settle.
+  - **C-5:** the CLS id is latent: a second record in one invocation would be dropped.
+  - **C-6:** `model.response ok` can be followed by `run.cancelled` in a race.
+- **UX:**
+  - Duplicate live regions in the older status bars.
+  - No colour legend for speakers on the ASR waveform.
+  - The run-history call list has no TTFT and no connection, because `AiActivityRun` stores neither.
+  - The inspector does not follow the replay scrubber.
+
+### Stage-③ gates (orchestrator, once, after the final merge)
+| Gate | Result |
+|---|---|
+| `pnpm turbo run build lint typecheck test --filter=...[e1466ccec~1]` | 45/46 tasks green. `@arcaai/admin-console#test` had 693 files and 5,960 tests passing, but 8 unhandled errors from `run-trace-screen.test.tsx`: its ResizeObserver stub lacked `borderBoxSize`, which the W3 inspector panels read. Fixed in `dc69ac74b`; re-run `pnpm turbo run test --filter=@arcaai/admin-console`: 11/11 tasks, exit 0. The filter also covered the TASK-1100…1105 packages in the same range (applications, domains, database, api, vox-node, agentic-sdk-v2, types), all green. |
+| Harness (`python -m pytest apps/harness/src/harness/tests/`, the `harness:test` suite without `conda run`) | `5087 passed, 3 warnings in 624.07s`, exit 0 |
+| Five API artifacts | Regenerated and committed by the TASK-1100 session at `d4250c53b` / `62206f6d1`. That run includes the TASK-1114 surface, and its `api:openapi:check`, `api:portal:check` and `vox-node gen:admin:check` were green. |
+| API e2e + admin-console Playwright + browser check, both themes | NOT RUN yet. They wait for the shared test stack: the TASK-1100 session resets and seeds it once, then hands it over (`RESET_DB=false`). The dev infra is down, and starting `stack:dev` auto-loads an LM Studio model, which needs owner approval. |
+
 ## Change History
+- 2026-11-01: W3 (L-RUNS) merged. A three-lens review found 2 major PHI, 2 major correctness and 7 major UX issues; all majors were fixed and merged. Stage-③ turbo and harness gates are green. E2E and the browser check are pending the shared test stack.
 - 2026-11-01: W2 merged into `dev-2.3` in this order: L-ROLLUP → L-WF-STUDIO → L-AGENT-MEDIA → L-AGENT-STUDIO. Then the post-merge cleanup above. Merges were coordinated with the TASK-1100…1105 session, which shares the primary checkout.
 - 2026-11-01: W1 merged into `dev-2.3` in this order: L-PROTO → L-AGENT-RUN → L-INSPECTOR → L-TASKS. L-INSPECTOR went before L-TASKS because it touches only its new folder.
   - The orchestrator verified each lane's tests itself before merging, and made the integration fixes listed in the Implementation Summary.
