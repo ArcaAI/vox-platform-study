@@ -130,6 +130,12 @@ export const API_TAGS: readonly ApiTagDefinition[] = [
     description: 'Per-clinician writing-style profiles used to shape generated documentation.',
   },
   {
+    name: 'notifications',
+    displayName: 'Notifications',
+    plane: 'business',
+    description: "A clinician's notification inbox: list, unread count, mark read, and live streams.",
+  },
+  {
     name: 'voice-profile',
     displayName: 'Voice Profiles',
     plane: 'business',
