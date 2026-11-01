@@ -70,8 +70,8 @@ export class FakeWebSocket {
     this.dispatch('message', { data });
   }
 
-  emitClose(code = 1000): void {
-    this.dispatch('close', { code });
+  emitClose(code = 1000, reason?: string): void {
+    this.dispatch('close', reason === undefined ? { code } : { code, reason });
   }
 
   emitError(): void {

@@ -82,6 +82,26 @@ describe('SttWebSocketClient takeover close (TASK-1105)', () => {
     vi.useRealTimers();
   });
 
+  it.each([
+    ['the ordinary supersede reason', 'Superseded by a new recording session'],
+    ['no reason', ''],
+  ])('4409 with %s is NOT a takeover: behaves as before TASK-1105 (disconnect + reconnect)', async (_label, reason) => {
+    vi.useFakeTimers();
+    const { client } = await connectedClient();
+    const taken = vi.fn();
+    const reconnect = vi.fn();
+    const disconnect = vi.fn();
+    client.onCaptureTakenOver(taken);
+    client.onReconnect(reconnect);
+    client.onDisconnect(disconnect);
+    ws!.onclose?.(new CloseEvent('close', { code: 4409, reason }));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(taken).not.toHaveBeenCalled();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(reconnect).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+
   it('another close code still reconnects and does not fire onCaptureTakenOver', async () => {
     vi.useFakeTimers();
     const { client } = await connectedClient();

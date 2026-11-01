@@ -34,10 +34,22 @@ afterEach(() => vi.unstubAllGlobals());
 describe('RealtimeSttSocket takeover close (4409)', () => {
   it('flags takenOver and does not auto-resume', async () => {
     const { wire, closes, refreshTicket } = await connected();
-    wire.emitClose(4409);
+    wire.emitClose(4409, 'CAPTURE_TAKEN_OVER');
     await Promise.resolve();
     expect(closes).toEqual([{ code: 4409, requested: false, resuming: false, takenOver: true }]);
     expect(refreshTicket).not.toHaveBeenCalled();
+  });
+
+  it('a 4409 with the ordinary supersede reason is NOT a takeover: resumes as before TASK-1105', async () => {
+    const { wire, closes } = await connected();
+    wire.emitClose(4409, 'Superseded by a new recording session');
+    expect(closes[0]).toMatchObject({ code: 4409, resuming: true, takenOver: false });
+  });
+
+  it('a 4409 with no reason is NOT a takeover: resumes as before TASK-1105', async () => {
+    const { wire, closes } = await connected();
+    wire.emitClose(4409);
+    expect(closes[0]).toMatchObject({ code: 4409, resuming: true, takenOver: false });
   });
 
   it('other close codes behave as before: resuming, not takenOver', async () => {
