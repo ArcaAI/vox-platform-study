@@ -44,7 +44,7 @@ from stt.postprocessing.lexicon import LexiconCorrector
 from stt.postprocessing.repeat_guard import RepeatGuardConfig, collapse_repeats, config_from_mapping
 from stt.streaming.engine_switch import SWITCHABLE_ASR_ERRORS
 from stt.streaming.local_agreement_streamer import SEAM_WINDOW_S, seam_repeat_len
-from stt.streaming.preprocessor import AudioUtterance
+from stt.streaming.preprocessor import AudioUtterance, compute_level_dbfs
 from stt.streaming.redis_streams import ResultPublisher
 from stt.streaming.schemas import SegmentResult
 
@@ -978,6 +978,7 @@ class StreamingInferenceWorker:
             inference_ms=round(elapsed * 1000, 1),
             utterance_index=utterance.utterance_index,
             pipeline_id=self._active_pipeline_id,
+            level_dbfs=self._level_dbfs(utterance) if utterance.is_final else None,
         )
 
         # Step 3: Speaker Diarization
@@ -1108,6 +1109,7 @@ class StreamingInferenceWorker:
             # Inherit the ORIGINATING final's stamp, not the live worker's: an
             # engine switch can land between the publish and this republish.
             pipeline_id=final_result.pipeline_id,
+            level_dbfs=final_result.level_dbfs,
         )
         try:
             if self._publisher is not None:
@@ -1859,6 +1861,11 @@ class StreamingInferenceWorker:
         if isinstance(gain, (int, float)) and not isinstance(gain, bool) and gain > 0:
             return float(gain)
         return 1.0
+
+    @classmethod
+    def _level_dbfs(cls, utterance: AudioUtterance) -> float | None:
+        """TASK-1100 L5 — raw (pre-normalize) utterance level in dBFS, or None."""
+        return compute_level_dbfs(utterance.samples, cls._normalizer_gain(utterance))
 
     def _is_hallucination(self, text: str, utterance: AudioUtterance) -> bool:
         """Detect likely hallucinated output from silence or near-silence audio.

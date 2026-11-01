@@ -183,6 +183,9 @@ class SegmentResult:
     # switch is reflected per-utterance rather than session-wide. ``None``
     # (field omitted on the wire) when the producer did not stamp one.
     pipeline_id: str | None = None
+    # TASK-1100 L5 — raw (pre-normalize) utterance RMS in dBFS, rounded to 0.1;
+    # finals only. ``None`` (omitted on the wire) when not computable.
+    level_dbfs: float | None = None
 
     def to_redis_dict(self) -> dict[str, str]:
         """Serialize to Redis Stream field dict for ``XADD``."""
@@ -212,6 +215,8 @@ class SegmentResult:
             d["language"] = self.language
         if self.pipeline_id:
             d["pipeline_id"] = self.pipeline_id
+        if self.level_dbfs is not None:
+            d["level_dbfs"] = str(self.level_dbfs)
         return d
 
     @classmethod
@@ -260,6 +265,7 @@ class SegmentResult:
             result_type=_get("type") or "segment",
             language=_get("language") or None,
             pipeline_id=_get("pipeline_id") or None,
+            level_dbfs=float(_get("level_dbfs")) if _get("level_dbfs") else None,
         )
 
 
