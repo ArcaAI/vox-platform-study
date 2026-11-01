@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 689 component schemas the generated surface transitively
+ * Only the 691 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -1581,6 +1581,14 @@ export interface ConsultationLifecycleState {
   status: 'OPEN' | 'RECORDING' | 'PAUSED' | 'STOPPED' | 'APPROVED' | 'CLOSED_COMPLETE' | 'CLOSED_INCOMPLETE';
 }
 
+export interface ConsultationNoteSyncResponse {
+  /** The note (summary context item). */
+  contextItemId: string;
+  targets: ExternalSyncEntryResponse[];
+  /** Its newest version number. */
+  versionNumber: number;
+}
+
 export interface ConsultationResponse {
   /** On `approve` (TASK-1050): every outstanding guardrail warning the approve acknowledged, in the same transaction. Approve is never refused because of warnings. */
   acknowledgedNotices?: GuardrailNoticeAcknowledgementResponse[];
@@ -1628,6 +1636,8 @@ export interface ConsultationResponse {
   lifecycle: ConsultationLifecycleState;
   /** Additional metadata */
   metadata?: Record<string, unknown>;
+  /** List answers only. The EMR-sync state of the consultation's current note at its NEWEST version: `targets` lists one status per target system (COMMITTED / FAILED / ISOLATED), empty when that version was never synced. Null when the consultation has no note yet. */
+  noteSync?: ConsultationNoteSyncResponse;
   /** Parent consultation ID (for re-visits/referrals) */
   parentConsultationId?: string;
   /** Patient identifier */
@@ -1794,6 +1804,8 @@ export interface ContextItemVersionResponse {
   contentDiff?: string;
   contextItemId: string;
   createdAt: string;
+  /** EMR-sync status of THIS version, one entry per target system (COMMITTED / FAILED / ISOLATED). Empty when never synced. */
+  externalSync: ExternalSyncEntryResponse[];
   /** Field-level changes */
   fieldChanges?: Record<string, unknown>;
   id: string;
@@ -3343,6 +3355,13 @@ export interface EvalScoreResponse {
 export interface ExemplarCurationRequest {
   /** The curator verdict: APPROVED (may be shown to the model), REJECTED (never), or PENDING (back to the queue). */
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
+}
+
+export interface ExternalSyncEntryResponse {
+  externalRef: string | null;
+  status: 'COMMITTED' | 'FAILED' | 'ISOLATED';
+  syncedAt: string;
+  target: string;
 }
 
 export interface FeatureMatrixCellErrorResponse {

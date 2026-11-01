@@ -14137,7 +14137,9 @@
       "method": "GET",
       "path": "/api/v1/consultations",
       "routePath": "/consultations",
-      "svcScopes": [],
+      "svcScopes": [
+        "svc:consultation:session:read"
+      ],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,
       "apiKeyScopes": [
@@ -14481,7 +14483,9 @@
       "method": "GET",
       "path": "/api/v1/consultations/{id}/context/{contextId}/versions",
       "routePath": "/consultations/:id/context/:contextId/versions",
-      "svcScopes": [],
+      "svcScopes": [
+        "svc:consultation:session:read"
+      ],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,
       "apiKeyScopes": [
@@ -14499,7 +14503,9 @@
       "method": "GET",
       "path": "/api/v1/consultations/{id}/context/{contextId}/versions/{versionNumber}",
       "routePath": "/consultations/:id/context/:contextId/versions/:versionNumber",
-      "svcScopes": [],
+      "svcScopes": [
+        "svc:consultation:session:read"
+      ],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,
       "apiKeyScopes": [
@@ -15299,7 +15305,9 @@
       "method": "GET",
       "path": "/api/v1/consultations/{id}/summary/{contextItemId}/diff",
       "routePath": "/consultations/:id/summary/:contextItemId/diff",
-      "svcScopes": [],
+      "svcScopes": [
+        "svc:consultation:report:read"
+      ],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,
       "apiKeyScopes": [
@@ -15353,7 +15361,9 @@
       "method": "GET",
       "path": "/api/v1/consultations/{id}/summary/{contextItemId}/tags",
       "routePath": "/consultations/:id/summary/:contextItemId/tags",
-      "svcScopes": [],
+      "svcScopes": [
+        "svc:consultation:report:read"
+      ],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,
       "apiKeyScopes": [
@@ -15407,11 +15417,33 @@
       "method": "GET",
       "path": "/api/v1/consultations/{id}/summary/{contextItemId}/versions",
       "routePath": "/consultations/:id/summary/:contextItemId/versions",
-      "svcScopes": [],
+      "svcScopes": [
+        "svc:consultation:report:read"
+      ],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,
       "apiKeyScopes": [
         "consultation:session:write"
+      ],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "ConsultationController",
+      "handler": "setExternalSync",
+      "method": "PUT",
+      "path": "/api/v1/consultations/{id}/summary/{contextItemId}/versions/{versionNumber}/external-sync",
+      "routePath": "/consultations/:id/summary/:contextItemId/versions/:versionNumber/external-sync",
+      "svcScopes": [
+        "svc:consultation:report:write"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "consultation:report:write"
       ],
       "requiredPermissions": [],
       "isPublic": false,
@@ -15744,7 +15776,9 @@
       "method": "GET",
       "path": "/api/v1/consultations/patient/{patientId}/history",
       "routePath": "/consultations/patient/:patientId/history",
-      "svcScopes": [],
+      "svcScopes": [
+        "svc:consultation:session:read"
+      ],
       "forbidServiceAccount": false,
       "apiKeyForbidden": false,
       "apiKeyScopes": [

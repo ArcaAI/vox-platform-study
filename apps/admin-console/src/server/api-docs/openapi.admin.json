@@ -6734,6 +6734,31 @@
         ],
         "type": "object"
       },
+      "ConsultationNoteSyncResponse": {
+        "properties": {
+          "contextItemId": {
+            "description": "The note (summary context item).",
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalSyncEntryResponse"
+            },
+            "type": "array"
+          },
+          "versionNumber": {
+            "description": "Its newest version number.",
+            "example": 3,
+            "type": "number"
+          }
+        },
+        "required": [
+          "contextItemId",
+          "versionNumber",
+          "targets"
+        ],
+        "type": "object"
+      },
       "ConsultationRecordingPartResponse": {
         "properties": {
           "audioRecordingId": {
@@ -6943,6 +6968,16 @@
           },
           "metadata": {
             "description": "Additional metadata",
+            "type": "object"
+          },
+          "noteSync": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConsultationNoteSyncResponse"
+              }
+            ],
+            "description": "List answers only. The EMR-sync state of the consultation's current note at its NEWEST version: `targets` lists one status per target system (COMMITTED / FAILED / ISOLATED), empty when that version was never synced. Null when the consultation has no note yet.",
+            "nullable": true,
             "type": "object"
           },
           "parentConsultationId": {
@@ -7614,6 +7649,13 @@
           "createdAt": {
             "type": "string"
           },
+          "externalSync": {
+            "description": "EMR-sync status of THIS version, one entry per target system (COMMITTED / FAILED / ISOLATED). Empty when never synced.",
+            "items": {
+              "$ref": "#/components/schemas/ExternalSyncEntryResponse"
+            },
+            "type": "array"
+          },
           "fieldChanges": {
             "description": "Field-level changes",
             "type": "object"
@@ -7629,7 +7671,8 @@
           "id",
           "contextItemId",
           "versionNumber",
-          "createdAt"
+          "createdAt",
+          "externalSync"
         ],
         "type": "object"
       },
@@ -13262,6 +13305,77 @@
         ],
         "type": "object"
       },
+      "ExternalSyncEntryResponse": {
+        "properties": {
+          "externalRef": {
+            "example": "CN-778812",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "COMMITTED",
+              "FAILED",
+              "ISOLATED"
+            ],
+            "example": "COMMITTED",
+            "type": "string"
+          },
+          "syncedAt": {
+            "example": "2026-10-26T09:12:00.000Z",
+            "type": "string"
+          },
+          "target": {
+            "example": "behive",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "status",
+          "syncedAt",
+          "externalRef"
+        ],
+        "type": "object"
+      },
+      "ExternalSyncResponse": {
+        "properties": {
+          "externalRef": {
+            "example": "CN-778812",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "COMMITTED",
+              "FAILED",
+              "ISOLATED"
+            ],
+            "example": "COMMITTED",
+            "type": "string"
+          },
+          "syncedAt": {
+            "example": "2026-10-26T09:12:00.000Z",
+            "type": "string"
+          },
+          "target": {
+            "example": "behive",
+            "type": "string"
+          },
+          "versionNumber": {
+            "example": 3,
+            "type": "number"
+          }
+        },
+        "required": [
+          "target",
+          "status",
+          "syncedAt",
+          "externalRef",
+          "versionNumber"
+        ],
+        "type": "object"
+      },
       "ExtractEntitiesRequest": {
         "properties": {
           "aggregationStrategy": {
@@ -15911,6 +16025,16 @@
           },
           "metadata": {
             "description": "Additional metadata",
+            "type": "object"
+          },
+          "noteSync": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConsultationNoteSyncResponse"
+              }
+            ],
+            "description": "List answers only. The EMR-sync state of the consultation's current note at its NEWEST version: `targets` lists one status per target system (COMMITTED / FAILED / ISOLATED), empty when that version was never synced. Null when the consultation has no note yet.",
+            "nullable": true,
             "type": "object"
           },
           "parentConsultationId": {
@@ -31733,6 +31857,40 @@
         },
         "required": [
           "enabled"
+        ],
+        "type": "object"
+      },
+      "SetExternalSyncRequest": {
+        "properties": {
+          "externalRef": {
+            "description": "The target system's own id for the stored note (≤ 128 chars). NOT PHI by contract: never put patient data here.",
+            "example": "CN-778812",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "COMMITTED",
+              "FAILED",
+              "ISOLATED"
+            ],
+            "example": "COMMITTED",
+            "type": "string"
+          },
+          "syncedAt": {
+            "description": "When the target system accepted (or refused) the note, ISO 8601.",
+            "example": "2026-10-26T09:12:00Z",
+            "type": "string"
+          },
+          "target": {
+            "description": "Target system slug (`^[a-z][a-z0-9-]{1,31}$`). One status is kept per (version, target).",
+            "example": "behive",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "status",
+          "syncedAt"
         ],
         "type": "object"
       },
@@ -83736,31 +83894,170 @@
     },
     "/api/v1/consultations": {
       "get": {
-        "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "The acting clinician`s own consultations plus, when the tenant`s consultation-sharing gate is on, those of the patients that clinician has seen. Filters: `patientId`, `from`/`to` (inclusive, on the appointment date), `departmentId`, `status` (repeatable), `processing`, `visitType` (APPROXIMATE: matches a consultation if ANY of its encounters has the type), `q` (2-64 chars over the external reference, patient id, department and doctor name; never note content). Sort `field:asc|desc` from an allow-list; visit type and duration are sorted client-side. Each row carries `noteSync`, the EMR-sync state of its current note`s newest version, or null.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:read`).\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationController_list",
         "parameters": [
           {
+            "description": "The clinician this read is FOR. REQUIRED for a service account (400 `CLINICIAN_REQUIRED`); an API key acts for its bound user and may name another only when that user is a tenant or super administrator (400 `CLINICIAN_NOT_ALLOWED`); a human caller never sends it (400 `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER`). A clinician outside the tenant is a 404.",
             "in": "query",
-            "name": "patientId",
+            "name": "clinicianUserId",
+            "required": false,
+            "schema": {
+              "example": "0192f3a1-7c4b-7d2e-9f01-2b3c4d5e6f70",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Earliest appointment date, inclusive (YYYY-MM-DD).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "example": "2026-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Latest appointment date, inclusive (YYYY-MM-DD). Must not precede `from` (400 `DATE_RANGE_INVALID`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "example": "2026-10-26",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only consultations of this department.",
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "example": "0192f3a1-7c4b-7d2e-9f01-2b3c4d5e6f71",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these lifecycle statuses. Repeat the parameter (`status=STOPPED&status=APPROVED`) or send a comma list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "OPEN",
+                  "RECORDING",
+                  "PAUSED",
+                  "STOPPED",
+                  "APPROVED",
+                  "CLOSED_COMPLETE",
+                  "CLOSED_INCOMPLETE"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Sort, `field:asc|desc`. Fields: updatedAt, createdAt, appointmentDate, status, departmentName. Default `appointmentDate:desc`. Visit type and duration are not server-sortable (derived from the encounters); sort the fetched page.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "example": "appointmentDate:desc",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page number, 1-based.",
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Rows per page, 1..100.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "example": 25,
+              "type": "number"
+            }
+          },
+          {
+            "deprecated": true,
+            "description": "Ignored. Sent by older SDKs; the clinician is resolved from the caller.",
+            "in": "query",
+            "name": "doctorId",
             "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "deprecated": true,
+            "description": "Ignored. Sent by older SDKs.",
             "in": "query",
-            "name": "limit",
+            "name": "hasSummary",
             "required": false,
             "schema": {
-              "type": "number"
+              "type": "string"
             }
           },
           {
+            "description": "Only this patient.",
             "in": "query",
-            "name": "page",
+            "name": "patientId",
             "required": false,
             "schema": {
-              "type": "number"
+              "example": "MRN-0001",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this processing state.",
+            "in": "query",
+            "name": "processing",
+            "required": false,
+            "schema": {
+              "enum": [
+                "IDLE",
+                "FINALIZING_TRANSCRIPT",
+                "SUMMARIZING",
+                "PROCESSING_ATTACHMENT",
+                "AWAITING_REVIEW",
+                "FAILED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only consultations with an encounter of this visit type. APPROXIMATE by owner decision (OD-4 b): a consultation matches if ANY of its encounters has the type, not only the current one.",
+            "in": "query",
+            "name": "visitType",
+            "required": false,
+            "schema": {
+              "enum": [
+                "new-visit",
+                "revisit"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Case-insensitive substring (2-64 chars) over the external reference, patient id, department name and doctor name. Never over note content (encrypted).",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "example": "card",
+              "type": "string"
             }
           }
         ],
@@ -83788,6 +84085,12 @@
               }
             },
             "description": "Retrieving multiple ConsultationResponses"
+          },
+          "400": {
+            "description": "Validation failed (unknown parameter, bad value, unlisted sort field, `limit` over 100). Or `DATE_RANGE_INVALID` — `from` is after `to`; `CLINICIAN_REQUIRED` — a machine caller named no clinician; `CLINICIAN_NOT_ALLOWED` — an API key named a clinician other than its bound user, and that user does not administer this tenant; `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER` — a human caller sent `clinicianUserId`."
+          },
+          "404": {
+            "description": "The named clinician is not a user of this tenant."
           }
         },
         "security": [
@@ -83796,6 +84099,9 @@
           },
           {
             "api-key": []
+          },
+          {
+            "service-account": []
           }
         ],
         "summary": "Retrieving multiple ConsultationResponses",
@@ -83808,12 +84114,15 @@
         ],
         "x-hope-credentials": [
           "user-jwt",
-          "api-key"
+          "api-key",
+          "service-account"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
-        "x-hope-service-account-scopes": []
+        "x-hope-service-account-scopes": [
+          "svc:consultation:session:read"
+        ]
       }
     },
     "/api/v1/consultations/feedback/reason-codes": {
@@ -84195,7 +84504,7 @@
     },
     "/api/v1/consultations/patient/{patientId}/history": {
       "get": {
-        "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Gated by the acting clinician`s relationship with the patient (403 without one), and by the patient`s HISTORY_RETRIEVAL consent. Past the gate it is the patient`s whole history in the tenant. Filters `from`/`to`, `departmentId`, `status`; `sort`; offset pagination (`limit` at most 100).\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:read`).\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationController_getPatientHistory",
         "parameters": [
           {
@@ -84208,65 +84517,96 @@
             }
           },
           {
-            "description": "Page number (starting from 0)",
+            "description": "The clinician this read is FOR. REQUIRED for a service account (400 `CLINICIAN_REQUIRED`); an API key acts for its bound user and may name another only when that user is a tenant or super administrator (400 `CLINICIAN_NOT_ALLOWED`); a human caller never sends it (400 `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER`). A clinician outside the tenant is a 404.",
+            "in": "query",
+            "name": "clinicianUserId",
+            "required": false,
+            "schema": {
+              "example": "0192f3a1-7c4b-7d2e-9f01-2b3c4d5e6f70",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Earliest appointment date, inclusive (YYYY-MM-DD).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "example": "2026-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Latest appointment date, inclusive (YYYY-MM-DD). Must not precede `from` (400 `DATE_RANGE_INVALID`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "example": "2026-10-26",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only consultations of this department.",
+            "in": "query",
+            "name": "departmentId",
+            "required": false,
+            "schema": {
+              "example": "0192f3a1-7c4b-7d2e-9f01-2b3c4d5e6f71",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these lifecycle statuses. Repeat the parameter (`status=STOPPED&status=APPROVED`) or send a comma list.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "OPEN",
+                  "RECORDING",
+                  "PAUSED",
+                  "STOPPED",
+                  "APPROVED",
+                  "CLOSED_COMPLETE",
+                  "CLOSED_INCOMPLETE"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Sort, `field:asc|desc`. Fields: updatedAt, createdAt, appointmentDate, status, departmentName. Default `appointmentDate:desc`. Visit type and duration are not server-sortable (derived from the encounters); sort the fetched page.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "example": "appointmentDate:desc",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page number, 1-based.",
             "in": "query",
             "name": "page",
             "required": false,
             "schema": {
-              "default": 0,
-              "example": 0,
+              "default": 1,
+              "example": 1,
               "type": "number"
             }
           },
           {
-            "description": "Number of items per page (10, 20, or 50)",
+            "description": "Rows per page, 1..100.",
             "in": "query",
             "name": "limit",
             "required": false,
             "schema": {
               "default": 10,
-              "example": 10,
+              "example": 25,
               "type": "number"
-            }
-          },
-          {
-            "description": "Search query",
-            "in": "query",
-            "name": "search",
-            "required": false,
-            "schema": {
-              "default": "",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Search fields (comma separated: name,phoneNumber)",
-            "in": "query",
-            "name": "searchFields",
-            "required": false,
-            "schema": {
-              "default": "",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Filters, ';'-separated, each token `field[op]:value` — e.g. `status[equals]:ACTIVE;name[contains]:Jo`. The operator is REQUIRED: a token without `[op]` is a 400, never a silently unfiltered result. The operator set is CLOSED — equals/not/lt/lte/gt/gte/contains/startsWith/endsWith, the case-insensitive iequals/icontains/istartsWith/iendsWith, and the list in/notIn ('|'-separated values); anything else is a 400 naming the allowed set. Tokens combine with AND[…]/OR[…] groups. See `deserializeFilterString`.",
-            "in": "query",
-            "name": "filters",
-            "required": false,
-            "schema": {
-              "default": "",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Sort (comma separated: name:asc,phoneNumber:desc)",
-            "in": "query",
-            "name": "sort",
-            "required": false,
-            "schema": {
-              "default": "",
-              "type": "string"
             }
           }
         ],
@@ -84294,6 +84634,15 @@
               }
             },
             "description": "Retrieving multiple ConsultationResponses by patientId"
+          },
+          "400": {
+            "description": "Validation failed, or `DATE_RANGE_INVALID`, `CLINICIAN_REQUIRED`, `CLINICIAN_NOT_ALLOWED`, `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER` (see `GET consultations`)."
+          },
+          "403": {
+            "description": "The acting clinician has no consultation with this patient, or consent is missing."
+          },
+          "404": {
+            "description": "The named clinician is not a user of this tenant."
           }
         },
         "security": [
@@ -84302,6 +84651,9 @@
           },
           {
             "api-key": []
+          },
+          {
+            "service-account": []
           }
         ],
         "summary": "Retrieving multiple ConsultationResponses by patientId",
@@ -84314,12 +84666,15 @@
         ],
         "x-hope-credentials": [
           "user-jwt",
-          "api-key"
+          "api-key",
+          "service-account"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
-        "x-hope-service-account-scopes": []
+        "x-hope-service-account-scopes": [
+          "svc:consultation:session:read"
+        ]
       }
     },
     "/api/v1/consultations/workflows": {
@@ -85931,7 +86286,7 @@
     },
     "/api/v1/consultations/{id}/context/{contextId}/versions": {
       "get": {
-        "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Each version carries `externalSync[]` (its EMR-sync status per target; empty when never synced). A summary is a context item, so this also serves note versions.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:read`).\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationController_getContextVersions",
         "parameters": [
           {
@@ -85977,6 +86332,12 @@
               }
             },
             "description": "Retrieving multiple ContextItemVersionResponses by id and contextId"
+          },
+          "403": {
+            "description": "The caller may not read this consultation."
+          },
+          "404": {
+            "description": "Unknown or cross-tenant consultation, or the item does not belong to this consultation."
           }
         },
         "security": [
@@ -85985,6 +86346,9 @@
           },
           {
             "api-key": []
+          },
+          {
+            "service-account": []
           }
         ],
         "summary": "Retrieving multiple ContextItemVersionResponses by id and contextId",
@@ -85997,17 +86361,20 @@
         ],
         "x-hope-credentials": [
           "user-jwt",
-          "api-key"
+          "api-key",
+          "service-account"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
-        "x-hope-service-account-scopes": []
+        "x-hope-service-account-scopes": [
+          "svc:consultation:session:read"
+        ]
       }
     },
     "/api/v1/consultations/{id}/context/{contextId}/versions/{versionNumber}": {
       "get": {
-        "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "The version carries `externalSync[]`. A summary is a context item, so this also serves one note version.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:session:read`).\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationController_getContextVersion",
         "parameters": [
           {
@@ -86048,6 +86415,12 @@
               }
             },
             "description": "Retrieving a single ContextItemVersionResponse by id and contextId and versionNumber"
+          },
+          "403": {
+            "description": "The caller may not read this consultation."
+          },
+          "404": {
+            "description": "Unknown or cross-tenant consultation, or the item does not belong to this consultation."
           }
         },
         "security": [
@@ -86056,6 +86429,9 @@
           },
           {
             "api-key": []
+          },
+          {
+            "service-account": []
           }
         ],
         "summary": "Retrieving a single ContextItemVersionResponse by id and contextId and versionNumber",
@@ -86068,12 +86444,15 @@
         ],
         "x-hope-credentials": [
           "user-jwt",
-          "api-key"
+          "api-key",
+          "service-account"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
-        "x-hope-service-account-scopes": []
+        "x-hope-service-account-scopes": [
+          "svc:consultation:session:read"
+        ]
       }
     },
     "/api/v1/consultations/{id}/document-template": {
@@ -89353,7 +89732,7 @@
     },
     "/api/v1/consultations/{id}/summary/{contextItemId}/diff": {
       "get": {
-        "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:report:read`).\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationController_diffSummaryVersions",
         "parameters": [
           {
@@ -89403,6 +89782,12 @@
               }
             },
             "description": "Retrieving a single VersionDiffResponse by id and contextItemId"
+          },
+          "403": {
+            "description": "The caller may not read this consultation."
+          },
+          "404": {
+            "description": "Unknown or cross-tenant consultation, the note does not belong to this consultation, or a version does not exist."
           }
         },
         "security": [
@@ -89411,6 +89796,9 @@
           },
           {
             "api-key": []
+          },
+          {
+            "service-account": []
           }
         ],
         "summary": "Retrieving a single VersionDiffResponse by id and contextItemId",
@@ -89423,12 +89811,15 @@
         ],
         "x-hope-credentials": [
           "user-jwt",
-          "api-key"
+          "api-key",
+          "service-account"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
-        "x-hope-service-account-scopes": []
+        "x-hope-service-account-scopes": [
+          "svc:consultation:report:read"
+        ]
       }
     },
     "/api/v1/consultations/{id}/summary/{contextItemId}/extract-entities": {
@@ -89562,7 +89953,7 @@
     },
     "/api/v1/consultations/{id}/summary/{contextItemId}/tags": {
       "get": {
-        "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:report:read`).\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationController_getSummaryTags",
         "parameters": [
           {
@@ -89616,6 +90007,9 @@
           },
           {
             "api-key": []
+          },
+          {
+            "service-account": []
           }
         ],
         "summary": "Retrieving multiple TagResponses by id and contextItemId",
@@ -89628,12 +90022,15 @@
         ],
         "x-hope-credentials": [
           "user-jwt",
-          "api-key"
+          "api-key",
+          "service-account"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
-        "x-hope-service-account-scopes": []
+        "x-hope-service-account-scopes": [
+          "svc:consultation:report:read"
+        ]
       },
       "post": {
         "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
@@ -89784,7 +90181,7 @@
     },
     "/api/v1/consultations/{id}/summary/{contextItemId}/versions": {
       "get": {
-        "description": "**Credentials** — user JWT accepted; API key **accepted**; service-account token rejected.\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Each revision carries its timestamp, editor and `externalSync[]` (EMR-sync status per target). Full content per revision: `GET :id/context/:contextId/versions/:versionNumber`.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:report:read`).\n\n**API key scopes** — `consultation:session:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "ConsultationController_getSummaryVersions",
         "parameters": [
           {
@@ -89830,6 +90227,12 @@
               }
             },
             "description": "Retrieving multiple ContextItemVersionResponses by id and contextItemId"
+          },
+          "403": {
+            "description": "The caller may not read this consultation."
+          },
+          "404": {
+            "description": "Unknown or cross-tenant consultation, or the note does not belong to this consultation."
           }
         },
         "security": [
@@ -89838,6 +90241,9 @@
           },
           {
             "api-key": []
+          },
+          {
+            "service-account": []
           }
         ],
         "summary": "Retrieving multiple ContextItemVersionResponses by id and contextItemId",
@@ -89850,12 +90256,111 @@
         ],
         "x-hope-credentials": [
           "user-jwt",
-          "api-key"
+          "api-key",
+          "service-account"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "business",
         "x-hope-requires-if-match": false,
-        "x-hope-service-account-scopes": []
+        "x-hope-service-account-scopes": [
+          "svc:consultation:report:read"
+        ]
+      }
+    },
+    "/api/v1/consultations/{id}/summary/{contextItemId}/versions/{versionNumber}/external-sync": {
+      "put": {
+        "description": "Stores `{ target, status, syncedAt, externalRef? }` on that version; a repeat for the same target replaces it (last write wins, not OCC-guarded). The status then appears on the version (`externalSync[]`) and, for the newest version, on list rows (`noteSync`). `externalRef` is the target`s own id and must never carry patient data.\n\n**Credentials** — user JWT accepted; API key **accepted**; service-account token accepted (scopes: `svc:consultation:report:write`).\n\n**API key scopes** — `consultation:report:write`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "operationId": "ConsultationController_setExternalSync",
+        "parameters": [
+          {
+            "description": "Consultation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Summary Context Item ID",
+            "in": "path",
+            "name": "contextItemId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The note version that was sent to the target system",
+            "in": "path",
+            "name": "versionNumber",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetExternalSyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalSyncResponse"
+                }
+              }
+            },
+            "description": "Updating a ExternalSyncResponse by id and contextItemId and versionNumber"
+          },
+          "400": {
+            "description": "Validation failed: bad `target` slug, unknown `status`, non-ISO `syncedAt`, `externalRef` over 128 chars, or a bad version number."
+          },
+          "403": {
+            "description": "The caller may not modify this consultation."
+          },
+          "404": {
+            "description": "Unknown or cross-tenant consultation, a note that does not belong to it, or a version that does not exist."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Updating a ExternalSyncResponse by id and contextItemId and versionNumber",
+        "tags": [
+          "consultations"
+        ],
+        "x-hope-abilities": [],
+        "x-hope-api-key-scopes": [
+          "consultation:report:write"
+        ],
+        "x-hope-credentials": [
+          "user-jwt",
+          "api-key",
+          "service-account"
+        ],
+        "x-hope-permission-mode": "AND",
+        "x-hope-plane": "business",
+        "x-hope-requires-if-match": false,
+        "x-hope-service-account-scopes": [
+          "svc:consultation:report:write"
+        ]
       }
     },
     "/api/v1/consultations/{id}/summary/{summaryId}": {
