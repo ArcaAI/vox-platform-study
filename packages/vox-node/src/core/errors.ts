@@ -9,6 +9,7 @@
  */
 
 import type { ConsultationStatus } from '../types/consultation';
+import type { CaptureHeldHolder } from '../types/consultation-lifecycle';
 import { redactHeaders, redactText } from './redact';
 import { type RunGuardrailNotice, isRunGuardrailNotice } from './run-protocol';
 import { type PersonalizationErrorCode, isPersonalizationErrorCode } from '../types/personalization';
@@ -301,6 +302,32 @@ export class NotFoundError extends HopeAPIError {
 export class ConflictError extends HopeAPIError {
   constructor(init: Omit<HopeAPIErrorInit, 'status'>) {
     super({ ...init, status: 409 });
+  }
+}
+
+/**
+ * TASK-1105: the 409 `CONSULTATION_CAPTURE_HELD` a `start` answers while another live holder owns the
+ * consultation's exclusive capture lease. `holder` is the gateway's allow-listed description of who holds
+ * it (no ids); `holder.heldByCaller` says whether it is the same credential principal (another tab).
+ * Retry with `start({ takeover: true })` to take the capture over.
+ */
+export class CaptureHeldError extends ConflictError {
+  readonly holder: CaptureHeldHolder | undefined;
+  constructor(init: Omit<HopeAPIErrorInit, 'status'> & { holder?: CaptureHeldHolder }) {
+    super(init);
+    this.holder = init.holder;
+  }
+}
+
+/**
+ * TASK-1105: the 409 `CONSULTATION_STOP_FINAL` a `start` answers on a STOPPED consultation when the tenant
+ * made stop final. Open a new encounter (or consultation) instead; there is nothing to take over.
+ */
+export class StopFinalError extends ConflictError {
+  readonly consultationStatus: 'STOPPED';
+  constructor(init: Omit<HopeAPIErrorInit, 'status'>) {
+    super(init);
+    this.consultationStatus = 'STOPPED';
   }
 }
 
@@ -754,6 +781,19 @@ export class RunResultIntegrityError extends Error {
   }
 }
 
+/** Pick the allow-listed holder keys off a `CONSULTATION_CAPTURE_HELD` body; never spread the body. */
+function readCaptureHolder(body: unknown): CaptureHeldHolder | undefined {
+  const holder = (body as { holder?: Record<string, unknown> } | null | undefined)?.holder;
+  if (!holder || typeof holder !== 'object') return undefined;
+  return {
+    heldSince: holder.heldSince as string,
+    leaseExpiresAt: (holder.leaseExpiresAt ?? null) as string | null,
+    credentialClass: (holder.credentialClass ?? null) as CaptureHeldHolder['credentialClass'],
+    heldByCaller: holder.heldByCaller === true,
+    status: holder.status as CaptureHeldHolder['status'],
+  };
+}
+
 /**
  * Build the right {@link HopeAPIError} subclass for a non-2xx `Response`,
  * given its already-parsed body (JSON, or `undefined` if the body was empty
@@ -811,7 +851,10 @@ export function fromResponse(response: Response, body: unknown, extra: FromRespo
     case 404:
       return new NotFoundError(common);
     case 409:
-      return code === QUOTA_EXCEEDED_CODE ? new QuotaExceededError(common) : new ConflictError(common);
+      if (code === QUOTA_EXCEEDED_CODE) return new QuotaExceededError(common);
+      if (code === 'CONSULTATION_CAPTURE_HELD') return new CaptureHeldError({ ...common, holder: readCaptureHolder(body) });
+      if (code === 'CONSULTATION_STOP_FINAL') return new StopFinalError(common);
+      return new ConflictError(common);
     case 412:
       return new VersionConflictError({ ...common, currentVersion: readCurrentVersion(body) });
     case 428:
