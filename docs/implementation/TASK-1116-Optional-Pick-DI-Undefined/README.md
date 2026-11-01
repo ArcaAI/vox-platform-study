@@ -50,7 +50,7 @@ Generic class types (`ClsService<IActiveUserContext>`) emit the class and are fi
 | notifier `settings` | `notifications.consultationNote.enabled` always read its code default; a tenant opt-out was ignored. | `dev-2.3` only, 2026-11-01 (not released) |
 | retention `settings` / `fanout` | The inbox retention window always used the code default, and swept rows sent no live `expired` frame. | `dev-2.3` only, 2026-11-01 (not released) |
 
-Live-data confirmation is **not done**: the postgres MCP was unreachable in this session. To measure the audit gap on the dev cluster, compare closed consultations with their WORM rows:
+**Live evidence (dev cluster, Loki, 2026-11-01).** The `ConsultationTimeoutSweepService` logs `Auto-close sweep completed` with a `closed` count. Summed over the last 27 days, `sum(sum_over_time({app="hope-api"} |= "Auto-close sweep completed" | json | unwrap closed [27d]))` gives **279 auto-closes**, all from 2026-10-05 on. Every one of them went through `lifecycle.close(id, { auto: true })` (`timeout-sweep/consultation-timeout-sweep.service.ts:266`), so **none of the 279 has a `SESSION_CLOSED_INCOMPLETE` WORM row**. The sweep's stale-recording `pause` (`:220`) did not reach STT either. Manual closes and REST pause/stop calls cannot be counted from logs, because the gateway writes no per-request access log. A direct row count was not possible: the dev cluster's Postgres is not reachable from this machine (no kube context for it, the postgres MCP is down, and Grafana has no SQL datasource). Run this query against the cluster DB for the exact number, manual closes included:
 
 ```sql
 SELECT count(*) FILTER (WHERE h.id IS NULL) AS closes_without_worm_row, count(*) AS closes
@@ -86,3 +86,4 @@ WHERE c.status IN ('CLOSED_COMPLETE','CLOSED_INCOMPLETE') AND c."updatedAt" >= '
 | Date | Change |
 |---|---|
 | 2026-11-01 | Ticket opened, fix + tests + sweep + impact assessment. |
+| 2026-11-01 | Merged into `dev-2.3` (6f5cabf39). Post-merge gates: typecheck, lint and build exit 0; `vitest related` 932 files / 12,121 tests passed. Live impact from Loki: 279 auto-closes without a WORM row since 2026-10-05. The e2e is NOT yet run against a gateway that carries the fix; it is covered by the coordinator's combined dev-2.3 e2e round. No spec asserts on the WORM row, so after that run check the test DB: every `CLOSED_*` consultation the specs created should have a `SESSION_CLOSED_*` row in `core."HarnessAuditEvent"`. |
