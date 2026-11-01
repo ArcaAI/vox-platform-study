@@ -62,3 +62,5 @@ export * from './descriptors/workflow-definitions.descriptors';
 export * from './descriptors/console-public-url.descriptors';
 // TASK-1101 — the `consultation.summaryTrigger` key constant (L3 routes write it).
 export * from './descriptors/consultation-summary-trigger.descriptors';
+// TASK-1100 — the capture-group keys, defaults and open-to-default resolvers (L2/L4/L7a read them by KEY).
+export * from './descriptors/stt-capture-group.descriptors';

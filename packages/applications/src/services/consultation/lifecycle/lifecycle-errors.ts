@@ -1,5 +1,6 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { BusinessException } from '@arcaai/exceptions';
+import { CAPTURE_GROUP_ERROR_CODES } from '@arcaai/types';
 import {
   ConsultationLifecycleErrorCode,
   type ConsultationEntity,
@@ -31,6 +32,27 @@ export type LifecycleConflictCode = (typeof LifecycleConflictCode)[keyof typeof 
 
 export function lifecycleConflict(code: LifecycleConflictCode, message: string, details: Record<string, unknown> = {}): ConflictException {
   return new ConflictException({ code, message, ...details });
+}
+
+/**
+ * TASK-1100 — every 400 a capture-group `start` answers, by code (AC-2). They run AFTER the
+ * existence and ownership checks (a foreign session id is 404, never one of these) and after the
+ * liveness check (409 `STT_SESSION_NOT_ACTIVE`):
+ *
+ * - `START_SESSION_TARGET_CONFLICT` — the body names both `sessionId` and `sessionIds`.
+ * - `CAPTURE_GROUP_INVALID` — the named sessions do not share one `captureGroupId`, or two of them
+ *   carry the same `micId`.
+ * - `CAPTURE_GROUP_TOO_LARGE` — more sessions than the tenant's `stt.captureGroup.maxMicrophones`.
+ */
+export const LifecycleBadRequestCode = {
+  START_SESSION_TARGET_CONFLICT: CAPTURE_GROUP_ERROR_CODES.START_SESSION_TARGET_CONFLICT,
+  CAPTURE_GROUP_INVALID: CAPTURE_GROUP_ERROR_CODES.CAPTURE_GROUP_INVALID,
+  CAPTURE_GROUP_TOO_LARGE: CAPTURE_GROUP_ERROR_CODES.CAPTURE_GROUP_TOO_LARGE,
+} as const;
+export type LifecycleBadRequestCode = (typeof LifecycleBadRequestCode)[keyof typeof LifecycleBadRequestCode];
+
+export function lifecycleBadRequest(code: LifecycleBadRequestCode, message: string, details: Record<string, unknown> = {}): BadRequestException {
+  return new BadRequestException({ code, message, ...details });
 }
 
 /**

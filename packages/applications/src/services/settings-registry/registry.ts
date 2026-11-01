@@ -62,6 +62,7 @@ import { MEDIA_UPLOAD_SETTINGS } from './descriptors/media-upload.descriptors';
 import { WORKFLOW_DEFINITION_SETTINGS } from './descriptors/workflow-definitions.descriptors';
 import { STT_GATEWAY_SETTINGS } from './descriptors/stt-gateway.descriptors';
 import { STT_RUNTIME_SETTINGS } from './descriptors/stt-runtime.descriptors';
+import { STT_CAPTURE_GROUP_SETTINGS } from './descriptors/stt-capture-group.descriptors';
 import { TTS_RUNTIME_SETTINGS } from './descriptors/tts-runtime.descriptors';
 import { TRAINING_CAPTURE_SETTINGS } from './descriptors/training-capture.descriptors';
 import { GATE_EDIT_EXEMPLAR_CAPTURE_SETTINGS } from './descriptors/gate-edit-exemplar-capture.descriptors';
@@ -352,6 +353,11 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   // model row (`AiModel._metadata.serving`). Platform-only: a pool is a GPU slice every tenant
   // shares. No model selection here — the model arrives per request in the agent-resolved spec.
   ...VLLM_SETTINGS,
+
+  // ── Multi-microphone capture groups ──────────────────────────────────────
+  // TASK-1100 — group size, the speaker-role display labels (OD-3), cross-mic duplicate removal
+  // and the client capture-clock skew bound (OD-6). Gateway-read; never on the pull route.
+  ...STT_CAPTURE_GROUP_SETTINGS,
 ]);
 
 // TASK-969 WS-1 — the one CROSS-descriptor invariant, run once the whole catalog

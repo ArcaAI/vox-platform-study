@@ -1,7 +1,7 @@
-import { IsBoolean, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ApproveResolveHoldRequest, StopRecordingRequest } from '@arcaai/applications';
+import { ApproveResolveHoldRequest, CAPTURE_GROUP_MAX_MICROPHONES_CEILING, StopRecordingRequest } from '@arcaai/applications';
 
 /** Body of `POST consultations/:id/start`. */
 export class StartConsultationRequest {
@@ -12,6 +12,32 @@ export class StartConsultationRequest {
   @IsOptional()
   @IsString()
   sessionId?: string;
+
+  /**
+   * TASK-1100 (AC-2) — start a CAPTURE GROUP: every member session of one group (one per
+   * microphone), bound to this consultation together. Mutually exclusive with `sessionId` (400
+   * `START_SESSION_TARGET_CONFLICT`). In order: an id that is not this consultation's or not the
+   * caller's is 404 (never 403); one that is not live is 409 `STT_SESSION_NOT_ACTIVE`; ids that do
+   * not share one `captureGroupId`, or repeat a `micId`, are 400 `CAPTURE_GROUP_INVALID`; more than
+   * the tenant's `stt.captureGroup.maxMicrophones` is 400 `CAPTURE_GROUP_TOO_LARGE`. At most 4
+   * (the protocol ceiling) by shape.
+   */
+  @ApiPropertyOptional({
+    description:
+      'The STT sessions of one capture group (one per microphone) to bind together. Mutually exclusive with sessionId (400 START_SESSION_TARGET_CONFLICT). ' +
+      'Each must be live (409 STT_SESSION_NOT_ACTIVE) and belong to this consultation and caller (404 otherwise); all must share one captureGroupId with ' +
+      'distinct micIds (400 CAPTURE_GROUP_INVALID), and number at most the tenant setting stt.captureGroup.maxMicrophones (400 CAPTURE_GROUP_TOO_LARGE).',
+    type: [String],
+    minItems: 1,
+    maxItems: CAPTURE_GROUP_MAX_MICROPHONES_CEILING,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(CAPTURE_GROUP_MAX_MICROPHONES_CEILING)
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  sessionIds?: string[];
 }
 
 /**

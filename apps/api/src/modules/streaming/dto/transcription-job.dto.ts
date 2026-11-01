@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ASR_DEGRADATION_CODES, LanguageResolutionResponse } from '@arcaai/applications';
-import type { AsrDegradationCode, AsrDegradedStage, AsrSessionWarning } from '@arcaai/applications';
+import { ASR_DEGRADATION_CODES, LanguageResolutionResponse, MIC_ID_PATTERN, PLATFORM_ID_PATTERN, SPEAKER_ROLES } from '@arcaai/applications';
+import type { AsrDegradationCode, AsrDegradedStage, AsrSessionWarning, SpeakerRole } from '@arcaai/applications';
 import { IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 export const AUDIO_BUCKET = 'hope-audio';
@@ -237,6 +237,61 @@ export class CreateStreamSessionRequest {
   @IsObject()
   @IsOptional()
   context?: Record<string, unknown>;
+
+  /**
+   * TASK-1100 (AC-1, OD-2) — the capture group this session is one microphone of: N unmixed
+   * per-mic sessions of ONE consultation share it and are started together with
+   * `POST consultations/:id/start { sessionIds }`. A platform id (8-4-4-4-12 hex), checked by
+   * pattern and never `@IsUUID()` (seeded ids are not version-compliant UUIDs). Declared together
+   * with {@link micId} (either alone is 400 `CAPTURE_GROUP_INVALID`); consultation sessions only
+   * (with `workflowSlug` it is 400 `CAPTURE_GROUP_INVALID`). Stored on the gateway session binding
+   * and the STREAMING job row, echoed on the response and on every transcript of the session, and
+   * never forwarded to `apps/stt`. Omit it and nothing about the session changes.
+   */
+  @ApiPropertyOptional({
+    description:
+      'Capture group this session is one microphone of (one unmixed session per microphone, all of one consultation). ' +
+      'A platform id (8-4-4-4-12 hex). Send together with micId (either alone: 400 CAPTURE_GROUP_INVALID); not allowed with workflowSlug. ' +
+      'Echoed on the response and on every transcript. Omit for an ordinary session.',
+    format: 'uuid',
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(PLATFORM_ID_PATTERN, { message: 'captureGroupId must be a 36-character hyphenated hex id' })
+  captureGroupId?: string;
+
+  /**
+   * TASK-1100 (AC-1) — the physical input this session carries, distinct within its group (a
+   * second session with the same `micId` replaces the older one at `start`). A device label of
+   * 1–64 `[A-Za-z0-9._-]`, never free text.
+   */
+  @ApiPropertyOptional({
+    description:
+      'The microphone this session carries, distinct within its capture group: 1-64 characters of [A-Za-z0-9._-]. ' +
+      'Requires captureGroupId (400 CAPTURE_GROUP_INVALID without it).',
+    maxLength: 64,
+    pattern: MIC_ID_PATTERN.source,
+  })
+  @IsOptional()
+  @IsString()
+  @Matches(MIC_ID_PATTERN, { message: 'micId must be 1-64 characters of [A-Za-z0-9._-]' })
+  micId?: string;
+
+  /**
+   * TASK-1100 (AC-1, AC-5, OD-3) — who speaks into this microphone. The declared role wins over a
+   * declared `speaker_label` and over the diarizer on every path; captions show the tenant's
+   * display label for it (`consultation.speakerRoles.displayLabels`). A nurse is `ATTENDANT`, never
+   * `CLINICIAN`. Accepted without a group too (a single-mic session may declare its role).
+   */
+  @ApiPropertyOptional({
+    description:
+      'Who speaks into this microphone: CLINICIAN, PATIENT, ATTENDANT (a nurse or other attendant, never counted as the clinician) or OTHER. ' +
+      'Wins over a declared speaker_label and over diarization; the caption text is the tenant label for the role.',
+    enum: SPEAKER_ROLES,
+  })
+  @IsOptional()
+  @IsIn(SPEAKER_ROLES)
+  speakerRole?: SpeakerRole;
 }
 
 /**
@@ -427,6 +482,24 @@ export class StreamSessionResponse {
       'Absent from a gateway that predates it; a client then uses its own defaults.',
   })
   reconnectPolicy?: StreamReconnectPolicyResponse;
+
+  /** TASK-1100 — the declared capture group, echoed. Absent when the request declared none. */
+  @ApiPropertyOptional({ description: 'The capture group the session was declared in, echoed. Absent when none was sent.', format: 'uuid' })
+  @IsOptional()
+  @IsString()
+  captureGroupId?: string;
+
+  /** TASK-1100 — the declared microphone, echoed. Absent when the request declared none. */
+  @ApiPropertyOptional({ description: 'The microphone the session was declared for, echoed. Absent when none was sent.' })
+  @IsOptional()
+  @IsString()
+  micId?: string;
+
+  /** TASK-1100 — the declared speaker role, echoed. Absent when the request declared none. */
+  @ApiPropertyOptional({ description: 'The speaker role the session was declared with, echoed. Absent when none was sent.', enum: SPEAKER_ROLES })
+  @IsOptional()
+  @IsIn(SPEAKER_ROLES)
+  speakerRole?: SpeakerRole;
 }
 
 export class BatchTranscribeResponse {
