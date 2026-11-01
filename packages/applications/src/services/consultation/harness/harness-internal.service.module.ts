@@ -24,6 +24,7 @@ import { NoteCompositionServiceModule } from '../note-composition/note-compositi
 import { ConsultationWorkflowDispatchServiceModule } from '../workflow-dispatch/consultation-workflow-dispatch.service.module';
 import { EncounterRefinalizeService } from '../workflow-dispatch/encounter-refinalize.service';
 import { HarnessGatewayServiceModule } from './harness-gateway.service.module';
+import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module';
 
 /**
  * HarnessInternalService DI module. Wires the
@@ -32,6 +33,8 @@ import { HarnessGatewayServiceModule } from './harness-gateway.service.module';
  */
 @Module({
   imports: [
+    // TASK-1101 — manual-mode re-finalise / release, and the expired-handoff settle.
+    SummaryTriggerModule,
     // Composes the note plan (inputs + budget) the harness executes. Re-exports
     // ExpectedNoteTemplateModule (TASK-1092 lane DT): persistDraft stores the note in its template.
     NoteCompositionServiceModule,

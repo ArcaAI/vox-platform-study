@@ -113,6 +113,13 @@ import { IContextUserIdentityService, extractUserIdentityValue } from '../../use
 // service that already knows how (schema pin, canonical content, Vault-Transit encryption, the
 // v1 audit version, the live fan-out). Reproducing those five things here is how they drift.
 import { IContextService } from '../context/IContextService';
+import {
+  ISummaryTriggerService,
+  SUMMARY_RELEASE_METADATA_KEY,
+  SUMMARY_REQUEST_METADATA_KEY,
+  SUMMARY_TRIGGER_METADATA_KEY,
+  withSummaryTriggerStamp,
+} from '../summary-trigger/summary-trigger';
 
 /** TASK-1020 D-5 — `parentConsultationId` names a consultation of another patient (400). */
 export const PARENT_PATIENT_MISMATCH_CODE = 'PARENT_PATIENT_MISMATCH';
@@ -136,6 +143,10 @@ const SERVER_OWNED_METADATA_KEYS: readonly string[] = [
   GOVERNING_ENGINE_METADATA_KEY,
   // BUG-069 — written by open from validated ids only.
   CONSULTATION_PREVIOUS_VISIT_REFS_MARKER,
+  // TASK-1101 — the note trigger stamped at open, and the release / request records of a manual note.
+  SUMMARY_TRIGGER_METADATA_KEY,
+  SUMMARY_RELEASE_METADATA_KEY,
+  SUMMARY_REQUEST_METADATA_KEY,
 ];
 
 /** Caller metadata without the server-owned markers; `undefined` stays `undefined`. */
@@ -342,6 +353,10 @@ export class ConsultationService extends BaseService implements IConsultationSer
     // re-checks it on a department change while OPEN. Absent ⇒ the requested department is
     // written as it was before TASK-1102 (tenant-scope check only) and no source is stamped.
     @Optional() private readonly effectiveDepartments?: IEffectiveDepartmentService,
+    // TASK-1101 (AC-3) — optional + trailing (append-only DI). Resolves `consultation.summaryTrigger`
+    // (department → tenant → SYSTEM) once, when `open` creates the consultation, and the answer is
+    // stamped on it. Absent ⇒ no stamp; every reader then resolves the row live through the same cascade.
+    @Optional() @Inject(ISummaryTriggerService) private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'resolve'>,
   ) {
     super(eventEmitter, clsService, ResourceType.Consultation);
   }
@@ -1696,13 +1711,23 @@ export class ConsultationService extends BaseService implements IConsultationSer
     // consultation of the same key — the episode this return visit follows (D-7).
     const parentConsultationId = request.parentConsultationId ?? (await this.consultationRepository.findLatestClosedByKey(openKey))?.id ?? null;
 
+    // TASK-1101 (AC-3) — the note trigger in force for this visit, fixed now: a later change to the
+    // department or tenant value applies to consultations opened after it (R-4). Server-resolved, so
+    // a `summaryTrigger` the caller put in `metadata` is overwritten. A re-open never reaches here.
+    const summaryTrigger = this.summaryTrigger
+      ? await this.summaryTrigger.resolve({ tenantId, departmentId: openContext.departmentId ?? null })
+      : null;
+    const stampedMetadata = summaryTrigger
+      ? withSummaryTriggerStamp(metadata, { ...summaryTrigger, resolvedAt: new Date().toISOString() })
+      : metadata;
+
     const consultation = ConsultationFactory.CreateNewVisit({
       tenantId,
       patientId: request.patientId,
       appointmentDate,
       doctorId: openKey.doctorId,
       departmentId: openContext.departmentId,
-      metadata: metadata as Parameters<typeof ConsultationFactory.CreateNewVisit>[0]['metadata'],
+      metadata: stampedMetadata as Parameters<typeof ConsultationFactory.CreateNewVisit>[0]['metadata'],
       // The first encounter's ref, kept on the row as well (the TASK-1020 column and its index).
       externalRef,
       spokenLanguageMode: declaredLanguageMode,

@@ -4,6 +4,7 @@ import { readSpokenLanguageMode } from './summary-language';
 import { resolveVisitTypeKey } from './open-markers';
 import { DEFAULT_VISIT_TYPE_SERVICE } from '../visit-type/visit-type.service';
 import { governingRunOf } from '../governing-engine';
+import { readSummaryTriggerStamp } from '../summary-trigger/summary-trigger';
 import { ContextDtoMapper } from '../context/context.dto.mapper';
 import { EncounterDtoMapper, type EncounterLike } from '../encounter/encounter.dto.mapper';
 import type { ConsultationLifecycleView } from '../encounter/lifecycle-view';
@@ -88,6 +89,8 @@ export class ConsultationDtoMapper {
         processingReason: entity.processingReason,
         processingUpdatedAt: entity.processingUpdatedAt,
       }),
+      // TASK-1101 — the trigger stamped at open (`null` before it existed; that row resolves live).
+      summaryTrigger: readSummaryTriggerStamp(entity.metadata),
     };
     if (extras?.encounterAppended !== undefined) {
       response.encounterAppended = extras.encounterAppended;

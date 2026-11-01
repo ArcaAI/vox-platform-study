@@ -43,6 +43,7 @@ import { contextItemDecryptor } from '../context/client-clinical-context';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
 import { IWritingStyleResolutionService } from '../../personalization/contracts';
 import { resolveHarnessRedactionRules } from '../workflow-dispatch/refinalize-start-context';
+import { ISummaryTriggerService } from '../summary-trigger/summary-trigger';
 import {
   ConsultationPipelineEvent,
   TranscriptionCreatedPayload,
@@ -105,6 +106,9 @@ export class ConsultationEventHandler {
     @Inject(IWritingStyleResolutionService)
     private readonly writingStyles?: Pick<IWritingStyleResolutionService, 'resolveWritingStyle'>,
     @Optional() @Inject(DnaHouseStyleRepository) private readonly houseStyleRepository?: DnaHouseStyleRepository,
+    // TASK-1101 (AC-4) — in MANUAL mode a session final starts no note (first stop or resumed
+    // recording); the note waits for `POST :id/summary/async`. Unwired ⇒ the pre-1101 auto pipeline.
+    @Optional() @Inject(ISummaryTriggerService) private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual'>,
   ) {
     this.logger.log('ConsultationEventHandler initialized — auto-pipeline enabled');
   }
@@ -160,6 +164,18 @@ export class ConsultationEventHandler {
         if (await this.refinalizeOwnsSessionFinal(consultationId, contextItemId)) {
           this.logger.log({
             message: 'Session final re-finalises an existing note — left to the encounter re-finalisation',
+            consultationId,
+            contextItemId,
+            correlationId,
+          });
+          return;
+        }
+
+        // TASK-1101 (AC-4) — manual mode: neither the first note nor a resumed-recording
+        // re-finalisation starts here. Decided before both, so no run is started or superseded.
+        if (this.summaryTrigger && (await this.summaryTrigger.isManual(await this.consultationRepository.findById(consultationId)))) {
+          this.logger.log({
+            message: 'Manual summary trigger — note waits for an explicit request',
             consultationId,
             contextItemId,
             correlationId,

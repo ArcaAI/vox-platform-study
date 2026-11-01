@@ -50,6 +50,7 @@ import {
   sttStreamRunKey,
   TRANSCRIPT_RECORD_MARKER_TTL_SECONDS,
 } from './transcript-record.keys';
+import { ISummaryTriggerService, TRANSCRIPT_READY_REASON } from '../summary-trigger/summary-trigger';
 
 /** One part of the consultation recording, in timeline order. */
 export interface RecordingManifestPart {
@@ -142,6 +143,9 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
     @Optional() @Inject(IRedisCacheService) private readonly redisCache?: IRedisCacheService,
     @Optional() private readonly unitOfWorkService?: CoreUnitOfWorkService,
     @Optional() private readonly encounterRepository?: ConsultationEncounterRepository,
+    // TASK-1101 (AC-4) — a pending MANUAL-mode stop completes to IDLE + TRANSCRIPT_READY. Unwired ⇒
+    // the pre-1101 restore.
+    @Optional() @Inject(ISummaryTriggerService) private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual'>,
   ) {
     super(eventEmitter, clsService, ResourceType.ContextItem);
   }
@@ -900,9 +904,25 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       if (await this.isStopAwaiting(consultationId)) return;
 
       const restored = consultation.processingPrior ?? ConsultationProcessing.IDLE;
-      await this.consultationRepository.setProcessing(consultationId, restored, { prior: null });
+      // TASK-1101 — manual mode: "transcript ready, no note yet", in a compare-and-set on the stop's
+      // FINALIZING_TRANSCRIPT so a value another writer set meanwhile is kept.
+      // An unreadable mode costs only the reason, never the completion of the stop.
+      const transcriptReady =
+        restored === ConsultationProcessing.IDLE &&
+        // swallow-ok: the mode only decides the TRANSCRIPT_READY reason; the restore itself must happen
+        (await this.summaryTrigger?.isManual(consultation).catch(() => false)) === true;
+      if (transcriptReady) {
+        const written = await this.consultationRepository.setProcessing(consultationId, restored, {
+          prior: null,
+          reason: TRANSCRIPT_READY_REASON,
+          onlyIfProcessing: ConsultationProcessing.FINALIZING_TRANSCRIPT,
+        });
+        if (!written) return;
+      } else {
+        await this.consultationRepository.setProcessing(consultationId, restored, { prior: null });
+      }
       const at = new Date().toISOString();
-      const processingReason = ConsultationEntity.processingReasonFor(restored, null);
+      const processingReason = ConsultationEntity.processingReasonFor(restored, transcriptReady ? TRANSCRIPT_READY_REASON : null);
       this.eventEmitter.emit(ConsultationPipelineEvent.LifecycleChanged, {
         consultationId,
         tenantId: consultation.tenantId,

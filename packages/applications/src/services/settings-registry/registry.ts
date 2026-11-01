@@ -20,6 +20,7 @@ import { CONSULTATION_NOTE_COMPOSITION_SETTINGS } from './descriptors/consultati
 import { CONSULTATION_GATE_SETTINGS } from './descriptors/consultation-gates.descriptors';
 import { CONSULTATION_LIFECYCLE_SETTINGS } from './descriptors/consultation-lifecycle.descriptors';
 import { CONSULTATION_NOTE_REQUEST_SETTINGS } from './descriptors/consultation-note-request.descriptors';
+import { CONSULTATION_SUMMARY_TRIGGER_SETTINGS } from './descriptors/consultation-summary-trigger.descriptors';
 import { CONSULTATION_OUTPUT_LANGUAGE_SETTINGS } from './descriptors/consultation-output-language.descriptors';
 import { CONSULTATION_PRE_SUMMARY_SETTINGS } from './descriptors/consultation-presummary.descriptors';
 import { CONSULTATION_REALTIME_SETTINGS } from './descriptors/consultation-realtime.descriptors';
@@ -274,6 +275,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   ...CONSULTATION_LIFECYCLE_SETTINGS,
   // BUG-412 (OD-1) — how long a Generate sent before the stop's session final waits for it.
   ...CONSULTATION_NOTE_REQUEST_SETTINGS,
+  // TASK-1101 (OD-1) — whether a stop writes the note (`auto_on_stop`) or the note waits for a request (`manual`, default).
+  ...CONSULTATION_SUMMARY_TRIGGER_SETTINGS,
   // `consultation.endpoint.actions` was here. TASK-882 moved the stage onto the assigned graph
   // (endpoint nodes, presence + `enabled`, in edge order).
 

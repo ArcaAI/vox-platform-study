@@ -28,6 +28,7 @@ import {
 } from '../events/consultation.events';
 import { IConsultationJobService } from '../jobs/consultation-job.service';
 import { NOTE_READY_REASON } from '../lifecycle/legacy-status-projection';
+import { ISummaryTriggerService } from '../summary-trigger/summary-trigger';
 import { NOTE_REFINALIZE_CLAIM_TTL_SECONDS, noteJobWatchKey } from '../workflow-dispatch/encounter-refinalize';
 import { EncounterRefinalizeService } from '../workflow-dispatch/encounter-refinalize.service';
 import { INoteGenerationService } from './INoteGenerationService';
@@ -107,6 +108,11 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
     @Optional() @Inject(ContextItemRepository) private readonly contextItemRepository?: ContextItemRepository,
     @Optional() @Inject(GuardrailNoticeRepository) private readonly guardrailNotices?: Pick<GuardrailNoticeRepository, 'findAll'>,
     @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
+    // TASK-1101 (AC-11) — records a manual-mode explicit request as `MANUAL_REQUEST` on the
+    // consultation. Optional + trailing; unwired ⇒ nothing is recorded.
+    @Optional()
+    @Inject(ISummaryTriggerService)
+    private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual' | 'recordManualRequest'>,
   ) {
     // NoteGenerationService wraps existing generation calls and never
     // broadcasts its own sys-events (the wrapped services already do — see
@@ -128,9 +134,16 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
 
     const harnessJobId = `harness-doc-${randomUUID()}`;
 
+    // TASK-1101 (AC-11) — an explicit request in manual mode is the clinician spending the tokens:
+    // recorded once the job the caller is handed is known. The seam trigger stays SUMMARY_REGENERATE.
+    const manualRequest = trigger === GenerationTrigger.SUMMARY_REGENERATE && (await this.isManualRequest(params.consultationId));
+
     if (trigger === GenerationTrigger.SUMMARY_REGENERATE) {
       const refinalized = await this.refinalizeOnRequest(params, harnessJobId);
-      if (refinalized) return refinalized;
+      if (refinalized) {
+        if (manualRequest) await this.summaryTrigger?.recordManualRequest(params.consultationId, { jobId: refinalized.harnessJobId });
+        return refinalized;
+      }
     }
 
     // (consent-abac Phase 4): thread the consultation's external
@@ -178,7 +191,23 @@ export class NoteGenerationService extends BaseService implements INoteGeneratio
       contextItemId: params.contextItemId,
     });
 
+    if (manualRequest) await this.summaryTrigger?.recordManualRequest(params.consultationId, { jobId: harnessJobId });
     return { generator: 'harness', harnessJobId };
+  }
+
+  /** TASK-1101 — the consultation's manual summary trigger; unreadable ⇒ not recorded (audit only). */
+  private async isManualRequest(consultationId: string): Promise<boolean> {
+    if (!this.summaryTrigger) return false;
+    try {
+      return await this.summaryTrigger.isManual(await this.consultationRepository.findById(consultationId));
+    } catch (error) {
+      this.logger.warn({
+        message: 'Summary trigger unreadable — the request is not recorded as MANUAL_REQUEST',
+        consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
   }
 
   /**

@@ -27,6 +27,7 @@ import { ConfigResolverModule } from '../../config-resolver/config-resolver.modu
 import { HarnessInternalServiceModule } from '../harness/harness-internal.service.module';
 import { ConsultationLifecycleGateModule } from '../lifecycle/lifecycle.module';
 import { ContextMedicalJudgeServiceModule } from '../../guardrail-context-judge/context-medical-judge.service.module';
+import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module';
 
 /**
  * Live Documentation Service Module (Clinical Workflow Playground — WS1).
@@ -61,6 +62,8 @@ import { ContextMedicalJudgeServiceModule } from '../../guardrail-context-judge/
   // AgentTrajectoryServiceModule resolves the @Optional
   // IAgentTrajectoryService emitter dep so the per-flush trajectory goes live.
   imports: [
+    // TASK-1101 — the manual-mode live handoff hold.
+    SummaryTriggerModule,
     // TASK-1059 C-0 — the runtime medical judge over the flush's narrative context.
     ContextMedicalJudgeServiceModule,
     HttpModule,

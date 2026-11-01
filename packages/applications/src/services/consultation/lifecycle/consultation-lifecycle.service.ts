@@ -37,6 +37,7 @@ import { TRANSCRIPT_RECORD_MARKER_TTL_SECONDS, encounterStoppedRedisKey } from '
 import { IConsultationEncounterService, IConsultationEncounterServiceToken } from '../encounter/IConsultationEncounterService';
 import { pendingEncounterSeq, readPendingEncounter } from '../consultation/open-markers';
 import { IConsentGrantService } from '../../consent/IConsentGrantService';
+import { ISummaryTriggerService, TRANSCRIPT_READY_REASON } from '../summary-trigger/summary-trigger';
 import { resolveAttributedActor } from './attributed-actor';
 import { guardrailHoldPausedCapture, toCaptureState, withGuardrailHoldPausedCapture } from './capture-state';
 import { ConsultationApprovalService, toSignerCaller, type ApproveOptions } from './consultation-approval.service';
@@ -110,6 +111,9 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     @Optional() private readonly userRepository?: UserRepository,
     // TASK-1094 (owner): consent is recorded PER ENCOUNTER, at the start that begins it.
     @Optional() @Inject(IConsentGrantService) private readonly consentGrantService?: IConsentGrantService,
+    // TASK-1101 (AC-4) — a MANUAL-mode stop settles IDLE + TRANSCRIPT_READY ("transcript ready, no
+    // note yet"). Unwired ⇒ the pre-1101 restore (no reason).
+    @Optional() @Inject(ISummaryTriggerService) private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual'>,
   ) {
     super();
   }
@@ -279,15 +283,20 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     // restore is a compare-and-set on FINALIZING_TRANSCRIPT, so a value written between the read
     // and the write is kept too.
     let settled = await this.consultationRepository.findByIdOrNull(consultationId);
+    // TASK-1101 — in manual mode an IDLE restore says why nothing follows: the transcript is ready
+    // and the note waits for a request. Same compare-and-set, so a note that landed is never overwritten.
+    const transcriptReady = prior === null && (await this.isManualTrigger(stopped));
     if (!settled || settled.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT) {
       const written = await this.consultationRepository.setProcessing(consultationId, prior ?? ConsultationProcessing.IDLE, {
         prior: null,
+        ...(transcriptReady ? { reason: TRANSCRIPT_READY_REASON } : {}),
         onlyIfProcessing: ConsultationProcessing.FINALIZING_TRANSCRIPT,
       });
       settled = written || !settled ? null : await this.consultationRepository.findByIdOrNull(consultationId);
     }
     const moved = settled !== null && settled.processing !== ConsultationProcessing.FINALIZING_TRANSCRIPT ? settled : null;
     const restored = moved ? moved.processing : (prior ?? ConsultationProcessing.IDLE);
+    const restoredReason = moved ? (moved.processingReason ?? null) : transcriptReady ? TRANSCRIPT_READY_REASON : null;
     const payload: EncounterStoppedPayload = {
       consultationId,
       tenantId: stopped.tenantId,
@@ -299,11 +308,26 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     if (await this.claimEncounterStopped(consultationId, stopped.currentEncounterSeq)) {
       this.eventEmitter.emit(ConsultationPipelineEvent.EncounterStopped, payload);
     }
-    await this.events.publish(
-      this.subject(stopped, { processing: restored, processingReason: moved ? (moved.processingReason ?? null) : null }),
-      'transcript_final',
-    );
+    await this.events.publish(this.subject(stopped, { processing: restored, processingReason: restoredReason }), 'transcript_final');
     return this.stopResult(stopped, 'complete', restored);
+  }
+
+  /**
+   * TASK-1101 — manual summary trigger on this consultation. Unwired ⇒ false (pre-1101 behaviour).
+   * Only the restore's REASON depends on it, so an unreadable mode never fails the stop itself.
+   */
+  private async isManualTrigger(consultation: ConsultationEntity): Promise<boolean> {
+    if (!this.summaryTrigger) return false;
+    try {
+      return await this.summaryTrigger.isManual(consultation);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Summary trigger unreadable at stop — processing restored without TRANSCRIPT_READY',
+        consultationId: consultation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
   }
 
   // ── approve / close / reopen ───────────────────────────────────────────────────────────────

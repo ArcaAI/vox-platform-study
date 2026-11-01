@@ -49,6 +49,7 @@ import {
 } from './encounter-refinalize';
 import { IWritingStyleResolutionService } from '../../personalization/contracts';
 import { IConsultationWorkflowDispatchService } from './IConsultationWorkflowDispatchService';
+import { ISummaryTriggerService, REFINALIZE_MANUAL_TRIGGER_REASON } from '../summary-trigger/summary-trigger';
 import { rebuildAuthoredContext, resolveHarnessRedactionRules } from './refinalize-start-context';
 
 export type RefinalizeLane = 'governed' | 'harness-doc';
@@ -61,7 +62,7 @@ export type RefinalizeLane = 'governed' | 'harness-doc';
  * - `failed` — nothing is running; processing is FAILED with `reason`.
  */
 export type RefinalizeOutcome =
-  | { kind: 'not-refinalize'; reason: Exclude<SessionFinalKind, 'refinalize'> | 'not-found' }
+  | { kind: 'not-refinalize'; reason: Exclude<SessionFinalKind, 'refinalize'> | 'not-found' | typeof REFINALIZE_MANUAL_TRIGGER_REASON }
   | { kind: 'started' | 'coalesced'; lane: RefinalizeLane; jobId: string | null }
   | { kind: 'failed'; lane: RefinalizeLane; reason: string };
 
@@ -152,6 +153,11 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     private readonly effectiveSettings?: Pick<EffectiveSettingsService, 'resolveEffective'>,
     // BUG-412 — settles the job of a waiting note request that could not run (never RUNNING forever).
     @Optional() @Inject(IConsultationJobService) private readonly jobs?: Pick<IConsultationJobService, 'notifyFailed'>,
+    // TASK-1101 (AC-4/AC-6) — MANUAL mode: a stop re-finalises nothing; an explicit request releases the
+    // held governing run (or the run that supersedes it). Unwired ⇒ the pre-1101 auto_on_stop behaviour.
+    @Optional()
+    @Inject(ISummaryTriggerService)
+    private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual' | 'release'>,
   ) {}
 
   /** BUG-412 — every replica sweeps the waiting note requests; taking one is atomic, so each runs once. */
@@ -213,6 +219,8 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
       try {
         const consultation = await this.consultationRepository.findByIdOrNull(payload.consultationId);
         if (!consultation || consultation.tenantId !== payload.tenantId) return;
+        // TASK-1101 — manual mode: the stop writes no note, so nothing is reported or started here.
+        if (await this.isManual(consultation)) return;
         const found = await this.contextItemRepository.findFullTranscript(consultation.id);
         const item = found && found.consultationId === consultation.id ? found : null;
         await this.markGovernedFirstSummarizing(consultation, item);
@@ -302,6 +310,13 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
   private async refinalize(input: RefinalizeInput): Promise<RefinalizeOutcome> {
     const consultation = await this.consultationRepository.findByIdOrNull(input.consultationId);
     if (!consultation || consultation.tenantId !== input.tenantId) return { kind: 'not-refinalize', reason: 'not-found' };
+    // TASK-1101 (AC-4) — manual mode: a stop finalises the transcript only. Decided before the governed
+    // SUMMARIZING mark, the early-final record and the claim, so the request that follows owns the state.
+    const manual = await this.isManual(consultation);
+    if (manual && input.trigger === 'stop') {
+      this.logger.log({ message: 'Manual summary trigger — the stop starts no note', consultationId: consultation.id });
+      return { kind: 'not-refinalize', reason: REFINALIZE_MANUAL_TRIGGER_REASON };
+    }
 
     const found =
       input.trigger === 'stop'
@@ -353,6 +368,11 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     let firstRegenerate = false;
     if (input.trigger === 'explicit' && kind === 'first' && item) {
       const first = explicitFirstRequest(consultation);
+      // TASK-1101 (AC-6) — manual mode: the open-time governing run is HELD at its live handoff
+      // (`SUMMARY_TRIGGER_MANUAL`), not writing. The request releases it for this transcript state.
+      if (manual && first.kind === 'join' && first.lane === 'governed' && heldForRequest(consultation)) {
+        return this.releaseHeldGoverningRun(consultation, item);
+      }
       if (first.kind === 'join') {
         this.logger.log({ message: 'Note request joins the first note still being written', consultationId: consultation.id, lane: first.lane });
         return { kind: 'coalesced', lane: first.lane, jobId: null };
@@ -426,9 +446,39 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     }
 
     const ctx = { consultation, item, stateKey, claimKey, input, regenerate };
-    if (lane === 'governed') return this.refinalizeGoverned(ctx);
+    if (lane === 'governed') return this.refinalizeGoverned({ ...ctx, releaseRun: manual });
     await this.markSummarizing(consultation);
     return this.refinalizeHarnessDoc({ ...ctx, jobId: jobId! });
+  }
+
+  /** TASK-1101 — the consultation's manual summary trigger. Unwired ⇒ false (pre-1101 behaviour). */
+  private async isManual(consultation: { tenantId: string; departmentId?: string | null; metadata?: unknown }): Promise<boolean> {
+    return this.summaryTrigger ? this.summaryTrigger.isManual(consultation) : false;
+  }
+
+  /**
+   * TASK-1101 (AC-6, OD-3a) — a manual-mode request for the first note of a governed consultation
+   * whose open-time run is still RUNNING: that run is parked at its live handoff, so the request
+   * RELEASES it for the current transcript state (and run). The run's next poll ends the handoff and
+   * it writes the note; the caller's job is watched (jobId-less governed job) and settles with it.
+   * The claim makes a repeat for the same state coalesce; SUMMARIZING says the note is now being written.
+   */
+  private async releaseHeldGoverningRun(
+    consultation: { id: string; metadata?: unknown; processing?: ConsultationProcessing | string | null },
+    item: { id: string; currentVersionNumber: number },
+  ): Promise<RefinalizeOutcome> {
+    const stateKey = refinalizeStateKey(item);
+    const runId = readGoverningEngineMarker(consultation.metadata)?.workflowRunId;
+    await this.claim(noteRefinalizeClaimKey(consultation.id, stateKey), { lane: 'governed', jobId: null }, false);
+    await this.summaryTrigger!.release(consultation.id, { stateKey, ...(runId ? { runId } : {}) });
+    await this.setProcessing(consultation.id, ConsultationProcessing.SUMMARIZING);
+    this.logger.log({
+      message: 'Note request releases the held governing run (manual summary trigger)',
+      consultationId: consultation.id,
+      stateKey,
+      runId,
+    });
+    return { kind: 'coalesced', lane: 'governed', jobId: null };
   }
 
   /**
@@ -480,6 +530,8 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     input: RefinalizeInput;
     regenerate: boolean;
     keepFinalizing?: boolean;
+    /** TASK-1101 — manual mode: the superseding run must not be held at its handoff; release it. */
+    releaseRun?: boolean;
   }): Promise<RefinalizeOutcome> {
     const { consultation, stateKey, claimKey, input } = ctx;
     if (!this.dispatch?.supersedeGoverningRun) {
@@ -499,6 +551,7 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     });
     // Only a superseding run reports SUMMARIZING: a duplicate starts nothing that would settle it.
     if (result.superseded) {
+      if (ctx.releaseRun && result.runId) await this.summaryTrigger?.release(consultation.id, { stateKey, runId: result.runId });
       await this.markSummarizing(consultation, { keepFinalizing: ctx.keepFinalizing });
       await this.claim(claimKey, { lane: 'governed', jobId: result.runId }, false);
       this.logger.log({
@@ -1037,6 +1090,14 @@ function explicitFirstRequest(consultation: {
   if (!governed) return { kind: 'not-ours' };
   // The open-time run is still writing the first note: join it rather than supersede it.
   return run?.status === 'RUNNING' ? { kind: 'join', lane } : { kind: 'regenerate' };
+}
+
+/**
+ * TASK-1101 — a manual-mode governed consultation whose first note is not being written yet: the
+ * open-time run is parked at the handoff. SUMMARIZING (already released) and a guardrail hold are joins.
+ */
+function heldForRequest(consultation: { processing?: ConsultationProcessing | string | null }): boolean {
+  return consultation.processing === ConsultationProcessing.IDLE || consultation.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT;
 }
 
 /** `true` when the governing marker records a re-finalisation of exactly this transcript state. */

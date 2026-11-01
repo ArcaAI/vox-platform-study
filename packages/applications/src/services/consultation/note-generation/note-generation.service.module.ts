@@ -6,6 +6,7 @@ import { HarnessGatewayServiceModule } from '../harness/harness-gateway.service.
 import { ConsultationLifecycleGateModule } from '../lifecycle/lifecycle.module';
 import { INoteGenerationService } from './INoteGenerationService';
 import { NoteGenerationService } from './note-generation.service';
+import { SummaryTriggerModule } from '../summary-trigger/summary-trigger.module';
 
 /**
  * Generator Entry-Point Seam.
@@ -17,7 +18,15 @@ import { NoteGenerationService } from './note-generation.service';
  * realtime cascade resolver `resolveConfig` uses.
  */
 @Module({
-  imports: [CommonServiceModule, CoreDatabaseModule, ConfigResolverModule, HarnessGatewayServiceModule, ConsultationLifecycleGateModule],
+  imports: [
+    CommonServiceModule,
+    CoreDatabaseModule,
+    ConfigResolverModule,
+    HarnessGatewayServiceModule,
+    ConsultationLifecycleGateModule,
+    // TASK-1101 — a manual-mode request is recorded as MANUAL_REQUEST.
+    SummaryTriggerModule,
+  ],
   providers: [
     NoteGenerationService,
     {
