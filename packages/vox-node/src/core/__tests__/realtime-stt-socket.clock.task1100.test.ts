@@ -134,4 +134,15 @@ describe('RealtimeSttSocket transcript capture fields', () => {
     );
     expect(seen[0]).toMatchObject({ speakerRole: 'CLINICIAN', micId: 'm1', captureGroupId: 'g', wallStartMs: 10, wallEndMs: 20, levelDbfs: -30 });
   });
+
+  it('surfaces levelDbfs on an ungrouped final, with no capture identity', async () => {
+    const { socket, wire } = await connected();
+    const seen: SttTranscriptResult[] = [];
+    socket.on('transcript', (t) => seen.push(t));
+    wire.emitMessage(
+      JSON.stringify({ type: 'transcript', seq: 1, text: 'hi', isFinal: true, levelDbfs: -30 }),
+    );
+    expect(seen[0]).toMatchObject({ isFinal: true, levelDbfs: -30 });
+    for (const k of ['micId', 'captureGroupId', 'wallStartMs', 'wallEndMs']) expect(seen[0]).not.toHaveProperty(k);
+  });
 });

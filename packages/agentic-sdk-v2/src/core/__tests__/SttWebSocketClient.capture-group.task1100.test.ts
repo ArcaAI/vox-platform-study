@@ -119,4 +119,15 @@ describe('SttWebSocketClient capture group (TASK-1100)', () => {
     for (const k of ['speakerRole', 'micId', 'captureGroupId', 'wallStartMs', 'wallEndMs', 'levelDbfs']) expect(r).not.toHaveProperty(k);
     client.disconnect();
   });
+
+  it('an ungrouped final keeps its levelDbfs and gains no capture identity', async () => {
+    const client = await connectedClient();
+    const cb = vi.fn();
+    client.onTranscript(cb);
+    ws!.simulateMessage(JSON.stringify({ type: 'transcript', text: 'hi', start_time: 0, end_time: 1, is_final: true, levelDbfs: -24.25 }));
+    const r = cb.mock.calls[cb.mock.calls.length - 1]![0];
+    expect(r.levelDbfs).toBe(-24.25);
+    for (const k of ['speakerRole', 'micId', 'captureGroupId', 'wallStartMs', 'wallEndMs']) expect(r).not.toHaveProperty(k);
+    client.disconnect();
+  });
 });

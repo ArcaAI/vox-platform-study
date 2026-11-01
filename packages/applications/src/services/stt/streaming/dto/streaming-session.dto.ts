@@ -392,7 +392,7 @@ export interface StreamSessionEcho {
  * TASK-1100 — a transcript frame additionally carries {@link CaptureTranscriptFields}
  * (`speakerRole`, `micId`, `captureGroupId`, `wallStartMs`, `wallEndMs`, `levelDbfs`). Each is
  * ABSENT unless the session declared a capture group (`speakerRole` also when the session declared
- * only a role), so an ungrouped session's wire is byte-identical to before. `speakerLabel` follows
+ * only a role; `levelDbfs` on every final the worker reported a level for, grouped or not). `speakerLabel` follows
  * AC-5 precedence: declared `speakerRole` (as its tenant display label) → declared
  * `metadata.speaker_label` → diarizer label → none.
  */

@@ -313,7 +313,7 @@ export interface SttWordTimestamp {
  * TASK-1100 — a segment of a capture-group session also carries the {@link CaptureTranscriptFields}
  * (`speakerRole`, `micId`, `captureGroupId`, `wallStartMs`/`wallEndMs` on the shared capture clock,
  * and `levelDbfs`); a session that declared no group never gets them (`speakerRole` excepted, when
- * the session declared a role). Sort several sessions' segments by `wallStartMs` to interleave them.
+ * the session declared a role, and `levelDbfs`, which every final carries when STT reported it). Sort several sessions' segments by `wallStartMs` to interleave them.
  */
 export interface SttTranscriptResult extends CaptureTranscriptFields {
   type: 'transcript';
