@@ -188,6 +188,35 @@ describe('foldRunTrace — several calls per model attempt (review C-1)', () => 
   });
 });
 
+describe('foldRunTrace — terminal resync (review C-2)', () => {
+  it('settles running attempt, call and guardrail spans the way run.completed does', () => {
+    const events = agentRunEvents().slice(0, 7);
+    events.push({
+      seq: 20,
+      runId: 'run_agent_1',
+      type: 'run.resync',
+      ts: new Date(RUN_START_EPOCH + 9000).toISOString(),
+      data: { reason: 'expired', snapshot: { status: 'COMPLETED', lastSeq: 19, nodes: { agent: { status: 'completed', durationMs: 9000 } }, outputs: {} } },
+    });
+    const trace = foldRunTrace(events);
+    expect(trace.status).toBe('completed');
+    const running = Object.values(trace.spans).filter((s) => s.status === 'running');
+    expect(running.map((s) => s.id)).toEqual([]);
+    expect(trace.spans['node:agent/a1']!.status).toBe('ok');
+    expect(llmCallsOf(trace, 'node:agent/a1')[1]!.endMs).toBe(9000);
+  });
+
+  it('settles running descendants as failed on a FAILED snapshot and leaves a RUNNING one alone', () => {
+    const base = agentRunEvents().slice(0, 7);
+    const snap = (status: string) => ({ seq: 20, runId: 'run_agent_1', type: 'run.resync', ts: new Date(RUN_START_EPOCH + 9000).toISOString(), data: { reason: 'gap', snapshot: { status, lastSeq: 19, nodes: {}, outputs: {} } } });
+    const failed = foldRunTrace([...base, snap('FAILED')]);
+    expect(llmCallsOf(failed, 'node:agent/a1')[1]!.status).toBe('error');
+    expect(failed.spans.run!.status).toBe('error');
+    const live = foldRunTrace([...base, snap('RUNNING')]);
+    expect(llmCallsOf(live, 'node:agent/a1')[1]!.status).toBe('running');
+  });
+});
+
 describe('adapters', () => {
   it('fromTaskStream folds TEXT task frames into one LLM call', () => {
     const t = RUN_START_EPOCH;

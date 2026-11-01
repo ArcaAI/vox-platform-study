@@ -199,6 +199,13 @@ class TraceFolder {
     span.durationMs = durationMs ?? (span.startMs !== undefined ? Math.max(0, endMs - span.startMs) : undefined);
   }
 
+  /** Settles every still-running span below the run, as a terminal event does. */
+  private settleRunning(status: SpanStatus, at: number): void {
+    for (const span of Object.values(this.trace.spans)) {
+      if (span.id !== 'run' && span.status === 'running') this.settle(span, status, at);
+    }
+  }
+
   private setOutput(span: Span, field: string, value: unknown): void {
     span.outputs = { ...(span.outputs ?? {}), [field]: value };
   }
@@ -241,11 +248,8 @@ class TraceFolder {
         this.runTokens = tokensOf(data.tokens) ?? this.runTokens;
         if (isRecord(data.error)) this.trace.error = { code: String(data.error.code ?? 'RUN_FAILED'), ...(str(data.error.message) ? { message: str(data.error.message) } : {}) };
         if (event.type === 'run.cancelled' && str(data.reason)) this.trace.cancelReason = str(data.reason);
-        const settled = spanStatusOfRun(status);
-        for (const span of Object.values(this.trace.spans)) {
-          if (span.id !== 'run' && span.status === 'running') this.settle(span, settled === 'ok' ? 'ok' : settled, at);
-        }
-        this.settle(run, settled, this.trace.durationMs, this.trace.durationMs);
+        this.settleRunning(spanStatusOfRun(status), at);
+        this.settle(run, spanStatusOfRun(status), this.trace.durationMs, this.trace.durationMs);
         return;
       }
       case 'run.paused':
@@ -272,7 +276,11 @@ class TraceFolder {
         for (const [nodeId, fields] of Object.entries(outputs)) {
           if (isRecord(fields)) this.node(nodeId, event.ts, event.seq).outputs = { ...fields };
         }
-        if (status && status !== 'running') run.status = spanStatusOfRun(status);
+        if (status && status !== 'running') {
+          // The stream closes on a terminal resync: nothing left running will ever settle (review C-2).
+          this.settleRunning(spanStatusOfRun(status), at);
+          run.status = spanStatusOfRun(status);
+        }
         return;
       }
       default:
