@@ -8,6 +8,7 @@ import { formatDateTime, formatDurationMs } from '@/shared/format';
 import { AttemptGroup } from './attempt-group';
 import { humanizeNodeType } from '../lib/graph-layout';
 import { LoopIterationDrilldown, type LoopIterationState } from './loop-iteration-drilldown';
+import { NodeModelCalls } from './node-model-calls';
 import { NodeRunBadge } from './node-run-badge';
 import type { NodeView } from '@/shared/sandbox/api/run-fold';
 import type { RunNodeRollup } from '../api/types';
@@ -131,6 +132,8 @@ export function RunNodeDetailDrawer({
             </dl>
 
             <AttemptGroup rollup={rollup} />
+
+            <NodeModelCalls calls={rollup.calls} />
 
             <TabsContent value="input" className="mt-0">
               {nodeView && nodeView.inputs.length > 0 ? (
