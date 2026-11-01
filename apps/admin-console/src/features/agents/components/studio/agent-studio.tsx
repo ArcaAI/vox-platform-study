@@ -16,7 +16,7 @@
  *
  * `agentRef` is the lineage slug (the drawer's address); a version row id is accepted too.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import { IconPlayerPlay, IconPlayerStop, IconRobotOff } from '@tabler/icons-react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
@@ -52,6 +52,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** An open popup layer (Select listbox, menu, dialog, popover) owns the keys pressed inside it. */
 const POPUP_SELECTOR = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]';
+
+/** Apple platforms show ⌘, everyone else Ctrl. The server render (and hydration) says ⌘. */
+function isApplePlatform(): boolean {
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform = nav.userAgentData?.platform || nav.platform || '';
+  return /mac|iphone|ipad|ipod/i.test(platform);
+}
+const noSubscription = () => () => undefined;
+function useApplePlatform(): boolean {
+  return useSyncExternalStore(noSubscription, isApplePlatform, () => true);
+}
 
 function insidePopup(target: EventTarget | null): boolean {
   return typeof Element !== 'undefined' && target instanceof Element && target.closest(POPUP_SELECTOR) !== null;
@@ -232,7 +243,7 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
     return editor.save();
   }
   async function runNow() {
-    if (running || !runRef.current) return;
+    if (running || editor.update.isPending || !runRef.current) return;
     if (mustSaveFirst && !(await saveBeforeRun())) return;
     runRef.current?.();
   }
@@ -265,6 +276,7 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
   // Review U-4 (WCAG 2.4.3) — Run goes disabled while running and Stop unmounts when the run ends,
   // so the focused control is replaced: focus moves to its counterpart, only when it was on it.
   const showStop = running && canStop;
+  const apple = useApplePlatform();
   const { runButtonRef, stopButtonRef, onRunFocus, onRunBlur, onStopFocus, onStopBlur } = useFocusHandoff(showStop);
 
   const [layout, setLayout] = useState<StudioLayout>(() => readStudioLayout());
@@ -288,7 +300,10 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
     ? 'Open a draft, or make a published version live, to test it.'
     : draftBlocked
       ? `Fix the draft before running: ${editor.blockedReason}`
-      : null;
+      : testAgent && !running && !canRun && !editor.update.isPending
+        ? // The panel withholds Run (`registerRun(null)`) without saying why: say the usual reason.
+          'Fill in the test input to run.'
+        : null;
 
   return (
     <ScreenTemplate
@@ -360,7 +375,7 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
               >
                 {running || editor.update.isPending ? <Spinner /> : <IconPlayerPlay aria-hidden className="size-4" />}
                 Run
-                <Kbd aria-hidden>⌘ ↵</Kbd>
+                <Kbd aria-hidden>{apple ? '⌘ ↵' : 'Ctrl ↵'}</Kbd>
               </Button>
             </div>
           }

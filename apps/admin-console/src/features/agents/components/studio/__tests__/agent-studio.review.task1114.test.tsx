@@ -58,6 +58,8 @@ async function startLiveRun() {
   await screen.findByRole('button', { name: /^Stop/ });
 }
 
+const headerRun = () => document.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="Control+Enter Meta+Enter"]')!;
+
 const cancels = (calls: ReturnType<typeof stubFetch>) => calls.filter((call) => call.method === 'POST' && call.path.endsWith('/runs/run_agent_1/cancel'));
 
 describe('Agent Studio — Esc respects open popups (review U-1)', () => {
@@ -178,5 +180,47 @@ describe('Agent Studio — focus follows Run ↔ Stop (review U-4, WCAG 2.4.3)',
     fireEvent.keyDown(message, { key: 'Enter', ctrlKey: true });
     await screen.findByRole('button', { name: /^Stop/ });
     expect(document.activeElement).toBe(message);
+  });
+});
+
+describe('Agent Studio — the header Run explains itself (review minors)', () => {
+  it('says why Run is disabled when the test panel cannot run yet', async () => {
+    stubFetch(lineageRows());
+    studio();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Live v1' }));
+    await within(testPane()).findByLabelText('Message');
+    const run = headerRun();
+    expect(run.disabled).toBe(true);
+    const describedBy = run.getAttribute('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy!)?.textContent).toBe('Fill in the test input to run.');
+  });
+
+  it('Ctrl+Enter while the draft is saving does not save (and PATCH) twice', async () => {
+    const calls = stubFetch(lineageRows(), (call) => (call.method === 'PATCH' ? (new Promise<Response>(() => undefined) as unknown as Response) : undefined));
+    studio();
+    fireEvent.change(await within(await screen.findByRole('region', { name: 'Test' })).findByLabelText('Input text'), { target: { value: 'A' } });
+    fireEvent.change(within(screen.getByRole('region', { name: 'Configuration' })).getByLabelText(/^Name/), { target: { value: 'Renamed' } });
+    await screen.findByText('Unsaved edits are saved before the run.');
+    await waitFor(() => expect((screen.getByRole('button', { name: /^Run$/ }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1));
+    await waitFor(() => expect(headerRun().disabled).toBe(true));
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls.filter((call) => call.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('shows the Ctrl shortcut on a non-Apple platform and ⌘ on an Apple one', async () => {
+    const platform = vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('Win32');
+    stubFetch(lineageRows());
+    const first = studio();
+    const run = await screen.findByRole('button', { name: /^Run$/ });
+    expect(within(run).getByText('Ctrl ↵')).toBeTruthy();
+    first.unmount();
+    platform.mockReturnValue('MacIntel');
+    studio();
+    expect(within(await screen.findByRole('button', { name: /^Run$/ })).getByText('⌘ ↵')).toBeTruthy();
+    platform.mockRestore();
   });
 });
