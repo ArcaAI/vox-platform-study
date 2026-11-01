@@ -225,19 +225,23 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
   }
 
   const draftBlocked = target === 'draft' && editor.dirty && !!editor.blockedReason;
+  /** The draft bench tests the SAVED draft: unsaved edits are saved first (Run and Re-run alike). */
+  const mustSaveFirst = target === 'draft' && editor.dirty;
+  async function saveBeforeRun(): Promise<boolean> {
+    if (editor.blockedReason) return false;
+    return editor.save();
+  }
   async function runNow() {
     if (running || !runRef.current) return;
-    if (target === 'draft' && editor.dirty) {
-      if (editor.blockedReason) return;
-      if (!(await editor.save())) return;
-    }
+    if (mustSaveFirst && !(await saveBeforeRun())) return;
     runRef.current?.();
   }
   function stopNow() {
     stopRef.current?.();
   }
-  function rerunNow() {
-    if (running) return;
+  async function rerunNow() {
+    if (running || editor.update.isPending || !(rerunRef.current ?? runRef.current)) return;
+    if (mustSaveFirst && !(await saveBeforeRun())) return;
     (rerunRef.current ?? runRef.current)?.();
   }
 
@@ -433,7 +437,7 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
             trace={trace}
             loading={running && !trace}
             connection={traceSource === 'live' ? live.connection : undefined}
-            onRerun={!running && (canRerun || canRun) ? rerunNow : undefined}
+            onRerun={!running && !draftBlocked && (canRerun || canRun) ? () => void rerunNow() : undefined}
             onRun={canRun && !running ? () => void runNow() : undefined}
             defaultLayout={layout.inspector}
             onLayoutChange={(group, next) => rememberLayout({ ...layout, inspector: { ...layout.inspector, [group]: next } })}

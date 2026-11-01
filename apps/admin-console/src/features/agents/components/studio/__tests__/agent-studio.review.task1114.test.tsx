@@ -109,3 +109,43 @@ describe('Agent Studio — Esc respects open popups (review U-1)', () => {
     expect(calls.filter((call) => call.path === '/api/hope/agents/clinic-summarizer/runs')).toHaveLength(0);
   });
 });
+
+const DRY_ACK = {
+  mode: 'dry-run',
+  findings: [],
+  assembledSystemPrompt: 's',
+  assembledUserPrompt: 'u',
+  resolved: { provider: 'lm-studio', model: 'gemma-4', fundingTier: 'tenant', source: 'row' },
+  taskId: null,
+  streamUrl: null,
+};
+
+function draftTestFetch() {
+  taskStream.state = { status: 'done', content: 'ok', chunkCount: 1, finishReason: 'stop' };
+  return stubFetch(lineageRows(), (call) => {
+    if (call.method === 'POST' && call.path === '/api/hope/admin/agents/a-2/test') return Response.json({ ...DRY_ACK, mode: 'stream', taskId: 't-1', streamUrl: '/x' });
+    if (call.method === 'POST' && call.path === '/api/hope/admin/agents/a-2/test/finalize') return Response.json({ provider: 'lm-studio', model: 'gemma-4', usage: null });
+    return undefined;
+  });
+}
+
+describe('Agent Studio — Re-run saves unsaved edits first (review U-3)', () => {
+  it('Re-run with a dirty draft PATCHes the draft before it re-sends the test', async () => {
+    const calls = draftTestFetch();
+    studio();
+    fireEvent.click(await within(await screen.findByRole('region', { name: 'Test' })).findByRole('switch', { name: 'Dry run' }));
+    fireEvent.change(within(testPane()).getByLabelText('Input text'), { target: { value: 'A' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Run$/ }));
+    await screen.findByText('Completed');
+    const name = within(screen.getByRole('region', { name: 'Configuration' })).getByLabelText(/^Name/);
+    fireEvent.change(name, { target: { value: 'Clinic summarizer v2' } });
+    await screen.findByText('Unsaved edits are saved before the run.');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Re-run same inputs' }));
+    await waitFor(() => expect(calls.filter((call) => call.path === '/api/hope/admin/agents/a-2/test')).toHaveLength(2));
+    const patchAt = calls.findIndex((call) => call.method === 'PATCH' && call.path === '/api/hope/admin/agents/a-2');
+    const secondTestAt = calls.findLastIndex((call) => call.path === '/api/hope/admin/agents/a-2/test');
+    expect(patchAt).toBeGreaterThan(-1);
+    expect(patchAt).toBeLessThan(secondTestAt);
+  });
+});
