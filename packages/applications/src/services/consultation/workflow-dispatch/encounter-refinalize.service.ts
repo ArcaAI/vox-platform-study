@@ -134,7 +134,7 @@ export class EncounterRefinalizeService implements OnModuleInit, OnModuleDestroy
     private readonly harnessGateway: HarnessGatewayService,
     private readonly cls: ClsService<IActiveUserContext>,
     // Same module (`HarnessInternalServiceModule`); composes the plan the harness-doc run executes.
-    @Optional() private readonly composer?: Pick<HarnessInternalService, 'composeNotePlan'>,
+    @Optional() @Inject(HarnessInternalService) private readonly composer?: Pick<HarnessInternalService, 'composeNotePlan'>,
     @Optional()
     @Inject(IConsultationWorkflowDispatchService)
     private readonly dispatch?: Pick<IConsultationWorkflowDispatchService, 'supersedeGoverningRun'>,
