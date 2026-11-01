@@ -1,6 +1,6 @@
 # TASK-1114 — Studio Run Debugger (Agent Studio + Workflow Studio realtime test & debug)
 
-**Status:** Review — W1–W3, the three-lens review fixes and OD-14 are merged into `dev-2.3` and pushed; every gate has been run; the owner confirms closure · **Type:** feature · **Tier:** Major
+**Status:** Completed — closed 2026-11-01 on owner confirmation; merged and pushed on `dev-2.3` (`a0ebe5dab`) · **Type:** feature · **Tier:** Major
 **Branch:** `dev-2.3` · **Origin:** owner goal 2026-10-31 · **Builds on:** TASK-1080 (studio UX wave), TASK-1083 (test
 metrics), TASK-1086 (agent run history), TASK-1036/1038 (workflow Test tab, run protocol v2), OD-9 composed-prompt records.
 **Risk flags:** PHI (rendered prompts/responses in the UI) · workflow/interpreter vocabulary (new admin run event) ·
@@ -10,13 +10,14 @@ public contract (run-protocol mirrors in `@arcaai/async-contract`, `vox-node`, `
 - Done: one shared **Run Inspector** (span tree, waterfall, span detail with Messages / Input-Output / Model / Guardrail / Raw, live log console). It is mounted in a new full-page **Agent Studio** (config | test | inspector, with per-task ASR/TTS/NER panels), in a **debug dock** in the Workflow Studio, and read-only on **run history**. There is a new admin-only `model.response` event, real composed-prompt ids, draft tests for every task, ASR detail, TTS metrics, NER fields, and per-node `calls[]`.
 - Gates: turbo build, lint, typecheck and test green; harness 5,087 passed; API e2e 64 passed; console e2e green for TASK-1114. A live browser check in both themes confirmed the trace reaching the inspector for a super admin after the OD-14 fix.
 - Known: one pre-existing e2e failure (duplicate "Problems" name in the Workflow Studio inspector) and the minor deferred review items listed below.
-- Next: the owner confirms closure; then the README moves to `docs/archive/`.
+- Closed 2026-11-01 (owner confirmed). Follow-ups are the items under "Deferred" plus the pre-existing "Problems" duplicate-name e2e failure.
 
 ### Approval record
 | Date | Approver | Decision |
 |---|---|---|
 | 2026-10-31 | Tap Huynh (owner) | OD-1…OD-8 accepted as recommended. Designs must be made in the `hope-v2` design system **before** implementation moves further. |
 | 2026-10-31 | Tap Huynh (owner) | Per-task agent boards requested for text generation, ASR, TTS and NER (NER confirmed supported). OD-9…OD-13 accepted as recommended and folded into this plan. |
+| 2026-11-01 | Tap Huynh (owner) | Closure confirmed; README archived. |
 | 2026-11-01 | Tap Huynh (owner) | **OD-14:** the admin trace stream refused every SUPER_ADMIN who had a working tenant set (a TASK-1038 defect, found by the browser check). Fixed with one narrow unscoped read, `UserRoleAssignmentRepository.hasEnabledSuperAdminAssignmentUnscoped`, used only by `WorkflowRunTraceAccessService`. Rejected alternatives: carrying the role in the stream ticket, or deferring to a new ticket. |
 
 ---
@@ -436,6 +437,7 @@ All three reviewers worked from the same scope: the 155 files changed since `e14
 | Browser check (in-app browser, console on :5179 against the test API) | The Agent Studio renders: tenant gate, skeleton, stacked layout at narrow width, Draft/Live with reasons, Run disabled with a reason. A Live run first answered 403 `RUN_TRACE_FORBIDDEN` on `trace/stream` for the super admin; that was the TASK-1038 defect, fixed under OD-14 in `70580598f`. **After the owner-approved restart of the test API on the fixed build:** the stream answers `200`, and the inspector shows 6 events, the span tree Run → node → Attempt 1 → LLM call, and the failure `MODEL_UNAVAILABLE` (the test stack has no model). The Model tab shows provider `lm-studio`, model, "Platform default" connection with platform funding, attempt 1 of 1, streaming, latency, and the fallback chain. The check also found the inspector's span tree and detail overflowing narrow panes, scrolling the details out of reach; fixed in `0c9b1d865` (e2e RED `{left:171, overflow:171}` → GREEN). Checked in **light and dark** (the app's own theme toggle); the theme was left on light. The U-6 "live trace unavailable" alert with Retry was seen working before the fix. |
 
 ## Change History
+- 2026-11-01: closed on owner confirmation; status Completed; moved to `docs/archive/`.
 - 2026-11-01: closure work. Real-browser e2e and the browser check found three more issues, all fixed: studio pane scrollers a keyboard user could not reach (`38b2daa2d`), the super-admin trace 403 (OD-14, `70580598f`), and inspector overflow in narrow panes (`0c9b1d865`). The stale workflow e2e specs were brought current (`d94755271`). Pushed `dev-2.3`.
 - 2026-11-01: W3 (L-RUNS) merged. A three-lens review found 2 major PHI, 2 major correctness and 7 major UX issues; all majors were fixed and merged. Stage-③ turbo and harness gates are green. E2E and the browser check are pending the shared test stack.
 - 2026-11-01: W2 merged into `dev-2.3` in this order: L-ROLLUP → L-WF-STUDIO → L-AGENT-MEDIA → L-AGENT-STUDIO. Then the post-merge cleanup above. Merges were coordinated with the TASK-1100…1105 session, which shares the primary checkout.
