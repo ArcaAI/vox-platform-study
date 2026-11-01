@@ -122,15 +122,15 @@ afterEach(() => {
 });
 
 describe('AgentLineageDrawer — TASK-1080', () => {
-  it('#25 opens on the deep-linked tab and #6 lets the author choose draft or live', async () => {
+  // TASK-1114 OD-1 — #6 (choose draft or live, the billed-call note) moved with the test into the
+  // Agent Studio header and is asserted there (`studio/__tests__/agent-studio.task1114.test.tsx`).
+  it('#25 opens on the deep-linked tab, which offers the draft and the live version in the Agent Studio', async () => {
     stubFetch([ACTIVE, DRAFT]);
     renderWithProviders(<AgentLineageDrawer slug="clinic-summarizer" lineage={lineage([ACTIVE, DRAFT])} onOpenChange={vi.fn()} initialTab="test" />);
 
-    expect(await screen.findByRole('radio', { name: 'Draft v2' })).toBeTruthy();
-    const live = screen.getByRole('radio', { name: 'Live v1' });
-    fireEvent.click(live);
-    expect(await screen.findByLabelText('Message')).toBeTruthy();
-    expect(screen.getByText(/billed to the tenant/)).toBeTruthy();
+    const link = await screen.findByRole('link', { name: /Open in Studio/ });
+    expect(link.getAttribute('href')).toBe('/agents/clinic-summarizer/studio');
+    expect(screen.getByText(/the open draft or the live version/)).toBeTruthy();
   });
 
   it('#26 "Open vN" shows that version on the Overview tab', async () => {

@@ -24,7 +24,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
-import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import { GatewayError } from '@/shared/api';
 import { useSession } from '@/shared/auth';
 import { ConfirmDialog } from '@/shared/confirm/confirm-dialog';
@@ -75,19 +74,14 @@ import { AgentDeprecateDialog } from './agent-deprecate-dialog';
 import { useReasonGate } from './reason-gate';
 import { AgentConfigurationSummary, AgentOverview, FindingsList } from './agent-overview';
 import { taskSwitchFacts } from './agent-summary';
-import { FallbackModelsField } from './fallback-models-field';
 import { AgentHiddenBadge, AgentTaskBadge } from './agent-status-badge';
 import { blockingSummary } from '../lib/validation-summary';
 import { AgentPublishDialog } from './agent-publish-dialog';
-import { AgentTestTab } from './agent-test-tab';
+import { OpenInStudio } from './studio/open-in-studio';
 import { AgentRunsTab } from './agent-runs-tab';
-import { InstructionBindingForm, instructionToBinding } from './instruction-binding-form';
+import { DraftConfigForm, draftFromAgent } from './draft-config-form';
 import { buildDraftPatch, draftSaveBlockedReason, isDraftDirty, type DraftForm } from '../lib/draft-patch';
-import { JsonField } from './json-field';
-import { ModelPicker, useTaskModelCatalogue } from './model-picker';
-import { AgentSimpleParameters } from '@/shared/agent-wizard/simple-parameters';
-import { documentTemplateSlugOf } from '@/shared/agent-wizard/instruction-extras';
-import { TagsField } from '@/shared/tags-field';
+import { useTaskModelCatalogue } from './model-picker';
 
 /** Surfaces the gateway's coded finding when there is one — shared with the list screen's import action. */
 export function problemToast(error: unknown, fallback: string): void {
@@ -100,34 +94,6 @@ export function problemToast(error: unknown, fallback: string): void {
   toast.error(fallback);
 }
 
-function stringField(instruction: Record<string, unknown> | null, key: string): string {
-  const value = instruction?.[key];
-  return typeof value === 'string' ? value : '';
-}
-
-function draftFromAgent(agent: Agent): DraftForm {
-  const instruction = agent.instruction as Record<string, unknown> | null;
-  const hotwords = instruction?.hotwords;
-  const labels = instruction?.labels;
-  return {
-    name: agent.name,
-    description: agent.description ?? '',
-    parameters: agent.parameters ?? {},
-    inputSchema: agent.inputSchema,
-    outputSchema: agent.outputSchema,
-    modelId: agent.modelId,
-    fallbacks: [...agent.fallbacks].sort((a, b) => a.priority - b.priority).map((fallback) => ({ modelId: fallback.modelId, enabled: fallback.enabled })),
-    tags: agent.tags,
-    documentTemplateSlug: documentTemplateSlugOf(instruction),
-    // TASK-947 — one shared pair (`instructionToBinding` / `instructionFromBinding`) for all
-    // three TEXT_GENERATION instruction forms, so the wizard and this edit-draft form cannot
-    // drift on how an instruction round-trips through the editor.
-    binding: instructionToBinding(instruction, agent.contextSchemaId, agent.contextSchemaVersionNumber),
-    initialPrompt: stringField(instruction, 'initialPrompt'),
-    hotwords: Array.isArray(hotwords) ? hotwords.join(', ') : '',
-    labels: Array.isArray(labels) ? labels.join(', ') : '',
-  };
-}
 
 /** Resolves ids to display names for the version rows and the compare view (TASK-1036 W2). */
 interface VersionNaming {
@@ -926,165 +892,17 @@ export function AgentLineageDrawer({
                     </Button>
                   ) : null}
                   {editing && draft ? (
-                    <form
-                      className="flex flex-col gap-4"
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void saveDraft();
-                      }}
-                    >
-                      {/* TASK-1036 W2 (§8.6) — four plain sections, nothing else: about, model,
-                          prompt, settings. Decoding, thresholds, top-p/k, penalties and seed are
-                          platform-managed (the gateway 403s a tenant write; reasoning is the tenant's
-                          choice since TASK-1069 P-1, in the settings section);
-                          the I/O contract is a platform-admin surface too. */}
-                      <fieldset className="flex flex-col gap-3">
-                        <legend className="mb-1 text-sm font-medium">About</legend>
-                        <div className="flex flex-col gap-1.5">
-                          <Label htmlFor="edit-name">
-                            Name <span aria-hidden>*</span>
-                          </Label>
-                          <Input id="edit-name" required value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
-                        </div>
-                        <div className="flex flex-col gap-1.5">
-                          <Label htmlFor="edit-description">Description</Label>
-                          <Textarea id="edit-description" rows={2} value={draft.description} onChange={(event) => setDraft({ ...draft, description: event.target.value })} />
-                          <p className="text-muted-foreground text-xs">What this agent is for, in a sentence your colleagues will recognise.</p>
-                        </div>
-                      </fieldset>
-
-                      <fieldset className="flex flex-col gap-3">
-                        <legend className="mb-1 text-sm font-medium">Model</legend>
-                        <ModelPicker
-                          id="edit-model"
-                          task={draftAgent.task}
-                          value={draft.modelId}
-                          onChange={(modelId) => setDraft({ ...draft, modelId, fallbacks: draft.fallbacks.filter((entry) => entry.modelId !== modelId) })}
-                        />
-                        <FallbackModelsField
-                          task={draftAgent.task}
-                          primaryModelId={draft.modelId}
-                          value={draft.fallbacks}
-                          onChange={(fallbacks) => setDraft({ ...draft, fallbacks })}
-                        />
-                      </fieldset>
-
-                      {draftAgent.task === 'TEXT_GENERATION' ? (
-                        <fieldset className="flex flex-col gap-3">
-                          <legend className="mb-1 text-sm font-medium">Prompt</legend>
-                          <InstructionBindingForm
-                            simple
-                            value={draft.binding}
-                            onChange={(binding) => setDraft({ ...draft, binding })}
-                            findings={draftAgent.validationReport?.findings}
-                            inheritedContextSchema={draftAgent.effectiveContextSchema?.inheritedFrom === 'workflow' ? draftAgent.effectiveContextSchema : null}
-                          />
-                        </fieldset>
-                      ) : draftAgent.task === 'SPEECH_TO_TEXT' ? (
-                        <fieldset className="flex flex-col gap-3">
-                          <legend className="mb-1 text-sm font-medium">Prompt</legend>
-                          <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="edit-initial-prompt">Context hint</Label>
-                            <Textarea
-                              id="edit-initial-prompt"
-                              rows={3}
-                              maxLength={1000}
-                              aria-describedby="edit-initial-prompt-desc"
-                              value={draft.initialPrompt}
-                              onChange={(event) => setDraft({ ...draft, initialPrompt: event.target.value })}
-                            />
-                            <p id="edit-initial-prompt-desc" className="text-muted-foreground text-xs">
-                              Optional. A short sentence in the style of the conversation, e.g. the clinic and its specialty.
-                            </p>
-                          </div>
-                          <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="edit-hotwords">Key terms</Label>
-                            <Input
-                              id="edit-hotwords"
-                              placeholder="comma-separated"
-                              aria-describedby="edit-hotwords-desc"
-                              value={draft.hotwords}
-                              onChange={(event) => setDraft({ ...draft, hotwords: event.target.value })}
-                            />
-                            <p id="edit-hotwords-desc" className="text-muted-foreground text-xs">
-                              Optional. Names and terms the transcript should spell correctly, separated by commas.
-                            </p>
-                          </div>
-                        </fieldset>
-                      ) : draftAgent.task === 'NAMED_ENTITY_RECOGNITION' ? (
-                        <fieldset className="flex flex-col gap-3">
-                          <legend className="mb-1 text-sm font-medium">Prompt</legend>
-                          <div className="flex flex-col gap-1.5">
-                            <Label htmlFor="edit-labels">Entity labels</Label>
-                            <Input
-                              id="edit-labels"
-                              placeholder="comma-separated"
-                              aria-describedby="edit-labels-desc"
-                              value={draft.labels}
-                              onChange={(event) => setDraft({ ...draft, labels: event.target.value })}
-                            />
-                            <p id="edit-labels-desc" className="text-muted-foreground text-xs">
-                              What to look for, e.g. medication, condition. Some models always use their own fixed set.
-                            </p>
-                          </div>
-                        </fieldset>
-                      ) : null}
-
-                      <fieldset className="flex flex-col gap-3">
-                        <legend className="mb-1 text-sm font-medium">Settings</legend>
-                        <AgentSimpleParameters
-                          task={draftAgent.task}
-                          modelId={draft.modelId}
-                          value={draft.parameters}
-                          onChange={(parameters) => setDraft({ ...draft, parameters })}
-                          documentTemplateSlug={draft.documentTemplateSlug}
-                          onDocumentTemplateChange={(documentTemplateSlug) => setDraft({ ...draft, documentTemplateSlug })}
-                        />
-                        <TagsField
-                          id="edit-tags"
-                          value={draft.tags}
-                          onChange={(tags) => setDraft({ ...draft, tags })}
-                          suggestionsPath="admin/agents/tags"
-                          validate={(tag) => (AGENT_TAG_PATTERN.test(tag) ? null : `"${tag}" is not a valid agent tag. Use key:value — lower-case letters, digits, "-" and "_" (the value also allows "."), e.g. dept:cardiology.`)}
-                          description="Agent tags are key:value, e.g. dept:cardiology. Suggestions come from tags already used by this tenant's agents."
-                        />
-                      </fieldset>
-
-                      {elevated ? (
-                        <details className="rounded-md border px-3 py-2">
-                          <summary className="cursor-pointer text-sm font-medium">Input and output contract (platform admin)</summary>
-                          <div className="flex flex-col gap-3 pt-3">
-                            <p className="text-muted-foreground text-xs">Leave empty to use the standard shape for this task.</p>
-                            <JsonField
-                              label="Input schema"
-                              value={draft.inputSchema}
-                              onChange={(inputSchema) => setDraft({ ...draft, inputSchema })}
-                              onValidityChange={(valid) => setSchemaValid((previous) => ({ ...previous, inputSchema: valid }))}
-                            />
-                            <JsonField
-                              label="Output schema"
-                              value={draft.outputSchema}
-                              onChange={(outputSchema) => setDraft({ ...draft, outputSchema })}
-                              onValidityChange={(valid) => setSchemaValid((previous) => ({ ...previous, outputSchema: valid }))}
-                            />
-                          </div>
-                        </details>
-                      ) : null}
-                      <div className="flex flex-wrap items-center justify-end gap-2">
-                        {saveBlockedReason ? (
-                          <span id="agent-save-blocked" className="text-destructive mr-auto text-xs">
-                            {saveBlockedReason}
-                          </span>
-                        ) : null}
-                        <Button type="button" variant="outline" onClick={requestCancelEdit}>
-                          Cancel
-                        </Button>
-                        <Button type="submit" disabled={update.isPending || !!saveBlockedReason} aria-describedby={saveBlockedReason ? 'agent-save-blocked' : undefined}>
-                          {update.isPending ? <Spinner /> : null}
-                          Save draft
-                        </Button>
-                      </div>
-                    </form>
+                    <DraftConfigForm
+                      agent={draftAgent}
+                      draft={draft}
+                      onChange={setDraft}
+                      onSchemaValidityChange={setSchemaValid}
+                      elevated={elevated}
+                      saveBlockedReason={saveBlockedReason}
+                      saving={update.isPending}
+                      onSubmit={() => void saveDraft()}
+                      onCancel={requestCancelEdit}
+                    />
                   ) : (
                     <>
                       <FindingsList agent={draftAgent} />
@@ -1279,8 +1097,11 @@ export function AgentLineageDrawer({
               )}
             </TabsContent>
 
+            {/* TASK-1114 OD-1 — testing moved to the full-page Agent Studio (config | test | inspector side
+                by side); the drawer is too narrow for a split debug view. The tab stays so a `?tab=test`
+                deep link still lands somewhere that says where testing went. */}
             <TabsContent value="test" className="flex flex-col gap-3">
-              <AgentTestTab lineage={lineage} draftAgent={draftAgent} activeAgent={activeAgent} inspectedAgent={agent} />
+              <OpenInStudio slug={lineage.slug} hasDraft={!!lineage.draft} hasActive={!!lineage.active} />
             </TabsContent>
 
             <TabsContent value="runs" className="flex flex-col gap-3">
