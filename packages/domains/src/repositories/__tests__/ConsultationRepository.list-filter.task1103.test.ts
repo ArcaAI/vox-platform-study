@@ -150,6 +150,23 @@ describe('buildConsultationListWhere', () => {
     expect(text).not.toMatch(/ContextItems|content|encrypted/i);
   });
 
+  // W2 review — Prisma's `contains` becomes `LIKE '%…%'` WITHOUT escaping, so `q=__` matched every
+  // row. The LIKE metacharacters (and the escape char itself) are escaped before `contains`.
+  it('q escapes the LIKE metacharacters % _ and \\ so they match literally', () => {
+    const needles = (where: unknown): string[] => {
+      const out: string[] = [];
+      JSON.stringify(where, (k, v) => {
+        if (k === 'contains') out.push(v);
+        return v;
+      });
+      return out;
+    };
+    const escaped = needles(buildConsultationListWhere({ tenantId: T }, { q: '50%_a\\b' }));
+    expect(escaped).toHaveLength(6);
+    expect(new Set(escaped)).toEqual(new Set(['50\\%\\_a\\\\b']));
+    expect(new Set(needles(buildConsultationListWhere({ tenantId: T }, { q: '__' })))).toEqual(new Set(['\\_\\_']));
+  });
+
   it('access scope and q combine as two AND terms (never two OR keys)', () => {
     const where = buildConsultationListWhere({ tenantId: T, access: { doctorId: D, sharedPatientIds: [] } }, { q: 'ab' });
     expect(where).not.toHaveProperty('OR');

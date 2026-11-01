@@ -2475,6 +2475,8 @@ export class ConsultationController {
   @RequiredSvcScopes('svc:consultation:report:read')
   async getSummaryTags(@Param('id') id: string, @Param('contextItemId') contextItemId: string): Promise<TagResponse[]> {
     await this.verifyConsultationAccess(id);
+    // TASK-1103 (W2 review) — bound to `:id`: an item of another consultation is a 404.
+    await this.contextService.assertContextItemOfConsultation(contextItemId, id);
     const tags = await this.tagService.fetchByResource(ResourceType.ContextItem, contextItemId);
     return tags.map((tag) => TagDtoMapper.ToResponse(tag));
   }
@@ -2489,6 +2491,8 @@ export class ConsultationController {
   @ApiParam({ name: 'contextItemId', description: 'Summary Context Item ID' })
   async tagSummary(@Param('id') id: string, @Param('contextItemId') contextItemId: string, @Body() body: CreateTagRequest): Promise<TagResponse> {
     await this.verifyConsultationOwnership(id);
+    // TASK-1103 (W2 review) — bound to `:id`: an item of another consultation is a 404.
+    await this.contextService.assertContextItemOfConsultation(contextItemId, id);
     // Server controls the polymorphic target + tenant; client-supplied values are ignored.
     const created = await this.tagService.create({
       ...body,
@@ -2522,9 +2526,12 @@ export class ConsultationController {
     @Param('tagId') tagId: string,
   ): Promise<OkResponseDto> {
     await this.verifyConsultationOwnership(id);
-    // Ensure the tag actually belongs to this summary before deleting (tenant-scoped fetch).
+    // TASK-1103 (W2 review) — the item must belong to `:id`, and the tag must be a `ContextItem`
+    // tag of that item (tenant-scoped fetch). An EMR-sync tag lives on a `ContextItemVersion` and is
+    // never deletable here.
+    await this.contextService.assertContextItemOfConsultation(contextItemId, id);
     const tag = await this.tagService.fetchById(tagId);
-    if (tag.resourceId !== contextItemId) {
+    if (tag.resourceTypeName !== ResourceType.ContextItem || tag.resourceId !== contextItemId) {
       throw new NotFoundException('Tag not found for this summary');
     }
     await this.tagService.deleteById(tagId);

@@ -58,6 +58,43 @@ describe('TagRepository.upsertByKey', () => {
     // The pre-read is by the key ALONE (no resourceStatus filter), so a soft-deleted row is seen.
     expect(findFirst.mock.calls[0][0].where).toEqual(key);
   });
+
+  // Review fix: the tenant-scope extension adds `tenantId` to the upsert `where`, so Prisma runs
+  // the upsert as read-then-insert — two concurrent FIRST writers both miss the row and the loser
+  // gets a P2002 on `Tag_tenantId_resource_key_unique`. That loser must become an update of the
+  // row the winner created, not a 409/500.
+  it('a concurrent first write that loses the insert race (P2002) is retried as an update of the winner', async () => {
+    const winner = row({ tagValue: 'COMMITTED' });
+    const findFirst = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(winner);
+    const upsert = vi.fn().mockRejectedValue(Object.assign(new Error('Unique constraint failed'), { code: 'P2002' }));
+    const update = vi.fn().mockResolvedValue(row({ tagValue: 'FAILED', version: 2 }));
+    const result = await make({ findFirst, upsert, update }).upsertByKey(key, { tagValue: 'FAILED', metaData: { b: 2 }, actorUserId: 'u2' });
+
+    expect(result.created).toBe(false);
+    expect(result.previous?.tagValue).toBe('COMMITTED');
+    expect(result.record.tagValue).toBe('FAILED');
+    expect(update).toHaveBeenCalledTimes(1);
+    const arg = update.mock.calls[0][0];
+    expect(arg.where).toEqual({ Tag_tenantId_resource_key_unique: key });
+    expect(arg.data).toMatchObject({ tagValue: 'FAILED', metaData: { b: 2 }, updatedBy: 'u2', resourceStatus: ResourceStatusType.ENABLED });
+    expect(arg.data.version).toEqual({ increment: 1 });
+  });
+
+  it('a first write whose emulated upsert landed as an UPDATE (another writer inserted in between) is not reported as created', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
+    // version 2: the row existed by the time Prisma's own find-then-write ran, so it was updated.
+    const upsert = vi.fn().mockResolvedValue(row({ version: 2 }));
+    const result = await make({ findFirst, upsert }).upsertByKey(key, { tagValue: 'COMMITTED' });
+    expect(result.created).toBe(false);
+  });
+
+  it('any other failure of the upsert is rethrown, never turned into an update', async () => {
+    const findFirst = vi.fn().mockResolvedValue(null);
+    const upsert = vi.fn().mockRejectedValue(Object.assign(new Error('connection reset'), { code: 'P1001' }));
+    const update = vi.fn();
+    await expect(make({ findFirst, upsert, update }).upsertByKey(key, { tagValue: 'X' })).rejects.toThrow('connection reset');
+    expect(update).not.toHaveBeenCalled();
+  });
 });
 
 describe('TagRepository.findByResourceIds', () => {
