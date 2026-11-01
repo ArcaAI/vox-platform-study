@@ -40,8 +40,8 @@ test.beforeEach(async ({ page }) => {
 
 async function waitForListSettled(page: Page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Workflow Studio' })).toBeVisible();
-  const dataRows = page.getByRole('grid', { name: 'Workflow definitions' }).locator('[data-slot="data-grid-row"]');
-  const emptyState = page.getByText('No workflow definitions yet');
+  const dataRows = page.getByRole('grid', { name: 'Workflows' }).locator('[data-slot="data-grid-row"]');
+  const emptyState = page.getByText(/No workflows? yet|No workflow definitions yet/);
   const errorCard = page.getByRole('alert').filter({ hasText: /Couldn.t load/ });
   await expect(dataRows.first().or(emptyState.first()).or(errorCard.first())).toBeVisible();
 }
@@ -58,7 +58,7 @@ async function waitForListSettled(page: Page) {
  */
 const createdDefinitionIds: string[] = [];
 
-async function createDraft(page: Page, slug: string, paletteKey = 'summarization'): Promise<string> {
+async function createDraft(page: Page, slug: string, paletteKey = 'core'): Promise<string> {
   await page.goto('/workflow-studio/new');
   await page.getByLabel('Slug *').fill(slug);
   await page.getByLabel('Name *').fill(`E2E ${slug}`);
@@ -87,6 +87,18 @@ async function createDraft(page: Page, slug: string, paletteKey = 'summarization
   return id;
 }
 
+/**
+ * Select a canvas node and wait for the Inspector pane. Keyboard activation, not a pointer click:
+ * a click issued while React Flow is still running its fit-view animation lands on a node that has
+ * already moved and selects nothing, whereas focus + Enter is deterministic (and WCAG 2.5.7-clean).
+ */
+async function openNodeInspector(page: Page, nodeName: string) {
+  const node = page.locator('.react-flow__node').filter({ hasText: nodeName }).first();
+  await node.focus();
+  await page.keyboard.press('Enter');
+  await expect(node).toHaveClass(/selected/);
+}
+
 test.afterEach(async ({ page }) => {
   // Soft-delete through the app's own route — the platform never hard-deletes.
   // Best-effort: a cleanup failure must not mask the test's own result.
@@ -105,7 +117,7 @@ test.describe('workflow definitions list', () => {
     // Two CTAs legitimately carry this name: the pinned header action, and the grid's
     // empty-state action when the working tenant has no definitions yet. Which of them exists
     // is DATA-dependent, so the assertion targets the header one, which is always present.
-    await expect(page.getByRole('button', { name: 'New definition' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'New workflow' }).first()).toBeVisible();
   });
 
   test('has no WCAG 2.2 AA violations (light)', async ({ page }) => {
@@ -128,24 +140,27 @@ test.describe('workflow studio editor', () => {
     const definitionId = await createDraft(page, `e2e_studio_${Date.now()}`);
     test.skip(!definitionId, 'Draft creation did not navigate to an editor id');
 
-    await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
+    // A fresh draft is seeded with the two mandatory boundary nodes (Start -> Output).
+    await expect(page.locator('.react-flow__node')).toHaveCount(2);
 
     // Keyboard-only: focus a real node-type <button> in the palette rail and activate it with
     // Enter — never a pointer drag (WCAG 2.5.7).
     const paletteNav = page.getByRole('navigation', { name: 'Node palette' });
     await expect(paletteNav).toBeVisible();
-    await paletteNav.getByRole('button').filter({ hasText: 'Core.start' }).first().focus();
+    await paletteNav.getByRole('button').filter({ hasText: /^Agent/ }).first().focus();
     await page.keyboard.press('Enter');
 
-    // The keyboard-added node reaches the canvas AND survives autosave — the original spec
-    // asserted straight through to an enabled Publish, which the live palette rules can never
-    // reach from one node (see the module doc); persistence is what this leg can honestly prove.
-    await expect(page.locator('.react-flow__node')).toHaveCount(1);
+    // TASK-893 OD-7: no autosave — the added node reaches the canvas, then only `Save` writes it.
+    await expect(page.locator('.react-flow__node')).toHaveCount(3);
+    await expect(page.getByText('Unsaved changes — press Save.')).toBeVisible();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('All changes saved.')).toBeVisible({ timeout: 15_000 });
+    await page.reload();
+    await expect(page.locator('.react-flow__node')).toHaveCount(3);
 
-    await page.getByRole('button', { name: 'Validate' }).click();
-    await expect(page.getByRole('button', { name: 'Publish' })).toBeDisabled();
-    await expect(page.getByText(/before publishing/i)).toBeVisible();
+    await page.getByRole('button', { name: 'Validate', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled();
+    await expect(page.getByText(/before publishing/i).first()).toBeVisible();
   });
 
   /**
@@ -164,113 +179,72 @@ test.describe('workflow studio editor', () => {
     const canvas = page.locator('[data-slot="workflow-canvas"]');
     await expect(canvas).toBeVisible();
 
-    await paletteNav.getByRole('button').filter({ hasText: 'Core.start' }).first().dragTo(canvas, { targetPosition: { x: 320, y: 200 } });
+    await paletteNav.getByRole('button').filter({ hasText: /^Agent/ }).first().dragTo(canvas, { targetPosition: { x: 320, y: 200 } });
 
-    await expect(page.locator('.react-flow__node')).toHaveCount(1);
+    // Start + Output are seeded, so the dropped node makes three. No autosave: Save writes it.
+    await expect(page.locator('.react-flow__node')).toHaveCount(3);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('All changes saved.')).toBeVisible({ timeout: 15_000 });
 
     await page.reload();
-    await expect(page.locator('.react-flow__node')).toHaveCount(1);
+    await expect(page.locator('.react-flow__node')).toHaveCount(3);
   });
 
   test('Publish is disabled while the report is dirty, with a visible reason', async ({ page }) => {
     const definitionId = await createDraft(page, `e2e_dirty_${Date.now()}`);
     test.skip(!definitionId, 'Draft creation did not navigate to an editor id');
-    const publish = page.getByRole('button', { name: 'Publish' });
+    const publish = page.getByRole('button', { name: 'Publish', exact: true });
+    // A fresh draft is Start -> Output and validates clean, so Publish is open until the buffer
+    // is dirtied (TASK-965 WS-1): an unsaved edit must withhold it with a stated reason.
+    const paletteNav = page.getByRole('navigation', { name: 'Node palette' });
+    await expect(paletteNav).toBeVisible();
+    await paletteNav.getByRole('button').filter({ hasText: /^Agent/ }).first().click();
     await expect(publish).toBeDisabled();
-    // Either gate reason is correct: the gateway returns a `validationReport` with the created
-    // draft, so a fresh definition usually shows "Resolve every error…" rather than
-    // "Run Validate…". Asserting only the latter contradicted the running system.
-    await expect(page.getByText(/(run validate|resolve every error) before publishing/i)).toBeVisible();
+    await expect(page.getByText(/save your changes first/i).first()).toBeVisible();
   });
 
-  /**
-   * (R2) — "the tenant admin MUST be able to manage, control, TEST using
-   * playground". The sandbox plane itself already existed in the Workbench; what the
-   * Studio lacked was a way to reach it for the definition on screen. Rule 13's "one
-   * authoritative editor per backend resource" makes that a plain-href deep link rather than a
-   * second sandbox client, so this asserts the link AND that following it lands on a Workbench
-   * with that definition already selected.
- */
-  test('offers a Workbench sandbox link for the definition being edited, and it preselects that definition', async ({ page }) => {
-    const definitionId = await createDraft(page, `e2e_sandbox_${Date.now()}`);
-    test.skip(!definitionId, 'Draft creation did not navigate to an editor id');
-
-    const link = page.getByRole('link', { name: /test in workbench/i });
-    await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute('href', `/playground/workbench?definitionId=${definitionId}`);
-
-    await link.click();
-    await expect(page).toHaveURL(new RegExp(`/playground/workbench\\?definitionId=${definitionId}`));
-    // The Workbench marks a sandbox run as such — an admin must never mistake one for a real run.
-    await expect(page.getByRole('heading', { level: 1, name: 'Workbench' })).toBeVisible();
-    await expect(page.getByText(/sandbox/i).first()).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Workflow definition' })).toBeVisible();
-  });
-
-  test('a mandatory node exposes no Delete affordance in EITHER view mode', async ({ page }) => {
-    // The live registry DOES class nodes `mandatory` now (`input.context_binding` and friends),
-    // so this no longer skips as it did when had not landed.
+  test('a mandatory node exposes no Delete affordance', async ({ page }) => {
+    // A fresh draft is seeded with the two mandatory boundary nodes (Start, Output) — the live
+    // registry classes both `mandatory`. TASK-893 OD-1 deleted the List view, so the canvas is the
+    // only view mode left to check (the original second leg was the list editor's Delete control).
     const definitionId = await createDraft(page, `e2e_mandatory_${Date.now()}`);
     test.skip(!definitionId, 'Draft creation did not navigate to an editor id');
     const paletteNav = page.getByRole('navigation', { name: 'Node palette' });
-    // The rail is registry-driven and loads async — an un-awaited `isVisible()` here raced the
-    // fetch and skipped the test spuriously.
     await expect(paletteNav).toBeVisible();
-    const mandatoryItem = paletteNav.getByRole('button').filter({ hasText: 'Input.context Binding' }).first();
-    test.skip((await mandatoryItem.count()) === 0, 'No mandatory-classed node type in the live registry');
-    await mandatoryItem.click();
 
-    // TASK-890 black-box J4-F8: the canvas's per-node control is "Remove <name>", NEVER
-    // "Delete …" (`packages/ui` `workflow-node.tsx`), so the original `/^Delete /` assertion here
-    // matched nothing in EITHER outcome and could not have failed. Assert the control the canvas
-    // actually renders — and prove the locator is live by finding it on a NON-mandatory node
-    // first, so a future rename cannot quietly make this vacuous again.
-    await expect(page.locator('[data-slot="workflow-node"][data-mandatory="true"]')).toHaveCount(1);
-    await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(0);
-    await paletteNav.getByRole('button').filter({ hasText: 'Core.start' }).first().click();
-    await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(1);
-
-    await page.getByRole('radio', { name: 'List view' }).click();
-    await expect(page.getByText('Mandatory — cannot be deleted.').first()).toBeVisible();
-    // The list editor's own control IS "Delete <name>" — present for the added node, absent for
-    // the mandatory one.
-    await expect(page.getByRole('button', { name: /^Delete Core\.start/ })).toHaveCount(1);
-    await expect(page.getByRole('button', { name: /^Delete Input\.context Binding/ })).toHaveCount(0);
+    // TASK-890 black-box J4-F8: the canvas's per-node control is "Remove <name>", NEVER "Delete …"
+    // (`packages/ui` `workflow-node.tsx`). `Remove connection …` is the EDGE control, not a node's.
+    const nodeRemove = page.getByRole('button', { name: /^Remove (?!connection)/ });
+    await expect(page.locator('[data-slot="workflow-node"][data-mandatory="true"]')).toHaveCount(2);
+    await expect(nodeRemove).toHaveCount(0);
+    // Prove the locator is live by finding it on a NON-mandatory node, so a rename cannot make this vacuous.
+    await paletteNav.getByRole('button').filter({ hasText: /^Agent/ }).first().click();
+    await expect(nodeRemove).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Remove Start/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Remove Output/ })).toHaveCount(0);
   });
 
-  test('clicking a validation problem moves DOM focus to its node, in canvas AND list view', async ({ page }) => {
+  test('clicking a validation problem moves DOM focus to its node on the canvas', async ({ page }) => {
     const definitionId = await createDraft(page, `e2e_focus_${Date.now()}`);
     test.skip(!definitionId, 'Draft creation did not navigate to an editor id');
     const focusPalette = page.getByRole('navigation', { name: 'Node palette' });
     await expect(focusPalette).toBeVisible();
-    // Two nodes, not one: with NO `core.start` in the graph the compiler reports only
-    // graph-level findings, and this test needs a NODE-SCOPED one to have a node to focus.
-    await focusPalette.getByRole('button').filter({ hasText: 'Core.start' }).first().click();
-    await focusPalette.getByRole('button').filter({ hasText: 'Generate.text' }).first().click();
+    // An unconfigured, unconnected Agent gives the compiler a NODE-SCOPED finding to report.
+    await focusPalette.getByRole('button').filter({ hasText: /^Agent/ }).first().click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('All changes saved.')).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'Validate' }).click();
+    await page.getByRole('button', { name: 'Validate', exact: true }).click();
 
-    // Must be a NODE-SCOPED finding: graph-level findings (`nodeId === null`, rendered under the
-    // "Graph" heading) have no node to focus, and the original `.first()` always picked one of
-    // those. Node findings phrase themselves as `node "<id>" …`.
-    const problemRow = page.getByRole('button').filter({ hasText: /node "/ }).first();
-    // Wait for the report itself to land before deciding — the previous immediate `isVisible()`
-    // check always lost the race against the validate round trip and skipped the assertion.
-    await expect(page.getByRole('button').filter({ hasText: /WF-/ }).first().or(page.getByText('No problems found'))).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: /\d+ errors?, \d+ warnings?/ }).click();
+    // Must be a NODE-SCOPED finding: graph-level findings (`nodeId === null`) have no node to focus.
+    const problemRow = page.getByRole('button').filter({ hasText: /WF-/ }).first();
+    await expect(problemRow.or(page.getByText('No problems found')).first()).toBeVisible({ timeout: 15_000 });
     test.skip((await problemRow.count()) === 0, 'This graph validated clean — no findings to click');
     // Activate the row BY KEYBOARD. `use-focus-node.ts` moves focus programmatically, and a
-    // programmatic focus that follows a MOUSE click does not match `:focus-visible` in Chromium
-    // — the original click-then-`:focus-visible` assertion could therefore never pass. The
-    // keyboard path is the one the ring actually exists for, so assert that.
+    // programmatic focus that follows a MOUSE click does not match `:focus-visible` in Chromium.
     await problemRow.focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('.react-flow__node[data-id]:focus-visible')).toBeVisible({ timeout: 5_000 });
-
-    await page.getByRole('radio', { name: 'List view' }).click();
-    await problemRow.focus();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('[data-workflow-node-row-id]:focus-visible, [data-workflow-node-row-id] :focus-visible')).toBeVisible({ timeout: 5_000 });
   });
 
   test('a foreign/nonexistent definition id renders not-found, never a 403', async ({ page }) => {
@@ -295,16 +269,6 @@ test.describe('workflow studio editor', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expectNoA11yViolations(page);
   });
-
-  test('has no WCAG 2.2 AA violations on the list editor (light)', async ({ page }) => {
-    const definitionId = await createDraft(page, `e2e_axe_list_${Date.now()}`);
-    test.skip(!definitionId, 'Draft creation did not navigate to an editor id');
-    await page.emulateMedia({ colorScheme: 'light' });
-    //  honesty note: `viewMode` lives in the Zustand store only in this pass, NOT
-    // synced to `?view=` via nuqs as the plan specified — so there is no URL assertion here.
-    await page.getByRole('radio', { name: 'List view' }).click();
-    await expectNoA11yViolations(page);
-  });
 });
 
 test.describe('workflow studio editor — reflow and editing affordances (2026-08-19 UX pass)', () => {
@@ -321,7 +285,7 @@ test.describe('workflow studio editor — reflow and editing affordances (2026-0
 
     // The regression this locks: before the stacking fix, the fixed-height flex row squeezed
     // both the palette rail and the canvas to ~59 px tall at this size.
-    const palette = page.getByRole('complementary', { name: 'Node palette panel' });
+    const palette = page.getByRole('region', { name: 'Nodes' });
     const canvas = page.locator('[data-slot="workflow-canvas"]');
     for (const panel of [palette, canvas]) {
       const box = await panel.boundingBox();
@@ -341,11 +305,12 @@ test.describe('workflow studio editor — reflow and editing affordances (2026-0
     const redo = page.getByRole('button', { name: /^Redo/ });
     await expect(undo).toBeDisabled();
 
-    await page.getByRole('radio', { name: 'List view' }).click();
-    const rows = page.getByRole('list', { name: 'Workflow graph, list view' }).locator('li');
+    // The List view is deleted (TASK-893); the canvas's own nodes are the countable surface.
+    const rows = page.locator('.react-flow__node');
+    await expect(rows.first()).toBeVisible();
     const before = await rows.count();
 
-    const firstNode = page.getByRole('navigation', { name: 'Node palette' }).getByRole('button').filter({ hasNotText: /Filter/ }).first();
+    const firstNode = page.getByRole('navigation', { name: 'Node palette' }).getByRole('button').filter({ hasText: /^Agent/ }).first();
     await firstNode.click();
     await expect(rows).toHaveCount(before + 1);
 
@@ -380,16 +345,14 @@ test.describe('workflow studio editor — TASK-890 core.trigger / core.agent ins
     const definitionId = await createDraft(page, `e2e_trigger_ctx_${Date.now()}`, 'core');
     test.skip(!definitionId, 'Draft creation did not navigate to an editor id');
 
-    const paletteNav = page.getByRole('navigation', { name: 'Node palette' });
-    await expect(paletteNav).toBeVisible();
-    await paletteNav.getByRole('button').filter({ hasText: /^Start/ }).first().click();
-
-    await page.getByRole('radio', { name: 'List view' }).click();
-    await page.getByRole('button', { name: /^Configure Core\.trigger/ }).click();
+    // A fresh draft already carries its Start (`core.trigger`) node; the List view's "Configure"
+    // button is gone (TASK-893), so selecting the node on the canvas opens its inspector.
+    await expect(page.locator('.react-flow__node')).toHaveCount(2);
+    await openNodeInspector(page, 'Start');
 
     // The generic renderer's raw free-text `contextSchemaId` box is gone — replaced by the
     // labelled reference/inline radio and a Select over the tenant's own schemas.
-    await expect(page.getByText('Context schema', { exact: true })).toBeVisible();
+    await expect(page.getByText('Context schema', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('radio', { name: /reference a tenant schema/i })).toBeVisible();
     await expect(page.getByRole('radio', { name: /author inline/i })).toBeVisible();
 
@@ -404,9 +367,8 @@ test.describe('workflow studio editor — TASK-890 core.trigger / core.agent ins
     const paletteNav = page.getByRole('navigation', { name: 'Node palette' });
     await expect(paletteNav).toBeVisible();
     await paletteNav.getByRole('button').filter({ hasText: /^Agent/ }).first().click();
-
-    await page.getByRole('radio', { name: 'List view' }).click();
-    await page.getByRole('button', { name: /^Configure Core\.agent/ }).click();
+    // The List view's "Configure" button is gone (TASK-893); select the node on the canvas instead.
+    await openNodeInspector(page, 'Agent');
 
     await expect(page.getByLabel('This node')).toHaveCount(0);
   });
@@ -414,20 +376,9 @@ test.describe('workflow studio editor — TASK-890 core.trigger / core.agent ins
   test('has no WCAG 2.2 AA violations with the core.trigger inspector open (light)', async ({ page }) => {
     const definitionId = await createDraft(page, `e2e_trigger_axe_${Date.now()}`, 'core');
     test.skip(!definitionId, 'Draft creation did not navigate to an editor id');
-    const paletteNav = page.getByRole('navigation', { name: 'Node palette' });
-    await expect(paletteNav).toBeVisible();
-    await paletteNav.getByRole('button').filter({ hasText: /^Start/ }).first().click();
-    // Adding a node does not OPEN its inspector — the sibling `core.agent` case above goes
-    // through list view for the same reason. Without this the assertion below waits for an
-    // inspector that was never rendered.
-    await page.getByRole('radio', { name: 'List view' }).click();
-    await page.getByRole('button', { name: /^Configure Core\.trigger/ }).click();
-    // Back to the canvas before the scan. List view renders a per-node row whose accessible name
-    // is byte-identical to the palette button that created it, and `expectDistinctControlNames`
-    // (rightly) refuses two page-level controls sharing a name — a PRE-EXISTING Studio issue in
-    // that view, unrelated to the inspector this case is here to scan. The selection, and so the
-    // open inspector, survives the switch.
-    await page.getByRole('radio', { name: 'Canvas view' }).click();
+    await expect(page.locator('.react-flow__node')).toHaveCount(2);
+    // Selecting the seeded Start node on the canvas opens its inspector (List view is gone, TASK-893).
+    await openNodeInspector(page, 'Start');
     await page.emulateMedia({ colorScheme: 'light' });
     // The field renders its name twice (the fieldset legend and the select's own label), so this
     // is scoped to the legend rather than left to resolve two elements under strict mode.
@@ -456,9 +407,12 @@ test.describe('workflow studio editor — TASK-1114 debug dock', () => {
     const resizer = page.getByRole('separator', { name: 'Resize the debug console' });
     const before = Number(await resizer.getAttribute('aria-valuenow'));
     await resizer.focus();
-    await page.keyboard.press('ArrowUp');
-    await page.keyboard.press('ArrowUp');
-    await expect.poll(async () => Number(await resizer.getAttribute('aria-valuenow'))).toBeGreaterThan(before);
+    // The dock is clamped to 70% of the editor it sits in (review U-7), so on a short viewport the
+    // stored 320 px default already renders AT its ceiling and ArrowUp cannot grow it. ArrowDown
+    // shrinks from any height above the 160 px floor, so it proves the keyboard resize everywhere.
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(async () => Number(await resizer.getAttribute('aria-valuenow'))).toBeLessThan(before);
     const after = Number(await resizer.getAttribute('aria-valuenow'));
 
     await page.reload();

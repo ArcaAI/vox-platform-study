@@ -42,7 +42,7 @@ test.describe('workflow runs list', () => {
   test('shows the header, filter strip, fill-height grid and the cross-tenant cross-link', async ({ page }) => {
     await page.goto('/workflow-runs');
     await waitForListSettled(page);
-    await expect(page.getByLabel('Filter by definition slug')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Definition:' })).toBeVisible();
     await expect(page.getByRole('grid', { name: 'Workflow runs' })).toBeVisible();
     await expect(page.getByRole('link', { name: /See all agentic runs/ })).toHaveAttribute('href', '/ai-operations/runs');
   });
@@ -66,7 +66,9 @@ test.describe('workflow runs list', () => {
   test('the retention footer note names the effective trace-retention setting key', async ({ page }) => {
     await page.goto('/workflow-runs');
     await waitForListSettled(page);
-    await expect(page.getByText(/agentic\.trajectory\.retentionDays/)).toBeVisible();
+    // F-24: the footer no longer leaks the `agentic.trajectory.retentionDays` key; it states the
+    // retention caveat in plain language (the key itself now appears only on the pruned-trace state).
+    await expect(page.getByText(/Run history is kept longer than the step-by-step trace/)).toBeVisible();
   });
 
   test('has no WCAG 2.2 AA violations (light)', async ({ page }) => {
