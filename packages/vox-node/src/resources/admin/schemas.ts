@@ -9391,8 +9391,8 @@ export interface UpdateDepartmentRequest {
 }
 
 export interface UpdateDepartmentSummaryTriggerRequest {
-  /** Current version of the row (from the prior GET). The PATCH fails with 412 if the version drifted. */
-  expectedVersion: number;
+  /** Current version of the row (from the prior GET). The `If-Match` header wins and is the supported carrier; the PATCH fails with 412 if the version drifted. */
+  expectedVersion?: number;
   /** Department opinion on the note-generation trigger. `null` clears it (the tenant / SYSTEM value applies). */
   summaryTrigger: 'MANUAL' | 'AUTO_ON_STOP' | null;
 }

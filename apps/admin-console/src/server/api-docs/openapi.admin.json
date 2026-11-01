@@ -35686,7 +35686,7 @@
       "UpdateDepartmentSummaryTriggerRequest": {
         "properties": {
           "expectedVersion": {
-            "description": "Current version of the row (from the prior GET). The PATCH fails with 412 if the version drifted.",
+            "description": "Current version of the row (from the prior GET). The `If-Match` header wins and is the supported carrier; the PATCH fails with 412 if the version drifted.",
             "example": 7,
             "type": "number"
           },
@@ -35702,8 +35702,7 @@
           }
         },
         "required": [
-          "summaryTrigger",
-          "expectedVersion"
+          "summaryTrigger"
         ],
         "type": "object"
       },
