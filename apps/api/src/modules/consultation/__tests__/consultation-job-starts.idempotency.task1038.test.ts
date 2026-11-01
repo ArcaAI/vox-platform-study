@@ -37,6 +37,8 @@ function build() {
   const controller = Object.create(ConsultationController.prototype) as ConsultationController;
   Object.assign(controller, {
     noteGenerationService,
+    // TASK-1101 OD-4: a started (or non-manual) consultation passes the gate.
+    summaryTrigger: { assertRequestable: vi.fn(async () => undefined) },
     consultationJobService,
     cls: { get: vi.fn((key: string) => (key === 'tenantId' ? TENANT : key === 'user' ? { id: 'doc-1' } : undefined)) },
     logger: { error: vi.fn(), warn: vi.fn(), log: vi.fn() },

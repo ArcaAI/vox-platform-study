@@ -1,10 +1,11 @@
-import { EffectiveSettingsModule, NoteParallelSuggestionServiceModule } from '@arcaai/applications';
+import { EffectiveSettingsModule, NoteParallelSuggestionServiceModule, PersonalizationContractsModule } from '@arcaai/applications';
 import { Module } from '@nestjs/common';
 import { SettingsActionConfirmationsController } from './settings-action-confirmations.controller';
 import { SettingsCatalogController } from './settings-catalog.controller';
 import { SettingsFeaturesController } from './settings-features.controller';
 import { SettingsNoteParallelController } from './settings-note-parallel.controller';
 import { SettingsRegistryWriteController } from './settings-registry-write.controller';
+import { SettingsSummaryTriggerController } from './settings-summary-trigger.controller';
 
 /**
  * Mounts `GET /admin/settings/catalog`. No service deps: the
@@ -15,7 +16,7 @@ import { SettingsRegistryWriteController } from './settings-registry-write.contr
  * `admin/settings/catalog` route registers ahead of `admin/settings/:id`.
  */
 @Module({
-  imports: [EffectiveSettingsModule, NoteParallelSuggestionServiceModule],
+  imports: [EffectiveSettingsModule, NoteParallelSuggestionServiceModule, PersonalizationContractsModule],
   // `SettingsRegistryWriteController` adds the static
   // `admin/settings/registry/:key` read/write lane. It rides the same
   // registered-before-GlobalSettingModule mechanism as the catalog routes.
@@ -26,12 +27,15 @@ import { SettingsRegistryWriteController } from './settings-registry-write.contr
   // (`admin/settings/action-confirmations*`), same mechanism.
   // `SettingsNoteParallelController` adds the TASK-1069 note-parallelism suggestion
   // (`admin/settings/note-plan/parallel/suggestion`), same mechanism.
+  // `SettingsSummaryTriggerController` adds the TASK-1101 tenant-tier note-trigger route
+  // (`admin/settings/summary-trigger`), same mechanism.
   controllers: [
     SettingsCatalogController,
     SettingsRegistryWriteController,
     SettingsFeaturesController,
     SettingsActionConfirmationsController,
     SettingsNoteParallelController,
+    SettingsSummaryTriggerController,
   ],
 })
 export class SettingsCatalogModule {}

@@ -4,6 +4,7 @@ import {
   CreateDepartmentRequest,
   UpdateDepartmentRequest,
   UpdateDepartmentPromptConfigRequest,
+  UpdateDepartmentSummaryTriggerRequest,
   PaginatedQuery,
   PaginatedUserResponse,
   HttpMethod,
@@ -15,7 +16,7 @@ import { ApiTags, ApiBearerAuth, ApiHeader, ApiOperation, ApiParam, ApiQuery, Ap
 import { ClsService } from 'nestjs-cls';
 // `@RequiresIfMatch()` + `@ExpectedVersion()`
 // gate the OCC-enforced PATCH routes on this controller.
-import { ApiEndpoint, Authorize, CanManage, RequiresIfMatch, ExpectedVersion, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
+import { ApiEndpoint, Authorize, AuthorizeAny, CanManage, RequiresIfMatch, ExpectedVersion, ForbidApiKey, RequiredSvcScopes } from '../../decorators';
 
 @ApiBearerAuth()
 @ApiTags('admin-departments')
@@ -185,6 +186,48 @@ export class DepartmentController {
     const effectiveRequest: UpdateDepartmentPromptConfigRequest =
       expectedFromHeader !== undefined ? { ...request, expectedVersion: expectedFromHeader } : request;
     return this.departmentService.updatePromptConfig(id, effectiveRequest);
+  }
+
+  @ApiEndpoint({
+    returnedModel: DepartmentResponse,
+    method: HttpMethod.PATCH,
+    path: ':id/summary-trigger',
+    by: ['id'],
+    append: '(note generation trigger)',
+  })
+  // TASK-1101 AC-12 — the ONE department route whose gate is widened: agent and workflow authors
+  // (and a department administrator, whose `manage:WorkflowAssignment` grant is the marker) may set
+  // this single column. Method-level metadata overrides the class `@CanManage('Department')`.
+  // AUTH-NOTE: CASL conditions are type-only at the guard; `DepartmentService.updateSummaryTrigger`
+  // loads the tenant-scoped row (foreign -> 404) and runs `IDepartmentAdminGuard.assertMayManageDepartment`
+  // (department-limited caller outside its departments -> 403 DEPARTMENT_ADMIN_SCOPE).
+  @AuthorizeAny(['manage', 'Department'], ['manage', 'Agent'], ['manage', 'WorkflowDefinition'], ['manage', 'WorkflowAssignment'])
+  @RequiresIfMatch()
+  @ApiOperation({
+    summary: "Set a department's note-generation trigger",
+    description:
+      "Sets ONLY `summaryTrigger` (`MANUAL` | `AUTO_ON_STOP`; `null` clears the department's opinion so the tenant / platform value applies). " +
+      'The `If-Match` header is REQUIRED (412 on drift, 428 when missing).',
+  })
+  @ApiHeader({
+    name: 'If-Match',
+    description: 'RFC 7232 strong validator carrying the version the client read (e.g. `"7"`).',
+    required: true,
+    example: '"7"',
+  })
+  @ApiParam({ name: 'id', description: 'Department ID', type: String })
+  @ApiResponse({ status: 403, description: 'DEPARTMENT_ADMIN_SCOPE - a department administrator acting on another department.' })
+  @ApiResponse({ status: 404, description: 'Department not found (also returned for another tenant’s department).' })
+  @ApiResponse({ status: 412, description: 'Optimistic concurrency conflict — re-fetch and try again with the new version.' })
+  @ApiResponse({ status: 428, description: 'If-Match header is required for this operation.' })
+  async updateSummaryTrigger(
+    @Param('id') id: string,
+    @Body() request: UpdateDepartmentSummaryTriggerRequest,
+    @ExpectedVersion() expectedFromHeader: number | undefined,
+  ): Promise<DepartmentResponse> {
+    const effectiveRequest: UpdateDepartmentSummaryTriggerRequest =
+      expectedFromHeader !== undefined ? { ...request, expectedVersion: expectedFromHeader } : request;
+    return this.departmentService.updateSummaryTrigger(id, effectiveRequest);
   }
 
   @ApiEndpoint({

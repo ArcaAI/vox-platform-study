@@ -199,3 +199,6 @@ export * from './dna-house-style';
 export * from './document-template/resolution';
 export * from './document-template-assignment';
 export * from './document-template-override';
+
+// TASK-1101 L3 — the department-administrator guard token and its module (tenant-tier gate on `admin/settings/summary-trigger`).
+export { IDepartmentAdminGuard, PersonalizationContractsModule } from './personalization/contracts';

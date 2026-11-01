@@ -82,13 +82,19 @@
  */
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { loginUser } from '../../../../tests/helpers';
+import { createAutoOnStopDepartment, dropDepartment } from './helpers/summary-trigger.helper';
+import { serviceAccountToken, svc, type Headers } from './helpers/task-1102.helper';
 
 const ARCAAI_TENANT_KEY = 'ARCAAI';
 const ARCAAI_DOCTOR_USERNAME = 'arcaai_doctor';
 const SEED_PASSWORD = 'password123';
 
-/** ArcaAI's General Practice department — the scope `arcaai_doctor` is a member of. */
-const GEN_DEPARTMENT_ID = '70000000-0000-0000-0001-000000000001';
+/**
+ * TASK-1101 — the note trigger defaults to `manual` (a stop finalises the transcript only), and this
+ * spec asserts the AUTOMATIC finalize on stop. It therefore opens in a department of its own set to
+ * `AUTO_ON_STOP` (created in `beforeAll`, `arcaai_doctor` added as a member): a tenant-wide switch
+ * would race every parallel spec that relies on the default.
+ */
 
 /**
  * The substrate this needs, or nothing: see the header. `HARNESS_E2E_API` is the honest
@@ -117,12 +123,12 @@ interface LatestSummary {
   structuredData?: { dnaStyleId?: string };
 }
 
-async function openConsultation(request: APIRequestContext, token: string): Promise<string> {
+async function openConsultation(request: APIRequestContext, token: string, departmentId: string): Promise<string> {
   const response = await request.post('/api/v1/consultations/open', {
     headers: auth(token),
     data: {
       patientId: `task932-finalize-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
-      departmentId: GEN_DEPARTMENT_ID,
+      departmentId,
       // §3.7 — the note's own language, independent of the STT language mode.
       language: 'en',
     },
@@ -175,11 +181,16 @@ test.describe('TASK-932 R-16a — stop finalizes the consultation note', () => {
   let dnaReportId: string;
   let consultationId: string;
   let liveSnapshot: string | null = null;
+  let adminHeaders: Headers;
+  let autoDepartmentId: string | undefined;
 
   test.beforeAll(async ({ request }) => {
     const doctor = await loginUser(request, ARCAAI_DOCTOR_USERNAME, SEED_PASSWORD, ARCAAI_TENANT_KEY);
     expect(doctor, 'arcaai_doctor login failed — is the stack seeded?').toBeTruthy();
     doctorToken = doctor!.token;
+
+    adminHeaders = svc(await serviceAccountToken(request));
+    autoDepartmentId = await createAutoOnStopDepartment(request, adminHeaders, doctor!.user.id, 't932');
 
     // The clinician's OWN report, read as that clinician. Looked up rather than hardcoded: the
     // assertion this spec makes is "the note was styled by THIS doctor's report", and a literal
@@ -190,8 +201,12 @@ test.describe('TASK-932 R-16a — stop finalizes the consultation note', () => {
     expect(dnaReportId, 'the report must carry an id').toBeTruthy();
   });
 
+  test.afterAll(async ({ request }) => {
+    await dropDepartment(request, adminHeaders, autoDepartmentId);
+  });
+
   test('a recorded consultation finalizes into a persisted note when the clinician stops', async ({ request }) => {
-    consultationId = await openConsultation(request, doctorToken);
+    consultationId = await openConsultation(request, doctorToken, autoDepartmentId!);
 
     // Two prior case notes: the finalizer's own instruction says it merges the running partial
     // summaries and the clinician's work notes, so both channels are exercised.

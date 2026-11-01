@@ -55,6 +55,7 @@
  * comparison is possible without re-reading the code.
  */
 import { test, expect } from '@playwright/test';
+import { DEFAULT_TENANT_KEY, SEEDED_USERS, loginUser } from '../../../../tests/helpers';
 import { existsSync } from 'fs';
 import WebSocket from 'ws';
 
@@ -68,6 +69,8 @@ import {
   type StreamWsCtor,
 } from '../../../../tests/helpers/streaming.helper';
 import { analyseNoteChurn, formatChurnReport, type ChurnPatch } from '../../../../tests/helpers/note-churn.helper';
+import { createAutoOnStopDepartment, dropDepartment } from './helpers/summary-trigger.helper';
+import { bearer, type Headers } from './helpers/task-1102.helper';
 
 const WsCtor = WebSocket as unknown as StreamWsCtor;
 
@@ -152,6 +155,16 @@ function collectSectionPatches(baseURL: string, token: string, consultationId: s
 }
 
 test.describe('TASK-939 — the case note accumulates across a real consultation', () => {
+  // TASK-1101 — the trigger defaults to `manual`; this spec measures the live note plane that an
+  // AUTOMATIC stop closes, so it opens in a department of its own set to `AUTO_ON_STOP` (a
+  // tenant-wide switch would race the parallel specs that rely on the default).
+  let adminHeaders: Headers | undefined;
+  let autoDepartmentId: string | undefined;
+
+  test.afterEach(async ({ request }) => {
+    if (adminHeaders) await dropDepartment(request, adminHeaders, autoDepartmentId);
+  });
+
   test('already-published text is never rewritten except on a named contradiction', async ({ request, baseURL }) => {
     test.skip(
       !REPLAY_WAV || !existsSync(REPLAY_WAV),
@@ -163,9 +176,14 @@ test.describe('TASK-939 — the case note accumulates across a real consultation
     const token = await loginStreamUser(request);
     test.skip(!token, 'could not authenticate against the gateway — is it running (pnpm test:up:api)?');
 
+    const admin = await loginUser(request, SEEDED_USERS.admin.username, SEEDED_USERS.admin.password, DEFAULT_TENANT_KEY);
+    test.skip(!admin?.token, 'could not authenticate the tenant admin that creates the AUTO_ON_STOP department');
+    adminHeaders = bearer(admin!.token);
+    autoDepartmentId = await createAutoOnStopDepartment(request, adminHeaders, SEEDED_USERS.doctor.id, 't939');
+
     const opened = await request.post('/api/v1/consultations/open', {
       headers: { Authorization: `Bearer ${token}` },
-      data: { patientId: `task939-${Date.now()}`, language: 'en' },
+      data: { patientId: `task939-${Date.now()}`, departmentId: autoDepartmentId, language: 'en' },
     });
     test.skip(opened.status() !== 201, `consultations/open unavailable: ${opened.status()}`);
     const consultationId = (await opened.json()).id as string;

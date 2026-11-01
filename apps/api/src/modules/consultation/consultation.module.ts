@@ -54,6 +54,7 @@ import {
   ConsultationTelemetryServiceModule,
   // TASK-1036 §9.3 / TASK-1038 — the `consultation.*` declared-read plane.
   ConsultationReadServiceModule,
+  SummaryTriggerModule,
 } from '@arcaai/applications';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { ConsultationController } from './consultation.controller';
@@ -148,6 +149,8 @@ import { GuardrailNoticeController } from '../guardrail-notice/guardrail-notice.
     GuardrailNoticeServiceModule,
     GuardrailEvaluationServiceModule,
     GuardrailEvaluationInternalModule,
+    // TASK-1101 — `ISummaryTriggerService` for the manual-trigger refusal on `summary/async`.
+    SummaryTriggerModule,
   ],
   controllers: [
     ConsultationController,
