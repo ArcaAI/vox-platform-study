@@ -142,6 +142,52 @@ describe('foldRunTrace — workflow retry and failure', () => {
   });
 });
 
+describe('foldRunTrace — several calls per model attempt (review C-1)', () => {
+  const ts = (ms: number) => new Date(RUN_START_EPOCH + ms).toISOString();
+  const ev = (seq: number, ms: number, type: string, data: unknown, nodeId: string | undefined = 'agent') => ({ seq, runId: 'run_np', type, ts: ts(ms), ...(nodeId ? { nodeId } : {}), data });
+  const response = (attempt: number, tin: number, tout: number, amount: number, latencyMs: number, composedPromptId: string, outcome = 'ok') => ({
+    attempt, provider: 'lm-studio', model: 'model-a', outcome, latencyMs, tokens: { in: tin, out: tout }, costEstimate: { amount, currency: 'USD' }, composedPromptId,
+  });
+  const notePlan = () => [
+    ev(1, 0, 'run.started', { kind: 'agent', slug: 'note-plan', versionNumber: 1 }, undefined),
+    ev(2, 10, 'model.request', { provider: 'lm-studio', model: 'model-a', attempt: 1, fallback: false, stream: false }),
+    ev(3, 1010, 'model.response', response(1, 100, 10, 0.001, 1000, 'cp_a')),
+    ev(4, 2010, 'model.response', response(1, 200, 20, 0.002, 900, 'cp_b')),
+    ev(5, 3010, 'model.response', response(1, 300, 30, 0.003, 800, 'cp_c')),
+  ];
+
+  it('gives each settled model.response its own call span with its own tokens, cost, latency and prompt', () => {
+    const trace = foldRunTrace([...notePlan(), ev(6, 3100, 'run.completed', { status: 'COMPLETED', durationMs: 3100, tokens: { in: 0, out: 0 } }, undefined)]);
+    const calls = llmCallsOf(trace, 'node:agent/a1');
+    expect(calls).toHaveLength(3);
+    expect(new Set(calls.map((c) => c.id)).size).toBe(3);
+    expect(calls.map((c) => [c.tokens, c.cost?.amount, c.durationMs, c.model?.composedPromptId])).toEqual([
+      [{ in: 100, out: 10 }, 0.001, 1000, 'cp_a'],
+      [{ in: 200, out: 20 }, 0.002, 900, 'cp_b'],
+      [{ in: 300, out: 30 }, 0.003, 800, 'cp_c'],
+    ]);
+    expect(calls.every((c) => c.status === 'ok' && c.model?.provider === 'lm-studio')).toBe(true);
+    expect(trace.attempts).toBe(3);
+    expect(trace.tokens).toEqual({ in: 600, out: 60 });
+    expect(trace.cost).toEqual({ amount: 0.006, currency: 'USD' });
+    expect(trace.spans['node:agent']!.tokens).toEqual({ in: 600, out: 60 });
+    expect(trace.spans['node:agent']!.cost).toEqual({ amount: 0.006, currency: 'USD' });
+  });
+
+  it('still settles the running request span first and keeps a fallback attempt as a sibling', () => {
+    const trace = foldRunTrace([
+      ...notePlan().slice(0, 3),
+      ev(4, 1100, 'model.request', { provider: 'lm-studio', model: 'model-b', attempt: 2, fallback: true, stream: false }),
+      ev(5, 2100, 'model.response', { ...response(2, 50, 5, 0.0005, 1000, 'cp_b'), model: 'model-b' }),
+    ]);
+    const calls = llmCallsOf(trace, 'node:agent/a1');
+    expect(calls.map((c) => [c.id, c.model?.attempt, c.model?.model, c.model?.fallback])).toEqual([
+      ['node:agent/a1/c1', 1, 'model-a', false],
+      ['node:agent/a1/c2', 2, 'model-b', true],
+    ]);
+  });
+});
+
 describe('adapters', () => {
   it('fromTaskStream folds TEXT task frames into one LLM call', () => {
     const t = RUN_START_EPOCH;

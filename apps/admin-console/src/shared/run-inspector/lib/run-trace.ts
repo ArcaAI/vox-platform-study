@@ -103,6 +103,15 @@ function spanStatusOfRun(status: RunTraceStatus): SpanStatus {
 const CALL_NAME: Record<CallKind, string> = { llm: 'LLM call', tts: 'Speech synthesis', asr: 'Transcription' };
 const CALL_KINDS: ReadonlySet<SpanKind> = new Set(['llm', 'tts', 'asr']);
 
+/** The summed cost of the calls priced in the first call's currency, rounded to a micro-unit. */
+function sumCost(calls: readonly Span[]): CostEstimate | undefined {
+  const priced = calls.filter((call) => call.cost);
+  if (priced.length === 0) return undefined;
+  const currency = priced[0]!.cost!.currency;
+  const amount = priced.filter((call) => call.cost!.currency === currency).reduce((sum, call) => sum + call.cost!.amount, 0);
+  return { amount: Math.round(amount * 1e6) / 1e6, currency };
+}
+
 class TraceFolder {
   readonly trace: RunTrace;
   private readonly base: number | undefined;
@@ -342,13 +351,34 @@ class TraceFolder {
         const n = num(response.attempt) ?? 1;
         const id = `${attempt.id}/c${n}`;
         const latency = num(response.latencyMs);
-        let call = this.trace.spans[id];
-        if (!call) {
+        // One span per settled response (review C-1): a NotePlan settles several candidates on one
+        // model attempt behind one deduped `model.request`. The first settles the running request
+        // span; each later one is a sibling call carrying the request's model identity.
+        const first = this.trace.spans[id];
+        let call: Span;
+        if (first && first.status === 'running') {
+          call = first;
+          this.touch(call, event.seq);
+        } else {
+          const sibling = first !== undefined;
+          const { composedPromptId: _requestPrompt, response: _firstResponse, ...requested } = first?.model ?? { attempt: n };
+          const promptId = this.pendingPromptId.get(attempt.id);
           call = this.add(
-            { id, parentId: attempt.id, kind: this.callKind, name: `${CALL_NAME[this.callKind]} · attempt ${n}`, status: 'running', startMs: Math.max(0, at - (latency ?? 0)), nodeId, attempt: n, model: { attempt: n } },
+            {
+              id: sibling ? `${id}/r${event.seq}` : id,
+              parentId: attempt.id,
+              kind: this.callKind,
+              name: `${CALL_NAME[this.callKind]} · attempt ${n}${sibling ? ` · call ${childrenOf(this.trace, attempt.id).filter((s) => CALL_KINDS.has(s.kind) && s.model?.attempt === n).length + 1}` : ''}`,
+              status: 'running',
+              startMs: Math.max(0, at - (latency ?? 0)),
+              nodeId,
+              attempt: n,
+              model: { ...requested, attempt: n, ...(sibling && promptId ? { composedPromptId: promptId } : {}) },
+            },
             event.seq,
           );
-        } else this.touch(call, event.seq);
+        }
+        this.currentCall.set(attempt.id, call.id);
         const status: SpanStatus = response.outcome === 'error' ? 'error' : response.outcome === 'cancelled' ? 'cancelled' : 'ok';
         this.settle(call, status, at, latency);
         const firstMs = num(response.ttftMs) ?? num(response.ttfaMs);
@@ -467,16 +497,22 @@ class TraceFolder {
     const nodeTokens = spans
       .filter((span) => span.kind === 'node')
       .reduce<RunTokens | undefined>((sum, node) => (node.tokens ? { in: (sum?.in ?? 0) + node.tokens.in, out: (sum?.out ?? 0) + node.tokens.out } : sum), undefined);
+    // A node that reported no tokens of its own sums its calls (review C-1); cost is always summed.
+    for (const node of spans.filter((span) => span.kind === 'node')) {
+      const own = descendantsOf(this.trace, node.id).filter((span) => CALL_KINDS.has(span.kind));
+      if (!node.tokens) {
+        const sum = own.reduce<RunTokens | undefined>((acc, call) => (call.tokens ? { in: (acc?.in ?? 0) + call.tokens.in, out: (acc?.out ?? 0) + call.tokens.out } : acc), undefined);
+        if (sum) node.tokens = sum;
+      }
+      const cost = sumCost(own);
+      if (cost) node.cost = cost;
+    }
     const reported = this.runTokens && (this.runTokens.in > 0 || this.runTokens.out > 0) ? this.runTokens : undefined;
     const tokens = reported ?? callTokens ?? nodeTokens ?? this.runTokens;
     if (tokens) this.trace.tokens = tokens;
 
-    const priced = calls.filter((call) => call.cost);
-    if (priced.length > 0) {
-      const currency = priced[0]!.cost!.currency;
-      const amount = priced.filter((call) => call.cost!.currency === currency).reduce((sum, call) => sum + call.cost!.amount, 0);
-      this.trace.cost = { amount: Math.round(amount * 1e6) / 1e6, currency };
-    }
+    const cost = sumCost(calls);
+    if (cost) this.trace.cost = cost;
 
     const serving = [...calls].reverse().find((call) => call.status === 'ok') ?? calls.find((call) => call.firstTokenMs !== undefined);
     if (serving) {
