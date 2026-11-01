@@ -131,12 +131,54 @@ describe('RedisCacheService', () => {
     });
   });
 
-  describe('onModuleDestroy', () => {
+  describe('onApplicationShutdown', () => {
     it('should not throw when not connected', async () => {
       service = new RedisCacheService();
       await service.onModuleInit();
 
-      await expect(service.onModuleDestroy()).resolves.not.toThrow();
+      await expect(service.onApplicationShutdown()).resolves.not.toThrow();
+    });
+  });
+
+  describe('shutdown ordering (TASK-1117)', () => {
+    // Nest runs every `onModuleDestroy` BEFORE it closes the HTTP server, and
+    // `GracefulShutdownService` deliberately keeps serving for `shutdown.drainDelayMs`
+    // inside that phase. A cache that quits in `onModuleDestroy` turns every request in
+    // the drain window into silent no-op writes and null reads — the service-token
+    // exchange answered 200 for a token it never stored.
+    const connectedService = async () => {
+      (Redis as unknown as Mock).mockImplementation(function () {
+        return mockRedisInstance;
+      });
+      mockRedisInstance.on = vi.fn().mockImplementation((event: string, cb: Function) => {
+        if (event === 'connect') setImmediate(() => cb());
+        return mockRedisInstance;
+      });
+      const svc = new RedisCacheService(mockConfigService);
+      await svc.onModuleInit();
+      await new Promise((r) => setImmediate(r));
+      return svc;
+    };
+
+    it('stays connected through the drain phase (onModuleDestroy) and keeps writing', async () => {
+      service = await connectedService();
+      expect(service.isConnected()).toBe(true);
+
+      await (service as unknown as { onModuleDestroy?: () => Promise<void> }).onModuleDestroy?.();
+
+      expect(mockRedisInstance.quit).not.toHaveBeenCalled();
+      expect(service.isConnected()).toBe(true);
+      await service.setex('svcacct:token:x', 900, '{}');
+      expect(mockRedisInstance.setex).toHaveBeenCalledWith('svcacct:token:x', 900, '{}');
+    });
+
+    it('closes the connection in onApplicationShutdown, after the HTTP server has stopped', async () => {
+      service = await connectedService();
+
+      await service.onApplicationShutdown();
+
+      expect(mockRedisInstance.quit).toHaveBeenCalledTimes(1);
+      expect(service.isConnected()).toBe(false);
     });
   });
 

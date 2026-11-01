@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy, Inject, Optional } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, OnApplicationShutdown, Inject, Optional } from '@nestjs/common';
 import Redis from 'ioredis';
 import { IConfigService } from '../_meta/config';
 
@@ -200,7 +200,7 @@ export const IRedisCacheService = Symbol('IRedisCacheService');
  * ```
  */
 @Injectable()
-export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnModuleDestroy {
+export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnApplicationShutdown {
   private readonly logger = new Logger(RedisCacheService.name);
   private redis: Redis | null = null;
   private connected = false;
@@ -217,7 +217,16 @@ export class RedisCacheService implements IRedisCacheService, OnModuleInit, OnMo
     await this.connect();
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /**
+   * Close the connection only once the HTTP server has stopped (TASK-1117).
+   *
+   * Nest runs every `onModuleDestroy` BEFORE it closes the HTTP server, and
+   * `GracefulShutdownService` keeps serving for `shutdown.drainDelayMs` inside
+   * that phase. Quitting there made every request in the drain window hit a
+   * closed cache: writes became silent no-ops and reads returned null, so the
+   * service-token exchange answered 200 for a token it had never stored.
+   */
+  async onApplicationShutdown(): Promise<void> {
     await this.disconnect();
   }
 
