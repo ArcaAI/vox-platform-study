@@ -76,10 +76,14 @@ const NAME_CONTROL_CHARACTERS = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/;
  * A name is DISPLAYED (admin console, the consultation response, the clinical note), so these are
  * a display-spoofing vector the staff-id guard never had to consider: an RLO reverses what follows,
  * an isolate re-orders it, a zero-width character makes two different stored names look identical.
- * U+061C ALM, U+180E MVS, U+200B–U+200F (ZWSP/ZWNJ/ZWJ/LRM/RLM), U+202A–U+202E (embeddings and
+ * U+061C ALM, U+180E MVS, U+200B ZWSP, U+200E–U+200F (LRM/RLM), U+202A–U+202E (embeddings and
  * overrides), U+2060–U+2064 (word joiner, invisible operators), U+2066–U+2069 (isolates), U+FEFF.
+ *
+ * U+200C ZWNJ and U+200D ZWJ are deliberately ALLOWED (owner decision 2026-11-01): Malayalam and
+ * other Indic scripts need them for chillu letters and conjunct control, and Persian names use
+ * ZWNJ between morphemes. Refusing them would refuse real clinicians' names.
  */
-const NAME_INVISIBLE_CHARACTERS = /[\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+const NAME_INVISIBLE_CHARACTERS = /[\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
 
 /** TASK-1115 — the profile name parts a context payload may set. */
 const NAME_PARTS = ['firstName', 'lastName'] as const;

@@ -310,7 +310,9 @@ describe('an invalid name is refused with 400 USER_IDENTITY_NAME_INVALID (AC-5)'
     ['a right-to-left override', { firstName: 'Ada‮ecalevol' }],
     ['a bidi isolate', { lastName: '⁧Lovelace' }],
     ['a zero-width space', { firstName: 'Ada​Lovelace' }],
-    ['a zero-width joiner', { firstName: 'Ada‍Lovelace' }],
+    ['a zero-width space (escaped)', { firstName: 'Ada\u200bLovelace' }],
+    ['a left-to-right mark', { lastName: 'Love\u200elace' }],
+    ['a word joiner', { lastName: 'Love\u2060lace' }],
     ['a byte-order mark', { lastName: '﻿Lovelace' }],
   ];
 
@@ -343,6 +345,42 @@ describe('an invalid name is refused with 400 USER_IDENTITY_NAME_INVALID (AC-5)'
     await t.service.resolveOrProvision(input({ name: { firstName: `  ${name}  ` } }));
 
     expect(t.userProfileRepository.create.mock.calls[0][0]).toMatchObject({ firstName: name });
+  });
+
+  // Owner decision 2026-11-01: ZWJ (U+200D) and ZWNJ (U+200C) are ALLOWED — Malayalam and other
+  // Indic scripts need them for chillu letters and conjuncts, and Persian names for non-joining.
+  it('accepts a Malayalam name written with a chillu ZWJ sequence (U+200D)', async () => {
+    const t = build({ profiles: [] });
+    // അനില്‍ — "Anil", old-style chillu: LA + VIRAMA + ZWJ.
+    const anil = '\u0d05\u0d28\u0d3f\u0d32\u0d4d\u200d';
+
+    await t.service.resolveOrProvision(input({ name: { firstName: anil } }));
+
+    expect(t.userProfileRepository.create.mock.calls[0][0]).toMatchObject({ firstName: anil });
+  });
+
+  it('accepts names written with ZWNJ (U+200C) — a Malayalam conjunct break and a Persian surname', async () => {
+    const t = build({ profiles: [] });
+    // സന്‌തോഷ് — "Santhosh" with NA + VIRAMA + ZWNJ suppressing the conjunct.
+    const santhosh = '\u0d38\u0d28\u0d4d\u200c\u0d24\u0d4b\u0d37\u0d4d';
+    // علی‌زاده — "Alizadeh", ZWNJ between the two morphemes.
+    const alizadeh = '\u0639\u0644\u06cc\u200c\u0632\u0627\u062f\u0647';
+
+    await t.service.resolveOrProvision(input({ name: { firstName: santhosh, lastName: alizadeh } }));
+
+    expect(t.userProfileRepository.create.mock.calls[0][0]).toMatchObject({ firstName: santhosh, lastName: alizadeh });
+  });
+
+  it('still refuses U+200B (zero-width space) beside an allowed ZWJ', async () => {
+    const t = build({ profiles: [] });
+
+    const error = await t.service
+      .resolveOrProvision(input({ name: { firstName: '\u0d05\u0d28\u0d3f\u0d32\u0d4d\u200d\u200b' } }))
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as BadRequestException).getResponse()).toMatchObject({ code: 'USER_IDENTITY_NAME_INVALID' });
+    expect(t.userProfileRepository.create).not.toHaveBeenCalled();
   });
 
   it('accepts non-Latin scripts and combining marks', async () => {
