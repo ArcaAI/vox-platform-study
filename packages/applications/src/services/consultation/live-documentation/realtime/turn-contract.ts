@@ -4418,6 +4418,14 @@ const REPORTED_SPEECH_LEAD =
   /^(?:the )?(doctor|physician|clinician|consultant|nurse|wife|husband|daughter|son|mother|father|companion|caregiver|carer|relative) (?:also |then )?(?:suggested|suggests|said|says|stated|states|mentioned|mentions|explained|explains|advised|advises|told|tells|recommended|recommends|thought|believed|noted|indicated)(?: (?:the patient|us|him|her|them))?(?: that| to)?\b/i;
 const REPORTED_SPEECH_MATCH = 0.5;
 const CLINICIAN_ROLE = /^(?:doctor|physician|clinician|consultant)$/;
+/**
+ * TASK-1100 (review B) — the declared {@link SpeakerRole} a reported-speech lead names, when it names
+ * one: a clinician word is `CLINICIAN`, a nurse is `ATTENDANT` (OD-3). Family words name no role.
+ */
+function leadSpeakerRole(role: string): SpeakerRole | undefined {
+  if (CLINICIAN_ROLE.test(role)) return 'CLINICIAN';
+  return role === 'nurse' ? 'ATTENDANT' : undefined;
+}
 
 function speechAttributionUnsupported(form: string, grounding: TurnGrounding): boolean {
   const lead = REPORTED_SPEECH_LEAD.exec(form);
@@ -4428,10 +4436,12 @@ function speechAttributionUnsupported(form: string, grounding: TurnGrounding): b
   const labelled = grounding.utterances?.some(isLabelledUtterance) === true;
   let lines: string[];
   if (labelled) {
-    // TASK-1100 OD-3 — a declared role answers "did the clinician say it" before the label text does.
+    // TASK-1100 OD-3 — a declared role answers "did the clinician / the nurse say it" before the label
+    // text does, so a tenant label ("Attendant", "Sister") on the ATTENDANT role still counts (review B).
+    const declared = leadSpeakerRole(role);
     const speaks = (utterance: SpokenUtterance): boolean =>
-      CLINICIAN_ROLE.test(role) && utterance.role !== undefined
-        ? utterance.role === 'CLINICIAN'
+      declared !== undefined && utterance.role !== undefined
+        ? utterance.role === declared
         : utterance.speaker !== undefined &&
           (CLINICIAN_ROLE.test(role)
             ? /\b(?:doctor|dr|clinician|physician|consultant)\b/i.test(utterance.speaker)

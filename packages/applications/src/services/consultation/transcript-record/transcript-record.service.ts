@@ -19,6 +19,7 @@ import {
   SysEventType,
   TranscriptionJobRepository,
 } from '@arcaai/domains';
+import { isSpeakerRole } from '@arcaai/types';
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
@@ -38,10 +39,13 @@ import {
 } from '../../stt/streaming/stream-metadata-timeline';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
 import {
+  CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY,
   CONSULTATION_TRANSCRIPT_CROSS_MIC_DEDUP_DEFAULT,
   CONSULTATION_TRANSCRIPT_CROSS_MIC_DEDUP_KEY,
   type CrossMicDedupPolicy,
   resolveCrossMicDedupPolicy,
+  resolveSpeakerRoleDisplayLabels,
+  type SpeakerRoleDisplayLabels,
 } from '../../settings-registry/descriptors/stt-capture-group.descriptors';
 import { mergeMicTimeline, type MicTimelineEntry } from './mic-timeline';
 import { stampContentCounters } from '../shared/contentCounters';
@@ -122,6 +126,8 @@ const AWAIT_FINAL_POLL_MS = 200;
 /** How long a segment-edit rebuild waits for the edit's own transaction to commit. */
 const SEGMENT_EDIT_COMMIT_WAIT_MS = 5_000;
 const SEGMENT_EDIT_POLL_MS = 100;
+/** TASK-1100 (review B) — `crossMicDuplicateOf` writes in flight at once during a grouped rebuild. */
+const CROSS_MIC_MARK_CONCURRENCY = 8;
 
 /**
  * Set while a lifecycle `stop()` waits in `awaitFinal`: that stop restores processing and
@@ -203,13 +209,22 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
     const declaredSpans = marks.spans;
     const capture = marks.capture;
     const clock = marks.clock ?? [];
+    // TASK-1100 (review B) — the declared role of the SESSION: a grouped member's `capture.speakerRole`,
+    // else the role an ungrouped session declared at create (owner rule: declared role beats the
+    // diarizer, ungrouped included). Shown as the tenant's display label, resolved once per batch and
+    // only when some role is declared, so a role-less session costs no settings read.
+    const sessionRole = capture?.speakerRole ?? marks.speakerRole;
+    const displayLabels =
+      sessionRole !== undefined || declaredSpans.some((span) => isSpeakerRole(span.value.speaker_role))
+        ? await this.speakerRoleDisplayLabels(consultation.tenantId)
+        : undefined;
     const ciphertexts = await this.encryptTexts(fresh.map((s) => s.text));
     const runKey = sttStreamRunKey(input.sttSessionId);
 
     const { inserted, last } = await this.inTransaction(async (tx) => {
       const range = await this.consultationRepository.allocateSegmentSeqs(consultation.id, fresh.length, tx);
       const entities = fresh.map((segment, i) => {
-        // TASK-1100 AC-5 — declared role (default display label) → declared `speaker_label` → the
+        // TASK-1100 AC-5 — declared role (tenant display label) → declared `speaker_label` → the
         // segment's own (diarizer) speaker → none. The role is stamped so a renderer can re-label it.
         const declared =
           declaredSpans.length > 0
@@ -217,8 +232,9 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
             : undefined;
         const { speakerLabel, speakerRole } = resolveSpeakerAttribution({
           metadata: declared,
-          sessionRole: capture?.speakerRole,
+          sessionRole,
           diarizerLabel: segment.speaker,
+          displayLabels,
         });
         // TASK-1100 — only a GROUPED session's segment carries the capture fields, so an ungrouped
         // record is unchanged. The wall window orders the group's mics at rebuild (AC-7); the level
@@ -839,6 +855,7 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
         text: text.get(segment.id) ?? '',
         ...(typeof meta.captureGroupId === 'string' ? { captureGroupId: meta.captureGroupId } : {}),
         ...(typeof meta.micId === 'string' ? { micId: meta.micId } : {}),
+        ...(typeof meta.sttSessionId === 'string' ? { sessionId: meta.sttSessionId } : {}),
         ...(finite(meta.wallStartMs) !== undefined ? { wallStartMs: finite(meta.wallStartMs) } : {}),
         ...(finite(meta.wallEndMs) !== undefined ? { wallEndMs: finite(meta.wallEndMs) } : {}),
         ...(finite(meta.levelDbfs) !== undefined ? { levelDbfs: finite(meta.levelDbfs) } : {}),
@@ -848,6 +865,7 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
     const policy = await this.crossMicDedupPolicy(consultation.tenantId);
     const { ordered, duplicateOf } = mergeMicTimeline(entries, policy);
 
+    const changed: ContextItemEntity[] = [];
     for (const segment of segments) {
       const keptId = duplicateOf.get(segment.id);
       const kept = keptId ? byId.get(keptId) : undefined;
@@ -856,7 +874,12 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       if (JSON.stringify(meta.crossMicDuplicateOf) === JSON.stringify(want)) continue;
       const { crossMicDuplicateOf: _previous, ...rest } = meta;
       segment.metaData = want ? { ...rest, crossMicDuplicateOf: want } : rest;
-      await this.contextItemRepository.update(segment.id, segment);
+      changed.push(segment);
+    }
+    // TASK-1100 (review B) — each segment's metaData differs, so this is not one `updateMany`; the
+    // writes go out in bounded parallel chunks instead of one awaited round trip per segment.
+    for (let i = 0; i < changed.length; i += CROSS_MIC_MARK_CONCURRENCY) {
+      await Promise.all(changed.slice(i, i + CROSS_MIC_MARK_CONCURRENCY).map((segment) => this.contextItemRepository.update(segment.id, segment)));
     }
 
     return {
@@ -864,6 +887,22 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       texts: ordered.map((entry) => entry.text),
       digestSuffix: `|crossMicDedup:${policy.enabled}:${policy.overlapRatio}:${policy.similarity}`,
     };
+  }
+
+  /** TASK-1100 (review B) — the tenant's `consultation.speakerRoles.displayLabels` (tenant → SYSTEM → default). Never throws. */
+  private async speakerRoleDisplayLabels(tenantId: string): Promise<SpeakerRoleDisplayLabels | undefined> {
+    if (!this.effectiveSettings) return undefined;
+    try {
+      const resolved = await this.effectiveSettings.resolveEffective(CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY, { tenantId });
+      return resolveSpeakerRoleDisplayLabels(resolved.value);
+    } catch (error) {
+      this.logger.warn({
+        message: 'transcript_record.speaker_role_labels_unresolved — using the default labels',
+        tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
   }
 
   /** The tenant's `consultation.transcript.crossMicDedup` (tenant → SYSTEM → default). Never throws. */

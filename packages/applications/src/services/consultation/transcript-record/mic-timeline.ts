@@ -26,6 +26,12 @@ export interface MicTimelineEntry {
   text: string;
   captureGroupId?: string;
   micId?: string;
+  /**
+   * TASK-1100 (review B) — the STT session (stream) the segment came from. A segment missing its wall
+   * time is placed from the nearest segment of the same stream that has one; absent, the stream is
+   * `captureGroupId` + `micId`.
+   */
+  sessionId?: string;
   wallStartMs?: number;
   wallEndMs?: number;
   /** Raw utterance level (dBFS, ≤ 0). The louder copy of a cross-mic duplicate is the one kept. */
@@ -42,9 +48,14 @@ export interface MicTimelineMerge<T extends MicTimelineEntry> {
 /**
  * Order, then de-duplicate.
  *
- * 1. **Order** by `(encounterSeq, wallStartMs, segmentSeq)` within an encounter whose segments ALL
- *    carry a wall time, else `(encounterSeq, t0Ms, segmentSeq)`. Wall time and `t0Ms` are different
- *    clocks (epoch vs recording timeline), so one encounter is ordered on one of them, never a mix.
+ * 1. **Order** by `(encounterSeq, wall time, segmentSeq)` within an encounter where ANY segment carries
+ *    a wall time, else `(encounterSeq, t0Ms, segmentSeq)`. Wall time and `t0Ms` are different clocks
+ *    (epoch vs recording timeline), so one encounter is ordered on one of them, never a mix: a segment
+ *    without `wallStartMs` gets one ESTIMATED as `ref.wallStartMs + (t0Ms − ref.t0Ms)` from the
+ *    nearest-by-`t0Ms` segment that has both clocks, of its own stream ({@link MicTimelineEntry.sessionId},
+ *    else group + mic) first, else of the encounter (TASK-1100 review B: one wall-less segment no longer
+ *    drops the whole encounter, and its ≤ 50 ms alignment, to `t0Ms`). A segment with no usable clock
+ *    sorts LAST in its encounter, never first.
  * 2. **De-duplicate** (policy `enabled`): two segments of DIFFERENT mics of the SAME group and
  *    encounter whose windows overlap by ≥ `overlapRatio` of the LONGER one, and whose text matches by
  *    ≥ `similarity` ({@link textSimilarity}), are one utterance heard twice. The copy with the higher
@@ -70,13 +81,71 @@ export function mergeMicTimeline<T extends MicTimelineEntry>(entries: readonly T
 
 function orderChronologically<T extends MicTimelineEntry>(entries: readonly T[]): T[] {
   const encounterOf = (entry: T) => entry.encounterSeq ?? 0;
-  const wallEncounters = new Set<number>();
-  const missingWall = new Set<number>();
-  for (const entry of entries) (entry.wallStartMs === undefined ? missingWall : wallEncounters).add(encounterOf(entry));
-  for (const encounter of missingWall) wallEncounters.delete(encounter);
+  const finite = (value: number | null | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
+  const streamOf = (entry: T) => entry.sessionId ?? (entry.captureGroupId && entry.micId ? `${entry.captureGroupId}\u0000${entry.micId}` : undefined);
 
-  const keyOf = (entry: T) => (wallEncounters.has(encounterOf(entry)) ? entry.wallStartMs! : (entry.t0Ms ?? 0));
-  return [...entries].sort((a, b) => encounterOf(a) - encounterOf(b) || keyOf(a) - keyOf(b) || (a.segmentSeq ?? 0) - (b.segmentSeq ?? 0));
+  // Per encounter: does it have a wall clock at all, and which segments carry BOTH clocks (the references
+  // a wall-less segment is estimated from), per stream and encounter-wide.
+  const walled = new Set<number>();
+  const refsByEncounter = new Map<number, T[]>();
+  const refsByStream = new Map<string, T[]>();
+  for (const entry of entries) {
+    if (!finite(entry.wallStartMs)) continue;
+    walled.add(encounterOf(entry));
+    if (!finite(entry.t0Ms)) continue;
+    push(refsByEncounter, encounterOf(entry), entry);
+    const stream = streamOf(entry);
+    if (stream !== undefined) push(refsByStream, `${encounterOf(entry)}\u0000${stream}`, entry);
+  }
+
+  const estimate = (entry: T, refs: readonly T[] | undefined): number | undefined => {
+    if (!refs || refs.length === 0 || !finite(entry.t0Ms)) return undefined;
+    const t0 = entry.t0Ms;
+    // The nearest reference at or before this segment on the recording timeline (the offset in force
+    // since the last resume), else the nearest one after it.
+    let before: T | undefined;
+    let after: T | undefined;
+    for (const ref of refs) {
+      const refT0 = ref.t0Ms as number;
+      if (refT0 <= t0) {
+        if (!before || refT0 > (before.t0Ms as number)) before = ref;
+      } else if (!after || refT0 < (after.t0Ms as number)) {
+        after = ref;
+      }
+    }
+    const ref = before ?? after!;
+    return (ref.wallStartMs as number) + (t0 - (ref.t0Ms as number));
+  };
+
+  const keys = new Map<T, number>();
+  for (const entry of entries) {
+    const encounter = encounterOf(entry);
+    let key: number | undefined;
+    if (!walled.has(encounter)) {
+      key = finite(entry.t0Ms) ? entry.t0Ms : undefined;
+    } else if (finite(entry.wallStartMs)) {
+      key = entry.wallStartMs;
+    } else {
+      const stream = streamOf(entry);
+      key =
+        (stream !== undefined ? estimate(entry, refsByStream.get(`${encounter}\u0000${stream}`)) : undefined) ??
+        estimate(entry, refsByEncounter.get(encounter));
+    }
+    keys.set(entry, key ?? Number.POSITIVE_INFINITY);
+  }
+
+  const byKey = (a: T, b: T) => {
+    const ka = keys.get(a)!;
+    const kb = keys.get(b)!;
+    return ka === kb ? 0 : ka < kb ? -1 : 1;
+  };
+  return [...entries].sort((a, b) => encounterOf(a) - encounterOf(b) || byKey(a, b) || (a.segmentSeq ?? 0) - (b.segmentSeq ?? 0));
+}
+
+function push<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
 }
 
 /** Grouped segments, bucketed by (encounter, group), each bucket in start order. */

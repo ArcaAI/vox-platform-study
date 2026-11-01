@@ -362,6 +362,12 @@ export class RealtimeSttSocket {
    */
   sendControl(frame: Record<string, unknown>): void {
     this.requireSocket().send(JSON.stringify(frame));
+    // TASK-1100 (review B) — the audio clock froze during the pause, so with the capture-clock
+    // auto-send on, the first audio after a resume carries a FRESH clock frame (never the pre-pause
+    // mark extrapolated across the pause).
+    if (frame.type === 'resume-capture' && this.options.captureClock !== undefined && this.options.captureClock !== false) {
+      this.clockPending = true;
+    }
   }
 
   /**
