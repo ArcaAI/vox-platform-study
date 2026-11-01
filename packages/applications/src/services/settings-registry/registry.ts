@@ -67,6 +67,7 @@ import { GATE_EDIT_EXEMPLAR_CAPTURE_SETTINGS } from './descriptors/gate-edit-exe
 import { USER_IDENTITY_SETTINGS } from './descriptors/user-identity.descriptors';
 import { DNA_REGEN_SETTINGS } from './descriptors/dna-regeneration.descriptors';
 import { CONSOLE_PUBLIC_URL_SETTINGS } from './descriptors/console-public-url.descriptors';
+import { NOTIFICATION_SETTINGS } from './descriptors/notifications.descriptors';
 import { SettingsRegistry } from './settings-registry';
 
 export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().registerAll([
@@ -79,6 +80,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   ...DNA_REGEN_SETTINGS,
   // TASK-1056 — admin-console public origin for out-of-console links (tenant → SYSTEM).
   ...CONSOLE_PUBLIC_URL_SETTINGS,
+  // TASK-1104 — the clinician notification inbox (note-ready producer switch + retention window).
+  ...NOTIFICATION_SETTINGS,
   // TASK-1025 — deleted-tenant bucket retention + purge schedule.
   ...TENANT_STORAGE_LIFECYCLE_SETTINGS,
   ...TENANT_CHECKPOINT_SETTINGS,

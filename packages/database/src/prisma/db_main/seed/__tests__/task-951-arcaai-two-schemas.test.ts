@@ -227,11 +227,16 @@ describe('TASK-951 — schema 2, the consultation scribe (R1/R3)', () => {
     expect(encounter.fields.required).not.toContain('consultant_name');
   });
 
-  it('TASK-1104 PB-2: `encounter` declares an OPTIONAL `patient_name` (the inbox patient name); the `patientDisplay` marker lands with the grammar (L2)', () => {
+  it('TASK-1104 PB-2: `encounter` declares an OPTIONAL `patient_name` (the inbox patient name), marked by `patientDisplay`', () => {
     const encounter = kind(ARCAAI_CONSULTATION_SCRIBE_DEFINITION, 'encounter');
     const properties = encounter.fields.properties as Record<string, Record<string, unknown>>;
     expect(properties.patient_name).toMatchObject({ type: 'string' });
     expect(encounter.fields.required).not.toContain('patient_name');
+    expect(encounter.patientDisplay).toEqual({ field: 'patient_name' });
+    expect(definitionModule.openBindingsFromDefinition(ARCAAI_CONSULTATION_SCRIBE_DEFINITION).patientDisplay).toEqual({
+      kindKey: 'encounter',
+      field: 'patient_name',
+    });
   });
 
   it('the identity marker is what the REAL derivation reads off the definition', () => {

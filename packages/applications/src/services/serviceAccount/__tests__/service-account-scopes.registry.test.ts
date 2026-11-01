@@ -397,7 +397,7 @@ describe('TASK-930 §3 — the agent/workflow business-plane family', () => {
  * `workflows:` (plural) plane — an owner decision of 2026-09-09, not a refactor.
  */
 describe('TASK-933 §3.1 — the realtime-consultation family', () => {
-  it('names exactly the eight realtime-consultation scopes (TASK-1102 added the template trio)', () => {
+  it('names exactly the ten realtime-consultation scopes (TASK-1102 added the template trio, TASK-1104 the inbox pair)', () => {
     expect([...CONSULTATION_REALTIME_SCOPE_SOURCES]).toEqual([
       'consultation:session:write',
       'consultation:session:read',
@@ -407,6 +407,8 @@ describe('TASK-933 §3.1 — the realtime-consultation family', () => {
       'tenant:document-template:read',
       'document-template:preference:read',
       'document-template:preference:write',
+      'notification:inbox:read',
+      'notification:inbox:write',
     ]);
   });
 

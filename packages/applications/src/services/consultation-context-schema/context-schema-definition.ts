@@ -56,6 +56,11 @@ import { authorableJsonSchemaProblems } from '@arcaai/json-schema-subset';
  * | `externalRef` | the field carrying the caller's own encounter/event id | `{ field }` |
  * | `streamContext` | that this kind IS the stream-identity object echoed on transcripts | `true` |
  * | `materializeAs` | that this kind is ALSO written as platform context items | `'CASE_NOTE'` |
+ * | `patientDisplay` | the field carrying the patient's DISPLAY name (TASK-1104 — read by the inbox notifier, never at `open`) | `{ field }` |
+ *
+ * `patientDisplay` (TASK-1104) is the seventh, in the same grammar: a singleton, STRUCTURED / ONE,
+ * naming a declared `string` property. It is read when a note notification is written (the value is
+ * copied into the Vault-encrypted inbox body), not at `open`, and it authorizes nothing either.
  *
  * Five of the six are **one per definition** — a second `department` is not a fault of either
  * kind, it is a fault of the pair, so it is a DEFINITION-level problem. `materializeAs` is
@@ -122,6 +127,7 @@ const KIND_KEYS = [
   'materializeAs',
   'streamContext',
   'delivery',
+  'patientDisplay',
 ] as const;
 const OUTPUT_KEYS = ['key', 'label', 'primitive', 'fields', 'description', 'delivery'] as const;
 const CONSTRAINT_KEYS = ['mimeTypes', 'maxBytes'] as const;
@@ -143,6 +149,8 @@ const DEPARTMENT_RESOLVE_BY = ['code', 'name'] as const;
 const VISIT_TYPE_KEYS = ['field'] as const;
 /** The only keys an `externalRef` block may carry. */
 const EXTERNAL_REF_KEYS = ['field'] as const;
+/** TASK-1104 — the only keys a `patientDisplay` block may carry. */
+const PATIENT_DISPLAY_KEYS = ['field'] as const;
 /**
  * TASK-951 D-3 — the visit-type KEYS a `visitType`-marked property may enumerate.
  *
@@ -164,7 +172,7 @@ const CONTEXT_MATERIALIZE_TARGETS = ['CASE_NOTE'] as const;
  * `materializeAs` is deliberately ABSENT: materialising is a property of a kind's own payload,
  * not a role, so several kinds may each declare it.
  */
-const SINGLETON_KIND_ROLES = ['userIdentity', 'department', 'visitType', 'externalRef', 'streamContext'] as const;
+const SINGLETON_KIND_ROLES = ['userIdentity', 'department', 'visitType', 'externalRef', 'streamContext', 'patientDisplay'] as const;
 /**
  * TASK-1036 OD-6 — how an AUDIO kind or output moves: `stream` (a live socket, the STT session
  * protocol) or `blob` (a stored media object referenced by `mediaId`). Only a `STREAM_AUDIO`
@@ -284,6 +292,8 @@ export interface OpenBindings {
   materialize?: { kindKey: string; as: 'CASE_NOTE' }[];
   /** The kind that IS the stream-identity object echoed on every transcript segment. */
   streamContext?: { kindKey: string };
+  /** TASK-1104 — the field carrying the patient's display name (copied into the encrypted inbox body). */
+  patientDisplay?: KindFieldBinding;
 }
 
 export interface ContextKindDeclaration {
@@ -345,6 +355,13 @@ export interface ContextKindDeclaration {
   streamContext?: true;
   /** TASK-1036 OD-6 — `STREAM_AUDIO` only; absent ⇒ `stream` ({@link effectiveAudioDelivery}). */
   delivery?: ContextAudioDelivery;
+  /**
+   * TASK-1104 OD-2 — this kind's `fields.properties[field]` carries the patient's DISPLAY name. When a
+   * note notification is written, the value (if the client sent one) is copied into the notification's
+   * Vault-encrypted body; it never reaches a title, a sys-event or a stream frame. Optional by design:
+   * no marker, or no value, means an ids-only notification.
+   */
+  patientDisplay?: { field: string };
 }
 
 export interface ContextOutputDeclaration {
@@ -520,6 +537,9 @@ function kindProblems(kind: unknown, at: string, seen: Set<string>): string[] {
   }
   if (kind.streamContext !== undefined) {
     problems.push(...streamContextProblems(kind.streamContext, kind, `${at}.streamContext`));
+  }
+  if (kind.patientDisplay !== undefined) {
+    problems.push(...fieldMarkerProblems(kind.patientDisplay, kind, `${at}.patientDisplay`, PATIENT_DISPLAY_KEYS).problems);
   }
 
   return problems;
@@ -1055,6 +1075,11 @@ export function openBindingsFromDefinition(definition: unknown): OpenBindings {
 
     if (kind.streamContext === true && bindings.streamContext === undefined) {
       bindings.streamContext = { kindKey };
+    }
+
+    const patientDisplayField = markedField(kind.patientDisplay);
+    if (patientDisplayField !== null && bindings.patientDisplay === undefined) {
+      bindings.patientDisplay = { kindKey, field: patientDisplayField };
     }
 
     const materializeAs = kind.materializeAs;

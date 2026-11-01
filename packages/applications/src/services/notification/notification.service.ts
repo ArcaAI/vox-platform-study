@@ -21,6 +21,7 @@ import { assertParentInScope, assertUserBelongsToTenant } from '../../common/ten
 import { IActiveUserContext } from '../../interfaces';
 import { SecretsService } from '../baseServices/_meta/secrets';
 import { SUPER_ADMIN_ROLE } from '../tenant/constants';
+import { NotificationFanoutPublisher } from './notification-fanout';
 
 /**
  * Ciphertext columns that must never cross an audit /
@@ -31,12 +32,35 @@ import { SUPER_ADMIN_ROLE } from '../tenant/constants';
 const NOTIFICATION_CIPHERTEXT_KEYS = ['encryptedMessageText', 'encryptedMessageRichText', 'encryptedMessageContent', 'keyVersion'] as const;
 
 /**
+ * TASK-1104 — the PLAINTEXT body (the transient fields the encryption reads from and decrypt-on-read
+ * repopulates). `toObject()` copies them too, so stripping only the ciphertext still shipped the body —
+ * which can carry a patient's display name — into the audit log and every webhook.
+ */
+const NOTIFICATION_PLAINTEXT_BODY_KEYS = ['messageText', 'messageRichText', 'messageContent'] as const;
+
+/**
+ * A copy of an entity-derived payload (`toObject()` / `changes` / `previousData`) without the message
+ * body in either form — ciphertext AND plaintext — so a sys-event never carries it.
+ */
+export function stripNotificationBody(payload: object): Record<string, unknown> {
+  const clone = { ...(payload as Record<string, unknown>) };
+  for (const key of [...NOTIFICATION_CIPHERTEXT_KEYS, ...NOTIFICATION_PLAINTEXT_BODY_KEYS]) {
+    delete clone[key];
+  }
+  return clone;
+}
+
+/**
  * Model-aware filter coercion:
  * `read` → boolean, `version`/`keyVersion` → number, `createdAt` → Date,
  * `type`/`resourceStatus` → member-validated enums, `metaData` → JSON-path
  * support. The encrypted Bytes columns are not filterable.
  */
 const NOTIFICATION_FILTER_MODEL = 'Notification';
+
+function readMetaObject(value: unknown): Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+}
 
 @Injectable()
 export class NotificationService extends BaseService implements INotificationService {
@@ -55,6 +79,8 @@ export class NotificationService extends BaseService implements INotificationSer
     // @Inject so legacy/direct-construction tests still work; when absent these
     // PHI fields are left unpersisted (the plaintext columns were dropped).
     @Optional() @Inject(SecretsService) private readonly secretsService?: SecretsService,
+    // TASK-1104 — live inbox push (bell badge). Optional: absent, the row is still written.
+    @Optional() private readonly fanout?: NotificationFanoutPublisher,
   ) {
     super(eventEmitter, clsService, ResourceType.Notification);
   }
@@ -82,11 +108,7 @@ export class NotificationService extends BaseService implements INotificationSer
    * carries the raw ciphertext Buffer or the key version.
    */
   private stripCiphertext(payload: object): Record<string, unknown> {
-    const clone = { ...(payload as Record<string, unknown>) };
-    for (const key of NOTIFICATION_CIPHERTEXT_KEYS) {
-      delete clone[key];
-    }
-    return clone;
+    return stripNotificationBody(payload);
   }
 
   /**
@@ -122,11 +144,19 @@ export class NotificationService extends BaseService implements INotificationSer
       await assertParentInScope(this.resourceSubscriptionRepository, request.resourceSubscriptionId, effectiveTenantId);
     }
 
+    // TASK-1104 AC-14 — the API field names are not the entity's: `message` is the (encrypted) body and
+    // `data` is the non-secret structured payload kept under `metaData.data`. Spreading the request
+    // silently dropped both.
+    const { message, data, ...rest } = request;
     const newNotification = NotificationFactory.CreateNotification({
-      ...request,
+      ...rest,
+      ...(message !== undefined ? { messageText: message } : {}),
+      ...(data !== undefined && data !== null ? { metaData: { data } } : {}),
       tenantId: effectiveTenantId,
       createdBy: this.requestUser?.id,
     });
+    // The factory defaults an absent subscription to '' (an FK no row satisfies); absent is NULL.
+    newNotification.resourceSubscriptionId = request.resourceSubscriptionId ?? null;
 
     // Encrypt the message body into the ciphertext columns
     // before the first persist (dual-write; plaintext is retained for the soak).
@@ -143,6 +173,7 @@ export class NotificationService extends BaseService implements INotificationSer
       createdAt: notification.createdAt,
       data: this.stripCiphertext(notification.toObject()),
     });
+    await this.fanout?.publishCreated(notification);
     return notification;
   }
 
@@ -273,7 +304,11 @@ export class NotificationService extends BaseService implements INotificationSer
     this.assertTenantOwnership(notification, id);
 
     const previousData = notification.toObject();
-    this.updateEntity(notification, request);
+    // AC-14 — `message` / `data` are API names, not entity fields: map them onto the body and metaData.data.
+    const { message, data, ...rest } = request;
+    this.updateEntity(notification, rest);
+    if (message !== undefined) notification.messageText = message;
+    if (data !== undefined) notification.metaData = { ...readMetaObject(notification.metaData), data };
 
     // Re-encrypt only when a message field actually changed
     // (read by the entity change-set, not the request DTO, since the API DTO

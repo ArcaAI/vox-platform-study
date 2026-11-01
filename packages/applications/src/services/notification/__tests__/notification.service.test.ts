@@ -13,7 +13,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
 import { NotificationService } from '../notification.service';
-import { SysEventType, ResourceStatusType, NotificationType, ResourceStatusType as RST } from '@arcaai/domains';
+import { NotificationDtoMapper } from '../notification.dto.mapper';
+import {
+  SysEventType,
+  ResourceStatusType,
+  NotificationType,
+  NotificationCategory,
+  NotificationEntity,
+  ResourceStatusType as RST,
+} from '@arcaai/domains';
 
 // Mock ClsService - represents the request context
 const mockClsService = {
@@ -87,7 +95,7 @@ const createMockNotificationEntity = (
     title: overrides.title ?? 'Test Notification',
     message: overrides.message ?? 'Test message',
     data: overrides.data ?? null,
-    type: overrides.type ?? NotificationType.INFO,
+    type: overrides.type ?? NotificationType.STANDARD,
     read: overrides.read ?? false,
     resourceSubscriptionId: overrides.resourceSubscriptionId ?? null,
     resourceStatus: overrides.resourceStatus ?? ResourceStatusType.ENABLED,
@@ -120,29 +128,6 @@ const createMockNotificationEntity = (
   });
   return entity;
 };
-
-// Mock NotificationFactory - simulates entity creation
-vi.mock('@arcaai/domains', async () => {
-  const actual = await vi.importActual('@arcaai/domains');
-  return {
-    ...actual,
-    NotificationFactory: {
-      CreateNotification: vi.fn((data) => ({
-        ...data,
-        id: 'new-notification-id',
-        resourceStatus: (actual as any).ResourceStatusType?.ENABLED ?? 'ENABLED',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        deletedAt: null,
-        toObject: vi.fn().mockReturnValue({
-          id: 'new-notification-id',
-          ...data,
-          resourceStatus: (actual as any).ResourceStatusType?.ENABLED ?? 'ENABLED',
-        }),
-      })),
-    },
-  };
-});
 
 describe('NotificationService', () => {
   let service: NotificationService;
@@ -215,7 +200,7 @@ describe('NotificationService', () => {
         tenantId: 'tenant-1',
         targetUserId: 'user-1',
         title: 'New Notification',
-        type: NotificationType.INFO,
+        type: NotificationType.STANDARD,
       });
       mockNotificationRepository.create.mockResolvedValue(newNotification);
 
@@ -223,7 +208,7 @@ describe('NotificationService', () => {
         tenantId: 'tenant-1',
         targetUserId: 'user-1',
         title: 'New Notification',
-        type: NotificationType.INFO,
+        type: NotificationType.STANDARD,
       });
 
       // Verify the returned entity has correct data
@@ -231,7 +216,7 @@ describe('NotificationService', () => {
       expect(result.tenantId).toBe('tenant-1');
       expect(result.targetUserId).toBe('user-1');
       expect(result.title).toBe('New Notification');
-      expect(result.type).toBe(NotificationType.INFO);
+      expect(result.type).toBe(NotificationType.STANDARD);
     });
 
     it('should emit ResourceCreated event with complete event data', async () => {
@@ -242,7 +227,7 @@ describe('NotificationService', () => {
         tenantId: 'tenant-1',
         targetUserId: 'user-1',
         title: 'New Notification',
-        type: NotificationType.INFO,
+        type: NotificationType.STANDARD,
       });
 
       expect(mockEventEmitter.emit).toHaveBeenCalledWith(
@@ -266,46 +251,83 @@ describe('NotificationService', () => {
           tenantId: 'tenant-1',
           targetUserId: 'user-1',
           title: 'New Notification',
-          type: NotificationType.INFO,
+          type: NotificationType.STANDARD,
         }),
       ).rejects.toThrow('Failed to create NotificationEntity');
     });
 
-    it('should create notification with optional message', async () => {
-      const newNotification = createMockNotificationEntity({
-        id: 'new-notification-id',
-        message: 'This is a detailed message',
-      });
-      mockNotificationRepository.create.mockResolvedValue(newNotification);
+    // TASK-1104 AC-14 — the REAL factory: `message` is the encrypted body (`messageText`) and `data`
+    // is the structured payload (`metaData.data`). The old mock factory invented both on the entity.
+    it('persists `message` as the message body and `data` as metaData.data (AC-14)', async () => {
+      mockNotificationRepository.create.mockImplementation(async (entity: unknown) => entity);
 
-      const result = await service.create({
+      await service.create({
         tenantId: 'tenant-1',
         targetUserId: 'user-1',
         title: 'New Notification',
         message: 'This is a detailed message',
-        type: NotificationType.INFO,
+        data: { action: 'view', resourceId: 'res-123' },
+        type: NotificationType.STANDARD,
       });
 
-      expect(result.message).toBe('This is a detailed message');
+      const persisted = mockNotificationRepository.create.mock.calls[0][0];
+      expect(persisted).toBeInstanceOf(NotificationEntity);
+      expect(persisted.messageText).toBe('This is a detailed message');
+      expect(persisted.metaData).toEqual({ data: { action: 'view', resourceId: 'res-123' } });
+      expect(persisted.resourceSubscriptionId).toBeNull();
     });
 
-    it('should create notification with custom data payload', async () => {
+    it('exposes message and data on the response DTO (AC-14)', async () => {
+      mockNotificationRepository.create.mockImplementation(async (entity: unknown) => entity);
       const customData = { action: 'view', resourceId: 'res-123', metadata: { priority: 'high' } };
-      const newNotification = createMockNotificationEntity({
-        id: 'new-notification-id',
-        data: customData,
-      });
-      mockNotificationRepository.create.mockResolvedValue(newNotification);
 
-      const result = await service.create({
+      const entity = await service.create({
         tenantId: 'tenant-1',
         targetUserId: 'user-1',
         title: 'New Notification',
+        message: 'Body',
         data: customData,
-        type: NotificationType.INFO,
+        type: NotificationType.STANDARD,
+      });
+      const response = NotificationDtoMapper.ToResponse(entity);
+
+      expect(response.message).toBe('Body');
+      expect(response.data).toEqual(customData);
+    });
+
+    it('carries the category when given and defaults to GENERAL', async () => {
+      mockNotificationRepository.create.mockImplementation(async (entity: unknown) => entity);
+
+      await service.create({
+        tenantId: 'tenant-1',
+        targetUserId: 'user-1',
+        title: 'A',
+        type: NotificationType.ACTION,
+        category: NotificationCategory.GATE_ABANDONED,
+      });
+      await service.create({ tenantId: 'tenant-1', targetUserId: 'user-1', title: 'B', type: NotificationType.STANDARD });
+
+      expect(mockNotificationRepository.create.mock.calls[0][0].category).toBe(NotificationCategory.GATE_ABANDONED);
+      expect(mockNotificationRepository.create.mock.calls[1][0].category).toBe(NotificationCategory.GENERAL);
+    });
+
+    it('never puts the plaintext body or data into the ResourceCreated payload', async () => {
+      mockNotificationRepository.create.mockImplementation(async (entity: unknown) => entity);
+
+      await service.create({
+        tenantId: 'tenant-1',
+        targetUserId: 'user-1',
+        title: 'T',
+        message: 'PHI body text',
+        type: NotificationType.STANDARD,
       });
 
-      expect(result.data).toEqual(customData);
+      const created = mockEventEmitter.emit.mock.calls.find((c) => c[0] === SysEventType.ResourceCreated);
+      const data = (created![1] as { data: Record<string, unknown> }).data;
+      expect(data).not.toHaveProperty('messageText');
+      expect(data).not.toHaveProperty('messageRichText');
+      expect(data).not.toHaveProperty('messageContent');
+      expect(JSON.stringify(data)).not.toContain('PHI body text');
     });
 
     it('should create notification linked to resource subscription', async () => {
@@ -320,14 +342,14 @@ describe('NotificationService', () => {
         targetUserId: 'user-1',
         title: 'Subscription Notification',
         resourceSubscriptionId: 'sub-123',
-        type: NotificationType.INFO,
+        type: NotificationType.STANDARD,
       });
 
       expect(result.resourceSubscriptionId).toBe('sub-123');
     });
 
     it('should create notifications with different types', async () => {
-      const notificationTypes = [NotificationType.INFO, NotificationType.WARNING, NotificationType.ERROR, NotificationType.SUCCESS];
+      const notificationTypes = [NotificationType.STANDARD, NotificationType.LINK, NotificationType.ACTION];
 
       for (const type of notificationTypes) {
         const newNotification = createMockNotificationEntity({
@@ -355,7 +377,7 @@ describe('NotificationService', () => {
           tenantId: 'tenant-1',
           targetUserId: 'user-1',
           title: 'New Notification',
-          type: NotificationType.INFO,
+          type: NotificationType.STANDARD,
         }),
       ).rejects.toThrow('Database connection failed');
     });
@@ -614,7 +636,7 @@ describe('NotificationService', () => {
         id: 'notification-123',
         title: 'Test Notification',
         message: 'Test message content',
-        type: NotificationType.WARNING,
+        type: NotificationType.ACTION,
       });
       mockNotificationRepository.findById.mockResolvedValue(notification);
 
@@ -623,7 +645,7 @@ describe('NotificationService', () => {
       expect(result.id).toBe('notification-123');
       expect(result.title).toBe('Test Notification');
       expect(result.message).toBe('Test message content');
-      expect(result.type).toBe(NotificationType.WARNING);
+      expect(result.type).toBe(NotificationType.ACTION);
     });
 
     it('should emit ResourceViewed event with notification data', async () => {
@@ -764,7 +786,7 @@ describe('NotificationService', () => {
           tenantId: 'tenant-1',
           targetUserId: 'user-1',
           title: 'New Notification',
-          type: NotificationType.INFO,
+          type: NotificationType.STANDARD,
         }),
       ).rejects.toThrow(ForbiddenException);
       expect(mockNotificationRepository.create).not.toHaveBeenCalled();
@@ -802,7 +824,7 @@ describe('NotificationService', () => {
         tenantId: 'tenant-1',
         targetUserId: 'user-1',
         title: 'Alert: "Important" & <urgent> notification!',
-        type: NotificationType.WARNING,
+        type: NotificationType.ACTION,
       });
 
       expect(result.title).toBe('Alert: "Important" & <urgent> notification!');
@@ -812,50 +834,35 @@ describe('NotificationService', () => {
       const complexData = {
         action: 'navigate',
         route: '/consultations/123',
-        params: {
-          highlight: true,
-          section: 'summary',
-        },
-        metadata: {
-          source: 'system',
-          priority: 1,
-          tags: ['urgent', 'medical'],
-        },
+        params: { highlight: true, section: 'summary' },
+        metadata: { source: 'system', priority: 1, tags: ['urgent', 'medical'] },
       };
-      const newNotification = createMockNotificationEntity({
-        id: 'new-notification-id',
-        data: complexData,
-      });
-      mockNotificationRepository.create.mockResolvedValue(newNotification);
+      mockNotificationRepository.create.mockImplementation(async (entity: unknown) => entity);
 
       const result = await service.create({
         tenantId: 'tenant-1',
         targetUserId: 'user-1',
         title: 'Complex Notification',
         data: complexData,
-        type: NotificationType.INFO,
+        type: NotificationType.STANDARD,
       });
 
-      expect(result.data).toEqual(complexData);
+      expect(NotificationDtoMapper.ToResponse(result).data).toEqual(complexData);
     });
 
     it('should handle notifications with very long message', async () => {
       const longMessage = 'A'.repeat(5000);
-      const newNotification = createMockNotificationEntity({
-        id: 'new-notification-id',
-        message: longMessage,
-      });
-      mockNotificationRepository.create.mockResolvedValue(newNotification);
+      mockNotificationRepository.create.mockImplementation(async (entity: unknown) => entity);
 
       const result = await service.create({
         tenantId: 'tenant-1',
         targetUserId: 'user-1',
         title: 'Long Message Notification',
         message: longMessage,
-        type: NotificationType.INFO,
+        type: NotificationType.STANDARD,
       });
 
-      expect(result.message).toBe(longMessage);
+      expect(NotificationDtoMapper.ToResponse(result).message).toBe(longMessage);
     });
   });
 
@@ -897,7 +904,7 @@ describe('NotificationService', () => {
           svc.create({
             targetUserId: 'user-1',
             title: 'No Tenant',
-            type: NotificationType.INFO,
+            type: NotificationType.STANDARD,
           } as any),
         ).rejects.toThrow(BadRequestException);
         expect(mockNotificationRepository.create).not.toHaveBeenCalled();
@@ -909,7 +916,7 @@ describe('NotificationService', () => {
             tenantId: 'tenant-other',
             targetUserId: 'user-1',
             title: 'Cross-tenant attempt',
-            type: NotificationType.INFO,
+            type: NotificationType.STANDARD,
           }),
         ).rejects.toThrow(ForbiddenException);
         expect(mockNotificationRepository.create).not.toHaveBeenCalled();
@@ -922,7 +929,7 @@ describe('NotificationService', () => {
         await service.create({
           targetUserId: 'user-1',
           title: 'CLS pinned',
-          type: NotificationType.INFO,
+          type: NotificationType.STANDARD,
         } as any);
 
         const factoryArgs = mockNotificationRepository.create.mock.calls[0][0];
@@ -937,7 +944,7 @@ describe('NotificationService', () => {
             tenantId: 'tenant-1',
             targetUserId: 'foreign-user',
             title: 'Cross-tenant target',
-            type: NotificationType.INFO,
+            type: NotificationType.STANDARD,
           }),
         ).rejects.toThrow(NotFoundException);
         expect(mockNotificationRepository.create).not.toHaveBeenCalled();
@@ -965,7 +972,7 @@ describe('NotificationService', () => {
             tenantId: 'tenant-1',
             targetUserId: 'foreign-user',
             title: 'Even super admin cannot leak',
-            type: NotificationType.INFO,
+            type: NotificationType.STANDARD,
           }),
         ).rejects.toThrow(NotFoundException);
       });
@@ -981,7 +988,7 @@ describe('NotificationService', () => {
             tenantId: 'tenant-1',
             targetUserId: 'user-1',
             title: 'Foreign anchor',
-            type: NotificationType.INFO,
+            type: NotificationType.STANDARD,
             resourceSubscriptionId: 'sub-other',
           }),
         ).rejects.toThrow(NotFoundException);
@@ -1016,7 +1023,7 @@ describe('NotificationService', () => {
           tenantId: 'tenant-2',
           targetUserId: 'user-2',
           title: 'Cross-tenant by super admin',
-          type: NotificationType.INFO,
+          type: NotificationType.STANDARD,
         });
 
         const factoryArgs = mockNotificationRepository.create.mock.calls[0][0];

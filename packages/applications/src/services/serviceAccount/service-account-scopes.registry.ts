@@ -285,6 +285,14 @@ export const AGENT_WORKFLOW_BUSINESS_PLANE_SVC_SCOPES: readonly string[] = AGENT
  *   `document-template:preference:read|write` — the clinician's own template bindings
  *                                   (`users/me/document-template-assignments`, TASK-1102); the
  *                                   service account names the clinician with `clinicianUserId`.
+ *   `notification:inbox:read|write` — the clinician NOTIFICATION INBOX (`notifications`, TASK-1104):
+ *                                   list / unread count / mark read for a NAMED clinician
+ *                                   (`clinicianUserId`, a member of the working tenant, 404
+ *                                   otherwise), and the tenant-wide stream an integrator fans its
+ *                                   own push out from (OD-3). Here and not in a family of its own
+ *                                   for the reason the template pair is: it is the clinician-facing
+ *                                   half of the consultation an SDK host drives (the "case note
+ *                                   ready" bell), reached through the same `@arcaai/vox-node` client.
  *
  * `consultation:report:write` is deliberately NOT here: it is already registered by
  * {@link STANDALONE_FEATURE_SCOPE_SOURCES} (native summarization) and one scope belongs
@@ -307,6 +315,9 @@ export const CONSULTATION_REALTIME_SCOPE_SOURCES = [
   'tenant:document-template:read',
   'document-template:preference:read',
   'document-template:preference:write',
+  // TASK-1104 — the clinician notification inbox (list / unread count / mark read / streams).
+  'notification:inbox:read',
+  'notification:inbox:write',
 ] as const;
 
 /** The renamespaced form of {@link CONSULTATION_REALTIME_SCOPE_SOURCES}. */

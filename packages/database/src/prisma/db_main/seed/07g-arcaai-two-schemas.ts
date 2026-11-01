@@ -225,9 +225,7 @@ export const ARCAAI_CONSULTATION_SCRIBE_DEFINITION: Record<string, unknown> = {
           consultant_name: { type: 'string', description: "The consultant's display name as the client shows it; the note's preparer." },
           visit_type: { type: 'string', enum: ['new-visit', 'revisit'] },
           // TASK-1104 PB-2 — the patient's display name, OPTIONAL. The notification producer copies it into
-          // the Vault-encrypted inbox body when present; absent => ids only. The `patientDisplay:
-          // { field: 'patient_name' }` marker is NOT declared here: kind markers are validated against a closed
-          // key set and the grammar lands with TASK-1104 lane L2 (`context-schema-definition.ts`).
+          // the Vault-encrypted inbox body when present; absent => ids only. Marked by `patientDisplay` below.
           patient_name: { type: 'string', minLength: 1, maxLength: 200, description: "The patient's display name as the client shows it." },
         },
         required: ['doctor_id', 'event_id', 'department_code', 'visit_type'],
@@ -236,6 +234,8 @@ export const ARCAAI_CONSULTATION_SCRIBE_DEFINITION: Record<string, unknown> = {
       department: { field: 'department_code', by: 'code' },
       visitType: { field: 'visit_type' },
       externalRef: { field: 'event_id' },
+      // TASK-1104 PB-2 — where the inbox notifier reads the optional patient display name.
+      patientDisplay: { field: 'patient_name' },
     },
     {
       key: 'vitals',
@@ -454,6 +454,7 @@ export interface SeedOpenBindings {
   externalRef?: { kindKey: string; field: string };
   streamContext?: { kindKey: string };
   materialize?: { kindKey: string; as: 'CASE_NOTE' }[];
+  patientDisplay?: { kindKey: string; field: string };
 }
 
 const isSeedRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -488,6 +489,9 @@ export function openBindingsFromDefinition(definition: unknown): SeedOpenBinding
     if (kind.streamContext === true && bindings.streamContext === undefined) bindings.streamContext = { kindKey };
 
     if (kind.materializeAs === 'CASE_NOTE') materialize.push({ kindKey, as: 'CASE_NOTE' });
+
+    const patientDisplayField = seedMarkedField(kind.patientDisplay);
+    if (patientDisplayField !== null && bindings.patientDisplay === undefined) bindings.patientDisplay = { kindKey, field: patientDisplayField };
   }
   if (materialize.length > 0) bindings.materialize = materialize;
   return bindings;

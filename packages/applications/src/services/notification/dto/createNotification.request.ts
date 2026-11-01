@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsString, IsOptional, IsBoolean, IsEnum } from 'class-validator';
 import { BaseRequest } from '../../../common';
-import { NotificationType } from '@arcaai/domains';
+import { NotificationCategory, NotificationType } from '@arcaai/domains';
 import { JsonValue } from '@arcaai/domains';
 
 export class CreateNotificationRequest extends BaseRequest {
@@ -27,6 +27,11 @@ export class CreateNotificationRequest extends BaseRequest {
   @ApiProperty({ description: 'Type of notification' })
   @IsEnum(NotificationType)
   type!: NotificationType;
+
+  @ApiProperty({ description: 'Inbox category (TASK-1104). Defaults to GENERAL.', enum: NotificationCategory, required: false })
+  @IsOptional()
+  @IsEnum(NotificationCategory)
+  category?: NotificationCategory;
 
   @ApiProperty({ description: 'Read status of the notification' })
   @IsBoolean()

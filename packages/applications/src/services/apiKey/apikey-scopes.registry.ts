@@ -250,6 +250,24 @@ export const API_KEY_SCOPE_REGISTRY: Record<string, ScopeDefinition> = {
     implies: [{ action: 'create', subject: 'DnaWritingStyleReport' }],
   },
 
+  // Clinician notification inbox (TASK-1104)
+  //
+  // `GET notifications` / `unread-count` / `stream/:userId` read; `PATCH notifications/:id` and
+  // `POST notifications/read-all` write the read flag. A key acts ONLY for the user it is bound to —
+  // the service resolves the owner (`resolveInboxOwner`), so neither scope reaches a colleague's inbox.
+  // `implies` is the ability each route declares (`@CanRead` / `@CanUpdate('Notification')`); every user
+  // already holds both, conditioned on `targetUserId = user.id` (seed 01-policy).
+  'notification:inbox:read': {
+    description: "Read the bound user's own notification inbox (list, unread count, live stream)",
+    category: 'Notification',
+    implies: [{ action: 'read', subject: 'Notification' }],
+  },
+  'notification:inbox:write': {
+    description: "Mark the bound user's own notifications read or unread",
+    category: 'Notification',
+    implies: [{ action: 'update', subject: 'Notification' }],
+  },
+
   // Telemetry (TASK-1071)
   //
   // `POST /telemetry/v1/{traces,logs}` — the browser SDK's OTLP/HTTP JSON export, relayed to the
