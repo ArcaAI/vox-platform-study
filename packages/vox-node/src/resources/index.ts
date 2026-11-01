@@ -22,6 +22,8 @@ export type {
   AddContextOptions,
   CloseConsultationOptions,
   ConsultationRequestOptions,
+  ListConsultationsOptions,
+  PatientHistoryOptions,
   ListConsultationWorkflowsOptions,
   ConsultationsResourceOptions,
   UpdateLanguageOptions,

@@ -51,12 +51,34 @@ import { useArcaAudio } from './useArcaAudio';
 // Return Type
 // =============================================================================
 
+/**
+ * The query of `GET /consultations` (TASK-1103). A browser user lists their OWN consultations, so
+ * there is no `clinicianUserId` here (the gateway refuses it for a user caller); use
+ * `@arcaai/vox-node` for a machine caller.
+ */
 export interface ListConsultationsParams {
+  /** 1-based. */
   page?: number;
+  /** 1..100. */
   limit?: number;
-  doctorId?: string;
   patientId?: string;
   departmentId?: string;
+  /** Earliest appointment date, inclusive, `YYYY-MM-DD`. */
+  from?: string;
+  /** Latest appointment date, inclusive, `YYYY-MM-DD`; not before `from`. */
+  to?: string;
+  /** Sent as a repeated parameter. */
+  status?: string[];
+  processing?: string;
+  /** Approximate: matches a consultation if ANY of its encounters has the type. */
+  visitType?: string;
+  /** 2-64 chars over external reference, patient id, department and doctor name. Never note content. */
+  q?: string;
+  /** `field:asc|desc`. */
+  sort?: string;
+  /** @deprecated The gateway ignores it (the clinician comes from the caller). Removed in the next release. */
+  doctorId?: string;
+  /** @deprecated The gateway ignores it. Removed in the next release. */
   hasSummary?: boolean;
 }
 
@@ -527,7 +549,9 @@ export function useArca(): UseArcaReturn {
         const query = new URLSearchParams();
         if (params) {
           for (const [key, value] of Object.entries(params)) {
-            if (value !== undefined) query.set(key, String(value));
+            if (value === undefined) continue;
+            if (Array.isArray(value)) for (const entry of value) query.append(key, String(entry));
+            else query.set(key, String(value));
           }
         }
         const qs = query.toString();

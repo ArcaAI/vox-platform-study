@@ -333,6 +333,32 @@ export interface UpdateSummaryOptions {
  * A version snapshot of a summary (ContextItemVersion).
  * Created automatically when a summary is updated.
  */
+/** TASK-1103: one target system's EMR-sync status of a note version. */
+export type ExternalSyncStatus = 'COMMITTED' | 'FAILED' | 'ISOLATED';
+
+export interface ExternalSyncEntry {
+  target: string;
+  status: ExternalSyncStatus;
+  /** ISO 8601. */
+  syncedAt: string;
+  externalRef: string | null;
+}
+
+/** Body of `PUT …/summary/:contextItemId/versions/:versionNumber/external-sync`. */
+export interface SetExternalSyncInput {
+  /** Target system slug, `^[a-z][a-z0-9-]{1,31}$`. */
+  target: string;
+  status: ExternalSyncStatus;
+  /** ISO 8601. */
+  syncedAt: string;
+  /** The target's own id for the note, at most 128 chars. Never patient data. */
+  externalRef?: string;
+}
+
+export interface ExternalSyncResponse extends ExternalSyncEntry {
+  versionNumber: number;
+}
+
 export interface SummaryVersionEntry {
   id: string;
   contextItemId: string;
@@ -342,6 +368,8 @@ export interface SummaryVersionEntry {
   changeSource?: string;
   changedBy?: string;
   createdAt: string;
+  /** EMR-sync status of THIS version per target (TASK-1103); empty when never synced. */
+  externalSync?: ExternalSyncEntry[];
 }
 
 /**

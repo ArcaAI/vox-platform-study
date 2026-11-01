@@ -258,6 +258,9 @@ export const SUMMARY_ENDPOINTS = {
   /** Get version history for a summary context item (WS-3) */
   VERSIONS: (consultationId: string, contextItemId: string) =>
     `/consultations/${encodeURIComponent(consultationId)}/summary/${encodeURIComponent(contextItemId)}/versions`,
+  /** Record whether a note version reached an external system (EMR) — `PUT`, TASK-1103 */
+  EXTERNAL_SYNC: (consultationId: string, contextItemId: string, versionNumber: number) =>
+    `/consultations/${encodeURIComponent(consultationId)}/summary/${encodeURIComponent(contextItemId)}/versions/${versionNumber}/external-sync`,
   /** Approve and lock a summary (Story 148) */
   APPROVE: (consultationId: string, contextItemId: string) =>
     `/consultations/${encodeURIComponent(consultationId)}/summary/${encodeURIComponent(contextItemId)}/approve`,
