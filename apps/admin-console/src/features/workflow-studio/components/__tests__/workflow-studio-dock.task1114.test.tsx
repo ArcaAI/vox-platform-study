@@ -155,6 +155,8 @@ const NOTE: WorkflowNodeDescriptor = {
 
 let runBodies: Array<Record<string, unknown>> = [];
 let cancelled = 0;
+let ticketStatus = 200;
+let ticketRequests = 0;
 
 beforeAll(() => {
   Element.prototype.scrollIntoView ??= function scrollIntoView() {};
@@ -166,6 +168,8 @@ beforeEach(() => {
   seq = 0;
   runBodies = [];
   cancelled = 0;
+  ticketStatus = 200;
+  ticketRequests = 0;
   try {
     window.localStorage.clear();
   } catch {
@@ -185,7 +189,11 @@ beforeEach(() => {
         cancelled += 1;
         return Response.json({ runId: 'run-1', status: 'CANCELED' });
       }
-      if (method === 'POST' && path === '/api/auth/stream-ticket') return Response.json({ ticket: 'tkt', expiresAt: Date.now() + 30_000, scope: 'x' });
+      if (method === 'POST' && path === '/api/auth/stream-ticket') {
+        ticketRequests += 1;
+        if (ticketStatus !== 200) return Response.json({ message: 'Forbidden' }, { status: ticketStatus });
+        return Response.json({ ticket: 'tkt', expiresAt: Date.now() + 30_000, scope: 'x' });
+      }
       if (path.endsWith('/prompt-bindings')) return Response.json([]);
       if (path === '/api/hope/admin/workflow-runs') return Response.json({ data: [], nextCursor: null, hasMore: false, limit: 10 });
       if (path === '/api/hope/admin/workflow-test-fixtures') return Response.json({ data: [], count: 0, limit: 100, page: 1 });
@@ -358,6 +366,26 @@ describe('Workflow Studio debug dock — Stop and Re-run', () => {
     emit('run.completed', { status: 'COMPLETED', durationMs: 4000 });
     fireEvent.click(dockToggle());
     expect(within(dock()).queryByRole('button', { name: /Re-run/ })).toBeNull();
+  });
+});
+
+describe('Workflow Studio debug dock — a trace that cannot open (review U-6)', () => {
+  it('says the live trace is unavailable, with Retry, instead of the empty state alone', async () => {
+    ticketStatus = 403;
+    const { container } = mount({ resumeRunId: 'run-1' });
+    await waitFor(() => expect(ticketRequests).toBe(1));
+    fireEvent.click(dockToggle());
+    const alert = await within(dock()).findByRole('alert');
+    expect(within(alert).getByText(/live trace is unavailable/i)).toBeTruthy();
+    expect(within(alert).getByText(/do not have access/)).toBeTruthy();
+    const target = container.querySelector('[data-slot="workflow-debug-dock"]') as HTMLElement;
+    expect(await axe(target)).toHaveNoViolations();
+    document.documentElement.classList.add('dark');
+    expect(await axe(target)).toHaveNoViolations();
+    ticketStatus = 200;
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(ticketRequests).toBe(2));
+    await waitFor(() => expect(within(dock()).queryByRole('alert')).toBeNull());
   });
 });
 

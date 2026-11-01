@@ -12,10 +12,11 @@
  * Canvas ↔ span selection goes through the graph store (`useSpanNodeSelection`); the failing node
  * is highlighted by the canvas run overlay the editor derives from the same run.
  */
-import { IconChevronDown, IconChevronUp } from '@tabler/icons-react';
+import { IconChevronDown, IconChevronUp, IconPlugConnectedX } from '@tabler/icons-react';
 import { useCallback, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { cn } from '@arcaai/ui';
+import { Alert, AlertDescription, AlertTitle } from '@arcaai/ui/components/shadcn/alert';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { RunInspector, RunStatusChip } from '@/shared/run-inspector';
 import { GatewayError } from '@/shared/api';
@@ -119,6 +120,10 @@ export function WorkflowDebugDock({ controller, onOpenTest, rerunBlockedReason =
     }
   }, [controller]);
 
+  // Review U-6 — a trace that gave up before (or after) its first event says so, with Retry,
+  // instead of leaving the inspector on its "Run a test" empty state.
+  const streamError = controller.runId !== null && controller.streamStatus === 'error' ? (controller.streamError ?? 'The live trace could not be opened.') : null;
+
   const canRerun = controller.lastStartBody !== null && rerunBlockedReason === null && !controller.starting;
 
   return (
@@ -165,8 +170,21 @@ export function WorkflowDebugDock({ controller, onOpenTest, rerunBlockedReason =
         </Button>
       </div>
       {open ? (
-        <div id={bodyId} data-slot="debug-dock-body" style={{ height }} className="min-h-0 border-t">
+        <div id={bodyId} data-slot="debug-dock-body" style={{ height }} className="flex min-h-0 flex-col border-t">
+          {streamError ? (
+            <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
+              <IconPlugConnectedX aria-hidden />
+              <AlertTitle>The live trace is unavailable</AlertTitle>
+              <AlertDescription>
+                <span>{streamError}</span>
+                <Button type="button" variant="outline" size="xs" onClick={controller.reconnect}>
+                  Retry
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
           <RunInspector
+            className="h-auto min-h-0 flex-1"
             trace={trace}
             loading={loading}
             connection={connection}

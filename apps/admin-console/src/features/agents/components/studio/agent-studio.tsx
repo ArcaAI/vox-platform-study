@@ -18,7 +18,8 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
-import { IconPlayerPlay, IconPlayerStop, IconRobotOff } from '@tabler/icons-react';
+import { IconPlayerPlay, IconPlayerStop, IconPlugConnectedX, IconRobotOff } from '@tabler/icons-react';
+import { Alert, AlertDescription, AlertTitle } from '@arcaai/ui/components/shadcn/alert';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Kbd } from '@arcaai/ui/components/shadcn/kbd';
@@ -455,8 +456,22 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
           </section>
         </ResizablePanel>
         <ResizableHandle withHandle aria-label="Resize the run inspector" />
-        <ResizablePanel id="inspector" defaultSize={layout.panes?.inspector ?? 40} minSize={25} className="min-w-0">
+        <ResizablePanel id="inspector" defaultSize={layout.panes?.inspector ?? 40} minSize={25} className="flex min-w-0 flex-col">
+          {traceSource === 'live' && live.streamError ? (
+            <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
+              <IconPlugConnectedX aria-hidden />
+              <AlertTitle>The live trace is unavailable</AlertTitle>
+              <AlertDescription>
+                <span>{live.streamError}</span>
+                <span>The run keeps going; its result still appears when it finishes.</span>
+                <Button type="button" variant="outline" size="xs" onClick={live.retryStream}>
+                  Retry
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
           <RunInspector
+            className="h-auto min-h-0 flex-1"
             trace={trace}
             loading={running && !trace}
             connection={traceSource === 'live' ? live.connection : undefined}

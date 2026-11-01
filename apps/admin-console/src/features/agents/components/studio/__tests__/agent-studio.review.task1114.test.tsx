@@ -5,6 +5,7 @@
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
 import { agentRunEvents } from '@/shared/run-inspector/lib/__tests__/fixtures';
 import { AgentStudioScreen } from '../agent-studio';
@@ -222,5 +223,26 @@ describe('Agent Studio — the header Run explains itself (review minors)', () =
     studio();
     expect(within(await screen.findByRole('button', { name: /^Run$/ })).getByText('⌘ ↵')).toBeTruthy();
     platform.mockRestore();
+  });
+});
+
+describe('Agent Studio — a live trace that cannot open says so (review U-6)', () => {
+  it('shows the stream error with Retry, and the inspector is told the stream is closed', async () => {
+    liveRunFetch();
+    const { container } = studio();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Live v1' }));
+    fireEvent.change(await within(testPane()).findByLabelText('Message'), { target: { value: 'hi' } });
+    fireEvent.click(headerRun());
+    await waitFor(() => expect(traceStream.opened).toContain('run_agent_1'));
+    act(() => traceStream.fail('You do not have access to this run’s live trace.'));
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(/live trace is unavailable/i)).toBeTruthy();
+    expect(within(alert).getByText('You do not have access to this run’s live trace.')).toBeTruthy();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    expect(traceStream.reconnect).toHaveBeenCalledTimes(1);
+    expect(await axe(container)).toHaveNoViolations();
+    document.documentElement.classList.add('dark');
+    expect(await axe(container)).toHaveNoViolations();
+    document.documentElement.classList.remove('dark');
   });
 });
