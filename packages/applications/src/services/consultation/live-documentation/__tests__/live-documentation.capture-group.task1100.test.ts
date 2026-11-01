@@ -14,6 +14,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LiveDocumentationService, type LiveTranscriptSegment } from '../live-documentation.service';
 import { STT_SESSION_SUPERSEDED_EVENT } from '../../consultation/stt-session-superseded.event';
+import { mergeMicTimeline } from '../../transcript-record/mic-timeline';
+import type { ClockMark } from '@arcaai/types';
+import { wallWindowOf } from '../../../stt/streaming/stream-metadata-timeline';
 
 const TENANT = 'tenant-1100';
 const CID = 'consultation-1100';
@@ -21,17 +24,35 @@ const GROUP = '01930000-0000-7000-8000-0000000000a0';
 const EPOCH = Date.UTC(2026, 10, 1, 9, 0, 0);
 
 type Frame = Record<string, unknown>;
+type Echo = {
+  captureGroupId?: string;
+  micId?: string;
+  wallClock?: (startTime: number, endTime: number) => { wallStartMs: number; wallEndMs: number } | undefined;
+};
+
+/**
+ * What `StreamingAudioBridgeService.projectAndEmitResult` does with a subscription's session echo, read
+ * per frame: identity and the wall window only on a GROUPED echo (group + mic), the window from the
+ * echo's `wallClock`. A frame the test already stamped keeps its own bounds when the echo has no mark.
+ */
+function stampLikeTheBridge(f: Frame, echo?: Echo): Frame {
+  const groupId = echo?.captureGroupId;
+  const micId = echo?.micId;
+  if (groupId === undefined || micId === undefined) return f;
+  const wall = echo?.wallClock?.(f.startTime as number, f.endTime as number);
+  return { ...f, captureGroupId: groupId, micId, ...(wall ? { wallStartMs: wall.wallStartMs, wallEndMs: wall.wallEndMs } : {}) };
+}
 
 function buildService(settings?: Record<string, unknown>, cacheValues: Record<string, unknown> = {}) {
   const streams = new Map<string, Subject<Frame>>();
   const unsubscribed: string[] = [];
   const audioBridge = {
-    subscribeToResults: vi.fn((sessionId: string) => {
+    subscribeToResults: vi.fn((sessionId: string, options?: { sessionEcho?: Echo }) => {
       const subject = new Subject<Frame>();
       streams.set(sessionId, subject);
       return {
         subscribe: (observer: { next: (f: Frame) => void; error: (e: unknown) => void; complete?: () => void }) => {
-          const inner = subject.subscribe(observer);
+          const inner = subject.subscribe({ ...observer, next: (f: Frame) => observer.next(stampLikeTheBridge(f, options?.sessionEcho)) });
           return {
             unsubscribe: () => {
               unsubscribed.push(sessionId);
@@ -549,5 +570,76 @@ describe('TASK-1100 review A — a single-id grouped start adds or replaces one 
     await forwardStart(service, { sessionId: 'stt-solo' });
     expect(unsubscribed.sort()).toEqual(['s-doc', 's-pat']);
     expect(audioBridge.subscribeToResults).toHaveBeenLastCalledWith('stt-solo');
+  });
+});
+
+describe('TASK-1100 lane C — each member tap carries the session echo, so the note orders by the CLIENT capture clock', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const marksKey = (sessionId: string) => `stream-session-marks:${sessionId}`;
+  const marks = (micId: string, clock: ClockMark[]) => ({ spans: [], audioSec: 0, clock, capture: { captureGroupId: GROUP, micId } });
+  const unstamped = (f: Frame): Frame => ({ ...f, wallStartMs: undefined, wallEndMs: undefined });
+
+  it('two members whose client clocks differ from their attach times → turns in capture-clock order, as the record merges them', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(EPOCH);
+    // Both taps attach at EPOCH, but the patient's agent began capturing 6 s BEFORE the doctor's.
+    const docClock: ClockMark[] = [{ audioSec: 0, wallMs: EPOCH + 10_000, source: 'client' }];
+    const patClock: ClockMark[] = [{ audioSec: 0, wallMs: EPOCH + 4_000, source: 'client' }];
+    const cache: Record<string, unknown> = { [marksKey('s-doc')]: marks('usb-left', docClock) };
+    const { service, streams, ingested, audioBridge } = buildService(undefined, cache);
+    seedSession(service);
+    startGroup(service, [DOC, PAT]);
+    // Every member subscription passes an echo (identity + a live wall clock).
+    for (const call of audioBridge.subscribeToResults.mock.calls) {
+      expect(call[1]).toMatchObject({ sessionEcho: { captureGroupId: GROUP } });
+      expect(typeof (call[1] as { sessionEcho: Echo }).sessionEcho.wallClock).toBe('function');
+    }
+    await settle();
+    // The patient's first clock mark lands DURING the session, after its tap attached.
+    cache[marksKey('s-pat')] = marks('usb-right', patClock);
+    streams.get('s-pat')!.next(unstamped(partial('I', 2, 2.5)));
+    await settle();
+
+    streams.get('s-doc')!.next(unstamped(partial('Any', 0, 0.5)));
+    streams.get('s-doc')!.next(unstamped(frame('Any allergies', 0, 1)));
+    streams.get('s-pat')!.next(unstamped(frame('I feel dizzy', 2, 3)));
+
+    // Attach epoch + offset would put the doctor (0 s) first; the client clock puts the patient (EPOCH+6 s) first.
+    expect(ingested.map((s) => [s.text, s.wallStartMs, s.wallEndMs])).toEqual([
+      ['I feel dizzy', EPOCH + 6_000, EPOCH + 7_000],
+      ['Any allergies', EPOCH + 10_000, EPOCH + 11_000],
+    ]);
+    // The transcript record's rule on the same input (`wallWindowOf` over each session's marks, then mergeMicTimeline).
+    const record = mergeMicTimeline(
+      [
+        { id: 'd', segmentSeq: 1, text: 'Any allergies', captureGroupId: GROUP, micId: 'usb-left', ...wallWindowOf(docClock, 0, 1) },
+        { id: 'p', segmentSeq: 2, text: 'I feel dizzy', captureGroupId: GROUP, micId: 'usb-right', ...wallWindowOf(patClock, 2, 3) },
+      ],
+      { enabled: true, overlapRatio: 0.6, similarity: 0.8 },
+    );
+    expect(ingested.map((s) => s.text)).toEqual(record.ordered.map((entry) => entry.text));
+  });
+
+  it('a mark placed later in the session (a resume) re-anchors the member’s later turns', async () => {
+    const cache: Record<string, unknown> = {
+      [marksKey('s-doc')]: marks('usb-left', [{ audioSec: 0, wallMs: EPOCH, source: 'client' }]),
+    };
+    const { service, streams, ingested } = buildService(undefined, cache);
+    seedSession(service);
+    startGroup(service, [DOC]);
+    await settle();
+    streams.get('s-doc')!.next(unstamped(frame('Before the pause', 0, 1)));
+    // Paused at 2 s of audio, resumed a minute later: the client sends a new clock mark.
+    cache[marksKey('s-doc')] = marks('usb-left', [
+      { audioSec: 0, wallMs: EPOCH, source: 'client' },
+      { audioSec: 2, wallMs: EPOCH + 60_000, source: 'client' },
+    ]);
+    streams.get('s-doc')!.next(unstamped(partial('After', 2, 2.5)));
+    await settle();
+    streams.get('s-doc')!.next(unstamped(frame('After the pause', 2, 3)));
+    expect(ingested.map((s) => [s.text, s.wallStartMs])).toEqual([
+      ['Before the pause', EPOCH],
+      ['After the pause', EPOCH + 60_000],
+    ]);
   });
 });

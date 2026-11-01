@@ -69,9 +69,11 @@ import {
   metadataInForce,
   parseMetadataMarks,
   STREAM_SESSION_MARKS_KEY_PREFIX,
+  wallWindowOf,
 } from '../../stt/streaming/stream-metadata-timeline';
 import { declaredSpeakerRole, resolveSpeakerAttribution } from '../../stt/streaming/speaker-label';
-import type { SpeakerRole, StreamingTranscriptMessage } from '../../stt/streaming/dto';
+import type { SpeakerRole, StreamSessionEcho, StreamingTranscriptMessage } from '../../stt/streaming/dto';
+import type { ClockMark } from '@arcaai/types';
 import {
   CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY,
   CONSULTATION_TRANSCRIPT_CROSS_MIC_DEDUP_KEY,
@@ -1191,6 +1193,17 @@ interface StreamTap {
    * that sorts before it, or the same words (a cross-mic duplicate).
    */
   openSinceWallMs?: number;
+  /**
+   * TASK-1100 lane C — this member's clock marks (`stream-session-marks:<id>`), the map its session
+   * echo's `wallClock` reads at EMIT time. Refreshed from Redis at attach and after every frame, so a
+   * mark the gateway places DURING the session (the client's first one, a resume) anchors later turns.
+   */
+  clockMarks?: ClockMark[];
+  /** A marks read is in flight; `marksReadAgain` asks for one more when it returns (single-flight). */
+  marksReading?: boolean;
+  marksReadAgain?: boolean;
+  /** The last marks read failed (logged once until a read succeeds again). */
+  marksReadFailed?: boolean;
 }
 
 /**
@@ -7303,7 +7316,7 @@ return 0`;
     state.taps.set(tap.sessionId, tap);
     if (!this.audioBridge) return tap;
     try {
-      const subscription = this.audioBridge.subscribeToResults(tap.sessionId).subscribe({
+      const subscription = this.audioBridge.subscribeToResults(tap.sessionId, { sessionEcho: this.captureTapEcho(state, tap) }).subscribe({
         next: (msg) => {
           if (msg?.type === 'transcript') this.onCaptureResult(session, state, tap, msg);
         },
@@ -7322,8 +7335,10 @@ return 0`;
         },
       });
       // A stream that ended synchronously has already removed its tap; do not resurrect it.
-      if (state.taps.get(tap.sessionId) === tap) tap.subscription = subscription;
-      else subscription.unsubscribe();
+      if (state.taps.get(tap.sessionId) === tap) {
+        tap.subscription = subscription;
+        this.refreshCaptureTapClock(session, state, tap);
+      } else subscription.unsubscribe();
     } catch (error) {
       this.logger.warn({
         message: 'Failed to attach the STT result stream of a capture-group member — the other members keep feeding',
@@ -7334,6 +7349,66 @@ return 0`;
       state.taps.delete(tap.sessionId);
     }
     return tap;
+  }
+
+  /**
+   * TASK-1100 lane C — the session echo a member's bridge subscription carries, so its finals arrive
+   * stamped with the wall window of the CLIENT capture clock, exactly as the gateway stamps captions
+   * and the transcript record stamps ingest (`wallWindowOf` over the session's clock marks). Every
+   * member is read LIVE, per frame: the identity through getters (a member named by id only learns
+   * its mic from its binding after attach), the window from {@link StreamTap.clockMarks} as last read.
+   * No `speakerRole` and no display labels: this service attributes each final itself
+   * ({@link segmentFromResult}, with the tenant labels it resolves after attach).
+   */
+  private captureTapEcho(state: LiveCaptureGroupState, tap: StreamTap): StreamSessionEcho {
+    return {
+      get captureGroupId() {
+        return tap.captureGroupId ?? state.captureGroupId;
+      },
+      get micId() {
+        return tap.micId;
+      },
+      wallClock: (startTime: number, endTime: number) => (tap.clockMarks ? wallWindowOf(tap.clockMarks, startTime, endTime) : undefined),
+    };
+  }
+
+  /**
+   * TASK-1100 lane C — re-read a member's clock marks from `stream-session-marks:<id>` (the record the
+   * gateway rewrites on every mark). Single-flight per tap: a call while a read is in flight asks for
+   * exactly one more read after it. Never throws; a missing record keeps the marks last read.
+   */
+  private refreshCaptureTapClock(session: LiveSession, state: LiveCaptureGroupState, tap: StreamTap): void {
+    if (!this.cacheService) return;
+    if (tap.marksReading) {
+      tap.marksReadAgain = true;
+      return;
+    }
+    tap.marksReading = true;
+    void (async () => {
+      try {
+        do {
+          tap.marksReadAgain = false;
+          const raw = await this.cacheService.get(`${STREAM_SESSION_MARKS_KEY_PREFIX}${tap.sessionId}`);
+          if (typeof raw === 'string' && raw.length > 0) {
+            const marks = parseMetadataMarks(JSON.parse(raw));
+            tap.clockMarks = marks.clock ?? [];
+          }
+          tap.marksReadFailed = false;
+        } while (tap.marksReadAgain && state.taps.get(tap.sessionId) === tap);
+      } catch (error) {
+        if (!tap.marksReadFailed) {
+          this.logger.warn({
+            message: 'Capture-group member clock marks could not be read — its turns order by the tap epoch until a read succeeds',
+            consultationId: session.consultationId,
+            sessionId: tap.sessionId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+        tap.marksReadFailed = true;
+      } finally {
+        tap.marksReading = false;
+      }
+    })();
   }
 
   /**
@@ -7399,6 +7474,8 @@ return 0`;
   /** One frame of a member's stream: a partial opens the mic's utterance; a final closes and holds it. */
   private onCaptureResult(session: LiveSession, state: LiveCaptureGroupState, tap: StreamTap, msg: StreamingTranscriptMessage): void {
     if (session.captureGroup !== state || state.taps.get(tap.sessionId) !== tap) return;
+    // Marks the gateway placed since the last read anchor this member's NEXT frames.
+    this.refreshCaptureTapClock(session, state, tap);
     const { wallStartMs, wallEndMs } = this.captureWallBounds(tap, msg);
     if (!msg.isFinal) {
       if (msg.text?.trim() && tap.openSinceWallMs === undefined) tap.openSinceWallMs = wallStartMs;
