@@ -30,6 +30,7 @@ import {
   clipSpansToWindow,
   isClockWithinSkew,
   placeClockMark,
+  dropClockMarksFrom,
   resolveSpeakerRoleDisplayLabels,
   wallWindowOf,
   extractTraceCarrier,
@@ -155,6 +156,17 @@ export const AUDIO_CLOCK_SAMPLE_CAP = 200;
  * quantisation error of a commit-latency sample to 100 ms, two orders below that bucket.
  */
 export const AUDIO_CLOCK_SAMPLE_INTERVAL_SEC = 0.1;
+
+/**
+ * TASK-1100 (review B) — the per-session rate limit on client `clock` frames. Each accepted frame
+ * rewrites the session's whole marks record in Redis, so a frame is accepted only when it is the
+ * first since the handshake or the last `resume-capture`, or when this long has passed on the
+ * gateway clock OR on the session's audio clock since the last accepted one; any other is ignored
+ * silently (non-fatal, no error frame: an error per frame would amplify the very traffic being
+ * shed). The contract's cadence is before the first audio, after each resume and optionally every
+ * 10 s, so a well-behaved agent never meets the limit.
+ */
+export const CLOCK_FRAME_MIN_INTERVAL_MS = 2_000;
 
 /**
  * Fallback when no session meta was bound (legacy clients / Redis blip at
@@ -365,6 +377,17 @@ interface SessionInfo {
   clockMarkPending: boolean;
   /** TASK-1100 — `stt.clock.maxSkewMs`, resolved ONCE at the handshake (platform setting). */
   clockMaxSkewMs: number;
+  /**
+   * TASK-1100 (review B) — the audio offset a grouped session's capture was paused at, until the
+   * `resume-capture` drops every clock mark placed at or after it ({@link dropClockMarksFrom}).
+   */
+  pausedAtAudioSec?: number;
+  /**
+   * TASK-1100 (review B) — when (gateway ms) and at which audio offset the last client clock frame
+   * was ACCEPTED: the per-session rate limit ({@link CLOCK_FRAME_MIN_INTERVAL_MS}). Cleared at each
+   * `resume-capture`, so the post-resume clock is always accepted.
+   */
+  lastClientClock?: { atMs: number; audioSec: number };
   /**
    * TASK-985 ST-5 — this session's egress high watermark, resolved ONCE at the handshake from
    * `sttStreaming.egressHighWatermarkBytes`.
@@ -1117,6 +1140,8 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     let capture: CaptureMember | undefined;
     let speakerRole: SpeakerRole | undefined;
     let clockMarks: ClockMark[] = [];
+    // TASK-1100 (review B) — whether the persisted marks already carry an ungrouped session's role.
+    let marksSpeakerRole: SpeakerRole | undefined;
     try {
       const [meta, marks] = await Promise.all([this.sessionBinding.lookupSessionMeta(sessionId), this.sessionBinding.lookupMetadataMarks(sessionId)]);
       if (meta) {
@@ -1131,6 +1156,7 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
         speakerRole = meta.speakerRole;
       }
       if (marks.clock && marks.clock.length > 0) clockMarks = marks.clock;
+      marksSpeakerRole = marks.speakerRole;
       if (marks.spans.length > 0 || clockMarks.length > 0) {
         metadataSpans = marks.spans;
         // Restore the CLOCK with the spans, not just the spans: a rebuilt timeline whose clock
@@ -1213,6 +1239,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     this.sessionsById.set(sessionId, session);
     // Refresh the multi-instance open-socket aggregate.
     this.publishSocketCount();
+
+    // TASK-1100 (review B) — an UNGROUPED session that declared a role at create puts it on its marks
+    // record, the one record the transcript record reads at ingest, so the stored segments carry the
+    // declared role over the diarizer like the captions do. Once per session (a reconnect whose record
+    // already carries it writes nothing); a grouped session carries its role on `capture` instead.
+    if (!capture && speakerRole && marksSpeakerRole !== speakerRole) this.persistMarks(session);
 
     this.logger.log({
       message: 'WebSocket client connected',
@@ -2200,6 +2232,9 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
 
         case 'pause': {
           session.capturePaused = true;
+          // TASK-1100 (review B) — remember where the audio clock froze; the resume drops the marks
+          // placed from here on. A second pause while paused keeps the first offset.
+          if (session.capture) session.pausedAtAudioSec ??= this.audioSecForwarded(session);
           session.captureControlPending = true;
           await this.bridgeService.writeControlCommand(session.sessionId, 'pause');
           break;
@@ -2210,7 +2245,17 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
           session.captureControlPending = true;
           // TASK-1100 — the pause is wall time the audio clock never saw: a grouped session takes a
           // fresh gateway mark at its first byte after the resume (a client `clock` frame wins there).
-          if (session.capture) session.clockMarkPending = true;
+          //
+          // TASK-1100 (review B) — and every mark placed at or after the pause offset is dropped first:
+          // the audio clock froze there, so a client mark taken WHILE paused would date the
+          // post-resume audio at the paused instant and swallow this gateway mark at the same offset.
+          // The rate limit is reset, so the client's fresh post-resume clock is always accepted.
+          if (session.capture) {
+            if (session.pausedAtAudioSec !== undefined) session.clockMarks = dropClockMarksFrom(session.clockMarks, session.pausedAtAudioSec);
+            session.pausedAtAudioSec = undefined;
+            session.lastClientClock = undefined;
+            session.clockMarkPending = true;
+          }
           await this.bridgeService.writeControlCommand(session.sessionId, 'resume');
           break;
         }
@@ -2525,7 +2570,8 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
    * identity — to Redis, for a reconnect onto another instance and for the transcript record's
    * ingest. Not awaited and never fatal: the hot copy on the session serves every transcript.
    * `clock` / `capture` are spread only when present, so an ungrouped session that never sent a
-   * clock frame writes exactly the record it wrote before.
+   * clock frame writes exactly the record it wrote before. `speakerRole` (review B) rides only on an
+   * UNGROUPED session that declared one at create.
    */
   private persistMarks(session: SessionInfo): void {
     const marks: StreamMetadataMarks = {
@@ -2533,6 +2579,7 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       audioSec: this.audioSecForwarded(session),
       ...(session.clockMarks.length > 0 ? { clock: session.clockMarks } : {}),
       ...(session.capture ? { capture: session.capture } : {}),
+      ...(!session.capture && session.speakerRole ? { speakerRole: session.speakerRole } : {}),
     };
     this.sessionBinding.bindMetadataMarks(session.sessionId, marks).catch((err) =>
       this.logger.warn({
@@ -2552,6 +2599,10 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
    * the transcript, they never authorise anything).
    */
   private applyClockFrame(session: SessionInfo, frame: unknown): void {
+    // TASK-1100 (review B) — an UNGROUPED session's marks never feed a wall time (no transcript
+    // field, no record stamp), so its clock frames have no effect and are ignored outright: no
+    // validation error, no marks write.
+    if (!session.capture) return;
     if (!isClockFrame(frame)) {
       this.sendError(session.client, CAPTURE_GROUP_ERROR_CODES.CLOCK_INVALID, 'clock frame needs a finite numeric captureMs (epoch milliseconds)');
       return;
@@ -2564,7 +2615,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       );
       return;
     }
-    this.recordClockMark(session, { audioSec: this.audioSecForwarded(session), wallMs: Math.round(frame.captureMs), source: 'client' });
+    const nowMs = Date.now();
+    const audioSec = this.audioSecForwarded(session);
+    const last = session.lastClientClock;
+    if (last && nowMs - last.atMs < CLOCK_FRAME_MIN_INTERVAL_MS && (audioSec - last.audioSec) * 1000 < CLOCK_FRAME_MIN_INTERVAL_MS) return;
+    session.lastClientClock = { atMs: nowMs, audioSec };
+    this.recordClockMark(session, { audioSec, wallMs: Math.round(frame.captureMs), source: 'client' });
   }
 
   /** Place one clock mark; persist only when it changed the marks (a gateway mark under a client one does not). */

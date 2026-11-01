@@ -881,6 +881,23 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
 
     const startTime = parseFloat(data.start_time || '0');
     const endTime = parseFloat(data.end_time || '0');
+    const isFinal = data.is_final === '1';
+
+    // TASK-1100 (review B) — the capture fields, stamped HERE so the bridge feed equals what the
+    // gateway relays (the live note subscribes to the bridge, not to the gateway). Identity and the
+    // wall window ride only on a session whose echo declares a group. The utterance level
+    // (`level_dbfs`, finals only) rides on a grouped session's captions AND on every subscriber
+    // that passed no echo (the live note's cross-mic dedup keeps the louder copy by it); an
+    // UNGROUPED caption subscription never gains it, so that wire stays byte-identical.
+    const groupId = sessionEcho?.captureGroupId;
+    const micId = sessionEcho?.micId;
+    const grouped = groupId !== undefined && micId !== undefined;
+    let levelDbfs: number | undefined;
+    if (isFinal && (grouped || sessionEcho === undefined) && data.level_dbfs != null && data.level_dbfs !== '') {
+      const parsedLevel = Number(data.level_dbfs);
+      if (Number.isFinite(parsedLevel)) levelDbfs = parsedLevel;
+    }
+    const wall = grouped ? sessionEcho?.wallClock?.(startTime, endTime) : undefined;
 
     // TASK-985 M-03 — decode wall time for THIS utterance, in ms. Guarded the same way every
     // other numeric field here is: a non-numeric or negative value is read as "not reported"
@@ -919,7 +936,7 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
       text: data.text || '',
       startTime,
       endTime,
-      isFinal: data.is_final === '1',
+      isFinal,
       ...(stableChars != null ? { stableChars } : {}),
       ...(utteranceIndex != null ? { utteranceIndex } : {}),
       ...(resultType ? { resultType } : {}),
@@ -929,6 +946,9 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
       ...(speakerLabel ? { speakerLabel } : {}),
       // TASK-1100 — present only when a role was declared, so an undeclared session's wire is unchanged.
       ...(speakerRole ? { speakerRole } : {}),
+      ...(grouped ? { captureGroupId: groupId, micId } : {}),
+      ...(wall ? { wallStartMs: wall.wallStartMs, wallEndMs: wall.wallEndMs } : {}),
+      ...(levelDbfs !== undefined ? { levelDbfs } : {}),
       ...(speakerConfidence != null && !isNaN(speakerConfidence) ? { speakerConfidence } : {}),
       ...(wordTimestamps ? { wordTimestamps } : {}),
       // TASK-985 M-03 — the per-utterance decode cost STT already publishes

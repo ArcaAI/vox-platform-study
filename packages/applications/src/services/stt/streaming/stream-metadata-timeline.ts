@@ -39,7 +39,7 @@
  * predates the first mark) without standing up a gateway.
  */
 
-import { isSpeakerRole, MIC_ID_PATTERN, type CaptureMember, type ClockMark } from '@arcaai/types';
+import { isSpeakerRole, MIC_ID_PATTERN, type CaptureMember, type ClockMark, type SpeakerRole } from '@arcaai/types';
 
 /**
  * One stretch of the session's audio during which a single metadata object was in force.
@@ -92,6 +92,12 @@ export interface StreamMetadataMarks {
    * Present only for a grouped session.
    */
   capture?: CaptureMember;
+  /**
+   * TASK-1100 (review B) — the role an UNGROUPED session declared at create (a grouped one carries it
+   * on {@link StreamMetadataMarks.capture}). Written by the gateway at the handshake so the transcript
+   * record applies the declared role over the diarizer for ungrouped sessions too (AC-5, PB-3).
+   */
+  speakerRole?: SpeakerRole;
 }
 
 /** Hard ceiling on ONE metadata object, in bytes of `JSON.stringify` output (UTF-8). */
@@ -284,6 +290,8 @@ export function parseMetadataMarks(raw: unknown): StreamMetadataMarks {
     audioSec: Math.max(audioSec, cursor, clockCursor),
     ...(clock.length > 0 ? { clock } : {}),
     ...(capture ? { capture } : {}),
+    // TASK-1100 (review B) — same TOTAL terms: an unknown role reads as "none declared".
+    ...(!capture && isSpeakerRole(raw.speakerRole) ? { speakerRole: raw.speakerRole } : {}),
   };
 }
 
@@ -365,6 +373,19 @@ export function placeClockMark(marks: readonly ClockMark[], mark: ClockMark): Cl
   }
   const next = [...marks, placed];
   return next.length > MAX_CLOCK_MARKS ? next.slice(next.length - MAX_CLOCK_MARKS) : next;
+}
+
+/**
+ * TASK-1100 (review B) — drop every mark at or after `audioSec`: what a capture RESUME does with the
+ * marks placed since the pause at that offset. The audio clock freezes while paused, so a mark taken
+ * then sits at the frozen offset and would date the post-resume audio at the paused instant (and,
+ * as a client mark, would also swallow the gateway's resume mark at the same offset). Returns THE
+ * SAME ARRAY when nothing is dropped (or `audioSec` is not finite), like {@link placeClockMark}.
+ */
+export function dropClockMarksFrom(marks: readonly ClockMark[], audioSec: number): ClockMark[] {
+  if (!Number.isFinite(audioSec)) return marks as ClockMark[];
+  const keep = marks.findIndex((mark) => mark.audioSec >= audioSec);
+  return keep === -1 ? (marks as ClockMark[]) : marks.slice(0, keep);
 }
 
 /** The newest mark at or before `audioSec` (binary search; marks are offset-ordered). */
