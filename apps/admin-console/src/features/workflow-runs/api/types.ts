@@ -88,6 +88,30 @@ export interface ListWorkflowRunsParams {
 
 export type TrajectoryStepStatus = 'STARTED' | 'OK' | 'ERROR' | 'SKIPPED' | 'TIMEOUT' | string;
 
+/** One historical model call of a node (`RunCallResponse`, TASK-1114 OD-7) — read from `AiActivityRun`. */
+export interface RunCall {
+  /** 1-based attempt. */
+  attempt: number;
+  provider?: string | null;
+  model?: string | null;
+  outcome: 'ok' | 'error' | 'cancelled';
+  errorCode?: string;
+  /** The provider stop reason. */
+  finishReason?: string;
+  latencyMs?: number;
+  tokens?: { in: number; out: number };
+  /** Cost in whole currency units. An estimate. */
+  costEstimate?: { amount: number; currency: string };
+  /** The usage-ledger request id. */
+  requestId?: string;
+  startedAt: string;
+  endedAt?: string;
+  agentSlug?: string;
+  agentVersion?: number;
+  promptTemplateId?: string;
+  promptVersion?: number;
+}
+
 /**
  * One node-execution rollup within a run's trace (RunNodeRollupResponse).
  * `nodeType` is the trajectory step's `name`; `nodeId` is the authored graph node id (TASK-1088),
@@ -107,6 +131,8 @@ export interface RunNodeRollup {
   attemptSeqs: number[];
   attemptCount: number;
   attemptGroupingIsDerived: boolean;
+  /** Historical model calls of this node (TASK-1114 OD-7). Absent from an older server — read as `[]`. */
+  calls?: RunCall[];
 }
 
 /** GET /admin/workflow-runs/:runId/trace (RunTraceResponse). */

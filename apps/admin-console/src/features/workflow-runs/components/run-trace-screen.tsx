@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconHistory, IconLayoutGrid, IconList, IconRoute } from '@tabler/icons-react';
 import Link from 'next/link';
 import { parseAsString, useQueryState } from 'nuqs';
@@ -15,6 +15,7 @@ import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { GatewayError } from '@/shared/api';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
+import { RunInspector, foldRunTrace } from '@/shared/run-inspector';
 import { foldRunEvents, type RunView } from '@/shared/sandbox/api/run-fold';
 import { useRunTraceStream } from '@/shared/sandbox/api/use-run-trace-stream';
 import { NodeGuardrailBadge } from '@/shared/sandbox/components/run-guardrail-summary';
@@ -103,6 +104,15 @@ function TraceBody({ runId }: { runId: string }) {
   const traceUnavailable = traceQuery.error instanceof GatewayError && (traceQuery.error.isNotFound || traceQuery.error.status === 403);
   const adminTrace = useRunTraceStream(runId, !traceUnavailable);
   const adminView = useMemo(() => (adminTrace.events.length > 0 ? foldRunEvents(adminTrace.events, undefined, runId) : null), [adminTrace.events, runId]);
+  // TASK-1114 OD-8 — the SAME stream feeds the read-only Run Inspector (a finished run replays every
+  // stored v2 event from `after=0`); there is no second connection. No events (pruned / expired /
+  // 403 / 404) = no inspector: the graph and list view below stay the fallback.
+  const inspectorTrace = useMemo(
+    () => (adminTrace.events.length > 0 ? foldRunTrace(adminTrace.events, { runId, kind: 'workflow' }) : null),
+    [adminTrace.events, runId],
+  );
+  const inspectorLoading = !inspectorTrace && !traceUnavailable && adminTrace.status === 'connecting';
+  const [pickedSpanId, setPickedSpanId] = useState<string | null>(null);
   const trace = traceQuery.data;
   const isLiveRun = isNonTerminalRunStatus(trace?.run.status);
   // TASK-959 §3.4 — `cpuSeconds` lives on the DETAIL route, not the trace's
@@ -194,11 +204,34 @@ function TraceBody({ runId }: { runId: string }) {
       : null;
   const selectedNodeType = selectedRollup?.nodeType ?? canvasGraph?.nodes.find((node) => node.id === selectedGraphNodeId)?.type ?? null;
 
-  function selectGraphNode(graphNodeId: string | null) {
-    if (!graphNodeId) return void setSelectedKey(null);
-    const rollup = correlation.get(graphNodeId);
-    void setSelectedKey(rollup ? rollupKey(rollup) : nodeOnlyKey(graphNodeId));
-  }
+  // MUST be identity-stable: the canvas re-emits its selection whenever its `onSelect` changes
+  // (see the note on `handleSelectionChange` in workflow-canvas.tsx).
+  const canvasSelectionRef = useRef<string | null>(null);
+  const selectGraphNode = useCallback(
+    (graphNodeId: string | null) => {
+      // The canvas echoes a selection WE pushed (a span picked in the inspector): not a click.
+      if (graphNodeId !== null && graphNodeId === canvasSelectionRef.current) return;
+      setPickedSpanId(null);
+      if (!graphNodeId) return void setSelectedKey(null);
+      const rollup = correlation.get(graphNodeId);
+      void setSelectedKey(rollup ? rollupKey(rollup) : nodeOnlyKey(graphNodeId));
+    },
+    [correlation, setSelectedKey],
+  );
+
+  // Graph <-> span sync: a span picked in the inspector highlights its graph node (without opening
+  // the drawer); a graph/list selection moves the inspector to that node's span.
+  const pickedSpan = pickedSpanId && inspectorTrace ? inspectorTrace.spans[pickedSpanId] : undefined;
+  const inspectorSelectedSpanId = pickedSpan
+    ? pickedSpan.id
+    : inspectorTrace && selectedGraphNodeId && inspectorTrace.spans[`node:${selectedGraphNodeId}`]
+      ? `node:${selectedGraphNodeId}`
+      : null;
+  const canvasSelectedNodeId = pickedSpan?.nodeId && canvasGraph?.nodes.some((node) => node.id === pickedSpan.nodeId) ? pickedSpan.nodeId : selectedGraphNodeId;
+
+  useEffect(() => {
+    canvasSelectionRef.current = canvasSelectedNodeId;
+  }, [canvasSelectedNodeId]);
 
   if (traceQuery.isLoading) {
     return (
@@ -225,6 +258,66 @@ function TraceBody({ runId }: { runId: string }) {
 
   const { run, nodes, truncated, tracePruned } = trace;
   const isLive = isLiveRun;
+
+  const mainView = (
+    <>
+      {tracePruned ? (
+        <TracePrunedState startedAt={run.startedAt} />
+      ) : definitionQuery.isLoading ? (
+        <Skeleton className="h-full w-full" />
+      ) : definitionQuery.isError ? (
+        <ErrorState error={definitionQuery.error} onRetry={() => void definitionQuery.refetch()} />
+      ) : !canvasGraph ? (
+        <EmptyState icon={IconRoute} title="No graph available" description="The pinned definition version did not return a readable graph." />
+      ) : nodes.length === 0 ? (
+        <EmptyState
+          icon={IconRoute}
+          title="No steps recorded yet"
+          description={isLive ? 'This run is still starting — steps will appear as nodes execute.' : 'This run recorded no trajectory steps.'}
+        />
+      ) : view === 'list' ? (
+        // `contentMode="fill"` hands the FULL region height to this child and
+        // expects it to own its own scroll (rule 11 §1) — the canvas does via
+        // React Flow's internal pane; the list needs an explicit scroll
+        // container of its own so it never grows the page instead.
+        <div className="h-full min-h-0 overflow-y-auto">
+          <RunTraceListView
+            nodes={replayActive ? effectiveRollups : nodes}
+            onSelect={(rollup) => {
+              setPickedSpanId(null);
+              void setSelectedKey(rollupKey(rollup));
+            }}
+            nodeViewFor={(rollup) => {
+              const graphNodeId = graphNodeIdByRollupKey.get(rollupKey(rollup));
+              return graphNodeId ? (adminView?.nodes[graphNodeId] ?? null) : null;
+            }}
+          />
+        </div>
+      ) : (
+        <WorkflowCanvas
+          nodes={canvasNodes}
+          edges={canvasGraph.edges}
+          readOnly
+          selectedNodeId={canvasSelectedNodeId}
+          onSelect={selectGraphNode}
+          overlay={(node) => {
+            const rollup = correlation.get(node.id);
+            // The v2 trace keys nodes by the authored graph node id, so this match is exact.
+            const guardrailNode = guardrailView?.nodes[node.id];
+            if (!guardrailNode) return rollup ? <NodeRunBadge rollup={rollup} /> : null;
+            return (
+              <span className="flex flex-wrap items-center gap-1">
+                {rollup ? <NodeRunBadge rollup={rollup} /> : null}
+                <NodeGuardrailBadge node={guardrailNode} />
+              </span>
+            );
+          }}
+          aria-label={`Run trace for ${run.definitionName} v${run.workflowVersionNumber}, pinned to the immutable published version`}
+        />
+      )}
+    </>
+  );
+  const showInspector = !tracePruned && (inspectorTrace !== null || inspectorLoading);
 
   return (
     <ScreenTemplate
@@ -354,56 +447,22 @@ function TraceBody({ runId }: { runId: string }) {
         />
       }
     >
-      {tracePruned ? (
-        <TracePrunedState startedAt={run.startedAt} />
-      ) : definitionQuery.isLoading ? (
-        <Skeleton className="h-full w-full" />
-      ) : definitionQuery.isError ? (
-        <ErrorState error={definitionQuery.error} onRetry={() => void definitionQuery.refetch()} />
-      ) : !canvasGraph ? (
-        <EmptyState icon={IconRoute} title="No graph available" description="The pinned definition version did not return a readable graph." />
-      ) : nodes.length === 0 ? (
-        <EmptyState
-          icon={IconRoute}
-          title="No steps recorded yet"
-          description={isLive ? 'This run is still starting — steps will appear as nodes execute.' : 'This run recorded no trajectory steps.'}
-        />
-      ) : view === 'list' ? (
-        // `contentMode="fill"` hands the FULL region height to this child and
-        // expects it to own its own scroll (rule 11 §1) — the canvas does via
-        // React Flow's internal pane; the list needs an explicit scroll
-        // container of its own so it never grows the page instead.
-        <div className="h-full min-h-0 overflow-y-auto">
-          <RunTraceListView
-            nodes={replayActive ? effectiveRollups : nodes}
-            onSelect={(rollup) => void setSelectedKey(rollupKey(rollup))}
-            nodeViewFor={(rollup) => {
-              const graphNodeId = graphNodeIdByRollupKey.get(rollupKey(rollup));
-              return graphNodeId ? (adminView?.nodes[graphNodeId] ?? null) : null;
-            }}
-          />
+      {showInspector ? (
+        <div className="grid h-full min-h-0 grid-rows-[minmax(16rem,1fr)_minmax(24rem,1.2fr)] gap-3 overflow-y-auto">
+          <div className="min-h-0">{mainView}</div>
+          <div className="min-h-0 overflow-hidden rounded-md border">
+            <h2 className="sr-only">Run inspector</h2>
+            <RunInspector
+              trace={inspectorTrace}
+              loading={inspectorLoading}
+              connection={inspectorTrace && isLive ? (adminTrace.status === 'connecting' ? 'reconnecting' : 'live') : undefined}
+              selectedSpanId={inspectorSelectedSpanId}
+              onSelectSpan={setPickedSpanId}
+            />
+          </div>
         </div>
       ) : (
-        <WorkflowCanvas
-          nodes={canvasNodes}
-          edges={canvasGraph.edges}
-          readOnly
-          selectedNodeId={selectedGraphNodeId}
-          onSelect={selectGraphNode}
-          overlay={(node) => {
-            const rollup = correlation.get(node.id);
-            // The v2 trace keys nodes by the authored graph node id, so this match is exact.
-            const guardrailNode = guardrailView?.nodes[node.id];
-            if (!guardrailNode) return rollup ? <NodeRunBadge rollup={rollup} /> : null;
-            return (
-              <span className="flex flex-wrap items-center gap-1">
-                {rollup ? <NodeRunBadge rollup={rollup} /> : null}
-                <NodeGuardrailBadge node={guardrailNode} />
-              </span>
-            );
-          }}
-          aria-label={`Run trace for ${run.definitionName} v${run.workflowVersionNumber}, pinned to the immutable published version`}
-        />
+        mainView
       )}
 
       <RunNodeDetailDrawer
