@@ -9,6 +9,7 @@ import {
   EntitlementsServiceModule,
   HarnessPolicyServiceModule,
   ConsultationCaptureLockModule,
+  ConsultationLifecycleGateModule,
   JobIdempotencyModule,
   OriginRegistryServiceModule,
   PlatformMetricsServiceModule,
@@ -41,6 +42,8 @@ import { RunStreamOrphanSweeper } from './run-stream-orphan-sweeper';
   imports: [
     // TASK-1105 — the WS gateway renews/releases the capture lease (IConsultationCaptureLockServiceToken).
     ConsultationCaptureLockModule,
+    // TASK-1105 — ConsultationLifecycleEventPublisher, so a gateway lease release publishes `capture_released`.
+    ConsultationLifecycleGateModule,
     // TASK-1038 B3a — `JobIdempotencyService` for `Idempotency-Key` on `POST transcribe`.
     JobIdempotencyModule,
     VisitTypeServiceModule,
