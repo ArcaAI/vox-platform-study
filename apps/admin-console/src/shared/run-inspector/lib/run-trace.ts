@@ -14,7 +14,7 @@
  * expect.
  */
 import type { BoundInput, GuardrailEventData, ModelRequestData, PromptComposedData, RunTokens } from '@/shared/sandbox/api/run-protocol';
-import type { CostEstimate, ModelResponseData, RunTrace, RunTraceStatus, Span, SpanKind, SpanStatus, TraceEnvelope } from './types';
+import type { CostEstimate, ModelCallDetail, ModelResponseData, RunTrace, RunTraceStatus, Span, SpanKind, SpanStatus, TraceEnvelope } from './types';
 
 /** Agent runs (and the adapters below) put every node-scoped event on this node. */
 export const AGENT_NODE_ID = 'agent';
@@ -369,7 +369,8 @@ class TraceFolder {
           this.touch(call, event.seq);
         } else {
           const sibling = first !== undefined;
-          const { composedPromptId: _requestPrompt, response: _firstResponse, ...requested } = first?.model ?? { attempt: n };
+          // The request's model identity; never the first call's prompt record or response.
+          const requested: ModelCallDetail = { ...first?.model, attempt: n, composedPromptId: undefined, response: undefined };
           const promptId = this.pendingPromptId.get(attempt.id);
           call = this.add(
             {
@@ -381,7 +382,7 @@ class TraceFolder {
               startMs: Math.max(0, at - (latency ?? 0)),
               nodeId,
               attempt: n,
-              model: { ...requested, attempt: n, ...(sibling && promptId ? { composedPromptId: promptId } : {}) },
+              model: { ...requested, ...(sibling && promptId ? { composedPromptId: promptId } : {}) },
             },
             event.seq,
           );
