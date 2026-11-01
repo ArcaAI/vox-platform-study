@@ -149,7 +149,13 @@ const CAPTURE_RELEASE_ANNOUNCED_STATUSES: ReadonlySet<string> = new Set(['STOPPE
 
 /** TASK-1105 — one session's renewal of the consultation's exclusive capture lease. */
 interface CaptureLeaseRenewal {
-  target: CaptureLockTarget;
+  /**
+   * The consultation's lease. Absent while the session's STREAMING row names no consultation yet
+   * (an ungrouped session is bound by the `start` that follows the socket): each tick looks it up
+   * again until it is bound (review #6); a session that never binds releases nothing.
+   */
+  target?: CaptureLockTarget;
+  tenantId: string;
   member: CaptureMemberRef;
   timer: ReturnType<typeof setInterval>;
   /** A renew is outstanding: the next tick skips rather than piling up behind a slow Redis. */
@@ -1337,10 +1343,11 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
 
   /**
    * TASK-1105 — start renewing the consultation's exclusive capture lease for this session, when
-   * the tenant's policy is exclusive and the session is bound to a consultation. Nothing is renewed
-   * at arming: `start` (which claims) usually comes AFTER the socket opens, and a renew before it
-   * would only read `absent`. Never throws; any failure leaves the session streaming un-renewed,
-   * which the lease TTL and the lifecycle's derived check already tolerate.
+   * the tenant's policy is exclusive. Nothing is renewed at arming: `start` (which claims) usually
+   * comes AFTER the socket opens, and a renew before it would only read `absent`. A session not yet
+   * bound to a consultation is armed too and resolves its consultation on a later tick (review #6).
+   * Never throws; any failure leaves the session streaming un-renewed, which the lease TTL and the
+   * lifecycle's derived check already tolerate.
    */
   private async armCaptureLease(session: SessionInfo, binding: StreamSessionBinding | null): Promise<void> {
     const lock = this.captureLock;
@@ -1350,7 +1357,6 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       const policy = await lock.resolvePolicy(tenantId);
       if (!policy.exclusive) return;
       const consultationId = binding?.consultationId ?? (await this.lookupBoundConsultation(tenantId, session.sessionId));
-      if (!consultationId) return;
       // The session may have ended (or been re-armed) while the reads were in flight.
       if (session.finalizing || session.captureLease || this.sessionsById.get(session.sessionId) !== session) return;
       const captureGroupId = session.capture?.captureGroupId ?? binding?.captureGroupId;
@@ -1358,7 +1364,13 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       const intervalMs = Math.max(CAPTURE_LEASE_RENEW_FLOOR_MS, Math.floor((policy.leaseSeconds * 1000) / CAPTURE_LEASE_RENEWS_PER_LEASE));
       const timer = setInterval(() => void this.renewCaptureLease(session), intervalMs);
       (timer as unknown as { unref?: () => void }).unref?.();
-      session.captureLease = { target: { tenantId, consultationId }, member, timer, inFlight: false };
+      session.captureLease = {
+        ...(consultationId ? { target: { tenantId, consultationId } } : {}),
+        tenantId,
+        member,
+        timer,
+        inFlight: false,
+      };
     } catch (err) {
       this.logger.warn({
         message: 'Capture lease not armed — the session streams without renewing (the lease lapses on its TTL)',
@@ -1391,8 +1403,16 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     if (client.readyState !== client.OPEN && !session.graceTimer) return;
     lease.inFlight = true;
     let outcome: string;
+    let target = lease.target;
     try {
-      outcome = (await this.captureLock.renew(lease.target, lease.member)).outcome;
+      // Review #6 — not bound at the handshake: look the binding up again; renew once it is bound.
+      if (!target) {
+        const consultationId = await this.lookupBoundConsultation(lease.tenantId, session.sessionId);
+        if (!consultationId || session.captureLease !== lease || session.finalizing) return;
+        target = { tenantId: lease.tenantId, consultationId };
+        lease.target = target;
+      }
+      outcome = (await this.captureLock.renew(target, lease.member)).outcome;
     } catch (err) {
       // The contract says renew never throws; a throw is read as `unavailable`.
       outcome = 'unavailable';
@@ -1408,7 +1428,7 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     this.logger.warn({
       message: 'Capture lease held by another holder — closing the session as taken over',
       sessionId: session.sessionId,
-      consultationId: lease.target.consultationId,
+      consultationId: target.consultationId,
     });
     this.closeCaptureTakenOver(session);
   }
@@ -1436,10 +1456,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     if (!lease) return undefined;
     clearInterval(lease.timer);
     session.captureLease = undefined;
-    if (!this.captureLock) return undefined;
+    // Never bound to a consultation: there is no lease this session could be a member of.
+    const target = lease.target;
+    if (!this.captureLock || !target) return undefined;
     return this.captureLock
-      .release(lease.target, { sessionIds: [session.sessionId] })
-      .then((released) => (released.outcome === 'released' ? this.publishCaptureReleased(lease.target) : undefined))
+      .release(target, { sessionIds: [session.sessionId] })
+      .then((released) => (released.outcome === 'released' ? this.publishCaptureReleased(target) : undefined))
       .catch((err: unknown) => {
         this.logger.warn({
           message: 'Capture lease release failed — the lease lapses on its TTL',

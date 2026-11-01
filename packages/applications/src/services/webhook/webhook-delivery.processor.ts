@@ -164,6 +164,20 @@ function lifecycleDiscriminator(data: unknown): { action: string; event: string 
 }
 
 /**
+ * TASK-1105 (owner PB-2) — `SysEvent.data.action` values that are AUDIT-ONLY: the sys-event writes
+ * its audit row (SysEventService), but never reaches a webhook. `captureTakeover` is the capture
+ * takeover audit (`ConsultationLifecycleEventPublisher.auditCaptureTakeover`); without this it
+ * matched every Consultation subscription on tenant/type/id alone.
+ */
+const WEBHOOK_SILENT_ACTIONS: ReadonlySet<string> = new Set(['captureTakeover']);
+
+function isWebhookSilent(data: unknown): boolean {
+  if (!data || typeof data !== 'object') return false;
+  const { action } = data as { action?: unknown };
+  return typeof action === 'string' && WEBHOOK_SILENT_ACTIONS.has(action);
+}
+
+/**
  * Intent-derived idempotency key ( 's own named recipe for this
  * exact ticket: `hook:<subscriptionId>:<sourceEnvelopeId>`). Inlined rather
  * than importing `@arcaai/async-contract` — this is the ONE recipe from that
@@ -203,6 +217,10 @@ export class WebhookDeliveryProcessor extends WorkerHost {
     // never match a `Webhook` row — every `Webhook.tenantId` is NOT NULL
     // (rule 02) — so this is a legitimate, silent no-op, not an error.
     if (!event?.tenantId || !event.resourceType) {
+      return;
+    }
+    // TASK-1105 (PB-2) — an audit-only sys-event: its audit row is already written; no delivery.
+    if (isWebhookSilent(event.data)) {
       return;
     }
 

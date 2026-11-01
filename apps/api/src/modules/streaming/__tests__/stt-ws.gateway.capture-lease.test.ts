@@ -51,7 +51,7 @@ const createMockSocket = (): MockSocket => ({
 
 const settings = () => ({
   hasSetting: vi.fn((key: string) => key in STT_GATEWAY_DEFAULTS),
-  getValueWithDefault: vi.fn(<T,>(key: string, fallback: T) =>
+  getValueWithDefault: vi.fn(<T>(key: string, fallback: T) =>
     key in STT_GATEWAY_DEFAULTS ? (STT_GATEWAY_DEFAULTS[key as keyof typeof STT_GATEWAY_DEFAULTS] as unknown as T) : fallback,
   ),
 });
@@ -180,6 +180,37 @@ describe('SttWsGateway — exclusive capture lease (TASK-1105 L2)', () => {
     jobs.findAll.mockResolvedValue([{ tenantId: TENANT, streamSessionId: 'sess-free', consultationId: null }]);
     await connect('sess-free');
     await vi.advanceTimersByTimeAsync(RENEW_MS * 4);
+    expect(captureLock.renew).not.toHaveBeenCalled();
+  });
+
+  it('review #6 — an ungrouped session bound to its consultation only at start is picked up on a later tick and renewed', async () => {
+    // At the handshake the STREAMING row has no consultation yet (the start binds it afterwards).
+    let boundTo: string | null = null;
+    jobs.findAll.mockImplementation(async ({ filters }: { filters: { streamSessionId: string; tenantId: string } }) => [
+      { tenantId: filters.tenantId, streamSessionId: filters.streamSessionId, consultationId: boundTo },
+    ]);
+    await connect('sess-late');
+    await vi.advanceTimersByTimeAsync(RENEW_MS);
+    expect(captureLock.renew).not.toHaveBeenCalled();
+
+    boundTo = CONSULTATION;
+    await vi.advanceTimersByTimeAsync(RENEW_MS);
+    expect(captureLock.renew).toHaveBeenCalledTimes(1);
+    expect(captureLock.renew).toHaveBeenCalledWith({ tenantId: TENANT, consultationId: CONSULTATION }, { sessionId: 'sess-late' });
+
+    // Once bound, no further lookups: the next tick only renews.
+    const lookups = jobs.findAll.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(RENEW_MS);
+    expect(captureLock.renew).toHaveBeenCalledTimes(2);
+    expect(jobs.findAll.mock.calls.length).toBe(lookups);
+  });
+
+  it('review #6 — a never-bound session releases nothing when it finalizes', async () => {
+    jobs.findAll.mockResolvedValue([{ tenantId: TENANT, streamSessionId: 'sess-unbound', consultationId: null }]);
+    const socket = await connect('sess-unbound');
+    await gateway.handleMessage(socket as never, JSON.stringify({ type: 'close' }));
+    await vi.advanceTimersByTimeAsync(RENEW_MS * 2);
+    expect(captureLock.release).not.toHaveBeenCalled();
     expect(captureLock.renew).not.toHaveBeenCalled();
   });
 
