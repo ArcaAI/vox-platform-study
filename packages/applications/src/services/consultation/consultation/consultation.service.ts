@@ -2659,6 +2659,7 @@ export class ConsultationService extends BaseService implements IConsultationSer
     await this.lifecycle.start(id, {
       sttSessionId: options.sttSessionId,
       supersedeByDurableBinding: options.supersedeByDurableBinding,
+      ...(options.captureGroup ? { captureGroup: options.captureGroup } : {}),
     });
     return this.respond(await this.findOwned(id), false);
   }

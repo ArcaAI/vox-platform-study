@@ -37,6 +37,17 @@ export class CaptureStateResponse {
   @ApiPropertyOptional({ description: 'The STT streaming session bound by this start, echoed.' })
   sessionId?: string;
 
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'TASK-1100 — the capture-group member sessions bound by a `start { sessionIds }`, echoed. Absent on a single-session start.',
+  })
+  sessionIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'TASK-1100 — the capture group the sessions of a `start { sessionIds }` share. Absent on a single-session start.',
+  })
+  captureGroupId?: string;
+
   @ApiProperty()
   recording: boolean;
 

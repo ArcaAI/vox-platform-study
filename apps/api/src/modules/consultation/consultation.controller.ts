@@ -58,6 +58,11 @@ import {
   // The consultation lifecycle (start / pause / stop / approve / close / reopen) and the episode reads.
   IConsultationLifecycleService,
   IConsultationLifecycleServiceToken,
+  // TASK-1100 — a capture-group start (`sessionIds`).
+  LifecycleBadRequestCode,
+  lifecycleBadRequest,
+  type StartCaptureGroup,
+  type StartLiveDocumentationParams,
   IConsultationEncounterService,
   IConsultationEncounterServiceToken,
   EncounterResponse,
@@ -130,7 +135,7 @@ import {
   ExpectedVersion,
   RequiresConsent,
 } from '../../decorators';
-import { TenantOwnedResource } from '../../common';
+import { StreamSessionTenantBindingService, TenantOwnedResource, type StreamSessionBinding } from '../../common';
 import { StreamScope } from '../auth';
 import { ClsService } from 'nestjs-cls';
 import type { IActiveUserContext } from '@arcaai/applications';
@@ -406,6 +411,12 @@ export class ConsultationController {
     // arity; Nest still resolves it (no `@Optional()`), so a missing provider fails the boot.
     @Inject(IExternalSyncService)
     private readonly externalSyncService?: IExternalSyncService,
+    // TASK-1100 — the STT session bindings a capture-group `start { sessionIds }` is checked against
+    // (owner, tenant, consultation, group). Appended last for the positional fixtures; `@Optional()`
+    // so a composition without it answers 503 on a group start, and a single-id start is unchanged.
+    @Optional()
+    @Inject(StreamSessionTenantBindingService)
+    private readonly streamSessionBinding?: Pick<StreamSessionTenantBindingService, 'lookupBinding' | 'lookupFinalized' | 'listGroupMembers'>,
   ) {}
 
   /** A provider DI always supplies (see the constructor); absent only in a fixture that does not exercise it. */
@@ -1178,9 +1189,33 @@ export class ConsultationController {
   @RequiresConsent(ConsentPurpose.AI_DOCUMENTATION)
   @RequiredSvcScopes('svc:consultation:session:write')
   async start(@Param('id') id: string, @Body() request: StartConsultationRequest | undefined): Promise<CaptureStateResponse> {
-    return this.beginLiveCapture(id, request?.sessionId, (supersedeByDurableBinding) =>
-      this.wired(this.lifecycleService, 'IConsultationLifecycleService').start(id, { sttSessionId: request?.sessionId, supersedeByDurableBinding }),
-    );
+    const sessionIds = request?.sessionIds;
+    if (sessionIds !== undefined) {
+      if (request?.sessionId !== undefined) {
+        throw lifecycleBadRequest(
+          LifecycleBadRequestCode.START_SESSION_TARGET_CONFLICT,
+          'Send either sessionId (one STT session) or sessionIds (a capture group), not both.',
+        );
+      }
+      // TASK-1100 — a capture group: the bindings prove each id is this caller's, on this consultation (404 otherwise).
+      return this.beginLiveCapture(id, sessionIds, async (supersedeByDurableBinding) => {
+        const captureGroup = await this.resolveStartCaptureGroup(id, sessionIds);
+        return this.wired(this.lifecycleService, 'IConsultationLifecycleService').start(id, {
+          sttSessionIds: sessionIds,
+          ...(captureGroup ? { captureGroup } : {}),
+          supersedeByDurableBinding,
+        });
+      });
+    }
+    const sessionId = request?.sessionId;
+    return this.beginLiveCapture(id, sessionId ? [sessionId] : [], async (supersedeByDurableBinding) => {
+      const captureGroup = sessionId ? await this.groupOfSession(id, sessionId) : undefined;
+      return this.wired(this.lifecycleService, 'IConsultationLifecycleService').start(id, {
+        sttSessionId: sessionId,
+        supersedeByDurableBinding,
+        ...(captureGroup ? { captureGroup } : {}),
+      });
+    });
   }
 
   @HttpCode(HttpStatus.OK)
@@ -1535,23 +1570,101 @@ export class ConsultationController {
    * previous one. When this process holds the live session, its re-bind announces the superseded
    * session; otherwise the lifecycle supersedes by the durable binding. Never both.
    */
-  private async beginLiveCapture<T>(
-    id: string,
-    sessionId: string | undefined,
-    capture: (supersedeByDurableBinding: boolean) => Promise<T>,
-  ): Promise<T> {
+  private async beginLiveCapture<T>(id: string, sessionIds: string[], capture: (supersedeByDurableBinding: boolean) => Promise<T>): Promise<T> {
     const owned = await this.verifyConsultationOwnership(id);
     await this.liveDocumentationService.whenStopped(id);
     // The lifecycle refuses (409 STT_SESSION_NOT_ACTIVE) a session that is no longer live, BEFORE
     // the live session below is started or re-bound to it.
     const result = await capture(!this.liveDocumentationService.isActive(id));
-    this.liveDocumentationService.start({
+    // TASK-1100 — a group start names every member as `sessionIds` (the live note holds one
+    // subscription per member); `sessionId` stays the first, for the single-stream form.
+    const params: StartLiveDocumentationParams & { sessionIds?: string[] } = {
       consultationId: id,
       tenantId: this.cls.get('tenantId') ?? '',
       userId: owned.doctorId,
-      sessionId,
-    });
+      sessionId: sessionIds[0],
+      ...(sessionIds.length > 1 ? { sessionIds } : {}),
+    };
+    this.liveDocumentationService.start(params);
     return result;
+  }
+
+  /** The caller's principal as a stream session records its owner (user, else service account). */
+  private streamOwnerId(): string | undefined {
+    return this.cls.get('user')?.id ?? this.getServiceAccountId();
+  }
+
+  /**
+   * TASK-1100 (AC-2, AC-12) — the bindings of a `start { sessionIds }`. Every id must be a session
+   * of THIS tenant, owned by THIS principal, and (when its binding names one) bound to THIS
+   * consultation; otherwise 404, never 403. A session that has already ended is read from its
+   * finalized record, so the lifecycle answers it 409 `STT_SESSION_NOT_ACTIVE` rather than 404.
+   *
+   * Returns the ids' common group with its ACTIVE members on this consultation, or `undefined`
+   * when the ids do not share exactly one group — the lifecycle then refuses 400
+   * `CAPTURE_GROUP_INVALID`, after its liveness check.
+   */
+  private async resolveStartCaptureGroup(consultationId: string, sessionIds: string[]): Promise<StartCaptureGroup | undefined> {
+    const bindings = this.wired(this.streamSessionBinding, 'StreamSessionTenantBindingService');
+    const tenantId = this.cls.get('tenantId');
+    const owner = this.streamOwnerId();
+    const resolved = await Promise.all(
+      sessionIds.map(async (sessionId) => (await bindings.lookupBinding(sessionId)) ?? (await bindings.lookupFinalized(sessionId))),
+    );
+    resolved.forEach((binding, index) => {
+      if (!this.isOwnStartBinding(binding, consultationId, tenantId, owner)) {
+        throw new NotFoundException(`STT streaming session ${sessionIds[index]} not found`);
+      }
+    });
+    const groups = new Set(resolved.map((binding) => binding?.captureGroupId));
+    const [captureGroupId] = [...groups];
+    if (groups.size !== 1 || !captureGroupId || !tenantId) return undefined;
+    return this.groupMembers(tenantId, captureGroupId, consultationId);
+  }
+
+  private isOwnStartBinding(
+    binding: StreamSessionBinding | null,
+    consultationId: string,
+    tenantId: string | undefined,
+    owner: string | undefined,
+  ): binding is StreamSessionBinding {
+    if (!binding || !tenantId || binding.tenantId !== tenantId) return false;
+    // `userId: null` is "owner unproven" — denied, like every other enforcement point.
+    if (!owner || binding.userId !== owner) return false;
+    return binding.consultationId === undefined || binding.consultationId === consultationId;
+  }
+
+  /**
+   * TASK-1100 — the group of a single-id start's session, when it declared one, so the lifecycle's
+   * supersede spares its siblings. Best-effort: unwired, unreadable, ungrouped, foreign ⇒ `undefined`,
+   * and the start is exactly today's.
+   */
+  private async groupOfSession(consultationId: string, sessionId: string): Promise<StartCaptureGroup | undefined> {
+    const tenantId = this.cls.get('tenantId');
+    if (!this.streamSessionBinding || !tenantId) return undefined;
+    try {
+      const binding = await this.streamSessionBinding.lookupBinding(sessionId);
+      if (!binding?.captureGroupId || binding.tenantId !== tenantId) return undefined;
+      if (binding.consultationId !== undefined && binding.consultationId !== consultationId) return undefined;
+      return await this.groupMembers(tenantId, binding.captureGroupId, consultationId);
+    } catch (error) {
+      this.logger.warn({
+        message: 'Capture group of the started STT session unreadable — the supersede is ungrouped',
+        consultationId,
+        sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
+  }
+
+  /** The group's ACTIVE members bound to this consultation (the member index is tenant-keyed). */
+  private async groupMembers(tenantId: string, captureGroupId: string, consultationId: string): Promise<StartCaptureGroup> {
+    const members = await this.wired(this.streamSessionBinding, 'StreamSessionTenantBindingService').listGroupMembers(tenantId, captureGroupId);
+    return {
+      captureGroupId,
+      members: members.filter((member) => member.consultationId === consultationId).map(({ sessionId, micId }) => ({ sessionId, micId })),
+    };
   }
 
   // TASK-869 — the published contract says 200 and Nest's POST default is 201.
@@ -1578,9 +1691,15 @@ export class ConsultationController {
   @RequiresConsent(ConsentPurpose.AI_DOCUMENTATION)
   @RequiredSvcScopes('svc:consultation:session:write')
   async startRecording(@Param('id') id: string, @Body() request: StartRecordingRequest): Promise<RecordingStateResponse> {
-    const consultation = await this.beginLiveCapture(id, request?.sessionId, (supersedeByDurableBinding) =>
-      this.consultationService.startRecording(id, { sttSessionId: request?.sessionId, supersedeByDurableBinding }),
-    );
+    const sessionId = request?.sessionId;
+    const consultation = await this.beginLiveCapture(id, sessionId ? [sessionId] : [], async (supersedeByDurableBinding) => {
+      const captureGroup = sessionId ? await this.groupOfSession(id, sessionId) : undefined;
+      return this.consultationService.startRecording(id, {
+        sttSessionId: sessionId,
+        supersedeByDurableBinding,
+        ...(captureGroup ? { captureGroup } : {}),
+      });
+    });
     return {
       consultationId: id,
       status: consultation.status ?? 'RECORDING',

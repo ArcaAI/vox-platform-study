@@ -199,6 +199,10 @@ export interface CaptureState {
   processing: ConsultationProcessing;
   encounterSeq: number;
   sessionId?: string;
+  /** TASK-1100 — the capture-group start echo (`CaptureGroupStartEcho`): the member sessions bound. Absent on a single-id start. */
+  sessionIds?: string[];
+  /** TASK-1100 — the capture group those sessions share. Absent on a single-id start. */
+  captureGroupId?: string;
   recording: boolean;
   paused: boolean;
   version: number;
