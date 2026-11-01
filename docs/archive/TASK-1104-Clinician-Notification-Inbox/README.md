@@ -1,5 +1,5 @@
 # TASK-1104 — Clinician notification inbox ("Case Note Ready")
-**Status:** In Progress · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-05 (2026-10-26) · **Stories:** US-39, US-40, US-41 (P0), US-25-AC4 (P1)
+**Status:** Completed · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-05 (2026-10-26) · **Stories:** US-39, US-40, US-41 (P0), US-25-AC4 (P1)
 
 ## Summary
 HOPE has a `Notification` table but only an admin CRUD surface and one producer (gate abandon), so a clinician cannot list, count or mark-read their own notifications, and nothing tells them a note is ready.
@@ -331,3 +331,4 @@ W1 implemented: Notification inbox columns + migration; inbox repository/service
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved.
 - 2026-11-01 — W1 L1 (`ee9f6a9bb`) + L2 (`e6db06186`) merged, plus orchestrator fix `0823e0ac9` (filter map). Deviations: inbox scopes live in `CONSULTATION_REALTIME_SCOPE_SOURCES` (TASK-1102 precedent; the boot surface audit rejects a new family); the service nulls `resourceSubscriptionId` after the factory (follow-up: fix the factory default); the producer reuses worker session kind `note-written-event`; SSE frames add `userId` for tenant-stream routing; retention soft-deletes per row (bounded; follow-up: `softDeleteOlderThan`).
 - 2026-11-01 — W1 review fixes merged (`task-1104/w1-fix` @ d1788cd2a): (1) MAJOR: the dedupe key is `note:<cid>:v<version>:s<seq>:<at>:<category>`, so a regenerated note notifies again while a re-delivered event still dedupes (trade-off: an AWAITING_REVIEW reason change writes a second NOTE_READY). (2) The 'read' SSE frame carries `read: boolean`, and a new 'expired' frame follows a retention sweep. (3) `metaData.data` (patientId) is stripped from every Notification sys-event. (4) Retention emits an ids-only ResourceDeleted per row plus an owner badge refresh.
+- 2026-11-01 — Owner confirmed closure. Status: Completed; README moved to docs/archive/.

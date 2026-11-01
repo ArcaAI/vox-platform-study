@@ -1,6 +1,6 @@
 # TASK-1103 — Consultation list, patient history and note versions for machine callers acting for a named clinician
 
-**Status:** In Progress · **Type:** feature (+ one bugfix) · **Branch:** `dev-2.3` · **Source:** ALaaS coverage gap G-04 (2026-10-26) · **Stories:** US-02, US-03 (P0)
+**Status:** Completed · **Type:** feature (+ one bugfix) · **Branch:** `dev-2.3` · **Source:** ALaaS coverage gap G-04 (2026-10-26) · **Stories:** US-02, US-03 (P0)
 
 ## Summary
 The ALaaS server (vox-node, service account) cannot build "View AI Data" or the revision drawer: `GET consultations`, patient history and the summary/context version routes declare no `svcScopes`, `list` and patient history are pinned to the JWT user, and vox-node has no list/versions methods.
@@ -298,3 +298,4 @@ review-fix lane (`task-1103/w2-fix`).
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved; this ticket runs in W2.
 - 2026-11-01 — W2 review-fix lane: P2002-safe tag upsert, summary-tag routes bound to their consultation, `noteSync` failure isolation, LIKE-escaped `q`, `doctorId`-ignored pin; Changelog / behaviour notes added under Implementation Summary.
 - 2026-11-01 — Implemented, reviewed and pushed to origin/dev-2.3 (ea7cc3c37). Awaiting owner closure.
+- 2026-11-01 — Owner confirmed closure. Status: Completed; README moved to docs/archive/.

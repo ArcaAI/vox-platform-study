@@ -1,6 +1,6 @@
 # TASK-1115 — Capture the clinician's name from the context payload when HOPE provisions or resolves the user
 
-**Status:** In Progress · **Type:** feature · **Branch:** `dev-2.3` · **Source:** owner, 2026-10-31 (split from TASK-1104 OD-2) · **Builds on:** TASK-950 (archived: `docs/archive/TASK-950-Context-Schema-User-Identity-Provisioning/`)
+**Status:** Completed · **Type:** feature · **Branch:** `dev-2.3` · **Source:** owner, 2026-10-31 (split from TASK-1104 OD-2) · **Builds on:** TASK-950 (archived: `docs/archive/TASK-950-Context-Schema-User-Identity-Provisioning/`)
 
 ## Summary
 ALaaS already sends the clinician's staff identifier in the context field a tenant marks as `userIdentity`; HOPE maps it to a `User` and provisions one when none exists (TASK-950). The owner now wants ALaaS to be able to send the clinician's NAME too, as a second, optional context field, and HOPE to keep it on the `UserProfile`.
@@ -168,3 +168,4 @@ Not done: an e2e T8 (no live identity-provisioning e2e harness was set up); the 
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved.
 - 2026-11-01 — Implemented, reviewed and pushed to origin/dev-2.3 (ea7cc3c37). Awaiting owner closure.
 - 2026-11-01 — T8 e2e `task-1115-clinician-name-capture.spec.ts` added and run live: 9/9 green (provision with name, fill-blank-only, admin name kept, U+200B / bidi / >200 refused with 400 and no echo, Malayalam ZWJ accepted, cross-tenant untouched). The spec temporarily pins a marker version of the ArcaAI schema (owner-approved) and restores the pin (verified: arcaai_consultation_scribe pinned v1).
+- 2026-11-01 — Owner confirmed closure. Status: Completed; README moved to docs/archive/.

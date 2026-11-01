@@ -1,5 +1,5 @@
 # TASK-1101 — Manual "Generate Summary" trigger mode (`consultation.summaryTrigger`)
-**Status:** In Progress · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-02 (2026-10-26) · **Stories:** US-23 (AC1, AC4, AC5, AC6); touches US-25
+**Status:** Completed · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-02 (2026-10-26) · **Stories:** US-23 (AC1, AC4, AC5, AC6); touches US-25
 
 ## Summary
 HOPE writes the note on every stop; ALaaS needs Stop to finalise only the transcript and the note to be written only on request (`POST consultations/:id/summary/async`).
@@ -325,3 +325,4 @@ W1 implemented: SummaryTriggerMode column + SYSTEM `manual` seed; resolver depar
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved.
 - 2026-11-01 — W1 L1 (`da6b7eadd`) + L2 (`e478a0382`) merged. Deviations accepted by the orchestrator: (1) consumers take the resolver as an optional last constructor argument and default to auto_on_stop when absent; a wiring test pins that all 7 consumer modules import `SummaryTriggerModule` (reviewer focus). (2) AC-11 trigger is stored on the RAW_SUMMARY ContextItem `metaData.generationTrigger = 'MANUAL_REQUEST'`, because SummaryMeta has no field for it and a schema change was out of scope; this satisfies 'summary metadata'. (3) A manual-mode batch upload also starts no note (pinned by a test).
 - 2026-11-01 — W1 review fixes merged (`task-1101/w1-fix` @ 41ea6f234): (1) MAJOR: a request during FINALIZING_TRANSCRIPT is now recorded as the BUG-412 pending note request and released on the state the late final writes; `heldForRequest` is IDLE only; the held-expired branch of `failGovernedRun` settles SUMMARIZING back to IDLE + TRANSCRIPT_READY. (2) Sandbox consultations are stamped `auto_on_stop` (source code-default) at creation. (3) `recordManualRequest` now runs before start/release; its versioned write still bumps the consultation version (documented). Console L5 (`4ca62fa02`) merged: department form 'Note generation trigger' field.
+- 2026-11-01 — Owner confirmed closure. Status: Completed; README moved to docs/archive/.

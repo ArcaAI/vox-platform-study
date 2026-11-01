@@ -1,6 +1,6 @@
 # TASK-1100 — Multi-microphone capture groups and Doctor/Patient speaker roles
 
-**Status:** In Progress · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-01 (2026-10-26) · **Stories:** US-06-AC3/AC4, US-17-AC4, US-22-AC2/AC3 (all P0)
+**Status:** Completed · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-01 (2026-10-26) · **Stories:** US-06-AC3/AC4, US-17-AC4, US-22-AC2/AC3 (all P0)
 
 ## Summary
 - Problem: HOPE has no speaker role. One consultation feeds ONE live STT session into one live-note stream, and the diarizer emits only anonymous `Speaker N`, so ALaaS cannot show "Doctor"/"Patient" turns or merge two microphones into one ordered transcript.
@@ -335,3 +335,4 @@ Follow-ups:
 - 2026-10-31 — Phase B plan refresh: citations re-verified against `dev-2.3` (HEAD `056723b92` at scout time; docs-only commits since), design deltas from OD-1..OD-7, layer order, TDD list, test-impact map, lane plan (L1..L8, waves W1..W5), stage-3 gates. Status stays Pending; implementation awaits the second approval gate.
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved.
 - 2026-11-01 — Implemented, reviewed and pushed to origin/dev-2.3 (ea7cc3c37). Awaiting owner closure.
+- 2026-11-01 — Owner confirmed closure. Status: Completed; README moved to docs/archive/.
