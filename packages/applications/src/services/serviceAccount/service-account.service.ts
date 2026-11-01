@@ -6,6 +6,7 @@ import {
   Logger,
   NotFoundException,
   Optional,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -331,7 +332,15 @@ export class ServiceAccountService extends BaseService {
       expiresAt: Date.now() + ttl * 1000,
     };
 
-    await this.cache.setex(`${TOKEN_KEY_PREFIX}${ServiceAccountService.hashToken(token)}`, ttl, JSON.stringify(stored));
+    const key = `${TOKEN_KEY_PREFIX}${ServiceAccountService.hashToken(token)}`;
+    await this.cache.setex(key, ttl, JSON.stringify(stored));
+    // The cache swallows write failures (and no-ops while disconnected), so a token is
+    // only issued once it can be read back. Answering 200 for an unstored token hands
+    // the caller a credential that is 401 on every use (TASK-1117).
+    if ((await this.cache.get(key)) === null) {
+      this.log.error({ message: 'service_account.token_not_persisted', clientId: account.clientId });
+      throw new ServiceUnavailableException('Service-account token store is unavailable; retry the exchange');
+    }
     await this.repository.touchLastUsedAt(account.id).catch(() => undefined);
 
     return { accessToken: token, tokenType: 'Bearer', expiresIn: ttl, scopes: account.scopes, tenantId: workingTenantId };

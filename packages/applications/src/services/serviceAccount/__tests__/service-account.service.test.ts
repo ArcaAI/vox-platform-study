@@ -17,7 +17,7 @@
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHmac } from 'crypto';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ServiceAccountService } from '../service-account.service';
 
 const SYSTEM_TENANT_ID = '00000000-0000-0000-0000-000000000000';
@@ -43,9 +43,13 @@ function makeService(cls: Record<string, unknown>, repoOverrides: Record<string,
   };
   const clsService = { get: vi.fn((k: string) => cls[k]), set: vi.fn() };
   const eventEmitter = { emit: vi.fn() };
+  // A real (in-memory) key space, so a token the exchange stored is a token it can read back.
+  const store = new Map<string, string>();
   const cache = {
-    get: vi.fn(async () => null),
-    setex: vi.fn(async () => undefined),
+    get: vi.fn(async (key: string): Promise<string | null> => store.get(key) ?? null),
+    setex: vi.fn(async (key: string, _ttl: number, value: string) => {
+      store.set(key, value);
+    }),
     del: vi.fn(async () => undefined),
     keys: vi.fn(async () => []),
     delMany: vi.fn(async () => undefined),
@@ -226,6 +230,63 @@ describe('ServiceAccountService.exchangeToken', () => {
       expect(account.secretVerifier).not.toContain(operatorSecret);
     },
   );
+
+  it('never issues a token it could not store: a cache that drops the write is a 503, not a 200 (TASK-1117)', async () => {
+    // `RedisCacheService.setex` is a silent no-op while disconnected — which is what it
+    // is during a gateway's shutdown drain window. The exchange used to answer 200 with
+    // that unstored token, and every request presenting it was then 401
+    // "Invalid or expired service-account token".
+    const secret = 'd'.repeat(64);
+    const { service } = makeService({});
+    const verifier = await service.computeSecretVerifier(secret);
+    const account = {
+      id: 'sa-drain',
+      clientId: 'hope_svc_drain',
+      tenantId: TENANT_A,
+      scopes: ['svc:admin:department:manage'],
+      superAdmin: false,
+      tokenTtlSeconds: 900,
+      secretVerifier: verifier,
+      previousSecretVerifier: null,
+      previousCredentialExpiresAt: null,
+      allowedTenantIds: null,
+      allowedIps: null,
+      isPlatformAccount: false,
+      isRotationOverlapActive: () => false,
+    };
+    const { service: svc, cache } = makeService({}, { findByClientId: vi.fn(async () => account) });
+    (cache.setex as ReturnType<typeof vi.fn>).mockImplementation(async () => undefined);
+
+    await expect(svc.exchangeToken({ clientId: 'hope_svc_drain', clientSecret: secret } as never, '1.2.3.4')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+  });
+
+  it('a token the exchange issued authenticates (the write and the read use the same key)', async () => {
+    const secret = 'e'.repeat(64);
+    const { service } = makeService({});
+    const verifier = await service.computeSecretVerifier(secret);
+    const account = {
+      id: 'sa-roundtrip',
+      clientId: 'hope_svc_roundtrip',
+      tenantId: TENANT_A,
+      scopes: ['svc:admin:department:manage'],
+      superAdmin: false,
+      tokenTtlSeconds: 900,
+      secretVerifier: verifier,
+      previousSecretVerifier: null,
+      previousCredentialExpiresAt: null,
+      allowedTenantIds: null,
+      allowedIps: null,
+      isPlatformAccount: false,
+      isRotationOverlapActive: () => false,
+    };
+    const { service: svc } = makeService({}, { findByClientId: vi.fn(async () => account) });
+
+    const { accessToken } = await svc.exchangeToken({ clientId: 'hope_svc_roundtrip', clientSecret: secret } as never, '1.2.3.4');
+
+    await expect(svc.authenticateByToken(accessToken)).resolves.toMatchObject({ id: 'sa-roundtrip', workingTenantId: TENANT_A });
+  });
 
   it('refuses a PLATFORM account presenting a working tenant outside its allow-list with 403 (test 15)', async () => {
     const secret = 'b'.repeat(64);
