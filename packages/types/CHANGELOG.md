@@ -1,5 +1,35 @@
 # @arcaai/types — Changelog
 
+## 5.2.0
+
+### Minor Changes
+
+- 3a04b74: BUG-066 — `SttWebSocketClient` no longer abandons a whole reconnect episode the first time `refreshTicket` throws. A transient failure (network down, a 5xx) spends that attempt and the next attempt of the same budget mints again; only a definitive refusal ends the episode at once. New option `WsReconnectOptions.isFatalRefreshError(error)` decides which is which; the default treats an error carrying `status` 401, 403 or 404 as definitive. `onReconnectFailed` no longer fires after an intentional `disconnect()` (a reconnect callback that was already running when the caller stopped), and a refresh that resolves after `disconnect()` opens no socket.
+
+  BUG-069 — `OpenSessionInput` gains an optional `previousConsultationIds?: string[]` (the earlier consultations a revisit draws on), forwarded unchanged on the `POST /consultations/open` body when set and absent from it when not.
+
+  BUG-066 wave-2 review — the default `isFatalRefreshError` also recognises the SDK's own `AgenticError` (status in `context.status`, or the `NOT_FOUND` / `FORBIDDEN` / `AUTHENTICATION_ERROR` code), so a 404 on a finalized session no longer retries every attempt. New `WsReconnectOptions.maxEpisodeMs`: no reconnect attempt starts at or after it (set it to the gateway's resume grace window). New `SttWebSocketClient.applyReconnectPolicy(policy)`, called by the SDK's own audio path with the stream-session response's new optional `reconnectPolicy`; every field is clamped to `STT_RECONNECT_POLICY_BOUNDS`. `@arcaai/types` exports `STT_RECONNECT_POLICY_BOUNDS`, `MAX_TIMER_DELAY_MS`, `clampSttReconnectPolicy` and `sttReconnectPolicyProblem`.
+
+- 019ef08: Manual summary trigger (TASK-1101): `TRANSCRIPT_READY_REASON` (`processingReason` `TRANSCRIPT_READY`: STOPPED, final transcript in, no note requested yet) and `isTranscriptReadyForNote(state)`. `isNoteReady` stays false for it, and the pre-4.x projection keeps it as `DRAINING`. `ConsultationLifecycleFields.summaryTrigger` (`ConsultationSummaryTrigger`: `mode` `manual` or `auto_on_stop`, plus `source`) and `CONSULTATION_NOT_STOPPED_CODE` for the 409 a manual-mode summary request gets while capture is live.
+- 2f0a1d2: Tiered personalization (TASK-1102): the document template and the writing style of a note are chosen per consultation by one tier chain (doctor, department, tenant, default), and a department has its own workflow set.
+
+  `@arcaai/vox-node`: `consultations.open` takes `documentTemplateSlug`; `handle.generateSummary({ documentTemplateSlug })` sets (string), clears (`null`) or keeps (absent) the sticky choice; `handle.documentTemplate()`, `.selectableDocumentTemplates()` and `.writingStyle()` read the resolution; `consultations.listWorkflows({ departmentId })` returns each workflow with `tier` and `isDefault`; the new `hope.documentTemplates` resource has `listSelectable()` and `preferences.list/get/set/clear` (a service account must name `clinicianUserId`: `ClinicianRequiredError`). `isPersonalizationError(e, code?)` narrows the new 400/403/409 codes. `GenerateSummaryRequest.template` and `dnaStyleId` are deprecated and ignored.
+
+  `@arcaai/vox`: `session.open` and `generateSummaryAsync` take `documentTemplateSlug`; new hooks `useDocumentTemplateResolution`, `useWritingStyleProvenance` and `useDocumentTemplatePreferences`; `useSelectableConsultationWorkflows({ departmentId })` exposes `tier`, `isDefault` and `defaultWorkflow`.
+
+  `@arcaai/types`: `TierResolvedFrom`, `TierResolvedVia`, `PersonalizationErrorCode` (+ `PERSONALIZATION_ERROR_CODES`), `ResolvedConsultationTemplateView`, `WritingStyleProvenance` and the selectable-template and binding shapes.
+
+  `@arcaai/vox`: `isPersonalizationError(e, code?)` reads the gateway code from `error.context.code` (`error.code` is the status bucket). `@arcaai/vox-node`: `isPersonalizationError` also recognises the local `ClinicianRequiredError`. `SelectableConsultationWorkflow.isTenantDefault` is `@deprecated` (use `isDefault`). DNA report and ingest types gain an optional `departmentId`.
+
+  Gateway behaviour changes:
+
+  - `POST consultations/open` has new 400s: `DEPARTMENT_NOT_ASSIGNED`, `DEPARTMENT_REQUIRED`, `WORKFLOW_NOT_IN_DEPARTMENT`, `TEMPLATE_NOT_SELECTABLE`.
+  - `PATCH consultations/:id` answers 409 `DEPARTMENT_FIXED_AT_OPEN` (and the department-change 400s): the department is fixed at open.
+  - Synchronous text generation now applies the tier writing style without a style id.
+  - Deprecated and ignored: `dnaStyleId` / `dna_writing_style_id` (summary, pre-summary, sync text), the legacy `template`, `isTenantDefault` on the workflow picker, and `Department.dnaWritingStylePromptId` (also on `DepartmentResponse`). See `docs/operations/deprecation-register.md` section TASK-1102.
+  - `GET consultations/workflows` now admits service accounts holding `svc:consultation:session:write`.
+  - New response fields: `scopeOverrides`, `departmentId` on DNA reports, `matchedDepartmentId`.
+
 ## 5.1.0
 
 No changes in this release.

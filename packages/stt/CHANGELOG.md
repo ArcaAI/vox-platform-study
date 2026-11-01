@@ -1,5 +1,11 @@
 # @arcaai/stt
 
+## 5.2.0
+
+### Patch Changes
+
+- @arcaai/room@5.2.0
+
 ## 5.1.0
 
 ### Patch Changes

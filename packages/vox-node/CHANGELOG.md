@@ -1,5 +1,54 @@
 # @arcaai/vox-node — Changelog
 
+## 5.2.0
+
+### Minor Changes
+
+- 95d9fb4: Multi-mic capture groups (TASK-1100): `hope.stt.createCaptureGroup(consultationId, [{ micId, speakerRole }])` opens one unmixed session per microphone under one `captureGroupId`; `ConsultationHandle#startGroup(sessionIds)` binds them with `POST :id/start { sessionIds }`; `RealtimeSttSocket#sendClock(captureMs?)` plus the opt-in `captureClock` option send the shared capture-clock frame; `setMetadata({ speaker_role })` is validated against `SpeakerRole` (TypeError). Transcripts carry `speakerRole`, `micId`, `captureGroupId`, `wallStartMs`, `wallEndMs`, `levelDbfs` when present. New exported types `CaptureGroup`, `CaptureGroupMemberInput` (barrel export pending).
+- 019ef08: Manual summary trigger (TASK-1101): `handle.summaryTrigger` (`{ mode, source }` or `null`), `handle.transcriptReady` and `handle.isAwaitingSummaryRequest()` (STOPPED + IDLE + `TRANSCRIPT_READY`: call `generateSummary()` to start the note; `generateSummary()` itself is unchanged). `generateSummary` while capture is live in `manual` mode is a 409 `CONSULTATION_NOT_STOPPED`; test it with `isConsultationNotStoppedError(e)` (a `ConflictError`). New exports `TRANSCRIPT_READY_REASON`, `isTranscriptReadyForNote`, `CONSULTATION_NOT_STOPPED_CODE`; `isNoteReady` stays false for `TRANSCRIPT_READY`.
+- 2f0a1d2: Tiered personalization (TASK-1102): the document template and the writing style of a note are chosen per consultation by one tier chain (doctor, department, tenant, default), and a department has its own workflow set.
+
+  `@arcaai/vox-node`: `consultations.open` takes `documentTemplateSlug`; `handle.generateSummary({ documentTemplateSlug })` sets (string), clears (`null`) or keeps (absent) the sticky choice; `handle.documentTemplate()`, `.selectableDocumentTemplates()` and `.writingStyle()` read the resolution; `consultations.listWorkflows({ departmentId })` returns each workflow with `tier` and `isDefault`; the new `hope.documentTemplates` resource has `listSelectable()` and `preferences.list/get/set/clear` (a service account must name `clinicianUserId`: `ClinicianRequiredError`). `isPersonalizationError(e, code?)` narrows the new 400/403/409 codes. `GenerateSummaryRequest.template` and `dnaStyleId` are deprecated and ignored.
+
+  `@arcaai/vox`: `session.open` and `generateSummaryAsync` take `documentTemplateSlug`; new hooks `useDocumentTemplateResolution`, `useWritingStyleProvenance` and `useDocumentTemplatePreferences`; `useSelectableConsultationWorkflows({ departmentId })` exposes `tier`, `isDefault` and `defaultWorkflow`.
+
+  `@arcaai/types`: `TierResolvedFrom`, `TierResolvedVia`, `PersonalizationErrorCode` (+ `PERSONALIZATION_ERROR_CODES`), `ResolvedConsultationTemplateView`, `WritingStyleProvenance` and the selectable-template and binding shapes.
+
+  `@arcaai/vox`: `isPersonalizationError(e, code?)` reads the gateway code from `error.context.code` (`error.code` is the status bucket). `@arcaai/vox-node`: `isPersonalizationError` also recognises the local `ClinicianRequiredError`. `SelectableConsultationWorkflow.isTenantDefault` is `@deprecated` (use `isDefault`). DNA report and ingest types gain an optional `departmentId`.
+
+  Gateway behaviour changes:
+
+  - `POST consultations/open` has new 400s: `DEPARTMENT_NOT_ASSIGNED`, `DEPARTMENT_REQUIRED`, `WORKFLOW_NOT_IN_DEPARTMENT`, `TEMPLATE_NOT_SELECTABLE`.
+  - `PATCH consultations/:id` answers 409 `DEPARTMENT_FIXED_AT_OPEN` (and the department-change 400s): the department is fixed at open.
+  - Synchronous text generation now applies the tier writing style without a style id.
+  - Deprecated and ignored: `dnaStyleId` / `dna_writing_style_id` (summary, pre-summary, sync text), the legacy `template`, `isTenantDefault` on the workflow picker, and `Department.dnaWritingStylePromptId` (also on `DepartmentResponse`). See `docs/operations/deprecation-register.md` section TASK-1102.
+  - `GET consultations/workflows` now admits service accounts holding `svc:consultation:session:write`.
+  - New response fields: `scopeOverrides`, `departmentId` on DNA reports, `matchedDepartmentId`.
+
+- bb1f126: Consultation list, patient history, note versions and EMR sync (TASK-1103).
+
+  `hope.consultations.list(options)` returns one offset page (`{ data, count, page, limit }`, rows carry `noteSync`), `iterate(options)` walks every page, `patientHistory(patientId, options)` / `iteratePatientHistory` read a patient's history for one clinician. Filters: `from`, `to`, `departmentId`, `status` (repeated), `processing`, `visitType`, `q`, `patientId`, `sort`, `page`, `limit` (at most 100). A service-account client must name `clinicianUserId` (`ClinicianRequiredError` locally). `contextVersions(id, itemId)` and `contextVersion(id, itemId, n)` read context-item versions.
+
+  `hope.consultations.summaries.versions(id, noteId)`, `version(id, noteId, n)` and `diff(id, noteId, from, to)` read a note's revisions; every version carries `externalSync[]`. `setExternalSync(id, noteId, versionNumber, { target, status, syncedAt, externalRef? })` records whether a version reached an EMR. New types: `ConsultationListItem`, `PaginatedConsultations`, `ListConsultationsQuery`, `PatientHistoryQuery`, `ContextItemVersionResponse`, `VersionDiffResponse`, `ExternalSyncEntry`, `SetExternalSyncRequest`, `ExternalSyncResponse`.
+
+  Requires the gateway routes of TASK-1103.
+
+- 13cf539: Clinician notification inbox (TASK-1104).
+
+  `@arcaai/vox-node`: new `hope.notifications` resource. `list(options)` returns one cursor page, `iterate(options)` is an async generator over every page, `unreadCount()` returns a number, `markRead(id, { read? })`, `markAllRead({ before?, category?, consultationId? })` returns how many rows changed. `subscribe([userId], handlers)` streams one clinician's frames (default `me`, bearer only) and `subscribeTenant(handlers)` streams the whole working tenant (service account only). Both streams are handler subscriptions with a required `onError`, ids and counters only, no replay (reload with `list({ since })` after a reconnect). A service-account client must name `clinicianUserId` on every owner-scoped call (`ClinicianRequiredError`). `ContextKindDeclaration.patientDisplay` types the new context-schema marker that lets a notification carry `patient.displayName`.
+
+  `@arcaai/vox`: new `useNotifications({ userId, read?, category?, consultationId?, limit?, live? })` returning `{ items, unread, hasMore, isLoading, error, streamStatus, refresh, loadMore, markRead, markAllRead }`, with live updates over the per-user stream (ticket scope `user_notifications:<userId>`) and cleanup on unmount. New `NOTIFICATION_ENDPOINTS` and `userNotificationsScopeFor`.
+
+  Requires the gateway routes under `notifications` (TASK-1104).
+
+- 9aa2ab9: Exclusive capture lock and stop is final (TASK-1105): `ConsultationHandle#start({ takeover: true })` takes the capture over from another live session; a start refused by the lock throws `CaptureHeldError` (409 `CONSULTATION_CAPTURE_HELD`, `error.holder` = `{ heldSince, leaseExpiresAt, credentialClass, heldByCaller, status }`) and a start on a stopped consultation throws `StopFinalError` (409 `CONSULTATION_STOP_FINAL`); both extend `ConflictError`. The handle exposes `captureHeld` and `capture`, follows `capture_taken_over` / `capture_released` lifecycle events, emits `capture-taken-over` and `capture-released`, and `applyLifecycleEvent(event)` folds an event you read elsewhere.
+
+  The 4409 `CAPTURE_TAKEN_OVER` socket close is surfaced and never auto-resumed: `RealtimeSttSocket`'s `close` event carries `takenOver`, and the handle sets `captureTakenOver` and emits `capture-socket-taken-over`.
+
+### Patch Changes
+
+- 9b8f6b5: `generateSummary({ outputLanguage })` no longer sends `outputLanguage`. The gateway never accepted the field: `@arcaai/vox-node` got a 400 from `POST consultations/:id/summary/async`, and `@arcaai/vox` sent it inside `options`, where it was ignored. The note is written in the tenant's configured output language (TASK-1001). The option stays in the types, marked `@deprecated`, so existing callers still compile. `summaries.generateAsync` also strips it from a raw request.
+
 ## 5.1.0
 
 ### Minor Changes

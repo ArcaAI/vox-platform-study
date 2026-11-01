@@ -1,5 +1,64 @@
 # @arcaai/vox — Changelog
 
+## 5.2.0
+
+### Minor Changes
+
+- 3a04b74: BUG-066 — `SttWebSocketClient` no longer abandons a whole reconnect episode the first time `refreshTicket` throws. A transient failure (network down, a 5xx) spends that attempt and the next attempt of the same budget mints again; only a definitive refusal ends the episode at once. New option `WsReconnectOptions.isFatalRefreshError(error)` decides which is which; the default treats an error carrying `status` 401, 403 or 404 as definitive. `onReconnectFailed` no longer fires after an intentional `disconnect()` (a reconnect callback that was already running when the caller stopped), and a refresh that resolves after `disconnect()` opens no socket.
+
+  BUG-069 — `OpenSessionInput` gains an optional `previousConsultationIds?: string[]` (the earlier consultations a revisit draws on), forwarded unchanged on the `POST /consultations/open` body when set and absent from it when not.
+
+  BUG-066 wave-2 review — the default `isFatalRefreshError` also recognises the SDK's own `AgenticError` (status in `context.status`, or the `NOT_FOUND` / `FORBIDDEN` / `AUTHENTICATION_ERROR` code), so a 404 on a finalized session no longer retries every attempt. New `WsReconnectOptions.maxEpisodeMs`: no reconnect attempt starts at or after it (set it to the gateway's resume grace window). New `SttWebSocketClient.applyReconnectPolicy(policy)`, called by the SDK's own audio path with the stream-session response's new optional `reconnectPolicy`; every field is clamped to `STT_RECONNECT_POLICY_BOUNDS`. `@arcaai/types` exports `STT_RECONNECT_POLICY_BOUNDS`, `MAX_TIMER_DELAY_MS`, `clampSttReconnectPolicy` and `sttReconnectPolicyProblem`.
+
+- 95d9fb4: Multi-mic capture groups (TASK-1100): `SttWebSocketClient#sendClock(captureMs?)` sends the capture-clock frame, `setMetadata({ speaker_role })` is validated against `SpeakerRole`, and `WsTranscriptResult` now carries `speakerRole`, `micId`, `captureGroupId`, `wallStartMs`, `wallEndMs`, `levelDbfs` (absent on ungrouped sessions).
+- 019ef08: Manual summary trigger (TASK-1101): `useConsultation()` exposes `summaryTrigger`, `transcriptReady` (STOPPED + IDLE + `TRANSCRIPT_READY`; `noteReady` stays false) and `canGenerateSummary` (STOPPED, not SUMMARIZING, not FINALIZING_TRANSCRIPT). `isConsultationNotStoppedError(e)` recognises the 409 `CONSULTATION_NOT_STOPPED` a manual-mode `generateSummary` gets before the stop. Also exports `TRANSCRIPT_READY_REASON` and `isTranscriptReadyForNote`.
+- 2f0a1d2: Tiered personalization (TASK-1102): the document template and the writing style of a note are chosen per consultation by one tier chain (doctor, department, tenant, default), and a department has its own workflow set.
+
+  `@arcaai/vox-node`: `consultations.open` takes `documentTemplateSlug`; `handle.generateSummary({ documentTemplateSlug })` sets (string), clears (`null`) or keeps (absent) the sticky choice; `handle.documentTemplate()`, `.selectableDocumentTemplates()` and `.writingStyle()` read the resolution; `consultations.listWorkflows({ departmentId })` returns each workflow with `tier` and `isDefault`; the new `hope.documentTemplates` resource has `listSelectable()` and `preferences.list/get/set/clear` (a service account must name `clinicianUserId`: `ClinicianRequiredError`). `isPersonalizationError(e, code?)` narrows the new 400/403/409 codes. `GenerateSummaryRequest.template` and `dnaStyleId` are deprecated and ignored.
+
+  `@arcaai/vox`: `session.open` and `generateSummaryAsync` take `documentTemplateSlug`; new hooks `useDocumentTemplateResolution`, `useWritingStyleProvenance` and `useDocumentTemplatePreferences`; `useSelectableConsultationWorkflows({ departmentId })` exposes `tier`, `isDefault` and `defaultWorkflow`.
+
+  `@arcaai/types`: `TierResolvedFrom`, `TierResolvedVia`, `PersonalizationErrorCode` (+ `PERSONALIZATION_ERROR_CODES`), `ResolvedConsultationTemplateView`, `WritingStyleProvenance` and the selectable-template and binding shapes.
+
+  `@arcaai/vox`: `isPersonalizationError(e, code?)` reads the gateway code from `error.context.code` (`error.code` is the status bucket). `@arcaai/vox-node`: `isPersonalizationError` also recognises the local `ClinicianRequiredError`. `SelectableConsultationWorkflow.isTenantDefault` is `@deprecated` (use `isDefault`). DNA report and ingest types gain an optional `departmentId`.
+
+  Gateway behaviour changes:
+
+  - `POST consultations/open` has new 400s: `DEPARTMENT_NOT_ASSIGNED`, `DEPARTMENT_REQUIRED`, `WORKFLOW_NOT_IN_DEPARTMENT`, `TEMPLATE_NOT_SELECTABLE`.
+  - `PATCH consultations/:id` answers 409 `DEPARTMENT_FIXED_AT_OPEN` (and the department-change 400s): the department is fixed at open.
+  - Synchronous text generation now applies the tier writing style without a style id.
+  - Deprecated and ignored: `dnaStyleId` / `dna_writing_style_id` (summary, pre-summary, sync text), the legacy `template`, `isTenantDefault` on the workflow picker, and `Department.dnaWritingStylePromptId` (also on `DepartmentResponse`). See `docs/operations/deprecation-register.md` section TASK-1102.
+  - `GET consultations/workflows` now admits service accounts holding `svc:consultation:session:write`.
+  - New response fields: `scopeOverrides`, `departmentId` on DNA reports, `matchedDepartmentId`.
+
+- bb1f126: Consultation list query matches the gateway (TASK-1103).
+
+  `ListConsultationsParams` gains `from`, `to`, `status` (sent as a repeated parameter), `processing`, `visitType`, `q` and `sort`. `doctorId` and `hasSummary` never worked (the gateway ignored them) and are marked `@deprecated` for one release; they are still sent when a caller passes them. `useArcaSummary().setExternalSync(contextItemId, versionNumber, input)` records an EMR-sync status on a note version, and `getSummaryHistory` versions carry `externalSync[]`. New `SUMMARY_ENDPOINTS.EXTERNAL_SYNC` and the `ExternalSyncEntry`, `ExternalSyncStatus`, `SetExternalSyncInput`, `ExternalSyncResponse` types.
+
+  Requires the gateway routes of TASK-1103.
+
+- 13cf539: Clinician notification inbox (TASK-1104).
+
+  `@arcaai/vox-node`: new `hope.notifications` resource. `list(options)` returns one cursor page, `iterate(options)` is an async generator over every page, `unreadCount()` returns a number, `markRead(id, { read? })`, `markAllRead({ before?, category?, consultationId? })` returns how many rows changed. `subscribe([userId], handlers)` streams one clinician's frames (default `me`, bearer only) and `subscribeTenant(handlers)` streams the whole working tenant (service account only). Both streams are handler subscriptions with a required `onError`, ids and counters only, no replay (reload with `list({ since })` after a reconnect). A service-account client must name `clinicianUserId` on every owner-scoped call (`ClinicianRequiredError`). `ContextKindDeclaration.patientDisplay` types the new context-schema marker that lets a notification carry `patient.displayName`.
+
+  `@arcaai/vox`: new `useNotifications({ userId, read?, category?, consultationId?, limit?, live? })` returning `{ items, unread, hasMore, isLoading, error, streamStatus, refresh, loadMore, markRead, markAllRead }`, with live updates over the per-user stream (ticket scope `user_notifications:<userId>`) and cleanup on unmount. New `NOTIFICATION_ENDPOINTS` and `userNotificationsScopeFor`.
+
+  Requires the gateway routes under `notifications` (TASK-1104).
+
+- 9aa2ab9: Exclusive capture lock and stop is final (TASK-1105): `useConsultation()` exposes `captureHeld`, `heldByCaller`, `captureHolder`, `captureTakenOver` and `canStart` (false while another session holds the capture), `start({ takeover: true })` takes the capture over, and `applyLifecycleEvent(event)` folds `capture_taken_over` / `capture_released`. A refused start rejects with the gateway error (`isCaptureHeldError(e)` / `isStopFinalError(e)`) after the opened audio is stopped; `isCaptureTakenOverClose(code, reason)` recognises the 4409 `CAPTURE_TAKEN_OVER` socket close.
+
+  A refused start now carries the 409 body on the error (`captureHolderOf(e)` returns the holder; `context.consultationStatus` for stop-final), and the 4409 socket close is not reconnected: `SttWebSocketClient.onCaptureTakenOver`, `SttConnectionState` gains `'taken_over'`, and `useConsultation().captureTakenOver` turns `true`.
+
+### Patch Changes
+
+- 9b8f6b5: `generateSummary({ outputLanguage })` no longer sends `outputLanguage`. The gateway never accepted the field: `@arcaai/vox-node` got a 400 from `POST consultations/:id/summary/async`, and `@arcaai/vox` sent it inside `options`, where it was ignored. The note is written in the tenant's configured output language (TASK-1001). The option stays in the types, marked `@deprecated`, so existing callers still compile. `summaries.generateAsync` also strips it from a raw request.
+- Updated dependencies [3a04b74]
+- Updated dependencies [019ef08]
+- Updated dependencies [2f0a1d2]
+  - @arcaai/types@5.2.0
+  - @arcaai/room@5.2.0
+  - @arcaai/stt@5.2.0
+
 ## 5.1.0
 
 ### Minor Changes
