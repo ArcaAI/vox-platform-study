@@ -105,8 +105,13 @@ export function useLiveAgentRun(slug: string | null): LiveAgentRun {
       const started = await startAgentRun(slug, body, signal);
       return new Promise<LiveRunOutcome>((resolve) => {
         const run: PendingRun = { slug, runId: started.runId, resolve, settling: false };
-        // A newer run supersedes an older one that never settled: it resolves as cancelled.
-        if (pending.current) void settle(pending.current, 'CANCELLED');
+        // A newer run supersedes an older one that never settled: it is cancelled on the gateway
+        // (review C-7 — not only locally, or it keeps running and billing) and resolves as cancelled.
+        const superseded = pending.current;
+        if (superseded && !superseded.settling) {
+          void cancelAgentRun(superseded.slug, superseded.runId).catch(() => undefined);
+          void settle(superseded, 'CANCELLED');
+        }
         pending.current = run;
         setRunId(started.runId);
         const cancel = () => void cancelAgentRun(slug, started.runId).catch(() => undefined);

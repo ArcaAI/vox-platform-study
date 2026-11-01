@@ -45,4 +45,19 @@ describe('useLiveAgentRun — review fixes', () => {
     result.current.retryStream();
     expect(traceStream.reconnect).toHaveBeenCalledTimes(1);
   });
+
+  it('a superseded run is cancelled on the gateway and resolves CANCELLED (C-7)', async () => {
+    const calls = runsFetch();
+    const { result } = renderHook(() => useLiveAgentRun('clinic-summarizer'));
+    let first: Promise<unknown> = Promise.resolve();
+    act(() => {
+      first = result.current.startLiveRun({ message: 'one' }, new AbortController().signal);
+    });
+    await waitFor(() => expect(result.current.runId).toBe('run_1'));
+    act(() => void result.current.startLiveRun({ message: 'two' }, new AbortController().signal));
+    await waitFor(() => expect(result.current.runId).toBe('run_2'));
+    await expect(first).resolves.toMatchObject({ runId: 'run_1', status: 'CANCELLED' });
+    await waitFor(() => expect(calls.some((call) => call.method === 'POST' && call.path === '/api/hope/agents/clinic-summarizer/runs/run_1/cancel')).toBe(true));
+    expect(calls.some((call) => call.path.endsWith('/runs/run_2/cancel'))).toBe(false);
+  });
 });
