@@ -51,9 +51,17 @@ describe('TASK-1100 — a capture-group member meters itself', () => {
   beforeEach(() => {
     httpService = { get: vi.fn(), post: vi.fn(), delete: vi.fn() };
     ledger = { recordUsage: vi.fn().mockResolvedValue({ outboxIds: ['o'], events: 1 }) };
+    // Stateful stand-in for the job row: createForStreamSession persists the group, complete returns it
+    // (the in-process map this used to rely on is gone — the row is the only carrier).
+    const rows = new Map<string, { captureGroupId?: string | null; micId?: string | null }>();
     jobs = {
-      createForStreamSession: vi.fn().mockResolvedValue({ id: 'job-1' }),
-      completeStreamSessionJob: vi.fn().mockResolvedValue({ jobId: 'job-1', resolvedSpec: resolvedSpec(), servedBy: null, alreadyCompleted: false }),
+      createForStreamSession: vi.fn(async (input: any) => {
+        rows.set(input.streamSessionId, { captureGroupId: input.captureGroupId ?? null, micId: input.micId ?? null });
+        return { id: 'job-1' };
+      }),
+      completeStreamSessionJob: vi.fn(async (sid: string) => ({
+        jobId: 'job-1', resolvedSpec: resolvedSpec(), servedBy: null, alreadyCompleted: false, ...(rows.get(sid) ?? {}),
+      })),
     };
     httpService.post.mockImplementation((_url: string, body: any) => of({ status: 201, data: { session_id: body.session_id, status: 'active' } }));
   });

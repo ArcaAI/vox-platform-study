@@ -182,7 +182,15 @@ export class TranscriptionJobService extends BaseService implements ITranscripti
     // a session its own principal opened; a row with no owner (no principal) is never bindable.
     const owner = new RunPrincipalAccessService(this.clsService).currentPrincipal();
     const job = TranscriptionJobFactory.CreateTranscriptionJob({
-      ...(owner ? { metaData: { [STREAM_SESSION_OWNER_KEY]: owner } } : {}),
+      ...(owner || input.captureGroupId
+        ? {
+            metaData: {
+              ...(owner ? { [STREAM_SESSION_OWNER_KEY]: owner } : {}),
+              // TASK-1100 — durable carrier of the capture-group membership (teardown may run on another pod).
+              ...(input.captureGroupId ? { captureGroupId: input.captureGroupId, ...(input.micId ? { micId: input.micId } : {}) } : {}),
+            },
+          }
+        : {}),
       tenantId: input.tenantId,
       jobType: TranscriptionJobType.STREAMING,
       streamSessionId: input.streamSessionId,
@@ -238,6 +246,9 @@ export class TranscriptionJobService extends BaseService implements ITranscripti
     if (!job) return null;
 
     const resolvedSpec = job.resolvedSpec ?? null;
+    const meta = (job.metaData ?? {}) as Record<string, unknown>;
+    const captureGroupId = typeof meta.captureGroupId === 'string' ? meta.captureGroupId : null;
+    const micId = typeof meta.micId === 'string' ? meta.micId : null;
     // TASK-1092 X7 — a row an earlier STT-gone verdict FAILED is reopened by a real teardown summary:
     // the summary is measured proof the session ended cleanly, the verdict was inferred from an
     // absence. Any other terminal state (a different error code, COMPLETED) stands.
@@ -246,7 +257,7 @@ export class TranscriptionJobService extends BaseService implements ITranscripti
       // Already closed by whichever teardown path got here first. Hand back what
       // the row records so the caller can still stamp its usage rows, but write
       // nothing — a second completion would only move `updatedAt`.
-      return { jobId: job.id, resolvedSpec, servedBy: (job.servedBy as unknown as ServedBy | null) ?? null, alreadyCompleted: true };
+      return { jobId: job.id, resolvedSpec, servedBy: (job.servedBy as unknown as ServedBy | null) ?? null, alreadyCompleted: true, captureGroupId, micId };
     }
 
     const servedBy = resolveServedBy(resolvedSpec, input.engine);
@@ -275,7 +286,7 @@ export class TranscriptionJobService extends BaseService implements ITranscripti
       data: { status: TranscriptionJobStatus.COMPLETED, streamSessionId },
     });
 
-    return { jobId: job.id, resolvedSpec, servedBy, alreadyCompleted: false };
+    return { jobId: job.id, resolvedSpec, servedBy, alreadyCompleted: false, captureGroupId, micId };
   }
 
   /**
