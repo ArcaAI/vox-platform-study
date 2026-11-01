@@ -556,8 +556,9 @@ export interface AudioStartOptions {
  *                           {@link ActivePipelineInfo.isFallback}; this value is
  *                           the momentary switch acknowledgement.
  *   - `error`             — reconnection budget exhausted; the session is gone.
+ *   - `taken_over`        — TASK-1105: another session took the capture over (4409); NOT reconnected.
  */
-export type SttConnectionState = 'connected' | 'reconnecting' | 'switched_fallback' | 'error';
+export type SttConnectionState = 'connected' | 'reconnecting' | 'switched_fallback' | 'error' | 'taken_over';
 
 /** The ASR pipeline the live streaming session is currently transcribing on. */
 export interface ActivePipelineInfo {

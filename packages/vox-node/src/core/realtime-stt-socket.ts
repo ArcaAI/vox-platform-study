@@ -38,6 +38,7 @@
  */
 
 import { SocketUnavailableError } from './errors';
+import { CAPTURE_TAKEN_OVER_CLOSE_CODE } from '../types/consultation-lifecycle';
 import { SPEAKER_ROLES, SPEAKER_ROLE_METADATA_KEY, isSpeakerRole } from '../types/stt';
 import type {
   SttClockFrame,
@@ -76,6 +77,11 @@ export interface RealtimeSttCloseEvent {
   requested: boolean;
   /** `true` when an automatic resume is about to be attempted. */
   resuming: boolean;
+  /**
+   * TASK-1105: `true` when the gateway closed this socket with 4409 `CAPTURE_TAKEN_OVER` because another session
+   * took the capture over. Never auto-resumed: resuming would steal the capture back. Stop streaming.
+   */
+  takenOver: boolean;
 }
 
 /** The event map. Every payload is the decoded server frame, verbatim. */
@@ -430,14 +436,14 @@ export class RealtimeSttSocket {
    * own close must not wedge a caller's shutdown path.
    */
   waitForClosed(timeoutMs = DEFAULT_FINALIZE_TIMEOUT_MS): Promise<RealtimeSttCloseEvent> {
-    if (!this.socket) return Promise.resolve({ requested: this.requestedClose, resuming: false });
+    if (!this.socket) return Promise.resolve({ requested: this.requestedClose, resuming: false, takenOver: false });
     return new Promise<RealtimeSttCloseEvent>((resolve) => {
       let settled = false;
       const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
         unsub();
-        resolve({ requested: this.requestedClose, resuming: false });
+        resolve({ requested: this.requestedClose, resuming: false, takenOver: false });
       }, timeoutMs);
       const unsub = this.on('close', (event) => {
         if (settled) return;
@@ -615,8 +621,9 @@ export class RealtimeSttSocket {
       this.socket = null;
       this.closingSocket = null;
       this.stopClockTimer();
-      const resuming = this.shouldAutoResume();
-      this.emit('close', { code: event?.code, requested: this.requestedClose, resuming });
+      const takenOver = event?.code === CAPTURE_TAKEN_OVER_CLOSE_CODE;
+      const resuming = !takenOver && this.shouldAutoResume();
+      this.emit('close', { code: event?.code, requested: this.requestedClose, resuming, takenOver });
       if (resuming) void this.autoResume();
     }) as (event: never) => void);
   }

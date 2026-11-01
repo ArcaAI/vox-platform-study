@@ -132,6 +132,21 @@ function evaluationIdsOfBody(body: unknown): string[] {
 }
 
 /**
+ * TASK-1105: lift the 409 capture-lock body into `context` — `code`, and for `CONSULTATION_CAPTURE_HELD` the `holder`
+ * (so `captureHolderOf` works), for `CONSULTATION_STOP_FINAL` the consultation `status` as `consultationStatus`
+ * (`context.status` stays the HTTP status). Every other response keeps its context untouched.
+ */
+function withCaptureLockBody(status: number, bodyCode: string | undefined, context: Record<string, unknown>, body: unknown): Record<string, unknown> {
+  if (status !== 409 || !isRecord(body)) return context;
+  if (bodyCode !== 'CONSULTATION_CAPTURE_HELD' && bodyCode !== 'CONSULTATION_STOP_FINAL') return context;
+  const enriched: Record<string, unknown> = { ...context };
+  if (enriched.code === undefined) enriched.code = bodyCode;
+  if (bodyCode === 'CONSULTATION_CAPTURE_HELD' && isRecord(body.holder)) enriched.holder = body.holder;
+  if (bodyCode === 'CONSULTATION_STOP_FINAL' && typeof body.status === 'string') enriched.consultationStatus = body.status;
+  return enriched;
+}
+
+/**
  * Build the error for a non-2xx response: a typed guardrail error for the 422 block / the retryable 503, else a plain
  * {@link AgenticError}. `context` gains `guardrailNotice` / `guardrailEvaluationIds`, and the legacy `error_code` is
  * lifted to `context.code` when the body carried no `code`.
@@ -153,7 +168,7 @@ export function buildHttpError(
   const isEgress =
     status === 503 && (bodyCode === EGRESS_REDACTION_UNAVAILABLE_CODE || notice?.messageKey === 'guardrail.blocked.redaction_unavailable');
   const isHold = status === 503 && notice !== undefined;
-  if (!isBlock && !isEgress && !isHold) return new AgenticError(code, message, { context });
+  if (!isBlock && !isEgress && !isHold) return new AgenticError(code, message, { context: withCaptureLockBody(status, bodyCode, context, body) });
 
   const enriched: Record<string, unknown> = { ...context };
   if (notice !== undefined) enriched.guardrailNotice = notice;

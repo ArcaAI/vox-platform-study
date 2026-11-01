@@ -29,6 +29,7 @@ vi.mock('../SttWebSocketClient', () => ({
     onReconnect() {}
     onReconnected() {}
     onReconnectFailed() {}
+    onCaptureTakenOver() {}
     onGap() {}
     onStatus() {}
   },

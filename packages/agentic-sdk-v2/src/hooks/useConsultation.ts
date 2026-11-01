@@ -17,7 +17,9 @@ import type {
   GuardrailApproveResponseAdditions,
   GuardrailHoldResolution,
   GuardrailNotice,
+  CaptureHeldHolder,
   ConsultationSummaryTrigger,
+  LifecycleEvent,
   StopResult,
 } from '@arcaai/types';
 import { useAgenticStore } from '../store';
@@ -27,6 +29,7 @@ import { useArcaSummary } from './useArcaSummary';
 import { CONSULTATION_ENDPOINTS, LIFECYCLE_HEADER } from '../core/constants';
 import { ifMatchFor, toOccError } from '../utils/occ';
 import { generateIdempotencyKey } from '../utils/idempotency';
+import { captureHolderOf, isCaptureHeldError, isStopFinalError } from '../core/capture-lock';
 import { isGuardrailHoldReason, mergeGuardrailNotices } from '../core/guardrail';
 import { toLifecycleState } from '../types/consultation';
 import type { Consultation, ConsultationLifecycleStatus, ConsultationProcessingState } from '../types/consultation';
@@ -46,7 +49,13 @@ export interface UseConsultationOptions {
   maxRetries?: number;
 }
 
-export type ConsultationStartOptions = AudioStartOptions;
+export type ConsultationStartOptions = AudioStartOptions & {
+  /**
+   * TASK-1105 — take the capture over from another live session holding the consultation's exclusive capture.
+   * Without it such a start rejects with a `CONSULTATION_CAPTURE_HELD` error ({@link isCaptureHeldError}).
+   */
+  takeover?: boolean;
+};
 
 export interface ConsultationGenerateSummaryOptions {
   /** Regenerate only these sections; the others are preserved. */
@@ -124,6 +133,21 @@ export interface UseConsultationReturn {
    * (feed it the `guardrailNotices` of a run or a generate result).
    */
   guardrailNotices: readonly GuardrailNotice[];
+  /**
+   * TASK-1105: a live capture lease is held on the consultation. `undefined` while the tenant's exclusive capture
+   * is off. Follows the consultation row (`capture`), start refusals and {@link applyLifecycleEvent}.
+   */
+  captureHeld: boolean | undefined;
+  /** TASK-1105: the lease is held by this caller's own credential (another tab). `undefined` when unknown. */
+  heldByCaller: boolean | undefined;
+  /** TASK-1105: who holds the capture, as the last `CONSULTATION_CAPTURE_HELD` refusal described it; `null` when none. */
+  captureHolder: CaptureHeldHolder | null;
+  /** TASK-1105: another session took this consultation's capture over (`capture_taken_over`); show "capture taken over", not a generic error. */
+  captureTakenOver: boolean;
+  /** TASK-1105: "Start" is allowed — false while someone else holds the capture. Offer a takeover instead (`start({ takeover: true })`). */
+  canStart: boolean;
+  /** TASK-1105: fold a `capture_taken_over` / `capture_released` lifecycle event (or any lifecycle frame carrying `captureHeld`). */
+  applyLifecycleEvent: (event: LifecycleEvent) => void;
   isCapturing: boolean;
   level: number;
   segments: TranscriptSegment[];
@@ -168,6 +192,14 @@ interface LifecycleOverlay {
   processing: ConsultationProcessingState;
   processingReason: string | null;
   version?: number;
+}
+
+interface CaptureOverlay {
+  consultationId: string;
+  captureHeld?: boolean;
+  heldByCaller?: boolean;
+  holder?: CaptureHeldHolder;
+  takenOver?: boolean;
 }
 
 interface StreamingControl {
@@ -272,9 +304,11 @@ export function useConsultation(opts: UseConsultationOptions = {}): UseConsultat
   const overlayRef = useRef<LifecycleOverlay | null>(null);
   overlayRef.current = overlay;
   const [commandError, setCommandError] = useState<Error | null>(null);
+  const [captureOverlay, setCaptureOverlay] = useState<CaptureOverlay | null>(null);
 
   useEffect(() => {
     setOverlay((current) => (current && current.consultationId !== consultationId ? null : current));
+    setCaptureOverlay((current) => (current && current.consultationId !== consultationId ? null : current));
   }, [consultationId]);
 
   const consultationReason = (consultation as { processingReason?: string | null } | null)?.processingReason;
@@ -293,6 +327,14 @@ export function useConsultation(opts: UseConsultationOptions = {}): UseConsultat
   const transcriptReady = isTranscriptReadyForNote({ status, processing, processingReason });
   const canGenerateSummary = status === 'STOPPED' && processing !== 'SUMMARIZING' && processing !== 'FINALIZING_TRANSCRIPT';
   const summaryTrigger = (consultation as { summaryTrigger?: ConsultationSummaryTrigger | null } | null)?.summaryTrigger ?? null;
+
+  const rowCapture = (consultation as { capture?: { held: boolean; heldByCaller?: boolean } } | null)?.capture;
+  const cap = captureOverlay && captureOverlay.consultationId === consultationId ? captureOverlay : null;
+  const captureHeld = cap?.captureHeld ?? rowCapture?.held;
+  const heldByCaller = cap?.heldByCaller ?? (cap?.captureHeld !== undefined ? undefined : rowCapture?.heldByCaller);
+  const captureHolder = cap?.holder ?? null;
+  const captureTakenOver = cap?.takenOver === true || audio.sttConnectionState === 'taken_over';
+  const canStart = !(captureHeld === true && heldByCaller !== true);
 
   // Guardrail notices of THIS consultation, deduplicated by noticeId; cleared when another consultation is opened.
   const [noticeState, setNoticeState] = useState<{ consultationId: string | null; notices: readonly GuardrailNotice[] }>({
@@ -345,17 +387,53 @@ export function useConsultation(opts: UseConsultationOptions = {}): UseConsultat
       const { id } = requireContext();
       setCommandError(null);
       const manager = streaming();
+      const { takeover, ...audioOptions } = options ?? {};
       if (status === 'PAUSED' && audio.isCapturing && manager?.resumeCapture) {
         manager.resumeCapture();
       } else {
-        await audio.start(options);
+        await audio.start(options === undefined ? undefined : audioOptions);
       }
       const sessionId = streaming()?.getSessionId() ?? undefined;
-      const state = await command<CaptureState>(CONSULTATION_ENDPOINTS.START, sessionId ? { sessionId } : {});
-      remember(id, state);
-      return state;
+      const body: Record<string, unknown> = sessionId ? { sessionId } : {};
+      if (takeover) body.takeover = true;
+      try {
+        const state = await command<CaptureState>(CONSULTATION_ENDPOINTS.START, body);
+        remember(id, state);
+        setCaptureOverlay(
+          typeof state.captureHeld === 'boolean'
+            ? { consultationId: id, captureHeld: state.captureHeld, heldByCaller: state.captureHeld ? true : undefined }
+            : null,
+        );
+        return state;
+      } catch (error) {
+        // The refused start already opened the microphone and an STT session; release them.
+        if (isCaptureHeldError(error) || isStopFinalError(error)) {
+          await audio.stop().catch(() => undefined);
+          if (isCaptureHeldError(error)) {
+            const holder = captureHolderOf(error);
+            setCaptureOverlay({ consultationId: id, captureHeld: true, heldByCaller: holder?.heldByCaller, holder });
+          }
+        }
+        throw error;
+      }
     },
     [requireContext, streaming, status, audio, command, remember],
+  );
+
+  const applyLifecycleEvent = useCallback(
+    (event: LifecycleEvent): void => {
+      if (consultationId !== null && event.consultationId !== consultationId) return;
+      const id = event.consultationId;
+      remember(id, { status: event.status, processing: event.processing, processingReason: event.processingReason ?? null, version: event.version });
+      if (event.type === 'capture_taken_over') {
+        setCaptureOverlay({ consultationId: id, captureHeld: event.captureHeld ?? true, takenOver: true });
+      } else if (event.type === 'capture_released') {
+        setCaptureOverlay({ consultationId: id, captureHeld: event.captureHeld ?? false });
+      } else if (typeof event.captureHeld === 'boolean') {
+        setCaptureOverlay((current) => ({ ...(current?.consultationId === id ? current : {}), consultationId: id, captureHeld: event.captureHeld }));
+      }
+    },
+    [consultationId, remember],
   );
 
   const pause = useCallback(async (): Promise<CaptureState> => {
@@ -616,6 +694,12 @@ export function useConsultation(opts: UseConsultationOptions = {}): UseConsultat
       canGenerateSummary,
       onGuardrailHold,
       guardrailNotices,
+      captureHeld,
+      heldByCaller,
+      captureHolder,
+      captureTakenOver,
+      canStart,
+      applyLifecycleEvent,
       isCapturing: audio.isCapturing,
       level: audio.level,
       segments: audio.transcriptSegments,
@@ -647,6 +731,12 @@ export function useConsultation(opts: UseConsultationOptions = {}): UseConsultat
       canGenerateSummary,
       onGuardrailHold,
       guardrailNotices,
+      captureHeld,
+      heldByCaller,
+      captureHolder,
+      captureTakenOver,
+      canStart,
+      applyLifecycleEvent,
       audio.isCapturing,
       audio.level,
       audio.transcriptSegments,

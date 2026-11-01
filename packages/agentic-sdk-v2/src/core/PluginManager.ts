@@ -598,6 +598,8 @@ export class PluginManager {
     wsClient.onReconnect(() => this.callbacks.onSttConnectionState?.('reconnecting'));
     wsClient.onReconnected(() => this.callbacks.onSttConnectionState?.('connected'));
     wsClient.onReconnectFailed(() => this.callbacks.onSttConnectionState?.('error'));
+    // TASK-1105 — the gateway closed this socket 4409 because another session took the capture over.
+    wsClient.onCaptureTakenOver(() => this.callbacks.onSttConnectionState?.('taken_over'));
     // TASK-985 M-43 — route the gateway's `gap` frame out. Note these
     // reconnect registrations are ADDITIVE now (see `SttWebSocketClient`): the
     // STT provider registers its own reconnect listeners for the ring buffer on

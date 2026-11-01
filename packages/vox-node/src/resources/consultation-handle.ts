@@ -41,6 +41,7 @@ import type {
   CaptureHandle,
   CaptureState,
   CaptureStateName,
+  ConsultationCaptureView,
   CloseOptions,
   ConsultationActivityPage,
   ConsultationLifecycleFields,
@@ -62,7 +63,7 @@ import type {
   StopResult,
   ConsultationHandleCallOptions,
 } from '../types/consultation-lifecycle';
-import { isTranscriptReadyForNote } from '../types/consultation-lifecycle';
+import { CAPTURE_TAKEN_OVER_CLOSE_CODE, isTranscriptReadyForNote } from '../types/consultation-lifecycle';
 import type {
   GuardrailApproveRequestAdditions,
   GuardrailApproveResponseAdditions,
@@ -133,6 +134,12 @@ export interface ConsultationHandleEvents {
    * {@link ConsultationHandle.guardrailNotices}.
    */
   'guardrail-notice': GuardrailNotice;
+  /** TASK-1105: another session took this consultation's capture over (`capture_taken_over`). If it was yours, stop streaming. */
+  'capture-taken-over': LifecycleEvent;
+  /** TASK-1105: the capture lease was released (`capture_released`). */
+  'capture-released': LifecycleEvent;
+  /** TASK-1105: the live capture socket was closed by the gateway with 4409 `CAPTURE_TAKEN_OVER`. Stop streaming; it is not resumed. */
+  'capture-socket-taken-over': { code: number };
   /** Anything that went wrong on the socket or the event stream. */
   error: unknown;
 }
@@ -225,12 +232,17 @@ type MutableState = {
   processingReason?: string | null;
   version: number | undefined;
   summaryTrigger: ConsultationSummaryTrigger | null;
+  captureHeld: boolean | undefined;
+  capture: ConsultationCaptureView | undefined;
+  captureTakenOver: boolean;
 };
 
 // Merge the open response's fields onto the class type so `handle.patientId` etc. type-check.
 // `status`, `processing` and `version` are declared on the class because they move.
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging -- intentional: the constructor copies the open response's fields onto the instance, and this merge is how they are typed
-export interface ConsultationHandle extends Readonly<Omit<ConsultationOpenResult, 'status' | 'processing' | 'version' | 'summaryTrigger'>> {}
+export interface ConsultationHandle extends Readonly<
+  Omit<ConsultationOpenResult, 'status' | 'processing' | 'version' | 'summaryTrigger' | 'capture'>
+> {}
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- see the interface above
 export class ConsultationHandle {
@@ -250,6 +262,17 @@ export class ConsultationHandle {
    * `null` when the gateway reports none.
    */
   readonly summaryTrigger!: ConsultationSummaryTrigger | null;
+  /**
+   * TASK-1105: whether a live capture lease is held on the consultation. `undefined` while the tenant's
+   * exclusive capture is off (the gateway then reports nothing). Follows the open result, command
+   * responses and lifecycle events. Disable "Start" when this is `true` and {@link capture}`.heldByCaller`
+   * is not `true`; a start while held is a {@link CaptureHeldError} unless `takeover: true`.
+   */
+  readonly captureHeld!: boolean | undefined;
+  /** TASK-1105: the lease as the gateway last described it (`heldSince`, `leaseExpiresAt`, `heldByCaller`). */
+  readonly capture!: ConsultationCaptureView | undefined;
+  /** TASK-1105: `true` once the gateway closed this handle's capture socket with 4409 `CAPTURE_TAKEN_OVER` (another session took over). */
+  readonly captureTakenOver!: boolean;
 
   readonly #deps: ConsultationHandleDeps;
   readonly #transport: Transport;
@@ -281,6 +304,9 @@ export class ConsultationHandle {
     state.processing = open.lifecycle?.processing ?? open.processing ?? 'IDLE';
     state.version = open.version;
     state.summaryTrigger = open.summaryTrigger ?? null;
+    state.capture = open.capture;
+    state.captureHeld = open.capture?.held ?? undefined;
+    state.captureTakenOver = false;
   }
 
   #state(): MutableState {
@@ -296,9 +322,18 @@ export class ConsultationHandle {
     response: Partial<ConsultationState> & {
       lifecycle?: { status: ConsultationLifecycleStatus; processing: ConsultationProcessing };
       status?: string;
+      captureHeld?: boolean;
+      capture?: ConsultationCaptureView;
     },
   ): void {
     const state = this.#state();
+    if (response.capture) {
+      state.capture = response.capture;
+      state.captureHeld = response.capture.held;
+    } else if (typeof response.captureHeld === 'boolean') {
+      state.captureHeld = response.captureHeld;
+      if (state.capture) state.capture = { ...state.capture, held: response.captureHeld };
+    }
     const status = response.lifecycle?.status ?? response.status;
     if (status) state.status = status as ConsultationLifecycleStatus;
     const processing = response.lifecycle?.processing ?? response.processing;
@@ -360,6 +395,25 @@ export class ConsultationHandle {
     }
   }
 
+  /**
+   * Fold one lifecycle event into the handle and emit it: `status` for every event, plus
+   * `capture-taken-over` / `capture-released` for the two TASK-1105 capture events. The handle calls this for
+   * its own event stream; call it yourself for events you read elsewhere (webhook-free, state-only frames).
+   */
+  applyLifecycleEvent(event: LifecycleEvent): void {
+    this.#apply({
+      status: event.status,
+      processing: event.processing,
+      processingReason: event.processingReason,
+      version: event.version,
+      captureHeld: event.captureHeld,
+    });
+    this.#emit('status', event);
+    if (event.type === 'capture_taken_over') this.#emit('capture-taken-over', event);
+    else if (event.type === 'capture_released') this.#emit('capture-released', event);
+    if (isGuardrailHoldReason(event.processingReason)) void this.#deliverHoldNotices();
+  }
+
   #openEvents(): void {
     if (this.#events || this.#disposed) return;
     const handle = subscribeToSse(
@@ -378,9 +432,7 @@ export class ConsultationHandle {
           if (event.seq <= this.#eventsSince) return;
           this.#eventsSince = event.seq;
           this.#eventsIdle = 0;
-          this.#apply({ status: event.status, processing: event.processing, processingReason: event.processingReason, version: event.version });
-          this.#emit('status', event);
-          if (isGuardrailHoldReason(event.processingReason)) void this.#deliverHoldNotices();
+          this.applyLifecycleEvent(event);
         },
       },
       {
@@ -424,6 +476,7 @@ export class ConsultationHandle {
     this.#detachSocket(false);
     this.#socket = socket;
     this.#pauseExpired = false;
+    this.#state().captureTakenOver = false;
     this.#socketOffs = [
       socket.on('transcript', (t) => this.#emit('transcript', t)),
       socket.on('status', (s) => {
@@ -434,6 +487,11 @@ export class ConsultationHandle {
         this.#emit('capture-state', { state: name, sessionId: extra.sessionId, audioOffsetMs: extra.audioOffsetMs });
       }),
       socket.on('error', (e) => this.#emit('error', e)),
+      socket.on('close', (e) => {
+        if (!e.takenOver) return;
+        this.#state().captureTakenOver = true;
+        this.#emit('capture-socket-taken-over', { code: e.code ?? CAPTURE_TAKEN_OVER_CLOSE_CODE });
+      }),
     ];
   }
 
@@ -460,6 +518,11 @@ export class ConsultationHandle {
    *
    * Consent for AI documentation is checked by the gateway: a patient without it is a 409 here.
    *
+   * @throws CaptureHeldError — 409 `CONSULTATION_CAPTURE_HELD` (TASK-1105): another live holder has the
+   * capture; `error.holder` describes it. Retry with `takeover: true` to take it over. The STT session this
+   * call opened is closed first.
+   * @throws StopFinalError — 409 `CONSULTATION_STOP_FINAL` (TASK-1105): the consultation was stopped and the
+   * tenant made stop final.
    * @throws ConflictError — 409 `CONSULTATION_NOT_RECORDABLE`, `STT_SESSION_NOT_ACTIVE` or
    * `CONSULTATION_TRANSITION_ILLEGAL`.
    */
@@ -486,7 +549,7 @@ export class ConsultationHandle {
         // On a connection that stayed up the capture needs the resume frame; a fresh connect
         // re-handshakes instead and has nothing to resume.
         if (wasConnected) sendControl(existing, { type: 'resume-capture' });
-        const state = await this.#startCommand(existing.sessionId, signal);
+        const state = await this.#startCommand(existing.sessionId, signal, options.takeover);
         return this.#captureHandle(existing, state, true);
       }
     }
@@ -497,7 +560,7 @@ export class ConsultationHandle {
     const session = await this.#deps.stt.createStreamSession(request, { signal });
     let state: CaptureState;
     try {
-      state = await this.#startCommand(session.sessionId, signal);
+      state = await this.#startCommand(session.sessionId, signal, options.takeover);
     } catch (error) {
       await this.#deps.stt.closeStreamSession?.(session.sessionId).catch(() => undefined);
       throw error;
@@ -584,11 +647,11 @@ export class ConsultationHandle {
     };
   }
 
-  async #startCommand(sessionId: string, signal?: AbortSignal): Promise<CaptureState> {
+  async #startCommand(sessionId: string, signal?: AbortSignal, takeover?: boolean): Promise<CaptureState> {
     const state = await this.#transport.request<CaptureState>({
       method: 'POST',
       path: this.#path('/start'),
-      body: { sessionId },
+      body: takeover ? { sessionId, takeover: true } : { sessionId },
       signal,
     });
     this.#lastCapture = state;
@@ -896,7 +959,12 @@ export class ConsultationHandle {
     throw lastError;
   }
 
-  async #uploadViaGateway(attachmentId: string, bytes: Uint8Array, input: AttachmentInput, signal?: AbortSignal): Promise<AttachmentCompleteResponse> {
+  async #uploadViaGateway(
+    attachmentId: string,
+    bytes: Uint8Array,
+    input: AttachmentInput,
+    signal?: AbortSignal,
+  ): Promise<AttachmentCompleteResponse> {
     const form = new FormData();
     form.append('file', new Blob([bytes as unknown as ArrayBuffer], { type: input.mime }), input.name ?? 'upload');
     return this.#transport.request<AttachmentCompleteResponse>({

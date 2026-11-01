@@ -176,6 +176,7 @@ export {
   APIConnectionError,
   APITimeoutError,
   AuthenticationError,
+  CaptureHeldError,
   ConflictError,
   FinalNoteTimeoutError,
   FinalNoteUnavailableError,
@@ -204,6 +205,7 @@ export {
   RunStreamInterruptedError,
   SocketUnavailableError,
   TranscriptionJobTimeoutError,
+  StopFinalError,
   VersionConflictError,
 } from './core/errors';
 export type { GuardrailErrorInit, HopeAPIErrorInit, RateLimitErrorInit, VersionConflictErrorInit } from './core/errors';
