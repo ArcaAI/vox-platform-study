@@ -59,6 +59,12 @@ export interface RunInspectorProps {
   /** Persisted pane sizes (per viewer, owned by the studio). */
   defaultLayout?: RunInspectorLayouts;
   onLayoutChange?: (group: 'vertical' | 'horizontal', layout: RunInspectorLayout) => void;
+  /**
+   * Render the inspector's own visually hidden "Run inspector" heading at this level, with the Log
+   * heading one level below, so a host needs no heading of its own. Omitted: no own heading and the
+   * Log heading stays an h3 (the host supplies the h2).
+   */
+  headingLevel?: 1 | 2 | 3 | 4 | 5;
   className?: string;
 }
 
@@ -129,14 +135,30 @@ export function RunInspector({
   connectionNames,
   defaultLayout,
   onLayoutChange,
+  headingLevel,
   className,
 }: RunInspectorProps) {
   const [ownSelection, setOwnSelection] = useState<string>('run');
   const [view, setView] = useState<'tree' | 'waterfall'>('tree');
 
+  // ONE announcer for the inspector's lifetime, at the same tree position in every state (review
+  // U-5): a remount would re-insert the region already holding its message (never announced) and
+  // reset Pause. With no run its Pause control is not rendered (nothing to pause, nothing invisible
+  // to focus).
+  const OwnHeading = headingLevel ? (`h${headingLevel}` as const) : null;
+  const ownHeading = OwnHeading ? <OwnHeading className="sr-only">Run inspector</OwnHeading> : null;
+  const header = (
+    <div className="flex items-start">
+      {trace ? <RunHeader trace={trace} onStop={onStop} onRerun={onRerun} stopping={stopping} className="flex-1" /> : null}
+      <RunStateAnnouncer trace={trace} connection={connection} showPause={trace !== null} className={trace ? 'border-b px-1 py-2' : undefined} />
+    </div>
+  );
+
   if (!trace) {
     return (
       <section aria-label="Run inspector" data-slot="run-inspector" className={cn('flex h-full min-h-0 flex-col', className)}>
+        {ownHeading}
+        {header}
         {loading ? (
           <InspectorSkeleton />
         ) : (
@@ -159,7 +181,6 @@ export function RunInspector({
             ) : null}
           </Empty>
         )}
-        <RunStateAnnouncer trace={null} className="sr-only" />
       </section>
     );
   }
@@ -176,10 +197,8 @@ export function RunInspector({
 
   return (
     <section aria-label="Run inspector" data-slot="run-inspector" className={cn('flex h-full min-h-0 flex-col', className)}>
-      <div className="flex items-start">
-        <RunHeader trace={trace} onStop={onStop} onRerun={onRerun} stopping={stopping} className="flex-1" />
-        <RunStateAnnouncer trace={trace} connection={connection} className="border-b px-1 py-2" />
-      </div>
+      {ownHeading}
+      {header}
 
       {connection === 'reconnecting' ? (
         <Banner tone="warn" icon={<IconPlugConnectedX className="size-4" />} title="Live stream interrupted">
@@ -270,6 +289,7 @@ export function RunInspector({
               const nodeSpan = nodes.find((node) => node.nodeId === nodeId);
               if (nodeSpan) select(nodeSpan.id);
             }}
+            headingLevel={headingLevel ? ((headingLevel + 1) as 2 | 3 | 4 | 5 | 6) : 3}
             className="h-full"
           />
         </ResizablePanel>

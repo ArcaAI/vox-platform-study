@@ -14,7 +14,7 @@
  * expect.
  */
 import type { BoundInput, GuardrailEventData, ModelRequestData, PromptComposedData, RunTokens } from '@/shared/sandbox/api/run-protocol';
-import type { CostEstimate, ModelResponseData, RunTrace, RunTraceStatus, Span, SpanKind, SpanStatus, TraceEnvelope } from './types';
+import type { CostEstimate, ModelCallDetail, ModelResponseData, RunTrace, RunTraceStatus, Span, SpanKind, SpanStatus, TraceEnvelope } from './types';
 
 /** Agent runs (and the adapters below) put every node-scoped event on this node. */
 export const AGENT_NODE_ID = 'agent';
@@ -103,6 +103,15 @@ function spanStatusOfRun(status: RunTraceStatus): SpanStatus {
 const CALL_NAME: Record<CallKind, string> = { llm: 'LLM call', tts: 'Speech synthesis', asr: 'Transcription' };
 const CALL_KINDS: ReadonlySet<SpanKind> = new Set(['llm', 'tts', 'asr']);
 
+/** The summed cost of the calls priced in the first call's currency, rounded to a micro-unit. */
+function sumCost(calls: readonly Span[]): CostEstimate | undefined {
+  const priced = calls.filter((call) => call.cost);
+  if (priced.length === 0) return undefined;
+  const currency = priced[0]!.cost!.currency;
+  const amount = priced.filter((call) => call.cost!.currency === currency).reduce((sum, call) => sum + call.cost!.amount, 0);
+  return { amount: Math.round(amount * 1e6) / 1e6, currency };
+}
+
 class TraceFolder {
   readonly trace: RunTrace;
   private readonly base: number | undefined;
@@ -190,6 +199,13 @@ class TraceFolder {
     span.durationMs = durationMs ?? (span.startMs !== undefined ? Math.max(0, endMs - span.startMs) : undefined);
   }
 
+  /** Settles every still-running span below the run, as a terminal event does. */
+  private settleRunning(status: SpanStatus, at: number): void {
+    for (const span of Object.values(this.trace.spans)) {
+      if (span.id !== 'run' && span.status === 'running') this.settle(span, status, at);
+    }
+  }
+
   private setOutput(span: Span, field: string, value: unknown): void {
     span.outputs = { ...(span.outputs ?? {}), [field]: value };
   }
@@ -232,11 +248,8 @@ class TraceFolder {
         this.runTokens = tokensOf(data.tokens) ?? this.runTokens;
         if (isRecord(data.error)) this.trace.error = { code: String(data.error.code ?? 'RUN_FAILED'), ...(str(data.error.message) ? { message: str(data.error.message) } : {}) };
         if (event.type === 'run.cancelled' && str(data.reason)) this.trace.cancelReason = str(data.reason);
-        const settled = spanStatusOfRun(status);
-        for (const span of Object.values(this.trace.spans)) {
-          if (span.id !== 'run' && span.status === 'running') this.settle(span, settled === 'ok' ? 'ok' : settled, at);
-        }
-        this.settle(run, settled, this.trace.durationMs, this.trace.durationMs);
+        this.settleRunning(spanStatusOfRun(status), at);
+        this.settle(run, spanStatusOfRun(status), this.trace.durationMs, this.trace.durationMs);
         return;
       }
       case 'run.paused':
@@ -263,7 +276,11 @@ class TraceFolder {
         for (const [nodeId, fields] of Object.entries(outputs)) {
           if (isRecord(fields)) this.node(nodeId, event.ts, event.seq).outputs = { ...fields };
         }
-        if (status && status !== 'running') run.status = spanStatusOfRun(status);
+        if (status && status !== 'running') {
+          // The stream closes on a terminal resync: nothing left running will ever settle (review C-2).
+          this.settleRunning(spanStatusOfRun(status), at);
+          run.status = spanStatusOfRun(status);
+        }
         return;
       }
       default:
@@ -342,13 +359,35 @@ class TraceFolder {
         const n = num(response.attempt) ?? 1;
         const id = `${attempt.id}/c${n}`;
         const latency = num(response.latencyMs);
-        let call = this.trace.spans[id];
-        if (!call) {
+        // One span per settled response (review C-1): a NotePlan settles several candidates on one
+        // model attempt behind one deduped `model.request`. The first settles the running request
+        // span; each later one is a sibling call carrying the request's model identity.
+        const first = this.trace.spans[id];
+        let call: Span;
+        if (first && first.status === 'running') {
+          call = first;
+          this.touch(call, event.seq);
+        } else {
+          const sibling = first !== undefined;
+          // The request's model identity; never the first call's prompt record or response.
+          const requested: ModelCallDetail = { ...first?.model, attempt: n, composedPromptId: undefined, response: undefined };
+          const promptId = this.pendingPromptId.get(attempt.id);
           call = this.add(
-            { id, parentId: attempt.id, kind: this.callKind, name: `${CALL_NAME[this.callKind]} · attempt ${n}`, status: 'running', startMs: Math.max(0, at - (latency ?? 0)), nodeId, attempt: n, model: { attempt: n } },
+            {
+              id: sibling ? `${id}/r${event.seq}` : id,
+              parentId: attempt.id,
+              kind: this.callKind,
+              name: `${CALL_NAME[this.callKind]} · attempt ${n}${sibling ? ` · call ${childrenOf(this.trace, attempt.id).filter((s) => CALL_KINDS.has(s.kind) && s.model?.attempt === n).length + 1}` : ''}`,
+              status: 'running',
+              startMs: Math.max(0, at - (latency ?? 0)),
+              nodeId,
+              attempt: n,
+              model: { ...requested, ...(sibling && promptId ? { composedPromptId: promptId } : {}) },
+            },
             event.seq,
           );
-        } else this.touch(call, event.seq);
+        }
+        this.currentCall.set(attempt.id, call.id);
         const status: SpanStatus = response.outcome === 'error' ? 'error' : response.outcome === 'cancelled' ? 'cancelled' : 'ok';
         this.settle(call, status, at, latency);
         const firstMs = num(response.ttftMs) ?? num(response.ttfaMs);
@@ -467,16 +506,22 @@ class TraceFolder {
     const nodeTokens = spans
       .filter((span) => span.kind === 'node')
       .reduce<RunTokens | undefined>((sum, node) => (node.tokens ? { in: (sum?.in ?? 0) + node.tokens.in, out: (sum?.out ?? 0) + node.tokens.out } : sum), undefined);
+    // A node that reported no tokens of its own sums its calls (review C-1); cost is always summed.
+    for (const node of spans.filter((span) => span.kind === 'node')) {
+      const own = descendantsOf(this.trace, node.id).filter((span) => CALL_KINDS.has(span.kind));
+      if (!node.tokens) {
+        const sum = own.reduce<RunTokens | undefined>((acc, call) => (call.tokens ? { in: (acc?.in ?? 0) + call.tokens.in, out: (acc?.out ?? 0) + call.tokens.out } : acc), undefined);
+        if (sum) node.tokens = sum;
+      }
+      const cost = sumCost(own);
+      if (cost) node.cost = cost;
+    }
     const reported = this.runTokens && (this.runTokens.in > 0 || this.runTokens.out > 0) ? this.runTokens : undefined;
     const tokens = reported ?? callTokens ?? nodeTokens ?? this.runTokens;
     if (tokens) this.trace.tokens = tokens;
 
-    const priced = calls.filter((call) => call.cost);
-    if (priced.length > 0) {
-      const currency = priced[0]!.cost!.currency;
-      const amount = priced.filter((call) => call.cost!.currency === currency).reduce((sum, call) => sum + call.cost!.amount, 0);
-      this.trace.cost = { amount: Math.round(amount * 1e6) / 1e6, currency };
-    }
+    const cost = sumCost(calls);
+    if (cost) this.trace.cost = cost;
 
     const serving = [...calls].reverse().find((call) => call.status === 'ok') ?? calls.find((call) => call.firstTokenMs !== undefined);
     if (serving) {

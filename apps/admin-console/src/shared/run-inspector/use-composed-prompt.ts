@@ -33,7 +33,14 @@ export function getComposedPromptMessages(id: string): Promise<ComposedPromptMes
   return getJson(`admin/composed-prompts/${encodeURIComponent(id)}`);
 }
 
-export type ComposedPromptState = 'idle' | 'loading' | 'ready' | 'forbidden' | 'not-recorded' | 'error';
+/** `idle` = no record id; `waiting` = an id on a call that has not settled yet (its record is written at settle). */
+export type ComposedPromptState = 'idle' | 'waiting' | 'loading' | 'ready' | 'forbidden' | 'not-recorded' | 'error';
+
+export interface UseComposedPromptOptions {
+  /** Read only when true (default true). Off while the call is still running, so a read made before
+   *  the record is written never leaves a 404 "not recorded" behind (review U-2). */
+  enabled?: boolean;
+}
 
 export interface UseComposedPromptResult {
   state: ComposedPromptState;
@@ -41,18 +48,20 @@ export interface UseComposedPromptResult {
   retry: () => void;
 }
 
-/** Fetches only when `id` is set (opening the Messages tab of a recorded call). */
-export function useComposedPrompt(id: string | null | undefined): UseComposedPromptResult {
+/** Fetches only when `id` is set and `enabled` (opening the Messages tab of a settled, recorded call). */
+export function useComposedPrompt(id: string | null | undefined, options: UseComposedPromptOptions = {}): UseComposedPromptResult {
+  const enabled = options.enabled ?? true;
   const query = useQuery({
     queryKey: composedPromptKeys.detail(id ?? ''),
     queryFn: () => getComposedPromptMessages(id ?? ''),
-    enabled: !!id,
+    enabled: !!id && enabled,
     retry: retryQuery,
     staleTime: 5 * 60_000,
   });
 
   let state: ComposedPromptState;
   if (!id) state = 'idle';
+  else if (!enabled) state = 'waiting';
   else if (query.isPending) state = 'loading';
   else if (query.isError) {
     const status = query.error instanceof GatewayError ? query.error.status : undefined;

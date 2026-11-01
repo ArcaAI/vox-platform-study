@@ -1,10 +1,11 @@
 'use client';
 
 /**
- * TASK-1114 AC-4 — the Messages tab of a model call: the stored system/user messages (masked until
- * Reveal; opening them is audited server-side) next to the streamed assistant output.
+ * TASK-1114 AC-4 — the Messages tab of a model call: the stored system/user messages (opening them
+ * is audited server-side) next to the streamed assistant output. All three are masked until the
+ * tab's one Reveal (review PHI-2): the assistant output is the model's answer about the patient.
  */
-import { IconEye, IconEyeOff, IconLock, IconFileOff } from '@tabler/icons-react';
+import { IconClockHour4, IconEye, IconEyeOff, IconLock, IconFileOff } from '@tabler/icons-react';
 import { useState } from 'react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -42,23 +43,30 @@ function MessageBlock({ role, text, reveal, aside }: { role: string; text: strin
   );
 }
 
-function NotRecorded() {
+function Notice({ icon, title, description }: { icon: React.ReactNode; title: string; description: string }) {
   return (
     <Empty className="border">
       <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <IconFileOff aria-hidden />
-        </EmptyMedia>
-        <EmptyTitle>This call&apos;s messages weren&apos;t recorded</EmptyTitle>
-        <EmptyDescription>Recording is best effort and is skipped when encryption is unavailable or the recorder is busy. The run itself was not affected.</EmptyDescription>
+        <EmptyMedia variant="icon">{icon}</EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
     </Empty>
   );
 }
 
+/** What to say when a call has no record id: the call's own state decides (review U-2). */
+function noRecordIdCopy(span: Span): string {
+  if (span.status === 'error' || span.status === 'cancelled') return 'The call did not complete, so no prompt record was referenced for it. The model, timings and error are on the Model tab.';
+  return 'This call does not reference a stored prompt record (a draft text test, for example, sends its messages without recording them).';
+}
+
 export function SpanMessages({ span }: SpanMessagesProps) {
   const id = composedPromptIdOf(span);
-  const { state, record, retry } = useComposedPrompt(id);
+  const settled = span.status !== 'running' && span.status !== 'pending';
+  const { state: read, record, retry } = useComposedPrompt(id, { enabled: settled });
+  // An in-flight call may still get its record id with its response: wait rather than say "none".
+  const state = !settled && read === 'idle' ? 'waiting' : read;
   const [reveal, setReveal] = useState(false);
   const assistant = assistantTextOf(span);
 
@@ -88,7 +96,17 @@ export function SpanMessages({ span }: SpanMessagesProps) {
         </Empty>
       ) : null}
 
-      {state === 'not-recorded' || state === 'idle' ? <NotRecorded /> : null}
+      {state === 'waiting' ? <Notice icon={<IconClockHour4 aria-hidden />} title="Messages appear when this call settles" description="The prompt record is written once the model answers; it is read then." /> : null}
+
+      {state === 'idle' ? <Notice icon={<IconFileOff aria-hidden />} title="No prompt record on this call" description={noRecordIdCopy(span)} /> : null}
+
+      {state === 'not-recorded' ? (
+        <Notice
+          icon={<IconFileOff aria-hidden />}
+          title="This call's messages weren't recorded"
+          description="No stored record was found: recording is best effort and can be skipped, or the record has expired. The run itself was not affected."
+        />
+      ) : null}
 
       {state === 'error' ? (
         <div role="alert" className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
@@ -99,15 +117,20 @@ export function SpanMessages({ span }: SpanMessagesProps) {
         </div>
       ) : null}
 
+      {(state === 'ready' && record) || assistant ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-muted-foreground text-xs">
+            {state === 'ready' && record ? 'Exact messages sent to the model, read from the encrypted prompt record. Opening them is audited.' : 'Messages are masked: they can contain patient information.'}
+          </p>
+          <Button type="button" variant="outline" size="xs" onClick={() => setReveal((value) => !value)}>
+            {reveal ? <IconEyeOff aria-hidden /> : <IconEye aria-hidden />}
+            {reveal ? 'Hide' : 'Reveal'}
+          </Button>
+        </div>
+      ) : null}
+
       {state === 'ready' && record ? (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-muted-foreground text-xs">Exact messages sent to the model, read from the encrypted prompt record. Opening them is audited.</p>
-            <Button type="button" variant="outline" size="xs" onClick={() => setReveal((value) => !value)}>
-              {reveal ? <IconEyeOff aria-hidden /> : <IconEye aria-hidden />}
-              {reveal ? 'Hide' : 'Reveal'}
-            </Button>
-          </div>
           <MessageBlock role="System" text={record.system ?? ''} reveal={reveal} />
           <MessageBlock role="User" text={record.user ?? ''} reveal={reveal} />
         </>
@@ -119,7 +142,9 @@ export function SpanMessages({ span }: SpanMessagesProps) {
           {span.status === 'running' ? <Badge variant="secondary">Streaming</Badge> : null}
           {span.model?.response?.finishReason ? <span className="text-muted-foreground text-xs">finish {span.model.response.finishReason}</span> : null}
         </header>
-        <p className="px-3 py-2 text-sm whitespace-pre-wrap break-words">{assistant || <span className="text-muted-foreground text-xs">No output yet.</span>}</p>
+        <p className="px-3 py-2 text-sm whitespace-pre-wrap break-words">
+          {!assistant ? <span className="text-muted-foreground text-xs">No output yet.</span> : reveal ? assistant : <span className="text-muted-foreground font-mono text-xs">{maskText(assistant)}</span>}
+        </p>
       </section>
     </div>
   );

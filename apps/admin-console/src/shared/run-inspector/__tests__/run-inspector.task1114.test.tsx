@@ -77,6 +77,8 @@ describe('RunInspector', () => {
     expect(alert.textContent).toContain('ALL_MODELS_FAILED');
     expect(alert.textContent).toContain('Partial output kept');
     selectTab('Input / Output');
+    expect(document.body.textContent).not.toContain('Subjective');
+    fireEvent.click(screen.getByRole('button', { name: 'Reveal' }));
     expect(screen.getByText(/Subjective: symptoms\./)).toBeTruthy();
     fireEvent.click(within(alert).getByRole('button', { name: 'Open the failing span' }));
     expect(onSelectSpan).toHaveBeenCalledWith('node:agent/a1/c1');
@@ -120,14 +122,60 @@ describe('RunInspector', () => {
     expect(within(legend).getByText('Failed attempt')).toBeTruthy();
   });
 
-  it('double-clicking a log row selects the span of its node (canvas ↔ log sync)', () => {
+  it('a log row\'s "Select step" selects the span of its node (canvas ↔ log sync)', () => {
     const onSelectSpan = vi.fn();
     const trace = foldRunTrace(events);
     const nodeSpan = Object.values(trace.spans).find((s) => s.kind === 'node' && s.nodeId === 'agent')!;
     renderWithProviders(<RunInspector trace={trace} onSelectSpan={onSelectSpan} />);
     const row = logRows().find((button) => button.textContent?.includes('model.response'))!;
-    fireEvent.doubleClick(row);
+    fireEvent.click(row);
+    fireEvent.click(screen.getByRole('button', { name: /Select step/ }));
     expect(onSelectSpan).toHaveBeenCalledWith(nodeSpan.id);
+  });
+
+  it('renders its own section heading at headingLevel, with the Log heading one level below (review U-minor)', () => {
+    renderWithProviders(<RunInspector trace={foldRunTrace(events)} headingLevel={2} />);
+    expect(screen.getByRole('heading', { name: 'Run inspector' }).tagName).toBe('H2');
+    expect(screen.getByRole('heading', { name: 'Log' }).tagName).toBe('H3');
+    cleanup();
+    renderWithProviders(<RunInspector trace={null} headingLevel={3} />);
+    expect(screen.getByRole('heading', { name: 'Run inspector' }).tagName).toBe('H3');
+  });
+
+  it('keeps today\'s headings when no headingLevel is given', () => {
+    renderWithProviders(<RunInspector trace={foldRunTrace(events)} />);
+    expect(screen.queryByRole('heading', { name: 'Run inspector' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Log' }).tagName).toBe('H3');
+  });
+
+  it('keeps one live region for its lifetime: a run that starts after the empty state is announced (review U-5)', () => {
+    const { rerender } = renderWithProviders(<RunInspector trace={null} />);
+    const regionBefore = screen.getByRole('status');
+    expect(regionBefore.textContent).toBe('');
+    rerender(<RunInspector trace={foldRunTrace(events.slice(0, 4))} />);
+    const regionAfter = screen.getByRole('status');
+    expect(regionAfter).toBe(regionBefore);
+    expect(regionAfter.textContent).toBe('Run started');
+  });
+
+  it('keeps Pause across runs, and offers no invisible focusable Pause in the empty or loading state (review U-5)', () => {
+    const { rerender, container } = renderWithProviders(<RunInspector trace={foldRunTrace(events.slice(0, 4))} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause announcements' }));
+    rerender(<RunInspector trace={null} />);
+    expect(screen.queryByRole('button', { name: 'Pause announcements' })).toBeNull();
+    rerender(<RunInspector trace={null} loading />);
+    expect(screen.queryByRole('button', { name: 'Pause announcements' })).toBeNull();
+    expect(container.querySelector('.sr-only button')).toBeNull();
+    rerender(<RunInspector trace={foldRunTrace(events)} />);
+    expect(screen.getByRole('button', { name: 'Pause announcements' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('status').textContent).toBe('Run started');
+  });
+
+  it('has no axe violations in the empty state, either theme', async () => {
+    const { container } = renderWithProviders(<RunInspector trace={null} onRun={() => {}} />);
+    expect(await axe(container)).toHaveNoViolations();
+    document.documentElement.classList.add('dark');
+    expect(await axe(container)).toHaveNoViolations();
   });
 
   it('has no axe violations in either theme', async () => {

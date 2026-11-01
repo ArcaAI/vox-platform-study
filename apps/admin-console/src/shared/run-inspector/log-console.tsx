@@ -6,12 +6,14 @@
  * - Auto-follows new events; scrolling up pauses it and a "Jump to latest · N new" pill resumes it.
  * - Filters: a minimum level (info and above by default, so token deltas do not drown the run),
  *   categories, and a text search over the row summaries. What the filters hide is counted.
- * - Each row expands to its events as masked JSON with Copy; the whole log downloads as masked JSON.
+ * - Each row expands to its events as masked JSON with Copy and, when it belongs to a node, a
+ *   "Select step" button; expanding a row pauses auto-follow so the row stays put while read.
+ *   The whole log downloads as masked JSON.
  *
  * The scroller is a plain overflow container rather than `ScrollArea` because follow / pause need
  * its own `scrollTop` and scroll events.
  */
-import { IconArrowDown, IconChevronRight, IconDownload, IconSearch } from '@tabler/icons-react';
+import { IconArrowDown, IconChevronRight, IconDownload, IconFocus2, IconSearch } from '@tabler/icons-react';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@arcaai/ui';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -49,6 +51,8 @@ export interface LogConsoleProps extends Omit<React.ComponentProps<'section'>, '
   onSelectNode?: (nodeId: string) => void;
   /** File name of the masked download, without extension. */
   downloadName?: string;
+  /** Level of the "Log" heading (default 3). */
+  headingLevel?: 2 | 3 | 4 | 5 | 6;
 }
 
 function matches(entry: LogEntry, query: string): boolean {
@@ -57,7 +61,8 @@ function matches(entry: LogEntry, query: string): boolean {
   return `${entry.type} ${entry.nodeId ?? ''} ${entry.summary}`.toLowerCase().includes(needle);
 }
 
-export function LogConsole({ trace, onSelectNode, downloadName, className, ...props }: LogConsoleProps) {
+export function LogConsole({ trace, onSelectNode, downloadName, headingLevel = 3, className, ...props }: LogConsoleProps) {
+  const Heading = `h${headingLevel}` as const;
   const baseId = useId();
   const entries = useMemo(() => toLogEntries(trace), [trace]);
   const [minLevel, setMinLevel] = useState<LogLevel>('info');
@@ -67,6 +72,7 @@ export function LogConsole({ trace, onSelectNode, downloadName, className, ...pr
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());
   const [follow, setFollow] = useState(true);
   const [pausedAt, setPausedAt] = useState(0);
+  const [pausedBy, setPausedBy] = useState<'scroll' | 'expand'>('scroll');
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const visible = useMemo(
@@ -86,10 +92,14 @@ export function LogConsole({ trace, onSelectNode, downloadName, className, ...pr
     if (!el) return;
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_SLACK;
     if (atBottom && !follow) setFollow(true);
-    else if (!atBottom && follow) {
-      setFollow(false);
-      setPausedAt(visible.length);
-    }
+    else if (!atBottom && follow) pause('scroll');
+  }
+
+  function pause(by: 'scroll' | 'expand') {
+    if (!follow) return;
+    setFollow(false);
+    setPausedAt(visible.length);
+    setPausedBy(by);
   }
 
   function jumpToLatest() {
@@ -105,6 +115,7 @@ export function LogConsole({ trace, onSelectNode, downloadName, className, ...pr
   }
 
   function toggleRow(id: number) {
+    if (!expanded.has(id)) pause('expand');
     setExpanded((previous) => {
       const next = new Set(previous);
       if (next.has(id)) next.delete(id);
@@ -127,7 +138,7 @@ export function LogConsole({ trace, onSelectNode, downloadName, className, ...pr
   return (
     <section data-slot="log-console" aria-label="Run log" className={cn('relative flex min-h-0 flex-col', className)} {...props}>
       <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-        <h3 className="text-sm font-semibold">Log</h3>
+        <Heading className="text-sm font-semibold">Log</Heading>
         <span className="text-muted-foreground text-xs tabular-nums">
           {visible.length} of {entries.length} events
         </span>
@@ -175,7 +186,7 @@ export function LogConsole({ trace, onSelectNode, downloadName, className, ...pr
 
       {!follow ? (
         <div className="bg-muted/50 text-muted-foreground flex items-center gap-2 border-b px-3 py-1 text-xs">
-          <span>Paused because you scrolled up</span>
+          <span>{pausedBy === 'expand' ? 'Paused while an event is open' : 'Paused because you scrolled up'}</span>
           <Button type="button" variant="link" size="xs" className="h-auto px-0" onClick={jumpToLatest}>
             Resume live
           </Button>
@@ -197,7 +208,6 @@ export function LogConsole({ trace, onSelectNode, downloadName, className, ...pr
                     aria-expanded={open}
                     aria-controls={open ? panelId : undefined}
                     onClick={() => toggleRow(entry.id)}
-                    onDoubleClick={() => entry.nodeId && onSelectNode?.(entry.nodeId)}
                     className="hover:bg-muted/60 focus-visible:ring-ring grid w-full grid-cols-[6.5rem_3rem_minmax(8rem,12rem)_minmax(0,1fr)_1rem] items-center gap-2 px-3 py-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-inset"
                   >
                     <span className="text-muted-foreground tabular-nums">{absolute ? formatClock(entry.epochMs) : formatOffset(entry.offsetMs)}</span>
@@ -207,7 +217,15 @@ export function LogConsole({ trace, onSelectNode, downloadName, className, ...pr
                     <IconChevronRight aria-hidden className={cn('size-3 transition-transform', open && 'rotate-90')} />
                   </button>
                   {open ? (
-                    <div id={panelId} className="px-3 pb-2">
+                    <div id={panelId} className="flex flex-col gap-2 px-3 pb-2">
+                      {entry.nodeId && onSelectNode ? (
+                        <span>
+                          <Button type="button" variant="outline" size="xs" onClick={() => onSelectNode(entry.nodeId!)}>
+                            <IconFocus2 aria-hidden />
+                            Select step <span className="font-mono">{entry.nodeId}</span>
+                          </Button>
+                        </span>
+                      ) : null}
                       <JsonViewer value={entry.events.length === 1 ? entry.events[0] : entry.events} label={`${entry.type} · seq ${entry.seq}${entry.count > 1 ? ` · ×${entry.count}` : ''}`} />
                     </div>
                   ) : null}

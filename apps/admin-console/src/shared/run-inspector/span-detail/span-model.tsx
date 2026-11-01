@@ -50,7 +50,8 @@ export function SpanModel({ trace, span, connectionNames }: SpanModelProps) {
   const isLlm = span.kind === 'llm';
 
   const connectionId = response?.connectionId;
-  const connection = connectionId ? (connectionNames?.[connectionId] ?? connectionId) : 'Platform default';
+  // "Platform default" only when the event says the platform funded the call (review U-2).
+  const connection = connectionId ? (connectionNames?.[connectionId] ?? connectionId) : response?.fundingTier === 'platform' ? 'Platform default' : 'Not reported';
   const funding = response?.fundingTier === 'byok' ? 'Your key (BYOK)' : response?.fundingTier === 'platform' ? 'Platform' : EM_DASH;
   const firstMs = response?.ttftMs ?? (span.firstTokenMs !== undefined && span.startMs !== undefined && span.kind === 'llm' ? span.firstTokenMs - span.startMs : undefined);
   const latency = response?.latencyMs ?? span.durationMs;

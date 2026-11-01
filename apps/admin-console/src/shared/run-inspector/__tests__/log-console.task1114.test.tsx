@@ -118,6 +118,41 @@ describe('LogConsole', () => {
     expect(String(writeText.mock.calls[0]![0])).not.toContain('secret');
   });
 
+  it('selects a row\'s step from a keyboard-reachable button in the expanded row; no double-click toggle (review U-minor)', () => {
+    const onSelectNode = vi.fn();
+    render(<LogConsole trace={foldRunTrace(workflowRetryEvents())} onSelectNode={onSelectNode} />);
+    const row = screen.getByRole('button', { name: /data\.bound/ });
+    fireEvent.doubleClick(row);
+    expect(onSelectNode).not.toHaveBeenCalled();
+    fireEvent.click(row);
+    const panel = document.getElementById(row.getAttribute('aria-controls') ?? '')!;
+    const selectStep = within(panel).getByRole('button', { name: /Select step/ });
+    expect(selectStep.getAttribute('tabindex')).not.toBe('-1');
+    fireEvent.click(selectStep);
+    expect(onSelectNode).toHaveBeenCalledWith('n_ner');
+  });
+
+  it('pauses auto-follow when a row is expanded (review U-minor)', () => {
+    const events = agentRunEvents();
+    const { rerender } = render(<LogConsole trace={foldRunTrace(events.slice(0, 6))} />);
+    const scroll = fakeScroll(scroller());
+    rerender(<LogConsole trace={foldRunTrace(events.slice(0, 7))} />);
+    expect(scroll.top).toBe(2000);
+    act(() => scroll.scrollTo(1990));
+    fireEvent.click(screen.getAllByRole('button', { name: /model\.request/ })[0]!);
+    rerender(<LogConsole trace={foldRunTrace(events)} />);
+    expect(scroll.top).toBe(1990);
+    expect(screen.getByRole('button', { name: /Jump to latest/ })).toBeTruthy();
+  });
+
+  it('renders its heading at the requested level (review U-minor)', () => {
+    render(<LogConsole trace={foldRunTrace(agentRunEvents())} headingLevel={4} />);
+    expect(screen.getByRole('heading', { name: 'Log' }).tagName).toBe('H4');
+    cleanup();
+    render(<LogConsole trace={foldRunTrace(agentRunEvents())} />);
+    expect(screen.getByRole('heading', { name: 'Log' }).tagName).toBe('H3');
+  });
+
   it('downloads the whole log as masked JSON', async () => {
     let saved: Blob | undefined;
     vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
