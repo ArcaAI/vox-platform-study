@@ -262,4 +262,21 @@ export {
   CONSULTATION_NOT_STOPPED_CODE,
   isTranscriptReadyForNote,
 } from './consultation-lifecycle';
+/** Exclusive capture lock / stop is final (TASK-1105): the 409 codes and bodies, the capture events, the takeover close frame. */
+export {
+  CAPTURE_HOLDER_CREDENTIAL_CLASSES,
+  CAPTURE_LIFECYCLE_EVENT_TYPES,
+  CAPTURE_LOCK_ERROR_CODES,
+  CAPTURE_TAKEN_OVER_CLOSE_CODE,
+  CAPTURE_TAKEN_OVER_CLOSE_REASON,
+} from './consultation-lifecycle';
+export type {
+  CaptureHeldConflictBody,
+  CaptureHeldHolder,
+  CaptureHolderCredentialClass,
+  CaptureLifecycleEventType,
+  CaptureLockErrorCode,
+  ConsultationCaptureView,
+  StopFinalConflictBody,
+} from './consultation-lifecycle';
 export { CITATION_LABEL_PATTERN, citationLabelsOf, stripCitationLabels } from './citation-labels';
