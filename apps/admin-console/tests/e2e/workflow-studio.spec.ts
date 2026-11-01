@@ -435,3 +435,49 @@ test.describe('workflow studio editor — TASK-890 core.trigger / core.agent ins
     await expectNoA11yViolations(page);
   });
 });
+
+/**
+ * TASK-1114 AC-9 / AC-12 — the Composer's bottom Debug console (OD-2). Starting a real run needs a
+ * graph that validates clean (see the header note), so this leg drives what a fresh draft can:
+ * the dock opens and collapses, resizes by keyboard, keeps its height across a reload (per-viewer
+ * browser storage), and the editor with the dock open scans clean in both themes. Node ↔ span sync
+ * and the one-stream guarantee are covered by `workflow-studio-dock.task1114.test.tsx`.
+ */
+test.describe('workflow studio editor — TASK-1114 debug dock', () => {
+  test('opens, collapses, resizes by keyboard and keeps its height across a reload', async ({ page }) => {
+    const definitionId = await createDraft(page, `e2e_debug_dock_${Date.now()}`);
+    test.skip(!definitionId, 'Draft creation did not navigate to an editor id');
+    const toggle = page.getByRole('button', { name: 'Debug console' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText('Run a test to see its trace')).toBeVisible();
+
+    const resizer = page.getByRole('separator', { name: 'Resize the debug console' });
+    const before = Number(await resizer.getAttribute('aria-valuenow'));
+    await resizer.focus();
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(async () => Number(await resizer.getAttribute('aria-valuenow'))).toBeGreaterThan(before);
+    const after = Number(await resizer.getAttribute('aria-valuenow'));
+
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Debug console' })).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('separator', { name: 'Resize the debug console' })).toHaveAttribute('aria-valuenow', String(after));
+
+    await page.getByRole('button', { name: 'Debug console' }).click();
+    await expect(page.getByRole('button', { name: 'Debug console' })).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByText('Run a test to see its trace')).toHaveCount(0);
+  });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`has no WCAG 2.2 AA violations with the debug dock open (${scheme})`, async ({ page }) => {
+      const definitionId = await createDraft(page, `e2e_debug_dock_axe_${scheme}_${Date.now()}`);
+      test.skip(!definitionId, 'Draft creation did not navigate to an editor id');
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.getByRole('button', { name: 'Debug console' }).click();
+      await expect(page.getByText('Run a test to see its trace')).toBeVisible();
+      await expectNoA11yViolations(page);
+    });
+  }
+});
