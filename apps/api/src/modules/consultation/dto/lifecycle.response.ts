@@ -62,6 +62,53 @@ export class CaptureStateResponse {
 
   @ApiPropertyOptional({ type: LifecyclePairResponse, description: 'Present when `status` was projected for an older client.' })
   lifecycle?: LifecyclePairResponse;
+
+  @ApiPropertyOptional({
+    description:
+      "TASK-1105 — whether a live session holds the exclusive capture after the command. Present only while the tenant's " +
+      'exclusive capture setting (`consultation.capture.exclusive`) is on; absent otherwise.',
+  })
+  captureHeld?: boolean;
+}
+
+/** TASK-1105 (AC-3) — `holder` of a 409 `CONSULTATION_CAPTURE_HELD`. Never a session id, user id, name or device. */
+export class CaptureHeldHolderResponse {
+  @ApiProperty({ description: 'When the holder claimed the capture (ISO-8601).' })
+  heldSince: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'When the lease lapses unless the holder renews it (ISO-8601). `null` when the holder was derived from a live session because the lease store was unavailable.',
+  })
+  leaseExpiresAt: string | null;
+
+  @ApiProperty({
+    type: String,
+    enum: ['jwt', 'service-account', 'api-key'],
+    nullable: true,
+    description: "The holder's credential class. `null` when the holder was derived and its credential is not known.",
+  })
+  credentialClass: string | null;
+
+  @ApiProperty({ description: "Whether the holder is the caller's own credential (same class and id)." })
+  heldByCaller: boolean;
+
+  @ApiProperty({ enum: STATUSES })
+  status: string;
+}
+
+/** TASK-1105 — body of the 409 `CONSULTATION_CAPTURE_HELD`. */
+export class CaptureHeldConflictResponse {
+  @ApiProperty({ enum: ['CONSULTATION_CAPTURE_HELD'] })
+  code: string;
+
+  @ApiProperty()
+  message: string;
+
+  @ApiProperty({ type: CaptureHeldHolderResponse })
+  holder: CaptureHeldHolderResponse;
 }
 
 export class FinalTranscriptStateResponse {

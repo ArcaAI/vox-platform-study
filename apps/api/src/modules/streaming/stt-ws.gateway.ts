@@ -53,10 +53,11 @@ import {
   type CaptureMemberRef,
   type IConsultationCaptureLockService,
   IConsultationCaptureLockServiceToken,
+  ConsultationLifecycleEventPublisher,
   resolveSttReconnectPolicy,
   TenantSettingsService,
 } from '@arcaai/applications';
-import { TranscriptionJobRepository, TranscriptionJobType } from '@arcaai/domains';
+import { ConsultationRepository, TranscriptionJobRepository, TranscriptionJobType } from '@arcaai/domains';
 import { Inject, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { OnGatewayConnection, OnGatewayDisconnect, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
@@ -139,6 +140,12 @@ const CAPTURE_TAKEN_OVER_FINALIZE_REASON = 'capture taken over';
  */
 export const CAPTURE_LEASE_RENEWS_PER_LEASE = 3;
 const CAPTURE_LEASE_RENEW_FLOOR_MS = 1_000;
+
+/**
+ * TASK-1105 (AC-8) — statuses whose own lifecycle frame (`stopped`, `approved`, `closed`) already
+ * announced the capture is over: a gateway release then publishes no `capture_released`.
+ */
+const CAPTURE_RELEASE_ANNOUNCED_STATUSES: ReadonlySet<string> = new Set(['STOPPED', 'APPROVED', 'CLOSED_COMPLETE', 'CLOSED_INCOMPLETE']);
 
 /** TASK-1105 — one session's renewal of the consultation's exclusive capture lease. */
 interface CaptureLeaseRenewal {
@@ -670,6 +677,13 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // session and only in exclusive mode, for an ungrouped session whose Redis binding names none.
     @Optional()
     private readonly transcriptionJobs?: TranscriptionJobRepository,
+    // TASK-1105 (AC-8) — a finalize that DELETES the lease publishes `capture_released`; the frame
+    // reports the consultation's current state, read once per such release. Optional and TRAILING
+    // like the rest; either absent => no frame (the lease is still released).
+    @Optional()
+    private readonly consultations?: ConsultationRepository,
+    @Optional()
+    private readonly lifecycleEvents?: ConsultationLifecycleEventPublisher,
   ) {}
 
   /**
@@ -1423,13 +1437,38 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     clearInterval(lease.timer);
     session.captureLease = undefined;
     if (!this.captureLock) return undefined;
-    return this.captureLock.release(lease.target, { sessionIds: [session.sessionId] }).catch((err: unknown) => {
+    return this.captureLock
+      .release(lease.target, { sessionIds: [session.sessionId] })
+      .then((released) => (released.outcome === 'released' ? this.publishCaptureReleased(lease.target) : undefined))
+      .catch((err: unknown) => {
+        this.logger.warn({
+          message: 'Capture lease release failed — the lease lapses on its TTL',
+          sessionId: session.sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      });
+  }
+
+  /**
+   * TASK-1105 (AC-8) — the lease this session held is gone (no member left): one state-only
+   * `capture_released` frame, so a waiting tab can offer Start. Skipped when the consultation is
+   * already STOPPED / APPROVED / CLOSED_* — that frame said so — and for a row outside the lease's
+   * tenant. Best-effort: never throws.
+   */
+  private async publishCaptureReleased(target: CaptureLockTarget): Promise<void> {
+    if (!this.consultations || !this.lifecycleEvents) return;
+    try {
+      const consultation = await this.consultations.findByIdOrNull(target.consultationId);
+      if (!consultation || consultation.tenantId !== target.tenantId) return;
+      if (CAPTURE_RELEASE_ANNOUNCED_STATUSES.has(String(consultation.status))) return;
+      await this.lifecycleEvents.publish(consultation, 'capture_released', { captureHeld: false });
+    } catch (err) {
       this.logger.warn({
-        message: 'Capture lease release failed — the lease lapses on its TTL',
-        sessionId: session.sessionId,
+        message: 'capture_released not published (best-effort, the lease is released)',
+        consultationId: target.consultationId,
         error: err instanceof Error ? err.message : String(err),
       });
-    });
+    }
   }
 
   /**
