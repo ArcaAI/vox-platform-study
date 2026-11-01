@@ -1,5 +1,5 @@
 import { ResourceType, SysEventType, TranscriptionJobRepository, UserRoleAssignmentRepository } from '@arcaai/domains';
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
 import { BaseService } from '../../../common';
@@ -141,10 +141,12 @@ export class TranscriptionJobDetailService extends BaseService {
     const tenantId = this.tenantId;
     if (!tenantId) throw new BadRequestException('A working tenant is required to read a transcription job.');
     // Privilege before existence: the answer does not vary by row, so it cannot leak one.
+    // A service account is refused outright: the prompt inspector's service-account pass is earned by
+    // the MANAGE scope on its own routes, while this controller's machine scope is a metadata READ.
+    if (this.requestServiceAccount) throw new ForbiddenException(DETAIL_FORBIDDEN);
     await assertPromptInspectorAccess(
       {
         user: this.requestUser,
-        serviceAccount: this.requestServiceAccount ?? undefined,
         tenantId,
         roleAssignments: this.roleAssignments as never,
         logger: this.logger,

@@ -55,7 +55,7 @@ function job(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function build(options: { roles?: string[]; superAdmin?: boolean; row?: unknown; secrets?: boolean; metadata?: unknown } = {}) {
+function build(options: { roles?: string[]; superAdmin?: boolean; row?: unknown; secrets?: boolean; metadata?: unknown; serviceAccount?: boolean } = {}) {
   const row = options.row === undefined ? job() : options.row;
   const repo = {
     findByIdOrNull: vi.fn(async () => row),
@@ -63,7 +63,8 @@ function build(options: { roles?: string[]; superAdmin?: boolean; row?: unknown;
   };
   const emitter = { emit: vi.fn() };
   const user = { id: 'user-1', roles: options.superAdmin ? ['SUPER_ADMIN'] : ['TENANT_ADMIN'] };
-  const cls = { get: vi.fn((key: string) => (key === 'tenantId' ? TENANT : key === 'user' ? user : null)) };
+  const serviceAccount = options.serviceAccount ? { id: 'sa-1', tenantId: TENANT } : null;
+  const cls = { get: vi.fn((key: string) => (key === 'tenantId' ? TENANT : key === 'user' ? user : key === 'serviceAccount' ? serviceAccount : null)) };
   const roleAssignments = {
     findAll: vi.fn(async () => [{ Roles: (options.roles ?? ['TENANT_ADMIN']).map((name) => ({ name })) }]),
   };
@@ -142,6 +143,13 @@ describe('TranscriptionJobDetailService.getDetail (TASK-1114 AC-14)', () => {
 
   it('refuses a caller without SUPER_ADMIN / TENANT_ADMIN BEFORE reading the row (403, no row read)', async () => {
     const { service, repo } = build({ roles: ['DOCTOR'] });
+    await expect(service.getDetail('job-1', false)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(repo.findByIdOrNull).not.toHaveBeenCalled();
+  });
+
+  it('refuses a service account BEFORE reading the row: the read scope is not the transcript audience (review PHI-1)', async () => {
+    const { service, repo } = build({ serviceAccount: true });
+    await expect(service.getDetail('job-1', true)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.getDetail('job-1', false)).rejects.toBeInstanceOf(ForbiddenException);
     expect(repo.findByIdOrNull).not.toHaveBeenCalled();
   });
