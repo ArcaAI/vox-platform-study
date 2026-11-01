@@ -5,7 +5,7 @@ import { ConsultationEntityMapper } from '../../../mappers';
 import { ConsultationEntity } from '../../../entities';
 import { Consultation } from '../../../models';
 import { CoreUnitOfWorkService } from '../../../common/unitsOfWork/core';
-import { ConsultationProcessing, ConsultationStatus, ResourceStatusType } from '../../../enums';
+import { ConsultationProcessing, ConsultationStatus, ContextItemType, ResourceStatusType } from '../../../enums';
 import { ArgumentInvalidException, DataNotFoundException } from '@arcaai/exceptions';
 import { Prisma } from '@arcaai/database';
 
@@ -21,6 +21,113 @@ const CLOSED_STATUSES: ConsultationStatus[] = [ConsultationStatus.CLOSED_COMPLET
 
 /** Rows one auto-close sweep call reads at most. */
 const AUTO_CLOSE_BATCH_LIMIT = 200;
+
+/**
+ * TASK-1103 — the user-plane list filters. Every field is optional and ANDed. The values arrive
+ * validated (the gateway's `ListConsultationsQuery`); this layer only shapes them into a WHERE.
+ */
+export interface ConsultationListFilter {
+  patientId?: string;
+  /** Inclusive lower bound on `appointmentDate` (a `@db.Date` column). */
+  from?: Date;
+  /** Inclusive upper bound on `appointmentDate`. */
+  to?: Date;
+  departmentId?: string;
+  /** Any of these lifecycle statuses. */
+  status?: ConsultationStatus[];
+  processing?: ConsultationProcessing;
+  /**
+   * OD-4 (b): matches a consultation if ANY of its encounters has this visit type — not only the
+   * current one. There is no `Consultation.visitType` column by owner decision.
+   */
+  visitType?: string;
+  /**
+   * OD-3 (b): a case-insensitive substring over plaintext, non-PHI-text columns ONLY — the
+   * external reference (row and encounters), the patient id, the department name and the doctor's
+   * profile name. Note content is Vault-Transit ciphertext and is never searched.
+   */
+  q?: string;
+}
+
+/**
+ * WHO the list is scoped to. `access` is the clinician view (own rows OR rows of the patients that
+ * clinician has seen — the caller passes `[]` when the tenant's sharing gate is off); absent means
+ * "tenant + filter only", which only the patient-history read uses, AFTER its relationship gate.
+ */
+export interface ConsultationListScope {
+  tenantId: string;
+  access?: { doctorId: string; sharedPatientIds: string[] };
+}
+
+export type ConsultationListSortField = 'updatedAt' | 'createdAt' | 'appointmentDate' | 'status' | 'departmentName';
+
+export interface ConsultationListSort {
+  field: ConsultationListSortField;
+  direction: 'asc' | 'desc';
+}
+
+/** The newest version of a consultation's current note (TASK-1103 `noteSync`). */
+export interface ConsultationNoteVersionRef {
+  contextItemId: string;
+  versionId: string;
+  versionNumber: number;
+}
+
+/**
+ * The ONE consultation-list WHERE. Both the page read and the count read call this, so they can
+ * never disagree about which rows exist (T5). Relation filters (`Encounters`, `Department`,
+ * `Doctor.UserProfile`) are expressed here, in the database, never applied in memory after paging.
+ */
+export function buildConsultationListWhere(scope: ConsultationListScope, filter: ConsultationListFilter = {}): Record<string, unknown> {
+  const where: Record<string, unknown> = {
+    tenantId: scope.tenantId,
+    resourceStatus: ResourceStatusType.ENABLED,
+  };
+  const and: Record<string, unknown>[] = [];
+
+  if (scope.access) {
+    const or: Record<string, unknown>[] = [{ doctorId: scope.access.doctorId }];
+    if (scope.access.sharedPatientIds.length > 0) or.push({ patientId: { in: scope.access.sharedPatientIds } });
+    and.push({ OR: or });
+  }
+
+  if (filter.patientId) where.patientId = filter.patientId;
+  if (filter.departmentId) where.departmentId = filter.departmentId;
+  if (filter.status && filter.status.length > 0) where.status = { in: filter.status };
+  if (filter.processing) where.processing = filter.processing;
+  if (filter.from || filter.to) {
+    where.appointmentDate = { ...(filter.from ? { gte: filter.from } : {}), ...(filter.to ? { lte: filter.to } : {}) };
+  }
+  if (filter.visitType) where.Encounters = { some: { visitType: filter.visitType } };
+
+  if (filter.q) {
+    const contains = { contains: filter.q, mode: 'insensitive' };
+    and.push({
+      OR: [
+        { externalRef: contains },
+        { Encounters: { some: { externalRef: contains } } },
+        { patientId: contains },
+        { Department: { name: contains } },
+        { Doctor: { UserProfile: { firstName: contains } } },
+        { Doctor: { UserProfile: { lastName: contains } } },
+      ],
+    });
+  }
+
+  if (and.length > 0) where.AND = and;
+  return where;
+}
+
+/** ORDER BY for the list; `id` breaks ties so offset pages are stable. Default `appointmentDate desc`. */
+export function buildConsultationListOrderBy(sort?: ConsultationListSort): Record<string, unknown>[] {
+  const field = sort?.field ?? 'appointmentDate';
+  const direction = sort?.direction ?? 'desc';
+  const primary = field === 'departmentName' ? { Department: { name: direction } } : { [field]: direction };
+  return [primary, { id: direction }];
+}
+
+/** The two item types that can be "the note"; MODIFIED (the clinician's edit) wins over RAW. */
+const NOTE_TYPES = [ContextItemType.MODIFIED_SUMMARY, ContextItemType.RAW_SUMMARY];
 
 function openKeyFilters(key: ConsultationOpenKey): Record<string, unknown> {
   return {
@@ -335,75 +442,109 @@ export class ConsultationRepository extends Repository<ConsultationEntity, Consu
     doctorId: string;
     sharedPatientIds: string[];
     patientIdFilter?: string;
-    sort?: Record<string, 'asc' | 'desc'>[];
+    filter?: ConsultationListFilter;
+    sort?: ConsultationListSort;
     page?: number;
     limit?: number;
   }): Promise<ConsultationEntity[]> {
-    const { tenantId, doctorId, sharedPatientIds, patientIdFilter, sort, page = 1, limit = 10 } = params;
-
-    const orConditions: Record<string, unknown>[] = [{ doctorId }];
-    if (sharedPatientIds.length > 0) {
-      orConditions.push({ patientId: { in: sharedPatientIds } });
-    }
-
-    const where: Record<string, unknown> = {
-      tenantId,
-      resourceStatus: ResourceStatusType.ENABLED,
-      OR: orConditions,
-    };
-
-    if (patientIdFilter) {
-      where.patientId = patientIdFilter;
-    }
-
-    const orderBy = sort?.map((s) => {
-      const [key, dir] = Object.entries(s)[0];
-      return { [key]: dir };
-    }) ?? [{ createdAt: 'desc' }];
-
-    try {
-      const models = await (this as any).db.findMany({
-        where,
-        include: {
-          Doctor: { include: { UserProfile: true } },
-          Department: true,
-        },
-        orderBy,
-        skip: (page - 1) * limit,
-        take: limit,
-      });
-      return models.map((model: Consultation) => (this as any)._mapper.toDomainEntity(model));
-    } catch {
-      return [];
-    }
+    const { tenantId, doctorId, sharedPatientIds, patientIdFilter, filter, sort, page, limit } = params;
+    return this.findListPage({
+      scope: { tenantId, access: { doctorId, sharedPatientIds } },
+      filter: { ...filter, ...(patientIdFilter ? { patientId: patientIdFilter } : {}) },
+      sort,
+      page,
+      limit,
+    });
   }
 
   /**
-   * Count consultations the doctor owns OR that belong to shared patients.
+   * Count consultations the doctor owns OR that belong to shared patients — the SAME WHERE as
+   * {@link findPaginatedWithSharedAccess} (both go through {@link buildConsultationListWhere}).
    */
-  async countWithSharedAccess(params: { tenantId: string; doctorId: string; sharedPatientIds: string[]; patientIdFilter?: string }): Promise<number> {
-    const { tenantId, doctorId, sharedPatientIds, patientIdFilter } = params;
+  async countWithSharedAccess(params: {
+    tenantId: string;
+    doctorId: string;
+    sharedPatientIds: string[];
+    patientIdFilter?: string;
+    filter?: ConsultationListFilter;
+  }): Promise<number> {
+    const { tenantId, doctorId, sharedPatientIds, patientIdFilter, filter } = params;
+    return this.countList({
+      scope: { tenantId, access: { doctorId, sharedPatientIds } },
+      filter: { ...filter, ...(patientIdFilter ? { patientId: patientIdFilter } : {}) },
+    });
+  }
 
-    const orConditions: Record<string, unknown>[] = [{ doctorId }];
-    if (sharedPatientIds.length > 0) {
-      orConditions.push({ patientId: { in: sharedPatientIds } });
+  /**
+   * TASK-1103 — one page of the user-plane consultation list (clinician view or patient history).
+   * `page` is 1-based. A database failure PROPAGATES: an empty page is an answer, not an error mask.
+   */
+  async findListPage(params: {
+    scope: ConsultationListScope;
+    filter?: ConsultationListFilter;
+    sort?: ConsultationListSort;
+    page?: number;
+    limit?: number;
+  }): Promise<ConsultationEntity[]> {
+    const { scope, filter, sort, page = 1, limit = 10 } = params;
+    const models = await (this as any).db.findMany({
+      where: buildConsultationListWhere(scope, filter),
+      include: {
+        Doctor: { include: { UserProfile: true } },
+        Department: true,
+      },
+      orderBy: buildConsultationListOrderBy(sort),
+      skip: (Math.max(1, page) - 1) * limit,
+      take: limit,
+    });
+    return models.map((model: Consultation) => (this as any)._mapper.toDomainEntity(model));
+  }
+
+  /** The row count for {@link findListPage} — the identical WHERE. */
+  async countList(params: { scope: ConsultationListScope; filter?: ConsultationListFilter }): Promise<number> {
+    return (this as any).db.count({ where: buildConsultationListWhere(params.scope, params.filter) });
+  }
+
+  /**
+   * TASK-1103 (OD-5 `noteSync`) — the newest version of each consultation's current note, for a
+   * whole list page in ONE read. "The note" mirrors `SummaryService.getLatestSummary`: the newest
+   * MODIFIED summary, else the newest RAW summary that the guardrail did not withhold. Only ids and
+   * version numbers are selected — never a content column (they are ciphertext, and not needed).
+   * A consultation without a note (or a note without versions) is absent from the map.
+   */
+  async findLatestNoteVersionRefs(tenantId: string, consultationIds: string[]): Promise<Map<string, ConsultationNoteVersionRef>> {
+    const refs = new Map<string, ConsultationNoteVersionRef>();
+    if (consultationIds.length === 0) return refs;
+
+    const rows = (await (this as any).db.findMany({
+      where: { tenantId, id: { in: consultationIds } },
+      select: {
+        id: true,
+        ContextItems: {
+          where: { type: { in: NOTE_TYPES }, resourceStatus: ResourceStatusType.ENABLED },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            type: true,
+            guardrailStatus: true,
+            Versions: { orderBy: { versionNumber: 'desc' }, take: 1, select: { id: true, versionNumber: true } },
+          },
+        },
+      },
+    })) as Array<{
+      id: string;
+      ContextItems: Array<{ id: string; type: string; guardrailStatus?: string | null; Versions: Array<{ id: string; versionNumber: number }> }>;
+    }>;
+
+    for (const row of rows) {
+      const items = row.ContextItems ?? [];
+      const note =
+        items.find((item) => item.type === ContextItemType.MODIFIED_SUMMARY) ??
+        items.find((item) => item.type === ContextItemType.RAW_SUMMARY && String(item.guardrailStatus ?? 'CLEAN') !== 'WITHHELD');
+      const latest = note?.Versions?.[0];
+      if (note && latest) refs.set(row.id, { contextItemId: note.id, versionId: latest.id, versionNumber: latest.versionNumber });
     }
-
-    const where: Record<string, unknown> = {
-      tenantId,
-      resourceStatus: ResourceStatusType.ENABLED,
-      OR: orConditions,
-    };
-
-    if (patientIdFilter) {
-      where.patientId = patientIdFilter;
-    }
-
-    try {
-      return await (this as any).db.count({ where });
-    } catch {
-      return 0;
-    }
+    return refs;
   }
 
   /**

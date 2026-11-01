@@ -34,6 +34,8 @@ const mockConsultationRepository = {
   findConsultationChain: vi.fn(),
   findPaginatedWithSharedAccess: vi.fn(),
   countWithSharedAccess: vi.fn(),
+  findListPage: vi.fn(),
+  countList: vi.fn(),
   findDistinctPatientIds: vi.fn(),
   findCreatedInRange: vi.fn(),
   count: vi.fn(),
@@ -698,16 +700,20 @@ describe('ConsultationService', () => {
   // ============================================
 
   describe('getPatientHistoryPaginated', () => {
+    // TASK-1103: the query is a `PatientHistoryQuery` (page/limit/filters), the page and the count
+    // share one WHERE (`findListPage` / `countList`), and the acting clinician's relationship with
+    // the patient gates the read (`count` by doctor + patient, here > 0).
     it('should return paginated consultation history', async () => {
       const consultations = [
         createMockConsultationEntity({ id: 'c-1' }),
         createMockConsultationEntity({ id: 'c-2' }),
         createMockConsultationEntity({ id: 'c-3' }),
       ];
-      mockConsultationRepository.findPaginatedWithRelations.mockResolvedValue(consultations);
-      mockConsultationRepository.count.mockResolvedValue(25);
+      mockConsultationRepository.findListPage.mockResolvedValue(consultations);
+      mockConsultationRepository.countList.mockResolvedValue(25);
+      mockConsultationRepository.count.mockResolvedValue(1);
 
-      const result = await service.getPatientHistoryPaginated('patient-1', 1, 3);
+      const result = await service.getPatientHistoryPaginated('patient-1', { page: 1, limit: 3 });
 
       expect(result.data).toHaveLength(3);
       expect(result.count).toBe(25);
@@ -716,16 +722,20 @@ describe('ConsultationService', () => {
     });
 
     it('should pass correct page and limit to repository', async () => {
-      mockConsultationRepository.findPaginatedWithRelations.mockResolvedValue([]);
-      mockConsultationRepository.count.mockResolvedValue(0);
+      mockConsultationRepository.findListPage.mockResolvedValue([]);
+      mockConsultationRepository.countList.mockResolvedValue(0);
+      mockConsultationRepository.count.mockResolvedValue(1);
 
-      await service.getPatientHistoryPaginated('patient-1', 2, 10);
+      await service.getPatientHistoryPaginated('patient-1', { page: 2, limit: 10 });
 
-      expect(mockConsultationRepository.findPaginatedWithRelations).toHaveBeenCalledWith(
+      expect(mockConsultationRepository.findListPage).toHaveBeenCalledWith(
         expect.objectContaining({
+          scope: { tenantId: 'tenant-1' },
+          filter: { patientId: 'patient-1' },
           page: 2,
           limit: 10,
-          sort: [{ appointmentDate: 'desc' }],
+          // absent ⇒ the repository default, appointmentDate desc
+          sort: undefined,
         }),
       );
     });
@@ -737,14 +747,15 @@ describe('ConsultationService', () => {
         return undefined;
       });
 
-      await expect(service.getPatientHistoryPaginated('patient-1', 1, 20)).rejects.toThrow(BadRequestException);
+      await expect(service.getPatientHistoryPaginated('patient-1', { page: 1, limit: 20 })).rejects.toThrow(BadRequestException);
     });
 
     it('should broadcast SysEvent with pagination metadata', async () => {
-      mockConsultationRepository.findPaginatedWithRelations.mockResolvedValue([]);
-      mockConsultationRepository.count.mockResolvedValue(42);
+      mockConsultationRepository.findListPage.mockResolvedValue([]);
+      mockConsultationRepository.countList.mockResolvedValue(42);
+      mockConsultationRepository.count.mockResolvedValue(1);
 
-      await service.getPatientHistoryPaginated('patient-1', 3, 10);
+      await service.getPatientHistoryPaginated('patient-1', { page: 3, limit: 10 });
 
       expect(mockEventEmitter.emit).toHaveBeenCalledWith(
         expect.any(String),

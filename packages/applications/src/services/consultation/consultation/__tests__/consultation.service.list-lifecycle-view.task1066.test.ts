@@ -107,6 +107,10 @@ describe('ConsultationService lists — the lifecycle view, batch-loaded', () =>
     consultationRepository = {
       findPaginatedWithRelations: vi.fn(async () => rows),
       count: vi.fn(async () => 25),
+      // TASK-1103 — the clinician list and the paginated history read through the shared list WHERE.
+      findListPage: vi.fn(async () => rows),
+      countList: vi.fn(async () => 25),
+      findDistinctPatientIds: vi.fn(async () => []),
       findAll: vi.fn(async () => rows),
     };
     encounterRepository = {
@@ -154,8 +158,9 @@ describe('ConsultationService lists — the lifecycle view, batch-loaded', () =>
     const service = buildService();
 
     const history = await service.getPatientHistory('patient-1');
-    const paged = await service.getPatientHistoryPaginated('patient-1', 1, 25);
-    const listed = await service.listConsultations({ page: 1, pageSize: 25 });
+    // TASK-1103 signatures: a validated query + the caller (absent ⇒ the CLS human, doctor-1).
+    const paged = await service.getPatientHistoryPaginated('patient-1', { page: 1, limit: 25 });
+    const listed = await service.listConsultations({ page: 1, limit: 25 }, { sharingEnabled: true });
 
     for (const answer of [history, paged.data, listed.data]) {
       expect(answer[0].encounters.map((e) => e.seq)).toEqual([1, 2]);

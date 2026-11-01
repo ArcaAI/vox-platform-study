@@ -1780,6 +1780,12 @@ describe('ContextService', () => {
   // ============================================
 
   describe('getVersionHistory', () => {
+    // TASK-1103 (F-3): the read names the consultation and the item must belong to it (the
+    // dedicated 404 cases live in context.service.versions.task1103.test.ts).
+    beforeEach(() => {
+      mockContextItemRepository.findById.mockResolvedValue({ id: 'context-item-id-1', tenantId: 'tenant-1', consultationId: 'consultation-1' });
+    });
+
     it('should return version history for context item', async () => {
       const versions = [
         createMockContextItemVersionEntity({ versionNumber: 2 }),
@@ -1787,9 +1793,10 @@ describe('ContextService', () => {
       ];
       mockContextItemVersionRepository.getVersionHistory.mockResolvedValue(versions);
 
-      const result = await service.getVersionHistory('context-item-id-1');
+      const result = await service.getVersionHistory('context-item-id-1', 'consultation-1');
 
       expect(result).toHaveLength(2);
+      expect(result[0].externalSync).toEqual([]);
       expect(mockContextItemVersionRepository.getVersionHistory).toHaveBeenCalledWith('context-item-id-1');
       expect(mockEventEmitter.emit).toHaveBeenCalledWith(
         SysEventType.ResourceViewed,
@@ -1802,9 +1809,13 @@ describe('ContextService', () => {
     it('should return empty array when no versions exist', async () => {
       mockContextItemVersionRepository.getVersionHistory.mockResolvedValue([]);
 
-      const result = await service.getVersionHistory('context-item-id-1');
+      const result = await service.getVersionHistory('context-item-id-1', 'consultation-1');
 
       expect(result).toHaveLength(0);
+    });
+
+    it('should 404 an item of another consultation (F-3)', async () => {
+      await expect(service.getVersionHistory('context-item-id-1', 'consultation-OTHER')).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -1813,10 +1824,14 @@ describe('ContextService', () => {
   // ============================================
 
   describe('getVersion', () => {
+    beforeEach(() => {
+      mockContextItemRepository.findById.mockResolvedValue({ id: 'context-item-id-1', tenantId: 'tenant-1', consultationId: 'consultation-1' });
+    });
+
     it('should return null when version not found', async () => {
       mockContextItemVersionRepository.getVersion.mockResolvedValue(null);
 
-      const result = await service.getVersion('context-item-id-1', 99);
+      const result = await service.getVersion('context-item-id-1', 99, 'consultation-1');
 
       expect(result).toBeNull();
     });
@@ -1825,10 +1840,12 @@ describe('ContextService', () => {
       const version = createMockContextItemVersionEntity({ versionNumber: 2 });
       mockContextItemVersionRepository.getVersion.mockResolvedValue(version);
 
-      const result = await service.getVersion('context-item-id-1', 2);
+      const result = await service.getVersion('context-item-id-1', 2, 'consultation-1');
 
       expect(result).not.toBeNull();
       expect(result?.versionNumber).toBe(2);
+      // TASK-1079 — the version read names the tenant.
+      expect(mockContextItemVersionRepository.getVersion).toHaveBeenCalledWith('context-item-id-1', 2, 'tenant-1');
     });
   });
 

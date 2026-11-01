@@ -14,6 +14,7 @@ import {
   AggregateNerResponse,
   VersionDiffResponse,
 } from './dto';
+import type { ConsultationNoteSyncResponse } from '../external-sync/dto/external-sync.dto';
 
 export type ContextVersionChangeSource = 'segment_edit' | 'feedback' | 'manual' | 'ai' | 'ai_section_regen';
 
@@ -52,9 +53,16 @@ export abstract class IContextService {
   abstract getAggregateNamedEntities(consultationId: string, scope: 'single' | 'chain'): Promise<AggregateNerResponse>;
 
   // Version History
-  abstract getVersionHistory(contextItemId: string): Promise<ContextItemVersionResponse[]>;
-  abstract getVersion(contextItemId: string, versionNumber: number): Promise<ContextItemVersionResponse | null>;
-  abstract diffVersions(contextItemId: string, fromVersion: number, toVersion: number): Promise<VersionDiffResponse>;
+  // TASK-1103 (F-3): every version read names the consultation the item must belong to — an item
+  // of ANOTHER consultation (or tenant) is a 404. Each version carries its `externalSync[]` (OD-5).
+  abstract getVersionHistory(contextItemId: string, consultationId: string): Promise<ContextItemVersionResponse[]>;
+  abstract getVersion(contextItemId: string, versionNumber: number, consultationId: string): Promise<ContextItemVersionResponse | null>;
+  abstract diffVersions(contextItemId: string, fromVersion: number, toVersion: number, consultationId: string): Promise<VersionDiffResponse>;
+  /**
+   * TASK-1103 (OD-5) — for a list page: each consultation's current note at its newest version, with
+   * that version's EMR-sync entries. A consultation without a note is absent from the map.
+   */
+  abstract noteSyncForConsultations(consultationIds: string[]): Promise<Map<string, ConsultationNoteSyncResponse>>;
   /**
    * Append a new version to an item (the only write path for edits). Refused with 409 when the
    * consultation's content is locked (approved / closed). `expectedVersion` is the item's

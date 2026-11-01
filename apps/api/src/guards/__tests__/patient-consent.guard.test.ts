@@ -97,6 +97,29 @@ describe('PatientConsentGuard', () => {
     expect(consultationRepository.findById).not.toHaveBeenCalled();
   });
 
+  // TASK-1103 (AC-7, T8) — a service account is on its OWN CLS key and never on `user`, so the actor
+  // used to be recorded as `{ userId: undefined, kind: 'user' }`: a machine read of patient history
+  // attributed to nobody, and to a person.
+  it('records a service-account caller as actor kind `service` with its principal id', async () => {
+    reflector.getAllAndOverride.mockImplementation((key: string) => (key === 'requiresConsent' ? { purpose: 'HISTORY_RETRIEVAL' } : undefined));
+    cls = createCls({ tenantId: 'tenant-1', serviceAccount: { id: 'svc-account-1' } });
+    const guard = buildGuard();
+
+    await guard.canActivate(createContext({ patientId: 'EHR-A:12345' }));
+
+    expect(consentService.assertConsent).toHaveBeenCalledWith(expect.objectContaining({ actor: { userId: 'svc-account-1', kind: 'service' } }));
+  });
+
+  it('a context carrying both a user and a service account records the service account (the machine is the actor)', async () => {
+    reflector.getAllAndOverride.mockImplementation((key: string) => (key === 'requiresConsent' ? { purpose: 'HISTORY_RETRIEVAL' } : undefined));
+    cls = createCls({ tenantId: 'tenant-1', user: { id: 'clinician-1' }, serviceAccount: { id: 'svc-account-1' } });
+    const guard = buildGuard();
+
+    await guard.canActivate(createContext({ patientId: 'EHR-A:12345' }));
+
+    expect(consentService.assertConsent).toHaveBeenCalledWith(expect.objectContaining({ actor: { userId: 'svc-account-1', kind: 'service' } }));
+  });
+
   it('prefers an explicit patientIdParam over :patientId', async () => {
     reflector.getAllAndOverride.mockImplementation((key: string) => {
       if (key === 'requiresConsent') return { purpose: 'HISTORY_RETRIEVAL', patientIdParam: 'externalId' };

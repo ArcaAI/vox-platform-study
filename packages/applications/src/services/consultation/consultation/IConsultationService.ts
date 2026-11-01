@@ -8,6 +8,8 @@ import {
   ConsultationWorkflowResponse,
   PaginatedConsultationResponse,
   ConsultationSort,
+  ListConsultationsQuery,
+  PatientHistoryQuery,
 } from './dto';
 import { SelectableConsultationWorkflowListResponse } from '../workflow-dispatch/dto';
 
@@ -85,10 +87,15 @@ export abstract class IConsultationService {
   abstract getConsultationChain(consultationId: string): Promise<ConsultationResponse[]>;
 
   /**
-   * Get paginated consultation history for a patient.
-   * Returns a page of consultations with total count.
+   * Paginated consultation history for a patient (TASK-1103: filtered and sorted), gated by the
+   * ACTING clinician's relationship with the patient (403 without one). The acting clinician is
+   * resolved from `options.caller` + `query.clinicianUserId`, exactly as for the list.
    */
-  abstract getPatientHistoryPaginated(patientId: string, page: number, limit: number): Promise<PaginatedConsultationResponse>;
+  abstract getPatientHistoryPaginated(
+    patientId: string,
+    query: PatientHistoryQuery,
+    options?: { caller?: ClinicalCaller },
+  ): Promise<PaginatedConsultationResponse>;
 
   /**
    * Get paginated consultations for a patient on a specific date.
@@ -97,14 +104,14 @@ export abstract class IConsultationService {
   abstract getByPatientAndDatePaginated(patientId: string, date: string, page: number, limit: number): Promise<PaginatedConsultationResponse>;
 
   /**
-   * List all consultations (paginated) with optional filters.
+   * TASK-1103 — the clinician list: the ACTING clinician's own consultations plus, when the tenant's
+   * sharing gate is on, those of the patients that clinician has seen; filtered, sorted, paginated.
+   * The acting clinician is resolved from `caller` + `query.clinicianUserId` (`resolveListClinician`).
    */
-  abstract listConsultations(params: {
-    page: number;
-    pageSize: number;
-    doctorId?: string;
-    patientId?: string;
-  }): Promise<PaginatedConsultationResponse>;
+  abstract listConsultations(
+    query: ListConsultationsQuery,
+    options: { caller?: ClinicalCaller; sharingEnabled: boolean },
+  ): Promise<PaginatedConsultationResponse>;
 
   /**
    * Tenant-wide (admin) listing.

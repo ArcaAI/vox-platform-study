@@ -31,6 +31,7 @@ import { CanActivate, ExecutionContext, Inject, Injectable, Logger, NotFoundExce
 import { Reflector } from '@nestjs/core';
 import { ClsService } from 'nestjs-cls';
 import { CONSENT_EXEMPT_KEY, IConsultationConsentService, REQUIRES_CONSENT_KEY, RequiresConsentMetadata, SKIP_AUTH_KEY } from '@arcaai/applications';
+import type { ConsentAssertActor } from '@arcaai/applications';
 import { ConsultationRepository } from '@arcaai/domains';
 
 import { attachFailureLogContext } from '../filters/failure-log';
@@ -82,6 +83,13 @@ export class PatientConsentGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<RequestLike>();
     const tenantId = (this.cls.get('tenantId') as string | undefined) ?? '';
     const user = this.cls.get('user') as { id?: string } | undefined;
+    // TASK-1103 (AC-7) — a service account lives on its OWN CLS key, never on `user`; recording it as
+    // `kind: 'user'` attributed a machine's read of patient data to nobody, and to a person.
+    const serviceAccount = this.cls.get('serviceAccount') as { id?: string } | undefined;
+    const actor: ConsentAssertActor =
+      typeof serviceAccount?.id === 'string' && serviceAccount.id.length > 0
+        ? { userId: serviceAccount.id, kind: 'service' }
+        : { userId: user?.id, kind: 'user' };
 
     const externalPatientId = await this.resolvePatientId(request, metadata, tenantId);
 
@@ -94,7 +102,7 @@ export class PatientConsentGuard implements CanActivate {
       externalPatientId,
       purpose: metadata.purpose,
       scope: metadata.scope,
-      actor: { userId: user?.id, kind: 'user' },
+      actor,
       context: { consultationId: request.params?.id },
     });
 

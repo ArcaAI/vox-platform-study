@@ -40,6 +40,33 @@ const SORT_TOKEN_PATTERN = /^([A-Za-z]+):(asc|desc)$/;
  * silently, and never reaches the repository unvalidated.
  */
 export function parseConsultationSort(raw: string | undefined): ConsultationSort | undefined {
+  return parseSortAgainst(raw, CONSULTATION_SORTABLE_FIELDS);
+}
+
+/**
+ * TASK-1103 — the USER-plane allow-list (`GET /consultations`, patient history): the admin four
+ * plus `departmentName`. A SEPARATE constant so the admin grid's contract above is unchanged.
+ * There is deliberately NO `visitType` here (OD-4 b): visit type is derived from the encounters,
+ * so the client sorts the fetched page by it.
+ */
+export const USER_CONSULTATION_SORTABLE_FIELDS = [...CONSULTATION_SORTABLE_FIELDS, 'departmentName'] as const;
+
+export type UserConsultationSortableField = (typeof USER_CONSULTATION_SORTABLE_FIELDS)[number];
+
+export interface UserConsultationSort {
+  field: UserConsultationSortableField;
+  direction: 'asc' | 'desc';
+}
+
+/** The whole-token pattern the list DTO validates `?sort` against (same allow-list, one source). */
+export const USER_CONSULTATION_SORT_PATTERN = new RegExp(`^(${USER_CONSULTATION_SORTABLE_FIELDS.join('|')}):(asc|desc)$`);
+
+/** `parseConsultationSort` over {@link USER_CONSULTATION_SORTABLE_FIELDS}. */
+export function parseUserConsultationSort(raw: string | undefined): UserConsultationSort | undefined {
+  return parseSortAgainst(raw, USER_CONSULTATION_SORTABLE_FIELDS);
+}
+
+function parseSortAgainst<F extends string>(raw: string | undefined, allowed: readonly F[]): { field: F; direction: 'asc' | 'desc' } | undefined {
   if (!raw) return undefined;
 
   const match = SORT_TOKEN_PATTERN.exec(raw.trim());
@@ -48,9 +75,9 @@ export function parseConsultationSort(raw: string | undefined): ConsultationSort
   }
 
   const [, field, direction] = match;
-  if (!(CONSULTATION_SORTABLE_FIELDS as readonly string[]).includes(field)) {
-    throw new BadRequestException(`Invalid sort field "${field}". Expected one of: ${CONSULTATION_SORTABLE_FIELDS.join(', ')}.`);
+  if (!(allowed as readonly string[]).includes(field)) {
+    throw new BadRequestException(`Invalid sort field "${field}". Expected one of: ${allowed.join(', ')}.`);
   }
 
-  return { field: field as ConsultationSortableField, direction: direction as 'asc' | 'desc' };
+  return { field: field as F, direction: direction as 'asc' | 'desc' };
 }

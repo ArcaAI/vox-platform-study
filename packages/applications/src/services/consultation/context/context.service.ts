@@ -4,6 +4,8 @@ import {
   AudioRecordingRepository,
   ConsultationEntity,
   ConsultationRepository,
+  TagRepository,
+  type ContextItemVersionEntity,
   CorePrisma,
   CoreUnitOfWorkService,
   ContextItemEntity,
@@ -41,6 +43,8 @@ import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../
 import { ITranscriptRecordService, ITranscriptRecordServiceToken } from '../transcript-record/ITranscriptRecordService';
 import { AMBIENT_TRANSACTION_CLS_KEY } from '../transcript-record/transcript-record.keys';
 import { ContextDtoMapper, ResolvedMediaUrl } from './context.dto.mapper';
+import { readExternalSyncByVersion } from '../external-sync/external-sync.tags';
+import type { ConsultationNoteSyncResponse, ExternalSyncEntryResponse } from '../external-sync/dto/external-sync.dto';
 import { ConsultationPipelineEvent, ContextAddedPayload, ContextRemovedPayload } from '../events';
 import {
   AddAudioRecordingRequest,
@@ -181,6 +185,9 @@ export class ContextService extends BaseService implements IContextService {
     @Optional()
     @Inject(ITranscriptRecordServiceToken)
     private readonly transcriptRecord?: ITranscriptRecordService,
+    // TASK-1103 (OD-5) — optional + trailing. Reads the EMR-sync tags of note versions
+    // (`ContextItemVersionResponse.externalSync`, list `noteSync`). Absent ⇒ `externalSync: []`.
+    @Optional() private readonly tagRepository?: TagRepository,
   ) {
     super(eventEmitter, clsService, ResourceType.ContextItem);
   }
@@ -1259,45 +1266,70 @@ export class ContextService extends BaseService implements IContextService {
   // ============================================
 
   /**
-   * Get version history for a context item
+   * TASK-1103 (F-3) — the item named by a version read must be an item of THIS consultation in the
+   * caller's tenant: anything else is a 404, answered before any version row is read. Without it a
+   * clinician with access to consultation A read B's note versions by putting B's item under A's URL.
    */
-  async getVersionHistory(contextItemId: string): Promise<ContextItemVersionResponse[]> {
+  private async assertItemOfConsultation(contextItemId: string, consultationId: string): Promise<string> {
+    const tenantId = this.tenantId;
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+    const item = await assertParentInScope(this.contextItemRepository, contextItemId, tenantId);
+    if (item.consultationId !== consultationId) {
+      throw new NotFoundException('Resource not found');
+    }
+    return tenantId;
+  }
+
+  /** Each version's EMR-sync entries, ONE tag read for all of them (OD-5). */
+  private async externalSyncOf(tenantId: string, versions: ContextItemVersionEntity[]): Promise<Map<string, ExternalSyncEntryResponse[]>> {
+    return readExternalSyncByVersion(
+      this.tagRepository,
+      tenantId,
+      versions.map((version) => version.id),
+    );
+  }
+
+  /**
+   * Version history of a context item of `consultationId` (newest first), each with `externalSync[]`.
+   */
+  async getVersionHistory(contextItemId: string, consultationId: string): Promise<ContextItemVersionResponse[]> {
+    const tenantId = await this.assertItemOfConsultation(contextItemId, consultationId);
     const versions = await this.contextItemVersionRepository.getVersionHistory(contextItemId);
+    const sync = await this.externalSyncOf(tenantId, versions);
 
     this.broadcastSysEvent(SysEventType.ResourceViewed, {
       data: { contextItemId, versionCount: versions.length },
     });
 
-    return versions.map(ContextDtoMapper.toVersionResponse);
+    return versions.map((version) => ContextDtoMapper.toVersionResponse(version, sync.get(version.id)));
   }
 
   /**
-   * Get specific version of a context item
+   * One version of a context item of `consultationId`; `null` when the item has no such version.
    */
-  async getVersion(contextItemId: string, versionNumber: number): Promise<ContextItemVersionResponse | null> {
-    const version = await this.contextItemVersionRepository.getVersion(contextItemId, versionNumber);
-    return version ? ContextDtoMapper.toVersionResponse(version) : null;
+  async getVersion(contextItemId: string, versionNumber: number, consultationId: string): Promise<ContextItemVersionResponse | null> {
+    const tenantId = await this.assertItemOfConsultation(contextItemId, consultationId);
+    const version = await this.contextItemVersionRepository.getVersion(contextItemId, versionNumber, tenantId);
+    if (!version) return null;
+    const sync = await this.externalSyncOf(tenantId, [version]);
+    return ContextDtoMapper.toVersionResponse(version, sync.get(version.id));
   }
 
   /**
-   * Diff two versions of a context item (summary). Returns both version
+   * Diff two versions of a context item (summary) of `consultationId`. Returns both version
    * snapshots so the caller (UI `version-diff-panel`) can render the diff.
    *
-   * The parent context item is asserted to live in the
-   * caller's tenant before any version content is returned; a missing or
-   * cross-tenant item — or a missing version number — surfaces as NotFound.
+   * The item must belong to the consultation and the caller's tenant (TASK-1103 F-3) before any
+   * version content is returned; otherwise — or for a missing version number — NotFound.
    */
-  async diffVersions(contextItemId: string, fromVersion: number, toVersion: number): Promise<VersionDiffResponse> {
-    const tenantId = this.tenantId;
-    if (!tenantId) {
-      throw new BadRequestException('Tenant ID is required');
-    }
-
-    await assertParentInScope(this.contextItemRepository, contextItemId, tenantId);
+  async diffVersions(contextItemId: string, fromVersion: number, toVersion: number, consultationId: string): Promise<VersionDiffResponse> {
+    const tenantId = await this.assertItemOfConsultation(contextItemId, consultationId);
 
     const [from, to] = await Promise.all([
-      this.contextItemVersionRepository.getVersion(contextItemId, fromVersion),
-      this.contextItemVersionRepository.getVersion(contextItemId, toVersion),
+      this.contextItemVersionRepository.getVersion(contextItemId, fromVersion, tenantId),
+      this.contextItemVersionRepository.getVersion(contextItemId, toVersion, tenantId),
     ]);
 
     if (!from) {
@@ -1306,6 +1338,7 @@ export class ContextService extends BaseService implements IContextService {
     if (!to) {
       throw new NotFoundException(`Version ${toVersion} not found for context item ${contextItemId}`);
     }
+    const sync = await this.externalSyncOf(tenantId, [from, to]);
 
     this.broadcastSysEvent(SysEventType.ResourceViewed, {
       resourceId: contextItemId,
@@ -1314,9 +1347,36 @@ export class ContextService extends BaseService implements IContextService {
 
     return {
       contextItemId,
-      from: ContextDtoMapper.toVersionResponse(from),
-      to: ContextDtoMapper.toVersionResponse(to),
+      from: ContextDtoMapper.toVersionResponse(from, sync.get(from.id)),
+      to: ContextDtoMapper.toVersionResponse(to, sync.get(to.id)),
     };
+  }
+
+  /**
+   * TASK-1103 (OD-5) — list `noteSync`: each consultation's current note at its newest version, with
+   * that version's EMR-sync entries. Two reads for the whole page (notes, then their tags), never one
+   * per row. A consultation without a note is absent from the map.
+   */
+  async noteSyncForConsultations(consultationIds: string[]): Promise<Map<string, ConsultationNoteSyncResponse>> {
+    const bySync = new Map<string, ConsultationNoteSyncResponse>();
+    const tenantId = this.tenantId;
+    if (!tenantId || consultationIds.length === 0) return bySync;
+
+    const notes = await this.consultationRepository.findLatestNoteVersionRefs(tenantId, consultationIds);
+    if (notes.size === 0) return bySync;
+    const entries = await readExternalSyncByVersion(
+      this.tagRepository,
+      tenantId,
+      [...notes.values()].map((note) => note.versionId),
+    );
+    for (const [consultationId, note] of notes) {
+      bySync.set(consultationId, {
+        contextItemId: note.contextItemId,
+        versionNumber: note.versionNumber,
+        targets: entries.get(note.versionId) ?? [],
+      });
+    }
+    return bySync;
   }
 
   // ============================================

@@ -55,6 +55,7 @@ import {
   // TASK-1036 §9.3 / TASK-1038 — the `consultation.*` declared-read plane.
   ConsultationReadServiceModule,
   SummaryTriggerModule,
+  ExternalSyncServiceModule,
 } from '@arcaai/applications';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { ConsultationController } from './consultation.controller';
@@ -151,6 +152,8 @@ import { GuardrailNoticeController } from '../guardrail-notice/guardrail-notice.
     GuardrailEvaluationInternalModule,
     // TASK-1101 — `ISummaryTriggerService` for the manual-trigger refusal on `summary/async`.
     SummaryTriggerModule,
+    // TASK-1103 — `IExternalSyncService` for `PUT consultations/:id/summary/:contextItemId/versions/:n/external-sync`.
+    ExternalSyncServiceModule,
   ],
   controllers: [
     ConsultationController,
