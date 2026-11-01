@@ -134,9 +134,21 @@ export function RunInspector({
   const [ownSelection, setOwnSelection] = useState<string>('run');
   const [view, setView] = useState<'tree' | 'waterfall'>('tree');
 
+  // ONE announcer for the inspector's lifetime, at the same tree position in every state (review
+  // U-5): a remount would re-insert the region already holding its message (never announced) and
+  // reset Pause. With no run its Pause control is not rendered (nothing to pause, nothing invisible
+  // to focus).
+  const header = (
+    <div className="flex items-start">
+      {trace ? <RunHeader trace={trace} onStop={onStop} onRerun={onRerun} stopping={stopping} className="flex-1" /> : null}
+      <RunStateAnnouncer trace={trace} connection={connection} showPause={trace !== null} className={trace ? 'border-b px-1 py-2' : undefined} />
+    </div>
+  );
+
   if (!trace) {
     return (
       <section aria-label="Run inspector" data-slot="run-inspector" className={cn('flex h-full min-h-0 flex-col', className)}>
+        {header}
         {loading ? (
           <InspectorSkeleton />
         ) : (
@@ -159,7 +171,6 @@ export function RunInspector({
             ) : null}
           </Empty>
         )}
-        <RunStateAnnouncer trace={null} className="sr-only" />
       </section>
     );
   }
@@ -176,10 +187,7 @@ export function RunInspector({
 
   return (
     <section aria-label="Run inspector" data-slot="run-inspector" className={cn('flex h-full min-h-0 flex-col', className)}>
-      <div className="flex items-start">
-        <RunHeader trace={trace} onStop={onStop} onRerun={onRerun} stopping={stopping} className="flex-1" />
-        <RunStateAnnouncer trace={trace} connection={connection} className="border-b px-1 py-2" />
-      </div>
+      {header}
 
       {connection === 'reconnecting' ? (
         <Banner tone="warn" icon={<IconPlugConnectedX className="size-4" />} title="Live stream interrupted">

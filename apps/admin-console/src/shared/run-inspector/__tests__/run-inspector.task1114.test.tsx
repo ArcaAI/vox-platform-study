@@ -130,6 +130,36 @@ describe('RunInspector', () => {
     expect(onSelectSpan).toHaveBeenCalledWith(nodeSpan.id);
   });
 
+  it('keeps one live region for its lifetime: a run that starts after the empty state is announced (review U-5)', () => {
+    const { rerender } = renderWithProviders(<RunInspector trace={null} />);
+    const regionBefore = screen.getByRole('status');
+    expect(regionBefore.textContent).toBe('');
+    rerender(<RunInspector trace={foldRunTrace(events.slice(0, 4))} />);
+    const regionAfter = screen.getByRole('status');
+    expect(regionAfter).toBe(regionBefore);
+    expect(regionAfter.textContent).toBe('Run started');
+  });
+
+  it('keeps Pause across runs, and offers no invisible focusable Pause in the empty or loading state (review U-5)', () => {
+    const { rerender, container } = renderWithProviders(<RunInspector trace={foldRunTrace(events.slice(0, 4))} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause announcements' }));
+    rerender(<RunInspector trace={null} />);
+    expect(screen.queryByRole('button', { name: 'Pause announcements' })).toBeNull();
+    rerender(<RunInspector trace={null} loading />);
+    expect(screen.queryByRole('button', { name: 'Pause announcements' })).toBeNull();
+    expect(container.querySelector('.sr-only button')).toBeNull();
+    rerender(<RunInspector trace={foldRunTrace(events)} />);
+    expect(screen.getByRole('button', { name: 'Pause announcements' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('status').textContent).toBe('Run started');
+  });
+
+  it('has no axe violations in the empty state, either theme', async () => {
+    const { container } = renderWithProviders(<RunInspector trace={null} onRun={() => {}} />);
+    expect(await axe(container)).toHaveNoViolations();
+    document.documentElement.classList.add('dark');
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it('has no axe violations in either theme', async () => {
     const { container } = renderWithProviders(<RunInspector trace={foldRunTrace(events)} onRerun={() => {}} />);
     expect(await axe(container)).toHaveNoViolations();

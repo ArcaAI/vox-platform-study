@@ -17,6 +17,8 @@ export type RunConnectionState = 'live' | 'reconnecting' | 'closed';
 export interface RunStateAnnouncerProps {
   trace: RunTrace | null;
   connection?: RunConnectionState;
+  /** Render the Pause control (default true). Off while there is no run, so nothing invisible takes focus. */
+  showPause?: boolean;
   className?: string;
 }
 
@@ -41,7 +43,7 @@ export function runStateMessage(trace: RunTrace | null, connection?: RunConnecti
   }
 }
 
-export function RunStateAnnouncer({ trace, connection, className }: RunStateAnnouncerProps) {
+export function RunStateAnnouncer({ trace, connection, showPause = true, className }: RunStateAnnouncerProps) {
   const message = runStateMessage(trace, connection);
   const [paused, setPaused] = useState(false);
   const [spoken, setSpoken] = useState<string | null>(null);
@@ -53,17 +55,19 @@ export function RunStateAnnouncer({ trace, connection, className }: RunStateAnno
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {spoken ?? ''}
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-xs"
-        aria-pressed={paused}
-        aria-label="Pause announcements"
-        title={paused ? 'Announcements paused' : 'Pause announcements'}
-        onClick={() => setPaused((value) => !value)}
-      >
-        {paused ? <IconVolumeOff aria-hidden /> : <IconVolume aria-hidden />}
-      </Button>
+      {showPause ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-pressed={paused}
+          aria-label="Pause announcements"
+          title={paused ? 'Announcements paused' : 'Pause announcements'}
+          onClick={() => setPaused((value) => !value)}
+        >
+          {paused ? <IconVolumeOff aria-hidden /> : <IconVolume aria-hidden />}
+        </Button>
+      ) : null}
     </div>
   );
 }
