@@ -293,7 +293,7 @@ describe('admin-plane guard-level reachability (real controllers, real Reflector
   describe('5. deny-by-default — a route declaring no svc:* scope refuses every service account, regardless of scopes held', () => {
     it('ConsultationController (business plane, only @RequiredScopes for API keys, no svc:* declaration) refuses svc:* — the broadest possible grant', async () => {
       serviceAccounts.authenticateByToken.mockResolvedValue(principal({ scopes: ['svc:*'] }));
-      const outcome = guard.canActivate(makeContext(ConsultationController, ConsultationController.prototype.list));
+      const outcome = guard.canActivate(makeContext(ConsultationController, ConsultationController.prototype.getByPatientAndDate));
 
       await expect(outcome).rejects.toBeInstanceOf(ForbiddenException);
       await expect(outcome.catch((e) => e)).resolves.toMatchObject({ message: MACHINE_CLOSED_MESSAGE });
@@ -310,7 +310,7 @@ describe('admin-plane guard-level reachability (real controllers, real Reflector
 
     it('also refuses a principal holding a real, valid svc:admin:* wildcard — no admin grant reaches an undeclared business route', async () => {
       serviceAccounts.authenticateByToken.mockResolvedValue(principal({ scopes: ['svc:admin:*'] }));
-      await expect(guard.canActivate(makeContext(ConsultationController, ConsultationController.prototype.list))).rejects.toBeInstanceOf(
+      await expect(guard.canActivate(makeContext(ConsultationController, ConsultationController.prototype.getByPatientAndDate))).rejects.toBeInstanceOf(
         ForbiddenException,
       );
     });

@@ -18,6 +18,13 @@ function check<T extends object>(cls: new () => T, raw: Record<string, unknown>)
   return { instance, errors, props: errors.map((e) => e.property) };
 }
 
+describe('ListConsultationsQuery — legacy SDK params (back-compat)', () => {
+  it('still accepts doctorId and hasSummary sent by @arcaai/vox <= 4.x, and ignores them (no 400)', () => {
+    const { errors } = check(ListConsultationsQuery, { doctorId: 'doctor-456', hasSummary: 'true', page: '1' });
+    expect(errors).toEqual([]);
+  });
+});
+
 describe('ListConsultationsQuery', () => {
   it('accepts every documented parameter (as query strings) and transforms them', () => {
     const { instance, errors } = check(ListConsultationsQuery, {
@@ -75,8 +82,7 @@ describe('ListConsultationsQuery', () => {
     ['q longer than 64', { q: 'x'.repeat(65) }, 'q'],
     ['clinicianUserId not an id', { clinicianUserId: 'doctor-1' }, 'clinicianUserId'],
     ['departmentId not an id', { departmentId: 'cardiology' }, 'departmentId'],
-    ['unknown param (forbidNonWhitelisted)', { doctorId: ID }, 'doctorId'],
-    ['the dead browser param hasSummary', { hasSummary: 'true' }, 'hasSummary'],
+    ['unknown param (forbidNonWhitelisted)', { notARealParam: ID }, 'notARealParam'],
   ])('rejects: %s', (_name, raw, prop) => {
     expect(check(ListConsultationsQuery, raw).props).toContain(prop);
   });

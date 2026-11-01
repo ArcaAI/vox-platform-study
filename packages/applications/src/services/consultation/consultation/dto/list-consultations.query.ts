@@ -175,6 +175,21 @@ export class PatientHistoryQuery {
 
 /** TASK-1103 — the query of `GET /consultations` (US-02-AC3..AC5). */
 export class ListConsultationsQuery extends PatientHistoryQuery {
+  // Back-compat (TASK-1103): `@arcaai/vox` <= 4.x `listConsultations` sends these two, and the old
+  // untyped route ignored them. They are accepted and NEVER read: the clinician comes from the caller
+  // (or `clinicianUserId` for a machine), never from `doctorId`.
+  @ApiPropertyOptional({ deprecated: true, description: 'Ignored. Sent by older SDKs; the clinician is resolved from the caller.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  doctorId?: string;
+
+  @ApiPropertyOptional({ deprecated: true, description: 'Ignored. Sent by older SDKs.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(5)
+  hasSummary?: string;
+
   @ApiPropertyOptional({ description: 'Only this patient.', example: 'MRN-0001' })
   @IsOptional()
   @IsString()
