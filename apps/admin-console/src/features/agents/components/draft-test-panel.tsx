@@ -13,23 +13,32 @@
  * Retry instead of a toast (#8); start and finish are announced politely (#27); a provider + model
  * override can be tried without editing the draft (#28); and why Run is unavailable, or what a
  * live run costs, is always visible (#29).
+ *
+ * TASK-1114 (AC-8 / AC-10) — mounted in the Agent Studio (`studio`), the page header owns Run and
+ * Stop, the run's trace is handed to the Run Inspector (`fromTaskStream`), and a re-run replays the
+ * request last sent. Without `studio` (the drawer's bench) nothing changes.
  */
 import { useEffect, useId, useRef, useState } from 'react';
 import { IconPlayerPlay, IconPlayerStop } from '@tabler/icons-react';
 import { Badge, Button, Field, FieldContent, FieldDescription, FieldLabel, Input, Label, Skeleton, Spinner, Switch, Textarea } from '@arcaai/ui';
 import { GatewayError } from '@/shared/api';
 import { GuardrailNoticeBanner } from '@/shared/guardrail';
+import { fromTaskStream, isTerminalTrace, type TaskStreamFrameInput } from '@/shared/run-inspector';
 import { useTaskStream } from '@/shared/streams';
 import { cancelTextTask, useFinalizeAgentTest, useTestAgent } from '../api';
-import type { Agent, AgentFinding, AgentTestAck, AgentTestResult } from '../api';
+import type { Agent, AgentFinding, AgentTestAck, AgentTestResult, TestAgentRequest } from '../api';
 import { contextWindowCopy } from '../lib/test-error-copy';
 import { describeTestFailure, type TestFailure } from '../lib/test-failure';
 import { JsonField } from './json-field';
 import { RunSummary, withServerMetrics } from './run-summary';
 import { TestFailurePanel } from './test-failure-panel';
+import type { StudioRunBridge } from './studio/bridge';
+import { StructuredOutputView } from './task-panels';
 
 export interface DraftTestPanelProps {
   agent: Agent;
+  /** TASK-1114 — mounted in the Agent Studio: the header runs and stops it, the inspector shows its trace. */
+  studio?: StudioRunBridge;
 }
 
 /** A blocking 400 carries the SAME findings the ack does — render it the same way rather than as a toast-only failure. */
@@ -40,8 +49,10 @@ function findingsFromError(error: unknown): AgentFinding[] | null {
   return findings.length ? findings : null;
 }
 
-export function DraftTestPanel({ agent }: DraftTestPanelProps) {
+export function DraftTestPanel({ agent, studio }: DraftTestPanelProps) {
   const ids = useId();
+  // Under the studio's pane headings (h2) the panel's own sections are h3; in the drawer they stay h4.
+  const Heading = studio ? 'h3' : 'h4';
   const [inputText, setInputText] = useState('');
   const [variables, setVariables] = useState<Record<string, unknown> | null>(null);
   const [context, setContext] = useState<Record<string, unknown> | null>(null);
@@ -62,6 +73,9 @@ export function DraftTestPanel({ agent }: DraftTestPanelProps) {
   const finalizedRef = useRef<string | null>(null);
   const notifiedRef = useRef<string | null>(null);
   const startedAt = useRef<number>(0);
+  // TASK-1114 — the wall-clock start (the inspector's timeline) and the request last sent (AC-10 re-run).
+  const startedEpoch = useRef<number>(0);
+  const lastRequest = useRef<TestAgentRequest | null>(null);
   const [latency, setLatency] = useState<{ firstMs: number | null; totalMs: number | null }>({ firstMs: null, totalMs: null });
 
   useEffect(() => {
@@ -107,7 +121,43 @@ export function DraftTestPanel({ agent }: DraftTestPanelProps) {
         ? 'A model override needs both a provider and a model id.'
         : null;
 
-  function run() {
+  // TASK-1114 — the studio's header Run / Stop / Re-run drive this panel. Re-registered after every
+  // render so the header always calls the current closure; the page keeps them in refs.
+  const registerRun = studio?.registerRun;
+  const registerStop = studio?.registerStop;
+  const registerRerun = studio?.registerRerun;
+  const onRunningChange = studio?.onRunningChange;
+  const onTrace = studio?.onTrace;
+  useEffect(() => {
+    registerRun?.(running || disabledReason ? null : () => run());
+    registerStop?.(streaming ? () => stop() : null);
+    registerRerun?.(running || !lastRequest.current ? null : () => run(lastRequest.current ?? undefined));
+  });
+  useEffect(() => {
+    onRunningChange?.(running);
+  }, [running, onRunningChange]);
+
+  // The draft's TEXT task stream, as the inspector's trace (`fromTaskStream`): the accumulated
+  // reasoning and text at the first-token time, usage, and the terminal frame.
+  useEffect(() => {
+    if (!onTrace || !taskId) return;
+    const start = startedEpoch.current;
+    const first = start + (latency.firstMs ?? 0);
+    const frames: TaskStreamFrameInput[] = [];
+    if (stream.reasoning) frames.push({ type: 'reasoning', content: stream.reasoning, receivedAt: first });
+    if (stream.content) frames.push({ type: 'chunk', content: stream.content, receivedAt: first });
+    if (stream.usage) frames.push({ type: 'usage', data: { ...stream.usage }, receivedAt: first });
+    const end = start + (latency.totalMs ?? 0);
+    if (stream.status === 'done') frames.push({ type: 'done', data: { finish_reason: stream.finishReason }, receivedAt: end });
+    else if (stream.status === 'failed' || stream.status === 'error') frames.push({ type: 'error', data: { error: stream.error ?? 'The stream was interrupted.' }, receivedAt: end });
+    const trace = fromTaskStream(frames, { taskId, provider: ack?.resolved.provider, model: ack?.resolved.model, startedAt: start });
+    onTrace(stopped && !isTerminalTrace(trace) ? { ...trace, status: 'cancelled', cancelReason: 'user', durationMs: latency.totalMs ?? undefined } : trace);
+  }, [onTrace, taskId, stream.reasoning, stream.content, stream.usage, stream.status, stream.finishReason, stream.error, stopped, latency.firstMs, latency.totalMs, ack]);
+
+  function run(replay?: TestAgentRequest) {
+    const override = overrideProvider.trim() && overrideModel.trim() ? { provider: overrideProvider.trim(), model: overrideModel.trim() } : {};
+    const body: TestAgentRequest = replay ?? { input: { text: inputText }, ...(variables ? { variables } : {}), ...(context ? { context } : {}), ...override, dryRun };
+    lastRequest.current = body;
     setAck(null);
     setFindings(null);
     setFailure(null);
@@ -115,12 +165,13 @@ export function DraftTestPanel({ agent }: DraftTestPanelProps) {
     setTaskId(null);
     setStopped(false);
     setLatency({ firstMs: null, totalMs: null });
-    setAnnouncement(dryRun ? 'Assembling the prompt.' : 'Running the draft.');
+    setAnnouncement(body.dryRun ? 'Assembling the prompt.' : 'Running the draft.');
     startedAt.current = performance.now();
+    startedEpoch.current = Date.now();
+    studio?.onTrace(null);
     finalize.reset();
-    const override = overrideProvider.trim() && overrideModel.trim() ? { provider: overrideProvider.trim(), model: overrideModel.trim() } : {};
     runTest.mutate(
-      { id: agent.id, body: { input: { text: inputText }, ...(variables ? { variables } : {}), ...(context ? { context } : {}), ...override, dryRun } },
+      { id: agent.id, body },
       {
         onSuccess: (received) => {
           setAck(received);
@@ -214,13 +265,13 @@ export function DraftTestPanel({ agent }: DraftTestPanelProps) {
         <Switch id="draft-test-dry-run" checked={dryRun} onCheckedChange={setDryRun} disabled={running} />
       </Field>
       <div className="flex flex-wrap items-center gap-2">
-        {streaming ? (
+        {studio ? null : streaming ? (
           <Button type="button" variant="outline" onClick={stop}>
             <IconPlayerStop aria-hidden className="size-4" />
             Stop
           </Button>
         ) : (
-          <Button type="button" disabled={running || !!disabledReason} aria-describedby={disabledReason ? `${ids}-reason` : undefined} onClick={run}>
+          <Button type="button" disabled={running || !!disabledReason} aria-describedby={disabledReason ? `${ids}-reason` : undefined} onClick={() => run()}>
             {running ? <Spinner /> : <IconPlayerPlay aria-hidden className="size-4" />}
             Run
           </Button>
@@ -234,7 +285,7 @@ export function DraftTestPanel({ agent }: DraftTestPanelProps) {
       <p role="status" aria-live="polite" className="sr-only">
         {announcement}
       </p>
-      {failure ? <TestFailurePanel failure={failure} onRetry={running ? undefined : run} /> : null}
+      {failure ? <TestFailurePanel failure={failure} onRetry={running ? undefined : () => run()} /> : null}
       {findings?.length ? (
         <ul className="flex flex-col gap-1" aria-label="Findings">
           {findings.map((finding, index) => (
@@ -251,18 +302,18 @@ export function DraftTestPanel({ agent }: DraftTestPanelProps) {
         <div className="flex flex-col gap-2">
           {ack.assembledSystemPrompt ? (
             <section aria-labelledby={`${ids}-system`}>
-              <h4 id={`${ids}-system`} className="text-sm font-medium">
+              <Heading id={`${ids}-system`} className="text-sm font-medium">
                 Assembled system prompt
-              </h4>
+              </Heading>
               <pre tabIndex={0} aria-labelledby={`${ids}-system`} className="bg-muted max-h-48 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">
                 {ack.assembledSystemPrompt}
               </pre>
             </section>
           ) : null}
           <section aria-labelledby={`${ids}-user`}>
-            <h4 id={`${ids}-user`} className="text-sm font-medium">
+            <Heading id={`${ids}-user`} className="text-sm font-medium">
               Assembled user prompt
-            </h4>
+            </Heading>
             <pre tabIndex={0} aria-labelledby={`${ids}-user`} className="bg-muted max-h-48 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">
               {ack.assembledUserPrompt || '—'}
             </pre>
@@ -299,12 +350,16 @@ export function DraftTestPanel({ agent }: DraftTestPanelProps) {
       {streaming && !stream.content ? <Skeleton className="h-16 w-full" /> : null}
       {stream.content ? (
         <section aria-labelledby={`${ids}-output`}>
-          <h4 id={`${ids}-output`} className="text-sm font-medium">
+          <Heading id={`${ids}-output`} className="text-sm font-medium">
             Output{stopped ? ' (stopped)' : ''}
-          </h4>
-          <pre tabIndex={0} aria-labelledby={`${ids}-output`} className="bg-muted max-h-80 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">
-            {stream.content}
-          </pre>
+          </Heading>
+          {studio && agent.outputSchema ? (
+            <StructuredOutputView output={stream.content} outputSchema={agent.outputSchema} streaming={streaming} />
+          ) : (
+            <pre tabIndex={0} aria-labelledby={`${ids}-output`} className="bg-muted max-h-80 overflow-auto rounded-md p-3 text-xs whitespace-pre-wrap">
+              {stream.content}
+            </pre>
+          )}
         </section>
       ) : null}
       {stream.guardrailNotices.length > 0 ? <GuardrailNoticeBanner notices={stream.guardrailNotices} /> : null}
