@@ -179,7 +179,8 @@ test.describe('TASK-1103 — a service account reads one clinician`s consultatio
     const cases: Array<[string, string]> = [
       ['limit over 100', 'limit=101'],
       ['limit zero', 'limit=0'],
-      ['an unknown parameter', 'doctorId=70000000-0000-0000-0000-000000000040'],
+      ['an unknown parameter', 'notARealParam=1'],
+      // doctorId / hasSummary are ACCEPTED and ignored (older @arcaai/vox clients send them): see list-consultations.query back-compat.
       ['an old-vocabulary status', 'status=DRAINING'],
       ['an unknown processing value', 'processing=BUSY'],
       ['a visit type outside the catalogue', 'visitType=walk-in'],
