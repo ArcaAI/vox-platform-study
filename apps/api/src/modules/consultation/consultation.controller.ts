@@ -26,7 +26,6 @@ import {
   SummaryProvenanceResponse,
   AggregateNerResponse,
   ConsultationTimelineResponse,
-  PaginatedQuery,
   HttpMethod,
   PolicyEngine,
   AppAbility,
@@ -71,6 +70,12 @@ import {
   ConsultationDocumentTemplateResponse,
   ConsultationWritingStyleResponse,
   SelectableDocumentTemplateListResponse,
+  // TASK-1103 — the clinician list / history queries and the note EMR-sync write.
+  ListConsultationsQuery,
+  PatientHistoryQuery,
+  IExternalSyncService,
+  SetExternalSyncRequest,
+  ExternalSyncResponse,
 } from '@arcaai/applications';
 import type { ClinicalCaller as LifecycleCaller } from '@arcaai/applications';
 import {
@@ -397,6 +402,10 @@ export class ConsultationController {
     // two before it, so the positional fixtures keep their arity; absent => 503, never a silent pass.
     @Inject(ISummaryTriggerService)
     private readonly summaryTrigger?: ISummaryTriggerService,
+    // TASK-1103 (AC-6) — the note EMR-sync write. Appended last so the positional fixtures keep their
+    // arity; Nest still resolves it (no `@Optional()`), so a missing provider fails the boot.
+    @Inject(IExternalSyncService)
+    private readonly externalSyncService?: IExternalSyncService,
   ) {}
 
   /** A provider DI always supplies (see the constructor); absent only in a fixture that does not exercise it. */
@@ -984,16 +993,30 @@ export class ConsultationController {
     returnedModel: ConsultationResponse,
     multi: true,
   })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
-  @ApiQuery({ name: 'patientId', required: false, type: String })
-  async list(@Query() query: PaginatedQuery & { patientId?: string }): Promise<PaginatedConsultationResponse> {
-    return this.consultationService.listConsultations({
-      page: Number(query.page) || 1,
-      pageSize: Number(query.limit) || 10,
-      doctorId: this.getDoctorId(),
-      patientId: query.patientId,
-    });
+  // AUTH-NOTE: TASK-1103 (OD-1 a) — opened to the machine class with the read scope its siblings
+  // carry. The list is always FOR one clinician: a service account must name it (`clinicianUserId`),
+  // an API key is its bound user (another clinician only when that human administers this tenant),
+  // a human is itself. That rule is about a third party the query names, so `@Authorize` cannot
+  // express it: `resolveListClinician` (service) decides it from the credential class read here.
+  @RequiredSvcScopes('svc:consultation:session:read')
+  @ApiOperation({
+    summary: 'List the consultations of one clinician, filtered, sorted and paginated.',
+    description:
+      'The acting clinician`s own consultations plus, when the tenant`s consultation-sharing gate is on, those of the patients that clinician has seen. ' +
+      'Filters: `patientId`, `from`/`to` (inclusive, on the appointment date), `departmentId`, `status` (repeatable), `processing`, `visitType` ' +
+      '(APPROXIMATE: matches a consultation if ANY of its encounters has the type), `q` (2-64 chars over the external reference, patient id, department and doctor name; never note content). ' +
+      'Sort `field:asc|desc` from an allow-list; visit type and duration are sorted client-side. Each row carries `noteSync`, the EMR-sync state of its current note`s newest version, or null.',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Validation failed (unknown parameter, bad value, unlisted sort field, `limit` over 100). Or `DATE_RANGE_INVALID` — `from` is after `to`; ' +
+      '`CLINICIAN_REQUIRED` — a machine caller named no clinician; `CLINICIAN_NOT_ALLOWED` — an API key named a clinician other than its bound user, and that user does not administer this tenant; ' +
+      '`CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER` — a human caller sent `clinicianUserId`.',
+  })
+  @ApiResponse({ status: 404, description: 'The named clinician is not a user of this tenant.' })
+  async list(@Query() query: ListConsultationsQuery, @Req() req?: RequestWithAuth): Promise<PaginatedConsultationResponse> {
+    return this.consultationService.listConsultations(query, { caller: this.callerOf(req), sharingEnabled: this.isSharingEnabled() });
   }
 
   @ApiEndpoint({
@@ -1003,14 +1026,33 @@ export class ConsultationController {
     by: ['patientId'],
   })
   @ApiParam({ name: 'patientId', description: 'Patient ID' })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
   // Consent & ABAC. Prior-history retrieval is one of the four
   // gated stages named in flow.
   @RequiresConsent(ConsentPurpose.HISTORY_RETRIEVAL)
-  async getPatientHistory(@Param('patientId') patientId: string, @Query() query: PaginatedQuery): Promise<PaginatedConsultationResponse> {
-    await this.verifyPatientAccess(patientId);
-    return this.consultationService.getPatientHistoryPaginated(patientId, Number(query.page) || 1, Number(query.limit) || 10);
+  // AUTH-NOTE: TASK-1103 (OD-2 a) — the relationship gate is the ACTING clinician's (the one a
+  // service account names, an API key's bound user, or the human caller) and runs in the service,
+  // which resolves that clinician first; the controller-side `verifyPatientAccess` read the JWT user
+  // only, a 401 for a service account. Same clinician rule as `GET consultations`.
+  @RequiredSvcScopes('svc:consultation:session:read')
+  @ApiOperation({
+    summary: 'A patient`s consultation history, for one clinician that has seen the patient.',
+    description:
+      'Gated by the acting clinician`s relationship with the patient (403 without one), and by the patient`s HISTORY_RETRIEVAL consent. ' +
+      'Past the gate it is the patient`s whole history in the tenant. Filters `from`/`to`, `departmentId`, `status`; `sort`; offset pagination (`limit` at most 100).',
+  })
+  @ApiResponse({
+    status: 400,
+    description:
+      'Validation failed, or `DATE_RANGE_INVALID`, `CLINICIAN_REQUIRED`, `CLINICIAN_NOT_ALLOWED`, `CLINICIAN_NOT_ALLOWED_FOR_USER_CALLER` (see `GET consultations`).',
+  })
+  @ApiResponse({ status: 403, description: 'The acting clinician has no consultation with this patient, or consent is missing.' })
+  @ApiResponse({ status: 404, description: 'The named clinician is not a user of this tenant.' })
+  async getPatientHistory(
+    @Param('patientId') patientId: string,
+    @Query() query: PatientHistoryQuery,
+    @Req() req?: RequestWithAuth,
+  ): Promise<PaginatedConsultationResponse> {
+    return this.consultationService.getPatientHistoryPaginated(patientId, query, { caller: this.callerOf(req) });
   }
 
   @ApiEndpoint({
@@ -2197,9 +2239,18 @@ export class ConsultationController {
   })
   @ApiParam({ name: 'id', description: 'Consultation ID' })
   @ApiParam({ name: 'contextId', description: 'Context Item ID' })
+  @RequiredSvcScopes('svc:consultation:session:read')
+  @ApiOperation({
+    summary: 'The versions of one context item of this consultation, newest first.',
+    description:
+      'Each version carries `externalSync[]` (its EMR-sync status per target; empty when never synced). A summary is a context item, so this also serves note versions.',
+  })
+  @ApiResponse({ status: 403, description: 'The caller may not read this consultation.' })
+  @ApiResponse({ status: 404, description: 'Unknown or cross-tenant consultation, or the item does not belong to this consultation.' })
   async getContextVersions(@Param('id') id: string, @Param('contextId') contextId: string): Promise<ContextItemVersionResponse[]> {
     await this.verifyConsultationAccess(id);
-    return this.contextService.getVersionHistory(contextId);
+    // TASK-1103 (F-3) — bound to `:id`: an item of another consultation is a 404, not a read-across.
+    return this.contextService.getVersionHistory(contextId, id);
   }
 
   @ApiEndpoint({
@@ -2210,13 +2261,21 @@ export class ConsultationController {
   @ApiParam({ name: 'id', description: 'Consultation ID' })
   @ApiParam({ name: 'contextId', description: 'Context Item ID' })
   @ApiParam({ name: 'versionNumber', description: 'Version number', type: Number })
+  @RequiredSvcScopes('svc:consultation:session:read')
+  @ApiOperation({
+    summary: 'One version of a context item of this consultation, with its full content.',
+    description: 'The version carries `externalSync[]`. A summary is a context item, so this also serves one note version.',
+  })
+  @ApiResponse({ status: 403, description: 'The caller may not read this consultation.' })
+  @ApiResponse({ status: 404, description: 'Unknown or cross-tenant consultation, or the item does not belong to this consultation.' })
   async getContextVersion(
     @Param('id') id: string,
     @Param('contextId') contextId: string,
     @Param('versionNumber') versionNumber: string,
   ): Promise<ContextItemVersionResponse | null> {
     await this.verifyConsultationAccess(id);
-    return this.contextService.getVersion(contextId, Number(versionNumber));
+    // TASK-1103 (F-3) — bound to `:id`.
+    return this.contextService.getVersion(contextId, Number(versionNumber), id);
   }
 
   // ─── Summary ─────────────────────────────────────────────────────
@@ -2346,9 +2405,18 @@ export class ConsultationController {
   })
   @ApiParam({ name: 'id', description: 'Consultation ID' })
   @ApiParam({ name: 'contextItemId', description: 'Summary Context Item ID' })
+  @RequiredSvcScopes('svc:consultation:report:read')
+  @ApiOperation({
+    summary: 'The revisions of a note of this consultation, newest first.',
+    description:
+      'Each revision carries its timestamp, editor and `externalSync[]` (EMR-sync status per target). Full content per revision: `GET :id/context/:contextId/versions/:versionNumber`.',
+  })
+  @ApiResponse({ status: 403, description: 'The caller may not read this consultation.' })
+  @ApiResponse({ status: 404, description: 'Unknown or cross-tenant consultation, or the note does not belong to this consultation.' })
   async getSummaryVersions(@Param('id') id: string, @Param('contextItemId') contextItemId: string): Promise<ContextItemVersionResponse[]> {
     await this.verifyConsultationAccess(id);
-    return this.contextService.getVersionHistory(contextItemId);
+    // TASK-1103 (F-3) — bound to `:id`.
+    return this.contextService.getVersionHistory(contextItemId, id);
   }
 
   // Read-only harness provenance (citationsMap + sensor scores + modelName)
@@ -2377,6 +2445,12 @@ export class ConsultationController {
   @ApiParam({ name: 'contextItemId', description: 'Summary Context Item ID' })
   @ApiQuery({ name: 'from', description: 'Earlier version number', type: Number })
   @ApiQuery({ name: 'to', description: 'Later version number', type: Number })
+  @RequiredSvcScopes('svc:consultation:report:read')
+  @ApiResponse({ status: 403, description: 'The caller may not read this consultation.' })
+  @ApiResponse({
+    status: 404,
+    description: 'Unknown or cross-tenant consultation, the note does not belong to this consultation, or a version does not exist.',
+  })
   async diffSummaryVersions(
     @Param('id') id: string,
     @Param('contextItemId') contextItemId: string,
@@ -2384,7 +2458,8 @@ export class ConsultationController {
     @Query('to') to: string,
   ): Promise<VersionDiffResponse> {
     await this.verifyConsultationAccess(id);
-    return this.contextService.diffVersions(contextItemId, Number(from), Number(to));
+    // TASK-1103 (F-3) — bound to `:id`.
+    return this.contextService.diffVersions(contextItemId, Number(from), Number(to), id);
   }
 
   // ─── Summary Tags ─────────────────────────────────────
@@ -2397,6 +2472,7 @@ export class ConsultationController {
   })
   @ApiParam({ name: 'id', description: 'Consultation ID' })
   @ApiParam({ name: 'contextItemId', description: 'Summary Context Item ID' })
+  @RequiredSvcScopes('svc:consultation:report:read')
   async getSummaryTags(@Param('id') id: string, @Param('contextItemId') contextItemId: string): Promise<TagResponse[]> {
     await this.verifyConsultationAccess(id);
     const tags = await this.tagService.fetchByResource(ResourceType.ContextItem, contextItemId);
@@ -2453,6 +2529,51 @@ export class ConsultationController {
     }
     await this.tagService.deleteById(tagId);
     return new OkResponseDto();
+  }
+
+  // ─── Note EMR sync (TASK-1103 AC-6, OD-5 a) ─────────────────────────
+
+  @ApiEndpoint({
+    returnedModel: ExternalSyncResponse,
+    method: HttpMethod.PUT,
+    path: ':id/summary/:contextItemId/versions/:versionNumber/external-sync',
+    by: ['id', 'contextItemId', 'versionNumber'],
+  })
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @ApiParam({ name: 'contextItemId', description: 'Summary Context Item ID' })
+  @ApiParam({ name: 'versionNumber', description: 'The note version that was sent to the target system', type: Number })
+  // AUTH-NOTE: TASK-1103 (AC-6) — the real gate is imperative: WRITE access on the consultation
+  // (`verifyConsultationOwnership`: the assigned doctor, a `manage:Consultation` holder, or a service
+  // account of the tenant), then the service 404s a note that is not this consultation's. The scope is
+  // the report-write pair every note write on this plane carries.
+  @RequiredScopes('consultation:report:write')
+  @RequiredSvcScopes('svc:consultation:report:write')
+  @ApiOperation({
+    summary: 'Record whether a note version reached an external system (EMR).',
+    description:
+      'Stores `{ target, status, syncedAt, externalRef? }` on that version; a repeat for the same target replaces it (last write wins, not OCC-guarded). ' +
+      'The status then appears on the version (`externalSync[]`) and, for the newest version, on list rows (`noteSync`). `externalRef` is the target`s own id and must never carry patient data.',
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Validation failed: bad `target` slug, unknown `status`, non-ISO `syncedAt`, `externalRef` over 128 chars, or a bad version number.',
+  })
+  @ApiResponse({ status: 403, description: 'The caller may not modify this consultation.' })
+  @ApiResponse({
+    status: 404,
+    description: 'Unknown or cross-tenant consultation, a note that does not belong to it, or a version that does not exist.',
+  })
+  async setExternalSync(
+    @Param('id') id: string,
+    @Param('contextItemId') contextItemId: string,
+    @Param('versionNumber', ParseIntPipe) versionNumber: number,
+    @Body() body: SetExternalSyncRequest,
+    @Req() req?: RequestWithAuth,
+  ): Promise<ExternalSyncResponse> {
+    await this.verifyConsultationOwnership(id);
+    return this.wired(this.externalSyncService, 'ExternalSyncService').setExternalSync(id, contextItemId, versionNumber, body, {
+      caller: this.callerOf(req),
+    });
   }
 
   @ApiEndpoint({

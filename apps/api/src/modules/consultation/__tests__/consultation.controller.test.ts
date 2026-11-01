@@ -508,20 +508,19 @@ describe('ConsultationController', () => {
   // verifyPatientAccess — patient-level data
   // ═══════════════════════════════════════════════════════════════════════
 
+  // TASK-1103 (OD-2 a): patient HISTORY no longer runs this controller-side gate — the service
+  // resolves the acting clinician (a service account names one) and checks THAT clinician's
+  // relationship (`consultation.controller.list.task1103.test.ts`, services lane T4). The date-scoped
+  // view below still uses `verifyPatientAccess`, so these cases now drive it through that route.
   describe('verifyPatientAccess', () => {
     it('should allow access when doctor has relationship with patient', async () => {
       const { controller, consultationService } = buildController();
       consultationService.doctorHasPatientRelationship.mockResolvedValue(true);
-      consultationService.getPatientHistoryPaginated.mockResolvedValue({
-        data: [],
-        count: 0,
-        page: 1,
-        limit: 10,
-      });
+      consultationService.getByPatientAndDate.mockResolvedValue([]);
 
-      const result = await controller.getPatientHistory(PATIENT_SHARED, { page: 1, limit: 10 } as any);
+      const result = await controller.getByPatientAndDate(PATIENT_SHARED, '2026-03-01');
 
-      expect(result.data).toEqual([]);
+      expect(result).toEqual([]);
       expect(consultationService.doctorHasPatientRelationship).toHaveBeenCalledWith(DOCTOR_A, PATIENT_SHARED, TENANT_ID);
     });
 
@@ -529,14 +528,28 @@ describe('ConsultationController', () => {
       const { controller, consultationService } = buildController();
       consultationService.doctorHasPatientRelationship.mockResolvedValue(false);
 
-      await expect(controller.getPatientHistory(PATIENT_UNRELATED, {} as any)).rejects.toThrow(ForbiddenException);
+      await expect(controller.getByPatientAndDate(PATIENT_UNRELATED, '2026-03-01')).rejects.toThrow(ForbiddenException);
     });
 
     it('should deny access when tenantId is empty', async () => {
       const { controller, consultationService } = buildController({ tenantId: null });
       consultationService.doctorHasPatientRelationship.mockResolvedValue(false);
 
-      await expect(controller.getPatientHistory(PATIENT_SHARED, {} as any)).rejects.toThrow(ForbiddenException);
+      await expect(controller.getByPatientAndDate(PATIENT_SHARED, '2026-03-01')).rejects.toThrow(ForbiddenException);
+    });
+
+    it('patient history delegates the relationship gate to the service, with the caller', async () => {
+      const { controller, consultationService } = buildController();
+      consultationService.getPatientHistoryPaginated.mockResolvedValue({ data: [], count: 0, page: 1, limit: 10 });
+
+      await controller.getPatientHistory(PATIENT_SHARED, { page: 1, limit: 10 } as any);
+
+      expect(consultationService.getPatientHistoryPaginated).toHaveBeenCalledWith(
+        PATIENT_SHARED,
+        { page: 1, limit: 10 },
+        { caller: { credentialClass: 'jwt', principalId: DOCTOR_A } },
+      );
+      expect(consultationService.doctorHasPatientRelationship).not.toHaveBeenCalled();
     });
   });
 
@@ -883,7 +896,9 @@ describe('ConsultationController', () => {
       const { controller, consultationService, lifecycleService } = buildController();
       consultationService.getById.mockResolvedValue(makeConsultation({ doctorId: DOCTOR_A }));
 
-      await expect(controller.approveSummary(CONSULTATION_OWN, 'ctx-1', {} as any, undefined, NO_PRINCIPAL_REQ)).rejects.toMatchObject({ status: 428 });
+      await expect(controller.approveSummary(CONSULTATION_OWN, 'ctx-1', {} as any, undefined, NO_PRINCIPAL_REQ)).rejects.toMatchObject({
+        status: 428,
+      });
       expect(lifecycleService.approve).not.toHaveBeenCalled();
     });
   });
@@ -980,9 +995,9 @@ describe('ConsultationController', () => {
   // ═══════════════════════════════════════════════════════════════════════
 
   describe('patient-scoped endpoints use verifyPatientAccess', () => {
-    it('getPatientHistory should enforce patient access', async () => {
+    it('getPatientHistory surfaces the service`s patient-access refusal (TASK-1103: the gate moved into the service)', async () => {
       const { controller, consultationService } = buildController();
-      consultationService.doctorHasPatientRelationship.mockResolvedValue(false);
+      consultationService.getPatientHistoryPaginated.mockRejectedValue(new ForbiddenException('You do not have access to this patient'));
 
       await expect(controller.getPatientHistory(PATIENT_UNRELATED, {} as any)).rejects.toThrow(ForbiddenException);
     });
@@ -1023,8 +1038,11 @@ describe('ConsultationController', () => {
   // list endpoint — passes doctorId from context
   // ═══════════════════════════════════════════════════════════════════════
 
+  // TASK-1103: the query is a validated class DTO passed through as-is, and the ACTING clinician is
+  // resolved in the service from the caller (`resolveListClinician`), so the controller forwards the
+  // caller and the tenant sharing gate instead of a pre-resolved `doctorId`.
   describe('list endpoint', () => {
-    it('should pass current doctorId to listConsultations', async () => {
+    it('should forward the current user as a jwt caller, with the sharing gate', async () => {
       const { controller, consultationService } = buildController();
       consultationService.listConsultations.mockResolvedValue({
         data: [],
@@ -1033,18 +1051,16 @@ describe('ConsultationController', () => {
         limit: 10,
       });
 
-      await controller.list({ page: '1', limit: '10' } as any);
+      await controller.list({ page: 1, limit: 10 } as any);
 
-      expect(consultationService.listConsultations).toHaveBeenCalledWith({
-        page: 1,
-        pageSize: 10,
-        doctorId: DOCTOR_A,
-        patientId: undefined,
-      });
+      expect(consultationService.listConsultations).toHaveBeenCalledWith(
+        { page: 1, limit: 10 },
+        { caller: { credentialClass: 'jwt', principalId: DOCTOR_A }, sharingEnabled: true },
+      );
     });
 
-    it('should pass patientId filter when provided', async () => {
-      const { controller, consultationService } = buildController();
+    it('should pass the patientId filter through unchanged', async () => {
+      const { controller, consultationService } = buildController({ sharingEnabled: false });
       consultationService.listConsultations.mockResolvedValue({
         data: [],
         count: 0,
@@ -1052,9 +1068,12 @@ describe('ConsultationController', () => {
         limit: 10,
       });
 
-      await controller.list({ page: '1', limit: '5', patientId: PATIENT_SHARED } as any);
+      await controller.list({ page: 1, limit: 5, patientId: PATIENT_SHARED } as any);
 
-      expect(consultationService.listConsultations).toHaveBeenCalledWith(expect.objectContaining({ patientId: PATIENT_SHARED, pageSize: 5 }));
+      expect(consultationService.listConsultations).toHaveBeenCalledWith(
+        expect.objectContaining({ patientId: PATIENT_SHARED, limit: 5 }),
+        expect.objectContaining({ sharingEnabled: false }),
+      );
     });
   });
 
