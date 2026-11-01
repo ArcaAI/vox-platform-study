@@ -4,14 +4,16 @@
  * Workflow Studio — Test tab (TASK-1036 §10.2, wave C lane C3): the owner's debugging surface.
  * "Show the flow, the active node, all execution context and consultation data, all events."
  *
- * LAYOUT. Left: the live Flow (the composer canvas, read-only, with the run over it) and the Step
- * panel. Right: Test input (only what this workflow can use) with the run and playback controls,
- * the Execution context, and the Events. Bottom: the status bar. Everything flows in the studio
- * tab's ONE scroll container — no panel scrolls on its own (rule 11 §1).
+ * LAYOUT. Left: the live Flow (the composer canvas, read-only, with the run over it) and the
+ * guardrail checks. Right: Test input (only what this workflow can use) with the run and playback
+ * controls, and the Execution context. Below, full width: the shared Run Inspector (TASK-1114 OD-2 —
+ * span tree / waterfall, span detail and the log; it replaced the Step and Events panels). Bottom:
+ * the status bar.
  *
- * STATE. A pure fold over the run's ordered protocol-v2 admin-trace events (`use-test-run.ts`), so
- * clicking an event TIME-TRAVELS every panel to that moment, Pause / Step / Play move the same
- * cursor, a reconnect resumes by `seq`, and a `run.resync` snapshot replaces the state.
+ * STATE. A pure fold over the run's ordered protocol-v2 admin-trace events (`use-test-run.ts`).
+ * Freeze view / Step / Play move one cursor every panel (the inspector included) follows; a
+ * reconnect resumes by `seq`. In the Studio the controller is the EDITOR's (`controller` prop), so
+ * this tab and the Composer's debug dock share one run store and one trace stream.
  *
  * A run executes the SAVED definition (the editor states this above the tab when the buffer is
  * dirty); the Flow draws the editor's graph, which is that definition while nothing is unsaved.
@@ -31,15 +33,13 @@ import { useSandboxRecording } from '@/shared/sandbox/api/use-sandbox-recording'
 import { AsrDegradationBanner } from '@/shared/sandbox/components/asr-degradation-banner';
 import { nodeDisplayNames } from '../../lib/node-identity';
 import { useNodeNamingContext } from '../node-naming-context';
-import { selectHidePhi, selectSelectedNodeId, useGraphStore, useGraphStoreApi, useOptionalGraphStoreApi } from '../../store';
+import { selectHidePhi, useGraphStore, useGraphStoreApi, useOptionalGraphStoreApi } from '../../store';
 import type { NodeLastRun } from '../inspector/last-run-tab';
 import { useComposerData } from '../canvas';
-import { EventsPanel } from './events-panel';
 import { ExecutionContext, type ContextKindRow } from './execution-context';
 import { relativeTime } from './lib/event-display';
 import { planTestInputs } from './lib/test-inputs';
 import { RunStatusBar } from './run-status-bar';
-import { StepPanel, type StepPanelNode } from './step-panel';
 import { TestFlow } from './test-flow';
 import { TestGuardrailPanel } from './test-guardrail-panel';
 import { HumanReviewPanel, waitingReviews } from './human-review-panel';
@@ -49,7 +49,9 @@ import { FixturePicker } from '@/shared/sandbox/components/fixture-picker';
 import { useInvalidateRecentTestRuns, useRecentTestRuns } from '../../api/run-actions';
 import { TestInputPanel, type TestInputState } from './test-input-panel';
 import { useAttachments } from './use-attachments';
-import { useTestRun } from './use-test-run';
+import { useTestRun, type TestRunController } from './use-test-run';
+import { RunInspector } from '@/shared/run-inspector';
+import { useSpanNodeSelection, useStudioRunTrace } from '../debug-dock/use-studio-run-trace';
 
 export interface TestTabProps {
   definitionId: string;
@@ -62,6 +64,11 @@ export interface TestTabProps {
   unsavedChanges?: boolean;
   /** Saves the editor buffer; resolves `true` once the definition is saved. */
   onSave?: () => Promise<boolean>;
+  /**
+   * TASK-1114 AC-9 — the studio's run store. The editor passes its own so the Composer dock and this
+   * tab share one run and one stream; standalone, the tab owns one.
+   */
+  controller?: TestRunController;
 }
 
 const TERMINAL: ReadonlySet<string> = new Set(['COMPLETED', 'FAILED', 'CANCELED', 'TIMED_OUT']);
@@ -92,7 +99,7 @@ function useNow(active: boolean): number {
   return now;
 }
 
-export function TestTab({ definitionId, slug, unsavedChanges, onSave }: TestTabProps) {
+export function TestTab({ definitionId, slug, unsavedChanges, onSave, controller }: TestTabProps) {
   // The tab is mounted by the Studio inside its graph store; outside one there is no graph to test.
   if (useOptionalGraphStoreApi() === null) {
     return (
@@ -102,19 +109,26 @@ export function TestTab({ definitionId, slug, unsavedChanges, onSave }: TestTabP
       </Empty>
     );
   }
-  return <TestSurface definitionId={definitionId} slug={slug} unsavedChanges={unsavedChanges} onSave={onSave} />;
+  return controller ? (
+    <TestSurface definitionId={definitionId} slug={slug} unsavedChanges={unsavedChanges} onSave={onSave} controller={controller} />
+  ) : (
+    <OwnRunTestSurface definitionId={definitionId} slug={slug} unsavedChanges={unsavedChanges} onSave={onSave} />
+  );
 }
 
-function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: TestTabProps) {
+function OwnRunTestSurface(props: Omit<TestTabProps, 'controller'>) {
+  const controller = useTestRun(props.definitionId);
+  return <TestSurface {...props} controller={controller} />;
+}
+
+function TestSurface({ definitionId, slug, unsavedChanges = false, onSave, controller }: TestTabProps & { controller: TestRunController }) {
   const storeApi = useGraphStoreApi();
   const composer = useComposerData();
   const nodes = useMemo(() => composer?.nodes ?? [], [composer?.nodes]);
   const agentOptions = useMemo(() => composer?.agentOptions ?? [], [composer?.agentOptions]);
-  const selectedNodeId = useGraphStore(selectSelectedNodeId);
   const session = useSession();
   const tenantId = session.data ? (session.data.effectiveTenantId ?? session.data.user.tenantId ?? null) : null;
 
-  const controller = useTestRun(definitionId);
   const recorder = useSandboxRecording();
   const [input, setInput] = useState<TestInputState>({ message: '', extraJson: '{}', record: false });
   const [sentInput, setSentInput] = useState<Record<string, unknown> | null>(null);
@@ -129,7 +143,6 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
   // One studio-wide "Hide PHI" switch (TASK-1036 E4a): the Test tab and the Composer share the store's state.
   const hidePhi = useGraphStore(selectHidePhi);
   const setHidePhi = useCallback((hide: boolean) => storeApi.getState().setHidePhi(hide), [storeApi]);
-  const [selectedEventIndex, setSelectedEventIndex] = useState<number | null>(null);
 
   const plan = useMemo(
     () => planTestInputs({ nodes, agentOptions, contextSchema: composer?.contextSchema }),
@@ -140,6 +153,8 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
   const nodeById = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
   const taskBySlug = useMemo(() => new Map(agentOptions.map((agent) => [agent.slug, agent.task])), [agentOptions]);
   const { view, live, events } = controller;
+  const inspector = useStudioRunTrace(controller);
+  const spanSelection = useSpanNodeSelection(inspector.trace);
 
   const naming = useNodeNamingContext();
   const names = useMemo(() => nodeDisplayNames(nodes, naming), [nodes, naming]);
@@ -185,26 +200,6 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
 
   const variableStepIds = useMemo(() => nodes.filter((node) => node.type === 'core.variable').map((node) => node.id), [nodes]);
 
-  // The step panel: the selected step, else the step running at the moment shown, else the first one the run touched.
-  const stepNodeId = (selectedNodeId && nodeById.has(selectedNodeId) ? selectedNodeId : null) ?? view.activeNodeId ?? view.nodeOrder.at(-1) ?? null;
-  const stepNode: StepPanelNode | null = useMemo(() => {
-    if (!stepNodeId) return null;
-    const node = nodeById.get(stepNodeId);
-    const ref = node && isRecord(node.config.agentRef) ? node.config.agentRef : undefined;
-    return {
-      id: stepNodeId,
-      type: node?.type ?? view.nodes[stepNodeId]?.kind ?? 'step',
-      label: labelOf(stepNodeId),
-      ...(node?.type === AGENT_NODE_TYPE
-        ? {
-            agent: {
-              slug: typeof ref?.slug === 'string' ? ref.slug : null,
-              versionNumber: typeof ref?.versionNumber === 'number' ? ref.versionNumber : null,
-            },
-          }
-        : {}),
-    };
-  }, [stepNodeId, nodeById, labelOf, view.nodes]);
 
   const terminal = TERMINAL.has(live.status);
   // Started and not finished — including the moment between the start response and the first event.
@@ -242,7 +237,6 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
       const runId = await controller.start(body);
       refreshRecentRuns();
       setSentInput(fixtureId ? null : payload);
-      setSelectedEventIndex(null);
       setRecordedRunId(sttSessionId ? runId : null);
     } catch (cause) {
       toast.error(errorMessage(cause, 'The test run could not start.'));
@@ -277,6 +271,15 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
     if (terminal && (recorder.status === 'recording' || recorder.status === 'starting')) void recorder.stop();
   }, [terminal, recorder]);
 
+  /** TASK-1114 AC-10 — Re-run from the inspector: the same start body through the same store. */
+  const rerun = useCallback(async () => {
+    try {
+      if (await controller.rerun()) refreshRecentRuns();
+    } catch (cause) {
+      toast.error(errorMessage(cause, 'The test run could not start.'));
+    }
+  }, [controller, refreshRecentRuns]);
+
   const stopRun = useCallback(async () => {
     try {
       await controller.cancel();
@@ -299,7 +302,6 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
     clearAttachments();
     setSentInput(null);
     setRecordedRunId(null);
-    setSelectedEventIndex(null);
     setConfirmReset(false);
     if (!wasRunning) toast.success('Test view reset.');
   }, [clearAttachments, controller, recorder, running]);
@@ -316,29 +318,12 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
       controller.open(runId);
       setSentInput(null);
       setRecordedRunId(null);
-      setSelectedEventIndex(null);
     },
     [controller, recorder],
   );
 
-  const selectEvent = useCallback(
-    (index: number | null) => {
-      setSelectedEventIndex(index);
-      if (index === null) {
-        controller.goLive();
-        return;
-      }
-      controller.travelTo(index + 1);
-      const nodeId = events[index]?.nodeId;
-      if (nodeId && nodeById.has(nodeId)) storeApi.getState().selectNode(nodeId);
-    },
-    [controller, events, nodeById, storeApi],
-  );
 
-  const goLive = useCallback(() => {
-    setSelectedEventIndex(null);
-    controller.goLive();
-  }, [controller]);
+  const goLive = useCallback(() => controller.goLive(), [controller]);
 
   // TASK-1080 F-01 — reviews the LIVE run is parked on (never the time-travelled view: a decision
   // acts on the run as it is now).
@@ -379,7 +364,7 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
       {timeTravelling ? (
         <div role="status" className="border-primary/40 bg-primary/5 flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm">
           <span>
-            {selectedEventIndex !== null || controller.viewCount
+            {controller.viewCount
               ? `Showing the state at event #${shownEvent?.seq ?? controller.viewCount ?? 0}${shownEvent ? ` (${relativeTime(shownEvent.ts, originTs)})` : ''}.`
               : 'Showing the state before the first event.'}{' '}
             {controller.playing ? 'Replaying to live…' : 'The run keeps going live.'}
@@ -402,11 +387,10 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
-          {/* Sticky at xl: the time-travelled flow stays on screen beside the event that was clicked in the right column. */}
+          {/* Sticky at xl: the time-travelled flow stays on screen beside the controls and context in the right column. */}
           <div data-slot="test-flow-column" className="bg-background xl:sticky xl:top-0 xl:z-10">
             <TestFlow view={view} />
           </div>
-          <StepPanel node={stepNode} run={stepNodeId ? view.nodes[stepNodeId] : undefined} hidePhi={hidePhi} live={!timeTravelling} />
           <TestGuardrailPanel view={view} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
@@ -437,18 +421,9 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
             speed={controller.speed}
             onRun={() => void runTest()}
             onStopRun={() => void stopRun()}
-            onPause={() => {
-              setSelectedEventIndex(null);
-              controller.pause();
-            }}
-            onPlay={() => {
-              setSelectedEventIndex(null);
-              controller.play();
-            }}
-            onStep={() => {
-              setSelectedEventIndex(null);
-              controller.step();
-            }}
+            onPause={controller.pause}
+            onPlay={controller.play}
+            onStep={controller.step}
             onReset={reset}
             onSpeedChange={controller.setSpeed}
           />
@@ -465,16 +440,21 @@ function TestSurface({ definitionId, slug, unsavedChanges = false, onSave }: Tes
             onHidePhiChange={setHidePhi}
             elapsedMs={elapsedMs}
           />
-          <EventsPanel
-            events={events}
-            originTs={originTs}
-            labelOf={labelOf}
-            hidePhi={hidePhi}
-            selectedIndex={selectedEventIndex}
-            onSelect={selectEvent}
-            waiting={controller.starting || (controller.runId !== null && events.length === 0 && controller.streamStatus !== 'error')}
-          />
         </div>
+      </div>
+
+      {/* TASK-1114 OD-2 — the maximised Run Inspector (it replaced the Step and Events panels). */}
+      <div data-slot="test-run-inspector" className="h-[40rem] min-h-0 overflow-hidden rounded-md border">
+        <RunInspector
+          trace={inspector.trace}
+          loading={inspector.loading || controller.starting}
+          connection={inspector.connection}
+          onStop={() => void stopRun()}
+          stopping={controller.cancelling}
+          onRerun={controller.lastStartBody !== null && !unsavedChanges && !controller.starting ? () => void rerun() : undefined}
+          selectedSpanId={spanSelection.selectedSpanId}
+          onSelectSpan={spanSelection.onSelectSpan}
+        />
       </div>
 
       <ConfirmDialog
