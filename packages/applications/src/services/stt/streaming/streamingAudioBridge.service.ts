@@ -886,14 +886,15 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
     // TASK-1100 (review B) — the capture fields, stamped HERE so the bridge feed equals what the
     // gateway relays (the live note subscribes to the bridge, not to the gateway). Identity and the
     // wall window ride only on a session whose echo declares a group. The utterance level
-    // (`level_dbfs`, finals only) rides on a grouped session's captions AND on every subscriber
-    // that passed no echo (the live note's cross-mic dedup keeps the louder copy by it); an
-    // UNGROUPED caption subscription never gains it, so that wire stays byte-identical.
+    // (`level_dbfs`, finals only) rides on EVERY final the worker reported one for, grouped or not
+    // (the live note's cross-mic dedup keeps the louder copy by it; an ungrouped caption meters
+    // itself with it). Additive and absent-when-absent: a partial, or a final from a worker that
+    // reports no level, is unchanged.
     const groupId = sessionEcho?.captureGroupId;
     const micId = sessionEcho?.micId;
     const grouped = groupId !== undefined && micId !== undefined;
     let levelDbfs: number | undefined;
-    if (isFinal && (grouped || sessionEcho === undefined) && data.level_dbfs != null && data.level_dbfs !== '') {
+    if (isFinal && data.level_dbfs != null && data.level_dbfs !== '') {
       const parsedLevel = Number(data.level_dbfs);
       if (Number.isFinite(parsedLevel)) levelDbfs = parsedLevel;
     }

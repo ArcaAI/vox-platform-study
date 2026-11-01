@@ -437,6 +437,14 @@ export function wallWindowOf(marks: readonly ClockMark[], startSec: number, endS
 export const STREAM_SESSION_MARKS_KEY_PREFIX = 'stream-session-marks:';
 
 /**
+ * TASK-1100 follow-up — Redis key prefix of the gateway's "this session forwarded audio" marker,
+ * written once at the first audio frame and never cleared at teardown (it expires). A stop reads it
+ * to tell a session that finalized with NO audio (no final transcript will ever come) from one whose
+ * final is still on its way.
+ */
+export const STREAM_SESSION_AUDIO_KEY_PREFIX = 'stream-session-audio:';
+
+/**
  * The `speaker_label` the client declared for the microphone in force over the larger share of
  * `[startSec, endSec]` (session-relative audio seconds), or `undefined` when nothing was declared
  * then, or the declaration carries no label. Never invents one.

@@ -490,7 +490,12 @@ describe('TranscriptRecordService full transcript', () => {
 
     it('TASK-1101 — manual mode: restores IDLE + TRANSCRIPT_READY in a compare-and-set and announces the reason', async () => {
       const manual = world({ summaryTrigger: summaryTriggerStub('manual') });
-      Object.assign(manual.consultation, { status: ConsultationStatus.STOPPED, processing: 'FINALIZING_TRANSCRIPT', processingPrior: null, version: 3 });
+      Object.assign(manual.consultation, {
+        status: ConsultationStatus.STOPPED,
+        processing: 'FINALIZING_TRANSCRIPT',
+        processingPrior: null,
+        version: 3,
+      });
       await seedSegments(manual);
       await manual.service.onSessionFinal({ tenantId: TENANT, consultationId: CID, sttSessionId: SID });
 
@@ -507,7 +512,12 @@ describe('TranscriptRecordService full transcript', () => {
 
     it('TASK-1101 — auto_on_stop: the restore is unchanged (no reason)', async () => {
       const auto = world({ summaryTrigger: summaryTriggerStub('auto_on_stop') });
-      Object.assign(auto.consultation, { status: ConsultationStatus.STOPPED, processing: 'FINALIZING_TRANSCRIPT', processingPrior: null, version: 3 });
+      Object.assign(auto.consultation, {
+        status: ConsultationStatus.STOPPED,
+        processing: 'FINALIZING_TRANSCRIPT',
+        processingPrior: null,
+        version: 3,
+      });
       await seedSegments(auto);
       await auto.service.onSessionFinal({ tenantId: TENANT, consultationId: CID, sttSessionId: SID });
       expect(auto.consultationRepository.setProcessing).toHaveBeenCalledWith(CID, 'IDLE', { prior: null });
@@ -572,6 +582,44 @@ describe('TranscriptRecordService full transcript', () => {
     expect(await w.service.awaitFinal(CID, [], 50)).toBe('complete');
   });
 
+  // TASK-1100 follow-up — a session that will never produce a final (it finalized with no audio)
+  // no longer holds the stop for the whole timeout; a session that did stream is still awaited.
+  describe('awaitFinal with settledWithoutFinal', () => {
+    it('completes early when every unfinished session is settled without a final', async () => {
+      const settled = vi.fn().mockResolvedValue(true);
+      const started = Date.now();
+      expect(await w.service.awaitFinal(CID, [SID, 'other'], 5_000, { settledWithoutFinal: settled })).toBe('complete');
+      expect(Date.now() - started).toBeLessThan(1_000);
+      expect(settled.mock.calls.map(([id]) => id).sort()).toEqual(['other', SID].sort());
+    });
+
+    it('still awaits a session that is neither final nor settled, and completes once its final lands', async () => {
+      const settled = vi.fn(async (id: string) => id === 'other');
+      const waiting = w.service.awaitFinal(CID, [SID, 'other'], 2_000, { settledWithoutFinal: settled });
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      await w.service.onSessionFinal({ tenantId: TENANT, consultationId: CID, sttSessionId: SID });
+      expect(await waiting).toBe('complete');
+    });
+
+    it('is pending on timeout when the predicate says no, and a throwing predicate counts as no', async () => {
+      expect(await w.service.awaitFinal(CID, [SID], 50, { settledWithoutFinal: async () => false })).toBe('pending');
+      expect(
+        await w.service.awaitFinal(CID, [SID], 50, {
+          settledWithoutFinal: async () => {
+            throw new Error('redis down');
+          },
+        }),
+      ).toBe('pending');
+    });
+
+    it('never asks about a session that is already final, nor again about one already settled', async () => {
+      await w.service.onSessionFinal({ tenantId: TENANT, consultationId: CID, sttSessionId: SID });
+      const settled = vi.fn(async (id: string) => id === 'other');
+      expect(await w.service.awaitFinal(CID, [SID, 'other'], 500, { settledWithoutFinal: settled })).toBe('complete');
+      expect(settled.mock.calls.map(([id]) => id)).toEqual(['other']);
+    });
+  });
+
   it('a segment edit appends a derived FULL_TRANSCRIPT version (segment_edit, derivedFrom)', async () => {
     await w.service.onSessionFinal({ tenantId: TENANT, consultationId: CID, sttSessionId: SID });
     const [first] = await w.contextItemRepository.findSegments(CID);
@@ -631,7 +679,13 @@ describe('TranscriptRecordService recording span from the captured audio (no rec
     w.jobs.push({ id: 'job-1', streamSessionId: SID, metaData: { recordingOffsetMs: 0 }, tenantId: TENANT });
     await ingest(w, SID, [0, 5_000]);
     await w.service.onSessionFinal({ tenantId: TENANT, consultationId: CID, sttSessionId: SID });
-    const part = AudioRecordingFactory.CreateAudioRecording({ tenantId: TENANT, contextItemId: 'c', mediaId: 'm-1', duration: 6_500, sequenceNumber: 1 } as any);
+    const part = AudioRecordingFactory.CreateAudioRecording({
+      tenantId: TENANT,
+      contextItemId: 'c',
+      mediaId: 'm-1',
+      duration: 6_500,
+      sequenceNumber: 1,
+    } as any);
     w.audio.set(part.id, part);
 
     await w.service.appendRecordingPart({

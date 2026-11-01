@@ -321,8 +321,8 @@ export type WsClientMessage = WsAudioFrame | WsStopMessage | WsCloseMessage | Ws
 /**
  * TASK-1100 — a segment of a capture-group session also carries the {@link CaptureTranscriptFields}
  * (`speakerRole`, `micId`, `captureGroupId`, `wallStartMs`/`wallEndMs` on the shared capture clock,
- * `levelDbfs`). All absent on an ungrouped session; `speakerRole` is also present when an ungrouped
- * session declared one with `setMetadata({ speaker_role })`.
+ * `levelDbfs`). All absent on an ungrouped session except `levelDbfs` (on every final STT reported a
+ * level for) and `speakerRole` (when an ungrouped session declared one with `setMetadata({ speaker_role })`).
  */
 export interface WsTranscriptResult extends CaptureTranscriptFields {
   type: 'transcript';

@@ -5,8 +5,9 @@
  *    dedup keeps the louder copy by it; before this it never left the bridge).
  *  - A grouped session's echo (`captureGroupId`, `micId`, `wallClock`) stamps the capture identity and
  *    the wall-clock window on every transcript, so the bridge feed equals the gateway's relay.
- *  - An UNGROUPED caption subscription (an echo without a group) gains none of these keys: its wire
- *    stays byte-identical. A subscriber with no echo at all (the live note) still gets the level.
+ *  - An UNGROUPED caption subscription (an echo without a group) gains no capture identity or wall
+ *    window, but its FINALS carry the level too (follow-up "bridge live level_dbfs for ungrouped
+ *    captions"); its partials, and finals from a worker that reports no level, stay byte-identical.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { firstValueFrom, take } from 'rxjs';
@@ -94,8 +95,18 @@ describe('TASK-1100 review B — bridge capture fields and level', () => {
     for (const key of ['captureGroupId', 'micId', 'wallStartMs', 'wallEndMs']) expect(result).not.toHaveProperty(key);
   });
 
-  it('an ungrouped caption subscription is byte-identical: no level, no capture fields', async () => {
+  it('an ungrouped caption final carries the level and no capture identity (follow-up: live level on ungrouped captions)', async () => {
     const result = await first({ sessionEcho: { metadataSpans: () => [] } });
+    expect(result).toEqual({ type: 'transcript', text: 'good morning', startTime: 0.5, endTime: 1.25, isFinal: true, levelDbfs: -18.5 });
+  });
+
+  it('an ungrouped caption partial is byte-identical: no level, no capture fields', async () => {
+    const result = await first({ sessionEcho: { metadataSpans: () => [] } }, PARTIAL);
+    expect(result).toEqual({ type: 'transcript', text: 'good', startTime: 0.5, endTime: 0.9, isFinal: false });
+  });
+
+  it('an ungrouped final from a worker that reports no level is byte-identical', async () => {
+    const result = await first({ sessionEcho: { metadataSpans: () => [] } }, FINAL.slice(0, -2));
     expect(result).toEqual({ type: 'transcript', text: 'good morning', startTime: 0.5, endTime: 1.25, isFinal: true });
   });
 

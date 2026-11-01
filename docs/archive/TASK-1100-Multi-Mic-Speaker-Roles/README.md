@@ -319,8 +319,9 @@ Reviews (correctness, security): 1 blocker, 3 majors and the minors were fixed (
 Accepted residual (owner decision pending): a same-tenant caller can still tell an existing capture group id from an unknown one (400 vs 201). The ids are random UUIDv7. Closing it fully needs owner-scoped group keys.
 
 Follow-ups:
-- Bridge live `level_dbfs` for ungrouped captions.
-- A stop on never-streamed members waits for the full final-transcript timeout.
+- ~~Bridge live `level_dbfs` for ungrouped captions.~~ Done 2026-11-01 (see Change History).
+- ~~A stop on never-streamed members waits for the full final-transcript timeout.~~ Done 2026-11-01 in code, but it only takes effect once the stop's finalize reaches STT; see the next item.
+- ~~The lifecycle never delivered its STT controls~~ (`audioBridge` / `effectiveSettings` injected as `undefined`). Fixed on `dev-2.3` by TASK-1116 (`52cf23c78`) and TASK-1105 (`77412fbb9`); see Change History.
 - A member named by id only has no wall time until its binding is read.
 
 **Gate ③ evidence (2026-11-01, pushed: origin/dev-2.3 = ea7cc3c37):**
@@ -336,3 +337,6 @@ Follow-ups:
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved.
 - 2026-11-01 — Implemented, reviewed and pushed to origin/dev-2.3 (ea7cc3c37). Awaiting owner closure.
 - 2026-11-01 — Owner confirmed closure. Status: Completed; README moved to docs/archive/.
+- 2026-11-01 — Follow-ups 1 and 2 (`32aaec251` and the follow-up commit). (1) The bridge now projects `levelDbfs` on every final that STT reported a level for, ungrouped captions included. Partials and level-less finals are unchanged. Gateway and both SDKs already passed it through; tests now cover that. (2) The gateway writes `stream-session-audio:<id>` at a session's first audio frame. `clear` leaves it in place and it expires after 24 h. `stop` passes `awaitFinal` a `settledWithoutFinal` predicate: a session with no audio marker that STT no longer reports `active` counts as settled. A session that streamed is still awaited. Unit RED→GREEN in applications (transcript-record, lifecycle) and api (binding, gateway). Live check on this worktree's gateway (port 8978, test STT 8961) with the finalize delivered by hand: a two-member never-streamed group stop returned `complete` in 2.65 s. The old gateway on 8968 returned `pending` at 30.05 s. Capture-group e2e specs: 22/22 on 8978. Found during this check: the lifecycle's STT controls are never injected (see Follow-ups), so the early stop needs that fix to take effect in production.
+- 2026-11-01 — Merged `dev-2.3` (TASK-1116 and TASK-1105 `@Inject` fixes) into the follow-up branch; no conflicts. Re-verified end to end against this worktree's gateway on 8978 (test STT 8961): capture-group e2e 22/22, and the group start/pause/stop test now takes 370 ms (31.9 s before). The stop's own finalize reaches STT: every member closes with no audio marker, so the stop settles without waiting for the timeout. Unit tests: applications 7,522 and api 1,390 passed; typecheck clean.
+

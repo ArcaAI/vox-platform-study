@@ -100,8 +100,8 @@ export interface ClockMark {
 
 /**
  * The additive fields a transcript frame (and a stored segment's `metaData`) of a GROUPED session
- * carries. Every field is absent on an ungrouped session, so its wire stays byte-identical.
- * `speakerRole` is also present on an ungrouped session that declared one (AC-5).
+ * carries. Every field is absent on an ungrouped session, except `speakerRole` (present when an
+ * ungrouped session declared one, AC-5) and `levelDbfs` (on every live final STT reported a level for).
  */
 export interface CaptureTranscriptFields {
   speakerRole?: SpeakerRole;
