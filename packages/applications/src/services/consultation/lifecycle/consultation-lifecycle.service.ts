@@ -163,9 +163,15 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     @Optional()
     @Inject(StreamingSessionService)
     private readonly streamingSessions?: Pick<IStreamingSessionService, 'getSessionStatus'>,
-    @Optional() private readonly audioBridge?: Pick<StreamingAudioBridgeService, 'writeControlCommand'>,
+    // `@Inject` is load-bearing on every `Pick<>` param below (TASK-1116): without it the param emits
+    // `Object`, `@Optional` injects `undefined`, and pause / resume / stop / close never reach STT.
+    @Optional()
+    @Inject(StreamingAudioBridgeService)
+    private readonly audioBridge?: Pick<StreamingAudioBridgeService, 'writeControlCommand'>,
     @Optional() @Inject(ITranscriptRecordServiceToken) private readonly transcriptRecord?: Pick<ITranscriptRecordService, 'awaitFinal'>,
-    @Optional() private readonly effectiveSettings?: Pick<EffectiveSettingsService, 'resolveEffective'>,
+    // `@Inject` is load-bearing: a `Pick<>` param emits `Object`, and `@Optional` would then inject
+    // `undefined` and serve every tenant the code default (stopIsFinal / reopen / stop-timeout).
+    @Optional() @Inject(EffectiveSettingsService) private readonly effectiveSettings?: Pick<EffectiveSettingsService, 'resolveEffective'>,
     // The episode facts a consultation response carries; unwired ⇒ the row alone.
     @Optional()
     @Inject(IConsultationEncounterServiceToken)
@@ -175,7 +181,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     // Also read for the gateway's audio marker on a stop (TASK-1100 follow-up).
     @Optional() @Inject(IRedisCacheService) private readonly markers?: Pick<IRedisCacheService, 'eval' | 'exists'>,
     // The `SESSION_CLOSED_*` WORM row. Unwired ⇒ no row (best-effort, never rolls a close back).
-    @Optional() private readonly harnessAudit?: Pick<HarnessAuditService, 'append'>,
+    @Optional() @Inject(HarnessAuditService) private readonly harnessAudit?: Pick<HarnessAuditService, 'append'>,
     // Membership of a NAMED clinician on close. Unwired ⇒ a named third party is 404 (fail closed).
     @Optional() private readonly userRoleAssignmentRepository?: UserRoleAssignmentRepository,
     @Optional() private readonly userDepartmentRepository?: UserDepartmentRepository,

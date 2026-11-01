@@ -87,6 +87,8 @@ export async function setTenantSetting(request: APIRequestContext, tenant: Captu
   const version = ((await current.json()) as { version?: number }).version ?? 0;
   const headers = version > 0 ? ifMatch(tenant.admin, version) : tenant.admin;
   const res = await request.put(`${REGISTRY}/${key}`, { headers, data: { value, scope: 'tenant' } });
+  // The registry refuses a no-op write (400 "No changes to write to"): the row already holds `value`.
+  if (res.status() === 400 && (await res.text()).includes('No changes to write to')) return;
   expect([200, 201], `PUT ${key}=${value}: ${await res.text()}`).toContain(res.status());
 }
 
