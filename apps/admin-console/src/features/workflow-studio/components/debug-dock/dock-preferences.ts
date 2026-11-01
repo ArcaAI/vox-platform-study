@@ -26,6 +26,18 @@ export function clampDockHeight(height: number): number {
   return Math.round(Math.min(DOCK_MAX_HEIGHT, Math.max(DOCK_MIN_HEIGHT, height)));
 }
 
+/** The dock may take at most this share of the editor it sits in (review U-7): the canvas stays visible. */
+export const DOCK_MAX_SHARE = 0.7;
+
+/**
+ * The tallest the dock may be in an editor `available` px tall: 70% of it, within the absolute
+ * bounds. `null` (not measured yet, or no layout) = the absolute maximum.
+ */
+export function dockMaxHeight(available: number | null): number {
+  if (!available || available <= 0) return DOCK_MAX_HEIGHT;
+  return Math.max(DOCK_MIN_HEIGHT, Math.min(DOCK_MAX_HEIGHT, Math.floor(available * DOCK_MAX_SHARE)));
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

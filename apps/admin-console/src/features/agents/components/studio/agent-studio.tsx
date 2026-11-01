@@ -51,6 +51,32 @@ import { useLiveAgentRun } from './use-live-agent-run';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Below this container width (rem) the studio's three panes stack vertically (review U-7). */
+const STACK_BELOW_REM = 64;
+
+/**
+ * Whether the element a callback ref is attached to is narrower than `rem`. Only a ResizeObserver
+ * measurement decides (it reports on observe): before one, and on the server, the wide layout.
+ */
+function useNarrowContainer(rem: number): [(node: HTMLElement | null) => (() => void) | undefined, boolean] {
+  const [narrow, setNarrow] = useState(false);
+  const ref = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || typeof ResizeObserver === 'undefined') return undefined;
+      const observer = new ResizeObserver((entries) => {
+        const width = (entries.find((entry) => entry.target === node) ?? entries[0])?.contentRect.width ?? 0;
+        if (width <= 0) return;
+        const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        setNarrow(width < rem * rootPx);
+      });
+      observer.observe(node);
+      return () => observer.disconnect();
+    },
+    [rem],
+  );
+  return [ref, narrow];
+}
+
 /** An open popup layer (Select listbox, menu, dialog, popover) owns the keys pressed inside it. */
 const POPUP_SELECTOR = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]';
 
@@ -282,6 +308,7 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
   const { runButtonRef, stopButtonRef, onRunFocus, onRunBlur, onStopFocus, onStopBlur } = useFocusHandoff(showStop);
 
   const [layout, setLayout] = useState<StudioLayout>(() => readStudioLayout());
+  const [panesRef, stacked] = useNarrowContainer(STACK_BELOW_REM);
   function rememberLayout(next: StudioLayout) {
     setLayout(next);
     writeStudioLayout(next);
@@ -397,93 +424,103 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
         </div>
       }
     >
-      <ResizablePanelGroup
-        orientation="horizontal"
-        defaultLayout={layout.panes}
-        onLayoutChanged={(next, meta) => {
-          if (meta?.isUserInteraction) rememberLayout({ ...layout, panes: next });
-        }}
-        className="min-h-0 flex-1 rounded-lg border"
+      {/* Review U-7 (WCAG 1.4.10) — below a 64rem container the three panes stack in ONE scrolling
+          region (the same tree, re-oriented: a run in flight is never remounted). */}
+      <div
+        ref={panesRef}
+        data-slot="agent-studio-panes"
+        data-layout={stacked ? 'stacked' : 'side-by-side'}
+        className={stacked ? 'min-h-0 flex-1 overflow-y-auto' : 'flex min-h-0 flex-1 flex-col'}
       >
-        <ResizablePanel id="config" defaultSize={layout.panes?.config ?? 28} minSize={18} className="min-w-0">
-          <section aria-label="Configuration" className="flex h-full min-h-0 flex-col">
-            <h2 className="border-b px-3 py-2 text-sm font-medium">Configuration</h2>
-            <ScrollArea className="min-h-0 flex-1">
-              <div className="flex flex-col gap-4 p-3">
-                <ConfigPane
-                  viewed={viewedRow}
-                  draftAgent={draftAgent}
-                  editor={editor}
-                  elevated={elevated}
-                  onReload={async () => {
-                    const fresh = await draftQuery.refetch();
-                    if (fresh.data) editor.reseed(fresh.data.data, fresh.data.etag ?? '');
-                  }}
-                />
-              </div>
-            </ScrollArea>
-          </section>
-        </ResizablePanel>
-        <ResizableHandle withHandle aria-label="Resize the configuration pane" />
-        <ResizablePanel id="test" defaultSize={layout.panes?.test ?? 32} minSize={20} className="min-w-0">
-          <section aria-label="Test" className="flex h-full min-h-0 flex-col">
-            <h2 className="border-b px-3 py-2 text-sm font-medium">Test input and output</h2>
-            <ScrollArea className="min-h-0 flex-1">
-              <div className="flex flex-col gap-3 p-3">
-                {!target ? (
-                  <EmptyState icon={IconPlayerPlay} title="Nothing to test yet" description="Open a draft to test it before publishing, or make a published version live (Versions → Activate)." />
-                ) : !testAgent ? (
-                  <Skeleton className="h-32 w-full" />
-                ) : lineage.task === 'TEXT_GENERATION' ? (
-                  target === 'draft' ? (
-                    <DraftTestPanel key={testAgent.id} agent={testAgent} studio={bridge} />
-                  ) : (
-                    <LiveTextPanel key={testAgent.id} agent={testAgent} studio={bridge} startLiveRun={startLiveRun} trace={traceSource === 'live' ? live.trace : null} />
-                  )
-                ) : (
-                  <TaskTestPanel
-                    key={`${target}-${testAgent.id}`}
-                    agent={testAgent}
-                    target={target}
-                    startLiveRun={startLiveRun}
-                    onTrace={bridge.onTrace}
-                    onRunningChange={bridge.onRunningChange}
-                    registerRun={bridge.registerRun}
-                    registerStop={bridge.registerStop}
+        <ResizablePanelGroup
+          orientation={stacked ? 'vertical' : 'horizontal'}
+          defaultLayout={layout.panes}
+          onLayoutChanged={(next, meta) => {
+            // Only the side-by-side sizes are remembered; the stacked layout is derived.
+            if (meta?.isUserInteraction && !stacked) rememberLayout({ ...layout, panes: next });
+          }}
+          className={stacked ? 'h-[84rem] rounded-lg border' : 'min-h-0 flex-1 rounded-lg border'}
+        >
+          <ResizablePanel id="config" defaultSize={layout.panes?.config ?? 28} minSize={18} className="min-w-0">
+            <section aria-label="Configuration" className="flex h-full min-h-0 flex-col">
+              <h2 className="border-b px-3 py-2 text-sm font-medium">Configuration</h2>
+              <ScrollArea className="min-h-0 flex-1">
+                <div className="flex flex-col gap-4 p-3">
+                  <ConfigPane
+                    viewed={viewedRow}
+                    draftAgent={draftAgent}
+                    editor={editor}
+                    elevated={elevated}
+                    onReload={async () => {
+                      const fresh = await draftQuery.refetch();
+                      if (fresh.data) editor.reseed(fresh.data.data, fresh.data.etag ?? '');
+                    }}
                   />
-                )}
-              </div>
-            </ScrollArea>
-          </section>
-        </ResizablePanel>
-        <ResizableHandle withHandle aria-label="Resize the run inspector" />
-        <ResizablePanel id="inspector" defaultSize={layout.panes?.inspector ?? 40} minSize={25} className="flex min-w-0 flex-col">
-          {traceSource === 'live' && live.streamError ? (
-            <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
-              <IconPlugConnectedX aria-hidden />
-              <AlertTitle>The live trace is unavailable</AlertTitle>
-              <AlertDescription>
-                <span>{live.streamError}</span>
-                <span>The run keeps going; its result still appears when it finishes.</span>
-                <Button type="button" variant="outline" size="xs" onClick={live.retryStream}>
-                  Retry
-                </Button>
-              </AlertDescription>
-            </Alert>
-          ) : null}
-          <RunInspector
-            className="h-auto min-h-0 flex-1"
-            trace={trace}
-            loading={running && !trace}
-            connection={traceSource === 'live' ? live.connection : undefined}
-            connectionNames={connectionNames}
-            onRerun={!running && !draftBlocked && (canRerun || canRun) ? () => void rerunNow() : undefined}
-            onRun={canRun && !running ? () => void runNow() : undefined}
-            defaultLayout={layout.inspector}
-            onLayoutChange={(group, next) => rememberLayout({ ...layout, inspector: { ...layout.inspector, [group]: next } })}
-          />
-        </ResizablePanel>
-      </ResizablePanelGroup>
+                </div>
+              </ScrollArea>
+            </section>
+          </ResizablePanel>
+          <ResizableHandle withHandle aria-label="Resize the configuration pane" />
+          <ResizablePanel id="test" defaultSize={layout.panes?.test ?? 32} minSize={20} className="min-w-0">
+            <section aria-label="Test" className="flex h-full min-h-0 flex-col">
+              <h2 className="border-b px-3 py-2 text-sm font-medium">Test input and output</h2>
+              <ScrollArea className="min-h-0 flex-1">
+                <div className="flex flex-col gap-3 p-3">
+                  {!target ? (
+                    <EmptyState icon={IconPlayerPlay} title="Nothing to test yet" description="Open a draft to test it before publishing, or make a published version live (Versions → Activate)." />
+                  ) : !testAgent ? (
+                    <Skeleton className="h-32 w-full" />
+                  ) : lineage.task === 'TEXT_GENERATION' ? (
+                    target === 'draft' ? (
+                      <DraftTestPanel key={testAgent.id} agent={testAgent} studio={bridge} />
+                    ) : (
+                      <LiveTextPanel key={testAgent.id} agent={testAgent} studio={bridge} startLiveRun={startLiveRun} trace={traceSource === 'live' ? live.trace : null} />
+                    )
+                  ) : (
+                    <TaskTestPanel
+                      key={`${target}-${testAgent.id}`}
+                      agent={testAgent}
+                      target={target}
+                      startLiveRun={startLiveRun}
+                      onTrace={bridge.onTrace}
+                      onRunningChange={bridge.onRunningChange}
+                      registerRun={bridge.registerRun}
+                      registerStop={bridge.registerStop}
+                    />
+                  )}
+                </div>
+              </ScrollArea>
+            </section>
+          </ResizablePanel>
+          <ResizableHandle withHandle aria-label="Resize the run inspector" />
+          <ResizablePanel id="inspector" defaultSize={layout.panes?.inspector ?? 40} minSize={25} className="flex min-w-0 flex-col">
+            {traceSource === 'live' && live.streamError ? (
+              <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
+                <IconPlugConnectedX aria-hidden />
+                <AlertTitle>The live trace is unavailable</AlertTitle>
+                <AlertDescription>
+                  <span>{live.streamError}</span>
+                  <span>The run keeps going; its result still appears when it finishes.</span>
+                  <Button type="button" variant="outline" size="xs" onClick={live.retryStream}>
+                    Retry
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            ) : null}
+            <RunInspector
+              className="h-auto min-h-0 flex-1"
+              trace={trace}
+              loading={running && !trace}
+              connection={traceSource === 'live' ? live.connection : undefined}
+              connectionNames={connectionNames}
+              onRerun={!running && !draftBlocked && (canRerun || canRun) ? () => void rerunNow() : undefined}
+              onRun={canRun && !running ? () => void runNow() : undefined}
+              defaultLayout={layout.inspector}
+              onLayoutChange={(group, next) => rememberLayout({ ...layout, inspector: { ...layout.inspector, [group]: next } })}
+            />
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </div>
     </ScreenTemplate>
   );
 }

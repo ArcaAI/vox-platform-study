@@ -21,7 +21,7 @@ import { Button } from '@arcaai/ui/components/shadcn/button';
 import { RunInspector, RunStatusChip } from '@/shared/run-inspector';
 import { GatewayError } from '@/shared/api';
 import type { TestRunController } from '../test-tab/use-test-run';
-import { DOCK_MAX_HEIGHT, DOCK_MIN_HEIGHT, clampDockHeight, useDockPreferences } from './dock-preferences';
+import { DOCK_MIN_HEIGHT, clampDockHeight, dockMaxHeight, useDockPreferences } from './dock-preferences';
 import { useRunConnectionNames } from './use-connection-names';
 import { useSpanNodeSelection, useStudioRunTrace } from './use-studio-run-trace';
 
@@ -61,7 +61,22 @@ export function WorkflowDebugDock({ controller, onOpenTest, rerunBlockedReason =
     if (controller.runId !== null && controller.startedLocalAt !== null && !preferences.open) setOpen(true);
   }
 
-  const { open, height } = preferences;
+  const { open } = preferences;
+  // Review U-7 — never taller than 70% of the editor the dock sits in (measured), so it cannot
+  // cover the whole canvas. The stored preference is kept; only what renders is clamped.
+  const [available, setAvailable] = useState<number | null>(null);
+  const sectionRef = useCallback((node: HTMLElement | null) => {
+    const editor = node?.parentElement;
+    if (!editor || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver((entries) => {
+      const measured = (entries.find((entry) => entry.target === editor) ?? entries[0])?.contentRect.height ?? 0;
+      if (measured > 0) setAvailable(measured);
+    });
+    observer.observe(editor);
+    return () => observer.disconnect();
+  }, []);
+  const maxHeight = dockMaxHeight(available);
+  const height = Math.min(preferences.height, maxHeight);
 
   const drag = useRef<{ pointerId: number; startY: number; startHeight: number } | null>(null);
   const onPointerDown = useCallback(
@@ -78,9 +93,9 @@ export function WorkflowDebugDock({ controller, onOpenTest, rerunBlockedReason =
       const current = drag.current;
       if (!current || current.pointerId !== event.pointerId) return;
       // The dock grows upwards: dragging the handle up makes it taller.
-      setHeight(current.startHeight + (current.startY - event.clientY));
+      setHeight(Math.min(current.startHeight + (current.startY - event.clientY), maxHeight));
     },
-    [setHeight],
+    [maxHeight, setHeight],
   );
   const endDrag = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (drag.current?.pointerId !== event.pointerId) return;
@@ -95,14 +110,14 @@ export function WorkflowDebugDock({ controller, onOpenTest, rerunBlockedReason =
         PageUp: height + PAGE_PX,
         PageDown: height - PAGE_PX,
         Home: DOCK_MIN_HEIGHT,
-        End: DOCK_MAX_HEIGHT,
+        End: maxHeight,
       };
       const target = next[event.key];
       if (target === undefined) return;
       event.preventDefault();
-      setHeight(clampDockHeight(target));
+      setHeight(Math.min(clampDockHeight(target), maxHeight));
     },
-    [height, setHeight],
+    [height, maxHeight, setHeight],
   );
 
   const stop = useCallback(async () => {
@@ -130,6 +145,7 @@ export function WorkflowDebugDock({ controller, onOpenTest, rerunBlockedReason =
 
   return (
     <section
+      ref={sectionRef}
       aria-labelledby={titleId}
       data-slot="workflow-debug-dock"
       data-state={open ? 'open' : 'closed'}
@@ -144,7 +160,7 @@ export function WorkflowDebugDock({ controller, onOpenTest, rerunBlockedReason =
           aria-controls={bodyId}
           aria-valuenow={height}
           aria-valuemin={DOCK_MIN_HEIGHT}
-          aria-valuemax={DOCK_MAX_HEIGHT}
+          aria-valuemax={maxHeight}
           aria-valuetext={`${height} pixels tall`}
           onKeyDown={onKeyDown}
           onPointerDown={onPointerDown}
