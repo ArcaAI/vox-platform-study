@@ -47,10 +47,16 @@ import {
   sttGatewayCommitLatencySeconds,
   sttGatewayFirstPartialSeconds,
   STT_SESSION_SUPERSEDED_EVENT,
+  STT_SESSION_TAKEOVER_REASON,
   type SttSessionSupersededEvent,
+  type CaptureLockTarget,
+  type CaptureMemberRef,
+  type IConsultationCaptureLockService,
+  IConsultationCaptureLockServiceToken,
   resolveSttReconnectPolicy,
   TenantSettingsService,
 } from '@arcaai/applications';
+import { TranscriptionJobRepository, TranscriptionJobType } from '@arcaai/domains';
 import { Inject, Logger, Optional, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { OnGatewayConnection, OnGatewayDisconnect, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
@@ -115,6 +121,33 @@ export const WS_RECORDING_SUPERSEDED_REASON = 'Superseded by a new recording ses
 
 /** `finalizeSession` reason for a session replaced by a newer recording session. */
 const RECORDING_SUPERSEDED_FINALIZE_REASON = 'superseded by a new recording session';
+
+/**
+ * TASK-1105 — reason sent (on 4409, {@link WS_CLOSE_CODES.SESSION_SUPERSEDED}) to a socket whose
+ * exclusive capture was TAKEN OVER: a `start { takeover: true }` by another session, or a lease
+ * renew that found another holder. Mirrors `CAPTURE_TAKEN_OVER_CLOSE_CODE` /
+ * `CAPTURE_TAKEN_OVER_CLOSE_REASON` in `@arcaai/types` (not a dependency of this app).
+ */
+export const WS_CAPTURE_TAKEN_OVER_REASON = 'CAPTURE_TAKEN_OVER';
+
+/** `finalizeSession` reason for a session whose capture lease another holder took. */
+const CAPTURE_TAKEN_OVER_FINALIZE_REASON = 'capture taken over';
+
+/**
+ * TASK-1105 — the lease is renewed every `leaseSeconds / CAPTURE_LEASE_RENEWS_PER_LEASE`, so two
+ * renewals can be lost before it lapses; never more often than the floor.
+ */
+export const CAPTURE_LEASE_RENEWS_PER_LEASE = 3;
+const CAPTURE_LEASE_RENEW_FLOOR_MS = 1_000;
+
+/** TASK-1105 — one session's renewal of the consultation's exclusive capture lease. */
+interface CaptureLeaseRenewal {
+  target: CaptureLockTarget;
+  member: CaptureMemberRef;
+  timer: ReturnType<typeof setInterval>;
+  /** A renew is outstanding: the next tick skips rather than piling up behind a slow Redis. */
+  inFlight: boolean;
+}
 
 /**
  * TASK-985 ST-5 — read a DEPRECATED positive-number env seed, or `undefined` when it is unset
@@ -545,6 +578,12 @@ interface SessionInfo {
    * tracing is off.
    */
   traceCarrier: TraceCarrier;
+  /**
+   * TASK-1105 — set only while the tenant's capture is exclusive AND the session is bound to a
+   * consultation (resolved once, after the handshake). Cleared, and the membership released, in
+   * `finalizeSession`.
+   */
+  captureLease?: CaptureLeaseRenewal;
 }
 
 @WebSocketGateway({ path: '/ws/stt/stream' })
@@ -622,6 +661,15 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // => the platform budget below (stored row → deprecated env seed → code default).
     @Optional()
     private readonly tenantSettings?: TenantSettingsService,
+    // TASK-1105 — the exclusive capture lease (renew while the session lives, release on
+    // finalize). Optional and TRAILING like the rest; absent => no lease work at all.
+    @Optional()
+    @Inject(IConsultationCaptureLockServiceToken)
+    private readonly captureLock?: IConsultationCaptureLockService,
+    // TASK-1105 — the durable session → consultation binding (the STREAMING job), read once per
+    // session and only in exclusive mode, for an ungrouped session whose Redis binding names none.
+    @Optional()
+    private readonly transcriptionJobs?: TranscriptionJobRepository,
   ) {}
 
   /**
@@ -813,6 +861,9 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       }
       if (session.finalizing) continue;
       session.finalizing = true;
+      // TASK-1105 — the session is being finalized: stop renewing and release its membership.
+      const leaseRelease = this.stopCaptureLease(session);
+      if (leaseRelease) removals.push(leaseRelease);
       session.resultSubscription?.unsubscribe();
       this.bridgeService.unsubscribeFromResults(session.sessionId);
       // Match finalizeSession: drop the tenant binding so no ticket can be
@@ -1265,6 +1316,120 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // ack AFTER registration + subscription so the client gates its first
     // resume/audio on it (a deterministic gate, not a timing guess).
     this.sendReady(session);
+
+    // TASK-1105 — off the handshake path: the lease reads never delay `ready`.
+    void this.armCaptureLease(session, binding);
+  }
+
+  /**
+   * TASK-1105 — start renewing the consultation's exclusive capture lease for this session, when
+   * the tenant's policy is exclusive and the session is bound to a consultation. Nothing is renewed
+   * at arming: `start` (which claims) usually comes AFTER the socket opens, and a renew before it
+   * would only read `absent`. Never throws; any failure leaves the session streaming un-renewed,
+   * which the lease TTL and the lifecycle's derived check already tolerate.
+   */
+  private async armCaptureLease(session: SessionInfo, binding: StreamSessionBinding | null): Promise<void> {
+    const lock = this.captureLock;
+    const tenantId = session.tenantId;
+    if (!lock || !tenantId) return;
+    try {
+      const policy = await lock.resolvePolicy(tenantId);
+      if (!policy.exclusive) return;
+      const consultationId = binding?.consultationId ?? (await this.lookupBoundConsultation(tenantId, session.sessionId));
+      if (!consultationId) return;
+      // The session may have ended (or been re-armed) while the reads were in flight.
+      if (session.finalizing || session.captureLease || this.sessionsById.get(session.sessionId) !== session) return;
+      const captureGroupId = session.capture?.captureGroupId ?? binding?.captureGroupId;
+      const member: CaptureMemberRef = { sessionId: session.sessionId, ...(captureGroupId ? { captureGroupId } : {}) };
+      const intervalMs = Math.max(CAPTURE_LEASE_RENEW_FLOOR_MS, Math.floor((policy.leaseSeconds * 1000) / CAPTURE_LEASE_RENEWS_PER_LEASE));
+      const timer = setInterval(() => void this.renewCaptureLease(session), intervalMs);
+      (timer as unknown as { unref?: () => void }).unref?.();
+      session.captureLease = { target: { tenantId, consultationId }, member, timer, inFlight: false };
+    } catch (err) {
+      this.logger.warn({
+        message: 'Capture lease not armed — the session streams without renewing (the lease lapses on its TTL)',
+        sessionId: session.sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  /** The consultation a session's STREAMING job is bound to, or `undefined`. */
+  private async lookupBoundConsultation(tenantId: string, sessionId: string): Promise<string | undefined> {
+    if (!this.transcriptionJobs) return undefined;
+    const [job] = (await this.transcriptionJobs.findAll({
+      filters: { tenantId, streamSessionId: sessionId, jobType: TranscriptionJobType.STREAMING },
+      limit: 1,
+    } as never)) as Array<{ tenantId?: string; consultationId?: string | null }>;
+    if (!job || job.tenantId !== tenantId || !job.consultationId) return undefined;
+    return job.consultationId;
+  }
+
+  /**
+   * TASK-1105 — one renewal tick. Only while the session is alive (socket open, or in resume
+   * grace). `lost` means another holder now has the capture: finalize (flush + upload, never a
+   * cancel) and close 4409 `CAPTURE_TAKEN_OVER`. `absent` / `unavailable` keep streaming.
+   */
+  private async renewCaptureLease(session: SessionInfo): Promise<void> {
+    const lease = session.captureLease;
+    if (!lease || lease.inFlight || session.finalizing || !this.captureLock) return;
+    const client = session.client;
+    if (client.readyState !== client.OPEN && !session.graceTimer) return;
+    lease.inFlight = true;
+    let outcome: string;
+    try {
+      outcome = (await this.captureLock.renew(lease.target, lease.member)).outcome;
+    } catch (err) {
+      // The contract says renew never throws; a throw is read as `unavailable`.
+      outcome = 'unavailable';
+      this.logger.warn({
+        message: 'Capture lease renew failed — streaming continues',
+        sessionId: session.sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    } finally {
+      lease.inFlight = false;
+    }
+    if (outcome !== 'lost' || session.captureLease !== lease || session.finalizing) return;
+    this.logger.warn({
+      message: 'Capture lease held by another holder — closing the session as taken over',
+      sessionId: session.sessionId,
+      consultationId: lease.target.consultationId,
+    });
+    this.closeCaptureTakenOver(session);
+  }
+
+  /** Finalize a session whose capture was taken over and close its socket 4409 `CAPTURE_TAKEN_OVER`. */
+  private closeCaptureTakenOver(session: SessionInfo): void {
+    const client = session.client;
+    this.finalizeSession(session, CAPTURE_TAKEN_OVER_FINALIZE_REASON);
+    if (client.readyState === client.OPEN) {
+      try {
+        client.close(WS_CLOSE_CODES.SESSION_SUPERSEDED, WS_CAPTURE_TAKEN_OVER_REASON);
+      } catch {
+        // swallow-ok: the socket is already gone; the session was finalized above.
+      }
+    }
+  }
+
+  /**
+   * TASK-1105 — stop renewing and (AC-8) release this session's membership of the lease. A
+   * scoped release is a compare-and-delete: a session that is no longer a member changes nothing,
+   * and a sibling of its group keeps the lease. Never throws.
+   */
+  private stopCaptureLease(session: SessionInfo): Promise<unknown> | undefined {
+    const lease = session.captureLease;
+    if (!lease) return undefined;
+    clearInterval(lease.timer);
+    session.captureLease = undefined;
+    if (!this.captureLock) return undefined;
+    return this.captureLock.release(lease.target, { sessionIds: [session.sessionId] }).catch((err: unknown) => {
+      this.logger.warn({
+        message: 'Capture lease release failed — the lease lapses on its TTL',
+        sessionId: session.sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
   }
 
   /**
@@ -2089,6 +2254,8 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       clearTimeout(session.graceTimer);
       session.graceTimer = undefined;
     }
+    // TASK-1105 — the session is over: stop renewing its capture lease and release its membership.
+    void this.stopCaptureLease(session);
     session.resultSubscription?.unsubscribe();
     this.bridgeService.unsubscribeFromResults(session.sessionId);
     this.clearEgressState(session, reason);
@@ -2401,6 +2568,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
           return;
         }
         if (session.finalizing) return;
+        // TASK-1105 — a capture takeover has its own close reason; any other supersede keeps
+        // the recording-superseded one.
+        if (payload.reason === STT_SESSION_TAKEOVER_REASON) {
+          this.closeCaptureTakenOver(session);
+          return;
+        }
         const client = session.client;
         this.finalizeSession(session, RECORDING_SUPERSEDED_FINALIZE_REASON);
         if (client.readyState === client.OPEN) {
