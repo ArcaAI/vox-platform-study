@@ -1,6 +1,41 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { WorkflowRunResponse } from './workflow-run.response';
 
+/** `tokens` of one {@link RunCallResponse} (the `model.response` vocabulary). */
+export class RunCallTokensResponse {
+  @ApiProperty() in: number;
+  @ApiProperty() out: number;
+}
+
+/** `costEstimate` of one {@link RunCallResponse}. */
+export class RunCallCostResponse {
+  @ApiProperty({ description: 'Cost in whole currency units (costMicros / 1e6).' }) amount: number;
+  @ApiProperty({ description: 'ISO currency code; the price book default (USD) — AiActivityRun does not record one.' }) currency: string;
+}
+
+/**
+ * One historical model call of a node, read from `AiActivityRun` (TASK-1114 OD-7). Field names follow
+ * the live `model.response` event so the Studio renders live and historical calls the same way.
+ */
+export class RunCallResponse {
+  @ApiProperty({ description: '1-based attempt: callIndex + 1, else the ordinal within the node.' }) attempt: number;
+  @ApiPropertyOptional({ nullable: true }) provider?: string;
+  @ApiPropertyOptional({ nullable: true }) model?: string;
+  @ApiProperty({ enum: ['ok', 'error', 'cancelled'], description: 'OK -> ok; SKIPPED -> cancelled; ERROR/DEGRADED/TIMEOUT -> error.' }) outcome: 'ok' | 'error' | 'cancelled';
+  @ApiPropertyOptional() errorCode?: string;
+  @ApiPropertyOptional({ description: 'The provider stop reason.' }) finishReason?: string;
+  @ApiPropertyOptional() latencyMs?: number;
+  @ApiPropertyOptional({ type: RunCallTokensResponse }) tokens?: RunCallTokensResponse;
+  @ApiPropertyOptional({ type: RunCallCostResponse }) costEstimate?: RunCallCostResponse;
+  @ApiPropertyOptional({ description: 'The usage-ledger request id.' }) requestId?: string;
+  @ApiProperty({ description: 'ISO-8601.' }) startedAt: string;
+  @ApiPropertyOptional({ description: 'ISO-8601.' }) endedAt?: string;
+  @ApiPropertyOptional() agentSlug?: string;
+  @ApiPropertyOptional() agentVersion?: number;
+  @ApiPropertyOptional() promptTemplateId?: string;
+  @ApiPropertyOptional() promptVersion?: number;
+}
+
 /**
  * One node-execution rollup within a run's trace (`getRunTrace`).
  *
@@ -63,6 +98,12 @@ export class RunNodeRollupResponse {
 
   @ApiProperty({ description: 'Always true today — see class doc. Render this grouping as DERIVED, never authoritative.' })
   attemptGroupingIsDerived: boolean;
+
+  @ApiProperty({
+    type: [RunCallResponse],
+    description: 'Historical model calls of this node (AiActivityRun, ordered startedAt then callIndex); [] when none were recorded.',
+  })
+  calls: RunCallResponse[];
 }
 
 /**
