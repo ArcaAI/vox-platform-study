@@ -400,7 +400,7 @@ describe('ConsultationLifecycleService — stop', () => {
     expect(written.processing).toBe(ConsultationProcessing.FINALIZING_TRANSCRIPT);
     expect(h.bridge.writeControlCommand).toHaveBeenCalledWith('stt-a', 'finalize');
     expect(h.bridge.writeControlCommand).toHaveBeenCalledTimes(1);
-    expect(h.transcriptRecord.awaitFinal).toHaveBeenCalledWith(ID, ['stt-a'], 20_000);
+    expect(h.transcriptRecord.awaitFinal).toHaveBeenCalledWith(ID, ['stt-a'], 20_000, { settledWithoutFinal: expect.any(Function) });
 
     // processing goes back WITHOUT a `_version` bump
     expect(h.consultations.setProcessing).toHaveBeenCalledWith(ID, ConsultationProcessing.IDLE, expect.objectContaining({ prior: null }));

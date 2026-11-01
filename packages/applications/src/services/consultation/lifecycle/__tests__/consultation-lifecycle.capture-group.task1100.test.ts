@@ -20,6 +20,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConsultationLifecycleService } from '../consultation-lifecycle.service';
 import { STT_SESSION_SUPERSEDED_EVENT } from '../../consultation/stt-session-superseded.event';
 import { STT_CAPTURE_GROUP_MAX_MICROPHONES_KEY } from '../../../settings-registry/descriptors/stt-capture-group.descriptors';
+import { STREAM_SESSION_AUDIO_KEY_PREFIX } from '../../../stt/streaming/stream-metadata-timeline';
 
 const TENANT = 'tenant-1';
 const CID = 'c-1';
@@ -40,6 +41,7 @@ const mockEvents = { publish: vi.fn() };
 const mockBridge = { writeControlCommand: vi.fn() };
 const mockTranscriptRecord = { awaitFinal: vi.fn() };
 const mockSettings = { resolveEffective: vi.fn() };
+const mockMarkers = { eval: vi.fn(), exists: vi.fn() };
 
 function makeEntity(status: ConsultationStatus = ConsultationStatus.OPEN): ConsultationEntity {
   return new ConsultationEntity({
@@ -83,6 +85,8 @@ function makeService() {
     mockBridge as any,
     mockTranscriptRecord as any,
     mockSettings as any,
+    undefined,
+    mockMarkers as any,
   );
 }
 
@@ -157,6 +161,8 @@ beforeEach(() => {
   mockSettings.resolveEffective.mockRejectedValue(new Error('unset'));
   rowsAre([openRow('s-doc', '2026-10-31T10:05:00Z'), openRow('s-pat', '2026-10-31T10:05:01Z')]);
   sttStatuses({ 's-doc': 'active', 's-pat': 'active' });
+  mockMarkers.eval.mockResolvedValue(1);
+  mockMarkers.exists.mockResolvedValue(false);
 });
 
 describe('ConsultationLifecycleService.start — a capture group (sttSessionIds)', () => {
@@ -452,7 +458,61 @@ describe('ConsultationLifecycleService — pause / resume / stop reach every mem
 
     const finalized = mockBridge.writeControlCommand.mock.calls.filter(([, action]) => action === 'finalize').map(([id]) => id);
     expect(finalized.sort()).toEqual(['s-doc', 's-pat']);
-    expect(mockTranscriptRecord.awaitFinal).toHaveBeenCalledWith(CID, expect.arrayContaining(['s-doc', 's-pat']), expect.any(Number));
+    expect(mockTranscriptRecord.awaitFinal).toHaveBeenCalledWith(
+      CID,
+      expect.arrayContaining(['s-doc', 's-pat']),
+      expect.any(Number),
+      expect.objectContaining({ settledWithoutFinal: expect.any(Function) }),
+    );
     expect((mockTranscriptRecord.awaitFinal.mock.calls[0] as unknown[])[1]).toHaveLength(2);
+  });
+});
+
+// TASK-1100 follow-up — a stop on members that never streamed audio no longer waits the whole
+// final-transcript timeout: a member counts as settled once apps/stt no longer reports it active AND
+// the gateway never marked it as having forwarded audio. A member that streamed is still awaited.
+describe('ConsultationLifecycleService.stop — members that never streamed audio', () => {
+  async function settledPredicate(): Promise<(sttSessionId: string) => Promise<boolean>> {
+    mockConsultationRepository.findByIdOrNull.mockResolvedValue(makeEntity(ConsultationStatus.RECORDING));
+    await makeService().stop(CID);
+    const options = (mockTranscriptRecord.awaitFinal.mock.calls[0] as unknown[])[3] as { settledWithoutFinal?: (id: string) => Promise<boolean> };
+    expect(options?.settledWithoutFinal).toBeTypeOf('function');
+    return options.settledWithoutFinal!;
+  }
+
+  const audioMarked = (...ids: string[]) =>
+    mockMarkers.exists.mockImplementation(async (key: string) => ids.some((id) => key === `${STREAM_SESSION_AUDIO_KEY_PREFIX}${id}`));
+
+  it('settles a member with no audio marker once apps/stt has finalized it (closed, finalizing or gone)', async () => {
+    const settled = await settledPredicate();
+    sttStatuses({ 's-doc': null, 's-pat': 'closed' });
+    expect(await settled('s-doc')).toBe(true);
+    expect(await settled('s-pat')).toBe(true);
+    sttStatuses({ 's-doc': 'finalizing' });
+    expect(await settled('s-doc')).toBe(true);
+    expect(mockMarkers.exists).toHaveBeenCalledWith(`${STREAM_SESSION_AUDIO_KEY_PREFIX}s-doc`);
+  });
+
+  it('never settles a member that forwarded audio, without asking apps/stt', async () => {
+    const settled = await settledPredicate();
+    audioMarked('s-doc');
+    sttStatuses({ 's-doc': null });
+    mockStreamingSessions.getSessionStatus.mockClear();
+    expect(await settled('s-doc')).toBe(false);
+    expect(mockStreamingSessions.getSessionStatus).not.toHaveBeenCalled();
+  });
+
+  it('does not settle a member apps/stt still reports active, or cannot be asked about', async () => {
+    const settled = await settledPredicate();
+    sttStatuses({ 's-doc': 'active', 's-pat': new Error('stt down') });
+    expect(await settled('s-doc')).toBe(false);
+    expect(await settled('s-pat')).toBe(false);
+  });
+
+  it('does not settle when the audio marker cannot be read', async () => {
+    const settled = await settledPredicate();
+    mockMarkers.exists.mockRejectedValue(new Error('redis down'));
+    sttStatuses({ 's-doc': null });
+    expect(await settled('s-doc')).toBe(false);
   });
 });

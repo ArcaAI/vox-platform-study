@@ -30,6 +30,15 @@ export interface IngestSegmentsResult {
  * FULL_TRANSCRIPT item, the single AUDIO_RECORDING item, and storage of the per-encounter
  * FACT_LEDGER / ENCOUNTER_RECAP items (their producers live elsewhere).
  */
+/** TASK-1100 follow-up — how a stop's wait for the final transcript may end early. */
+export interface AwaitFinalOptions {
+  /**
+   * True when the session will never produce a final (it finalized having streamed no audio). Asked
+   * only about a session whose final has not landed; a rejection counts as false.
+   */
+  settledWithoutFinal?: (sttSessionId: string) => Promise<boolean>;
+}
+
 export abstract class ITranscriptRecordService {
   /** Idempotent on `${sttSessionId}:${utteranceIndex}`; an empty batch only touches activity. */
   abstract ingestSegments(input: IngestSegmentsInput): Promise<IngestSegmentsResult>;
@@ -40,7 +49,16 @@ export abstract class ITranscriptRecordService {
     sttSessionId: string;
     sessionDurationMs?: number;
   }): Promise<{ contextItemId: string; versionNumber: number; segmentCount: number }>;
-  abstract awaitFinal(consultationId: string, sttSessionIds: string[], timeoutMs: number): Promise<'complete' | 'pending'>;
+  /**
+   * `complete` once every session's final landed (or `options.settledWithoutFinal` reports it will
+   * never send one), `pending` at the timeout.
+   */
+  abstract awaitFinal(
+    consultationId: string,
+    sttSessionIds: string[],
+    timeoutMs: number,
+    options?: AwaitFinalOptions,
+  ): Promise<'complete' | 'pending'>;
   /** Appends the derived FULL_TRANSCRIPT version (changeSource `segment_edit`). */
   abstract onSegmentEdited(segmentItemId: string, versionNumber: number, changedBy: string): Promise<void>;
   abstract appendRecordingPart(input: {

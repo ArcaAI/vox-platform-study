@@ -99,10 +99,26 @@ describe('SttWebSocketClient capture group (TASK-1100)', () => {
     const cb = vi.fn();
     client.onTranscript(cb);
     ws!.simulateMessage(
-      JSON.stringify({ type: 'transcript', text: 'hi', start_time: 0, end_time: 1, is_final: true, speakerRole: 'PATIENT', micId: 'pat', captureGroupId: 'g1', wallStartMs: 100, wallEndMs: 900, levelDbfs: -21.5 }),
+      JSON.stringify({
+        type: 'transcript',
+        text: 'hi',
+        start_time: 0,
+        end_time: 1,
+        is_final: true,
+        speakerRole: 'PATIENT',
+        micId: 'pat',
+        captureGroupId: 'g1',
+        wallStartMs: 100,
+        wallEndMs: 900,
+        levelDbfs: -21.5,
+      }),
     );
-    expect(cb).toHaveBeenLastCalledWith(expect.objectContaining({ speakerRole: 'PATIENT', micId: 'pat', captureGroupId: 'g1', wallStartMs: 100, wallEndMs: 900, levelDbfs: -21.5 }));
-    ws!.simulateMessage(JSON.stringify({ type: 'transcript', text: 'x', start_time: 0, end_time: 1, is_final: true, speakerRole: 'nurse', micId: 5, wallStartMs: 'x' }));
+    expect(cb).toHaveBeenLastCalledWith(
+      expect.objectContaining({ speakerRole: 'PATIENT', micId: 'pat', captureGroupId: 'g1', wallStartMs: 100, wallEndMs: 900, levelDbfs: -21.5 }),
+    );
+    ws!.simulateMessage(
+      JSON.stringify({ type: 'transcript', text: 'x', start_time: 0, end_time: 1, is_final: true, speakerRole: 'nurse', micId: 5, wallStartMs: 'x' }),
+    );
     const last = cb.mock.calls[cb.mock.calls.length - 1]![0];
     expect(last).not.toHaveProperty('speakerRole');
     expect(last).not.toHaveProperty('micId');

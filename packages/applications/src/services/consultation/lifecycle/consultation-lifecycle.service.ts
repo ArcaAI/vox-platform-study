@@ -41,6 +41,7 @@ import {
 import { StreamingAudioBridgeService } from '../../stt/streaming/streamingAudioBridge.service';
 import { StreamingSessionService } from '../../stt/streaming/streamingSession.service';
 import type { IStreamingSessionService } from '../../stt/streaming/IStreamingSessionService';
+import { STREAM_SESSION_AUDIO_KEY_PREFIX } from '../../stt/streaming/stream-metadata-timeline';
 import { ConsultationDtoMapper } from '../consultation/consultation.dto.mapper';
 import type { ConsultationResponse } from '../consultation/dto/consultation.response';
 import {
@@ -171,7 +172,8 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     private readonly encounterService?: Pick<IConsultationEncounterService, 'lifecycleView' | 'startStagedEncounter'>,
     // The once-only claim on `EncounterStopped` (SET NX), shared with the transcript record's
     // session-final path. Unwired ⇒ `stop` announces the encounter unconditionally.
-    @Optional() @Inject(IRedisCacheService) private readonly markers?: Pick<IRedisCacheService, 'eval'>,
+    // Also read for the gateway's audio marker on a stop (TASK-1100 follow-up).
+    @Optional() @Inject(IRedisCacheService) private readonly markers?: Pick<IRedisCacheService, 'eval' | 'exists'>,
     // The `SESSION_CLOSED_*` WORM row. Unwired ⇒ no row (best-effort, never rolls a close back).
     @Optional() private readonly harnessAudit?: Pick<HarnessAuditService, 'append'>,
     // Membership of a NAMED clinician on close. Unwired ⇒ a named third party is 404 (fail closed).
@@ -652,7 +654,9 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       state = 'pending';
     } else {
       const timeoutMs = (await this.finalTranscriptTimeoutSeconds(consultation)) * 1000;
-      state = await this.transcriptRecord.awaitFinal(consultationId, sessions, timeoutMs);
+      state = await this.transcriptRecord.awaitFinal(consultationId, sessions, timeoutMs, {
+        settledWithoutFinal: (sttSessionId) => this.finalizedWithoutAudio(sttSessionId, consultation.tenantId),
+      });
     }
 
     if (state === 'pending') {
@@ -1120,6 +1124,23 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       }),
     );
     return active.filter((id): id is string => id !== null);
+  }
+
+  /**
+   * TASK-1100 follow-up — true when a bound session will never send a final transcript: the gateway
+   * never marked it as having forwarded audio, and apps/stt no longer reports it active (it took the
+   * stop's finalize, or is gone). apps/stt persists no transcript for a session with no text, so the
+   * stop would otherwise wait out the whole timeout for it. A session that streamed is never settled
+   * here; an unreadable marker or status answers false (the stop keeps waiting, as before).
+   */
+  private async finalizedWithoutAudio(sttSessionId: string, tenantId: string): Promise<boolean> {
+    if (!this.markers || !this.streamingSessions) return false;
+    try {
+      if (await this.markers.exists(`${STREAM_SESSION_AUDIO_KEY_PREFIX}${sttSessionId}`)) return false;
+      return (await this.streamingSessions.getSessionStatus(sttSessionId, tenantId))?.status !== 'active';
+    } catch {
+      return false;
+    }
   }
 
   private async sendControl(sessionIds: string[], action: ControlAction, consultationId: string): Promise<void> {

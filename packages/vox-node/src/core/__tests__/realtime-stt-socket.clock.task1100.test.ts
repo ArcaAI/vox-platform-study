@@ -130,7 +130,17 @@ describe('RealtimeSttSocket transcript capture fields', () => {
     const seen: SttTranscriptResult[] = [];
     socket.on('transcript', (t) => seen.push(t));
     wire.emitMessage(
-      JSON.stringify({ type: 'transcript', seq: 1, text: 'hi', speakerRole: 'CLINICIAN', micId: 'm1', captureGroupId: 'g', wallStartMs: 10, wallEndMs: 20, levelDbfs: -30 }),
+      JSON.stringify({
+        type: 'transcript',
+        seq: 1,
+        text: 'hi',
+        speakerRole: 'CLINICIAN',
+        micId: 'm1',
+        captureGroupId: 'g',
+        wallStartMs: 10,
+        wallEndMs: 20,
+        levelDbfs: -30,
+      }),
     );
     expect(seen[0]).toMatchObject({ speakerRole: 'CLINICIAN', micId: 'm1', captureGroupId: 'g', wallStartMs: 10, wallEndMs: 20, levelDbfs: -30 });
   });
@@ -139,9 +149,7 @@ describe('RealtimeSttSocket transcript capture fields', () => {
     const { socket, wire } = await connected();
     const seen: SttTranscriptResult[] = [];
     socket.on('transcript', (t) => seen.push(t));
-    wire.emitMessage(
-      JSON.stringify({ type: 'transcript', seq: 1, text: 'hi', isFinal: true, levelDbfs: -30 }),
-    );
+    wire.emitMessage(JSON.stringify({ type: 'transcript', seq: 1, text: 'hi', isFinal: true, levelDbfs: -30 }));
     expect(seen[0]).toMatchObject({ isFinal: true, levelDbfs: -30 });
     for (const k of ['micId', 'captureGroupId', 'wallStartMs', 'wallEndMs']) expect(seen[0]).not.toHaveProperty(k);
   });

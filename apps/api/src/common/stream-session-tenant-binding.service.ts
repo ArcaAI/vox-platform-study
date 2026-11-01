@@ -54,6 +54,7 @@ import {
   isSpeakerRole,
   languageResolutionFromWire,
   parseMetadataMarks,
+  STREAM_SESSION_AUDIO_KEY_PREFIX,
   STREAM_SESSION_MARKS_KEY_PREFIX,
   type LanguageResolution,
   type SpeakerRole,
@@ -441,6 +442,18 @@ export class StreamSessionTenantBindingService {
     } catch {
       return { spans: [], audioSec: 0 };
     }
+  }
+
+  /**
+   * TASK-1100 follow-up — record that this session forwarded audio. Written once per gateway session
+   * at its first audio frame; `clear` leaves it (it expires), because a stop that reads it after the
+   * teardown must still see that the session streamed and keep waiting for its final transcript.
+   */
+  async markAudioForwarded(sessionId: string, ttlSeconds: number = STREAM_SESSION_TENANT_DEFAULT_TTL_SECONDS): Promise<void> {
+    if (!this.isValidSessionId(sessionId)) {
+      return;
+    }
+    await this.cache.setex(`${STREAM_SESSION_AUDIO_KEY_PREFIX}${sessionId}`, Math.max(1, Math.floor(ttlSeconds)), '1');
   }
 
   async clear(sessionId: string): Promise<void> {

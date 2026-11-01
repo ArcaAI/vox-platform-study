@@ -56,7 +56,7 @@ import {
   LifecycleChangedPayload,
   TranscriptionCreatedPayload,
 } from '../events';
-import { IngestSegment, IngestSegmentsInput, IngestSegmentsResult, ITranscriptRecordService } from './ITranscriptRecordService';
+import { AwaitFinalOptions, IngestSegment, IngestSegmentsInput, IngestSegmentsResult, ITranscriptRecordService } from './ITranscriptRecordService';
 import {
   AMBIENT_TRANSACTION_CLS_KEY,
   encounterStoppedRedisKey,
@@ -384,12 +384,34 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       : { contextItemId: '', versionNumber: 0, segmentCount: 0 };
   }
 
-  async awaitFinal(consultationId: string, sttSessionIds: string[], timeoutMs: number): Promise<'complete' | 'pending'> {
+  async awaitFinal(
+    consultationId: string,
+    sttSessionIds: string[],
+    timeoutMs: number,
+    options: AwaitFinalOptions = {},
+  ): Promise<'complete' | 'pending'> {
     if (sttSessionIds.length === 0) return 'complete';
     if (!this.redisCache) return 'pending';
     const deadline = Date.now() + Math.max(0, timeoutMs);
+    // TASK-1100 follow-up — a session the caller reports as settled without a final (it finalized
+    // with no audio, so no final will ever come) stops holding the wait. Settled is sticky; a
+    // predicate failure answers "not settled", which is the old wait.
+    const settled = new Set<string>();
+    const isSettled = async (sid: string): Promise<boolean> => {
+      if (settled.has(sid)) return true;
+      if (!options.settledWithoutFinal) return false;
+      try {
+        if (!(await options.settledWithoutFinal(sid))) return false;
+      } catch {
+        return false;
+      }
+      settled.add(sid);
+      return true;
+    };
     const allFinal = async (): Promise<boolean> =>
-      (await Promise.all(sttSessionIds.map((sid) => this.redisCache!.exists(sttFinalRedisKey(consultationId, sid))))).every(Boolean);
+      (
+        await Promise.all(sttSessionIds.map(async (sid) => (await this.redisCache!.exists(sttFinalRedisKey(consultationId, sid))) || isSettled(sid)))
+      ).every(Boolean);
     await this.markStopAwaiting(consultationId, timeoutMs);
     try {
       for (;;) {

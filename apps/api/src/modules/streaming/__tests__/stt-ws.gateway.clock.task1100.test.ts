@@ -61,6 +61,7 @@ describe('TASK-1100 — SttWsGateway clock marks and the grouped transcript', ()
       bind: vi.fn().mockResolvedValue(undefined),
       bindSessionMeta: vi.fn().mockResolvedValue(undefined),
       bindMetadataMarks: vi.fn().mockResolvedValue(undefined),
+      markAudioForwarded: vi.fn().mockResolvedValue(undefined),
       lookup: vi.fn().mockResolvedValue('tenant-abc'),
       lookupBinding: vi.fn().mockResolvedValue({ tenantId: 'tenant-abc', userId: 'user-123' }),
       lookupSessionMeta: vi.fn(async (sid: string) => metaBySession[sid] ?? { sampleRate: 16000 }),
@@ -279,5 +280,34 @@ describe('TASK-1100 — SttWsGateway clock marks and the grouped transcript', ()
     expect(Math.abs(docFrame.wallStartMs - spokenAt)).toBeLessThanOrEqual(50);
     expect(docFrame.micId).toBe('usb-left');
     expect(patFrame.micId).toBe('usb-right');
+  });
+
+  // TASK-1100 follow-up — the "forwarded audio" marker a stop reads to settle a member that never
+  // streamed: written once, at the first audio frame, for grouped and ungrouped sessions alike.
+  it('marks a session that forwarded audio once, at its first frame; a clock frame alone is not audio', async () => {
+    grouped('sess-mark', 'usb-left');
+    const grouped1 = await connect('sess-mark');
+    await sendJson(grouped1, { type: 'clock', captureMs: T0 });
+    expect(sessionBinding.markAudioForwarded).not.toHaveBeenCalled();
+    await sendPcm(grouped1, pcm(200));
+    await sendPcm(grouped1, pcm(200));
+    expect(sessionBinding.markAudioForwarded).toHaveBeenCalledTimes(1);
+    expect(sessionBinding.markAudioForwarded).toHaveBeenCalledWith('sess-mark');
+
+    const plain = await connect('sess-plain');
+    await sendPcm(plain, pcm(200));
+    expect(sessionBinding.markAudioForwarded).toHaveBeenLastCalledWith('sess-plain');
+
+    await connect('sess-silent');
+    expect(sessionBinding.markAudioForwarded).not.toHaveBeenCalledWith('sess-silent');
+  });
+
+  it('a failed marker write never disturbs the audio path', async () => {
+    sessionBinding.markAudioForwarded.mockRejectedValue(new Error('redis down'));
+    const client = await connect('sess-blip');
+    await sendPcm(client, pcm(200));
+    await Promise.resolve();
+    expect(bridgeService.writeAudioFrame).toHaveBeenCalled();
+    expect(framesOn(client).filter((f) => f.type === 'error')).toEqual([]);
   });
 });

@@ -2528,7 +2528,21 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // the first frame, for the same reason the audio clock below is: the Redis ack is
     // deliberately not awaited, and a start time that only existed after a successful write
     // would move under a transient failure.
-    session.firstFrameForwardedAt ??= Date.now();
+    if (session.firstFrameForwardedAt === undefined) {
+      session.firstFrameForwardedAt = Date.now();
+      // TASK-1100 follow-up — the durable "this session streamed" marker a stop reads, so it settles
+      // a member that never streamed instead of waiting out the final-transcript timeout. Not
+      // awaited and never fatal, like the marks mirror: a synchronous throw is caught the same way.
+      void Promise.resolve()
+        .then(() => this.sessionBinding.markAudioForwarded(session.sessionId))
+        .catch((err) =>
+          this.logger.warn({
+            message: 'Failed to persist the stream-session audio marker (a stop may settle this session early)',
+            sessionId: session.sessionId,
+            error: err instanceof Error ? err.message : String(err),
+          }),
+        );
+    }
     // TASK-1100 (AC-6) — the gateway's fallback clock mark, at this frame's FIRST sample, BEFORE its
     // bytes advance the clock. Its wall time is the receipt time minus the frame's own duration (the
     // newest sample was captured about now, the first one a frame earlier).
