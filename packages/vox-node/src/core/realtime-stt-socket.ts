@@ -38,7 +38,7 @@
  */
 
 import { SocketUnavailableError } from './errors';
-import { CAPTURE_TAKEN_OVER_CLOSE_CODE } from '../types/consultation-lifecycle';
+import { CAPTURE_TAKEN_OVER_CLOSE_CODE, CAPTURE_TAKEN_OVER_CLOSE_REASON } from '../types/consultation-lifecycle';
 import { SPEAKER_ROLES, SPEAKER_ROLE_METADATA_KEY, isSpeakerRole } from '../types/stt';
 import type {
   SttClockFrame,
@@ -614,14 +614,15 @@ export class RealtimeSttSocket {
       // what decides whether we resume, so this only reports.
       this.emit('error', new Error(`RealtimeSttSocket (session ${this.sessionId}) reported a transport error.`));
     }) as (event: never) => void);
-    socket.addEventListener('close', ((event: { code?: number }) => {
+    socket.addEventListener('close', ((event: { code?: number; reason?: unknown }) => {
       // Accept the live socket, or the one `close()` just asked to shut down.
       // Anything else is a superseded socket and must stay silent.
       if (this.socket !== socket && this.closingSocket !== socket) return;
       this.socket = null;
       this.closingSocket = null;
       this.stopClockTimer();
-      const takenOver = event?.code === CAPTURE_TAKEN_OVER_CLOSE_CODE;
+      // 4409 is ALSO the ordinary supersede / resumed-elsewhere close: only the takeover reason is a takeover.
+      const takenOver = event?.code === CAPTURE_TAKEN_OVER_CLOSE_CODE && String(event?.reason ?? '') === CAPTURE_TAKEN_OVER_CLOSE_REASON;
       const resuming = !takenOver && this.shouldAutoResume();
       this.emit('close', { code: event?.code, requested: this.requestedClose, resuming, takenOver });
       if (resuming) void this.autoResume();

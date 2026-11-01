@@ -19,7 +19,7 @@
  * @see SDK-206 Gap Analysis — ASR-R-03
  */
 
-import { CAPTURE_TAKEN_OVER_CLOSE_CODE } from '@arcaai/types';
+import { isCaptureTakenOverClose } from './capture-lock';
 import type {
   WsAudioFrame,
   WsClockMessage,
@@ -557,7 +557,7 @@ export class SttWebSocketClient {
         if (!settled) {
           settled = true;
           reject(new Error(`WebSocket connection failed (code: ${event.code})`));
-        } else if (wasConnected && event.code === CAPTURE_TAKEN_OVER_CLOSE_CODE) {
+        } else if (wasConnected && isCaptureTakenOverClose(event.code, event.reason)) {
           // TASK-1105: another session took the capture over. Reconnecting would steal it back, so
           // this is neither a disconnect nor a reconnect episode: surface it and stop.
           for (const cb of [...this.onCaptureTakenOverCbs]) cb();
