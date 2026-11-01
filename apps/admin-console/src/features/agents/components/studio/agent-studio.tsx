@@ -16,7 +16,7 @@
  *
  * `agentRef` is the lineage slug (the drawer's address); a version row id is accepted too.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { IconPlayerPlay, IconPlayerStop, IconRobotOff } from '@tabler/icons-react';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
@@ -262,6 +262,11 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  // Review U-4 (WCAG 2.4.3) — Run goes disabled while running and Stop unmounts when the run ends,
+  // so the focused control is replaced: focus moves to its counterpart, only when it was on it.
+  const showStop = running && canStop;
+  const { runButtonRef, stopButtonRef, onRunFocus, onRunBlur, onStopFocus, onStopBlur } = useFocusHandoff(showStop);
+
   const [layout, setLayout] = useState<StudioLayout>(() => readStudioLayout());
   function rememberLayout(next: StudioLayout) {
     setLayout(next);
@@ -336,16 +341,19 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
                   </Label>
                 </div>
               </RadioGroup>
-              {running && canStop ? (
-                <Button type="button" variant="outline" onClick={stopNow} aria-keyshortcuts="Escape">
+              {showStop ? (
+                <Button ref={stopButtonRef} type="button" variant="outline" onClick={stopNow} onFocus={onStopFocus} onBlur={onStopBlur} aria-keyshortcuts="Escape">
                   <IconPlayerStop aria-hidden className="size-4" />
                   Stop
                   <Kbd aria-hidden>Esc</Kbd>
                 </Button>
               ) : null}
               <Button
+                ref={runButtonRef}
                 type="button"
                 onClick={() => void runNow()}
+                onFocus={onRunFocus}
+                onBlur={onRunBlur}
                 disabled={running || !canRun || draftBlocked || editor.update.isPending}
                 aria-keyshortcuts="Control+Enter Meta+Enter"
                 aria-describedby={runDisabledReason ? `${ids}-run-reason` : undefined}
@@ -446,6 +454,52 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
       </ResizablePanelGroup>
     </ScreenTemplate>
   );
+}
+
+/**
+ * Tracks whether Run or Stop holds focus, and hands it to the other one when `showStop` flips.
+ * A blur that sends focus nowhere because the button was disabled or removed (no `relatedTarget`)
+ * keeps the flag: that is exactly the focus loss being repaired.
+ */
+function lostToNothing(event: React.FocusEvent<HTMLButtonElement>): boolean {
+  return event.relatedTarget === null && (event.currentTarget.disabled || !event.currentTarget.isConnected);
+}
+
+function useFocusHandoff(showStop: boolean) {
+  const runRef = useRef<HTMLButtonElement>(null);
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const runHadFocus = useRef(false);
+  const stopHadFocus = useRef(false);
+  const shown = useRef(showStop);
+
+  useLayoutEffect(() => {
+    if (shown.current === showStop) return;
+    shown.current = showStop;
+    if (showStop && runHadFocus.current) stopRef.current?.focus();
+    else if (!showStop && stopHadFocus.current) {
+      stopHadFocus.current = false;
+      runRef.current?.focus();
+    }
+  }, [showStop]);
+
+  return {
+    runButtonRef: runRef,
+    stopButtonRef: stopRef,
+    onRunBlur: (event: React.FocusEvent<HTMLButtonElement>) => {
+      if (!lostToNothing(event)) runHadFocus.current = false;
+    },
+    onStopBlur: (event: React.FocusEvent<HTMLButtonElement>) => {
+      if (!lostToNothing(event)) stopHadFocus.current = false;
+    },
+    onRunFocus: () => {
+      runHadFocus.current = true;
+      stopHadFocus.current = false;
+    },
+    onStopFocus: () => {
+      stopHadFocus.current = true;
+      runHadFocus.current = false;
+    },
+  };
 }
 
 function ConfigPane({

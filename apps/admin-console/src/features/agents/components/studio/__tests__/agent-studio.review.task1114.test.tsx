@@ -149,3 +149,34 @@ describe('Agent Studio — Re-run saves unsaved edits first (review U-3)', () =>
     expect(patchAt).toBeLessThan(secondTestAt);
   });
 });
+
+describe('Agent Studio — focus follows Run ↔ Stop (review U-4, WCAG 2.4.3)', () => {
+  it('moves focus from Run to Stop when the run starts, and back to Run when it ends', async () => {
+    liveRunFetch();
+    studio();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Live v1' }));
+    fireEvent.change(await within(testPane()).findByLabelText('Message'), { target: { value: 'hi' } });
+    const run = screen.getByRole('button', { name: /^Run$/ });
+    await waitFor(() => expect((run as HTMLButtonElement).disabled).toBe(false));
+    run.focus();
+    fireEvent.click(run);
+    const stop = await screen.findByRole('button', { name: /^Stop/ });
+    await waitFor(() => expect(document.activeElement).toBe(stop));
+    act(() => traceStream.push(...agentRunEvents()));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Stop/ })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(run));
+  });
+
+  it('leaves focus alone when it was elsewhere (Esc from the message field)', async () => {
+    liveRunFetch();
+    studio();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Live v1' }));
+    const message = await within(testPane()).findByLabelText('Message');
+    fireEvent.change(message, { target: { value: 'hi' } });
+    await waitFor(() => expect((screen.getByRole('button', { name: /^Run$/ }) as HTMLButtonElement).disabled).toBe(false));
+    message.focus();
+    fireEvent.keyDown(message, { key: 'Enter', ctrlKey: true });
+    await screen.findByRole('button', { name: /^Stop/ });
+    expect(document.activeElement).toBe(message);
+  });
+});
