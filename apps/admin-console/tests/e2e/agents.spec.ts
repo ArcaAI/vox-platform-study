@@ -158,8 +158,11 @@ test.describe('agents — draft test bench and publish (TASK-890 §3.8/§3.9)', 
     await draftBadge.click();
     const drawer = page.getByRole('dialog');
     await drawer.getByRole('tab', { name: 'Test run' }).click();
-    await expect(drawer.getByLabel('Dry run')).toBeChecked();
-    await expect(drawer.getByText(/nothing is billed/)).toBeVisible();
+    // TASK-1114 OD-1 — the bench moved to the full-page Agent Studio; the drawer tab links to it.
+    await drawer.getByRole('link', { name: /Open in Studio/ }).click();
+    const testPane = page.getByRole('region', { name: 'Test' });
+    await expect(testPane.getByLabel('Dry run')).toBeChecked();
+    await expect(testPane.getByText(/nothing is billed/)).toBeVisible();
   });
 
   test('publishing opens the confirm dialog, then the integration view with the endpoint and vox-node snippet', async ({ page }) => {

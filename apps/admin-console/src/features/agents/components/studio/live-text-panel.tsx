@@ -8,6 +8,7 @@
  * output is the run's result read; with an authored output schema it is the structured view.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { IconShieldCheck } from '@tabler/icons-react';
 import { Input } from '@arcaai/ui/components/shadcn/input';
 import { Label } from '@arcaai/ui/components/shadcn/label';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
@@ -15,6 +16,7 @@ import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import type { RunTrace } from '@/shared/run-inspector';
 import type { Agent } from '../../api';
 import { buildInvocationBody, planInvocation, valueKey } from '../../lib/invocation-body';
+import { isPreSummaryAgent, recordsStateAllergy } from '../../lib/pre-summary';
 import { describeTestFailure, type TestFailure } from '../../lib/test-failure';
 import { JsonField } from '../json-field';
 import { StructuredOutputView, type LiveRunOutcome, type TaskTestPanelProps } from '../task-panels';
@@ -50,6 +52,8 @@ function outputText(output: unknown): string | null {
 export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPanelProps) {
   const ids = useId();
   const plan = useMemo(() => planInvocation(agent), [agent]);
+  // TASK-1091 — a pre-summary agent's output is allergy-guarded on the run path; the console only labels it.
+  const preSummary = isPreSummaryAgent(agent);
   const [text, setText] = useState('');
   const [values, setValues] = useState<Record<string, string>>({});
   const [context, setContext] = useState<Record<string, unknown> | null>(null);
@@ -57,6 +61,7 @@ export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPa
   const [running, setRunning] = useState(false);
   const [outcome, setOutcome] = useState<LiveRunOutcome | null>(null);
   const [failure, setFailure] = useState<TestFailure | null>(null);
+  const [allergiesChecked, setAllergiesChecked] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const lastBody = useRef<Record<string, unknown> | null>(null);
 
@@ -84,10 +89,14 @@ export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPa
     lastBody.current = body;
     setOutcome(null);
     setFailure(null);
+    setAllergiesChecked(false);
     setRunning(true);
     try {
       const settled = await startLiveRun(body, current.signal);
-      if (controller.current === current) setOutcome(settled);
+      if (controller.current === current) {
+        setOutcome(settled);
+        setAllergiesChecked(preSummary && settled.status === 'COMPLETED' && recordsStateAllergy(body));
+      }
     } catch (error) {
       if (controller.current === current) setFailure(describeTestFailure(error));
     } finally {
@@ -115,6 +124,8 @@ export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPa
 
   const streamed = streamedTextOf(trace);
   const shown = outcomeText(outcome) ?? streamed;
+  // A pre-summary streams line by line: its output space is reserved up front so lines never jump the layout.
+  const reserveOutput = preSummary && running;
 
   return (
     <div className="flex flex-col gap-3">
@@ -162,9 +173,9 @@ export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPa
       {disabledReason && !running ? <p className="text-muted-foreground text-xs">{disabledReason}</p> : null}
 
       {failure ? <TestFailurePanel failure={failure} onRetry={running ? undefined : () => void run(lastBody.current ?? undefined)} /> : null}
-      {running && !shown ? <Skeleton className="h-16 w-full" /> : null}
-      {shown ? (
-        <section aria-labelledby={`${ids}-output`} aria-busy={running} className="flex flex-col gap-1">
+      {running && !shown && !reserveOutput ? <Skeleton className="h-16 w-full" /> : null}
+      {shown || reserveOutput ? (
+        <section aria-labelledby={`${ids}-output`} aria-busy={running} className={preSummary ? 'flex min-h-40 flex-col gap-1' : 'flex flex-col gap-1'}>
           <h3 id={`${ids}-output`} className="text-sm font-medium">
             Output{outcome?.status === 'CANCELLED' ? ' (stopped)' : ''}
           </h3>
@@ -175,6 +186,12 @@ export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPa
               {shown}
             </pre>
           )}
+          {allergiesChecked ? (
+            <p className="text-muted-foreground flex items-center gap-1 text-xs">
+              <IconShieldCheck aria-hidden className="size-4" />
+              Allergies checked against prior records
+            </p>
+          ) : null}
         </section>
       ) : null}
     </div>

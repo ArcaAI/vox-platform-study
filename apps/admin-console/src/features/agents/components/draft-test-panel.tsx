@@ -6,7 +6,7 @@
  * streams through the same `text-generations/tasks/:id/stream` transport the prompt-template test
  * bench uses (`useTaskStream`) and finalizes server-side by `taskId`, which is what actually
  * writes the `generate.stream` usage row with `trigger: AGENT_TEST`. Only DRAFT/VALIDATED agents
- * reach this panel — a PUBLISHED row is INVOKED (`published-test-panel.tsx`), not tested.
+ * reach this panel — a PUBLISHED row is INVOKED (the studio's Live test, `studio/live-text-panel.tsx`), not tested.
  *
  * TASK-1080 C1 — Stop cancels the TEXT task (not only the local reader) (#7); the model's
  * reasoning and its finish reason are shown (#7); a refused or blocked run stays on screen with a
