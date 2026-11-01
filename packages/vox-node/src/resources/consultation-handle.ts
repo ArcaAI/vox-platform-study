@@ -46,6 +46,7 @@ import type {
   ConsultationLifecycleFields,
   ConsultationLifecycleStatus,
   ConsultationProcessing,
+  ConsultationSummaryTrigger,
   ConsultationState,
   EncounterRecap,
   FeedbackInput,
@@ -61,6 +62,7 @@ import type {
   StopResult,
   ConsultationHandleCallOptions,
 } from '../types/consultation-lifecycle';
+import { isTranscriptReadyForNote } from '../types/consultation-lifecycle';
 import type {
   GuardrailApproveRequestAdditions,
   GuardrailApproveResponseAdditions,
@@ -221,12 +223,13 @@ type MutableState = {
   processing: ConsultationProcessing;
   processingReason?: string | null;
   version: number | undefined;
+  summaryTrigger: ConsultationSummaryTrigger | null;
 };
 
 // Merge the open response's fields onto the class type so `handle.patientId` etc. type-check.
 // `status`, `processing` and `version` are declared on the class because they move.
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type, @typescript-eslint/no-unsafe-declaration-merging -- intentional: the constructor copies the open response's fields onto the instance, and this merge is how they are typed
-export interface ConsultationHandle extends Readonly<Omit<ConsultationOpenResult, 'status' | 'processing' | 'version'>> {}
+export interface ConsultationHandle extends Readonly<Omit<ConsultationOpenResult, 'status' | 'processing' | 'version' | 'summaryTrigger'>> {}
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- see the interface above
 export class ConsultationHandle {
@@ -240,6 +243,12 @@ export class ConsultationHandle {
   readonly processing!: ConsultationProcessing;
   /** The row version the next `If-Match` is built from. */
   readonly version!: number | undefined;
+  /**
+   * TASK-1101: how the note is started after a stop, as stamped when the consultation opened
+   * (`manual`: the clinician requests it with {@link generateSummary}; `auto_on_stop`: the stop does).
+   * `null` when the gateway reports none.
+   */
+  readonly summaryTrigger!: ConsultationSummaryTrigger | null;
 
   readonly #deps: ConsultationHandleDeps;
   readonly #transport: Transport;
@@ -270,6 +279,7 @@ export class ConsultationHandle {
     state.status = (open.lifecycle?.status ?? open.status) as ConsultationLifecycleStatus;
     state.processing = open.lifecycle?.processing ?? open.processing ?? 'IDLE';
     state.version = open.version;
+    state.summaryTrigger = open.summaryTrigger ?? null;
   }
 
   #state(): MutableState {
@@ -294,6 +304,16 @@ export class ConsultationHandle {
     if (processing) state.processing = processing;
     if ('processingReason' in response) state.processingReason = response.processingReason ?? null;
     if (typeof response.version === 'number') state.version = response.version;
+  }
+
+  /** `true` once STOPPED with the final transcript in and no note requested (`processingReason` `TRANSCRIPT_READY`). */
+  get transcriptReady(): boolean {
+    return isTranscriptReadyForNote({ status: this.status, processing: this.processing, processingReason: this.processingReason });
+  }
+
+  /** `true` while a manual-mode consultation waits for {@link generateSummary}; the same predicate as {@link transcriptReady}. */
+  isAwaitingSummaryRequest(): boolean {
+    return this.transcriptReady;
   }
 
   /** `true` while the consultation waits on a guardrail hold (`processingReason` `GUARDRAIL_HOLD` / `EGRESS_REDACTION_UNAVAILABLE`). */
@@ -736,6 +756,10 @@ export class ConsultationHandle {
    * Generate the note. Returns the queued job; with `wait: true` it waits for the job and also
    * returns the latest note. `sectionKeys` regenerates only those sections and carries the rest of
    * the note over into a new version. Rejected with 409 once the consultation is approved.
+   *
+   * TASK-1101: in `manual` {@link summaryTrigger} mode a stop starts no note; this call is what does
+   * ({@link transcriptReady} marks the moment). While capture is live (OPEN, RECORDING, PAUSED) it is
+   * refused with 409 `CONSULTATION_NOT_STOPPED` (test with `isConsultationNotStoppedError`).
    */
   async generateSummary(options: GenerateSummaryOptions = {}): Promise<AsyncJobResponse & { summary?: ConsultationSummaryResponse | null }> {
     const request: Record<string, unknown> = {};

@@ -48,6 +48,34 @@ export type LegacyConsultationStatus =
 export const NOTE_READY_REASON = 'NOTE_READY';
 
 /**
+ * TASK-1101: manual summary trigger. STOPPED + IDLE + this reason = the final transcript is in and no note
+ * has been requested yet. NOT a ready note: {@link isNoteReady} stays false. The pre-4.x (twelve-value)
+ * projection keeps this state as `DRAINING`.
+ */
+export const TRANSCRIPT_READY_REASON = 'TRANSCRIPT_READY';
+
+/** How the note is started after a stop: by the clinician's request (`manual`) or by the stop itself. */
+export type SummaryTriggerMode = 'manual' | 'auto_on_stop';
+export type SummaryTriggerSource = 'department' | 'tenant' | 'system' | 'code-default';
+/** `ConsultationResponse.summaryTrigger`; `null` when the gateway reports none. */
+export interface ConsultationSummaryTrigger {
+  mode: SummaryTriggerMode;
+  source: SummaryTriggerSource;
+}
+
+/** The `code` of the 409 a manual-mode `summary/async` answers while capture is still live. */
+export const CONSULTATION_NOT_STOPPED_CODE = 'CONSULTATION_NOT_STOPPED';
+
+/** STOPPED, transcript final, no note requested yet (manual mode). Distinct from {@link isNoteReady}. */
+export function isTranscriptReadyForNote(state: {
+  status: string;
+  processing: string;
+  processingReason?: string | null;
+}): boolean {
+  return state.status === 'STOPPED' && state.processing === 'IDLE' && state.processingReason === TRANSCRIPT_READY_REASON;
+}
+
+/**
  * TASK-1050 (README §9.7.5, §9.8.1): a guardrail `block` inside a consultation is a resumable HOLD —
  * `status` PAUSED, `processing` AWAITING_REVIEW, this reason, the notice id recorded. Resolved by
  * `POST consultations/:id/guardrail-hold/resume` or `approve` with `resolveHold`.
@@ -209,6 +237,8 @@ export interface ApprovalSummary {
 export interface ConsultationLifecycleFields {
   processing: ConsultationProcessing;
   processingReason: string | null;
+  /** TASK-1101: how the note is started after a stop. Absent or `null` on an older gateway. */
+  summaryTrigger?: ConsultationSummaryTrigger | null;
   lastActivityAt: string;
   autoCloseAt: string | null;
   reopenCount: number;

@@ -178,6 +178,7 @@ describe('isNoteReady', () => {
     expect(isNoteReady({ status: 'STOPPED', processing: 'SUMMARIZING', processingReason: 'NOTE_READY' })).toBe(false);
     expect(isNoteReady({ status: 'APPROVED', processing: 'IDLE', processingReason: 'NOTE_READY' })).toBe(false);
     expect(isNoteReady({ status: 'OPEN', processing: 'AWAITING_REVIEW' })).toBe(false);
+    expect(isNoteReady({ status: 'STOPPED', processing: 'IDLE', processingReason: 'TRANSCRIPT_READY' })).toBe(false);
   });
 
   it('treats a normalised PENDING_REVIEW as ready', () => {

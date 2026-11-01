@@ -222,5 +222,11 @@ export type {
   StopCaptureOptions,
   StopResult,
 } from './consultation-lifecycle';
-export { NOTE_READY_REASON, isNoteReady } from './consultation-lifecycle';
+export {
+  NOTE_READY_REASON,
+  isNoteReady,
+  TRANSCRIPT_READY_REASON,
+  CONSULTATION_NOT_STOPPED_CODE,
+  isTranscriptReadyForNote,
+} from './consultation-lifecycle';
 export { CITATION_LABEL_PATTERN, citationLabelsOf, stripCitationLabels } from './citation-labels';
