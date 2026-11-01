@@ -1,18 +1,5 @@
-import {
-  Body,
-  Controller,
-  ForbiddenException,
-  Get,
-  Inject,
-  Param,
-  ParseUUIDPipe,
-  Patch,
-  Post,
-  Query,
-  Req,
-  Sse,
-  type MessageEvent,
-} from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Inject, Param, Patch, Post, Query, Req, Sse, type MessageEvent } from '@nestjs/common';
+import { ParsePlatformIdPipe } from './pipes/parse-platform-id.pipe';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Observable } from 'rxjs';
 import {
@@ -107,7 +94,7 @@ export class NotificationInboxController {
   @ApiResponse({ status: 400, description: CLINICIAN_ERRORS })
   @ApiResponse({ status: 404, description: 'The named clinician is not a member of this tenant.' })
   unreadCount(
-    @Query('clinicianUserId', new ParseUUIDPipe({ optional: true })) clinicianUserId: string | undefined,
+    @Query('clinicianUserId', new ParsePlatformIdPipe({ optional: true })) clinicianUserId: string | undefined,
     @Req() req: RequestWithAuth,
   ): Promise<NotificationUnreadCountResponse> {
     return this.inbox.unreadCount(this.ownerOf(req, clinicianUserId));
@@ -195,7 +182,7 @@ export class NotificationInboxController {
   @ApiResponse({ status: 400, description: CLINICIAN_ERRORS })
   @ApiResponse({ status: 404, description: "Not in the owner's inbox (also the answer for a foreign id)." })
   markRead(
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id', new ParsePlatformIdPipe()) id: string,
     @Body() body: MarkNotificationReadRequest,
     @Req() req: RequestWithAuth,
   ): Promise<NotificationInboxItemResponse> {

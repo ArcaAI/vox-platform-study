@@ -1,5 +1,5 @@
-import { IsEnum, IsInt, Min, ValidateIf } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
+import { IsEnum, IsInt, IsOptional, Min, ValidateIf } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { SummaryTriggerMode } from '@arcaai/domains';
 
 /**
@@ -9,7 +9,7 @@ import { SummaryTriggerMode } from '@arcaai/domains';
  */
 export class UpdateDepartmentSummaryTriggerRequest {
   @ApiProperty({
-    description: "Department opinion on the note-generation trigger. `null` clears it (the tenant / SYSTEM value applies).",
+    description: 'Department opinion on the note-generation trigger. `null` clears it (the tenant / SYSTEM value applies).',
     enum: SummaryTriggerMode,
     nullable: true,
     example: SummaryTriggerMode.AUTO_ON_STOP,
@@ -18,12 +18,14 @@ export class UpdateDepartmentSummaryTriggerRequest {
   @IsEnum(SummaryTriggerMode)
   summaryTrigger!: SummaryTriggerMode | null;
 
-  /** OCC token (a `@RequiresIfMatch()` route folds the `If-Match` header over it). */
-  @ApiProperty({
-    description: 'Current version of the row (from the prior GET). The PATCH fails with 412 if the version drifted.',
+  /** OCC token. The `If-Match` header (REQUIRED, 428 when missing) is folded over it and wins. */
+  @ApiPropertyOptional({
+    description:
+      'Current version of the row (from the prior GET). The `If-Match` header wins and is the supported carrier; the PATCH fails with 412 if the version drifted.',
     example: 7,
   })
+  @IsOptional()
   @IsInt()
   @Min(1)
-  expectedVersion!: number;
+  expectedVersion?: number;
 }
