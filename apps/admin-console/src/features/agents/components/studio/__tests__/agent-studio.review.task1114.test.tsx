@@ -1,0 +1,111 @@
+/**
+ * TASK-1114 review fixes on the Agent Studio host (lane L-FIX-STUDIO): keyboard shortcuts that
+ * respect open popups (U-1), Re-run saves unsaved edits first (U-3), focus follows Run ↔ Stop
+ * (U-4), and the header's Run explains itself (minors).
+ */
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderWithProviders } from '@/test/render';
+import { agentRunEvents } from '@/shared/run-inspector/lib/__tests__/fixtures';
+import { AgentStudioScreen } from '../agent-studio';
+import { lineageRows, stubFetch, taskStream, taskStreamMock, traceStream, useRunTraceStreamMock } from './studio-harness';
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => '/agents/clinic-summarizer/studio' }));
+vi.mock('@/shared/streams', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/shared/streams')>()), useTaskStream: (taskId: string | null) => taskStreamMock(taskId) }));
+vi.mock('@/shared/sandbox/api/use-run-trace-stream', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/shared/sandbox/api/use-run-trace-stream')>()),
+  useRunTraceStream: (runId: string | null) => useRunTraceStreamMock(runId),
+}));
+
+const RUN_START = { runId: 'run_agent_1', status: 'RUNNING', links: { self: '', events: '', result: '', cancel: '' } };
+
+beforeEach(() => {
+  traceStream.reset();
+  taskStream.state = null;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  document.body.querySelectorAll('[data-test-popup]').forEach((node) => node.remove());
+});
+
+function studio() {
+  return renderWithProviders(<AgentStudioScreen agentRef="clinic-summarizer" />);
+}
+
+function testPane() {
+  return screen.getByRole('region', { name: 'Test' });
+}
+
+function liveRunFetch() {
+  return stubFetch(lineageRows(), (call) => {
+    if (call.method === 'POST' && call.path === '/api/hope/agents/clinic-summarizer/runs') return Response.json(RUN_START, { status: 202 });
+    if (call.method === 'POST' && call.path.endsWith('/cancel')) return Response.json({ runId: 'run_agent_1', status: 'CANCELED' });
+    if (call.path.endsWith('/result')) return Response.json({ text: 'done' });
+    return undefined;
+  });
+}
+
+async function startLiveRun() {
+  fireEvent.click(await screen.findByRole('radio', { name: 'Live v1' }));
+  fireEvent.change(await within(testPane()).findByLabelText('Message'), { target: { value: 'hi' } });
+  fireEvent.click(screen.getByRole('button', { name: /^Run$/ }));
+  await waitFor(() => expect(traceStream.opened).toContain('run_agent_1'));
+  act(() => traceStream.push(...agentRunEvents().slice(0, 7)));
+  await screen.findByRole('button', { name: /^Stop/ });
+}
+
+const cancels = (calls: ReturnType<typeof stubFetch>) => calls.filter((call) => call.method === 'POST' && call.path.endsWith('/runs/run_agent_1/cancel'));
+
+describe('Agent Studio — Esc respects open popups (review U-1)', () => {
+  it('an Esc another layer already handled (defaultPrevented) does not cancel the run', async () => {
+    const calls = liveRunFetch();
+    studio();
+    await startLiveRun();
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    event.preventDefault();
+    act(() => void window.dispatchEvent(event));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(cancels(calls)).toHaveLength(0);
+  });
+
+  it('an Esc pressed inside an open listbox / menu / dialog does not cancel the run', async () => {
+    const calls = liveRunFetch();
+    studio();
+    await startLiveRun();
+    for (const role of ['listbox', 'menu', 'dialog']) {
+      const popup = document.createElement('div');
+      popup.setAttribute('role', role);
+      popup.setAttribute('data-test-popup', '');
+      const item = document.createElement('button');
+      popup.append(item);
+      document.body.append(popup);
+      fireEvent.keyDown(item, { key: 'Escape' });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(cancels(calls)).toHaveLength(0);
+    // Outside any popup, Esc still stops the run.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(cancels(calls)).toHaveLength(1));
+  });
+
+  it('Ctrl+Enter inside an open popup does not start a run', async () => {
+    const calls = liveRunFetch();
+    studio();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Live v1' }));
+    fireEvent.change(await within(testPane()).findByLabelText('Message'), { target: { value: 'hi' } });
+    await waitFor(() => expect((screen.getByRole('button', { name: /^Run$/ }) as HTMLButtonElement).disabled).toBe(false));
+    const popup = document.createElement('div');
+    popup.setAttribute('role', 'listbox');
+    popup.setAttribute('data-test-popup', '');
+    const item = document.createElement('button');
+    popup.append(item);
+    document.body.append(popup);
+    fireEvent.keyDown(item, { key: 'Enter', ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls.filter((call) => call.path === '/api/hope/agents/clinic-summarizer/runs')).toHaveLength(0);
+  });
+});

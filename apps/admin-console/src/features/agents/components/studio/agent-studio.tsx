@@ -50,6 +50,13 @@ import { useLiveAgentRun } from './use-live-agent-run';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** An open popup layer (Select listbox, menu, dialog, popover) owns the keys pressed inside it. */
+const POPUP_SELECTOR = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]';
+
+function insidePopup(target: EventTarget | null): boolean {
+  return typeof Element !== 'undefined' && target instanceof Element && target.closest(POPUP_SELECTOR) !== null;
+}
+
 export interface AgentStudioScreenProps {
   /** The lineage slug (or one version row's id). */
   agentRef: string;
@@ -234,9 +241,12 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
     (rerunRef.current ?? runRef.current)?.();
   }
 
-  // AC-12 — Ctrl/⌘+Enter runs, Esc stops (anywhere on the page, the text fields included).
+  // AC-12 — Ctrl/⌘+Enter runs, Esc stops (anywhere on the page, the text fields included) — but
+  // never a key meant for an open popup: an Esc that closes a Select / menu / dialog must not also
+  // cancel a billed run (review U-1).
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || insidePopup(event.target)) return;
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         void runNow();
