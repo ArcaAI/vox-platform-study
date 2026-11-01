@@ -166,7 +166,7 @@ import {
 } from '../../guardrail-notice/guardrail-hold.service';
 import { IConsultationLifecycleGate, IConsultationLifecycleGateToken } from '../lifecycle/IConsultationLifecycleService';
 import { NOTE_READY_REASON } from '../lifecycle/legacy-status-projection';
-import { ISummaryTriggerService, TRANSCRIPT_READY_REASON } from '../summary-trigger/summary-trigger';
+import { ISummaryTriggerService, TRANSCRIPT_READY_REASON, manualRequestTriggerFor, withGenerationTrigger } from '../summary-trigger/summary-trigger';
 import { noteComposedSystem, styleReferenceBackground } from './note-plan-governance';
 
 /**
@@ -2386,6 +2386,8 @@ export class HarnessInternalService extends BaseService {
           reason: draftVersionReason(version, governingMarker),
           ...(reviewHeld ? { reviewHeld: true as const } : {}),
         });
+        // TASK-1101 AC-11 — a note written for a manual-mode request says so on its row.
+        const generationTrigger = manualRequestTriggerFor(consultation?.metadata, dto.jobId);
 
         // 1. RAW_SUMMARY context item for the generated note.
         //
@@ -2467,7 +2469,10 @@ export class HarnessInternalService extends BaseService {
             existingDraft.updatedBy = userId;
             if (redraftVersionNumber !== null) {
               existingDraft.currentVersionNumber = redraftVersionNumber;
-              existingDraft.metaData = withNoteVersionStamp(existingDraft.metaData, versionStamp(redraftVersionNumber)) as never;
+              existingDraft.metaData = withGenerationTrigger(
+                withNoteVersionStamp(existingDraft.metaData, versionStamp(redraftVersionNumber)),
+                generationTrigger,
+              ) as never;
             }
             await this.encryptBestEffort('ContextItem content', () =>
               this.contextItemRepository.encryptContentIntoEntity(existingDraft, this.secretsService!),
@@ -2516,12 +2521,15 @@ export class HarnessInternalService extends BaseService {
           contextItem.currentVersionNumber = 1;
           // Ownership marker — see HARNESS_DRAFT_SUBTYPE. Written on create so the
           // NEXT execution can find this row; rows without it are never adopted.
-          contextItem.metaData = withNoteVersionStamp(
-            {
-              ...((contextItem.metaData as Record<string, unknown> | undefined) ?? {}),
-              subType: this.HARNESS_DRAFT_SUBTYPE,
-            },
-            versionStamp(1),
+          contextItem.metaData = withGenerationTrigger(
+            withNoteVersionStamp(
+              {
+                ...((contextItem.metaData as Record<string, unknown> | undefined) ?? {}),
+                subType: this.HARNESS_DRAFT_SUBTYPE,
+              },
+              versionStamp(1),
+            ),
+            generationTrigger,
           ) as never;
           // Encrypt the generated note into `encryptedContent` before
           // persistence — the plaintext `content` column was dropped by the PHI

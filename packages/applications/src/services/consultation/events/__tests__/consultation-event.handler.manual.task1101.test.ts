@@ -1,7 +1,9 @@
 /**
  * TASK-1101 T5 (AC-4) — in MANUAL mode the session final starts no note: the auto pipeline skips
  * (first stop), and so do both resumed-recording re-finalisations (the harness-doc supersede and the
- * governed resume). The note waits for `POST :id/summary/async`. Auto mode keeps today's path.
+ * governed resume) and a BATCH (pre-recorded file) transcript — deliberately: in manual mode no
+ * transcript, streamed or uploaded, spends tokens on a note until `POST :id/summary/async`. Auto mode
+ * keeps today's path.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -120,6 +122,21 @@ describe('TASK-1101 T5 — the session final starts no note in manual mode', () 
     await handler.handleTranscriptionCreated(payload('agg-2'));
     expect(supersedeGoverningRun).not.toHaveBeenCalled();
     expect(generate).not.toHaveBeenCalled();
+  });
+
+  it('a batch (pre-recorded file) transcript in manual mode starts no note either — the note waits for a request', async () => {
+    transcripts = [aggregate('agg-batch', 'uploaded recording', 2)];
+    const { handler } = build('manual');
+    await handler.handleTranscriptionCreated({ ...payload('agg-batch'), transcriptionSource: 'batch' });
+    expect(generate).not.toHaveBeenCalled();
+    expect(supersedeGoverningRun).not.toHaveBeenCalled();
+  });
+
+  it('auto_on_stop: a batch transcript still starts the note (unchanged)', async () => {
+    transcripts = [aggregate('agg-batch', 'uploaded recording', 2)];
+    const { handler } = build('auto_on_stop');
+    await handler.handleTranscriptionCreated({ ...payload('agg-batch'), transcriptionSource: 'batch' });
+    expect(generate).toHaveBeenCalledOnce();
   });
 
   it('auto_on_stop: the first stop still starts the note (unchanged)', async () => {

@@ -32,6 +32,8 @@ export const SUMMARY_REQUEST_LIVE_CAPTURE_STATUSES: ReadonlySet<string> = new Se
 export const SUMMARY_TRIGGER_METADATA_KEY = 'summaryTrigger';
 export const SUMMARY_RELEASE_METADATA_KEY = 'summaryRelease';
 export const SUMMARY_REQUEST_METADATA_KEY = 'summaryRequest';
+/** The note row's (`RAW_SUMMARY` ContextItem) metadata key naming why it was generated (AC-11). */
+export const GENERATION_TRIGGER_METADATA_KEY = 'generationTrigger';
 
 /** A release outlives the longest handoff wait (`LIVE_HANDOFF_MAX_WAIT_SECONDS = 7200`). */
 export const SUMMARY_RELEASE_TTL_SECONDS = 7_200;
@@ -110,6 +112,24 @@ export function readSummaryRelease(value: unknown): SummaryRelease | null {
 export function releaseMatches(release: SummaryRelease | null, target: { stateKey: string; runId?: string }): boolean {
   if (!release || release.stateKey !== target.stateKey) return false;
   return !release.runId || !target.runId || release.runId === target.runId;
+}
+
+/**
+ * AC-11 — the generation trigger a note delivery records on its row: `MANUAL_REQUEST` when the
+ * consultation holds a manual request record and the delivery answers it (a jobId-less governed
+ * delivery, or the harness-doc run carrying the request's job id); otherwise `null`.
+ */
+export function manualRequestTriggerFor(metadata: unknown, deliveryJobId: string | null | undefined): typeof MANUAL_REQUEST_TRIGGER | null {
+  const request = objectOf(objectOf(metadata)?.[SUMMARY_REQUEST_METADATA_KEY]);
+  if (!request || request.trigger !== MANUAL_REQUEST_TRIGGER) return null;
+  if (deliveryJobId && typeof request.jobId === 'string' && request.jobId !== deliveryJobId) return null;
+  return MANUAL_REQUEST_TRIGGER;
+}
+
+/** The note row's metadata with the trigger set — or REMOVED, so a re-draft never inherits a stale one. */
+export function withGenerationTrigger(metaData: unknown, trigger: string | null): Record<string, unknown> {
+  const { [GENERATION_TRIGGER_METADATA_KEY]: _previous, ...rest } = objectOf(metaData) ?? {};
+  return trigger ? { ...rest, [GENERATION_TRIGGER_METADATA_KEY]: trigger } : rest;
 }
 
 export const ISummaryTriggerService = Symbol('ISummaryTriggerService');
