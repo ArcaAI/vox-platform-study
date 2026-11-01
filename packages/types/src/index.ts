@@ -76,3 +76,7 @@ export * from './guardrail-judge-model.js';
 
 // TASK-1102 — tiered personalization: tier vocabulary, error codes, resolution read models.
 export * from './personalization.js';
+
+// TASK-1100 — multi-microphone capture groups: the SpeakerRole protocol enum, mic-id grammar, the
+// in-band clock frame, transcript capture fields and the capture-group error codes.
+export * from './speaker-role.js';

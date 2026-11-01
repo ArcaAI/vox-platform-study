@@ -5,10 +5,35 @@
  * by the StreamingSessionService to communicate with the STT service.
  */
 
-import type { ResolvedAsrSpec } from '@arcaai/types';
+import type { CaptureTranscriptFields, ResolvedAsrSpec, SpeakerRole, SttClockFrame } from '@arcaai/types';
 import { StorageDescriptor } from '../../../baseServices/storage/providers/IBlobStorageProvider';
 import type { ClippedMetadataSpan } from '../stream-metadata-timeline';
 import type { LanguageModeSource, LanguageResolution } from '../../../../common/language';
+
+// TASK-1100 — the multi-mic capture-group contract, re-exported so `apps/api` (which reaches
+// `@arcaai/types` only through this package) codes against ONE definition. NAMED on purpose: a
+// later addition to `speaker-role.ts` must not silently widen this package's public API.
+export {
+  CAPTURE_GROUP_ERROR_CODES,
+  CAPTURE_GROUP_MAX_MICROPHONES_CEILING,
+  MIC_ID_MAX_LENGTH,
+  MIC_ID_PATTERN,
+  SPEAKER_LABEL_METADATA_KEY,
+  SPEAKER_ROLES,
+  SPEAKER_ROLE_METADATA_KEY,
+  isClockFrame,
+  isSpeakerRole,
+} from '@arcaai/types';
+export type {
+  CaptureGroupErrorCode,
+  CaptureGroupStartEcho,
+  CaptureMember,
+  CaptureTranscriptFields,
+  ClockMark,
+  ClockMarkSource,
+  SpeakerRole,
+  SttClockFrame,
+} from '@arcaai/types';
 
 // ---------------------------------------------------------------------------
 // Requests
@@ -274,7 +299,7 @@ export interface StreamingAvailability {
 // WebSocket protocol messages (client ↔ gateway)
 // ---------------------------------------------------------------------------
 
-export type StreamingClientMessageType = 'audio' | 'stop' | 'close';
+export type StreamingClientMessageType = 'audio' | 'stop' | 'close' | 'clock';
 
 export interface StreamingAudioMessage {
   type: 'audio';
@@ -294,7 +319,15 @@ export interface StreamingCloseMessage {
   type: 'close';
 }
 
-export type StreamingClientMessage = StreamingAudioMessage | StreamingStopMessage | StreamingCloseMessage;
+/**
+ * TASK-1100 (OD-6) — the in-band client capture-clock mark: "the audio I send next was captured at
+ * `captureMs`". The gateway records it at the session's current byte offset as a `client`
+ * {@link ClockMark}; a frame outside `stt.clock.maxSkewMs` of the gateway's clock is ignored with
+ * the non-fatal error `CLOCK_INVALID`. Never forwarded to `apps/stt`.
+ */
+export type StreamingClockMessage = SttClockFrame;
+
+export type StreamingClientMessage = StreamingAudioMessage | StreamingStopMessage | StreamingCloseMessage | StreamingClockMessage;
 
 // ---------------------------------------------------------------------------
 // Server → Client messages
@@ -337,9 +370,33 @@ export interface StreamSessionEcho {
    * to today.
    */
   metadataSpans?: (startTime: number, endTime: number) => ClippedMetadataSpan[];
+  /**
+   * TASK-1100 — the session's capture-group membership, as declared at create and stored on the
+   * gateway binding. Present only for a session that declared it; never forwarded to `apps/stt`.
+   * Its presence (`captureGroupId`) is what gates every other capture field on the transcript wire.
+   */
+  captureGroupId?: string;
+  micId?: string;
+  /** Also set on an UNGROUPED session that declared a role (AC-5 precedence applies to it too). */
+  speakerRole?: SpeakerRole;
+  /**
+   * TASK-1100 (AC-6) — the session's audio-to-wall-clock map, read at EMIT time like
+   * {@link StreamSessionEcho.metadataSpans} (clock marks arrive WHILE the session records).
+   * Returns the wall-clock bounds of a segment from the nearest mark at or before its start, or
+   * `undefined` before the first mark. Supplied only for a grouped session.
+   */
+  wallClock?: (startTime: number, endTime: number) => { wallStartMs: number; wallEndMs: number } | undefined;
 }
 
-export interface StreamingTranscriptMessage {
+/**
+ * TASK-1100 — a transcript frame additionally carries {@link CaptureTranscriptFields}
+ * (`speakerRole`, `micId`, `captureGroupId`, `wallStartMs`, `wallEndMs`, `levelDbfs`). Each is
+ * ABSENT unless the session declared a capture group (`speakerRole` also when the session declared
+ * only a role), so an ungrouped session's wire is byte-identical to before. `speakerLabel` follows
+ * AC-5 precedence: declared `speakerRole` (as its tenant display label) → declared
+ * `metadata.speaker_label` → diarizer label → none.
+ */
+export interface StreamingTranscriptMessage extends CaptureTranscriptFields {
   type: 'transcript';
   /** Transcribed text */
   text: string;

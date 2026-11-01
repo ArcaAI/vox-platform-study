@@ -19,6 +19,44 @@
  */
 
 import type { LanguageModeId, LanguageResolution } from './language';
+import type { CaptureTranscriptFields, SpeakerRole, SttClockFrame } from '@arcaai/types';
+
+// -----------------------------------------------------------------------------
+// Capture groups (TASK-1100). Re-exported from `@arcaai/types` (a `devDependency` the build
+// inlines, see `tsup.config.ts`), so the gateway and both SDKs share one definition.
+//
+// A capture group is N UNMIXED sessions — one per microphone — of one consultation. Each is
+// opened with the same `captureGroupId`, its own `micId` and the `speakerRole` of whoever speaks
+// into it, sends a `clock` frame before its first audio and after each resume, and the group is
+// started with `POST consultations/:id/start { sessionIds }`.
+// -----------------------------------------------------------------------------
+
+export {
+  CAPTURE_GROUP_ERROR_CODES,
+  CAPTURE_GROUP_MAX_MICROPHONES_CEILING,
+  MIC_ID_MAX_LENGTH,
+  MIC_ID_PATTERN,
+  SPEAKER_LABEL_METADATA_KEY,
+  SPEAKER_ROLES,
+  SPEAKER_ROLE_METADATA_KEY,
+  isClockFrame,
+  isSpeakerRole,
+} from '@arcaai/types';
+export type { CaptureGroupErrorCode, CaptureGroupStartEcho, CaptureMember, CaptureTranscriptFields, SpeakerRole, SttClockFrame } from '@arcaai/types';
+
+/**
+ * The single-session way to say who is speaking (Option C): pass it to
+ * `RealtimeSttSocket.setMetadata` whenever the active microphone changes. `speaker_role` (TASK-1100
+ * PB-1) is a {@link SpeakerRole}; `speaker_label` is free display text. On every transcript path
+ * a declared role wins over a declared label, which wins over the diarizer. Any other key you add
+ * is echoed verbatim and never interpreted.
+ */
+export interface SttSpeakerDeclaration {
+  mic_id?: string;
+  speaker_role?: SpeakerRole;
+  speaker_label?: string;
+  [key: string]: unknown;
+}
 
 /**
  * Body of `POST /api/v1/audio/transcription-jobs/stream/session`.
@@ -94,6 +132,20 @@ export interface CreateStreamSessionRequest {
    * without keeping an out-of-band map.
    */
   context?: Record<string, unknown>;
+  /**
+   * TASK-1100 — the capture group this session is one microphone of: a platform id (8-4-4-4-12
+   * hex) every member session of the group shares. Send it together with {@link micId} (either
+   * alone is 400 `CAPTURE_GROUP_INVALID`); consultation sessions only. Omit it and nothing about
+   * the session changes.
+   */
+  captureGroupId?: string;
+  /** TASK-1100 — the microphone this session carries, distinct within its group: 1-64 of `[A-Za-z0-9._-]`. */
+  micId?: string;
+  /**
+   * TASK-1100 — who speaks into this microphone. A nurse is `ATTENDANT`, never `CLINICIAN`.
+   * Captions show the tenant's label for the role. Accepted without a group too.
+   */
+  speakerRole?: SpeakerRole;
 }
 
 /** Lifecycle of a streaming session. */
@@ -183,6 +235,12 @@ export interface StreamSessionResponse {
    * e.g. several per-microphone sessions for one consultation.
    */
   sessionEpochMs: number;
+  /** TASK-1100 — echoed from {@link CreateStreamSessionRequest.captureGroupId}, when the request carried one. */
+  captureGroupId?: string;
+  /** TASK-1100 — echoed from {@link CreateStreamSessionRequest.micId}, when the request carried one. */
+  micId?: string;
+  /** TASK-1100 — echoed from {@link CreateStreamSessionRequest.speakerRole}, when the request carried one. */
+  speakerRole?: SpeakerRole;
 }
 
 /** Response of `POST …/stream/session/:sessionId/refresh-ticket`. */
@@ -235,7 +293,7 @@ export interface SttResumeRequest {
   lastSeq: number;
 }
 
-export type SttClientMessage = SttAudioFrame | SttStopMessage | SttCloseMessage | SttResumeRequest;
+export type SttClientMessage = SttAudioFrame | SttStopMessage | SttCloseMessage | SttResumeRequest | SttClockFrame;
 
 // -----------------------------------------------------------------------------
 // `/ws/stt/stream` — server → client
@@ -249,8 +307,15 @@ export interface SttWordTimestamp {
   confidence: number;
 }
 
-/** One transcript segment (or a `gloss` follow-up translating one). */
-export interface SttTranscriptResult {
+/**
+ * One transcript segment (or a `gloss` follow-up translating one).
+ *
+ * TASK-1100 — a segment of a capture-group session also carries the {@link CaptureTranscriptFields}
+ * (`speakerRole`, `micId`, `captureGroupId`, `wallStartMs`/`wallEndMs` on the shared capture clock,
+ * and `levelDbfs`); a session that declared no group never gets them (`speakerRole` excepted, when
+ * the session declared a role). Sort several sessions' segments by `wallStartMs` to interleave them.
+ */
+export interface SttTranscriptResult extends CaptureTranscriptFields {
   type: 'transcript';
   text: string;
   /** Seconds from session start. */
@@ -371,6 +436,7 @@ export function isSttDegradedStatus(message: SttStatusMessage): message is SttDe
  * | `METADATA_INVALID` | the frame's `metadata` was not a JSON object |
  * | `METADATA_TOO_LARGE` | over 2048 bytes of JSON — `setMetadata` throws before sending, so this only reaches you from another client on the session |
  * | `METADATA_SCHEMA_VIOLATION` | the object does not satisfy the schema this session's ASR agent binds; the frame additionally carries `problems: string[]` |
+ * | `CLOCK_INVALID` | TASK-1100 — a `clock` frame was malformed or further than the platform's `stt.clock.maxSkewMs` from the gateway clock; the gateway aligns on its own marks instead |
  *
  * In each case the frame is IGNORED and the previous metadata stays in force — audio keeps
  * flowing and transcripts keep arriving, because a malformed label must never cost a
