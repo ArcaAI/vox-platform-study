@@ -24,19 +24,40 @@ const STRUCTURAL_KEYS: ReadonlySet<string> = new Set([
   'checks', 'checkId', 'verdict', 'actionTaken', 'category', 'score', 'confidence',
 ]);
 
-/** A deep copy with every non-structural leaf value replaced by the mask. */
-export function maskPayload(value: unknown, key?: string): unknown {
-  if (key !== undefined && STRUCTURAL_KEYS.has(key) && (typeof value !== 'object' || value === null)) return value;
-  if (Array.isArray(value)) return value.map((item) => maskPayload(item, key));
+/**
+ * Keys whose VALUE is run payload, from the v2 event schemas (`shared/sandbox/api/run-protocol.ts`):
+ * `output.data.value`, `BoundInput.value`, `consultation.read.fields[].value`, `run.resync`
+ * `snapshot.outputs` / `snapshot.result`, `run.completed.result`, `output.text.delta` /
+ * `transcript.*` `text`, `output.audio.delta.chunk`, `RunError.detail`, plus the span-level
+ * `outputs` / `values` / `output` / `delta` / `content` shapes. Once the walk enters one of these,
+ * every leaf below it is masked whatever its key — a payload's own `label` or `message` is PHI, not
+ * run structure (review PHI-3). `data.bound.inputs` is NOT listed: its `input` / `source` /
+ * `phiClass` describe the binding, and its `value` is caught by `value`.
+ */
+const PAYLOAD_KEYS: ReadonlySet<string> = new Set(['value', 'values', 'output', 'outputs', 'result', 'text', 'delta', 'chunk', 'content', 'detail']);
+
+/**
+ * A deep copy with every non-structural leaf value replaced by the mask. `payload` treats the whole
+ * value as payload (every leaf masked), for a viewer whose top-level keys are field names.
+ */
+export function maskPayload(value: unknown, key?: string, payload = false): unknown {
+  const inPayload = payload || (key !== undefined && PAYLOAD_KEYS.has(key));
+  if (!inPayload && key !== undefined && STRUCTURAL_KEYS.has(key) && (typeof value !== 'object' || value === null)) return value;
+  if (Array.isArray(value)) return value.map((item) => maskPayload(item, key, inPayload));
   if (typeof value === 'object' && value !== null) {
-    return Object.fromEntries(Object.entries(value).map(([entryKey, entry]) => [entryKey, maskPayload(entry, entryKey)]));
+    return Object.fromEntries(Object.entries(value).map(([entryKey, entry]) => [entryKey, maskPayload(entry, entryKey, inPayload)]));
   }
   return value === undefined || value === null ? value : PHI_MASK;
 }
 
+export interface DisplayJsonOptions {
+  /** The whole value is payload: mask every leaf, keep only the shape (see `maskPayload`). */
+  payload?: boolean;
+}
+
 /** Pretty JSON, masked unless `reveal` — the one string the viewer shows, Copy copies and Download saves. */
-export function toDisplayJson(value: unknown, reveal = false): string {
-  return JSON.stringify(reveal ? value : maskPayload(value), null, 2) ?? 'null';
+export function toDisplayJson(value: unknown, reveal = false, options: DisplayJsonOptions = {}): string {
+  return JSON.stringify(reveal ? value : maskPayload(value, undefined, options.payload === true), null, 2) ?? 'null';
 }
 
 /** A free-text value as a masked placeholder that still says how much there is. */
