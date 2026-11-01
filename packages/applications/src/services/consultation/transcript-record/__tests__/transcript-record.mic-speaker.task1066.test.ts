@@ -2,7 +2,8 @@
  * A streaming segment with no diarization speaker takes the speaker the client DECLARED for the
  * microphone in force over its audio (`setMetadata({ mic_id, speaker_label })`, persisted by the
  * gateway as the session's metadata marks). Nothing is invented: no marks, no `speaker_label`, or
- * audio before the first declaration all leave the speaker empty; a diarization speaker wins.
+ * audio before the first declaration all leave the speaker empty. TASK-1100 AC-5: the declaration
+ * (role, then label) wins over a diarization speaker.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConsultationStatus, ContextItemEntity, ContextItemType } from '@arcaai/domains';
@@ -56,7 +57,12 @@ function world(marks?: unknown) {
       .filter((e) => e.type === ContextItemType.TRANSCRIPT_SEGMENT)
       .sort((a, b) => (a.segmentSeq ?? 0) - (b.segmentSeq ?? 0))
       .map((e) => e.speaker ?? null);
-  return { service, speakers, redis };
+  const metaData = () =>
+    [...items.values()]
+      .filter((e) => e.type === ContextItemType.TRANSCRIPT_SEGMENT)
+      .sort((a, b) => (a.segmentSeq ?? 0) - (b.segmentSeq ?? 0))
+      .map((e) => (e.metaData ?? {}) as Record<string, unknown>);
+  return { service, speakers, metaData, redis };
 }
 
 const seg = (utteranceIndex: number, startMs: number, endMs: number, speaker?: string) => ({
@@ -90,10 +96,35 @@ describe('TranscriptRecordService.ingestSegments — the declared mic speaker', 
     expect(w.redis.get).toHaveBeenCalledTimes(1);
   });
 
-  it('a diarization speaker wins over the declaration', async () => {
+  // TASK-1100 AC-5 / PB-3 (owner, 2026-11-01) — this case used to pin the OPPOSITE ("a diarization
+  // speaker wins over the declaration"). The owner reversed it: a declared speaker is an assertion
+  // about who is at the microphone, the diarizer's "Speaker N" is anonymous, so the declaration wins —
+  // for ungrouped sessions too. Outdated expectation, updated; the diarizer still applies where
+  // nothing was declared (next case).
+  it('a declared speaker_label wins over a diarization speaker (AC-5)', async () => {
     const w = world(marks);
     await ingest(w, [seg(0, 2_000, 5_000, 'Speaker 1')]);
+    expect(w.speakers()).toEqual(['Doctor']);
+  });
+
+  it('the diarization speaker stands where nothing was declared over its audio', async () => {
+    const w = world(marks);
+    await ingest(w, [seg(0, 0, 900, 'Speaker 1')]);
     expect(w.speakers()).toEqual(['Speaker 1']);
+  });
+
+  it('a declared speaker_role (PB-1) wins over the declared label and is stamped on the segment', async () => {
+    const w = world({ audioSec: 5, spans: [{ from: 0, to: null, value: { mic_id: 'mic_0', speaker_role: 'ATTENDANT', speaker_label: 'Mic A' } }] });
+    await ingest(w, [seg(0, 1_000, 2_000, 'Speaker 0')]);
+    expect(w.speakers()).toEqual(['Attendant']);
+    expect(w.metaData()[0]).toMatchObject({ speakerRole: 'ATTENDANT' });
+  });
+
+  it('an unknown declared role is ignored, not fatal', async () => {
+    const w = world({ audioSec: 5, spans: [{ from: 0, to: null, value: { speaker_role: 'NURSE', speaker_label: 'Mic A' } }] });
+    await ingest(w, [seg(0, 1_000, 2_000)]);
+    expect(w.speakers()).toEqual(['Mic A']);
+    expect(w.metaData()[0]).not.toHaveProperty('speakerRole');
   });
 
   it('invents nothing: audio before the first declaration, a mic with no label, or no marks stay empty', async () => {

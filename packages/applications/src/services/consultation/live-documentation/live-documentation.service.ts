@@ -63,10 +63,18 @@ import { IActiveUserContext } from '../../../interfaces';
 import { RedisSubscriberService } from '../../stt/realtime/redisSubscriber.service';
 import { StreamingAudioBridgeService } from '../../stt/streaming/streamingAudioBridge.service';
 import {
-  declaredSpeakerLabel as declaredSpeakerOverAudio,
+  clipSpansToWindow,
+  metadataInForce,
   parseMetadataMarks,
   STREAM_SESSION_MARKS_KEY_PREFIX,
 } from '../../stt/streaming/stream-metadata-timeline';
+import { declaredSpeakerRole, resolveSpeakerAttribution } from '../../stt/streaming/speaker-label';
+import type { SpeakerRole } from '../../stt/streaming/dto';
+import {
+  CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY,
+  resolveSpeakerRoleDisplayLabels,
+  type SpeakerRoleDisplayLabels,
+} from '../../settings-registry/descriptors/stt-capture-group.descriptors';
 import { validateRedactionRuleSet } from '../../dna-writing-style/redaction-rules';
 import { renderDnaRedactionRulesText } from '../../dna-writing-style/redaction-rules-text';
 import { mapTextGenerateResponse } from '../summary/text-generate';
@@ -1046,6 +1054,13 @@ export interface LiveTranscriptSegment {
    * subscription carries no `metadata`: the gateway echoes it on the captions subscription only).
    */
   declaredSpeaker?: string;
+  /**
+   * TASK-1100 AC-5 — the {@link SpeakerRole} declared for this final at ingest: the frame's
+   * `speakerRole` (a member session's) or `metadata.speaker_role` (PB-1). Judged before any label.
+   */
+  speakerRole?: SpeakerRole;
+  /** TASK-1100 — the `speaker_role` declared over this final's audio, read from the timeline like {@link declaredSpeaker}. */
+  declaredSpeakerRole?: SpeakerRole;
 }
 
 /**
@@ -1168,6 +1183,11 @@ interface LiveSession {
    * `epochMs + endTime * 1000` must never lead a segment's `receivedAtMs`.
    */
   sttStreamEpochMs?: number;
+  /**
+   * TASK-1100 — the tenant's `consultation.speakerRoles.displayLabels`, resolved once at attach. Absent
+   * until resolved (and when unwired): the descriptor default (Doctor / Patient / Attendant / Speaker).
+   */
+  speakerRoleLabels?: SpeakerRoleDisplayLabels;
   /** F-28: true once a warn-threshold log has fired for `transcriptParts` (fire once, not per-append). */
   transcriptPartsWarned: boolean;
   /** F-28: true once a hard-cap-reached error log has fired for `transcriptParts` (fire once, not per-refusal). */
@@ -6843,6 +6863,8 @@ return 0`;
     // The zero of the STT segment clock, as observed here. Stamped BEFORE the subscription so it
     // cannot be later than the first segment it has to anchor.
     session.sttStreamEpochMs = Date.now();
+    // TASK-1100 — the text a declared role is shown as; resolved off the hot path, default meanwhile.
+    void this.loadSpeakerRoleLabels(session);
 
     try {
       session.sttSubscription = this.audioBridge.subscribeToResults(sessionId).subscribe({
@@ -6851,6 +6873,16 @@ return 0`;
           // (provider_switched); narrow to transcripts before reading
           // transcript-only fields.
           if (msg?.type === 'transcript' && msg.isFinal && msg.text?.trim()) {
+            // TASK-1100 AC-5 (reverses A5's "measurement wins") — a DECLARATION wins over the
+            // diarizer: declared role (frame `speakerRole` or `metadata.speaker_role`, shown as the
+            // tenant display label) → declared `metadata.speaker_label` → the bridge's diarizer
+            // label → the raw diarizer id. Not gated by a capture group (PB-3).
+            const attributed = resolveSpeakerAttribution({
+              metadata: msg.metadata,
+              sessionRole: msg.speakerRole,
+              diarizerLabel: msg.speakerLabel,
+              displayLabels: session.speakerRoleLabels,
+            });
             // Forward the CORRELATION, not just the words. Every field below is already on the
             // frame (`SttTranscriptResult`); reading only `msg.text` here is what used to strand
             // the timing at the socket, so the transcript the graph lane published could not be
@@ -6869,14 +6901,9 @@ return 0`;
               // `speakerLabel` is the anonymous human-readable name the bridge derives once from
               // `speakerId`; `speakerId` is the raw diarization cluster. Prefer the label and fall
               // back to the id — carrying both would leave a consumer to guess which identifies.
-              //
-              // A5 — and, LAST, the client's own `metadata.speaker_label`. Strictly a fallback:
-              // diarization is a measurement of the audio and the declaration is an assertion
-              // about it, so the measurement wins wherever there is one. With ArcaAI's ASR agent
-              // there never is — diarization is off — and without this the `speaker` field was
-              // empty on every utterance of every consultation, which is why the finalizer had no
-              // speaker turns to work from.
-              speaker: msg.speakerLabel ?? msg.speakerId ?? declaredSpeakerLabel(msg.metadata),
+              // TASK-1100 AC-5 — both come AFTER the client's declaration (see `attributed`).
+              speaker: attributed.speakerLabel ?? msg.speakerId,
+              ...(attributed.speakerRole ? { speakerRole: attributed.speakerRole } : {}),
               // TASK-1092 wave-6 lane B — the timeline its times are measured against (see `resolveDeclaredSpeakers`).
               sttSessionId: sessionId,
               // A5 — the declaration itself, carried whole and uninterpreted. `speaker` above is
@@ -9548,8 +9575,8 @@ return 0`;
    * (`transcriptSegments` is index-aligned with `transcriptParts`), as `TurnGrounding.utterances`.
    * Empty object when no utterance carries a speaker: the turn is then never judged by who spoke.
    */
-  private speakerUtterances(session: LiveSession): { utterances?: ReadonlyArray<{ text: string; speaker?: string }> } {
-    const utterances: Array<{ text: string; speaker?: string }> = [];
+  private speakerUtterances(session: LiveSession): { utterances?: ReadonlyArray<{ text: string; speaker?: string; role?: SpeakerRole }> } {
+    const utterances: Array<{ text: string; speaker?: string; role?: SpeakerRole }> = [];
     let labelled = false;
     for (let i = 0; i < session.transcriptParts.length; i++) {
       const text = session.transcriptParts[i];
@@ -9557,9 +9584,14 @@ return 0`;
       // TASK-1092 wave-6 lane B — the ROLE the client declared wins over an anonymous diarizer cluster
       // ("Speaker 0"): the turn contract judges by role (clinician or not), which only the declaration states.
       const segment = session.transcriptSegments[i];
-      const speaker = declaredSpeakerLabel(segment?.metadata) ?? segment?.declaredSpeaker ?? segment?.speaker;
-      if (speaker) labelled = true;
-      utterances.push(speaker ? { text, speaker } : { text });
+      // TASK-1100 AC-5 / OD-3 — and a declared ROLE wins over every label: the turn contract judges
+      // `role === 'CLINICIAN'` first, and the label is then the tenant's display text for it.
+      const role = segment?.speakerRole ?? declaredSpeakerRole(segment?.metadata) ?? segment?.declaredSpeakerRole;
+      const speaker = role
+        ? resolveSpeakerAttribution({ sessionRole: role, displayLabels: session.speakerRoleLabels }).speakerLabel
+        : (declaredSpeakerLabel(segment?.metadata) ?? segment?.declaredSpeaker ?? segment?.speaker);
+      if (speaker || role) labelled = true;
+      utterances.push({ text, ...(speaker ? { speaker } : {}), ...(role ? { role } : {}) });
     }
     return labelled ? { utterances } : {};
   }
@@ -9580,7 +9612,15 @@ return 0`;
   private resolveDeclaredSpeakers(session: LiveSession): Promise<void> | null {
     const pending = new Map<string, LiveTranscriptSegment[]>();
     for (const segment of session.transcriptSegments) {
-      if (!segment?.sttSessionId || segment.declaredSpeaker || declaredSpeakerLabel(segment.metadata)) continue;
+      if (
+        !segment?.sttSessionId ||
+        segment.declaredSpeaker ||
+        segment.declaredSpeakerRole ||
+        segment.speakerRole ||
+        declaredSpeakerLabel(segment.metadata) ||
+        declaredSpeakerRole(segment.metadata)
+      )
+        continue;
       if (segment.startTime === undefined || segment.endTime === undefined) continue;
       const list = pending.get(segment.sttSessionId) ?? [];
       list.push(segment);
@@ -9595,8 +9635,12 @@ return 0`;
           const { spans } = parseMetadataMarks(JSON.parse(raw));
           if (spans.length === 0) return;
           for (const segment of segments) {
-            const label = declaredSpeakerOverAudio(spans, segment.startTime!, segment.endTime!);
-            if (label) segment.declaredSpeaker = label;
+            // TASK-1100 PB-1 — the declaration in force over the larger share of the final: its role and its label.
+            const declared = metadataInForce(clipSpansToWindow(spans, segment.startTime!, segment.endTime!, segment.endTime!));
+            const role = declaredSpeakerRole(declared);
+            const label = declaredSpeakerLabel(declared);
+            if (role) segment.declaredSpeakerRole = role;
+            if (label) segment.declaredSpeaker = label.trim();
           }
         } catch (error) {
           this.logger.warn({
@@ -9607,6 +9651,24 @@ return 0`;
         }
       }),
     ).then(() => undefined);
+  }
+
+  /**
+   * TASK-1100 — the tenant's role display labels (`consultation.speakerRoles.displayLabels`,
+   * open-to-default), onto the session. Never throws: unwired, absent or failing → the default stays.
+   */
+  private async loadSpeakerRoleLabels(session: LiveSession): Promise<void> {
+    if (!this.effectiveSettings || !session.tenantId) return;
+    try {
+      const resolved = await this.effectiveSettings.resolveEffective(CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY, { tenantId: session.tenantId });
+      session.speakerRoleLabels = resolveSpeakerRoleDisplayLabels(resolved.value);
+    } catch (error) {
+      this.logger.warn({
+        message: 'consultation.speakerRoles.displayLabels could not be resolved — showing the default role labels',
+        consultationId: session.consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
   }
 
   /**

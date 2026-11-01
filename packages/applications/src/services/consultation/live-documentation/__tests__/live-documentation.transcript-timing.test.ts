@@ -282,7 +282,10 @@ describe('the live ASR agent publishes per-utterance timing, not a bare string',
     expect(audio.epochMs).toBeLessThanOrEqual(segment.receivedAtMs);
   });
 
-  it('A5: carries the client’s declared mic metadata onto the segment, and uses it for `speaker` only when diarization gave none', async () => {
+  // TASK-1100 AC-5 / PB-3 — this case used to pin "the measurement of the audio wins over an assertion
+  // about it" (diarizer `Speaker 1` over the declared `Patient`). The owner reversed that order: a
+  // declaration names who is at the mic, the diarizer's label is anonymous, so the declaration wins.
+  it('A5: carries the client’s declared mic metadata onto the segment, and its declared speaker wins over diarization (AC-5)', async () => {
     const { service, stream, cache } = buildService();
     service.start({ consultationId: CID, tenantId: ARCAAI, sessionId: STT_SESSION });
     await settle();
@@ -292,8 +295,8 @@ describe('the live ASR agent publishes per-utterance timing, not a bare string',
     stream.emit(
       frame({ text: 'cough since monday', startTime: 0, endTime: 2, utteranceIndex: 0, metadata: { mic_id: 'mic_1', speaker_label: 'Doctor' } }),
     );
-    // The SAME declaration, but this frame also carries a diarization result. The measurement of
-    // the audio must win over an assertion about it.
+    // The SAME declaration, but this frame also carries a diarization result. TASK-1100 AC-5: the
+    // declaration wins over the diarizer's anonymous label.
     stream.emit(
       frame({
         text: 'no fever',
@@ -314,7 +317,7 @@ describe('the live ASR agent publishes per-utterance timing, not a bare string',
     expect(segments[0].metadata).toEqual({ mic_id: 'mic_1', speaker_label: 'Doctor' });
     expect(segments[1].metadata).toEqual({ mic_id: 'mic_2', speaker_label: 'Patient' });
     expect(segments[0].speaker).toBe('Doctor');
-    expect(segments[1].speaker).toBe('Speaker 1');
+    expect(segments[1].speaker).toBe('Patient');
   });
 
   it('A5: a session that declared no metadata publishes segments with no metadata key at all', async () => {

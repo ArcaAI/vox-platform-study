@@ -27,8 +27,10 @@ import { IActiveUserContext } from '../../../interfaces';
 import { SecretsService, parseKeyVersionFromCiphertext } from '../../baseServices/_meta/secrets';
 import { IRedisCacheService } from '../../baseServices/redis';
 import { countTranscriptWords } from '../../stt/transcript-size';
+import { resolveSpeakerAttribution } from '../../stt/streaming/speaker-label';
 import {
-  declaredSpeakerLabel,
+  clipSpansToWindow,
+  metadataInForce,
   parseMetadataMarks,
   STREAM_SESSION_MARKS_KEY_PREFIX,
   type MetadataSpan,
@@ -184,13 +186,21 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
     }
 
     const { offsetMs, encounterSeq } = await this.sessionBinding(consultation, input.sttSessionId);
-    const declaredSpans = fresh.some((s) => !s.speaker) ? await this.declaredMicSpans(input.sttSessionId) : [];
+    // TASK-1100 AC-5 — read for EVERY batch now: a declaration wins over a diarization speaker (PB-3).
+    const declaredSpans = await this.declaredMicSpans(input.sttSessionId);
     const ciphertexts = await this.encryptTexts(fresh.map((s) => s.text));
     const runKey = sttStreamRunKey(input.sttSessionId);
 
     const { inserted, last } = await this.inTransaction(async (tx) => {
       const range = await this.consultationRepository.allocateSegmentSeqs(consultation.id, fresh.length, tx);
       const entities = fresh.map((segment, i) => {
+        // TASK-1100 AC-5 — declared role (default display label) → declared `speaker_label` → the
+        // segment's own (diarizer) speaker → none. The role is stamped so a renderer can re-label it.
+        const declared =
+          declaredSpans.length > 0
+            ? metadataInForce(clipSpansToWindow(declaredSpans, segment.startMs / 1000, segment.endMs / 1000, segment.endMs / 1000))
+            : undefined;
+        const { speakerLabel, speakerRole } = resolveSpeakerAttribution({ metadata: declared, diarizerLabel: segment.speaker });
         const entity = ContextItemFactory.CreateTranscriptSegment({
           tenantId: consultation.tenantId,
           consultationId: consultation.id,
@@ -202,13 +212,14 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
           content: segment.text,
           t0Ms: offsetMs + Math.max(0, Math.round(segment.startMs)),
           t1Ms: offsetMs + Math.max(0, Math.round(segment.endMs)),
-          speaker: segment.speaker || declaredSpeakerLabel(declaredSpans, segment.startMs / 1000, segment.endMs / 1000) || null,
+          speaker: speakerLabel ?? null,
           capturedAt: this.parseDate(segment.capturedAt),
           metaData: {
             sttRunKey: runKey,
             sttSessionId: input.sttSessionId,
             utteranceIndex: segment.utteranceIndex,
             ...(segment.language ? { language: segment.language } : {}),
+            ...(speakerRole ? { speakerRole } : {}),
           },
         });
         stampContentCounters(entity, segment.text);
