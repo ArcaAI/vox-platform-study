@@ -114,7 +114,7 @@ import {
 import { IConsultationContextSchemaService } from '../../consultation-context-schema/IConsultationContextSchemaService';
 import type { ConsultationContextSchemaBundleResponse } from '../../consultation-context-schema/dto';
 import { canonicalJson, openBindingsFromDefinition, type UserIdentityBinding } from '../../consultation-context-schema/context-schema-definition';
-import { IContextUserIdentityService, extractUserIdentityValue } from '../../user/identity';
+import { IContextUserIdentityService, extractUserIdentityName, extractUserIdentityValue } from '../../user/identity';
 // TASK-951 §D-5 — `open` now PERSISTS the context it validated, and it does so through the one
 // service that already knows how (schema pin, canonical content, Vault-Transit encryption, the
 // v1 audit version, the live fan-out). Reproducing those five things here is how they drift.
@@ -988,9 +988,13 @@ export class ConsultationService extends BaseService implements IConsultationSer
     }
 
     const bundle = resolved.bundle;
+    // TASK-1115 - the clinician's name, when the marker names name fields and the payload sent
+    // them. Omitted otherwise, so a request without one is byte-identical to TASK-950's.
+    const name = extractUserIdentityName(request.context, binding);
     const provisioned = await this.userIdentityService.resolveOrProvision({
       tenantId,
       staffId,
+      ...(name ? { name } : {}),
       // TASK-951 - the RESOLVED department, so a user provisioned from a payload that named its
       // department by code lands in that department rather than in none.
       departmentId: resolved.departmentId ?? null,

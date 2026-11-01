@@ -29,8 +29,8 @@ import { IConsultationService } from '../consultation/consultation/IConsultation
 import { GetWorkflowRunResult, HarnessGatewayService, StartWorkflowRunSubject } from '../consultation/harness/harness-gateway.service';
 import { IBillingService } from '../billing/IBillingService';
 import { IEntitlementsService } from '../entitlements/IEntitlementsService';
-import { IContextUserIdentityService, extractUserIdentityValue } from '../user/identity';
-import type { UserIdentityBinding } from '../consultation-context-schema/context-schema-definition';
+import { IContextUserIdentityService, extractUserIdentityName, extractUserIdentityValue } from '../user/identity';
+import { userIdentityBindingFromMarker, type UserIdentityBinding } from '../consultation-context-schema/context-schema-definition';
 import {
   deliveredRunResultFrom,
   interpreterSessionId,
@@ -985,9 +985,13 @@ export class WorkflowExposureService extends BaseService implements IWorkflowExp
       });
     }
 
+    // TASK-1115 — the clinician's name, omitted when absent (a trigger compiled before TASK-1115
+    // carries no name fields, so it resolves byte-identically).
+    const name = extractUserIdentityName(input, binding);
     const { userId } = await this.userIdentity.resolveOrProvision({
       tenantId,
       staffId,
+      ...(name ? { name } : {}),
       // D-9/OD-8 — an unbound run names no department, so the resolver falls to the tenant
       // `identity.autoProvision.departmentId` setting and fails closed when that is unset too.
       departmentId: null,
@@ -1202,12 +1206,8 @@ function triggerUserIdentityBinding(compiledConfig: unknown): UserIdentityBindin
       const compiled = asPlainObject(node);
       if (compiled?.type !== TRIGGER_NODE_TYPE) continue;
       const marker = asPlainObject(asPlainObject(compiled.config)?.contextSchema)?.userIdentity;
-      const shape = asPlainObject(marker);
-      if (shape === undefined) return null;
-      const { kindKey, field } = shape as { kindKey?: unknown; field?: unknown };
-      if (typeof kindKey !== 'string' || kindKey.length === 0) return null;
-      if (typeof field !== 'string' || field.length === 0) return null;
-      return { kindKey, field };
+      // TASK-1115 — the one frozen-binding reader, so the optional name fields come through too.
+      return userIdentityBindingFromMarker(marker);
     }
   }
   return null;

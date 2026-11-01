@@ -303,3 +303,36 @@ describe('ordering: before the run row and the dispatch', () => {
     expect(mockHarnessGateway.startWorkflowRun).not.toHaveBeenCalled();
   });
 });
+
+describe('TASK-1115 T5 — the clinician NAME rides the same resolution', () => {
+  const NAMED_MARKER = { kindKey: 'context', field: 'consultant_id', firstNameField: 'first_name', lastNameField: 'last_name' };
+
+  it('passes the name the frozen trigger marker locates', async () => {
+    mockWorkflowDefinitionRepository.findPublishedBySlug.mockResolvedValue(definition(compiledWith(withMarker(NAMED_MARKER))));
+
+    await build().invoke('triage_flow', { input: { context: { consultant_id: 'DR-4471', first_name: 'Ada', last_name: 'Lovelace' } } }, {});
+
+    expect(resolveOrProvision).toHaveBeenCalledWith(
+      expect.objectContaining({ staffId: 'DR-4471', name: { firstName: 'Ada', lastName: 'Lovelace' } }),
+    );
+  });
+
+  it('passes NO name key for a trigger compiled before TASK-1115 (AC-10)', async () => {
+    mockWorkflowDefinitionRepository.findPublishedBySlug.mockResolvedValue(
+      definition(compiledWith(withMarker({ kindKey: 'context', field: 'consultant_id' }))),
+    );
+
+    await build().invoke('triage_flow', { input: { context: { consultant_id: 'DR-4471', first_name: 'Ada' } } }, {});
+
+    expect(Object.keys(resolveOrProvision.mock.calls[0][0])).not.toContain('name');
+  });
+
+  it('a HUMAN caller sending a name resolves nobody (AC-9)', async () => {
+    principal('human');
+    mockWorkflowDefinitionRepository.findPublishedBySlug.mockResolvedValue(definition(compiledWith(withMarker(NAMED_MARKER))));
+
+    await build().invoke('triage_flow', { input: { context: { consultant_id: 'DR-4471', first_name: 'Ada' } } }, {});
+
+    expect(resolveOrProvision).not.toHaveBeenCalled();
+  });
+});

@@ -55,6 +55,46 @@ const MAX_STAFF_ID_LENGTH = 128;
  */
 const CONTROL_CHARACTERS = /[\x00-\x1f\x7f]/;
 
+/**
+ * TASK-1115 (owner OQ-3) — upper bound on ONE name part, after trim and whitespace collapse.
+ *
+ * An input bound, not a storage one (the column is TEXT, the entity caps at 255): no real given
+ * or family name approaches it, and the value is printed into clinical documents.
+ */
+const MAX_NAME_PART_LENGTH = 200;
+
+/**
+ * TASK-1115 — control characters refused in a name: the staff-id class (C0 + DEL), plus the C1
+ * block and the Unicode line / paragraph separators. Checked on the RAW value, BEFORE whitespace is
+ * collapsed — otherwise a newline would be silently turned into a space instead of refused.
+ */
+const NAME_CONTROL_CHARACTERS = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/;
+
+/**
+ * TASK-1115 (owner OQ-3) — bidi controls and zero-width / invisible format characters.
+ *
+ * A name is DISPLAYED (admin console, the consultation response, the clinical note), so these are
+ * a display-spoofing vector the staff-id guard never had to consider: an RLO reverses what follows,
+ * an isolate re-orders it, a zero-width character makes two different stored names look identical.
+ * U+061C ALM, U+180E MVS, U+200B–U+200F (ZWSP/ZWNJ/ZWJ/LRM/RLM), U+202A–U+202E (embeddings and
+ * overrides), U+2060–U+2064 (word joiner, invisible operators), U+2066–U+2069 (isolates), U+FEFF.
+ */
+const NAME_INVISIBLE_CHARACTERS = /[\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/;
+
+/** TASK-1115 — the profile name parts a context payload may set. */
+const NAME_PARTS = ['firstName', 'lastName'] as const;
+type NamePart = (typeof NAME_PARTS)[number];
+type NormalisedName = Partial<Record<NamePart, string>>;
+
+/** The profile columns the existing-user path reads to decide, and to compare-and-set, a name fill. */
+interface MatchedProfile {
+  id: string;
+  userId: string;
+  firstName: string | null;
+  lastName: string | null;
+  version: number;
+}
+
 /** `auto_` + 16 hex characters (8 random bytes). Pinned by the tests and by plan OD-7. */
 const PROVISIONED_USERNAME_PREFIX = 'auto_';
 
@@ -144,10 +184,18 @@ export class ContextUserIdentityService extends BaseService implements IContextU
 
   async resolveOrProvision(input: ResolveUserIdentityInput): Promise<ResolveUserIdentityResult> {
     const staffId = this.normaliseStaffId(input.staffId);
+    // TASK-1115 — validated up front, so one rule applies on every path: a defective name is
+    // refused whether or not this request would have written it (owner OQ-3).
+    const name = this.normaliseName(input.name);
     const { tenantId } = input;
 
-    const existing = await this.findUserIdByStaffId(tenantId, staffId);
-    if (existing) return { userId: existing, provisioned: false };
+    const existing = await this.findProfileByStaffId(tenantId, staffId);
+    if (existing) {
+      // The common case — no name sent, or the profile already has one — stays lock-free and
+      // write-free, exactly as TASK-950 left it.
+      if (name && isBlankName(existing)) await this.fillBlankName(tenantId, staffId, existing, name, input.provenance);
+      return { userId: existing.userId, provisioned: false };
+    }
 
     // Only NOW is the gate consulted, so switching auto-provisioning off never affects a staff
     // id that already resolves — it only stops NEW ones being minted.
@@ -158,7 +206,7 @@ export class ContextUserIdentityService extends BaseService implements IContextU
       });
     }
 
-    return this.provision(tenantId, staffId, input.departmentId ?? null, input.provenance);
+    return this.provision(tenantId, staffId, input.departmentId ?? null, input.provenance, name);
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -197,6 +245,42 @@ export class ContextUserIdentityService extends BaseService implements IContextU
     return value;
   }
 
+  /**
+   * TASK-1115 (owner OQ-3) — normalise the SENT name parts, or refuse with 400.
+   *
+   * `null` = no name sent. A part that is sent must be usable: refusing a blank or spoofed part
+   * tells the integrator its mapping is broken, where silently dropping it would leave a clinician
+   * nameless with no signal. The value never appears in the message — it is personal data.
+   */
+  private normaliseName(raw: ResolveUserIdentityInput['name']): NormalisedName | null {
+    if (raw === undefined || raw === null) return null;
+
+    const name: NormalisedName = {};
+    for (const part of NAME_PARTS) {
+      const value = (raw as Record<string, unknown>)[part];
+      if (value === undefined) continue;
+      name[part] = this.normaliseNamePart(value, part);
+    }
+    return Object.keys(name).length > 0 ? name : null;
+  }
+
+  private normaliseNamePart(raw: unknown, part: NamePart): string {
+    const refuse = (reason: string): never => {
+      throw new BadRequestException({ message: `The clinician ${part} in the context payload ${reason}.`, code: 'USER_IDENTITY_NAME_INVALID' });
+    };
+
+    if (typeof raw !== 'string') return refuse('is not a string');
+    // On the RAW value: collapsing whitespace first would turn a newline into a space.
+    if (NAME_CONTROL_CHARACTERS.test(raw)) return refuse('contains control characters, which a name never legitimately does');
+    if (NAME_INVISIBLE_CHARACTERS.test(raw))
+      return refuse('contains bidirectional-control or zero-width characters, which can disguise what is displayed');
+
+    const value = raw.replace(/\s+/g, ' ').trim();
+    if (value.length === 0) return refuse('is present but blank');
+    if (value.length > MAX_NAME_PART_LENGTH) return refuse(`is ${value.length} characters; the maximum is ${MAX_NAME_PART_LENGTH}`);
+    return value;
+  }
+
   // ───────────────────────────────────────────────────────────────────────────
   // Find
   // ───────────────────────────────────────────────────────────────────────────
@@ -232,14 +316,16 @@ export class ContextUserIdentityService extends BaseService implements IContextU
   }
 
   /**
-   * The user this staff id names in this tenant, or null when it names none.
+   * The profile this staff id names in this tenant (its user is the answer), or null when it
+   * names none. TASK-1115 reads the name parts and `version` off the same row, so the name-fill
+   * decision and its compare-and-set cost no second query.
    *
    * Goes through the domain repository (services never touch `databaseService.client`). The
    * relational `some` filter is passed as a raw predicate — `DbFilters` cannot model it — which
    * is the same escape the existing tenant-scoped listings use (`UserService.fetchAllByTenantId`,
    * `DepartmentService`).
    */
-  private async findUserIdByStaffId(tenantId: string, staffId: string): Promise<string | null> {
+  private async findProfileByStaffId(tenantId: string, staffId: string): Promise<MatchedProfile | null> {
     const profiles = await this.userProfileRepository.findAll({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Prisma relational filter (`some`); `DbFilters` models scalar comparisons only. Same escape as UserService.fetchAllByTenantId.
       where: this.staffIdWhere(tenantId, staffId) as any,
@@ -250,12 +336,22 @@ export class ContextUserIdentityService extends BaseService implements IContextU
       limit: 2,
     });
 
-    return this.decideMatch(
+    const userId = await this.decideMatch(
       profiles.map((profile) => profile.userId),
       // The repository's extended client has already excluded DELETED users, but NOT disabled,
       // suspended or archived ones — the status the caller must not silently reuse.
       async (userId) => (await this.userRepository.findById(userId)).resourceStatus,
     );
+    if (userId === null) return null;
+
+    const profile = profiles.find((candidate) => candidate.userId === userId)!;
+    return {
+      id: profile.id,
+      userId,
+      firstName: profile.firstName ?? null,
+      lastName: profile.lastName ?? null,
+      version: profile.version,
+    };
   }
 
   /**
@@ -315,6 +411,77 @@ export class ContextUserIdentityService extends BaseService implements IContextU
     }
 
     return userId;
+  }
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Name fill (TASK-1115)
+  // ───────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Write the sent name onto an EXISTING user's profile — only while it is still blank.
+   *
+   * Owner rule OD-A: never overwrite a name a human, the IdP or an earlier capture set. Two
+   * guards make that hold under concurrency:
+   *  · the SAME advisory lock provisioning takes, so a fill and a provision of one staff id are
+   *    serialised, and two simultaneous fills run one after the other;
+   *  · a compare-and-set `updateMany` whose WHERE restates the row id, the `version` and the BLANK
+   *    values that were read. Any write in between — another fill, an admin edit, the IdP JIT path
+   *    (which does not take this lock) — moves one of them, the CAS matches nothing (`count 0`),
+   *    and this request carries on silently: no error, no event, no lost or doubled update.
+   *
+   * Through the raw `tx` delegate (an un-extended client: soft delete restated) because the
+   * repository's `updateWithVersion` takes no `tx` and would run outside the lock. `_version` is
+   * bumped here so an admin console edit holding an older `If-Match` sees the conflict.
+   */
+  private async fillBlankName(
+    tenantId: string,
+    staffId: string,
+    profile: MatchedProfile,
+    name: NormalisedName,
+    provenance: UserIdentityProvenance,
+  ): Promise<void> {
+    const fields = NAME_PARTS.filter((part) => name[part] !== undefined);
+
+    const filled = await this.databaseService.baseClient.$transaction(async (txClient) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- an un-extended `$transaction` client, as in `runProvisioningTransaction`
+      const tx = txClient as unknown as Record<string, any>;
+      await this.lockStaffId(tx, tenantId, staffId);
+
+      const result: { count: number } = await tx.userProfile.updateMany({
+        where: {
+          id: profile.id,
+          version: profile.version,
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+          resourceStatus: { not: ResourceStatusType.DELETED },
+        },
+        data: { ...name, version: { increment: 1 } },
+      });
+      return result.count > 0;
+    });
+
+    if (!filled) return;
+
+    // After commit. Field NAMES only — the values are personal data and never enter an event.
+    this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+      resourceType: ResourceType.UserProfile,
+      resourceId: profile.id,
+      data: { tenantId, userId: profile.userId, fields },
+    });
+    this.logger.log(
+      `Filled a blank profile name from a context-schema identity field. tenantId=${tenantId} userId=${profile.userId} ` +
+        `plane=${provenance.plane} serviceAccountId=${provenance.serviceAccountId}`,
+    );
+  }
+
+  /**
+   * `pg_advisory_xact_lock(hashtext(tenantId:staffId))` — the ONE lock key both the provisioning
+   * transaction and the name fill take, so they serialise against each other. Transaction-scoped:
+   * released at commit or rollback, so no path leaks it.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see `runProvisioningTransaction`
+  private async lockStaffId(tx: Record<string, any>, tenantId: string, staffId: string): Promise<void> {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${tenantId}:${staffId}`}))`;
   }
 
   // ───────────────────────────────────────────────────────────────────────────
@@ -413,6 +580,7 @@ export class ContextUserIdentityService extends BaseService implements IContextU
     staffId: string,
     requestedDepartmentId: string | null,
     provenance: UserIdentityProvenance,
+    name: NormalisedName | null,
   ): Promise<ResolveUserIdentityResult> {
     // Resolved ONCE, outside the retry loop: these are reads, they cannot change between
     // attempts, and holding an advisory lock across a settings resolve would widen the
@@ -424,7 +592,7 @@ export class ContextUserIdentityService extends BaseService implements IContextU
 
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await this.runProvisioningTransaction(tenantId, staffId, roleId, departmentId, provenance);
+        return await this.runProvisioningTransaction(tenantId, staffId, roleId, departmentId, provenance, name);
       } catch (error) {
         if (!this.isUsernameCollision(error) || attempt >= MAX_USERNAME_ATTEMPTS) throw error;
         // WARN, not debug: 64 bits of randomness means this should never fire. If it does
@@ -446,6 +614,7 @@ export class ContextUserIdentityService extends BaseService implements IContextU
     roleId: string,
     departmentId: string,
     provenance: UserIdentityProvenance,
+    name: NormalisedName | null,
   ): Promise<ResolveUserIdentityResult> {
     const username = this.generateUsername();
 
@@ -461,10 +630,11 @@ export class ContextUserIdentityService extends BaseService implements IContextU
       // FIRST statement in the transaction, before any read. `pg_advisory_xact_lock` is held
       // until commit or rollback and needs no explicit release, so there is no path — exception
       // included — on which this leaks a lock.
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${tenantId}:${staffId}`}))`;
+      await this.lockStaffId(tx, tenantId, staffId);
 
       // The re-check that makes the lock worth taking. Without it the lock would only serialise
-      // two duplicate inserts rather than prevent the second.
+      // two duplicate inserts rather than prevent the second. TASK-1115: the LOSER writes no name
+      // — the winner's profile is the winner's (owner OD-A, AC-6).
       const raced = await this.findUserIdByStaffIdInTx(tx, tenantId, staffId);
       if (raced) return { userId: raced, provisioned: false as const };
 
@@ -506,7 +676,11 @@ export class ContextUserIdentityService extends BaseService implements IContextU
         },
       });
 
-      const createdProfile = await this.userProfileRepository.create(UserProfileFactory.CreateUserProfile({ userId: createdUser.id, staffId }), tx);
+      // TASK-1115 — the sent name rides the create, in the same transaction as the other rows.
+      const createdProfile = await this.userProfileRepository.create(
+        UserProfileFactory.CreateUserProfile({ userId: createdUser.id, staffId, ...(name ?? {}) }),
+        tx,
+      );
 
       const createdRoleAssignment = await this.userRoleAssignmentRepository.create(
         UserRoleAssignmentFactory.CreateUserRoleAssignment({ userId: createdUser.id, roleId, tenantId }),
@@ -560,7 +734,9 @@ export class ContextUserIdentityService extends BaseService implements IContextU
     // behind the tenancy checks that guard every other read of it.
     this.logger.log(
       `Auto-provisioned a user from a context-schema identity field. tenantId=${tenantId} userId=${outcome.createdUser.id} ` +
-        `plane=${provenance.plane} roleId=${roleId} departmentId=${departmentId} serviceAccountId=${provenance.serviceAccountId}`,
+        `plane=${provenance.plane} roleId=${roleId} departmentId=${departmentId} serviceAccountId=${provenance.serviceAccountId} ` +
+        // Whether a name was set — never the name.
+        `nameCaptured=${name !== null}`,
     );
 
     return { userId: outcome.userId, provisioned: true };
@@ -586,4 +762,9 @@ export class ContextUserIdentityService extends BaseService implements IContextU
     const fields = Array.isArray(target) ? target.map(String) : typeof target === 'string' ? [target] : [];
     return fields.some((field) => field.toLowerCase().includes('username'));
   }
+}
+
+/** OQ-2 — a profile name is EMPTY only when BOTH parts are null or blank; any non-blank part blocks a fill. */
+function isBlankName(profile: Pick<MatchedProfile, 'firstName' | 'lastName'>): boolean {
+  return (profile.firstName ?? '').trim().length === 0 && (profile.lastName ?? '').trim().length === 0;
 }
