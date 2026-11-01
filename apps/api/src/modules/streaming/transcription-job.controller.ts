@@ -1235,8 +1235,11 @@ export class TranscriptionJobController {
    *  - `captureGroupId` and `micId` travel together, and only on a consultation session.
    *  - The group is one tenant (the member index is keyed by tenant), one consultation and one
    *    caller: a live member bound elsewhere refuses the join, so a colleague who learns a group id
-   *    can neither add to nor probe it.
-   *  - A `micId` is unique among the group's ACTIVE members.
+   *    can neither add to nor probe it. The refusal is ONE generic body (review A, finding 4): it never
+   *    says whether the group is another consultation's or another caller's.
+   *  - A `micId` already live in the group is a mic HOT-SWAP (review A, finding 3): admitted, since
+   *    every live member is this caller's on this consultation (checked above), and the start that
+   *    names the new session supersedes the old member on that mic. It does not grow the group.
    *  - The group never outgrows the tenant's `stt.captureGroup.maxMicrophones` (tenant → SYSTEM →
    *    code default 3; a stored value outside 1..4 serves the default, never an outage).
    *
@@ -1261,19 +1264,15 @@ export class TranscriptionJobController {
     }
     const members = await this.streamSessionTenantBinding.listGroupMembers(tenantId, captureGroupId);
     if (members.some((m) => m.consultationId !== body.consultationId || m.userId !== ownerId)) {
-      throw lifecycleBadRequest(
-        LifecycleBadRequestCode.CAPTURE_GROUP_INVALID,
-        'This capture group is already bound to another consultation or caller.',
-      );
+      throw lifecycleBadRequest(LifecycleBadRequestCode.CAPTURE_GROUP_INVALID, 'captureGroupId does not name a capture group this session can join.');
     }
-    if (members.some((m) => m.micId === micId)) {
-      throw lifecycleBadRequest(LifecycleBadRequestCode.CAPTURE_GROUP_INVALID, `micId '${micId}' is already live in this capture group.`, { micId });
-    }
+    // A hot-swap replaces the member on its mic, so only the OTHER mics count against the bound.
+    const requested = members.filter((m) => m.micId !== micId).length + 1;
     const max = this.resolveCaptureGroupMaxMicrophones(tenantId);
-    if (members.length + 1 > max) {
+    if (requested > max) {
       throw lifecycleBadRequest(LifecycleBadRequestCode.CAPTURE_GROUP_TOO_LARGE, `A capture group holds at most ${max} microphones.`, {
         max,
-        requested: members.length + 1,
+        requested,
       });
     }
     return { captureGroupId, micId, ...(body.speakerRole ? { speakerRole: body.speakerRole } : {}) };

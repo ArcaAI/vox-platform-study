@@ -320,6 +320,33 @@ class OkResponseDto {
   }
 }
 
+type LiveCaptureGroupParam = NonNullable<StartLiveDocumentationParams['captureGroup']>;
+
+/**
+ * TASK-1100 review A — the group a start hands the live note: the group's live membership with the
+ * started session(s) first (in the order named), and without any other member on a started
+ * session's mic — that member is the one a hot-swap replaces, so the live note supersedes exactly
+ * that tap. The lifecycle keeps the FULL membership: its durable supersede needs the replaced one.
+ */
+function liveCaptureGroup(group: StartCaptureGroup, startedSessionIds: readonly string[]): LiveCaptureGroupParam {
+  type Member = StartCaptureGroup['members'][number] & { speakerRole?: StreamSessionBinding['speakerRole'] };
+  const members = group.members as ReadonlyArray<Member>;
+  const started = new Set(startedSessionIds);
+  const startedMembers = startedSessionIds
+    .map((sessionId) => members.find((member) => member.sessionId === sessionId))
+    .filter((member): member is Member => member !== undefined);
+  const startedMics = new Set(startedMembers.map((member) => member.micId));
+  const siblings = members.filter((member) => !started.has(member.sessionId) && !startedMics.has(member.micId));
+  return {
+    captureGroupId: group.captureGroupId,
+    members: [...startedMembers, ...siblings].map(({ sessionId, micId, speakerRole }) => ({
+      sessionId,
+      micId,
+      ...(speakerRole ? { speakerRole } : {}),
+    })),
+  };
+}
+
 @ApiBearerAuth()
 @ApiTags('consultations')
 @Controller('consultations')
@@ -1200,21 +1227,23 @@ export class ConsultationController {
       // TASK-1100 — a capture group: the bindings prove each id is this caller's, on this consultation (404 otherwise).
       return this.beginLiveCapture(id, sessionIds, async (supersedeByDurableBinding) => {
         const captureGroup = await this.resolveStartCaptureGroup(id, sessionIds);
-        return this.wired(this.lifecycleService, 'IConsultationLifecycleService').start(id, {
+        const result = await this.wired(this.lifecycleService, 'IConsultationLifecycleService').start(id, {
           sttSessionIds: sessionIds,
           ...(captureGroup ? { captureGroup } : {}),
           supersedeByDurableBinding,
         });
+        return { result, captureGroup };
       });
     }
     const sessionId = request?.sessionId;
     return this.beginLiveCapture(id, sessionId ? [sessionId] : [], async (supersedeByDurableBinding) => {
       const captureGroup = sessionId ? await this.groupOfSession(id, sessionId) : undefined;
-      return this.wired(this.lifecycleService, 'IConsultationLifecycleService').start(id, {
+      const result = await this.wired(this.lifecycleService, 'IConsultationLifecycleService').start(id, {
         sttSessionId: sessionId,
         supersedeByDurableBinding,
         ...(captureGroup ? { captureGroup } : {}),
       });
+      return { result, captureGroup };
     });
   }
 
@@ -1569,13 +1598,21 @@ export class ConsultationController {
    * One live STT session per consultation: a start naming a different session supersedes the
    * previous one. When this process holds the live session, its re-bind announces the superseded
    * session; otherwise the lifecycle supersedes by the durable binding. Never both.
+   *
+   * TASK-1100 review A — EVERY grouped start (one id or many, `sessionId` or `sessionIds`) hands the
+   * live note the group as `captureGroup`, so a mic hot-swap or a late joiner adds or replaces one
+   * member's tap and never supersedes a sibling (locally, or on the owning instance it is forwarded to).
    */
-  private async beginLiveCapture<T>(id: string, sessionIds: string[], capture: (supersedeByDurableBinding: boolean) => Promise<T>): Promise<T> {
+  private async beginLiveCapture<T>(
+    id: string,
+    sessionIds: string[],
+    capture: (supersedeByDurableBinding: boolean) => Promise<{ result: T; captureGroup?: StartCaptureGroup }>,
+  ): Promise<T> {
     const owned = await this.verifyConsultationOwnership(id);
     await this.liveDocumentationService.whenStopped(id);
     // The lifecycle refuses (409 STT_SESSION_NOT_ACTIVE) a session that is no longer live, BEFORE
     // the live session below is started or re-bound to it.
-    const result = await capture(!this.liveDocumentationService.isActive(id));
+    const { result, captureGroup } = await capture(!this.liveDocumentationService.isActive(id));
     // TASK-1100 — a group start names every member as `sessionIds` (the live note holds one
     // subscription per member); `sessionId` stays the first, for the single-stream form.
     const params: StartLiveDocumentationParams & { sessionIds?: string[] } = {
@@ -1584,6 +1621,7 @@ export class ConsultationController {
       userId: owned.doctorId,
       sessionId: sessionIds[0],
       ...(sessionIds.length > 1 ? { sessionIds } : {}),
+      ...(captureGroup ? { captureGroup: liveCaptureGroup(captureGroup, sessionIds) } : {}),
     };
     this.liveDocumentationService.start(params);
     return result;
@@ -1637,15 +1675,15 @@ export class ConsultationController {
   /**
    * TASK-1100 — the group of a single-id start's session, when it declared one, so the lifecycle's
    * supersede spares its siblings. Best-effort: unwired, unreadable, ungrouped, foreign ⇒ `undefined`,
-   * and the start is exactly today's.
+   * and the start is exactly today's. "Foreign" is the group path's own test ({@link isOwnStartBinding}:
+   * tenant, OWNER, consultation) — another principal's session is never handed its group.
    */
   private async groupOfSession(consultationId: string, sessionId: string): Promise<StartCaptureGroup | undefined> {
     const tenantId = this.cls.get('tenantId');
     if (!this.streamSessionBinding || !tenantId) return undefined;
     try {
       const binding = await this.streamSessionBinding.lookupBinding(sessionId);
-      if (!binding?.captureGroupId || binding.tenantId !== tenantId) return undefined;
-      if (binding.consultationId !== undefined && binding.consultationId !== consultationId) return undefined;
+      if (!binding?.captureGroupId || !this.isOwnStartBinding(binding, consultationId, tenantId, this.streamOwnerId())) return undefined;
       return await this.groupMembers(tenantId, binding.captureGroupId, consultationId);
     } catch (error) {
       this.logger.warn({
@@ -1663,7 +1701,9 @@ export class ConsultationController {
     const members = await this.wired(this.streamSessionBinding, 'StreamSessionTenantBindingService').listGroupMembers(tenantId, captureGroupId);
     return {
       captureGroupId,
-      members: members.filter((member) => member.consultationId === consultationId).map(({ sessionId, micId }) => ({ sessionId, micId })),
+      members: members
+        .filter((member) => member.consultationId === consultationId)
+        .map(({ sessionId, micId, speakerRole }) => ({ sessionId, micId, ...(speakerRole ? { speakerRole } : {}) })),
     };
   }
 
@@ -1694,11 +1734,12 @@ export class ConsultationController {
     const sessionId = request?.sessionId;
     const consultation = await this.beginLiveCapture(id, sessionId ? [sessionId] : [], async (supersedeByDurableBinding) => {
       const captureGroup = sessionId ? await this.groupOfSession(id, sessionId) : undefined;
-      return this.consultationService.startRecording(id, {
+      const result = await this.consultationService.startRecording(id, {
         sttSessionId: sessionId,
         supersedeByDurableBinding,
         ...(captureGroup ? { captureGroup } : {}),
       });
+      return { result, captureGroup };
     });
     return {
       consultationId: id,

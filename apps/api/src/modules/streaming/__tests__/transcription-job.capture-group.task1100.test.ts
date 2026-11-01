@@ -158,10 +158,28 @@ describe('createStreamSession — capture group declaration (TASK-1100)', () => 
     });
   });
 
-  it('refuses a micId already live in the group', async () => {
-    const { controller, m } = build({ members: [member('s-a', 'usb-left')] });
+  // Review A (finding 3) — this used to refuse a micId still live in the group, which made the
+  // README's mic hot-swap ("new session, same micId") a 400 until the old binding cleared.
+  it('admits a hot-swap: the same caller, on the same consultation, reusing a live micId (the later start supersedes the old member)', async () => {
+    const { controller, m } = build({ members: [member('s-a', 'usb-left'), member('s-b', 'usb-right')] });
 
-    expect(await codeOf(controller.createStreamSession(body({ captureGroupId: GROUP, micId: 'usb-left' })))).toMatchObject({ code: 'CAPTURE_GROUP_INVALID' });
+    await expect(controller.createStreamSession(body({ captureGroupId: GROUP, micId: 'usb-left' }))).resolves.toMatchObject({ micId: 'usb-left' });
+    expect(m.sessionService.createSession).toHaveBeenCalled();
+  });
+
+  it('a hot-swap does not count against maxMicrophones: the replaced member is leaving', async () => {
+    const { controller } = build({ members: [member('a', 'm1'), member('b', 'm2'), member('c', 'm3')], max: 3 });
+
+    await expect(controller.createStreamSession(body({ captureGroupId: GROUP, micId: 'm2' }))).resolves.toMatchObject({ micId: 'm2' });
+  });
+
+  it.each([
+    ['another caller reusing a live micId', { userId: 'someone-else' }, 'usb-left'],
+    ['another consultation reusing a live micId', { consultationId: 'consult-OTHER' }, 'usb-left'],
+  ])('still refuses %s', async (_n, foreign, micId) => {
+    const { controller, m } = build({ members: [member('s-a', 'usb-left', foreign)] });
+
+    expect(await codeOf(controller.createStreamSession(body({ captureGroupId: GROUP, micId })))).toMatchObject({ code: 'CAPTURE_GROUP_INVALID' });
     expect(m.sessionService.createSession).not.toHaveBeenCalled();
   });
 
@@ -175,6 +193,19 @@ describe('createStreamSession — capture group declaration (TASK-1100)', () => 
     const { controller } = build({ members: [member('s-a', 'usb-left', { userId: 'someone-else' })] });
 
     expect(await codeOf(controller.createStreamSession(body({ captureGroupId: GROUP, micId: 'usb-right' })))).toMatchObject({ code: 'CAPTURE_GROUP_INVALID' });
+  });
+
+  // Review A (finding 4) — the refusal of someone else's group must not say whose it is.
+  it('answers a foreign group with ONE generic body: the same for another consultation and another caller, revealing neither', async () => {
+    const consultation = build({ members: [member('s-a', 'usb-left', { consultationId: 'consult-OTHER' })] });
+    const caller = build({ members: [member('s-a', 'usb-left', { userId: 'someone-else' })] });
+
+    const a = await codeOf(consultation.controller.createStreamSession(body({ captureGroupId: GROUP, micId: 'usb-right' })));
+    const b = await codeOf(caller.controller.createStreamSession(body({ captureGroupId: GROUP, micId: 'usb-right' })));
+
+    expect(a).toEqual(b);
+    expect(Object.keys(a as object).sort()).toEqual(['code', 'message']);
+    expect((a as { message: string }).message).not.toMatch(/already|bound|consultation|caller|another/i);
   });
 
   it('accepts a second distinct mic of the same consultation and caller', async () => {
