@@ -364,7 +364,38 @@ An LLM call never sets them. A TTS or NER call sets only its own fields.
 - `payload:'expired'` is never emitted for ASR, because nothing purges the ciphertext.
 - Inspector "attempt n/N" counts only the calls seen so far.
 
+### W2 — merged into `dev-2.3` 2026-11-01 (local, not pushed)
+The slot between the studio and the task panels was frozen first, in `8918b4db4` (`features/agents/components/task-panels/types.ts`).
+
+| Lane | Merge | What landed |
+|---|---|---|
+| L-ROLLUP | `160d63230` | `RunNodeRollupResponse.calls[]` (`RunCallResponse`, using the `model.response` vocabulary), filled from one tenant-scoped `AiActivityRun` read per trace (cap 2,000 rows) and grouped by `nodeId`. Cost is `costMicros/1e6` in USD, the price-book default, as `run-metrics.service.ts` does. Outcome: OK → ok, SKIPPED → cancelled, ERROR/TIMEOUT/DEGRADED → error (DEGRADED = an interrupted call). |
+| L-WF-STUDIO | `992e50223` | `useTestRun` is lifted into the editor: one run store and one stream for the Composer and the Test tab. A collapsible, keyboard-resizable debug dock with a persisted height. Canvas ↔ span selection is synced. The Test tab's StepPanel and EventsPanel are deleted, replaced by the inspector. |
+| L-AGENT-MEDIA | `1fe8d7f7b` | `task-panels/**`: ASR (waveform regions, speakers, word confidence, masked until Reveal), TTS (SSML editor, per-run overrides, takes), NER (highlights, entity table, client-side threshold, vitals), and `StructuredOutputView`. |
+| L-AGENT-STUDIO | `c5f931fc6` | `/agents/[agentId]/studio`, addressed by lineage slug or version id: header with Draft/Live, Run (Ctrl/⌘+Enter), Stop (Esc) and Re-run of the last sent request. Panes: extracted `draft-config-form.tsx`, the test pane and the Run Inspector. Live runs go through `POST agents/:slug/runs?runKind=test` plus the admin trace stream. The drawer's Test run tab is now an "Open in Studio" link. |
+
+**Orchestrator fixes after the merges:**
+- `b6afa7da6`:
+  - `published-test-panel.tsx` had no mount left, so it is deleted with its two tests. Each behaviour they pinned has a new home: `live-text-panel`, `TestFailurePanel`, the inspector, or `task-panels`.
+  - The TASK-1091 pre-summary treatment (reserved, aria-busy output and the allergy-check marker) is ported into `live-text-panel` with its four cases. The gateway guard already runs on the runs path (`executeTextStreamed` → `invokeText`).
+  - e2e `agents.spec.ts` now follows the studio link.
+- `20bd9a54c`: `RunInspector` passes `onSelectNode` to `LogConsole`, so double-clicking a log row selects its node.
+
+**Integration checks run, between waves only:**
+- admin-console `tsc --noEmit` exit 0
+- `@arcaai/applications` `tsc --noEmit` exit 0
+- the merged W2 component tests, run together: 19 files, 156 tests passing
+
+**Known follow-ups, added in W2:**
+- TTS voice and speed overrides are draft-only (the published `/speech` takes `text`/`ssml` only), and there is no TTS language override in the draft DTO.
+- The voice field is free text, because the console has no voice catalogue client.
+- The inspector has no `hidePhi` prop. It always masks, with its own Reveal, which is the stricter direction.
+- Workflow Studio has no Ctrl/⌘+Enter; the dock's empty state links to the Test tab.
+- The old Events panel's "jump the run view back to this event" is gone; Freeze, Step and Play remain.
+- The new read of a node's past model calls fails the whole trace read on a repository error. The step-history read beside it tolerates a 404.
+
 ## Change History
+- 2026-11-01: W2 merged into `dev-2.3` in this order: L-ROLLUP → L-WF-STUDIO → L-AGENT-MEDIA → L-AGENT-STUDIO. Then the post-merge cleanup above. Merges were coordinated with the TASK-1100…1105 session, which shares the primary checkout.
 - 2026-11-01: W1 merged into `dev-2.3` in this order: L-PROTO → L-AGENT-RUN → L-INSPECTOR → L-TASKS. L-INSPECTOR went before L-TASKS because it touches only its new folder.
   - The orchestrator verified each lane's tests itself before merging, and made the integration fixes listed in the Implementation Summary.
   - The W1 worktrees and branches were removed after merging.
