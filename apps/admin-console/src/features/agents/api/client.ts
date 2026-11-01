@@ -7,9 +7,12 @@ import type {
   AgentBundle,
   AgentInvocationResponse,
   AgentLineage,
+  AgentRunCancel,
   AgentRunDetail,
   AgentRunHistoryFilters,
   AgentRunHistoryPage,
+  AgentRunStart,
+  AgentRunState,
   AgentTask,
   AgentTestAck,
   AgentTestResult,
@@ -311,4 +314,31 @@ export function cancelAgentTranscriptionJob(id: string): Promise<AgentTranscript
 /** TASK-1080 C1 #7 — Stop on the draft bench: cancel the TEXT task the live run streams from. */
 export function cancelTextTask(taskId: string): Promise<unknown> {
   return postJson(`text-generations/tasks/${encodeURIComponent(taskId)}/cancel`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// TASK-1114 OD-5 — the Live test is an agent RUN (`POST agents/:slug/runs?runKind=test`): the
+// studio follows its admin trace (`useRunTraceStream`) and reads the output once it is terminal.
+// Same business plane and same ACTIVE-version resolution as the invocation routes above.
+// ---------------------------------------------------------------------------------------------
+
+/** Start a TEST run (202). `runKind=test` lists it as a TEST run in the agent's run history. */
+export async function startAgentRun(slug: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<AgentRunStart> {
+  return (await request<AgentRunStart>(`${AGENTS}/${encodeURIComponent(slug)}/runs`, { method: 'POST', body, params: { runKind: 'test' }, signal })).data;
+}
+
+/** The run's status, timings and public error. */
+export function getAgentRunStatus(slug: string, runId: string): Promise<AgentRunState> {
+  return getJson(`${AGENTS}/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}`);
+}
+
+/** The output of a terminal run (`{ text }` / `{ entities }`), or `null` when it produced none (204). */
+export async function getAgentRunResult(slug: string, runId: string): Promise<unknown> {
+  const { data } = await request<unknown>(`${AGENTS}/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}/result`);
+  return data ?? null;
+}
+
+/** Cancel a run (idempotent): the model call in flight is aborted and the stream ends `run.cancelled`. */
+export function cancelAgentRun(slug: string, runId: string): Promise<AgentRunCancel> {
+  return postJson(`${AGENTS}/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}/cancel`, {});
 }

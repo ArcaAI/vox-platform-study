@@ -2,7 +2,7 @@
  * TASK-890 §3.10 — the agent drawer's editing surface: on a DRAFT the model, fallbacks,
  * instruction and tags are editable and the `PATCH` carries them; with no draft open the drawer
  * offers to branch one instead. The Publish button opens the confirm dialog, and once published
- * the dialog switches to the integration view. The Test run tab hosts the draft bench.
+ * the dialog switches to the integration view. The Test run tab links to the Agent Studio (TASK-1114).
  *
  * TASK-965 WS-4 moved that surface from a "Configuration" tab on a VERSION to a "Draft" tab on
  * the LINEAGE: the drawer is keyed by slug, the editable body is the lineage's one open draft,
@@ -202,12 +202,15 @@ describe('AgentLineageDrawer — the Draft tab (TASK-890, on the TASK-965 lineag
     expect(screen.getByText(/hope\.agents\.invoke/)).toBeTruthy();
   });
 
-  it('the Test run tab hosts the draft bench for a mutable row', async () => {
+  // TASK-1114 OD-1 — the draft bench moved to the Agent Studio (its dry-run default and input are
+  // asserted there, `studio/__tests__/agent-studio.task1114.test.tsx`); the tab links to it.
+  it('the Test run tab opens the draft bench in the Agent Studio for a mutable row', async () => {
     const row = agent();
     stubFetch(row);
     renderWithProviders(<AgentLineageDrawer slug="clinic-summarizer" lineage={lineageFor(row)} onOpenChange={() => undefined} />);
     fireEvent.mouseDown(await screen.findByRole('tab', { name: 'Test run' }), { button: 0 });
-    expect(await screen.findByLabelText('Dry run')).toBeTruthy();
-    expect(screen.getByLabelText('Input text')).toBeTruthy();
+    const link = await screen.findByRole('link', { name: /Open in Studio/ });
+    expect(link.getAttribute('href')).toBe('/agents/clinic-summarizer/studio');
+    expect(screen.getByText(/the open draft/)).toBeTruthy();
   });
 });
