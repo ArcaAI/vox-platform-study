@@ -28,6 +28,10 @@ export interface CreateStreamSessionJobInput {
   resolvedSpec?: unknown;
   /** The clinician the session belongs to; becomes the row's `createdBy`. */
   userId?: string | null;
+  /** TASK-1100 — the capture group this session is a member of; persisted in the row's `metaData`. */
+  captureGroupId?: string | null;
+  /** TASK-1100 — the member's mic label; persisted for the row, never stamped on usage. */
+  micId?: string | null;
 }
 
 /** TASK-999 — what teardown knows. */
@@ -51,6 +55,9 @@ export interface CompletedStreamSessionJob {
   servedBy: ServedBy | null;
   /** True when another teardown path had already closed this row; nothing was written. */
   alreadyCompleted: boolean;
+  /** TASK-1100 — read from the row's `metaData`; null for an ungrouped session. */
+  captureGroupId?: string | null;
+  micId?: string | null;
 }
 
 export interface ITranscriptionJobService {

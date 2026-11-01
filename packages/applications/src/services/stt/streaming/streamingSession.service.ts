@@ -84,12 +84,6 @@ interface CaptureDeclaration {
 export class StreamingSessionService implements IStreamingSessionService {
   private readonly logger = new Logger(StreamingSessionService.name);
   private readonly sttBaseUrl: string;
-  /**
-   * TASK-1100 — sessionId → captureGroupId for sessions THIS process opened, consumed at teardown.
-   * The job row is the durable carrier (a teardown on another process reads it there); this is the
-   * in-process fallback so the stamp does not depend on the row write having succeeded.
-   */
-  private readonly captureGroupBySession = new Map<string, string>();
 
   constructor(
     private readonly httpService: HttpService,
@@ -204,7 +198,7 @@ export class StreamingSessionService implements IStreamingSessionService {
         userId: dto.userId ?? null,
         // TASK-1100 — carried for the job row; the row is where a teardown on another process reads it.
         ...(capture.captureGroupId ? { captureGroupId: capture.captureGroupId, micId: capture.micId } : {}),
-      } as Parameters<TranscriptionJobService['createForStreamSession']>[0]);
+      });
     } catch (error) {
       this.logger.warn({
         message: 'stt.stream.job_row_open_failed — the session is live but has no TranscriptionJob row; it will be absent from the job list',
@@ -440,8 +434,6 @@ export class StreamingSessionService implements IStreamingSessionService {
       // fast teardown could look for it), but it cannot throw: see
       // `recordStreamJobOpen`.
       await this.recordStreamJobOpen(dto);
-      const declared = (dto as CreateStreamingSessionRequest & CaptureDeclaration).captureGroupId;
-      if (declared) this.captureGroupBySession.set(dto.sessionId, declared);
 
       return {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -638,12 +630,7 @@ export class StreamingSessionService implements IStreamingSessionService {
       // `resolvedSpec`, which is the only thing that can turn a per-segment
       // engine name into the ASR model the usage row has always stamped `null`.
       const closed = await this.closeStreamJob(summary);
-      await this.emitStreamingUsage(
-        summary,
-        interrupted,
-        closed?.resolvedSpec ?? null,
-        (closed as (CompletedStreamSessionJob & CaptureDeclaration) | null)?.captureGroupId ?? null,
-      );
+      await this.emitStreamingUsage(summary, interrupted, closed?.resolvedSpec ?? null, closed?.captureGroupId ?? null);
       return;
     }
 
@@ -721,10 +708,8 @@ export class StreamingSessionService implements IStreamingSessionService {
     resolvedSpec: unknown = null,
     rowCaptureGroupId: string | null = null,
   ): Promise<void> {
-    // TASK-1100 OD-5 — the job row's value wins (it is durable); the in-process map covers a row
-    // that was never written. Consumed either way so the map cannot grow with finished sessions.
-    const captureGroupId = rowCaptureGroupId ?? this.captureGroupBySession.get(summary.session_id) ?? null;
-    this.captureGroupBySession.delete(summary.session_id);
+    // TASK-1100 OD-5 — the job row is the durable carrier (a teardown may run on another pod).
+    const captureGroupId = rowCaptureGroupId;
     if (!this.usageLedgerService) {
       return;
     }
@@ -856,11 +841,6 @@ export class StreamingSessionService implements IStreamingSessionService {
     // ledger key is unchanged, so a push-back racing a late DELETE is a no-op
     // rather than a second row or a second bill.
     const closed = await this.closeStreamJob(summary);
-    await this.emitStreamingUsage(
-      summary,
-      interrupted,
-      closed?.resolvedSpec ?? null,
-      (closed as (CompletedStreamSessionJob & CaptureDeclaration) | null)?.captureGroupId ?? null,
-    );
+    await this.emitStreamingUsage(summary, interrupted, closed?.resolvedSpec ?? null, closed?.captureGroupId ?? null);
   }
 }
