@@ -17,6 +17,7 @@ export class DepartmentDtoMapper {
       newPatientPromptId: entity.newPatientPromptId ?? undefined,
       revisitPromptId: entity.revisitPromptId ?? undefined,
       dnaWritingStylePromptId: entity.dnaWritingStylePromptId ?? undefined,
+      summaryTrigger: entity.summaryTrigger ?? undefined,
       promptConfig: (entity.promptConfig as Record<string, unknown>) ?? undefined,
       resourceStatus: entity.resourceStatus ?? undefined,
       // Surface `_version` so SDK clients

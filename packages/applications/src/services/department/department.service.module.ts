@@ -3,10 +3,11 @@ import { DepartmentService } from './department.service';
 import { IDepartmentService } from './IDepartmentService';
 import { CoreDatabaseModule } from '@arcaai/domains';
 import { CommonServiceModule } from '../baseServices';
+import { PersonalizationContractsModule } from '../personalization/contracts/personalization-contracts.module';
 import { EntitlementsServiceModule } from '../entitlements/entitlements.service.module';
 
 @Module({
-  imports: [CommonServiceModule, CoreDatabaseModule, EntitlementsServiceModule],
+  imports: [CommonServiceModule, CoreDatabaseModule, EntitlementsServiceModule, PersonalizationContractsModule],
   providers: [
     DepartmentService,
     {

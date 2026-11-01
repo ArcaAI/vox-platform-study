@@ -29,6 +29,7 @@ import { seedPlatformKnobSettings } from './11a-platform-knob-settings';
 import { seedTenantAllowedOrigins } from './11b-tenant-allowed-origins';
 import { seedConsultationGateSettings } from './11c-consultation-gate-settings';
 import { seedSttDiarizationDefaultSetting } from './11d-stt-diarization-default-setting';
+import { seedConsultationSummaryTriggerSetting } from './11e-consultation-summary-trigger-setting';
 import { seedRateLimitSettings } from './12-rate-limit-settings';
 import { seedHarnessPolicy } from './13-harness-policy';
 import { seedEntitlements } from './15-entitlements';
@@ -285,6 +286,9 @@ export const seed = async () => {
     // TASK-1048 (OD-2) — the platform default speaker-embedding model. Model SELECTION, so its
     // descriptor fails closed with no code default: this SYSTEM row IS the platform value.
     await seedSttDiarizationDefaultSetting(client);
+    console.log('');
+    // TASK-1101 (OD-1) — platform default of `consultation.summaryTrigger` = 'manual'; no tenant rows.
+    await seedConsultationSummaryTriggerSetting(client);
     console.log('');
     // `seedTtsEngineFlagSettings` ran here — five `GlobalSetting` rows for the tts
     // provider/engine enable flags. TASK-879 removed it: "may this engine serve"

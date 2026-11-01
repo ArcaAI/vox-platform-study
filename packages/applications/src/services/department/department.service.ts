@@ -13,7 +13,8 @@ import {
 import { ArgumentInvalidException } from '@arcaai/exceptions';
 import { IEntitlementsService } from '../entitlements/IEntitlementsService';
 import { IDepartmentService } from './IDepartmentService';
-import { DepartmentResponse, CreateDepartmentRequest, UpdateDepartmentRequest, UpdateDepartmentPromptConfigRequest } from './dto';
+import { DepartmentResponse, CreateDepartmentRequest, UpdateDepartmentRequest, UpdateDepartmentPromptConfigRequest, UpdateDepartmentSummaryTriggerRequest } from './dto';
+import { IDepartmentAdminGuard } from '../personalization/contracts';
 import { DepartmentDtoMapper } from './department.dto.mapper';
 import { BaseService, assertParentInScope, isSuperAdmin, PaginatedQuery, withFormattedPaginatedProps, withFormattedCountProps } from '../../common';
 import { IActiveUserContext } from '../../interfaces';
@@ -39,6 +40,9 @@ export class DepartmentService extends BaseService implements IDepartmentService
     // `UserDepartment.isPrimary` column. Optional so existing positional
     // constructors in other unit tests keep working.
     @Optional() private readonly userDepartmentRepository?: UserDepartmentRepository,
+    // TASK-1101 (AC-12). Appended last (append-only DI). Row-dependent department-scope check for
+    // `updateSummaryTrigger`; optional so existing positional constructors keep working.
+    @Optional() private readonly departmentAdminGuard?: IDepartmentAdminGuard,
   ) {
     super(eventEmitter, clsService, ResourceType.Department);
   }
@@ -385,6 +389,52 @@ export class DepartmentService extends BaseService implements IDepartmentService
     // get 412 ("you are stale, refetch"), not 400/200, even when the payload
     // would change nothing. RFC 7232 evaluates preconditions independently of
     // the payload; the CAS below still guards concurrent writers.
+    this.assertExpectedVersion(department, dto.expectedVersion);
+    if (!department.hasChanges) {
+      throw new ArgumentInvalidException('No changes to write to.');
+    }
+
+    const previousVersion = department.version;
+    const updated = await this.departmentRepository.updateWithVersion(id, department, dto.expectedVersion);
+
+    this.broadcastSysEvent(SysEventType.ResourceUpdated, {
+      resourceId: updated.id,
+      data: {
+        ...department.changes,
+        previousVersion,
+        newVersion: updated.version,
+      },
+    });
+
+    return DepartmentDtoMapper.toResponse(updated);
+  }
+
+  /**
+   * TASK-1101 (AC-12) — narrow writer for `Department.summaryTrigger` (null = clear).
+   *
+   * Writes ONLY that column (+ the `_version` CAS). Order is load-bearing: tenant-scoped load (a
+   * foreign or unknown row is 404, never 403) -> department-scope guard (AFTER the lookup) -> OCC
+   * precondition -> CAS write -> `ResourceUpdated`. The caller's route gate admits writers beyond
+   * `manage:Department`, which is why the generic `update` / `updatePromptConfig` are not reused.
+   *
+   * @throws OptimisticConcurrencyException — version drift; HTTP 412.
+   */
+  async updateSummaryTrigger(id: string, dto: UpdateDepartmentSummaryTriggerRequest): Promise<DepartmentResponse> {
+    const tenantId = this.tenantId;
+    if (!tenantId) {
+      throw new BadRequestException('Tenant ID is required');
+    }
+
+    const department = await this.departmentRepository.findById(id);
+    if (!department || department.tenantId !== tenantId) {
+      throw new NotFoundException(`Department ${id} not found`);
+    }
+
+    await this.departmentAdminGuard?.assertMayManageDepartment(tenantId, id);
+
+    department.summaryTrigger = dto.summaryTrigger;
+
+    // OCC precondition BEFORE the no-changes short-circuit (stale client gets 412, see `update`).
     this.assertExpectedVersion(department, dto.expectedVersion);
     if (!department.hasChanges) {
       throw new ArgumentInvalidException('No changes to write to.');

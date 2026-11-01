@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ResourceStatusType } from '@arcaai/domains';
+import { ResourceStatusType, SummaryTriggerMode } from '@arcaai/domains';
 
 export class DepartmentResponse {
   @ApiProperty({ description: 'Department ID' })
@@ -44,6 +44,12 @@ export class DepartmentResponse {
       "DEPRECATED (TASK-1102) — no longer read. A department's writing style is its own DNA report (scoped by `departmentId`) in the tier chain.",
   })
   dnaWritingStylePromptId?: string;
+
+  @ApiPropertyOptional({
+    description: 'TASK-1101: department opinion on the note-generation trigger; absent = no opinion (tenant / SYSTEM value applies).',
+    enum: SummaryTriggerMode,
+  })
+  summaryTrigger?: SummaryTriggerMode;
 
   @ApiPropertyOptional({ description: 'Department prompt configuration' })
   promptConfig?: Record<string, unknown>;
