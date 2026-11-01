@@ -47,6 +47,14 @@ export interface TestRunController {
   startedLocalAt: number | null;
   starting: boolean;
   start: (body: StartSandboxRunBody) => Promise<string | null>;
+  /**
+   * TASK-1114 AC-10 — the body of the last run THIS session started (`null` after a reset, or for a
+   * resumed / reopened run whose inputs were never sent from here). A recording binding is dropped:
+   * a microphone session cannot be replayed.
+   */
+  lastStartBody: StartSandboxRunBody | null;
+  /** Starts a run with `lastStartBody` (no-op `null` when there is none). */
+  rerun: () => Promise<string | null>;
   cancel: () => Promise<void>;
   cancelling: boolean;
   reset: () => void;
@@ -68,6 +76,7 @@ export function useTestRun(definitionId: string): TestRunController {
   const [viewCount, setViewCount] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
+  const [lastStartBody, setLastStartBody] = useState<StartSandboxRunBody | null>(null);
 
   const trace = useRunTraceStream(runId);
   const startMutation = useStartSandboxRun();
@@ -114,6 +123,9 @@ export function useTestRun(definitionId: string): TestRunController {
   const start = useCallback(
     async (body: StartSandboxRunBody): Promise<string | null> => {
       const response = await startMutation.mutateAsync({ definitionId, body });
+      const replayable: StartSandboxRunBody = { ...body };
+      delete replayable.recording;
+      setLastStartBody(replayable);
       setRunId(response.runId);
       setStartedLocalAt(Date.now());
       setViewCount(null);
@@ -125,6 +137,8 @@ export function useTestRun(definitionId: string): TestRunController {
     [definitionId, queryClient, startMutation],
   );
 
+  const rerun = useCallback(async (): Promise<string | null> => (lastStartBody ? start(lastStartBody) : null), [lastStartBody, start]);
+
   const cancel = useCallback(async () => {
     if (!runId) return;
     await cancelMutation.mutateAsync({ definitionId, runId });
@@ -132,6 +146,7 @@ export function useTestRun(definitionId: string): TestRunController {
 
   const reset = useCallback(() => {
     setRunId(null);
+    setLastStartBody(null);
     setStartedLocalAt(null);
     setViewCount(null);
     setPlaying(false);
@@ -142,6 +157,7 @@ export function useTestRun(definitionId: string): TestRunController {
   const open = useCallback(
     (nextRunId: string) => {
       setRunId(nextRunId);
+      setLastStartBody(null);
       setStartedLocalAt(null);
       setViewCount(null);
       setPlaying(false);
@@ -204,6 +220,8 @@ export function useTestRun(definitionId: string): TestRunController {
     startedLocalAt,
     starting: startMutation.isPending,
     start,
+    lastStartBody,
+    rerun,
     cancel,
     cancelling: cancelMutation.isPending,
     reset,

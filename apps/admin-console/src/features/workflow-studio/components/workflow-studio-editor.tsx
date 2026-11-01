@@ -145,6 +145,9 @@ import { WorkflowSwitcher } from './workflow-switcher';
 import { StudioHeader, collectAgentPins } from './header';
 import { nameNodesInMessage, unpublishedPinFindings } from '../lib/pin-findings';
 import { TestTab, useNodeLastRuns } from './test-tab';
+import { useTestRun } from './test-tab/use-test-run';
+import { WorkflowDebugDock } from './debug-dock';
+import { nodeLastRunsOf } from '@/shared/sandbox/api/run-fold';
 import { IntegrationTab } from './integration-tab';
 import { VersionHistorySheet } from './management/version-history-sheet';
 import { SettingsDialog } from './settings/settings-dialog';
@@ -331,8 +334,20 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
   const draftFrom = useCreateDraftFrom();
   /** TASK-1036 OD-17 — the latest Test run per node (lane C3), for the inspector's Last run tab and the picker's samples. */
   const lastRunByNode = useNodeLastRuns(definition.id);
-  /** The latest Test run laid over the Composer: each step's state and the links that carried data. */
-  const runOverlay = useMemo(() => runOverlayFromLastRuns(edges, lastRunByNode), [edges, lastRunByNode]);
+  /**
+   * TASK-1114 AC-9 (OD-2) — the studio's ONE run store: the Composer's debug dock and the Test tab
+   * render this controller, so a run has one trace stream however many surfaces show it.
+   */
+  const testRun = useTestRun(definition.id);
+  const testRunView = testRun.view;
+  /**
+   * The run laid over the Composer: each step's state (a failed step reads `failed`) and the links
+   * that carried data — the current run while it has touched a step, else the latest finished one.
+   */
+  const runOverlay = useMemo(
+    () => runOverlayFromLastRuns(edges, testRun.runId !== null && testRunView.nodeOrder.length > 0 ? nodeLastRunsOf(testRunView) : lastRunByNode),
+    [edges, lastRunByNode, testRun.runId, testRunView],
+  );
   /** The composer's agent resolver — the SAME cached read `ComposerCanvas` types ports with. */
   const { agents, agentOptions } = useComposerAgents();
   /** Owner, 2026-10-05 — every surface names a step in words: the agents' display names, provided once below. */
@@ -1268,6 +1283,12 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                 </FloatingPane>
               ) : null}
             </div>
+            {/* TASK-1114 AC-9 — the bottom Debug console under the canvas, over the same run store as the Test tab. */}
+            <WorkflowDebugDock
+              controller={testRun}
+              onOpenTest={() => void setTab('test')}
+              rerunBlockedReason={!readOnly && (dirty || metadataDirty) ? 'Save your changes to re-run: a run executes the saved definition.' : null}
+            />
           </TabsContent>
 
           {visitedTabs.has('test') ? (
@@ -1282,7 +1303,7 @@ function EditorBody({ definition, etag, registryNodes }: WorkflowStudioEditorPro
                     Save your changes first — a test run executes the saved definition, not the unsaved edits on the canvas.
                   </p>
                 ) : null}
-                <TestTab definitionId={definition.id} slug={definition.slug} unsavedChanges={!readOnly && (dirty || metadataDirty)} onSave={saveForTest} />
+                <TestTab definitionId={definition.id} slug={definition.slug} controller={testRun} unsavedChanges={!readOnly && (dirty || metadataDirty)} onSave={saveForTest} />
               </div>
             </TabsContent>
           ) : null}

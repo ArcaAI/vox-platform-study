@@ -6,6 +6,12 @@
  * test is what the Test tab HANDS the composer canvas (run states, run warnings) and what the rest
  * of the surface shows as the admin trace streams in. The trace is a fake `EventSource` emitting
  * protocol-v2 envelopes; the recorder hook is replaced (its own suite covers the audio path).
+ *
+ * TASK-1114 OD-2 — the Step and Events panels were replaced by the shared Run Inspector (span tree,
+ * span detail, log console). The cases that read those panels now read the inspector: the empty /
+ * waiting states, step selection (canvas ↔ span), the event log and its search, the frozen view.
+ * Click-an-event time travel went with the Events panel; Freeze view / Step / Play still move the
+ * one cursor, and the inspector follows it.
  */
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, type ReactNode } from 'react';
@@ -202,6 +208,10 @@ function mount() {
 }
 
 const latestCanvas = () => captured.at(-1)!;
+const inspectorEmpty = () => screen.queryByText('Run a test to see its trace');
+const inspectorLoading = () => document.querySelector('[data-slot="run-inspector-loading"]');
+const spanTree = () => screen.getByRole('tree', { name: 'Run spans' });
+const logRows = () => within(screen.getByRole('region', { name: 'Log events' })).queryAllByRole('button');
 const statusBar = () => document.querySelector('[data-slot="test-status-bar"]') as HTMLElement;
 const canvasNode = (id: string) => latestCanvas().nodes.find((candidate) => candidate.id === id);
 
@@ -252,7 +262,7 @@ describe('TestTab — before a run', () => {
     const attach = screen.getByRole('button', { name: 'Attach files' });
     expect(attach.hasAttribute('disabled')).toBe(false);
     expect(screen.getByText(/Shown because the Input shape accepts Documents/)).toBeTruthy();
-    expect(screen.getByText(/Press Run test to start/)).toBeTruthy();
+    expect(inspectorEmpty()).toBeTruthy();
     expect(within(statusBar()).getByText('Not started')).toBeTruthy();
   });
 
@@ -351,14 +361,14 @@ describe('TestTab — a live run', () => {
     const url = new URL(FakeEventSource.instances[0]!.url);
     expect(url.pathname).toBe('/api/v1/admin/workflow-runs/run-1/trace/stream');
     expect(url.searchParams.get('protocol')).toBe('2');
-    // Started, nothing streamed yet: skeleton rows, not the "press Run" empty state.
-    expect(screen.getByText('Waiting for the run’s first event…')).toBeTruthy();
-    expect(screen.queryByText(/Press Run test to start/)).toBeNull();
+    // Started, nothing streamed yet: the inspector's skeleton, not its "run a test" empty state.
+    expect(inspectorLoading()).toBeTruthy();
+    expect(inspectorEmpty()).toBeNull();
     expect(within(statusBar()).getByText('Starting…')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Stop run' })).toBeTruthy();
 
     playScenario();
-    expect(screen.queryByText('Waiting for the run’s first event…')).toBeNull();
+    expect(inspectorLoading()).toBeNull();
     expect(canvasNode('t')?.runState).toBe('pending');
     expect(canvasNode('asr1')).toMatchObject({ runState: 'ok', runDurationMs: 1200 });
     expect(canvasNode('w')?.runState).toBe('running');
@@ -370,51 +380,48 @@ describe('TestTab — a live run', () => {
     expect(within(statusBar()).getByText('run-1')).toBeTruthy();
   });
 
-  it('shows the active step’s inputs as field ← source = value, including optional rendered-empty inputs, and its live output', async () => {
+  it('shows every step the run touched as a span, and a canvas click selects that step’s span', async () => {
     mount();
     await startRun();
     playScenario();
-    const step = screen.getByRole('region', { name: /Step/ });
-    expect(within(step).getByText('Draft note')).toBeTruthy();
-    expect(within(step).getByText('nodes.asr1.outputs.transcript')).toBeTruthy();
-    expect(within(step).getAllByText('“Chest pain since Tuesday.”').length).toBeGreaterThan(0);
-    expect(within(step).getByText('optional, rendered empty')).toBeTruthy();
-    expect(within(step).getByText('“S: chest pain.”')).toBeTruthy();
-    expect(within(step).getByText(/writer · v4/)).toBeTruthy();
+    expect(within(spanTree()).getByRole('treeitem', { name: /Transcribe/ })).toBeTruthy();
+    expect(within(spanTree()).getByRole('treeitem', { name: /Draft note/ })).toBeTruthy();
 
-    // Clicking another step on the flow selects it.
+    // Clicking a step on the flow selects its span (TASK-1114 AC-9 canvas ↔ span).
     fireEvent.click(screen.getByRole('button', { name: 'canvas:Transcribe' }));
-    expect(within(screen.getByRole('region', { name: /Step/ })).getByText('Transcribe')).toBeTruthy();
+    expect(within(spanTree()).getByRole('treeitem', { name: /Transcribe/ }).getAttribute('aria-selected')).toBe('true');
+    // …and selecting a span selects its step on the flow.
+    fireEvent.click(within(spanTree()).getByRole('treeitem', { name: /Draft note/ }));
+    expect(holder.api?.getState().selectedNodeId).toBe('w');
   });
 
-  it('lists every event with filters and counts, and searches', async () => {
+  it('lists the run’s events in the inspector log, and searches them', async () => {
     mount();
     await startRun();
     playScenario();
-    const events = screen.getByRole('region', { name: /Events/ });
-    expect(within(events).getAllByRole('button', { name: /^#\d+/ })).toHaveLength(12);
-    fireEvent.click(within(events).getByRole('button', { name: 'Warnings · 1' }));
-    expect(within(events).getAllByRole('button', { name: /^#\d+/ })).toHaveLength(1);
-    expect(within(events).getByText('history: Rendered empty.')).toBeTruthy();
-    fireEvent.click(within(events).getByRole('button', { name: 'Warnings · 1' }));
-    fireEvent.change(within(events).getByLabelText('Search events'), { target: { value: 'gemma' } });
-    expect(within(events).getAllByRole('button', { name: /^#\d+/ })).toHaveLength(1);
+    const all = logRows().length;
+    expect(all).toBeGreaterThan(1);
+    fireEvent.change(screen.getByLabelText('Search events'), { target: { value: 'gemma' } });
+    expect(logRows().length).toBeGreaterThanOrEqual(1);
+    expect(logRows().length).toBeLessThan(all);
   });
 
-  it('time-travels to a clicked event: flow, step and context show that moment until Back to live', async () => {
+  it('freezes the view: flow and inspector hold that moment until Back to live', async () => {
     mount();
     await startRun();
-    playScenario();
-    const events = screen.getByRole('region', { name: /Events/ });
-    fireEvent.click(within(events).getByRole('button', { name: /^#3 / }));
-    expect(screen.getByText(/Showing the state at event #3/)).toBeTruthy();
+    emit('run.started', { kind: 'workflow', slug: 'scribe', versionNumber: 7 });
+    emit('node.started', { kind: 'core.agent', label: 'Transcribe', attempt: 1 }, 'asr1');
+    fireEvent.click(screen.getByRole('button', { name: 'Freeze view' }));
+    emit('node.completed', { status: 'COMPLETED', durationMs: 1200 }, 'asr1');
+    emit('node.started', { kind: 'core.agent', label: 'Draft note', attempt: 1 }, 'w');
+    expect(screen.getByText(/Showing the state at event #2/)).toBeTruthy();
     expect(canvasNode('asr1')?.runState).toBe('running');
-    expect(canvasNode('w')?.runState).toBe('pending');
-    expect(within(events).getByText(/"type": "node.started"/)).toBeTruthy();
+    expect(within(spanTree()).queryByRole('treeitem', { name: /Draft note/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to live' }));
-    expect(screen.queryByText(/Showing the state at event #3/)).toBeNull();
+    expect(screen.queryByText(/Showing the state at event #2/)).toBeNull();
     expect(canvasNode('w')?.runState).toBe('running');
+    expect(within(spanTree()).getByRole('treeitem', { name: /Draft note/ })).toBeTruthy();
   });
 
   it('pauses the view and steps through events one at a time', async () => {
@@ -448,10 +455,11 @@ describe('TestTab — a live run', () => {
     await startRun();
     playScenario();
     expect(screen.getByText(/Viewing PHI is logged/)).toBeTruthy();
+    const context = () => screen.getByRole('region', { name: /Execution context/ });
+    expect(within(context()).getByText('Chest pain since Tuesday.')).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: 'Hide PHI' }));
-    const step = screen.getByRole('region', { name: /Step/ });
-    expect(within(step).queryByText('“Chest pain since Tuesday.”')).toBeNull();
-    expect(within(step).getAllByText('•••').length).toBeGreaterThan(0);
+    expect(within(context()).queryByText('Chest pain since Tuesday.')).toBeNull();
+    expect(within(context()).getAllByText('•••').length).toBeGreaterThan(0);
   });
 
   it('remembers the completed run for the inspector’s Last run tab', async () => {
@@ -474,7 +482,7 @@ describe('TestTab — a live run', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
     // TASK-1080 F-15 — still running until the stop lands, so Reset asks first.
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Stop and reset' }));
-    await waitFor(() => expect(screen.getByText(/Press Run test to start/)).toBeTruthy());
+    await waitFor(() => expect(inspectorEmpty()).toBeTruthy());
   });
 });
 
@@ -511,7 +519,7 @@ describe('TestTab — recording', () => {
 });
 
 describe('TestTab — E4b: time-travel visibility and announcements', () => {
-  it('keeps the Flow column sticky at xl, so the time-travelled flow stays beside the event that was clicked', async () => {
+  it('keeps the Flow column sticky at xl, so the time-travelled flow stays beside the playback controls', async () => {
     mount();
     const column = document.querySelector('[data-slot="test-flow-column"]') as HTMLElement;
     expect(column).toBeTruthy();
@@ -525,11 +533,10 @@ describe('TestTab — E4b: time-travel visibility and announcements', () => {
     await startRun();
     playScenario();
     expect(within(statusBar()).queryByRole('button', { name: 'Back to live' })).toBeNull();
-    const events = screen.getByRole('region', { name: /Events/ });
-    fireEvent.click(within(events).getByRole('button', { name: /^#3 / }));
+    fireEvent.click(screen.getByRole('button', { name: 'Freeze view' }));
 
     const back = within(statusBar()).getByRole('button', { name: 'Back to live' });
-    expect(within(statusBar()).getByText(/event #3/i)).toBeTruthy();
+    expect(within(statusBar()).getByText(/event #12/i)).toBeTruthy();
     fireEvent.click(back);
     expect(canvasNode('w')?.runState).toBe('running');
     expect(within(statusBar()).queryByRole('button', { name: 'Back to live' })).toBeNull();
@@ -661,7 +668,7 @@ describe('TestTab — TASK-1080 (lane C3a)', () => {
     expect(cancelled).toBe(0);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Stop and reset' }));
     await waitFor(() => expect(cancelled).toBe(1));
-    await waitFor(() => expect(screen.getByText(/Press Run test to start/)).toBeTruthy());
+    await waitFor(() => expect(inspectorEmpty()).toBeTruthy());
   });
 
   it('F-16 / F-18: names the view freeze for what it does, says to use synthetic data, and hides PHI by default', async () => {

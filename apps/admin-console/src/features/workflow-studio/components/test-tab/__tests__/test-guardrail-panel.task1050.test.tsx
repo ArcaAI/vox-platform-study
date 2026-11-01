@@ -1,13 +1,13 @@
 /**
  * TASK-1050 W3b round 2 — the Test tab adopts the shared guardrail trace: a Guardrail panel
- * (`RunGuardrailSummary`) that appears once the run has guardrail activity, and a guardrail badge
- * (`NodeGuardrailBadge`) on the Step panel.
+ * (`RunGuardrailSummary`) that appears once the run has guardrail activity. (TASK-1114 OD-2: the Step
+ * panel and its guardrail badge were replaced by the Run Inspector, whose guardrail spans carry the
+ * per-step verdicts; the paused-on-hold statement stays here, in the panel.)
  */
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { foldRunEvents } from '@/shared/sandbox/api/run-fold';
 import type { RunEvent } from '@/shared/sandbox/api/run-protocol';
-import { StepPanel } from '../step-panel';
 import { TestGuardrailPanel } from '../test-guardrail-panel';
 
 afterEach(cleanup);
@@ -54,13 +54,5 @@ describe('TestGuardrailPanel', () => {
     expect(screen.getByRole('region', { name: 'Guardrail' })).toBeDefined();
     expect(screen.getByText(/paused at note on a guardrail hold/i)).toBeDefined();
     expect(screen.getAllByText('Warned').length).toBeGreaterThan(0);
-  });
-});
-
-describe('StepPanel guardrail badge', () => {
-  it('badges a step paused on a guardrail hold', () => {
-    const view = foldRunEvents([started, nodeStarted, warn, paused]);
-    render(<StepPanel node={{ id: 'n_note', type: 'core.agent', label: 'Note' }} run={view.nodes.n_note} hidePhi={false} live />);
-    expect(screen.getByText('Paused on guardrail')).toBeDefined();
   });
 });
