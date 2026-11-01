@@ -263,6 +263,24 @@ export type {
 /** ASR degradation vocabulary (TASK-1048): the runtime `degraded` reasons and the status-frame guard. */
 export { ASR_RUNTIME_DEGRADED_REASONS, isSttDegradedStatus } from './types';
 
+/** Exclusive capture lock / stop is final (TASK-1105): the 409 codes and bodies, the capture events, the takeover close frame. */
+export {
+  CAPTURE_HOLDER_CREDENTIAL_CLASSES,
+  CAPTURE_LIFECYCLE_EVENT_TYPES,
+  CAPTURE_LOCK_ERROR_CODES,
+  CAPTURE_TAKEN_OVER_CLOSE_CODE,
+  CAPTURE_TAKEN_OVER_CLOSE_REASON,
+} from './types';
+export type {
+  CaptureHeldConflictBody,
+  CaptureHeldHolder,
+  CaptureHolderCredentialClass,
+  CaptureLifecycleEventType,
+  CaptureLockErrorCode,
+  ConsultationCaptureView,
+  StopFinalConflictBody,
+} from './types';
+
 /** Capture groups (TASK-1100): speaker roles, the `clock` frame, the per-mic member echo and the group refusal codes. */
 export {
   CAPTURE_GROUP_ERROR_CODES,

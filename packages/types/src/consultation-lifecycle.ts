@@ -175,8 +175,28 @@ export const LIFECYCLE_EVENT_TYPES = [
   'approved',
   'closed',
   'reopened',
+  // TASK-1105 — capture ownership (exclusive capture lock), see CAPTURE_LIFECYCLE_EVENT_TYPES.
+  'capture_taken_over',
+  'capture_released',
 ] as const;
 export type LifecycleEventType = (typeof LIFECYCLE_EVENT_TYPES)[number];
+
+/**
+ * TASK-1105 — the capture-ownership events, published only while the tenant's
+ * `consultation.capture.exclusive` is on. State-only like every lifecycle frame: they carry no
+ * session id, user id or holder detail beyond the consultation (read `captureHeld` on the frame,
+ * or `capture` on `GET consultations/:id`).
+ *
+ * - `capture_taken_over` — a `start { takeover: true }` claimed the capture from another live
+ *   holder (AC-4). Published even when the status did not change (RECORDING → RECORDING).
+ * - `capture_released` — the lease was released (AC-8) where no `stopped` / `closed` / `approved`
+ *   frame already says so (e.g. the holder's WS session finalized).
+ *
+ * Never delivered to webhooks (owner PB-2): the webhook egress allow-list is its own copy of the
+ * pre-TASK-1105 names (`webhook-delivery.processor.ts`) and must not gain these two.
+ */
+export const CAPTURE_LIFECYCLE_EVENT_TYPES = ['capture_taken_over', 'capture_released'] as const satisfies readonly LifecycleEventType[];
+export type CaptureLifecycleEventType = (typeof CAPTURE_LIFECYCLE_EVENT_TYPES)[number];
 
 export interface LifecycleEvent {
   type: LifecycleEventType;
@@ -186,6 +206,12 @@ export interface LifecycleEvent {
   processingReason?: string;
   closedReason?: ConsultationClosedReason;
   encounterSeq?: number;
+  /**
+   * TASK-1105 (AC-9) — whether a live capture lease is held on the consultation. Present ONLY while
+   * the tenant's `consultation.capture.exclusive` is on; absent otherwise (the frame is then
+   * byte-identical to the pre-TASK-1105 one).
+   */
+  captureHeld?: boolean;
   version: number;
   at: string;
   seq: number;
@@ -205,6 +231,8 @@ export interface CaptureState {
   captureGroupId?: string;
   recording: boolean;
   paused: boolean;
+  /** TASK-1105 (AC-9) — as on {@link LifecycleEvent.captureHeld}: present only while exclusive capture is on. */
+  captureHeld?: boolean;
   version: number;
   updatedAt: string;
 }
@@ -254,7 +282,97 @@ export interface ConsultationLifecycleFields {
   approval: ApprovalSummary | null;
   recordable?: boolean;
   encounterAppended?: boolean;
+  /**
+   * TASK-1105 (AC-9) — the capture lease as the caller may see it, so a tab that opens late can
+   * render "recording active in another window" without waiting for a frame. Present only while
+   * the tenant's `consultation.capture.exclusive` is on.
+   */
+  capture?: ConsultationCaptureView;
 }
+
+// ── Exclusive capture lock / stop is final (TASK-1105) ─────────────────────────────────────
+
+/**
+ * The 409s of the exclusive capture lock (setting `consultation.capture.exclusive`) and of
+ * "stop is final" (setting `consultation.capture.stopIsFinal`). Both tenant-scoped, default off;
+ * only `start` (and its deprecated `recording/start` alias) answers them.
+ *
+ * | Code | When | Body |
+ * |---|---|---|
+ * | `CONSULTATION_CAPTURE_HELD` | `start` while another live holder (another session / capture group, or — for a start with no `sessionId` — another principal) holds the lease, without `takeover: true` | {@link CaptureHeldConflictBody} |
+ * | `CONSULTATION_STOP_FINAL` | `start` on a STOPPED consultation with no staged next encounter | {@link StopFinalConflictBody} |
+ *
+ * A consultation of another tenant stays 404; a holder is never computed for it.
+ */
+export const CAPTURE_LOCK_ERROR_CODES = {
+  CONSULTATION_CAPTURE_HELD: 'CONSULTATION_CAPTURE_HELD',
+  CONSULTATION_STOP_FINAL: 'CONSULTATION_STOP_FINAL',
+} as const;
+export type CaptureLockErrorCode = (typeof CAPTURE_LOCK_ERROR_CODES)[keyof typeof CAPTURE_LOCK_ERROR_CODES];
+
+/**
+ * Which kind of credential holds the capture (owner PB-1: the clinical credential-class
+ * vocabulary, `ClinicalCredentialClass` in `@arcaai/applications`, not a second spelling).
+ */
+export const CAPTURE_HOLDER_CREDENTIAL_CLASSES = ['jwt', 'service-account', 'api-key'] as const;
+export type CaptureHolderCredentialClass = (typeof CAPTURE_HOLDER_CREDENTIAL_CLASSES)[number];
+
+/**
+ * TASK-1105 (AC-3) — who holds the capture, as a refused caller may learn it. An ALLOW-LIST: no
+ * session id, capture-group id, user id, name, device or any PHI ever appears here. Serialise it
+ * by picking {@link CAPTURE_HELD_HOLDER_KEYS}, never by spreading a lease record.
+ */
+export interface CaptureHeldHolder {
+  /** ISO-8601 — when the holder first claimed the lease. */
+  heldSince: string;
+  /** ISO-8601 — when the lease lapses unless renewed. `null` when the holder was DERIVED from a live binding because Redis was unavailable (AC-10). */
+  leaseExpiresAt: string | null;
+  /** `null` when the holder was derived (AC-10) and its credential is not known. */
+  credentialClass: CaptureHolderCredentialClass | null;
+  /** `true` iff the caller's credential principal (class AND principal id) is the holder's (AC-6, AC-11). */
+  heldByCaller: boolean;
+  /** The consultation's status at the refusal. */
+  status: ConsultationStatus;
+}
+
+/** The exact key set of {@link CaptureHeldHolder}, in wire order. */
+export const CAPTURE_HELD_HOLDER_KEYS = [
+  'heldSince',
+  'leaseExpiresAt',
+  'credentialClass',
+  'heldByCaller',
+  'status',
+] as const satisfies readonly (keyof CaptureHeldHolder)[];
+
+/** 409 body of a `start` refused by the lease. Retry with `takeover: true` to take the capture over. */
+export interface CaptureHeldConflictBody {
+  code: typeof CAPTURE_LOCK_ERROR_CODES.CONSULTATION_CAPTURE_HELD;
+  message: string;
+  holder: CaptureHeldHolder;
+}
+
+/** 409 body of a `start` refused because stop is final. `open` the consultation (next encounter) or `reopen` it. */
+export interface StopFinalConflictBody {
+  code: typeof CAPTURE_LOCK_ERROR_CODES.CONSULTATION_STOP_FINAL;
+  message: string;
+  status: 'STOPPED';
+}
+
+/** `ConsultationLifecycleFields.capture` — the lease as seen by the reader. Optional fields are absent when `held` is false. */
+export interface ConsultationCaptureView {
+  held: boolean;
+  heldSince?: string;
+  leaseExpiresAt?: string;
+  heldByCaller?: boolean;
+}
+
+/**
+ * The STT WebSocket close a session receives when its capture was TAKEN OVER (`start` with
+ * `takeover: true` by another session, or a renew that found the lease held by another holder).
+ * Same code as any supersede (4409); the reason tells a takeover apart from a plain re-bind.
+ */
+export const CAPTURE_TAKEN_OVER_CLOSE_CODE = 4409;
+export const CAPTURE_TAKEN_OVER_CLOSE_REASON = 'CAPTURE_TAKEN_OVER';
 
 // ── Feedback ────────────────────────────────────────────────────────────────────────────────
 

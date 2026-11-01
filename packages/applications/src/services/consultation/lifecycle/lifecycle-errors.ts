@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { BusinessException } from '@arcaai/exceptions';
-import { CAPTURE_GROUP_ERROR_CODES } from '@arcaai/types';
+import { CAPTURE_GROUP_ERROR_CODES, CAPTURE_HELD_HOLDER_KEYS, CAPTURE_LOCK_ERROR_CODES, type CaptureHeldHolder } from '@arcaai/types';
 import {
   ConsultationLifecycleErrorCode,
   type ConsultationEntity,
@@ -27,11 +27,41 @@ export const LifecycleConflictCode = {
   STT_SESSION_NOT_ACTIVE: 'STT_SESSION_NOT_ACTIVE',
   /** TASK-1050 — `start` on a consultation in a guardrail hold: resume the hold first. */
   GUARDRAIL_HOLD: 'GUARDRAIL_HOLD',
+  /**
+   * TASK-1105 (AC-2, AC-6) — `start` while another live holder holds the capture lease
+   * (`consultation.capture.exclusive` on). Body: `{ code, message, holder }`, see {@link captureHeldConflict}.
+   */
+  CONSULTATION_CAPTURE_HELD: CAPTURE_LOCK_ERROR_CODES.CONSULTATION_CAPTURE_HELD,
+  /**
+   * TASK-1105 (AC-13) — `start` on a STOPPED consultation with no staged next encounter
+   * (`consultation.capture.stopIsFinal` on). Body: `{ code, message, status: 'STOPPED' }`, see {@link stopFinalConflict}.
+   */
+  CONSULTATION_STOP_FINAL: CAPTURE_LOCK_ERROR_CODES.CONSULTATION_STOP_FINAL,
 } as const;
 export type LifecycleConflictCode = (typeof LifecycleConflictCode)[keyof typeof LifecycleConflictCode];
 
 export function lifecycleConflict(code: LifecycleConflictCode, message: string, details: Record<string, unknown> = {}): ConflictException {
   return new ConflictException({ code, message, ...details });
+}
+
+export const CAPTURE_HELD_MESSAGE = 'Capture is held by another live session. Retry with takeover: true to take it over.';
+
+export const STOP_FINAL_MESSAGE =
+  'Capture was stopped and is final for this encounter. Open the consultation again to start a new encounter, or reopen it.';
+
+/**
+ * TASK-1105 — the 409 `CONSULTATION_CAPTURE_HELD`. The holder is rebuilt from
+ * `CAPTURE_HELD_HOLDER_KEYS` (AC-3): whatever record is handed in, no session id, group id or
+ * principal id reaches the wire.
+ */
+export function captureHeldConflict(holder: CaptureHeldHolder): ConflictException {
+  const allowed = Object.fromEntries(CAPTURE_HELD_HOLDER_KEYS.map((key) => [key, holder[key]])) as unknown as CaptureHeldHolder;
+  return lifecycleConflict(LifecycleConflictCode.CONSULTATION_CAPTURE_HELD, CAPTURE_HELD_MESSAGE, { holder: allowed });
+}
+
+/** TASK-1105 — the 409 `CONSULTATION_STOP_FINAL`; `open` (next encounter) and `reopen` stay the way back. */
+export function stopFinalConflict(): ConflictException {
+  return lifecycleConflict(LifecycleConflictCode.CONSULTATION_STOP_FINAL, STOP_FINAL_MESSAGE, { status: 'STOPPED' });
 }
 
 /**

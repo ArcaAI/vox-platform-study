@@ -49,6 +49,25 @@ export type {
 } from '@arcaai/types';
 export type { ConsultationStatus as ConsultationLifecycleStatus } from '@arcaai/types';
 
+// Exclusive capture lock / stop is final (TASK-1105). Both are tenant settings, default off
+// (`consultation.capture.exclusive`, `consultation.capture.stopIsFinal`); only `start` is refused.
+export {
+  CAPTURE_HOLDER_CREDENTIAL_CLASSES,
+  CAPTURE_LIFECYCLE_EVENT_TYPES,
+  CAPTURE_LOCK_ERROR_CODES,
+  CAPTURE_TAKEN_OVER_CLOSE_CODE,
+  CAPTURE_TAKEN_OVER_CLOSE_REASON,
+} from '@arcaai/types';
+export type {
+  CaptureHeldConflictBody,
+  CaptureHeldHolder,
+  CaptureHolderCredentialClass,
+  CaptureLifecycleEventType,
+  CaptureLockErrorCode,
+  ConsultationCaptureView,
+  StopFinalConflictBody,
+} from '@arcaai/types';
+
 /**
  * What `approve` / `close` / `reopen` return: the consultation as the gateway now holds it.
  * Read {@link ConsultationState.version} for the next `If-Match`.
@@ -75,6 +94,13 @@ export interface StartCaptureOptions extends ConsultationHandleCallOptions {
   agentSlug?: string;
   /** The SPOKEN language for this session; defaults to the consultation's declared one. */
   language?: string;
+  /**
+   * TASK-1105 — take the capture over from another live session (or capture group) holding the
+   * consultation's exclusive capture lease. Without it such a start is refused with 409
+   * `CONSULTATION_CAPTURE_HELD` (its body's `holder` says who holds it, with no ids). The old
+   * session is finalized, not discarded, and its socket closes 4409 `CAPTURE_TAKEN_OVER`.
+   */
+  takeover?: boolean;
 }
 
 /** Options for {@link ConsultationHandle.stop}. */

@@ -66,6 +66,9 @@ describe('consultation lifecycle vocabulary', () => {
       'approved',
       'closed',
       'reopened',
+      // TASK-1105 — the two state-only capture-ownership events (exclusive capture lock).
+      'capture_taken_over',
+      'capture_released',
     ]);
   });
 
