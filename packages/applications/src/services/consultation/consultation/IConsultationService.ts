@@ -1,6 +1,7 @@
 import { ConsultationProcessing, ConsultationStatus } from '@arcaai/domains';
 import type { ClinicalCaller } from '../summary/clinician-attribution';
 import type { StartCaptureGroup } from '../lifecycle/IConsultationLifecycleService';
+import type { CapturePrincipal } from '../capture-lock/consultation-capture-lock.interface';
 import {
   OpenConsultationRequest,
   UpdateConsultationRequest,
@@ -25,6 +26,11 @@ export interface StartRecordingOptions {
   supersedeByDurableBinding?: boolean;
   /** TASK-1100 — the capture group the session belongs to, when it declared one: the supersede then spares its siblings. */
   captureGroup?: StartCaptureGroup;
+  /**
+   * TASK-1105 (OD-4) — the credential principal starting the capture, for the exclusive-capture
+   * guard. The deprecated alias carries no `takeover`: a held capture answers it 409.
+   */
+  capturePrincipal?: CapturePrincipal;
 }
 
 /**

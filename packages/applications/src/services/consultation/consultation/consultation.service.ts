@@ -2660,6 +2660,8 @@ export class ConsultationService extends BaseService implements IConsultationSer
       sttSessionId: options.sttSessionId,
       supersedeByDurableBinding: options.supersedeByDurableBinding,
       ...(options.captureGroup ? { captureGroup: options.captureGroup } : {}),
+      // TASK-1105 — the exclusive-capture guard compares the credential principal (OD-4); no takeover on the alias.
+      ...(options.capturePrincipal ? { capturePrincipal: options.capturePrincipal } : {}),
     });
     return this.respond(await this.findOwned(id), false);
   }

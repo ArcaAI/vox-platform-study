@@ -1,7 +1,15 @@
 import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ClsService } from 'nestjs-cls';
-import { CAPTURE_GROUP_MAX_MICROPHONES_CEILING, isGuardrailHoldReason, type CaptureState, type StopResult } from '@arcaai/types';
+import {
+  CAPTURE_GROUP_MAX_MICROPHONES_CEILING,
+  isGuardrailHoldReason,
+  type CaptureHeldHolder,
+  type CaptureState,
+  type ConsultationCaptureView,
+  type LifecycleEventType,
+  type StopResult,
+} from '@arcaai/types';
 import {
   ConsultationClosedReason,
   ConsultationEncounterRepository,
@@ -22,6 +30,7 @@ import { IRedisCacheService } from '../../baseServices/redis';
 import { HarnessAuditService } from '../../harness-audit';
 import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
 import {
+  CONSULTATION_CAPTURE_STOP_IS_FINAL_KEY,
   CONSULTATION_REOPEN_ALLOW_CLOSED_COMPLETE_KEY,
   CONSULTATION_STOP_FINAL_TRANSCRIPT_TIMEOUT_KEY,
 } from '../../settings-registry/descriptors/consultation-lifecycle.descriptors';
@@ -34,7 +43,22 @@ import { StreamingSessionService } from '../../stt/streaming/streamingSession.se
 import type { IStreamingSessionService } from '../../stt/streaming/IStreamingSessionService';
 import { ConsultationDtoMapper } from '../consultation/consultation.dto.mapper';
 import type { ConsultationResponse } from '../consultation/dto/consultation.response';
-import { STT_SESSION_SUPERSEDED_EVENT, type SttSessionSupersededEvent } from '../consultation/stt-session-superseded.event';
+import {
+  STT_SESSION_SUPERSEDED_EVENT,
+  STT_SESSION_TAKEOVER_REASON,
+  type SttSessionSupersededEvent,
+} from '../consultation/stt-session-superseded.event';
+import { toCaptureHeldHolder, toCaptureView } from '../capture-lock/capture-holder';
+import {
+  IConsultationCaptureLockServiceToken,
+  isSameCapturePrincipal,
+  type CaptureClaimant,
+  type CaptureLease,
+  type CaptureLockTarget,
+  type CapturePrincipal,
+  type IConsultationCaptureLockService,
+} from '../capture-lock/consultation-capture-lock.interface';
+import type { ClinicalCredentialClass } from '../summary/clinician-attribution';
 import { ConsultationPipelineEvent, type EncounterStoppedPayload } from '../events/consultation.events';
 import { ITranscriptRecordService, ITranscriptRecordServiceToken } from '../transcript-record/ITranscriptRecordService';
 import { TRANSCRIPT_RECORD_MARKER_TTL_SECONDS, encounterStoppedRedisKey } from '../transcript-record/transcript-record.keys';
@@ -43,7 +67,7 @@ import { pendingEncounterSeq, readPendingEncounter } from '../consultation/open-
 import { IConsentGrantService } from '../../consent/IConsentGrantService';
 import { ISummaryTriggerService, TRANSCRIPT_READY_REASON } from '../summary-trigger/summary-trigger';
 import { resolveAttributedActor } from './attributed-actor';
-import { guardrailHoldPausedCapture, toCaptureState, withGuardrailHoldPausedCapture } from './capture-state';
+import { guardrailHoldPausedCapture, toCaptureState, withCaptureHeld, withGuardrailHoldPausedCapture } from './capture-state';
 import { ConsultationApprovalService, toSignerCaller, type ApproveOptions } from './consultation-approval.service';
 import { ConsultationLifecycleGate } from './consultation-lifecycle.gate';
 import {
@@ -52,7 +76,15 @@ import {
   type StartCaptureGroup,
   type StartCaptureOptions,
 } from './IConsultationLifecycleService';
-import { LifecycleBadRequestCode, LifecycleConflictCode, applyLifecycleTransition, lifecycleBadRequest, lifecycleConflict } from './lifecycle-errors';
+import {
+  LifecycleBadRequestCode,
+  LifecycleConflictCode,
+  applyLifecycleTransition,
+  captureHeldConflict,
+  lifecycleBadRequest,
+  lifecycleConflict,
+  stopFinalConflict,
+} from './lifecycle-errors';
 import { ConsultationLifecycleEventPublisher, type LifecycleSubject } from './lifecycle-event.publisher';
 
 /**
@@ -62,6 +94,26 @@ import { ConsultationLifecycleEventPublisher, type LifecycleSubject } from './li
 const STOP_FINAL_TRANSCRIPT_TIMEOUT_FALLBACK_SECONDS = 30;
 
 type ControlAction = 'finalize' | 'pause' | 'resume';
+
+/**
+ * TASK-1105 — what the exclusive-capture guard decided for one `start` (absent while the tenant's
+ * `consultation.capture.exclusive` is off).
+ */
+interface CaptureDecision {
+  /** `captureHeld` for the answer and the frames. */
+  held: boolean;
+  /** This start CREATED the lease (`acquired`): a failure after the claim undoes it. */
+  created: boolean;
+  /** OD-5 — the live holder this start took the capture from. */
+  takenOver?: CaptureLease;
+}
+
+/** The STREAMING job row's `metaData.owner` (`STREAM_SESSION_OWNER_KEY`, TASK-1042) as a credential class. */
+const OWNER_CREDENTIAL_CLASS: Readonly<Record<string, ClinicalCredentialClass>> = {
+  user: 'jwt',
+  apiKey: 'api-key',
+  serviceAccount: 'service-account',
+};
 
 /**
  * The consultation lifecycle commands — WHERE the consultation is (`status`, the matrix in
@@ -123,6 +175,8 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     // TASK-1101 (AC-4) — a MANUAL-mode stop settles IDLE + TRANSCRIPT_READY ("transcript ready, no
     // note yet"). Unwired ⇒ the pre-1101 restore (no reason).
     @Optional() @Inject(ISummaryTriggerService) private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual'>,
+    // TASK-1105 — the exclusive capture lease. Unwired ⇒ exclusive capture is off (today's behaviour).
+    @Optional() @Inject(IConsultationCaptureLockServiceToken) private readonly captureLock?: IConsultationCaptureLockService,
   ) {
     super();
   }
@@ -164,34 +218,232 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       await this.assertSttSessionLive(consultation, options.sttSessionId);
     }
 
-    consultation = await this.appendStagedEncounter(consultation);
+    // TASK-1105 — both opt-in guards run here, BEFORE the staged encounter and its consent are
+    // written: a refused start leaves nothing behind (AC-2, AC-13).
+    await this.assertStopNotFinal(consultation);
+    const capture = await this.claimCapture(consultation, sessionIds, options);
+    const captureHeld = capture?.held;
 
-    const from = consultation.status;
-    const changed = applyLifecycleTransition(consultation, ConsultationStatus.RECORDING, this.actor(), 'start');
-    // TASK-1072 — capture runs again: a guardrail hold's "I paused this" no longer holds.
-    if (changed && guardrailHoldPausedCapture(consultation.metadata)) {
-      consultation.metadata = withGuardrailHoldPausedCapture(consultation.metadata, false) as ConsultationEntity['metadata'];
-    }
-    const current = changed ? await this.persist(consultation, consultation.version) : consultation;
-    await this.consultationRepository.touchActivity(consultationId);
+    try {
+      consultation = await this.appendStagedEncounter(consultation, captureHeld);
 
-    if (changed && from === ConsultationStatus.STOPPED) {
-      await this.continueCurrentEncounter(current);
+      const from = consultation.status;
+      const changed = applyLifecycleTransition(consultation, ConsultationStatus.RECORDING, this.actor(), 'start');
+      // TASK-1072 — capture runs again: a guardrail hold's "I paused this" no longer holds.
+      if (changed && guardrailHoldPausedCapture(consultation.metadata)) {
+        consultation.metadata = withGuardrailHoldPausedCapture(consultation.metadata, false) as ConsultationEntity['metadata'];
+      }
+      const current = changed ? await this.persist(consultation, consultation.version) : consultation;
+      await this.consultationRepository.touchActivity(consultationId);
+
+      if (changed && from === ConsultationStatus.STOPPED) {
+        await this.continueCurrentEncounter(current);
+      }
+      if (changed && from === ConsultationStatus.PAUSED) {
+        await this.sendControl(await this.liveBoundSessions(consultation), 'resume', consultationId);
+      }
+      // Each stamp never throws, and the members' rows are independent.
+      await Promise.all(sessionIds.map((sessionId) => this.stampRecordingOffset(consultation, sessionId)));
+      await this.stampEncounterRecordingStart(consultation);
+      // OD-5 — the taken-over holder is finalized through the ordinary supersede, with its reason,
+      // whether or not the durable supersede runs; that one then skips what was announced here.
+      const announced = capture?.takenOver ? this.announceTakeover(consultation, capture.takenOver, sessionIds) : new Set<string>();
+      if (sessionIds.length > 0 && options.supersedeByDurableBinding) {
+        await this.supersedeByDurableBinding(consultation, sessionIds, options.captureGroup, announced);
+      }
+      if (changed) {
+        await this.publishFrame(current, 'started', undefined, captureHeld);
+      }
+      if (capture?.takenOver) {
+        await this.events.publish(current, 'capture_taken_over', { captureHeld: true });
+        this.events.auditCaptureTakeover(current, { sessionIds, replacedSessionIds: capture.takenOver.sessionIds });
+      }
+      if (!grouped) return withCaptureHeld(toCaptureState(current, options.sttSessionId), captureHeld);
+      return withCaptureHeld({ ...toCaptureState(current), sessionIds, captureGroupId: options.captureGroup?.captureGroupId }, captureHeld);
+    } catch (error) {
+      if (capture?.created) await this.releaseCapture(this.captureTarget(consultation), { sessionIds });
+      throw error;
     }
-    if (changed && from === ConsultationStatus.PAUSED) {
-      await this.sendControl(await this.liveBoundSessions(consultation), 'resume', consultationId);
+  }
+
+  // ── exclusive capture / stop is final (TASK-1105) ──────────────────────────────────────────
+
+  /** AC-13 — `consultation.capture.stopIsFinal`: STOPPED with no staged next encounter cannot be started. */
+  private async assertStopNotFinal(consultation: ConsultationEntity): Promise<void> {
+    if (consultation.status !== ConsultationStatus.STOPPED || readPendingEncounter(consultation.metadata)) return;
+    if ((await this.readSetting(CONSULTATION_CAPTURE_STOP_IS_FINAL_KEY, consultation)) === true) {
+      throw stopFinalConflict();
     }
-    // Each stamp never throws, and the members' rows are independent.
-    await Promise.all(sessionIds.map((sessionId) => this.stampRecordingOffset(consultation, sessionId)));
-    await this.stampEncounterRecordingStart(consultation);
-    if (sessionIds.length > 0 && options.supersedeByDurableBinding) {
-      await this.supersedeByDurableBinding(consultation, sessionIds, options.captureGroup);
+  }
+
+  /**
+   * The exclusive-capture guard of `start` (AC-2..AC-7, AC-10, OD-4, OD-5, PB-3). `undefined` while
+   * the tenant's `consultation.capture.exclusive` is off. Throws 409 `CONSULTATION_CAPTURE_HELD`.
+   */
+  private async claimCapture(
+    consultation: ConsultationEntity,
+    sessionIds: string[],
+    options: StartCaptureOptions,
+  ): Promise<CaptureDecision | undefined> {
+    if (!this.captureLock) return undefined;
+    if (!(await this.captureLock.resolvePolicy(consultation.tenantId)).exclusive) return undefined;
+    const target = this.captureTarget(consultation);
+    const principal = this.capturePrincipalOf(options);
+
+    if (sessionIds.length === 0) {
+      // OD-4 — nothing to claim with: only the holder's own principal may resume the held capture.
+      const peeked = await this.captureLock.peek(target);
+      if (peeked.outcome === 'held') {
+        if (isSameCapturePrincipal(peeked.lease.principal, principal)) return { held: true, created: false };
+        throw captureHeldConflict(toCaptureHeldHolder(peeked.lease, principal, consultation.status));
+      }
+      if (peeked.outcome === 'unavailable') await this.assertNoLiveCompetitor(consultation, { sessionIds, principal });
+      return { held: false, created: false };
     }
-    if (changed) {
-      await this.events.publish(current, 'started');
+
+    const captureGroupId = options.captureGroup?.captureGroupId;
+    const claimant: CaptureClaimant = { sessionIds, ...(captureGroupId ? { captureGroupId } : {}), principal };
+    const claimed = await this.captureLock.claim(target, claimant, { takeover: options.takeover === true });
+    switch (claimed.outcome) {
+      case 'held':
+        throw captureHeldConflict(toCaptureHeldHolder(claimed.holder, principal, consultation.status));
+      case 'joined':
+        return { held: true, created: false };
+      case 'taken_over':
+        return { held: true, created: false, takenOver: claimed.replaced };
+      case 'acquired':
+        // OD-1 / PB-3 — a NEW lease still respects a live competitor the lease does not know about
+        // (a flush, a failover): undo it and refuse.
+        try {
+          await this.assertNoLiveCompetitor(consultation, claimant);
+        } catch (error) {
+          await this.releaseCapture(target, { sessionIds });
+          throw error;
+        }
+        return { held: true, created: true };
+      case 'unavailable':
+        // AC-10 — Redis down: the durable check alone decides; there is no lease to undo.
+        await this.assertNoLiveCompetitor(consultation, claimant);
+        return { held: true, created: false };
     }
-    if (!grouped) return toCaptureState(current, options.sttSessionId);
-    return { ...toCaptureState(current), sessionIds, captureGroupId: options.captureGroup?.captureGroupId };
+  }
+
+  /**
+   * AC-10 / PB-3 — the DERIVED check: refuse when a bound STREAMING session apps/stt REPORTS active
+   * belongs to another holder (not one of the claimant's sessions, not a sibling of its group) AND
+   * another principal (or one the row does not name). A binding it cannot read or verify is not a
+   * known-live competitor.
+   */
+  private async assertNoLiveCompetitor(
+    consultation: ConsultationEntity,
+    claimant: { sessionIds: readonly string[]; captureGroupId?: string; principal: CapturePrincipal },
+  ): Promise<void> {
+    if (!this.transcriptionJobs) return;
+    let rows: Array<{ streamSessionId?: string | null; createdAt: Date; metaData?: unknown }>;
+    try {
+      rows = (await this.transcriptionJobs.findAll({
+        // STREAMING rows carry no transcript ciphertext, so this read decrypts nothing.
+        filters: { consultationId: consultation.id, jobType: TranscriptionJobType.STREAMING, completedAt: null } as never,
+        sort: [{ createdAt: 'desc' }],
+      })) as Array<{ streamSessionId?: string | null; createdAt: Date; metaData?: unknown }>;
+    } catch {
+      return;
+    }
+    const mine = new Set(claimant.sessionIds);
+    const others = rows.filter((row) => {
+      if (!row.streamSessionId || mine.has(row.streamSessionId)) return false;
+      const group = (row.metaData as { captureGroupId?: unknown } | null | undefined)?.captureGroupId;
+      return !(claimant.captureGroupId && group === claimant.captureGroupId);
+    });
+    const active = new Set(await this.verifiedActiveSessions(consultation, [...new Set(others.map((row) => row.streamSessionId as string))]));
+    for (const row of others) {
+      if (!active.has(row.streamSessionId as string)) continue;
+      const owner = this.ownerPrincipalOf(row.metaData);
+      if (owner && isSameCapturePrincipal(owner, claimant.principal)) continue;
+      const holder: CaptureHeldHolder = {
+        heldSince: new Date(row.createdAt).toISOString(),
+        leaseExpiresAt: null,
+        credentialClass: owner?.credentialClass ?? null,
+        heldByCaller: false,
+        status: consultation.status,
+      };
+      throw captureHeldConflict(holder);
+    }
+  }
+
+  private ownerPrincipalOf(metaData: unknown): CapturePrincipal | null {
+    const owner = (metaData as { owner?: { type?: unknown; id?: unknown } } | null | undefined)?.owner;
+    const credentialClass = typeof owner?.type === 'string' ? OWNER_CREDENTIAL_CLASS[owner.type] : undefined;
+    return credentialClass && typeof owner?.id === 'string' && owner.id ? { credentialClass, principalId: owner.id } : null;
+  }
+
+  /** OD-5 — announce each session of the taken-over holder as superseded (reason `takeover`). Never throws. */
+  private announceTakeover(consultation: ConsultationEntity, replaced: CaptureLease, sessionIds: string[]): Set<string> {
+    const announced = new Set<string>();
+    for (const supersededSessionId of replaced.sessionIds) {
+      if (sessionIds.includes(supersededSessionId)) continue;
+      announced.add(supersededSessionId);
+      this.emitSuperseded({
+        tenantId: consultation.tenantId,
+        consultationId: consultation.id,
+        supersededSessionId,
+        supersedingSessionId: sessionIds[0],
+        reason: STT_SESSION_TAKEOVER_REASON,
+      });
+    }
+    return announced;
+  }
+
+  /** OD-4 — the credential that starts the capture: the controller's, else the request's. */
+  private capturePrincipalOf(options: StartCaptureOptions): CapturePrincipal {
+    if (options.capturePrincipal) return options.capturePrincipal;
+    const serviceAccount = this.clsService.get('serviceAccount') as { id?: string } | undefined;
+    if (serviceAccount?.id) return { credentialClass: 'service-account', principalId: serviceAccount.id };
+    const apiKey = this.clsService.get('apiKey') as { id?: string } | undefined;
+    if (apiKey?.id) return { credentialClass: 'api-key', principalId: apiKey.id };
+    return { credentialClass: 'jwt', principalId: this.requestUserId() ?? '' };
+  }
+
+  private captureTarget(consultation: ConsultationEntity): CaptureLockTarget {
+    return { tenantId: consultation.tenantId, consultationId: consultation.id };
+  }
+
+  /** Whether exclusive capture is on for this consultation's tenant (unwired lock ⇒ off). */
+  private async captureExclusive(tenantId: string): Promise<boolean> {
+    if (!this.captureLock) return false;
+    return (await this.captureLock.resolvePolicy(tenantId)).exclusive;
+  }
+
+  /** AC-8 — release (all, or the named members). Never throws: an unreleased lease lapses on its TTL. */
+  private async releaseCapture(target: CaptureLockTarget, scope?: { sessionIds: readonly string[] }): Promise<void> {
+    if (!this.captureLock) return;
+    const released = scope ? await this.captureLock.release(target, scope) : await this.captureLock.release(target);
+    if (released.outcome === 'unavailable') {
+      this.logger.warn({
+        message: 'Capture lease not released — it lapses on its TTL',
+        consultationId: target.consultationId,
+        reason: released.reason,
+      });
+    }
+  }
+
+  /** A lifecycle frame, with `captureHeld` only when exclusive capture decided one (AC-9). */
+  private publishFrame(
+    subject: LifecycleSubject,
+    type: LifecycleEventType,
+    extras: { userId?: string; noticeId?: string } | undefined,
+    captureHeld: boolean | undefined,
+  ): Promise<unknown> {
+    const merged = captureHeld === undefined ? extras : { ...(extras ?? {}), captureHeld };
+    return merged === undefined ? this.events.publish(subject, type) : this.events.publish(subject, type, merged);
+  }
+
+  async captureView(consultationId: string, options: { capturePrincipal?: CapturePrincipal } = {}): Promise<ConsultationCaptureView | undefined> {
+    const consultation = await this.load(consultationId);
+    if (!this.captureLock || !(await this.captureExclusive(consultation.tenantId))) return undefined;
+    const peeked = await this.captureLock.peek(this.captureTarget(consultation));
+    if (peeked.outcome === 'unavailable') return undefined;
+    return toCaptureView(peeked.outcome === 'held' ? peeked.lease : null, options.capturePrincipal ?? this.capturePrincipalOf({}));
   }
 
   /**
@@ -252,7 +504,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
    * consent write that fails leaves no encounter without its record, and the start is retryable.
    * Unwired encounter service ⇒ the marker is left alone and the current encounter records.
    */
-  private async appendStagedEncounter(consultation: ConsultationEntity): Promise<ConsultationEntity> {
+  private async appendStagedEncounter(consultation: ConsultationEntity, captureHeld?: boolean): Promise<ConsultationEntity> {
     const staged = readPendingEncounter(consultation.metadata);
     if (!staged) return consultation;
     if (consultation.status !== ConsultationStatus.OPEN && consultation.status !== ConsultationStatus.STOPPED) return consultation;
@@ -274,7 +526,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     if (!started) return consultation;
     // Encounter 1 of a new consultation is not an append: the consultation simply had none yet.
     if (started.appended) {
-      await this.events.publish(started.consultation, 'encounter_appended');
+      await this.publishFrame(started.consultation, 'encounter_appended', undefined, captureHeld);
     }
     return started.consultation;
   }
@@ -294,8 +546,10 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     }
     const current = await this.persist(consultation, consultation.version);
     await this.sendControl(await this.liveBoundSessions(consultation), 'pause', consultationId);
-    await this.events.publish(current, 'paused', options.noticeId ? { noticeId: options.noticeId } : {});
-    return toCaptureState(current);
+    // TASK-1105 — a pause keeps the lease (the paused session is still live, OD-3); report it.
+    const captureHeld = await this.captureHeldNow(current);
+    await this.publishFrame(current, 'paused', options.noticeId ? { noticeId: options.noticeId } : {}, captureHeld);
+    return withCaptureHeld(toCaptureState(current), captureHeld);
   }
 
   // ── stop ───────────────────────────────────────────────────────────────────────────────────
@@ -325,10 +579,14 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     consultation.setProcessing(ConsultationProcessing.FINALIZING_TRANSCRIPT);
     consultation.processingPrior = prior;
     const stopped = await this.persist(consultation, consultation.version);
+    // TASK-1105 (AC-8) — the capture is over: release the lease after the persist; the `stopped`
+    // frame itself says so (no separate `capture_released`).
+    const captureHeld = (await this.captureExclusive(stopped.tenantId)) ? false : undefined;
+    if (captureHeld === false) await this.releaseCapture(this.captureTarget(stopped));
     // The encounter's speech has ended: a later re-visit `open` (no new ref) appends the next
     // encounter. `start` from STOPPED re-opens this one.
     await this.endCurrentEncounter(stopped);
-    await this.events.publish(stopped, 'stopped');
+    await this.publishFrame(stopped, 'stopped', undefined, captureHeld);
 
     const sessions = await this.liveBoundSessions(consultation);
     await this.sendControl(sessions, 'finalize', consultationId);
@@ -344,7 +602,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     }
 
     if (state === 'pending') {
-      return this.stopResult(stopped, 'pending', ConsultationProcessing.FINALIZING_TRANSCRIPT);
+      return withCaptureHeld(await this.stopResult(stopped, 'pending', ConsultationProcessing.FINALIZING_TRANSCRIPT), captureHeld);
     }
 
     // A session final that landed during the wait may already have started the note's
@@ -377,8 +635,13 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     if (await this.claimEncounterStopped(consultationId, stopped.currentEncounterSeq)) {
       this.eventEmitter.emit(ConsultationPipelineEvent.EncounterStopped, payload);
     }
-    await this.events.publish(this.subject(stopped, { processing: restored, processingReason: restoredReason }), 'transcript_final');
-    return this.stopResult(stopped, 'complete', restored);
+    await this.publishFrame(
+      this.subject(stopped, { processing: restored, processingReason: restoredReason }),
+      'transcript_final',
+      undefined,
+      captureHeld,
+    );
+    return withCaptureHeld(await this.stopResult(stopped, 'complete', restored), captureHeld);
   }
 
   /**
@@ -401,8 +664,18 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
 
   // ── approve / close / reopen ───────────────────────────────────────────────────────────────
 
-  approve(consultationId: string, options: ApproveOptions): Promise<ConsultationResponse> {
-    return this.approvals.approve(consultationId, options);
+  /**
+   * TASK-1105 (AC-8) — with exclusive capture on, the approval's frames say `captureHeld: false` and
+   * the lease is released once the approval is written. Off ⇒ the approval exactly as before.
+   */
+  async approve(consultationId: string, options: ApproveOptions): Promise<ConsultationResponse> {
+    const tenantId = this.clsService.get('tenantId') || null;
+    if (!tenantId || !(await this.captureExclusive(tenantId))) {
+      return this.approvals.approve(consultationId, options);
+    }
+    const response = await this.approvals.approve(consultationId, options, { captureHeld: false });
+    await this.releaseCapture({ tenantId, consultationId });
+    return response;
   }
 
   /**
@@ -439,9 +712,12 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     if (!options.auto) consultation.updatedBy = actor;
 
     const closed = await this.persist(consultation, options.expectedVersion ?? consultation.version);
+    // TASK-1105 (AC-8) — released after the persist; the `closed` frame says so.
+    const captureHeld = (await this.captureExclusive(closed.tenantId)) ? false : undefined;
+    if (captureHeld === false) await this.releaseCapture(this.captureTarget(closed));
     await this.endCurrentEncounter(closed, closed.closedAt ?? undefined);
     await this.appendCloseAudit(closed, actor, attribution?.submittedBy ?? null);
-    await this.events.publish(closed, 'closed', { userId: actor });
+    await this.publishFrame(closed, 'closed', { userId: actor }, captureHeld);
     return this.respond(closed);
   }
 
@@ -860,6 +1136,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     consultation: ConsultationEntity,
     startedSessionIds: string[],
     captureGroup?: StartCaptureGroup,
+    alreadyAnnounced: ReadonlySet<string> = new Set(),
   ): Promise<void> {
     if (!this.transcriptionJobs) return;
     let rows: Array<{ streamSessionId?: string | null; createdAt: Date }>;
@@ -886,7 +1163,7 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     const superseding = new Map<string, string>();
     for (const row of rows) {
       const id = row.streamSessionId;
-      if (!id || started.has(id) || superseding.has(id)) continue;
+      if (!id || started.has(id) || superseding.has(id) || alreadyAnnounced.has(id)) continue;
       const mic = micOf.get(id);
       if (mic !== undefined) {
         const replacement = startedByMic.get(mic);
@@ -900,22 +1177,33 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       superseding.set(id, startedSessionIds[0]);
     }
     for (const supersededSessionId of await this.verifiedActiveSessions(consultation, [...superseding.keys()])) {
-      const event: SttSessionSupersededEvent = {
+      this.emitSuperseded({
         tenantId: consultation.tenantId,
         consultationId: consultation.id,
         supersededSessionId,
         supersedingSessionId: superseding.get(supersededSessionId) as string,
-      };
-      try {
-        this.eventEmitter.emit(STT_SESSION_SUPERSEDED_EVENT, event);
-      } catch (error) {
-        this.logger.warn({
-          message: 'STT session superseded event not delivered — the old session ends by its own idle reaper',
-          ...event,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
+      });
     }
+  }
+
+  /** The supersede announcement (its listener finalizes the session — never cancels). Never throws. */
+  private emitSuperseded(event: SttSessionSupersededEvent): void {
+    try {
+      this.eventEmitter.emit(STT_SESSION_SUPERSEDED_EVENT, event);
+    } catch (error) {
+      this.logger.warn({
+        message: 'STT session superseded event not delivered — the old session ends by its own idle reaper',
+        ...event,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /** AC-9 — whether the lease is held right now, while exclusive capture is on (`undefined` otherwise or unreadable). */
+  private async captureHeldNow(consultation: ConsultationEntity): Promise<boolean | undefined> {
+    if (!this.captureLock || !(await this.captureExclusive(consultation.tenantId))) return undefined;
+    const peeked = await this.captureLock.peek(this.captureTarget(consultation));
+    return peeked.outcome === 'unavailable' ? undefined : peeked.outcome === 'held';
   }
 
   private async allowClosedCompleteReopen(consultation: ConsultationEntity): Promise<boolean> {

@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ConsultationClosedReason, ConsultationProcessing, ConsultationStatus } from '@arcaai/domains';
 import { ContextItemResponse } from '../../context/dto';
 import type { GoverningRunSummary } from '../../governing-engine';
-import type { GoverningRunWaitingOn } from '@arcaai/types';
+import type { ConsultationCaptureView, GoverningRunWaitingOn } from '@arcaai/types';
 import { EncounterResponse } from './encounter.response';
 import { ConsultationNoteSyncResponse } from '../../external-sync/dto/external-sync.dto';
 
@@ -125,6 +125,23 @@ export class GoverningRunSummaryResponse implements GoverningRunSummary {
  *
  * Simplified response without status management complexity.
  */
+/** TASK-1105 (AC-9) — `ConsultationResponse.capture`: the exclusive-capture lease as the reader sees it. */
+export class ConsultationCaptureViewResponse implements ConsultationCaptureView {
+  @ApiProperty({ description: 'Whether a live recording session (or capture group) holds the capture of this consultation.', example: true })
+  held: boolean;
+
+  @ApiPropertyOptional({ description: 'When the holder first claimed the capture (ISO-8601). Present only when held.' })
+  heldSince?: string;
+
+  @ApiPropertyOptional({ description: 'When the capture lease lapses unless renewed (ISO-8601). Present only when held.' })
+  leaseExpiresAt?: string;
+
+  @ApiPropertyOptional({
+    description: "Whether the holder is the reader's own credential (the same credential class and id). Present only when held.",
+  })
+  heldByCaller?: boolean;
+}
+
 /** TASK-1101 — `ConsultationResponse.summaryTrigger`. */
 export class ConsultationSummaryTriggerResponse {
   @ApiProperty({ enum: ['manual', 'auto_on_stop'], example: 'manual' })
@@ -259,6 +276,18 @@ export class ConsultationResponse {
     example: false,
   })
   encounterAppended?: boolean;
+
+  /**
+   * TASK-1105 (AC-9) — present only while the tenant's `consultation.capture.exclusive` is on, so a
+   * tab that opens late can show "recording active in another window" without waiting for a frame.
+   */
+  @ApiPropertyOptional({
+    description:
+      "The exclusive capture lease as the reader sees it. Present only while the tenant's exclusive capture setting " +
+      '(`consultation.capture.exclusive`) is on; absent otherwise. Never names the holding session or user.',
+    type: () => ConsultationCaptureViewResponse,
+  })
+  capture?: ConsultationCaptureViewResponse;
 
   /**
    * The visit type of the CURRENT encounter when it is in the vocabulary; otherwise the
