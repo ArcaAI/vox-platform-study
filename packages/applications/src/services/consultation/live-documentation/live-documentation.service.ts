@@ -69,10 +69,13 @@ import {
   STREAM_SESSION_MARKS_KEY_PREFIX,
 } from '../../stt/streaming/stream-metadata-timeline';
 import { declaredSpeakerRole, resolveSpeakerAttribution } from '../../stt/streaming/speaker-label';
-import type { SpeakerRole } from '../../stt/streaming/dto';
+import type { SpeakerRole, StreamingTranscriptMessage } from '../../stt/streaming/dto';
 import {
   CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY,
+  CONSULTATION_TRANSCRIPT_CROSS_MIC_DEDUP_KEY,
+  resolveCrossMicDedupPolicy,
   resolveSpeakerRoleDisplayLabels,
+  type CrossMicDedupPolicy,
   type SpeakerRoleDisplayLabels,
 } from '../../settings-registry/descriptors/stt-capture-group.descriptors';
 import { validateRedactionRuleSet } from '../../dna-writing-style/redaction-rules';
@@ -109,6 +112,7 @@ import {
   EGRESS_REDACTION_UNAVAILABLE_REASON,
   OUTPUT_LANGUAGE_POLICY_FRAGMENT_KEY,
   isGuardrailHoldReason,
+  isSpeakerRole,
   type GuardrailEvaluationItemRef,
   type GuardrailNotice,
 } from '@arcaai/types';
@@ -984,7 +988,221 @@ interface ForwardedOwnerRequest {
   targetInstanceId: string;
   persistSnapshot?: boolean;
   sessionId?: string;
+  /** TASK-1100 — a start that bound a capture group: the owner re-binds to the whole group. */
+  captureGroup?: LiveCaptureGroup;
 }
+
+/**
+ * TASK-1100 L7b — a usable capture group, or `undefined`. Defensive because it also arrives over the
+ * cross-instance control channel: members without a session id are dropped, a repeated session id
+ * is kept once, and a group left with no member is no group (the caller falls back to `sessionId`).
+ */
+function validCaptureGroup(group: unknown): LiveCaptureGroup | undefined {
+  if (typeof group !== 'object' || group === null) return undefined;
+  const { captureGroupId, members } = group as Partial<LiveCaptureGroup>;
+  if (typeof captureGroupId !== 'string' || captureGroupId.length === 0 || !Array.isArray(members)) return undefined;
+  const seen = new Set<string>();
+  const valid: LiveCaptureMember[] = [];
+  for (const member of members as Array<Partial<LiveCaptureMember> | null | undefined>) {
+    if (typeof member?.sessionId !== 'string' || member.sessionId.length === 0 || seen.has(member.sessionId)) continue;
+    seen.add(member.sessionId);
+    valid.push({
+      sessionId: member.sessionId,
+      ...(typeof member.micId === 'string' && member.micId.length > 0 ? { micId: member.micId } : {}),
+      ...(isSpeakerRole(member.speakerRole) ? { speakerRole: member.speakerRole } : {}),
+    });
+  }
+  return valid.length > 0 ? { captureGroupId, members: valid } : undefined;
+}
+
+/**
+ * TASK-1100 L7b — the group a `sessionIds`-only start names (2+ distinct ids; else `undefined`, the
+ * single `sessionId` path). The group id is the attached group's when the start names one of its
+ * members, else a pending id until a member's binding names the real one.
+ */
+function captureGroupFromSessionIds(sessionIds: unknown, attached: LiveCaptureGroupState | undefined): LiveCaptureGroup | undefined {
+  if (!Array.isArray(sessionIds)) return undefined;
+  const ids = [...new Set(sessionIds.filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  if (ids.length < 2) return undefined;
+  const captureGroupId = attached && ids.some((id) => attached.taps.has(id)) ? attached.captureGroupId : `${PENDING_CAPTURE_GROUP_PREFIX}${ids[0]}`;
+  return { captureGroupId, members: ids.map((sessionId) => ({ sessionId })) };
+}
+
+/** TASK-1100 L7b — the group a live session currently streams, in the shape a start names it. */
+function captureGroupOf(state: LiveCaptureGroupState): LiveCaptureGroup {
+  return {
+    captureGroupId: state.captureGroupId,
+    members: [...state.taps.values()].map((tap) => ({
+      sessionId: tap.sessionId,
+      ...(tap.micId ? { micId: tap.micId } : {}),
+      ...(tap.speakerRole ? { speakerRole: tap.speakerRole } : {}),
+    })),
+  };
+}
+
+/**
+ * The STT session a transcript part's `segmentKey` (`<sttSessionId>:<utteranceIndex>`) is formed
+ * with: the member's own session for a capture-group final, the session's current one otherwise
+ * (unchanged for every ungrouped final).
+ */
+function segmentKeySessionId(sessionId: string | undefined, segment: LiveTranscriptSegment | undefined): string | undefined {
+  return segment?.captureGroupId ? segment.sttSessionId : sessionId;
+}
+
+/**
+ * TASK-1100 L7b — what the live merge knows about one capture-group final. The SAME shape as
+ * `MicTimelineEntry` in `transcript-record/mic-timeline.ts` (lane L4), so the live note and the
+ * transcript record order and de-duplicate one dialogue by one rule.
+ */
+interface LiveMicTimelineEntry {
+  id: string;
+  encounterSeq?: number | null;
+  segmentSeq?: number | null;
+  t0Ms?: number | null;
+  t1Ms?: number | null;
+  text: string;
+  captureGroupId?: string;
+  micId?: string;
+  wallStartMs?: number;
+  wallEndMs?: number;
+  levelDbfs?: number;
+}
+
+/**
+ * TASK-1100 L7b — a MIRROR of `mergeMicTimeline` (`transcript-record/mic-timeline.ts`, lane L4, not
+ * on this lane's base), same signature and same rule, so the orchestrator can replace this function
+ * with that import at merge time and delete the mirror below:
+ *
+ * 1. no grouped entry → input order unchanged;
+ * 2. order by `(encounterSeq, wallStartMs, segmentSeq)` within an encounter whose entries all carry a
+ *    wall time, else `(encounterSeq, t0Ms, segmentSeq)`;
+ * 3. a duplicate = different `micId`s of the same group and encounter, overlap ≥ `overlapRatio` of
+ *    the LONGER window, character-Levenshtein similarity ≥ `similarity`;
+ * 4. keep the higher `levelDbfs` (missing loses; a tie keeps the lower `segmentSeq`).
+ */
+function mergeLiveMicTimeline<T extends LiveMicTimelineEntry>(
+  entries: readonly T[],
+  policy: CrossMicDedupPolicy,
+): { ordered: T[]; duplicateOf: Map<string, string> } {
+  const duplicateOf = new Map<string, string>();
+  if (!entries.some((entry) => entry.captureGroupId)) return { ordered: [...entries], duplicateOf };
+  const ordered = orderLiveMicTimeline(entries);
+  if (!policy.enabled) return { ordered, duplicateOf };
+  for (const bucket of liveMicBuckets(ordered)) suppressLiveMicDuplicates(bucket, policy, duplicateOf);
+  return { ordered: ordered.filter((entry) => !duplicateOf.has(entry.id)), duplicateOf };
+}
+
+function orderLiveMicTimeline<T extends LiveMicTimelineEntry>(entries: readonly T[]): T[] {
+  const encounterOf = (entry: T) => entry.encounterSeq ?? 0;
+  const wallEncounters = new Set<number>();
+  const missingWall = new Set<number>();
+  for (const entry of entries) (entry.wallStartMs === undefined ? missingWall : wallEncounters).add(encounterOf(entry));
+  for (const encounter of missingWall) wallEncounters.delete(encounter);
+  const keyOf = (entry: T) => (wallEncounters.has(encounterOf(entry)) ? entry.wallStartMs! : (entry.t0Ms ?? 0));
+  return [...entries].sort((a, b) => encounterOf(a) - encounterOf(b) || keyOf(a) - keyOf(b) || (a.segmentSeq ?? 0) - (b.segmentSeq ?? 0));
+}
+
+function liveMicBuckets<T extends LiveMicTimelineEntry>(ordered: readonly T[]): T[][] {
+  const buckets = new Map<string, T[]>();
+  for (const entry of ordered) {
+    if (!entry.captureGroupId || !entry.micId) continue;
+    const key = `${entry.encounterSeq ?? 0}\u0000${entry.captureGroupId}`;
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(entry);
+    else buckets.set(key, [entry]);
+  }
+  for (const bucket of buckets.values()) bucket.sort((a, b) => liveMicWindow(a).start - liveMicWindow(b).start);
+  return [...buckets.values()];
+}
+
+function liveMicWindow(entry: LiveMicTimelineEntry): { start: number; end: number } {
+  const start = entry.wallStartMs ?? entry.t0Ms ?? 0;
+  const end = entry.wallStartMs !== undefined ? (entry.wallEndMs ?? start) : (entry.t1Ms ?? start);
+  return { start, end: Math.max(end, start + 1) };
+}
+
+function suppressLiveMicDuplicates<T extends LiveMicTimelineEntry>(
+  bucket: readonly T[],
+  policy: CrossMicDedupPolicy,
+  duplicateOf: Map<string, string>,
+): void {
+  const matches = new Map<T, T[]>();
+  const link = (x: T, y: T) => {
+    const list = matches.get(x);
+    if (list) list.push(y);
+    else matches.set(x, [y]);
+  };
+  for (let i = 0; i < bucket.length; i++) {
+    const a = bucket[i]!;
+    const wa = liveMicWindow(a);
+    for (let j = i + 1; j < bucket.length; j++) {
+      const b = bucket[j]!;
+      const wb = liveMicWindow(b);
+      if (wb.start >= wa.end) break;
+      if (a.micId === b.micId) continue;
+      const overlap = Math.min(wa.end, wb.end) - Math.max(wa.start, wb.start);
+      const longer = Math.max(wa.end - wa.start, wb.end - wb.start);
+      if (overlap / longer < policy.overlapRatio) continue;
+      if (liveMicTextSimilarity(a.text, b.text) < policy.similarity) continue;
+      link(a, b);
+      link(b, a);
+    }
+  }
+  if (matches.size === 0) return;
+  const level = (entry: T) => entry.levelDbfs ?? Number.NEGATIVE_INFINITY;
+  const candidates = [...matches.keys()].sort((a, b) => level(b) - level(a) || (a.segmentSeq ?? 0) - (b.segmentSeq ?? 0));
+  const kept = new Set<T>();
+  for (const candidate of candidates) {
+    if (duplicateOf.has(candidate.id)) continue;
+    kept.add(candidate);
+    for (const other of matches.get(candidate)!) {
+      if (!kept.has(other) && !duplicateOf.has(other.id)) duplicateOf.set(other.id, candidate.id);
+    }
+  }
+}
+
+function liveMicTextSimilarity(a: string, b: string): number {
+  const normalise = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const x = normalise(a);
+  const y = normalise(b);
+  const longer = Math.max(x.length, y.length);
+  if (longer === 0) return 1;
+  let previous = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= y.length; j++) {
+      current[j] = Math.min(previous[j]! + 1, current[j - 1]! + 1, previous[j - 1]! + (x[i - 1] === y[j - 1] ? 0 : 1));
+    }
+    previous = current;
+  }
+  return 1 - previous[y.length]! / longer;
+}
+
+/** A capture-group final as a {@link LiveMicTimelineEntry}: its arrival is its `segmentSeq` (and id). */
+function liveMicEntry(segment: LiveTranscriptSegment, arrival: number): LiveMicTimelineEntry & { arrival: number } {
+  return {
+    id: String(arrival),
+    arrival,
+    segmentSeq: arrival,
+    text: segment.text,
+    ...(segment.captureGroupId ? { captureGroupId: segment.captureGroupId } : {}),
+    ...(segment.micId ? { micId: segment.micId } : {}),
+    ...(segment.wallStartMs === undefined ? {} : { wallStartMs: segment.wallStartMs }),
+    ...(segment.wallEndMs === undefined ? {} : { wallEndMs: segment.wallEndMs }),
+    ...(segment.levelDbfs === undefined ? {} : { levelDbfs: segment.levelDbfs }),
+  };
+}
+
+/** The synthetic group id a `sessionIds`-only start uses until a member's binding names the real one. */
+const PENDING_CAPTURE_GROUP_PREFIX = 'pending:';
+
+/** The capture-group fields of a member's binding meta record (`stream-session-meta:<id>`, written by the gateway). */
+const STREAM_SESSION_META_KEY_PREFIX = 'stream-session-meta:';
 
 /**
  * A5 — the client's declared `speaker_label`, when it declared one and it is usable.
@@ -1061,7 +1279,72 @@ export interface LiveTranscriptSegment {
   speakerRole?: SpeakerRole;
   /** TASK-1100 — the `speaker_role` declared over this final's audio, read from the timeline like {@link declaredSpeaker}. */
   declaredSpeakerRole?: SpeakerRole;
+  /**
+   * TASK-1100 L7b — set only on a final from a member of a capture group: the group, the member's
+   * mic, the segment's wall-clock bounds (the frame's `wallStartMs`/`wallEndMs` when the gateway
+   * stamped them, else the member tap's own epoch + the segment offset) and its raw level. Absent on
+   * every ungrouped final, so that path is unchanged.
+   */
+  captureGroupId?: string;
+  micId?: string;
+  wallStartMs?: number;
+  wallEndMs?: number;
+  levelDbfs?: number;
 }
+
+/** TASK-1100 L7b — one member session of a capture group, as the start that bound it names it. */
+export interface LiveCaptureMember {
+  sessionId: string;
+  micId?: string;
+  speakerRole?: SpeakerRole;
+}
+
+/** TASK-1100 L7b — the capture group a start binds: N member STT sessions of one consultation. */
+export interface LiveCaptureGroup {
+  captureGroupId: string;
+  members: LiveCaptureMember[];
+}
+
+/**
+ * TASK-1100 L7b — one member's STT subscription. Each tap keeps its OWN epoch (the zero of that
+ * member's segment clock, stamped at its attach), because members join at different moments.
+ */
+interface StreamTap {
+  sessionId: string;
+  micId?: string;
+  speakerRole?: SpeakerRole;
+  epochMs: number;
+  subscription?: Subscription;
+  /** The group this member's binding declares (from the start, or read from its binding meta). */
+  captureGroupId?: string;
+  /**
+   * Wall-clock start of an utterance this mic has OPEN — a partial seen since its last final. While
+   * it is open, a sibling's final that overlaps it is held: this mic may still finalize something
+   * that sorts before it, or the same words (a cross-mic duplicate).
+   */
+  openSinceWallMs?: number;
+}
+
+/**
+ * TASK-1100 L7b — the capture-group half of a live session: the member taps, and the finals held
+ * until they can be appended in wall-clock order. `transcriptParts` stays append-only (the flush
+ * cursor, the judge chunks and the delta windows all index into it), so ordering happens HERE,
+ * before the append, never by re-sorting the buffer.
+ */
+interface LiveCaptureGroupState {
+  captureGroupId: string;
+  taps: Map<string, StreamTap>;
+  held: Array<{ segment: LiveTranscriptSegment; heldAtMs: number; arrival: number }>;
+  /** The last finals appended, kept to recognise a cross-mic duplicate that arrives after its twin. */
+  released: Array<{ segment: LiveTranscriptSegment; arrival: number }>;
+  arrivals: number;
+  /** `consultation.transcript.crossMicDedup`, resolved once at bind (the descriptor default meanwhile). */
+  dedup: CrossMicDedupPolicy;
+  releaseTimer?: ReturnType<typeof setTimeout>;
+}
+
+/** How many appended group finals are remembered for cross-mic de-duplication. */
+const CAPTURE_GROUP_RELEASED_MEMORY = 32;
 
 /**
  * One TEXT `/generate` call result for the bounded JSON auto-repair coordinator
@@ -1143,6 +1426,19 @@ export interface StartLiveDocumentationParams {
   userId?: string;
   /** STT streaming session id; when present the watcher subscribes to `stt:result:{sessionId}`. */
   sessionId?: string;
+  /**
+   * TASK-1100 L7b — a capture group: one subscription per member. Takes the place of `sessionId`
+   * (which is then ignored). A re-bind keeps the members it names that are already attached,
+   * supersedes a member replaced on the SAME mic and everything outside the group, and never a sibling.
+   */
+  captureGroup?: LiveCaptureGroup;
+  /**
+   * TASK-1100 L7b — the member session ids of a capture-group start (the lifecycle sends it only for
+   * 2+ members, with `sessionId` = the first). One tap per id; each member's mic, role and group are
+   * read from its binding meta record. Ignored when `captureGroup` is given; fewer than two ids →
+   * the single `sessionId` path, unchanged.
+   */
+  sessionIds?: string[];
 }
 
 interface LiveSession {
@@ -1219,6 +1515,12 @@ interface LiveSession {
    */
   resumePromise?: Promise<void>;
   sttSubscription?: Subscription;
+  /**
+   * TASK-1100 L7b — present while the session streams a capture group: one tap per member. The
+   * single-stream fields (`sttSubscription`) are then unused; `sessionId` / `sttStreamEpochMs` name the
+   * group's first member, for the readers that know one stream only (graph audio, owner record).
+   */
+  captureGroup?: LiveCaptureGroupState;
   /** Cross-instance "stop" control-channel reader. */
   controlSubscription?: Subscription;
   /** Periodic fenced owner-lock renewal handle. */
@@ -2491,7 +2793,21 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     }
 
     const existing = this.sessions.get(params.consultationId);
+    const captureGroup = validCaptureGroup(params.captureGroup) ?? captureGroupFromSessionIds(params.sessionIds, existing?.captureGroup);
     if (existing) {
+      // TASK-1100 L7b — re-bind to a capture group: members are added or superseded one by one,
+      // and nothing the session accumulated is reset (a sibling joining is not a new session).
+      if (captureGroup) {
+        this.bindCaptureGroup(existing, captureGroup, { announce: true });
+        return;
+      }
+      // An ungrouped start over a group supersedes every member and returns to the single stream.
+      if (params.sessionId && existing.captureGroup) {
+        this.unbindCaptureGroup(existing, { release: true, supersedingSessionId: params.sessionId, announce: true });
+        existing.sessionId = undefined;
+        this.attachSttStream(existing, params.sessionId);
+        return;
+      }
       // Re-bind a (possibly new) STT session without losing accumulated state.
       if (params.sessionId && params.sessionId !== existing.sessionId) {
         const superseded = existing.sessionId;
@@ -2518,10 +2834,13 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
     // recording controller answers — ahead of any subscribe that answer prompts.
     void this.clearStaleTerminalSnapshot(params.consultationId);
 
-    const session = this.newSessionState(params);
+    const session = this.newSessionState(captureGroup ? { ...params, sessionId: undefined } : params);
     this.sessions.set(params.consultationId, session);
 
-    if (params.sessionId) {
+    if (captureGroup) {
+      // A fresh session has nothing to supersede: the lifecycle superseded by the durable binding.
+      this.bindCaptureGroup(session, captureGroup, { announce: false });
+    } else if (params.sessionId) {
       this.attachSttStream(session, params.sessionId);
     }
 
@@ -3741,7 +4060,7 @@ return 0`;
   private async requestOwner(
     consultationId: string,
     owner: LiveSessionOwnerRecord,
-    body: Pick<ForwardedOwnerRequest, 'type' | 'persistSnapshot' | 'sessionId'>,
+    body: Pick<ForwardedOwnerRequest, 'type' | 'persistSnapshot' | 'sessionId' | 'captureGroup'>,
     timeoutMs: number,
   ): Promise<boolean> {
     const requestId = randomUUID();
@@ -3841,7 +4160,18 @@ return 0`;
     if (!accepted) return;
     const session = this.sessions.get(consultationId);
     const ok = !!session && !session.stopping && !this.stopsInFlight.has(consultationId);
-    if (ok && typeof request.sessionId === 'string' && request.sessionId.length > 0 && request.sessionId !== session.sessionId) {
+    // TASK-1100 L7b — a forwarded start that bound a capture group re-binds the whole group (no
+    // announcement: the receiving instance's lifecycle already superseded by the durable binding).
+    const forwardedGroup = validCaptureGroup(request.captureGroup);
+    if (ok && forwardedGroup) {
+      this.bindCaptureGroup(session, forwardedGroup, { announce: false });
+      await this.registerOwner(session);
+    } else if (ok && typeof request.sessionId === 'string' && request.sessionId.length > 0 && session.captureGroup) {
+      this.unbindCaptureGroup(session, { release: true });
+      session.sessionId = undefined;
+      this.attachSttStream(session, request.sessionId);
+      await this.registerOwner(session);
+    } else if (ok && typeof request.sessionId === 'string' && request.sessionId.length > 0 && request.sessionId !== session.sessionId) {
       this.logger.log({
         message: 'Re-binding the live session to the STT session a start on another instance named',
         consultationId,
@@ -3876,6 +4206,9 @@ return 0`;
       // stop. With the fence nothing can claim a generation after this point (TASK-1063 1a).
       session.stopping = true;
       session.coalescedFlush = false;
+      // TASK-1100 L7b — the capture group's held finals join the transcript before its tail is read
+      // (the fence above keeps them from starting a generation).
+      this.releaseCaptureSegments(session, true);
       this.clearTimer(session);
       if (session.throttleTimer) {
         clearTimeout(session.throttleTimer);
@@ -4037,7 +4370,9 @@ return 0`;
     // TASK-1076 item a — a replayed final (same STT session, same utterance, same words) is already in
     // the transcript; appending it again made the next turn re-write that passage into the note.
     if (segment.utteranceIndex !== undefined) {
-      const key = `${session.sessionId ?? ''}|${segment.resultType ?? 'segment'}|${segment.utteranceIndex}|${text}`;
+      // TASK-1100 L7b — a group member's final is keyed by ITS session (members share utterance indexes).
+      const keySession = segment.captureGroupId ? segment.sttSessionId : session.sessionId;
+      const key = `${keySession ?? ''}|${segment.resultType ?? 'segment'}|${segment.utteranceIndex}|${text}`;
       const seen = (session.ingestedFinalKeys ??= new Set());
       if (seen.has(key)) return;
       seen.add(key);
@@ -6873,66 +7208,7 @@ return 0`;
           // (provider_switched); narrow to transcripts before reading
           // transcript-only fields.
           if (msg?.type === 'transcript' && msg.isFinal && msg.text?.trim()) {
-            // TASK-1100 AC-5 (reverses A5's "measurement wins") — a DECLARATION wins over the
-            // diarizer: declared role (frame `speakerRole` or `metadata.speaker_role`, shown as the
-            // tenant display label) → declared `metadata.speaker_label` → the bridge's diarizer
-            // label → the raw diarizer id. Not gated by a capture group (PB-3).
-            const attributed = resolveSpeakerAttribution({
-              metadata: msg.metadata,
-              sessionRole: msg.speakerRole,
-              diarizerLabel: msg.speakerLabel,
-              displayLabels: session.speakerRoleLabels,
-            });
-            // Forward the CORRELATION, not just the words. Every field below is already on the
-            // frame (`SttTranscriptResult`); reading only `msg.text` here is what used to strand
-            // the timing at the socket, so the transcript the graph lane published could not be
-            // reconciled with the audio that produced it.
-            this.ingestSegment(session.consultationId, {
-              text: msg.text,
-              isFinal: true,
-              // The utterance ordinal IS the segment's identity on this stream, so use it as the
-              // id rather than the `seg-N` counter `ingestSegment` falls back to — that counter is
-              // this service's arrival order, which diverges from the producer's the moment a
-              // frame is dropped or replayed.
-              segmentId: msg.utteranceIndex !== undefined ? `utt-${msg.utteranceIndex}` : undefined,
-              startTime: msg.startTime,
-              endTime: msg.endTime,
-              utteranceIndex: msg.utteranceIndex,
-              // `speakerLabel` is the anonymous human-readable name the bridge derives once from
-              // `speakerId`; `speakerId` is the raw diarization cluster. Prefer the label and fall
-              // back to the id — carrying both would leave a consumer to guess which identifies.
-              // TASK-1100 AC-5 — both come AFTER the client's declaration (see `attributed`).
-              speaker: attributed.speakerLabel ?? msg.speakerId,
-              ...(attributed.speakerRole ? { speakerRole: attributed.speakerRole } : {}),
-              // TASK-1092 wave-6 lane B — the timeline its times are measured against (see `resolveDeclaredSpeakers`).
-              sttSessionId: sessionId,
-              // A5 — the declaration itself, carried whole and uninterpreted. `speaker` above is
-              // one reading of it; a consumer that wants the mic id (or anything else the tenant
-              // declared) needs the object, not this service's opinion of it.
-              metadata: msg.metadata,
-              speakerConfidence: msg.speakerConfidence,
-              // `detectedLanguage`, not the session's configured mode: this field exists to say
-              // what was actually SPOKEN in this utterance, which is the whole point of it on a
-              // code-switched capture. Absent for engines that do not detect.
-              language: msg.detectedLanguage,
-              resultType: msg.resultType,
-              stableChars: msg.stableChars,
-              // `{ word, start, end, confidence }` on the wire; `text` here, matching the segment
-              // schema. A null confidence (Whisper reports none) is dropped rather than coerced
-              // to 0, which a consumer would read as "certainly wrong".
-              words: msg.wordTimestamps?.map((w) => ({
-                text: w.word,
-                start: w.start,
-                end: w.end,
-                ...(w.confidence === null ? {} : { confidence: w.confidence }),
-              })),
-              receivedAtMs: Date.now(),
-              // `seq` and `inferenceMs` are deliberately ABSENT, not forgotten: the bridge's
-              // Redis projection (`projectAndEmitResult`) does not carry `inference_ms`, and the
-              // monotonic transcript `seq` is assigned further downstream, by the WS gateway as it
-              // forwards to a socket client. Neither is knowable here, and inventing one would put
-              // a number in a field whose only purpose is to be trusted.
-            });
+            this.ingestSegment(session.consultationId, this.segmentFromResult(session, sessionId, msg));
           }
         },
         error: (error) => {
@@ -6949,6 +7225,419 @@ return 0`;
         message: 'Failed to attach STT result stream — falling back to manual ingest',
         consultationId: session.consultationId,
         sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
+  /**
+   * One STT final as the segment this service ingests (TASK-1100 L7b: shared by the single stream
+   * and every capture-group tap). `memberRole` is a group member's declared role; it stands where the
+   * frame's own `speakerRole` would (`undefined` on the single stream, which is therefore unchanged).
+   */
+  private segmentFromResult(
+    session: LiveSession,
+    sessionId: string,
+    msg: StreamingTranscriptMessage,
+    memberRole?: SpeakerRole,
+  ): LiveTranscriptSegment {
+    // TASK-1100 AC-5 (reverses A5's "measurement wins") — a DECLARATION wins over the
+    // diarizer: declared role (frame `speakerRole` or `metadata.speaker_role`, shown as the
+    // tenant display label) → declared `metadata.speaker_label` → the bridge's diarizer
+    // label → the raw diarizer id. Not gated by a capture group (PB-3).
+    const attributed = resolveSpeakerAttribution({
+      metadata: msg.metadata,
+      sessionRole: msg.speakerRole ?? memberRole,
+      diarizerLabel: msg.speakerLabel,
+      displayLabels: session.speakerRoleLabels,
+    });
+    // Forward the CORRELATION, not just the words. Every field below is already on the
+    // frame (`SttTranscriptResult`); reading only `msg.text` here is what used to strand
+    // the timing at the socket, so the transcript the graph lane published could not be
+    // reconciled with the audio that produced it.
+    return {
+      text: msg.text,
+      isFinal: true,
+      // The utterance ordinal IS the segment's identity on this stream, so use it as the
+      // id rather than the `seg-N` counter `ingestSegment` falls back to — that counter is
+      // this service's arrival order, which diverges from the producer's the moment a
+      // frame is dropped or replayed.
+      segmentId: msg.utteranceIndex !== undefined ? `utt-${msg.utteranceIndex}` : undefined,
+      startTime: msg.startTime,
+      endTime: msg.endTime,
+      utteranceIndex: msg.utteranceIndex,
+      // `speakerLabel` is the anonymous human-readable name the bridge derives once from
+      // `speakerId`; `speakerId` is the raw diarization cluster. Prefer the label and fall
+      // back to the id — carrying both would leave a consumer to guess which identifies.
+      // TASK-1100 AC-5 — both come AFTER the client's declaration (see `attributed`).
+      speaker: attributed.speakerLabel ?? msg.speakerId,
+      ...(attributed.speakerRole ? { speakerRole: attributed.speakerRole } : {}),
+      // TASK-1092 wave-6 lane B — the timeline its times are measured against (see `resolveDeclaredSpeakers`).
+      sttSessionId: sessionId,
+      // A5 — the declaration itself, carried whole and uninterpreted. `speaker` above is
+      // one reading of it; a consumer that wants the mic id (or anything else the tenant
+      // declared) needs the object, not this service's opinion of it.
+      metadata: msg.metadata,
+      speakerConfidence: msg.speakerConfidence,
+      // `detectedLanguage`, not the session's configured mode: this field exists to say
+      // what was actually SPOKEN in this utterance, which is the whole point of it on a
+      // code-switched capture. Absent for engines that do not detect.
+      language: msg.detectedLanguage,
+      resultType: msg.resultType,
+      stableChars: msg.stableChars,
+      // `{ word, start, end, confidence }` on the wire; `text` here, matching the segment
+      // schema. A null confidence (Whisper reports none) is dropped rather than coerced
+      // to 0, which a consumer would read as "certainly wrong".
+      words: msg.wordTimestamps?.map((w) => ({
+        text: w.word,
+        start: w.start,
+        end: w.end,
+        ...(w.confidence === null ? {} : { confidence: w.confidence }),
+      })),
+      receivedAtMs: Date.now(),
+      // `seq` and `inferenceMs` are deliberately ABSENT, not forgotten: the bridge's
+      // Redis projection (`projectAndEmitResult`) does not carry `inference_ms`, and the
+      // monotonic transcript `seq` is assigned further downstream, by the WS gateway as it
+      // forwards to a socket client. Neither is knowable here, and inventing one would put
+      // a number in a field whose only purpose is to be trusted.
+    };
+  }
+
+  // ------------------------------------------------------------------
+  // TASK-1100 L7b — capture groups: one STT tap per member session
+  // ------------------------------------------------------------------
+
+  /**
+   * Bind `session` to `group`, keeping everything the session accumulated (a sibling joining or
+   * leaving is not a new session — `sections().forget` is never called here).
+   *
+   * - kept: a named member that is already attached (never re-subscribed);
+   * - attached: a named member that is not, with its OWN epoch;
+   * - superseded (detached, and announced when `announce`): the single stream when it is not a named
+   *   member, every member of a DIFFERENT group, and an attached member on the SAME mic as a newly
+   *   named one (the newer session replaces it);
+   * - never superseded: a sibling of the same group on another mic, named or not (AC-3).
+   */
+  private bindCaptureGroup(session: LiveSession, group: LiveCaptureGroup, opts: { announce: boolean }): void {
+    const named = new Set(group.members.map((member) => member.sessionId));
+    const superseded: Array<{ sessionId: string; by: string }> = [];
+    const first = group.members[0]!.sessionId;
+    // A single stream that becomes a member keeps its epoch, so its replayed and new finals share one clock.
+    let carriedEpoch: { sessionId: string; epochMs: number } | undefined;
+
+    if (session.captureGroup && session.captureGroup.captureGroupId !== group.captureGroupId) {
+      const previous = [...session.captureGroup.taps.keys()];
+      this.unbindCaptureGroup(session, { release: true });
+      for (const sessionId of previous) if (!named.has(sessionId)) superseded.push({ sessionId, by: first });
+      // Repointed below, to the new group's first member.
+      session.sessionId = undefined;
+    }
+    if (!session.captureGroup) {
+      // The single stream this session read until now: a named member is re-read as a tap (a
+      // replayed final is folded once by `ingestedFinalKeys`); anything else is superseded.
+      session.sttSubscription?.unsubscribe();
+      session.sttSubscription = undefined;
+      if (session.sessionId && !named.has(session.sessionId)) superseded.push({ sessionId: session.sessionId, by: first });
+      else if (session.sessionId && session.sttStreamEpochMs !== undefined) {
+        carriedEpoch = { sessionId: session.sessionId, epochMs: session.sttStreamEpochMs };
+      }
+      session.captureGroup = {
+        captureGroupId: group.captureGroupId,
+        taps: new Map(),
+        held: [],
+        released: [],
+        arrivals: 0,
+        dedup: resolveCrossMicDedupPolicy(undefined),
+      };
+      // The tenant's dedup policy and role labels, off the hot path; the descriptor defaults meanwhile.
+      void this.loadCrossMicDedupPolicy(session, session.captureGroup);
+      void this.loadSpeakerRoleLabels(session);
+    }
+    const state = session.captureGroup;
+
+    for (const member of group.members) {
+      if (state.taps.has(member.sessionId)) continue;
+      if (member.micId) {
+        for (const tap of [...state.taps.values()]) {
+          if (tap.micId !== member.micId || named.has(tap.sessionId)) continue;
+          this.removeCaptureTap(session, state, tap, { release: false });
+          superseded.push({ sessionId: tap.sessionId, by: member.sessionId });
+        }
+      }
+      const tap = this.attachCaptureTap(session, state, member, carriedEpoch?.sessionId === member.sessionId ? carriedEpoch.epochMs : undefined);
+      if (!group.captureGroupId.startsWith(PENDING_CAPTURE_GROUP_PREFIX)) tap.captureGroupId = group.captureGroupId;
+      // A member named by id only (`sessionIds`): its mic, role and group come from its binding.
+      if (!tap.micId) void this.loadCaptureMemberMeta(session, state, tap, { named, announce: opts.announce });
+    }
+
+    // The readers that know one stream only (graph audio, owner record) follow the group's first member.
+    if (!session.sessionId || !state.taps.has(session.sessionId)) {
+      const primary = state.taps.get(first) ?? state.taps.values().next().value;
+      if (primary) {
+        session.sessionId = primary.sessionId;
+        session.sttStreamEpochMs = primary.epochMs;
+      }
+    }
+    if (opts.announce) for (const { sessionId, by } of superseded) this.announceSupersededSttSession(session, sessionId, by);
+    this.releaseCaptureSegments(session, false);
+  }
+
+  /**
+   * Stop streaming the session's capture group: every tap unsubscribed (never the STT sessions
+   * themselves — see {@link teardownLocal}), the held finals appended first when `release`, dropped
+   * otherwise (a torn-down session). Announces each member superseded by `supersedingSessionId`.
+   */
+  private unbindCaptureGroup(session: LiveSession, opts: { release: boolean; supersedingSessionId?: string; announce?: boolean }): void {
+    const state = session.captureGroup;
+    if (!state) return;
+    if (opts.release) this.releaseCaptureSegments(session, true);
+    if (state.releaseTimer) clearTimeout(state.releaseTimer);
+    state.releaseTimer = undefined;
+    state.held = [];
+    session.captureGroup = undefined;
+    const taps = [...state.taps.values()];
+    state.taps.clear();
+    for (const tap of taps) {
+      tap.subscription?.unsubscribe();
+      if (opts.announce && opts.supersedingSessionId && tap.sessionId !== opts.supersedingSessionId) {
+        this.announceSupersededSttSession(session, tap.sessionId, opts.supersedingSessionId);
+      }
+    }
+  }
+
+  /**
+   * TASK-1100 L7b — detach ONE member of the consultation's capture group (its stream ended, or the
+   * lifecycle stopped it). The other members keep feeding, and what this member's open utterance was
+   * holding back is released. No supersede announcement. `false` when it is not an attached member.
+   */
+  detachCaptureMember(consultationId: string, sessionId: string): boolean {
+    const session = this.sessions.get(consultationId);
+    const state = session?.captureGroup;
+    const tap = state?.taps.get(sessionId);
+    if (!session || !state || !tap) return false;
+    return this.removeCaptureTap(session, state, tap, { release: true });
+  }
+
+  private attachCaptureTap(session: LiveSession, state: LiveCaptureGroupState, member: LiveCaptureMember, epochMs?: number): StreamTap {
+    // Stamped BEFORE the subscription, like the single stream's epoch, so it cannot be later than
+    // the first segment it anchors.
+    const tap: StreamTap = {
+      sessionId: member.sessionId,
+      ...(member.micId ? { micId: member.micId } : {}),
+      ...(member.speakerRole ? { speakerRole: member.speakerRole } : {}),
+      epochMs: epochMs ?? Date.now(),
+    };
+    state.taps.set(tap.sessionId, tap);
+    if (!this.audioBridge) return tap;
+    try {
+      const subscription = this.audioBridge.subscribeToResults(tap.sessionId).subscribe({
+        next: (msg) => {
+          if (msg?.type === 'transcript') this.onCaptureResult(session, state, tap, msg);
+        },
+        // A member dropping must never stop the others: only its own tap goes.
+        error: (error) => {
+          this.logger.warn({
+            message: 'STT result stream of a capture-group member failed — the other members keep feeding',
+            consultationId: session.consultationId,
+            sessionId: tap.sessionId,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          this.removeCaptureTap(session, state, tap, { release: true });
+        },
+        complete: () => {
+          this.removeCaptureTap(session, state, tap, { release: true });
+        },
+      });
+      // A stream that ended synchronously has already removed its tap; do not resurrect it.
+      if (state.taps.get(tap.sessionId) === tap) tap.subscription = subscription;
+      else subscription.unsubscribe();
+    } catch (error) {
+      this.logger.warn({
+        message: 'Failed to attach the STT result stream of a capture-group member — the other members keep feeding',
+        consultationId: session.consultationId,
+        sessionId: tap.sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      state.taps.delete(tap.sessionId);
+    }
+    return tap;
+  }
+
+  /**
+   * TASK-1100 L7b — a member named by id only: read its capture declaration (`captureGroupId`,
+   * `micId`, `speakerRole`) from the binding meta record the gateway wrote at session create, then
+   * reconcile the group — the real group id replaces a pending one, and an attached member the start
+   * did not name is superseded when it is on the same mic or in another group. Never a sibling.
+   * Never throws: a missing or unreadable record leaves the member untagged.
+   */
+  private async loadCaptureMemberMeta(
+    session: LiveSession,
+    state: LiveCaptureGroupState,
+    tap: StreamTap,
+    opts: { named: ReadonlySet<string>; announce: boolean },
+  ): Promise<void> {
+    let meta: Record<string, unknown> | undefined;
+    try {
+      const raw = await this.cacheService.get(`${STREAM_SESSION_META_KEY_PREFIX}${tap.sessionId}`);
+      const parsed: unknown = typeof raw === 'string' && raw.length > 0 ? JSON.parse(raw) : undefined;
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) meta = parsed as Record<string, unknown>;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Capture-group member binding could not be read — its turns carry no mic or role',
+        consultationId: session.consultationId,
+        sessionId: tap.sessionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+    if (!meta || session.captureGroup !== state || state.taps.get(tap.sessionId) !== tap) return;
+    if (typeof meta.micId === 'string' && meta.micId.length > 0) tap.micId ??= meta.micId;
+    if (isSpeakerRole(meta.speakerRole)) tap.speakerRole ??= meta.speakerRole;
+    if (typeof meta.captureGroupId === 'string' && meta.captureGroupId.length > 0) {
+      tap.captureGroupId = meta.captureGroupId;
+      if (state.captureGroupId.startsWith(PENDING_CAPTURE_GROUP_PREFIX)) state.captureGroupId = meta.captureGroupId;
+    }
+    for (const other of [...state.taps.values()]) {
+      if (other === tap || opts.named.has(other.sessionId)) continue;
+      const sameMic = !!tap.micId && other.micId === tap.micId;
+      const otherGroup = !!tap.captureGroupId && !!other.captureGroupId && other.captureGroupId !== tap.captureGroupId;
+      if (!sameMic && !otherGroup) continue;
+      this.removeCaptureTap(session, state, other, { release: true });
+      if (opts.announce) this.announceSupersededSttSession(session, other.sessionId, tap.sessionId);
+    }
+    if (tap.captureGroupId && state.captureGroupId !== tap.captureGroupId && opts.named.has(tap.sessionId)) state.captureGroupId = tap.captureGroupId;
+  }
+
+  /** Remove `tap` from `state` (its subscription with it); `false` when it was no longer there. */
+  private removeCaptureTap(session: LiveSession, state: LiveCaptureGroupState, tap: StreamTap, opts: { release: boolean }): boolean {
+    if (state.taps.get(tap.sessionId) !== tap) return false;
+    state.taps.delete(tap.sessionId);
+    tap.subscription?.unsubscribe();
+    if (session.sessionId === tap.sessionId) {
+      const next = state.taps.values().next().value;
+      if (next) {
+        session.sessionId = next.sessionId;
+        session.sttStreamEpochMs = next.epochMs;
+      }
+    }
+    if (opts.release && session.captureGroup === state) this.releaseCaptureSegments(session, false);
+    return true;
+  }
+
+  /** One frame of a member's stream: a partial opens the mic's utterance; a final closes and holds it. */
+  private onCaptureResult(session: LiveSession, state: LiveCaptureGroupState, tap: StreamTap, msg: StreamingTranscriptMessage): void {
+    if (session.captureGroup !== state || state.taps.get(tap.sessionId) !== tap) return;
+    const { wallStartMs, wallEndMs } = this.captureWallBounds(tap, msg);
+    if (!msg.isFinal) {
+      if (msg.text?.trim() && tap.openSinceWallMs === undefined) tap.openSinceWallMs = wallStartMs;
+      return;
+    }
+    tap.openSinceWallMs = undefined;
+    if (msg.text?.trim()) {
+      const micId = msg.micId ?? tap.micId;
+      this.holdCaptureSegment(state, {
+        ...this.segmentFromResult(session, tap.sessionId, msg, tap.speakerRole),
+        captureGroupId: state.captureGroupId,
+        ...(micId ? { micId } : {}),
+        wallStartMs,
+        wallEndMs,
+        ...(typeof msg.levelDbfs === 'number' && Number.isFinite(msg.levelDbfs) ? { levelDbfs: msg.levelDbfs } : {}),
+      });
+    }
+    this.releaseCaptureSegments(session, false);
+  }
+
+  /**
+   * A member segment's wall-clock bounds: the gateway's (`wallStartMs`/`wallEndMs`, from the
+   * session's clock marks) when the frame carries them, else this member tap's own epoch plus the
+   * segment offset — the same anchor the single stream's `sttStreamEpochMs` is.
+   */
+  private captureWallBounds(tap: StreamTap, msg: StreamingTranscriptMessage): { wallStartMs: number; wallEndMs: number } {
+    const finite = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+    const offset = (seconds: unknown): number | undefined => {
+      const value = finite(seconds);
+      return value === undefined ? undefined : tap.epochMs + value * 1000;
+    };
+    const wallStartMs = finite(msg.wallStartMs) ?? offset(msg.startTime) ?? Date.now();
+    const wallEndMs = finite(msg.wallEndMs) ?? offset(msg.endTime) ?? wallStartMs;
+    return { wallStartMs, wallEndMs: Math.max(wallStartMs, wallEndMs) };
+  }
+
+  /**
+   * Hold a member's final until it can be appended in order — unless the merge rule (AC-8,
+   * {@link mergeLiveMicTimeline}, the tenant's `consultation.transcript.crossMicDedup`) judges it the
+   * quieter copy of a held or appended twin (dropped), or the louder copy of a held twin (it takes the
+   * twin's place). A twin already in the transcript stays: the note is append-only.
+   */
+  private holdCaptureSegment(state: LiveCaptureGroupState, segment: LiveTranscriptSegment): void {
+    const incoming = { segment, heldAtMs: Date.now(), arrival: state.arrivals++ };
+    const id = String(incoming.arrival);
+    const releasedIds = new Set(state.released.map((released) => String(released.arrival)));
+    const { duplicateOf } = mergeLiveMicTimeline(
+      [...state.released, ...state.held, incoming].map((entry) => liveMicEntry(entry.segment, entry.arrival)),
+      state.dedup,
+    );
+    if (duplicateOf.has(id)) return;
+    const beaten = new Set([...duplicateOf].filter(([, keptId]) => keptId === id).map(([suppressedId]) => suppressedId));
+    if ([...beaten].some((suppressedId) => releasedIds.has(suppressedId))) return;
+    if (beaten.size > 0) state.held = state.held.filter((held) => !beaten.has(String(held.arrival)));
+    state.held.push(incoming);
+  }
+
+  /**
+   * Append the held finals that are ready, earliest wall clock first. The earliest one is ready when
+   * no OTHER member has an open utterance that began before it ended (that member may still finalize
+   * something earlier, or the same words), when it has waited one live-flush idle interval
+   * (`liveFlush.idleMs`, the safety valve for a partial that never finalizes), or when `force`
+   * (stop). Members' finals therefore enter `transcriptParts` — append-only — in wall-clock order.
+   */
+  private releaseCaptureSegments(session: LiveSession, force: boolean): void {
+    const state = session.captureGroup;
+    if (!state) return;
+    if (state.releaseTimer) clearTimeout(state.releaseTimer);
+    state.releaseTimer = undefined;
+    // The order of the merge rule (wall clock, then arrival), with de-duplication already applied at hold.
+    const byArrival = new Map(state.held.map((held) => [held.arrival, held]));
+    state.held = mergeLiveMicTimeline(
+      state.held.map((held) => liveMicEntry(held.segment, held.arrival)),
+      { ...state.dedup, enabled: false },
+    ).ordered.map((entry) => byArrival.get(entry.arrival)!);
+    const holdMs = this.lastAgenticContext.idleMs;
+    const now = Date.now();
+    while (state.held.length > 0) {
+      const next = state.held[0]!;
+      if (!force && now - next.heldAtMs < holdMs && this.captureSegmentBlocked(state, next.segment)) break;
+      state.held.shift();
+      state.released.push({ segment: next.segment, arrival: next.arrival });
+      if (state.released.length > CAPTURE_GROUP_RELEASED_MEMORY) state.released.shift();
+      this.ingestSegment(session.consultationId, next.segment);
+    }
+    if (state.held.length > 0 && !session.stopping) {
+      const waitMs = Math.max(1, state.held[0]!.heldAtMs + holdMs - now);
+      state.releaseTimer = setTimeout(() => {
+        state.releaseTimer = undefined;
+        if (session.captureGroup === state) this.releaseCaptureSegments(session, false);
+      }, waitMs);
+    }
+  }
+
+  private captureSegmentBlocked(state: LiveCaptureGroupState, segment: LiveTranscriptSegment): boolean {
+    const endMs = segment.wallEndMs ?? segment.wallStartMs ?? 0;
+    for (const tap of state.taps.values()) {
+      if (tap.sessionId !== segment.sttSessionId && tap.openSinceWallMs !== undefined && tap.openSinceWallMs < endMs) return true;
+    }
+    return false;
+  }
+
+  /** `consultation.transcript.crossMicDedup` (open-to-default) onto the group. Never throws. */
+  private async loadCrossMicDedupPolicy(session: LiveSession, state: LiveCaptureGroupState): Promise<void> {
+    if (!this.effectiveSettings || !session.tenantId) return;
+    try {
+      const resolved = await this.effectiveSettings.resolveEffective(CONSULTATION_TRANSCRIPT_CROSS_MIC_DEDUP_KEY, { tenantId: session.tenantId });
+      state.dedup = resolveCrossMicDedupPolicy(resolved.value);
+    } catch (error) {
+      this.logger.warn({
+        message: 'consultation.transcript.crossMicDedup could not be resolved — the default de-duplication policy applies',
+        consultationId: session.consultationId,
         error: error instanceof Error ? error.message : String(error),
       });
     }
@@ -7143,7 +7832,12 @@ return 0`;
       const forwarded = await this.requestOwner(
         consultationId,
         owner,
-        { type: 'start.request', ...(session.sessionId ? { sessionId: session.sessionId } : {}) },
+        {
+          type: 'start.request',
+          ...(session.sessionId ? { sessionId: session.sessionId } : {}),
+          // TASK-1100 L7b — the whole group, so the owner subscribes to every member.
+          ...(session.captureGroup ? { captureGroup: captureGroupOf(session.captureGroup) } : {}),
+        },
         this.FORWARD_START_TIMEOUT_MS,
       );
       if (forwarded) return 'forwarded';
@@ -7330,6 +8024,8 @@ return 0`;
     }
     session.abortController?.abort();
     session.sttSubscription?.unsubscribe();
+    // TASK-1100 L7b — every member tap; what a torn-down session still held is dropped with it.
+    this.unbindCaptureGroup(session, { release: false });
     session.controlSubscription?.unsubscribe();
     // A session object that is no longer the one this instance serves for the consultation (a newer
     // start replaced it while its ownership was being decided) must not release what the CURRENT one
@@ -9030,7 +9726,8 @@ return 0`;
       for (let i = 0; i < session.transcriptParts.length; i++) {
         const utteranceIndex = session.transcriptSegments[i]?.utteranceIndex;
         if (utteranceIndex === undefined || session.transcriptParts[i] === '') continue;
-        if (!exclusion.segmentKeys.has(`${session.sessionId}:${utteranceIndex}`)) continue;
+        // TASK-1100 L7b — a group member's segment is keyed by its own STT session.
+        if (!exclusion.segmentKeys.has(`${segmentKeySessionId(session.sessionId, session.transcriptSegments[i])}:${utteranceIndex}`)) continue;
         session.transcriptParts[i] = '';
         changed = true;
       }
@@ -9055,7 +9752,8 @@ return 0`;
     if (session.sessionId) {
       for (let i = from; i < to; i++) {
         const utteranceIndex = session.transcriptSegments[i]?.utteranceIndex;
-        if (utteranceIndex !== undefined && session.transcriptParts[i] !== '') keys.push(`${session.sessionId}:${utteranceIndex}`);
+        if (utteranceIndex !== undefined && session.transcriptParts[i] !== '')
+          keys.push(`${segmentKeySessionId(session.sessionId, session.transcriptSegments[i])}:${utteranceIndex}`);
       }
     }
     const noteIds = session.contextNotes.map((note) => note.contextItemId);
