@@ -13,11 +13,25 @@ import {
   STT_WS_PING_MISSES_KEY,
   StreamingAudioBridgeService,
   StreamingSessionService,
+  CAPTURE_GROUP_ERROR_CODES,
+  type CaptureMember,
   type ClippedMetadataSpan,
+  type ClockMark,
+  isClockFrame,
   type LanguageResolution,
   type MetadataSpan,
+  type SpeakerRole,
+  type SpeakerRoleDisplayLabels,
+  type StreamMetadataMarks,
   type TraceCarrier,
+  CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY,
+  STT_CLOCK_MAX_SKEW_MS_DEFAULT,
+  STT_CLOCK_MAX_SKEW_MS_KEY,
   clipSpansToWindow,
+  isClockWithinSkew,
+  placeClockMark,
+  resolveSpeakerRoleDisplayLabels,
+  wallWindowOf,
   extractTraceCarrier,
   injectTraceCarrier,
   isMetadataObject,
@@ -325,6 +339,32 @@ interface SessionInfo {
    * change purely so a cross-instance reconnect can rebuild it.
    */
   metadataSpans: MetadataSpan[];
+  /**
+   * TASK-1100 — the capture-group membership declared at create (from the one meta read). Present
+   * only for a grouped session: it gates the gateway fallback clock marks and every capture field
+   * on the transcript wire.
+   */
+  capture?: CaptureMember;
+  /**
+   * TASK-1100 (AC-5) — the role the session declared at create, grouped or not; the bridge shows it
+   * as the tenant's display label in `speakerLabel`.
+   */
+  speakerRole?: SpeakerRole;
+  /** TASK-1100 (AC-5) — the tenant's `consultation.speakerRoles.displayLabels`, resolved ONCE at the handshake. */
+  speakerRoleDisplayLabels?: SpeakerRoleDisplayLabels;
+  /**
+   * TASK-1100 (AC-6, OD-6) — the session's clock marks: audio offset → wall clock, oldest first.
+   * The HOT COPY every transcript's wall window is computed from; mirrored to Redis with the
+   * metadata spans (same record) on each change.
+   */
+  clockMarks: ClockMark[];
+  /**
+   * TASK-1100 — a gateway fallback mark is due at the next forwarded byte: set for a grouped session
+   * at the handshake (its first byte) and on each `resume-capture`.
+   */
+  clockMarkPending: boolean;
+  /** TASK-1100 — `stt.clock.maxSkewMs`, resolved ONCE at the handshake (platform setting). */
+  clockMaxSkewMs: number;
   /**
    * TASK-985 ST-5 — this session's egress high watermark, resolved ONCE at the handshake from
    * `sttStreaming.egressHighWatermarkBytes`.
@@ -1072,6 +1112,11 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     let languageResolution: LanguageResolution | undefined;
     let metadataSpans: MetadataSpan[] = [];
     let audioBytesForwarded = 0;
+    // TASK-1100 — the capture identity and role off the same meta read; the clock marks off the same
+    // marks read (a cross-instance reconnect rebuilds them with the spans).
+    let capture: CaptureMember | undefined;
+    let speakerRole: SpeakerRole | undefined;
+    let clockMarks: ClockMark[] = [];
     try {
       const [meta, marks] = await Promise.all([this.sessionBinding.lookupSessionMeta(sessionId), this.sessionBinding.lookupMetadataMarks(sessionId)]);
       if (meta) {
@@ -1080,8 +1125,13 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
         sessionEpochMs = meta.sessionEpochMs;
         metadataSchema = meta.metadataSchema;
         languageResolution = meta.languageResolution;
+        if (meta.captureGroupId && meta.micId) {
+          capture = { captureGroupId: meta.captureGroupId, micId: meta.micId, ...(meta.speakerRole ? { speakerRole: meta.speakerRole } : {}) };
+        }
+        speakerRole = meta.speakerRole;
       }
-      if (marks.spans.length > 0) {
+      if (marks.clock && marks.clock.length > 0) clockMarks = marks.clock;
+      if (marks.spans.length > 0 || clockMarks.length > 0) {
         metadataSpans = marks.spans;
         // Restore the CLOCK with the spans, not just the spans: a rebuilt timeline whose clock
         // restarted at zero would place every later span before the ones it already holds.
@@ -1135,6 +1185,13 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
       ...(languageResolution ? { languageResolution } : {}),
       audioBytesForwarded,
       metadataSpans,
+      ...(capture ? { capture } : {}),
+      ...(speakerRole ? { speakerRole } : {}),
+      ...this.resolveSpeakerRoleLabels(stored.tenantId),
+      clockMarks,
+      // A rebuilt session that already holds marks needs no second first-byte mark.
+      clockMarkPending: capture !== undefined && clockMarks.length === 0,
+      clockMaxSkewMs: this.resolveClockMaxSkewMs(),
       // TASK-985 ST-5 — resolved ONCE, here, so the per-transcript relay path stays synchronous.
       egressHighWatermarkBytes: this.resolveBudget(STT_EGRESS_HIGH_WATERMARK_BYTES_KEY, WS_EGRESS_HIGH_WATERMARK_BYTES_ENV),
       missedPongs: 0,
@@ -1260,11 +1317,24 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
           ...(session.streamContext ? { context: session.streamContext, sessionEpochMs: session.sessionEpochMs } : {}),
           metadataSpans: (startTime: number, endTime: number): ClippedMetadataSpan[] =>
             clipSpansToWindow(session.metadataSpans, startTime, endTime, this.audioSecForwarded(session)),
+          // TASK-1100 — the declared role (AC-5 precedence), and for a grouped session its identity and
+          // its live wall-clock accessor (a closure over the session: marks arrive WHILE it records).
+          ...(session.speakerRole ? { speakerRole: session.speakerRole } : {}),
+          ...(session.capture
+            ? {
+                captureGroupId: session.capture.captureGroupId,
+                micId: session.capture.micId,
+                wallClock: (startTime: number, endTime: number) => wallWindowOf(session.clockMarks, startTime, endTime),
+              }
+            : {}),
         },
+        // TASK-1100 (AC-5) — the tenant's role display labels, resolved once at the handshake.
+        ...(session.speakerRoleDisplayLabels ? { speakerRoleDisplayLabels: session.speakerRoleDisplayLabels } : {}),
       })
       .subscribe({
-        next: (msg) => {
-          this.relayResult(session.client, session, msg as unknown as { type: string; isFinal?: boolean; [key: string]: unknown });
+        next: (raw) => {
+          const msg = this.withCaptureFields(session, raw as unknown as { type: string; isFinal?: boolean; [key: string]: unknown });
+          this.relayResult(session.client, session, msg);
           // Synchronous, never throws; the lookup and append are queued off the relay path.
           this.runTranscriptMirror?.mirror(session.tenantId, session.sessionId, msg as unknown as SttResultFrame);
         },
@@ -2091,6 +2161,12 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
           break;
         }
 
+        case 'clock': {
+          // TASK-1100 (AC-6) — "the audio I send next was captured at `captureMs`".
+          this.applyClockFrame(session, msg);
+          break;
+        }
+
         case 'stop': {
           // TASK-985 QW-1 — record the client's INTENT before asking STT to finalize.
           //
@@ -2132,6 +2208,9 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
         case 'resume-capture': {
           session.capturePaused = false;
           session.captureControlPending = true;
+          // TASK-1100 — the pause is wall time the audio clock never saw: a grouped session takes a
+          // fresh gateway mark at its first byte after the resume (a client `clock` frame wins there).
+          if (session.capture) session.clockMarkPending = true;
           await this.bridgeService.writeControlCommand(session.sessionId, 'resume');
           break;
         }
@@ -2177,6 +2256,14 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
     // deliberately not awaited, and a start time that only existed after a successful write
     // would move under a transient failure.
     session.firstFrameForwardedAt ??= Date.now();
+    // TASK-1100 (AC-6) — the gateway's fallback clock mark, at this frame's FIRST sample, BEFORE its
+    // bytes advance the clock. Its wall time is the receipt time minus the frame's own duration (the
+    // newest sample was captured about now, the first one a frame earlier).
+    if (session.clockMarkPending) {
+      session.clockMarkPending = false;
+      const frameMs = (data.length / (session.sampleRate * 2)) * 1000;
+      this.recordClockMark(session, { audioSec: this.audioSecForwarded(session), wallMs: Math.round(Date.now() - frameMs), source: 'gateway' });
+    }
     // TASK-951 R2 (clarified) — the session's audio clock, advanced on BOTH frame kinds (this
     // is the one place binary and JSON audio converge, which is exactly why the counter lives
     // here and not at the two call sites). One addition per frame: the binary fast path keeps
@@ -2430,13 +2517,110 @@ export class SttWsGateway implements OnGatewayConnection, OnGatewayDisconnect, O
 
     // Mirrored for a reconnect onto another instance. Not awaited and never fatal: the hot copy
     // above is what serves every transcript, so a Redis blip costs resumability, not labelling.
-    this.sessionBinding.bindMetadataMarks(session.sessionId, { spans: next, audioSec: this.audioSecForwarded(session) }).catch((err) =>
+    this.persistMarks(session);
+  }
+
+  /**
+   * Mirror the session's marks record — metadata spans, and for TASK-1100 its clock marks and capture
+   * identity — to Redis, for a reconnect onto another instance and for the transcript record's
+   * ingest. Not awaited and never fatal: the hot copy on the session serves every transcript.
+   * `clock` / `capture` are spread only when present, so an ungrouped session that never sent a
+   * clock frame writes exactly the record it wrote before.
+   */
+  private persistMarks(session: SessionInfo): void {
+    const marks: StreamMetadataMarks = {
+      spans: session.metadataSpans,
+      audioSec: this.audioSecForwarded(session),
+      ...(session.clockMarks.length > 0 ? { clock: session.clockMarks } : {}),
+      ...(session.capture ? { capture: session.capture } : {}),
+    };
+    this.sessionBinding.bindMetadataMarks(session.sessionId, marks).catch((err) =>
       this.logger.warn({
         message: 'Failed to persist stream metadata marks (in-memory timeline is unaffected)',
         sessionId: session.sessionId,
         error: err instanceof Error ? err.message : String(err),
       }),
     );
+  }
+
+  /**
+   * TASK-1100 (AC-6, OD-6) — apply one client `{type:'clock', captureMs}` frame: a `client` mark at
+   * the session's CURRENT audio offset. The frame travels in band, so the offset is exactly the audio
+   * forwarded before it, whatever the network delay. A malformed frame, or one further than
+   * `stt.clock.maxSkewMs` from the gateway clock, is IGNORED with the non-fatal `CLOCK_INVALID`: the
+   * gateway's own marks stay the fallback, and the session keeps streaming (the marks only order
+   * the transcript, they never authorise anything).
+   */
+  private applyClockFrame(session: SessionInfo, frame: unknown): void {
+    if (!isClockFrame(frame)) {
+      this.sendError(session.client, CAPTURE_GROUP_ERROR_CODES.CLOCK_INVALID, 'clock frame needs a finite numeric captureMs (epoch milliseconds)');
+      return;
+    }
+    if (!isClockWithinSkew(frame.captureMs, Date.now(), session.clockMaxSkewMs)) {
+      this.sendError(
+        session.client,
+        CAPTURE_GROUP_ERROR_CODES.CLOCK_INVALID,
+        `clock captureMs is more than ${session.clockMaxSkewMs} ms from the gateway clock; the frame is ignored`,
+      );
+      return;
+    }
+    this.recordClockMark(session, { audioSec: this.audioSecForwarded(session), wallMs: Math.round(frame.captureMs), source: 'client' });
+  }
+
+  /** Place one clock mark; persist only when it changed the marks (a gateway mark under a client one does not). */
+  private recordClockMark(session: SessionInfo, mark: ClockMark): void {
+    const next = placeClockMark(session.clockMarks, mark);
+    if (next === session.clockMarks) return;
+    session.clockMarks = next;
+    this.persistMarks(session);
+  }
+
+  /**
+   * TASK-1100 — a grouped session's transcript carries `captureGroupId`, `micId` and its wall-clock
+   * window (AC-6). Stamped here, on the relay path, from the session's hot copy; a field the bridge
+   * already set is kept. Every other frame, and every frame of an ungrouped session, is untouched.
+   */
+  private withCaptureFields(
+    session: SessionInfo,
+    msg: { type: string; isFinal?: boolean; [key: string]: unknown },
+  ): { type: string; isFinal?: boolean; [key: string]: unknown } {
+    if (!session.capture || msg?.type !== 'transcript') return msg;
+    const startTime = typeof msg.startTime === 'number' ? msg.startTime : Number.NaN;
+    const endTime = typeof msg.endTime === 'number' ? msg.endTime : startTime;
+    const wall = wallWindowOf(session.clockMarks, startTime, endTime);
+    return { captureGroupId: session.capture.captureGroupId, micId: session.capture.micId, ...(wall ?? {}), ...msg };
+  }
+
+  /** TASK-1100 — `stt.clock.maxSkewMs` (platform-only). Unwired, absent or out of bounds → the default. */
+  private resolveClockMaxSkewMs(): number {
+    try {
+      const value = this.tenantSettings?.resolve<unknown>(STT_CLOCK_MAX_SKEW_MS_KEY, null).value;
+      if (typeof value === 'number' && Number.isInteger(value) && value >= 1_000 && value <= 600_000) return value;
+    } catch (err) {
+      this.logger.warn({ message: 'stt.clock.maxSkewMs unresolved — using the default', error: err instanceof Error ? err.message : String(err) });
+    }
+    return STT_CLOCK_MAX_SKEW_MS_DEFAULT;
+  }
+
+  /**
+   * TASK-1100 (AC-5) — the tenant's `consultation.speakerRoles.displayLabels` (tenant → SYSTEM →
+   * default), resolved once per session. Unwired or failing → nothing, and the bridge uses the default.
+   */
+  private resolveSpeakerRoleLabels(tenantId: string | null): { speakerRoleDisplayLabels?: SpeakerRoleDisplayLabels } {
+    if (!this.tenantSettings) return {};
+    try {
+      return {
+        speakerRoleDisplayLabels: resolveSpeakerRoleDisplayLabels(
+          this.tenantSettings.resolve<unknown>(CONSULTATION_SPEAKER_ROLE_DISPLAY_LABELS_KEY, tenantId).value,
+        ),
+      };
+    } catch (err) {
+      this.logger.warn({
+        message: 'consultation.speakerRoles.displayLabels unresolved — the bridge shows the default role labels',
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return {};
+    }
   }
 
   /** The schema refusal carries `problems` — a client cannot fix a shape it is not shown. */
