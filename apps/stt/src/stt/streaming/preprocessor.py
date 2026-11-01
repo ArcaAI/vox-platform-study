@@ -15,6 +15,7 @@ Key design:
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field
 from typing import Any, cast
@@ -141,6 +142,31 @@ _PARTIAL_MIN_AUDIO_S = 0.5
 # and it must be the number sessions actually ran on. 6s matches the whisper.cpp
 # force-emit window, so the last partial and the final decode the same audio.
 _DEFAULT_PARTIAL_WINDOW_S = 6.0
+
+
+# TASK-1100 L5 — digital silence is reported at this floor instead of -inf so the
+# value is always JSON-safe and orderable by the cross-mic de-duplication.
+LEVEL_DBFS_FLOOR = -120.0
+
+
+def compute_level_dbfs(samples: np.ndarray, normalizer_gain: float = 1.0) -> float | None:
+    """Raw RMS of ``samples`` in dBFS, rounded to 0.1; ``None`` when not computable.
+
+    ``samples`` is what the decoder sees (peak-normalized); dividing by the
+    ``normalizer_gain`` in force undoes it so the level is a statement about the
+    ROOM, which is what picking the loudest mic needs. A full-scale sine is
+    about -3 dBFS; digital silence is clamped to ``LEVEL_DBFS_FLOOR`` (never -inf).
+    """
+    if samples is None or samples.size == 0:
+        return None
+    if not (isinstance(normalizer_gain, (int, float)) and normalizer_gain > 0):
+        normalizer_gain = 1.0
+    rms = float(np.sqrt(np.mean(np.square(samples.astype(np.float64))))) / normalizer_gain
+    if not math.isfinite(rms):
+        return None
+    if rms <= 0.0:
+        return LEVEL_DBFS_FLOOR
+    return round(max(20.0 * math.log10(rms), LEVEL_DBFS_FLOOR), 1)
 
 
 @dataclass

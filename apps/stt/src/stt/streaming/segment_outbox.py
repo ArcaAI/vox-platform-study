@@ -132,6 +132,8 @@ class SegmentOutbox:
             segment["speaker"] = result.speaker_id
         if result.language:
             segment["language"] = result.language
+        if result.level_dbfs is not None:
+            segment["levelDbfs"] = result.level_dbfs
         self._pending.append(segment)
         if self._first_pending_at is None:
             self._first_pending_at = time.monotonic()
