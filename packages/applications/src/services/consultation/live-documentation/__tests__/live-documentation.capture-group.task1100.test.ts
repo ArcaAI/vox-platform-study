@@ -473,3 +473,81 @@ describe('TASK-1100 L7b — the live merge follows the transcript record rule (L
     expect(ingested.map((s) => s.micId)).toEqual(['usb-left']);
   });
 });
+
+/**
+ * TASK-1100 review A (finding 1) — every grouped start reaches the live note as `captureGroup` (the
+ * gateway hands over the group's live membership, the started session first and a member it
+ * replaces on the same mic left out), so a single-id grouped start — a mic hot-swap or a late
+ * joiner — adds or replaces ONE tap and never supersedes a sibling, locally or on the owner.
+ */
+describe('TASK-1100 review A — a single-id grouped start adds or replaces one tap, never a sibling', () => {
+  const DOC_2 = { sessionId: 's-doc-2', micId: 'usb-left', speakerRole: 'CLINICIAN' as const };
+  const forwardStart = (service: LiveDocumentationService, request: Record<string, unknown>) =>
+    (service as unknown as { serveForwardedStart(cid: string, r: unknown): Promise<void> }).serveForwardedStart(CID, {
+      type: 'start.request',
+      requestId: 'r-1',
+      replyChannel: 'live-session:reply:r-1',
+      ...request,
+    });
+
+  it('hot-swap (local): the replaced mic is superseded once by its successor; the sibling keeps its tap', () => {
+    const { service, emitter, unsubscribed, audioBridge } = buildService();
+    seedSession(service);
+    startGroup(service, [DOC, PAT]);
+    startGroup(service, [DOC_2, PAT]);
+    expect(unsubscribed).toEqual(['s-doc']);
+    expect(emitter.emit.mock.calls.map(([, p]) => [p.supersededSessionId, p.supersedingSessionId])).toEqual([['s-doc', 's-doc-2']]);
+    expect(audioBridge.subscribeToResults.mock.calls.map(([id]) => id)).toEqual(['s-doc', 's-pat', 's-doc-2']);
+  });
+
+  it('late joiner (local): the new member is added; nobody is superseded', () => {
+    const { service, emitter, unsubscribed, audioBridge } = buildService();
+    seedSession(service);
+    startGroup(service, [DOC]);
+    startGroup(service, [PAT, DOC]);
+    expect(unsubscribed).toEqual([]);
+    expect(emitter.emit).not.toHaveBeenCalled();
+    expect(audioBridge.subscribeToResults.mock.calls.map(([id]) => id)).toEqual(['s-doc', 's-pat']);
+  });
+
+  it('an ungrouped start naming a member already attached keeps the group (no sibling superseded)', () => {
+    const { service, emitter, unsubscribed } = buildService();
+    seedSession(service);
+    startGroup(service, [DOC, PAT]);
+    service.start({ consultationId: CID, tenantId: TENANT, sessionId: 's-pat' });
+    expect(unsubscribed).toEqual([]);
+    expect(emitter.emit).not.toHaveBeenCalled();
+    expect((sessions(service).get(CID) as { captureGroup?: { taps: Map<string, unknown> } }).captureGroup?.taps.size).toBe(2);
+  });
+
+  it('hot-swap (owner on another instance): the forwarded group replaces the mic, keeps the sibling, announces nothing', async () => {
+    const { service, emitter, unsubscribed } = buildService();
+    seedSession(service);
+    startGroup(service, [DOC, PAT]);
+    await forwardStart(service, { sessionId: 's-doc-2', captureGroup: { captureGroupId: GROUP, members: [DOC_2, PAT] } });
+    expect(unsubscribed).toEqual(['s-doc']);
+    expect(emitter.emit).not.toHaveBeenCalled();
+    expect([...((sessions(service).get(CID) as { captureGroup?: { taps: Map<string, unknown> } }).captureGroup?.taps.keys() ?? [])].sort()).toEqual([
+      's-doc-2',
+      's-pat',
+    ]);
+  });
+
+  it('a forwarded ungrouped start naming an attached member keeps the group (the sibling tap is not dropped)', async () => {
+    const { service, unsubscribed } = buildService();
+    seedSession(service);
+    startGroup(service, [DOC, PAT]);
+    await forwardStart(service, { sessionId: 's-pat' });
+    expect(unsubscribed).toEqual([]);
+    expect((sessions(service).get(CID) as { captureGroup?: { taps: Map<string, unknown> } }).captureGroup?.taps.size).toBe(2);
+  });
+
+  it('a forwarded ungrouped start of a NEW session still returns to the single stream, as before', async () => {
+    const { service, audioBridge, unsubscribed } = buildService();
+    seedSession(service);
+    startGroup(service, [DOC, PAT]);
+    await forwardStart(service, { sessionId: 'stt-solo' });
+    expect(unsubscribed.sort()).toEqual(['s-doc', 's-pat']);
+    expect(audioBridge.subscribeToResults).toHaveBeenLastCalledWith('stt-solo');
+  });
+});

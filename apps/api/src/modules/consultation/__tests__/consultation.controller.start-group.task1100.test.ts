@@ -213,7 +213,21 @@ describe('POST :id/start { sessionId } — a grouped single session', () => {
     });
     expect(result).toMatchObject({ sessionId: S_PAT });
     expect(result).not.toHaveProperty('sessionIds');
-    expect(t.liveDocumentationService.start).toHaveBeenCalledWith({ consultationId: ID, tenantId: TENANT, userId: DOCTOR, sessionId: S_PAT });
+    // Review A (finding 1) — the live note gets the group too, so its re-bind spares the sibling
+    // (this used to be the bare `sessionId`, which unbound the group and superseded S_DOC).
+    expect(t.liveDocumentationService.start).toHaveBeenCalledWith({
+      consultationId: ID,
+      tenantId: TENANT,
+      userId: DOCTOR,
+      sessionId: S_PAT,
+      captureGroup: {
+        captureGroupId: GROUP,
+        members: [
+          { sessionId: S_PAT, micId: 'usb-right' },
+          { sessionId: S_DOC, micId: 'usb-left' },
+        ],
+      },
+    });
   });
 
   it('an ungrouped single session is delegated exactly as before', async () => {
@@ -223,6 +237,17 @@ describe('POST :id/start { sessionId } — a grouped single session', () => {
 
     expect(t.lifecycleService.start).toHaveBeenCalledWith(ID, { sttSessionId: S_DOC, supersedeByDurableBinding: true });
     expect(t.streamSessionBinding.listGroupMembers).not.toHaveBeenCalled();
+    expect(t.liveDocumentationService.start).toHaveBeenCalledWith({ consultationId: ID, tenantId: TENANT, userId: DOCTOR, sessionId: S_DOC });
+  });
+
+  it("review A (finding 2) — another principal's grouped session is NOT handed its group: the start is the plain single-id one", async () => {
+    const t = buildController({ [S_DOC]: grouped('usb-left', { userId: 'doctor-2' }), [S_PAT]: grouped('usb-right', { userId: 'doctor-2' }) });
+
+    await t.inRequest(() => t.controller.start(ID, { sessionId: S_PAT }));
+
+    expect(t.lifecycleService.start).toHaveBeenCalledWith(ID, { sttSessionId: S_PAT, supersedeByDurableBinding: true });
+    expect(t.streamSessionBinding.listGroupMembers).not.toHaveBeenCalled();
+    expect(t.liveDocumentationService.start).toHaveBeenCalledWith({ consultationId: ID, tenantId: TENANT, userId: DOCTOR, sessionId: S_PAT });
   });
 
   it('a binding lookup that fails never fails the start (the supersede is then ungrouped, as before)', async () => {
@@ -247,5 +272,68 @@ describe('POST :id/start { sessionId } — a grouped single session', () => {
         captureGroup: expect.objectContaining({ captureGroupId: GROUP }),
       }),
     );
+  });
+});
+
+/**
+ * TASK-1100 review A (finding 1) — every grouped start, even of ONE session, hands the live note the
+ * group's live membership as `captureGroup`, the started session(s) first. A member the start
+ * replaces on the same mic (a hot-swap) is left out, so the live note supersedes exactly that mic.
+ */
+describe('POST :id/start — a single-id grouped start hands the live note the whole group', () => {
+  const S_DOC_2 = '01990000-0000-7000-8000-00000000d0c2';
+  const liveGroupOf = (t: ReturnType<typeof buildController>) =>
+    (t.liveDocumentationService.start.mock.calls[0]?.[0] as { captureGroup?: unknown } | undefined)?.captureGroup;
+
+  it('mic hot-swap `start { sessionIds: [A2] }`: A2 replaces A1 on its mic, the sibling stays; the lifecycle still sees A1', async () => {
+    const t = buildController({ [S_DOC]: grouped('usb-left'), [S_PAT]: grouped('usb-right'), [S_DOC_2]: grouped('usb-left') });
+
+    await t.inRequest(() => t.controller.start(ID, { sessionIds: [S_DOC_2] }));
+
+    expect(liveGroupOf(t)).toEqual({
+      captureGroupId: GROUP,
+      members: [
+        { sessionId: S_DOC_2, micId: 'usb-left' },
+        { sessionId: S_PAT, micId: 'usb-right' },
+      ],
+    });
+    expect(t.liveDocumentationService.start).toHaveBeenCalledWith(expect.objectContaining({ sessionId: S_DOC_2 }));
+    // The durable supersede needs the old member (it supersedes A1 by its binding).
+    const [, options] = t.lifecycleService.start.mock.calls[0];
+    expect((options as unknown as { captureGroup: { members: Array<{ sessionId: string }> } }).captureGroup.members.map((m) => m.sessionId).sort()).toEqual(
+      [S_DOC, S_DOC_2, S_PAT].sort(),
+    );
+  });
+
+  it('late joiner `start { sessionIds: [B] }`: B first, the already-started sibling kept', async () => {
+    const t = buildController({ [S_DOC]: grouped('usb-left'), [S_PAT]: grouped('usb-right') });
+
+    await t.inRequest(() => t.controller.start(ID, { sessionIds: [S_PAT] }));
+
+    expect(liveGroupOf(t)).toEqual({
+      captureGroupId: GROUP,
+      members: [
+        { sessionId: S_PAT, micId: 'usb-right' },
+        { sessionId: S_DOC, micId: 'usb-left' },
+      ],
+    });
+  });
+
+  it("carries each member's speakerRole from its binding", async () => {
+    const t = buildController({ [S_DOC]: { ...grouped('usb-left'), speakerRole: 'CLINICIAN' } as Binding, [S_PAT]: grouped('usb-right') });
+    t.streamSessionBinding.listGroupMembers.mockResolvedValueOnce([
+      { sessionId: S_DOC, userId: DOCTOR, captureGroupId: GROUP, micId: 'usb-left', speakerRole: 'CLINICIAN', consultationId: ID } as never,
+      { sessionId: S_PAT, userId: DOCTOR, captureGroupId: GROUP, micId: 'usb-right', consultationId: ID } as never,
+    ]);
+
+    await t.inRequest(() => t.controller.start(ID, { sessionIds: [S_PAT] }));
+
+    expect(liveGroupOf(t)).toEqual({
+      captureGroupId: GROUP,
+      members: [
+        { sessionId: S_PAT, micId: 'usb-right' },
+        { sessionId: S_DOC, micId: 'usb-left', speakerRole: 'CLINICIAN' },
+      ],
+    });
   });
 });

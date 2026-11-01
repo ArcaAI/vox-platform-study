@@ -2669,6 +2669,9 @@ export class LiveDocumentationService implements OnModuleInit, OnModuleDestroy {
         this.bindCaptureGroup(existing, captureGroup, { announce: true });
         return;
       }
+      // TASK-1100 review A — an ungrouped start naming a member already attached is a re-start of
+      // that member, not a new stream: the group (its siblings with it) is kept.
+      if (params.sessionId && existing.captureGroup?.taps.has(params.sessionId)) return;
       // An ungrouped start over a group supersedes every member and returns to the single stream.
       if (params.sessionId && existing.captureGroup) {
         this.unbindCaptureGroup(existing, { release: true, supersedingSessionId: params.sessionId, announce: true });
@@ -4034,6 +4037,8 @@ return 0`;
     if (ok && forwardedGroup) {
       this.bindCaptureGroup(session, forwardedGroup, { announce: false });
       await this.registerOwner(session);
+    } else if (ok && typeof request.sessionId === 'string' && session.captureGroup?.taps.has(request.sessionId)) {
+      // TASK-1100 review A — an ungrouped start naming an attached member keeps the group (and its siblings).
     } else if (ok && typeof request.sessionId === 'string' && request.sessionId.length > 0 && session.captureGroup) {
       this.unbindCaptureGroup(session, { release: true });
       session.sessionId = undefined;

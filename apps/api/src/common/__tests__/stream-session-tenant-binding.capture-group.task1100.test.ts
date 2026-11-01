@@ -22,6 +22,7 @@ const cacheMock = () => {
     }),
     srem: vi.fn(async (k: string, m: string) => (sets.get(k)?.delete(m) ? 1 : 0)),
     smembers: vi.fn(async (k: string) => [...(sets.get(k) ?? [])]),
+    expire: vi.fn(async () => true),
   };
 };
 
@@ -77,6 +78,40 @@ describe('StreamSessionTenantBindingService — capture groups (TASK-1100)', () 
 
     expect((await svc.listGroupMembers('T', GROUP)).map((m) => m.sessionId)).toEqual(['s2']);
     expect(cache.srem).toHaveBeenCalledWith(expect.stringContaining(GROUP), 's3');
+  });
+
+  // Review A (finding 5) — the member index must not outlive its members by forever.
+  it('gives the group index the binding TTL, refreshed by every member that joins', async () => {
+    await svc.bind('s1', 'T', 'U', 600, { captureGroupId: GROUP, micId: 'a', consultationId: 'c1' });
+    await svc.bind('s2', 'T', 'U', 900, { captureGroupId: GROUP, micId: 'b', consultationId: 'c1' });
+
+    expect(cache.expire.mock.calls).toEqual([
+      [`stream-session-group:T:${GROUP}`, 600],
+      [`stream-session-group:T:${GROUP}`, 900],
+    ]);
+  });
+
+  it('an ungrouped bind sets no group TTL', async () => {
+    await svc.bind('s1', 'T', 'U', 600);
+
+    expect(cache.expire).not.toHaveBeenCalled();
+  });
+
+  it("reads every member's binding in ONE round trip, not one per member", async () => {
+    await svc.bind('s1', 'T', 'U', 600, { captureGroupId: GROUP, micId: 'a', consultationId: 'c1' });
+    await svc.bind('s2', 'T', 'U', 600, { captureGroupId: GROUP, micId: 'b', consultationId: 'c1' });
+    await svc.bind('s3', 'T', 'U', 600, { captureGroupId: GROUP, micId: 'c', consultationId: 'c1' });
+    const read = cache.get.getMockImplementation()!;
+    const pending: Array<() => void> = [];
+    cache.get.mockImplementation((k: string) => new Promise((resolve) => pending.push(() => resolve(read(k)))));
+
+    const listing = svc.listGroupMembers('T', GROUP);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // All three reads are in flight before any of them has answered.
+    expect(pending).toHaveLength(3);
+    pending.forEach((answer) => answer());
+
+    expect((await listing).map((m) => m.sessionId).sort()).toEqual(['s1', 's2', 's3']);
   });
 
   it('lists nothing for a blank group id', async () => {

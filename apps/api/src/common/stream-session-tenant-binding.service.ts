@@ -229,9 +229,14 @@ export class StreamSessionTenantBindingService {
           }
         : {}),
     };
-    await this.cache.setex(this.key(sessionId), Math.max(1, Math.floor(ttlSeconds)), JSON.stringify(payload));
+    const ttl = Math.max(1, Math.floor(ttlSeconds));
+    await this.cache.setex(this.key(sessionId), ttl, JSON.stringify(payload));
     if (capture) {
-      await this.cache.sadd(this.groupKey(tenantId, capture.captureGroupId), sessionId);
+      const groupKey = this.groupKey(tenantId, capture.captureGroupId);
+      await this.cache.sadd(groupKey, sessionId);
+      // Review A (finding 5) — the index lives as long as the member that joined it last (every
+      // join refreshes it), so an abandoned group's set expires instead of staying forever.
+      await this.cache.expire(groupKey, ttl);
     }
   }
 
@@ -246,12 +251,16 @@ export class StreamSessionTenantBindingService {
     }
     const key = this.groupKey(tenantId, captureGroupId);
     const sessionIds = await this.cache.smembers(key);
+    // Review A (finding 5) — every member's binding is read at once (the client pipelines concurrent
+    // commands on its one connection: one round trip, not one per member), and so are the prunes.
+    const bindings = await Promise.all(sessionIds.map((sessionId) => this.lookupBinding(sessionId)));
     const members: StreamSessionGroupMember[] = [];
-    for (const sessionId of sessionIds) {
-      const binding = await this.lookupBinding(sessionId);
+    const stale: string[] = [];
+    sessionIds.forEach((sessionId, index) => {
+      const binding = bindings[index];
       if (!binding || binding.tenantId !== tenantId || binding.captureGroupId !== captureGroupId || !binding.micId) {
-        await this.cache.srem(key, sessionId);
-        continue;
+        stale.push(sessionId);
+        return;
       }
       members.push({
         sessionId,
@@ -261,7 +270,8 @@ export class StreamSessionTenantBindingService {
         ...(binding.speakerRole ? { speakerRole: binding.speakerRole } : {}),
         ...(binding.consultationId ? { consultationId: binding.consultationId } : {}),
       });
-    }
+    });
+    await Promise.all(stale.map((sessionId) => this.cache.srem(key, sessionId)));
     return members;
   }
 
