@@ -14,6 +14,7 @@ import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { GatewayError } from '@/shared/api';
 import { OccConflictAlert } from '@/shared/occ/occ-alert';
 import { ErrorState } from '@/shared/state/error-state';
+import { DepartmentSummaryTriggerField } from './department-summary-trigger-field';
 import { useDepartment, usePromptTemplateOptions, useUpdateDepartmentPromptConfig } from '../api/hooks';
 import type { Department, PromptTemplateOption, UpdateDepartmentPromptConfigRequest } from '../api/types';
 
@@ -220,13 +221,21 @@ export function DepartmentPromptConfigPanel({ departmentId, onEdit }: { departme
           onRetry={() => void detail.refetch()}
         />
       ) : (
-        <PromptConfigForm
-          key={department.id}
-          department={department}
-          etag={detail.data?.etag ?? ''}
-          options={templates.data ?? []}
-          onReloadLatest={() => void detail.refetch()}
-        />
+        <>
+          <PromptConfigForm
+            key={department.id}
+            department={department}
+            etag={detail.data?.etag ?? ''}
+            options={templates.data ?? []}
+            onReloadLatest={() => void detail.refetch()}
+          />
+          <DepartmentSummaryTriggerField
+            key={`${department.id}-trigger-${department.version}`}
+            department={department}
+            etag={detail.data?.etag ?? ''}
+            onReloadLatest={() => void detail.refetch()}
+          />
+        </>
       )}
     </Card>
   );

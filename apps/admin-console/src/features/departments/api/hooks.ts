@@ -21,9 +21,10 @@ import {
   listRootDepartments,
   updateDepartment,
   updateDepartmentPromptConfig,
+  updateDepartmentSummaryTrigger,
 } from './client';
 import { departmentKeys } from './keys';
-import type { CreateDepartmentRequest, ListDepartmentsParams, UpdateDepartmentPromptConfigRequest, UpdateDepartmentRequest } from './types';
+import type { CreateDepartmentRequest, ListDepartmentsParams, UpdateDepartmentPromptConfigRequest, UpdateDepartmentRequest, UpdateDepartmentSummaryTriggerRequest } from './types';
 
 export function useDepartments(params?: ListDepartmentsParams) {
   return useQuery({ queryKey: departmentKeys.list(params), queryFn: () => listDepartments(params), placeholderData: keepPreviousData });
@@ -90,6 +91,15 @@ export function useUpdateDepartmentPromptConfig() {
   return useMutation({
     mutationFn: ({ id, patch, etag }: { id: string; patch: UpdateDepartmentPromptConfigRequest; etag: string }) =>
       updateDepartmentPromptConfig(id, patch, etag),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateDepartmentSummaryTrigger() {
+  const invalidate = useInvalidateDepartments();
+  return useMutation({
+    mutationFn: ({ id, patch, etag }: { id: string; patch: UpdateDepartmentSummaryTriggerRequest; etag: string }) =>
+      updateDepartmentSummaryTrigger(id, patch, etag),
     onSuccess: invalidate,
   });
 }
