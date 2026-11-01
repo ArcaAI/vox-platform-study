@@ -251,7 +251,7 @@ Risk flags raised: tenancy / authz (holder disclosure, 404-over-403, takeover), 
 | Risk | Mitigation |
 |---|---|
 | Lease lapses during a long resume grace or a GC pause → tab 2 claims while tab 1 reconnects | `leaseSeconds` ≥ 2× grace (validated); the reconnecting holder's next renew sees another sid and closes with 4409 `CAPTURE_TAKEN_OVER` (L2 test) |
-| Redis flush or failover drops all leases | AC-10 fallback refuses known-live competitors; renew re-creates the lease within `leaseSeconds/3` |
+| Redis flush or failover drops all leases | AC-10 fallback (the derived live-binding check) refuses known-live competitors on every claim path (`free`, `acquired`, `unavailable`) and lets `takeover: true` supersede them. `renew` does NOT re-create an absent lease (the gateway has no credential principal), so `GET capture.held` reads false until the next start re-claims; corrected 2026-11-01 after the W5 review |
 | G-01 (dual-mic, N sessions per consultation) conflicts with "one holder" | Resolved by ordering (TASK-1100 merges first): the lease value carries `sids[]` + `captureGroupId` from the start (see Design deltas); a same-group start is not a competitor |
 | Takeover race with an in-flight `stop` on tab 1 | `stop` releases unconditionally after persist. A takeover that lands after STOPPED is just a new start (Set B may refuse it) |
 | Extra Redis ops at 100 concurrent (TASK-1098) | One `PEXPIRE` per session every 15 s ≈ 7 ops/s at 100 sessions: negligible |
