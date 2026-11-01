@@ -1026,6 +1026,11 @@ export class AuthController {
     // job's owner (same tenant + same doctor as stamped on the payload).
     await this.assertDnaJobScopeOwnership(body.scope, tenantId, user.id);
 
+    // TASK-1104 AC-9 — `user_notifications:<userId>` opens ONE user's inbox stream, and the SSE
+    // route's ticket check is only `scope === namespace:<:userId>`, so this mint is the whole
+    // boundary: the suffix must be the caller's own id. A colleague's id and the `me` alias both 404.
+    AuthController.assertUserNotificationsScopeIsOwn(body.scope, user.id);
+
     // Finding H-02 — LAST, after every branch above: an unrecognised scope
     // namespace is rejected rather than silently minted.
     AuthController.assertKnownScopeNamespace(body.scope);
@@ -1363,7 +1368,21 @@ export class AuthController {
     'tts_session',
     // No mint-time ownership check yet — see the note above.
     'text_task',
+    // TASK-1104 AC-9 — per-user notification inbox stream; own-id asserted at mint
+    // (`assertUserNotificationsScopeIsOwn`).
+    'user_notifications',
   ]);
+
+  /** Scope prefix for the per-user notification inbox stream (`user_notifications:<userId>`). */
+  private static readonly USER_NOTIFICATIONS_SCOPE_PREFIX = 'user_notifications:';
+
+  /** A `user_notifications:` ticket may name only the minting caller; anything else is a 404. */
+  private static assertUserNotificationsScopeIsOwn(scope: string, callerId: string): void {
+    if (!scope?.startsWith(AuthController.USER_NOTIFICATIONS_SCOPE_PREFIX)) return;
+    if (scope.slice(AuthController.USER_NOTIFICATIONS_SCOPE_PREFIX.length) !== callerId) {
+      throw new NotFoundException('Resource not found');
+    }
+  }
 
   /** Prefix admitting the ownership-checked `consultation_*` family. */
   private static readonly CONSULTATION_SCOPE_PREFIX = 'consultation_';
