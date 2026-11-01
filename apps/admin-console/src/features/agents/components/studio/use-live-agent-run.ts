@@ -41,6 +41,10 @@ export interface LiveAgentRun {
   /** The folded admin trace of the current run, `null` before the first run. */
   trace: RunTrace | null;
   connection: RunConnectionState | undefined;
+  /** Why the live trace gave up (a 4xx ticket, retries exhausted) — `null` while it is healthy. */
+  streamError: string | null;
+  /** Re-open a trace stream that gave up (fresh ticket, same cursor). */
+  retryStream: () => void;
   /** The frozen `TaskTestPanelProps.startLiveRun`. */
   startLiveRun: (body: Record<string, unknown>, signal: AbortSignal) => Promise<LiveRunOutcome>;
 }
@@ -101,8 +105,13 @@ export function useLiveAgentRun(slug: string | null): LiveAgentRun {
       const started = await startAgentRun(slug, body, signal);
       return new Promise<LiveRunOutcome>((resolve) => {
         const run: PendingRun = { slug, runId: started.runId, resolve, settling: false };
-        // A newer run supersedes an older one that never settled: it resolves as cancelled.
-        if (pending.current) void settle(pending.current, 'CANCELLED');
+        // A newer run supersedes an older one that never settled: it is cancelled on the gateway
+        // (review C-7 — not only locally, or it keeps running and billing) and resolves as cancelled.
+        const superseded = pending.current;
+        if (superseded && !superseded.settling) {
+          void cancelAgentRun(superseded.slug, superseded.runId).catch(() => undefined);
+          void settle(superseded, 'CANCELLED');
+        }
         pending.current = run;
         setRunId(started.runId);
         const cancel = () => void cancelAgentRun(slug, started.runId).catch(() => undefined);
@@ -113,7 +122,13 @@ export function useLiveAgentRun(slug: string | null): LiveAgentRun {
     [slug, settle],
   );
 
-  const connection: RunConnectionState | undefined = !runId ? undefined : stream.status === 'connecting' && trace && !isTerminalTrace(trace) && trace.events.length > 0 ? 'reconnecting' : stream.status === 'closed' ? 'closed' : 'live';
+  // A stream that gave up is CLOSED, never "live" (review U-6): the studio says why and offers Retry.
+  let connection: RunConnectionState | undefined;
+  if (!runId) connection = undefined;
+  else if (stream.status === 'error' || stream.status === 'closed') connection = 'closed';
+  else if (stream.status === 'connecting' && trace && !isTerminalTrace(trace) && trace.events.length > 0) connection = 'reconnecting';
+  else connection = 'live';
+  const streamError = runId && stream.status === 'error' ? (stream.error ?? 'The live trace could not be opened.') : null;
 
-  return { runId, trace, connection, startLiveRun };
+  return { runId, trace, connection, streamError, retryStream: stream.reconnect, startLiveRun };
 }

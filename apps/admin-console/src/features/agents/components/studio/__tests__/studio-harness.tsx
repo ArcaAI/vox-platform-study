@@ -153,17 +153,27 @@ export function taskStreamMock(taskId: string | null): TaskStreamState {
 // --- the admin run trace (`useRunTraceStream`) ------------------------------------------------
 
 let traceEvents: TraceEnvelope[] = [];
+let traceFailure: string | null = null;
 const listeners = new Set<() => void>();
 export const traceStream = {
   /** Every run id the studio opened a trace for, in order. */
   opened: [] as Array<string | null>,
+  reconnect: vi.fn(),
   push(...events: TraceEnvelope[]) {
     traceEvents = [...traceEvents, ...events];
     for (const listener of listeners) listener();
   },
+  /** The stream gives up (a 4xx ticket, retries exhausted): `status: 'error'` with this message. */
+  fail(message: string | null) {
+    traceFailure = message;
+    traceEvents = [...traceEvents];
+    for (const listener of listeners) listener();
+  },
   reset() {
     traceEvents = [];
+    traceFailure = null;
     traceStream.opened = [];
+    traceStream.reconnect.mockReset();
     for (const listener of listeners) listener();
   },
 };
@@ -178,5 +188,6 @@ export function useRunTraceStreamMock(runId: string | null) {
   );
   if (traceStream.opened.at(-1) !== runId) traceStream.opened.push(runId);
   const own = runId ? events.filter((event) => event.runId === runId) : [];
-  return { status: runId ? ('open' as const) : ('idle' as const), events: own, cursor: own.at(-1)?.seq ?? 0, error: null, reconnect: vi.fn() };
+  const status = !runId ? ('idle' as const) : traceFailure ? ('error' as const) : ('open' as const);
+  return { status, events: own, cursor: own.at(-1)?.seq ?? 0, error: runId ? traceFailure : null, reconnect: traceStream.reconnect };
 }

@@ -644,3 +644,17 @@ export interface AgentRunCancel {
   runId: string;
   status: string;
 }
+
+/**
+ * TASK-1114 AC-3 (review U-2) — the three fields of a provider connection row (`GET
+ * admin/providers/:service`, and the `connections` of `…/platform-defaults`) the Run Inspector
+ * needs to NAME the `connectionId` a model call ran on. Read here, not imported from
+ * `features/ai-providers`: features never import one another.
+ */
+export interface RunConnectionRow {
+  /** Absent on a `version: 0` placeholder (no row): it names nothing. */
+  id?: string;
+  provider: string;
+  slug?: string;
+  name?: string | null;
+}

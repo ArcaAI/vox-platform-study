@@ -16,9 +16,10 @@
  *
  * `agentRef` is the lineage slug (the drawer's address); a version row id is accepted too.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
-import { IconPlayerPlay, IconPlayerStop, IconRobotOff } from '@tabler/icons-react';
+import { IconPlayerPlay, IconPlayerStop, IconPlugConnectedX, IconRobotOff } from '@tabler/icons-react';
+import { Alert, AlertDescription, AlertTitle } from '@arcaai/ui/components/shadcn/alert';
 import { Badge } from '@arcaai/ui/components/shadcn/badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Kbd } from '@arcaai/ui/components/shadcn/kbd';
@@ -37,7 +38,7 @@ import { ScreenTemplate } from '@/shared/page/screen-template';
 import { RunInspector, type RunTrace } from '@/shared/run-inspector';
 import { EmptyState } from '@/shared/state/empty-state';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
-import { AGENT_TASK_LABEL, useAgent, useAgentLineageBySlug, useAgentLineageVersions, useUpdateAgent, type Agent, type AgentLineage } from '../../api';
+import { AGENT_TASK_LABEL, useAgent, useAgentLineageBySlug, useAgentLineageVersions, useRunConnectionNames, useUpdateAgent, type Agent, type AgentLineage } from '../../api';
 import { buildDraftPatch, draftSaveBlockedReason, isDraftDirty, type DraftForm } from '../../lib/draft-patch';
 import { AgentConfigurationSummary, FindingsList } from '../agent-overview';
 import { DraftConfigForm, draftFromAgent, type SchemaValidity } from '../draft-config-form';
@@ -49,6 +50,50 @@ import { readStudioLayout, writeStudioLayout, type StudioLayout } from './studio
 import { useLiveAgentRun } from './use-live-agent-run';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Below this container width (rem) the studio's three panes stack vertically (review U-7). */
+const STACK_BELOW_REM = 64;
+
+/**
+ * Whether the element a callback ref is attached to is narrower than `rem`. Only a ResizeObserver
+ * measurement decides (it reports on observe): before one, and on the server, the wide layout.
+ */
+function useNarrowContainer(rem: number): [(node: HTMLElement | null) => (() => void) | undefined, boolean] {
+  const [narrow, setNarrow] = useState(false);
+  const ref = useCallback(
+    (node: HTMLElement | null) => {
+      if (!node || typeof ResizeObserver === 'undefined') return undefined;
+      const observer = new ResizeObserver((entries) => {
+        const width = (entries.find((entry) => entry.target === node) ?? entries[0])?.contentRect.width ?? 0;
+        if (width <= 0) return;
+        const rootPx = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+        setNarrow(width < rem * rootPx);
+      });
+      observer.observe(node);
+      return () => observer.disconnect();
+    },
+    [rem],
+  );
+  return [ref, narrow];
+}
+
+/** An open popup layer (Select listbox, menu, dialog, popover) owns the keys pressed inside it. */
+const POPUP_SELECTOR = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]';
+
+/** Apple platforms show ⌘, everyone else Ctrl. The server render (and hydration) says ⌘. */
+function isApplePlatform(): boolean {
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform = nav.userAgentData?.platform || nav.platform || '';
+  return /mac|iphone|ipad|ipod/i.test(platform);
+}
+const noSubscription = () => () => undefined;
+function useApplePlatform(): boolean {
+  return useSyncExternalStore(noSubscription, isApplePlatform, () => true);
+}
+
+function insidePopup(target: EventTarget | null): boolean {
+  return typeof Element !== 'undefined' && target instanceof Element && target.closest(POPUP_SELECTOR) !== null;
+}
 
 export interface AgentStudioScreenProps {
   /** The lineage slug (or one version row's id). */
@@ -160,6 +205,7 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
 
   // --- the run, owned by whichever panel is mounted --------------------------------------------
   const live = useLiveAgentRun(lineage?.slug ?? null);
+  const connectionNames = useRunConnectionNames();
   const [panelTrace, setPanelTrace] = useState<RunTrace | null>(null);
   const [traceSource, setTraceSource] = useState<'live' | 'panel'>('panel');
   const [running, setRunning] = useState(false);
@@ -218,25 +264,32 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
   }
 
   const draftBlocked = target === 'draft' && editor.dirty && !!editor.blockedReason;
+  /** The draft bench tests the SAVED draft: unsaved edits are saved first (Run and Re-run alike). */
+  const mustSaveFirst = target === 'draft' && editor.dirty;
+  async function saveBeforeRun(): Promise<boolean> {
+    if (editor.blockedReason) return false;
+    return editor.save();
+  }
   async function runNow() {
-    if (running || !runRef.current) return;
-    if (target === 'draft' && editor.dirty) {
-      if (editor.blockedReason) return;
-      if (!(await editor.save())) return;
-    }
+    if (running || editor.update.isPending || !runRef.current) return;
+    if (mustSaveFirst && !(await saveBeforeRun())) return;
     runRef.current?.();
   }
   function stopNow() {
     stopRef.current?.();
   }
-  function rerunNow() {
-    if (running) return;
+  async function rerunNow() {
+    if (running || editor.update.isPending || !(rerunRef.current ?? runRef.current)) return;
+    if (mustSaveFirst && !(await saveBeforeRun())) return;
     (rerunRef.current ?? runRef.current)?.();
   }
 
-  // AC-12 — Ctrl/⌘+Enter runs, Esc stops (anywhere on the page, the text fields included).
+  // AC-12 — Ctrl/⌘+Enter runs, Esc stops (anywhere on the page, the text fields included) — but
+  // never a key meant for an open popup: an Esc that closes a Select / menu / dialog must not also
+  // cancel a billed run (review U-1).
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented || insidePopup(event.target)) return;
       if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         void runNow();
@@ -248,7 +301,14 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   });
 
+  // Review U-4 (WCAG 2.4.3) — Run goes disabled while running and Stop unmounts when the run ends,
+  // so the focused control is replaced: focus moves to its counterpart, only when it was on it.
+  const showStop = running && canStop;
+  const apple = useApplePlatform();
+  const { runButtonRef, stopButtonRef, onRunFocus, onRunBlur, onStopFocus, onStopBlur } = useFocusHandoff(showStop);
+
   const [layout, setLayout] = useState<StudioLayout>(() => readStudioLayout());
+  const [panesRef, stacked] = useNarrowContainer(STACK_BELOW_REM);
   function rememberLayout(next: StudioLayout) {
     setLayout(next);
     writeStudioLayout(next);
@@ -269,7 +329,10 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
     ? 'Open a draft, or make a published version live, to test it.'
     : draftBlocked
       ? `Fix the draft before running: ${editor.blockedReason}`
-      : null;
+      : testAgent && !running && !canRun && !editor.update.isPending
+        ? // The panel withholds Run (`registerRun(null)`) without saying why: say the usual reason.
+          'Fill in the test input to run.'
+        : null;
 
   return (
     <ScreenTemplate
@@ -322,23 +385,26 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
                   </Label>
                 </div>
               </RadioGroup>
-              {running && canStop ? (
-                <Button type="button" variant="outline" onClick={stopNow} aria-keyshortcuts="Escape">
+              {showStop ? (
+                <Button ref={stopButtonRef} type="button" variant="outline" onClick={stopNow} onFocus={onStopFocus} onBlur={onStopBlur} aria-keyshortcuts="Escape">
                   <IconPlayerStop aria-hidden className="size-4" />
                   Stop
                   <Kbd aria-hidden>Esc</Kbd>
                 </Button>
               ) : null}
               <Button
+                ref={runButtonRef}
                 type="button"
                 onClick={() => void runNow()}
+                onFocus={onRunFocus}
+                onBlur={onRunBlur}
                 disabled={running || !canRun || draftBlocked || editor.update.isPending}
                 aria-keyshortcuts="Control+Enter Meta+Enter"
                 aria-describedby={runDisabledReason ? `${ids}-run-reason` : undefined}
               >
                 {running || editor.update.isPending ? <Spinner /> : <IconPlayerPlay aria-hidden className="size-4" />}
                 Run
-                <Kbd aria-hidden>⌘ ↵</Kbd>
+                <Kbd aria-hidden>{apple ? '⌘ ↵' : 'Ctrl ↵'}</Kbd>
               </Button>
             </div>
           }
@@ -358,80 +424,151 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
         </div>
       }
     >
-      <ResizablePanelGroup
-        orientation="horizontal"
-        defaultLayout={layout.panes}
-        onLayoutChanged={(next, meta) => {
-          if (meta?.isUserInteraction) rememberLayout({ ...layout, panes: next });
-        }}
-        className="min-h-0 flex-1 rounded-lg border"
+      {/* Review U-7 (WCAG 1.4.10) — below a 64rem container the three panes stack in ONE scrolling
+          region (the same tree, re-oriented: a run in flight is never remounted). */}
+      <div
+        ref={panesRef}
+        data-slot="agent-studio-panes"
+        data-layout={stacked ? 'stacked' : 'side-by-side'}
+        className={stacked ? 'min-h-0 flex-1 overflow-y-auto' : 'flex min-h-0 flex-1 flex-col'}
       >
-        <ResizablePanel id="config" defaultSize={layout.panes?.config ?? 28} minSize={18} className="min-w-0">
-          <section aria-label="Configuration" className="flex h-full min-h-0 flex-col">
-            <h2 className="border-b px-3 py-2 text-sm font-medium">Configuration</h2>
-            <ScrollArea className="min-h-0 flex-1">
-              <div className="flex flex-col gap-4 p-3">
-                <ConfigPane
-                  viewed={viewedRow}
-                  draftAgent={draftAgent}
-                  editor={editor}
-                  elevated={elevated}
-                  onReload={async () => {
-                    const fresh = await draftQuery.refetch();
-                    if (fresh.data) editor.reseed(fresh.data.data, fresh.data.etag ?? '');
-                  }}
-                />
-              </div>
-            </ScrollArea>
-          </section>
-        </ResizablePanel>
-        <ResizableHandle withHandle aria-label="Resize the configuration pane" />
-        <ResizablePanel id="test" defaultSize={layout.panes?.test ?? 32} minSize={20} className="min-w-0">
-          <section aria-label="Test" className="flex h-full min-h-0 flex-col">
-            <h2 className="border-b px-3 py-2 text-sm font-medium">Test input and output</h2>
-            <ScrollArea className="min-h-0 flex-1">
-              <div className="flex flex-col gap-3 p-3">
-                {!target ? (
-                  <EmptyState icon={IconPlayerPlay} title="Nothing to test yet" description="Open a draft to test it before publishing, or make a published version live (Versions → Activate)." />
-                ) : !testAgent ? (
-                  <Skeleton className="h-32 w-full" />
-                ) : lineage.task === 'TEXT_GENERATION' ? (
-                  target === 'draft' ? (
-                    <DraftTestPanel key={testAgent.id} agent={testAgent} studio={bridge} />
-                  ) : (
-                    <LiveTextPanel key={testAgent.id} agent={testAgent} studio={bridge} startLiveRun={startLiveRun} trace={traceSource === 'live' ? live.trace : null} />
-                  )
-                ) : (
-                  <TaskTestPanel
-                    key={`${target}-${testAgent.id}`}
-                    agent={testAgent}
-                    target={target}
-                    startLiveRun={startLiveRun}
-                    onTrace={bridge.onTrace}
-                    onRunningChange={bridge.onRunningChange}
-                    registerRun={bridge.registerRun}
-                    registerStop={bridge.registerStop}
+        <ResizablePanelGroup
+          orientation={stacked ? 'vertical' : 'horizontal'}
+          defaultLayout={layout.panes}
+          onLayoutChanged={(next, meta) => {
+            // Only the side-by-side sizes are remembered; the stacked layout is derived.
+            if (meta?.isUserInteraction && !stacked) rememberLayout({ ...layout, panes: next });
+          }}
+          className={stacked ? 'h-[84rem] rounded-lg border' : 'min-h-0 flex-1 rounded-lg border'}
+        >
+          <ResizablePanel id="config" defaultSize={layout.panes?.config ?? 28} minSize={18} className="min-w-0">
+            <section aria-label="Configuration" className="flex h-full min-h-0 flex-col">
+              <h2 className="border-b px-3 py-2 text-sm font-medium">Configuration</h2>
+              <ScrollArea className="min-h-0 flex-1">
+                <div className="flex flex-col gap-4 p-3">
+                  <ConfigPane
+                    viewed={viewedRow}
+                    draftAgent={draftAgent}
+                    editor={editor}
+                    elevated={elevated}
+                    onReload={async () => {
+                      const fresh = await draftQuery.refetch();
+                      if (fresh.data) editor.reseed(fresh.data.data, fresh.data.etag ?? '');
+                    }}
                   />
-                )}
-              </div>
-            </ScrollArea>
-          </section>
-        </ResizablePanel>
-        <ResizableHandle withHandle aria-label="Resize the run inspector" />
-        <ResizablePanel id="inspector" defaultSize={layout.panes?.inspector ?? 40} minSize={25} className="min-w-0">
-          <RunInspector
-            trace={trace}
-            loading={running && !trace}
-            connection={traceSource === 'live' ? live.connection : undefined}
-            onRerun={!running && (canRerun || canRun) ? rerunNow : undefined}
-            onRun={canRun && !running ? () => void runNow() : undefined}
-            defaultLayout={layout.inspector}
-            onLayoutChange={(group, next) => rememberLayout({ ...layout, inspector: { ...layout.inspector, [group]: next } })}
-          />
-        </ResizablePanel>
-      </ResizablePanelGroup>
+                </div>
+              </ScrollArea>
+            </section>
+          </ResizablePanel>
+          <ResizableHandle withHandle aria-label="Resize the configuration pane" />
+          <ResizablePanel id="test" defaultSize={layout.panes?.test ?? 32} minSize={20} className="min-w-0">
+            <section aria-label="Test" className="flex h-full min-h-0 flex-col">
+              <h2 className="border-b px-3 py-2 text-sm font-medium">Test input and output</h2>
+              <ScrollArea className="min-h-0 flex-1">
+                <div className="flex flex-col gap-3 p-3">
+                  {!target ? (
+                    <EmptyState icon={IconPlayerPlay} title="Nothing to test yet" description="Open a draft to test it before publishing, or make a published version live (Versions → Activate)." />
+                  ) : !testAgent ? (
+                    <Skeleton className="h-32 w-full" />
+                  ) : lineage.task === 'TEXT_GENERATION' ? (
+                    target === 'draft' ? (
+                      <DraftTestPanel key={testAgent.id} agent={testAgent} studio={bridge} />
+                    ) : (
+                      <LiveTextPanel key={testAgent.id} agent={testAgent} studio={bridge} startLiveRun={startLiveRun} trace={traceSource === 'live' ? live.trace : null} />
+                    )
+                  ) : (
+                    <TaskTestPanel
+                      key={`${target}-${testAgent.id}`}
+                      agent={testAgent}
+                      target={target}
+                      startLiveRun={startLiveRun}
+                      onTrace={bridge.onTrace}
+                      onRunningChange={bridge.onRunningChange}
+                      registerRun={bridge.registerRun}
+                      registerStop={bridge.registerStop}
+                    />
+                  )}
+                </div>
+              </ScrollArea>
+            </section>
+          </ResizablePanel>
+          <ResizableHandle withHandle aria-label="Resize the run inspector" />
+          <ResizablePanel id="inspector" defaultSize={layout.panes?.inspector ?? 40} minSize={25} className="flex min-w-0 flex-col">
+            {traceSource === 'live' && live.streamError ? (
+              <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
+                <IconPlugConnectedX aria-hidden />
+                <AlertTitle>The live trace is unavailable</AlertTitle>
+                <AlertDescription>
+                  <span>{live.streamError}</span>
+                  <span>The run keeps going; its result still appears when it finishes.</span>
+                  <Button type="button" variant="outline" size="xs" onClick={live.retryStream}>
+                    Retry
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            ) : null}
+            <RunInspector
+              className="h-auto min-h-0 flex-1"
+              trace={trace}
+              loading={running && !trace}
+              connection={traceSource === 'live' ? live.connection : undefined}
+              connectionNames={connectionNames}
+              onRerun={!running && !draftBlocked && (canRerun || canRun) ? () => void rerunNow() : undefined}
+              onRun={canRun && !running ? () => void runNow() : undefined}
+              defaultLayout={layout.inspector}
+              onLayoutChange={(group, next) => rememberLayout({ ...layout, inspector: { ...layout.inspector, [group]: next } })}
+            />
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      </div>
     </ScreenTemplate>
   );
+}
+
+/**
+ * Tracks whether Run or Stop holds focus, and hands it to the other one when `showStop` flips.
+ * A blur that sends focus nowhere because the button was disabled or removed (no `relatedTarget`)
+ * keeps the flag: that is exactly the focus loss being repaired.
+ */
+function lostToNothing(event: React.FocusEvent<HTMLButtonElement>): boolean {
+  return event.relatedTarget === null && (event.currentTarget.disabled || !event.currentTarget.isConnected);
+}
+
+function useFocusHandoff(showStop: boolean) {
+  const runRef = useRef<HTMLButtonElement>(null);
+  const stopRef = useRef<HTMLButtonElement>(null);
+  const runHadFocus = useRef(false);
+  const stopHadFocus = useRef(false);
+  const shown = useRef(showStop);
+
+  useLayoutEffect(() => {
+    if (shown.current === showStop) return;
+    shown.current = showStop;
+    if (showStop && runHadFocus.current) stopRef.current?.focus();
+    else if (!showStop && stopHadFocus.current) {
+      stopHadFocus.current = false;
+      runRef.current?.focus();
+    }
+  }, [showStop]);
+
+  return {
+    runButtonRef: runRef,
+    stopButtonRef: stopRef,
+    onRunBlur: (event: React.FocusEvent<HTMLButtonElement>) => {
+      if (!lostToNothing(event)) runHadFocus.current = false;
+    },
+    onStopBlur: (event: React.FocusEvent<HTMLButtonElement>) => {
+      if (!lostToNothing(event)) stopHadFocus.current = false;
+    },
+    onRunFocus: () => {
+      runHadFocus.current = true;
+      stopHadFocus.current = false;
+    },
+    onStopFocus: () => {
+      stopHadFocus.current = true;
+      runHadFocus.current = false;
+    },
+  };
 }
 
 function ConfigPane({
