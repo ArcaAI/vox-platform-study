@@ -66,6 +66,7 @@ import {
   uniquePatientId,
   type Headers,
 } from './helpers/task-1102.helper';
+import { startAndStop } from './helpers/summary-trigger.helper';
 
 const ASSIGNMENTS = '/api/v1/admin/document-template-assignments';
 const MY_BINDINGS = '/api/v1/users/me/document-template-assignments';
@@ -915,6 +916,9 @@ test.describe('TASK-1102 T12 — personalization depth', () => {
   test.describe('summary/async explicit choice', () => {
     test('a slug outside the allowed set is 400 TEMPLATE_NOT_SELECTABLE (nothing is generated)', async ({ request }) => {
       const opened = await openConsultation(request, doctor, { patientId: uniquePatientId('sum') });
+      // TASK-1101 — the trigger defaults to `manual`, where a live row is 409 before the template is
+      // looked at; stop it first so the 400 under test is the one reached.
+      await startAndStop(request, doctor, opened.id);
       const res = await request.post(`${CONSULTATION(opened.id)}/summary/async`, {
         headers: doctor,
         data: { documentTemplateSlug: UNSERVABLE_SLUG },

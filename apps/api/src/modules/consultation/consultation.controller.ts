@@ -67,6 +67,7 @@ import {
   parseStorageUri,
   // TASK-1102 — the sticky document-template choice and the consultation personalization reads.
   IDocumentTemplateOverrideService,
+  ISummaryTriggerService,
   ConsultationDocumentTemplateResponse,
   ConsultationWritingStyleResponse,
   SelectableDocumentTemplateListResponse,
@@ -392,6 +393,10 @@ export class ConsultationController {
     @Optional()
     @Inject(IDocumentTemplateOverrideService)
     private readonly documentTemplateOverride?: IDocumentTemplateOverrideService,
+    // TASK-1101 — the manual-trigger refusal on `summary/async` (OD-4). Appended last, like the
+    // two before it, so the positional fixtures keep their arity; absent => 503, never a silent pass.
+    @Inject(ISummaryTriggerService)
+    private readonly summaryTrigger?: ISummaryTriggerService,
   ) {}
 
   /** A provider DI always supplies (see the constructor); absent only in a fixture that does not exercise it. */
@@ -2491,7 +2496,8 @@ export class ConsultationController {
   @ApiResponse({
     status: 409,
     description:
-      'TASK-1102 — `CONSULTATION_APPROVED`: the template is locked while the consultation is approved; `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`: `sectionKeys` with a template other than the note`s own.',
+      'TASK-1102 — `CONSULTATION_APPROVED`: the template is locked while the consultation is approved; `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`: `sectionKeys` with a template other than the note`s own. ' +
+      'TASK-1101 — `CONSULTATION_NOT_STOPPED`: the note trigger is `manual` and the consultation is still OPEN, RECORDING or PAUSED; stop it first.',
   })
   async generateSummaryAsync(
     @Param('id') consultationId: string,
@@ -2500,6 +2506,14 @@ export class ConsultationController {
   ): Promise<AsyncJobResponseDto> {
     const owned = await this.verifyConsultationOwnership(consultationId);
     const tenantId = this.cls.get('tenantId') ?? 'unknown';
+    // TASK-1101 OD-4 — in manual mode a live capture is not summarised: 409 before anything is
+    // persisted or started (not even the sticky template choice below).
+    await this.wired(this.summaryTrigger, 'Summary trigger').assertRequestable({
+      tenantId,
+      departmentId: owned.departmentId,
+      status: owned.status,
+      metadata: owned.metadata,
+    });
     // A machine-initiated note is still the CLINICIAN's job (as on pre-summary/async): the row
     // names them, and a service-account id never becomes the job's `userId`.
     const userId = this.getServiceAccountId() ? owned.doctorId : this.getDoctorId();

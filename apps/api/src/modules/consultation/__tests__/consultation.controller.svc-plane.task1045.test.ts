@@ -43,6 +43,8 @@ function build(principal: Principal) {
   const controller = Object.create(ConsultationController.prototype) as ConsultationController;
   Object.assign(controller, {
     noteGenerationService,
+    // TASK-1101 OD-4: a started (or non-manual) consultation passes the gate.
+    summaryTrigger: { assertRequestable: vi.fn(async () => undefined) },
     consultationJobService,
     consultationService,
     cls: { get: vi.fn((key: string) => values[key]) },

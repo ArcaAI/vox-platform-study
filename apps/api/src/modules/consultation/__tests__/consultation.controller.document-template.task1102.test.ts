@@ -42,6 +42,8 @@ function build(opts: { serviceAccount?: boolean } = {}) {
     documentTemplateOverride: override,
     consultationService,
     noteGenerationService,
+    // TASK-1101 OD-4: a started (or non-manual) consultation passes the gate.
+    summaryTrigger: { assertRequestable: vi.fn(async () => undefined) },
     consultationJobService,
     cls: {
       get: vi.fn((key: string) =>

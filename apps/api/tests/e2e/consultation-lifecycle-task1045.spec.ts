@@ -33,6 +33,7 @@ import {
   SEEDED_USERS,
   loginUser,
 } from '../../../../tests/helpers';
+import { startAndStop } from './helpers/summary-trigger.helper';
 
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 const lifecycleV2 = { 'X-Hope-Lifecycle': '2' };
@@ -291,8 +292,19 @@ test.describe('consultation lifecycle — the service-account handle verbs (apps
     expect(foreign.status()).toBe(404);
   });
 
+  test('case 8c-pre (TASK-1101 OD-4): in the default manual mode a LIVE row refuses summary/async with 409 CONSULTATION_NOT_STOPPED', async ({
+    request,
+  }) => {
+    const { id } = await openForClinician(request);
+    const res = await request.post(`/api/v1/consultations/${id}/summary/async`, { headers: svc(svcToken), data: {} });
+    expect(res.status(), await res.text()).toBe(409);
+    expect(((await res.json()) as { code?: string }).code).toBe('CONSULTATION_NOT_STOPPED');
+  });
+
   test('case 8c: a service account starts the note job on summary/async', async ({ request }) => {
     const { id } = await openForClinician(request);
+    // TASK-1101 — the default trigger is `manual`, where a note is requested on a STOPPED row.
+    await startAndStop(request, svc(svcToken), id);
     const res = await request.post(`/api/v1/consultations/${id}/summary/async`, { headers: svc(svcToken), data: {} });
     // The defect: deny-by-default 403 (no svc scope) and a 401 from the human-only owner read.
     expect(res.status(), await res.text()).not.toBe(403);
