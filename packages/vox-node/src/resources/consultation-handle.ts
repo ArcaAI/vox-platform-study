@@ -63,7 +63,7 @@ import type {
   StopResult,
   ConsultationHandleCallOptions,
 } from '../types/consultation-lifecycle';
-import { isTranscriptReadyForNote } from '../types/consultation-lifecycle';
+import { CAPTURE_TAKEN_OVER_CLOSE_CODE, isTranscriptReadyForNote } from '../types/consultation-lifecycle';
 import type {
   GuardrailApproveRequestAdditions,
   GuardrailApproveResponseAdditions,
@@ -138,6 +138,8 @@ export interface ConsultationHandleEvents {
   'capture-taken-over': LifecycleEvent;
   /** TASK-1105: the capture lease was released (`capture_released`). */
   'capture-released': LifecycleEvent;
+  /** TASK-1105: the live capture socket was closed by the gateway with 4409 `CAPTURE_TAKEN_OVER`. Stop streaming; it is not resumed. */
+  'capture-socket-taken-over': { code: number };
   /** Anything that went wrong on the socket or the event stream. */
   error: unknown;
 }
@@ -232,6 +234,7 @@ type MutableState = {
   summaryTrigger: ConsultationSummaryTrigger | null;
   captureHeld: boolean | undefined;
   capture: ConsultationCaptureView | undefined;
+  captureTakenOver: boolean;
 };
 
 // Merge the open response's fields onto the class type so `handle.patientId` etc. type-check.
@@ -268,6 +271,8 @@ export class ConsultationHandle {
   readonly captureHeld!: boolean | undefined;
   /** TASK-1105: the lease as the gateway last described it (`heldSince`, `leaseExpiresAt`, `heldByCaller`). */
   readonly capture!: ConsultationCaptureView | undefined;
+  /** TASK-1105: `true` once the gateway closed this handle's capture socket with 4409 `CAPTURE_TAKEN_OVER` (another session took over). */
+  readonly captureTakenOver!: boolean;
 
   readonly #deps: ConsultationHandleDeps;
   readonly #transport: Transport;
@@ -301,6 +306,7 @@ export class ConsultationHandle {
     state.summaryTrigger = open.summaryTrigger ?? null;
     state.capture = open.capture;
     state.captureHeld = open.capture?.held ?? undefined;
+    state.captureTakenOver = false;
   }
 
   #state(): MutableState {
@@ -470,6 +476,7 @@ export class ConsultationHandle {
     this.#detachSocket(false);
     this.#socket = socket;
     this.#pauseExpired = false;
+    this.#state().captureTakenOver = false;
     this.#socketOffs = [
       socket.on('transcript', (t) => this.#emit('transcript', t)),
       socket.on('status', (s) => {
@@ -480,6 +487,11 @@ export class ConsultationHandle {
         this.#emit('capture-state', { state: name, sessionId: extra.sessionId, audioOffsetMs: extra.audioOffsetMs });
       }),
       socket.on('error', (e) => this.#emit('error', e)),
+      socket.on('close', (e) => {
+        if (!e.takenOver) return;
+        this.#state().captureTakenOver = true;
+        this.#emit('capture-socket-taken-over', { code: e.code ?? CAPTURE_TAKEN_OVER_CLOSE_CODE });
+      }),
     ];
   }
 

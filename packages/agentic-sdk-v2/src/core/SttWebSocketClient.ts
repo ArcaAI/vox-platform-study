@@ -19,6 +19,7 @@
  * @see SDK-206 Gap Analysis — ASR-R-03
  */
 
+import { CAPTURE_TAKEN_OVER_CLOSE_CODE } from '@arcaai/types';
 import type {
   WsAudioFrame,
   WsClockMessage,
@@ -301,6 +302,8 @@ export class SttWebSocketClient {
   private readonly onReconnectFailedCbs: Array<() => void> = [];
   /** Emitted when a reconnect attempt genuinely re-opens the socket AND the session is resumed. */
   private readonly onReconnectedCbs: Array<() => void> = [];
+  /** TASK-1105: emitted when the gateway closes the socket with 4409 `CAPTURE_TAKEN_OVER`. Never followed by a reconnect. */
+  private readonly onCaptureTakenOverCbs: Array<() => void> = [];
   /** Emitted whenever a frame is dropped due to backpressure. */
   private onBackpressureDropCb?: (reason: 'queue_full' | 'buffered_amount_high') => void;
   /** Emitted on the server's `ready` frame (TASK-985 M-22). */
@@ -554,6 +557,10 @@ export class SttWebSocketClient {
         if (!settled) {
           settled = true;
           reject(new Error(`WebSocket connection failed (code: ${event.code})`));
+        } else if (wasConnected && event.code === CAPTURE_TAKEN_OVER_CLOSE_CODE) {
+          // TASK-1105: another session took the capture over. Reconnecting would steal it back, so
+          // this is neither a disconnect nor a reconnect episode: surface it and stop.
+          for (const cb of [...this.onCaptureTakenOverCbs]) cb();
         } else if (wasConnected) {
           this.onDisconnectCb?.();
 
@@ -968,6 +975,14 @@ export class SttWebSocketClient {
    */
   onReconnect(cb: (attempt: number) => void): () => void {
     return SttWebSocketClient.subscribe(this.onReconnectCbs, cb);
+  }
+
+  /**
+   * TASK-1105: called when the gateway closes the socket with 4409 `CAPTURE_TAKEN_OVER` (another session took the
+   * capture over). The client does NOT reconnect. Additive; returns an unsubscribe.
+   */
+  onCaptureTakenOver(cb: () => void): () => void {
+    return SttWebSocketClient.subscribe(this.onCaptureTakenOverCbs, cb);
   }
 
   /** Called when all reconnection attempts have been exhausted. Additive; returns an unsubscribe. */

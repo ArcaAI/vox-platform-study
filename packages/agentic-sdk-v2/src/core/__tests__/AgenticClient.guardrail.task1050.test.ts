@@ -7,6 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgenticClient } from '../AgenticClient';
+import { captureHolderOf, isCaptureHeldError, isStopFinalError } from '../capture-lock';
 import { AgenticError } from '../../types';
 import { EgressRedactionUnavailableError, GUARDRAIL_BLOCKED_PROBLEM_TYPE, GuardrailBlockedError } from '../guardrail';
 import { mockFetch, createMockErrorResponse, createMockLogger } from '../../__tests__/setup';
@@ -65,5 +66,30 @@ describe('AgenticClient — guardrail errors', () => {
     const error = await client.post('/api/x', {}).catch((e: unknown) => e);
     expect(error).not.toBeInstanceOf(GuardrailBlockedError);
     expect(error).toBeInstanceOf(AgenticError);
+  });
+});
+
+describe('AgenticClient — capture lock 409 bodies (TASK-1105)', () => {
+  const HOLDER = { heldSince: 't', leaseExpiresAt: 't2', credentialClass: 'jwt', heldByCaller: false, status: 'RECORDING' };
+  let client: AgenticClient;
+  beforeEach(() => {
+    client = new AgenticClient({ baseUrl: 'https://api.example.com', apiKey: 'k', tenantId: 't' }, createMockLogger());
+  });
+  afterEach(() => vi.clearAllMocks());
+
+  it('a 409 CONSULTATION_CAPTURE_HELD keeps the holder: captureHolderOf reads it', async () => {
+    mockFetch.mockResolvedValueOnce(withBody(409, { code: 'CONSULTATION_CAPTURE_HELD', message: 'held', holder: HOLDER }));
+    const error = await client.post('/api/consultations/c1/start', {}).catch((e: unknown) => e);
+    expect(isCaptureHeldError(error)).toBe(true);
+    expect(captureHolderOf(error)).toEqual(HOLDER);
+    expect((error as AgenticError).context?.status).toBe(409);
+  });
+
+  it('a 409 CONSULTATION_STOP_FINAL keeps the consultation status without clobbering the HTTP status', async () => {
+    mockFetch.mockResolvedValueOnce(withBody(409, { code: 'CONSULTATION_STOP_FINAL', message: 'final', status: 'STOPPED' }));
+    const error = (await client.post('/api/consultations/c1/start', {}).catch((e: unknown) => e)) as AgenticError;
+    expect(isStopFinalError(error)).toBe(true);
+    expect(error.context?.status).toBe(409);
+    expect(error.context?.consultationStatus).toBe('STOPPED');
   });
 });

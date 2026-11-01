@@ -333,7 +333,7 @@ export function useConsultation(opts: UseConsultationOptions = {}): UseConsultat
   const captureHeld = cap?.captureHeld ?? rowCapture?.held;
   const heldByCaller = cap?.heldByCaller ?? (cap?.captureHeld !== undefined ? undefined : rowCapture?.heldByCaller);
   const captureHolder = cap?.holder ?? null;
-  const captureTakenOver = cap?.takenOver === true;
+  const captureTakenOver = cap?.takenOver === true || audio.sttConnectionState === 'taken_over';
   const canStart = !(captureHeld === true && heldByCaller !== true);
 
   // Guardrail notices of THIS consultation, deduplicated by noticeId; cleared when another consultation is opened.

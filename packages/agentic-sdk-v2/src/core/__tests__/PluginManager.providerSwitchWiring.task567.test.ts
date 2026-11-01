@@ -44,6 +44,9 @@ vi.mock('../SttWebSocketClient', () => ({
     onReconnectFailed(cb: () => void) {
       captured.onReconnectFailed = cb;
     }
+    onCaptureTakenOver(cb: () => void) {
+      captured.onCaptureTakenOver = cb;
+    }
     onStatus(cb: (status: unknown) => void) {
       captured.onStatus = cb;
     }
@@ -114,6 +117,11 @@ describe('PluginManager — provider-switch / connection wiring', () => {
     captured.onReconnectFailed?.();
 
     expect(onSttConnectionState.mock.calls.map((c) => c[0])).toEqual(['reconnecting', 'reconnecting', 'connected', 'error']);
+  });
+
+  it('maps the 4409 takeover close → taken_over (TASK-1105)', () => {
+    captured.onCaptureTakenOver?.();
+    expect(onSttConnectionState.mock.calls.map((c) => c[0])).toEqual(['taken_over']);
   });
 
   it('routes a provider_switched status frame to onProviderSwitched (coercing utterance_index)', () => {

@@ -136,3 +136,38 @@ describe('ConsultationHandle capture lock (TASK-1105)', () => {
     expect(handle.capture).toEqual({ held: true, heldByCaller: false, heldSince: 't' });
   });
 });
+
+describe('ConsultationHandle takeover socket close (TASK-1105)', () => {
+  it('a 4409 close on the capture socket sets captureTakenOver and emits capture-socket-taken-over', async () => {
+    const listeners = new Map<string, (e: unknown) => void>();
+    const socket = {
+      sessionId: 's1',
+      connected: true,
+      connect: async () => undefined,
+      on: (name: string, fn: (e: unknown) => void) => {
+        listeners.set(name, fn);
+        return () => undefined;
+      },
+      close: () => undefined,
+    };
+    const depsStt = { createStreamSession: async () => ({ sessionId: 's1' }), closeStreamSession: async () => undefined, socket: () => socket };
+    const h2 = new ConsultationHandle(
+      { id: 'c1', patientId: 'p1', status: 'OPEN', processing: 'IDLE', version: 1 } as never,
+      { ...(handleDeps(json(200, STATE))), stt: depsStt as never },
+    );
+    const seen: unknown[] = [];
+    h2.on('capture-socket-taken-over', (e) => seen.push(e));
+    expect(h2.captureTakenOver).toBe(false);
+    await h2.start();
+    listeners.get('close')!({ code: 4409, requested: false, resuming: false, takenOver: true });
+    expect(h2.captureTakenOver).toBe(true);
+    expect(seen).toEqual([{ code: 4409 }]);
+  });
+});
+
+function handleDeps(response: Response): ConsultationHandleDeps {
+  const fetchImpl = vi.fn<typeof fetch>(async () => response.clone());
+  const sleep = vi.fn(async () => undefined);
+  const transport = new Transport({ baseUrl: BASE, apiKey: 'k', fetch: fetchImpl, sleep, random: () => 0.5, maxRetries: 0 });
+  return { transport, fetch: fetchImpl, sleep, random: () => 0.5 } as unknown as ConsultationHandleDeps;
+}

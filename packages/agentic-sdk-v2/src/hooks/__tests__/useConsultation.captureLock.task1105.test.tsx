@@ -29,6 +29,7 @@ const audio = {
   level: 0,
   transcriptSegments: [] as unknown[],
   error: null,
+  sttConnectionState: 'connected' as string,
   start: vi.fn(async () => undefined),
   stop: vi.fn(async () => undefined),
 };
@@ -44,6 +45,7 @@ const held = (code: string) => new AgenticError('API_ERROR' as never, 'held', { 
 beforeEach(() => {
   vi.clearAllMocks();
   session.consultation = { id: 'c1', status: 'OPEN', version: 4 };
+  audio.sttConnectionState = 'connected';
 });
 
 describe('useConsultation capture lock (TASK-1105)', () => {
@@ -102,6 +104,12 @@ describe('useConsultation capture lock (TASK-1105)', () => {
     act(() => result.current.applyLifecycleEvent({ ...(base as object), type: 'capture_released', seq: 2, captureHeld: false } as never));
     expect(result.current.captureHeld).toBe(false);
     expect(result.current.canStart).toBe(true);
+  });
+
+  it('a 4409 takeover close on the STT socket sets captureTakenOver (no reconnect state needed)', () => {
+    expect(renderHook(() => useConsultation()).result.current.captureTakenOver).toBe(false);
+    audio.sttConnectionState = 'taken_over';
+    expect(renderHook(() => useConsultation()).result.current.captureTakenOver).toBe(true);
   });
 
   it('isCaptureTakenOverClose recognises 4409 CAPTURE_TAKEN_OVER only', () => {
