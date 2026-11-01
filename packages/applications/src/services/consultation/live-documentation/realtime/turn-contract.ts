@@ -74,6 +74,7 @@
  * See `crossSectionDuplicates` for the rule, and why it — unlike the dedup above — may match
  * near-duplicates.
  */
+import type { SpeakerRole } from '@arcaai/types';
 import type { CompiledDocumentTemplate, CompiledResponseFormat } from '../../../document-template/document-template-compiler';
 // TASK-1000 OD-7 — the ONE sentinel both planes must agree about. Imported rather than
 // re-declared so the write guard below and `buildStructuredSummary`'s render guard can never
@@ -161,6 +162,13 @@ export interface AppliedTurn {
   readonly transcriptCopySentenceCount?: number;
 }
 
+/** TASK-1100 — one utterance of {@link TurnGrounding.utterances}: its words, label text and declared role. */
+export interface SpokenUtterance {
+  readonly text: string;
+  readonly speaker?: string;
+  readonly role?: SpeakerRole;
+}
+
 /**
  * TASK-1022 (D-GROUND) — what a turn may be grounded in, supplied by the flush that built its prompt.
  *
@@ -183,8 +191,12 @@ export interface TurnGrounding {
    * TASK-1079 r17 lane L (f) — the encounter's utterances in order, each with the speaker the client
    * declared for its microphone (`speaker_label`). Absent when no utterance carries one; a turn is then
    * never judged by who spoke.
+   *
+   * TASK-1100 (OD-3) — `role` is the DECLARED {@link SpeakerRole} of the utterance (a member session's
+   * `speakerRole`, or `setMetadata({ speaker_role })`). When present it is judged BEFORE the label text:
+   * only `CLINICIAN` is the clinician, whatever the label says. `speaker` is then display text only.
    */
-  readonly utterances?: ReadonlyArray<{ readonly text: string; readonly speaker?: string }>;
+  readonly utterances?: ReadonlyArray<SpokenUtterance>;
 }
 
 /**
@@ -2184,7 +2196,11 @@ function groundingSource(text: string): GroundingSource {
   return {
     raw: text,
     tokens: new Set(contentTokens(text)),
-    stems: new Set(contentTokens(text).filter((token) => !NUMBER_TOKEN.test(token)).map(nearStem)),
+    stems: new Set(
+      contentTokens(text)
+        .filter((token) => !NUMBER_TOKEN.test(token))
+        .map(nearStem),
+    ),
     forms: splitSentences(text)
       .filter((sentence) => isEligibleSentence(sentence.text))
       .map((sentence) => matchForm(sentence.text)),
@@ -2336,11 +2352,23 @@ function withoutReferenceOnly(
     const addition =
       section.addition === undefined
         ? undefined
-        : withoutReferenceOnlySentences(section.addition, references, transcript, grounding.transcript, kind === 'today-report' ? earlierVisit : undefined);
+        : withoutReferenceOnlySentences(
+            section.addition,
+            references,
+            transcript,
+            grounding.transcript,
+            kind === 'today-report' ? earlierVisit : undefined,
+          );
     const revision =
       section.revision === undefined
         ? undefined
-        : withoutReferenceOnlySentences(section.revision, references, transcript, grounding.transcript, kind === 'today-report' ? earlierVisit : undefined);
+        : withoutReferenceOnlySentences(
+            section.revision,
+            references,
+            transcript,
+            grounding.transcript,
+            kind === 'today-report' ? earlierVisit : undefined,
+          );
     dropped += (addition?.dropped ?? 0) + (revision?.dropped ?? 0);
     const cleaned: TurnSection = {
       ...(addition?.text ? { addition: addition.text } : {}),
@@ -3036,10 +3064,10 @@ function inAdviceVoice(text: string): string {
 
 function statedAdvice(grounding: TurnGrounding): StatedAdvice[] {
   const utterances = grounding.utterances;
-  if (!utterances || !utterances.some((utterance) => utterance.speaker)) return [];
+  if (!utterances || !utterances.some(isLabelledUtterance)) return [];
   const found: StatedAdvice[] = [];
   for (const utterance of utterances) {
-    if (!utterance.speaker || !CLINICIAN_SPEAKER.test(utterance.speaker)) continue;
+    if (!isClinicianUtterance(utterance)) continue;
     const parts = splitSentences(utterance.text)
       .map((sentence) => sentence.text.trim())
       // "Do not wait" opens like a question ("Do …") and is the instruction itself.
@@ -4215,7 +4243,23 @@ function withoutOrphanSafetyNetFragments(turn: ParsedTurn, compiled: CompiledDoc
  * stays, and without speaker labels nothing is judged.
  */
 const NARRATED_PATIENT_QUESTION = /^(?:the )?patient (?:also |then )?(?:asked|enquired|inquired|wondered|questioned)\b/;
-const CLINICIAN_SPEAKER = /\b(?:doctor|dr|clinician|physician|consultant|nurse|provider|surgeon)\b/i;
+// TASK-1100 OD-3 / PB-4 — `nurse` is NOT here: a nurse is `ATTENDANT`, and turn rules judge the clinician only.
+// A tenant that shows "Nurse" as the ATTENDANT display label therefore never makes the nurse a clinician.
+const CLINICIAN_SPEAKER = /\b(?:doctor|dr|clinician|physician|consultant|provider|surgeon)\b/i;
+
+/** TASK-1100 — an utterance says who spoke when it carries label text OR a declared role. */
+function isLabelledUtterance(utterance: SpokenUtterance): boolean {
+  return Boolean(utterance.speaker) || utterance.role !== undefined;
+}
+
+/**
+ * TASK-1100 OD-3 — the ONE clinician predicate of every speaker-judged rule. A declared role is judged
+ * first (`CLINICIAN` only); without one, the label text against {@link CLINICIAN_SPEAKER}.
+ */
+function isClinicianUtterance(utterance: SpokenUtterance): boolean {
+  if (utterance.role !== undefined) return utterance.role === 'CLINICIAN';
+  return utterance.speaker !== undefined && CLINICIAN_SPEAKER.test(utterance.speaker);
+}
 const INTERROGATIVE_START =
   /^(?:(?:and|so|okay|ok|now|well)[\s,]+)*(?:how|what|when|where|why|who|which|do|does|did|is|are|was|were|have|has|had|can|could|will|would|should|shall|any)\b/i;
 const QUESTION_WORDS: ReadonlySet<string> = new Set(['how', 'what', 'when', 'where', 'why', 'who', 'which', 'whether', 'does', 'did']);
@@ -4235,12 +4279,12 @@ function questionStems(text: string): string[] {
 
 function withoutClinicianQuestionsNarratedAsPatients(turn: ParsedTurn, grounding: TurnGrounding): ParsedTurn {
   const utterances = grounding.utterances;
-  if (!utterances || !utterances.some((utterance) => utterance.speaker)) return turn;
+  if (!utterances || !utterances.some(isLabelledUtterance)) return turn;
   const clinicianStems = new Set<string>();
   const otherStems = new Set<string>();
   for (const utterance of utterances) {
-    if (!utterance.speaker || !isQuestionUtterance(utterance.text)) continue;
-    const into = CLINICIAN_SPEAKER.test(utterance.speaker) ? clinicianStems : otherStems;
+    if (!isLabelledUtterance(utterance) || !isQuestionUtterance(utterance.text)) continue;
+    const into = isClinicianUtterance(utterance) ? clinicianStems : otherStems;
     for (const stem of questionStems(utterance.text)) into.add(stem);
   }
   if (clinicianStems.size === 0) return turn;
@@ -4381,14 +4425,18 @@ function speechAttributionUnsupported(form: string, grounding: TurnGrounding): b
   const role = lead[1]!.toLowerCase();
   const stems = claimStems(form.slice(lead[0].length));
   if (stems.length === 0) return false;
-  const labelled = grounding.utterances?.some((utterance) => utterance.speaker) === true;
+  const labelled = grounding.utterances?.some(isLabelledUtterance) === true;
   let lines: string[];
   if (labelled) {
-    const speaks = (speaker: string): boolean =>
-      CLINICIAN_ROLE.test(role) ? /\b(?:doctor|dr|clinician|physician|consultant)\b/i.test(speaker) : new RegExp(`\\b${role}\\b`, 'i').test(speaker);
-    lines = grounding
-      .utterances!.filter((utterance) => utterance.speaker && speaks(utterance.speaker))
-      .flatMap((utterance) => splitSentences(utterance.text).map((s) => s.text));
+    // TASK-1100 OD-3 — a declared role answers "did the clinician say it" before the label text does.
+    const speaks = (utterance: SpokenUtterance): boolean =>
+      CLINICIAN_ROLE.test(role) && utterance.role !== undefined
+        ? utterance.role === 'CLINICIAN'
+        : utterance.speaker !== undefined &&
+          (CLINICIAN_ROLE.test(role)
+            ? /\b(?:doctor|dr|clinician|physician|consultant)\b/i.test(utterance.speaker)
+            : new RegExp(`\\b${role}\\b`, 'i').test(utterance.speaker));
+    lines = grounding.utterances!.filter(speaks).flatMap((utterance) => splitSentences(utterance.text).map((s) => s.text));
   } else {
     // Without labels who spoke a doctor's or patient's line is unknowable; a third party is judged by the transcript naming them.
     if (CLINICIAN_ROLE.test(role)) return false;
@@ -4403,8 +4451,8 @@ function speechAttributionUnsupported(form: string, grounding: TurnGrounding): b
 
 function clinicianLines(grounding: TurnGrounding): string[] {
   const utterances = grounding.utterances;
-  if (utterances && utterances.some((utterance) => utterance.speaker)) {
-    return utterances.filter((utterance) => utterance.speaker && CLINICIAN_SPEAKER.test(utterance.speaker)).map((utterance) => utterance.text);
+  if (utterances && utterances.some(isLabelledUtterance)) {
+    return utterances.filter(isClinicianUtterance).map((utterance) => utterance.text);
   }
   return [grounding.transcript];
 }
@@ -4535,7 +4583,7 @@ function statedDenials(grounding: TurnGrounding): StatedDenial[] {
     ? grounding.utterances.flatMap((utterance) =>
         splitSentences(utterance.text).map((sentence) => ({
           text: sentence.text,
-          clinician: utterance.speaker !== undefined && CLINICIAN_SPEAKER.test(utterance.speaker),
+          clinician: isClinicianUtterance(utterance),
         })),
       )
     : // Without utterance boundaries the ASR finals run together ("… with these episodes No sweating …"):
@@ -4629,8 +4677,8 @@ interface DoseChange {
 }
 
 function statedDoseChanges(grounding: TurnGrounding): DoseChange[] {
-  const sources = grounding.utterances?.some((utterance) => utterance.speaker)
-    ? grounding.utterances.filter((utterance) => utterance.speaker && CLINICIAN_SPEAKER.test(utterance.speaker)).map((utterance) => utterance.text)
+  const sources = grounding.utterances?.some(isLabelledUtterance)
+    ? grounding.utterances.filter(isClinicianUtterance).map((utterance) => utterance.text)
     : grounding.utterances?.length
       ? grounding.utterances.map((utterance) => utterance.text)
       : [grounding.transcript];
@@ -4719,16 +4767,14 @@ interface SpokenLine {
 /** The labelled transcript sentences, or `undefined` when no utterance carries a speaker (nothing is guessed then). */
 function speakerLines(grounding: TurnGrounding): SpokenLine[] | undefined {
   const utterances = grounding.utterances;
-  if (!utterances || !utterances.some((utterance) => utterance.speaker)) return undefined;
-  return utterances
-    .filter((utterance) => utterance.speaker)
-    .flatMap((utterance) =>
-      splitSentences(utterance.text).map((sentence) => ({
-        clinician: CLINICIAN_SPEAKER.test(utterance.speaker!),
-        asked: isAskedLine(sentence.text),
-        stems: new Set(claimStems(sentence.text)),
-      })),
-    );
+  if (!utterances || !utterances.some(isLabelledUtterance)) return undefined;
+  return utterances.filter(isLabelledUtterance).flatMap((utterance) =>
+    splitSentences(utterance.text).map((sentence) => ({
+      clinician: isClinicianUtterance(utterance),
+      asked: isAskedLine(sentence.text),
+      stems: new Set(claimStems(sentence.text)),
+    })),
+  );
 }
 
 /** The best share of `stems` one of `lines` carries. */

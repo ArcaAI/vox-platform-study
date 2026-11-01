@@ -10,9 +10,10 @@ import {
   withTraceContext,
 } from '../../baseServices/observability/trace-propagation';
 import { StreamSessionEcho, StreamingTranscriptMessage, StreamingServerMessage, StreamingStatusMessage } from './dto';
-import { deriveSpeakerLabel } from './speaker-label';
+import { deriveSpeakerLabel, resolveSpeakerAttribution } from './speaker-label';
 import { languageResolutionFromWire } from '../../../common/language';
 import { metadataInForce } from './stream-metadata-timeline';
+import type { SpeakerRoleDisplayLabels } from '../../settings-registry/descriptors/stt-capture-group.descriptors';
 // TASK-985 M-03 — the gateway's Prometheus contract. Imported for the relay-lag observation
 // only; registration is idempotent and side-effect-free beyond the default register.
 import { observeRelayLagFromEntryId } from './stt-gateway.metrics';
@@ -93,6 +94,13 @@ export interface SubscribeResultOptions {
    * gateway serves it from the in-memory timeline it maintains on the audio path.
    */
   sessionEcho?: StreamSessionEcho;
+  /**
+   * TASK-1100 AC-5 — the tenant's `consultation.speakerRoles.displayLabels`, resolved ONCE by the
+   * subscriber (like {@link SubscribeResultOptions.sessionEcho}): the text a declared `speakerRole`
+   * is shown as in `speakerLabel`. Omitted → the descriptor default (Doctor / Patient / Attendant /
+   * Speaker).
+   */
+  speakerRoleDisplayLabels?: Readonly<SpeakerRoleDisplayLabels>;
 }
 
 /**
@@ -101,6 +109,12 @@ export interface SubscribeResultOptions {
  * reclaim on start uses idle 0 to recover this consumer's own unacked pending.
  */
 const RESULT_CLAIM_MIN_IDLE_MS = 30_000;
+
+/**
+ * TASK-1100 — what one subscription attaches to its transcripts: the session echo plus the tenant's
+ * role display labels, carried as ONE value down the read / reclaim / emit chain.
+ */
+type ResultEcho = StreamSessionEcho & { speakerRoleDisplayLabels?: Readonly<SpeakerRoleDisplayLabels> };
 
 /** ioredis XAUTOCLAIM reply: `[nextCursor, [[id, fields], ...], [deletedIds]]`. */
 type XAutoClaimReply = [string, Array<[string, string[]]>, string[]?] | null;
@@ -403,7 +417,18 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
     if (reader) {
       ctrl.reader = reader;
       // Start reading in background
-      this.readResultStream(streamKey, subject, ctrl, reader, group, consumer, options?.sessionEcho, options?.reclaimMinIdleMs).catch((error) => {
+      this.readResultStream(
+        streamKey,
+        subject,
+        ctrl,
+        reader,
+        group,
+        consumer,
+        options?.speakerRoleDisplayLabels
+          ? { ...options.sessionEcho, speakerRoleDisplayLabels: options.speakerRoleDisplayLabels }
+          : options?.sessionEcho,
+        options?.reclaimMinIdleMs,
+      ).catch((error) => {
         this.logger.error({
           message: 'Result stream reader error',
           sessionId,
@@ -500,7 +525,7 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
     group: string,
     consumer: string,
     /** TASK-951 R2 — per-session echo attached to every transcript (undefined ⇒ today's wire). */
-    sessionEcho?: StreamSessionEcho,
+    sessionEcho?: ResultEcho,
     /** TASK-985 M-48 — see {@link SubscribeResultOptions.reclaimMinIdleMs}. */
     reclaimMinIdleMs?: number,
   ): Promise<void> {
@@ -631,7 +656,7 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
     consumer: string,
     subject: Subject<StreamingServerMessage>,
     /** TASK-951 R2 — a RECLAIMED result is a result: it carries the same session echo. */
-    sessionEcho?: StreamSessionEcho,
+    sessionEcho?: ResultEcho,
     /** TASK-985 M-48 — 0 on the gateway's rebind path; the 30 s default otherwise. */
     reclaimMinIdleMs?: number,
   ): Promise<void> {
@@ -762,7 +787,7 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
    * synthesizes its own closing frame in `complete:`, so relaying them would
    * double-send `closed`.
    */
-  private parseAndEmitResult(subject: Subject<StreamingServerMessage>, fields: string[], sessionEcho?: StreamSessionEcho): boolean {
+  private parseAndEmitResult(subject: Subject<StreamingServerMessage>, fields: string[], sessionEcho?: ResultEcho): boolean {
     // The STT worker stamps its producing trace context on every result entry
     // (W3C trace context). Lift it out of the RAW field array — never out of the
     // parsed `data` object below, which holds transcript text — and emit under
@@ -780,7 +805,7 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
   }
 
   /** Field-array → client message projection (runs inside the producer's trace context). */
-  private projectAndEmitResult(subject: Subject<StreamingServerMessage>, fields: string[], sessionEcho?: StreamSessionEcho): boolean {
+  private projectAndEmitResult(subject: Subject<StreamingServerMessage>, fields: string[], sessionEcho?: ResultEcho): boolean {
     // Parse fields array into key-value pairs
     const data: Record<string, string> = {};
     for (let i = 0; i < fields.length; i += 2) {
@@ -808,9 +833,6 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
 
     // Emit transcript segment
     const speakerId = data.speaker_id || undefined;
-    // Derive the human-readable label ONCE here (the single canonical
-    // id→label seam) so vox/admin consumers read it off the wire, not re-derive.
-    const speakerLabel = deriveSpeakerLabel(speakerId);
     const speakerConfidence = data.speaker_confidence ? parseFloat(data.speaker_confidence) : undefined;
     const englishText = data.english_text || data.englishText || undefined;
     // Per-utterance detected language (e.g. `ml-IN`) when the ASR engine reports
@@ -881,6 +903,16 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
     // share of the segment (a tie goes to the earlier). The exact bounds ride beside it as
     // `metadataSpans`, for the consumer that wants to split a segment that straddled a switch.
     const metadata = metadataSpans && metadataSpans.length > 0 ? metadataInForce(metadataSpans) : undefined;
+    // Derive the human-readable label ONCE here (the single canonical seam) so vox/admin consumers
+    // read it off the wire, not re-derive. TASK-1100 AC-5 — a DECLARATION wins over the diarizer:
+    // declared role (as the tenant display label) → declared `speaker_label` → diarizer → none. Not
+    // gated by a capture group (PB-3); `speakerId` still carries the raw diarizer cluster.
+    const { speakerLabel, speakerRole } = resolveSpeakerAttribution({
+      metadata,
+      sessionRole: sessionEcho?.speakerRole,
+      diarizerLabel: deriveSpeakerLabel(speakerId),
+      displayLabels: sessionEcho?.speakerRoleDisplayLabels,
+    });
 
     subject.next({
       type: 'transcript',
@@ -895,6 +927,8 @@ export class StreamingAudioBridgeService implements OnModuleInit, OnModuleDestro
       ...(detectedLanguage ? { detectedLanguage } : {}),
       ...(speakerId ? { speakerId } : {}),
       ...(speakerLabel ? { speakerLabel } : {}),
+      // TASK-1100 — present only when a role was declared, so an undeclared session's wire is unchanged.
+      ...(speakerRole ? { speakerRole } : {}),
       ...(speakerConfidence != null && !isNaN(speakerConfidence) ? { speakerConfidence } : {}),
       ...(wordTimestamps ? { wordTimestamps } : {}),
       // TASK-985 M-03 — the per-utterance decode cost STT already publishes
