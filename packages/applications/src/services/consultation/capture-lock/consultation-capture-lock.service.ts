@@ -64,7 +64,9 @@ export class ConsultationCaptureLockService implements IConsultationCaptureLockS
 
   constructor(
     @Optional() @Inject(IRedisCacheService) private readonly redis?: Pick<IRedisCacheService, 'eval'>,
-    @Optional() private readonly effectiveSettings?: Pick<EffectiveSettingsService, 'resolveEffective'>,
+    // `@Inject` is load-bearing: a `Pick<>` param emits `Object`, and `@Optional` would then inject
+    // `undefined` and serve every tenant the code default (exclusive off).
+    @Optional() @Inject(EffectiveSettingsService) private readonly effectiveSettings?: Pick<EffectiveSettingsService, 'resolveEffective'>,
     // AC-7 — a held lease none of whose members apps/stt reports `active` is stale. Unwired ⇒ never stale.
     @Optional()
     @Inject(StreamingSessionService)

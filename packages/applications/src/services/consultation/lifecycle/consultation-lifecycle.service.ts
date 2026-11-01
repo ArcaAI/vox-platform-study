@@ -164,7 +164,9 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
     private readonly streamingSessions?: Pick<IStreamingSessionService, 'getSessionStatus'>,
     @Optional() private readonly audioBridge?: Pick<StreamingAudioBridgeService, 'writeControlCommand'>,
     @Optional() @Inject(ITranscriptRecordServiceToken) private readonly transcriptRecord?: Pick<ITranscriptRecordService, 'awaitFinal'>,
-    @Optional() private readonly effectiveSettings?: Pick<EffectiveSettingsService, 'resolveEffective'>,
+    // `@Inject` is load-bearing: a `Pick<>` param emits `Object`, and `@Optional` would then inject
+    // `undefined` and serve every tenant the code default (stopIsFinal / reopen / stop-timeout).
+    @Optional() @Inject(EffectiveSettingsService) private readonly effectiveSettings?: Pick<EffectiveSettingsService, 'resolveEffective'>,
     // The episode facts a consultation response carries; unwired ⇒ the row alone.
     @Optional()
     @Inject(IConsultationEncounterServiceToken)
