@@ -17,7 +17,14 @@
  *   - the WORM trail is the escalation row alone (`GATE_ABANDONED` / `GATE_ESCALATED`).
  */
 import { describe, it, expect, vi } from 'vitest';
-import { ConsultationEntity, ConsultationProcessing, ConsultationStatus, HarnessAuditAction, ResourceStatusType } from '@arcaai/domains';
+import {
+  ConsultationEntity,
+  ConsultationProcessing,
+  ConsultationStatus,
+  HarnessAuditAction,
+  NotificationCategory,
+  ResourceStatusType,
+} from '@arcaai/domains';
 import { HarnessInternalService } from '../harness-internal.service';
 
 const TENANT = '50000000-0000-0000-0000-000000000001';
@@ -115,7 +122,13 @@ describe('HarnessInternalService.recordEscalation — a gate escalation flags th
     expect(wormActions()).toEqual([HarnessAuditAction.GATE_ABANDONED]);
     expect(notificationService.create).toHaveBeenCalledTimes(1);
     expect(notificationService.create).toHaveBeenCalledWith(
-      expect.objectContaining({ targetUserId: 'doctor-1', tenantId: TENANT, data: { consultationId: CONSULTATION, action: 'GATE_ABANDONED' } }),
+      expect.objectContaining({
+        targetUserId: 'doctor-1',
+        tenantId: TENANT,
+        // TASK-1104 — the inbox category, so the bell can filter and title it.
+        category: NotificationCategory.GATE_ABANDONED,
+        data: { consultationId: CONSULTATION, action: 'GATE_ABANDONED' },
+      }),
     );
   });
 

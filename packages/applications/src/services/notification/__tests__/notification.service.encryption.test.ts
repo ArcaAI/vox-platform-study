@@ -108,7 +108,13 @@ describe('create — encrypts message fields + strips ciphertext from audit (Pha
     mockNotificationRepository.create.mockImplementation((e) => Promise.resolve(e));
 
     const service = buildService(true);
-    await service.create({ tenantId: 'tenant-1', targetUserId: 'user-1', title: 'T', messageText: 'PHI body', type: NotificationType.INFO } as never);
+    await service.create({
+      tenantId: 'tenant-1',
+      targetUserId: 'user-1',
+      title: 'T',
+      messageText: 'PHI body',
+      type: NotificationType.STANDARD,
+    } as never);
 
     expect(mockNotificationRepository.encryptFieldsIntoEntity).toHaveBeenCalledTimes(1);
     expect(mockNotificationRepository.encryptFieldsIntoEntity).toHaveBeenCalledWith(
@@ -124,7 +130,13 @@ describe('create — encrypts message fields + strips ciphertext from audit (Pha
     mockNotificationRepository.create.mockImplementation((e) => Promise.resolve(e));
 
     const service = buildService(true);
-    await service.create({ tenantId: 'tenant-1', targetUserId: 'user-1', title: 'T', messageText: 'PHI body', type: NotificationType.INFO } as never);
+    await service.create({
+      tenantId: 'tenant-1',
+      targetUserId: 'user-1',
+      title: 'T',
+      messageText: 'PHI body',
+      type: NotificationType.STANDARD,
+    } as never);
 
     const created = mockEventEmitter.emit.mock.calls.find((c) => c[0] === SysEventType.ResourceCreated);
     expect(created).toBeDefined();
@@ -133,6 +145,11 @@ describe('create — encrypts message fields + strips ciphertext from audit (Pha
     expect(data).not.toHaveProperty('encryptedMessageRichText');
     expect(data).not.toHaveProperty('encryptedMessageContent');
     expect(data).not.toHaveProperty('keyVersion');
+    // TASK-1104 — the PLAINTEXT body is stripped too (toObject() copies the transient fields).
+    expect(data).not.toHaveProperty('messageText');
+    expect(data).not.toHaveProperty('messageRichText');
+    expect(data).not.toHaveProperty('messageContent');
+    expect(JSON.stringify(data)).not.toContain('PHI body');
   });
 
   it('is best-effort: a SecretsService failure does NOT break the write', async () => {
@@ -145,7 +162,7 @@ describe('create — encrypts message fields + strips ciphertext from audit (Pha
       targetUserId: 'user-1',
       title: 'T',
       messageText: 'PHI body',
-      type: NotificationType.INFO,
+      type: NotificationType.STANDARD,
     } as never);
 
     expect(res.id).toBe('new-notification-id');
@@ -156,7 +173,13 @@ describe('create — encrypts message fields + strips ciphertext from audit (Pha
     mockNotificationRepository.create.mockImplementation((e) => Promise.resolve(e));
 
     const service = buildService(false);
-    await service.create({ tenantId: 'tenant-1', targetUserId: 'user-1', title: 'T', messageText: 'PHI body', type: NotificationType.INFO } as never);
+    await service.create({
+      tenantId: 'tenant-1',
+      targetUserId: 'user-1',
+      title: 'T',
+      messageText: 'PHI body',
+      type: NotificationType.STANDARD,
+    } as never);
 
     expect(mockNotificationRepository.encryptFieldsIntoEntity).not.toHaveBeenCalled();
     expect(mockNotificationRepository.create).toHaveBeenCalledTimes(1);
@@ -202,6 +225,9 @@ describe('update — re-encrypts on message change + strips ciphertext from audi
     expect(payload.data).not.toHaveProperty('keyVersion');
     expect(payload.previousData).not.toHaveProperty('encryptedMessageText');
     expect(payload.previousData).not.toHaveProperty('keyVersion');
+    // TASK-1104 — neither the new nor the old plaintext body reaches the sys-event.
+    expect(payload.data).not.toHaveProperty('messageText');
+    expect(payload.previousData).not.toHaveProperty('messageText');
   });
 
   it('does NOT encrypt when no message field changed (e.g. read toggle)', async () => {

@@ -1,0 +1,38 @@
+// TASK-1104 OD-2 / AC-11 — the FIXED copy of every system-produced notification.
+//
+// `title` is a PLAINTEXT column that flows into sys-events, audit and webhooks, so it is product copy
+// from this catalogue and never carries a patient name, an MRN/UHID or note text. The body
+// (`messageText`) is fixed copy too and is Vault-encrypted at rest; the only patient-derived value a
+// notification may carry is the optional display name in the encrypted `messageContent`.
+//
+// Copy, not configuration: no tenant would supply a different value, and localisation is the client's.
+import { NotificationCategory, NotificationType } from '@arcaai/domains';
+
+export interface NotificationCatalogueEntry {
+  title: string;
+  body: string;
+  type: NotificationType;
+}
+
+export const NOTIFICATION_CATALOGUE: Readonly<Record<Exclude<NotificationCategory, 'GENERAL'>, NotificationCatalogueEntry>> = {
+  [NotificationCategory.NOTE_READY]: {
+    title: 'Case note ready',
+    body: 'The case note for this consultation is ready to review.',
+    type: NotificationType.LINK,
+  },
+  [NotificationCategory.NOTE_FAILED]: {
+    title: 'Case note could not be generated',
+    body: 'The case note for this consultation could not be generated. Open the consultation to try again.',
+    type: NotificationType.LINK,
+  },
+  [NotificationCategory.GATE_ABANDONED]: {
+    title: 'Consultation awaiting review',
+    body: 'This consultation reached its review deadline with no clinician sign-off. It stays open for approval.',
+    type: NotificationType.ACTION,
+  },
+};
+
+/** The catalogue entry of a system category, or `null` for GENERAL (whose title is the caller's). */
+export function notificationCatalogueEntry(category: NotificationCategory): NotificationCatalogueEntry | null {
+  return category === NotificationCategory.GENERAL ? null : NOTIFICATION_CATALOGUE[category];
+}
