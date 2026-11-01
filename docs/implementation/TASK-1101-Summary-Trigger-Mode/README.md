@@ -1,5 +1,5 @@
 # TASK-1101 — Manual "Generate Summary" trigger mode (`consultation.summaryTrigger`)
-**Status:** Pending · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-02 (2026-10-26) · **Stories:** US-23 (AC1, AC4, AC5, AC6); touches US-25
+**Status:** In Progress · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-02 (2026-10-26) · **Stories:** US-23 (AC1, AC4, AC5, AC6); touches US-25
 
 ## Summary
 HOPE writes the note on every stop; ALaaS needs Stop to finalise only the transcript and the note to be written only on request (`POST consultations/:id/summary/async`).
@@ -307,7 +307,16 @@ Stage ③, run once by the orchestrator after the final merge. Prerequisites: `p
 - PB-4: authors set the tenant value through the API only. No console screen in this ticket.
 
 ## Implementation Summary
-Not started.
+W1 implemented: SummaryTriggerMode column + SYSTEM `manual` seed; resolver department → tenant → SYSTEM with the stamp at open; manual stop paths, governed handoff hold/release, the pending-request path during FINALIZING, the expiry settle; 409 CONSULTATION_NOT_STOPPED; narrow-writer routes (AC-12); TRANSCRIPT_READY in types + both SDKs; console department field. Console runtime check done 2026-11-01 on the test stack (localhost:5179 → API 8968): the field renders in light and dark themes; choosing 'Automatic on stop' and saving sent `PATCH admin/departments/:id/summary-trigger → 200`, and restoring 'Inherit from tenant' sent a second PATCH → 200 (no 412, so the version is refreshed); keyboard selection works; vitest-axe on the field: 0 violations. Note: a CDN-loaded axe in the live page was not run (blocked); the component axe is the evidence.
+
+**Gate ③ evidence (2026-11-01, dev-2.3 @ c170ce86e):**
+- Unit: applications 22,349 passed | 4 skipped; api 5,646 passed | 5 skipped; vox 3,588; vox-node 935; types 284. `vitest related` over the last mapper fix: 1,341 files / 16,908 tests passed.
+- Typecheck green (api, applications, types, vox-node, vox, admin-console). Generator checks `gen:model|entity|factory:check` 0 errors. Artifacts regenerated; `api:openapi:check`, `api:portal:check`, `vox-node gen:admin:check` green.
+- Integration: `notification-inbox.integration.test.ts` 3/3 passed (real Vault-backed SecretsService).
+- e2e (live test gateway 8968, `RESET_DB=false`, after a `RUN_SEED=all` reset): **275 passed, 1 failed, 17 skipped**. The failure is `task-933-service-account-consultation` "recording/start must record the governing run": an environment gap already recorded in TASK-1112 before this work (no Temporal harness worker locally). With the harness down, `task-779-core-business` passes 8/8; with the harness up but no worker, its summary test gets a 502 (environment-dependent).
+- Boot audits (service-account surface, API-key exemptions) passed: the test gateway booted with the new routes.
+- Reviews: correctness and security/tenancy/PHI found no blockers. Two majors and five minors were fixed TDD (see Change History).
+- NOT RUN: harness pytest (no harness change); full-stack e2e with the Temporal worker and STT weights.
 
 ## Change History
 - 2026-10-26: Drafted from ALaaS coverage assessment G-02 (planning only, no code). Code verified on `dev-2.3`. Backlog evidence corrected: per-stop re-finalisation is in `EncounterRefinalizeService`, not `consultation-event.handler.ts:200-220`. The settings registry has no department scope.

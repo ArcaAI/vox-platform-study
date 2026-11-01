@@ -1,5 +1,5 @@
 # TASK-1104 — Clinician notification inbox ("Case Note Ready")
-**Status:** Pending · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-05 (2026-10-26) · **Stories:** US-39, US-40, US-41 (P0), US-25-AC4 (P1)
+**Status:** In Progress · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-05 (2026-10-26) · **Stories:** US-39, US-40, US-41 (P0), US-25-AC4 (P1)
 
 ## Summary
 HOPE has a `Notification` table but only an admin CRUD surface and one producer (gate abandon), so a clinician cannot list, count or mark-read their own notifications, and nothing tells them a note is ready.
@@ -313,7 +313,16 @@ Files shared with other tickets:
 - PB-3: Should the admin-console field-role table support `patientDisplay` in v1?
 
 ## Implementation Summary
-Not started.
+W1 implemented: Notification inbox columns + migration; inbox repository/service with owner resolution; NOTE_READY/NOTE_FAILED producer (isNoteReady, per-write dedupe key); patientDisplay marker → patient name in the encrypted body only; per-user SSE + single-use ticket and tenant SSE for service accounts; 90-day retention with events; vox-node `hope.notifications` + `useNotifications`; DTO body-drop and sys-event plaintext/patientId leaks fixed.
+
+**Gate ③ evidence (2026-11-01, dev-2.3 @ c170ce86e):**
+- Unit: applications 22,349 passed | 4 skipped; api 5,646 passed | 5 skipped; vox 3,588; vox-node 935; types 284. `vitest related` over the last mapper fix: 1,341 files / 16,908 tests passed.
+- Typecheck green (api, applications, types, vox-node, vox, admin-console). Generator checks `gen:model|entity|factory:check` 0 errors. Artifacts regenerated; `api:openapi:check`, `api:portal:check`, `vox-node gen:admin:check` green.
+- Integration: `notification-inbox.integration.test.ts` 3/3 passed (real Vault-backed SecretsService).
+- e2e (live test gateway 8968, `RESET_DB=false`, after a `RUN_SEED=all` reset): **275 passed, 1 failed, 17 skipped**. The failure is `task-933-service-account-consultation` "recording/start must record the governing run": an environment gap already recorded in TASK-1112 before this work (no Temporal harness worker locally). With the harness down, `task-779-core-business` passes 8/8; with the harness up but no worker, its summary test gets a 502 (environment-dependent).
+- Boot audits (service-account surface, API-key exemptions) passed: the test gateway booted with the new routes.
+- Reviews: correctness and security/tenancy/PHI found no blockers. Two majors and five minors were fixed TDD (see Change History).
+- NOT RUN: harness pytest (no harness change); full-stack e2e with the Temporal worker and STT weights.
 
 ## Change History
 - 2026-10-26 — Drafted from ALaaS coverage assessment G-05.

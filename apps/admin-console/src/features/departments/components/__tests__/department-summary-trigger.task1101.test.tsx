@@ -4,6 +4,7 @@
  */
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { axe } from 'vitest-axe';
 import { renderWithProviders } from '@/test/render';
 import { DepartmentPromptConfigPanel } from '../department-prompt-config-panel';
 import { installFetchStub, type RecordedCall } from './fetch-stub';
@@ -49,6 +50,20 @@ afterEach(() => {
 });
 
 describe('Department note generation trigger field', () => {
+  it('treats an explicit null from the API (no department opinion) as Inherit', async () => {
+    stub(null as unknown as undefined);
+    renderWithProviders(<DepartmentPromptConfigPanel departmentId="dep-1" onEdit={() => {}} />);
+    const select = await screen.findByRole('combobox', { name: /note generation trigger/i });
+    expect(select.textContent).toContain('Inherit from tenant');
+  });
+
+  it('0 axe violations on the note generation trigger field', async () => {
+    stub(undefined);
+    const { container } = renderWithProviders(<DepartmentPromptConfigPanel departmentId="dep-1" onEdit={() => {}} />);
+    await screen.findByRole('combobox', { name: /note generation trigger/i });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it('shows Inherit when summaryTrigger is absent, lists the three options and explains Manual', async () => {
     stub(undefined);
     renderWithProviders(<DepartmentPromptConfigPanel departmentId="dep-1" onEdit={() => {}} />);
