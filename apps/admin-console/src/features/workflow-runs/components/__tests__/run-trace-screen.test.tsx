@@ -221,7 +221,10 @@ describe('RunTraceScreen — canvas view (default)', () => {
       }
       observe(target: Element) {
         queueMicrotask(() => {
-          this.callback([{ target, contentRect: target.getBoundingClientRect() } as ResizeObserverEntry], this as unknown as ResizeObserver);
+          // A full entry: the Run Inspector's resizable panels (TASK-1114) read `borderBoxSize[0]`.
+          const rect = target.getBoundingClientRect();
+          const box = [{ inlineSize: rect.width, blockSize: rect.height }];
+          this.callback([{ target, contentRect: rect, borderBoxSize: box, contentBoxSize: box, devicePixelContentBoxSize: box } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
         });
       }
       unobserve() {}
