@@ -6,7 +6,7 @@
 // no replay buffer: the inbox is persistent, so a reconnecting client lists `?since=<last createdAt>`.
 //
 // A frame is IDS ONLY (AC-11, PB-1): the owner, the row id, the category, the consultation pointer and
-// the unread count. Never the title, the body, a patient name or the patient id — a frame reaches log
+// the unread count (a `read` frame also carries the row's new `read` flag). Never the title, the body, a patient name or the patient id — a frame reaches log
 // pipelines and the integrator's own fan-out, neither of which is a place for PHI.
 //
 // Publishing is best-effort: a Redis or count failure is logged and swallowed, the row stands.
@@ -30,7 +30,7 @@ export function notificationTenantChannel(tenantId: string): string {
   return `notifications:tenant:${tenantId}`;
 }
 
-export type NotificationStreamFrameType = 'created' | 'read' | 'read_all';
+export type NotificationStreamFrameType = 'created' | 'read' | 'read_all' | 'expired';
 
 /** One SSE frame. `userId` is the inbox owner, so a tenant-stream consumer can route it. */
 export interface NotificationStreamFrame {
@@ -39,6 +39,8 @@ export interface NotificationStreamFrame {
   id?: string;
   category?: string;
   consultationId?: string;
+  /** `read` frames only: the row's NEW read flag (`false` = marked unread). */
+  read?: boolean;
   unread: number;
 }
 
@@ -67,6 +69,11 @@ export class NotificationFanoutPublisher {
     await this.publish(tenantId, userId, { type: 'read_all', userId });
   }
 
+  /** The retention sweep soft-deleted some of one owner's rows: an ids-only refresh (new `unread`). */
+  async publishExpired(tenantId: string, userId: string): Promise<void> {
+    await this.publish(tenantId, userId, { type: 'expired', userId });
+  }
+
   /** The owner's live inbox frames. The caller has already proved the caller may read this inbox. */
   subscribeUser(tenantId: string, userId: string): Observable<MessageEvent> {
     return this.relay(notificationUserChannel(tenantId, userId), { tenantId, userId });
@@ -85,6 +92,7 @@ export class NotificationFanoutPublisher {
       id: entity.id,
       category: entity.category,
       ...(consultationId ? { consultationId } : {}),
+      ...(type === 'read' ? { read: entity.read } : {}),
     });
   }
 

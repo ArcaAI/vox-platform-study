@@ -9,8 +9,8 @@
 //   - `processing = FAILED` ⇒ NOTE_FAILED. A later NOTE_READY for the same consultation + encounter marks
 //     the unread failure read (`metaData.supersededBy`).
 //
-// Addressed to `consultation.doctorId`. Idempotent on the lifecycle `version` (`dedupeKey`), so a
-// re-delivered event writes nothing; a deliberate regenerate is a new version and a new row (intended).
+// Addressed to `consultation.doctorId`. Idempotent on the lifecycle EVENT (`dedupeKey`: version + seq +
+// at), so a re-delivered event writes nothing; a regenerate is a new publish and a new row (intended).
 //
 // BEST-EFFORT, always: the switch (`notifications.consultationNote.enabled`) off ⇒ nothing; any failure
 // is logged as `notification.producer_failed` (error NAME only — a message can carry a value) and
@@ -54,9 +54,21 @@ export function noteNotificationCategoryOf(event: LifecycleEvent): NoteCategory 
   return null;
 }
 
-/** `note:<consultationId>:v<lifecycleVersion>:<category>` — unique per owner (the L1 constraint). */
-export function noteNotificationDedupeKey(consultationId: string, version: number, category: NoteCategory): string {
-  return `note:${consultationId}:v${version}:${category}`;
+/**
+ * `note:<consultationId>:v<version>:s<seq>:<at>:<category>` — unique per owner (the L1 constraint).
+ *
+ * Keyed on the lifecycle EVENT, not on the consultation version alone: `setProcessing` does not bump
+ * `_version`, so a regenerate (IDLE+NOTE_READY → SUMMARIZING → IDLE+NOTE_READY) announces the same
+ * version twice. Each publish stamps its own `at` (and `seq`, when Redis is up), and a re-delivery of
+ * the same event carries both unchanged — so a redelivery dedupes and every new note write is a row.
+ * `at` alone separates writes when `seq` is 0 (Redis down) or restarted (30-day silence).
+ */
+export function noteNotificationDedupeKey(
+  consultationId: string,
+  event: Pick<LifecycleEvent, 'version' | 'seq' | 'at'>,
+  category: NoteCategory,
+): string {
+  return `note:${consultationId}:v${event.version}:s${event.seq}:${event.at}:${category}`;
 }
 
 interface NoteSubject {
@@ -119,7 +131,7 @@ export class ConsultationNoteNotifier {
       tenantId,
       targetUserId: consultation.doctorId,
       category,
-      dedupeKey: noteNotificationDedupeKey(consultation.id, event.version, category),
+      dedupeKey: noteNotificationDedupeKey(consultation.id, event, category),
       subject: { type: NOTIFICATION_SUBJECT_CONSULTATION, id: consultation.id },
       data: {
         consultationId: consultation.id,

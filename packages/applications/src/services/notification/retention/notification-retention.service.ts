@@ -5,14 +5,25 @@
 // `softDelete`); a hard delete needs an explicit owner decision (rule 02). Inbox reads already exclude
 // DELETED rows, so a swept row disappears from every surface at once.
 //
+// Every swept row is a mutation like any other (rule 04): one ids-only `ResourceDeleted` per row
+// (`data: { reason: 'retention', category }` — never the body or `metaData.data`), emitted inside a
+// per-tenant worker CLS context so the event carries THAT tenant (precedent: `CheckpointSweeper`). Each
+// owner with a swept row gets ONE `expired` fan-out frame per tenant pass, so an open bell refreshes.
+//
 // One run at a time across replicas: a `SET NX EX` lock (exemplar `workflow-run-result-retention`),
 // released at the end and bounded by its TTL if a replica dies mid-run. Per-tenant queries use the
 // `(tenantId, …)` indexes; pages and per-tenant passes are bounded so a backlog drains over a few days
 // rather than in one unbounded run.
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron } from '@nestjs/schedule';
-import { NotificationRepository, ResourceStatusType, TenantRepository } from '@arcaai/domains';
+import { ClsService } from 'nestjs-cls';
+import { NotificationRepository, ResourceStatusType, ResourceType, SysEventType, TenantRepository } from '@arcaai/domains';
+import { BaseService } from '../../../common';
+import { createWorkerSession } from '../../../common/worker-session';
+import { IActiveUserContext } from '../../../interfaces';
 import { IRedisCacheService } from '../../baseServices/redis/redis-cache.service';
+import { NotificationFanoutPublisher } from '../notification-fanout';
 import {
   NOTIFICATIONS_INBOX_RETENTION_DAYS_KEY,
   resolveNotificationRetentionDays,
@@ -29,17 +40,29 @@ const MAX_ROW_PAGES_PER_TENANT = 20;
 /** Soft deletes in flight at once (keeps the connection pool free for live traffic). */
 const DELETE_CONCURRENCY = 25;
 
+interface ExpiredRow {
+  id: string;
+  targetUserId: string;
+  category?: string | null;
+}
+
 @Injectable()
-export class NotificationRetentionService {
+export class NotificationRetentionService extends BaseService {
   private readonly logger = new Logger(NotificationRetentionService.name);
   now: () => Date = () => new Date();
 
   constructor(
     private readonly notificationRepository: NotificationRepository,
     private readonly tenantRepository: TenantRepository,
+    protected override readonly eventEmitter: EventEmitter2,
+    protected override readonly clsService: ClsService<IActiveUserContext>,
     @Optional() private readonly settings?: Pick<TenantSettingsService, 'resolve'>,
     @Optional() @Inject(IRedisCacheService) private readonly redis?: Pick<IRedisCacheService, 'eval' | 'del'>,
-  ) {}
+    // Optional: absent, rows are still swept and audited; only the live refresh is skipped.
+    @Optional() private readonly fanout?: Pick<NotificationFanoutPublisher, 'publishExpired'>,
+  ) {
+    super(eventEmitter, clsService, ResourceType.Notification);
+  }
 
   @Cron('30 3 * * *', { name: 'notification-inbox-retention' })
   async retention(): Promise<void> {
@@ -58,7 +81,7 @@ export class NotificationRetentionService {
         const rows = (await this.tenantRepository.findAll({ sort: [{ id: 'asc' }], limit: TENANT_PAGE, page })) as Array<{ id: string }>;
         for (const tenant of rows) {
           tenants += 1;
-          deleted += await this.purgeTenant(tenant.id, now);
+          deleted += await this.asTenant(tenant.id, () => this.purgeTenant(tenant.id, now));
         }
         if (rows.length < TENANT_PAGE) break;
       }
@@ -69,8 +92,18 @@ export class NotificationRetentionService {
     }
   }
 
+  /** One worker CLS context per tenant: the sys-events carry that tenant, never SYSTEM or another. */
+  private asTenant(tenantId: string, work: () => Promise<number>): Promise<number> {
+    return this.clsService.run(async () => {
+      this.clsService.set('tenantId', tenantId);
+      this.clsService.set('user', createWorkerSession({ tenantId, kind: 'notification-retention' }) as never);
+      return work();
+    });
+  }
+
   private async purgeTenant(tenantId: string, now: Date): Promise<number> {
     const cutoff = new Date(now.getTime() - this.retentionDays(tenantId) * MS_PER_DAY);
+    const owners = new Set<string>();
     let deleted = 0;
     for (let pass = 0; pass < MAX_ROW_PAGES_PER_TENANT; pass++) {
       // Deleted rows drop out of the WHERE, so every pass reads the next oldest page — no cursor needed.
@@ -78,34 +111,45 @@ export class NotificationRetentionService {
         where: { tenantId, createdAt: { lt: cutoff }, resourceStatus: { not: ResourceStatusType.DELETED } } as never,
         sort: [{ createdAt: 'asc' }, { id: 'asc' }],
         limit: ROW_PAGE,
-      })) as Array<{ id: string }>;
+      })) as ExpiredRow[];
       if (rows.length === 0) break;
 
       let removed = 0;
       for (let i = 0; i < rows.length; i += DELETE_CONCURRENCY) {
-        const outcomes = await Promise.all(rows.slice(i, i + DELETE_CONCURRENCY).map((row) => this.softDelete(row.id, tenantId)));
+        const batch = rows.slice(i, i + DELETE_CONCURRENCY);
+        const outcomes = await Promise.all(batch.map((row) => this.softDelete(row, tenantId)));
+        batch.forEach((row, index) => {
+          if (outcomes[index]) owners.add(row.targetUserId);
+        });
         removed += outcomes.filter(Boolean).length;
       }
       deleted += removed;
       // A short page is the last one; a page where nothing would delete would only repeat itself.
       if (rows.length < ROW_PAGE || removed === 0) break;
     }
+    // One refresh per owner, after the tenant's pass (the frame's `unread` is then final). Best-effort.
+    await Promise.all([...owners].map((userId) => this.fanout?.publishExpired(tenantId, userId)));
     return deleted;
   }
 
-  private async softDelete(id: string, tenantId: string): Promise<boolean> {
+  private async softDelete(row: ExpiredRow, tenantId: string): Promise<boolean> {
     try {
-      await this.notificationRepository.softDelete(id);
-      return true;
+      await this.notificationRepository.softDelete(row.id);
     } catch (error) {
       this.logger.warn({
         message: 'Expired notification could not be soft-deleted — the next sweep retries',
-        notificationId: id,
+        notificationId: row.id,
         tenantId,
         error: error instanceof Error ? error.name : 'unknown',
       });
       return false;
     }
+    // Ids only: never the body, the name or `metaData.data` (PB-1).
+    this.broadcastSysEvent(SysEventType.ResourceDeleted, {
+      resourceId: row.id,
+      data: { reason: 'retention', category: row.category ?? null },
+    });
+    return true;
   }
 
   private retentionDays(tenantId: string): number {

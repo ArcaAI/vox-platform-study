@@ -471,3 +471,40 @@ describe('NotificationInboxService.supersedeNoteFailures (AC-6)', () => {
     ).resolves.toBe(0);
   });
 });
+
+describe('NotificationInboxService — no inbox sys-event carries metaData.data / patientId (W1 review, PB-1)', () => {
+  it('markRead, markAllRead and the NOTE_FAILED supersede emit ids only', async () => {
+    const { service, repository, eventEmitter } = build();
+    const flipped = row({ read: true });
+    repository.markRead.mockResolvedValueOnce({ entity: flipped, changed: true });
+    repository.markAllRead.mockResolvedValueOnce(2);
+    repository.findInbox.mockResolvedValueOnce({
+      items: [
+        row({
+          id: 'failed-1',
+          category: NotificationCategory.NOTE_FAILED,
+          data: { consultationId: 'consult-1', encounterSeq: 2, patientId: 'MRN-0042' },
+        }),
+      ],
+      hasMore: false,
+      nextCursor: null,
+    } as never);
+
+    await service.markRead({ caller: jwt }, flipped.id, true);
+    await service.markAllRead({ caller: jwt }, {});
+    await service.supersedeNoteFailures({
+      tenantId: TENANT,
+      targetUserId: DOCTOR,
+      consultationId: 'consult-1',
+      encounterSeq: 2,
+      supersededBy: 'r-1',
+    });
+
+    const payloads = eventEmitter.emit.mock.calls.map((c) => c[1]);
+    expect(payloads).toHaveLength(3);
+    for (const payload of payloads) {
+      expect(JSON.stringify(payload)).not.toContain('MRN-0042');
+      expect(JSON.stringify(payload)).not.toContain('metaData');
+    }
+  });
+});

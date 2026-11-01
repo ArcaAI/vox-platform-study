@@ -8,9 +8,10 @@
  * ## Live updates, no replay
  *
  * Frames carry ids and the owner's `unread` count only. The badge always takes `unread` from the
- * frame; `created` and `read_all` reload the first page, `read` flips the row in place. The stream
- * has no replay buffer, so a RECONNECT (an `open` after an `error`) reloads the first page; the very
- * first `open` does not, because the mount load already ran.
+ * frame; `created`, `read_all` and `expired` reload the first page, `read` sets the row's flag in
+ * place (the frame's `read`; `false` = marked unread). The stream has no replay buffer, so a
+ * RECONNECT (an `open` after an `error`) reloads the first page; the very first `open` does not,
+ * because the mount load already ran.
  *
  * ## `userId` is required
  *
@@ -48,13 +49,15 @@ export interface InboxNotification {
   patient?: { displayName: string };
 }
 
-/** One SSE frame. Ids and counters only. */
+/** One SSE frame. Ids and counters only. `expired`: the retention sweep removed some of the owner's rows. */
 export interface NotificationStreamFrame {
-  type: 'created' | 'read' | 'read_all';
+  type: 'created' | 'read' | 'read_all' | 'expired';
   userId: string;
   id?: string;
   category?: NotificationCategory;
   consultationId?: string;
+  /** `read` frames only: the row's new read flag (`false` = marked unread). Absent from older gateways. */
+  read?: boolean;
   unread: number;
 }
 
@@ -117,7 +120,7 @@ function listUrl(options: UseNotificationsOptions, cursor?: string): string {
 function isFrame(value: unknown): value is NotificationStreamFrame {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as { type?: unknown; unread?: unknown };
-  return (v.type === 'created' || v.type === 'read' || v.type === 'read_all') && typeof v.unread === 'number';
+  return (v.type === 'created' || v.type === 'read' || v.type === 'read_all' || v.type === 'expired') && typeof v.unread === 'number';
 }
 
 export function useNotifications(options: UseNotificationsOptions = {}): UseNotificationsReturn {
@@ -217,8 +220,10 @@ export function useNotifications(options: UseNotificationsOptions = {}): UseNoti
       setUnread(parsed.unread);
       if (parsed.type === 'read' && parsed.id) {
         const id = parsed.id;
-        setItems((previous) => previous.map((n) => (n.id === id ? { ...n, read: true, readAt: n.readAt ?? new Date().toISOString() } : n)));
-      } else if (parsed.type === 'created' || parsed.type === 'read_all') {
+        // An older gateway sends no flag; it only ever announced mark-read.
+        const read = parsed.read !== false;
+        setItems((previous) => previous.map((n) => (n.id === id ? { ...n, read, readAt: read ? (n.readAt ?? new Date().toISOString()) : null } : n)));
+      } else if (parsed.type === 'created' || parsed.type === 'read_all' || parsed.type === 'expired') {
         void refreshRef.current();
       }
     });

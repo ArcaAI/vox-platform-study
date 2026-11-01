@@ -70,7 +70,10 @@ export type WorkerSessionKind =
   | 'workflow-run-completion'
   // TASK-1025: scheduled purge of a deleted tenant's retained buckets once the
   // retention window has passed. One context PER TENANT — the tenant query spans all.
-  | 'tenant-storage-purge';
+  | 'tenant-storage-purge'
+  // TASK-1104: daily inbox retention sweep (soft delete + ResourceDeleted per row).
+  // One context PER TENANT — the tenant query spans all.
+  | 'notification-retention';
 
 /**
  * Init shape for `createWorkerSession`.
