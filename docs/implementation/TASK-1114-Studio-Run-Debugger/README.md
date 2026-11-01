@@ -17,6 +17,7 @@ public contract (run-protocol mirrors in `@arcaai/async-contract`, `vox-node`, `
 |---|---|---|
 | 2026-10-31 | Tap Huynh (owner) | OD-1…OD-8 accepted as recommended. Designs must be made in the `hope-v2` design system **before** implementation moves further. |
 | 2026-10-31 | Tap Huynh (owner) | Per-task agent boards requested for text generation, ASR, TTS and NER (NER confirmed supported). OD-9…OD-13 accepted as recommended and folded into this plan. |
+| 2026-11-01 | Tap Huynh (owner) | **OD-14:** the admin trace stream refused every SUPER_ADMIN who had a working tenant set (a TASK-1038 defect, found by the browser check). Fixed with one narrow unscoped read, `UserRoleAssignmentRepository.hasEnabledSuperAdminAssignmentUnscoped`, used only by `WorkflowRunTraceAccessService`. Rejected alternatives: carrying the role in the stream ticket, or deferring to a new ticket. |
 
 ---
 
