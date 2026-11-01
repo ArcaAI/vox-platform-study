@@ -2491,6 +2491,8 @@ export class ConsultationController {
   @ApiParam({ name: 'contextItemId', description: 'Summary Context Item ID' })
   async tagSummary(@Param('id') id: string, @Param('contextItemId') contextItemId: string, @Body() body: CreateTagRequest): Promise<TagResponse> {
     await this.verifyConsultationOwnership(id);
+    // TASK-1103 (W2 review) — bound to `:id`: an item of another consultation is a 404.
+    await this.contextService.assertContextItemOfConsultation(contextItemId, id);
     // Server controls the polymorphic target + tenant; client-supplied values are ignored.
     const created = await this.tagService.create({
       ...body,

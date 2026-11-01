@@ -37,6 +37,7 @@ function build(opts: { itemConsultation?: string; tag?: Record<string, unknown> 
   };
   const tagService = {
     fetchByResource: vi.fn(async () => []),
+    create: vi.fn(async (input: Record<string, unknown>) => ({ ...tag, ...input })),
     fetchById: vi.fn(async () => tag),
     deleteById: vi.fn(async () => undefined),
   };
@@ -63,6 +64,21 @@ describe('GET :id/summary/:contextItemId/tags', () => {
     const { controller, tagService } = build({ itemConsultation: OTHER_CONSULT });
     await expect(controller.getSummaryTags(CONSULT, ITEM)).rejects.toBeInstanceOf(NotFoundException);
     expect(tagService.fetchByResource).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST :id/summary/:contextItemId/tags', () => {
+  it('tags an item of THIS consultation', async () => {
+    const { controller, tagService, contextService } = build();
+    await controller.tagSummary(CONSULT, ITEM, { tagKey: 'label', tagValue: 'reviewed' } as any);
+    expect(contextService.assertContextItemOfConsultation).toHaveBeenCalledWith(ITEM, CONSULT);
+    expect(tagService.create).toHaveBeenCalledWith(expect.objectContaining({ resourceTypeName: ResourceType.ContextItem, resourceId: ITEM }));
+  });
+
+  it('404 for an item of another consultation — nothing created', async () => {
+    const { controller, tagService } = build({ itemConsultation: OTHER_CONSULT });
+    await expect(controller.tagSummary(CONSULT, ITEM, { tagKey: 'label', tagValue: 'reviewed' } as any)).rejects.toBeInstanceOf(NotFoundException);
+    expect(tagService.create).not.toHaveBeenCalled();
   });
 });
 
