@@ -74,6 +74,10 @@ test.describe('agent studio — TASK-1114', () => {
   });
 
   test('Live runs through agents/:slug/runs?runKind=test and the trace reaches the inspector', async ({ page }) => {
+    // A real run plus the trace and the detail check: more than the default 30 s budget.
+    test.setTimeout(60_000);
+    // Side-by-side panes (the inspector is ~430 px wide here), where the span detail is narrow.
+    await page.setViewportSize({ width: 1440, height: 900 });
     const slug = await firstSlug(page, 'Text generation');
     test.skip(!slug, 'no seeded text-generation agent');
     await openStudio(page, slug!);
@@ -93,6 +97,20 @@ test.describe('agent studio — TASK-1114', () => {
     const summary = page.getByRole('region', { name: 'Run inspector' }).getByRole('region', { name: 'Run summary' });
     await expect(summary).toBeVisible({ timeout: 30_000 });
     expect(invocations).toEqual([]);
+
+    // The span detail fits its pane: opening a tab must never scroll the details sideways out of
+    // reach (the detail scroller has no horizontal scrollbar), whatever width the pane has.
+    const inspector = page.getByRole('region', { name: 'Run inspector' });
+    // The model call is the span that carries the Model tab; select it by keyboard (APG treeview).
+    const call = inspector.getByRole('treeitem', { name: /^LLM call/ });
+    await expect(call).toBeVisible({ timeout: 30_000 });
+    await call.focus();
+    await page.keyboard.press('Enter');
+    await inspector.getByRole('tab', { name: 'Model' }).click();
+    await expect(inspector.getByRole('tab', { name: 'Model' })).toHaveAttribute('data-state', 'active');
+    const detail = page.locator('#detail [data-slot="scroll-area-viewport"]');
+    const box = await detail.evaluate((element) => ({ left: element.scrollLeft, overflow: element.scrollWidth - element.clientWidth }));
+    expect(box).toEqual({ left: 0, overflow: 0 });
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {

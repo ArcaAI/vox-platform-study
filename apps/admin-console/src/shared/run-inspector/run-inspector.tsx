@@ -70,6 +70,14 @@ export interface RunInspectorProps {
   className?: string;
 }
 
+/**
+ * Radix wraps a ScrollArea's children in a `display: table` box that never shrinks below its
+ * widest row, while the viewport hides horizontal overflow. In a narrow pane the span tree and the
+ * span detail grew wider than the pane, and focusing a tab scrolled the detail sideways with no
+ * scrollbar to bring it back. A block wrapper makes the content take the pane's width and wrap.
+ */
+const FIT_SCROLL = 'h-full [&_[data-slot=scroll-area-viewport]>div]:block!';
+
 function InspectorSkeleton() {
   return (
     <div data-slot="run-inspector-loading" aria-hidden className="flex h-full flex-col gap-3 p-3">
@@ -265,12 +273,12 @@ export function RunInspector({
                   <TabsTrigger value="waterfall">Waterfall</TabsTrigger>
                 </TabsList>
                 <TabsContent value="tree" className="min-h-0">
-                  <ScrollArea className="h-full">
+                  <ScrollArea className={FIT_SCROLL}>
                     <SpanTree trace={trace} selectedId={selected} onSelect={select} />
                   </ScrollArea>
                 </TabsContent>
                 <TabsContent value="waterfall" className="min-h-0">
-                  <ScrollArea className="h-full">
+                  <ScrollArea className={FIT_SCROLL}>
                     <SpanWaterfall trace={trace} selectedId={selected} onSelect={select} />
                   </ScrollArea>
                 </TabsContent>
@@ -278,7 +286,7 @@ export function RunInspector({
             </ResizablePanel>
             <ResizableHandle withHandle aria-label="Resize span list" />
             <ResizablePanel id="detail" defaultSize={defaultLayout?.horizontal?.detail ?? 60} minSize={25} className="min-w-0">
-              <ScrollArea className="h-full">
+              <ScrollArea className={FIT_SCROLL}>
                 <SpanDetail key={span.id} trace={trace} span={span} connectionNames={connectionNames} className="p-3" />
               </ScrollArea>
             </ResizablePanel>

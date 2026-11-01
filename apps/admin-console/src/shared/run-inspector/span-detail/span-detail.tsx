@@ -43,7 +43,7 @@ export function SpanDetail({ trace, span, connectionNames, defaultTab = 'overvie
 
   return (
     <Tabs value={tab} onValueChange={(value) => setChosen(value as SpanDetailTab)} className={className} data-slot="span-detail">
-      <TabsList variant="line" aria-label="Span detail">
+      <TabsList variant="line" aria-label="Span detail" className="max-w-full justify-start overflow-x-auto">
         {tabs.map((key) => (
           <TabsTrigger key={key} value={key}>
             {TAB_LABEL[key]}
