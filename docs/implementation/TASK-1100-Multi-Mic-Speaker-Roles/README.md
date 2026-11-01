@@ -1,6 +1,6 @@
 # TASK-1100 — Multi-microphone capture groups and Doctor/Patient speaker roles
 
-**Status:** Pending · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-01 (2026-10-26) · **Stories:** US-06-AC3/AC4, US-17-AC4, US-22-AC2/AC3 (all P0)
+**Status:** In Progress · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-01 (2026-10-26) · **Stories:** US-06-AC3/AC4, US-17-AC4, US-22-AC2/AC3 (all P0)
 
 ## Summary
 - Problem: HOPE has no speaker role. One consultation feeds ONE live STT session into one live-note stream, and the diarizer emits only anonymous `Speaker N`, so ALaaS cannot show "Doctor"/"Patient" turns or merge two microphones into one ordered transcript.
@@ -304,10 +304,34 @@ Risk flags raised: tenancy / authz (`sessionIds` ownership, 404-over-403), publi
 - PB-4: `nurse` is removed at all six `CLINICIAN_SPEAKER` sites.
 
 ## Implementation Summary
-Not started.
+Implemented on dev-2.3 (lanes L1–L8 plus three review-fix lanes):
+- Contract: SpeakerRole (nurse = ATTENDANT), capture-group DTOs, error codes and settings.
+- Precedence: a declared role beats a declared label, which beats the diarizer, on every path including ungrouped sessions.
+- Binding: capture-group binding with per-mic metering. captureGroupId is persisted on the job row, so the stamp is cross-pod safe.
+- STT: `levelDbfs` per final.
+- Gateway: client capture clock (skew-bounded, rate-limited, resume-safe) with a gateway fallback.
+- Merge: one `mergeMicTimeline` rule (chronological, cross-mic duplicates keep the louder) shared by the transcript record and the live note. The live note opens one tap per member and orders by the capture clock.
+- Lifecycle: group-aware start/supersede (siblings are never superseded; mic hot-swap), a start-group echo, and the ConsultationModule wiring fix.
+- SDKs: `createCaptureGroup`, `sendClock`, `startGroup` and the browser parity.
+
+Reviews (correctness, security): 1 blocker, 3 majors and the minors were fixed (the sibling supersede on a single-id grouped start; bridge level/wall/capture fields; resume clock marks; tenant labels and the ungrouped role in the record).
+
+Accepted residual (owner decision pending): a same-tenant caller can still tell an existing capture group id from an unknown one (400 vs 201). The ids are random UUIDv7. Closing it fully needs owner-scoped group keys.
+
+Follow-ups:
+- Bridge live `level_dbfs` for ungrouped captions.
+- A stop on never-streamed members waits for the full final-transcript timeout.
+- A member named by id only has no wall time until its binding is read.
+
+**Gate ③ evidence (2026-11-01, pushed: origin/dev-2.3 = ea7cc3c37):**
+- Unit: applications 22,728 passed; api 5,758; vox 3,599; vox-node 976; domains 2,248; types 297. Python `stt:test` 4,520 passed. Typecheck (api, applications, types, vox-node, vox, admin-console) clean; `sdk-node:check:exports` clean; artifacts regenerated with `api:openapi:check`, `api:portal:check` and `gen:admin:check` green.
+- Integration: tag upsert concurrency + notification inbox, 4/4.
+- e2e (test gateway 8968 + test STT 8961, `RESET_DB=false`): 1,626 passed, 3 failed, 63 skipped. All 3 failures are environment gaps with no harness/text worker: `task-933` (already recorded in TASK-1112), plus `workflow-run-live-audio-cross-tenant` and `agentic-policy` C, which both get 503 GATEWAY.DOWNSTREAM_UNAVAILABLE. Capture-group specs 22/22.
+- Known flake to follow up: the first e2e run after a test-gateway restart fails with "Invalid or expired service-account token", then passes when rerun. The gateway likely reports healthy before service-account verification is ready.
 
 ## Change History
 - 2026-10-26 — Drafted from ALaaS coverage assessment G-01 (planning only; no code).
 - 2026-10-31 — Owner ruled on all ODs (see Owner Decisions). Owner approved the five-ticket program plan: Phase A re-verification, Phase B detailed plans with a second approval gate, waves 1104+1103+1101 → 1100 → 1105, merges into `dev-2.3`, pushes to `origin`. Implementation not yet approved.
 - 2026-10-31 — Phase B plan refresh: citations re-verified against `dev-2.3` (HEAD `056723b92` at scout time; docs-only commits since), design deltas from OD-1..OD-7, layer order, TDD list, test-impact map, lane plan (L1..L8, waves W1..W5), stage-3 gates. Status stays Pending; implementation awaits the second approval gate.
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved.
+- 2026-11-01 — Implemented, reviewed and pushed to origin/dev-2.3 (ea7cc3c37). Awaiting owner closure.

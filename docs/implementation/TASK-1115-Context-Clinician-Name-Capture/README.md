@@ -1,6 +1,6 @@
 # TASK-1115 — Capture the clinician's name from the context payload when HOPE provisions or resolves the user
 
-**Status:** Pending · **Type:** feature · **Branch:** `dev-2.3` · **Source:** owner, 2026-10-31 (split from TASK-1104 OD-2) · **Builds on:** TASK-950 (archived: `docs/archive/TASK-950-Context-Schema-User-Identity-Provisioning/`)
+**Status:** In Progress · **Type:** feature · **Branch:** `dev-2.3` · **Source:** owner, 2026-10-31 (split from TASK-1104 OD-2) · **Builds on:** TASK-950 (archived: `docs/archive/TASK-950-Context-Schema-User-Identity-Provisioning/`)
 
 ## Summary
 ALaaS already sends the clinician's staff identifier in the context field a tenant marks as `userIdentity`; HOPE maps it to a `User` and provisions one when none exists (TASK-950). The owner now wants ALaaS to be able to send the clinician's NAME too, as a second, optional context field, and HOPE to keep it on the `UserProfile`.
@@ -148,8 +148,22 @@ Wave: AFTER wave 1 (TASK-1101/1103/1104) merges, because `consultation.service.t
 - OQ-6: no admin-console UI in v1.
 
 ## Implementation Summary
-Not started.
+Core implemented and pushed:
+- Two optional name fields on the `userIdentity` marker.
+- Fill-on-provision, then fill-blank-only, under the advisory lock with a version CAS. Skipped for SUPER_ADMIN, service accounts and multi-tenant users. `updatedBy` is stamped, and the loser of a provisioning race also fills.
+- All three planes.
+- A shared display-text rule (NFC; refuse \p{Cf} except ZWJ/ZWNJ, fillers, variation selectors and tags; require a visible letter or number). The owner allowed ZWJ/ZWNJ on 2026-11-01 for Indic names.
+- The vox-node type mirror.
+
+Not done: an e2e T8 (no live identity-provisioning e2e harness was set up); the admin-console UI (owner: not in v1). Agents and workflows published before this must be republished to capture names (README F-4).
+
+**Gate ③ evidence (2026-11-01, pushed: origin/dev-2.3 = ea7cc3c37):**
+- Unit: applications 22,728 passed; api 5,758; vox 3,599; vox-node 976; domains 2,248; types 297. Python `stt:test` 4,520 passed. Typecheck (api, applications, types, vox-node, vox, admin-console) clean; `sdk-node:check:exports` clean; artifacts regenerated with `api:openapi:check`, `api:portal:check` and `gen:admin:check` green.
+- Integration: tag upsert concurrency + notification inbox, 4/4.
+- e2e (test gateway 8968 + test STT 8961, `RESET_DB=false`): 1,626 passed, 3 failed, 63 skipped. All 3 failures are environment gaps with no harness/text worker: `task-933` (already recorded in TASK-1112), plus `workflow-run-live-audio-cross-tenant` and `agentic-policy` C, which both get 503 GATEWAY.DOWNSTREAM_UNAVAILABLE. Capture-group specs 22/22.
+- Known flake to follow up: the first e2e run after a test-gateway restart fails with "Invalid or expired service-account token", then passes when rerun. The gateway likely reports healthy before service-account verification is ready.
 
 ## Change History
 - 2026-10-31 — Drafted from the owner's requirement (split from TASK-1104 OD-2) and a read of TASK-950's code at HEAD `056723b92`. Status: Pending; awaiting OQ-1..OQ-6 and plan approval.
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved.
+- 2026-11-01 — Implemented, reviewed and pushed to origin/dev-2.3 (ea7cc3c37). Awaiting owner closure.

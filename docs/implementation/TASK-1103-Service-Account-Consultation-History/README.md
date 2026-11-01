@@ -1,6 +1,6 @@
 # TASK-1103 — Consultation list, patient history and note versions for machine callers acting for a named clinician
 
-**Status:** Pending · **Type:** feature (+ one bugfix) · **Branch:** `dev-2.3` · **Source:** ALaaS coverage gap G-04 (2026-10-26) · **Stories:** US-02, US-03 (P0)
+**Status:** In Progress · **Type:** feature (+ one bugfix) · **Branch:** `dev-2.3` · **Source:** ALaaS coverage gap G-04 (2026-10-26) · **Stories:** US-02, US-03 (P0)
 
 ## Summary
 The ALaaS server (vox-node, service account) cannot build "View AI Data" or the revision drawer: `GET consultations`, patient history and the summary/context version routes declare no `svcScopes`, `list` and patient history are pinned to the JWT user, and vox-node has no list/versions methods.
@@ -260,6 +260,17 @@ Evidence = pasted command output, including the RED line for each of T1-T12 befo
 - OD-6: **(a)** offset pagination, `limit` ≤ 100.
 
 ## Implementation Summary
+W2 complete and pushed:
+- services + API + SDKs (vox-node list/iterate/patientHistory/versions/setExternalSync; vox useArca filters + useArcaSummary.setExternalSync).
+- Review fixes: atomic external-sync Tag upsert (P2002 → update), summary-tag routes bound to their consultation, noteSync failure isolation, `q` wildcard escaping, the doctorId-ignored test, legacy doctorId/hasSummary accepted and ignored.
+- TASK-1103 e2e: 50/50.
+
+**Gate ③ evidence (2026-11-01, pushed: origin/dev-2.3 = ea7cc3c37):**
+- Unit: applications 22,728 passed; api 5,758; vox 3,599; vox-node 976; domains 2,248; types 297. Python `stt:test` 4,520 passed. Typecheck (api, applications, types, vox-node, vox, admin-console) clean; `sdk-node:check:exports` clean; artifacts regenerated with `api:openapi:check`, `api:portal:check` and `gen:admin:check` green.
+- Integration: tag upsert concurrency + notification inbox, 4/4.
+- e2e (test gateway 8968 + test STT 8961, `RESET_DB=false`): 1,626 passed, 3 failed, 63 skipped. All 3 failures are environment gaps with no harness/text worker: `task-933` (already recorded in TASK-1112), plus `workflow-run-live-audio-cross-tenant` and `agentic-policy` C, which both get 503 GATEWAY.DOWNSTREAM_UNAVAILABLE. Capture-group specs 22/22.
+- Known flake to follow up: the first e2e run after a test-gateway restart fails with "Invalid or expired service-account token", then passes when rerun. The gateway likely reports healthy before service-account verification is ready.
+
 Implemented in W2 (services/API/SDK lanes merged into `dev-2.3` @ `38d77a367`), followed by the W2
 review-fix lane (`task-1103/w2-fix`).
 
@@ -286,3 +297,4 @@ review-fix lane (`task-1103/w2-fix`).
 - 2026-10-31 — Phase B plan refresh: re-verified every file:line at HEAD `056723b92` (list `:985`, history `:1006`, `verifyPatientAccess` `:706`, `getDoctorId` `:408`, `callerOf` `:464`, `resolveActingClinicianId` `:506`, version reads `:2195/:2208/:2344`, service `:2046/:2113/:2189`, `ContextService` `:1264/:1277`, repository `:333/:384`); applied OD-4 = (b) (removed the `Consultation.visitType` column, back-fill, index, migration, DB lane and T11 integration test; visit-type sort is client-side); added the file-collision contract with TASK-1101, the Test-impact map, lane/branch/gate-2 plan and stage-3 verification. Status unchanged: Pending.
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved; this ticket runs in W2.
 - 2026-11-01 — W2 review-fix lane: P2002-safe tag upsert, summary-tag routes bound to their consultation, `noteSync` failure isolation, LIKE-escaped `q`, `doctorId`-ignored pin; Changelog / behaviour notes added under Implementation Summary.
+- 2026-11-01 — Implemented, reviewed and pushed to origin/dev-2.3 (ea7cc3c37). Awaiting owner closure.
