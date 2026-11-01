@@ -1,6 +1,6 @@
 # TASK-1105 — Exclusive capture lock (opt-in) and "stop is final" (opt-in)
 
-**Status:** Pending · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-06 (+ G-09) (2026-10-26) · **Stories:** US-14 (AC1–AC3), US-10-AC3
+**Status:** In Progress · **Type:** feature · **Branch:** dev-2.3 · **Source:** ALaaS coverage gap G-06 (+ G-09) (2026-10-26) · **Stories:** US-14 (AC1–AC3), US-10-AC3
 
 ## Summary
 - Problem: a second tab or device that posts `consultations/:id/start` with its own STT session silently takes the capture (last writer wins); ALaaS US-14 needs a refusal, and US-10-AC3 needs "stop is final".
@@ -280,7 +280,23 @@ Risk flags raised: tenancy / authz (holder disclosure, 404-over-403, takeover), 
 - PB-4: no admin 'capture held' badge.
 
 ## Implementation Summary
-Not started.
+Implemented, reviewed and pushed (origin/dev-2.3 = 6f5cabf39):
+- L0 frozen contract: holder allow-list; 409 CONSULTATION_CAPTURE_HELD and 409 CONSULTATION_STOP_FINAL; the lock interface (never throws); capture_taken_over / capture_released; 4409 CAPTURE_TAKEN_OVER. A TASK-1100 capture group is ONE holder (`group:<id>`, else `session:<sid>`).
+- L1: Redis lease with owner-checked Lua; real-Redis integration test 10/10 (50 concurrent claims → one winner). Derived live-binding fallback; audited takeover; stop, close and approve release; stopIsFinal.
+- L2: the gateway renews at leaseSeconds/3 while live, releases on finalize, closes 4409 on lost or takeover, and publishes capture_released.
+- L3: `takeover` on start, the capture view on GET :id, three e2e specs.
+- L4: SDK typed errors, captureHeld / canStart, and no reconnect on a CAPTURE_TAKEN_OVER 4409.
+- Console: a "capture taken over" banner.
+- Wiring: StreamingModule imports the lock and lifecycle-gate modules.
+
+Review fixes (two reviews: 4 majors and the minors), plus a PRODUCT bug found by e2e: EffectiveSettingsService was never injected (an `@Optional() Pick<>` without `@Inject`), so the settings could not be enabled. See Change History.
+
+**Gate ③ evidence (2026-11-01):**
+- Unit: applications 22,848, api 5,799, vox 3,613, vox-node 991, types 307. Typecheck clean across api, applications, types, both SDKs and admin-console; artifact checks green.
+- Lock integration 10/10.
+- e2e (API 8968 + STT 8961): 1,647 passed, 3 environment failures (task-933; agentic-policy C and workflow-run live audio, both 503 with no harness/text worker). The three TASK-1105 specs pass 12/12.
+
+Residual: a lease created through a foreign sessionId while NO lease exists relies on the derived live-competitor check.
 
 ## Change History
 - 2026-10-26 — Drafted from the ALaaS coverage assessment G-06 (US-14), with G-09 / C-02 (US-10-AC3) as an optional second AC set. Code evidence re-verified on `dev-2.3`.
@@ -289,3 +305,4 @@ Not started.
 - 2026-11-01 — Owner approved the Phase B plan and the W0–W5 wave order (`~/agent-hub/work/hope-v2/plans/alaas-gap-program-1100-1115.md`). Implementation approved.
 - 2026-11-01 — W5 review fixes merged: (1) MAJOR: only a 4409 with reason CAPTURE_TAKEN_OVER is a takeover in both SDKs (4409 is also the pre-existing SESSION_SUPERSEDED code); pre-TASK-1105 reconnect behaviour is pinned. (2) takeover works with no lease (flush, failover, Redis down), superseding derived live competitors. (3) a failed start after a takeover claim still leaves an audited takeover: announce and audit come before the fallible writes, with no restore. (4) `joined` checks the principal; a foreign principal gets 409. (5) a start with no sessionId runs the derived check on a free lease too. (6) capture audits are skipped by the webhook matcher (PB-2). (7) gateway renewal re-arms after a late bind. (8) captureView checks the flag first. Residual: a lease created through a foreign sessionId while NO lease exists relies on the derived live-competitor check.
 - 2026-11-01 — e2e found a PRODUCT bug: the capture-lock service and the lifecycle took `EffectiveSettingsService` as `@Optional() Pick<…>` with no `@Inject`, so Nest injected `undefined` and exclusive / stopIsFinal could never be enabled for any tenant. Fixed with `@Inject(EffectiveSettingsService)` (`task-1105/fix-settings`, DI test reproducing the emitted metadata). The lifecycle param predates TASK-1105 (TASK-1045, 2026-10-05), so this also restores `reopen.allowClosedComplete` and the stop final-transcript timeout settings. The same pattern leaves the lifecycle's `audioBridge` and `harnessAudit` undefined (pre-existing, proposed as its own session). Spec fixes: no-op setting writes treated as already set; the AC-14 re-visit open names a new encounter (open stages, never appends: TASK-1094 OD-4). TASK-1105 e2e 12/12.
+- 2026-11-01 — Implemented, reviewed and pushed (6f5cabf39). Awaiting owner closure.
