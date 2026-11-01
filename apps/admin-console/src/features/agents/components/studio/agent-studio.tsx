@@ -515,6 +515,7 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
               connectionNames={connectionNames}
               onRerun={!running && !draftBlocked && (canRerun || canRun) ? () => void rerunNow() : undefined}
               onRun={canRun && !running ? () => void runNow() : undefined}
+              runShortcutHint={apple ? '⌘ ↵' : 'Ctrl ↵'}
               defaultLayout={layout.inspector}
               onLayoutChange={(group, next) => rememberLayout({ ...layout, inspector: { ...layout.inspector, [group]: next } })}
             />

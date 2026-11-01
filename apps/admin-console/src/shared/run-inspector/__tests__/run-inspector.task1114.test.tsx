@@ -106,6 +106,10 @@ describe('RunInspector', () => {
     expect(screen.getByText('Run a test to see its trace')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Run test/ }));
     expect(onRun).toHaveBeenCalledTimes(1);
+    // The shortcut is the host's: none is claimed unless the host binds one and names it.
+    expect(screen.queryByText('⌘ ↵')).toBeNull();
+    rerender(<RunInspector trace={null} onRun={onRun} runShortcutHint="Ctrl ↵" />);
+    expect(within(screen.getByRole('button', { name: /Run test/ })).getByText('Ctrl ↵')).toBeTruthy();
     rerender(<RunInspector trace={null} loading />);
     expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(3);
     expect(container.querySelector('[data-slot="spinner"]')).toBeNull();

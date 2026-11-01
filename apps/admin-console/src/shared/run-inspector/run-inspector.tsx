@@ -52,6 +52,8 @@ export interface RunInspectorProps {
   onRerun?: () => void;
   /** The empty state's primary action. */
   onRun?: () => void;
+  /** The keyboard shortcut the HOST binds to `onRun` (e.g. `⌘ ↵`), shown on the empty state's button; none when omitted. */
+  runShortcutHint?: string;
   /** Controlled selection (canvas ↔ span sync); uncontrolled when omitted. */
   selectedSpanId?: string | null;
   onSelectSpan?: (spanId: string) => void;
@@ -130,6 +132,7 @@ export function RunInspector({
   stopping,
   onRerun,
   onRun,
+  runShortcutHint,
   selectedSpanId,
   onSelectSpan,
   connectionNames,
@@ -175,7 +178,7 @@ export function RunInspector({
                 <Button type="button" onClick={onRun}>
                   <IconPlayerPlay aria-hidden />
                   Run test
-                  <Kbd aria-hidden>⌘ ↵</Kbd>
+                  {runShortcutHint ? <Kbd aria-hidden>{runShortcutHint}</Kbd> : null}
                 </Button>
               </EmptyContent>
             ) : null}
