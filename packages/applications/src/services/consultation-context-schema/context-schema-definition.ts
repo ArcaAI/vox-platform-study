@@ -50,7 +50,7 @@ import { authorableJsonSchemaProblems } from '@arcaai/json-schema-subset';
  *
  * | Marker | Declares | Shape |
  * |---|---|---|
- * | `userIdentity` | the field carrying the tenant's staff identifier | `{ field }` |
+ * | `userIdentity` | the field carrying the tenant's staff identifier (and, TASK-1115, optionally the clinician's first / last name fields) | `{ field, firstNameField?, lastNameField? }` |
  * | `department` | the field naming the department that selects the workflow | `{ field, by: 'code' \| 'name' }` |
  * | `visitType` | the field stating the visit type that selects the prompt | `{ field }` |
  * | `externalRef` | the field carrying the caller's own encounter/event id | `{ field }` |
@@ -133,8 +133,10 @@ const OUTPUT_KEYS = ['key', 'label', 'primitive', 'fields', 'description', 'deli
 const CONSTRAINT_KEYS = ['mimeTypes', 'maxBytes'] as const;
 /** The only keys a `deprecated` block may carry. */
 const DEPRECATED_KEYS = ['since', 'migrateBy', 'message'] as const;
-/** The only keys a `userIdentity` block may carry. */
-const USER_IDENTITY_KEYS = ['field'] as const;
+/** The only keys a `userIdentity` block may carry. The two NAME fields are TASK-1115 (owner OQ-1). */
+const USER_IDENTITY_KEYS = ['field', 'firstNameField', 'lastNameField'] as const;
+/** TASK-1115 — the optional `userIdentity` keys naming the clinician's first / last name properties. */
+const USER_IDENTITY_NAME_KEYS = ['firstNameField', 'lastNameField'] as const;
 /** The only keys a `department` block may carry. `by` is REQUIRED — see {@link DEPARTMENT_RESOLVE_BY}. */
 const DEPARTMENT_KEYS = ['field', 'by'] as const;
 /**
@@ -244,6 +246,14 @@ export interface KindDeprecation {
 export interface UserIdentityBinding {
   kindKey: string;
   field: string;
+  /**
+   * TASK-1115 (owner OQ-1) — the property of the SAME kind carrying the clinician's first name.
+   * ABSENT (never `null`) when the marker declares none, so a frozen TASK-950 binding and its
+   * artifact checksum are byte-identical.
+   */
+  firstNameField?: string;
+  /** TASK-1115 — the property of the same kind carrying the clinician's last name. Absent when undeclared. */
+  lastNameField?: string;
 }
 
 /**
@@ -275,8 +285,8 @@ export interface KindFieldBinding {
  * `null` where this one omits the key.
  */
 export interface OpenBindings {
-  /** The field carrying the tenant's staff identifier (TASK-950's marker, restated). */
-  userIdentity?: KindFieldBinding;
+  /** The field carrying the tenant's staff identifier (TASK-950's marker, restated; TASK-1115 name fields included when declared). */
+  userIdentity?: UserIdentityBinding;
   /** The field naming the department, and HOW to look it up. */
   department?: KindFieldBinding & { by: 'code' | 'name' };
   /** The field stating the visit type, whose values are visit-type catalogue keys. */
@@ -319,7 +329,17 @@ export interface ContextKindDeclaration {
    * still governed by the schema's own `required` flags (D-2): the marker says what to do
    * with a value when there is one, never that there must be one.
    */
-  userIdentity?: { field: string };
+  userIdentity?: {
+    field: string;
+    /**
+     * TASK-1115 — this kind's `fields.properties[firstNameField]` / `[lastNameField]` carry the
+     * clinician's first / last name. Optional, independent, and never the staff-id `field`. HOPE
+     * sets the name when it PROVISIONS the user and otherwise only fills a profile whose name is
+     * entirely blank — it never overwrites one.
+     */
+    firstNameField?: string;
+    lastNameField?: string;
+  };
   /**
    * TASK-951 D-1/D-2 — this kind's `fields.properties[field]` names the DEPARTMENT that
    * selects the consultation workflow, looked up `by` code (unique per tenant) or name
@@ -624,7 +644,42 @@ function fieldMarkerProblems(
  * fix and a live consultation cannot.
  */
 function userIdentityProblems(marker: unknown, kind: Record<string, unknown>, at: string): string[] {
-  return fieldMarkerProblems(marker, kind, at, USER_IDENTITY_KEYS).problems;
+  const { problems } = fieldMarkerProblems(marker, kind, at, USER_IDENTITY_KEYS);
+  if (!isPlainObject(marker)) return problems;
+
+  // TASK-1115 — the two optional NAME fields. Each is checked like `field` (a declared `string`
+  // property of THIS kind), and neither may alias the staff id or the other: one property cannot
+  // be both an identifier and a name, and a first name equal to the last name is an authoring slip.
+  const named = new Set<unknown>([marker.field]);
+  for (const key of USER_IDENTITY_NAME_KEYS) {
+    const value = marker[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || value.trim().length === 0) {
+      problems.push(`${at}.${key} must be a non-empty string naming a property of \`fields.properties\` when present`);
+      continue;
+    }
+    if (named.has(value)) {
+      problems.push(
+        `${at}.${key} \`${value}\` names a property the marker already uses; the staff id, first name and last name must be three different properties`,
+      );
+      continue;
+    }
+    named.add(value);
+    const declared = declaredProperty(kind, value);
+    if (declared === undefined) {
+      problems.push(`${at}.${key} \`${value}\` names a property that \`fields.properties\` does not declare`);
+    } else if (!isPlainObject(declared) || declared.type !== 'string') {
+      problems.push(`${at}.${key} \`${value}\` must name a property of type \`string\``);
+    }
+  }
+  return problems;
+}
+
+/** The kind's declared `fields.properties[name]`, or `undefined`. */
+function declaredProperty(kind: Record<string, unknown>, name: string): unknown {
+  const fields = kind.fields;
+  const properties = isPlainObject(fields) ? fields.properties : undefined;
+  return isPlainObject(properties) ? properties[name] : undefined;
 }
 
 /**
@@ -1003,14 +1058,45 @@ export function userIdentityBindingFromDefinition(definition: unknown): UserIden
 
   for (const kind of definition.kinds) {
     if (!isPlainObject(kind) || typeof kind.key !== 'string' || kind.key.length === 0) continue;
-    const marker = kind.userIdentity;
-    if (!isPlainObject(marker)) continue;
-    const field = marker.field;
-    if (typeof field !== 'string' || field.length === 0) continue;
-    return { kindKey: kind.key, field };
+    const binding = userIdentityBindingOnKind(kind.key, kind.userIdentity);
+    if (binding !== null) return binding;
   }
 
   return null;
+}
+
+/**
+ * The binding ONE kind's `userIdentity` marker declares, or `null`. The single place the binding
+ * object is assembled, so the definition-side derivations and the frozen-artifact reader below
+ * cannot disagree on which keys it carries or in which order (the order is in a checksum).
+ */
+function userIdentityBindingOnKind(kindKey: string, marker: unknown): UserIdentityBinding | null {
+  if (!isPlainObject(marker)) return null;
+  const field = marker.field;
+  if (typeof field !== 'string' || field.length === 0) return null;
+  const binding: UserIdentityBinding = { kindKey, field };
+  // TASK-1115 — added ONLY when declared, so a marker without them derives byte-identically.
+  for (const key of USER_IDENTITY_NAME_KEYS) {
+    const value = marker[key];
+    if (typeof value === 'string' && value.length > 0) binding[key] = value;
+  }
+  return binding;
+}
+
+/**
+ * TASK-1115 — read a FROZEN {@link UserIdentityBinding} back off a compiled artifact (an agent's
+ * `compiledConfig.contextSchema.userIdentity`, a workflow trigger's compiled `contextSchema`).
+ *
+ * Total, like the derivations: a malformed `kindKey` / `field` reads as `null` ("no identity
+ * field"), and a malformed optional name field is simply omitted — the publish gate is what
+ * refuses a bad marker, and a runtime that started failing artifacts published before that gate
+ * would take working agents down over a field they never used.
+ */
+export function userIdentityBindingFromMarker(marker: unknown): UserIdentityBinding | null {
+  if (!isPlainObject(marker)) return null;
+  const kindKey = marker.kindKey;
+  if (typeof kindKey !== 'string' || kindKey.length === 0) return null;
+  return userIdentityBindingOnKind(kindKey, marker);
 }
 
 /**
@@ -1051,9 +1137,9 @@ export function openBindingsFromDefinition(definition: unknown): OpenBindings {
     if (!isPlainObject(kind) || typeof kind.key !== 'string' || kind.key.length === 0) continue;
     const kindKey = kind.key;
 
-    const userIdentityField = markedField(kind.userIdentity);
-    if (userIdentityField !== null && bindings.userIdentity === undefined) {
-      bindings.userIdentity = { kindKey, field: userIdentityField };
+    const userIdentityBinding = userIdentityBindingOnKind(kindKey, kind.userIdentity);
+    if (userIdentityBinding !== null && bindings.userIdentity === undefined) {
+      bindings.userIdentity = userIdentityBinding;
     }
 
     const departmentMarker = kind.department;

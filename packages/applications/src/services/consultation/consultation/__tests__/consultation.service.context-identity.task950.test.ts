@@ -80,6 +80,26 @@ vi.mock('@arcaai/domains', async () => {
   };
 });
 
+/** TASK-1115 — the same schema, with the marker also naming the clinician's first / last name fields. */
+const DEFINITION_WITH_NAME = {
+  ...DEFINITION,
+  kinds: [
+    {
+      ...DEFINITION.kinds[0],
+      userIdentity: { field: IDENTITY_FIELD, firstNameField: 'consultant_first_name', lastNameField: 'consultant_last_name' },
+      fields: {
+        type: 'object',
+        properties: {
+          [IDENTITY_FIELD]: { type: 'string' },
+          consultant_first_name: { type: 'string' },
+          consultant_last_name: { type: 'string' },
+          heartRate: { type: 'number' },
+        },
+      },
+    },
+  ],
+};
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 describe('ConsultationService.getOrCreate — the context-schema user identity', () => {
   let consultationRepository: any;
@@ -289,6 +309,41 @@ describe('ConsultationService.getOrCreate — the context-schema user identity',
     expect(consultationRepository.create).toHaveBeenCalledWith(expect.objectContaining({ doctorId: HUMAN_CALLER }));
     // ...and nothing asks whether the caller may own a consultation: `@Authorize` already did.
     expect(policyEngine.buildAbility).not.toHaveBeenCalled();
+  });
+
+  // ── TASK-1115 T5 — the clinician's name rides the same resolution ─────────
+
+  it('TASK-1115 — passes the name the marker locates to the resolver', async () => {
+    contextSchemaService.getEffectiveBundle.mockResolvedValue({ schemaId: 'schema-1', versionNumber: 3, definition: DEFINITION_WITH_NAME });
+    const request = openRequest({
+      context: { [KIND_KEY]: { [IDENTITY_FIELD]: STAFF_ID, consultant_first_name: 'Ada', consultant_last_name: 'Lovelace', heartRate: 72 } },
+    });
+
+    await buildService('serviceAccount').getOrCreate(request, null as unknown as string);
+
+    expect(userIdentityService.resolveOrProvision).toHaveBeenCalledWith(
+      expect.objectContaining({ staffId: STAFF_ID, name: { firstName: 'Ada', lastName: 'Lovelace' } }),
+    );
+  });
+
+  it('TASK-1115 — passes NO name key when the marker names fields the payload did not send (AC-10)', async () => {
+    contextSchemaService.getEffectiveBundle.mockResolvedValue({ schemaId: 'schema-1', versionNumber: 3, definition: DEFINITION_WITH_NAME });
+
+    await buildService('serviceAccount').getOrCreate(openRequest(), null as unknown as string);
+
+    expect(Object.keys(userIdentityService.resolveOrProvision.mock.calls[0][0])).not.toContain('name');
+  });
+
+  it('TASK-1115 — a HUMAN caller sending a name resolves nobody and writes no name (AC-9)', async () => {
+    contextSchemaService.getEffectiveBundle.mockResolvedValue({ schemaId: 'schema-1', versionNumber: 3, definition: DEFINITION_WITH_NAME });
+    userRepository.findFirst.mockResolvedValue({ id: HUMAN_CALLER, isServiceAccount: false });
+    const request = openRequest({
+      context: { [KIND_KEY]: { [IDENTITY_FIELD]: STAFF_ID, consultant_first_name: 'Ada', consultant_last_name: 'Lovelace', heartRate: 72 } },
+    });
+
+    await buildService('user').getOrCreate(request, HUMAN_CALLER);
+
+    expect(userIdentityService.resolveOrProvision).not.toHaveBeenCalled();
   });
 
   // ── 5. The identity service owns its own failures ─────────────────────────

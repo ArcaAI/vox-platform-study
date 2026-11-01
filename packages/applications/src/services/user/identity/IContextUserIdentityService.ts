@@ -36,6 +36,13 @@ export interface ResolveUserIdentityInput {
   staffId: string;
   /** The request's department, when the plane has one. Wins over the tenant setting. */
   departmentId?: string | null;
+  /**
+   * TASK-1115 — the clinician's name as the payload carried it (RAW; normalised and validated
+   * inside the service). OMITTED when the request sent no name. Set on provisioning; on an
+   * existing user written only while BOTH profile parts are blank — never an overwrite. Personal
+   * data: it never reaches a log line, a sys-event payload or an error message.
+   */
+  name?: { firstName?: string; lastName?: string };
   provenance: UserIdentityProvenance;
 }
 
@@ -51,6 +58,8 @@ export interface IContextUserIdentityService {
    *
    * Refusals, all of them deliberate (plan D-10):
    *  · 400 `USER_IDENTITY_INVALID`                — empty / > 128 chars / control characters.
+   *  · 400 `USER_IDENTITY_NAME_INVALID`           — a SENT name part is blank / > 200 chars / carries
+   *                                                 control, bidi-control or zero-width characters (TASK-1115).
    *  · 404 `USER_IDENTITY_NOT_USABLE`             — matched a user that is not ENABLED.
    *  · 409 `USER_IDENTITY_AMBIGUOUS`              — matched more than one user.
    *  · 404 `USER_IDENTITY_UNKNOWN`                — no match and provisioning is off.

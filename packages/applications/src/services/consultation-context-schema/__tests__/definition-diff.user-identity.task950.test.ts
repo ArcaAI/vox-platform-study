@@ -85,3 +85,42 @@ describe('classifyDefinitionChange — the userIdentity marker (test 6)', () => 
     expect(result.breakingChanges.join(' ')).toMatch(/consultant_id/);
   });
 });
+
+describe('classifyDefinitionChange — TASK-1115 T6, the userIdentity NAME fields', () => {
+  const named = { field: 'consultant_id', firstNameField: 'nurse_id' };
+
+  it('ADDITIVE (a reported change, not IDENTICAL) — ADDING a name field to the marker', () => {
+    const result = classifyDefinitionChange(
+      definition(structuredKind({ userIdentity: { field: 'consultant_id' } })),
+      definition(structuredKind({ userIdentity: named })),
+    );
+
+    expect(result.classification).toBe('ADDITIVE');
+    expect(result.breakingChanges).toEqual([]);
+  });
+
+  it('ADDITIVE — MOVING a name field from first to last name', () => {
+    const result = classifyDefinitionChange(
+      definition(structuredKind({ userIdentity: named })),
+      definition(structuredKind({ userIdentity: { field: 'consultant_id', lastNameField: 'nurse_id' } })),
+    );
+
+    expect(result.classification).toBe('ADDITIVE');
+  });
+
+  it('ADDITIVE — REMOVING the name fields', () => {
+    const result = classifyDefinitionChange(
+      definition(structuredKind({ userIdentity: named })),
+      definition(structuredKind({ userIdentity: { field: 'consultant_id' } })),
+    );
+
+    expect(result.classification).toBe('ADDITIVE');
+    expect(result.breakingChanges).toEqual([]);
+  });
+
+  it('IDENTICAL — an unchanged named marker is not a new version', () => {
+    const marked = () => definition(structuredKind({ userIdentity: named }));
+
+    expect(classifyDefinitionChange(marked(), marked()).classification).toBe('IDENTICAL');
+  });
+});

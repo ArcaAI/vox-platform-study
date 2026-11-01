@@ -330,3 +330,53 @@ describe('ordering: after the context gate, before the model', () => {
     ).resolves.toMatchObject({ text: 'ok' });
   });
 });
+
+describe('TASK-1115 T5 — the clinician NAME rides the same resolution', () => {
+  const NAMED_MARKER = { kindKey: 'context', field: 'consultant_id', firstNameField: 'first_name', lastNameField: 'last_name' };
+
+  it('passes the name the frozen marker locates (envelope shape)', async () => {
+    await service('machine').invokeText(
+      agent(frozen(SOLE_KIND_SCHEMA, NAMED_MARKER)),
+      TENANT,
+      { text: 'summarise', context: { context: { consultant_id: 'DR-4471', first_name: 'Ada', last_name: 'Lovelace' } } },
+      'blocking',
+    );
+
+    expect(resolveOrProvision).toHaveBeenCalledWith(
+      expect.objectContaining({ staffId: 'DR-4471', name: { firstName: 'Ada', lastName: 'Lovelace' } }),
+    );
+  });
+
+  it('passes the name from the FLAT shape too — the same shape rule as the staff id (J3-5)', async () => {
+    await service('machine').invokeText(
+      agent(frozen(SOLE_KIND_SCHEMA, NAMED_MARKER)),
+      TENANT,
+      { text: 'summarise', context: { consultant_id: 'DR-4471', first_name: 'Ada' } },
+      'blocking',
+    );
+
+    expect(resolveOrProvision).toHaveBeenCalledWith(expect.objectContaining({ staffId: 'DR-4471', name: { firstName: 'Ada' } }));
+  });
+
+  it('passes NO name key for a binding frozen before TASK-1115 (AC-10)', async () => {
+    await service('machine').invokeText(
+      agent(frozen(SOLE_KIND_SCHEMA, { kindKey: 'context', field: 'consultant_id' })),
+      TENANT,
+      { text: 'summarise', context: { context: { consultant_id: 'DR-4471', first_name: 'Ada', last_name: 'Lovelace' } } },
+      'blocking',
+    );
+
+    expect(Object.keys(resolveOrProvision.mock.calls[0][0])).not.toContain('name');
+  });
+
+  it('a HUMAN caller sending a name resolves nobody (AC-9)', async () => {
+    await service('human').invokeText(
+      agent(frozen(SOLE_KIND_SCHEMA, NAMED_MARKER)),
+      TENANT,
+      { text: 'summarise', context: { context: { consultant_id: 'DR-4471', first_name: 'Ada' } } },
+      'blocking',
+    );
+
+    expect(resolveOrProvision).not.toHaveBeenCalled();
+  });
+});

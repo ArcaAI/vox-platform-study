@@ -40,9 +40,10 @@ import {
   CONTEXT_NAMESPACE_ROOT,
   soleContextKindSchema,
   unwrapSingleKindContextPayload,
+  userIdentityBindingFromMarker,
   type UserIdentityBinding,
 } from '../consultation-context-schema/context-schema-definition';
-import { IContextUserIdentityService, extractUserIdentityValue } from '../user/identity';
+import { IContextUserIdentityService, extractUserIdentityName, extractUserIdentityValue, type UserIdentityNameValue } from '../user/identity';
 import { agentInputBlock } from './agent-input-block';
 import { platformPiecesOf } from '../text-request/system-governance';
 import { promptVariableSlot, splitBindings, type PromptVariableSlot } from './agent-required-variables';
@@ -828,9 +829,13 @@ export class AgentInvocationService {
       });
     }
 
+    // TASK-1115 — the clinician's name, read under the same shape rule as the staff id; omitted
+    // when absent so a binding frozen before TASK-1115 resolves byte-identically.
+    const name = identityNameOf(resolved, input.context, binding);
     const { userId, provisioned } = await this.userIdentity.resolveOrProvision({
       tenantId,
       staffId,
+      ...(name ? { name } : {}),
       // D-9/OD-8 — an agent invocation names no department, so the resolver falls to the tenant's
       // `identity.autoProvision.departmentId` setting and fails closed when that is unset too.
       // `null` is this plane HAVING no department, never "any department will do".
@@ -1074,12 +1079,8 @@ function boundUserIdentityBinding(resolved: ResolvedAgent): UserIdentityBinding 
   // Through `asRecord` rather than a cast, so this compiles whether or not the declared
   // `AgentCompiledConfig.contextSchema` type has learned the key yet — the compiled config is
   // JSON on the wire either way.
-  const marker = asRecord(resolved.compiledConfig.contextSchema).userIdentity;
-  if (marker === null || typeof marker !== 'object' || Array.isArray(marker)) return null;
-  const { kindKey, field } = marker as { kindKey?: unknown; field?: unknown };
-  if (typeof kindKey !== 'string' || kindKey.length === 0) return null;
-  if (typeof field !== 'string' || field.length === 0) return null;
-  return { kindKey, field };
+  // TASK-1115 — the one frozen-binding reader, so the optional name fields come through too.
+  return userIdentityBindingFromMarker(asRecord(resolved.compiledConfig.contextSchema).userIdentity);
 }
 
 /**
@@ -1101,6 +1102,20 @@ function identityValueOf(resolved: ResolvedAgent, context: unknown, binding: Use
   if (binding.kindKey !== CONTEXT_NAMESPACE_ROOT || soleContextKindSchema(payloadSchema) === null) return undefined;
   const value = asRecord(unwrapSingleKindContextPayload(payloadSchema, context))[binding.field];
   return typeof value === 'string' ? value : undefined;
+}
+
+/**
+ * TASK-1115 — the clinician's name this invocation supplied, under EXACTLY the shape rule
+ * {@link identityValueOf} applies to the staff id (envelope first; the flat form only under the
+ * sole-kind rule), so the name and the identifier are always read from the same object.
+ */
+function identityNameOf(resolved: ResolvedAgent, context: unknown, binding: UserIdentityBinding): UserIdentityNameValue | undefined {
+  const envelopeName = extractUserIdentityName(asRecord(context), binding);
+  if (envelopeName !== undefined) return envelopeName;
+
+  const payloadSchema = boundContextPayloadSchema(resolved);
+  if (binding.kindKey !== CONTEXT_NAMESPACE_ROOT || soleContextKindSchema(payloadSchema) === null) return undefined;
+  return extractUserIdentityName({ [binding.kindKey]: unwrapSingleKindContextPayload(payloadSchema, context) }, binding);
 }
 
 /**
