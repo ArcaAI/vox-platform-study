@@ -4877,11 +4877,84 @@
         ],
         "type": "object"
       },
+      "CaptureHeldConflictResponse": {
+        "properties": {
+          "code": {
+            "enum": [
+              "CONSULTATION_CAPTURE_HELD"
+            ],
+            "type": "string"
+          },
+          "holder": {
+            "$ref": "#/components/schemas/CaptureHeldHolderResponse"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "holder"
+        ],
+        "type": "object"
+      },
+      "CaptureHeldHolderResponse": {
+        "properties": {
+          "credentialClass": {
+            "description": "The holder's credential class. `null` when the holder was derived and its credential is not known.",
+            "enum": [
+              "jwt",
+              "service-account",
+              "api-key"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "heldByCaller": {
+            "description": "Whether the holder is the caller's own credential (same class and id).",
+            "type": "boolean"
+          },
+          "heldSince": {
+            "description": "When the holder claimed the capture (ISO-8601).",
+            "type": "string"
+          },
+          "leaseExpiresAt": {
+            "description": "When the lease lapses unless the holder renews it (ISO-8601). `null` when the holder was derived from a live session because the lease store was unavailable.",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "RECORDING",
+              "PAUSED",
+              "STOPPED",
+              "APPROVED",
+              "CLOSED_COMPLETE",
+              "CLOSED_INCOMPLETE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "heldSince",
+          "leaseExpiresAt",
+          "credentialClass",
+          "heldByCaller",
+          "status"
+        ],
+        "type": "object"
+      },
       "CaptureStateResponse": {
         "properties": {
           "captureGroupId": {
             "description": "TASK-1100 — the capture group the sessions of a `start { sessionIds }` share. Absent on a single-session start.",
             "type": "string"
+          },
+          "captureHeld": {
+            "description": "TASK-1105 — whether a live session holds the exclusive capture after the command. Present only while the tenant's exclusive capture setting (`consultation.capture.exclusive`) is on; absent otherwise.",
+            "type": "boolean"
           },
           "consultationId": {
             "type": "string"
@@ -6460,6 +6533,31 @@
         ],
         "type": "object"
       },
+      "ConsultationCaptureViewResponse": {
+        "properties": {
+          "held": {
+            "description": "Whether a live recording session (or capture group) holds the capture of this consultation.",
+            "example": true,
+            "type": "boolean"
+          },
+          "heldByCaller": {
+            "description": "Whether the holder is the reader's own credential (the same credential class and id). Present only when held.",
+            "type": "boolean"
+          },
+          "heldSince": {
+            "description": "When the holder first claimed the capture (ISO-8601). Present only when held.",
+            "type": "string"
+          },
+          "leaseExpiresAt": {
+            "description": "When the capture lease lapses unless renewed (ISO-8601). Present only when held.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "held"
+        ],
+        "type": "object"
+      },
       "ConsultationContextSchemaBundleResponse": {
         "properties": {
           "checksum": {
@@ -6867,6 +6965,14 @@
             "description": "When the tenant's auto-close policy will close this consultation if nothing else happens (ISO-8601), or null when it is closed or no policy resolves.",
             "nullable": true,
             "type": "string"
+          },
+          "capture": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConsultationCaptureViewResponse"
+              }
+            ],
+            "description": "The exclusive capture lease as the reader sees it. Present only while the tenant's exclusive capture setting (`consultation.capture.exclusive`) is on; absent otherwise. Never names the holding session or user."
           },
           "closedAt": {
             "description": "When the consultation was closed (ISO-8601), or null.",
@@ -15945,6 +16051,14 @@
             "description": "When the tenant's auto-close policy will close this consultation if nothing else happens (ISO-8601), or null when it is closed or no policy resolves.",
             "nullable": true,
             "type": "string"
+          },
+          "capture": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConsultationCaptureViewResponse"
+              }
+            ],
+            "description": "The exclusive capture lease as the reader sees it. Present only while the tenant's exclusive capture setting (`consultation.capture.exclusive`) is on; absent otherwise. Never names the holding session or user."
           },
           "closedAt": {
             "description": "When the consultation was closed (ISO-8601), or null.",
@@ -32435,6 +32549,11 @@
             "minItems": 1,
             "type": "array",
             "uniqueItems": true
+          },
+          "takeover": {
+            "default": false,
+            "description": "Take the capture over from another live session (only meaningful while the tenant's exclusive capture setting `consultation.capture.exclusive` is on). Without it, a start while another session holds the capture is 409 `CONSULTATION_CAPTURE_HELD`. The previous session is finalized (nothing is lost) and its socket closes 4409 `CAPTURE_TAKEN_OVER`. Audited.",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -32522,6 +32641,10 @@
           "captureGroupId": {
             "description": "TASK-1100 — the capture group the sessions of a `start { sessionIds }` share. Absent on a single-session start.",
             "type": "string"
+          },
+          "captureHeld": {
+            "description": "TASK-1105 — whether a live session holds the exclusive capture after the command. Present only while the tenant's exclusive capture setting (`consultation.capture.exclusive`) is on; absent otherwise.",
+            "type": "boolean"
           },
           "consultationId": {
             "type": "string"
@@ -89165,7 +89288,14 @@
             "description": "Consultation not found (or cross-tenant)."
           },
           "409": {
-            "description": "`CONSULTATION_NOT_RECORDABLE` — APPROVED or closed (reopen it, or open a new consultation); `STT_SESSION_NOT_ACTIVE` — the named STT session is no longer live; `CONSULTATION_TRANSITION_ILLEGAL`."
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureHeldConflictResponse"
+                }
+              }
+            },
+            "description": "`CONSULTATION_NOT_RECORDABLE` — APPROVED or closed (reopen it, or open a new consultation); `STT_SESSION_NOT_ACTIVE` — the named STT session is no longer live; `CONSULTATION_TRANSITION_ILLEGAL`. TASK-1105, only while the tenant opted in: `CONSULTATION_CAPTURE_HELD` (`consultation.capture.exclusive`) — another live session holds the capture; the body's `holder` names no session or person; retry with `takeover: true` to take it over. `CONSULTATION_STOP_FINAL` (`consultation.capture.stopIsFinal`) — the consultation is STOPPED with no staged next encounter; `open` it again for a new encounter, or `reopen` it. Nothing is written by either refusal."
           }
         },
         "security": [

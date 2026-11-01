@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 691 component schemas the generated surface transitively
+ * Only the 692 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -1542,6 +1542,17 @@ export interface ConsultationApprovalResponse {
   snapshotHash: string;
 }
 
+export interface ConsultationCaptureViewResponse {
+  /** Whether a live recording session (or capture group) holds the capture of this consultation. */
+  held: boolean;
+  /** Whether the holder is the reader's own credential (the same credential class and id). Present only when held. */
+  heldByCaller?: boolean;
+  /** When the holder first claimed the capture (ISO-8601). Present only when held. */
+  heldSince?: string;
+  /** When the capture lease lapses unless renewed (ISO-8601). Present only when held. */
+  leaseExpiresAt?: string;
+}
+
 export interface ConsultationContextSchemaResponse {
   createdAt: string;
   departmentId?: string | null;
@@ -1598,6 +1609,8 @@ export interface ConsultationResponse {
   approval: ConsultationApprovalResponse;
   /** When the tenant's auto-close policy will close this consultation if nothing else happens (ISO-8601), or null when it is closed or no policy resolves. */
   autoCloseAt: string | null;
+  /** The exclusive capture lease as the reader sees it. Present only while the tenant's exclusive capture setting (`consultation.capture.exclusive`) is on; absent otherwise. Never names the holding session or user. */
+  capture?: ConsultationCaptureViewResponse;
   /** When the consultation was closed (ISO-8601), or null. */
   closedAt: string | null;
   /** Why the consultation was closed (AUTO, MANUAL, APPROVED), or null while it is not closed. */

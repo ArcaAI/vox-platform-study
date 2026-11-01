@@ -29,6 +29,10 @@ function baseProps(overrides: Partial<React.ComponentProps<typeof LiveSessionCol
 }
 
 describe('LiveSessionColumn', () => {
+  it('TASK-1105: a capture taken over by another window shows a status banner', () => {
+    render(<LiveSessionColumn {...baseProps({ sttConnectionState: 'taken_over' })} />);
+    expect(screen.getByRole('status').textContent).toMatch(/taken over by another window or device/i);
+  });
   it('renders the live transcript view by default (no reviewTranscriptText)', () => {
     render(<LiveSessionColumn {...baseProps()} />);
     expect(screen.getByLabelText(/live consultation transcript/i)).toBeTruthy();

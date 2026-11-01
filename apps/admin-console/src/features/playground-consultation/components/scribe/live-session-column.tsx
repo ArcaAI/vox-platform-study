@@ -127,7 +127,7 @@ export interface LiveSessionColumnProps {
   /** The cited span to highlight + scroll to within `reviewTranscriptText`. */
   reviewHighlight?: TranscriptReviewHighlight | null;
   /** SDK `audio.sttConnectionState` — drives the reconnecting/error/switch banner. */
-  sttConnectionState?: 'connected' | 'reconnecting' | 'switched_fallback' | 'error';
+  sttConnectionState?: 'connected' | 'reconnecting' | 'switched_fallback' | 'error' | 'taken_over';
   /** True once the live session has switched to the tenant fallback pipeline (SDK `audio.activePipeline.isFallback`). */
   onFallback?: boolean;
   /** Request an on-the-fly switch to the tenant fallback pipeline (SDK `audio.switchToFallback`). */
@@ -141,7 +141,7 @@ export interface LiveSessionColumnProps {
    * AI_DOCUMENTATION grant exists — never while the read is in flight and never
    * when it failed — so an unreadable consent register degrades to "let the
    * server decide", not to a locked-out clinician.
- */
+   */
   consentBlockedReason?: string | null;
   /** Opens the attestation dialog. Absent ⇒ the gate explains but offers no action. */
   onRecordConsent?: () => void;
@@ -278,21 +278,23 @@ export function LiveSessionColumn({
         </div>
       ) : null}
       {/* Switch / connection banner: shown only off the nominal state. */}
-      {onFallback || sttConnectionState === 'reconnecting' || sttConnectionState === 'error' ? (
+      {onFallback || sttConnectionState === 'reconnecting' || sttConnectionState === 'error' || sttConnectionState === 'taken_over' ? (
         <div
           role="status"
           className={cn(
             'mx-3 mb-1 shrink-0 rounded-lg border px-3 py-1.5 text-sm font-medium',
-            sttConnectionState === 'error'
+            sttConnectionState === 'error' || sttConnectionState === 'taken_over'
               ? 'border-destructive/35 bg-destructive/10 text-destructive'
               : 'border-warning/35 bg-warning/10 text-warning-foreground',
           )}
         >
-          {sttConnectionState === 'error'
-            ? 'Transcription connection lost — the session could not be recovered.'
-            : sttConnectionState === 'reconnecting'
-              ? 'Reconnecting transcription…'
-              : 'Switched to the fallback transcription provider.'}
+          {sttConnectionState === 'taken_over'
+            ? 'Capture was taken over by another window or device. This window has stopped recording.'
+            : sttConnectionState === 'error'
+              ? 'Transcription connection lost — the session could not be recovered.'
+              : sttConnectionState === 'reconnecting'
+                ? 'Reconnecting transcription…'
+                : 'Switched to the fallback transcription provider.'}
         </div>
       ) : null}
 
