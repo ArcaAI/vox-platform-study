@@ -2034,6 +2034,29 @@
     },
     {
       "controller": "AdminTranscriptionJobController",
+      "handler": "getDetail",
+      "method": "GET",
+      "path": "/api/v1/admin/audio/transcription-jobs/{id}/detail",
+      "routePath": "/admin/audio/transcription-jobs/:id/detail",
+      "svcScopes": [
+        "svc:admin:transcription-job:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "TranscriptionJob"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminTranscriptionJobController",
       "handler": "getStats",
       "method": "GET",
       "path": "/api/v1/admin/audio/transcription-jobs/stats",
@@ -3334,6 +3357,41 @@
       ],
       "isPublic": false,
       "permissionMode": "AND",
+      "requiresIfMatch": true,
+      "apiExcluded": false
+    },
+    {
+      "controller": "DepartmentController",
+      "handler": "updateSummaryTrigger",
+      "method": "PATCH",
+      "path": "/api/v1/admin/departments/{id}/summary-trigger",
+      "routePath": "/admin/departments/:id/summary-trigger",
+      "svcScopes": [
+        "svc:admin:department:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "Department"
+        ],
+        [
+          "manage",
+          "Agent"
+        ],
+        [
+          "manage",
+          "WorkflowDefinition"
+        ],
+        [
+          "manage",
+          "WorkflowAssignment"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "OR",
       "requiresIfMatch": true,
       "apiExcluded": false
     },
@@ -9530,6 +9588,99 @@
       ],
       "isPublic": false,
       "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "SettingsSummaryTriggerController",
+      "handler": "resetSetting",
+      "method": "DELETE",
+      "path": "/api/v1/admin/settings/summary-trigger",
+      "routePath": "/admin/settings/summary-trigger",
+      "svcScopes": [
+        "svc:admin:settings:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "GlobalSetting"
+        ],
+        [
+          "manage",
+          "Agent"
+        ],
+        [
+          "manage",
+          "WorkflowDefinition"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "OR",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "SettingsSummaryTriggerController",
+      "handler": "getSetting",
+      "method": "GET",
+      "path": "/api/v1/admin/settings/summary-trigger",
+      "routePath": "/admin/settings/summary-trigger",
+      "svcScopes": [
+        "svc:admin:settings:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "GlobalSetting"
+        ],
+        [
+          "manage",
+          "Agent"
+        ],
+        [
+          "manage",
+          "WorkflowDefinition"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "OR",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "SettingsSummaryTriggerController",
+      "handler": "putSetting",
+      "method": "PUT",
+      "path": "/api/v1/admin/settings/summary-trigger",
+      "routePath": "/admin/settings/summary-trigger",
+      "svcScopes": [
+        "svc:admin:settings:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "manage",
+          "GlobalSetting"
+        ],
+        [
+          "manage",
+          "Agent"
+        ],
+        [
+          "manage",
+          "WorkflowDefinition"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "OR",
       "requiresIfMatch": false,
       "apiExcluded": false
     },
@@ -16937,6 +17088,156 @@
         [
           "read",
           "Media"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "NotificationInboxController",
+      "handler": "list",
+      "method": "GET",
+      "path": "/api/v1/notifications",
+      "routePath": "/notifications",
+      "svcScopes": [
+        "svc:notification:inbox:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "notification:inbox:read"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "Notification"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "NotificationInboxController",
+      "handler": "markRead",
+      "method": "PATCH",
+      "path": "/api/v1/notifications/{id}",
+      "routePath": "/notifications/:id",
+      "svcScopes": [
+        "svc:notification:inbox:write"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "notification:inbox:write"
+      ],
+      "requiredPermissions": [
+        [
+          "update",
+          "Notification"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "NotificationInboxController",
+      "handler": "readAll",
+      "method": "POST",
+      "path": "/api/v1/notifications/read-all",
+      "routePath": "/notifications/read-all",
+      "svcScopes": [
+        "svc:notification:inbox:write"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "notification:inbox:write"
+      ],
+      "requiredPermissions": [
+        [
+          "update",
+          "Notification"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "NotificationInboxController",
+      "handler": "streamTenant",
+      "method": "GET",
+      "path": "/api/v1/notifications/stream",
+      "routePath": "/notifications/stream",
+      "svcScopes": [
+        "svc:notification:inbox:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "notification:inbox:read"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "Notification"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "NotificationInboxController",
+      "handler": "streamUser",
+      "method": "GET",
+      "path": "/api/v1/notifications/stream/{userId}",
+      "routePath": "/notifications/stream/:userId",
+      "svcScopes": [
+        "svc:notification:inbox:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "notification:inbox:read"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "Notification"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "NotificationInboxController",
+      "handler": "unreadCount",
+      "method": "GET",
+      "path": "/api/v1/notifications/unread-count",
+      "routePath": "/notifications/unread-count",
+      "svcScopes": [
+        "svc:notification:inbox:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "notification:inbox:read"
+      ],
+      "requiredPermissions": [
+        [
+          "read",
+          "Notification"
         ]
       ],
       "isPublic": false,

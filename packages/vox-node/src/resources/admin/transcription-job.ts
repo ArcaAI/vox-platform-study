@@ -11,7 +11,12 @@
 import { encodePathSegment } from '../../core/url';
 import { AdminResource } from './admin-resource';
 import type { AdminRequestOptions } from './admin-resource';
-import type { PaginatedTranscriptionJobResponse, TranscriptionJobResponse, TranscriptionJobStatusCountResponse } from './schemas';
+import type {
+  PaginatedTranscriptionJobResponse,
+  TranscriptionJobDetailResponse,
+  TranscriptionJobResponse,
+  TranscriptionJobStatusCountResponse,
+} from './schemas';
 
 /**
  * `hope.admin.transcriptionJob` — the `svc:admin:transcription-job:read` administration area.
@@ -21,7 +26,7 @@ import type { PaginatedTranscriptionJobResponse, TranscriptionJobResponse, Trans
  * names the scope in that error's message.
  *
  * Backed by controller AdminTranscriptionJobController
- * (3 routes). Several controllers sharing one scope share one
+ * (4 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -41,6 +46,23 @@ export class AdminTranscriptionJobResource extends AdminResource {
     return this.request<PaginatedTranscriptionJobResponse>({
       method: 'GET',
       path: 'admin/audio/transcription-jobs',
+      query: options.query,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * One transcription job’s ASR detail (segments, words, language, servedBy) — masked unless revealed
+   *
+   * Segment text is null and words are omitted unless `reveal=true`; every reveal is written to the audit log. `payload` says whether the encrypted result metadata the segments come from is present. SUPER_ADMIN or TENANT_ADMIN of the working tenant only.
+   *
+   * `GET /api/v1/admin/audio/transcription-jobs/{id}/detail` — `AdminTranscriptionJobController.getDetail`.
+   */
+  getDetail(id: string, options: AdminRequestOptions & { query?: { reveal?: boolean } } = {}): Promise<TranscriptionJobDetailResponse> {
+    return this.request<TranscriptionJobDetailResponse>({
+      method: 'GET',
+      path: `admin/audio/transcription-jobs/${encodePathSegment(String(id))}/detail`,
       query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,

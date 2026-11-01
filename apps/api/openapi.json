@@ -2103,14 +2103,24 @@
             "type": "array"
           },
           "mode": {
+            "description": "`run` (TASK-1114) — a non-text draft test that ran; its answer is `result`.",
             "enum": [
               "dry-run",
-              "stream"
+              "stream",
+              "run"
             ],
             "type": "string"
           },
           "resolved": {
             "$ref": "#/components/schemas/AgentTestTargetResponse"
+          },
+          "result": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentTestTaskResultResponse"
+              }
+            ],
+            "description": "TASK-1114 — `run` mode only: the non-text task’s result."
           },
           "streamUrl": {
             "description": "Stream mode only — the GATEWAY-relative SSE path (never a service-relative one).",
@@ -2175,6 +2185,29 @@
           "selected",
           "excluded"
         ],
+        "type": "object"
+      },
+      "AgentTestOverridesRequest": {
+        "properties": {
+          "language": {
+            "description": "ASR — the spoken language (legacy alias of `languageMode`).",
+            "type": "string"
+          },
+          "languageMode": {
+            "description": "ASR — the spoken-language mode for this test run.",
+            "type": "string"
+          },
+          "speed": {
+            "description": "TTS — speaking rate, 0.25–4.",
+            "maximum": 4,
+            "minimum": 0.25,
+            "type": "number"
+          },
+          "voice": {
+            "description": "TTS — a voice the agent’s bound model declares (an unknown one is refused by the TTS service).",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "AgentTestResultResponse": {
@@ -2249,6 +2282,67 @@
           "model",
           "fundingTier",
           "source"
+        ],
+        "type": "object"
+      },
+      "AgentTestTaskResultResponse": {
+        "properties": {
+          "durationMs": {
+            "nullable": true,
+            "type": "number"
+          },
+          "entities": {
+            "description": "NER — the extracted entities, in the agent’s output vocabulary.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "jobId": {
+            "description": "STT — the transcription job to poll",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ner",
+              "tts",
+              "stt"
+            ],
+            "type": "string"
+          },
+          "mediaId": {
+            "description": "TTS — the stored synthesis",
+            "type": "string"
+          },
+          "metrics": {
+            "description": "NER — run metrics; TTS — the synthesis telemetry.",
+            "type": "object"
+          },
+          "sampleRate": {
+            "nullable": true,
+            "type": "number"
+          },
+          "url": {
+            "description": "TTS — a short-lived signed GET URL",
+            "type": "string"
+          },
+          "vitals": {
+            "description": "NER — extracted vitals `{ name, value, unit? }`.",
+            "items": {
+              "type": "object"
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "required": [
+          "kind"
         ],
         "type": "object"
       },
@@ -6906,6 +7000,16 @@
             "example": "OPEN",
             "type": "string"
           },
+          "summaryTrigger": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConsultationSummaryTriggerResponse"
+              }
+            ],
+            "description": "When this consultation's note is generated, fixed when it was opened: `manual` (stop finalises the transcript only; processingReason TRANSCRIPT_READY; request the note with POST :id/summary/async) or `auto_on_stop` (the note is written when recording stops), and which tier decided it. Null for a consultation opened before this setting existed; it follows the current department, tenant or platform value.",
+            "nullable": true,
+            "type": "object"
+          },
           "updatedAt": {
             "description": "Last update timestamp",
             "type": "string"
@@ -6946,7 +7050,35 @@
           "externalRef",
           "createdAt",
           "updatedAt",
-          "isNew"
+          "isNew",
+          "summaryTrigger"
+        ],
+        "type": "object"
+      },
+      "ConsultationSummaryTriggerResponse": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "manual",
+              "auto_on_stop"
+            ],
+            "example": "manual",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "department",
+              "tenant",
+              "system",
+              "code-default"
+            ],
+            "example": "system",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "source"
         ],
         "type": "object"
       },
@@ -10486,6 +10618,14 @@
           },
           "revisitPromptId": {
             "description": "Prompt template ID for revisit patients",
+            "type": "string"
+          },
+          "summaryTrigger": {
+            "description": "TASK-1101: department opinion on the note-generation trigger; absent = no opinion (tenant / SYSTEM value applies).",
+            "enum": [
+              "MANUAL",
+              "AUTO_ON_STOP"
+            ],
             "type": "string"
           },
           "updatedAt": {
@@ -15831,6 +15971,16 @@
             "example": "OPEN",
             "type": "string"
           },
+          "summaryTrigger": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ConsultationSummaryTriggerResponse"
+              }
+            ],
+            "description": "When this consultation's note is generated, fixed when it was opened: `manual` (stop finalises the transcript only; processingReason TRANSCRIPT_READY; request the note with POST :id/summary/async) or `auto_on_stop` (the note is written when recording stops), and which tier decided it. Null for a consultation opened before this setting existed; it follows the current department, tenant or platform value.",
+            "nullable": true,
+            "type": "object"
+          },
           "updatedAt": {
             "description": "Last update timestamp",
             "type": "string"
@@ -15872,6 +16022,7 @@
           "createdAt",
           "updatedAt",
           "isNew",
+          "summaryTrigger",
           "resolvedNoticeId"
         ],
         "type": "object"
@@ -20240,6 +20391,22 @@
         ],
         "type": "object"
       },
+      "MarkNotificationReadRequest": {
+        "properties": {
+          "clinicianUserId": {
+            "description": "The clinician whose inbox holds the row. REQUIRED for a service account.",
+            "type": "string"
+          },
+          "read": {
+            "description": "The read flag to set.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "read"
+        ],
+        "type": "object"
+      },
       "McpServerListResponse": {
         "properties": {
           "items": {
@@ -24213,6 +24380,122 @@
         ],
         "type": "object"
       },
+      "NotificationInboxItemResponse": {
+        "properties": {
+          "category": {
+            "enum": [
+              "GENERAL",
+              "NOTE_READY",
+              "NOTE_FAILED",
+              "GATE_ABANDONED"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "ISO-8601.",
+            "type": "string"
+          },
+          "data": {
+            "description": "Structured payload, ids only: `{ consultationId, encounterSeq, patientId, lifecycleVersion, processingReason }` for a note notification.",
+            "nullable": true,
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "message": {
+            "description": "Fixed body copy (no PHI).",
+            "type": "string"
+          },
+          "patient": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationPatientResponse"
+              }
+            ],
+            "description": "Present only when the client submitted a patient display name."
+          },
+          "read": {
+            "type": "boolean"
+          },
+          "readAt": {
+            "description": "ISO-8601; null while unread.",
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "description": "Fixed product copy for the category (no PHI).",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "STANDARD",
+              "LINK",
+              "ACTION"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "type",
+          "title",
+          "read",
+          "readAt",
+          "createdAt",
+          "data"
+        ],
+        "type": "object"
+      },
+      "NotificationInboxPageResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationInboxItemResponse"
+            },
+            "type": "array"
+          },
+          "hasMore": {
+            "type": "boolean"
+          },
+          "nextCursor": {
+            "description": "Pass as `cursor` for the next page; null when there is none.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor",
+          "hasMore"
+        ],
+        "type": "object"
+      },
+      "NotificationPatientResponse": {
+        "properties": {
+          "displayName": {
+            "description": "The patient's display name as the client submitted it in the consultation context.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "NotificationReadAllResponse": {
+        "properties": {
+          "updated": {
+            "description": "Notifications flipped to read.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "updated"
+        ],
+        "type": "object"
+      },
       "NotificationResponse": {
         "properties": {
           "createdAt": {
@@ -24290,6 +24573,18 @@
           "type",
           "read",
           "targetUserId"
+        ],
+        "type": "object"
+      },
+      "NotificationUnreadCountResponse": {
+        "properties": {
+          "unread": {
+            "description": "Unread, non-deleted notifications in the inbox.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "unread"
         ],
         "type": "object"
       },
@@ -27666,6 +27961,28 @@
         ],
         "type": "object"
       },
+      "PutSummaryTriggerSettingRequest": {
+        "properties": {
+          "expectedVersion": {
+            "description": "Version from the prior GET (the `If-Match` header wins). Required once a tenant row exists.",
+            "example": 3,
+            "minimum": 1,
+            "type": "number"
+          },
+          "mode": {
+            "enum": [
+              "manual",
+              "auto_on_stop"
+            ],
+            "example": "auto_on_stop",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
       "QueueJobCountsResponse": {
         "properties": {
           "active": {
@@ -28062,6 +28379,33 @@
           "limitSource",
           "ttlSource"
         ],
+        "type": "object"
+      },
+      "ReadAllNotificationsRequest": {
+        "properties": {
+          "before": {
+            "description": "Only notifications created at or before this instant (ISO-8601).",
+            "type": "string"
+          },
+          "category": {
+            "description": "Only this category.",
+            "enum": [
+              "GENERAL",
+              "NOTE_READY",
+              "NOTE_FAILED",
+              "GATE_ABANDONED"
+            ],
+            "type": "string"
+          },
+          "clinicianUserId": {
+            "description": "The clinician whose inbox to update. REQUIRED for a service account.",
+            "type": "string"
+          },
+          "consultationId": {
+            "description": "Only notifications about this consultation.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "ReadinessEngineResponse": {
@@ -29091,6 +29435,19 @@
         ],
         "type": "object"
       },
+      "ResetSummaryTriggerSettingResponse": {
+        "properties": {
+          "removed": {
+            "description": "False when the tenant had no override.",
+            "example": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "type": "object"
+      },
       "ResolvedFeaturesResponse": {
         "properties": {
           "agenticLoop": {
@@ -29739,6 +30096,109 @@
         ],
         "type": "object"
       },
+      "RunCallCostResponse": {
+        "properties": {
+          "amount": {
+            "description": "Cost in whole currency units (costMicros / 1e6).",
+            "type": "number"
+          },
+          "currency": {
+            "description": "ISO currency code; the price book default (USD) — AiActivityRun does not record one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "RunCallResponse": {
+        "properties": {
+          "agentSlug": {
+            "type": "string"
+          },
+          "agentVersion": {
+            "type": "number"
+          },
+          "attempt": {
+            "description": "1-based attempt: callIndex + 1, else the ordinal within the node.",
+            "type": "number"
+          },
+          "costEstimate": {
+            "$ref": "#/components/schemas/RunCallCostResponse"
+          },
+          "endedAt": {
+            "description": "ISO-8601.",
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "finishReason": {
+            "description": "The provider stop reason.",
+            "type": "string"
+          },
+          "latencyMs": {
+            "type": "number"
+          },
+          "model": {
+            "nullable": true,
+            "type": "string"
+          },
+          "outcome": {
+            "description": "OK -> ok; SKIPPED -> cancelled; ERROR/DEGRADED/TIMEOUT -> error.",
+            "enum": [
+              "ok",
+              "error",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "promptTemplateId": {
+            "type": "string"
+          },
+          "promptVersion": {
+            "type": "number"
+          },
+          "provider": {
+            "nullable": true,
+            "type": "string"
+          },
+          "requestId": {
+            "description": "The usage-ledger request id.",
+            "type": "string"
+          },
+          "startedAt": {
+            "description": "ISO-8601.",
+            "type": "string"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/RunCallTokensResponse"
+          }
+        },
+        "required": [
+          "attempt",
+          "outcome",
+          "startedAt"
+        ],
+        "type": "object"
+      },
+      "RunCallTokensResponse": {
+        "properties": {
+          "in": {
+            "type": "number"
+          },
+          "out": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "in",
+          "out"
+        ],
+        "type": "object"
+      },
       "RunCostEstimateResponse": {
         "properties": {
           "amount": {
@@ -29794,6 +30254,10 @@
       },
       "RunMetricsResponse": {
         "properties": {
+          "charCount": {
+            "description": "Characters sent for classification, the unit NER is metered on (NER runs).",
+            "type": "number"
+          },
           "costEstimate": {
             "allOf": [
               {
@@ -29803,6 +30267,16 @@
             "description": "Price-book cost estimate. Null when the price book has no row for a unit the run consumed.",
             "nullable": true,
             "type": "object"
+          },
+          "device": {
+            "description": "The compute device the model ran on: `cuda` | `mps` | `cpu` (NER runs).",
+            "nullable": true,
+            "type": "string"
+          },
+          "inferenceMs": {
+            "description": "Model inference milliseconds the NLP service measured (NER runs).",
+            "nullable": true,
+            "type": "number"
           },
           "inputTokens": {
             "description": "Prompt tokens the provider billed.",
@@ -29816,6 +30290,11 @@
           },
           "model": {
             "description": "The provider-native model id that served the run.",
+            "nullable": true,
+            "type": "string"
+          },
+          "modelVersion": {
+            "description": "The model version the NLP service reported (NER runs).",
             "nullable": true,
             "type": "string"
           },
@@ -29862,6 +30341,13 @@
             },
             "type": "array"
           },
+          "calls": {
+            "description": "Historical model calls of this node (AiActivityRun, ordered startedAt then callIndex); [] when none were recorded.",
+            "items": {
+              "$ref": "#/components/schemas/RunCallResponse"
+            },
+            "type": "array"
+          },
           "durationMs": {
             "description": "Last attempt's duration.",
             "nullable": true,
@@ -29905,7 +30391,8 @@
           "startedAt",
           "attemptSeqs",
           "attemptCount",
-          "attemptGroupingIsDerived"
+          "attemptGroupingIsDerived",
+          "calls"
         ],
         "type": "object"
       },
@@ -32428,6 +32915,33 @@
         ],
         "type": "object"
       },
+      "SummaryTriggerSettingResponse": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "manual",
+              "auto_on_stop"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "description": "Which tier supplied the value.",
+            "example": "system",
+            "type": "string"
+          },
+          "version": {
+            "description": "Version of the TENANT row (0 = none yet). Echo as `If-Match` on the next write.",
+            "example": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "mode",
+          "source",
+          "version"
+        ],
+        "type": "object"
+      },
       "SupersedeSellRateRequest": {
         "properties": {
           "bookVersion": {
@@ -33730,9 +34244,21 @@
             "description": "The invocation body — validated against the agent’s `inputSchema`; reachable as `input.*`.",
             "type": "object"
           },
+          "mediaId": {
+            "description": "TASK-1114 — SPEECH_TO_TEXT only: the uploaded media a non-dry test transcribes.",
+            "type": "string"
+          },
           "model": {
             "description": "Override the resolved provider-native model id. Must be supplied together with `provider`.",
             "type": "string"
+          },
+          "overrides": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentTestOverridesRequest"
+              }
+            ],
+            "description": "TASK-1114 — test-only overrides; never saved to the agent."
           },
           "provider": {
             "description": "Override the resolved provider. Must be supplied together with `model`.",
@@ -34060,6 +34586,221 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "TranscriptionJobDetailAudioResponse": {
+        "properties": {
+          "denoiseApplied": {
+            "description": "The denoise stage was enabled in the job’s resolved spec",
+            "type": "boolean"
+          },
+          "diarizationApplied": {
+            "description": "The diarization stage was enabled in the job’s resolved spec",
+            "type": "boolean"
+          },
+          "durationSeconds": {
+            "type": "number"
+          },
+          "sampleRate": {
+            "type": "number"
+          },
+          "vadApplied": {
+            "description": "The VAD stage was enabled in the job’s resolved spec",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "TranscriptionJobDetailLanguageResponse": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "probability": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "TranscriptionJobDetailResponse": {
+        "properties": {
+          "agentSlug": {
+            "type": "string"
+          },
+          "agentVersionId": {
+            "type": "string"
+          },
+          "audio": {
+            "$ref": "#/components/schemas/TranscriptionJobDetailAudioResponse"
+          },
+          "charCount": {
+            "type": "number"
+          },
+          "completedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "jobId": {
+            "type": "string"
+          },
+          "language": {
+            "$ref": "#/components/schemas/TranscriptionJobDetailLanguageResponse"
+          },
+          "masked": {
+            "type": "boolean"
+          },
+          "maxRetries": {
+            "type": "number"
+          },
+          "payload": {
+            "enum": [
+              "present",
+              "expired",
+              "absent"
+            ],
+            "type": "string"
+          },
+          "processingMs": {
+            "type": "number"
+          },
+          "queueWaitMs": {
+            "type": "number"
+          },
+          "queuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "retryCount": {
+            "type": "number"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptionJobDetailSegmentResponse"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "servedBy": {
+            "$ref": "#/components/schemas/TranscriptionJobDetailServedByResponse"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "wordCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "jobId",
+          "status",
+          "queuedAt",
+          "startedAt",
+          "completedAt",
+          "audio",
+          "retryCount",
+          "maxRetries",
+          "segments",
+          "masked",
+          "payload"
+        ],
+        "type": "object"
+      },
+      "TranscriptionJobDetailSegmentResponse": {
+        "properties": {
+          "end": {
+            "description": "Seconds from the start of the audio",
+            "type": "number"
+          },
+          "speakerId": {
+            "description": "Diarization speaker label; absent when the segment has none",
+            "type": "string"
+          },
+          "start": {
+            "description": "Seconds from the start of the audio",
+            "type": "number"
+          },
+          "text": {
+            "description": "The segment text; null while masked",
+            "nullable": true,
+            "type": "string"
+          },
+          "words": {
+            "description": "Omitted while masked",
+            "items": {
+              "$ref": "#/components/schemas/TranscriptionJobDetailWordResponse"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "text"
+        ],
+        "type": "object"
+      },
+      "TranscriptionJobDetailServedByResponse": {
+        "properties": {
+          "chainIndex": {
+            "type": "number"
+          },
+          "engine": {
+            "nullable": true,
+            "type": "string"
+          },
+          "modelSlug": {
+            "nullable": true,
+            "type": "string"
+          },
+          "provider": {
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "primary",
+              "fallback"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "chainIndex",
+          "source"
+        ],
+        "type": "object"
+      },
+      "TranscriptionJobDetailWordResponse": {
+        "properties": {
+          "confidence": {
+            "type": "number"
+          },
+          "end": {
+            "description": "Seconds from the start of the audio",
+            "type": "number"
+          },
+          "start": {
+            "description": "Seconds from the start of the audio",
+            "type": "number"
+          },
+          "word": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "word",
+          "start",
+          "end"
+        ],
         "type": "object"
       },
       "TranscriptionJobResponse": {
@@ -34938,6 +35679,30 @@
           }
         },
         "required": [
+          "expectedVersion"
+        ],
+        "type": "object"
+      },
+      "UpdateDepartmentSummaryTriggerRequest": {
+        "properties": {
+          "expectedVersion": {
+            "description": "Current version of the row (from the prior GET). The PATCH fails with 412 if the version drifted.",
+            "example": 7,
+            "type": "number"
+          },
+          "summaryTrigger": {
+            "description": "Department opinion on the note-generation trigger. `null` clears it (the tenant / SYSTEM value applies).",
+            "enum": [
+              "MANUAL",
+              "AUTO_ON_STOP"
+            ],
+            "example": "AUTO_ON_STOP",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "summaryTrigger",
           "expectedVersion"
         ],
         "type": "object"
@@ -41439,7 +42204,7 @@
     },
     "/api/v1/admin/agents/{id}/test": {
       "post": {
-        "description": "Compiles the DRAFT in memory through the SAME checks `publish` runs — nothing is persisted — renders its prompt over the runtime variable scope (`context.*` / `trigger.*`, `input.*`, and the bare names from `instruction.variables` overlaid by this request’s `variables`), and reports the resolved `{provider, model, fundingTier}`. `dryRun` DEFAULTS TO TRUE: a dry run generates nothing, costs nothing and meters nothing. With `dryRun: false` the run is charged to the tenant’s own `monthlyLlmTokens` quota (checked BEFORE anything is sent) and answers a `taskId` + gateway-relative `streamUrl`.",
+        "description": "Compiles the DRAFT in memory through the SAME checks `publish` runs — nothing is persisted — renders its prompt over the runtime variable scope (`context.*` / `trigger.*`, `input.*`, and the bare names from `instruction.variables` overlaid by this request’s `variables`), and reports the resolved `{provider, model, fundingTier}`. `dryRun` DEFAULTS TO TRUE: a dry run generates nothing, costs nothing and meters nothing. With `dryRun: false` the run is charged to the tenant’s own `monthlyLlmTokens` quota (checked BEFORE anything is sent) and answers a `taskId` + gateway-relative `streamUrl`. TASK-1114: a SPEECH_TO_TEXT, TEXT_TO_SPEECH or NAMED_ENTITY_RECOGNITION draft with `dryRun: false` runs the DRAFT spec through its task’s own path as a test run and answers `mode: \"run\"` with `result` — `{ kind: \"ner\", entities, vitals, metrics }`, `{ kind: \"tts\", mediaId, url, expiresAt, format, sampleRate, durationMs, metrics }` or `{ kind: \"stt\", jobId }` (poll the job, then read its admin detail). `mediaId` is the audio an ASR test transcribes; `overrides` (`voice`, `speed`, `language`, `languageMode`) apply to that run only and are never saved.",
         "operationId": "AgentAdminController_test",
         "parameters": [
           {
@@ -41473,7 +42238,7 @@
             "description": ""
           },
           "400": {
-            "description": "Blocking findings (same `code` + `findings` shape as publish), an unresolved prompt variable (`PROMPT_VARIABLE_UNRESOLVED`, naming the path), a context payload that violates the agent’s bound schema (`CONTEXT_SCHEMA_VIOLATION`), a partial `{provider, model}` pair, or a non-TEXT_GENERATION agent asked for a live run."
+            "description": "Blocking findings (same `code` + `findings` shape as publish), an unresolved prompt variable (`PROMPT_VARIABLE_UNRESOLVED`, naming the path), a context payload that violates the agent’s bound schema (`CONTEXT_SCHEMA_VIOLATION`), a partial `{provider, model}` pair, or a live non-text test with nothing to run on (`TEST_INPUT_REQUIRED`, `TEST_MEDIA_REQUIRED`)."
           },
           "404": {
             "description": "Not found (also returned for another tenant’s agent, and for a SYSTEM template)."
@@ -41483,6 +42248,9 @@
           },
           "429": {
             "description": "Rate limited, or the tenant’s `monthlyLlmTokens` allowance is exhausted."
+          },
+          "503": {
+            "description": "`DRAFT_TEST_RUNNER_UNAVAILABLE` — a live non-text test, and this gateway has not wired its test path."
           }
         },
         "security": [
@@ -44859,6 +45627,62 @@
           }
         ],
         "summary": "Get tenant-wide transcription jobs by status",
+        "tags": [
+          "admin-transcription-jobs"
+        ]
+      }
+    },
+    "/api/v1/admin/audio/transcription-jobs/{id}/detail": {
+      "get": {
+        "description": "Segment text is null and words are omitted unless `reveal=true`; every reveal is written to the audit log. `payload` says whether the encrypted result metadata the segments come from is present. SUPER_ADMIN or TENANT_ADMIN of the working tenant only.",
+        "operationId": "AdminTranscriptionJobController_getDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Return the transcript unmasked. Every reveal is written to the audit log.",
+            "in": "query",
+            "name": "reveal",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TranscriptionJobDetailResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "`TRANSCRIPTION_DETAIL_FORBIDDEN` — the caller is neither SUPER_ADMIN nor TENANT_ADMIN of this tenant."
+          },
+          "404": {
+            "description": "Another tenant’s job or an unknown one — one answer."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "One transcription job’s ASR detail (segments, words, language, servedBy) — masked unless revealed",
         "tags": [
           "admin-transcription-jobs"
         ]
@@ -49080,6 +49904,79 @@
           }
         ],
         "summary": "Updating a DepartmentResponse by id (prompt config)",
+        "tags": [
+          "admin-departments"
+        ]
+      }
+    },
+    "/api/v1/admin/departments/{id}/summary-trigger": {
+      "patch": {
+        "description": "Sets ONLY `summaryTrigger` (`MANUAL` | `AUTO_ON_STOP`; `null` clears the department's opinion so the tenant / platform value applies). The `If-Match` header is REQUIRED (412 on drift, 428 when missing).",
+        "operationId": "DepartmentController_updateSummaryTrigger",
+        "parameters": [
+          {
+            "description": "Department ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "RFC 7232 strong validator carrying the version the client read (e.g. `\"7\"`).",
+            "in": "header",
+            "name": "If-Match",
+            "required": true,
+            "schema": {
+              "example": "\"7\"",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDepartmentSummaryTriggerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentResponse"
+                }
+              }
+            },
+            "description": "Updating a DepartmentResponse by id (note generation trigger)"
+          },
+          "403": {
+            "description": "DEPARTMENT_ADMIN_SCOPE - a department administrator acting on another department."
+          },
+          "404": {
+            "description": "Department not found (also returned for another tenant’s department)."
+          },
+          "412": {
+            "description": "Optimistic concurrency conflict — re-fetch and try again with the new version."
+          },
+          "428": {
+            "description": "If-Match header is required for this operation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Updating a DepartmentResponse by id (note generation trigger)",
         "tags": [
           "admin-departments"
         ]
@@ -63015,6 +63912,120 @@
           }
         ],
         "summary": "Write one registry setting through the single descriptor-driven enforcement point.",
+        "tags": [
+          "admin-settings-registry"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/summary-trigger": {
+      "delete": {
+        "description": "Idempotent: `removed: false` when the tenant had no override.",
+        "operationId": "SettingsSummaryTriggerController_resetSetting",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetSummaryTriggerSettingResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "DEPARTMENT_ADMIN_SCOPE - a department-limited administrator may not write the tenant tier."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Reset the tenant's note-generation trigger to the platform default",
+        "tags": [
+          "admin-settings-registry"
+        ]
+      },
+      "get": {
+        "description": "Effective tenant value (tenant row, else platform default) with its source and the TENANT row version (the `ETag`).",
+        "operationId": "SettingsSummaryTriggerController_getSetting",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryTriggerSettingResponse"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "The tenant's effective note-generation trigger",
+        "tags": [
+          "admin-settings-registry"
+        ]
+      },
+      "put": {
+        "description": "`manual` (the platform default): stopping a consultation only finalises the transcript; the note is requested with `POST consultations/:id/summary/async`. `auto_on_stop`: the note is written when recording stops. A department can override. A department-limited administrator is refused (403 `DEPARTMENT_ADMIN_SCOPE`).",
+        "operationId": "SettingsSummaryTriggerController_putSetting",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutSummaryTriggerSettingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SummaryTriggerSettingResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "Unknown mode, or a body field other than `mode` / `expectedVersion`."
+          },
+          "403": {
+            "description": "DEPARTMENT_ADMIN_SCOPE - a department-limited administrator may not write the tenant tier."
+          },
+          "412": {
+            "description": "The stored value changed since the caller read it."
+          },
+          "428": {
+            "description": "A tenant row exists and no `If-Match` was supplied."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Set the tenant's note-generation trigger",
         "tags": [
           "admin-settings-registry"
         ]
@@ -78163,7 +79174,7 @@
             "description": "TASK-1102 — `TEMPLATE_CHOICE_NOT_ALLOWED`: only the consultation's doctor chooses its template."
           },
           "409": {
-            "description": "TASK-1102 — `CONSULTATION_APPROVED`: the template is locked while the consultation is approved; `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`: `sectionKeys` with a template other than the note`s own."
+            "description": "TASK-1102 — `CONSULTATION_APPROVED`: the template is locked while the consultation is approved; `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`: `sectionKeys` with a template other than the note`s own. TASK-1101 — `CONSULTATION_NOT_STOPPED`: the note trigger is `manual` and the consultation is still OPEN, RECORDING or PAUSED; stop it first."
           }
         },
         "security": [
@@ -80129,6 +81140,360 @@
         "summary": "Read back the reference of one media object",
         "tags": [
           "storage"
+        ]
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "description": "Keyset-paged: pass the previous `nextCursor` as `cursor`. Filters: `read`, `category`, `consultationId`, `since` (created at or after). A human omits `clinicianUserId` and reads their own inbox; an API key reads its bound user's; a service account MUST name the clinician. `title` and `message` are fixed product copy, `data` carries ids only, and `patient.displayName` is present only when the client submitted one.",
+        "operationId": "NotificationInboxController_list",
+        "parameters": [
+          {
+            "description": "The clinician whose inbox to read. REQUIRED for a service account; a human may name only themselves.",
+            "in": "query",
+            "name": "clinicianUserId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only read (`true`) or unread (`false`) notifications.",
+            "in": "query",
+            "name": "read",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only this category.",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "enum": [
+                "GENERAL",
+                "NOTE_READY",
+                "NOTE_FAILED",
+                "GATE_ABANDONED"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only notifications about this consultation.",
+            "in": "query",
+            "name": "consultationId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only notifications created at or after this instant (ISO-8601). A reconnecting client passes its last-seen `createdAt`.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The opaque `nextCursor` of the previous page.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Page size, 1 to 100. Default 20.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationInboxPageResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`CLINICIAN_REQUIRED` (a service account named no clinician), `CLINICIAN_NOT_ALLOWED` (a human named someone else, or an API key named someone other than its bound user / is bound to nobody), or a malformed cursor / `since` / `before`."
+          },
+          "404": {
+            "description": "The named clinician is not a member of this tenant (also the answer for another tenant`s user)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "List a clinician's notification inbox, newest first",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/read-all": {
+      "post": {
+        "description": "Optionally narrowed by `before` (created at or before), `category` and `consultationId`. Returns how many rows flipped; 0 is a valid answer.",
+        "operationId": "NotificationInboxController_readAll",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadAllNotificationsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationReadAllResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`CLINICIAN_REQUIRED` (a service account named no clinician), `CLINICIAN_NOT_ALLOWED` (a human named someone else, or an API key named someone other than its bound user / is bound to nobody), or a malformed cursor / `since` / `before`."
+          },
+          "404": {
+            "description": "The named clinician is not a member of this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Mark a clinician's unread notifications read",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/stream": {
+      "get": {
+        "description": "Server-Sent Events, one frame per change: `{type: \"created\"|\"read\"|\"read_all\", userId, id?, category?, consultationId?, unread}`. Frames carry ids, the category and the unread count only, never content. Authenticated with the service-account token.",
+        "operationId": "NotificationInboxController_streamTenant",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "description": "Not a service account (a human token or an API key)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Stream every notification event of the working tenant via SSE (service accounts only)",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/stream/{userId}": {
+      "get": {
+        "description": "Server-Sent Events, one frame per change to that user's inbox: `{type: \"created\"|\"read\"|\"read_all\", userId, id?, category?, consultationId?, unread}`. Accepts `Authorization: Bearer <jwt>` (`:userId` is `me` or the caller`s own id), an API key (its bound user), or a single-use `?ticket=<ticket>` from `POST /auth/stream-ticket` with scope `user_notifications:<userId>`. A service account streams `GET notifications/stream` instead.",
+        "operationId": "NotificationInboxController_streamUser",
+        "parameters": [
+          {
+            "description": "`me`, or the caller`s own user id.",
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "description": "Any user other than the caller (also a cross-tenant id)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Stream one user's notification events via SSE",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/unread-count": {
+      "get": {
+        "description": "The badge number. Same owner rules as the list.",
+        "operationId": "NotificationInboxController_unreadCount",
+        "parameters": [
+          {
+            "description": "REQUIRED for a service account; a human or API key omits it.",
+            "in": "query",
+            "name": "clinicianUserId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationUnreadCountResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`CLINICIAN_REQUIRED` (a service account named no clinician), `CLINICIAN_NOT_ALLOWED` (a human named someone else, or an API key named someone other than its bound user / is bound to nobody), or a malformed cursor / `since` / `before`."
+          },
+          "404": {
+            "description": "The named clinician is not a member of this tenant."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Count the unread notifications in a clinician inbox",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{id}": {
+      "patch": {
+        "description": "Idempotent. A notification outside the owner's inbox (a colleague`s, another tenant`s, or unknown) is a 404.",
+        "operationId": "NotificationInboxController_markRead",
+        "parameters": [
+          {
+            "description": "Notification id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkNotificationReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationInboxItemResponse"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "description": "`CLINICIAN_REQUIRED` (a service account named no clinician), `CLINICIAN_NOT_ALLOWED` (a human named someone else, or an API key named someone other than its bound user / is bound to nobody), or a malformed cursor / `since` / `before`."
+          },
+          "404": {
+            "description": "Not in the owner's inbox (also the answer for a foreign id)."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "api-key": []
+          },
+          {
+            "service-account": []
+          }
+        ],
+        "summary": "Mark one notification read or unread",
+        "tags": [
+          "notifications"
         ]
       }
     },
@@ -83738,6 +85103,10 @@
     {
       "description": "Per-clinician writing-style profiles used to shape generated documentation.",
       "name": "dna-writing-styles"
+    },
+    {
+      "description": "A clinician's notification inbox: list, unread count, mark read, and live streams.",
+      "name": "notifications"
     },
     {
       "description": "Per-user voice profiles for speaker identification and synthesis.",

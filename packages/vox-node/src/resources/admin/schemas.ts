@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 673 component schemas the generated surface transitively
+ * Only the 689 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -508,8 +508,11 @@ export interface AgentTestAckResponse {
   composition?: AgentTestCompositionResponse;
   /** Non-blocking findings from compiling the draft in memory. */
   findings: AgentFindingResponse[];
-  mode: 'dry-run' | 'stream';
+  /** `run` (TASK-1114) — a non-text draft test that ran; its answer is `result`. */
+  mode: 'dry-run' | 'stream' | 'run';
   resolved: AgentTestTargetResponse;
+  /** TASK-1114 — `run` mode only: the non-text task’s result. */
+  result?: AgentTestTaskResultResponse;
   /** Stream mode only — the GATEWAY-relative SSE path (never a service-relative one). */
   streamUrl?: string;
   /** Stream mode only — the TEXT generation id, and the handle `POST :id/test/finalize` takes. */
@@ -530,6 +533,17 @@ export interface AgentTestCompositionResponse {
   excluded: AgentTestCompositionExclusionResponse[];
   /** The fragment keys that were rendered, in authored order. */
   selected: string[];
+}
+
+export interface AgentTestOverridesRequest {
+  /** ASR — the spoken language (legacy alias of `languageMode`). */
+  language?: string;
+  /** ASR — the spoken-language mode for this test run. */
+  languageMode?: string;
+  /** TTS — speaking rate, 0.25–4. */
+  speed?: number;
+  /** TTS — a voice the agent’s bound model declares (an unknown one is refused by the TTS service). */
+  voice?: string;
 }
 
 export interface AgentTestResultResponse {
@@ -554,6 +568,26 @@ export interface AgentTestTargetResponse {
   provider: string;
   /** `row` — the agent’s own bound model. `override` — a `{provider, model}` pair the caller supplied on this request. */
   source: 'row' | 'override';
+}
+
+export interface AgentTestTaskResultResponse {
+  durationMs?: number | null;
+  /** NER — the extracted entities, in the agent’s output vocabulary. */
+  entities?: Array<Record<string, unknown>>;
+  expiresAt?: string;
+  format?: string;
+  /** STT — the transcription job to poll */
+  jobId?: string;
+  kind: 'ner' | 'tts' | 'stt';
+  /** TTS — the stored synthesis */
+  mediaId?: string;
+  /** NER — run metrics; TTS — the synthesis telemetry. */
+  metrics?: Record<string, unknown>;
+  sampleRate?: number | null;
+  /** TTS — a short-lived signed GET URL */
+  url?: string;
+  /** NER — extracted vitals `{ name, value, unit? }`. */
+  vitals?: Array<Record<string, unknown>> | null;
 }
 
 export interface AgentTestUsageResponse {
@@ -1610,12 +1644,19 @@ export interface ConsultationResponse {
   reopenCount: number;
   /** Lifecycle status (OPEN, RECORDING, PAUSED, STOPPED, APPROVED, CLOSED_COMPLETE, CLOSED_INCOMPLETE). An older client is answered in the previous vocabulary; `lifecycle.status` always carries the current value. */
   status?: 'OPEN' | 'RECORDING' | 'PAUSED' | 'STOPPED' | 'APPROVED' | 'CLOSED_COMPLETE' | 'CLOSED_INCOMPLETE';
+  /** When this consultation's note is generated, fixed when it was opened: `manual` (stop finalises the transcript only; processingReason TRANSCRIPT_READY; request the note with POST :id/summary/async) or `auto_on_stop` (the note is written when recording stops), and which tier decided it. Null for a consultation opened before this setting existed; it follows the current department, tenant or platform value. */
+  summaryTrigger: ConsultationSummaryTriggerResponse;
   /** Last update timestamp */
   updatedAt: string;
   /** Optimistic-concurrency row version (`_version`). Read this to build the `If-Match` header (`"<version>"`) required by the lifecycle routes (POST :id/approve|close|reopen — ). `ETagInterceptor` also mirrors this value onto the response `ETag` header. */
   version?: number;
   /** The visit type of the current encounter. Falls back to the consultation's recorded visit type, otherwise `revisit` when a parent consultation is linked, otherwise `new-visit`. */
   visitType: 'new-visit' | 'revisit';
+}
+
+export interface ConsultationSummaryTriggerResponse {
+  mode: 'manual' | 'auto_on_stop';
+  source: 'department' | 'tenant' | 'system' | 'code-default';
 }
 
 export interface ConsultationTelemetryResponse {
@@ -2626,6 +2667,8 @@ export interface DepartmentResponse {
   resourceStatus?: 'ENABLED' | 'DISABLED';
   /** Prompt template ID for revisit patients */
   revisitPromptId?: string;
+  /** TASK-1101: department opinion on the note-generation trigger; absent = no opinion (tenant / SYSTEM value applies). */
+  summaryTrigger?: 'MANUAL' | 'AUTO_ON_STOP';
   /** Last update timestamp */
   updatedAt: string;
   /** Row version for optimistic concurrency control. Echo back as `If-Match: "<version>"` or `expectedVersion` on PATCH. */
@@ -7354,6 +7397,12 @@ export interface PublisherJobView {
   state: 'waiting' | 'active' | 'completed' | 'failed' | 'cancelled';
 }
 
+export interface PutSummaryTriggerSettingRequest {
+  /** Version from the prior GET (the `If-Match` header wins). Required once a tenant row exists. */
+  expectedVersion?: number;
+  mode: 'manual' | 'auto_on_stop';
+}
+
 export interface QueueJobCountsResponse {
   active: number;
   completed: number;
@@ -7868,6 +7917,11 @@ export interface ResetRegistrySettingResponse {
   tier: string;
 }
 
+export interface ResetSummaryTriggerSettingResponse {
+  /** False when the tenant had no override. */
+  removed: boolean;
+}
+
 export interface ResolvedFeaturesResponse {
   /** Harness agentic loop — multi-agent consultation orchestration */
   agenticLoop: boolean;
@@ -7991,6 +8045,43 @@ export interface RouteCatalogEntryResponse {
   routeId: string;
 }
 
+export interface RunCallCostResponse {
+  /** Cost in whole currency units (costMicros / 1e6). */
+  amount: number;
+  /** ISO currency code; the price book default (USD) — AiActivityRun does not record one. */
+  currency: string;
+}
+
+export interface RunCallResponse {
+  agentSlug?: string;
+  agentVersion?: number;
+  /** 1-based attempt: callIndex + 1, else the ordinal within the node. */
+  attempt: number;
+  costEstimate?: RunCallCostResponse;
+  /** ISO-8601. */
+  endedAt?: string;
+  errorCode?: string;
+  /** The provider stop reason. */
+  finishReason?: string;
+  latencyMs?: number;
+  model?: string | null;
+  /** OK -> ok; SKIPPED -> cancelled; ERROR/DEGRADED/TIMEOUT -> error. */
+  outcome: 'ok' | 'error' | 'cancelled';
+  promptTemplateId?: string;
+  promptVersion?: number;
+  provider?: string | null;
+  /** The usage-ledger request id. */
+  requestId?: string;
+  /** ISO-8601. */
+  startedAt: string;
+  tokens?: RunCallTokensResponse;
+}
+
+export interface RunCallTokensResponse {
+  in: number;
+  out: number;
+}
+
 export interface RunCostEstimateResponse {
   /** Estimated cost in currency units, from the COST-plane price book. An estimate, never an invoice line. */
   amount: number;
@@ -8014,14 +8105,22 @@ export interface RunGateStateResponse {
 }
 
 export interface RunMetricsResponse {
+  /** Characters sent for classification, the unit NER is metered on (NER runs). */
+  charCount?: number;
   /** Price-book cost estimate. Null when the price book has no row for a unit the run consumed. */
   costEstimate: RunCostEstimateResponse;
+  /** The compute device the model ran on: `cuda` | `mps` | `cpu` (NER runs). */
+  device?: string | null;
+  /** Model inference milliseconds the NLP service measured (NER runs). */
+  inferenceMs?: number | null;
   /** Prompt tokens the provider billed. */
   inputTokens: number | null;
   /** Wall-clock milliseconds the generation took, measured by the TEXT service. */
   latencyMs: number | null;
   /** The provider-native model id that served the run. */
   model: string | null;
+  /** The model version the NLP service reported (NER runs). */
+  modelVersion?: string | null;
   /** Completion tokens the provider billed. */
   outputTokens: number | null;
   /** The provider that served the run, as TEXT reports it. */
@@ -8036,6 +8135,8 @@ export interface RunNodeRollupResponse {
   attemptGroupingIsDerived: boolean;
   /** The trajectory `seq` values folded into this group, in attempt order. */
   attemptSeqs: number[];
+  /** Historical model calls of this node (AiActivityRun, ordered startedAt then callIndex); [] when none were recorded. */
+  calls: RunCallResponse[];
   /** Last attempt's duration. */
   durationMs?: number | null;
   /** Last attempt's end (ISO-8601), null while in-flight. */
@@ -8506,6 +8607,14 @@ export interface SummaryMetaResponse {
   totalTokens?: number;
 }
 
+export interface SummaryTriggerSettingResponse {
+  mode: 'manual' | 'auto_on_stop';
+  /** Which tier supplied the value. */
+  source: string;
+  /** Version of the TENANT row (0 = none yet). Echo as `If-Match` on the next write. */
+  version: number;
+}
+
 export interface SupersedeSellRateRequest {
   /** Book label of the successor row. */
   bookVersion: string;
@@ -8879,8 +8988,12 @@ export interface TestAgentRequest {
   dryRun?: boolean;
   /** The invocation body — validated against the agent’s `inputSchema`; reachable as `input.*`. */
   input?: Record<string, unknown>;
+  /** TASK-1114 — SPEECH_TO_TEXT only: the uploaded media a non-dry test transcribes. */
+  mediaId?: string;
   /** Override the resolved provider-native model id. Must be supplied together with `provider`. */
   model?: string;
+  /** TASK-1114 — test-only overrides; never saved to the agent. */
+  overrides?: AgentTestOverridesRequest;
   /** Override the resolved provider. Must be supplied together with `model`. */
   provider?: string;
   /** Bare-name variable overrides. Overlays the agent’s own `instruction.variables` bindings — the caller wins, as it does at invocation. */
@@ -8965,6 +9078,74 @@ export interface TopTenantsResponse {
   periodEnd: string;
   periodStart: string;
   tenants: TopTenantUsage[];
+}
+
+export interface TranscriptionJobDetailAudioResponse {
+  /** The denoise stage was enabled in the job’s resolved spec */
+  denoiseApplied?: boolean;
+  /** The diarization stage was enabled in the job’s resolved spec */
+  diarizationApplied?: boolean;
+  durationSeconds?: number;
+  sampleRate?: number;
+  /** The VAD stage was enabled in the job’s resolved spec */
+  vadApplied?: boolean;
+}
+
+export interface TranscriptionJobDetailLanguageResponse {
+  code: string;
+  probability?: number;
+}
+
+export interface TranscriptionJobDetailResponse {
+  agentSlug?: string;
+  agentVersionId?: string;
+  audio: TranscriptionJobDetailAudioResponse;
+  charCount?: number;
+  completedAt: string | null;
+  jobId: string;
+  language?: TranscriptionJobDetailLanguageResponse;
+  masked: boolean;
+  maxRetries: number;
+  payload: 'present' | 'expired' | 'absent';
+  processingMs?: number;
+  queueWaitMs?: number;
+  queuedAt: string;
+  retryCount: number;
+  segments: TranscriptionJobDetailSegmentResponse[] | null;
+  servedBy?: TranscriptionJobDetailServedByResponse;
+  startedAt: string | null;
+  status: string;
+  wordCount?: number;
+}
+
+export interface TranscriptionJobDetailSegmentResponse {
+  /** Seconds from the start of the audio */
+  end: number;
+  /** Diarization speaker label; absent when the segment has none */
+  speakerId?: string;
+  /** Seconds from the start of the audio */
+  start: number;
+  /** The segment text; null while masked */
+  text: string | null;
+  /** Omitted while masked */
+  words?: TranscriptionJobDetailWordResponse[];
+}
+
+export interface TranscriptionJobDetailServedByResponse {
+  chainIndex: number;
+  engine?: string | null;
+  modelSlug?: string | null;
+  provider?: string | null;
+  source: 'primary' | 'fallback';
+}
+
+export interface TranscriptionJobDetailWordResponse {
+  confidence?: number;
+  /** Seconds from the start of the audio */
+  end: number;
+  /** Seconds from the start of the audio */
+  start: number;
+  word: string;
 }
 
 export interface TranscriptionJobResponse {
@@ -9207,6 +9388,13 @@ export interface UpdateDepartmentRequest {
   resourceStatus?: 'ENABLED' | 'DISABLED';
   /** Prompt template ID for revisit patients */
   revisitPromptId?: string;
+}
+
+export interface UpdateDepartmentSummaryTriggerRequest {
+  /** Current version of the row (from the prior GET). The PATCH fails with 412 if the version drifted. */
+  expectedVersion: number;
+  /** Department opinion on the note-generation trigger. `null` clears it (the tenant / SYSTEM value applies). */
+  summaryTrigger: 'MANUAL' | 'AUTO_ON_STOP' | null;
 }
 
 export interface UpdateDnaHouseStyleRequest {

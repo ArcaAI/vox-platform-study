@@ -25,9 +25,12 @@ import type {
   GlobalSettingResponse,
   NoteParallelSuggestionResponse,
   PaginatedResponse,
+  PutSummaryTriggerSettingRequest,
   ResetRegistrySettingResponse,
+  ResetSummaryTriggerSettingResponse,
   SecurityPolicyResponse,
   SettingCatalogResponse,
+  SummaryTriggerSettingResponse,
   UpdateGlobalSettingRequest,
   UpdateSecurityPolicyRequest,
   WriteRegistrySettingRequest,
@@ -41,8 +44,8 @@ import type {
  * authenticates normally and is then refused here with 403; {@link AdminResource}
  * names the scope in that error's message.
  *
- * Backed by controllers GlobalSettingController, SecurityPolicyController, SettingsActionConfirmationsController, SettingsCatalogController, SettingsFeaturesController, SettingsNoteParallelController, SettingsRegistryWriteController
- * (20 routes). Several controllers sharing one scope share one
+ * Backed by controllers GlobalSettingController, SecurityPolicyController, SettingsActionConfirmationsController, SettingsCatalogController, SettingsFeaturesController, SettingsNoteParallelController, SettingsRegistryWriteController, SettingsSummaryTriggerController
+ * (23 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -327,7 +330,10 @@ export class AdminSettingsResource extends AdminResource {
    *
    * `DELETE /api/v1/admin/settings/registry/{key}` — `SettingsRegistryWriteController.resetSetting`.
    */
-  resetSetting(key: string, options: AdminRequestOptions & { query?: { scope?: 'tenant' } } = {}): Promise<ResetRegistrySettingResponse> {
+  settingsRegistryWriteResetSetting(
+    key: string,
+    options: AdminRequestOptions & { query?: { scope?: 'tenant' } } = {},
+  ): Promise<ResetRegistrySettingResponse> {
     return this.request<ResetRegistrySettingResponse>({
       method: 'DELETE',
       path: `admin/settings/registry/${encodePathSegment(String(key))}`,
@@ -344,7 +350,7 @@ export class AdminSettingsResource extends AdminResource {
    *
    * `GET /api/v1/admin/settings/registry/{key}` — `SettingsRegistryWriteController.getSetting`.
    */
-  getSetting(
+  settingsRegistryWriteGetSetting(
     key: string,
     options: AdminRequestOptions & { query?: { departmentId?: string; doctorId?: string; scope?: 'system' | 'tenant'; tenantId?: string } } = {},
   ): Promise<EffectiveSettingResponse> {
@@ -364,10 +370,63 @@ export class AdminSettingsResource extends AdminResource {
    *
    * `PUT /api/v1/admin/settings/registry/{key}` — `SettingsRegistryWriteController.putSetting`.
    */
-  putSetting(key: string, body: WriteRegistrySettingRequest, options: AdminRequestOptions = {}): Promise<WriteRegistrySettingResponse> {
+  settingsRegistryWritePutSetting(
+    key: string,
+    body: WriteRegistrySettingRequest,
+    options: AdminRequestOptions = {},
+  ): Promise<WriteRegistrySettingResponse> {
     return this.request<WriteRegistrySettingResponse>({
       method: 'PUT',
       path: `admin/settings/registry/${encodePathSegment(String(key))}`,
+      body,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Reset the tenant's note-generation trigger to the platform default
+   *
+   * Idempotent: `removed: false` when the tenant had no override.
+   *
+   * `DELETE /api/v1/admin/settings/summary-trigger` — `SettingsSummaryTriggerController.resetSetting`.
+   */
+  settingsSummaryTriggerResetSetting(options: AdminRequestOptions = {}): Promise<ResetSummaryTriggerSettingResponse> {
+    return this.request<ResetSummaryTriggerSettingResponse>({
+      method: 'DELETE',
+      path: 'admin/settings/summary-trigger',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * The tenant's effective note-generation trigger
+   *
+   * Effective tenant value (tenant row, else platform default) with its source and the TENANT row version (the `ETag`).
+   *
+   * `GET /api/v1/admin/settings/summary-trigger` — `SettingsSummaryTriggerController.getSetting`.
+   */
+  settingsSummaryTriggerGetSetting(options: AdminRequestOptions = {}): Promise<SummaryTriggerSettingResponse> {
+    return this.request<SummaryTriggerSettingResponse>({
+      method: 'GET',
+      path: 'admin/settings/summary-trigger',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Set the tenant's note-generation trigger
+   *
+   * `manual` (the platform default): stopping a consultation only finalises the transcript; the note is requested with `POST consultations/:id/summary/async`. `auto_on_stop`: the note is written when recording stops. A department can override. A department-limited administrator is refused (403 `DEPARTMENT_ADMIN_SCOPE`).
+   *
+   * `PUT /api/v1/admin/settings/summary-trigger` — `SettingsSummaryTriggerController.putSetting`.
+   */
+  settingsSummaryTriggerPutSetting(body: PutSummaryTriggerSettingRequest, options: AdminRequestOptions = {}): Promise<SummaryTriggerSettingResponse> {
+    return this.request<SummaryTriggerSettingResponse>({
+      method: 'PUT',
+      path: 'admin/settings/summary-trigger',
       body,
       signal: options.signal,
       timeoutMs: options.timeoutMs,

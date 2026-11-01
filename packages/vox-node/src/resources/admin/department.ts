@@ -17,6 +17,7 @@ import type {
   PaginatedResponse,
   UpdateDepartmentPromptConfigRequest,
   UpdateDepartmentRequest,
+  UpdateDepartmentSummaryTriggerRequest,
 } from './schemas';
 
 /**
@@ -27,7 +28,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controller DepartmentController
- * (10 routes). Several controllers sharing one scope share one
+ * (11 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -143,6 +144,30 @@ export class AdminDepartmentResource extends AdminResource {
     return this.requestWithPrecondition<DepartmentResponse>({
       method: 'PATCH',
       path: `admin/departments/${encodePathSegment(String(id))}/prompt-config`,
+      body,
+      ifMatch: options.ifMatch,
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
+    });
+  }
+
+  /**
+   * Updating a DepartmentResponse by id (note generation trigger)
+   *
+   * Sets ONLY `summaryTrigger` (`MANUAL` | `AUTO_ON_STOP`; `null` clears the department's opinion so the tenant / platform value applies). The `If-Match` header is REQUIRED (412 on drift, 428 when missing).
+   *
+   * `PATCH /api/v1/admin/departments/{id}/summary-trigger` — `DepartmentController.updateSummaryTrigger`.
+   *
+   * Carries `@RequiresIfMatch()`: `options.ifMatch` is required by the type, so the 428 branch is unreachable. On drift the gateway answers 412 (`VersionConflictError.currentVersion`).
+   */
+  updateSummaryTrigger(
+    id: string,
+    body: UpdateDepartmentSummaryTriggerRequest,
+    options: AdminRequestOptions & { ifMatch: IfMatchPrecondition },
+  ): Promise<DepartmentResponse> {
+    return this.requestWithPrecondition<DepartmentResponse>({
+      method: 'PATCH',
+      path: `admin/departments/${encodePathSegment(String(id))}/summary-trigger`,
       body,
       ifMatch: options.ifMatch,
       signal: options.signal,
