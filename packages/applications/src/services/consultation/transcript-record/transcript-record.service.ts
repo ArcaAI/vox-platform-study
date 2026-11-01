@@ -33,8 +33,17 @@ import {
   metadataInForce,
   parseMetadataMarks,
   STREAM_SESSION_MARKS_KEY_PREFIX,
-  type MetadataSpan,
+  type StreamMetadataMarks,
+  wallWindowOf,
 } from '../../stt/streaming/stream-metadata-timeline';
+import { EffectiveSettingsService } from '../../settings-registry/effective-settings.service';
+import {
+  CONSULTATION_TRANSCRIPT_CROSS_MIC_DEDUP_DEFAULT,
+  CONSULTATION_TRANSCRIPT_CROSS_MIC_DEDUP_KEY,
+  type CrossMicDedupPolicy,
+  resolveCrossMicDedupPolicy,
+} from '../../settings-registry/descriptors/stt-capture-group.descriptors';
+import { mergeMicTimeline, type MicTimelineEntry } from './mic-timeline';
 import { stampContentCounters } from '../shared/contentCounters';
 import {
   ConsultationPipelineEvent,
@@ -148,6 +157,8 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
     // TASK-1101 (AC-4) — a pending MANUAL-mode stop completes to IDLE + TRANSCRIPT_READY. Unwired ⇒
     // the pre-1101 restore.
     @Optional() @Inject(ISummaryTriggerService) private readonly summaryTrigger?: Pick<ISummaryTriggerService, 'isManual'>,
+    // TASK-1100 (AC-8) — the tenant's `consultation.transcript.crossMicDedup`. Unwired ⇒ the default policy.
+    @Optional() @Inject(EffectiveSettingsService) private readonly effectiveSettings?: Pick<EffectiveSettingsService, 'resolveEffective'>,
   ) {
     super(eventEmitter, clsService, ResourceType.ContextItem);
   }
@@ -187,7 +198,11 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
 
     const { offsetMs, encounterSeq } = await this.sessionBinding(consultation, input.sttSessionId);
     // TASK-1100 AC-5 — read for EVERY batch now: a declaration wins over a diarization speaker (PB-3).
-    const declaredSpans = await this.declaredMicSpans(input.sttSessionId);
+    // The same one record carries a grouped session's capture identity and clock marks (AC-6/7).
+    const marks = await this.sessionMarks(input.sttSessionId);
+    const declaredSpans = marks.spans;
+    const capture = marks.capture;
+    const clock = marks.clock ?? [];
     const ciphertexts = await this.encryptTexts(fresh.map((s) => s.text));
     const runKey = sttStreamRunKey(input.sttSessionId);
 
@@ -200,7 +215,15 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
           declaredSpans.length > 0
             ? metadataInForce(clipSpansToWindow(declaredSpans, segment.startMs / 1000, segment.endMs / 1000, segment.endMs / 1000))
             : undefined;
-        const { speakerLabel, speakerRole } = resolveSpeakerAttribution({ metadata: declared, diarizerLabel: segment.speaker });
+        const { speakerLabel, speakerRole } = resolveSpeakerAttribution({
+          metadata: declared,
+          sessionRole: capture?.speakerRole,
+          diarizerLabel: segment.speaker,
+        });
+        // TASK-1100 — only a GROUPED session's segment carries the capture fields, so an ungrouped
+        // record is unchanged. The wall window orders the group's mics at rebuild (AC-7); the level
+        // picks which copy of a cross-mic duplicate is rendered (AC-8).
+        const wall = capture ? wallWindowOf(clock, segment.startMs / 1000, segment.endMs / 1000) : undefined;
         const entity = ContextItemFactory.CreateTranscriptSegment({
           tenantId: consultation.tenantId,
           consultationId: consultation.id,
@@ -220,6 +243,9 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
             utteranceIndex: segment.utteranceIndex,
             ...(segment.language ? { language: segment.language } : {}),
             ...(speakerRole ? { speakerRole } : {}),
+            ...(capture ? { captureGroupId: capture.captureGroupId, micId: capture.micId } : {}),
+            ...(wall ?? {}),
+            ...(capture && typeof segment.levelDbfs === 'number' && Number.isFinite(segment.levelDbfs) ? { levelDbfs: segment.levelDbfs } : {}),
           },
         });
         stampContentCounters(entity, segment.text);
@@ -263,22 +289,24 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
   }
 
   /**
-   * The session's declared microphones (`setMetadata({ mic_id, speaker_label })`), as the gateway
-   * persisted them. A segment the diarizer did not attribute takes the label in force over its
-   * audio. Empty — never a failure — when nothing was declared or the record cannot be read.
+   * The session's marks record as the gateway persisted it: the declared microphones
+   * (`setMetadata({ mic_id, speaker_label })`) and, for a capture-group member, its capture identity
+   * and clock marks (TASK-1100). EMPTY — never a failure — when nothing was recorded or the record
+   * cannot be read; the segment is then stored as an ungrouped one.
    */
-  private async declaredMicSpans(sttSessionId: string): Promise<MetadataSpan[]> {
-    if (!this.redisCache) return [];
+  private async sessionMarks(sttSessionId: string): Promise<StreamMetadataMarks> {
+    const empty: StreamMetadataMarks = { spans: [], audioSec: 0 };
+    if (!this.redisCache) return empty;
     try {
       const raw = await this.redisCache.get(`${STREAM_SESSION_MARKS_KEY_PREFIX}${sttSessionId}`);
-      return typeof raw === 'string' && raw.length > 0 ? parseMetadataMarks(JSON.parse(raw)).spans : [];
+      return typeof raw === 'string' && raw.length > 0 ? parseMetadataMarks(JSON.parse(raw)) : empty;
     } catch (error) {
       this.logger.warn({
         message: 'transcript_record.declared_mic_spans_unreadable',
         sttSessionId,
         error: error instanceof Error ? error.message : String(error),
       });
-      return [];
+      return empty;
     }
   }
 
@@ -721,9 +749,12 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
     if (segments.length === 0) return null;
 
     const texts = await this.segmentTexts(segments);
-    const content = this.render(segments, texts);
+    // TASK-1100 (AC-7/AC-8) — a capture group's mics in wall-clock order, cross-mic duplicates once.
+    // A consultation with no grouped segment comes back in `findSegments` order, untouched.
+    const merged = await this.mergeGroupedSegments(consultation, segments, texts);
+    const content = this.render(merged.segments, merged.texts);
     const segmentDigest = createHash('sha256')
-      .update(segments.map((s) => `${s.id}:${s.currentVersionNumber}`).join('|'))
+      .update(segments.map((s) => `${s.id}:${s.currentVersionNumber}`).join('|') + merged.digestSuffix)
       .digest('hex');
     const itemMeta = { ...(write.metaData?.sttRunKey ? { sttRunKey: write.metaData.sttRunKey } : {}), segmentDigest, segmentCount: segments.length };
     const encounterSeq =
@@ -776,6 +807,79 @@ export class TranscriptRecordService extends BaseService implements ITranscriptR
       },
     });
     return { item: saved, versionNumber: 1, segmentCount: segments.length, content, appended: true };
+  }
+
+  /**
+   * TASK-1100 — order and de-duplicate the segments for rendering ({@link mergeMicTimeline}), and keep
+   * each suppressed copy's `metaData.crossMicDuplicateOf` in step (set, changed or cleared; written only
+   * on a difference, so a rebuild with nothing new writes nothing). The suppressed copy stays stored.
+   * `digestSuffix` folds the dedup policy into the rebuild digest of a GROUPED consultation only, so a
+   * tenant changing the policy re-renders it while every ungrouped digest stays as it was.
+   */
+  private async mergeGroupedSegments(
+    consultation: ConsultationEntity,
+    segments: ContextItemEntity[],
+    texts: string[],
+  ): Promise<{ segments: ContextItemEntity[]; texts: string[]; digestSuffix: string }> {
+    const metaOf = (segment: ContextItemEntity) => (segment.metaData ?? {}) as Record<string, unknown>;
+    if (!segments.some((segment) => typeof metaOf(segment).captureGroupId === 'string')) return { segments, texts, digestSuffix: '' };
+
+    const finite = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+    const text = new Map(segments.map((segment, i) => [segment.id, texts[i]]));
+    const byId = new Map(segments.map((segment) => [segment.id, segment]));
+    const entries: Array<MicTimelineEntry & { segment: ContextItemEntity }> = segments.map((segment) => {
+      const meta = metaOf(segment);
+      return {
+        segment,
+        id: segment.id,
+        encounterSeq: segment.encounterSeq,
+        segmentSeq: segment.segmentSeq,
+        t0Ms: segment.t0Ms,
+        t1Ms: segment.t1Ms,
+        text: text.get(segment.id) ?? '',
+        ...(typeof meta.captureGroupId === 'string' ? { captureGroupId: meta.captureGroupId } : {}),
+        ...(typeof meta.micId === 'string' ? { micId: meta.micId } : {}),
+        ...(finite(meta.wallStartMs) !== undefined ? { wallStartMs: finite(meta.wallStartMs) } : {}),
+        ...(finite(meta.wallEndMs) !== undefined ? { wallEndMs: finite(meta.wallEndMs) } : {}),
+        ...(finite(meta.levelDbfs) !== undefined ? { levelDbfs: finite(meta.levelDbfs) } : {}),
+      };
+    });
+
+    const policy = await this.crossMicDedupPolicy(consultation.tenantId);
+    const { ordered, duplicateOf } = mergeMicTimeline(entries, policy);
+
+    for (const segment of segments) {
+      const keptId = duplicateOf.get(segment.id);
+      const kept = keptId ? byId.get(keptId) : undefined;
+      const want = kept ? { contextItemId: kept.id, segmentSeq: kept.segmentSeq ?? null } : undefined;
+      const meta = metaOf(segment);
+      if (JSON.stringify(meta.crossMicDuplicateOf) === JSON.stringify(want)) continue;
+      const { crossMicDuplicateOf: _previous, ...rest } = meta;
+      segment.metaData = want ? { ...rest, crossMicDuplicateOf: want } : rest;
+      await this.contextItemRepository.update(segment.id, segment);
+    }
+
+    return {
+      segments: ordered.map((entry) => entry.segment),
+      texts: ordered.map((entry) => entry.text),
+      digestSuffix: `|crossMicDedup:${policy.enabled}:${policy.overlapRatio}:${policy.similarity}`,
+    };
+  }
+
+  /** The tenant's `consultation.transcript.crossMicDedup` (tenant → SYSTEM → default). Never throws. */
+  private async crossMicDedupPolicy(tenantId: string): Promise<CrossMicDedupPolicy> {
+    if (!this.effectiveSettings) return { ...CONSULTATION_TRANSCRIPT_CROSS_MIC_DEDUP_DEFAULT };
+    try {
+      const resolved = await this.effectiveSettings.resolveEffective(CONSULTATION_TRANSCRIPT_CROSS_MIC_DEDUP_KEY, { tenantId });
+      return resolveCrossMicDedupPolicy(resolved.value);
+    } catch (error) {
+      this.logger.warn({
+        message: 'transcript_record.cross_mic_dedup_unresolved — using the default policy',
+        tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { ...CONSULTATION_TRANSCRIPT_CROSS_MIC_DEDUP_DEFAULT };
+    }
   }
 
   /** Plaintext of each segment's current version (decrypt-on-read first, one batch decrypt for the rest). */

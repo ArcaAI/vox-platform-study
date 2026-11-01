@@ -7,6 +7,8 @@ export interface IngestSegment {
   endMs: number;
   capturedAt: string;
   language?: string;
+  /** TASK-1100 — raw utterance level (dBFS, ≤ 0) from `apps/stt`; decides which cross-mic copy is kept. */
+  levelDbfs?: number;
 }
 
 export interface IngestSegmentsInput {

@@ -39,6 +39,8 @@
  * predates the first mark) without standing up a gateway.
  */
 
+import { isSpeakerRole, MIC_ID_PATTERN, type CaptureMember, type ClockMark } from '@arcaai/types';
+
 /**
  * One stretch of the session's audio during which a single metadata object was in force.
  *
@@ -78,6 +80,18 @@ export interface ClippedMetadataSpan {
 export interface StreamMetadataMarks {
   spans: MetadataSpan[];
   audioSec: number;
+  /**
+   * TASK-1100 (AC-6) — the session's audio-to-wall-clock map, oldest first, `audioSec`
+   * non-decreasing. Present only once a mark was placed, so an ungrouped session that never sent a
+   * `clock` frame persists exactly the record it persisted before.
+   */
+  clock?: ClockMark[];
+  /**
+   * TASK-1100 — the session's capture-group membership, frozen beside the marks so the transcript
+   * record (which reads only this key) can stamp an ingested segment with its group, mic and role.
+   * Present only for a grouped session.
+   */
+  capture?: CaptureMember;
 }
 
 /** Hard ceiling on ONE metadata object, in bytes of `JSON.stringify` output (UTF-8). */
@@ -260,7 +274,139 @@ export function parseMetadataMarks(raw: unknown): StreamMetadataMarks {
   }
 
   const audioSec = typeof raw.audioSec === 'number' && Number.isFinite(raw.audioSec) && raw.audioSec > 0 ? raw.audioSec : 0;
-  return { spans, audioSec: Math.max(audioSec, cursor) };
+  // TASK-1100 — the clock marks and the capture identity, read on the same TOTAL terms: a mark that
+  // is malformed or rewinds truncates the clock there; a malformed capture reads as "ungrouped".
+  const clock = parseClockMarks(raw.clock);
+  const capture = parseCaptureMember(raw.capture);
+  const clockCursor = clock.length > 0 ? clock[clock.length - 1].audioSec : 0;
+  return {
+    spans,
+    audioSec: Math.max(audioSec, cursor, clockCursor),
+    ...(clock.length > 0 ? { clock } : {}),
+    ...(capture ? { capture } : {}),
+  };
+}
+
+function parseClockMarks(raw: unknown): ClockMark[] {
+  if (!Array.isArray(raw)) return [];
+  const marks: ClockMark[] = [];
+  let cursor = 0;
+  for (const entry of raw) {
+    if (!isMetadataObject(entry)) break;
+    const { audioSec, wallMs, source } = entry as { audioSec?: unknown; wallMs?: unknown; source?: unknown };
+    if (typeof audioSec !== 'number' || !Number.isFinite(audioSec) || audioSec < cursor) break;
+    if (typeof wallMs !== 'number' || !Number.isFinite(wallMs)) break;
+    if (source !== 'client' && source !== 'gateway') break;
+    marks.push({ audioSec, wallMs, source });
+    cursor = audioSec;
+  }
+  return marks.slice(-MAX_CLOCK_MARKS);
+}
+
+function parseCaptureMember(raw: unknown): CaptureMember | undefined {
+  if (!isMetadataObject(raw)) return undefined;
+  const { captureGroupId, micId, speakerRole } = raw as { captureGroupId?: unknown; micId?: unknown; speakerRole?: unknown };
+  if (typeof captureGroupId !== 'string' || captureGroupId.length === 0) return undefined;
+  if (typeof micId !== 'string' || !MIC_ID_PATTERN.test(micId)) return undefined;
+  return { captureGroupId, micId, ...(isSpeakerRole(speakerRole) ? { speakerRole } : {}) };
+}
+
+// =============================================================================
+// TASK-1100 (AC-6, OD-6) — clock marks: the session's audio clock mapped to wall time
+// =============================================================================
+//
+// The audio clock above (bytes forwarded = samples the ASR fed) is exact WITHIN a session but says
+// nothing about WHEN that audio was captured, so it cannot interleave two microphones: each session
+// starts its clock at its own first byte and freezes it while paused. A clock mark pins one audio
+// offset to a wall instant. Two sources:
+//
+//  - `client` — the capture agent's `{type:'clock', captureMs}` frame: "the audio I send next was
+//    captured at `captureMs`". It travels IN BAND on the audio socket, so the offset it lands at is
+//    exact whatever the network did, and every mic of a group shares the agent's one clock. This is
+//    what meets US-22-AC2 (≤ 50 ms).
+//  - `gateway` — the fallback, the gateway's own receipt time of a grouped session's first byte and
+//    of the first byte after each resume. It carries each socket's network delay, so it orders mics
+//    only as well as their jitter allows.
+//
+// A mark orders the transcript; it never authorises anything (README R-3).
+
+/**
+ * Bound on a session's clock marks. A client sends one before its first audio, one per resume and
+ * optionally one per 10 s — a few hundred over a long consultation. Over the bound the OLDEST are
+ * dropped: they map audio whose segments were ingested long ago.
+ */
+export const MAX_CLOCK_MARKS = 1024;
+
+/** True when a client capture clock sits within `maxSkewMs` of the gateway's own clock (inclusive). */
+export function isClockWithinSkew(captureMs: number, nowMs: number, maxSkewMs: number): boolean {
+  return Number.isFinite(captureMs) && Number.isFinite(nowMs) && Math.abs(captureMs - nowMs) <= maxSkewMs;
+}
+
+/**
+ * Add `mark` to a session's clock marks.
+ *
+ *  - **Never rewind.** `audioSec` is clamped to the last mark's offset (the audio clock only grows;
+ *    a rebuilt session whose persisted offset lagged must not place a mark before the ones it holds).
+ *  - **Same offset.** A gateway mark never displaces a client mark there (the client clock is the one
+ *    every mic shares); any other mark at the same offset replaces the last one.
+ *  - **Bounded** at {@link MAX_CLOCK_MARKS}, oldest dropped.
+ *
+ * Returns THE SAME ARRAY when nothing changed (a non-finite mark, a gateway mark under a client
+ * one), so the caller writes nothing to Redis — the same identity contract as {@link setMetadataAt}.
+ */
+export function placeClockMark(marks: readonly ClockMark[], mark: ClockMark): ClockMark[] {
+  if (!Number.isFinite(mark.audioSec) || !Number.isFinite(mark.wallMs)) return marks as ClockMark[];
+  const last = marks.length > 0 ? marks[marks.length - 1] : undefined;
+  const audioSec = Math.max(mark.audioSec > 0 ? mark.audioSec : 0, last?.audioSec ?? 0);
+  const placed: ClockMark = { audioSec, wallMs: mark.wallMs, source: mark.source };
+  if (last && last.audioSec === audioSec) {
+    if (placed.source === 'gateway' && last.source === 'client') return marks as ClockMark[];
+    return [...marks.slice(0, -1), placed];
+  }
+  const next = [...marks, placed];
+  return next.length > MAX_CLOCK_MARKS ? next.slice(next.length - MAX_CLOCK_MARKS) : next;
+}
+
+/** The newest mark at or before `audioSec` (binary search; marks are offset-ordered). */
+function markAtOrBefore(marks: readonly ClockMark[], audioSec: number): ClockMark | undefined {
+  let lo = 0;
+  let hi = marks.length - 1;
+  let found: ClockMark | undefined;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (marks[mid].audioSec <= audioSec) {
+      found = marks[mid];
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return found;
+}
+
+/**
+ * Wall-clock epoch ms of the audio at session offset `audioSec`, extrapolated from the nearest mark
+ * at or before it; `undefined` before the first mark (nothing is invented for that stretch).
+ */
+export function wallTimeOf(marks: readonly ClockMark[], audioSec: number): number | undefined {
+  if (!Number.isFinite(audioSec)) return undefined;
+  const mark = markAtOrBefore(marks, audioSec);
+  return mark ? Math.round(mark.wallMs + (audioSec - mark.audioSec) * 1000) : undefined;
+}
+
+/**
+ * The wall-clock window of a segment `[startSec, endSec]`. BOTH bounds come from the mark at or
+ * before its START, so a mark that happens to fall inside the segment cannot stretch or shrink it.
+ */
+export function wallWindowOf(marks: readonly ClockMark[], startSec: number, endSec: number): { wallStartMs: number; wallEndMs: number } | undefined {
+  if (!Number.isFinite(startSec)) return undefined;
+  const mark = markAtOrBefore(marks, startSec);
+  if (!mark) return undefined;
+  const end = Number.isFinite(endSec) && endSec >= startSec ? endSec : startSec;
+  return {
+    wallStartMs: Math.round(mark.wallMs + (startSec - mark.audioSec) * 1000),
+    wallEndMs: Math.round(mark.wallMs + (end - mark.audioSec) * 1000),
+  };
 }
 
 /**

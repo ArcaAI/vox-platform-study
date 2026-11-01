@@ -630,6 +630,21 @@ export class InternalIngestSegment {
   @IsString()
   @IsOptional()
   language?: string;
+
+  /**
+   * TASK-1100 (AC-9) — the utterance's raw level, measured by `apps/stt` before normalization.
+   * The transcript record keeps the louder copy of a cross-microphone duplicate (AC-8).
+   */
+  @ApiPropertyOptional({
+    description: 'Raw utterance RMS level before normalization, in dBFS (0.1 resolution; silence is clamped to -120)',
+    minimum: -120,
+    maximum: 0,
+  })
+  @IsNumber({ allowNaN: false, allowInfinity: false })
+  @Min(-120)
+  @Max(0)
+  @IsOptional()
+  levelDbfs?: number;
 }
 
 /**
