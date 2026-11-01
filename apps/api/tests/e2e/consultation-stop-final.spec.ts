@@ -110,11 +110,19 @@ test.describe('TASK-1105 — stop is final (HTTP)', () => {
     const stoppedView = await read(request, id);
     const stoppedSeq = stoppedView.currentEncounterSeq ?? stoppedView.encounterSeq;
 
-    const reopened = await request.post('/api/v1/consultations/open', { headers: h(), data: { patientId } });
+    // A re-visit is a NEW encounter: it carries a new encounter reference (`metadata.externalRef`).
+    // Without one, open answers the existing visit and stages nothing (TASK-1094 / TASK-951 rules).
+    const reopened = await request.post('/api/v1/consultations/open', {
+      headers: h(),
+      data: { patientId, metadata: { externalRef: `revisit-${Date.now()}` } },
+    });
     expect([200, 201], `re-visit open: ${await reopened.text()}`).toContain(reopened.status());
     const revisit = await bodyOf(reopened);
     expect(revisit.id, 'the re-visit open answers the same consultation').toBe(id);
-    expect(revisit.encounterAppended).toBe(true);
+    // TASK-1094 OD-4 (final): opening never APPENDS an encounter; it STAGES the next one, and the
+    // first recording start appends its row. So `encounterAppended` is false here, and the staging
+    // is proven by the start below succeeding although stopIsFinal is on.
+    expect(revisit.encounterAppended).toBe(false);
 
     const started = await start(request, id);
     expect(started.status(), await started.text()).toBe(200);
