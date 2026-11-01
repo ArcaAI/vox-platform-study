@@ -59,6 +59,12 @@ export interface RunInspectorProps {
   /** Persisted pane sizes (per viewer, owned by the studio). */
   defaultLayout?: RunInspectorLayouts;
   onLayoutChange?: (group: 'vertical' | 'horizontal', layout: RunInspectorLayout) => void;
+  /**
+   * Render the inspector's own visually hidden "Run inspector" heading at this level, with the Log
+   * heading one level below, so a host needs no heading of its own. Omitted: no own heading and the
+   * Log heading stays an h3 (the host supplies the h2).
+   */
+  headingLevel?: 1 | 2 | 3 | 4 | 5;
   className?: string;
 }
 
@@ -129,6 +135,7 @@ export function RunInspector({
   connectionNames,
   defaultLayout,
   onLayoutChange,
+  headingLevel,
   className,
 }: RunInspectorProps) {
   const [ownSelection, setOwnSelection] = useState<string>('run');
@@ -138,6 +145,8 @@ export function RunInspector({
   // U-5): a remount would re-insert the region already holding its message (never announced) and
   // reset Pause. With no run its Pause control is not rendered (nothing to pause, nothing invisible
   // to focus).
+  const OwnHeading = headingLevel ? (`h${headingLevel}` as const) : null;
+  const ownHeading = OwnHeading ? <OwnHeading className="sr-only">Run inspector</OwnHeading> : null;
   const header = (
     <div className="flex items-start">
       {trace ? <RunHeader trace={trace} onStop={onStop} onRerun={onRerun} stopping={stopping} className="flex-1" /> : null}
@@ -148,6 +157,7 @@ export function RunInspector({
   if (!trace) {
     return (
       <section aria-label="Run inspector" data-slot="run-inspector" className={cn('flex h-full min-h-0 flex-col', className)}>
+        {ownHeading}
         {header}
         {loading ? (
           <InspectorSkeleton />
@@ -187,6 +197,7 @@ export function RunInspector({
 
   return (
     <section aria-label="Run inspector" data-slot="run-inspector" className={cn('flex h-full min-h-0 flex-col', className)}>
+      {ownHeading}
       {header}
 
       {connection === 'reconnecting' ? (
@@ -278,6 +289,7 @@ export function RunInspector({
               const nodeSpan = nodes.find((node) => node.nodeId === nodeId);
               if (nodeSpan) select(nodeSpan.id);
             }}
+            headingLevel={headingLevel ? ((headingLevel + 1) as 2 | 3 | 4 | 5 | 6) : 3}
             className="h-full"
           />
         </ResizablePanel>

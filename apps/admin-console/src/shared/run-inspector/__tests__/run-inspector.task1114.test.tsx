@@ -122,14 +122,30 @@ describe('RunInspector', () => {
     expect(within(legend).getByText('Failed attempt')).toBeTruthy();
   });
 
-  it('double-clicking a log row selects the span of its node (canvas ↔ log sync)', () => {
+  it('a log row\'s "Select step" selects the span of its node (canvas ↔ log sync)', () => {
     const onSelectSpan = vi.fn();
     const trace = foldRunTrace(events);
     const nodeSpan = Object.values(trace.spans).find((s) => s.kind === 'node' && s.nodeId === 'agent')!;
     renderWithProviders(<RunInspector trace={trace} onSelectSpan={onSelectSpan} />);
     const row = logRows().find((button) => button.textContent?.includes('model.response'))!;
-    fireEvent.doubleClick(row);
+    fireEvent.click(row);
+    fireEvent.click(screen.getByRole('button', { name: /Select step/ }));
     expect(onSelectSpan).toHaveBeenCalledWith(nodeSpan.id);
+  });
+
+  it('renders its own section heading at headingLevel, with the Log heading one level below (review U-minor)', () => {
+    renderWithProviders(<RunInspector trace={foldRunTrace(events)} headingLevel={2} />);
+    expect(screen.getByRole('heading', { name: 'Run inspector' }).tagName).toBe('H2');
+    expect(screen.getByRole('heading', { name: 'Log' }).tagName).toBe('H3');
+    cleanup();
+    renderWithProviders(<RunInspector trace={null} headingLevel={3} />);
+    expect(screen.getByRole('heading', { name: 'Run inspector' }).tagName).toBe('H3');
+  });
+
+  it('keeps today\'s headings when no headingLevel is given', () => {
+    renderWithProviders(<RunInspector trace={foldRunTrace(events)} />);
+    expect(screen.queryByRole('heading', { name: 'Run inspector' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Log' }).tagName).toBe('H3');
   });
 
   it('keeps one live region for its lifetime: a run that starts after the empty state is announced (review U-5)', () => {
