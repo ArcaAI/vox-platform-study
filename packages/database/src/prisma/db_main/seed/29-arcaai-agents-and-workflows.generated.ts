@@ -104,6 +104,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -1064,7 +1070,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "e04bec5a04d3fd1f0691fd06ff3393eded94536201c4b2b7ab23d13e9fbc65db"
+      "checksum": "5e5ab3b92b57b86afa37eb52b283128a117759313ce4887ebe8e3174466152f1"
     }
   },
   "ARCAAI:arcaai-surg-consultation": {
@@ -1158,6 +1164,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -2118,7 +2130,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "2f1f584e91dd4c197bd64d1fde0a310ad4f401d885358c687aab67a499bbd982"
+      "checksum": "b8a8f3877249e7d70b7c63f3d292c13cd77dbeb3e1a8e49fbb179aae0fc7db0d"
     }
   },
   "ARCAAI:arcaai-rheum-consultation": {
@@ -2212,6 +2224,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -3172,7 +3190,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "cc76d86b50646943f79769fc47f348ba98ff9a5ab6fabd7bbd460131564b4a89"
+      "checksum": "77737f09634ae62cb2eb822dfe703791290fb130e980bbadcddf9f3c9a589884"
     }
   },
   "ARCAAI:arcaai-neur-consultation": {
@@ -3266,6 +3284,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -4226,7 +4250,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "c9f9e5e646126c4a702947c50ead47f4f62608c241d51115b8ee2ba23d97633c"
+      "checksum": "e745ee6ee42a6f587a2748c8d5f3d876c45522074ab558ee93f457cd6dc28a8b"
     }
   },
   "ARCAAI:arcaai-orth-consultation": {
@@ -4320,6 +4344,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -5280,7 +5310,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "217b5e4298877207ad6fd7d965cfb476c28f6f5eb357d9a0c7f26bf1063dad79"
+      "checksum": "498b47c85394e12fa4d17a579bd829e9aa5ad2e19bfac5ca291a9f6142fb4880"
     }
   },
   "ARCAAI:arcaai-heme-consultation": {
@@ -5374,6 +5404,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -6334,7 +6370,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "3c3991572577dfbf100635845f9b24b0a2ca1ad2515fd9da632afd17b4fafae2"
+      "checksum": "19fd2fa84b17f5a063a29a6785860dc7cda4f028ec8a679371aeb017f67ae33c"
     }
   },
   "ARCAAI:arcaai-bren-consultation": {
@@ -6428,6 +6464,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -7388,7 +7430,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "897ccc3fd76bcd99c6bf948fb9ee2f1251cab1914f424038554cea0c87822499"
+      "checksum": "c49add003bc26f3db2c5b7d51db4345e323ab3bd1e9a5cec962d7951c5d2f387"
     }
   },
   "ARCAAI:arcaai-derm-consultation": {
@@ -7482,6 +7524,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -8442,7 +8490,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "aebb0fd37d2060f1ee65968e0d1a37fa06a4ced4713a19fb096a1cad7438b01c"
+      "checksum": "b4cda5ac60c4651f3b0211acb0dd0b6f1a242fa65c072f942eaf6130c0b33754"
     }
   },
   "ARCAAI:arcaai-diet-consultation": {
@@ -8536,6 +8584,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -9496,7 +9550,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "7976c5c677f75079393083e824d76339bd4ca2fe37d35e34beeb6630e7ff9ee5"
+      "checksum": "f640b15e4706dd6f877c570eb0c7bb3850a1291770448c55e7939a98cc85ea9a"
     }
   },
   "ARCAAI:arcaai-neph-consultation": {
@@ -9590,6 +9644,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -10550,7 +10610,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "ad1a6cdf86db2fd7c54be2f4bd0dfd4a202262c14cac242018df7e007e5945aa"
+      "checksum": "5ee7994d5fe99a431214d0f3b02c3e3bda067b81960c32214a4356e2079e9340"
     }
   },
   "ARCAAI:arcaai-sonc-consultation": {
@@ -10644,6 +10704,12 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
                               "new-visit",
                               "revisit"
                             ]
+                          },
+                          "patient_name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "The patient's display name as the client shows it."
                           }
                         },
                         "required": [
@@ -11604,7 +11670,7 @@ export const ARCAAI_GENERATED: Readonly<Record<string, GeneratedWorkflowBlob>> =
           "consultation"
         ]
       },
-      "checksum": "ed5012aed0b5475b3e4ae126ac93a65700ca1ca6606d7be8415cce1ffb3627ac"
+      "checksum": "d57fddd9c3646aa011dbb1dbb4974f433b75f7554ba6eba26ecbf5857174c6ee"
     }
   }
 };

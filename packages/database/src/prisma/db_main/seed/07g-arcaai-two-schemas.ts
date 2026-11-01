@@ -224,6 +224,11 @@ export const ARCAAI_CONSULTATION_SCRIBE_DEFINITION: Record<string, unknown> = {
           // "Dr. ANEESH SUGUNAN"); the note's "Prepared by". Optional: absent ⇒ no preparer is stated.
           consultant_name: { type: 'string', description: "The consultant's display name as the client shows it; the note's preparer." },
           visit_type: { type: 'string', enum: ['new-visit', 'revisit'] },
+          // TASK-1104 PB-2 — the patient's display name, OPTIONAL. The notification producer copies it into
+          // the Vault-encrypted inbox body when present; absent => ids only. The `patientDisplay:
+          // { field: 'patient_name' }` marker is NOT declared here: kind markers are validated against a closed
+          // key set and the grammar lands with TASK-1104 lane L2 (`context-schema-definition.ts`).
+          patient_name: { type: 'string', minLength: 1, maxLength: 200, description: "The patient's display name as the client shows it." },
         },
         required: ['doctor_id', 'event_id', 'department_code', 'visit_type'],
       },

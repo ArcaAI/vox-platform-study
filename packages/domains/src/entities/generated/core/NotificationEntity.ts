@@ -22,6 +22,12 @@ export interface INotificationEntity extends IBaseTaggedEntity {
   keyVersion?: number | null;
   type: Enums.NotificationType;
   read: boolean;
+  // TASK-1104 inbox fields. subjectType/subjectId are an FK-less, non-PHI pointer; dedupeKey makes a producer write idempotent.
+  category: Enums.NotificationCategory;
+  readAt?: Date | null;
+  dedupeKey?: string | null;
+  subjectType?: string | null;
+  subjectId?: string | null;
   resourceSubscriptionId?: string | null;
   ResourceSubscription?: Entities.ResourceSubscriptionEntity | null;
   targetUserId: string;
@@ -39,8 +45,16 @@ export class NotificationEntity extends BaseTaggedEntity {
   private _keyVersion?: INotificationEntity['keyVersion'];
   private _type: INotificationEntity['type'];
   private _read: INotificationEntity['read'];
+  private _category: INotificationEntity['category'];
+  private _readAt?: INotificationEntity['readAt'];
+  private _dedupeKey?: INotificationEntity['dedupeKey'];
+  private _subjectType?: INotificationEntity['subjectType'];
+  private _subjectId?: INotificationEntity['subjectId'];
   private _resourceSubscriptionId?: INotificationEntity['resourceSubscriptionId'];
   private _ResourceSubscription?: INotificationEntity['ResourceSubscription'];
+  // `IBaseEntity.metaData` is not wired on BaseEntity; held locally (as AiModelEntity does) so the
+  // non-secret structured inbox payload `metaData.data` round-trips to the `_metadata` column.
+  private _metaData?: INotificationEntity['metaData'];
   private _targetUserId: INotificationEntity['targetUserId'];
   private _TargetUser: INotificationEntity['TargetUser'];
 
@@ -56,8 +70,14 @@ export class NotificationEntity extends BaseTaggedEntity {
     this._keyVersion = init.keyVersion;
     this._type = init.type;
     this._read = init.read;
+    this._category = init.category;
+    this._readAt = init.readAt;
+    this._dedupeKey = init.dedupeKey;
+    this._subjectType = init.subjectType;
+    this._subjectId = init.subjectId;
     this._resourceSubscriptionId = init.resourceSubscriptionId;
     this._ResourceSubscription = init.ResourceSubscription;
+    this._metaData = init.metaData;
     this._targetUserId = init.targetUserId;
     this._TargetUser = init.TargetUser;
   }
@@ -152,6 +172,46 @@ export class NotificationEntity extends BaseTaggedEntity {
     this.setProperty('read', value);
   }
 
+  get category(): INotificationEntity['category'] {
+    return this._category;
+  }
+
+  set category(value: INotificationEntity['category']) {
+    this.setProperty('category', value);
+  }
+
+  get readAt(): INotificationEntity['readAt'] {
+    return this._readAt;
+  }
+
+  set readAt(value: INotificationEntity['readAt']) {
+    this.setProperty('readAt', value);
+  }
+
+  get dedupeKey(): INotificationEntity['dedupeKey'] {
+    return this._dedupeKey;
+  }
+
+  set dedupeKey(value: INotificationEntity['dedupeKey']) {
+    this.setProperty('dedupeKey', value);
+  }
+
+  get subjectType(): INotificationEntity['subjectType'] {
+    return this._subjectType;
+  }
+
+  set subjectType(value: INotificationEntity['subjectType']) {
+    this.setProperty('subjectType', value);
+  }
+
+  get subjectId(): INotificationEntity['subjectId'] {
+    return this._subjectId;
+  }
+
+  set subjectId(value: INotificationEntity['subjectId']) {
+    this.setProperty('subjectId', value);
+  }
+
   get resourceSubscriptionId(): INotificationEntity['resourceSubscriptionId'] {
     return this._resourceSubscriptionId;
   }
@@ -166,6 +226,14 @@ export class NotificationEntity extends BaseTaggedEntity {
 
   set ResourceSubscription(value: INotificationEntity['ResourceSubscription']) {
     this.setProperty('ResourceSubscription', value);
+  }
+
+  get metaData(): INotificationEntity['metaData'] {
+    return this._metaData;
+  }
+
+  set metaData(value: INotificationEntity['metaData']) {
+    this.setProperty('metaData', value);
   }
 
   get targetUserId(): INotificationEntity['targetUserId'] {
@@ -200,6 +268,9 @@ export class NotificationEntity extends BaseTaggedEntity {
     }
     if (typeof this._read !== 'boolean') {
       throw new BusinessException('Notification read must be a boolean.');
+    }
+    if (!Object.values(Enums.NotificationCategory).includes(this._category)) {
+      throw new BusinessException(`Notification category is invalid: ${String(this._category)}.`);
     }
     if (!this._targetUserId || this._targetUserId.trim().length === 0) {
       throw new BusinessException('Notification targetUserId is required.');

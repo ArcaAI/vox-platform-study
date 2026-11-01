@@ -14,6 +14,12 @@ export interface CreateNotificationProps extends BaseEntityFactoryCreateProps {
   messageContent?: INotificationEntity['messageContent'];
   type: INotificationEntity['type'];
   read: INotificationEntity['read'];
+  category?: INotificationEntity['category'];
+  readAt?: INotificationEntity['readAt'];
+  dedupeKey?: INotificationEntity['dedupeKey'];
+  subjectType?: INotificationEntity['subjectType'];
+  subjectId?: INotificationEntity['subjectId'];
+  metaData?: INotificationEntity['metaData'];
   resourceSubscriptionId?: INotificationEntity['resourceSubscriptionId'];
   ResourceSubscription?: INotificationEntity['ResourceSubscription'];
   targetUserId: INotificationEntity['targetUserId'];
@@ -48,6 +54,12 @@ export class NotificationFactory {
       messageContent: props.messageContent ?? null,
       type: props.type,
       read: props.read,
+      category: props.category ?? Enums.NotificationCategory.GENERAL,
+      readAt: props.readAt ?? null,
+      dedupeKey: props.dedupeKey ?? null,
+      subjectType: props.subjectType ?? null,
+      subjectId: props.subjectId ?? null,
+      metaData: props.metaData ?? undefined,
       resourceSubscriptionId: props.resourceSubscriptionId ?? '',
       ResourceSubscription: props.ResourceSubscription ?? null,
       targetUserId: props.targetUserId,
