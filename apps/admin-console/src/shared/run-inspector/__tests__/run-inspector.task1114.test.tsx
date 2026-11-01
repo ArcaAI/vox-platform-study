@@ -120,6 +120,16 @@ describe('RunInspector', () => {
     expect(within(legend).getByText('Failed attempt')).toBeTruthy();
   });
 
+  it('double-clicking a log row selects the span of its node (canvas ↔ log sync)', () => {
+    const onSelectSpan = vi.fn();
+    const trace = foldRunTrace(events);
+    const nodeSpan = Object.values(trace.spans).find((s) => s.kind === 'node' && s.nodeId === 'agent')!;
+    renderWithProviders(<RunInspector trace={trace} onSelectSpan={onSelectSpan} />);
+    const row = logRows().find((button) => button.textContent?.includes('model.response'))!;
+    fireEvent.doubleClick(row);
+    expect(onSelectSpan).toHaveBeenCalledWith(nodeSpan.id);
+  });
+
   it('has no axe violations in either theme', async () => {
     const { container } = renderWithProviders(<RunInspector trace={foldRunTrace(events)} onRerun={() => {}} />);
     expect(await axe(container)).toHaveNoViolations();

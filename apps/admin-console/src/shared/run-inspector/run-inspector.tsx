@@ -264,7 +264,14 @@ export function RunInspector({
         </ResizablePanel>
         <ResizableHandle withHandle aria-label="Resize log" />
         <ResizablePanel id="log" defaultSize={defaultLayout?.vertical?.log ?? 35} minSize={12} className="min-h-0">
-          <LogConsole trace={trace} className="h-full" />
+          <LogConsole
+            trace={trace}
+            onSelectNode={(nodeId) => {
+              const nodeSpan = nodes.find((node) => node.nodeId === nodeId);
+              if (nodeSpan) select(nodeSpan.id);
+            }}
+            className="h-full"
+          />
         </ResizablePanel>
       </ResizablePanelGroup>
     </section>
