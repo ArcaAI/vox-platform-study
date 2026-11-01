@@ -7,7 +7,7 @@ import type { AuditLog, GlobalSetting, Media, Notification, Role, Tag, Tenant, U
 // code-generated from the same Prisma schema as the model types above, so the
 // members can never drift from the database enums (and the application layer
 // keeps its no-runtime-`@arcaai/database` convention).
-import { AuditAction, NotificationType, ResourceStatusType, ResourceType, TenantPlan, ValueType } from '@arcaai/domains';
+import { AuditAction, NotificationCategory, NotificationType, ResourceStatusType, ResourceType, TenantPlan, ValueType } from '@arcaai/domains';
 
 /**
  * Model-aware filter-value coercion.
@@ -232,6 +232,8 @@ export const NOTIFICATION_FILTER_FIELD_TYPES = {
   read: 'boolean',
   keyVersion: 'number',
   type: enumFilterSpec(NotificationType),
+  category: enumFilterSpec(NotificationCategory),
+  readAt: 'date',
   resourceStatus: enumFilterSpec(ResourceStatusType),
   resourceStatusUpdatedAt: 'date',
   createdAt: 'date',
