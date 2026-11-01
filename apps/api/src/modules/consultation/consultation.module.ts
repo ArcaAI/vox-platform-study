@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { TenantOwnedResourceModule } from '../../common/tenant-owned-resource.module';
 import {
   ConsultationAttachmentServiceModule,
   ConsultationFeedbackServiceModule,
@@ -77,6 +78,8 @@ import { GuardrailNoticeController } from '../guardrail-notice/guardrail-notice.
 @Module({
   imports: [
     TenantLockModule,
+    // TASK-1100: StreamSessionTenantBindingService (capture-group membership) for a grouped start.
+    TenantOwnedResourceModule,
     ConsultationServiceModule,
     ContextServiceModule,
     ConsultationJobServiceModule,
