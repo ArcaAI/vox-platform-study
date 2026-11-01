@@ -4879,6 +4879,10 @@
       },
       "CaptureStateResponse": {
         "properties": {
+          "captureGroupId": {
+            "description": "TASK-1100 — the capture group the sessions of a `start { sessionIds }` share. Absent on a single-session start.",
+            "type": "string"
+          },
           "consultationId": {
             "type": "string"
           },
@@ -4915,6 +4919,13 @@
           "sessionId": {
             "description": "The STT streaming session bound by this start, echoed.",
             "type": "string"
+          },
+          "sessionIds": {
+            "description": "TASK-1100 — the capture-group member sessions bound by a `start { sessionIds }`, echoed. Absent on a single-session start.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "status": {
             "description": "Lifecycle status. Without the `X-Hope-Lifecycle: 2` request header it is answered in the previous vocabulary (PAUSED reads RECORDING, STOPPED reads DRAINING / DRAFT_PENDING_SENSORS / PENDING_REVIEW, APPROVED reads SIGNED); `lifecycle.status` always carries the current value.",
@@ -32508,6 +32519,10 @@
       },
       "StopResultResponse": {
         "properties": {
+          "captureGroupId": {
+            "description": "TASK-1100 — the capture group the sessions of a `start { sessionIds }` share. Absent on a single-session start.",
+            "type": "string"
+          },
           "consultationId": {
             "type": "string"
           },
@@ -32547,6 +32562,13 @@
           "sessionId": {
             "description": "The STT streaming session bound by this start, echoed.",
             "type": "string"
+          },
+          "sessionIds": {
+            "description": "TASK-1100 — the capture-group member sessions bound by a `start { sessionIds }`, echoed. Absent on a single-session start.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "status": {
             "description": "Lifecycle status. Without the `X-Hope-Lifecycle: 2` request header it is answered in the previous vocabulary (PAUSED reads RECORDING, STOPPED reads DRAINING / DRAFT_PENDING_SENSORS / PENDING_REVIEW, APPROVED reads SIGNED); `lifecycle.status` always carries the current value.",
