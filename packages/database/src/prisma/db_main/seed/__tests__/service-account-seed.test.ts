@@ -136,6 +136,9 @@ const SVC_SCOPE_IMPLICATIONS: Readonly<Record<string, ReadonlyArray<readonly [ac
     ['execute', 'ConsultationWorkflow'],
     ['create', 'WorkflowRun'],
   ],
+  // TASK-1104 — the clinician notification inbox plane (list/unread-count/stream = read, mark-read = update).
+  'svc:notification:inbox:read': [['read', 'Notification']],
+  'svc:notification:inbox:write': [['update', 'Notification']],
 };
 
 /**

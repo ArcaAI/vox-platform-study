@@ -87,6 +87,7 @@ export * from './NotificationRepository';
 export * from './PasswordResetTokenRepository';
 // Sibling that patches NotificationRepository.prototype.
 export * from './NotificationRepository.encryption';
+export * from './NotificationRepository.inbox';
 export * from './PermissionRepository';
 export * from './PlanEntitlementRepository';
 export * from './PromptTemplateRepository';

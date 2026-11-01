@@ -16,7 +16,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { NotificationEntity, INotificationEntity } from '../generated/core/NotificationEntity';
-import { NotificationType, ResourceStatusType } from '../../enums';
+import { NotificationCategory, NotificationType, ResourceStatusType } from '../../enums';
 
 function createValidInit(overrides: Partial<INotificationEntity> = {}): INotificationEntity {
   return {
@@ -28,6 +28,11 @@ function createValidInit(overrides: Partial<INotificationEntity> = {}): INotific
     messageContent: null,
     type: NotificationType.STANDARD,
     read: false,
+    category: NotificationCategory.GENERAL,
+    readAt: null,
+    dedupeKey: null,
+    subjectType: null,
+    subjectId: null,
     resourceSubscriptionId: null,
     ResourceSubscription: null,
     targetUserId: '60000000-0000-0000-0000-000000000001',
@@ -165,5 +170,26 @@ describe('NotificationEntity.validate()', () => {
 
       expect(() => entity.validate()).toThrow('Notification resourceSubscriptionId must not be empty when provided');
     });
+  });
+});
+
+describe('NotificationEntity.validate() — TASK-1104 category', () => {
+  it('accepts every NotificationCategory member', () => {
+    for (const category of Object.values(NotificationCategory)) {
+      expect(() => new NotificationEntity(createValidInit({ category })).validate()).not.toThrow();
+    }
+  });
+
+  it('rejects an unknown category', () => {
+    const entity = new NotificationEntity(createValidInit({ category: 'BOGUS' as NotificationCategory }));
+    expect(() => entity.validate()).toThrow(/category/i);
+  });
+
+  it('exposes readAt, dedupeKey, subjectType and subjectId with setters that track changes', () => {
+    const entity = new NotificationEntity(createValidInit({ dedupeKey: 'k', subjectType: 'Consultation', subjectId: 'c1' }));
+    expect([entity.dedupeKey, entity.subjectType, entity.subjectId, entity.readAt]).toEqual(['k', 'Consultation', 'c1', null]);
+    const at = new Date('2026-01-02T00:00:00Z');
+    entity.readAt = at;
+    expect(entity.readAt).toBe(at);
   });
 });

@@ -254,6 +254,12 @@ export const ARCAAI_TENANT_ADMIN_SVC_SCOPES = [
   //
   // It does NOT reach a clinician's profile: the personal DNA controller stays JWT-only.
   'svc:dna-writing-style:ingest', // → create:DnaWritingStyleReport
+  // TASK-1104 — the clinician NOTIFICATION INBOX plane. A back-office integration (ALaaS) lists,
+  // counts, marks read and streams a NAMED clinician's notifications. `manage:Notification` is held
+  // by TENANT_ADMIN, so the derivation rule above still admits both. Renamespaced from the API-key
+  // scopes `notification:inbox:read|write`.
+  'svc:notification:inbox:read', // → read:Notification
+  'svc:notification:inbox:write', // → update:Notification
 ] as const;
 
 /**

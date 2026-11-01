@@ -211,6 +211,34 @@ export class ContextItemRepository extends Repository<ContextItemEntity, Context
   }
 
   /**
+   * TASK-1104 — the `contextSchemaVersionId` of the NEWEST ENABLED context item the consultation carries
+   * that records one, or `null`.
+   *
+   * It names the context-schema VERSION the client opened the consultation against, which is where the
+   * notification producer reads the `patientDisplay` binding from. Tenant-scoped explicitly (the producer
+   * runs under a worker session, not a request). Answers `null` rather than throwing, like
+   * {@link findLatestByKindKey}: the caller is best-effort enrichment, never a reason to fail a lifecycle event.
+   */
+  async findLatestContextSchemaVersionId(consultationId: string, tenantId: string, tx?: unknown): Promise<string | null> {
+    try {
+      const delegate = tx ? (tx as Record<string, any>)[(this as any)._modelName] : (this as any).db;
+      const row = await delegate.findFirst({
+        where: {
+          consultationId,
+          tenantId,
+          contextSchemaVersionId: { not: null },
+          resourceStatus: ResourceStatusType.ENABLED,
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: { contextSchemaVersionId: true },
+      });
+      return row?.contextSchemaVersionId ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Find worknotes for a consultation
    */
   async findWorknotes(consultationId: string): Promise<ContextItemEntity[]> {
