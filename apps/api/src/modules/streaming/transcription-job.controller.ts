@@ -9,6 +9,7 @@ import {
   AsrLanguageCapabilityService,
   Authorize,
   BATCH_TRANSCRIPTION_DEFAULTS,
+  CAPTURE_GROUP_MAX_MICROPHONES_CEILING,
   BatchTranscriptionLimitsService,
   CreateBatchJobRequest,
   CreateJobRequest,
@@ -18,16 +19,27 @@ import {
   ITenantBucketService,
   IUserRoleAssignmentService,
   JobIdempotencyService,
+  LifecycleBadRequestCode,
+  lifecycleBadRequest,
   jsonSchemaValueProblems,
   requestedLanguageMode,
   resolveEffectiveLanguageMode,
   resolveSttReconnectPolicy,
+  STT_CAPTURE_GROUP_MAX_MICROPHONES_DEFAULT,
+  STT_CAPTURE_GROUP_MAX_MICROPHONES_KEY,
   StreamingSessionService,
   TenantSettingsService,
   TranscriptionJobService,
   TranscriptionRealtimeService,
 } from '@arcaai/applications';
-import type { AsrSessionWarning, LanguageModeSource, ResolvedAsrJobSelection, ResolvedAsrSession, ResolvedAsrSpec } from '@arcaai/applications';
+import type {
+  AsrSessionWarning,
+  LanguageModeSource,
+  ResolvedAsrJobSelection,
+  ResolvedAsrSession,
+  ResolvedAsrSpec,
+  SpeakerRole,
+} from '@arcaai/applications';
 import { TenantBucketPurpose } from '@arcaai/domains';
 import type { Response } from 'express';
 import { createHash } from 'node:crypto';
@@ -67,7 +79,7 @@ import { ApiBearerAuth, ApiConsumes, ApiHeader, ApiOperation, ApiParam, ApiQuery
 import { ClsService } from 'nestjs-cls';
 import { Observable } from 'rxjs';
 import { uuidv7 } from 'uuidv7';
-import { StreamSessionTenantBindingService, TenantOwnedResource } from '../../common';
+import { STREAM_SESSION_TENANT_DEFAULT_TTL_SECONDS, StreamSessionTenantBindingService, TenantOwnedResource } from '../../common';
 import {
   ALLOWED_AUDIO_MIMES,
   AGENT_SLUG_PATTERN,
@@ -986,6 +998,9 @@ export class TranscriptionJobController {
     // TASK-933 — resolved ONCE, up front, and used by all three writes below. Resolving it here
     // also means an ownerless caller is refused BEFORE any STT or bucket I/O runs.
     const ownerId = this.resolveStreamOwnerId();
+    // TASK-1100 (AC-1, OD-5) — the capture-group declaration is judged BEFORE any quota, resolution
+    // or STT I/O, so a refused member costs nothing and leaves nothing upstream.
+    const capture = await this.assertCaptureGroupDeclaration(body, tenantId, ownerId);
     const sampleRate = body.sampleRate ?? 16000;
     // TASK-951 R2 — the session's creation instant. Taken HERE, once, so the value the client is
     // told, the value stored on the binding, and the value every transcript echoes are the same
@@ -1087,6 +1102,9 @@ export class TranscriptionJobController {
       ...(body.startOn ? { startOn: body.startOn } : {}),
       // Dual-/multi-mic source count for STT usage repricing.
       ...(body.channelCount !== undefined ? { channelCount: body.channelCount } : {}),
+      // TASK-1100 OD-5 — metering only: the service stamps the group on THIS session's own usage
+      // row and never forwards it to apps/stt. `channelCount` stays as sent (a member is one mic).
+      ...(capture ? { captureGroupId: capture.captureGroupId, micId: capture.micId } : {}),
     } as Parameters<StreamingSessionService['createSession']>[0];
 
     const result = await this.sessionService.createSession(sessionPayload);
@@ -1129,7 +1147,14 @@ export class TranscriptionJobController {
       // The binding records the OWNING USER as well as the tenant: a live
       // session belongs to one clinician, and every gate downstream (ticket
       // mint, refresh-ticket, WS handshake, close/switch) compares against it.
-      this.streamSessionTenantBinding.bind(result.sessionId, tenantId, ownerId),
+      // TASK-1100 — a grouped session records its membership so a group's active members can be
+      // listed (tenant-scoped); an ungrouped call is exactly today's three-argument bind.
+      capture
+        ? this.streamSessionTenantBinding.bind(result.sessionId, tenantId, ownerId, STREAM_SESSION_TENANT_DEFAULT_TTL_SECONDS, {
+            ...capture,
+            consultationId: body.consultationId,
+          })
+        : this.streamSessionTenantBinding.bind(result.sessionId, tenantId, ownerId),
       // TASK-951 R2 — the echo rides on the SAME meta record the gateway already reads once at
       // handshake, so the WS path costs no extra Redis round trip and cannot see a context that
       // disagrees with the sampleRate it was negotiated with.
@@ -1145,6 +1170,10 @@ export class TranscriptionJobController {
         // TASK-1004 — the create-time language receipt, frozen beside the sampleRate so the WS
         // handshake's ONE meta read also gives `ready` its receipt.
         ...(result.languageResolution ? { languageResolution: result.languageResolution } : {}),
+        // TASK-1100 — frozen beside the sampleRate for the gateway's one handshake read. The role
+        // also rides an UNGROUPED session (AC-5 precedence applies to it too).
+        ...(capture ? { captureGroupId: capture.captureGroupId, micId: capture.micId } : {}),
+        ...(body.speakerRole ? { speakerRole: body.speakerRole } : {}),
       }),
     ]);
 
@@ -1185,6 +1214,9 @@ export class TranscriptionJobController {
       // the first utterance.
       ...(context ? { context } : {}),
       sessionEpochMs,
+      // TASK-1100 — the declaration, echoed; absent when none was sent.
+      ...(capture ? { captureGroupId: capture.captureGroupId, micId: capture.micId } : {}),
+      ...(body.speakerRole ? { speakerRole: body.speakerRole } : {}),
       // TASK-1004 — what the session was asked for and what its serving engine applied.
       ...(result.languageResolution ? { languageResolution: result.languageResolution } : {}),
       // TASK-1048 — optional stages switched off instead of refusing the session (owner rule 3:
@@ -1194,6 +1226,64 @@ export class TranscriptionJobController {
       // sizes the resume grace window with.
       ...(this.tenantSettings ? { reconnectPolicy: resolveSttReconnectPolicy(this.tenantSettings, tenantId).policy } : {}),
     };
+  }
+
+  /**
+   * TASK-1100 (AC-1, OD-5) — the capture-group half of the create gate. Returns the normalized
+   * `{ captureGroupId, micId, speakerRole? }`, or `null` for an ungrouped request.
+   *
+   *  - `captureGroupId` and `micId` travel together, and only on a consultation session.
+   *  - The group is one tenant (the member index is keyed by tenant), one consultation and one
+   *    caller: a live member bound elsewhere refuses the join, so a colleague who learns a group id
+   *    can neither add to nor probe it.
+   *  - A `micId` is unique among the group's ACTIVE members.
+   *  - The group never outgrows the tenant's `stt.captureGroup.maxMicrophones` (tenant → SYSTEM →
+   *    code default 3; a stored value outside 1..4 serves the default, never an outage).
+   *
+   * Check-then-write, not atomic: two simultaneous creates can both pass the size check. The
+   * entitlement's `maxConcurrentSessions` remains the hard bound.
+   */
+  private async assertCaptureGroupDeclaration(
+    body: CreateStreamSessionRequest,
+    tenantId: string,
+    ownerId: string,
+  ): Promise<{ captureGroupId: string; micId: string; speakerRole?: SpeakerRole } | null> {
+    const { captureGroupId, micId } = body;
+    if (!captureGroupId && !micId) return null;
+    if (!captureGroupId || !micId) {
+      throw lifecycleBadRequest(LifecycleBadRequestCode.CAPTURE_GROUP_INVALID, 'captureGroupId and micId must be sent together.');
+    }
+    if (body.workflowSlug || !body.consultationId) {
+      throw lifecycleBadRequest(
+        LifecycleBadRequestCode.CAPTURE_GROUP_INVALID,
+        'A capture group belongs to a consultation: send consultationId (a standalone workflow session cannot join a group).',
+      );
+    }
+    const members = await this.streamSessionTenantBinding.listGroupMembers(tenantId, captureGroupId);
+    if (members.some((m) => m.consultationId !== body.consultationId || m.userId !== ownerId)) {
+      throw lifecycleBadRequest(
+        LifecycleBadRequestCode.CAPTURE_GROUP_INVALID,
+        'This capture group is already bound to another consultation or caller.',
+      );
+    }
+    if (members.some((m) => m.micId === micId)) {
+      throw lifecycleBadRequest(LifecycleBadRequestCode.CAPTURE_GROUP_INVALID, `micId '${micId}' is already live in this capture group.`, { micId });
+    }
+    const max = this.resolveCaptureGroupMaxMicrophones(tenantId);
+    if (members.length + 1 > max) {
+      throw lifecycleBadRequest(LifecycleBadRequestCode.CAPTURE_GROUP_TOO_LARGE, `A capture group holds at most ${max} microphones.`, {
+        max,
+        requested: members.length + 1,
+      });
+    }
+    return { captureGroupId, micId, ...(body.speakerRole ? { speakerRole: body.speakerRole } : {}) };
+  }
+
+  private resolveCaptureGroupMaxMicrophones(tenantId: string): number {
+    const value = this.tenantSettings?.resolve<unknown>(STT_CAPTURE_GROUP_MAX_MICROPHONES_KEY, tenantId).value;
+    return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= CAPTURE_GROUP_MAX_MICROPHONES_CEILING
+      ? value
+      : STT_CAPTURE_GROUP_MAX_MICROPHONES_DEFAULT;
   }
 
   /**

@@ -139,6 +139,8 @@ describe('validateUsageAttributes — the allow-list', () => {
         // vocabularies (see `dna-vocabulary.task974.test.ts`).
         'origin',
         'credentialClass',
+        // TASK-1100 OD-5 — the capture group of a grouped STT member session.
+        'captureGroupId',
       ].sort(),
     );
   });

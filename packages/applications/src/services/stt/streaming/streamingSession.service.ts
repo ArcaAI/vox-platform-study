@@ -71,10 +71,25 @@ function languageResolutionOf(data: unknown): { languageResolution?: LanguageRes
  * `removeSession`, so putting emission here — rather than duplicating it per
  * caller — guarantees they all flow through the same path.
  */
+/**
+ * TASK-1100 (OD-5) — the capture-group membership a session was created with. NEVER sent to
+ * `apps/stt`: it only decides what the session's own usage row is stamped with at teardown.
+ */
+interface CaptureDeclaration {
+  captureGroupId?: string;
+  micId?: string;
+}
+
 @Injectable()
 export class StreamingSessionService implements IStreamingSessionService {
   private readonly logger = new Logger(StreamingSessionService.name);
   private readonly sttBaseUrl: string;
+  /**
+   * TASK-1100 — sessionId → captureGroupId for sessions THIS process opened, consumed at teardown.
+   * The job row is the durable carrier (a teardown on another process reads it there); this is the
+   * in-process fallback so the stamp does not depend on the row write having succeeded.
+   */
+  private readonly captureGroupBySession = new Map<string, string>();
 
   constructor(
     private readonly httpService: HttpService,
@@ -175,6 +190,7 @@ export class StreamingSessionService implements IStreamingSessionService {
    */
   private async recordStreamJobOpen(dto: CreateStreamingSessionRequest): Promise<void> {
     if (!this.transcriptionJobService) return;
+    const capture = dto as CreateStreamingSessionRequest & CaptureDeclaration;
     try {
       await this.transcriptionJobService.createForStreamSession({
         tenantId: dto.tenantId,
@@ -186,7 +202,9 @@ export class StreamingSessionService implements IStreamingSessionService {
         agentVersionId: dto.resolvedSpec?.agent?.versionId ?? null,
         resolvedSpec: dto.resolvedSpec ?? null,
         userId: dto.userId ?? null,
-      });
+        // TASK-1100 — carried for the job row; the row is where a teardown on another process reads it.
+        ...(capture.captureGroupId ? { captureGroupId: capture.captureGroupId, micId: capture.micId } : {}),
+      } as Parameters<TranscriptionJobService['createForStreamSession']>[0]);
     } catch (error) {
       this.logger.warn({
         message: 'stt.stream.job_row_open_failed — the session is live but has no TranscriptionJob row; it will be absent from the job list',
@@ -422,6 +440,8 @@ export class StreamingSessionService implements IStreamingSessionService {
       // fast teardown could look for it), but it cannot throw: see
       // `recordStreamJobOpen`.
       await this.recordStreamJobOpen(dto);
+      const declared = (dto as CreateStreamingSessionRequest & CaptureDeclaration).captureGroupId;
+      if (declared) this.captureGroupBySession.set(dto.sessionId, declared);
 
       return {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -618,7 +638,12 @@ export class StreamingSessionService implements IStreamingSessionService {
       // `resolvedSpec`, which is the only thing that can turn a per-segment
       // engine name into the ASR model the usage row has always stamped `null`.
       const closed = await this.closeStreamJob(summary);
-      await this.emitStreamingUsage(summary, interrupted, closed?.resolvedSpec ?? null);
+      await this.emitStreamingUsage(
+        summary,
+        interrupted,
+        closed?.resolvedSpec ?? null,
+        (closed as (CompletedStreamSessionJob & CaptureDeclaration) | null)?.captureGroupId ?? null,
+      );
       return;
     }
 
@@ -690,7 +715,16 @@ export class StreamingSessionService implements IStreamingSessionService {
    * ordinal is the engine's first-appearance position in a session, never a
    * counter minted at emission time.
    */
-  private async emitStreamingUsage(summary: StreamingSessionTeardownSummary, interrupted: boolean, resolvedSpec: unknown = null): Promise<void> {
+  private async emitStreamingUsage(
+    summary: StreamingSessionTeardownSummary,
+    interrupted: boolean,
+    resolvedSpec: unknown = null,
+    rowCaptureGroupId: string | null = null,
+  ): Promise<void> {
+    // TASK-1100 OD-5 — the job row's value wins (it is durable); the in-process map covers a row
+    // that was never written. Consumed either way so the map cannot grow with finished sessions.
+    const captureGroupId = rowCaptureGroupId ?? this.captureGroupBySession.get(summary.session_id) ?? null;
+    this.captureGroupBySession.delete(summary.session_id);
     if (!this.usageLedgerService) {
       return;
     }
@@ -743,6 +777,9 @@ export class StreamingSessionService implements IStreamingSessionService {
             channelCount: summary.channel_count ?? 1,
             streamKind: 'ws',
             interrupted,
+            // TASK-1100 OD-5 — present ONLY for a grouped member, so an ungrouped row is
+            // byte-identical to today. `micId` is a device label and is not on the allow-list.
+            ...(captureGroupId ? { captureGroupId } : {}),
             // TASK-957 F-8 — WHY. Not read from the teardown summary: the
             // streaming plane has ONE entrance, the consultation SDK's live
             // socket, and no agent route streams (`POST /agents/:slug/
@@ -819,6 +856,11 @@ export class StreamingSessionService implements IStreamingSessionService {
     // ledger key is unchanged, so a push-back racing a late DELETE is a no-op
     // rather than a second row or a second bill.
     const closed = await this.closeStreamJob(summary);
-    await this.emitStreamingUsage(summary, interrupted, closed?.resolvedSpec ?? null);
+    await this.emitStreamingUsage(
+      summary,
+      interrupted,
+      closed?.resolvedSpec ?? null,
+      (closed as (CompletedStreamSessionJob & CaptureDeclaration) | null)?.captureGroupId ?? null,
+    );
   }
 }

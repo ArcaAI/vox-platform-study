@@ -232,6 +232,9 @@ export const USAGE_ATTRIBUTE_KEYS = {
   // TASK-974 §9.2 — the DNA plane's two dimensions.
   origin: 'string',
   credentialClass: 'string',
+  // TASK-1100 OD-5 — the capture group (a platform id) a member session's STT row belongs to.
+  // `micId` is a device label and is deliberately NOT declared.
+  captureGroupId: 'string',
 } as const satisfies Record<string, UsageAttributeType>;
 
 /** The typed attribute bag emitters build. */
@@ -282,6 +285,8 @@ export interface UsageAttributes {
   origin?: UsageOrigin | null;
   /** Closed vocabulary, ENFORCED — see {@link USAGE_CREDENTIAL_CLASSES}. */
   credentialClass?: UsageCredentialClass | null;
+  /** TASK-1100 — the capture group a grouped STT member session belongs to. Opaque id. */
+  captureGroupId?: string | null;
 }
 
 /**

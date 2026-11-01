@@ -51,15 +51,25 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import {
   IRedisCacheService,
+  isSpeakerRole,
   languageResolutionFromWire,
   parseMetadataMarks,
   STREAM_SESSION_MARKS_KEY_PREFIX,
   type LanguageResolution,
+  type SpeakerRole,
   type StreamMetadataMarks,
 } from '@arcaai/applications';
 
 export const STREAM_SESSION_TENANT_KEY_PREFIX = 'stream-session-tenant:';
 export const STREAM_SESSION_TENANT_DEFAULT_TTL_SECONDS = 24 * 60 * 60; // 24h
+
+/**
+ * TASK-1100 — index of a capture group's member sessions: a Redis SET of sessionIds under
+ * `stream-session-group:<tenantId>:<captureGroupId>`. The TENANT is part of the key, so a group id
+ * presented by another tenant is a different (empty) group and can never reveal or join this one.
+ * Members are pruned lazily on read when their binding has expired; `clear()` removes them eagerly.
+ */
+export const STREAM_SESSION_GROUP_KEY_PREFIX = 'stream-session-group:';
 
 /**
  * Sibling key carrying gateway-relevant session meta: the negotiated audio
@@ -140,6 +150,23 @@ export interface StreamSessionMeta {
    * session created before TASK-1004, or when STT answered none.
    */
   languageResolution?: LanguageResolution;
+  /**
+   * TASK-1100 — the capture-group declaration (`captureGroupId` + `micId`, optional `speakerRole`),
+   * frozen here beside the sampleRate so the WS handshake's ONE meta read also carries it. Never
+   * forwarded to `apps/stt`. Absent for an ungrouped session.
+   */
+  captureGroupId?: string;
+  micId?: string;
+  speakerRole?: SpeakerRole;
+}
+
+/** TASK-1100 — what a session declared about its place in a capture group. */
+export interface CaptureBindingInput {
+  captureGroupId: string;
+  micId: string;
+  speakerRole?: SpeakerRole;
+  /** The consultation the group is bound to: one group = one tenant AND one consultation. */
+  consultationId?: string;
 }
 
 /**
@@ -151,6 +178,21 @@ export interface StreamSessionMeta {
 export interface StreamSessionBinding {
   tenantId: string;
   userId: string | null;
+  /** TASK-1100 — present only for a session that declared a capture group. */
+  captureGroupId?: string;
+  micId?: string;
+  speakerRole?: SpeakerRole;
+  consultationId?: string;
+}
+
+/** TASK-1100 — one active member of a capture group. */
+export interface StreamSessionGroupMember {
+  sessionId: string;
+  userId: string | null;
+  captureGroupId: string;
+  micId: string;
+  speakerRole?: SpeakerRole;
+  consultationId?: string;
 }
 
 @Injectable()
@@ -169,12 +211,58 @@ export class StreamSessionTenantBindingService {
     tenantId: string,
     userId: string | null = null,
     ttlSeconds: number = STREAM_SESSION_TENANT_DEFAULT_TTL_SECONDS,
+    capture?: CaptureBindingInput,
   ): Promise<void> {
     if (!this.isValidSessionId(sessionId) || !tenantId) {
       return;
     }
-    const payload: StreamSessionBinding = { tenantId, userId: userId && userId.length > 0 ? userId : null };
+    const payload: StreamSessionBinding = {
+      tenantId,
+      userId: userId && userId.length > 0 ? userId : null,
+      // TASK-1100 — spread only for a grouped session, so an ungrouped record stays byte-identical.
+      ...(capture
+        ? {
+            captureGroupId: capture.captureGroupId,
+            micId: capture.micId,
+            ...(capture.speakerRole ? { speakerRole: capture.speakerRole } : {}),
+            ...(capture.consultationId ? { consultationId: capture.consultationId } : {}),
+          }
+        : {}),
+    };
     await this.cache.setex(this.key(sessionId), Math.max(1, Math.floor(ttlSeconds)), JSON.stringify(payload));
+    if (capture) {
+      await this.cache.sadd(this.groupKey(tenantId, capture.captureGroupId), sessionId);
+    }
+  }
+
+  /**
+   * TASK-1100 — the ACTIVE member sessions of a capture group, scoped to `tenantId` (a group id
+   * from another tenant is simply empty). A member whose binding has expired or been cleared is
+   * pruned from the index and not returned. Order is not significant.
+   */
+  async listGroupMembers(tenantId: string, captureGroupId: string): Promise<StreamSessionGroupMember[]> {
+    if (!tenantId || typeof captureGroupId !== 'string' || captureGroupId.trim().length === 0) {
+      return [];
+    }
+    const key = this.groupKey(tenantId, captureGroupId);
+    const sessionIds = await this.cache.smembers(key);
+    const members: StreamSessionGroupMember[] = [];
+    for (const sessionId of sessionIds) {
+      const binding = await this.lookupBinding(sessionId);
+      if (!binding || binding.tenantId !== tenantId || binding.captureGroupId !== captureGroupId || !binding.micId) {
+        await this.cache.srem(key, sessionId);
+        continue;
+      }
+      members.push({
+        sessionId,
+        userId: binding.userId,
+        captureGroupId,
+        micId: binding.micId,
+        ...(binding.speakerRole ? { speakerRole: binding.speakerRole } : {}),
+        ...(binding.consultationId ? { consultationId: binding.consultationId } : {}),
+      });
+    }
+    return members;
   }
 
   /**
@@ -211,9 +299,19 @@ export class StreamSessionTenantBindingService {
       if (typeof parsed?.tenantId !== 'string' || parsed.tenantId.length === 0) {
         return null;
       }
+      const grouped =
+        typeof parsed.captureGroupId === 'string' && parsed.captureGroupId.length > 0 && typeof parsed.micId === 'string' && parsed.micId.length > 0;
       return {
         tenantId: parsed.tenantId,
         userId: typeof parsed.userId === 'string' && parsed.userId.length > 0 ? parsed.userId : null,
+        ...(grouped
+          ? {
+              captureGroupId: parsed.captureGroupId,
+              micId: parsed.micId,
+              ...(isSpeakerRole(parsed.speakerRole) ? { speakerRole: parsed.speakerRole } : {}),
+              ...(typeof parsed.consultationId === 'string' && parsed.consultationId.length > 0 ? { consultationId: parsed.consultationId } : {}),
+            }
+          : {}),
       };
     } catch {
       // Corrupt record — treated as absent.
@@ -269,8 +367,16 @@ export class StreamSessionTenantBindingService {
         // TASK-1004 — read on the same terms again: a record without one (or with a malformed one)
         // is "no receipt", never a failed handshake.
         const languageResolution = parsed.languageResolution ? languageResolutionFromWire(parsed.languageResolution) : null;
+        // TASK-1100 — same terms again: a malformed declaration is "ungrouped", never a failed handshake.
+        const grouped =
+          typeof parsed.captureGroupId === 'string' &&
+          parsed.captureGroupId.length > 0 &&
+          typeof parsed.micId === 'string' &&
+          parsed.micId.length > 0;
         return {
           sampleRate: parsed.sampleRate,
+          ...(grouped ? { captureGroupId: parsed.captureGroupId, micId: parsed.micId } : {}),
+          ...(isSpeakerRole(parsed.speakerRole) ? { speakerRole: parsed.speakerRole } : {}),
           ...(context ? { context } : {}),
           ...(sessionEpochMs != null ? { sessionEpochMs } : {}),
           ...(metadataSchema ? { metadataSchema } : {}),
@@ -336,6 +442,10 @@ export class StreamSessionTenantBindingService {
       const binding = await this.lookupBinding(sessionId);
       if (binding) {
         await this.cache.setex(this.finalizedKey(sessionId), STREAM_SESSION_FINALIZED_TTL_SECONDS, JSON.stringify(binding));
+        // TASK-1100 — leave the group's index with the live binding.
+        if (binding.captureGroupId) {
+          await this.cache.srem(this.groupKey(binding.tenantId, binding.captureGroupId), sessionId);
+        }
       }
       await this.cache.del(this.key(sessionId));
     } catch (err) {
@@ -355,6 +465,10 @@ export class StreamSessionTenantBindingService {
 
   private key(sessionId: string): string {
     return `${STREAM_SESSION_TENANT_KEY_PREFIX}${sessionId}`;
+  }
+
+  private groupKey(tenantId: string, captureGroupId: string): string {
+    return `${STREAM_SESSION_GROUP_KEY_PREFIX}${tenantId}:${captureGroupId}`;
   }
 
   private metaKey(sessionId: string): string {
