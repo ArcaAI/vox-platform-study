@@ -80,6 +80,13 @@ function useNarrowContainer(rem: number): [(node: HTMLElement | null) => (() => 
 /** An open popup layer (Select listbox, menu, dialog, popover) owns the keys pressed inside it. */
 const POPUP_SELECTOR = '[role="listbox"], [role="menu"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]';
 
+/**
+ * The panel's own wrapper is `overflow: auto` (react-resizable-panels). Each pane scrolls inside its
+ * own ScrollArea / the inspector, so the wrapper must not scroll too: a second, unfocusable scroll
+ * container is a WCAG 2.1.1 failure (axe `scrollable-region-focusable`).
+ */
+const PANE_STYLE = { overflow: 'hidden' } as const;
+
 /** Apple platforms show ⌘, everyone else Ctrl. The server render (and hydration) says ⌘. */
 function isApplePlatform(): boolean {
   const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
@@ -441,10 +448,16 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
           }}
           className={stacked ? 'h-[84rem] rounded-lg border' : 'min-h-0 flex-1 rounded-lg border'}
         >
-          <ResizablePanel id="config" defaultSize={layout.panes?.config ?? 28} minSize={18} className="min-w-0">
-            <section aria-label="Configuration" className="flex h-full min-h-0 flex-col">
+          <ResizablePanel id="config" defaultSize={layout.panes?.config ?? 28} minSize={18} className="flex min-w-0 flex-col" style={PANE_STYLE}>
+            <section aria-label="Configuration" className="flex min-h-0 flex-1 flex-col">
               <h2 className="border-b px-3 py-2 text-sm font-medium">Configuration</h2>
-              <ScrollArea className="min-h-0 flex-1">
+              {/* A published version is read-only: the pane can scroll with nothing focusable in it, so
+                  the scroller itself takes focus (WCAG 2.1.1, axe `scrollable-region-focusable`). */}
+              <div
+                tabIndex={0}
+                aria-label="Configuration details"
+                className="focus-visible:ring-ring min-h-0 flex-1 overflow-y-auto outline-hidden focus-visible:ring-[3px]"
+              >
                 <div className="flex flex-col gap-4 p-3">
                   <ConfigPane
                     viewed={viewedRow}
@@ -457,12 +470,12 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
                     }}
                   />
                 </div>
-              </ScrollArea>
+              </div>
             </section>
           </ResizablePanel>
           <ResizableHandle withHandle aria-label="Resize the configuration pane" />
-          <ResizablePanel id="test" defaultSize={layout.panes?.test ?? 32} minSize={20} className="min-w-0">
-            <section aria-label="Test" className="flex h-full min-h-0 flex-col">
+          <ResizablePanel id="test" defaultSize={layout.panes?.test ?? 32} minSize={20} className="flex min-w-0 flex-col" style={PANE_STYLE}>
+            <section aria-label="Test" className="flex min-h-0 flex-1 flex-col">
               <h2 className="border-b px-3 py-2 text-sm font-medium">Test input and output</h2>
               <ScrollArea className="min-h-0 flex-1">
                 <div className="flex flex-col gap-3 p-3">
@@ -493,7 +506,7 @@ function AgentStudioBody({ agentRef }: AgentStudioScreenProps) {
             </section>
           </ResizablePanel>
           <ResizableHandle withHandle aria-label="Resize the run inspector" />
-          <ResizablePanel id="inspector" defaultSize={layout.panes?.inspector ?? 40} minSize={25} className="flex min-w-0 flex-col">
+          <ResizablePanel id="inspector" defaultSize={layout.panes?.inspector ?? 40} minSize={25} className="flex min-w-0 flex-col" style={PANE_STYLE}>
             {traceSource === 'live' && live.streamError ? (
               <Alert variant="destructive" className="rounded-none border-x-0 border-t-0">
                 <IconPlugConnectedX aria-hidden />

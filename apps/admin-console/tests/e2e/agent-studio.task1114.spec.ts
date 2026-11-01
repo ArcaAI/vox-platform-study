@@ -27,7 +27,10 @@ async function firstSlug(page: Page, rowText: string): Promise<string | null> {
   await page.goto(GRID_URL);
   await expect(page.getByRole('heading', { level: 1, name: 'Agents' })).toBeVisible();
   const grid = page.getByRole('grid', { name: 'Agents' });
-  const row = grid.locator('[data-slot="data-grid-row"]').filter({ hasText: rowText }).first();
+  const rows = grid.locator('[data-slot="data-grid-row"]');
+  // `count()` does not wait: let the grid settle (a row, or its empty state) before deciding to skip.
+  await expect(rows.first().or(grid.getByText(/No agents/).first())).toBeVisible();
+  const row = rows.filter({ hasText: rowText }).first();
   if ((await row.count()) === 0) return null;
   await row.click();
   const drawer = page.getByRole('dialog');
@@ -45,8 +48,8 @@ async function openStudio(page: Page, slug: string) {
 
 test.describe('agent studio — TASK-1114', () => {
   test('the drawer’s Test run tab links to the studio, which shows the three panes', async ({ page }) => {
-    const slug = await firstSlug(page, 'Draft');
-    test.skip(!slug, 'no seeded agent with an open draft');
+    const slug = await firstSlug(page, 'Text generation');
+    test.skip(!slug, 'no seeded text-generation agent');
     await page.getByRole('dialog').getByRole('link', { name: /Open in Studio/ }).click();
     await expect(page).toHaveURL(new RegExp(`/agents/${slug}/studio$`));
     await expect(page.getByRole('region', { name: 'Configuration' })).toBeVisible();
@@ -94,8 +97,8 @@ test.describe('agent studio — TASK-1114', () => {
 
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`has no WCAG 2.2 AA violations (${colorScheme})`, async ({ page }) => {
-      const slug = await firstSlug(page, 'Draft');
-      test.skip(!slug, 'no seeded agent with an open draft');
+      const slug = await firstSlug(page, 'Text generation');
+      test.skip(!slug, 'no seeded text-generation agent');
       await page.emulateMedia({ colorScheme });
       await openStudio(page, slug!);
       await expectNoA11yViolations(page);
