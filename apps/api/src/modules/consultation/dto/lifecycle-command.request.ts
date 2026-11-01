@@ -56,6 +56,22 @@ export class StartConsultationRequest {
   @MaxLength(64, { each: true })
   @Matches(PLATFORM_ID_PATTERN, { each: true, message: 'each sessionIds entry must be a 36-character hyphenated hex id' })
   sessionIds?: string[];
+
+  /**
+   * TASK-1105 (OD-5, AC-4) — take the exclusive capture over from a different live holder. Read
+   * only while the tenant's `consultation.capture.exclusive` is on; any caller that may write the
+   * consultation may take over, and the takeover is audited.
+   */
+  @ApiPropertyOptional({
+    description:
+      "Take the capture over from another live session (only meaningful while the tenant's exclusive capture setting " +
+      '`consultation.capture.exclusive` is on). Without it, a start while another session holds the capture is 409 ' +
+      '`CONSULTATION_CAPTURE_HELD`. The previous session is finalized (nothing is lost) and its socket closes 4409 `CAPTURE_TAKEN_OVER`. Audited.',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  takeover?: boolean;
 }
 
 /**

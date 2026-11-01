@@ -63,6 +63,9 @@ import {
   lifecycleBadRequest,
   type StartCaptureGroup,
   type StartLiveDocumentationParams,
+  // TASK-1105 — the exclusive capture lock: the credential principal and GET :id `capture`.
+  type CapturePrincipal,
+  ConsultationDtoMapper,
   IConsultationEncounterService,
   IConsultationEncounterServiceToken,
   EncounterResponse,
@@ -146,6 +149,7 @@ import { ConsentPurpose, ResourceType } from '@arcaai/domains';
 import type { RequestWithAuth } from '../../types/request-with-auth';
 import {
   ApproveConsultationRequest,
+  CaptureHeldConflictResponse,
   CaptureStateResponse,
   CloseConsultationRequest,
   ConsultationRecordingResponse,
@@ -521,6 +525,25 @@ export class ConsultationController {
     const serviceAccountId = this.getServiceAccountId();
     if (serviceAccountId) return { credentialClass: 'service-account', principalId: serviceAccountId };
     return { credentialClass: 'jwt', principalId: this.cls.get('user')?.id ?? '' };
+  }
+
+  /**
+   * TASK-1105 (OD-4, AC-11) — the CREDENTIAL principal of the exclusive capture lock, read off the
+   * request exactly as {@link callerOf} does: a service account, else the API key's own id (never
+   * its bound user), else the JWT user. So a service account acting for clinician X and X's own JWT
+   * are different holders. No request (the in-process path) ⇒ `undefined`, and the lifecycle reads
+   * the principal from CLS as it always has.
+   */
+  private capturePrincipalOf(req: RequestWithAuth | undefined): CapturePrincipal | undefined {
+    if (!req) return undefined;
+    const { credentialClass, principalId } = this.callerOf(req);
+    return principalId ? { credentialClass, principalId } : undefined;
+  }
+
+  /** TASK-1105 — the `start` options of the capture lock; empty when nothing was asked (AC-1, byte for byte). */
+  private captureLockOptions(req: RequestWithAuth | undefined, takeover?: boolean): { takeover?: boolean; capturePrincipal?: CapturePrincipal } {
+    const capturePrincipal = this.capturePrincipalOf(req);
+    return { ...(takeover !== undefined ? { takeover } : {}), ...(capturePrincipal ? { capturePrincipal } : {}) };
   }
 
   /**
@@ -931,11 +954,35 @@ export class ConsultationController {
   @ApiResponse({ status: 404, description: 'Consultation not found' })
   @RequiredScopes('consultation:session:read')
   @RequiredSvcScopes('svc:consultation:session:read')
-  async getById(@Param('id') id: string): Promise<ConsultationResponse> {
+  async getById(@Param('id') id: string, @Req() req?: RequestWithAuth): Promise<ConsultationResponse> {
     await this.verifyConsultationAccess(id);
-    const result = await this.consultationService.getByIdWithRelations(id);
+    const [result, capture] = await Promise.all([this.consultationService.getByIdWithRelations(id), this.captureViewOf(id, req)]);
     if (!result) throw new NotFoundException(`Consultation ${id} not found`);
-    return result;
+    return ConsultationDtoMapper.withCapture(result, capture);
+  }
+
+  /**
+   * TASK-1105 (AC-9) — `capture` of `GET :id`, read for the caller's credential (`heldByCaller`).
+   * Advisory: an unwired lifecycle, exclusive capture off, or a failed read leaves the key absent —
+   * the record itself is never refused for it. Runs only after `verifyConsultationAccess`, so a
+   * cross-tenant id is 404 before any holder is computed (AC-11).
+   */
+  private async captureViewOf(
+    id: string,
+    req: RequestWithAuth | undefined,
+  ): Promise<Awaited<ReturnType<IConsultationLifecycleService['captureView']>>> {
+    if (!this.lifecycleService) return undefined;
+    const capturePrincipal = this.capturePrincipalOf(req);
+    try {
+      return await this.lifecycleService.captureView(id, capturePrincipal ? { capturePrincipal } : {});
+    } catch (error) {
+      this.logger.warn({
+        message: 'Capture view unreadable — GET consultation answered without `capture`',
+        consultationId: id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }
   }
 
   // ─── TASK-1102 — personalization reads (AC-14) ─────────────────────
@@ -1208,14 +1255,23 @@ export class ConsultationController {
   @ApiResponse({
     status: 409,
     description:
-      '`CONSULTATION_NOT_RECORDABLE` — APPROVED or closed (reopen it, or open a new consultation); `STT_SESSION_NOT_ACTIVE` — the named STT session is no longer live; `CONSULTATION_TRANSITION_ILLEGAL`.',
+      '`CONSULTATION_NOT_RECORDABLE` — APPROVED or closed (reopen it, or open a new consultation); `STT_SESSION_NOT_ACTIVE` — the named STT session is no longer live; `CONSULTATION_TRANSITION_ILLEGAL`. ' +
+      "TASK-1105, only while the tenant opted in: `CONSULTATION_CAPTURE_HELD` (`consultation.capture.exclusive`) — another live session holds the capture; the body's `holder` names no session or person; retry with `takeover: true` to take it over. " +
+      '`CONSULTATION_STOP_FINAL` (`consultation.capture.stopIsFinal`) — the consultation is STOPPED with no staged next encounter; `open` it again for a new encounter, or `reopen` it. Nothing is written by either refusal.',
+    type: CaptureHeldConflictResponse,
   })
   // AUTH-NOTE: the same gate as `recording/start` — the AI_DOCUMENTATION consent checkpoint and
   // the session write scope; ownership (owner doctor, `manage:Consultation`, or a tenant-bound
   // service account) is imperative in `verifyConsultationOwnership`.
   @RequiresConsent(ConsentPurpose.AI_DOCUMENTATION)
   @RequiredSvcScopes('svc:consultation:session:write')
-  async start(@Param('id') id: string, @Body() request: StartConsultationRequest | undefined): Promise<CaptureStateResponse> {
+  async start(
+    @Param('id') id: string,
+    @Body() request: StartConsultationRequest | undefined,
+    @Req() req?: RequestWithAuth,
+  ): Promise<CaptureStateResponse> {
+    // TASK-1105 — `takeover` (OD-5) and the credential principal (OD-4) for the exclusive capture lock.
+    const captureLock = this.captureLockOptions(req, request?.takeover);
     const sessionIds = request?.sessionIds;
     if (sessionIds !== undefined) {
       if (request?.sessionId !== undefined) {
@@ -1231,6 +1287,7 @@ export class ConsultationController {
           sttSessionIds: sessionIds,
           ...(captureGroup ? { captureGroup } : {}),
           supersedeByDurableBinding,
+          ...captureLock,
         });
         return { result, captureGroup };
       });
@@ -1242,6 +1299,7 @@ export class ConsultationController {
         sttSessionId: sessionId,
         supersedeByDurableBinding,
         ...(captureGroup ? { captureGroup } : {}),
+        ...captureLock,
       });
       return { result, captureGroup };
     });
@@ -1730,7 +1788,13 @@ export class ConsultationController {
   // stages named in flow.
   @RequiresConsent(ConsentPurpose.AI_DOCUMENTATION)
   @RequiredSvcScopes('svc:consultation:session:write')
-  async startRecording(@Param('id') id: string, @Body() request: StartRecordingRequest): Promise<RecordingStateResponse> {
+  async startRecording(
+    @Param('id') id: string,
+    @Body() request: StartRecordingRequest,
+    @Req() req?: RequestWithAuth,
+  ): Promise<RecordingStateResponse> {
+    // TASK-1105 — the principal only: the deprecated alias carries no `takeover`.
+    const captureLock = this.captureLockOptions(req);
     const sessionId = request?.sessionId;
     const consultation = await this.beginLiveCapture(id, sessionId ? [sessionId] : [], async (supersedeByDurableBinding) => {
       const captureGroup = sessionId ? await this.groupOfSession(id, sessionId) : undefined;
@@ -1738,6 +1802,7 @@ export class ConsultationController {
         sttSessionId: sessionId,
         supersedeByDurableBinding,
         ...(captureGroup ? { captureGroup } : {}),
+        ...captureLock,
       });
       return { result, captureGroup };
     });
