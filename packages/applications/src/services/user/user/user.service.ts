@@ -16,6 +16,7 @@ import {
   UserDepartmentFactory,
   UserDepartmentRepository,
   CoreDatabaseService,
+  SYSTEM_TENANT_ID,
 } from '@arcaai/domains';
 import { InternalServerErrorException, ArgumentInvalidException, NotFoundException } from '@arcaai/exceptions';
 import { IUserService, UserExportEnrichment } from './IUserService';
@@ -123,10 +124,38 @@ export class UserService extends BaseService implements IUserService {
    * True when the active request user carries the `SUPER_ADMIN` role. Mirrors
    * `UserRoleAssignmentService.isSuperAdmin()` — a missing CLS context or role
    * list resolves to `false`, so the strictest branch applies by default.
+   *
+   * Always `false` for a machine principal, even a platform account whose persisted
+   * `superAdmin` flag is in `principal.roles`, or with the elevated `user` session tenant
+   * onboarding sets beside it: granting a role is a human super-admin action.
    */
   private isSuperAdmin(): boolean {
+    if (this.isMachinePrincipal()) {
+      return false;
+    }
     const roles = this.requestUser?.roles;
     return Array.isArray(roles) && roles.includes(SUPER_ADMIN_ROLE);
+  }
+
+  /**
+   * True when a service account or an API key made this request. Each sits on its own CLS key,
+   * and a service account (or an unbound key) leaves `user` empty, so `requestUser` alone cannot
+   * tell it apart from a system/bootstrap path with no principal.
+   */
+  private isMachinePrincipal(): boolean {
+    return Boolean(this.requestServiceAccount ?? this.clsService.get('apiKey'));
+  }
+
+  /**
+   * A machine principal creates users only inside a customer tenant. In this flow any tenant means
+   * a role assignment, and `PolicyEngine` loads a SYSTEM row in EVERY tenant, so SYSTEM is not "its
+   * own tenant" even when it is the working tenant of a platform account that named none.
+   */
+  private assertMachineWorkingTenant(): void {
+    const tenantId = this.tenantId;
+    if (!tenantId || tenantId === SYSTEM_TENANT_ID) {
+      throw new ForbiddenException('A machine principal may create users only inside a tenant');
+    }
   }
 
   /**
@@ -168,6 +197,11 @@ export class UserService extends BaseService implements IUserService {
    * their role assignment.
    */
   private async assertTenantMembershipSupplied(request: CreateUserRequest): Promise<void> {
+    const isMachine = this.isMachinePrincipal();
+    if (isMachine) {
+      this.assertMachineWorkingTenant();
+    }
+
     if (!this.tenantId) return;
 
     const { roleId, departmentId } = request;
@@ -185,7 +219,7 @@ export class UserService extends BaseService implements IUserService {
       });
     }
 
-    if (this.requestUser && !this.isSuperAdmin()) {
+    if (isMachine || (this.requestUser && !this.isSuperAdmin())) {
       await this.assertAssignableRoleTier(roleId);
     }
   }
