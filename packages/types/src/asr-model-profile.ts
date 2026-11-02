@@ -187,6 +187,54 @@ export type AiModelAsrProfile = {
    * connection unless an admin declares it.
    */
   supportsRealtime?: boolean;
+  /** TASK-1124 — rules for marking suspect numbers, doses and script runs. Absent = no flags. */
+  criticalTermFlags?: AiModelAsrCriticalTermFlags;
+}
+
+/**
+ * TASK-1124 — what a final's text is checked against. Flags describe the text and never change it.
+ * A section that is absent is a rule that is off, so no band or term list exists outside the row.
+ */
+export interface AiModelAsrCriticalTermFlags {
+  /** A number followed by one of `units` must lie within `[min, max]`. */
+  quantityBands?: { id: string; units: string[]; min: number; max: number }[];
+  numberShape?: {
+    /** A number, a space, then one of these groups: `6 000` for a heard `60,000`. */
+    splitGroups?: string[];
+    /** Two bare numbers straight after one of these terms: `Weight 75 4`. */
+    adjacentAfterTerms?: string[];
+    /** This many of the same number in a row: a decoder loop or a garbled list. */
+    minRepeatRun?: number;
+  };
+  /** One of `terms` followed by a number with none of `units`. */
+  doseTerms?: { terms: string[]; units: string[] };
+  /** In a session pinned to a Latin-script language, a run of other letters this long or longer. */
+  script?: { minRunLetters: number };
+}
+
+/** TASK-1124 — one flag on a transcript frame. `start`/`end` are code-point offsets into its `text`. */
+export interface AsrCriticalTermFlag {
+  kind: string;
+  reason: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** The flags on a frame, declared members only. Anything malformed reads as no flags. */
+export function criticalTermFlagsFromWire(raw: unknown): AsrCriticalTermFlag[] {
+  if (!Array.isArray(raw)) return [];
+  const valid = raw.every(
+    (flag) =>
+      isRec(flag) &&
+      typeof flag.kind === 'string' &&
+      typeof flag.reason === 'string' &&
+      Number.isInteger(flag.start) &&
+      Number.isInteger(flag.end) &&
+      typeof flag.text === 'string',
+  );
+  if (!valid) return [];
+  return (raw as AsrCriticalTermFlag[]).map(({ kind, reason, start, end, text }) => ({ kind, reason, start, end, text }));
 }
 
 /** TASK-1010 — the closed vocabulary of {@link AiModelAsrProfile.quantization}. */
@@ -400,6 +448,70 @@ function parseDecoding(raw: unknown, prefix: string, rejected: string[]): AiMode
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+const isTermList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length > 0 && value.every((term) => typeof term === 'string' && term.trim().length > 0);
+const isPositiveInt = (value: unknown, floor: number): value is number => Number.isInteger(value) && (value as number) >= floor;
+
+function isQuantityBand(band: unknown): boolean {
+  return (
+    isRec(band) &&
+    typeof band.id === 'string' &&
+    band.id.length > 0 &&
+    isTermList(band.units) &&
+    typeof band.min === 'number' &&
+    typeof band.max === 'number' &&
+    band.min <= band.max
+  );
+}
+
+function parseNumberShape(raw: unknown, prefix: string, rejected: string[]): AiModelAsrCriticalTermFlags['numberShape'] {
+  if (!isRec(raw)) {
+    rejected.push(prefix.slice(0, -1));
+    return undefined;
+  }
+  const out: NonNullable<AiModelAsrCriticalTermFlags['numberShape']> = {};
+  for (const key of Object.keys(raw)) {
+    const value = raw[key];
+    if ((key === 'splitGroups' || key === 'adjacentAfterTerms') && isTermList(value)) out[key] = value;
+    // A run of one is every number, so a repeat needs at least two.
+    else if (key === 'minRepeatRun' && isPositiveInt(value, 2)) out.minRepeatRun = value;
+    else rejected.push(`${prefix}${key}`);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function parseCriticalTermFlags(raw: unknown, prefix: string, rejected: string[]): AiModelAsrCriticalTermFlags | undefined {
+  if (!isRec(raw)) {
+    rejected.push(prefix.slice(0, -1));
+    return undefined;
+  }
+  const out: AiModelAsrCriticalTermFlags = {};
+  for (const key of Object.keys(raw)) {
+    const value = raw[key];
+    if (key === 'quantityBands') {
+      if (!Array.isArray(value)) rejected.push(`${prefix}${key}`);
+      else {
+        const kept = value.filter((band, index) => {
+          if (isQuantityBand(band)) return true;
+          rejected.push(`${prefix}${key}.${index}`);
+          return false;
+        });
+        if (kept.length > 0) out.quantityBands = kept;
+      }
+    } else if (key === 'numberShape') {
+      const shape = parseNumberShape(value, `${prefix}${key}.`, rejected);
+      if (shape) out.numberShape = shape;
+    } else if (key === 'doseTerms') {
+      if (isRec(value) && isTermList(value.terms) && isTermList(value.units)) out.doseTerms = { terms: value.terms, units: value.units };
+      else rejected.push(`${prefix}${key}`);
+    } else if (key === 'script') {
+      if (isRec(value) && isPositiveInt(value.minRunLetters, 1)) out.script = { minRunLetters: value.minRunLetters };
+      else rejected.push(`${prefix}${key}`);
+    } else rejected.push(`${prefix}${key}`);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /**
  * Read `AiModel._metadata.asr` into the profile the resolver may act on.
  *
@@ -447,6 +559,10 @@ export function parseAiModelAsrProfile(raw: unknown): ParsedAiModelAsrProfile {
     if (typeof raw.supportsRealtime === 'boolean') profile.supportsRealtime = raw.supportsRealtime;
     else rejected.push('supportsRealtime');
   }
+  if (raw.criticalTermFlags !== undefined) {
+    const flags = parseCriticalTermFlags(raw.criticalTermFlags, 'criticalTermFlags.', rejected);
+    if (flags) profile.criticalTermFlags = flags;
+  }
 
   const known = new Set([
     ...Object.keys(AI_MODEL_ASR_PROFILE_WINDOW_RANGES),
@@ -456,6 +572,7 @@ export function parseAiModelAsrProfile(raw: unknown): ParsedAiModelAsrProfile {
     'quantization',
     'maxModelLen',
     'supportsRealtime',
+    'criticalTermFlags',
   ]);
   for (const key of Object.keys(raw)) if (!known.has(key)) rejected.push(key);
   return { profile, rejected };

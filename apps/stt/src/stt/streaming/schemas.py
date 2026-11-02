@@ -186,6 +186,9 @@ class SegmentResult:
     # TASK-1100 L5 — raw (pre-normalize) utterance RMS in dBFS, rounded to 0.1;
     # finals only. ``None`` (omitted on the wire) when not computable.
     level_dbfs: float | None = None
+    # Spans of this result's ``text`` that look wrong (`critical_term_flags.py`). They describe
+    # the text and never change it. Empty (omitted on the wire) when nothing is flagged.
+    critical_term_flags: list[dict[str, Any]] = field(default_factory=list)
 
     def to_redis_dict(self) -> dict[str, str]:
         """Serialize to Redis Stream field dict for ``XADD``."""
@@ -217,6 +220,8 @@ class SegmentResult:
             d["pipeline_id"] = self.pipeline_id
         if self.level_dbfs is not None:
             d["level_dbfs"] = str(self.level_dbfs)
+        if self.critical_term_flags:
+            d["critical_term_flags_json"] = json.dumps(self.critical_term_flags, ensure_ascii=False)
         return d
 
     @classmethod
@@ -244,6 +249,14 @@ class SegmentResult:
             except (json.JSONDecodeError, TypeError):
                 pass
 
+        critical_term_flags: list[dict[str, Any]] = []
+        flags_json = _get("critical_term_flags_json")
+        if flags_json:
+            try:
+                critical_term_flags = json.loads(flags_json)
+            except (json.JSONDecodeError, TypeError):
+                pass
+
         raw_stable_chars = _get("stable_chars")
         stable_chars = int(raw_stable_chars) if raw_stable_chars else None
 
@@ -266,6 +279,7 @@ class SegmentResult:
             language=_get("language") or None,
             pipeline_id=_get("pipeline_id") or None,
             level_dbfs=float(_get("level_dbfs")) if _get("level_dbfs") else None,
+            critical_term_flags=critical_term_flags,
         )
 
 

@@ -248,6 +248,45 @@ ASR_PROFILE_BATCH_RANGES: dict[str, tuple[float, float]] = {
 }
 
 
+class AsrSpecQuantityBand(_Wire):
+    id: str
+    units: list[str]
+    min: float
+    max: float
+
+
+class AsrSpecNumberShape(_Wire):
+    OPTIONAL_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {"split_groups", "adjacent_after_terms", "min_repeat_run"}
+    )
+
+    split_groups: list[str] | None = None
+    adjacent_after_terms: list[str] | None = None
+    min_repeat_run: int | None = None
+
+
+class AsrSpecDoseTerms(_Wire):
+    terms: list[str]
+    units: list[str]
+
+
+class AsrSpecScriptRuns(_Wire):
+    min_run_letters: int
+
+
+class AsrSpecCriticalTermFlags(_Wire):
+    """The mirror of ``AiModelAsrCriticalTermFlags``. A section that is absent is a rule that is off."""
+
+    OPTIONAL_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {"quantity_bands", "number_shape", "dose_terms", "script"}
+    )
+
+    quantity_bands: list[AsrSpecQuantityBand] | None = None
+    number_shape: AsrSpecNumberShape | None = None
+    dose_terms: AsrSpecDoseTerms | None = None
+    script: AsrSpecScriptRuns | None = None
+
+
 class AsrSpecModelMetadata(_Wire):
     """TASK-880 / TASK-934 — the ``AiModel._metadata.asr`` decode profile that rides the row.
 
@@ -282,6 +321,7 @@ class AsrSpecModelMetadata(_Wire):
             "batch_poll_max_interval_sec",
             "batch_deadline_margin_sec",
             "supports_realtime",
+            "critical_term_flags",
         }
     )
 
@@ -310,6 +350,8 @@ class AsrSpecModelMetadata(_Wire):
     #: BUG-088 OD-1 — the endpoint speaks the OpenAI Realtime WebSocket. Absent = REST-only.
     #: STRICT: it selects a transport, so ``"yes"`` is drift, not ``True``.
     supports_realtime: StrictBool | None = None
+    #: The row's rules for marking suspect numbers, doses and script runs. Absent = no flags.
+    critical_term_flags: AsrSpecCriticalTermFlags | None = None
 
 
 class AsrSpecModel(_Wire):
@@ -1034,6 +1076,11 @@ def pipeline_spec_from_resolved(core: AsrSpecCore) -> tuple[PipelineSpec, dict[s
         remove_disfluencies=pp.disfluency,
         segment_merge=SegmentMergeConfig(enabled=True) if pp.merge else SegmentMergeConfig(),
         lexicon=lexicon,
+        critical_term_flags=(
+            asr_metadata.critical_term_flags.model_dump(by_alias=True, exclude_none=True)
+            if asr_metadata is not None and asr_metadata.critical_term_flags is not None
+            else None
+        ),
     )
 
     st = core.streaming
