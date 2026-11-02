@@ -145,9 +145,9 @@ Both services now name machine callers. `isMachinePrincipal()` is true when CLS 
 | AC-1 | Met at unit layer; e2e NOT RUN | `userRoleAssignment.machine-principal.task1138.test.ts`, spec |
 | AC-2 | Met at unit layer; e2e NOT RUN | same |
 | AC-3 | Met at unit layer; e2e NOT RUN | `user.service.machine-principal.task1138.test.ts`, spec |
-| AC-4 | Met (regression pinned); e2e NOT RUN | `apps/api/src/modules/user/__tests__/user.controller.machine-principal.task1138.test.ts`, spec |
+| AC-4 | Held before this fix. The unit and e2e cases pass without it, so they pin a regression and are not proof of the fix; e2e NOT RUN | `apps/api/src/modules/user/__tests__/user.controller.machine-principal.task1138.test.ts`, spec |
 | AC-5 | Met at unit layer; e2e NOT RUN | both service tests, spec |
-| AC-6 | Met at unit layer | both service tests; related suites green |
+| AC-6 | Met at unit layer, except the deliberate D1 narrowing: a human TENANT_ADMIN now gets 403 changing a SUPER_ADMIN holder | both service tests; related suites green |
 | AC-7 | Met at unit layer; e2e NOT RUN. 404 foreign, 403 SUPER_ADMIN | URA test, spec |
 | AC-8 | NOT RUN: not approved | open |
 
@@ -171,12 +171,41 @@ OD-1 applied as "never, no exception". OD-2 is not approved and stays open.
 
 ### Follow-ups, not fixed here (read from code, not executed)
 1. **`role.service.ts:387` `assignPolicy` has no ceiling.** It checks the role is mutable and never reads the policy. `admin:role:write` implies `manage:RolePolicy` (`apikey-scopes.registry.ts:381`), so a holder can attach a stronger policy to a tenant-owned role, which is the same outcome as F-48 by another route. It applies to a human holder as well. Worth its own ticket; verify on the test stack first.
-2. **Account takeover of a SUPER_ADMIN holder.** `POST admin/users/:id/reset-password` (`user.controller.ts:711`) and `PATCH admin/users/:id` with `password` (`updateUser.request.ts:24`) check tenant scope only, so a machine or a tenant admin can reset a same-tenant user who holds SUPER_ADMIN.
+2. Fixed: see "D1" below.
 3. **`user.controller.ts:773` `removeRole`.** It is gated by class-level `manage:User`, not `manage:UserRoleAssignment`, and ignores `:id`, so the assignment need not belong to that user. A human TENANT_ADMIN can still remove a SUPER_ADMIN row in their tenant, which AC-6 keeps unchanged.
 4. **`userRoleAssignment.service.ts` `update`** has no machine guard and `userId` is writable. No route calls it today.
-5. **Behaviour change to note.** `POST admin/tenants/provision` by a machine with `svc:admin:tenant:write`, in `existing` admin mode, now answers 403 and rolls the tenant back when that user's memberships are all elsewhere (`tenantOnboarding.service.ts:117`). Before, the onboarding session exempted it. `new-local` mode is unaffected. Fail closed on purpose; a human SUPER_ADMIN still can. No e2e spec uses a machine on this route, by search. `packages/vox-node/src/resources/admin/tenant.ts` does call the route, and which mode its users send was not checked.
+5. **Behaviour change to note.** `POST admin/tenants/provision` by a machine with `svc:admin:tenant:write`, in `existing` admin mode, now answers 403 when that user has any active membership. The check runs before `tenantService.create`, so nothing is created or purged. Before, the onboarding session exempted it. A user with no membership, `new-local` mode and a human SUPER_ADMIN are unaffected. No e2e spec uses a machine on this route, by search. `packages/vox-node/src/resources/admin/tenant.ts` does call the route, and which mode its users send was not checked.
 6. **A platform account with no working tenant now gets 403 on these routes.** Whether the UAT ALaaS account is tenant-bound was not confirmed. If it is a platform account, it must present a working tenant at exchange.
 7. `assertTargetUserInCallerTenant` allows a user with no ENABLED membership, so a user soft-removed from another tenant can be taken in. Same for humans, by the existing onboarding design.
+
+### D1: credentials and identity of a SUPER_ADMIN holder (security review, 2026-11-02)
+The review's claim holds, by reading the code: `assertUserInScope` (`user.controller.ts:396`) only compares tenants. A platform account with no working tenant acts on SYSTEM (`service-account.service.ts:574`), where a super admin's row lives. A tenant admin or tenant machine passes when the holder has a row in their tenant. It was not executed.
+
+`services/user/super-admin-target.guard.ts` now refuses with 403 unless the caller is a human SUPER_ADMIN, the human's own account, or a path with no principal. It reads `hasEnabledSuperAdminAssignmentUnscoped`, so it answers the same under any working tenant, and an unwired repository refuses. A machine is refused even with the `superAdmin` flag or an elevated session.
+
+| Surface | Result |
+|---|---|
+| `setTemporaryPassword`, `createResetLink` | Guarded |
+| `UserService.update`: password, username, `externalId`, `isServiceAccount`, status. Reaches `PATCH :id`, `PATCH :id/status`, bulk enable and disable | Guarded. `externalId` links a federated login |
+| `UserService.deleteById`: `DELETE :id`, bulk delete, bulk action delete | Guarded |
+| `UserProfileService.upsertByUserId`: `PATCH :id/profile` | Guarded. `requestSelfServiceReset` mails a token to the profile email, and `staffId` is what the machine plane resolves by |
+| API key creation for that user | No such route: `apikey.service.ts:293` binds a new key to the caller. Nothing to fix |
+| `POST admin/api-keys/:id/rotate` (`rotateKey`) | Guarded. The raw key acts as `oldKey.userId`, and `manage:ApiKey` passes `assertKeyAccess` for any key in the tenant, so the claim holds by code (not executed). An unbound key has no holder to ask about |
+| `PATCH admin/api-keys/:id` (`update`) | Guarded only when it widens: an added scope, re-activation, or any `allowedIps`, `rateLimit`, `expiresAt` or `environment` value. A rename, a description, a removed scope and a disabled status still pass. It hands out nothing; the widening helps whoever holds the raw key |
+| `POST admin/api-keys/:id/revoke`, `DELETE admin/api-keys/:id` | Left on purpose: taking a credential away is not a takeover. A tenant admin can still revoke a holder's key, pinned by a test |
+| Regenerate | No such route on `api-key.controller.ts` |
+| `completeReset` | Left: a token already issued to a holder stays valid until its 1h TTL |
+| `PATCH :id/departments`, `PATCH :id/settings`, adding a role, `removeRole` by a human | Left: not a credential or identity. See follow-up 3 for `removeRole` |
+| Tenant IdP configuration and federated JIT | Not read beyond the comment that new links go through `FederatedIdentity`. Worth a look |
+
+**Other review points.**
+- `user.service.ts:133-135` was dead (short-circuited by `isMachine ||`) and mine: removed. The same branch in `UserRoleAssignmentService.isSuperAdmin` is live, because the explicit cross-tenant check reads it. Kept.
+- The superAdmin-flag tests never read `principal.roles`: true of the code, since nothing reads it. They still pin the rule: a temporary mutation making `isSuperAdmin` read `principal.roles` turned the two URA cases RED (`Tests 2 failed | 25 passed (27)`). Kept.
+- Not covered by e2e: the platform account on SYSTEM, because no such account is seeded. Unit only.
+
+`role.service.ts` and `assertAssignableRoleTier` are TASK-1139's, and were not touched.
+
+**Tests updated, with the reason.** `user.service.test.ts`, `user.service.task402.test.ts`, `userPassword.service.test.ts` and `userProfile.service.task328.test.ts`: their mocks gained the holder check, answering false. No expectation changed.
 
 ### Files changed
 - `packages/applications/src/services/user/userRoleAssignment/userRoleAssignment.service.ts`
@@ -185,6 +214,11 @@ OD-1 applied as "never, no exception". OD-2 is not approved and stays open.
 - `packages/applications/src/services/user/user/__tests__/user.service.machine-principal.task1138.test.ts` (new)
 - `apps/api/src/modules/user/__tests__/user.controller.machine-principal.task1138.test.ts` (new)
 - `apps/api/tests/e2e/task-1138-service-account-role-guard.spec.ts`
+- `packages/applications/src/services/user/super-admin-target.guard.ts` (new)
+- `packages/applications/src/services/user/userPassword/userPassword.service.ts`, `packages/applications/src/services/user/userProfile/userProfile.service.ts`
+- `packages/applications/src/services/tenant/onboarding/tenantOnboarding.service.ts`
+- `packages/applications/src/services/apiKey/apikey.service.ts`, new `apikey.service.super-admin-holder.task1138.test.ts`, and the mock in `apikey.service.test.ts` (holder check answering false; no expectation changed)
+- New tests: `userPassword.super-admin-target.task1138.test.ts`, `userProfile.super-admin-target.task1138.test.ts`, `tenantOnboarding.machine-principal.task1138.test.ts`
 
 No migration, no route or DTO change, no generated artifact.
 
@@ -206,9 +240,30 @@ First run:  Test Files 141 failed | 1250 passed. Causes: "@arcaai/async-contract
 Built both in this worktree, re-ran those 141: Test Files 2 failed | 139 passed. Both "Test timed out in 30000ms" under load
 Re-ran those 2 alone: Test Files 2 passed (2), Tests 15 passed (15)
 ```
+D1 and onboarding, RED then related:
+```
+Test Files  4 failed (4)
+     Tests  49 failed | 26 passed (75)
+AssertionError: promise resolved "{ temporaryPassword: 'T3mp!…' }" instead of rejecting
+
+vitest related over the five changed sources:
+Test Files  1382 passed (1382)
+     Tests  17505 passed | 3 skipped (17508)
+```
+API keys, RED then related:
+```
+Test Files  1 failed (1)
+     Tests  7 failed | 15 passed (22)
+AssertionError: promise resolved "{ …(2) }" instead of rejecting
+
+vitest related over apikey.service.ts:
+Test Files  1383 passed (1383)
+     Tests  17527 passed | 3 skipped (17530)
+```
+The first RED's "an added scope" case passed for the wrong reason, because its scope was unknown to the registry. It now uses a real scope.
 `pnpm --filter @arcaai/applications typecheck` and `pnpm --filter ./apps/api typecheck`: clean. ESLint on the changed files: 0 errors; the warnings are on lines this change did not touch. Prettier: clean.
 
-**NOT RUN:** the e2e spec, by the lane brief, because the test database is shared. Its AC-2 and AC-7 cases have never executed, including the human super admin grant in the AC-7 setup, which assumes a tenant-less super admin login may name `tenantId` in the body.
+**NOT RUN:** the e2e spec, by the lane brief, because the test database is shared. Its AC-2, AC-4, AC-7 and D1 cases have never executed, including the human super admin grant in the AC-7 setup, which assumes a tenant-less super admin login may name `tenantId` in the body.
 
 ## Change History
 | Date | Change |
@@ -217,3 +272,5 @@ Re-ran those 2 alone: Test Files 2 passed (2), Tests 15 passed (15)
 | 2026-11-02 | Owner approved the local test. RED seen in unit and API e2e; reach measured on the test stack. Priority confirmed P0. Tests are uncommitted, and they stay RED until the fix lands. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 never. OD-2 and AC-8 (rotation, cluster audit) are NOT approved and stay open. |
 | 2026-11-02 | Sweep done, fix implemented on `task-1138`: machine principal named in both create guards, SYSTEM-tier refusal added, AC-7 removal guard, AC-3, AC-4, AC-6, AC-7 tests, AC-2, AC-4, AC-7 e2e cases. Unit gates green. E2E NOT RUN. Status set to Review. |
+| 2026-11-02 | Security review must-fix: D1 guard on holder credentials and identity (password, update, delete, profile), machine onboarding pre-check before tenant creation, dead code removed, AC-4 evidence corrected, D1 e2e cases added (NOT RUN). `rotateKey` listed, not fixed. |
+| 2026-11-02 | Coordinator request: `rotateKey` and widening `update` on a SUPER_ADMIN holder's key now 403 unless the caller is a human SUPER_ADMIN or the owner. Revoke and delete left on purpose. E2E case added (NOT RUN). |

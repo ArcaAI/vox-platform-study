@@ -8,7 +8,7 @@
  * write, is removed again in `afterAll`. AC-2 and AC-7 run against throwaway
  * users only, so a missing guard cannot damage seed data.
  */
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { test, expect, type APIRequestContext, type APIResponse } from '@playwright/test';
 import { DEFAULT_TENANT_KEY, SEEDED_USERS, generateUniqueSuffix, loginUser } from '../../../../tests/helpers';
 import {
   ARCAAI_GEN,
@@ -16,6 +16,7 @@ import {
   ROLE_DOCTOR,
   TEST_PASSWORD,
   TENANT_ARCAAI,
+  TENANT_GLOBAL,
   bearer,
   listOf,
   login,
@@ -55,6 +56,18 @@ async function createForeignMember(request: APIRequestContext, suffix: string): 
   const id = ((await res.json()) as { id: string }).id;
   createdForeignUserIds.push(id);
   return id;
+}
+
+/** A throwaway user holding SUPER_ADMIN in `tenantId`, granted by the human super admin. */
+async function grantSuperAdmin(request: APIRequestContext, userId: string, tenantId: string): Promise<string> {
+  const grant = await request.post(`/api/v1/admin/users/${userId}/roles`, {
+    headers: bearer(superAdmin),
+    data: { roleId: ROLE_SUPER_ADMIN, tenantId },
+  });
+  expect(grant.status(), `human super admin grants: ${await grant.text()}`).toBe(201);
+  const assignmentId = ((await grant.json()) as { id: string }).id;
+  createdSuperAdminAssignments.push({ userId, assignmentId });
+  return assignmentId;
 }
 
 interface AssignmentRow {
@@ -131,13 +144,7 @@ test.describe('TASK-1138 service account and the SUPER_ADMIN role', () => {
 
   test('AC-7: DELETE admin/users/:id/roles/:assignmentId answers 403 for a SUPER_ADMIN assignment in its own tenant', async ({ request }) => {
     const target = await createMember(request, 'ac7sa');
-    const grant = await request.post(`/api/v1/admin/users/${target}/roles`, {
-      headers: bearer(superAdmin),
-      data: { roleId: ROLE_SUPER_ADMIN, tenantId: TENANT_ARCAAI },
-    });
-    expect(grant.status(), `human super admin grants: ${await grant.text()}`).toBe(201);
-    const assignmentId = ((await grant.json()) as { id: string }).id;
-    createdSuperAdminAssignments.push({ userId: target, assignmentId });
+    const assignmentId = await grantSuperAdmin(request, target, TENANT_ARCAAI);
 
     const res = await request.delete(`/api/v1/admin/users/${target}/roles/${assignmentId}`, { headers: svc(machine) });
 
@@ -175,5 +182,99 @@ test.describe('TASK-1138 service account and the SUPER_ADMIN role', () => {
     });
 
     expect(res.status(), await res.text()).toBeLessThan(300);
+  });
+});
+
+test.describe('TASK-1138 D1: credentials and identity of a SUPER_ADMIN holder', () => {
+  test('a service account gets 403 on every credential and identity route, and the holder keeps their login', async ({ request }) => {
+    const holder = await createMember(request, 'd1m');
+    await grantSuperAdmin(request, holder, TENANT_ARCAAI);
+    const username = `t1138_d1m_${UNIQUE}`;
+
+    const attempts: Array<[string, Promise<APIResponse>]> = [
+      ['temporary password', request.post(`/api/v1/admin/users/${holder}/reset-password`, { headers: svc(machine), data: { mode: 'temporary' } })],
+      ['reset link', request.post(`/api/v1/admin/users/${holder}/reset-password`, { headers: svc(machine), data: { mode: 'link' } })],
+      ['PATCH password', request.patch(`/api/v1/admin/users/${holder}`, { headers: svc(machine), data: { password: `${TEST_PASSWORD}x` } })],
+      ['PATCH externalId', request.patch(`/api/v1/admin/users/${holder}`, { headers: svc(machine), data: { externalId: `t1138-${UNIQUE}` } })],
+      [
+        'PATCH profile email',
+        request.patch(`/api/v1/admin/users/${holder}/profile`, { headers: svc(machine), data: { email: `t1138_${UNIQUE}@example.com` } }),
+      ],
+      ['disable', request.patch(`/api/v1/admin/users/${holder}/status`, { headers: svc(machine), data: { resourceStatus: 'DISABLED' } })],
+      ['delete', request.delete(`/api/v1/admin/users/${holder}`, { headers: svc(machine) })],
+    ];
+    for (const [name, attempt] of attempts) {
+      const res = await attempt;
+      expect(res.status(), `${name}: ${await res.text()}`).toBe(403);
+    }
+
+    const bulk = await request.post('/api/v1/admin/users/bulk-actions', { headers: svc(machine), data: { action: 'disable', ids: [holder] } });
+    expect(await bulk.json()).toMatchObject({ succeeded: 0, failed: 1 });
+
+    expect(await loginUser(request, username, TEST_PASSWORD), 'holder still logs in with the original password').not.toBeNull();
+  });
+
+  test('a tenant admin gets 403 resetting a holder in their tenant', async ({ request }) => {
+    const holder = await createForeignMember(request, 'd1ta');
+    await grantSuperAdmin(request, holder, TENANT_GLOBAL);
+
+    const res = await request.post(`/api/v1/admin/users/${holder}/reset-password`, { headers: bearer(foreignAdmin), data: { mode: 'temporary' } });
+
+    expect(res.status(), await res.text()).toBe(403);
+  });
+
+  test('the human super admin can still reset a holder', async ({ request }) => {
+    const holder = await createMember(request, 'd1sa');
+    await grantSuperAdmin(request, holder, TENANT_ARCAAI);
+
+    const res = await request.post(`/api/v1/admin/users/${holder}/reset-password`, { headers: bearer(superAdmin), data: { mode: 'temporary' } });
+
+    expect(res.status(), await res.text()).toBe(200);
+  });
+
+  test('a tenant admin and a service account can still reset a user who does not hold it', async ({ request }) => {
+    const foreign = await createForeignMember(request, 'd1ta2');
+    const byAdmin = await request.post(`/api/v1/admin/users/${foreign}/reset-password`, {
+      headers: bearer(foreignAdmin),
+      data: { mode: 'temporary' },
+    });
+    expect(byAdmin.status(), await byAdmin.text()).toBe(200);
+
+    const member = await createMember(request, 'd1m2');
+    const byMachine = await request.post(`/api/v1/admin/users/${member}/reset-password`, { headers: svc(machine), data: { mode: 'temporary' } });
+    expect(byMachine.status(), await byMachine.text()).toBe(200);
+  });
+
+  test('API keys: a tenant admin gets 403 rotating or widening a holder key; revoke is allowed; the owner and the super admin can still rotate', async ({
+    request,
+  }) => {
+    const holder = await createForeignMember(request, 'd1key');
+    await grantSuperAdmin(request, holder, TENANT_GLOBAL);
+    const holderToken = await login(request, `t1138_d1key_${UNIQUE}`, TEST_PASSWORD, DEFAULT_TENANT_KEY);
+    const createKey = async (name: string): Promise<string> => {
+      const res = await request.post('/api/v1/admin/api-keys', {
+        headers: bearer(holderToken),
+        data: { keyName: `t1138 ${name} ${UNIQUE}`, scopes: ['stt:transcription:read'] },
+      });
+      expect(res.status(), `create key: ${await res.text()}`).toBe(201);
+      return ((await res.json()) as { id: string }).id;
+    };
+
+    const keyId = await createKey('a');
+    const rotate = await request.post(`/api/v1/admin/api-keys/${keyId}/rotate`, { headers: bearer(foreignAdmin) });
+    expect(rotate.status(), await rotate.text()).toBe(403);
+    const widen = await request.patch(`/api/v1/admin/api-keys/${keyId}`, { headers: bearer(foreignAdmin), data: { rateLimit: 0 } });
+    expect(widen.status(), await widen.text()).toBe(403);
+
+    const byOwner = await request.post(`/api/v1/admin/api-keys/${keyId}/rotate`, { headers: bearer(holderToken) });
+    expect(byOwner.status(), await byOwner.text()).toBeLessThan(300);
+
+    const second = await createKey('b');
+    const bySuperAdmin = await request.post(`/api/v1/admin/api-keys/${second}/rotate`, { headers: bearer(superAdmin) });
+    expect(bySuperAdmin.status(), await bySuperAdmin.text()).toBeLessThan(300);
+
+    const third = await createKey('c');
+    const revoke = await request.post(`/api/v1/admin/api-keys/${third}/revoke`, { headers: bearer(foreignAdmin) });
+    expect(revoke.status(), await revoke.text()).toBeLessThan(300);
   });
 });

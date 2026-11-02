@@ -15,8 +15,9 @@ const SERVICE_ACCOUNT = { id: 'sa-1', clientId: 'alaas', scopes: ['svc:admin:use
 
 const mockClsService = { get: vi.fn(), set: vi.fn() };
 const mockEventEmitter = { emit: vi.fn() };
-const mockUserRepository = { create: vi.fn(), findByUsername: vi.fn() };
-const mockUserRoleAssignmentRepository = { create: vi.fn() };
+const mockUserRepository = { create: vi.fn(), findByUsername: vi.fn(), findById: vi.fn(), update: vi.fn(), softDelete: vi.fn() };
+const hasEnabledSuperAdminAssignmentUnscoped = vi.fn();
+const mockUserRoleAssignmentRepository = { create: vi.fn(), hasEnabledSuperAdminAssignmentUnscoped };
 const mockUserDepartmentRepository = { create: vi.fn() };
 const roleFindUnique = vi.fn();
 const $transaction = vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work({}));
@@ -49,6 +50,7 @@ describe('TASK-1138 UserService.create by a machine principal', () => {
     mockUserRoleAssignmentRepository.create.mockResolvedValue({ id: 'written', createdAt: new Date(), toObject: () => ({ id: 'written' }) });
     mockUserDepartmentRepository.create.mockResolvedValue({ id: 'dep-link', createdAt: new Date(), toObject: () => ({ id: 'dep-link' }) });
     roleFindUnique.mockResolvedValue({ name: 'DOCTOR' });
+    hasEnabledSuperAdminAssignmentUnscoped.mockResolvedValue(false);
     service = new UserService(
       mockUserRepository as any,
       mockUserRoleAssignmentRepository as any,
@@ -150,6 +152,89 @@ describe('TASK-1138 UserService.create by a machine principal', () => {
       await expect(service.create({ ...REQUEST, roleId: 'role-super' })).resolves.toMatchObject({ id: 'new-user' });
 
       expect(roleFindUnique).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('D1: update and delete on a SUPER_ADMIN target', () => {
+    const TARGET = 'holder';
+    const CALLERS: Array<[string, Record<string, unknown>]> = [
+      ['tenant-bound service account', { serviceAccount: SERVICE_ACCOUNT, tenantId: TENANT }],
+      [
+        'platform account with no working tenant',
+        { serviceAccount: { ...SERVICE_ACCOUNT, workingTenantId: SYSTEM_TENANT }, tenantId: SYSTEM_TENANT },
+      ],
+      ['platform account with the superAdmin flag', { serviceAccount: { ...SERVICE_ACCOUNT, roles: ['SUPER_ADMIN'] }, tenantId: TENANT }],
+      ['human TENANT_ADMIN', { user: { id: 'u-1', roles: ['TENANT_ADMIN'] }, tenantId: TENANT }],
+    ];
+
+    function target() {
+      const entity: Record<string, unknown> = { id: TARGET, username: 'holder', changes: {}, hasChanges: true, enable: vi.fn(), disable: vi.fn() };
+      entity.toObject = () => ({ id: TARGET });
+      return entity;
+    }
+
+    beforeEach(() => {
+      hasEnabledSuperAdminAssignmentUnscoped.mockResolvedValue(true);
+      mockUserRepository.findById.mockResolvedValue(target());
+      mockUserRepository.update.mockResolvedValue(target());
+      mockUserRepository.softDelete.mockResolvedValue(target());
+    });
+
+    describe.each(CALLERS)('%s', (_name, context) => {
+      beforeEach(() => withContext(context));
+
+      it.each([
+        ['password', { password: 'Password123!' }],
+        ['username', { username: 'attacker_name' }],
+        ['externalId, which links a federated login', { externalId: 'attacker-sub' }],
+        ['isServiceAccount', { isServiceAccount: true }],
+        ['disable', { resourceStatus: 'DISABLED' }],
+        ['enable', { resourceStatus: 'ENABLED' }],
+      ])('update of %s is 403 and nothing is written', async (_field, request) => {
+        await expect(service.update(TARGET, request as never)).rejects.toBeInstanceOf(ForbiddenException);
+
+        expect(mockUserRepository.update).not.toHaveBeenCalled();
+      });
+
+      it('delete is 403 and nothing is written', async () => {
+        await expect(service.deleteById(TARGET)).rejects.toBeInstanceOf(ForbiddenException);
+
+        expect(mockUserRepository.softDelete).not.toHaveBeenCalled();
+      });
+    });
+
+    it('a human SUPER_ADMIN can still update and delete a holder, with no guard read', async () => {
+      withContext({ user: { id: 'u-2', roles: ['SUPER_ADMIN'] } });
+
+      await expect(service.update(TARGET, { password: 'Password123!' } as never)).resolves.toBeDefined();
+      await expect(service.deleteById(TARGET)).resolves.toBeDefined();
+
+      expect(hasEnabledSuperAdminAssignmentUnscoped).not.toHaveBeenCalled();
+    });
+
+    it('a holder can change their own password', async () => {
+      withContext({ user: { id: TARGET, roles: ['TENANT_ADMIN'] }, tenantId: TENANT });
+
+      await expect(service.update(TARGET, { password: 'Password123!' } as never)).resolves.toBeDefined();
+    });
+
+    it('a path with no principal is unchanged: the registration flow updates through here', async () => {
+      withContext({});
+
+      await expect(service.update(TARGET, { resourceStatus: 'ENABLED' } as never)).resolves.toBeDefined();
+
+      expect(hasEnabledSuperAdminAssignmentUnscoped).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['tenant admin', { user: { id: 'u-1', roles: ['TENANT_ADMIN'] }, tenantId: TENANT }],
+      ['service account', { serviceAccount: SERVICE_ACCOUNT, tenantId: TENANT }],
+    ])('a %s can still update and delete a user who does not hold it', async (_name, context) => {
+      withContext(context);
+      hasEnabledSuperAdminAssignmentUnscoped.mockResolvedValue(false);
+
+      await expect(service.update(TARGET, { password: 'Password123!' } as never)).resolves.toBeDefined();
+      await expect(service.deleteById(TARGET)).resolves.toBeDefined();
     });
   });
 });
