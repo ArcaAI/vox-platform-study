@@ -40,6 +40,12 @@ from stt.pipeline.language_modes import (
     is_latin_script_language,
     latin_letter_ratio,
 )
+from stt.postprocessing.critical_term_flags import (
+    CompiledCriticalTermFlags,
+    CriticalTermFlag,
+    compile_critical_term_flags,
+    critical_term_flags,
+)
 from stt.postprocessing.lexicon import LexiconCorrector
 from stt.postprocessing.repeat_guard import RepeatGuardConfig, collapse_repeats, config_from_mapping
 from stt.streaming.engine_switch import SWITCHABLE_ASR_ERRORS
@@ -350,6 +356,7 @@ class StreamingInferenceWorker:
             language.strip() if isinstance(language, str) and language.strip() else None
         )
         self._expects_latin_script: bool = is_latin_script_language(self._language)
+        self._critical_term_flags = self._build_critical_term_flags(postprocessing_config)
         #: The `status: degraded` frame is sent ONCE per session — the caller needs to
         #: know the session went wrong, not to be told again on every utterance for the
         #: next forty minutes. The metric and the log line still fire per occurrence.
@@ -454,6 +461,26 @@ class StreamingInferenceWorker:
         # prompt-less transcript for forty minutes.
         if self._asr_pipeline is not None:
             self._asr_accepted_kwargs()
+
+    @staticmethod
+    @staticmethod
+    def _build_critical_term_flags(
+        postprocessing_config: PostprocessingConfig | None,
+    ) -> CompiledCriticalTermFlags | None:
+        try:
+            return compile_critical_term_flags(
+                getattr(postprocessing_config, "critical_term_flags", None)
+            )
+        except ValueError as exc:
+            # A marker must never stop a transcript, so a bad row loses its flags and says so.
+            logger.warning("stt.postprocessing.critical_term_flags.misconfigured", error=str(exc))
+            return None
+
+    def _flag_critical_terms(self, text: str) -> list[CriticalTermFlag]:
+        """The flags for a final's text. Reads *text*; the caller publishes it unchanged."""
+        return critical_term_flags(
+            text, self._critical_term_flags, expects_latin_script=self._expects_latin_script
+        )
 
     @staticmethod
     def _build_lexicon_corrector(
@@ -979,6 +1006,7 @@ class StreamingInferenceWorker:
             utterance_index=utterance.utterance_index,
             pipeline_id=self._active_pipeline_id,
             level_dbfs=self._level_dbfs(utterance) if utterance.is_final else None,
+            critical_term_flags=self._flag_critical_terms(text) if utterance.is_final else [],
         )
 
         # Step 3: Speaker Diarization
@@ -1104,6 +1132,7 @@ class StreamingInferenceWorker:
             word_timestamps=final_result.word_timestamps,
             utterance_index=utterance.utterance_index,
             result_type="punctuated",
+            critical_term_flags=self._flag_critical_terms(punctuated),
             speaker_id=final_result.speaker_id,
             speaker_confidence=final_result.speaker_confidence,
             # Inherit the ORIGINATING final's stamp, not the live worker's: an

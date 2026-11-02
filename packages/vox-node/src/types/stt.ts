@@ -19,7 +19,7 @@
  */
 
 import type { LanguageModeId, LanguageResolution } from './language';
-import type { CaptureTranscriptFields, SpeakerRole, SttClockFrame } from '@arcaai/types';
+import type { AsrCriticalTermFlag, CaptureTranscriptFields, SpeakerRole, SttClockFrame } from '@arcaai/types';
 
 // -----------------------------------------------------------------------------
 // Capture groups (TASK-1100). Re-exported from `@arcaai/types` (a `devDependency` the build
@@ -42,7 +42,15 @@ export {
   isClockFrame,
   isSpeakerRole,
 } from '@arcaai/types';
-export type { CaptureGroupErrorCode, CaptureGroupStartEcho, CaptureMember, CaptureTranscriptFields, SpeakerRole, SttClockFrame } from '@arcaai/types';
+export type {
+  AsrCriticalTermFlag,
+  CaptureGroupErrorCode,
+  CaptureGroupStartEcho,
+  CaptureMember,
+  CaptureTranscriptFields,
+  SpeakerRole,
+  SttClockFrame,
+} from '@arcaai/types';
 
 /**
  * The single-session way to say who is speaking (Option C): pass it to
@@ -318,6 +326,8 @@ export interface SttWordTimestamp {
 export interface SttTranscriptResult extends CaptureTranscriptFields {
   type: 'transcript';
   text: string;
+  /** Suspect spans of `text`, on finals only. They describe `text` and never change it. */
+  criticalTermFlags?: AsrCriticalTermFlag[];
   /** Seconds from session start. */
   startTime: number;
   endTime: number;

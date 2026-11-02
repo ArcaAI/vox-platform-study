@@ -1,0 +1,30 @@
+{
+  "arm": "control-saved",
+  "runs": 17,
+  "finals": 3933,
+  "nonLatinFinalRate": 0.2799389778794813,
+  "nonLatinFinalRateCi95": [
+    0.26612721436672165,
+    0.2941802158331624
+  ],
+  "wordRecallMean": 0.6548549351126974,
+  "wordRecallMin": 0.5837651122625216,
+  "wordRecallMax": 0.7375643224699828,
+  "termError": null,
+  "termErrorCi95": [
+    0.0,
+    1.0
+  ],
+  "inventedLabels": 1,
+  "inventedLabelExamples": [
+    "Dr. Sharonne Hayes"
+  ],
+  "latencyMsMean": null,
+  "meetsThresholds": false,
+  "missed": [
+    "maxNonLatinFinalRate",
+    "minWordRecall",
+    "maxInventedLabels"
+  ],
+  "scriptNotices": 0
+}

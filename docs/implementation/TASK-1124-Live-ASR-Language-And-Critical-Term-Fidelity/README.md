@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | bugfix + decision (engine choice on measured evidence) |
 | Tier | Major. Risk flags: config tier or cascade, public API or SDK contract (new flag fields), PHI (saved audio and transcripts stay synthetic), infra/deploy if a model is loaded |
 | Priority | P0. ASR is the largest single cause on the final build: 10 of 23 critical errors in 17 live notes, none signable |
@@ -14,7 +14,7 @@
 ## Summary
 English sessions pin `language=en`, and the receipt confirms it, yet the Malayalam-English fine-tune still writes Malayalam script, garbles numbers and invents names. Filtering is banned by an owner directive that still stands.
 We will run an A/B on saved audio against another Whisper build (owner approval first), then add flags for numbers, doses and laterality that show to the clinician and never change a value. Flags remove 0 of the 10 ASR critical errors; only an engine change can.
-Status: not started. Next step: owner decides OD-1 to OD-5.
+Status: Review. Flags, the script notice relay in hope-v2 and the A/B harness are built; no arm was run. **Flags remove 0 of the 10 ASR critical errors; only an engine change can.** Next step: owner decides OD-2.
 
 ## Findings covered
 | ID | Severity | Finding text | Evidence |
@@ -186,7 +186,84 @@ TL-1: hand-label numbers, doses, drugs and sides in the 33 scripts, from `ground
 **Re-verify on the cluster:** `E2E/scripts/10-alaas-e2e.mjs` and `13-alaas-ui-e2e.mjs`, then repeat the hand review by `results/ui-e2e-accuracy-review.md` §Method. Report ASR-caused critical errors against 10 of 23.
 
 ## Implementation Summary
-Not started.
+**Flags remove 0 of the 10 ASR critical errors. They change no text, so every error stays in the note. Only an engine change can remove them, and OD-2 (the A/B that would inform one) is not approved.** No model was loaded and no arm was run. The 2026-10-22 no-filter directive stands (OD-1): no word is removed or replaced.
+
+**What was built**
+- `apps/stt/src/stt/postprocessing/critical_term_flags.py`: marks `quantity_out_of_band`, `fragmented_number`, `repeated_number`, `dose_missing_unit` and `script_run` on finals. Each flag names a span and a reason. Published text is byte-identical with the feature on and off, tested through the worker.
+- Rules are row configuration, `AiModel._metadata.asr.criticalTermFlags`, read through `parseAiModelAsrProfile` and carried on `models.asr.metadata`. No config means no flags, and each section is its own switch. Nothing is seeded: production stays silent until a platform admin sets a row. Proposed values: `config/critical-term-flags.proposed.json`.
+- `apps/harness/src/harness/services/note_plan/critical_term_flags.py`: `laterality_flags` compares a note line's side with its cited segments. It returns flags only. New file, **not wired into finalisation**, because `postpass.py` belongs to TASK-1119 and TASK-1122 and the vocabulary has no config home on that path yet. Proposed values: `config/laterality-flags.proposed.json`.
+- `apps/stt/scripts/asr_ab_task1124.py`: `score-saved`, `flags-saved`, `run-arm`. `run-arm` exits 2 without `--od2-approved-by` and `--od2-approved-on`, and engine imports stay inside it. Scoring is unit-tested; `run-arm` itself has never executed.
+- The gateway bridge projects `critical_term_flags_json` to `criticalTermFlags`, and `@arcaai/vox` keeps it in `normalizeTranscript`. The existing `status: degraded, reason: script_mismatch` relay is now tested at the bridge.
+
+**Acceptance criteria**
+| AC | State | Evidence or reason |
+|---|---|---|
+| AC-1 Latin finals under 1% | NOT RUN | OD-2 not approved. Control from saved frames: 28.0% non-Latin, CI 26.6–29.4 (`results/control-arm-from-saved-frames.json`) |
+| AC-2 recall at least 0.90, term error | NOT RUN | OD-2 not approved, TL-1 labels not made. Saved control recall 0.58–0.74 by this scorer. That is lower than the 0.74–0.85 above: different runs and a multiset count, so the two are not comparable |
+| AC-3 no invented labels | NOT RUN | OD-2 not approved. Saved control: 1 label ("Dr. Sharonne Hayes") |
+| AC-4 report and recommendation | NOT RUN | OD-2 not approved. No engine change made |
+| AC-5 notice reaches broker and web UI | Not met | Worker emits and bridge relays, text unchanged (tested). ALaaS broker and web UI are another repo. See below: 94 finals met the tripwire and 0 notices were recorded; which hop lost them is still unverified |
+| AC-6 flag with byte-identical text | Met on the worker path | 366kg, D6 000 IU, Weight 75 4 all flag. **Not wired:** batch (`transcribe_file`) and vendor duplex finals (`session_manager.py` publishes those directly) |
+| AC-7 flag beside a note line | Not met | Out of this wave. Flags are not persisted, so no note read or UI can show them |
+| AC-8 laterality flag on the finalised note | Not met | Pure pass built and tested; not wired, no UI |
+| AC-9 count beside autofill | Not met | Out of this wave |
+| AC-10 no config, no flags, no literal band | Met | Tests at parser, builder, spec and flag layers |
+| AC-11 catch 80%, false-flag 10% | NOT RUN | TL-1 labels need a human check. The proxy below says the catch target would **not** be met |
+
+**What the flags catch on saved TASK-1118 transcripts** (17 encounters of the reviewed final-build runs, 3,933 finals, proposed config; `results/flags-on-saved-transcripts.json`)
+| Measure | Result |
+|---|---|
+| Finals flagged | 1,111 of 3,933; nearly all script |
+| `script_run` | 1,125 flags, covering all 1,101 finals that hold non-Latin letters (28.0%). A floor of 2 letters missed 266 of them, many a lone "ൽ", so the proposed floor is 1 |
+| Number and dose flags | 13: 6 `repeated_number`, 5 `quantity_out_of_band`, 2 `dose_missing_unit`, 0 `fragmented_number` |
+| The 10 named ASR critical lines | **2 of 10 flagged**: "Continue Diclofenac 1", "Levothyroxine 16, 15, 15, 15 20". The other 8 carry no number shape or known term the rules can see |
+| F-23 examples | All 4 flagged: 366kg, D6 000 IU, Weight 75 4, the Malayalam run hiding the drug name |
+| Proxy catch: number tokens whose value the script never states | 14 of 194 flagged (7%) |
+| Proxy false flags: number tokens whose value the script does state | 8 of 357 flagged (2.2%) |
+| Laterality, 17 reviewed notes | 0 conflicts |
+| Laterality, earlier ALaaS ORTH S2-E2 note | 1 flag: "left knee flexion is 135", cited to S180 ("left", which names no body part) and S234 ("right knee flexion"). F-23's own line, "Review of left knee KL grade 2 [S253 E2]", is **not** flagged: S253 reads "4 weeks" and states no side, so a wrong citation hides the error |
+
+The proxy is coarse: a wrong value can coincide with a script value, and a correct one can be spoken in a form the proxy misses. The dose term list was taken from the same TASK-1118 scripts, so these catch numbers are optimistic. Synthetic audio only; real clinical audio is untested.
+
+**Script notice.** 94 of 3,933 finals meet the worker's tripwire condition, and 0 `script_mismatch` frames were recorded. In hope-v2 the worker pin is wired (`session_manager.py:1331`), the worker publishes, and the bridge relays. The recorded frames come from the ALaaS broker, so the broker is the likely hop that drops it. This stays unverified without Prometheus `stt_streaming_script_mismatch_total`, which needs a cluster call. The notice fires once per session by design, so one frame would be expected per affected session, not 94.
+
+**`inference.py` change (shared with TASK-1126):** one import block, one line in `__init__`, two small methods beside `_build_lexicon_corrector`, and one field on each of the two final `SegmentResult`s.
+
+**Public protocol additions, all additive and absent when empty**
+- Result stream field `critical_term_flags_json`.
+- WS and SDK transcript field `criticalTermFlags: { kind, reason, start, end, text }[]`. Offsets are code points; `text` repeats the span for UTF-16 consumers.
+- `AiModel._metadata.asr.criticalTermFlags`; `AsrSpecModelMetadata.criticalTermFlags`; admin `AsrProfileRequest.criticalTermFlags`.
+- New `@arcaai/types` exports: `AiModelAsrCriticalTermFlags`, `AsrCriticalTermFlag`, `criticalTermFlagsFromWire`.
+
+**Deploy order:** STT before any row gets rules. Its spec mirror is `extra='forbid'`, so an old worker refuses a spec carrying the new key. A row with no rules sends no key, so the gateway can ship first.
+
+**Files changed:** `apps/stt/src/stt/postprocessing/critical_term_flags.py`, `apps/stt/src/stt/pipeline/{spec,dto}.py`, `apps/stt/src/stt/streaming/{inference,schemas}.py`, `apps/stt/scripts/asr_ab_task1124.py`, `apps/harness/src/harness/services/note_plan/critical_term_flags.py`, `packages/types/src/{asr-model-profile,asr-spec}.ts`, `packages/applications/src/services/stt/agent-resolver/build-resolved-asr-spec.ts`, `packages/applications/src/services/ai-model/dto/asr-profile.request.ts`, `packages/applications/src/services/stt/streaming/{streamingAudioBridge.service,dto/streaming-session.dto}.ts`, `packages/agentic-sdk-v2/src/{core/SttWebSocketClient,types/stt}.ts`, `packages/vox-node/src/types/stt.ts`, their tests, and `config/`, `results/` here.
+
+**Left open**
+- Persist flags (outbox, ingest DTO, transcript record), then the note read route and console and ALaaS display (AC-5, AC-7, AC-8, AC-9).
+- Wire batch and vendor duplex finals.
+- `SCRIPT_MISMATCH_MIN_LETTERS` and `SCRIPT_MISMATCH_LATIN_RATIO` in `language_modes.py` are literals from before this ticket, against owner rule 1. Unchanged here.
+- TL-1 labels, then AC-11 on them.
+
+### Gate evidence
+```
+RED  apps/stt flags:   ModuleNotFoundError: No module named 'stt.postprocessing.critical_term_flags'
+RED  TS contract:      Test Files 4 failed (4); Tests 23 failed | 6 passed (29)
+RED  A/B scorer:       FileNotFoundError: ... apps/stt/scripts/asr_ab_task1124.py
+RED  harness pass:     1 error during collection (module absent)
+GREEN flags + worker:  49 passed
+GREEN spec:            4 passed
+GREEN scorer:          25 passed
+GREEN harness pass:    18 passed
+GREEN TS contract:     Test Files 4 passed (4); Tests 29 passed (29)
+GREEN vox normalize:   Test Files 1 passed (1); Tests 5 passed (5)
+Related, apps/stt unit modules importing the changed files: 2778 passed
+Related, vitest related over the 9 changed TS files: Test Files 1328 passed, 129 failed.
+  All 129 were apps/api, from "Failed to resolve entry for package @arcaai/async-contract" (no dist in
+  this fresh worktree). After building it here, those 129 re-run: Test Files 129 passed; Tests 1320 passed.
+typecheck: @arcaai/types, @arcaai/applications, @arcaai/vox, @arcaai/vox-node exit 0. ruff: all checks passed.
+```
+NOT RUN: `apps/stt` e2e and integration modules (need infra); every A/B arm (OD-2); Playwright e2e (none written; no route added). `run-arm` refusal was run and exits 2.
 
 ## Change History
 | Date | Change |
@@ -194,3 +271,4 @@ Not started.
 | 2026-11-02 | Ticket created from TASK-1118 findings. |
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 keep no silent filtering. OD-3 yes. OD-4 keep the text and warn beside the button. OD-2 (A/B) is NOT approved: no model load, so build the harness but do not run it. OD-5 and OD-6 stay open. |
+| 2026-11-02 | Lane TASK-1124: critical-term flags, laterality pass, A/B harness and protocol additions built. Flags run on saved transcripts. No model loaded, no arm run. Status Review. |

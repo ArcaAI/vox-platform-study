@@ -15,7 +15,7 @@
  * @see SDK-206 Gap Analysis — Layer 0 Foundation
  */
 
-import type { AsrSessionWarning, CaptureTranscriptFields, SttClockFrame, SttReconnectPolicyShape } from '@arcaai/types';
+import type { AsrCriticalTermFlag, AsrSessionWarning, CaptureTranscriptFields, SttClockFrame, SttReconnectPolicyShape } from '@arcaai/types';
 import type { LanguageModeId, LanguageResolution } from './language';
 
 /**
@@ -332,6 +332,8 @@ export interface WsTranscriptResult extends CaptureTranscriptFields {
   startTime: number;
   /** End time in seconds from session start */
   endTime: number;
+  /** TASK-1124 — suspect spans of `text`, on finals only. They describe `text` and never change it. */
+  criticalTermFlags?: AsrCriticalTermFlag[];
   /** Whether this is a final (committed) transcript */
   isFinal: boolean;
   /**
@@ -505,6 +507,7 @@ export interface WsTranscriptWirePayload {
   speakerFeatures?: unknown;
   speaker_features?: unknown;
   wordTimestamps?: unknown;
+  criticalTermFlags?: unknown;
   word_timestamps?: unknown;
   inference?: unknown;
   inference_time?: unknown;

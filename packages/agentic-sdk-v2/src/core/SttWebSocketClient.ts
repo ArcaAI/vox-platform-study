@@ -41,6 +41,7 @@ import {
   SPEAKER_ROLES,
   SPEAKER_ROLE_METADATA_KEY,
   clampSttReconnectPolicy,
+  criticalTermFlagsFromWire,
   isSpeakerRole,
   type SttReconnectPolicyShape,
 } from '@arcaai/types';
@@ -1610,6 +1611,9 @@ export class SttWebSocketClient {
 
     // Capture-group fields (TASK-1100). Same rule as the metadata above: a malformed value is
     // dropped on its own, never the caption, and an ungrouped session gains no keys.
+    const criticalTermFlags = criticalTermFlagsFromWire(msg.criticalTermFlags);
+    if (criticalTermFlags.length > 0) normalized.criticalTermFlags = criticalTermFlags;
+
     if (isSpeakerRole(msg.speakerRole)) normalized.speakerRole = msg.speakerRole;
     if (typeof msg.micId === 'string' && MIC_ID_PATTERN.test(msg.micId)) normalized.micId = msg.micId;
     if (typeof msg.captureGroupId === 'string' && msg.captureGroupId.length > 0) normalized.captureGroupId = msg.captureGroupId;
