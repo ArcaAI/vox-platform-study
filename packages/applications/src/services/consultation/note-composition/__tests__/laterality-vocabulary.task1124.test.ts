@@ -45,7 +45,8 @@ const snapshot = {
   attachmentTranscripts: [],
   draft: null,
 } as unknown as NoteSourceSnapshot;
-const compose = (extra: object) => composeFromSnapshot(snapshot, { mode: 'final', system: 'S', settings: SETTINGS, counter: exact, planId: 'p', ...extra });
+const compose = (extra: object) =>
+  composeFromSnapshot(snapshot, { mode: 'final', system: 'S', settings: SETTINGS, counter: exact, planId: 'p', ...extra });
 
 describe('TASK-1124 — the descriptor', () => {
   it('is tenant-scoped, off by default, and platform-declared', () => {
@@ -57,7 +58,15 @@ describe('TASK-1124 — the descriptor', () => {
   it('accepts a whole vocabulary or nothing, and refuses a partial one', () => {
     expect(lateralityVocabularyProblem(VOCABULARY)).toBeUndefined();
     expect(lateralityVocabularyProblem(null)).toBeUndefined();
-    for (const bad of [{}, { ...VOCABULARY, leftTerms: [] }, { ...VOCABULARY, rightTerms: [1] }, { ...VOCABULARY, maxGapTokens: -1 }, { ...VOCABULARY, maxGapTokens: 99 }, 'left', []]) {
+    for (const bad of [
+      {},
+      { ...VOCABULARY, leftTerms: [] },
+      { ...VOCABULARY, rightTerms: [1] },
+      { ...VOCABULARY, maxGapTokens: -1 },
+      { ...VOCABULARY, maxGapTokens: 99 },
+      'left',
+      [],
+    ]) {
       expect(lateralityVocabularyProblem(bad)).toEqual(expect.any(String));
     }
   });
@@ -80,9 +89,15 @@ describe('TASK-1124 — the plan', () => {
 describe('TASK-1124 — resolution', () => {
   const resolved = async (value: unknown) => {
     const service = Object.create(NoteInputComposerService.prototype) as Record<string, unknown>;
-    service.effectiveSettings = { resolveEffective: vi.fn(async (key: string) => ({ value: key === NOTE_LATERALITY_FLAGS_KEY ? value : undefined })) };
+    service.effectiveSettings = {
+      resolveEffective: vi.fn(async (key: string) => ({ value: key === NOTE_LATERALITY_FLAGS_KEY ? value : undefined })),
+    };
     service.logger = { warn: vi.fn() };
-    return ((await (service.resolveSettings as (t: string) => Promise<{ lateralityVocabulary: unknown }>).call(service, 't1')) as { lateralityVocabulary: unknown }).lateralityVocabulary;
+    return (
+      (await (service.resolveSettings as (t: string) => Promise<{ lateralityVocabulary: unknown }>).call(service, 't1')) as {
+        lateralityVocabulary: unknown;
+      }
+    ).lateralityVocabulary;
   };
 
   it('reads the row for the job tenant, and treats none or a malformed one as off', async () => {
@@ -105,7 +120,15 @@ describe('TASK-1124 — the stored coverage report', () => {
 
   it('accepts a report with and without laterality flags', () => {
     expect(coverageResultV1Schema.safeParse(base).success).toBe(true);
-    const flag = { kind: 'laterality_conflict', reason: 'cited_segments_say_right', start: 0, end: 9, text: 'left knee', bodyPart: 'knee', labels: ['S2'] };
+    const flag = {
+      kind: 'laterality_conflict',
+      reason: 'cited_segments_say_right',
+      start: 0,
+      end: 9,
+      text: 'left knee',
+      bodyPart: 'knee',
+      labels: ['S2'],
+    };
     expect(coverageResultV1Schema.safeParse({ ...base, lateralityFlags: [flag] }).success).toBe(true);
   });
 });

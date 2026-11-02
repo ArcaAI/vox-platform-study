@@ -99,7 +99,10 @@ export class TranscriptSegmentInput {
   @Min(0)
   charEnd?: number;
 
-  @ApiPropertyOptional({ description: 'Spans of this segment that look wrong. They describe the text and never change it', type: [CriticalTermFlagInput] })
+  @ApiPropertyOptional({
+    description: 'Spans of this segment that look wrong. They describe the text and never change it',
+    type: [CriticalTermFlagInput],
+  })
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CriticalTermFlagInput)
@@ -678,7 +681,10 @@ export class InternalIngestSegment {
   @IsOptional()
   levelDbfs?: number;
 
-  @ApiPropertyOptional({ description: 'Spans of this segment that look wrong. They describe the text and never change it', type: [CriticalTermFlagInput] })
+  @ApiPropertyOptional({
+    description: 'Spans of this segment that look wrong. They describe the text and never change it',
+    type: [CriticalTermFlagInput],
+  })
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CriticalTermFlagInput)

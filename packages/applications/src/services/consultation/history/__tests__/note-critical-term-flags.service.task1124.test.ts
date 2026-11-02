@@ -55,8 +55,8 @@ beforeEach(() => {
   clsStore.user = { id: 'doctor-1', roles: ['DOCTOR'] };
   consultations.findByIdOrNull.mockResolvedValue({ id: CID, tenantId: TENANT });
   reads.findItem.mockResolvedValue({ id: 'note-1', consultationId: CID, type: ContextItemType.RAW_SUMMARY, currentVersionNumber: 1 });
-  reads.readContents.mockImplementation(async (_tenant: string, ids: string[]) =>
-    new Map(ids.map((id) => [id, id === 'note-1' ? NOTE : 'now abouts 366kg'])),
+  reads.readContents.mockImplementation(
+    async (_tenant: string, ids: string[]) => new Map(ids.map((id) => [id, id === 'note-1' ? NOTE : 'now abouts 366kg'])),
   );
   summaryMetas.findByContextItem.mockResolvedValue(null);
   contextItems.findSegments.mockResolvedValue([]);
@@ -64,10 +64,18 @@ beforeEach(() => {
 
 describe('TASK-1124 — getNoteCriticalTermFlags', () => {
   it('ties a cited flag to its line, and decrypts only the segments the note cites', async () => {
-    contextItems.findSegments.mockResolvedValue([segment('seg-1', 1), segment('seg-2', 2), { id: 'seg-3', segmentSeq: 3, currentVersionNumber: 1, metaData: {} }]);
+    contextItems.findSegments.mockResolvedValue([
+      segment('seg-1', 1),
+      segment('seg-2', 2),
+      { id: 'seg-3', segmentSeq: 3, currentVersionNumber: 1, metaData: {} },
+    ]);
     const out = await read();
     expect(out.lines).toEqual([
-      { lineIndex: 0, line: 'Weight 366kg [S1 E1].', flags: [{ source: 'transcript', kind: 'quantity_out_of_band', reason: 'weight_kg', text: '366kg', label: 'S1' }] },
+      {
+        lineIndex: 0,
+        line: 'Weight 366kg [S1 E1].',
+        flags: [{ source: 'transcript', kind: 'quantity_out_of_band', reason: 'weight_kg', text: '366kg', label: 'S1' }],
+      },
     ]);
     expect(out.counts).toEqual({ flaggedLines: 1, flags: 1, transcriptFlags: 2 });
     const asked = reads.readContents.mock.calls.flatMap(([, ids]) => ids);
@@ -86,7 +94,9 @@ describe('TASK-1124 — getNoteCriticalTermFlags', () => {
   it('reads the side flags from the encrypted report', async () => {
     summaryMetas.findByContextItem.mockResolvedValue({ id: 'm', encryptedCoverageReport: Buffer.from('x') });
     summaryMetas.decryptFieldsFromEntity.mockResolvedValue({
-      coverageReport: { lateralityFlags: [{ kind: 'laterality_conflict', reason: 'cited_segments_say_right', start: 0, end: 6, text: 'Weight', labels: ['S1'] }] },
+      coverageReport: {
+        lateralityFlags: [{ kind: 'laterality_conflict', reason: 'cited_segments_say_right', start: 0, end: 6, text: 'Weight', labels: ['S1'] }],
+      },
     });
     expect((await read()).lines[0].flags[0]).toMatchObject({ source: 'laterality', label: 'S1' });
   });

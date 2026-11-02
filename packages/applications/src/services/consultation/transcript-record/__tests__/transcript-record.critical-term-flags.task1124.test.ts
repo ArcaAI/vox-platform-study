@@ -24,7 +24,13 @@ async function ingested(segment: Record<string, unknown>): Promise<ContextItemEn
     } as any,
     { createMany: vi.fn(async () => ({ count: 1 })) } as any,
     {
-      findByIdOrNull: vi.fn(async () => ({ id: CID, tenantId: TENANT, status: ConsultationStatus.RECORDING, currentEncounterSeq: 1, segmentSeqHead: 0 })),
+      findByIdOrNull: vi.fn(async () => ({
+        id: CID,
+        tenantId: TENANT,
+        status: ConsultationStatus.RECORDING,
+        currentEncounterSeq: 1,
+        segmentSeqHead: 0,
+      })),
       touchActivity: vi.fn(async () => true),
       allocateSegmentSeqs: vi.fn(async () => ({ first: 1, last: 1 })),
     } as any,

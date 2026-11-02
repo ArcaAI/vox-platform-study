@@ -877,7 +877,9 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     // Only a flagged segment the note cites is decrypted. An edited segment's positions no longer fit its text.
     const flagged = (await this.contextItemRepository.findSegments(consultationId)).flatMap((segment) => {
       const flags = (segment.metaData as { criticalTermFlags?: FlaggedSegment['flags'] } | null)?.criticalTermFlags;
-      return flags?.length && segment.currentVersionNumber === 1 && segment.segmentSeq != null ? [{ id: segment.id, segmentSeq: segment.segmentSeq, flags }] : [];
+      return flags?.length && segment.currentVersionNumber === 1 && segment.segmentSeq != null
+        ? [{ id: segment.id, segmentSeq: segment.segmentSeq, flags }]
+        : [];
     });
     const cited = new Set(citedSegmentSeqs(noteContent ?? ''));
     const citedFlagged = flagged.filter((segment) => cited.has(segment.segmentSeq));

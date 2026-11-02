@@ -31,7 +31,11 @@ function FlagText({ flag }: { flag: NoteCriticalTermFlag }) {
 
 function NoteLineFlags({ flags }: { flags: readonly NoteCriticalTermFlag[] }) {
   return (
-    <span data-slot="note-line-flags" role="note" className="text-muted-foreground my-0.5 flex items-start gap-1.5 text-xs whitespace-normal select-none">
+    <span
+      data-slot="note-line-flags"
+      role="note"
+      className="text-muted-foreground my-0.5 flex items-start gap-1.5 text-xs whitespace-normal select-none"
+    >
       <IconAlertTriangle aria-hidden className="text-warning mt-0.5 size-3.5 shrink-0" />
       <span className="flex flex-col gap-0.5">
         {flags.map((flag, index) => (
@@ -48,7 +52,9 @@ function NoteLineFlags({ flags }: { flags: readonly NoteCriticalTermFlag[] }) {
  */
 export function FlaggedNoteText({ text, lines }: { text: string; lines: readonly NoteFlaggedLine[] }) {
   const textLines = text.split('\n');
-  const placed = new Map(lines.filter((flagged) => textLines[flagged.lineIndex] === flagged.line).map((flagged) => [flagged.lineIndex, flagged.flags]));
+  const placed = new Map(
+    lines.filter((flagged) => textLines[flagged.lineIndex] === flagged.line).map((flagged) => [flagged.lineIndex, flagged.flags]),
+  );
   if (placed.size === 0) return text;
   return textLines.map((line, index) => {
     const flags = placed.get(index);

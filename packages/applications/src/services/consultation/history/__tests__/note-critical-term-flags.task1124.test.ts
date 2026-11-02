@@ -75,7 +75,11 @@ describe('buildNoteCriticalTermFlags', () => {
   it('finds the span again after an edit moved it, and drops it once it is gone', () => {
     const moved = buildNoteCriticalTermFlags({ ...base, report: reportWith({ ...laterality, start: 0, end: 9 }) });
     expect(moved.lines[0].lineIndex).toBe(3);
-    const gone = buildNoteCriticalTermFlags({ ...base, noteContent: 'Review of right knee.', report: reportWith({ ...laterality, start: 0, end: 9 }) });
+    const gone = buildNoteCriticalTermFlags({
+      ...base,
+      noteContent: 'Review of right knee.',
+      report: reportWith({ ...laterality, start: 0, end: 9 }),
+    });
     expect(gone.lines).toEqual([]);
   });
 

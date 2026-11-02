@@ -172,7 +172,8 @@ export class SttInternalService extends BaseService implements ISttInternalServi
           createdBy: contextItem.createdBy ?? undefined,
         });
         const flags = rawSegments[position]?.criticalTermFlags;
-        if (flags?.length) entity.metaData = { criticalTermFlags: storedCriticalTermFlags(flags) };
+        // The `_metadata` column is real and the mapper carries it; this entity just declares no accessor.
+        if (flags?.length) Object.assign(entity, { metaData: { criticalTermFlags: storedCriticalTermFlags(flags) } });
         return entity;
       });
       await this.transcriptSegmentRepository.createMany(entities);

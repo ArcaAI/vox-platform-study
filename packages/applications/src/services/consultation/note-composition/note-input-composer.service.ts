@@ -2242,7 +2242,12 @@ export class NoteInputComposerService {
 
   private async resolveSettings(
     tenantId: string,
-  ): Promise<{ budget: NoteCompositionSettings; allowEstimate: boolean; ledgerWaitSeconds: number; lateralityVocabulary: NoteLateralityVocabulary | null }> {
+  ): Promise<{
+    budget: NoteCompositionSettings;
+    allowEstimate: boolean;
+    ledgerWaitSeconds: number;
+    lateralityVocabulary: NoteLateralityVocabulary | null;
+  }> {
     const read = async <T>(key: string, fallback: T, accept: (value: unknown) => value is T): Promise<T> => {
       if (!this.effectiveSettings) return fallback;
       try {

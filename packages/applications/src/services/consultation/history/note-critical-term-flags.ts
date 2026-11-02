@@ -89,7 +89,11 @@ function lateralityFlagsOf(report: unknown): StoredLateralityFlag[] {
   if (!Array.isArray(flags)) return [];
   return flags.filter(
     (flag): flag is StoredLateralityFlag =>
-      typeof flag?.text === 'string' && flag.text.length > 0 && typeof flag.kind === 'string' && typeof flag.reason === 'string' && Array.isArray(flag.labels),
+      typeof flag?.text === 'string' &&
+      flag.text.length > 0 &&
+      typeof flag.kind === 'string' &&
+      typeof flag.reason === 'string' &&
+      Array.isArray(flag.labels),
   );
 }
 

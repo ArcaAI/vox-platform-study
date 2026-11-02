@@ -421,7 +421,9 @@ function ScribeWorkspace() {
   const liveSummaryAt = live.snapshot?.updatedAt;
   useEffect(() => {
     if (consultationId && draftId && liveSummaryAt) {
-      void queryClient.invalidateQueries({ queryKey: playgroundConsultationKeys.noteCriticalTermFlags(consultationId, draftId, draft.data?.version ?? 0) });
+      void queryClient.invalidateQueries({
+        queryKey: playgroundConsultationKeys.noteCriticalTermFlags(consultationId, draftId, draft.data?.version ?? 0),
+      });
     }
   }, [consultationId, draftId, draft.data?.version, liveSummaryAt, queryClient]);
 

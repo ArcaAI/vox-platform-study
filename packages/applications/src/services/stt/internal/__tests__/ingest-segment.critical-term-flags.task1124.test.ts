@@ -37,7 +37,12 @@ describe('TASK-1124 — the streaming and batch ingest DTOs', () => {
   });
 
   it('refuse a span carried in the flag, or a malformed position', async () => {
-    for (const bad of [{ ...FLAG, text: '366kg' }, { ...FLAG, start: -1 }, { ...FLAG, end: 'x' }, { reason: 'r', start: 0, end: 1 }]) {
+    for (const bad of [
+      { ...FLAG, text: '366kg' },
+      { ...FLAG, start: -1 },
+      { ...FLAG, end: 'x' },
+      { reason: 'r', start: 0, end: 1 },
+    ]) {
       expect(await validate(streamingBatch({ criticalTermFlags: [bad] }), opts)).not.toEqual([]);
       expect(await validate(batchTranscript({ criticalTermFlags: [bad] }), opts)).not.toEqual([]);
     }
@@ -70,7 +75,7 @@ describe('TASK-1124 — a batch transcript keeps flags on its TranscriptSegment 
 describe('TASK-1124 — the flags survive to the persistence payload', () => {
   it('maps metaData onto the row', () => {
     const entity = TranscriptSegmentFactory.CreateTranscriptSegment({ tenantId: 't', contextItemId: 'c', idx: 0 });
-    entity.metaData = { criticalTermFlags: [FLAG] };
+    Object.assign(entity, { metaData: { criticalTermFlags: [FLAG] } });
     expect((new TranscriptSegmentEntityMapper().toPersistence(entity) as { metaData?: unknown }).metaData).toEqual({ criticalTermFlags: [FLAG] });
   });
 });
