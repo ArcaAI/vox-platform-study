@@ -113,6 +113,11 @@ apps/stt: `src/stt/streaming/_runtime.py`, `streaming/api/routes.py`, `health/ap
 ## Test-impact decisions
 Updated outdated expectations (reason: option C makes "never started" not ready, and the not-started detail is now a typed object): `test_streaming_api.py` (`not initialized` string), `test_health_routes.py` (`test_streaming_not_checked_in_readiness` replaced; ready cases take a started module), `test_health_api.py` (two ready cases), `test_health_api_drain_task726.py` (`test_readiness_healthy_when_streaming_not_initialized` became `..._not_ready_when_streaming_never_started`). `streamingSession.job-rows.task999.test.ts:129` stays valid (string detail, still `null`).
 
+## Gate evidence (stage 2)
+- Python related modules (41 files importing `_runtime`, health, `main`, `control_plane`, streaming api, metrics): 895 passed. `tests/contracts/test_health_contract_parity.py` + `test_observability_parity.py`: 137 passed, 1 skipped (pre-existing). `ruff check apps/stt/src apps/stt/tests`: clean. `mypy` on the changed source files: no issues.
+- TS: `vitest run` on `services/stt`, `stt-runtime.descriptors.test.ts` and `apps/api/src/modules/streaming`: 137 files, 1724 tests passed. `tsc --noEmit` clean in `packages/applications` and `apps/api` (after rebuilding `packages/applications/dist` in this worktree). eslint on the changed files: 0 errors (warnings are pre-existing).
+- NOT RUN: API e2e, cluster re-verify (stop Redis, restart `hope-stt`, start Redis), turbo `typecheck`/`lint` (its `db:generate` dependency needs a database URL).
+
 ## Follow-ups / not done
 - `env-surface.generated.md` lists the `__MOVED_TO_CONTROL_PLANE` aliases: regenerate (orchestrator).
 - The config-invalidation listener is wired once at boot from the streaming Redis client; a late start does not attach it (the TTL path still works).
