@@ -15066,6 +15066,26 @@
       "apiExcluded": false
     },
     {
+      "controller": "ConsultationHistoryController",
+      "handler": "getNoteCriticalTermFlags",
+      "method": "GET",
+      "path": "/api/v1/consultations/{id}/notes/{noteId}/critical-term-flags",
+      "routePath": "/consultations/:id/notes/:noteId/critical-term-flags",
+      "svcScopes": [
+        "svc:consultation:report:read"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": false,
+      "apiKeyScopes": [
+        "consultation:report:read"
+      ],
+      "requiredPermissions": [],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "ConsultationController",
       "handler": "pause",
       "method": "POST",
