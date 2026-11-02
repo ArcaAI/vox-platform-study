@@ -306,6 +306,7 @@ GREEN broker: tsc exit 0; related jest Test Suites 81 passed, Tests 1114 passed;
 GREEN web UI: tsc clean; node --test tests 1268, pass 1268, fail 0
 ruff: all checks passed on the changed files. Applications eslint: 0 errors; warnings on the changed files are not from these lines.
 ```
+typecheck: `@arcaai/applications` and `apps/api` exit 0; `apps/admin-console` has 1 error, in `workflow-studio/lib/__tests__/schema-form.test.ts:91`, a file this ticket did not touch.
 NOT RUN: Playwright `task-1124-note-critical-term-flags.spec.ts` (written; the orchestrator runs e2e). Browser checks: console and web UI, both themes, runtime axe (a unit axe test passes). `hope:codegen:check`: it stopped at its target-mismatch guard before contacting HOPE. No model loaded, no cluster call.
 
 ## Change History
