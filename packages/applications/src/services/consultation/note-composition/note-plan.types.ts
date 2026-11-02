@@ -237,6 +237,17 @@ export const noteCoverageSchema = z
 
 export const notePreserveSchema = z.object({ contextItemId: z.string(), versionNumber: z.number().int(), sectionKeys: z.array(z.string()) }).strict();
 
+/** TASK-1119 — one entry of the register `medication-status.ts` reads off the dated earlier records. */
+export const stoppedMedicationSchema = z
+  .object({
+    drug: z.string(),
+    route: z.enum(['oral', 'parenteral', 'topical', 'inhaled']).nullable(),
+    stoppedOn: z.string().nullable(),
+    sourceDate: z.string(),
+    status: z.enum(['stopped', 'stop_planned']),
+  })
+  .strict();
+
 export const notePlanV1Schema = z
   .object({
     schema: z.literal(NOTE_PLAN_SCHEMA),
@@ -255,6 +266,8 @@ export const notePlanV1Schema = z
     calls: z.array(noteCallSchema).min(1).max(NOTE_PLAN_MAX_CALLS),
     coverage: noteCoverageSchema,
     preserve: notePreserveSchema.nullable(),
+    /** TASK-1119 — the drugs an earlier dated record stopped. Absent when there are none, or on a plan cached before the field. */
+    stoppedMedications: z.array(stoppedMedicationSchema).optional(),
   })
   .strict();
 
