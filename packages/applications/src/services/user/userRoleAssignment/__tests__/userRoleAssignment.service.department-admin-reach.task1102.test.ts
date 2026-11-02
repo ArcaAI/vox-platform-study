@@ -121,6 +121,12 @@ describe('UserRoleAssignmentService — departmentIds only on a department-admin
     });
 
     it('accepts an empty list on any role (it names no department)', async () => {
+      // A SUPER_ADMIN, so that the role-tier check, which reads the graph for anyone else, stays out of this.
+      cls.get.mockImplementation((key: string) => {
+        if (key === 'user') return { id: 'admin-1', roles: ['SUPER_ADMIN'] };
+        if (key === 'tenantId') return TENANT;
+        return null;
+      });
       repository.create.mockResolvedValue(entity('role-doctor', 'ura-new'));
 
       await expect(service.create({ userId: 'user-1', roleId: 'role-doctor', scopeOverrides: { departmentIds: [] } })).resolves.toBeDefined();

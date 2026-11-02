@@ -20,7 +20,7 @@ const mockUserRoleAssignmentRepository = { create: vi.fn() };
 const mockUserDepartmentRepository = { create: vi.fn() };
 const roleFindUnique = vi.fn();
 const $transaction = vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work({}));
-const mockDatabaseService = { baseClient: { $transaction, role: { findUnique: roleFindUnique } } };
+const mockDatabaseService = { baseClient: { $transaction, role: { findUnique: roleFindUnique, findMany: vi.fn(async () => []) } } };
 const mockUserProfileService = { upsertByUserId: vi.fn() };
 const mockCryptoService = { hash: vi.fn(async (pw: string) => `hashed::${pw}`), verify: vi.fn() };
 const mockAppSettings = { getValueWithDefault: vi.fn(<T>(_key: string, defaultValue: T): T => defaultValue) };

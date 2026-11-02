@@ -33,7 +33,7 @@ const $transaction = vi.fn(async (work: (tx: unknown) => Promise<unknown>) => wo
 // `Role` lookup for the SUPER_ADMIN tier guard (TASK-983): every create in
 // this file names an ordinary tenant role.
 const roleFindUnique = vi.fn(async () => ({ name: 'DOCTOR' }));
-const mockDatabaseService = { baseClient: { $transaction, role: { findUnique: roleFindUnique } } };
+const mockDatabaseService = { baseClient: { $transaction, role: { findUnique: roleFindUnique, findMany: vi.fn(async () => []) } } };
 const mockUserProfileService = { upsertByUserId: vi.fn() };
 // Create-time passwords are hashed; behavior pinned in task402 spec.
 const mockCryptoService = { hash: vi.fn(async (pw: string) => `$2b$10$hashed::${pw}`), verify: vi.fn() };

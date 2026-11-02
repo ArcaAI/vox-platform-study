@@ -49,7 +49,7 @@ const TX = { __txSentinel: true };
 const mockDatabaseService = {
   baseClient: {
     $transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) => work(TX)),
-    role: { findUnique: vi.fn(async () => ({ name: 'DOCTOR' })) },
+    role: { findUnique: vi.fn(async () => ({ name: 'DOCTOR' })), findMany: vi.fn(async () => []) },
   },
 };
 // Profile upsert for the optional create-user email.

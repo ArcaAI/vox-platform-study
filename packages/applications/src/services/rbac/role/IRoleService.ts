@@ -43,7 +43,7 @@ export interface CreateRbacRoleRequest {
   isSystemRole?: boolean;
 }
 
-/** Clone always produces a new CUSTOM role, any admin may call it. */
+/** Clone always produces a new CUSTOM role. Any admin may call it, unless the source reaches a platform-only policy. */
 export interface CloneRbacRoleRequest {
   name: string;
 }

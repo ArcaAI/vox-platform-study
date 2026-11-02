@@ -42,7 +42,7 @@ const mockRepository = {
 };
 const mockDatabaseService = {
   baseClient: {
-    role: { findUnique: vi.fn() },
+    role: { findUnique: vi.fn(), findMany: vi.fn(async () => []) },
     userRoleAssignment: { findFirst: vi.fn(), findMany: vi.fn() },
   },
 };
@@ -287,7 +287,6 @@ describe('TASK-1138 role assignment by a service account', () => {
     });
 
     it.each([
-      ['human TENANT_ADMIN', { user: { id: 'u-1', roles: ['TENANT_ADMIN'] }, tenantId: TENANT }],
       ['human SUPER_ADMIN', { user: { id: 'u-2', roles: ['SUPER_ADMIN'] }, tenantId: TENANT }],
       ['no principal', {}],
     ])('AC-6: %s deletes straight through, with no guard read', async (_name, context) => {

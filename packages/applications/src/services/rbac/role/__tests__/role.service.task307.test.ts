@@ -96,7 +96,7 @@ function makeMocks(user: typeof ADMIN_USER = ADMIN_USER) {
     softDeleteByRoleAndPolicy: vi.fn().mockResolvedValue(undefined),
   };
 
-  const engine = { invalidateRole: vi.fn().mockResolvedValue(undefined) };
+  const engine = { invalidateRole: vi.fn().mockResolvedValue(undefined), rolesReachingPlatformOnlyPolicy: vi.fn(async () => new Set<string>()) };
 
   // Break-glass dependencies (delete/detach verify the caller's
   // password + confirmation name; these mocks accept any password so the

@@ -25,7 +25,7 @@ import { BaseService, FetchResponse, PaginatedQuery, withFormattedCountProps, wi
 import { IActiveUserContext } from '../../../interfaces';
 import { IEntitlementsService } from '../../entitlements/IEntitlementsService';
 import { SUPER_ADMIN_ROLE } from '../../tenant/constants';
-import { PolicyEngine, rolesReachingDepartmentAdminPolicy } from '../../../authorization/policy.engine';
+import { PolicyEngine, rolesReachingDepartmentAdminPolicy, rolesReachingPlatformOnlyPolicy } from '../../../authorization/policy.engine';
 
 /** Raw joined shape of the members query (module-private). */
 interface RoleMemberJoinRow {
@@ -300,18 +300,20 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
   }
 
   /**
-   * Reject a non-SUPER_ADMIN caller's attempt to grant the
-   * platform-wide SUPER_ADMIN role. Per the `03-role` seed, SUPER_ADMIN is
-   * the only Global role (its assignments are cross-tenant); every other role
-   * is tenant-scoped and a TENANT_ADMIN may legitimately delegate it within
-   * their tenant. Resolves the target role's name through the unscoped
-   * `baseClient` (Role is a global, non-tenant-scoped model — same precedent
-   * as the cross-tenant identity reads above). A missing/unknown role is left
-   * for the downstream create/FK path to reject.
+   * Reject a non-SUPER_ADMIN caller's attempt to grant SUPER_ADMIN, or any role that reaches a
+   * platform-only policy whatever it is called, directly or through its parents. The name stays a
+   * check of its own because `isSuperAdmin` is name-based, so the name grants the tier by itself.
+   * Every other role is tenant-scoped and a TENANT_ADMIN may legitimately delegate it within their
+   * tenant. Reads through the unscoped `baseClient`, because a parent may live in SYSTEM. A
+   * missing/unknown role is left for the downstream create/FK path to reject.
    */
   private async assertAssignableRoleTier(roleId: string): Promise<void> {
     if (await this.isSuperAdminRole(roleId)) {
       throw new ForbiddenException('Only a SUPER_ADMIN may assign the SUPER_ADMIN role');
+    }
+    const reaching = await rolesReachingPlatformOnlyPolicy(this.databaseService.baseClient, [roleId]);
+    if (reaching.has(roleId)) {
+      throw new ForbiddenException('Only a SUPER_ADMIN may assign a role that reaches a platform-only policy');
     }
   }
 
@@ -324,14 +326,15 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
   }
 
   /**
-   * What a machine principal may remove. Existence first, privilege second: a row in another
-   * tenant is the same 404 as an unknown id, and only a row the caller can already see can
-   * answer 403. The tenant comparison holds even if the scoped read ever returns a foreign row.
+   * What a non-SUPER_ADMIN caller may remove. Existence first, privilege second: a row in another
+   * tenant, or of another user than the path names, is the same 404 as an unknown id, and only a
+   * row the caller can already see can answer 403. The tenant comparison holds even if the scoped
+   * read ever returns a foreign row. Only the SUPER_ADMIN row is protected here: taking away a role
+   * that merely reaches a platform-only policy lowers a grant, and it is how such a role gets cleaned up.
    */
-  private async assertMachineMayRemove(id: EntityId): Promise<void> {
-    this.assertMachineWorkingTenant();
+  private async assertMayRemove(id: EntityId, expectedUserId: string | undefined): Promise<void> {
     const assignment = await this.userRoleAssignmentRepository.findById(id);
-    if (assignment.tenantId !== this.tenantId) {
+    if (assignment.tenantId !== this.tenantId || (expectedUserId !== undefined && assignment.userId !== expectedUserId)) {
       throw new DataNotFoundException('UserRoleAssignment', id);
     }
     if (await this.isSuperAdminRole(assignment.roleId)) {
@@ -576,9 +579,13 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
     return updatedUserRoleAssignment;
   }
 
-  async deleteById(id: EntityId): Promise<UserRoleAssignmentEntity> {
-    if (this.isMachinePrincipal()) {
-      await this.assertMachineMayRemove(id);
+  async deleteById(id: EntityId, expectedUserId?: string): Promise<UserRoleAssignmentEntity> {
+    const isMachine = this.isMachinePrincipal();
+    if (isMachine) {
+      this.assertMachineWorkingTenant();
+    }
+    if (isMachine || (this.requestUser && !this.isSuperAdmin())) {
+      await this.assertMayRemove(id, expectedUserId);
     }
     const userRoleAssignment = await this.userRoleAssignmentRepository.softDelete(id);
 
