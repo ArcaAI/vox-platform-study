@@ -6,6 +6,7 @@
  */
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TraceEnvelope } from '@/shared/run-inspector';
 import { useLiveAgentRun } from '../use-live-agent-run';
 import { stubFetch, traceStream, useRunTraceStreamMock, type RecordedCall } from './studio-harness';
 
@@ -138,5 +139,74 @@ describe('useLiveAgentRun — a failed run carries its error (F-18)', () => {
     await wait(3_100);
     await expect(outcome).resolves.toMatchObject({ status: 'FAILED', output: null, error: { code: 'INPUT_INVALID', message: 'The run input does not match its schema.' } });
     expect(result.current.trace).toMatchObject({ status: 'failed', error: { code: 'INPUT_INVALID' } });
+  });
+});
+
+const startedEvent = (runId = 'run_1'): TraceEnvelope => ({ seq: 1, runId, type: 'run.started', ts: '2026-11-02T10:00:00.000Z', data: { kind: 'agent', slug: 'clinic-summarizer', mode: 'test' } });
+
+describe('useLiveAgentRun — a trace that delivered events and was then lost', () => {
+  it('a COMPLETED status read ends a trace stuck at "running" (events > 0, no terminal frame)', async () => {
+    gateway({ status: 'COMPLETED' });
+    const { result, outcome } = await startRun();
+    act(() => traceStream.push(startedEvent()));
+    expect(result.current.trace?.status).toBe('running');
+    act(() => traceStream.fail('The trace connection was lost.'));
+    await wait(3_100);
+    await outcome;
+    expect(result.current.trace).toMatchObject({ runId: 'run_1', status: 'completed', durationMs: 36_463 });
+  });
+
+  it('a FAILED status read puts the error on the partial trace', async () => {
+    gateway({ status: 'FAILED', error: { code: 'INPUT_INVALID', message: 'The run input does not match its schema.' } });
+    const { result, outcome } = await startRun();
+    act(() => traceStream.push(startedEvent()));
+    act(() => traceStream.fail('The trace connection was lost.'));
+    await wait(3_100);
+    await outcome;
+    expect(result.current.trace).toMatchObject({ status: 'failed', error: { code: 'INPUT_INVALID' } });
+  });
+});
+
+describe('useLiveAgentRun — lifecycle', () => {
+  it('stops polling the status read once unmounted', async () => {
+    const calls = gateway({ status: 'COMPLETED' }, 100);
+    const { unmount } = await startRun();
+    act(() => traceStream.fail('The trace connection was lost.'));
+    await wait(3_100);
+    const reads = () => calls.filter((call) => call.method === 'GET' && call.path === RUN).length;
+    const before = reads();
+    expect(before).toBeGreaterThan(0);
+    unmount();
+    await wait(10_000);
+    expect(reads()).toBe(before);
+  });
+
+  it('a superseded run is cancelled and its status read never overwrites the newer run', async () => {
+    let started = 0;
+    const calls = stubFetch({ active: null, draft: null }, (call) => {
+      if (call.method === 'POST' && call.path === '/api/hope/agents/clinic-summarizer/runs') {
+        started += 1;
+        return Response.json({ runId: `run_${started}`, status: 'RUNNING', links: {} }, { status: 202 });
+      }
+      if (call.method === 'POST' && call.path.endsWith('/cancel')) return Response.json({ status: 'CANCELED' });
+      if (call.method === 'GET' && call.path === '/api/hope/agents/clinic-summarizer/runs/run_1') return Response.json({ runId: 'run_1', status: 'FAILED', error: { code: 'OLD', message: 'old run' }, durationMs: 5 });
+      if (call.method === 'GET' && call.path === '/api/hope/agents/clinic-summarizer/runs/run_2') return Response.json({ runId: 'run_2', status: 'RUNNING', error: null, durationMs: null });
+      return undefined;
+    });
+    const hook = renderHook(() => useLiveAgentRun('clinic-summarizer'));
+    let first: Promise<{ status: string }> = Promise.resolve({ status: '' });
+    await act(async () => {
+      first = hook.result.current.startLiveRun({ message: 'one' }, new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      void hook.result.current.startLiveRun({ message: 'two' }, new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await expect(first).resolves.toMatchObject({ status: 'CANCELLED' });
+    expect(calls.some((call) => call.method === 'POST' && call.path.endsWith('/run_1/cancel'))).toBe(true);
+    await wait(6_100);
+    expect(hook.result.current.runId).toBe('run_2');
+    expect(hook.result.current.trace).toMatchObject({ runId: 'run_2', status: 'idle' });
   });
 });

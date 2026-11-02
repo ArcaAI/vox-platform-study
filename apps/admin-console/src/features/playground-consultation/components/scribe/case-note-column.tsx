@@ -784,7 +784,7 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
                         <span data-slot="autofill-flag-count" className="text-muted-foreground flex items-center gap-1 text-xs">
                           <IconAlertTriangle aria-hidden className="text-warning size-3.5 shrink-0" />
                           <span id={`${noteFieldId}-flag-count`}>
-                            {transcriptFlagCount} flagged {transcriptFlagCount === 1 ? 'value' : 'values'} in the transcript
+                            {transcriptFlagCount} {transcriptFlagCount === 1 ? 'value' : 'values'} in the transcript may need checking
                           </span>
                         </span>
                       ) : null}

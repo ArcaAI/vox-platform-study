@@ -211,7 +211,7 @@ function outcomeText(outcome: LiveRunOutcome | null): string | null {
 
 /** The run settled FAILED: its code and message, and the prompt values the form left empty (the usual cause of INPUT_INVALID). */
 function failedRun(outcome: LiveRunOutcome, blanks: string[]): TestFailure {
-  const detail = outcome.error ? `${outcome.error.code}: ${outcome.error.message}` : 'The run ended without a result, and the gateway did not say why.';
+  const detail = outcome.error ? `${outcome.error.message} (${outcome.error.code})` : 'The run ended without a result, and the gateway did not say why.';
   // Only an input refusal (or an unexplained failure) can be down to empty values; a safety block cannot.
   if (blanks.length === 0 || (outcome.error && outcome.error.code !== 'INPUT_INVALID')) return { kind: 'message', title: 'The run failed', detail };
   return { kind: 'problems', title: 'The run failed', detail: `${detail} These prompt values were left empty:`, items: blanks };
