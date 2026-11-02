@@ -275,7 +275,7 @@ class TestCreateStreamingSessionNotInitializedE2E:
         response = await configured_app.post("/internal/streaming/sessions", json=payload)
         assert response.status_code == 503
         detail = response.json()["detail"]
-        assert "not initialized" in detail.lower()
+        assert detail["type"] == "streaming-module-unavailable"
 
     async def test_create_session_503_body_is_json(self, configured_app):
         """The 503 error body should be valid JSON with a 'detail' key."""
@@ -284,7 +284,7 @@ class TestCreateStreamingSessionNotInitializedE2E:
         assert response.status_code == 503
         body = response.json()
         assert "detail" in body
-        assert isinstance(body["detail"], str)
+        assert isinstance(body["detail"]["message"], str)
 
     async def test_create_session_missing_all_fields_returns_422(self, configured_app):
         """Empty JSON body should return 422 (Pydantic validation error).
@@ -378,7 +378,7 @@ class TestGetStreamingSessionNotInitializedE2E:
         fake_id = _random_session_id()
         response = await configured_app.get(f"/internal/streaming/sessions/{fake_id}")
         assert response.status_code == 503
-        assert "not initialized" in response.json()["detail"].lower()
+        assert response.json()["detail"]["type"] == "streaming-module-unavailable"
 
     async def test_get_session_503_body_structure(self, configured_app):
         """503 response should have a ``detail`` key with a string value."""
@@ -387,7 +387,7 @@ class TestGetStreamingSessionNotInitializedE2E:
         assert response.status_code == 503
         body = response.json()
         assert "detail" in body
-        assert isinstance(body["detail"], str)
+        assert isinstance(body["detail"]["message"], str)
 
     async def test_get_session_returns_json_content_type(self, configured_app):
         """Even 503 responses should have JSON content-type."""
@@ -439,7 +439,7 @@ class TestDeleteStreamingSessionNotInitializedE2E:
         fake_id = _random_session_id()
         response = await configured_app.delete(f"/internal/streaming/sessions/{fake_id}")
         assert response.status_code == 503
-        assert "not initialized" in response.json()["detail"].lower()
+        assert response.json()["detail"]["type"] == "streaming-module-unavailable"
 
     async def test_delete_session_503_body_structure(self, configured_app):
         """503 response should have a ``detail`` key."""

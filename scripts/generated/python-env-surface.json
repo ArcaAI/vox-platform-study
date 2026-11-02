@@ -1,6 +1,6 @@
 {
   "$comment": "GENERATED FILE \u2014 DO NOT EDIT BY HAND. Produced by `pnpm env:python-surface` from the services' pydantic-settings declarations plus an AST scan of non-pydantic reads. `pnpm env:python-surface --check` fails when it is stale; `pnpm env:sync` consumes it to generate every apps/<svc>/.env.sample, turbo.json#globalEnv and the docs table.",
-  "distinctNames": 399,
+  "distinctNames": 401,
   "services": {
     "guardrail": {
       "port": 8863,
@@ -2892,7 +2892,7 @@
           "required": false,
           "secret": false,
           "dataType": "string",
-          "default": "<home>/.cache/huggingface/hub",
+          "default": "/Volumes/aillusion/huggingface",
           "description": "HuggingFace model cache directory"
         },
         {
@@ -3266,6 +3266,30 @@
           "dataType": "number",
           "default": 30.0,
           "description": "Seconds to wait for a session's inference worker task to drain/stop before giving up (used both on graceful session removal and when force-finalizing on session-end)."
+        },
+        {
+          "name": "STREAMING_INIT_RETRY_INTERVAL_S__MOVED_TO_CONTROL_PLANE",
+          "aliases": [],
+          "class": "Settings",
+          "field": "streaming_init_retry_interval_s",
+          "prefix": "",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 5.0,
+          "description": "Seconds before the first retry of a streaming-module start that failed at boot (Redis unreachable). Doubles after each failed retry up to streaming_init_retry_max_interval_s. Retrying stops once streaming is up."
+        },
+        {
+          "name": "STREAMING_INIT_RETRY_MAX_INTERVAL_S__MOVED_TO_CONTROL_PLANE",
+          "aliases": [],
+          "class": "Settings",
+          "field": "streaming_init_retry_max_interval_s",
+          "prefix": "",
+          "required": false,
+          "secret": false,
+          "dataType": "number",
+          "default": 60.0,
+          "description": "Ceiling (seconds) on the delay between streaming-module start retries. It also bounds how often the stt.streaming.init_retry event is logged."
         },
         {
           "name": "STREAMING_MAX_AUDIO_BUFFER_BYTES__MOVED_TO_CONTROL_PLANE",
