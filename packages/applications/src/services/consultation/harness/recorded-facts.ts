@@ -160,7 +160,13 @@ export function renderRecordedFacts(
     const line = groupLine(group, 'previously');
     if (!line) continue;
     const head = group.current[0]!;
-    const clear = !evidence || medicationLineIsClear(head.fact.statement, group.current.flatMap((entry) => entry.citedLines), evidence);
+    const clear =
+      !evidence ||
+      medicationLineIsClear(
+        head.fact.statement,
+        group.current.flatMap((entry) => entry.citedLines),
+        evidence,
+      );
     part(head.encounterSeq)[clear ? 'medications' : 'unclear'].push(line);
   }
   if (parts.size === 0) return null;

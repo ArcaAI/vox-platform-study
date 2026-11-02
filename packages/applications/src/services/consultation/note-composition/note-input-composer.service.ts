@@ -1158,9 +1158,12 @@ function visitVitalsSetIndex(snapshot: NoteSourceSnapshot, encounters: readonly 
   const current = spoken[spoken.length - 1];
   if (!current) return -1;
   const sets = snapshot.results.map((result, index) => ({ result, index })).filter(({ result }) => result.clinicVitals && result.text.trim());
-  const found = sets.find(({ result }) => result.encounterSeq === current.seq) ?? (spoken.length === 1 ? sets[0] : sets.find(({ result }) => STATES_A_DATE.test(result.text)));
+  const found =
+    sets.find(({ result }) => result.encounterSeq === current.seq) ??
+    (spoken.length === 1 ? sets[0] : sets.find(({ result }) => STATES_A_DATE.test(result.text)));
   if (!found) return -1;
-  if (STATES_A_DATE.test(found.result.text) && (!snapshot.consultationDay || resultLinesAllBefore([found.result.text], snapshot.consultationDay))) return -1;
+  if (STATES_A_DATE.test(found.result.text) && (!snapshot.consultationDay || resultLinesAllBefore([found.result.text], snapshot.consultationDay)))
+    return -1;
   return found.index;
 }
 
@@ -1771,7 +1774,12 @@ export interface NoteComposeRequest {
    */
   documentTemplateSlug?: string | null;
   /** Inputs the caller has already rendered: background history and extra cited items. */
-  extras?: { background?: NoteSourceSnapshot['background']; results?: NoteSnapshotResult[]; identity?: NoteIdentity | null; medicationSpans?: readonly string[] };
+  extras?: {
+    background?: NoteSourceSnapshot['background'];
+    results?: NoteSnapshotResult[];
+    identity?: NoteIdentity | null;
+    medicationSpans?: readonly string[];
+  };
   /**
    * The system message, or a function composing it beside the (uncounted) verbatim blocks. The
    * function may also return the composer's governance of it (TASK-1047 FC-2).

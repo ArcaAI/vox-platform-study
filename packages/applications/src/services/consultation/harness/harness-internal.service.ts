@@ -82,12 +82,7 @@ import {
   clientClinicalContextReaderFor,
   contextItemDecryptor,
 } from '../context/client-clinical-context';
-import {
-  loadOpenVitals,
-  loadRecordedFactsEncounters,
-  renderRecordedFacts,
-  withRecordedFacts,
-} from './recorded-facts';
+import { loadOpenVitals, loadRecordedFactsEncounters, renderRecordedFacts, withRecordedFacts } from './recorded-facts';
 import {
   conformanceLogFields,
   conformNoteForConsultation,
@@ -2037,7 +2032,12 @@ export class HarnessInternalService extends BaseService {
     params: PromptAssemblyParams;
     transcripts: Awaited<ReturnType<ContextItemRepository['findTranscripts']>>;
     caseNoteTexts: string[];
-    noteExtras: { background: NoteSourceSnapshot['background']; results: NoteSnapshotResult[]; identity: NoteIdentity | null; medicationSpans: string[] };
+    noteExtras: {
+      background: NoteSourceSnapshot['background'];
+      results: NoteSnapshotResult[];
+      identity: NoteIdentity | null;
+      medicationSpans: string[];
+    };
   }> {
     const consultation = await this.consultationRepository.findById(consultationId);
     assertEqualTenants(consultation, { tenantId });

@@ -40,7 +40,11 @@ describe('stoppedMedicationRegister — AC-7, what a record stopped', () => {
   });
 
   it('levothyroxine: the date the record states, in the record that states it', () => {
-    expect(register(GEN).find((item) => item.drug === 'levothyroxine')).toMatchObject({ stoppedOn: '2025-11-20', sourceDate: '2026-05-05', status: 'stopped' });
+    expect(register(GEN).find((item) => item.drug === 'levothyroxine')).toMatchObject({
+      stoppedOn: '2025-11-20',
+      sourceDate: '2026-05-05',
+      status: 'stopped',
+    });
   });
 
   it('montelukast: an imperative STOP with its route form and no dose on the line', () => {
@@ -63,7 +67,11 @@ describe('stoppedMedicationRegister — AC-7, what a record stopped', () => {
       },
       { date: '2026-10-26', text: 'Earlier diclofenac stopped in May because of gastritis;' },
     ];
-    expect(register(records).find((item) => item.drug === 'diclofenac')).toMatchObject({ stoppedOn: '2026-05-18', sourceDate: '2026-05-18', status: 'stopped' });
+    expect(register(records).find((item) => item.drug === 'diclofenac')).toMatchObject({
+      stoppedOn: '2026-05-18',
+      sourceDate: '2026-05-18',
+      status: 'stopped',
+    });
   });
 
   it('hydroxychloroquine: stopped although the same record lists it as current', () => {
@@ -91,7 +99,10 @@ describe('stoppedMedicationRegister — AC-7, what a record stopped', () => {
 
   it('"off since", "remains off", "already stopped" and a clinician named before the object', () => {
     const records = [
-      { date: '2026-05-19', text: 'Dr. Menon stopped metformin on 2026-05-12 and started sitagliptin 100 mg oral once daily and gliclazide MR 30 mg oral once daily. Spironolactone 25 mg once daily added in February.' },
+      {
+        date: '2026-05-19',
+        text: 'Dr. Menon stopped metformin on 2026-05-12 and started sitagliptin 100 mg oral once daily and gliclazide MR 30 mg oral once daily. Spironolactone 25 mg once daily added in February.',
+      },
       { date: '2026-10-20', text: 'Spironolactone remains off after hyperkalaemia; Metformin 500 mg off since March.' },
     ];
     const result = register(records);
@@ -101,7 +112,9 @@ describe('stoppedMedicationRegister — AC-7, what a record stopped', () => {
   });
 
   it('one replaced drug only: "Ramipril stopped and replaced by telmisartan 20 mg"', () => {
-    expect(drugs([{ date: '2023-10-24', text: 'Dry cough on ramipril 2.5 mg. Ramipril stopped and replaced by telmisartan 20 mg once daily.' }])).toEqual(['ramipril']);
+    expect(
+      drugs([{ date: '2023-10-24', text: 'Dry cough on ramipril 2.5 mg. Ramipril stopped and replaced by telmisartan 20 mg once daily.' }]),
+    ).toEqual(['ramipril']);
   });
 
   it('a later record restarting it clears the stop; a later narrative mention does not', () => {
@@ -115,14 +128,20 @@ describe('stoppedMedicationRegister — AC-7, what a record stopped', () => {
   it('a later note retelling the start and the stop keeps the first stop (NEUR)', () => {
     const records = [
       { date: '2025-11-18', text: 'On Tab Flunarizine 10 mg HS. STOP Tab Flunarizine (daytime sedation, depressed mood, weight gain).' },
-      { date: '2026-07-07', text: 'In 2024 neurology labelled vestibular migraine and flunarizine started; in Nov-2025 Dix-Hallpike showed right posterior canal BPPV, diagnosis corrected, flunarizine stopped for drowsiness and low mood.' },
+      {
+        date: '2026-07-07',
+        text: 'In 2024 neurology labelled vestibular migraine and flunarizine started; in Nov-2025 Dix-Hallpike showed right posterior canal BPPV, diagnosis corrected, flunarizine stopped for drowsiness and low mood.',
+      },
     ];
     expect(register(records)).toEqual([{ drug: 'flunarizine', route: 'oral', stoppedOn: '2025-11-18', sourceDate: '2025-11-18', status: 'stopped' }]);
   });
 
   it('one entry per drug when a title states the stop and the plan states its route (DERM)', () => {
     const records = [
-      { date: '2026-08-13', text: '2026-08-13 · DERMATOLOGY · Dr. X · Review - urticaria, montelukast stopped\nSince starting tab montelukast 10 mg at night. Plan: STOP tab montelukast today.' },
+      {
+        date: '2026-08-13',
+        text: '2026-08-13 · DERMATOLOGY · Dr. X · Review - urticaria, montelukast stopped\nSince starting tab montelukast 10 mg at night. Plan: STOP tab montelukast today.',
+      },
     ];
     expect(register(records)).toEqual([{ drug: 'montelukast', route: 'oral', stoppedOn: '2026-08-13', sourceDate: '2026-08-13', status: 'stopped' }]);
   });
@@ -142,7 +161,7 @@ describe('stoppedMedicationRegister — AC-8, today restarts it', () => {
     expect(drugs(STOPPED, ['So the plan. Continue all current medicines: apixaban twice daily, glimepiride one milligram.'])).toEqual([]);
   });
 
-  it('keeps the stop on what is no restart (the test data\'s own lines)', () => {
+  it("keeps the stop on what is no restart (the test data's own lines)", () => {
     for (const line of [
       'Glimepiride?',
       'Five, I am not restarting glimepiride, because of the sugar drops in July.',
@@ -182,7 +201,12 @@ describe('stoppedMedicationRegister — AC-8a, stop wording that stops nothing',
 });
 
 describe('stoppedMedicationRegister — AC-8b, a planned stop', () => {
-  const SURG = [{ date: '2026-02-17', text: 'Taking Tab Pantoprazole 40 mg OD. Plan: STOP Tab Diclofenac - patient not to take any NSAID. Tab Diclofenac 50 mg SOS. Continue Tab Pantoprazole 40 mg OD before breakfast for 2 more weeks then stop.' }];
+  const SURG = [
+    {
+      date: '2026-02-17',
+      text: 'Taking Tab Pantoprazole 40 mg OD. Plan: STOP Tab Diclofenac - patient not to take any NSAID. Tab Diclofenac 50 mg SOS. Continue Tab Pantoprazole 40 mg OD before breakfast for 2 more weeks then stop.',
+    },
+  ];
 
   it('its time has not passed: current, no entry', () => {
     expect(register(SURG, [], '2026-02-20').find((item) => item.drug === 'pantoprazole')).toBeUndefined();
@@ -232,7 +256,10 @@ describe('stoppedMedicationRegister — AC-8d, same substance, other route', () 
       date: '2026-02-05',
       text: 'She had stopped oral ferrous ascorbate herself three weeks ago due to epigastric burning and constipation; oral iron formally discontinued because of intolerance. Plan: injection ferric carboxymaltose 1000 mg IV in 100 ml normal saline over 20 minutes given in day care today. Continue folic acid 5 mg once daily.',
     },
-    { date: '2026-04-30', text: 'Review three months after intravenous iron. Oral iron remains stopped because of the earlier intolerance and is not to be restarted. Plan: no further iron needed now.' },
+    {
+      date: '2026-04-30',
+      text: 'Review three months after intravenous iron. Oral iron remains stopped because of the earlier intolerance and is not to be restarted. Plan: no further iron needed now.',
+    },
   ];
 
   it('oral iron and its product are on the register, with the route; folic acid and the IV product are not', () => {
@@ -256,7 +283,7 @@ describe('stoppedMedicationRegister — AC-8d, same substance, other route', () 
 });
 
 describe('datedRecordsOf', () => {
-  it('reads the clinic\'s previous visits, each under its heading date, and skips an undated one', () => {
+  it("reads the clinic's previous visits, each under its heading date, and skips an undated one", () => {
     const records = datedRecordsOf(
       [
         {

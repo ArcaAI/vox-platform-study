@@ -74,7 +74,20 @@ export function datedRecordsOf(background: ReadonlyArray<{ key: string; text: st
   return records;
 }
 
-const MONTHS: Readonly<Record<string, number>> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const MONTHS: Readonly<Record<string, number>> = {
+  jan: 1,
+  feb: 2,
+  mar: 3,
+  apr: 4,
+  may: 5,
+  jun: 6,
+  jul: 7,
+  aug: 8,
+  sep: 9,
+  oct: 10,
+  nov: 11,
+  dec: 12,
+};
 
 /** `YYYY-MM-DD` of an ISO, `24-Feb-2026` or `24/02/2026` date, or of what `Date.parse` reads; else `null`. */
 function dayOf(text: string): string | null {
@@ -189,19 +202,23 @@ function splitSentences(text: string): string[] {
 
 // Stop statements --------------------------------------------------------------------------------
 
-const STOP_WORD = /\b(?:stop|stops|stopped|stopping|discontinue|discontinues|discontinued|discontinuing|withdraw|withdraws|withdrawn|withdrew|withdrawing|cease|ceases|ceased|ceasing|hold|holds|held|holding|off)\b/gi;
+const STOP_WORD =
+  /\b(?:stop|stops|stopped|stopping|discontinue|discontinues|discontinued|discontinuing|withdraw|withdraws|withdrawn|withdrew|withdrawing|cease|ceases|ceased|ceasing|hold|holds|held|holding|off)\b/gi;
 /** What stands right before a stop word and takes the stop back: negated, conditional, or only talked about. */
 const NOT_A_STOP_BEFORE =
   /(?:\b(?:not|never|without|if|unless|whether|about|before|after|upon|when|may|might|could|can|should|would|consider|considering|considered|thinking of|wants? to|wanted to|plan to|plans to|planning to|to be reviewed for)|n't)\s+(?:to\s+)?(?:be\s+)?(?:\w+\s+)?$/i;
 const NOT_A_STOP_AFTER = /^\s*(?:if|when|unless|once|only if)\b/i;
 /** A hold with an end is a pause, not a stop. */
 const HOLD_WORD = /^(?:hold|holds|held|holding)$/i;
-const HOLD_ENDS = /^\s*(?:for\s+)?(?:\w+\s+)?(?:\d+|one|two|three|four|five|six|seven|ten)\s*(?:more\s+)?(?:days?|weeks?|doses?)\b|^\s*(?:until|till)\b/i;
+const HOLD_ENDS =
+  /^\s*(?:for\s+)?(?:\w+\s+)?(?:\d+|one|two|three|four|five|six|seven|ten)\s*(?:more\s+)?(?:days?|weeks?|doses?)\b|^\s*(?:until|till)\b/i;
 /** Who acted, standing between a drug and a stop word: the stop is not that drug's subject. */
 const OTHER_SUBJECT = /\b(?:he|she|they|patient|pt|wife|husband|son|daughter)\b/i;
 /** A stop word followed by its own non-drug object ("stopped smoking"): it names no earlier drug. */
-const OWN_OBJECT = /^\s+(?!in\b|on\b|by\b|for\b|because\b|due\b|after\b|at\b|since\b|and\b|as\b|at\b|today\b|now\b|from\b|with\b|then\b|or\b|but\b|the\b|her\b|his\b|all\b|taking\b|\d)[a-z]/i;
-const FILLER_BEFORE_OBJECT = /^(?:\s+(?:the|her|his|all|taking|tab|tabs|tablet|tablets|cap|caps|capsule|capsules|inj|injection|syp|syrup|oral|iv|intravenous|topical)\.?)*\s+/i;
+const OWN_OBJECT =
+  /^\s+(?!in\b|on\b|by\b|for\b|because\b|due\b|after\b|at\b|since\b|and\b|as\b|at\b|today\b|now\b|from\b|with\b|then\b|or\b|but\b|the\b|her\b|his\b|all\b|taking\b|\d)[a-z]/i;
+const FILLER_BEFORE_OBJECT =
+  /^(?:\s+(?:the|her|his|all|taking|tab|tabs|tablet|tablets|cap|caps|capsule|capsules|inj|injection|syp|syrup|oral|iv|intravenous|topical)\.?)*\s+/i;
 const STATED_DATE = /^[\s(,:-]*(?:on\s+|since\s+)?(\d{4}-\d{2}-\d{2}|\d{1,2}[-\s][a-z]{3,9}[-\s]\d{4}|\d{1,2}\/\d{1,2}\/\d{4})/i;
 
 const OFF_ENDS = /^\s*(?:since|after|for|from|in|because|due|$|[.;,)])/i;
@@ -215,9 +232,22 @@ interface PlannedStop {
   days: number | null;
 }
 
-const NUMBER_WORDS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12 };
+const NUMBER_WORDS: Readonly<Record<string, number>> = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5,
+  six: 6,
+  seven: 7,
+  eight: 8,
+  nine: 9,
+  ten: 10,
+  twelve: 12,
+};
 const UNIT_DAYS: Readonly<Record<string, number>> = { day: 1, week: 7, month: 30 };
-const PLAN_PERIOD = /\bfor\s+(?:a\s+further\s+|another\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:more\s+|further\s+)?(day|week|month)s?\b[^.;]*$/i;
+const PLAN_PERIOD =
+  /\bfor\s+(?:a\s+further\s+|another\s+)?(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:more\s+|further\s+)?(day|week|month)s?\b[^.;]*$/i;
 const STOP_AFTER_PERIOD = /^\s*after\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+(?:more\s+|further\s+)?(day|week|month)s?\b/i;
 
 function periodDays(amount: string, unit: string): number | null {
@@ -262,7 +292,9 @@ function stoppedBy(sentence: string, word: RegExpExecArray, mentions: readonly M
       const mention = mentions.find((item) => item.at === cursor);
       if (!mention) return found;
       found.push(mention);
-      const next = /^(?:\s+\d[\d,.]*\s*[a-z]*)?\s*(?:,|\band\b|&|\+)\s*(?:(?:tab|tabs|tablet|cap|capsule|inj|oral)\.?\s+)?/i.exec(sentence.slice(mention.end));
+      const next = /^(?:\s+\d[\d,.]*\s*[a-z]*)?\s*(?:,|\band\b|&|\+)\s*(?:(?:tab|tabs|tablet|cap|capsule|inj|oral)\.?\s+)?/i.exec(
+        sentence.slice(mention.end),
+      );
       if (!next) return found;
       cursor = mention.end + next[0].length;
     }
@@ -300,11 +332,13 @@ const NOT_CURRENT =
 const CURRENT_VERB =
   /\b(?:re-?start(?:ed|ing|s)?|resum(?:e|ed|ing|es)|re-?introduc(?:e|ed|ing|es)|continu(?:e|ed|es|ing)|start(?:ed|ing|s)?|began|begin|add(?:ed|ing|s)?|prescrib(?:e|ed|ing)|on|taking|takes|take|still on|give|given|giving)\b/gi;
 /** Today's clinician acting now: a past "started" in a transcript is someone retelling an earlier visit. */
-const TODAY_VERB = /\b(?:re-?start(?:ed|ing|s)?|resum(?:e|ed|ing|es)|re-?introduc(?:e|ed|ing|es)|continu(?:e|es|ing)|start(?:ing|s)?|add(?:ing|s)?|prescrib(?:e|ing)|giving)\b/gi;
+const TODAY_VERB =
+  /\b(?:re-?start(?:ed|ing|s)?|resum(?:e|ed|ing|es)|re-?introduc(?:e|ed|ing|es)|continu(?:e|es|ing)|start(?:ing|s)?|add(?:ing|s)?|prescrib(?:e|ing)|giving)\b/gi;
 /** A start a later note dates, retelling the past ("In 2024 … flunarizine started"): no current statement. */
 const DATED_START = /\b(?:19|20)\d{2}\b/;
 const RESTART_VERB = /^re-?(?:start|introduc)|^resum/i;
-const CURRENT_AFTER = /^(?:\s+\d[\d,.]*\s*[a-z]*)?(?:\s+(?:once|twice|thrice)?\s*(?:daily|od|bd|tds|hs))?\s+(?:continued|restarted|resumed|started|added|ongoing)\b/i;
+const CURRENT_AFTER =
+  /^(?:\s+\d[\d,.]*\s*[a-z]*)?(?:\s+(?:once|twice|thrice)?\s*(?:daily|od|bd|tds|hs))?\s+(?:continued|restarted|resumed|started|added|ongoing)\b/i;
 const CURRENT_LIST_LEAD = /^\W*(?:\d+\.\s*)?(?:current\b|rx\b|medicines?\b|medications?\b|treatment\b)[^:]*:/i;
 const DOSED_AFTER = /^\s+\d[\d,.]*\s*(?:mg|mcg|g|iu|units?|ml)\b/i;
 
@@ -354,7 +388,9 @@ function eventsIn(sentence: string, names: readonly string[], clinicianOnly: boo
     const restart = RESTART_AFTER.exec(after);
     // "held 5 days then restarted": the restart of THIS drug, never one a later drug's clause states or a refusal.
     const restarted =
-      !!restart && !mentions.some((item) => item.at >= wordEnd && item.at < wordEnd + restart.index && !acted.includes(item)) && !NOT_CURRENT.test(after.slice(0, restart.index));
+      !!restart &&
+      !mentions.some((item) => item.at >= wordEnd && item.at < wordEnd + restart.index && !acted.includes(item)) &&
+      !NOT_CURRENT.test(after.slice(0, restart.index));
     if (HOLD_WORD.test(word[0]) && HOLD_ENDS.test(after)) {
       for (const mention of acted) {
         stopped.add(mention);

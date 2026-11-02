@@ -82,14 +82,29 @@ describe('AC-11 — a line that cannot be confirmed is not stated as a fact', ()
 
   it('keep: a known drug with no readable dose is unclear, one with a spoken dose is not', () => {
     const facts: Fact[] = [
-      { factId: 'E1-F1', key: 'medication:bicarbonate', kind: 'medication', statement: '2 Linoglobulin 10-5 Sodean Bicarbonate S1,2,3 times at West starting at night.', citations: ['a'] },
-      { factId: 'E1-F2', key: 'medication:metformin', kind: 'medication', statement: 'Metformin five hundred milligrams twice daily.', citations: ['b'] },
+      {
+        factId: 'E1-F1',
+        key: 'medication:bicarbonate',
+        kind: 'medication',
+        statement: '2 Linoglobulin 10-5 Sodean Bicarbonate S1,2,3 times at West starting at night.',
+        citations: ['a'],
+      },
+      {
+        factId: 'E1-F2',
+        key: 'medication:metformin',
+        kind: 'medication',
+        statement: 'Metformin five hundred milligrams twice daily.',
+        citations: ['b'],
+      },
     ];
     const segments = [
       { id: 'a', seq: 117, text: '2 Linoglobulin 10-5 Sodean Bicarbonate S1,2,3 times at West starting at night.' },
       { id: 'b', seq: 118, text: 'Metformin five hundred milligrams twice daily.' },
     ];
-    const out = renderRecordedFacts([encounter(1, segments, facts)], 1, null, { knownDrugs: new Set(['bicarbonate', 'metformin']), medicationSpans: [] })!;
+    const out = renderRecordedFacts([encounter(1, segments, facts)], 1, null, {
+      knownDrugs: new Set(['bicarbonate', 'metformin']),
+      medicationSpans: [],
+    })!;
     const at = out.indexOf('Unclear, check the recording:');
     expect(out.slice(at)).toContain('Linoglobulin');
     expect(out.slice(0, at)).toContain('Metformin five hundred milligrams');
@@ -112,7 +127,9 @@ describe('AC-12 — the subtitle says where the lines come from', () => {
 
 describe('AC-1 — a first encounter’s open vitals are this visit’s in the block too', () => {
   it('lists them on the clinic line', () => {
-    expect(renderRecordedFacts([E1], 1, { encounterSeq: 1, text: 'BP 138/86 mmHg · HR 82 bpm' })).toContain("Vitals sent by the clinic at this visit's start: BP 138/86 mmHg · HR 82 bpm");
+    expect(renderRecordedFacts([E1], 1, { encounterSeq: 1, text: 'BP 138/86 mmHg · HR 82 bpm' })).toContain(
+      "Vitals sent by the clinic at this visit's start: BP 138/86 mmHg · HR 82 bpm",
+    );
   });
 });
 

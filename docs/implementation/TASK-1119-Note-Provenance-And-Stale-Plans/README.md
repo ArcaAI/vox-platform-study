@@ -193,7 +193,7 @@ Semantics a caller can rely on: `status: 'stopped'` is a record stating a stop a
 - A patient saying they still take a stopped drug is no restart: it stays on the register, and the cited sentence stays with a gap.
 - `_label_held_short_facts` keeps its newest-date rule for short facts; the ticket names four functions and it is not one.
 
-**Replay of the saved notes (proxy for AC-13, not AC-13).** The whole post-pass and the register over the 17 reviewed notes in `evidence/13-ui-e2e`, whose text had already passed the old post-pass, with plans built from `testdata`: today's vitals labelled earlier 9 to 0; a register drug stated as current outside a history section 6 to 0, in GEN S1-E1, GEN S2-E1 (2), HEME S1-E1 (2), DERM S1-E1; BREN's neck exam re-dated from 2026-10-30 to 2026-03-03. The register over all 13 test-data files matched a hand reading of their records. SONC's "Plan: diclofenac" sits in History labelled 2026-02-16 and stays, with the old-order gap. NEUR's "this recurrence is benign" has no drug and stays until OD-1 content is published.
+**Replay of the saved notes (proxy for AC-13, not AC-13).** The whole post-pass and the register over the 17 reviewed notes in `evidence/13-ui-e2e`, whose text had already passed the old post-pass, with plans built from `testdata`: today's vitals labelled earlier 9 to 0; a register drug stated as current outside a history section 6 to 0, in GEN S1-E1, GEN S2-E1 (2), HEME S1-E1 (2), DERM S1-E1; BREN's neck exam re-dated from 2026-10-30 to 2026-03-03. The register over all 13 test-data files matched my reading of their records; no clinician has checked it. The saved transcripts are one unsegmented blob, so the replay's cited-line support is weaker than live. SONC's "Plan: diclofenac" sits in History labelled 2026-02-16 and stays, with the old-order gap. NEUR's "this recurrence is benign" has no drug and stays until OD-1 content is published.
 
 **Acceptance.**
 | AC | State | Proof |
@@ -223,13 +223,18 @@ Semantics a caller can rely on: `status: 'stopped'` is a record stating a stop a
 - `tests/contracts/note-plan.fixture.json` carries a case with the field, so both parity suites parse it.
 - For TASK-1122: "Copies the model writes in note sections" stay out of AC-11. `restore_missing_facts` can still write a garbled critical fact from the ledger.
 
-**Files.** New: `note-composition/medication-status.ts`, `note-composition/fact-line-clarity.ts`, `apps/harness/.../note_plan/medication_status_guard.py`, and 5 test files named in the table. Changed: `note-composition/note-input-composer.service.ts`, `note-plan.types.ts`, `harness/recorded-facts.ts`, `harness/harness-internal.service.ts`, `history/note-coverage-gaps.ts`, `note_plan/postpass.py`, `coverage.py`, `models.py`, `executor.py`, `template_rules.py`, `tests/contracts/note-plan.fixture.json`.
+**Files.** New: `note-composition/medication-status.ts`, `note-composition/fact-line-clarity.ts`, `apps/harness/.../note_plan/medication_status_guard.py`, and 6 test files: 4 TS `*.task1119.test.ts`, 2 Python `test_*task1119*.py`. Changed: `note-composition/note-input-composer.service.ts`, `note-plan.types.ts`, `harness/recorded-facts.ts`, `harness/harness-internal.service.ts`, `history/note-coverage-gaps.ts`, `note_plan/postpass.py`, `coverage.py`, `models.py`, `executor.py`, `template_rules.py`, `tests/contracts/note-plan.fixture.json`.
 
 **Tests updated, with the reason.**
 - `note-input-composer.encounter-inputs.task1079.test.ts` "a single encounter is unchanged", `recorded-facts.open-vitals.task1079-r11.test.ts` "a first encounter keeps its own rule": both pinned the first-encounter rule F-17(c) found wrong.
 - 5 `recorded-facts.*` / `persist-draft-recorded-facts*` tests: the subtitle string, AC-12.
 
-@@GATES@@
+**Gate evidence (stage ②).**
+- RED: `medication-status.task1119.test.ts` ERR_MODULE_NOT_FOUND; composer `Tests 7 failed | 4 passed (11)`; provenance `16 failed, 4 passed`; guard, saved-note fixtures `5 failed, 43 passed`; block and categoriser `Tests 11 failed | 5 passed (16)`.
+- TS related, `vitest related <changed> tests/contracts/note-plan-parity.contract.test.ts --run`: 17625 passed, 3 pending, 0 failed, 5671 suites. `@arcaai/async-contract` and `@arcaai/room` were built in this worktree first; without them 141 files fail to resolve the packages. After the final prettier pass, the 12 changed test files: `Tests 135 passed (135)`.
+- `pnpm --filter @arcaai/applications typecheck`: clean. ESLint on the changed source: 0 errors, 4 warnings, all `.catch()` lines this ticket did not write.
+- Python `pytest src/harness/tests/unit`: `5149 passed`. `-k replay_compat`: `58 passed`. ruff clean, black clean on the changed files, mypy clean on `medication_status_guard.py` and `template_rules.py`.
+- NOT RUN: AC-13 and the cluster re-verify (need live notes, cluster); Playwright e2e (none written, no route changed); `packages/ui` out of scope.
 
 ## Change History
 | Date | Change |
@@ -237,3 +242,4 @@ Semantics a caller can rely on: `status: 'stopped'` is a record stating a stop a
 | 2026-11-02 | Ticket created from TASK-1118 findings. |
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1, OD-2 and OD-3 as recommended. |
+| 2026-11-02 | Built on branch `task-1119`. OD-1, OD-2, OD-3 applied as recommended. AC-1 to AC-12 met in tests, AC-10 awaits template content, AC-13 NOT RUN. Status Review. |
