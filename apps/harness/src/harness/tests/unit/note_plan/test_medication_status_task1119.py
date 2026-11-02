@@ -247,7 +247,8 @@ class TestAc7CoverageReadsTheNote:
         before = {_key(PLAN): "Continue Glimepiride 2 mg OD."}
         post = postprocess_note(plan, before, [_key(PLAN)])
         settled = settle_coverage(plan, unchecked, before, post.sections, [_key(PLAN)], post.gaps)
-        assert settled.status == "unchecked"
+        # A removal asks for a review: "unchecked" would leave reviewRequired false on the gateway.
+        assert settled.status == "gaps"
         assert any("glimepiride" in gap.detail for gap in settled.gaps)
 
 

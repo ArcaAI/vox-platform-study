@@ -30,6 +30,10 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from harness.services.note_plan.coverage import _strip_lead_label
+from harness.services.note_plan.medication_status_guard import (
+    NOT_AFTER_FORM,
+    _split_outside_parentheses,
+)
 from harness.services.note_plan.models import CoverageGap, NotePlanV1
 from harness.services.note_plan.number_words import NUMBER_WORDS
 
@@ -67,7 +71,7 @@ class ThirdPartyVocabulary:
     not_a_condition: tuple[str, ...] = (
         "a", "an", "the", "his", "her", "their", "my", "some", "no", "not", "never", "been", "to",
         "him", "them", "whom", "me", "us", "it", "this", "that", "come", "gone", "got", "told",
-        "expertise", "experience",
+        "experience",
     )  # fmt: skip
     #: A non-relative as the subject of one of these is reporting on the patient.
     carer_verbs: tuple[str, ...] = (
@@ -83,7 +87,7 @@ class ThirdPartyVocabulary:
         "note", "record", "document", "write that", "write it", "write this", "add that", "add it",
     )  # fmt: skip
     uptake_questions: tuple[str, ...] = (
-        "how close", "do you live with", "do you share", "how often do you", "how long have you",
+        "do you live with", "do you share", "how often do you", "how long have you",
         "when did you last", "have you been in contact", "are you in contact",
         "have you been exposed",
     )  # fmt: skip
@@ -135,11 +139,17 @@ _DANGLING = re.compile(
     r"has)\b",
     re.IGNORECASE,
 )
+#: One with no subject but a finding of its own: "has cough for two weeks" may be the patient's.
+_OWN_FINDING = re.compile(r"^(?:has|had)\s+(?!been\b)\w", re.IGNORECASE)
+#: A person the note gives a clinician's title is a referral, whatever a condition beside him.
+_CLINICIAN_TITLE = re.compile(
+    r"\b(?:Dr|Doctor|Prof|Professor|Consultant|Physician|Surgeon)\b\.?", re.IGNORECASE
+)
 _CITATION = re.compile(r"\s*\[[^\]]*\]")
 #: A sentence's ends, as the post-pass splits them, without breaking on "Mr." or "Dr.".
 _SENTENCE_SPLIT = re.compile(
     r"(?<=[.!?])(?<!\b[A-Z]\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bDr\.)(?<!\bMrs\.)(?<!\bSmt\.)(?<!\bMiss\.)"
-    r"(?<!\bShri\.)(?<!\bProf\.)(\s+)"
+    rf"(?<!\bShri\.)(?<!\bProf\.){NOT_AFTER_FORM}(\s+)"
 )
 _LINE_MARKER = re.compile(r"^(?P<marker>\s*(?:[-*•–—]+|\d+[.)])\s+)(?P<text>.*)$")
 _LEAD = re.compile(r"^(?P<lead>(?:\*\*)?[A-Z][^:.;\[]{0,60}:(?:\*\*)?\s+)(?P<rest>.+)$")
@@ -163,6 +173,12 @@ _ORDERED_DRUG = re.compile(
     r"\b(?:prescribed|given)\s+(?P<drug>[A-Za-z][A-Za-z-]{2,})\b", re.IGNORECASE
 )
 _NOT_A_DRUG = re.compile(r"^(?:the|and|for|you|that|this|me|my|him|her|it)$", re.IGNORECASE)
+#: What a refusal may point back at when it does not name the drug.
+_REFUSED_OBJECT = r"it|that|this|them|those|these|the same|something|anything"
+#: First-person verbs that make a line an order, beside the verbs of recording.
+_ORDER_VERBS = (
+    r"start|starting|prescribe|prescribing|give|giving|continue|continuing|increase|adding"
+)
 
 
 def _words(terms: Sequence[str], *, plural: bool = False) -> str:
@@ -185,6 +201,8 @@ class _Patterns:
     name_before: re.Pattern[str]
     request: re.Pattern[str]
     refusal: re.Pattern[str]
+    refused_object: re.Pattern[str]
+    order: re.Pattern[str]
     uptake: re.Pattern[str]
 
 
@@ -233,7 +251,18 @@ def _patterns(vocabulary: ThirdPartyVocabulary) -> _Patterns:
             r"\b(?:cannot|can't|can not|could not|couldn't|will not|won't|shall not|not going to|unable "
             rf"to|do not|don't|refuse to)\s+(?:\w+\s+)?(?:{record})\b"
             rf"|\bcan only (?:{record})\b"
-            r"|\bI will not[.!]*(?:\s|$)",
+            r"|\bI (?:will not|won't)\s*(?:[.!]|$)",
+            ignore,
+        ),
+        refused_object=re.compile(
+            r"\b(?:cannot|can't|can not|could not|couldn't|will not|won't|shall not|not going to|unable "
+            rf"to|do not|don't|refuse to)\s+(?:\w+\s+)?(?:{record})\s+(?:{_REFUSED_OBJECT})\b"
+            r"|\bI (?:will not|won't)\s*(?:[.!]|$)",
+            ignore,
+        ),
+        order=re.compile(
+            r"\b(?:I(?:'ll| will| shall| am going to|'m going to| am| would)|let me|we(?:'ll| will| shall))\s+"
+            rf"(?:also\s+|just\s+)?(?:{record}|{_ORDER_VERBS})\b",
             ignore,
         ),
         uptake=re.compile(
@@ -278,14 +307,31 @@ def _illness(clause: str, p: _Patterns) -> _Illness | None:
                     tuple(named) or (condition,),
                 )
     # A named condition with no comma between it and the word: "information about his neighbor's
-    # diabetes", never "lives with a friend, has diabetes".
+    # diabetes", never "lives with a friend, has diabetes". A condition standing before the person says
+    # nothing of who holds it ("Known diabetic living with a friend"), so it is only asked about.
     if p.carer.search(clause) or _PATIENT_HOLDS.search(clause[: who.start()]):
         return None
+    if _CLINICIAN_TITLE.search(clause):
+        return None
     for match in p.named.finditer(clause):
-        between = clause[min(match.end(), who.end()) : max(match.start(), who.start())]
-        if "," not in between:
+        if match.end() <= who.start():
+            continue
+        if "," not in clause[who.end() : match.start()]:
             return _Illness(who.group(0).lower(), " and ".join(named), tuple(named))
     return None
+
+
+def _condition_before_person(clause: str, p: _Patterns) -> tuple[str, str] | None:
+    """The condition and the person of a clause naming them in that order, read as no one's illness."""
+    who = p.non_relative.search(clause)
+    if who is None or _DENIAL.search(clause) or _CLINICIAN_TITLE.search(clause):
+        return None
+    if p.carer.search(clause) or _PATIENT_HOLDS.search(clause[: who.start()]):
+        return None
+    condition = next((m for m in p.named.finditer(clause) if m.end() <= who.start()), None)
+    if condition is None or "," in clause[condition.end() : who.start()]:
+        return None
+    return condition.group(0), who.group(0).lower()
 
 
 @dataclass(frozen=True)
@@ -305,32 +351,39 @@ def _lines_by_block(plan: NotePlanV1, roles: Sequence[str]) -> list[list[str]]:
     ]
 
 
+def _names_drug(line: str, drug: str) -> bool:
+    return bool(re.search(rf"(?<![\w-]){re.escape(drug)}(?![\w-])", line, re.IGNORECASE))
+
+
+def _orders_or_reports(line: str, drug: str, p: _Patterns) -> bool:
+    """ "I will add telmisartan" is an order, though "add" is also what a patient asks to have done."""
+    if not _names_drug(line, drug):
+        return False
+    return bool(p.order.search(line)) or not (p.request.search(line) or _NEGATED_LINE.search(line))
+
+
 def _refused_drugs(blocks: Sequence[Sequence[str]], p: _Patterns) -> tuple[str, ...]:
-    """Drugs a line asked to have recorded and a line within the next three refused, with no line
-    that orders or reports them."""
+    """Drugs a line asked to have recorded and a line within the next three refused, by name or by
+    "it" or "that", with no line that orders or reports them. "Do not add salt" refuses no drug."""
     asked: set[str] = set()
     for lines in blocks:
         for at, line in enumerate(lines):
             if not p.refusal.search(line):
                 continue
             for earlier in lines[max(0, at - _MENTION_WINDOW) : at]:
-                if p.request.search(earlier) and not p.refusal.search(earlier):
-                    asked.update(
-                        m.group("drug").lower()
-                        for pattern in (_DOSED_DRUG, _ORDERED_DRUG)
-                        for m in pattern.finditer(earlier)
-                        if not _NOT_A_DRUG.match(m.group("drug"))
-                    )
+                if not p.request.search(earlier) or p.refusal.search(earlier):
+                    continue
+                asked.update(
+                    m.group("drug").lower()
+                    for pattern in (_DOSED_DRUG, _ORDERED_DRUG)
+                    for m in pattern.finditer(earlier)
+                    if not _NOT_A_DRUG.match(m.group("drug"))
+                    and (p.refused_object.search(line) or _names_drug(line, m.group("drug")))
+                )
     return tuple(
         drug
         for drug in sorted(asked)
-        if not any(
-            re.search(rf"(?<![\w-]){re.escape(drug)}(?![\w-])", line, re.IGNORECASE)
-            and not p.request.search(line)
-            and not _NEGATED_LINE.search(line)
-            for lines in blocks
-            for line in lines
-        )
+        if not any(_orders_or_reports(line, drug, p) for lines in blocks for line in lines)
     )
 
 
@@ -369,11 +422,11 @@ def _capitalised(text: str) -> str:
     return text[0].upper() + text[1:] if text else text
 
 
-def _denial_states(clause: str, illness: _Illness) -> str:
-    """A denial keeps what it denies once the clause it pointed back at has gone."""
-    if not _DENIAL.search(clause):
-        return clause
-    return _REFERENCE.sub(" or ".join(illness.conditions), clause, count=1)
+def _antecedent_stated(clause: str, illness: _Illness) -> str:
+    """A clause says what it pointed back at once the clause holding it has gone: "patient also has it"
+    is "patient also has TB", and a denial keeps what it denies."""
+    joiner = " or " if _DENIAL.search(clause) else " and "
+    return _REFERENCE.sub(joiner.join(illness.conditions), clause, count=1)
 
 
 @dataclass
@@ -417,6 +470,11 @@ def _third_party_reviewed(sentence: str, reading: _Reading, p: _Patterns, move: 
     for at in range(0, len(pieces), 2):
         clause, separator = pieces[at], pieces[at - 1] if at else ""
         illness = _illness(clause, p)
+        if illness is None and (held := _condition_before_person(clause, p)):
+            review.gaps.append(
+                f"Names {held[0]} and a {held[1]} in one clause, and is kept as written. Check it is "
+                "not another person's before signing."
+            )
         if illness is not None and (
             p.relative.search(clause) and not p.relative_of_other.search(clause)
         ):
@@ -445,9 +503,13 @@ def _third_party_reviewed(sentence: str, reading: _Reading, p: _Patterns, move: 
             gone = illness
             continue
         if gone is not None:
-            stated = _denial_states(clause, gone)
-            if stated == clause and _DANGLING.match(clause.strip()):
+            words = clause.strip()
+            if _DANGLING.match(words) and not _OWN_FINDING.match(words):
+                # Its words are in the gap of the statement it hung on, so nothing vanishes.
+                review.gaps[-1] += f' Removed with it: "{_CITATION.sub("", words).rstrip(" .")}".'
+                changed = True
                 continue
+            stated = _antecedent_stated(clause, gone)
             changed = changed or stated != clause
             clause = stated
             gone = None
@@ -478,8 +540,8 @@ def _refused_reviewed(sentence: str, drugs: Sequence[str]) -> _Review:
         if not re.search(name, text, re.IGNORECASE):
             continue
         if not _REQUEST_NARRATED.search(text):
-            parts = _LIST_BREAK.split(text.rstrip(" .!?"))
-            left = [part for part in parts if not re.search(name, part, re.IGNORECASE)]
+            parts = _split_outside_parentheses(text.rstrip(" .!?"), _LIST_BREAK)
+            left = [part for _, part in parts if not re.search(name, part, re.IGNORECASE)]
             review.gaps.append(
                 f"States {drug} as prescribed or taken; a line of this consultation refused to "
                 "record it. Removed from the note: check before signing."
@@ -487,7 +549,7 @@ def _refused_reviewed(sentence: str, drugs: Sequence[str]) -> _Review:
             if not left:
                 review.text = None
                 return review
-            text = f"{', '.join(left)}."
+            text = f"{_capitalised(', '.join(left))}."
             continue
         undosed = re.sub(
             rf"({name})\s*(?:\(\s*)?(?:of\s+)?{_AMOUNT}\s*{_UNIT}\b(?:\s*\))?",
@@ -583,3 +645,11 @@ def third_party_out(
             present = sections[home].strip()
             lines = [] if present in ("", _NOT_DISCUSSED) else [present]
             sections[home] = "\n".join([*lines, *moved])
+
+
+#: Every gap this module raises, whether the statement went or stayed.
+_THIRD_PARTY_GAP = re.compile(r"\b(?:another person|refused to record)\b")
+
+
+def is_third_party_gap(gap: CoverageGap) -> bool:
+    return gap.kind == "ungrounded" and bool(_THIRD_PARTY_GAP.search(gap.detail))

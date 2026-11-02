@@ -52,6 +52,7 @@ from harness.services.note_plan.coverage import (
 )
 from harness.services.note_plan.critical_term_flags import with_laterality_flags
 from harness.services.note_plan.denial_polarity import denied_findings_out
+from harness.services.note_plan.third_party import third_party_out
 from harness.services.note_plan.indications import guard_indications
 from harness.services.note_plan.key_changes import key_change_gaps
 from harness.services.note_plan.merge import (
@@ -891,6 +892,8 @@ async def execute_plan(
     # TASK-1119 AC-7 — a write-back may have put a stopped drug back: the guard runs on what is stored.
     stopped_gaps: list[CoverageGap] = []
     stopped_drugs_out(plan, generated, written, _source_texts(plan)[0], stopped_gaps)
+    # TASK-1121 — and another person's illness or a refused drug (a ledger row can restore either).
+    third_party_out(plan, generated, written, stopped_gaps)
     # TASK-1122 — and a denied symptom; and what the stored note leaves of today's key changes.
     denied_findings_out(plan, generated, written, stopped_gaps)
     stopped_gaps = [gap for gap in stopped_gaps if gap not in post.gaps]

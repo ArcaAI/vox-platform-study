@@ -25,6 +25,11 @@ from dataclasses import dataclass
 from harness.services.note_plan.models import CoverageGap, NotePlanV1, StoppedMedication
 
 _BRACKET = re.compile(r"\[[^\]]*\]")
+#: No sentence ends after a dosage form's abbreviation: "Inj. iron 200 mg given", "Tab. Metformin".
+NOT_AFTER_FORM = (
+    r"(?<!\b(?i:tab)\.)(?<!\b(?i:tabs)\.)(?<!\b(?i:cap)\.)(?<!\b(?i:caps)\.)(?<!\b(?i:inj)\.)"
+    r"(?<!\b(?i:syp)\.)"
+)
 _RECORD_LEAD = re.compile(
     r"^\s*(?:[-*•–—]+\s*)?earlier record(?:\s*\((?P<date>[^)]*)\))?\s*:\s*", re.IGNORECASE
 )
@@ -69,7 +74,8 @@ _CONTINUED_AFTER = re.compile(
 )
 _CURRENT_VERB = re.compile(
     r"\b(?:re-?start(?:ed|ing|s)?|resum(?:e|ed|ing|es)|re-?introduc(?:e|ed|ing|es)|continu(?:e|ed|es|ing)|"
-    r"start(?:ed|ing|s)?|add(?:ed|ing|s)?|prescrib(?:e|ed|ing)|on|taking|takes|take|still|give|given|giving|"
+    r"go(?:ing)? back (?:to|on)|start(?:ed|ing|s)?|add(?:ed|ing|s)?|prescrib(?:e|ed|ing)|on|taking|takes|"
+    r"take|still|give|given|giving|"
     r"current(?:ly)?|presently|advised|plan|rx|medications?|medicines?)\b",
     re.IGNORECASE,
 )
@@ -80,7 +86,7 @@ _FORM_BEFORE = re.compile(
 #: Words after a substance's name that make it a lab, a diagnosis or a diet, never the drug.
 _NOT_THE_DRUG_AFTER = re.compile(
     r"^\s+(?:deficien\w*|stud(?:y|ies)|stores?|status|levels?|profile|overload|resistance|tests?|panel|"
-    r"saturation|indices|sensitivity|replacement therapy needed)\b",
+    r"saturation|indices|sensitivity)\b",
     re.IGNORECASE,
 )
 
@@ -96,7 +102,7 @@ _ROUTE_WORDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^(?:topical|gel|ointment|cream|lotion|shampoo)$", re.I), "topical"),
     (re.compile(r"^(?:inhaled|inhaler|nasal|spray|nebuli[sz]ed)$", re.I), "inhaled"),
 )
-_WORD_BEFORE = re.compile(r"([a-z.]+)\.?\s+$", re.IGNORECASE)
+_WORD_BEFORE = re.compile(r"([a-z.]*[a-z])\.?\s+$", re.IGNORECASE)
 _WORD_AFTER = re.compile(r"^(?:\s+\d[\d,.]*\s*[a-z]*)?\s+([a-z.]+)", re.IGNORECASE)
 _TAIL = re.compile(r"(?P<tail>(?:\s*\[[^\]]*\])*\s*[.!?]*\s*)$")
 #: The verb a removed first item leaves for the next one: "Continue Tab X, Y" → "Continue Y".
@@ -107,6 +113,13 @@ _LIST_LEAD = re.compile(
 )
 _NOT_A_LIST_ITEM = re.compile(
     r"^\s*(?:after|before|with|for|at|in|on|to|as|when|if|until|daily|once|twice|then|but|because|due)\b",
+    re.IGNORECASE,
+)
+#: A list item a removed first item's verb can pass to: a drug's dose, form or frequency, or its one word.
+_TAKES_THE_VERB = re.compile(
+    r"^\s*\S+\s*(?:\[[^\]]*\])?\s*$"
+    r"|\d\s*(?:mg|mcg|microgram\w*|g|iu|units?|ml)\b"
+    r"|\b(?:tabs?|tablets?|caps?|capsules?|inj|injection|syp|syrup|od|bd|tds|hs|daily)\b",
     re.IGNORECASE,
 )
 _LIST_BREAK = re.compile(r"\s*(?:,|\+)\s*(?:and\s+)?|\s+and\s+", re.IGNORECASE)
@@ -223,14 +236,15 @@ def _kept_with_gap(
 
 
 def _split_outside_parentheses(text: str, pattern: re.Pattern[str]) -> list[tuple[str, str]]:
-    """``text`` split where ``pattern`` matches outside a parenthesis: (separator before it, part)."""
+    """``text`` split where ``pattern`` matches outside a parenthesis or a citation's brackets:
+    (separator before it, part)."""
     parts: list[tuple[str, str]] = []
     depth = at = index = 0
     separator = ""
     while index < len(text):
         char = text[index]
-        depth += char == "("
-        depth -= char == ")"
+        depth += char in "(["
+        depth -= char in ")]"
         if depth == 0 and (m := pattern.match(text, index)):
             parts.append((separator, text[at:index]))
             separator = m.group(0)
@@ -255,12 +269,15 @@ def _clause_without_drug(clause: str, entry: StoppedMedication) -> str | None:
     if words_only and any(len(item.split()) > 3 for _, item in kept):
         return None
     head = ""
+    first = kept[0][1]
     if named[0]:
         lead = _LIST_LEAD.match(items[0][1])
         mention = _mentions(items[0][1], entry)[0]
-        if lead and lead.end() <= mention.start():
+        if lead and lead.end() <= mention.start() and _TAKES_THE_VERB.search(first):
             head = lead.group("lead")
-    return head + kept[0][1] + "".join(f"{sep}{item}" for sep, item in kept[1:])
+        elif first:
+            first = first[0].upper() + first[1:]
+    return head + first + "".join(f"{sep}{item}" for sep, item in kept[1:])
 
 
 def _without_drug(sentence: str, entry: StoppedMedication, *, history_section: bool) -> str | None:
@@ -334,7 +351,7 @@ def is_stopped_drug_gap(gap: CoverageGap) -> bool:
     return gap.kind == "ungrounded" and bool(_STOPPED_GAP.search(gap.detail))
 
 
-_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_SENTENCE = re.compile(rf"(?<=[.!?]){NOT_AFTER_FORM}\s+")
 
 
 def stopped_drug_gaps(
