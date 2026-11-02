@@ -34,6 +34,7 @@ from typing import Any
 import structlog
 from hope_obs import redact_id
 
+from stt.postprocessing.critical_term_flags import persisted_flags
 from stt.streaming.schemas import SegmentResult
 
 logger = structlog.get_logger(__name__)
@@ -134,6 +135,8 @@ class SegmentOutbox:
             segment["language"] = result.language
         if result.level_dbfs is not None:
             segment["levelDbfs"] = result.level_dbfs
+        if result.critical_term_flags:
+            segment["criticalTermFlags"] = persisted_flags(result.critical_term_flags)
         self._pending.append(segment)
         if self._first_pending_at is None:
             self._first_pending_at = time.monotonic()

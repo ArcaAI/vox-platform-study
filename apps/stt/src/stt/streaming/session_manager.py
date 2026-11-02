@@ -2326,6 +2326,17 @@ class SessionManager:
                             partial=True,
                             error=str(exc),
                         )
+                    # The flag rules are the row's too: the new engine answers to its own.
+                    try:
+                        worker._critical_term_flags = worker._build_critical_term_flags(
+                            binding.postprocessing_config
+                        )
+                    except Exception as exc:  # noqa: BLE001 — never fail a swap
+                        logger.warning(
+                            "stt.stream.switch_critical_term_flags_rebuild_failed",
+                            session_id=session_id,
+                            error=str(exc),
+                        )
                     worker._uses_cadence_fast = worker._resolve_uses_cadence_fast()
                     worker._republish_punctuated = (
                         getattr(worker._punctuation_config, "republish_after_publish", False)
@@ -4536,6 +4547,7 @@ class SessionManager:
         index = self._duplex_utterance_indices.get(session_id, 0)
         span_start = self._duplex_span_starts.get(session_id, 0.0)
         clock = self._duplex_audio_seconds.get(session_id, 0.0)
+        flag_terms = getattr(inference_worker, "_flag_critical_terms", None)
 
         result = SegmentResult(
             text=event.text,
@@ -4549,6 +4561,9 @@ class SessionManager:
             # nothing: it is the object that owns the "which pipeline is live"
             # stamp, and an engine switch rewrites it there.
             pipeline_id=getattr(inference_worker, "_active_pipeline_id", None),
+            critical_term_flags=(
+                flag_terms(event.text) if event.is_final and flag_terms is not None else []
+            ),
         )
 
         # TASK-959 metering — a duplex vendor reports bytes per session, so a

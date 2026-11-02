@@ -1,3 +1,11 @@
+/** One suspect span of a segment: code-point offsets into its text, and why. Stored with no span text. */
+export interface StoredCriticalTermFlag {
+  kind: string;
+  reason: string;
+  start: number;
+  end: number;
+}
+
 /** One final utterance as posted by STT to `internal/stt/segments` (session-relative ms). */
 export interface IngestSegment {
   utteranceIndex: number;
@@ -9,6 +17,8 @@ export interface IngestSegment {
   language?: string;
   /** TASK-1100 — raw utterance level (dBFS, ≤ 0) from `apps/stt`; decides which cross-mic copy is kept. */
   levelDbfs?: number;
+  /** TASK-1124 — spans that look wrong. They describe `text` and never change it. */
+  criticalTermFlags?: StoredCriticalTermFlag[];
 }
 
 export interface IngestSegmentsInput {

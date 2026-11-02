@@ -33,6 +33,31 @@ export const INTERNAL_SEGMENT_BATCH_MAX = 100;
  * persisted (it is a slice of the already-encrypted transcript content); the
  * durable row keeps only the ordinal, timings, speaker label, and offsets.
  */
+/**
+ * TASK-1124 — one suspect span of a final, as `apps/stt` raises it. Positions are code points into
+ * the segment's text. It carries no span text: this lands in a plaintext JSON column.
+ */
+export class CriticalTermFlagInput {
+  @ApiProperty({ description: 'The rule that raised the flag', example: 'quantity_out_of_band' })
+  @IsString()
+  @IsNotEmpty()
+  kind: string;
+
+  @ApiProperty({ description: 'Why it was raised (a band id, for example). Never transcript text', example: 'weight_kg' })
+  @IsString()
+  reason: string;
+
+  @ApiProperty({ description: 'Code-point offset of the span start in the segment text', minimum: 0 })
+  @IsInt()
+  @Min(0)
+  start: number;
+
+  @ApiProperty({ description: 'Code-point offset of the span end in the segment text', minimum: 0 })
+  @IsInt()
+  @Min(0)
+  end: number;
+}
+
 export class TranscriptSegmentInput {
   @ApiPropertyOptional({ description: '0-based ordinal within the transcript (defaults to array position)' })
   @IsInt()
@@ -73,6 +98,13 @@ export class TranscriptSegmentInput {
   @IsOptional()
   @Min(0)
   charEnd?: number;
+
+  @ApiPropertyOptional({ description: 'Spans of this segment that look wrong. They describe the text and never change it', type: [CriticalTermFlagInput] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CriticalTermFlagInput)
+  @IsOptional()
+  criticalTermFlags?: CriticalTermFlagInput[];
 }
 
 /**
@@ -645,6 +677,13 @@ export class InternalIngestSegment {
   @Max(0)
   @IsOptional()
   levelDbfs?: number;
+
+  @ApiPropertyOptional({ description: 'Spans of this segment that look wrong. They describe the text and never change it', type: [CriticalTermFlagInput] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CriticalTermFlagInput)
+  @IsOptional()
+  criticalTermFlags?: CriticalTermFlagInput[];
 }
 
 /**

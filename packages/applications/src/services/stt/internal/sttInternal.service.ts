@@ -42,7 +42,7 @@ import { TranscriptionJobDtoMapper } from '../job/transcriptionJob.dto.mapper';
 import { primaryServedBy, resolveServedBy, type ServedBy } from '../served-by';
 import { countTranscriptWords, measureTranscript } from '../transcript-size';
 import { ISttInternalService } from './ISttInternalService';
-import { computeSegmentOffsets, type TranscriptSegmentInputShape } from '../../consultation/lib/transcript-segments';
+import { computeSegmentOffsets, storedCriticalTermFlags, type TranscriptSegmentInputShape } from '../../consultation/lib/transcript-segments';
 import {
   AudioRecordResponse,
   CreateAudioRecordRequest,
@@ -159,8 +159,8 @@ export class SttInternalService extends BaseService implements ISttInternalServi
       }
       // Batch-insert in ONE createMany round trip (F-14) instead of one
       // INSERT per segment — dozens to hundreds per consult.
-      const entities = resolved.map((seg) =>
-        TranscriptSegmentFactory.CreateTranscriptSegment({
+      const entities = resolved.map((seg, position) => {
+        const entity = TranscriptSegmentFactory.CreateTranscriptSegment({
           tenantId: contextItem.tenantId ?? dto.tenantId ?? '',
           contextItemId: contextItem.id,
           idx: seg.idx,
@@ -170,8 +170,11 @@ export class SttInternalService extends BaseService implements ISttInternalServi
           charStart: seg.charStart,
           charEnd: seg.charEnd,
           createdBy: contextItem.createdBy ?? undefined,
-        }),
-      );
+        });
+        const flags = rawSegments[position]?.criticalTermFlags;
+        if (flags?.length) entity.metaData = { criticalTermFlags: storedCriticalTermFlags(flags) };
+        return entity;
+      });
       await this.transcriptSegmentRepository.createMany(entities);
     } catch (error) {
       this.logger.error(`TranscriptSegment persist skipped for contextItem ${contextItem.id}: ${(error as Error).message}`);

@@ -182,6 +182,15 @@ def _script_runs(text: str, min_letters: int) -> list[CriticalTermFlag]:
     return flags
 
 
+def persisted_flags(flags: Iterable[CriticalTermFlag]) -> list[dict[str, Any]]:
+    """*flags* for the gateway to store: positions and reasons, never the span.
+
+    The gateway stores them in a plaintext JSON column beside encrypted text, so a span's words
+    must stay out of it. A reader slices them back out of the decrypted text.
+    """
+    return [{key: flag[key] for key in ("kind", "reason", "start", "end")} for flag in flags]
+
+
 def critical_term_flags(
     text: str,
     config: CompiledCriticalTermFlags | None,

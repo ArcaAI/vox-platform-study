@@ -37,6 +37,14 @@ export interface LegacyTranscriptSegmentShape {
   text?: string | null;
 }
 
+/**
+ * TASK-1124 — flags as stored: positions and reasons only. `_metadata` is plaintext JSON beside the
+ * encrypted text, so the span's words never go in; a reader slices them from the decrypted text.
+ */
+export function storedCriticalTermFlags(flags: ReadonlyArray<{ kind: string; reason: string; start: number; end: number }>) {
+  return flags.map(({ kind, reason, start, end }) => ({ kind, reason, start, end }));
+}
+
 /** Raw per-segment metadata as emitted by STT (camelCase at the API boundary). */
 export interface TranscriptSegmentInputShape {
   /** 0-based ordinal within the transcript; defaults to array position. */
@@ -52,6 +60,8 @@ export interface TranscriptSegmentInputShape {
   /** Explicit character offset into the transcript (wins over text-search). */
   charStart?: number | null;
   charEnd?: number | null;
+  /** TASK-1124 — spans of `text` that look wrong; they describe it and never change it. */
+  criticalTermFlags?: Array<{ kind: string; reason: string; start: number; end: number }>;
 }
 
 /** A segment with its ordinal + resolved (possibly null) offsets. */
