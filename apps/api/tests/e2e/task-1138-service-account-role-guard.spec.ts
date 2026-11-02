@@ -244,4 +244,37 @@ test.describe('TASK-1138 D1: credentials and identity of a SUPER_ADMIN holder', 
     const byMachine = await request.post(`/api/v1/admin/users/${member}/reset-password`, { headers: svc(machine), data: { mode: 'temporary' } });
     expect(byMachine.status(), await byMachine.text()).toBe(200);
   });
+
+  test('API keys: a tenant admin gets 403 rotating or widening a holder key; revoke is allowed; the owner and the super admin can still rotate', async ({
+    request,
+  }) => {
+    const holder = await createForeignMember(request, 'd1key');
+    await grantSuperAdmin(request, holder, TENANT_GLOBAL);
+    const holderToken = await login(request, `t1138_d1key_${UNIQUE}`, TEST_PASSWORD, DEFAULT_TENANT_KEY);
+    const createKey = async (name: string): Promise<string> => {
+      const res = await request.post('/api/v1/admin/api-keys', {
+        headers: bearer(holderToken),
+        data: { keyName: `t1138 ${name} ${UNIQUE}`, scopes: ['stt:transcription:read'] },
+      });
+      expect(res.status(), `create key: ${await res.text()}`).toBe(201);
+      return ((await res.json()) as { id: string }).id;
+    };
+
+    const keyId = await createKey('a');
+    const rotate = await request.post(`/api/v1/admin/api-keys/${keyId}/rotate`, { headers: bearer(foreignAdmin) });
+    expect(rotate.status(), await rotate.text()).toBe(403);
+    const widen = await request.patch(`/api/v1/admin/api-keys/${keyId}`, { headers: bearer(foreignAdmin), data: { rateLimit: 0 } });
+    expect(widen.status(), await widen.text()).toBe(403);
+
+    const byOwner = await request.post(`/api/v1/admin/api-keys/${keyId}/rotate`, { headers: bearer(holderToken) });
+    expect(byOwner.status(), await byOwner.text()).toBeLessThan(300);
+
+    const second = await createKey('b');
+    const bySuperAdmin = await request.post(`/api/v1/admin/api-keys/${second}/rotate`, { headers: bearer(superAdmin) });
+    expect(bySuperAdmin.status(), await bySuperAdmin.text()).toBeLessThan(300);
+
+    const third = await createKey('c');
+    const revoke = await request.post(`/api/v1/admin/api-keys/${third}/revoke`, { headers: bearer(foreignAdmin) });
+    expect(revoke.status(), await revoke.text()).toBeLessThan(300);
+  });
 });

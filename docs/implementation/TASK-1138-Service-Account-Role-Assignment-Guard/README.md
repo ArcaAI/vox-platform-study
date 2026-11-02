@@ -190,7 +190,10 @@ The review's claim holds, by reading the code: `assertUserInScope` (`user.contro
 | `UserService.deleteById`: `DELETE :id`, bulk delete, bulk action delete | Guarded |
 | `UserProfileService.upsertByUserId`: `PATCH :id/profile` | Guarded. `requestSelfServiceReset` mails a token to the profile email, and `staffId` is what the machine plane resolves by |
 | API key creation for that user | No such route: `apikey.service.ts:293` binds a new key to the caller. Nothing to fix |
-| `apikey.service.ts:699` `rotateKey` | **Left.** A human with `manage:ApiKey` can rotate a holder's key in their tenant and receive the raw key. It cannot reach `@ForbidApiKey` admin routes, but it acts with the holder's abilities elsewhere. Same class, different service; needs its own change |
+| `POST admin/api-keys/:id/rotate` (`rotateKey`) | Guarded. The raw key acts as `oldKey.userId`, and `manage:ApiKey` passes `assertKeyAccess` for any key in the tenant, so the claim holds by code (not executed). An unbound key has no holder to ask about |
+| `PATCH admin/api-keys/:id` (`update`) | Guarded only when it widens: an added scope, re-activation, or any `allowedIps`, `rateLimit`, `expiresAt` or `environment` value. A rename, a description, a removed scope and a disabled status still pass. It hands out nothing; the widening helps whoever holds the raw key |
+| `POST admin/api-keys/:id/revoke`, `DELETE admin/api-keys/:id` | Left on purpose: taking a credential away is not a takeover. A tenant admin can still revoke a holder's key, pinned by a test |
+| Regenerate | No such route on `api-key.controller.ts` |
 | `completeReset` | Left: a token already issued to a holder stays valid until its 1h TTL |
 | `PATCH :id/departments`, `PATCH :id/settings`, adding a role, `removeRole` by a human | Left: not a credential or identity. See follow-up 3 for `removeRole` |
 | Tenant IdP configuration and federated JIT | Not read beyond the comment that new links go through `FederatedIdentity`. Worth a look |
@@ -214,6 +217,7 @@ The review's claim holds, by reading the code: `assertUserInScope` (`user.contro
 - `packages/applications/src/services/user/super-admin-target.guard.ts` (new)
 - `packages/applications/src/services/user/userPassword/userPassword.service.ts`, `packages/applications/src/services/user/userProfile/userProfile.service.ts`
 - `packages/applications/src/services/tenant/onboarding/tenantOnboarding.service.ts`
+- `packages/applications/src/services/apiKey/apikey.service.ts`, new `apikey.service.super-admin-holder.task1138.test.ts`, and the mock in `apikey.service.test.ts` (holder check answering false; no expectation changed)
 - New tests: `userPassword.super-admin-target.task1138.test.ts`, `userProfile.super-admin-target.task1138.test.ts`, `tenantOnboarding.machine-principal.task1138.test.ts`
 
 No migration, no route or DTO change, no generated artifact.
@@ -246,6 +250,17 @@ vitest related over the five changed sources:
 Test Files  1382 passed (1382)
      Tests  17505 passed | 3 skipped (17508)
 ```
+API keys, RED then related:
+```
+Test Files  1 failed (1)
+     Tests  7 failed | 15 passed (22)
+AssertionError: promise resolved "{ …(2) }" instead of rejecting
+
+vitest related over apikey.service.ts:
+Test Files  1383 passed (1383)
+     Tests  17527 passed | 3 skipped (17530)
+```
+The first RED's "an added scope" case passed for the wrong reason, because its scope was unknown to the registry. It now uses a real scope.
 `pnpm --filter @arcaai/applications typecheck` and `pnpm --filter ./apps/api typecheck`: clean. ESLint on the changed files: 0 errors; the warnings are on lines this change did not touch. Prettier: clean.
 
 **NOT RUN:** the e2e spec, by the lane brief, because the test database is shared. Its AC-2, AC-4, AC-7 and D1 cases have never executed, including the human super admin grant in the AC-7 setup, which assumes a tenant-less super admin login may name `tenantId` in the body.
@@ -258,3 +273,4 @@ Test Files  1382 passed (1382)
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 never. OD-2 and AC-8 (rotation, cluster audit) are NOT approved and stay open. |
 | 2026-11-02 | Sweep done, fix implemented on `task-1138`: machine principal named in both create guards, SYSTEM-tier refusal added, AC-7 removal guard, AC-3, AC-4, AC-6, AC-7 tests, AC-2, AC-4, AC-7 e2e cases. Unit gates green. E2E NOT RUN. Status set to Review. |
 | 2026-11-02 | Security review must-fix: D1 guard on holder credentials and identity (password, update, delete, profile), machine onboarding pre-check before tenant creation, dead code removed, AC-4 evidence corrected, D1 e2e cases added (NOT RUN). `rotateKey` listed, not fixed. |
+| 2026-11-02 | Coordinator request: `rotateKey` and widening `update` on a SUPER_ADMIN holder's key now 403 unless the caller is a human SUPER_ADMIN or the owner. Revoke and delete left on purpose. E2E case added (NOT RUN). |
