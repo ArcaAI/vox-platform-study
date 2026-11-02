@@ -152,6 +152,7 @@ from harness.services.note_plan.models import (
 )
 from harness.services.note_plan.no_change_claims import is_no_change_claim, plan_changed_today
 from harness.services.note_plan.normalise import canonical_number, canonical_unit, contains
+from harness.services.note_plan.third_party import third_party_out
 
 #: A sentence ends after ``.``/``!``/``?`` — never after a lone capital ("T. NEBICARD", TASK-1076).
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.)(\s+)")
@@ -6874,6 +6875,8 @@ def postprocess_note(
             out[key] = _todays_lines_out_of_encounter_block(out[key], spoken_lines, times)
     # TASK-1119 AC-7 — a drug an earlier record stopped is not stated as current.
     stopped_drugs_out(plan, out, keys, texts, gaps)
+    # TASK-1121 — another person's illness is not this patient's history; a refused request no fact.
+    third_party_out(plan, out, keys, gaps)
     return PostPassResult(out, gaps)
 
 

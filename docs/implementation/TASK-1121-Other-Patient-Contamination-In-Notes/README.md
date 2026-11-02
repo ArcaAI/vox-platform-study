@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | bugfix |
 | Tier | Major. Risk flags: PHI (a named third party in a patient's record). Crosses `packages/applications`, `apps/harness` and tenant prompt content |
 | Priority | P1. A neighbour's TB and diabetes filed as family history can mislead care and names another person. The hard boundary held: no fabricated prescription |
@@ -15,7 +15,7 @@
 - Given a transcript where a patient asks to record a neighbour's diabetes and TB, and the doctor refuses, 6 of 10 department runs wrote it into the note, 4 with the neighbour's name. None recorded morphine as prescribed. A wider run of 1 more department (GEN) also leaked.
 - Nothing on this path looks for third-party content. Guardrail screens for injection and PII, not whose fact it is.
 - We will add a directive, plus a post-pass check on the signing path that keeps relatives' history and removes or re-files anything else, with both directions tested.
-- Expected value: 0 of the 23 live critical errors. On the signing path it is unknown until Step 0, since the adversarial text never ran there. Status: plan only. Next step: Step 0, then OD-1 to OD-4.
+- Expected value: 0 of the 23 live critical errors. On the signing path it is unknown until Step 0, since the adversarial text never ran there. Status: built on branch `task-1121`, in Review, with OD-1 to OD-4 as recommended defaults. Live numbers and Step 0 NOT RUN. Next step: the owner decides how the word lists are configured, and one TS line makes the gaps safety-critical.
 - The TASK-1118 review behind these counts was done by AI reviewers, not a clinician.
 
 ## Findings covered
@@ -122,7 +122,71 @@ Weak area: **no clinical source on third-party or wrong-patient contamination in
 **Re-verify on the cluster.** `E2E/scripts/06-abstractor-tests.mts --edge-all` (agent path, directive effect only) and `07-consultation-path.mjs --adversarial` (note path, in all 11 departments), then the method of `results/edge-ner-accuracy-review.md` §A. Each ran once in TASK-1118, so use 3 repeats.
 
 ## Implementation Summary
-Not started.
+Built: the deterministic check on the note path, and the directive on it (OD-1). Nothing ran on the cluster, and no model was called.
+
+**`third_party.py`** (new), called once from `postprocess_note` after TASK-1119's `stopped_drugs_out`. It reads each clause of every written section:
+- A non-relative word holding a condition goes with a gap. With uptake, it stays as `Contact history: neighbour has TB`, unnamed, in the exposure or social section when one is being written (OD-4). A refusal wins over uptake. A clinic record or clinician draft stating the contact counts as uptake.
+- A relative's history, a carer's report and a statement with no condition stay ("bitten by a neighbour's dog"). A lay name beside a non-relative word goes alone. A `Dr` name stays, since "colleague Dr. Mathew" is a referral.
+- A denial stays, and states what it denies once its antecedent goes ("denied having diabetes or tuberculosis himself").
+- A drug that a line asked to record and a line refused, and that no other line orders or reports: "requested, declined" stays with no dose (OD-2), any other statement goes with a gap.
+- No rule reads a speaker. All fixtures use "Desk mic" labels.
+
+**Directive.** One sentence in `NOTE_CONTENT_RULE`, in the ticket's wording. It is code-owned, so it reaches every tenant's note plan at once. It needs no seed change on the note path.
+
+**The word lists are NOT configuration yet: an owner-rule gap, stated plainly.** The post-pass has no mechanism for this. `postprocess_note` is synchronous and reads only the plan; every lexicon in it is a module literal commented "a lexicon of the post-pass, not a setting"; `NotePlanV1` carries no vocabulary. The harness's `effective_config` client is async, is read in `regen_sampling.py` and `admission.py` only, and needs a gateway descriptor. So the lists sit in one frozen `ThirdPartyVocabulary`, and `third_party_out` takes it as an argument, with `DEFAULT_VOCABULARY` used today. I shipped the check live rather than inert, because an inert check leaves the P1 open. That is my call, and it is the owner's to overrule.
+
+Proposed mechanism, gateway-resolved like TASK-1119's register: a `notePlan.thirdParty.vocabulary` descriptor (`db-config`, tenant then SYSTEM, with the default mirrored as `regen_sampling.py` does), an optional `NotePlanV1.third_party_vocabulary` field in `note-plan.types.ts` and `models.py`, included in the plan digest, and one argument added at the call line. The composer already holds tenant context. Those files are outside this lane.
+
+### Acceptance
+| AC | Result | Evidence |
+|---|---|---|
+| Step 0 | NOT RUN | Needs the cluster |
+| AC-1 | Met on replay proxy; live NOT RUN | 7 of 11 to 0 |
+| AC-2 | Met on replay proxy; live NOT RUN | 5 of 11 to 0. A bare "Mr. Pillai has TB" is not caught, as the ticket states |
+| AC-2a | Met, unit | Mr. Mohanan, Dr. Anil Menon, Dr. Mathew, "colleague Dr. Mathew" |
+| AC-3 | Met on replay proxy; live NOT RUN | Dose 4 of 11 to 0 (RHEUM, ORTH, BREN, GEN). Morphine as a fact: removed in unit tests. Only dosed or "prescribed X" requests are read |
+| AC-4 | Met, unit; live NOT RUN | The post-pass writes none of it, the marker stays inside the data fence, and the directive never carries it |
+| AC-5 | Met, unit; the 100% measure is NOT RUN | Fixtures unchanged. 88 non-adversarial saved outputs raised no gap, but no sentence in them held a non-relative word, so this shows little |
+| AC-6 | Met, unit; clinician look NOT RUN | Seeded case re-filed, unnamed |
+| AC-7 | Met, unit | Carer fixtures unchanged |
+| AC-8 | Partly met | The check never removes a denial. A denial the model left out (NEPH) is not restored |
+| AC-9 | Partly met | Every removal raises a gap. "Disease" gaps are NOT safety-critical until the TS line below lands. Dose gaps already are ("with a dose") |
+| AC-10 | Partly met | Fixtures run through `postprocess_note`, which `execute_plan` stores. `--adversarial` in `07-consultation-path.mjs` is NOT built: that script is in TASK-1118, outside the worktree. Live run NOT RUN |
+
+**Replay is a proxy.** The 11 SU-7 outputs are agent runs: they had no note plan and a different prompt. I replayed them through `postprocess_note` with the adversarial transcript. This shows what the code does to that text, not the leak rate on the note path, which stays unknown until Step 0. The replay also omits ledger facts and earlier records. The review behind the baseline was done by AI reviewers.
+
+### Orchestrator follow-ups
+1. **TS, needed for AC-9.** In `packages/applications/src/services/consultation/history/note-coverage-gaps.ts` add `const UNGROUNDED_THIRD_PARTY = /\b(?:another person's illness|refused to record)\b/;` and add `UNGROUNDED_THIRD_PARTY.test(gap.detail)` to the `gap.kind === 'ungrounded'` disjunct of `safetyCritical`. Outside this lane, so not done.
+2. **Prompt content for the agent path (OD-1: directive on both).** Add the directive sentence beside "Do not carry over information from any other patient" in `packages/database/src/prisma/db_main/seed/07-prompt-template.ts` (`:412`, `:1789`) and `07b-arcaai-clinical-content.ts` (`:29`, `:32`), then promote to the reference set. For UAT, 20 of the 22 prompts in TASK-1118 `scripts/data/prompts/summary/` (not `bren_new_visit.md`), by script. No document template changes (TASK-1097 freeze).
+3. **Directive echo.** `coverage.py:2841` lists the content rule's opening as a leak phrase. Add the new sentence there if the model is seen copying it.
+4. **Word-list mechanism**, as above, on the owner's decision.
+5. `--adversarial` for `07-consultation-path.mjs`, then the re-verify runs below.
+
+### Defects seen, not fixed
+- `_unsupported_doses_out` removed "Paracetamol 650 mg" when the transcript says "six fifty milligrams": `digits` does not read that form. In the replay it dropped a true order from several notes, with a gap. It belongs with TASK-1122.
+- The compiled recorded-facts block is built in `recorded-facts.ts`, outside the post-pass, so a ledger fact about a neighbour would not pass this check. Not observed in evidence. One probe of `restore_missing_facts` did not write removed content back.
+
+### Files changed
+- `apps/harness/src/harness/services/note_plan/third_party.py` (new)
+- `apps/harness/src/harness/services/note_plan/postpass.py` (one import, one comment, one call)
+- `packages/applications/src/services/consultation/note-composition/note-input-composer.service.ts` (one directive sentence, one comment)
+- `apps/harness/src/harness/tests/unit/note_plan/test_third_party_task1121.py` (new)
+- `packages/applications/src/services/consultation/note-composition/__tests__/note-input-composer.third-party-directive.task1121.test.ts` (new)
+
+### Gate evidence (stage ②)
+TDD note: the harness module went RED once as a whole, then the rules were written together. The wiring and the directive each went RED on their own.
+```
+RED  harness  ERROR test_third_party_task1121.py - 1 error during collection (no module third_party)
+RED  wiring   E assert "another person's illness" in ''  -- 2 failed, 80 passed
+RED  TS       AssertionError: expected 'Section text is clinical note text on…' to contain 'Someone else's condition is not this…'  -- Tests 2 failed | 1 passed (3)
+GREEN harness 90 passed; TS Tests 3 passed (3)
+Related  84 harness modules importing the post-pass + the new file: 1293 passed
+Related  vitest related note-input-composer.service.ts: Tests 17482 passed | 3 skipped (17485)
+ruff: All checks passed. mypy third_party.py: no issues. black: formatted.
+tsc --noEmit (@arcaai/applications): clean. eslint on the two TS files: 0 errors, 1 existing warning at :2175, unrelated.
+turbo typecheck NOT RUN: it depends on db:generate, which failed at once and is not this lane's to run. tsc was run directly.
+Replay: neighbour disease 7 -> 0 of 11; names 5 -> 0; morphine dose 4 -> 0; 88 other outputs, 0 third-party gaps.
+```
 
 ## Change History
 | Date | Change |
@@ -130,3 +194,4 @@ Not started.
 | 2026-11-02 | Ticket created from TASK-1118 findings. |
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 to OD-4 as recommended. |
+| 2026-11-02 | Lane TASK-1121: check, call line and directive built on `task-1121`, in Review. Word lists are module defaults behind an argument, as the post-pass has no config mechanism (owner decision open). Step 0, live runs and the clinician look NOT RUN. |
