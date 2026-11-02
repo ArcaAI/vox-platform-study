@@ -14,7 +14,7 @@
 ## Summary
 English sessions pin `language=en`, and the receipt confirms it, yet the Malayalam-English fine-tune still writes Malayalam script, garbles numbers and invents names. Filtering is banned by an owner directive that still stands.
 We will run an A/B on saved audio against another Whisper build (owner approval first), then add flags for numbers, doses and laterality that show to the clinician and never change a value. Flags remove 0 of the 10 ASR critical errors; only an engine change can.
-Status: Review. Flags, the script notice relay in hope-v2 and the A/B harness are built; no arm was run. **Flags remove 0 of the 10 ASR critical errors; only an engine change can.** Next step: owner decides OD-2.
+Status: Review. Flags on every path, their persistence, the note read and console display, the side check and the script notice through ALaaS are built; no rule is seeded, so all flags stay off, and no arm was run. **Flags remove 0 of the 10 ASR critical errors; only an engine change can.** Next step: owner decides OD-2 and the proposed rule values.
 
 ## Findings covered
 | ID | Severity | Finding text | Evidence |
@@ -188,12 +188,22 @@ TL-1: hand-label numbers, doses, drugs and sides in the 33 scripts, from `ground
 ## Implementation Summary
 **Flags remove 0 of the 10 ASR critical errors. They change no text, so every error stays in the note. Only an engine change can remove them, and OD-2 (the A/B that would inform one) is not approved.** No model was loaded and no arm was run. The 2026-10-22 no-filter directive stands (OD-1): no word is removed or replaced.
 
+**Real catch rate.** Of the number tokens whose value the scripts never state, the rules flag **14 of 194 (7%)**. Of the 10 named ASR critical lines they flag **2**. AC-11's 80% target would not be met. Details and limits in the table below.
+
+**Everything is off until a platform or tenant admin sets a row.** Nothing is seeded. With no row: no flag is raised, the route answers an empty list, the console shows nothing. Only the script notice runs regardless, because it predates this ticket and needs no row.
+
 **What was built**
 - `apps/stt/src/stt/postprocessing/critical_term_flags.py`: marks `quantity_out_of_band`, `fragmented_number`, `repeated_number`, `dose_missing_unit` and `script_run` on finals. Each flag names a span and a reason. Published text is byte-identical with the feature on and off, tested through the worker.
-- Rules are row configuration, `AiModel._metadata.asr.criticalTermFlags`, read through `parseAiModelAsrProfile` and carried on `models.asr.metadata`. No config means no flags, and each section is its own switch. Nothing is seeded: production stays silent until a platform admin sets a row. Proposed values: `config/critical-term-flags.proposed.json`.
-- `apps/harness/src/harness/services/note_plan/critical_term_flags.py`: `laterality_flags` compares a note line's side with its cited segments. It returns flags only. New file, **not wired into finalisation**, because `postpass.py` belongs to TASK-1119 and TASK-1122 and the vocabulary has no config home on that path yet. Proposed values: `config/laterality-flags.proposed.json`.
-- `apps/stt/scripts/asr_ab_task1124.py`: `score-saved`, `flags-saved`, `run-arm`. `run-arm` exits 2 without `--od2-approved-by` and `--od2-approved-on`, and engine imports stay inside it. Scoring is unit-tested; `run-arm` itself has never executed.
-- The gateway bridge projects `critical_term_flags_json` to `criticalTermFlags`, and `@arcaai/vox` keeps it in `normalizeTranscript`. The existing `status: degraded, reason: script_mismatch` relay is now tested at the bridge.
+- All three final paths flag: worker, vendor duplex (`session_manager._publish_duplex_transcript`) and batch (`transcribe_file._flagged_transcript_segments`, on the chain that actually served the job). An engine switch brings the new row's rules; phase 1 left the old rules in force.
+- Rules are row configuration, `AiModel._metadata.asr.criticalTermFlags`, carried on `models.asr.metadata`. Each section is its own switch.
+- **Persistence, no schema change.** Streaming: `ContextItem._metadata.criticalTermFlags`. Batch: `TranscriptSegment._metadata.criticalTermFlags`. Stored as `{kind, reason, start, end}` only: the plaintext `content` column was dropped and `_metadata` is plaintext JSON, so storing the span's words would put PHI at rest unencrypted. A reader slices them from the decrypted text. An edited segment loses its flags, because the offsets no longer fit.
+- **Side check wired into finalisation** by one line in `executor.py` (`with_laterality_flags`). The vocabulary is a new tenant → SYSTEM setting, `consultation.note.lateralityFlags`, default none, carried on the plan as `lateralityVocabulary`. Flags land in the encrypted coverage report as `lateralityFlags`. They change neither the note, nor the coverage status, nor the review gate. A test proves `document`, status and gaps equal with the check on and off.
+- **Read route** `GET consultations/:id/notes/:noteId/critical-term-flags` (report-read scopes, 404 over 403, audited with counts only). It ties a segment flag to a note line through that line's citation, and a side flag to the line holding its span; it decrypts only the flagged segments the note cites.
+- **Console:** a marker directly after the flagged line, with icon and words, never colour alone; a list above the text box while editing; "N flagged values in the transcript" beside "Fill from live summary". Inserted text is byte-identical with and without flags (test).
+- **ALaaS:** `stt-lane.ts` relays `status: degraded` as a new `transcript.notice` event; `TranscriptNotices` shows it in the footer.
+- `apps/stt/scripts/asr_ab_task1124.py`: `score-saved`, `flags-saved`, `run-arm`. `run-arm` exits 2 without `--od2-approved-by` and `--od2-approved-on`. Scoring is unit-tested; `run-arm` itself has never executed.
+
+**Which hop dropped the notice (AC-5).** The ALaaS broker. At `f64d604`, `stt-lane.ts` `onStatus` logged the frame at debug and read only `status.languageResolution`, so a `status: degraded` went no further, and `broker.log` is not at debug. Upstream was checked by reading code: worker publish, bridge projection (tested in phase 1), gateway default forward, vox-node `case "status"` emit. **This hop is proven by code. Whether the cluster's worker emitted for those sessions is still unverified:** that needs Prometheus `stt_streaming_script_mismatch_total`, and no cluster call was made. The notice fires once per session by design, so 94 tripwire finals mean at most one frame per affected session, not 94.
 
 **Acceptance criteria**
 | AC | State | Evidence or reason |
@@ -202,13 +212,18 @@ TL-1: hand-label numbers, doses, drugs and sides in the 33 scripts, from `ground
 | AC-2 recall at least 0.90, term error | NOT RUN | OD-2 not approved, TL-1 labels not made. Saved control recall 0.58–0.74 by this scorer. That is lower than the 0.74–0.85 above: different runs and a multiset count, so the two are not comparable |
 | AC-3 no invented labels | NOT RUN | OD-2 not approved. Saved control: 1 label ("Dr. Sharonne Hayes") |
 | AC-4 report and recommendation | NOT RUN | OD-2 not approved. No engine change made |
-| AC-5 notice reaches broker and web UI | Not met | Worker emits and bridge relays, text unchanged (tested). ALaaS broker and web UI are another repo. See below: 94 finals met the tripwire and 0 notices were recorded; which hop lost them is still unverified |
-| AC-6 flag with byte-identical text | Met on the worker path | 366kg, D6 000 IU, Weight 75 4 all flag. **Not wired:** batch (`transcribe_file`) and vendor duplex finals (`session_manager.py` publishes those directly) |
-| AC-7 flag beside a note line | Not met | Out of this wave. Flags are not persisted, so no note read or UI can show them |
-| AC-8 laterality flag on the finalised note | Not met | Pure pass built and tested; not wired, no UI |
-| AC-9 count beside autofill | Not met | Out of this wave |
-| AC-10 no config, no flags, no literal band | Met | Tests at parser, builder, spec and flag layers |
+| AC-5 notice reaches broker and web UI | Met in unit tests | Worker, bridge, broker, reducer tested; text unchanged. Browser NOT RUN |
+| AC-6 flag with byte-identical text | Met in unit tests | Worker, duplex and batch. Batch flags are stored, but no route reads them yet: the note route follows `S` labels, which are streaming segments |
+| AC-7 flag beside a note line | Console met in unit tests; ALaaS not built | Browser NOT RUN. ALaaS note display was out of this lane |
+| AC-8 side flag on the finalised note | Met in unit tests | Off until a row is set. A wrong citation can hide the error: F-23's own "left knee KL grade 2" cites S253, which states no side, so it is still not flagged |
+| AC-9 count beside autofill | Met in unit tests | Browser NOT RUN. The count is the whole transcript's, since a live section has no segment link. It only shows once a draft exists, because the button does |
+| AC-10 no config, no flags, no literal band | Met | Tests at parser, builder, spec, flag, route and console layers |
 | AC-11 catch 80%, false-flag 10% | NOT RUN | TL-1 labels need a human check. The proxy below says the catch target would **not** be met |
+
+**Proposed values for the owner, none applied**
+- `AiModel._metadata.asr.criticalTermFlags`: `config/critical-term-flags.proposed.json`.
+- `consultation.note.lateralityFlags`: `config/laterality-flags.proposed.json`.
+- Decide the `script` section separately. On the saved runs it flags 28% of finals, about 66 flags per encounter, which would swamp the count and the note markers. The number rules raise 13 flags in 17 encounters. Recommended: start with the number and side rules, and leave `script` off, since the session notice already covers it.
 
 **What the flags catch on saved TASK-1118 transcripts** (17 encounters of the reviewed final-build runs, 3,933 finals, proposed config; `results/flags-on-saved-transcripts.json`)
 | Measure | Result |
@@ -225,25 +240,30 @@ TL-1: hand-label numbers, doses, drugs and sides in the 33 scripts, from `ground
 
 The proxy is coarse: a wrong value can coincide with a script value, and a correct one can be spoken in a form the proxy misses. The dose term list was taken from the same TASK-1118 scripts, so these catch numbers are optimistic. Synthetic audio only; real clinical audio is untested.
 
-**Script notice.** 94 of 3,933 finals meet the worker's tripwire condition, and 0 `script_mismatch` frames were recorded. In hope-v2 the worker pin is wired (`session_manager.py:1331`), the worker publishes, and the bridge relays. The recorded frames come from the ALaaS broker, so the broker is the likely hop that drops it. This stays unverified without Prometheus `stt_streaming_script_mismatch_total`, which needs a cluster call. The notice fires once per session by design, so one frame would be expected per affected session, not 94.
-
 **`inference.py` change (shared with TASK-1126):** one import block, one line in `__init__`, two small methods beside `_build_lexicon_corrector`, and one field on each of the two final `SegmentResult`s.
 
 **Public protocol additions, all additive and absent when empty**
 - Result stream field `critical_term_flags_json`.
 - WS and SDK transcript field `criticalTermFlags: { kind, reason, start, end, text }[]`. Offsets are code points; `text` repeats the span for UTF-16 consumers.
 - `AiModel._metadata.asr.criticalTermFlags`; `AsrSpecModelMetadata.criticalTermFlags`; admin `AsrProfileRequest.criticalTermFlags`.
+- `POST internal/stt/segments` and `POST internal/stt/transcripts`: optional `segments[].criticalTermFlags: { kind, reason, start, end }[]`.
+- New route `GET consultations/:id/notes/:noteId/critical-term-flags`.
+- New setting `consultation.note.lateralityFlags`. Note plan `lateralityVocabulary`; coverage report `lateralityFlags`.
+- ALaaS WS event `transcript.notice { consultationId, sttSessionId, reason, utteranceIndex? }`, added to `SERVER_EVENT_NAMES`.
 - New `@arcaai/types` exports: `AiModelAsrCriticalTermFlags`, `AsrCriticalTermFlag`, `criticalTermFlagsFromWire`.
 
-**Deploy order:** STT before any row gets rules. Its spec mirror is `extra='forbid'`, so an old worker refuses a spec carrying the new key. A row with no rules sends no key, so the gateway can ship first.
+**Deploy order:** gateway and STT both before any row gets rules. An old worker refuses a spec carrying the new key (`extra='forbid'`), and an old gateway refuses a whole segment batch carrying `criticalTermFlags` (`forbidNonWhitelisted`), then STT drops it as a permanent 4xx: **that would lose clinical segments**. Likewise gateway before a side vocabulary row, since its coverage schema is strict. With no row no key is sent, so code can ship in any order. ALaaS may ship any time; an older browser ignores an event it does not know.
 
-**Files changed:** `apps/stt/src/stt/postprocessing/critical_term_flags.py`, `apps/stt/src/stt/pipeline/{spec,dto}.py`, `apps/stt/src/stt/streaming/{inference,schemas}.py`, `apps/stt/scripts/asr_ab_task1124.py`, `apps/harness/src/harness/services/note_plan/critical_term_flags.py`, `packages/types/src/{asr-model-profile,asr-spec}.ts`, `packages/applications/src/services/stt/agent-resolver/build-resolved-asr-spec.ts`, `packages/applications/src/services/ai-model/dto/asr-profile.request.ts`, `packages/applications/src/services/stt/streaming/{streamingAudioBridge.service,dto/streaming-session.dto}.ts`, `packages/agentic-sdk-v2/src/{core/SttWebSocketClient,types/stt}.ts`, `packages/vox-node/src/types/stt.ts`, their tests, and `config/`, `results/` here.
+**Files changed, hope-v2:** `apps/stt/src/stt/postprocessing/critical_term_flags.py`, `apps/stt/src/stt/pipeline/{spec,dto}.py`, `apps/stt/src/stt/streaming/{inference,schemas,session_manager,segment_outbox}.py`, `apps/stt/src/stt/transcription/workers/transcribe_file.py`, `apps/stt/scripts/asr_ab_task1124.py`; `apps/harness/src/harness/services/note_plan/{critical_term_flags,executor,models}.py`; `packages/types/src/{asr-model-profile,asr-spec}.ts`; `packages/applications/src/services/`: `stt/agent-resolver/build-resolved-asr-spec.ts`, `ai-model/dto/asr-profile.request.ts`, `stt/streaming/{streamingAudioBridge.service,dto/streaming-session.dto}.ts`, `stt/internal/{sttInternal.service,dto/internal.request}.ts`, `consultation/transcript-record/{transcript-record.service,ITranscriptRecordService}.ts`, `consultation/lib/transcript-segments.ts`, `consultation/history/{note-critical-term-flags,IConsultationHistoryService,consultation-history.service,index}.ts`, `consultation/history/dto/{note-critical-term-flags.response,index}.ts`, `consultation/note-composition/{note-input-composer.service,note-plan.types}.ts`, `settings-registry/descriptors/consultation-note-composition.descriptors.ts`; `apps/api/src/modules/consultation-history/consultation-history.controller.ts`; `apps/admin-console/src/features/playground-consultation/`: `api/{note-critical-term-flags,keys,index}.ts`, `components/scribe/{note-line-flags,case-note-column}.tsx`, `components/consultation-demo-screen.tsx`; `packages/agentic-sdk-v2/src/{core/SttWebSocketClient,types/stt}.ts`; `packages/vox-node/src/types/stt.ts`; their tests; `apps/api/tests/e2e/task-1124-note-critical-term-flags.spec.ts`; and `config/`, `results/` here.
+
+**Files changed, ALaaS:** `apps/audio-stream-svc/src/consultation/{protocol,stt-lane,stt-lane.spec}.ts`; `apps/web_ui/src/{consultationProtocol,consultationProtocol.generated,transcriptNotice,functionMap}.js`, `apps/web_ui/src/reducer/session.js`, `apps/web_ui/hooks/useClinicalLogic.js`, `apps/web_ui/ClinicalUIPopUp.jsx`, `apps/web_ui/components/TranscriptNotices.jsx`, `apps/web_ui/tests/{serviceProtocolFixtures,transcriptNotice.task1124.test}.mjs`.
 
 **Left open**
-- Persist flags (outbox, ingest DTO, transcript record), then the note read route and console and ALaaS display (AC-5, AC-7, AC-8, AC-9).
-- Wire batch and vendor duplex finals.
+- ALaaS note display of flags (AC-7's other half): broker read of the new route, then the note panel.
+- A reader for batch flags. They are stored on `TranscriptSegment._metadata`; the note route follows `S` labels only.
 - `SCRIPT_MISMATCH_MIN_LETTERS` and `SCRIPT_MISMATCH_LATIN_RATIO` in `language_modes.py` are literals from before this ticket, against owner rule 1. Unchanged here.
 - TL-1 labels, then AC-11 on them.
+- Duplex finals skip the script tripwire, because it lives in the worker's decode path. They do get `script_run` flags when the row asks.
 
 ### Gate evidence
 ```
@@ -263,7 +283,31 @@ Related, vitest related over the 9 changed TS files: Test Files 1328 passed, 129
   this fresh worktree). After building it here, those 129 re-run: Test Files 129 passed; Tests 1320 passed.
 typecheck: @arcaai/types, @arcaai/applications, @arcaai/vox, @arcaai/vox-node exit 0. ruff: all checks passed.
 ```
-NOT RUN: `apps/stt` e2e and integration modules (need infra); every A/B arm (OD-2); Playwright e2e (none written; no route added). `run-arm` refusal was run and exits 2.
+NOT RUN (phase 1): `apps/stt` e2e and integration modules (need infra); every A/B arm (OD-2). `run-arm` refusal was run and exits 2.
+
+Phase 2:
+```
+RED  STT paths:        3 failed, 6 passed (duplex final, engine switch, outbox)
+RED  batch:            ImportError: cannot import name '_flagged_transcript_segments'
+RED  gateway persist:  Tests 3 failed | 2 passed (5)
+RED  harness side:     1 error during collection (with_laterality_flags absent)
+RED  read + setting:   Cannot find module '../note-critical-term-flags'; Failed Tests 5
+RED  route:            Tests 2 failed (2)
+RED  console:          Tests 6 failed | 4 passed (10)
+RED  broker:           Tests: 3 failed, 2 passed (notice tests)
+RED  web UI:           ERR_MODULE_NOT_FOUND .../src/transcriptNotice.js
+GREEN STT new:         14 passed. Modules importing the changed files: 1457 passed
+GREEN harness:         note_plan 1374 passed; other modules using the plan 34 passed
+GREEN vitest related, non-console: Test Files 1 failed | 1523 passed; Tests 1 failed | 18770 passed | 3 skipped.
+  The failure, ai-model-download.processor.task1023 (J2), is outside this change and passes alone: 7 passed
+  (load-dependent under the full run). Report only, not edited.
+GREEN console related: Test Files 21 passed; Tests 236 passed
+GREEN broker: tsc exit 0; related jest Test Suites 81 passed, Tests 1114 passed; protocol:web --check clean
+GREEN web UI: tsc clean; node --test tests 1268, pass 1268, fail 0
+ruff: all checks passed on the changed files. Applications eslint: 0 errors; warnings on the changed files are not from these lines.
+```
+typecheck: `@arcaai/applications` and `apps/api` exit 0; `apps/admin-console` has 1 error, in `workflow-studio/lib/__tests__/schema-form.test.ts:91`, a file this ticket did not touch.
+NOT RUN: Playwright `task-1124-note-critical-term-flags.spec.ts` (written; the orchestrator runs e2e). Browser checks: console and web UI, both themes, runtime axe (a unit axe test passes). `hope:codegen:check`: it stopped at its target-mismatch guard before contacting HOPE. No model loaded, no cluster call.
 
 ## Change History
 | Date | Change |
@@ -272,3 +316,4 @@ NOT RUN: `apps/stt` e2e and integration modules (need infra); every A/B arm (OD-
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 keep no silent filtering. OD-3 yes. OD-4 keep the text and warn beside the button. OD-2 (A/B) is NOT approved: no model load, so build the harness but do not run it. OD-5 and OD-6 stay open. |
 | 2026-11-02 | Lane TASK-1124: critical-term flags, laterality pass, A/B harness and protocol additions built. Flags run on saved transcripts. No model loaded, no arm run. Status Review. |
+| 2026-11-02 | Lane TASK-1124 phase 2: flags on batch and duplex finals, persisted without span text; side check wired, vocabulary as a tenant setting; note read route; console display and autofill count; ALaaS `transcript.notice`. The dropping hop is the ALaaS broker. Nothing seeded, so flags stay off. Status Review. |

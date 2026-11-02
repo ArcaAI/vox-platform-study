@@ -268,6 +268,11 @@ export const notePlanV1Schema = z
     preserve: notePreserveSchema.nullable(),
     /** TASK-1119 — the drugs an earlier dated record stopped. Absent when there are none, or on a plan cached before the field. */
     stoppedMedications: z.array(stoppedMedicationSchema).optional(),
+    /** TASK-1124 — the words of the side check (`consultation.note.lateralityFlags`). Absent = off. */
+    lateralityVocabulary: z
+      .object({ leftTerms: z.array(z.string()), rightTerms: z.array(z.string()), bodyPartTerms: z.array(z.string()), maxGapTokens: z.number().int() })
+      .strict()
+      .optional(),
   })
   .strict();
 
@@ -294,6 +299,22 @@ export const coverageResultV1Schema = z
     citations: z.object({ total: z.number().int(), resolved: z.number().int(), unresolved: z.array(z.string()) }).strict(),
     groundedness: z.object({ score: z.number(), passed: z.boolean() }).strict().optional(),
     gaps: z.array(coverageGapSchema),
+    /** TASK-1124 — note spans whose side contradicts the cited segments. Advisory: the status ignores them. */
+    lateralityFlags: z
+      .array(
+        z
+          .object({
+            kind: z.string(),
+            reason: z.string(),
+            start: z.number().int(),
+            end: z.number().int(),
+            text: z.string(),
+            bodyPart: z.string(),
+            labels: z.array(z.string()),
+          })
+          .strict(),
+      )
+      .optional(),
   })
   .strict();
 

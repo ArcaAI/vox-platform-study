@@ -37,6 +37,7 @@ from ...pipeline.language_modes import (
     LanguageModeUnsupportedError,
     LanguageResolution,
     default_language_resolution,
+    is_latin_script_language,
     mark_fallback_engine_switch,
     normalize_language_mode,
     resolve_language,
@@ -46,6 +47,11 @@ from ...pipeline.spec import (
     bundle_from_resolved,
     fallback_chain,
     pipeline_config_from_bundle,
+)
+from ...postprocessing.critical_term_flags import (
+    compile_critical_term_flags,
+    critical_term_flags,
+    persisted_flags,
 )
 from ...storage.blob_service import get_blob_service
 from ..batch_service import get_batch_service
@@ -435,6 +441,7 @@ async def _transcribe_file_impl(
         # The fallback engine: the spec's own `fallback` chain.
         fallback_key = job_language.fallback_key
 
+        served_config = pipeline_config
         try:
             result = await _do_transcribe(pipeline_config)
         except (CloudASRError, ModelError) as asr_exc:
@@ -468,6 +475,7 @@ async def _transcribe_file_impl(
                     language_mode=job_language.mode,
                 )
                 raise asr_exc from None
+            served_config = fb_pipeline_config
             result = await _do_transcribe(fb_pipeline_config)
             # Auditability: record which fallback actually produced the result.
             result.metadata["usedFallbackPipelineId"] = fallback_key
@@ -519,6 +527,7 @@ async def _transcribe_file_impl(
         context_item_id = None
         if consultation_id and not no_speech:
             logger.info("stt.batch.creating_context_item", job=redact_id(job_id))
+            segments = _flagged_transcript_segments(result, served_config)
             try:
                 response = await api_client.create_transcript(
                     job_id=job_id,
@@ -530,7 +539,7 @@ async def _transcribe_file_impl(
                     # The metadata path was how the wrong (text-less, seconds,
                     # snake_case) shape used to slip past validation and write
                     # all-null segment rows.
-                    segments=result.build_transcript_segments(),
+                    segments=segments,
                 )
                 context_item_id = response.get("contextItemId")
                 logger.info(
@@ -763,6 +772,25 @@ class _JobLanguage:
     pipeline_config: PipelineConfig
     receipt: LanguageResolution | None
     fallback_key: str | None
+
+
+def _flagged_transcript_segments(result: Any, config: Any) -> list[dict[str, Any]]:
+    """The result's transcript segments, each with the flags its text earned on the serving row.
+
+    Text is read, never rewritten. A row with no rules, or a malformed one, sends no flags.
+    """
+    segments = result.build_transcript_segments()
+    try:
+        rules = compile_critical_term_flags(config.spec.postprocessing.critical_term_flags)
+    except ValueError as exc:
+        logger.warning("stt.batch.critical_term_flags.misconfigured", error=str(exc))
+        return segments
+    expects_latin = is_latin_script_language(config.spec.inference.language)
+    for segment in segments:
+        flags = critical_term_flags(segment["text"], rules, expects_latin_script=expects_latin)
+        if flags:
+            segment["criticalTermFlags"] = persisted_flags(flags)
+    return segments
 
 
 def _effective_job_mode(

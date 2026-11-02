@@ -6,6 +6,7 @@ import {
   EncounterRecapResponse,
   IConsultationHistoryServiceToken,
   NoteCoverageGapsResponse,
+  NoteCriticalTermFlagsResponse,
   type IConsultationHistoryService,
 } from '@arcaai/applications';
 import { Authorize, RequiredScopes, RequiredSvcScopes } from '../../decorators';
@@ -89,5 +90,24 @@ export class ConsultationHistoryController {
   async getNoteCoverageGaps(@Param('id') id: string, @Param('noteId') noteId: string): Promise<NoteCoverageGapsResponse> {
     await this.access.assertRead(id);
     return (await this.history.getNoteCoverageGaps(id, noteId, BUSINESS)) as NoteCoverageGapsResponse;
+  }
+
+  @Get(':id/notes/:noteId/critical-term-flags')
+  @RequiredScopes('consultation:report:read')
+  @RequiredSvcScopes('svc:consultation:report:read')
+  @ApiOperation({
+    summary: 'Read the critical-term flags of a note',
+    description:
+      'The note lines that cite a flagged transcript segment, or whose side contradicts the segments they cite (`:noteId` = the NOTE context item). Each flag names the words and why. ' +
+      'Flags describe the text and never change it; with no flag rules configured the list is empty. The content is patient data. Audited with counts only.',
+  })
+  @ApiParam({ name: 'id', description: 'Consultation ID' })
+  @ApiParam({ name: 'noteId', description: 'NOTE (RAW_SUMMARY) context item ID' })
+  @ApiResponse({ status: 200, type: NoteCriticalTermFlagsResponse })
+  @ApiResponse({ status: 403, description: 'The caller may not read this consultation.' })
+  @ApiResponse({ status: 404, description: 'Unknown or cross-tenant consultation, or no such note in it.' })
+  async getNoteCriticalTermFlags(@Param('id') id: string, @Param('noteId') noteId: string): Promise<NoteCriticalTermFlagsResponse> {
+    await this.access.assertRead(id);
+    return (await this.history.getNoteCriticalTermFlags(id, noteId, BUSINESS)) as NoteCriticalTermFlagsResponse;
   }
 }

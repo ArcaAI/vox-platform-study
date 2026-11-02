@@ -227,6 +227,8 @@ class NotePlanV1(_Wire):
     coverage: NotePlanCoverage
     preserve: NotePlanPreserve | None = None
     stopped_medications: list[StoppedMedication] | None = None
+    #: The tenant's words for the side check (``consultation.note.lateralityFlags``). Absent = off.
+    laterality_vocabulary: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def _calls_partition_the_headings(self) -> NotePlanV1:
@@ -316,3 +318,6 @@ class CoverageResultV1(_Wire):
     citations: CoverageCitationCounts = Field(default_factory=CoverageCitationCounts)
     groundedness: CoverageGroundedness | None = None
     gaps: list[CoverageGap] = Field(default_factory=list)
+    #: Note spans whose side contradicts the cited segments. Advisory: they change neither the
+    #: status nor the note. Clinical wording, encrypted at rest with the rest of this report.
+    laterality_flags: list[dict[str, Any]] | None = None
