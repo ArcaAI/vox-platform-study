@@ -6,6 +6,7 @@
  * spoken encounter, and its directive said every vital is an earlier record. Readings are synthetic
  * (TASK-1118 `testdata/GEN.json`).
  */
+import { NOTE_CLINICAL_GUARDS_DEFAULT } from '../../../settings-registry/descriptors/consultation-note-composition.descriptors';
 import { describe, expect, it } from 'vitest';
 
 import { composeFromSnapshot, type NoteCompositionSettings, type NoteSourceSnapshot } from '../note-input-composer.service';
@@ -81,6 +82,7 @@ function snapshot(options: {
     attachmentTranscripts: [],
     draft: null,
     consultationDay: options.day ?? '2026-11-02',
+    clinicalGuards: NOTE_CLINICAL_GUARDS_DEFAULT,
   };
 }
 
@@ -157,7 +159,7 @@ describe('the plan carries the register', () => {
   it('names the drug and its date, and the directive says so', async () => {
     const { plan } = await compose(snapshot({ text: vitals(), encounterSeq: 1, background }));
     expect(plan.stoppedMedications).toEqual(
-      stoppedMedicationRegister({ records: [{ date: '2026-07-14', text: STOPPED }], todayLines: [], consultationDay: '2026-11-02' }),
+      stoppedMedicationRegister({ records: [{ date: '2026-07-14', text: STOPPED }], todayLines: [], consultationDay: '2026-11-02', vocabulary: NOTE_CLINICAL_GUARDS_DEFAULT.medication }),
     );
     expect(plan.stoppedMedications?.[0]).toMatchObject({ drug: 'glimepiride', stoppedOn: '2026-07-14' });
     expect(plan.blocks.find((block) => block.key === 'today')?.content).toContain(

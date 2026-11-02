@@ -14,6 +14,7 @@ import {
   preSummaryWarningsTail,
   stoppedMedicationsFromRecords,
 } from '../consultation/summary/pre-summary-stopped-medications';
+import type { MedicationStatusVocabulary } from '../consultation/note-composition/medication-status';
 
 /**
  * TASK-1079 r15 (lane K2) — the agents whose business-plane output is a PRE-SUMMARY, and so carries
@@ -53,12 +54,13 @@ export function preSummaryRecordsFromInput(input: Record<string, unknown>): Prio
 }
 
 /** The blocking path: the allergies, then the stopped drugs and the warning lines (TASK-1122). */
-export function guardAgentPreSummary(text: string, records: readonly PriorRecord[]): string {
+export function guardAgentPreSummary(text: string, records: readonly PriorRecord[], vocabulary: MedicationStatusVocabulary | null | undefined): string {
   return guardPreSummaryRecords(
     guardPreSummaryAllergies(text, records),
     records,
     records.map((record) => record.text ?? ''),
     preSummaryToday(),
+    vocabulary,
   );
 }
 
@@ -117,9 +119,13 @@ function chunkFrame(template: string, content: string, keepId: boolean): string 
  * shown unmarked. `warnings` adds the AC-15 warning lines ahead of the terminal frame; with nothing to mark
  * and that option, frames pass through unchanged, word by word, while the text is read for the warning.
  */
-export function guardPreSummaryStream(upstream: Readable, records: readonly PriorRecord[], options: { warnings?: boolean } = {}): Readable {
+export function guardPreSummaryStream(
+  upstream: Readable,
+  records: readonly PriorRecord[],
+  options: { warnings?: boolean; vocabulary?: MedicationStatusVocabulary | null } = {},
+): Readable {
   const allergies = recordedAllergies(records);
-  const stopped = stoppedMedicationsFromRecords(records, preSummaryToday());
+  const stopped = stoppedMedicationsFromRecords(records, preSummaryToday(), options.vocabulary);
   const inputs = records.map((record) => record.text ?? '');
   const passThrough = allergies.length === 0 && stopped.length === 0;
   if (passThrough && !options.warnings) return upstream;

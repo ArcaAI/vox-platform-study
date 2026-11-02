@@ -48,6 +48,8 @@ import { agentInputBlock } from './agent-input-block';
 import { platformPiecesOf } from '../text-request/system-governance';
 import { promptVariableSlot, splitBindings, type PromptVariableSlot } from './agent-required-variables';
 import { guardAgentPreSummary, guardPreSummaryStream, isPreSummaryAgent, preSummaryRecordsFromInput } from './pre-summary-agents';
+import { resolveClinicalGuards } from '../consultation/note-composition/resolve-clinical-guards';
+import { EffectiveSettingsService } from '../settings-registry/effective-settings.service';
 import { readClinicalTaxonomy } from '../consultation/shared/resolveNerModelSelection';
 import { wireModelIdOf } from './agent-wire-model';
 import {
@@ -346,6 +348,9 @@ export class AgentInvocationService {
     // combined with the prompt. Optional + trailing for the positional fixtures; unwired ⇒ nothing
     // is judged here.
     @Optional() @Inject(IContextMedicalJudgeService) private readonly contextJudge?: IContextMedicalJudgeService,
+    // The pre-summary guard's words (`consultation.note.clinicalGuards`). Optional + trailing for the
+    // positional fixtures; unwired ⇒ no drug is read as stopped, and the text is kept as written.
+    @Optional() @Inject(EffectiveSettingsService) private readonly effectiveSettings?: EffectiveSettingsService,
   ) {
     // Bootstrap TRANSPORT address (rule 00): the only sanctioned env default.
     this.textServiceUrl = this.configService.get<string>('TEXT_URL') ?? 'http://localhost:8862';
@@ -597,7 +602,10 @@ export class AgentInvocationService {
       const upstream = response.data as Readable;
       return {
         stream: isPreSummaryAgent(resolved.slug, resolved.capabilities)
-          ? guardPreSummaryStream(upstream, preSummaryRecordsFromInput(input), { warnings: true })
+          ? guardPreSummaryStream(upstream, preSummaryRecordsFromInput(input), {
+              warnings: true,
+              vocabulary: (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication,
+            })
           : upstream,
         ...actingUser,
       };
@@ -622,7 +630,9 @@ export class AgentInvocationService {
       // allergies" over a prior record this invocation was given that states one, and a recorded
       // allergy it never names is added. The records are the (judged) input the model saw.
       // TASK-1122 — and a drug those records stopped is marked with its stop date.
-      text: isPreSummaryAgent(resolved.slug, resolved.capabilities) ? guardAgentPreSummary(text, preSummaryRecordsFromInput(input)) : text,
+      text: isPreSummaryAgent(resolved.slug, resolved.capabilities)
+        ? guardAgentPreSummary(text, preSummaryRecordsFromInput(input), (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication)
+        : text,
       provider: data.provider ?? compiled.model.provider ?? null,
       model: data.model ?? wireModel,
       usage: data.usage ? { promptTokens: data.usage.prompt_tokens ?? null, completionTokens: data.usage.completion_tokens ?? null } : null,

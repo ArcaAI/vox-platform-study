@@ -44,6 +44,7 @@ import {
   NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MIN,
   NOTE_TOKENIZER_ALLOW_ESTIMATE_KEY,
   lateralityVocabularyProblem,
+  type NoteClinicalGuards,
   type NoteLateralityVocabulary,
 } from '../../settings-registry/descriptors/consultation-note-composition.descriptors';
 import {
@@ -75,6 +76,7 @@ import {
 } from './labelled-transcript.renderer';
 import { groupAllergies, groupMedicationLines, isMeasuredVital, type MedicationLine, type SubstanceGroup } from './medication-currency';
 import { allergyLineIsClear, hasEvidence, medicationLineIsClear, type FactLineEvidence } from './fact-line-clarity';
+import { resolveClinicalGuards } from './resolve-clinical-guards';
 import { datedRecordsOf, drugVocabulary, stoppedMedicationRegister, type StoppedMedication } from './medication-status';
 import {
   clinicValuesWithout,
@@ -242,6 +244,8 @@ export interface NoteSourceSnapshot {
   consultationDay?: string | null;
   /** TASK-1119 AC-11 — the NER's medication spans, when the caller read them. Absent: no line is marked unclear. */
   medicationSpans?: readonly string[];
+  /** `consultation.note.clinicalGuards`, as resolved for this tenant. Absent: no drug is read as stopped, and the harness's guards remove nothing. */
+  clinicalGuards?: NoteClinicalGuards | null;
   /** TASK-1092 w6c (R20-8) — the encounter metadata (registration number, clinician); absent ⇒ none supplied. */
   identity?: NoteIdentity | null;
 }
@@ -926,7 +930,7 @@ const UNCLEAR_TODAY_MARK = ' — unclear, check the recording: not a stated fact
 function unclearMark(statements: readonly TodayFact[], snapshot: NoteSourceSnapshot, allergy: boolean): string {
   if (!snapshot.medicationSpans) return '';
   const evidence: FactLineEvidence = {
-    knownDrugs: drugVocabulary(datedRecordsOf(snapshot.background, null)),
+    knownDrugs: drugVocabulary(datedRecordsOf(snapshot.background, null), snapshot.clinicalGuards?.medication),
     medicationSpans: snapshot.medicationSpans,
   };
   if (!hasEvidence(evidence)) return '';
@@ -945,6 +949,7 @@ function medicationRegisterOf(snapshot: NoteSourceSnapshot): StoppedMedication[]
       ...snapshot.legacyTranscripts.map((item) => item.text),
     ],
     consultationDay: snapshot.consultationDay ?? null,
+    vocabulary: snapshot.clinicalGuards?.medication,
   });
 }
 
@@ -1452,6 +1457,7 @@ function digestOf(snapshot: NoteSourceSnapshot, mode: NotePlanMode, sections: re
     ...(snapshot.medicationSpans ? [`medication_spans:${sha256(JSON.stringify(snapshot.medicationSpans))}`] : []),
     // Only when one is stopped, so a plan with none keeps its digest. The transcript's text can clear an entry at the same segment version.
     ...(stoppedMedications.length > 0 ? [`stopped:${sha256(JSON.stringify(stoppedMedications))}`] : []),
+    ...(snapshot.clinicalGuards ? [`clinical_guards:${sha256(JSON.stringify(snapshot.clinicalGuards))}`] : []),
     `system:${sha256(system)}`,
     // Only when withheld, so a carried plan's digest is unchanged.
     ...(carryAiDraft ? [] : ['ai_draft:withheld']),
@@ -1760,6 +1766,15 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     preserve,
     ...(stoppedMedications.length > 0 ? { stoppedMedications } : {}),
     ...(options.lateralityVocabulary ? { lateralityVocabulary: options.lateralityVocabulary } : {}),
+    ...(snapshot.clinicalGuards
+      ? {
+          clinicalGuards: {
+            thirdParty: snapshot.clinicalGuards.thirdParty,
+            denial: snapshot.clinicalGuards.denial,
+            keyChanges: snapshot.clinicalGuards.keyChanges,
+          },
+        }
+      : {}),
   };
   return result;
 }
@@ -1996,7 +2011,9 @@ export class NoteInputComposerService {
     const settings = await this.resolveSettings(request.tenantId);
     const model = await this.resolveModel(request.tenantId, request.model ?? null);
     const planId = request.planId ?? generateId();
-    const snapshot = await this.judgeContext(request, await this.gather(request, model, settings.ledgerWaitSeconds), planId);
+    const gathered = await this.gather(request, model, settings.ledgerWaitSeconds);
+    const clinicalGuards = await resolveClinicalGuards(this.effectiveSettings, request.tenantId, this.logger);
+    const snapshot = await this.judgeContext(request, { ...gathered, clinicalGuards }, planId);
     const carryAiDraft = await this.resolveCarryAiDraft(request.tenantId);
     const composedSystem = typeof request.system === 'string' ? request.system : await request.system(previewNoteBlocks(snapshot, carryAiDraft));
     const system = typeof composedSystem === 'string' ? composedSystem : composedSystem.system;

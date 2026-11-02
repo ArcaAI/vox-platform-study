@@ -12,7 +12,8 @@ from typing import Any
 from harness.services.note_plan.denial_polarity import denied_findings_out
 from harness.services.note_plan.models import CoverageGap
 from harness.services.note_plan.postpass import postprocess_note
-from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key, _plan
+from harness.tests.unit.note_plan.clinical_guards_fixture import _plan
+from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key
 
 COMPLAINT = "Presenting Complaints"
 PAST = "Past History"

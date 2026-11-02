@@ -4,10 +4,13 @@
  * comes ahead of the terminal frame. With nothing to mark, text passes through word by word. All names are
  * synthetic (TASK-1118 test data).
  */
+import { NOTE_CLINICAL_GUARDS_DEFAULT } from '../../settings-registry/descriptors/consultation-note-composition.descriptors';
 import { Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
 
 import { guardAgentPreSummary, guardPreSummaryStream } from '../pre-summary-agents';
+
+const WORDS = NOTE_CLINICAL_GUARDS_DEFAULT.medication;
 
 const GEN = { text: '2026-07-14 · General Medicine · Dr. R · Review\nSTOP Tab Glimepiride 2 mg (hypoglycaemia).' };
 
@@ -37,7 +40,7 @@ function textOf(raw: string): string[] {
 describe('guardPreSummaryStream — stopped drugs', () => {
   it('marks the line, split anywhere on the wire, and never shows it unmarked', async () => {
     const parts = ['## Medicines\n- Glimep', 'iride 2 mg OD\n- Metformin', ' 500 mg BD'];
-    const raw = await drain(guardPreSummaryStream(Readable.from(wire(parts)), [GEN]));
+    const raw = await drain(guardPreSummaryStream(Readable.from(wire(parts)), [GEN], { vocabulary: WORDS }));
     const chunks = textOf(raw);
     expect(chunks.join('')).toBe('## Medicines\n- Glimepiride 2 mg OD (stopped 2026-07-14, per earlier record)\n- Metformin 500 mg BD');
     let shown = '';
@@ -49,13 +52,13 @@ describe('guardPreSummaryStream — stopped drugs', () => {
 
   it('a record with neither an allergy nor a stop and the warning option still passes text word by word', async () => {
     const parts = ['One ', 'two ', 'three'];
-    const stream = guardPreSummaryStream(Readable.from(wire(parts)), [{ text: '2025-11-14: Fever.' }], { warnings: true });
+    const stream = guardPreSummaryStream(Readable.from(wire(parts)), [{ text: '2025-11-14: Fever.' }], { warnings: true, vocabulary: WORDS });
     expect(textOf(await drain(stream))).toEqual(parts);
   });
 
   it('with the option, a raw template variable raises a warning chunk ahead of the terminal frame', async () => {
     const parts = ['- No known allergies (context_', 'formatted_previous_visits)\n'];
-    const raw = await drain(guardPreSummaryStream(Readable.from(wire(parts)), [{ text: '2025-11-14: Fever.' }], { warnings: true }));
+    const raw = await drain(guardPreSummaryStream(Readable.from(wire(parts)), [{ text: '2025-11-14: Fever.' }], { warnings: true, vocabulary: WORDS }));
     const chunks = textOf(raw);
     expect(chunks.slice(0, 2)).toEqual(parts);
     expect(chunks.at(-1)).toContain('Warning');
@@ -63,7 +66,7 @@ describe('guardPreSummaryStream — stopped drugs', () => {
   });
 
   it('a date no record holds raises it on a guarded stream too', async () => {
-    const raw = await drain(guardPreSummaryStream(Readable.from(wire(['- Glimepiride 2 mg (recorded 2026-04-04)\n'])), [GEN], { warnings: true }));
+    const raw = await drain(guardPreSummaryStream(Readable.from(wire(['- Glimepiride 2 mg (recorded 2026-04-04)\n'])), [GEN], { warnings: true, vocabulary: WORDS }));
     expect(textOf(raw).join('')).toContain('stopped 2026-07-14');
     expect(textOf(raw).join('')).toContain('2026-04-04');
   });
@@ -72,13 +75,13 @@ describe('guardPreSummaryStream — stopped drugs', () => {
 describe('guardAgentPreSummary — the blocking path', () => {
   it('marks a stopped drug, keeps the allergy guard, and warns', () => {
     const records = [GEN, { text: '2025-11-14 (General Medicine): Allergy: penicillin (rash).' }];
-    const out = guardAgentPreSummary('- No known allergies documented\n- Glimepiride 2 mg (context_x)', records);
+    const out = guardAgentPreSummary('- No known allergies documented\n- Glimepiride 2 mg (context_x)', records, WORDS);
     expect(out).toContain('Allergy: penicillin (rash)');
     expect(out).toContain('Glimepiride 2 mg (context_x) (stopped 2026-07-14, per earlier record)');
     expect(out).toContain('Warning');
   });
 
   it('leaves a clean pre-summary as it was', () => {
-    expect(guardAgentPreSummary('- Fever, resolved', [GEN])).toBe('- Fever, resolved');
+    expect(guardAgentPreSummary('- Fever, resolved', [GEN], WORDS)).toBe('- Fever, resolved');
   });
 });

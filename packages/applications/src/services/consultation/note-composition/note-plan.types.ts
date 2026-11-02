@@ -273,6 +273,25 @@ export const notePlanV1Schema = z
       .object({ leftTerms: z.array(z.string()), rightTerms: z.array(z.string()), bodyPartTerms: z.array(z.string()), maxGapTokens: z.number().int() })
       .strict()
       .optional(),
+    /** The harness's words for its clinical guards (`consultation.note.clinicalGuards`). Absent = the guards remove nothing. */
+    clinicalGuards: z
+      .object({
+        thirdParty: z.object({ relatives: z.array(z.string()), nonRelatives: z.array(z.string()), namedConditions: z.array(z.string()) }).strict(),
+        denial: z
+          .object({
+            negationWords: z.array(z.string()),
+            scopedAfterWords: z.array(z.string()),
+            statedLeadWords: z.array(z.string()),
+            lessWords: z.array(z.string()),
+            moreWords: z.array(z.string()),
+            answerSpanWords: z.number().int(),
+            listMinWords: z.number().int(),
+          })
+          .strict(),
+        keyChanges: z.object({ sameNameRatio: z.number() }).strict(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 

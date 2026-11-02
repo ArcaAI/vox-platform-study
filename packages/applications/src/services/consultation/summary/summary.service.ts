@@ -72,6 +72,7 @@ import { ISummaryService } from './ISummaryService';
 import { GeneratePreSummaryRequest, UpdateSummaryRequest, SummaryResponse, SummaryProvenanceResponse, CitedSegmentResponse } from './dto';
 import { guardPreSummaryAllergies } from './pre-summary-allergy-guard';
 import { guardPreSummaryRecords, preSummaryToday } from './pre-summary-stopped-medications';
+import { resolveClinicalGuards } from '../note-composition/resolve-clinical-guards';
 import { guardPreSummaryStartedMedications, resolveStartedMedications } from './pre-summary-started-medications';
 import { SummaryDtoMapper } from './summary.dto.mapper';
 import { buildTextGeneratePayload, mapTextGenerateResponse, withoutCallerModelSelection, type LegacyTextSummaryResponse } from './text-generate';
@@ -651,6 +652,7 @@ export class SummaryService extends BaseService implements ISummaryService {
       priorRecords,
       [...priorRecords.map((record) => record.text ?? ''), JSON.stringify(client.raw)],
       preSummaryToday(),
+      (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication,
     );
 
     // Create pre-summary context item

@@ -26,7 +26,9 @@ killers"), stay with a gap. DIET's "food allergies … milk wheat nuts" was aske
 A finding a later line mentions again with no denial ("Any fever? No. Actually fever last night") stays
 with a gap too.
 
-The word lists below are the grammar of the reader, like the post-pass's own; there is no symptom lexicon.
+What negates, what scopes a denial, what states a finding, and how far an answer can sit from its list are
+configuration (``consultation.note.clinicalGuards``, on the plan). With none this guard does not run, so a note
+keeps its text. The other word lists are the function words of the reader's grammar; there is no symptom lexicon.
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ from harness.services.note_plan.medication_status_guard import (
     _TAIL,
     _split_outside_parentheses,
 )
-from harness.services.note_plan.models import CoverageGap, NotePlanV1
+from harness.services.note_plan.models import CoverageGap, DenialWords, NotePlanV1
 
 _NOT_DISCUSSED = "Not discussed"
 _ROW = re.compile(r"^\s*\[(?P<label>[SA]\d+)(?P<rest>[^\]]*)\]\s*(?P<text>.*)$")
@@ -57,7 +59,6 @@ _CLINICIAN = re.compile(r"\b(?:doctor|dr|clinician|physician|consultant|nurse)\b
 _TOKEN = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*|\d+(?:[.,]\d+)*|[?.!;,:]")
 _HARD_BOUNDARY = frozenset("?.!;:\n")
 
-_NEGATION = frozenset("no not never without denies denied deny nil nor don't didn't cannot".split())
 #: Words a denial may pass over on its way to the thing denied: "I do not have any fever".
 _NEGATION_PASSES = frozenset(
     "any have had get got feel felt notice noticed experience a an the of or and also really".split()
@@ -73,11 +74,6 @@ _CLAUSE_WORDS = frozenset(
 )
 _PERSON_WORDS = frozenset("i you he she we they".split())
 _ANSWER_FILLER = frozenset("dr doctor sir madam mam maam please".split())
-#: What follows a denied thing and says the denial is about that time or place only.
-_SCOPED_AFTER = frozenset(
-    "at on during when while after with in since now today currently anymore nowadays these right "
-    "presently before until for".split()
-)
 _ANSWER_WORDS = frozenset("no none nothing nope never not yes yeah yep all".split())
 _QUESTION_LEAD = frozenset({"any", "ever"})
 _QUESTION_BIGRAM = frozenset(
@@ -95,7 +91,6 @@ _QUESTION_BIGRAM = frozenset(
         ("what", "about"),
     }
 )
-_STATED_LEAD = frozenset("yes only just little some mild slight bit occasional still".split())
 _PREDICATE_BEFORE = frozenset(
     "have has had having get gets got getting feel feels felt notice noticed developed started "
     "complains complaining suffer suffering my is are was were am".split()
@@ -103,16 +98,9 @@ _PREDICATE_BEFORE = frozenset(
 _PREDICATE_AFTER = frozenset(
     "is are was were started began begins comes came persists worse better there present".split()
 )
-#: Words an answer names against a listed item: "weight loss", "actually, I gained".
-_LESS = frozenset("loss lost reduced decreased less".split())
-_MORE = frozenset("gain gained increased more".split())
-#: How far after a list its answer can sit, in words. ASR's restarts fill this quickly.
-_ANSWER_SPAN = 14
 #: A later mention these lead is a condition, and takes no denial back: "come back if the fever returns".
 _CONDITION_LEAD = frozenset("if unless whether should".split())
 _CONDITION_REACH = 4
-#: A run this short is a phrase, and no list to ask about. An explicit answer decides any run.
-_LIST_WORDS = 3
 
 _NOTE_NEGATION = re.compile(
     r"\b(?:no|not|never|without|denies|denied|deny|negative|nil|none|absent|absence|free of|resolved|"
@@ -257,8 +245,15 @@ class TranscriptPolarity:
     """The transcript as a stream of words. Words of another script read as nothing: ASR drops them between
     the words of one English phrase."""
 
-    def __init__(self, lines: Sequence[TranscriptLine]) -> None:
+    def __init__(self, lines: Sequence[TranscriptLine], words: DenialWords) -> None:
         self.lines = list(lines)
+        self.negation = frozenset(words.negation_words)
+        self.scoped_after = frozenset(words.scoped_after_words)
+        self.stated_lead = frozenset(words.stated_lead_words)
+        self.less = frozenset(words.less_words)
+        self.more = frozenset(words.more_words)
+        self.answer_span = words.answer_span_words
+        self.list_min = words.list_min_words
         self.tokens: list[_Token] = []
         for index, line in enumerate(self.lines):
             for m in _TOKEN.finditer(line.text):
@@ -340,7 +335,7 @@ class TranscriptPolarity:
         negation = self._negation_before(start)
         if negation is not None:
             following = self._word_after(end)
-            if following in _SCOPED_AFTER:
+            if following in self.scoped_after:
                 return Reading("unknown")
             if following in _PREDICATE_AFTER:
                 return self._stated(start, end)
@@ -353,7 +348,7 @@ class TranscriptPolarity:
         before = self._word_before(start)
         if not questioned and speaker == "patient":
             return self._stated(start, end)
-        if not questioned and before in _STATED_LEAD:
+        if not questioned and before in self.stated_lead:
             return self._stated(start, end)
         if not questioned and (
             before in _PREDICATE_BEFORE or self._word_after(end) in _PREDICATE_AFTER
@@ -382,7 +377,7 @@ class TranscriptPolarity:
             for t in self.tokens[run_start : run_end + 1]
             if not t.punctuation and t.word not in ("and", "or")
         }
-        if len(words) < _LIST_WORDS:
+        if len(words) < self.list_min:
             return Reading("unknown")
         return Reading(
             "unanswered",
@@ -425,7 +420,7 @@ class TranscriptPolarity:
                 comma_only = comma_only or not separated
                 adjacent, separated = 0, True
                 continue
-            if token.word in _NEGATION:
+            if token.word in self.negation:
                 # A comma carries a denial only in a list that closes: "no fever, cough or sweats",
                 # never "no fever, cough for three days".
                 return at if not comma_only or self._list_closes_after(start) else None
@@ -540,7 +535,7 @@ class TranscriptPolarity:
         """The items an answer names against their own words: "weight loss … I gained a little weight"."""
         named: list[tuple[str, ...]] = []
         for at, token in enumerate(self.tokens):
-            if token.punctuation or token.stem not in _LESS or at == 0:
+            if token.punctuation or token.stem not in self.less or at == 0:
                 continue
             head = self.tokens[at - 1]
             if head.punctuation or head.word in _CLAUSE_WORDS:
@@ -561,11 +556,11 @@ class TranscriptPolarity:
             if token.punctuation:
                 continue
             words += 1
-            if words > _ANSWER_SPAN:
+            if words > self.answer_span:
                 return None
-            if token.stem in _MORE and more is None:
+            if token.stem in self.more and more is None:
                 before = self.tokens[index - 1].word if index else ""
-                if before not in _NEGATION:
+                if before not in self.negation:
                     more = index
             if more is not None and token.stem == head:
                 return more, index
@@ -792,9 +787,9 @@ def denied_findings_out(
 ) -> None:
     """The guard on each sentence of ``keys``, in place; a part it takes out raises a gap with its words."""
     lines = transcript_lines(plan)
-    if not lines:
+    if not lines or plan.clinical_guards is None:
         return
-    polarity = TranscriptPolarity(lines)
+    polarity = TranscriptPolarity(lines, plan.clinical_guards.denial)
     for key in keys:
         body = sections.get(key, "")
         if not body.strip():

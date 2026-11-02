@@ -1,4 +1,4 @@
-import { stoppedMedicationRegister, type DatedRecord, type StoppedMedication } from '../note-composition/medication-status';
+import { stoppedMedicationRegister, type DatedRecord, type MedicationStatusVocabulary, type StoppedMedication } from '../note-composition/medication-status';
 import { previousVisitRecords } from '../note-composition/prompt-hygiene';
 import type { PriorRecord } from './pre-summary-allergy-guard';
 
@@ -122,7 +122,11 @@ function dayOf(text: string): string | null {
 }
 
 /** The register over a pre-summary's records. A record with no workable date cannot be placed, so it goes unread. */
-export function stoppedMedicationsFromRecords(records: readonly PriorRecord[], today: string | null): StoppedMedication[] {
+export function stoppedMedicationsFromRecords(
+  records: readonly PriorRecord[],
+  today: string | null,
+  vocabulary: MedicationStatusVocabulary | null | undefined,
+): StoppedMedication[] {
   const dated: DatedRecord[] = [];
   const seen = new Set<string>();
   const add = (date: string | null, text: string): void => {
@@ -142,7 +146,7 @@ export function stoppedMedicationsFromRecords(records: readonly PriorRecord[], t
       add(dayOf(LEADING_DATE.exec(part)?.[1] ?? ''), part);
     }
   }
-  return stoppedMedicationRegister({ records: dated, todayLines: [], consultationDay: today });
+  return stoppedMedicationRegister({ records: dated, todayLines: [], consultationDay: today, vocabulary });
 }
 
 const RAW_VARIABLE = /\(context_[a-z_]+\)|\{\{\s*[\w.]+\s*\}\}/g;
@@ -172,8 +176,14 @@ export function preSummaryWarningsTail(text: string, inputs: readonly string[]):
 }
 
 /** The stored and blocking paths: every stopped drug marked, then the warning lines. */
-export function guardPreSummaryRecords(summary: string, records: readonly PriorRecord[], inputs: readonly string[], today: string | null): string {
-  const marked = guardPreSummaryStoppedMedications(summary, stoppedMedicationsFromRecords(records, today));
+export function guardPreSummaryRecords(
+  summary: string,
+  records: readonly PriorRecord[],
+  inputs: readonly string[],
+  today: string | null,
+  vocabulary: MedicationStatusVocabulary | null | undefined,
+): string {
+  const marked = guardPreSummaryStoppedMedications(summary, stoppedMedicationsFromRecords(records, today, vocabulary));
   const tail = preSummaryWarningsTail(marked, inputs);
   return tail === null ? marked : `${marked.trimEnd()}${tail}`;
 }

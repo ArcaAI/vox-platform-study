@@ -18,8 +18,9 @@ from the words of the mention's line and the three after it, and any non-relativ
 mention. A clinic record or a clinician's draft stating the contact is uptake already. Limit: a bare
 "Mr. Pillai has TB" is not caught, as nothing here can tell him from the patient.
 
-The word lists are :class:`ThirdPartyVocabulary`, and every function takes one. ``NotePlanV1`` carries
-no vocabulary and the post-pass reads no setting, so :data:`DEFAULT_VOCABULARY` is what runs today.
+Who is a relative, who is not, and the named conditions are configuration
+(``consultation.note.clinicalGuards``, on the plan). With none, this pass reads nothing and removes nothing.
+What surrounds them is the grammar of a note sentence.
 """
 
 from __future__ import annotations
@@ -47,26 +48,12 @@ _RECORD_ROLES = ("pre_summary", "draft_clinician")
 @dataclass(frozen=True)
 class ThirdPartyVocabulary:
     #: Blood relatives and household: a clause naming one beside a non-relative is never guessed at.
-    relatives: tuple[str, ...] = (
-        "mother", "father", "parent", "brother", "sister", "sibling", "son", "daughter", "child",
-        "children", "aunt", "aunty", "uncle", "cousin", "nephew", "niece", "grandmother",
-        "grandfather", "grandparent", "grandson", "granddaughter", "maternal", "paternal", "wife",
-        "husband", "spouse", "relative", "amma", "achan", "chettan", "chechi", "aniyan", "aniyathi",
-    )  # fmt: skip
-    #: What makes a clause someone else's. The romanised Malayalam is a first list, not checked by a
-    #: speaker.
-    non_relatives: tuple[str, ...] = (
-        "neighbour", "neighbor", "friend", "colleague", "coworker", "co-worker", "workmate",
-        "roommate", "room-mate", "flatmate", "housemate", "landlord", "landlady", "classmate",
-        "acquaintance", "boss", "ayalkkaran", "ayalkari", "koottukaran", "suhruthu",
-    )  # fmt: skip
+    relatives: tuple[str, ...]
+    #: What makes a clause someone else's.
+    non_relatives: tuple[str, ...]
     #: Conditions read anywhere in a non-relative's clause, and named in a gap. A condition this list
     #: lacks is still caught by its predicate ("friend suffers from sarcoidosis").
-    named_conditions: tuple[str, ...] = (
-        "diabetes", "diabetic", "tuberculosis", "tb", "hepatitis", "hiv", "aids", "cancer", "malaria",
-        "dengue", "typhoid", "covid", "influenza", "measles", "chickenpox", "leprosy", "asthma",
-        "hypertension", "stroke", "jaundice", "nipah", "cholera", "pneumonia", "scabies",
-    )  # fmt: skip
+    named_conditions: tuple[str, ...]
     #: What follows "has" and is no condition: "has a dog", "has been helping", "with him".
     not_a_condition: tuple[str, ...] = (
         "a", "an", "the", "his", "her", "their", "my", "some", "no", "not", "never", "been", "to",
@@ -92,8 +79,6 @@ class ThirdPartyVocabulary:
         "have you been exposed",
     )  # fmt: skip
 
-
-DEFAULT_VOCABULARY = ThirdPartyVocabulary()
 
 _TITLES = r"(?:Mr|Mrs|Ms|Miss|Shri|Smt|Dr|Doctor|Prof|Professor)"
 _LAY_TITLES = r"(?:Mr|Mrs|Ms|Miss|Shri|Smt)"
@@ -585,15 +570,29 @@ def _home(plan: NotePlanV1, key: str, sections: dict[str, str], keys: Sequence[s
     )
 
 
+def _configured(plan: NotePlanV1) -> ThirdPartyVocabulary | None:
+    if plan.clinical_guards is None:
+        return None
+    words = plan.clinical_guards.third_party
+    return ThirdPartyVocabulary(
+        relatives=tuple(words.relatives),
+        non_relatives=tuple(words.non_relatives),
+        named_conditions=tuple(words.named_conditions),
+    )
+
+
 def third_party_out(
     plan: NotePlanV1,
     sections: dict[str, str],
     keys: Sequence[str],
     gaps: list[CoverageGap],
-    vocabulary: ThirdPartyVocabulary = DEFAULT_VOCABULARY,
+    vocabulary: ThirdPartyVocabulary | None = None,
 ) -> None:
     """The module's rules on each sentence of ``keys``, in place. A section they leave alone is not
     rewritten; what they take out is in a gap, so nothing vanishes."""
+    vocabulary = vocabulary or _configured(plan)
+    if vocabulary is None:
+        return
     p = _patterns(vocabulary)
     reading = _read(plan, p)
     for key in keys:

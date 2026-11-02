@@ -7,10 +7,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { datedRecordsOf, stoppedMedicationRegister, type DatedRecord } from '../medication-status';
+import { NOTE_CLINICAL_GUARDS_DEFAULT } from '../../../settings-registry/descriptors/consultation-note-composition.descriptors';
 
 const TODAY = '2026-11-02';
 const register = (records: DatedRecord[], todayLines: string[] = [], consultationDay: string | null = TODAY) =>
-  stoppedMedicationRegister({ records, todayLines, consultationDay });
+  stoppedMedicationRegister({ records, todayLines, consultationDay, vocabulary: NOTE_CLINICAL_GUARDS_DEFAULT.medication });
 const drugs = (records: DatedRecord[], todayLines: string[] = [], consultationDay: string | null = TODAY) =>
   register(records, todayLines, consultationDay)
     .filter((entry) => entry.status === 'stopped')

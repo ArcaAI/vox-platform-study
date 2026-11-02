@@ -15,7 +15,8 @@ from harness.services.note_plan.medication_status_guard import reviewed_sentence
 from harness.services.note_plan.models import CoverageGap, CoverageResultV1, StoppedMedication
 from harness.services.note_plan.postpass import postprocess_note, settle_coverage, stopped_drugs_out
 from harness.services.note_plan.third_party import third_party_out
-from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key, _plan
+from harness.tests.unit.note_plan.clinical_guards_fixture import _plan
+from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key
 
 PLAN = "Plan of Care"
 FAMILY = "Family History"
