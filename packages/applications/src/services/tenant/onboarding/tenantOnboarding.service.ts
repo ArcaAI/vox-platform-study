@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -81,6 +81,7 @@ export class TenantOnboardingService extends BaseService implements ITenantOnboa
         if (existingAdmin.resourceStatus !== ResourceStatusType.ENABLED) {
           throw new ArgumentInvalidException('Admin user is not active');
         }
+        await this.assertMachineMayAdoptExistingAdmin(input.admin.userId);
       }
 
       this.clsService.set('user', this.buildOnboardingSession(input.actor));
@@ -110,6 +111,21 @@ export class TenantOnboardingService extends BaseService implements ITenantOnboa
         throw error;
       }
     });
+  }
+
+  /**
+   * `UserRoleAssignmentService.create` refuses a machine whose target belongs to another tenant,
+   * and a tenant that does not exist yet is another tenant to all of them. Checked before the
+   * tenant is created, so a refusal leaves nothing to purge.
+   */
+  private async assertMachineMayAdoptExistingAdmin(userId: string): Promise<void> {
+    if (!this.requestServiceAccount && !this.clsService.get('apiKey')) {
+      return;
+    }
+    const tenantIds = await this.userRoleAssignmentService.findActiveTenantIdsForUser(userId);
+    if (tenantIds.length > 0) {
+      throw new ForbiddenException('Cannot assign roles to a user outside your tenant');
+    }
   }
 
   /** Existing user: assign TENANT_ADMIN + attach GEN department (two writes). */

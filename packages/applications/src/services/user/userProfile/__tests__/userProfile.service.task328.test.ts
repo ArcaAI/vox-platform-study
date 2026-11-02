@@ -38,7 +38,15 @@ describe('UserProfileService', () => {
           return null;
       }
     });
-    service = new UserProfileService(mockRepo as never, mockEventEmitter as never, mockClsService as never);
+    // TASK-1138 — `upsertByUserId` now asks whether the target holds SUPER_ADMIN.
+    service = new UserProfileService(
+      mockRepo as never,
+      mockEventEmitter as never,
+      mockClsService as never,
+      {
+        hasEnabledSuperAdminAssignmentUnscoped: vi.fn(async () => false),
+      } as never,
+    );
   });
 
   describe('upsertByUserId', () => {

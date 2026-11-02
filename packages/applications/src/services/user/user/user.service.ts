@@ -31,6 +31,7 @@ import { IJwtRevocationService } from '../../auth/jwt-revocation.service';
 import { IAppSettingsService } from '../../baseServices/_meta/appSettings/IAppSettingsService';
 import { resolvePasswordPolicy, validatePasswordComplexity } from '../userPassword/password-policy';
 import { SUPER_ADMIN_ROLE } from '../../tenant/constants';
+import { assertMayChangeUserIdentity } from '../super-admin-target.guard';
 
 /**
  * The Users resource's Prisma model name. Passed to
@@ -124,15 +125,8 @@ export class UserService extends BaseService implements IUserService {
    * True when the active request user carries the `SUPER_ADMIN` role. Mirrors
    * `UserRoleAssignmentService.isSuperAdmin()` — a missing CLS context or role
    * list resolves to `false`, so the strictest branch applies by default.
-   *
-   * Always `false` for a machine principal, even a platform account whose persisted
-   * `superAdmin` flag is in `principal.roles`, or with the elevated `user` session tenant
-   * onboarding sets beside it: granting a role is a human super-admin action.
    */
   private isSuperAdmin(): boolean {
-    if (this.isMachinePrincipal()) {
-      return false;
-    }
     const roles = this.requestUser?.roles;
     return Array.isArray(roles) && roles.includes(SUPER_ADMIN_ROLE);
   }
@@ -509,6 +503,8 @@ export class UserService extends BaseService implements IUserService {
   }
 
   async update(id: EntityId, request: UpdateUserRequest): Promise<UserEntity> {
+    await assertMayChangeUserIdentity(this.clsService, this.userRoleAssignmentRepository, String(id));
+
     const user = await this.userRepository.findById(id);
 
     if (request.username && request.username !== user.username) {
@@ -549,6 +545,8 @@ export class UserService extends BaseService implements IUserService {
   }
 
   async deleteById(id: EntityId): Promise<UserEntity> {
+    await assertMayChangeUserIdentity(this.clsService, this.userRoleAssignmentRepository, String(id));
+
     const user = await this.userRepository.softDelete(id);
 
     // Same reasoning as update(): the soft-deleted user's live
