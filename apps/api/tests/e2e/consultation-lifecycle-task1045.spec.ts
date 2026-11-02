@@ -33,7 +33,7 @@ import {
   SEEDED_USERS,
   loginUser,
 } from '../../../../tests/helpers';
-import { startAndStop } from './helpers/summary-trigger.helper';
+import { addCaseNote, startAndStop } from './helpers/summary-trigger.helper';
 
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` });
 const lifecycleV2 = { 'X-Hope-Lifecycle': '2' };
@@ -304,12 +304,16 @@ test.describe('consultation lifecycle — the service-account handle verbs (apps
   test('case 8c: a service account starts the note job on summary/async', async ({ request }) => {
     const { id } = await openForClinician(request);
     // TASK-1101 — the default trigger is `manual`, where a note is requested on a STOPPED row.
+    // TASK-1127 — and one with no encounter input is 409 CONSULTATION_NO_ENCOUNTER_INPUT, so give it some.
+    await addCaseNote(request, svc(svcToken), id);
     await startAndStop(request, svc(svcToken), id);
     const res = await request.post(`/api/v1/consultations/${id}/summary/async`, { headers: svc(svcToken), data: {} });
     // The defect: deny-by-default 403 (no svc scope) and a 401 from the human-only owner read.
     expect(res.status(), await res.text()).not.toBe(403);
     expect(res.status()).not.toBe(401);
     // With apps/harness down the dispatch itself fails (an environment fact — see task-704's probe).
+    // A 409 is NOT an environment fact: it is the gateway refusing the request, so it must fail, not skip.
+    expect(res.status(), await res.text()).not.toBe(409);
     test.skip(res.status() < 200 || res.status() >= 300, `summary/async returned ${res.status()} — is apps/harness running?`);
     const { jobId } = await res.json();
     expect(jobId).toBeTruthy();

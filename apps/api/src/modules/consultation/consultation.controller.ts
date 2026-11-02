@@ -2888,6 +2888,7 @@ export class ConsultationController {
       tenantId,
       departmentId: owned.departmentId,
       status: owned.status,
+      processing: owned.processing,
       currentEncounterSeq: owned.currentEncounterSeq,
       metadata: owned.metadata,
     });
