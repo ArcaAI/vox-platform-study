@@ -46,6 +46,7 @@ import type { VersionDiffResponse } from '../context/dto/version-diff.response';
 import type { FeedbackResponse } from '../feedback/dto/feedback.response';
 import { ConsultationHistoryDtoMapper as Mapper, ACTIVITY_KIND_ITEM_TYPES, runOutcomeOf } from './consultation-history.dto.mapper';
 import { buildNoteCoverageGaps, type NoteCoverageGaps } from './note-coverage-gaps';
+import { buildNoteCriticalTermFlags, citedSegmentSeqs, type FlaggedSegment, type NoteCriticalTermFlags } from './note-critical-term-flags';
 import {
   ConsultationActivityFeedbackSource,
   ConsultationActivityFeedbackSourceToken,
@@ -853,6 +854,52 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       available: result.available,
       gapCount: result.counts.total,
       safetyCriticalCount: result.counts.safetyCritical,
+    });
+    return result;
+  }
+
+  // ── Note critical-term flags ──────────────────────────────────────────────────────────────
+
+  async getNoteCriticalTermFlags(consultationId: string, noteId: string, options: HistoryReadOptions): Promise<NoteCriticalTermFlags> {
+    await this.assertReadable(options);
+    const tenantId = this.requireTenant();
+    await this.loadConsultation(consultationId, tenantId);
+    const item = await this.loadItem(tenantId, consultationId, noteId);
+    if (item.type !== ContextItemType.RAW_SUMMARY) throw new NotFoundException(`Note ${noteId} not found`);
+
+    const noteContent = (await this.historyReads.readContents(tenantId, [noteId])).get(noteId) ?? null;
+    const meta = this.summaryMetas ? await this.summaryMetas.findByContextItem(noteId) : null;
+    let report: unknown = null;
+    if (meta?.encryptedCoverageReport && this.secretsService) {
+      report = (await this.summaryMetas!.decryptFieldsFromEntity(meta, this.secretsService)).coverageReport;
+    }
+
+    // Only a flagged segment the note cites is decrypted. An edited segment's positions no longer fit its text.
+    const flagged = (await this.contextItemRepository.findSegments(consultationId)).flatMap((segment) => {
+      const flags = (segment.metaData as { criticalTermFlags?: FlaggedSegment['flags'] } | null)?.criticalTermFlags;
+      return flags?.length && segment.currentVersionNumber === 1 && segment.segmentSeq != null ? [{ id: segment.id, segmentSeq: segment.segmentSeq, flags }] : [];
+    });
+    const cited = new Set(citedSegmentSeqs(noteContent ?? ''));
+    const citedFlagged = flagged.filter((segment) => cited.has(segment.segmentSeq));
+    const texts = await this.decryptCapped(
+      tenantId,
+      citedFlagged.map((segment) => segment.id),
+    );
+
+    const result = buildNoteCriticalTermFlags({
+      noteId,
+      consultationId,
+      noteContent,
+      report,
+      segments: citedFlagged.map(({ id, segmentSeq, flags }) => ({ segmentSeq, flags, text: texts.get(id) ?? null })),
+      transcriptFlagCount: flagged.reduce((sum, segment) => sum + segment.flags.length, 0),
+    });
+    this.audit(consultationId, options, {
+      view: 'note_critical_term_flags',
+      contextItemId: noteId,
+      available: result.available,
+      flaggedLineCount: result.counts.flaggedLines,
+      flagCount: result.counts.flags,
     });
     return result;
   }

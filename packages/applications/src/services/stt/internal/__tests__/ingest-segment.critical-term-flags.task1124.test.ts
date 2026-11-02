@@ -7,6 +7,7 @@ import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { describe, expect, it, vi } from 'vitest';
 import { InternalIngestSegmentsRequest, CreateTranscriptRequest } from '../dto/internal.request';
+import { TranscriptSegmentEntityMapper, TranscriptSegmentFactory } from '@arcaai/domains';
 import { SttInternalService } from '../sttInternal.service';
 
 const opts = { whitelist: true, forbidNonWhitelisted: true, forbidUnknownValues: true };
@@ -63,5 +64,13 @@ describe('TASK-1124 — a batch transcript keeps flags on its TranscriptSegment 
     ]);
     expect(rows[0].metaData).toEqual({ criticalTermFlags: [FLAG] });
     expect(rows[1].metaData ?? null).toBeNull();
+  });
+});
+
+describe('TASK-1124 — the flags survive to the persistence payload', () => {
+  it('maps metaData onto the row', () => {
+    const entity = TranscriptSegmentFactory.CreateTranscriptSegment({ tenantId: 't', contextItemId: 'c', idx: 0 });
+    entity.metaData = { criticalTermFlags: [FLAG] };
+    expect((new TranscriptSegmentEntityMapper().toPersistence(entity) as { metaData?: unknown }).metaData).toEqual({ criticalTermFlags: [FLAG] });
   });
 });

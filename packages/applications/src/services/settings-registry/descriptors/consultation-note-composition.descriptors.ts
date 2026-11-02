@@ -57,6 +57,39 @@ export const NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MAX = 3600;
 /** Read by the fact-ledger producer (`FACT_LEDGER_CHUNK_INPUT_TOKENS_KEY`); declared here with its siblings. */
 export const NOTE_LEDGER_CHUNK_INPUT_TOKENS_KEY = 'consultation.note.ledger.chunkInputTokens';
 
+/**
+ * TASK-1124 AC-8 — the words the side check reads (`services/note_plan/critical_term_flags.py`).
+ * Configuration, so no row means no check. It flags a note line and never changes it.
+ */
+export const NOTE_LATERALITY_FLAGS_KEY = 'consultation.note.lateralityFlags';
+
+export interface NoteLateralityVocabulary {
+  leftTerms: string[];
+  rightTerms: string[];
+  bodyPartTerms: string[];
+  /** Words allowed between a side and its body part. */
+  maxGapTokens: number;
+}
+
+const LATERALITY_MAX_GAP_TOKENS = 5;
+
+export function lateralityVocabularyProblem(value: unknown): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) return 'Laterality vocabulary must be an object';
+  const vocabulary = value as Record<string, unknown>;
+  for (const key of ['leftTerms', 'rightTerms', 'bodyPartTerms']) {
+    const terms = vocabulary[key];
+    if (!Array.isArray(terms) || terms.length === 0 || !terms.every((term) => typeof term === 'string' && term.trim().length > 0)) {
+      return `Laterality vocabulary ${key} must be a non-empty list of words`;
+    }
+  }
+  const gap = vocabulary.maxGapTokens;
+  if (typeof gap !== 'number' || !Number.isInteger(gap) || gap < 0 || gap > LATERALITY_MAX_GAP_TOKENS) {
+    return `Laterality vocabulary maxGapTokens must be a whole number from 0 to ${LATERALITY_MAX_GAP_TOKENS}`;
+  }
+  return undefined;
+}
+
 /** The values the composer falls back to, one per key — the descriptor defaults below. */
 export const NOTE_COMPOSITION_DEFAULTS = {
   singlePassRatio: 0.6,
@@ -172,6 +205,18 @@ export const CONSULTATION_NOTE_COMPOSITION_SETTINGS: SettingDescriptor[] = [
       'Repair calls the harness may make for sections the coverage check found incomplete before the note goes to review with its gaps listed. 0 or 1; default 1.',
     default: NOTE_COMPOSITION_DEFAULTS.repairPasses,
     validate: intBetween('Coverage repair passes', 0, 1),
+  },
+  {
+    ...PLATFORM,
+    maxScope: 'tenant',
+    globalOnly: false,
+    key: NOTE_LATERALITY_FLAGS_KEY,
+    dataType: 'json',
+    label: 'Note side check: vocabulary',
+    description:
+      'The words the note side check reads: leftTerms, rightTerms, bodyPartTerms and maxGapTokens. It flags a note line whose side contradicts the transcript segments it cites, and never changes the note. Unset, the check is off.',
+    default: null,
+    validate: lateralityVocabularyProblem,
   },
   {
     ...PLATFORM,

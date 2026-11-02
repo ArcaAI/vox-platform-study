@@ -35,6 +35,7 @@ import {
   NOTE_BUDGET_SINGLE_PASS_RATIO_KEY,
   NOTE_COMPOSITION_DEFAULTS,
   NOTE_COVERAGE_REPAIR_PASSES_KEY,
+  NOTE_LATERALITY_FLAGS_KEY,
   NOTE_LEDGER_WAIT_SECONDS_KEY,
   NOTE_PARALLEL_ENABLED_KEY,
   NOTE_PARALLEL_MAX_GROUPS_KEY,
@@ -42,6 +43,8 @@ import {
   NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MAX,
   NOTE_SAFETY_CHECK_UNAVAILABLE_MAX_WAIT_SECONDS_MIN,
   NOTE_TOKENIZER_ALLOW_ESTIMATE_KEY,
+  lateralityVocabularyProblem,
+  type NoteLateralityVocabulary,
 } from '../../settings-registry/descriptors/consultation-note-composition.descriptors';
 import {
   LM_STUDIO_FINALIZE_KV_FRACTION_DEFAULT,
@@ -254,6 +257,8 @@ export interface ComposeFromSnapshotOptions {
   system: string;
   settings: NoteCompositionSettings;
   counter: (texts: readonly string[]) => Promise<TokenCountResult>;
+  /** TASK-1124 — the side check's words; absent or null leaves the check off. */
+  lateralityVocabulary?: NoteLateralityVocabulary | null;
   planId: string;
   /** Carry the previous AI draft (`draft_ai`); absent ⇒ carried. The clinician's sections always are. */
   carryAiDraft?: boolean;
@@ -1752,6 +1757,7 @@ export async function composeFromSnapshot(snapshot: NoteSourceSnapshot, options:
     coverage: { criticalFacts: model.criticalFacts, sourceIds: model.sourceIds, repairPasses: settings.repairPasses },
     preserve,
     ...(stoppedMedications.length > 0 ? { stoppedMedications } : {}),
+    ...(options.lateralityVocabulary ? { lateralityVocabulary: options.lateralityVocabulary } : {}),
   };
   return result;
 }
@@ -2002,6 +2008,7 @@ export class NoteInputComposerService {
       sectionKeys: request.sectionKeys,
       system,
       settings: { ...settings.budget, parallel: await this.resolveParallel(model.provider, model.contextWindow, request.tenantId) },
+      lateralityVocabulary: settings.lateralityVocabulary,
       planId,
       counter: (texts) =>
         this.tokenCounter.count(texts, {
@@ -2233,7 +2240,9 @@ export class NoteInputComposerService {
     }
   }
 
-  private async resolveSettings(tenantId: string): Promise<{ budget: NoteCompositionSettings; allowEstimate: boolean; ledgerWaitSeconds: number }> {
+  private async resolveSettings(
+    tenantId: string,
+  ): Promise<{ budget: NoteCompositionSettings; allowEstimate: boolean; ledgerWaitSeconds: number; lateralityVocabulary: NoteLateralityVocabulary | null }> {
     const read = async <T>(key: string, fallback: T, accept: (value: unknown) => value is T): Promise<T> => {
       if (!this.effectiveSettings) return fallback;
       try {
@@ -2267,6 +2276,11 @@ export class NoteInputComposerService {
       },
       allowEstimate: await read(NOTE_TOKENIZER_ALLOW_ESTIMATE_KEY, d.allowEstimate as boolean, isBool),
       ledgerWaitSeconds: await read(NOTE_LEDGER_WAIT_SECONDS_KEY, d.ledgerWaitSeconds as number, int(0, 600)),
+      lateralityVocabulary: await read(
+        NOTE_LATERALITY_FLAGS_KEY,
+        null,
+        (value: unknown): value is NoteLateralityVocabulary | null => lateralityVocabularyProblem(value) === undefined && value !== undefined,
+      ),
     };
   }
 
