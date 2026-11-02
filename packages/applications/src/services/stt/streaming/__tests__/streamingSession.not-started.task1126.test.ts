@@ -10,7 +10,7 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { of, throwError } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { STT_STREAMING_UNAVAILABLE_CODE, STT_STREAMING_UNAVAILABLE_TYPE } from '../stt-streaming-unavailable';
+import { STT_STREAMING_DRAINING_CODE, STT_STREAMING_UNAVAILABLE_CODE, STT_STREAMING_UNAVAILABLE_TYPE } from '../stt-streaming-unavailable';
 import { StreamingSessionService } from '../streamingSession.service';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -81,10 +81,26 @@ describe('TASK-1126 — session create when the STT streaming module is not star
     await expect(build().createSession(request())).resolves.toBeNull();
   });
 
-  it('keeps an untyped or draining 503 as null as well (an older STT, or a planned scale-down)', async () => {
+  it('a draining 503 is a typed 503 that says so, not the capacity null (a planned scale-down is not "full")', async () => {
     httpService.post.mockReturnValue(sttReplies503('Draining'));
-    await expect(build().createSession(request())).resolves.toBeNull();
 
+    const error = await build()
+      .createSession(request())
+      .then(
+        () => undefined,
+        (e) => e,
+      );
+
+    expect(error).toBeInstanceOf(ServiceUnavailableException);
+    const body = error.getResponse();
+    expect(body.code).toBe(STT_STREAMING_DRAINING_CODE);
+    expect(body.message).toMatch(/restarting|draining|shortly/i);
+    expect(body.message).not.toMatch(/capacity/i);
+    expect(providerCapacity.releaseStreamSlot).toHaveBeenCalledWith('sess-1');
+    expect(jobs.createForStreamSession).not.toHaveBeenCalled();
+  });
+
+  it('keeps an untyped 503 as null (an older STT)', async () => {
     httpService.post.mockReturnValue(sttReplies503({ type: 'some-future-type', message: 'x' }));
     await expect(build().createSession(request())).resolves.toBeNull();
 

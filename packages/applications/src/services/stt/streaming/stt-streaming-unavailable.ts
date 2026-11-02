@@ -31,3 +31,29 @@ export class SttStreamingUnavailableException extends ServiceUnavailableExceptio
     });
   }
 }
+
+/**
+ * The plain-string `detail` `apps/stt` answers a session create with while its worker drains
+ * (`detail="Draining"` in `apps/stt/src/stt/streaming/api/routes.py`). Unlike "streaming module not
+ * started" it has no typed form, so it is matched whole, never by substring.
+ */
+export const STT_STREAMING_DRAINING_DETAIL = 'Draining';
+
+/** The `code` the gateway puts in its own error body for that cause. */
+export const STT_STREAMING_DRAINING_CODE = 'STT_STREAMING_DRAINING';
+
+/** Whether an STT 503 `detail` says "this worker is draining". */
+export function isSttStreamingDraining(detail: unknown): boolean {
+  return detail === STT_STREAMING_DRAINING_DETAIL;
+}
+
+/** A 503 for a worker that is draining (a planned scale-down or restart): not full, and a retry reaches another worker. */
+export class SttStreamingDrainingException extends ServiceUnavailableException {
+  constructor() {
+    super({
+      statusCode: 503,
+      code: STT_STREAMING_DRAINING_CODE,
+      message: 'Live transcription is restarting on a speech service worker. Please retry shortly.',
+    });
+  }
+}

@@ -150,9 +150,12 @@ export interface ISummaryTriggerService {
   /**
    * OD-4 — 409 `CONSULTATION_NOT_STOPPED` in manual mode while capture is live. TASK-1127 — and 409
    * `CONSULTATION_NO_ENCOUNTER_INPUT` in manual mode on a STOPPED consultation with nothing for its
-   * current encounter; that check needs `id` (and `currentEncounterSeq` to scope it), else it is skipped.
+   * current encounter; that check needs `id` (and `currentEncounterSeq` to scope it), else it is skipped, and it is skipped
+   * while `processing` is FINALIZING_TRANSCRIPT (the stop final is not persisted yet).
    */
-  assertRequestable(consultation: SummaryTriggerSubject & { status: unknown; id?: string; currentEncounterSeq?: number | null }): Promise<void>;
+  assertRequestable(
+    consultation: SummaryTriggerSubject & { status: unknown; id?: string; currentEncounterSeq?: number | null; processing?: unknown },
+  ): Promise<void>;
   /** Release a held governed run for `stateKey` (and `runId` when known). */
   release(consultationId: string, input: { stateKey: string; runId?: string }): Promise<void>;
   isReleased(consultation: { id: string; metadata?: unknown }, input: { stateKey: string; runId?: string }): Promise<boolean>;

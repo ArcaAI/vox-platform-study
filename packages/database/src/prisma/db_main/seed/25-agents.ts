@@ -81,6 +81,8 @@ export const NER_IO_DEFAULTS = {
             start: { type: 'integer' },
             end: { type: 'integer' },
             score: { type: 'number' },
+            // Present only when the nlp assertion pass ran (apps/nlp `AssertionStatus`); the schema is closed, so it must be named.
+            assertion: { type: 'string', enum: ['PRESENT', 'ABSENT', 'HISTORICAL', 'FAMILY', 'HYPOTHETICAL'] },
           },
           required: ['text', 'label', 'start', 'end'],
           additionalProperties: false,

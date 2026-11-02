@@ -95,7 +95,7 @@ export class SummaryTriggerService implements ISummaryTriggerService {
   }
 
   async assertRequestable(
-    consultation: SummaryTriggerSubject & { status: unknown; id?: string; currentEncounterSeq?: number | null },
+    consultation: SummaryTriggerSubject & { status: unknown; id?: string; currentEncounterSeq?: number | null; processing?: unknown },
   ): Promise<void> {
     const status = String(consultation.status);
     if (SUMMARY_REQUEST_LIVE_CAPTURE_STATUSES.has(status)) {
@@ -109,6 +109,9 @@ export class SummaryTriggerService implements ISummaryTriggerService {
     // Only a STOPPED consultation is gated: a note already exists on an approved / closed one, and an
     // unwired repository or a subject without an id is never a reason to block a clinician.
     if (status !== 'STOPPED' || !consultation.id || !this.contextItems) return;
+    // A stop still finalizing its transcript has persisted nothing yet: the note request is recorded and
+    // runs on the state the final writes, so an empty count here is not "no input".
+    if (consultation.processing === 'FINALIZING_TRANSCRIPT') return;
     if (!(await this.isManual(consultation))) return;
     if ((await this.countEncounterInput(consultation.id, consultation.currentEncounterSeq)) > 0) return;
     throw new ConflictException({ code: CONSULTATION_NO_ENCOUNTER_INPUT, message: NO_ENCOUNTER_INPUT_MESSAGE, status });

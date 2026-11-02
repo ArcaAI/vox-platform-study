@@ -101,6 +101,19 @@ describe('assertRequestable — a manual note needs input for the current encoun
     expect(contextItems.count).not.toHaveBeenCalled();
   });
 
+  it('STOPPED + FINALIZING_TRANSCRIPT with nothing persisted yet is NOT refused: the stop final has not landed', async () => {
+    const { svc, contextItems } = withCount(0);
+    await expect(svc.assertRequestable(subject({ processing: 'FINALIZING_TRANSCRIPT' }))).resolves.toBeUndefined();
+    expect(contextItems.count).not.toHaveBeenCalled();
+  });
+
+  it.each([null, undefined, 'TRANSCRIPT_READY', 'SUMMARIZING'])('STOPPED with processing %s and no input is still refused', async (processing) => {
+    const { svc } = withCount(0);
+    const refusal = await svc.assertRequestable(subject({ processing })).catch((e: unknown) => e);
+    expect(refusal).toBeInstanceOf(ConflictException);
+    expect((refusal as ConflictException).getResponse()).toMatchObject({ code: 'CONSULTATION_NO_ENCOUNTER_INPUT' });
+  });
+
   it('a subject without an id, or an unwired repository, is not gated (never blocks on what it cannot see)', async () => {
     const { svc } = withCount(0);
     await expect(svc.assertRequestable(subject({ id: undefined }))).resolves.toBeUndefined();

@@ -63,3 +63,17 @@ export async function startAndStop(request: APIRequestContext, headers: Headers,
   const stopped = await request.post(`/api/v1/consultations/${consultationId}/stop`, { headers, data: {} });
   expect(stopped.status(), `stop: ${await stopped.text()}`).toBe(200);
 }
+
+/**
+ * Give an OPEN or live consultation the encounter input a `manual` note request needs: a STOPPED row with no transcript,
+ * work note, case note or attachment for its encounter is 409 CONSULTATION_NO_ENCOUNTER_INPUT. Call it BEFORE `startAndStop`.
+ */
+export async function addCaseNote(
+  request: APIRequestContext,
+  headers: Headers,
+  consultationId: string,
+  content = 'Reports a dry cough for three days. No fever.',
+): Promise<void> {
+  const res = await request.post(`/api/v1/consultations/${consultationId}/context`, { headers, data: { type: 'CASE_NOTE', content } });
+  expect([200, 201], `POST context: ${await res.text()}`).toContain(res.status());
+}
