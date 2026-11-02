@@ -50,8 +50,8 @@ from harness.services.note_plan.coverage import (
     strip_repair_directives,
     strip_unknown_citations,
 )
-from harness.services.note_plan.denial_polarity import denied_findings_out
 from harness.services.note_plan.critical_term_flags import with_laterality_flags
+from harness.services.note_plan.denial_polarity import denied_findings_out
 from harness.services.note_plan.indications import guard_indications
 from harness.services.note_plan.key_changes import key_change_gaps
 from harness.services.note_plan.merge import (
