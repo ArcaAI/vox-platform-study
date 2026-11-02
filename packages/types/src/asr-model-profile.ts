@@ -195,7 +195,7 @@ export type AiModelAsrProfile = {
  * TASK-1124 — what a final's text is checked against. Flags describe the text and never change it.
  * A section that is absent is a rule that is off, so no band or term list exists outside the row.
  */
-export interface AiModelAsrCriticalTermFlags {
+export type AiModelAsrCriticalTermFlags = {
   /** A number followed by one of `units` must lie within `[min, max]`. */
   quantityBands?: { id: string; units: string[]; min: number; max: number }[];
   numberShape?: {
@@ -210,7 +210,7 @@ export interface AiModelAsrCriticalTermFlags {
   doseTerms?: { terms: string[]; units: string[] };
   /** In a session pinned to a Latin-script language, a run of other letters this long or longer. */
   script?: { minRunLetters: number };
-}
+};
 
 /** TASK-1124 — one flag on a transcript frame. `start`/`end` are code-point offsets into its `text`. */
 export interface AsrCriticalTermFlag {
