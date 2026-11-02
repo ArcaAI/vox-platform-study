@@ -166,11 +166,13 @@ describe('D5 — vitals sent at a later encounter’s open are that encounter’
     expect(today).not.toContain('Vitals measured for the current visit');
   });
 
-  it('a single encounter is unchanged', async () => {
+  // TASK-1119 AC-1 — this pinned the first-encounter rule TASK-1118 F-17(c) found wrong: an undated set a
+  // single encounter's open sent is this visit's, not the clinic's earlier record.
+  it('a single encounter’s open set is this visit’s too', async () => {
     const { line, today } = await compose(snapshot({ vitalsEncounterSeq: 1, single: true }));
 
-    expect(line).toMatch(/supersede it/);
-    expect(today).not.toContain('Vitals measured for the current visit');
+    expect(line).toMatch(/this visit's measured readings/);
+    expect(today).toContain('Vitals measured for the current visit');
   });
 
   it('a dated set older than the consultation day is never this visit’s, whatever encounter stored it', async () => {

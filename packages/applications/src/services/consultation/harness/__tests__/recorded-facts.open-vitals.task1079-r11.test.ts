@@ -102,8 +102,12 @@ describe("Today's Recorded Facts — this visit's open vitals (e2e r11)", () => 
     expect(renderRecordedFacts([E1, E2], 2, { encounterSeq: 1, text: 'BP 142/90 mmHg' })).not.toContain('sent by the clinic');
   });
 
-  it('a first encounter keeps its own rule — the open set there is the clinic’s record, not listed', () => {
-    expect(renderRecordedFacts([E1], 1, { encounterSeq: 1, text: 'BP 150/95 mmHg · HR 84 bpm' })).not.toContain('sent by the clinic');
+  // TASK-1119 AC-1 — this pinned the first-encounter rule TASK-1118 F-17(c) found wrong: a set sent at a
+  // first encounter's open is this visit's. E1 states the BP, so only the pulse is left to list.
+  it('a first encounter’s open set is this visit’s: a vital it does not state is listed', () => {
+    expect(renderRecordedFacts([E1], 1, { encounterSeq: 1, text: 'BP 150/95 mmHg · HR 84 bpm' })).toContain(
+      "Vitals sent by the clinic at this visit's start: HR 84 bpm",
+    );
   });
 
   it('a vital the current encounter states supersedes the clinic’s; the others stay', () => {

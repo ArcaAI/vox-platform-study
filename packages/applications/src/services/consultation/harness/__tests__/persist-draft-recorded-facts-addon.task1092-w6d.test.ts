@@ -103,7 +103,7 @@ const LEDGER = {
 
 const EXPECTED_BLOCK = [
   `## ${RECORDED_FACTS_HEADING}`,
-  "From this visit's transcript, compiled by code (not the AI) — verify before signing.",
+  "Listed by code from a model's extraction of this visit's transcript — verify before signing.",
   'Vitals: BP 152/94 mmHg [S17 E1] · HR 88 bpm [S17 E1]',
   'Allergies:',
   '- Allergic to penicillin (rash, lip swelling). [S7 E1]',

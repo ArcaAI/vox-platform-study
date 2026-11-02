@@ -87,7 +87,7 @@ describe('renderRecordedFacts', () => {
     expect(block).toBe(
       [
         `## ${RECORDED_FACTS_HEADING}`,
-        "From this visit's transcript, compiled by code (not the AI) — verify before signing.",
+        "Listed by code from a model's extraction of this visit's transcript — verify before signing.",
         // TASK-1077 item 3 — the current encounter's facts, then encounter 1's apart.
         'Medications:',
         '- Increasing Metformin to 1000mg twice daily. [S35 E2]',

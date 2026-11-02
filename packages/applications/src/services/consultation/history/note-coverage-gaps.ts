@@ -73,6 +73,8 @@ const UNGROUNDED_VITAL = /\bstates (?:BP|pulse) /;
 const UNGROUNDED_DOSE = /\bwith a dose\b/;
 /** `<Title> states metformin 500 mg as current; this visit changed it to 1000 mg [S56 E3].` */
 const UNGROUNDED_STALE_DOSE = /\bas current; this visit changed it to\b/;
+/** TASK-1119 — `<Title> states glimepiride as current; an earlier record stopped it on 2026-07-14, …` (`medication_status_guard.py`). */
+const UNGROUNDED_STOPPED_DRUG = /\ban earlier record (?:stopped it on|\([^)]*\) planned to stop it)\b/;
 /** `<Title> repeated the repair instructions as note text; they were removed from the note.` */
 const UNGROUNDED_DIRECTIVE_LEAK = /\brepeated the repair instructions as note text\b/;
 /** TASK-1069 P-5 — `<Title> could not be generated: its section group failed after a retry. …` */
@@ -106,6 +108,7 @@ export function categorizeCoverageGap(gap: Pick<StoredGap, 'kind' | 'detail' | '
     case 'ungrounded':
       if (UNGROUNDED_ALLERGY.test(gap.detail)) return 'allergy';
       if (UNGROUNDED_STALE_DOSE.test(gap.detail)) return 'medication';
+      if (UNGROUNDED_STOPPED_DRUG.test(gap.detail)) return 'medication';
       if (UNGROUNDED_VITAL.test(gap.detail)) return 'vital';
       if (UNGROUNDED_DOSE.test(gap.detail)) return 'medication';
       return categoryOfSection(gap.sectionKey);
