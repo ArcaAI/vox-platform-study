@@ -135,6 +135,7 @@ from harness.services.note_plan.coverage import (
     spoken_rows,
     superseded_facts,
 )
+from harness.services.note_plan.denial_polarity import denied_findings_out, is_polarity_gap
 from harness.services.note_plan.drug_dose_binding import DoseSources, dose_sources, is_fragment
 from harness.services.note_plan.drug_dose_binding import describe as describe_binding
 from harness.services.note_plan.drug_dose_binding import kept_parts as kept_dose_parts
@@ -6874,6 +6875,8 @@ def postprocess_note(
             out[key] = _todays_lines_out_of_encounter_block(out[key], spoken_lines, times)
     # TASK-1119 AC-7 — a drug an earlier record stopped is not stated as current.
     stopped_drugs_out(plan, out, keys, texts, gaps)
+    # TASK-1122 AC-10, AC-11, AC-16 — a denied symptom, or an allergy no cited line holds, is not a finding.
+    denied_findings_out(plan, out, keys, gaps)
     return PostPassResult(out, gaps)
 
 
@@ -8019,7 +8022,7 @@ def settle_coverage(
     texts, _ = _source_texts(plan)
     still = stopped_drug_gaps(plan, after, keys, texts)
     if coverage.status == "unchecked":
-        stopped = [gap for gap in added if is_stopped_drug_gap(gap)]
+        stopped = [gap for gap in added if is_stopped_drug_gap(gap) or is_polarity_gap(gap)]
         if not stopped and not still:
             return coverage
         kept = [gap for gap in coverage.gaps if not is_stopped_drug_gap(gap)]
