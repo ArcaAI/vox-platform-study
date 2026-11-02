@@ -1130,19 +1130,19 @@ describe('UserController', () => {
   });
 
   describe('DELETE /admin/users/:id/roles/:assignmentId (removeRole)', () => {
-    it('should call userRoleAssignmentService.deleteById with assignmentId', async () => {
+    it('TASK-1139 AC-8: hands the service both the assignment and the user from the path', async () => {
       mockUserRoleAssignmentService.deleteById.mockResolvedValue(undefined);
 
-      await controller.removeRole('assignment-1');
+      await controller.removeRole('user-1', 'assignment-1');
 
-      expect(mockUserRoleAssignmentService.deleteById).toHaveBeenCalledWith('assignment-1');
+      expect(mockUserRoleAssignmentService.deleteById).toHaveBeenCalledWith('assignment-1', 'user-1');
       expect(mockUserRoleAssignmentService.deleteById).toHaveBeenCalledTimes(1);
     });
 
     it('should return void (no response body)', async () => {
       mockUserRoleAssignmentService.deleteById.mockResolvedValue(undefined);
 
-      const result = await controller.removeRole('assignment-1');
+      const result = await controller.removeRole('user-1', 'assignment-1');
 
       expect(result).toBeUndefined();
     });

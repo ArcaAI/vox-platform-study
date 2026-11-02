@@ -237,36 +237,39 @@ export interface RoleGraphReader {
   role: { findMany(args: unknown): Promise<unknown> };
 }
 
-interface RoleGraphNode {
+interface RoleGraphNode<P> {
   id: string;
   parentRoleId?: string | null;
-  RolePolicies?: Array<{ Policy?: { name?: string | null } | null }>;
+  RolePolicies?: Array<{ Policy?: P | null }>;
 }
 
 /**
- * TASK-1102 W4 F-C — the ids, among `roleIds`, of the roles that reach {@link DEPARTMENT_ADMIN_POLICY_NAME}
- * through an ENABLED role-policy link on the role itself or on any role of its parent chain. The one
- * rule the department-admin guard, the ability context (`departmentIds`) and the role-assignment write
- * (`scopeOverrides.departmentIds`) share.
+ * The ids, among `roleIds`, of the roles holding a policy that `matches` through an ENABLED
+ * role-policy link on the role itself or on any role of its parent chain.
  *
  * The walk reads parents whatever their status, as `loadUserPolicies` applies a parent's policies
  * whatever its status; the ASSIGNED role's own status is the caller's concern. Read errors propagate
  * (callers fail closed); a cycle is cut by the visited set.
  */
-export async function rolesReachingDepartmentAdminPolicy(reader: RoleGraphReader, roleIds: Iterable<string>): Promise<Set<string>> {
+async function rolesReachingPolicy<P>(
+  reader: RoleGraphReader,
+  roleIds: Iterable<string>,
+  policySelect: Record<string, true>,
+  matches: (policy: P) => boolean,
+): Promise<Set<string>> {
   const start = Array.from(new Set(roleIds));
-  const nodes = new Map<string, RoleGraphNode>();
+  const nodes = new Map<string, RoleGraphNode<P>>();
   let frontier = start;
   for (let round = 0; frontier.length > 0; round++) {
-    if (round >= MAX_ROLE_CHAIN_ROUNDS) throw new Error('Role hierarchy exceeds the department-admin policy walk depth');
+    if (round >= MAX_ROLE_CHAIN_ROUNDS) throw new Error('Role hierarchy exceeds the policy walk depth');
     const rows = (await reader.role.findMany({
       where: { id: { in: frontier } },
       select: {
         id: true,
         parentRoleId: true,
-        RolePolicies: { where: { resourceStatus: ResourceStatusType.ENABLED }, select: { Policy: { select: { name: true } } } },
+        RolePolicies: { where: { resourceStatus: ResourceStatusType.ENABLED }, select: { Policy: { select: policySelect } } },
       },
-    })) as RoleGraphNode[];
+    })) as RoleGraphNode<P>[];
     for (const row of rows) nodes.set(row.id, row);
     const next = new Set<string>();
     for (const row of rows) {
@@ -280,13 +283,55 @@ export async function rolesReachingDepartmentAdminPolicy(reader: RoleGraphReader
     const seen = new Set<string>();
     for (let current: string | null | undefined = roleId; current && !seen.has(current); current = nodes.get(current)?.parentRoleId) {
       seen.add(current);
-      if (nodes.get(current)?.RolePolicies?.some((link) => link.Policy?.name === DEPARTMENT_ADMIN_POLICY_NAME)) {
+      if (nodes.get(current)?.RolePolicies?.some((link) => link.Policy && matches(link.Policy))) {
         reaching.add(roleId);
         break;
       }
     }
   }
   return reaching;
+}
+
+/**
+ * TASK-1102 W4 F-C — the ids, among `roleIds`, of the roles that reach {@link DEPARTMENT_ADMIN_POLICY_NAME}.
+ * The one rule the department-admin guard, the ability context (`departmentIds`) and the
+ * role-assignment write (`scopeOverrides.departmentIds`) share.
+ */
+export async function rolesReachingDepartmentAdminPolicy(reader: RoleGraphReader, roleIds: Iterable<string>): Promise<Set<string>> {
+  return rolesReachingPolicy<{ name?: string | null }>(reader, roleIds, { name: true }, (policy) => policy.name === DEPARTMENT_ADMIN_POLICY_NAME);
+}
+
+/** The columns of `Policy` that decide {@link isPlatformOnlyPolicy}. */
+export interface PolicyGrantShape {
+  scope?: string | null;
+  isProtected?: boolean | null;
+  rules?: unknown;
+}
+
+/**
+ * TASK-1139 — a policy only the platform may hand out, read from its data rather than its name:
+ * the protected marker, any grant on subject `all` (the guard's class-level check does not read
+ * `conditions`, so a condition narrows nothing), or a GLOBAL policy that `manage`s something.
+ *
+ * `scope` alone is not the test. `api-documentation-read` and `federated-learning-access` are GLOBAL
+ * and carried by TENANT_ADMIN, DOCTOR and SERVICE_ACCOUNT, so those roles must stay clonable.
+ */
+export function isPlatformOnlyPolicy(policy: PolicyGrantShape): boolean {
+  if (policy.isProtected === true) return true;
+  if (!Array.isArray(policy.rules)) return false;
+  return (policy.rules as PolicyRule[]).some((rule) => {
+    if (rule.inverted) return false;
+    return [rule.subject].flat().includes('all') || (policy.scope === 'GLOBAL' && [rule.action].flat().includes('manage'));
+  });
+}
+
+/**
+ * TASK-1139 — the ids, among `roleIds`, of the roles that reach a platform-only policy. Walks the
+ * whole chain, one level past what `loadUserPolicies` inherits today, so that a role cannot be
+ * parked one step away from the grant.
+ */
+export async function rolesReachingPlatformOnlyPolicy(reader: RoleGraphReader, roleIds: Iterable<string>): Promise<Set<string>> {
+  return rolesReachingPolicy<PolicyGrantShape>(reader, roleIds, { scope: true, isProtected: true, rules: true }, isPlatformOnlyPolicy);
 }
 
 /**
@@ -378,6 +423,11 @@ export class PolicyEngine {
    */
   buildAbilityFromRules(rules: PolicyRule[]): AppAbility {
     return createPrismaAbility(rules);
+  }
+
+  /** {@link rolesReachingPlatformOnlyPolicy} over the unscoped client: a parent may live in SYSTEM. */
+  rolesReachingPlatformOnlyPolicy(roleIds: Iterable<string>): Promise<Set<string>> {
+    return rolesReachingPlatformOnlyPolicy(this.databaseService.baseClient, roleIds);
   }
 
   async buildAbility(context: PolicyContext): Promise<AppAbility> {

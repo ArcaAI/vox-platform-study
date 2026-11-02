@@ -70,7 +70,8 @@ export interface IUserRoleAssignmentService extends IBaseService {
   fetchAllByRoleId(props: { page: number; pageSize: number; roleId: string }): Promise<RoleMembersResult>;
   fetchById(id: EntityId): Promise<UserRoleAssignmentEntity>;
   update(id: EntityId, request: UpdateUserRoleAssignmentRequest): Promise<UserRoleAssignmentEntity>;
-  deleteById(id: EntityId): Promise<UserRoleAssignmentEntity>;
+  /** `expectedUserId` is the user the caller's path names: for a non-SUPER_ADMIN caller, a row of anyone else is a 404. */
+  deleteById(id: EntityId, expectedUserId?: string): Promise<UserRoleAssignmentEntity>;
 
   /**
    * Replaces the direct Prisma `findFirst` previously used in

@@ -16,7 +16,7 @@ import {
 } from '@arcaai/domains';
 import { BaseService, isSuperAdmin } from '../../../common';
 import { IActiveUserContext } from '../../../interfaces';
-import { PolicyEngine } from '../../../authorization/policy.engine';
+import { isPlatformOnlyPolicy, PolicyEngine, type PolicyGrantShape } from '../../../authorization/policy.engine';
 import { ICryptoService } from '../../crypto/ICryptoService';
 import {
   BreakGlassCredentials,
@@ -156,6 +156,25 @@ export class RbacRoleService extends BaseService implements IRbacRoleService {
     throw new ForbiddenException(
       `Role '${role.name}' belongs to the platform, not to your tenant. Clone it (POST /admin/rbac/roles/${'{id}'}/clone) and edit your own copy instead.`,
     );
+  }
+
+  /**
+   * Who may give a role a platform-only grant: a human SUPER_ADMIN, or a system path with no
+   * principal. Never a machine principal, even a platform account with an elevated `user` session
+   * beside it.
+   */
+  private mayGrantPlatformOnlyPolicies(): boolean {
+    if (this.requestServiceAccount ?? this.clsService.get('apiKey')) return false;
+    return !this.requestUser || isSuperAdmin(this.requestUser);
+  }
+
+  /** Refuse a role that reaches a platform-only policy, directly or through its parents. */
+  private async assertRoleReachIsAllowed(roleId: string, refusal: string): Promise<void> {
+    if (this.mayGrantPlatformOnlyPolicies()) return;
+    const reaching = await this.policyEngine.rolesReachingPlatformOnlyPolicy([roleId]);
+    if (reaching.has(roleId)) {
+      throw new ForbiddenException(refusal);
+    }
   }
 
   /**
@@ -397,6 +416,16 @@ export class RbacRoleService extends BaseService implements IRbacRoleService {
     // ownership boundary as update/delete, applied to the policy plane too.
     this.assertMutable(role);
 
+    if (!this.mayGrantPlatformOnlyPolicies()) {
+      const policy = (await this.policyRepository.findById(policyId)) as (PolicyGrantShape & { name: string }) | null;
+      if (!policy) {
+        throw new NotFoundException('Policy not found');
+      }
+      if (isPlatformOnlyPolicy(policy)) {
+        throw new ForbiddenException(`Policy '${policy.name}' is platform-only. Only a SUPER_ADMIN may attach it to a role.`);
+      }
+    }
+
     const user = this.requestUser;
 
     const existing = (await this.rolePolicyRepository.findFirstByRoleAndPolicy(roleId, policyId)) as { id: string; priority: number } | null;
@@ -496,9 +525,10 @@ export class RbacRoleService extends BaseService implements IRbacRoleService {
 
   /**
    * Clone a role (SYSTEM or CUSTOM) into a new CUSTOM role that
-   * copies the source's policy set. Any admin may call this (no isSuperAdmin
-   * gate) — cloning a SYSTEM role is the whole point, since SYSTEM roles
-   * themselves stay locked to super admins.
+   * copies the source's policy set and parent. Any admin may call this —
+   * cloning a SYSTEM role is the whole point, since SYSTEM roles themselves
+   * stay locked to super admins — except on a source that reaches a
+   * platform-only policy, because the clone would carry that grant.
    */
   async clone(sourceId: string, request: CloneRbacRoleRequest): Promise<RbacRoleRecord> {
     const source = (await this.roleRepository.findByIdWithPolicies(sourceId, this.roleReadInclude())) as RbacRoleRecord | null;
@@ -506,11 +536,12 @@ export class RbacRoleService extends BaseService implements IRbacRoleService {
       throw new NotFoundException('Role not found');
     }
 
+    await this.assertRoleReachIsAllowed(sourceId, `Role '${source.name}' reaches a platform-only policy. Only a SUPER_ADMIN may clone it.`);
+
     const user = this.requestUser;
     // the clone belongs to the CALLER's tenant, never the
     // source's. Cloning a SYSTEM built-in into your own tenant is exactly the
-    // supported way for a tenant admin to get an editable role, which is why
-    // `clone` carries no isSuperAdmin gate.
+    // supported way for a tenant admin to get an editable role.
     const data = RbacRoleFactory.buildCreateInput({
       tenantId: this.resolveOwningTenantId(),
       name: request.name,
@@ -621,9 +652,9 @@ export class RbacRoleService extends BaseService implements IRbacRoleService {
   }
 
   /**
-   * Validates parentRoleId: ensures the parent exists and there are no
-   * circular references. Behaviour mirrors the prior helper
-   * verbatim — the two `findUnique` lookups now go through
+   * Validates parentRoleId: ensures the parent exists, there are no circular
+   * references, and the parent does not reach a platform-only policy (a child
+   * inherits its parent's policies). The two `findUnique` lookups go through
    * `roleRepository.findParentRoleById` / `findParentRoleIdById`.
    *
    * @param currentRoleId - The ID of the role being updated (for cycle
@@ -653,5 +684,7 @@ export class RbacRoleService extends BaseService implements IRbacRoleService {
         ancestorId = ancestor?.parentRoleId ?? null;
       }
     }
+
+    await this.assertRoleReachIsAllowed(parentRoleId, 'That parent role reaches a platform-only policy. Only a SUPER_ADMIN may use it as a parent.');
   }
 }
