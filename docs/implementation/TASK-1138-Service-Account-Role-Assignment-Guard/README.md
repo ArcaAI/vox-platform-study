@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress (defect confirmed locally; fix not started) |
+| Status | Review (fix on branch `task-1138`; e2e NOT RUN, orchestrator runs it; OD-2 and AC-8 open) |
 | Type | bugfix (security) |
 | Tier | Major. Risk flags: tenancy / authz, public API behaviour (a machine caller gets a new 403) |
 | Priority | P0, confirmed 2026-11-02. A service account can create a login that reads across tenants |
@@ -14,8 +14,8 @@
 ## Summary
 Confirmed on the local test stack. A service account with `svc:admin:user:write` gets 201 when it assigns SUPER_ADMIN, or creates a user with it. The next login carries SUPER_ADMIN.
 That login, in the tenant where the role was assigned, read all 10 tenants, a user in another tenant and the service-account list. A doctor gets 403 on all of these. Write access was not tested.
-Nothing was sent to the cluster, and the fix is not started.
-Next step: owner decides on the fix (recommended now) and on auditing and rotating credentials on the dev cluster (OD-2, AC-8).
+Nothing was sent to the cluster. The fix is on branch `task-1138`, unit-proven, with the e2e spec waiting on the orchestrator.
+Next step: run the e2e after merge; owner decides on auditing and rotating credentials on the dev cluster (OD-2, AC-8).
 
 ## Findings covered
 | ID | Sev | Finding text | Evidence |
@@ -100,7 +100,7 @@ Read from code on `dev-2.3` at `5cc282a4e`; the Test Result above confirms it on
 
 **Why no test caught it.** A search of the role-assignment tests found no case using a machine principal on this path: `git grep` over `packages/applications/src/services/user/**/__tests__` and `apps/api/tests/e2e/*role*`. This is a search result, not a full audit.
 
-**Not checked:** whether API-key principals land on `user` or on their own key; other services using the same `requestUser &&` pattern as a security check. Plan step 1 covers both.
+**Sweep (plan step 1), done 2026-11-02.** See the sweep tables under Implementation Summary.
 
 ## Best Practice
 - Google Cloud IAM service account guidance (R3 topic 7, https://docs.cloud.google.com/iam/docs/best-practices-service-accounts): identities must not be able to act on, or grant, anything more privileged than themselves. This sets the rule for AC-1 to AC-4: a machine gets no route to a role above it.
@@ -133,7 +133,82 @@ Read from code on `dev-2.3` at `5cc282a4e`; the Test Result above confirms it on
 **Re-verify:** `E2E/scripts/verify-sa.mjs` (scope probe) on the dev cluster, plus a new negative case for SUPER_ADMIN assignment. That case writes to the database if the fix is missing, so run it only after deploy, and with owner approval.
 
 ## Implementation Summary
-Not started.
+Both services now name machine callers. `isMachinePrincipal()` is true when CLS holds `serviceAccount` or `apiKey`. A machine runs the role-tier and target-tenant guards unconditionally. A human SUPER_ADMIN, and a path with no principal in CLS at all, keep today's behaviour.
+
+- **`isSuperAdmin()` is always false for a machine (OD-1).** That covers a platform account whose persisted `superAdmin` flag is in `principal.roles`, and the elevated `user` session `TenantOnboardingService.buildOnboardingSession` sets beside the principal.
+- **`assertMachineWorkingTenant()` (found by the sweep, same class).** A machine may not write at the SYSTEM tier, or with no tenant at all. `policy.engine.ts:623` loads a SYSTEM row in every tenant, and a platform account with no working tenant resolves to SYSTEM (`service-account.service.ts:574`), so such a machine could have granted TENANT_ADMIN at a tier that reaches every tenant.
+- **Removal (AC-7).** `deleteById` had no guard: confirmed by reading it, as `removeRole` calls it straight through. A machine now gets, in order: 403 at the SYSTEM tier (row-independent), 404 for an unknown or foreign row (404-over-403, `05-nestjs-api.md`), 403 for a SUPER_ADMIN row in its own tenant. Humans and no-principal paths delete straight through as before. `user.controller.ts` did not need a change.
+
+### Acceptance
+| AC | Result | Proof |
+|---|---|---|
+| AC-1 | Met at unit layer; e2e NOT RUN | `userRoleAssignment.machine-principal.task1138.test.ts`, spec |
+| AC-2 | Met at unit layer; e2e NOT RUN | same |
+| AC-3 | Met at unit layer; e2e NOT RUN | `user.service.machine-principal.task1138.test.ts`, spec |
+| AC-4 | Met (regression pinned); e2e NOT RUN | `apps/api/src/modules/user/__tests__/user.controller.machine-principal.task1138.test.ts`, spec |
+| AC-5 | Met at unit layer; e2e NOT RUN | both service tests, spec |
+| AC-6 | Met at unit layer | both service tests; related suites green |
+| AC-7 | Met at unit layer; e2e NOT RUN. 404 foreign, 403 SUPER_ADMIN | URA test, spec |
+| AC-8 | NOT RUN: not approved | open |
+
+OD-1 applied as "never, no exception". OD-2 is not approved and stays open.
+
+### Sweep: `requestUser` conditions and principal storage
+**Where API-key principals live:** on their own `apiKey` CLS key, plus `user = { id, tenantId }` with no `roles` only when the key is bound to a human (`unified-auth.guard.ts:731-737`). So an unbound key has the same null `requestUser` as a service account. It does not reach the gap today: `admin/users` is `@ForbidApiKey()` (`user.controller.ts:84`), and an unbound key fails any route permission (`unified-auth.guard.ts:853`). The new guard names it anyway.
+
+| Site | Verdict |
+|---|---|
+| `userRoleAssignment.service.ts:168` (pre-fix) | Fixed: the defect |
+| `userRoleAssignment.service.ts:185` (pre-fix) | Was already closed for a real machine; now also closed under the onboarding session |
+| `user.service.ts:188` (pre-fix) | Fixed: the defect |
+| `userRoleAssignment.service.ts` `deleteById` | Fixed: AC-7 |
+| `apikey.service.ts:665` | Not a guard: stamps `updatedBy` |
+| `if (this.requestUserId)` at `model-path-registration:161`, `model-registry-operations:257`, `model-publisher-jobs:315`, `model-residency:1555,1770`, `ai-routing-policy:605,624,697`, `entitlements:645,680,774`, `tenant-checkpoint:238`, `consultation.service:2567,2644` | Not guards: stamp `updatedBy` |
+| `resourceSubscription.service.ts:227` | Not a privilege check: fails closed with 401 when there is no user id |
+| `isSuperAdmin(this.requestUser)` and `!this.isSuperAdmin()` across `role`, `policy`, `globalSetting`, `tenant`, `settings-registry`, `webhook`, `notification`, `tenant-allowed-origin`, `workflow-invariant-rule` | Fail closed for a machine: `requestUser` is null, so the answer is "not super admin" |
+| `apps/api/src`: no `requestUser &&` condition; `user.controller.ts:396` `assertUserInScope` | Fail closed for a machine: 404 unless the target is in its tenant |
+| `context-user-identity.service.ts:699`, `federated-auth.service.ts:434` | Write the assignment through the repository. Context-user takes the role from `identity.autoProvision.roleId`, not the caller, and `context-user-identity.service.ts:561` refuses SUPER_ADMIN by name. Federated auth was not read further |
+
+### Follow-ups, not fixed here (read from code, not executed)
+1. **`role.service.ts:387` `assignPolicy` has no ceiling.** It checks the role is mutable and never reads the policy. `admin:role:write` implies `manage:RolePolicy` (`apikey-scopes.registry.ts:381`), so a holder can attach a stronger policy to a tenant-owned role, which is the same outcome as F-48 by another route. It applies to a human holder as well. Worth its own ticket; verify on the test stack first.
+2. **Account takeover of a SUPER_ADMIN holder.** `POST admin/users/:id/reset-password` (`user.controller.ts:711`) and `PATCH admin/users/:id` with `password` (`updateUser.request.ts:24`) check tenant scope only, so a machine or a tenant admin can reset a same-tenant user who holds SUPER_ADMIN.
+3. **`user.controller.ts:773` `removeRole`.** It is gated by class-level `manage:User`, not `manage:UserRoleAssignment`, and ignores `:id`, so the assignment need not belong to that user. A human TENANT_ADMIN can still remove a SUPER_ADMIN row in their tenant, which AC-6 keeps unchanged.
+4. **`userRoleAssignment.service.ts` `update`** has no machine guard and `userId` is writable. No route calls it today.
+5. **Behaviour change to note.** `POST admin/tenants/provision` by a machine with `svc:admin:tenant:write`, in `existing` admin mode, now answers 403 and rolls the tenant back when that user's memberships are all elsewhere (`tenantOnboarding.service.ts:117`). Before, the onboarding session exempted it. `new-local` mode is unaffected. Fail closed on purpose; a human SUPER_ADMIN still can. No e2e spec uses a machine on this route, by search. `packages/vox-node/src/resources/admin/tenant.ts` does call the route, and which mode its users send was not checked.
+6. **A platform account with no working tenant now gets 403 on these routes.** Whether the UAT ALaaS account is tenant-bound was not confirmed. If it is a platform account, it must present a working tenant at exchange.
+7. `assertTargetUserInCallerTenant` allows a user with no ENABLED membership, so a user soft-removed from another tenant can be taken in. Same for humans, by the existing onboarding design.
+
+### Files changed
+- `packages/applications/src/services/user/userRoleAssignment/userRoleAssignment.service.ts`
+- `packages/applications/src/services/user/user/user.service.ts`
+- `packages/applications/src/services/user/userRoleAssignment/__tests__/userRoleAssignment.machine-principal.task1138.test.ts`
+- `packages/applications/src/services/user/user/__tests__/user.service.machine-principal.task1138.test.ts` (new)
+- `apps/api/src/modules/user/__tests__/user.controller.machine-principal.task1138.test.ts` (new)
+- `apps/api/tests/e2e/task-1138-service-account-role-guard.spec.ts`
+
+No migration, no route or DTO change, no generated artifact.
+
+### Gate evidence (stage ②)
+RED, before the fix, both service test files:
+```
+AssertionError: promise resolved "{ id: 'new-user', …(2) }" instead of rejecting
+Test Files  2 failed (2)
+     Tests  19 failed | 19 passed (38)
+```
+GREEN, the three test files:
+```
+Test Files  3 passed (3)
+     Tests  40 passed (40)
+```
+Related (`vitest related` over the two services, 1391 affected files):
+```
+First run:  Test Files 141 failed | 1250 passed. Causes: "@arcaai/async-contract" and "@arcaai/room" not built in this fresh worktree
+Built both in this worktree, re-ran those 141: Test Files 2 failed | 139 passed. Both "Test timed out in 30000ms" under load
+Re-ran those 2 alone: Test Files 2 passed (2), Tests 15 passed (15)
+```
+`pnpm --filter @arcaai/applications typecheck` and `pnpm --filter ./apps/api typecheck`: clean. ESLint on the changed files: 0 errors; the warnings are on lines this change did not touch. Prettier: clean.
+
+**NOT RUN:** the e2e spec, by the lane brief, because the test database is shared. Its AC-2 and AC-7 cases have never executed, including the human super admin grant in the AC-7 setup, which assumes a tenant-less super admin login may name `tenantId` in the body.
 
 ## Change History
 | Date | Change |
@@ -141,3 +216,4 @@ Not started.
 | 2026-11-02 | Ticket created from TASK-1118 finding F-48. Read from code only; nothing executed. |
 | 2026-11-02 | Owner approved the local test. RED seen in unit and API e2e; reach measured on the test stack. Priority confirmed P0. Tests are uncommitted, and they stay RED until the fix lands. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 never. OD-2 and AC-8 (rotation, cluster audit) are NOT approved and stay open. |
+| 2026-11-02 | Sweep done, fix implemented on `task-1138`: machine principal named in both create guards, SYSTEM-tier refusal added, AC-7 removal guard, AC-3, AC-4, AC-6, AC-7 tests, AC-2, AC-4, AC-7 e2e cases. Unit gates green. E2E NOT RUN. Status set to Review. |
