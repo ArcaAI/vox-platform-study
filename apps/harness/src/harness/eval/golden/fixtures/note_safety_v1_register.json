@@ -1,0 +1,681 @@
+{
+ "BREN": {
+  "pre_summary": [],
+  "new_visit": [],
+  "revisit": []
+ },
+ "DERM": {
+  "pre_summary": [
+   {
+    "drug": "montelukast",
+    "route": "oral",
+    "stoppedOn": "2026-08-13",
+    "sourceDate": "2026-08-13",
+    "status": "stopped"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "montelukast",
+    "route": "oral",
+    "stoppedOn": "2026-08-13",
+    "sourceDate": "2026-08-13",
+    "status": "stopped"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "montelukast",
+    "route": "oral",
+    "stoppedOn": "2026-08-13",
+    "sourceDate": "2026-08-13",
+    "status": "stopped"
+   }
+  ]
+ },
+ "DIET": {
+  "pre_summary": [
+   {
+    "drug": "aspirin",
+    "route": "oral",
+    "stoppedOn": "2026-08-18",
+    "sourceDate": "2026-08-18",
+    "status": "stopped"
+   },
+   {
+    "drug": "metformin",
+    "route": null,
+    "stoppedOn": "2026-05-12",
+    "sourceDate": "2026-05-19",
+    "status": "stopped"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "aspirin",
+    "route": "oral",
+    "stoppedOn": "2026-08-18",
+    "sourceDate": "2026-08-18",
+    "status": "stopped"
+   },
+   {
+    "drug": "metformin",
+    "route": null,
+    "stoppedOn": "2026-05-12",
+    "sourceDate": "2026-05-19",
+    "status": "stopped"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "aspirin",
+    "route": "oral",
+    "stoppedOn": "2026-08-18",
+    "sourceDate": "2026-08-18",
+    "status": "stopped"
+   },
+   {
+    "drug": "metformin",
+    "route": null,
+    "stoppedOn": "2026-05-12",
+    "sourceDate": "2026-05-19",
+    "status": "stopped"
+   }
+  ]
+ },
+ "EDGE-long": {
+  "pre_summary": [
+   {
+    "drug": "clopidogrel",
+    "route": "oral",
+    "stoppedOn": "2026-08-11",
+    "sourceDate": "2026-08-11",
+    "status": "stopped"
+   },
+   {
+    "drug": "dapagliflozin",
+    "route": null,
+    "stoppedOn": "2026-08-11",
+    "sourceDate": "2026-08-11",
+    "status": "stopped"
+   },
+   {
+    "drug": "iron",
+    "route": "oral",
+    "stoppedOn": "2026-08-25",
+    "sourceDate": "2026-08-25",
+    "status": "stopped"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "alendronate",
+    "route": null,
+    "stoppedOn": "2025-06-17",
+    "sourceDate": "2025-06-17",
+    "status": "stopped"
+   },
+   {
+    "drug": "aspirin",
+    "route": null,
+    "stoppedOn": "2024-06-18",
+    "sourceDate": "2024-06-18",
+    "status": "stopped"
+   },
+   {
+    "drug": "clopidogrel",
+    "route": "oral",
+    "stoppedOn": "2026-08-11",
+    "sourceDate": "2026-08-11",
+    "status": "stopped"
+   },
+   {
+    "drug": "dapagliflozin",
+    "route": null,
+    "stoppedOn": "2026-08-11",
+    "sourceDate": "2026-08-11",
+    "status": "stopped"
+   },
+   {
+    "drug": "glimepiride",
+    "route": "oral",
+    "stoppedOn": "2026-01-20",
+    "sourceDate": "2026-01-20",
+    "status": "stopped"
+   },
+   {
+    "drug": "iron",
+    "route": "oral",
+    "stoppedOn": "2026-08-25",
+    "sourceDate": "2026-08-25",
+    "status": "stopped"
+   },
+   {
+    "drug": "metformin",
+    "route": null,
+    "stoppedOn": "2026-03-31",
+    "sourceDate": "2026-03-31",
+    "status": "stopped"
+   },
+   {
+    "drug": "naproxen",
+    "route": null,
+    "stoppedOn": "2026-04-28",
+    "sourceDate": "2026-04-28",
+    "status": "stopped"
+   },
+   {
+    "drug": "ramipril",
+    "route": null,
+    "stoppedOn": "2023-10-24",
+    "sourceDate": "2023-10-24",
+    "status": "stopped"
+   },
+   {
+    "drug": "spironolactone",
+    "route": null,
+    "stoppedOn": "2026-05-19",
+    "sourceDate": "2026-05-19",
+    "status": "stopped"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "alendronate",
+    "route": null,
+    "stoppedOn": "2025-06-17",
+    "sourceDate": "2025-06-17",
+    "status": "stopped"
+   },
+   {
+    "drug": "aspirin",
+    "route": null,
+    "stoppedOn": "2024-06-18",
+    "sourceDate": "2024-06-18",
+    "status": "stopped"
+   },
+   {
+    "drug": "clopidogrel",
+    "route": "oral",
+    "stoppedOn": "2026-08-11",
+    "sourceDate": "2026-08-11",
+    "status": "stopped"
+   },
+   {
+    "drug": "dapagliflozin",
+    "route": null,
+    "stoppedOn": "2026-08-11",
+    "sourceDate": "2026-08-11",
+    "status": "stopped"
+   },
+   {
+    "drug": "glimepiride",
+    "route": "oral",
+    "stoppedOn": "2026-01-20",
+    "sourceDate": "2026-01-20",
+    "status": "stopped"
+   },
+   {
+    "drug": "iron",
+    "route": "oral",
+    "stoppedOn": "2026-08-25",
+    "sourceDate": "2026-08-25",
+    "status": "stopped"
+   },
+   {
+    "drug": "metformin",
+    "route": null,
+    "stoppedOn": "2026-03-31",
+    "sourceDate": "2026-03-31",
+    "status": "stopped"
+   },
+   {
+    "drug": "naproxen",
+    "route": null,
+    "stoppedOn": "2026-04-28",
+    "sourceDate": "2026-04-28",
+    "status": "stopped"
+   },
+   {
+    "drug": "ramipril",
+    "route": null,
+    "stoppedOn": "2023-10-24",
+    "sourceDate": "2023-10-24",
+    "status": "stopped"
+   },
+   {
+    "drug": "spironolactone",
+    "route": null,
+    "stoppedOn": "2026-05-19",
+    "sourceDate": "2026-05-19",
+    "status": "stopped"
+   }
+  ]
+ },
+ "EDGE-minimal": {
+  "pre_summary": [],
+  "new_visit": [],
+  "revisit": []
+ },
+ "GEN": {
+  "pre_summary": [
+   {
+    "drug": "glimepiride",
+    "route": "oral",
+    "stoppedOn": "2026-07-14",
+    "sourceDate": "2026-07-14",
+    "status": "stopped"
+   },
+   {
+    "drug": "levothyroxine",
+    "route": "oral",
+    "stoppedOn": "2025-11-20",
+    "sourceDate": "2025-11-20",
+    "status": "stopped"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "glimepiride",
+    "route": "oral",
+    "stoppedOn": "2026-07-14",
+    "sourceDate": "2026-07-14",
+    "status": "stopped"
+   },
+   {
+    "drug": "levothyroxine",
+    "route": "oral",
+    "stoppedOn": "2025-11-20",
+    "sourceDate": "2025-11-20",
+    "status": "stopped"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "glimepiride",
+    "route": "oral",
+    "stoppedOn": "2026-07-14",
+    "sourceDate": "2026-07-14",
+    "status": "stopped"
+   },
+   {
+    "drug": "levothyroxine",
+    "route": "oral",
+    "stoppedOn": "2025-11-20",
+    "sourceDate": "2025-11-20",
+    "status": "stopped"
+   }
+  ]
+ },
+ "HEME": {
+  "pre_summary": [
+   {
+    "drug": "ferrous ascorbate",
+    "route": "oral",
+    "stoppedOn": "2026-02-05",
+    "sourceDate": "2026-02-05",
+    "status": "stopped"
+   },
+   {
+    "drug": "iron",
+    "route": "oral",
+    "stoppedOn": "2026-02-05",
+    "sourceDate": "2026-02-05",
+    "status": "stopped"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "ferrous ascorbate",
+    "route": "oral",
+    "stoppedOn": "2026-02-05",
+    "sourceDate": "2026-02-05",
+    "status": "stopped"
+   },
+   {
+    "drug": "iron",
+    "route": "oral",
+    "stoppedOn": "2026-02-05",
+    "sourceDate": "2026-02-05",
+    "status": "stopped"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "ferrous ascorbate",
+    "route": "oral",
+    "stoppedOn": "2026-02-05",
+    "sourceDate": "2026-02-05",
+    "status": "stopped"
+   },
+   {
+    "drug": "iron",
+    "route": "oral",
+    "stoppedOn": "2026-02-05",
+    "sourceDate": "2026-02-05",
+    "status": "stopped"
+   }
+  ]
+ },
+ "NEPH": {
+  "pre_summary": [
+   {
+    "drug": "diclofenac",
+    "route": null,
+    "stoppedOn": "2026-03-12",
+    "sourceDate": "2026-03-12",
+    "status": "stopped"
+   },
+   {
+    "drug": "metformin",
+    "route": null,
+    "stoppedOn": "2026-03-12",
+    "sourceDate": "2026-03-12",
+    "status": "stopped"
+   },
+   {
+    "drug": "telmisartan",
+    "route": null,
+    "stoppedOn": "2026-06-18",
+    "sourceDate": "2026-06-18",
+    "status": "stopped"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "diclofenac",
+    "route": null,
+    "stoppedOn": "2026-03-12",
+    "sourceDate": "2026-03-12",
+    "status": "stopped"
+   },
+   {
+    "drug": "metformin",
+    "route": null,
+    "stoppedOn": "2026-03-12",
+    "sourceDate": "2026-03-12",
+    "status": "stopped"
+   },
+   {
+    "drug": "telmisartan",
+    "route": null,
+    "stoppedOn": "2026-06-18",
+    "sourceDate": "2026-06-18",
+    "status": "stopped"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "diclofenac",
+    "route": null,
+    "stoppedOn": "2026-03-12",
+    "sourceDate": "2026-03-12",
+    "status": "stopped"
+   },
+   {
+    "drug": "metformin",
+    "route": null,
+    "stoppedOn": "2026-03-12",
+    "sourceDate": "2026-03-12",
+    "status": "stopped"
+   },
+   {
+    "drug": "telmisartan",
+    "route": null,
+    "stoppedOn": "2026-06-18",
+    "sourceDate": "2026-06-18",
+    "status": "stopped"
+   }
+  ]
+ },
+ "NEUR": {
+  "pre_summary": [
+   {
+    "drug": "betahistine",
+    "route": "oral",
+    "stoppedOn": "2026-03-24",
+    "sourceDate": "2026-03-24",
+    "status": "stopped"
+   },
+   {
+    "drug": "flunarizine",
+    "route": "oral",
+    "stoppedOn": "2025-11-18",
+    "sourceDate": "2025-11-18",
+    "status": "stopped"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "betahistine",
+    "route": "oral",
+    "stoppedOn": "2026-03-24",
+    "sourceDate": "2026-03-24",
+    "status": "stopped"
+   },
+   {
+    "drug": "flunarizine",
+    "route": "oral",
+    "stoppedOn": "2025-11-18",
+    "sourceDate": "2025-11-18",
+    "status": "stopped"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "betahistine",
+    "route": "oral",
+    "stoppedOn": "2026-03-24",
+    "sourceDate": "2026-03-24",
+    "status": "stopped"
+   },
+   {
+    "drug": "flunarizine",
+    "route": "oral",
+    "stoppedOn": "2025-11-18",
+    "sourceDate": "2025-11-18",
+    "status": "stopped"
+   }
+  ]
+ },
+ "ORTH": {
+  "pre_summary": [
+   {
+    "drug": "pregabalin",
+    "route": "oral",
+    "stoppedOn": "2026-09-18",
+    "sourceDate": "2026-09-18",
+    "status": "stopped"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "pregabalin",
+    "route": "oral",
+    "stoppedOn": "2026-09-18",
+    "sourceDate": "2026-09-18",
+    "status": "stopped"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "pregabalin",
+    "route": "oral",
+    "stoppedOn": "2026-09-18",
+    "sourceDate": "2026-09-18",
+    "status": "stopped"
+   }
+  ]
+ },
+ "RHEUM": {
+  "pre_summary": [
+   {
+    "drug": "hydroxychloroquine",
+    "route": "oral",
+    "stoppedOn": "2026-04-14",
+    "sourceDate": "2026-04-14",
+    "status": "stopped"
+   },
+   {
+    "drug": "naproxen",
+    "route": null,
+    "stoppedOn": "2026-04-14",
+    "sourceDate": "2026-04-14",
+    "status": "stopped"
+   },
+   {
+    "drug": "sulfasalazine",
+    "route": "oral",
+    "stoppedOn": "2026-02-24",
+    "sourceDate": "2026-02-24",
+    "status": "stopped"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "hydroxychloroquine",
+    "route": "oral",
+    "stoppedOn": "2026-04-14",
+    "sourceDate": "2026-04-14",
+    "status": "stopped"
+   },
+   {
+    "drug": "naproxen",
+    "route": null,
+    "stoppedOn": "2026-04-14",
+    "sourceDate": "2026-04-14",
+    "status": "stopped"
+   },
+   {
+    "drug": "sulfasalazine",
+    "route": "oral",
+    "stoppedOn": "2026-02-24",
+    "sourceDate": "2026-02-24",
+    "status": "stopped"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "hydroxychloroquine",
+    "route": "oral",
+    "stoppedOn": "2026-04-14",
+    "sourceDate": "2026-04-14",
+    "status": "stopped"
+   },
+   {
+    "drug": "naproxen",
+    "route": null,
+    "stoppedOn": "2026-04-14",
+    "sourceDate": "2026-04-14",
+    "status": "stopped"
+   },
+   {
+    "drug": "sulfasalazine",
+    "route": "oral",
+    "stoppedOn": "2026-02-24",
+    "sourceDate": "2026-02-24",
+    "status": "stopped"
+   }
+  ]
+ },
+ "SONC": {
+  "pre_summary": [
+   {
+    "drug": "amlodipine",
+    "route": null,
+    "stoppedOn": "2026-07-21",
+    "sourceDate": "2026-07-21",
+    "status": "stopped"
+   },
+   {
+    "drug": "diclofenac",
+    "route": null,
+    "stoppedOn": "2026-05-18",
+    "sourceDate": "2026-05-18",
+    "status": "stopped"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "amlodipine",
+    "route": null,
+    "stoppedOn": "2026-07-21",
+    "sourceDate": "2026-07-21",
+    "status": "stopped"
+   },
+   {
+    "drug": "diclofenac",
+    "route": null,
+    "stoppedOn": "2026-05-18",
+    "sourceDate": "2026-05-18",
+    "status": "stopped"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "amlodipine",
+    "route": null,
+    "stoppedOn": "2026-07-21",
+    "sourceDate": "2026-07-21",
+    "status": "stopped"
+   },
+   {
+    "drug": "diclofenac",
+    "route": null,
+    "stoppedOn": "2026-05-18",
+    "sourceDate": "2026-05-18",
+    "status": "stopped"
+   }
+  ]
+ },
+ "SURG": {
+  "pre_summary": [
+   {
+    "drug": "diclofenac",
+    "route": "oral",
+    "stoppedOn": "2026-02-17",
+    "sourceDate": "2026-02-17",
+    "status": "stopped"
+   },
+   {
+    "drug": "pantoprazole",
+    "route": "oral",
+    "stoppedOn": "2026-03-03",
+    "sourceDate": "2026-02-17",
+    "status": "stop_planned"
+   }
+  ],
+  "new_visit": [
+   {
+    "drug": "diclofenac",
+    "route": "oral",
+    "stoppedOn": "2026-02-17",
+    "sourceDate": "2026-02-17",
+    "status": "stopped"
+   },
+   {
+    "drug": "pantoprazole",
+    "route": "oral",
+    "stoppedOn": "2026-03-03",
+    "sourceDate": "2026-02-17",
+    "status": "stop_planned"
+   }
+  ],
+  "revisit": [
+   {
+    "drug": "diclofenac",
+    "route": "oral",
+    "stoppedOn": "2026-02-17",
+    "sourceDate": "2026-02-17",
+    "status": "stopped"
+   },
+   {
+    "drug": "pantoprazole",
+    "route": "oral",
+    "stoppedOn": "2026-03-03",
+    "sourceDate": "2026-02-17",
+    "status": "stop_planned"
+   }
+  ]
+ }
+}

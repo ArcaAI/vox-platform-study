@@ -56,7 +56,10 @@ class TestAc12DoseChange:
     def test_gen_a_change_the_note_leaves_out_raises_one_medication_gap(self) -> None:
         gaps = _gaps(
             [GEN_ASR],
-            {MEDS: "Earlier record (2026-09-23): Tab Telmisartan 40 mg OD.", PLAN: "Review [S40 E1]."},
+            {
+                MEDS: "Earlier record (2026-09-23): Tab Telmisartan 40 mg OD.",
+                PLAN: "Review [S40 E1].",
+            },
         )
         assert len(gaps) == 1
         assert "from 40 mg to 80 mg" in gaps[0].detail and "elmisartan" in gaps[0].detail
@@ -154,7 +157,9 @@ class TestKeyTreatmentCourse:
 
 
 class TestThroughTheExecutor:
-    async def test_the_gap_is_on_the_stored_coverage_even_when_nothing_could_be_checked(self) -> None:
+    async def test_the_gap_is_on_the_stored_coverage_even_when_nothing_could_be_checked(
+        self,
+    ) -> None:
         plan = _plan([_block(GEN_ASR)], TITLES)
         answer = {PLAN: "Review in 12 weeks [S40 E1].", MEDS: "Not discussed"}
 
@@ -205,7 +210,9 @@ LEDGER_ROWS = {
 }
 
 
-def _ledger_plan(rows: dict[str, str], kind: str = "medication", extra: list[dict[str, Any]] | None = None):
+def _ledger_plan(
+    rows: dict[str, str], kind: str = "medication", extra: list[dict[str, Any]] | None = None
+):
     transcript = _block(
         *(f"[S{i + 1} E1 Speaker 00:0{i}] {text}" for i, text in enumerate(rows.values()))
     )
@@ -249,7 +256,10 @@ class TestGarbledCriticalFact:
         assert restored == []
         for statement in LEDGER_ROWS.values():
             assert any(statement in gap.detail for gap in gaps), statement
-        assert all(g.kind == "missing_fact" and g.detail.startswith("medication fact is not stated") for g in gaps)
+        assert all(
+            g.kind == "missing_fact" and g.detail.startswith("medication fact is not stated")
+            for g in gaps
+        )
 
     def test_a_clear_dose_is_still_written_back(self) -> None:
         rows = {

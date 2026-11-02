@@ -317,7 +317,9 @@ class TranscriptPolarity:
             return self._stated(start, end)
         if not questioned and before in _STATED_LEAD:
             return self._stated(start, end)
-        if not questioned and (before in _PREDICATE_BEFORE or self._word_after(end) in _PREDICATE_AFTER):
+        if not questioned and (
+            before in _PREDICATE_BEFORE or self._word_after(end) in _PREDICATE_AFTER
+        ):
             return self._stated(start, end)
         return self._read_asked(start, end, stems)
 
@@ -356,14 +358,10 @@ class TranscriptPolarity:
         return " ".join(t.word for t in self.tokens[start : end + 1] if not t.punctuation)
 
     def _denied(self, start: int, end: int) -> Reading:
-        return Reading(
-            "denied", self._text(start, end), self.lines[self.tokens[start].line].stored
-        )
+        return Reading("denied", self._text(start, end), self.lines[self.tokens[start].line].stored)
 
     def _stated(self, start: int, end: int) -> Reading:
-        return Reading(
-            "stated", self._text(start, end), self.lines[self.tokens[start].line].stored
-        )
+        return Reading("stated", self._text(start, end), self.lines[self.tokens[start].line].stored)
 
     def _word_before(self, at: int) -> str:
         if at <= 0 or self.tokens[at - 1].punctuation:

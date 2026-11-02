@@ -68,7 +68,8 @@ _NOT_A_CHANGE_BEFORE = re.compile(
 )
 _NEGATED_BEFORE = re.compile(r"\b(?:not|no|never|won't)\s+(?:\w+\s+){0,2}$")
 _PLAN_TITLE = re.compile(
-    r"\b(?:plan|medications?|medicines?|drug|treatment|prescri\w*|management|advice)\b", re.IGNORECASE
+    r"\b(?:plan|medications?|medicines?|drug|treatment|prescri\w*|management|advice)\b",
+    re.IGNORECASE,
 )
 _OUTCOME = re.compile(r"\b(?:positive|negative|non-reactive|reactive|detected)\b")
 _RESULT_WORD = re.compile(r"[a-z0-9][a-z0-9.+-]*|[^\s\w]")
@@ -232,7 +233,11 @@ def _results_in(text: str) -> list[tuple[list[str], str]]:
             continue
         after = text[m.end() :].lstrip()
         next_word = _RESULT_WORD.match(after)
-        if next_word and next_word.group(0)[0].isalnum() and next_word.group(0) not in _CLAUSE_WORDS:
+        if (
+            next_word
+            and next_word.group(0)[0].isalnum()
+            and next_word.group(0) not in _CLAUSE_WORDS
+        ):
             continue
         test: list[str] = []
         for word in reversed(_RESULT_WORD.findall(text[: m.start()])[-4:]):
@@ -272,7 +277,7 @@ def _result_gaps(
                     kind="ungrounded",
                     section_key=home,
                     detail=(
-                        f'{plan.heading_title(home)} leaves out a result the transcript states: '
+                        f"{plan.heading_title(home)} leaves out a result the transcript states: "
                         f'"{" ".join(test)} {outcome}" [{label}]; check before signing.'
                     ),
                 )

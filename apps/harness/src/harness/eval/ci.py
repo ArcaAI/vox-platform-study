@@ -171,6 +171,17 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help="Where to write the JSON eval report.",
     )
     parser.add_argument(
+        "--mode",
+        choices=("pdsqi", "note-safety"),
+        default="pdsqi",
+        help="note-safety reads saved outputs against the frozen note-safety set, with no model.",
+    )
+    parser.add_argument(
+        "--saved-outputs",
+        default=None,
+        help="note-safety mode: the saved outputs (defaults to the packaged TASK-1118 baseline).",
+    )
+    parser.add_argument(
         "--no-faithfulness",
         action="store_true",
         help="Skip the RAGAS-style faithfulness metric (PDSQI-9 only).",
@@ -190,6 +201,10 @@ def main(
     model-agnostic judge is built from env/config.
     """
     args = _build_arg_parser().parse_args(argv)
+    if args.mode == "note-safety":
+        from harness.eval.note_safety_gate import run_note_safety
+
+        return run_note_safety(args.output, args.saved_outputs)
     config = get_eval_config()
 
     source: GoldenSetSource = (
