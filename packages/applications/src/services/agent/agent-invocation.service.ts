@@ -47,8 +47,7 @@ import { IContextUserIdentityService, extractUserIdentityName, extractUserIdenti
 import { agentInputBlock } from './agent-input-block';
 import { platformPiecesOf } from '../text-request/system-governance';
 import { promptVariableSlot, splitBindings, type PromptVariableSlot } from './agent-required-variables';
-import { guardPreSummaryStream, isPreSummaryAgent, preSummaryRecordsFromInput } from './pre-summary-agents';
-import { guardPreSummaryAllergies } from '../consultation/summary/pre-summary-allergy-guard';
+import { guardAgentPreSummary, guardPreSummaryStream, isPreSummaryAgent, preSummaryRecordsFromInput } from './pre-summary-agents';
 import { readClinicalTaxonomy } from '../consultation/shared/resolveNerModelSelection';
 import { wireModelIdOf } from './agent-wire-model';
 import {
@@ -598,7 +597,7 @@ export class AgentInvocationService {
       const upstream = response.data as Readable;
       return {
         stream: isPreSummaryAgent(resolved.slug, resolved.capabilities)
-          ? guardPreSummaryStream(upstream, preSummaryRecordsFromInput(input))
+          ? guardPreSummaryStream(upstream, preSummaryRecordsFromInput(input), { warnings: true })
           : upstream,
         ...actingUser,
       };
@@ -622,7 +621,8 @@ export class AgentInvocationService {
       // TASK-1079 r15 (lane K2) — SAFETY: a pre-summary agent's output never says "no known
       // allergies" over a prior record this invocation was given that states one, and a recorded
       // allergy it never names is added. The records are the (judged) input the model saw.
-      text: isPreSummaryAgent(resolved.slug, resolved.capabilities) ? guardPreSummaryAllergies(text, preSummaryRecordsFromInput(input)) : text,
+      // TASK-1122 — and a drug those records stopped is marked with its stop date.
+      text: isPreSummaryAgent(resolved.slug, resolved.capabilities) ? guardAgentPreSummary(text, preSummaryRecordsFromInput(input)) : text,
       provider: data.provider ?? compiled.model.provider ?? null,
       model: data.model ?? wireModel,
       usage: data.usage ? { promptTokens: data.usage.prompt_tokens ?? null, completionTokens: data.usage.completion_tokens ?? null } : null,

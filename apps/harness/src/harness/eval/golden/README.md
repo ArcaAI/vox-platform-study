@@ -23,6 +23,9 @@ current live-gate results.
 | `fixtures/clinical_v1.template.json` | template / placeholder | copy-me starting point for SMEs; refused by the loader |
 | `fixtures/clinical_v1.json` | real (clinician-authored, multi-rater) | does not exist yet — the open prerequisite for a clinically-validated ICC claim |
 | `clinical_v1_spec.md` | — | spec + multi-rater labeling protocol + ICC plan |
+| `fixtures/note_safety_v1.json` | synthetic, labels by AI reviewers, `adjudication: ai-review` | TASK-1122 note-safety set (96 cases) and its gate lines; `note_safety_set.py` refuses a changed file |
+| `fixtures/note_safety_v1_saved_outputs.json` | saved TASK-1118 outputs with their AI reviews | offline baseline for `python -m harness.eval.ci --mode note-safety`; predates TASK-1119 |
+| `fixtures/note_safety_v1_register.json` | `stoppedMedicationRegister` run once over the test data | input to `build_note_safety_set.py`, which regenerates the two files above |
 
 Three distinct provenance tiers, and they are not interchangeable. `curated_v2` ratings are
 AI-authored and marked `clinician_review_status: pending` — good enough to make the gate a

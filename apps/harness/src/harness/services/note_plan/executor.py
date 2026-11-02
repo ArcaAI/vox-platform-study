@@ -50,7 +50,9 @@ from harness.services.note_plan.coverage import (
     strip_repair_directives,
     strip_unknown_citations,
 )
+from harness.services.note_plan.denial_polarity import denied_findings_out
 from harness.services.note_plan.indications import guard_indications
+from harness.services.note_plan.key_changes import key_change_gaps
 from harness.services.note_plan.merge import (
     NOT_DISCUSSED_MARKER,
     merge_sections,
@@ -888,6 +890,10 @@ async def execute_plan(
     # TASK-1119 AC-7 — a write-back may have put a stopped drug back: the guard runs on what is stored.
     stopped_gaps: list[CoverageGap] = []
     stopped_drugs_out(plan, generated, written, _source_texts(plan)[0], stopped_gaps)
+    # TASK-1122 — and a denied symptom; and what the stored note leaves of today's key changes.
+    denied_findings_out(plan, generated, written, stopped_gaps)
+    stopped_gaps = [gap for gap in stopped_gaps if gap not in post.gaps]
+    stopped_gaps.extend(key_change_gaps(plan, {**preserved, **generated}, written))
     # TASK-1079 r17 (F1, SAFETY) — a sentence the coverage check calls stale ("states metformin
     # 500 mg as current; this visit changed it to 1000 mg") after the repair and the write-backs is
     # marked as replaced in place (``stale_doses.py``), and the gap it raised closes.

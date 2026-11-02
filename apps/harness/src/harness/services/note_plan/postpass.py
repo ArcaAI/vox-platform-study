@@ -135,10 +135,16 @@ from harness.services.note_plan.coverage import (
     spoken_rows,
     superseded_facts,
 )
+from harness.services.note_plan.denial_polarity import denied_findings_out, is_polarity_gap
 from harness.services.note_plan.drug_dose_binding import DoseSources, dose_sources, is_fragment
 from harness.services.note_plan.drug_dose_binding import describe as describe_binding
 from harness.services.note_plan.drug_dose_binding import kept_parts as kept_dose_parts
 from harness.services.note_plan.drug_dose_binding import split_parts as split_dose_parts
+from harness.services.note_plan.key_changes import (
+    garbled_fact_detail,
+    is_key_change_gap,
+    reads_as_garbled,
+)
 from harness.services.note_plan.medication_status_guard import (
     is_stopped_drug_gap,
     reviewed_sentence,
@@ -6877,6 +6883,8 @@ def postprocess_note(
     stopped_drugs_out(plan, out, keys, texts, gaps)
     # TASK-1121 — another person's illness is not this patient's history; a refused request no fact.
     third_party_out(plan, out, keys, gaps)
+    # TASK-1122 AC-10, AC-11, AC-16 — a denied symptom, or an allergy no cited line holds, is not a finding.
+    denied_findings_out(plan, out, keys, gaps)
     return PostPassResult(out, gaps)
 
 
@@ -6961,6 +6969,30 @@ def _stored_run(
         cap = _MAX_STORED_CITATION_LABELS
         stored = [*stored[: cap - 1], stored[-1]] if keep_last else stored[:cap]
     return f"[{', '.join(stored)}]" if stored else ""
+
+
+def _garbled_fact(
+    plan: NotePlanV1,
+    fact: CriticalFact,
+    texts: Mapping[str, list[str]],
+    home: str,
+    gaps: list[CoverageGap] | None,
+) -> bool:
+    """Whether the ledger line is garbled (``key_changes.reads_as_garbled``), raised in ``gaps`` if so."""
+    statement = (_ledger_statement(fact.fact_id, texts) or "").strip().rstrip(".")
+    if not statement or not reads_as_garbled(plan, fact.kind, statement):
+        return False
+    if gaps is not None:
+        labels = [_with_encounter(label, texts) for label in fact.citations if label in texts]
+        gaps.append(
+            CoverageGap(
+                kind="missing_fact",
+                fact_id=fact.fact_id,
+                section_key=home,
+                detail=garbled_fact_detail(fact.kind, statement, labels),
+            )
+        )
+    return True
 
 
 def _fact_sentence(
@@ -7240,6 +7272,8 @@ def _restore_today_lines(
                 citations=_labels_in(m.group("cites")),
             )
             home = _gap_section(plan, fact, list(wanted), {})
+            if home is not None and _garbled_fact(plan, fact, texts, home, gaps):
+                continue
             sentence = _fact_sentence(fact, texts, {}, _clinician_labels(plan))
             if home is not None and sentence is None:
                 # TASK-1096 P1 (OD-1) — a statement that is still speech is raised, not written.
@@ -7682,7 +7716,8 @@ def _restore_spoken_medication_starts(
             continue
         said = _start_clauses(own.strip())
         own = _restorable(said) or ""
-        if not own:
+        # TASK-1122 — ASR speech that reads as garbled is raised (``key_changes``), not written.
+        if not own or reads_as_garbled(plan, "dose_change", own):
             _unrestored(plan, gaps, home, [change.label], said)
             continue
         sentence = _spoken_third_person(plan, own, [change.label])
@@ -7885,6 +7920,9 @@ def restore_missing_facts(
                 continue
             if gap.section_key not in wanted or gap.fact_id in restored:
                 continue
+            # TASK-1122 — a ledger line ASR garbled is raised for the audio, never written as a dose.
+            if _garbled_fact(plan, facts[gap.fact_id], texts, gap.section_key, gaps):
+                continue
             sentence = _fact_sentence(facts[gap.fact_id], texts, changes, _clinician_labels(plan))
             if sentence is None:
                 continue
@@ -8022,7 +8060,11 @@ def settle_coverage(
     texts, _ = _source_texts(plan)
     still = stopped_drug_gaps(plan, after, keys, texts)
     if coverage.status == "unchecked":
-        stopped = [gap for gap in added if is_stopped_drug_gap(gap)]
+        stopped = [
+            gap
+            for gap in added
+            if is_stopped_drug_gap(gap) or is_polarity_gap(gap) or is_key_change_gap(gap)
+        ]
         if not stopped and not still:
             return coverage
         kept = [gap for gap in coverage.gaps if not is_stopped_drug_gap(gap)]
