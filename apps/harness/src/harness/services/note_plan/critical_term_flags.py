@@ -14,7 +14,12 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
-from harness.services.note_plan.coverage import citation_labels
+import structlog
+
+from harness.services.note_plan.coverage import citation_labels, spoken_rows
+from harness.services.note_plan.models import CoverageResultV1, NotePlanV1
+
+logger = structlog.get_logger(__name__)
 
 _CITATION = re.compile(r"\[(?P<body>[^\]]*\b[SAR]\d+[^\]]*)\]")
 _RANGE = re.compile(r"\bS(?P<first>\d+)\s*-\s*S?(?P<last>\d+)\b")
@@ -94,3 +99,21 @@ def laterality_flags(
                     }
                 )
     return flags
+
+
+def with_laterality_flags(
+    coverage: CoverageResultV1, note: str, plan: NotePlanV1
+) -> CoverageResultV1:
+    """*coverage* with the stored *note*'s conflicts added. Its status and gaps stay as they are.
+
+    A flag is advisory, so it must not send a note to review, and a malformed row costs its flags
+    rather than the note.
+    """
+    try:
+        flags = laterality_flags(note, spoken_rows(plan), plan.laterality_vocabulary)
+    except (KeyError, TypeError, ValueError, re.error) as exc:
+        logger.warning(
+            "harness.note_plan.laterality_vocabulary_unusable", error_type=type(exc).__name__
+        )
+        return coverage
+    return coverage.model_copy(update={"laterality_flags": flags}) if flags else coverage

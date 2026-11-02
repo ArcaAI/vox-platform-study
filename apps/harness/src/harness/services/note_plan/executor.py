@@ -50,6 +50,7 @@ from harness.services.note_plan.coverage import (
     strip_repair_directives,
     strip_unknown_citations,
 )
+from harness.services.note_plan.critical_term_flags import with_laterality_flags
 from harness.services.note_plan.indications import guard_indications
 from harness.services.note_plan.merge import (
     NOT_DISCUSSED_MARKER,
@@ -938,6 +939,7 @@ async def execute_plan(
     # labels each regenerated section's STORED text cites, `redactions` one `{text: "", label}` per
     # placeholder the merged note carries — the label only, never the value it replaced.
     case_note = merge_sections(plan, generated, preserved)
+    coverage = with_laterality_flags(coverage, case_note, plan)
     document = {
         "case_note": case_note,
         "redactions": [{"text": "", "label": label} for label in redaction_placeholders(case_note)],
