@@ -48,7 +48,7 @@ describe('Today’s Recorded Facts — current medications', () => {
     expect(block).toBe(
       [
         "## Today's Recorded Facts",
-        "From this visit's transcript, compiled by code (not the AI) — verify before signing.",
+        "Listed by code from a model's extraction of this visit's transcript — verify before signing.",
         // TASK-1077 item 3 — encounter 2's lines, then what only encounter 1 stated, apart.
         'Medications:',
         '- Metformin increased to 1000mg/d twice daily. [S41 E2, S45 E2] — previously: Continue metformin 500mg twice daily. [S20 E1]; Take Metformin 500 milligrams twice daily for diabetes. [S9 E1, S34 E1]',

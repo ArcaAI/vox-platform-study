@@ -117,7 +117,7 @@ const DOSE_LED = new RegExp(
 );
 
 /** Every drug word the records bind to a dose or a form; a two-word name beside its head word. */
-function drugVocabulary(records: readonly DatedRecord[]): Set<string> {
+export function drugVocabulary(records: readonly DatedRecord[]): Set<string> {
   const vocabulary = new Set<string>();
   const usable = (word: string | undefined): word is string => !!word && !NOT_A_DRUG.has(word) && !/(?:ed|ing)$/.test(word);
   for (const { text } of records) {

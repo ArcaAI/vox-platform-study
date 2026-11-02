@@ -9,6 +9,7 @@ import {
 } from '../context/client-clinical-context';
 import { parseStoredLedger, type FactLedgerV1, type LedgerFact } from '../fact-ledger/fact-ledger.schema';
 import { isQuestionStatement } from '../fact-ledger/fact-statement-question';
+import { allergyLineIsClear, hasEvidence, medicationLineIsClear, type FactLineEvidence } from '../note-composition/fact-line-clarity';
 import { cutOffLineId } from '../note-composition/cut-off-line';
 import {
   allergenName,
@@ -63,7 +64,9 @@ import { splitHeadedNote } from '../summary/final-note-sections';
 
 export const RECORDED_FACTS_HEADING = "Today's Recorded Facts";
 
-const SUBTITLE = "From this visit's transcript, compiled by code (not the AI) — verify before signing.";
+// TASK-1119 AC-12 — code assembles the block; a model extracted its lines from the ASR transcript.
+const SUBTITLE = "Listed by code from a model's extraction of this visit's transcript — verify before signing.";
+const UNCLEAR_LEAD = 'Unclear, check the recording:';
 const HEADING_KEY = titleKey(RECORDED_FACTS_HEADING);
 
 const MEDICATION_KINDS: ReadonlySet<LedgerFact['kind']> = new Set(['medication', 'dose_change']);
@@ -100,7 +103,9 @@ export function renderRecordedFacts(
   encounters: readonly RecordedFactsEncounter[],
   currentEncounterSeq?: number | null,
   openVitals?: OpenVitals | null,
+  evidenceRead?: FactLineEvidence | null,
 ): string | null {
+  const evidence = evidenceRead && hasEvidence(evidenceRead) ? evidenceRead : null;
   const ordered = [...encounters].sort((a, b) => a.ledger.encounterSeq - b.ledger.encounterSeq);
   const superseded = supersededFactIds(ordered);
   const current = currentEncounterSeq ?? Math.max(0, ...ordered.map((encounter) => encounter.ledger.encounterSeq));
@@ -127,6 +132,7 @@ export function renderRecordedFacts(
         encounterSeq: encounter.ledger.encounterSeq,
         position: Math.min(...citations.map((id) => positions.get(id) ?? Number.MAX_SAFE_INTEGER)),
         labels: citationLabels({ ...fact, citations }, encounter.ledger),
+        citedLines: citations.flatMap((id) => encounter.current.get(id)?.text ?? []),
       };
       if (isAllergy) allergyFacts.push(entry);
       else medicationFacts.push(entry);
@@ -135,10 +141,10 @@ export function renderRecordedFacts(
 
   // Each line belongs to the encounter of its CURRENT statement; anything before the current encounter
   // is an earlier encounter's.
-  const parts = new Map<number, { vitals: Reading[]; clinic?: string; allergies: string[]; medications: string[] }>();
+  const parts = new Map<number, BlockPart>();
   const part = (seq: number) => {
     const key = seq >= current ? current : seq;
-    if (!parts.has(key)) parts.set(key, { vitals: [], allergies: [], medications: [] });
+    if (!parts.has(key)) parts.set(key, { vitals: [], allergies: [], medications: [], unclear: [] });
     return parts.get(key)!;
   };
   for (const reading of vitals) part(readingSeq(reading, current)).vitals.push(reading);
@@ -146,19 +152,25 @@ export function renderRecordedFacts(
   if (clinic) part(current).clinic = clinic;
   for (const group of groupAllergies(allergyFacts)) {
     const line = groupLine(group, 'also recorded');
-    if (line) part(group.current[0]!.encounterSeq).allergies.push(line);
+    if (!line) continue;
+    const clear = !evidence || allergyLineIsClear(group.current.flatMap((entry) => entry.citedLines));
+    part(group.current[0]!.encounterSeq)[clear ? 'allergies' : 'unclear'].push(line);
   }
   for (const group of groupMedicationLines(medicationFacts)) {
     const line = groupLine(group, 'previously');
-    if (line) part(group.current[0]!.encounterSeq).medications.push(line);
+    if (!line) continue;
+    const head = group.current[0]!;
+    const clear = !evidence || medicationLineIsClear(head.fact.statement, group.current.flatMap((entry) => entry.citedLines), evidence);
+    part(head.encounterSeq)[clear ? 'medications' : 'unclear'].push(line);
   }
   if (parts.size === 0) return null;
 
-  const render = (facts: { vitals: Reading[]; clinic?: string; allergies: string[]; medications: string[] }) => [
+  const render = (facts: BlockPart) => [
     ...(facts.vitals.length > 0 ? [`Vitals: ${facts.vitals.map((reading) => `${reading.text} [${reading.label}]`).join(' · ')}`] : []),
     ...(facts.clinic ? [`${CLINIC_VITALS_LEAD}${facts.clinic}`] : []),
     ...(facts.allergies.length > 0 ? ['Allergies:', ...facts.allergies] : []),
     ...(facts.medications.length > 0 ? ['Medications:', ...facts.medications] : []),
+    ...(facts.unclear.length > 0 ? [UNCLEAR_LEAD, ...facts.unclear] : []),
   ];
   const lines = [`## ${RECORDED_FACTS_HEADING}`, SUBTITLE];
   if (parts.has(current)) lines.push(...render(parts.get(current)!));
@@ -166,6 +178,15 @@ export function renderRecordedFacts(
     lines.push(`Earlier today (Encounter ${seq}):`, ...render(parts.get(seq)!));
   }
   return lines.join('\n');
+}
+
+interface BlockPart {
+  vitals: Reading[];
+  clinic?: string;
+  allergies: string[];
+  medications: string[];
+  /** TASK-1119 AC-11 — allergy and medication lines that cannot be confirmed, each with its citation. */
+  unclear: string[];
 }
 
 const CLINIC_VITALS_LEAD = "Vitals sent by the clinic at this visit's start: ";
@@ -182,12 +203,12 @@ const CLINIC_VITAL_PREFIX: ReadonlyArray<[string, VitalName]> = [
 
 /**
  * TASK-1079 r11 — the clinic's open vitals the block lists for the current encounter: only a set stored
- * at the current encounter, when that is a later one (the note composer's rule — a first encounter's set
- * is the clinic's record), without a vital the current encounter's transcript states, and without its
- * `recorded …` stamp. `null` when nothing is left.
+ * at the current encounter (TASK-1119 AC-1: a first encounter's too; {@link loadOpenVitals} has already
+ * left out a set dated before the visit), without a vital the current encounter's transcript states, and
+ * without its `recorded …` stamp. `null` when nothing is left.
  */
 function clinicReadings(openVitals: OpenVitals | null | undefined, current: number, vitals: readonly Reading[]): string | null {
-  if (!openVitals || current < 2 || openVitals.encounterSeq !== current) return null;
+  if (!openVitals || openVitals.encounterSeq !== current) return null;
   const spoken = new Set(vitals.filter((reading) => readingSeq(reading, current) === current).map((reading) => reading.vital));
   const kept = openVitals.text
     .split(' · ')
@@ -203,7 +224,7 @@ function clinicReadings(openVitals: OpenVitals | null | undefined, current: numb
 /**
  * TASK-1079 r11 — the vitals set the clinic sent at an encounter's `open` (the latest `vitals` item, and
  * the encounter it was stored on), or `null`: no item, no encounter, an unreadable body, no reading, or
- * a set `recorded` before the day it was sent (the clinic's earlier record, never this visit's).
+ * a set `recorded` more than a day before the day it was sent (the clinic's earlier record, never this visit's).
  */
 export async function loadOpenVitals(
   repository: Pick<ContextItemRepository, 'findLatestByKindKey'>,
@@ -223,7 +244,8 @@ export async function loadOpenVitals(
   if (!line) return null;
   const recorded = / · recorded (\d{4}-\d{2}-\d{2})/.exec(line)?.[1];
   const sent = item.createdAt instanceof Date && !Number.isNaN(item.createdAt.getTime()) ? item.createdAt.toISOString().slice(0, 10) : null;
-  if (recorded && sent && recorded < sent) return null;
+  // One day of slack, the composer's: the sent day is UTC, the recorded day the clinic's local one.
+  if (recorded && sent && Date.parse(`${recorded}T00:00:00Z`) < Date.parse(`${sent}T00:00:00Z`) - 86_400_000) return null;
   return { encounterSeq: item.encounterSeq, text: line.replace(/ · recorded .*$/, '') };
 }
 
@@ -315,6 +337,8 @@ interface BlockFact {
   encounterSeq: number;
   position: number;
   labels: string[];
+  /** The text of the transcript lines it is listed with, as they are now. */
+  citedLines: string[];
 }
 
 /** TASK-1094 R3-A — a statement that says it is about an allergy. */

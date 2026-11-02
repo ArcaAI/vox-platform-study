@@ -149,3 +149,52 @@ describe('the plan carries the register', () => {
     expect(stopped.plan.inputDigest).not.toEqual(none.plan.inputDigest);
   });
 });
+
+describe('AC-11 — the Today block marks what the recorded-facts block calls unclear', () => {
+  const ledger = {
+    schema: 'hope.fact_ledger.v1',
+    consultationId: 'c1',
+    encounterSeq: 1,
+    inputDigest: 'sha256:1',
+    sources: [
+      { segmentId: 'seg-1', versionNumber: 1, label: 'S1' },
+      { segmentId: 'seg-2', versionNumber: 1, label: 'S2' },
+      { segmentId: 'seg-3', versionNumber: 1, label: 'S3' },
+    ],
+    attachmentSources: [],
+    agent: { slug: 'fact-ledger-extraction', version: 1 },
+    model: 'm',
+    createdAt: '2026-11-02T03:40:00.000Z',
+    facts: [
+      { factId: 'E1-F1', key: 'medication:glipid', kind: 'medication', statement: 'Set a glipid 10 after.', citations: ['seg-1'], numbers: [], critical: true, aliases: [] },
+      { factId: 'E1-F2', key: 'medication:metformin', kind: 'medication', statement: 'Metformin 500 mg twice daily.', citations: ['seg-2'], numbers: [], critical: true, aliases: [] },
+      { factId: 'E1-F3', key: 'allergy:wheat', kind: 'allergy', statement: 'Wheat nuts.', citations: ['seg-3'], numbers: [], critical: true, aliases: [] },
+    ],
+  } as unknown as NonNullable<NoteSourceSnapshot['encounters'][number]['ledger']>;
+  const records = [{ key: 'previous_visits', label: 'Previous visits stated by the clinic', text: '2026-07-14 · Medicine · Dr. A · Review\nOn Tab Metformin 500 mg BD.' }];
+  const spoken = ['Set a glipid 10 after.', 'Metformin 500 mg twice daily.', 'Wheat nuts.'];
+  const withLedger = (medicationSpans?: string[]): NoteSourceSnapshot => {
+    const snap = snapshot({ text: vitals(), encounterSeq: 1, background: records, spoken });
+    return { ...snap, ...(medicationSpans ? { medicationSpans } : {}), encounters: [{ ...snap.encounters[0]!, ledger: { itemId: 'l1', versionNumber: 1, ledger } as never }] };
+  };
+
+  it('marks the garbled medication and the unclear allergy, not the clear one; the cited line stays', async () => {
+    const { today } = await compose(withLedger([]));
+    const line = (needle: string) => today.split('\n').find((row) => row.includes(needle)) ?? '';
+    expect(line('glipid')).toContain('unclear, check the recording');
+    expect(line('glipid')).toMatch(/\[S1\b/);
+    expect(line('Wheat nuts')).toContain('unclear, check the recording');
+    expect(line('Metformin 500 mg')).not.toContain('unclear');
+  });
+
+  it('with no spans read, no line is marked', async () => {
+    const { today } = await compose(withLedger());
+    expect(today).not.toContain('unclear, check the recording');
+  });
+
+  it('with no earlier record and no NER span there is nothing to check against: no line is marked', async () => {
+    const snap = withLedger([]);
+    const { today } = await compose({ ...snap, background: [] });
+    expect(today).not.toContain('unclear, check the recording');
+  });
+});

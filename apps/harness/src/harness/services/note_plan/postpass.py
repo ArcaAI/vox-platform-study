@@ -393,7 +393,8 @@ def _restated_history(sentence: str, history: Sequence[_HistoryLine]) -> _Histor
 def _largest_share(tokens: Sequence[str], lines: Sequence[_HistoryLine]) -> _HistoryLine:
     """TASK-1119 AC-5 — the dated line that carries most of the sentence (a line of the record the
     sentence was copied from beats another record's line sharing its words); two dates tied give
-    the line no date, since a wrong date is worse than none. An undated line only when none is dated."""
+    the line no date, since a wrong date is worse than none. An undated line only when none is dated.
+    """
     dated = [line for line in lines if line.date]
     if not dated:
         return lines[0]
@@ -1353,7 +1354,8 @@ def _covering_entry(tokens: Sequence[str], entries: Sequence[_Entry]) -> _Entry 
 def _largest_share_entry(tokens: Sequence[str], holders: Sequence[_Entry]) -> _Entry | None:
     """TASK-1119 AC-5 — the dated record that carries most of the sentence: several records share
     its words, and the latest of them was GEN's "STOP glimepiride" note for a plan copied from the
-    note before it. Two dates tied give the entry no date (the policy of :func:`_loose_entry_date`)."""
+    note before it. Two dates tied give the entry no date (the policy of :func:`_loose_entry_date`).
+    """
     if not holders:
         return None
     dated = [entry for entry in holders if entry.date]
@@ -4190,7 +4192,9 @@ def _only_readings_of(text: str, current_readings: str) -> bool:
     if not readings or not current_readings:
         return False
     stated = _dated_vital_readings(current_readings)
-    return all(value in stated.get(vital, ()) for vital, values in readings.items() for value in values)
+    return all(
+        value in stated.get(vital, ()) for vital, values in readings.items() for value in values
+    )
 
 
 #: Round 10 #8 — a sentence about the sources, not the patient: "Examination findings are not
@@ -6902,7 +6906,9 @@ def stopped_drugs_out(
                 sentence.text = reviewed.text
                 kept.append(sentence)
         if changed:
-            sections[key] = _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+            sections[key] = (
+                _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+            )
 
 
 def postprocess_sections(

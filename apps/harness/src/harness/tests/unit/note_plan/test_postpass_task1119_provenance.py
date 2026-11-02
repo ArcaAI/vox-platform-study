@@ -89,11 +89,14 @@ class TestAc2CurrentResultLabel:
         assert "Earlier record" not in out
 
     def test_the_model_label_on_a_cited_current_result_goes(self) -> None:
-        out = _run(_gen(), EXAM, "Earlier record (2026-05-05, 2026-03-10): RR 16, HR 82, BP 138/86 [R1].")
+        out = _run(
+            _gen(), EXAM, "Earlier record (2026-05-05, 2026-03-10): RR 16, HR 82, BP 138/86 [R1]."
+        )
         assert "Earlier record" not in out
 
-
-    def test_a_model_label_on_a_reading_r1_states_goes_though_a_record_repeats_the_number(self) -> None:
+    def test_a_model_label_on_a_reading_r1_states_goes_though_a_record_repeats_the_number(
+        self,
+    ) -> None:
         out = _run(_gen(), EXAM, "Earlier record (2026-05-05): RR 16 [R1].")
         assert "Earlier record" not in out
 
@@ -108,7 +111,9 @@ class TestAc2CurrentResultLabel:
             "content": "2025-11-14 · Cardiology · Dr. S · Case sheet\nKnown hypertension since 2017.",
         }
         plan = _plan([history, RESULTS, TRANSCRIPT], TITLES)
-        out = _run(plan, "Treatment History", "Earlier record (2025-11-14): Known hypertension [R1].")
+        out = _run(
+            plan, "Treatment History", "Earlier record (2025-11-14): Known hypertension [R1]."
+        )
         assert "Earlier record (2025-11-14)" in out
 
 
@@ -126,7 +131,11 @@ class TestAc3OldSetKept:
 
 class TestAc4ReadingsMatchedAsReadings:
     ENTRIES = [
-        _Entry("2025-01-14", "fasting sugar 82, seen for 16 minutes.", frozenset(_tokens("fasting sugar 82 seen for 16 minutes"))),
+        _Entry(
+            "2025-01-14",
+            "fasting sugar 82, seen for 16 minutes.",
+            frozenset(_tokens("fasting sugar 82 seen for 16 minutes")),
+        ),
         _Entry("2026-05-05", "o/e: rr 16, spo2 98%", frozenset(_tokens("rr 16 spo2 98"))),
     ]
     NOTHING_SPOKEN = ("", frozenset())
@@ -181,29 +190,41 @@ class TestAc5BestMatchDates:
             ),
         }
         plan = _plan([history, TRANSCRIPT], TITLES)
-        out = _run(plan, EXAM, "Neck: thyroid gland not enlarged, no nodule palpable, no cervical lymph nodes.")
+        out = _run(
+            plan,
+            EXAM,
+            "Neck: thyroid gland not enlarged, no nodule palpable, no cervical lymph nodes.",
+        )
         assert "2026-10-30" not in out
         assert "Earlier record (2026-03-03)" in out
 
     def test_covering_entry_a_tie_gives_no_date(self) -> None:
         tokens = _tokens("Continue amlodipine morning walks daily")
         bag = frozenset(tokens)
-        tied = _covering_entry(tokens, [_Entry("2026-01-01", "x", bag), _Entry("2026-02-01", "y", bag)])
+        tied = _covering_entry(
+            tokens, [_Entry("2026-01-01", "x", bag), _Entry("2026-02-01", "y", bag)]
+        )
         assert tied is not None and tied.date is None
 
     def test_covering_entry_the_same_date_twice_is_no_tie(self) -> None:
         tokens = _tokens("Continue amlodipine morning walks daily")
         bag = frozenset(tokens)
-        found = _covering_entry(tokens, [_Entry("2026-01-01", "x", bag), _Entry("2026-01-01", "y", bag)])
+        found = _covering_entry(
+            tokens, [_Entry("2026-01-01", "x", bag), _Entry("2026-01-01", "y", bag)]
+        )
         assert found is not None and found.date == "2026-01-01"
 
     def test_restated_history_largest_share_wins_and_a_tie_is_undated(self) -> None:
         sentence = "Continue amlodipine morning walks daily"
         tokens = frozenset(_tokens(sentence))
         partial = frozenset(_tokens("Continue amlodipine morning walks"))
-        best = _restated_history(sentence, [_HistoryLine(partial, "2026-02-01"), _HistoryLine(tokens, "2026-01-01")])
+        best = _restated_history(
+            sentence, [_HistoryLine(partial, "2026-02-01"), _HistoryLine(tokens, "2026-01-01")]
+        )
         assert best is not None and best.date == "2026-01-01"
-        tied = _restated_history(sentence, [_HistoryLine(tokens, "2026-02-01"), _HistoryLine(tokens, "2026-01-01")])
+        tied = _restated_history(
+            sentence, [_HistoryLine(tokens, "2026-02-01"), _HistoryLine(tokens, "2026-01-01")]
+        )
         assert tied is not None and tied.date is None
 
     def test_entry_date_of_a_tie_gives_no_date(self) -> None:
@@ -223,7 +244,9 @@ class TestAc6TranscriptWins:
             "2026-08-06 · Medicine · Dr. C · Thyroid review\nRepeat TSH after 6 to 8 weeks. Review in six weeks with TSH and free T4 repeat.",
             "Repeat TSH and free T4 in six weeks.",
         )
-        out = _run(plan, PLAN_TITLE, "Earlier record (2026-08-06): Repeat TSH and free T4 in six weeks.")
+        out = _run(
+            plan, PLAN_TITLE, "Earlier record (2026-08-06): Repeat TSH and free T4 in six weeks."
+        )
         assert "Earlier record" not in out
         assert "Repeat TSH and free T4 in six weeks" in out
 
@@ -232,7 +255,11 @@ class TestAc6TranscriptWins:
             "2026-10-27 · Medicine · Dr. C · Review\nWalk 30 minutes briskly five days a week advised.",
             "Walk thirty minutes briskly, five days a week, and a short ten-minute walk after dinner.",
         )
-        out = _run(plan, PLAN_TITLE, "Earlier record (2026-10-27): Walk thirty minutes briskly, five days a week.")
+        out = _run(
+            plan,
+            PLAN_TITLE,
+            "Earlier record (2026-10-27): Walk thirty minutes briskly, five days a week.",
+        )
         assert "Earlier record" not in out
         assert "Walk thirty minutes briskly" in out
 
@@ -241,7 +268,9 @@ class TestAc6TranscriptWins:
             "2025-11-14 · Cardiology · Dr. S · Case sheet\nAllergy: penicillin (rash).",
             "I am allergic to penicillin. It gives me a rash.",
         )
-        out = _run(plan, "Treatment History", "Earlier record (2025-11-14): Allergy: penicillin (rash).")
+        out = _run(
+            plan, "Treatment History", "Earlier record (2025-11-14): Allergy: penicillin (rash)."
+        )
         assert "Earlier record (2025-11-14)" in out
 
     def test_a_sentence_verbatim_in_both_is_this_consultations(self) -> None:
@@ -249,7 +278,11 @@ class TestAc6TranscriptWins:
             "2026-08-06 · Medicine · Dr. C · Thyroid review\nReview in six weeks with TSH and free T4.",
             "Review in six weeks with TSH and free T4.",
         )
-        out = _run(plan, PLAN_TITLE, "Earlier record (2026-08-06): Review in six weeks with TSH and free T4.")
+        out = _run(
+            plan,
+            PLAN_TITLE,
+            "Earlier record (2026-08-06): Review in six weeks with TSH and free T4.",
+        )
         assert "Earlier record" not in out
 
     def test_a_record_no_transcript_line_states_keeps_its_label(self) -> None:
@@ -317,6 +350,8 @@ class TestAc10PlanSections:
         """OD-1: no code default by title; only drugs the register catches go."""
         plan = self._plan([PLAN_TITLE, "Treatment History"], {PLAN_TITLE: "- Current orders."})
         sections = {_key(PLAN_TITLE): self.STALE, _key("Treatment History"): "Not discussed"}
-        out = enforce_template_rules(plan, sections, list(sections), "**Plan of Care**\n- Current orders.\n")
+        out = enforce_template_rules(
+            plan, sections, list(sections), "**Plan of Care**\n- Current orders.\n"
+        )
         assert out[_key(PLAN_TITLE)] == self.STALE
         assert not record_left_in_today_only_gaps(plan, out, list(sections), None)

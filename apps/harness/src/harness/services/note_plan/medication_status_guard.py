@@ -64,7 +64,9 @@ _CURRENT_VERB = re.compile(
     re.IGNORECASE,
 )
 _DOSE_AFTER = re.compile(r"^\s+\d[\d,.]*\s*(?:mg|mcg|microgram\w*|g|iu|units?|ml)\b", re.IGNORECASE)
-_FORM_BEFORE = re.compile(r"\b(?:tabs?|tablets?|caps?|capsules?|inj|injection|syp|syrup)\.?\s+$", re.IGNORECASE)
+_FORM_BEFORE = re.compile(
+    r"\b(?:tabs?|tablets?|caps?|capsules?|inj|injection|syp|syrup)\.?\s+$", re.IGNORECASE
+)
 #: Words after a substance's name that make it a lab, a diagnosis or a diet, never the drug.
 _NOT_THE_DRUG_AFTER = re.compile(
     r"^\s+(?:deficien\w*|stud(?:y|ies)|stores?|status|levels?|profile|overload|resistance|tests?|panel|"
@@ -112,7 +114,10 @@ def _mentions(text: str, entry: StoppedMedication) -> list[re.Match[str]]:
         after = text[m.end() :]
         if _NOT_THE_DRUG_AFTER.match(after):
             continue
-        if entry.route is not None and _stated_route(text[: m.start()], after) not in (None, entry.route):
+        if entry.route is not None and _stated_route(text[: m.start()], after) not in (
+            None,
+            entry.route,
+        ):
             continue
         found.append(m)
     return found
@@ -127,7 +132,9 @@ def _stated_route(before: str, after: str) -> str | None:
     if following and (route := _route_of_word(following.group(1))):
         return route
     # "iron sucrose 200 mg intravenous": a product's name, then its route.
-    named = re.match(r"^\s+[a-z-]+(?:\s+\d[\d,.]*\s*[a-z]*)?\s+([a-z.]+)", after[:48], re.IGNORECASE)
+    named = re.match(
+        r"^\s+[a-z-]+(?:\s+\d[\d,.]*\s*[a-z]*)?\s+([a-z.]+)", after[:48], re.IGNORECASE
+    )
     return _route_of_word(named.group(1)) if named else None
 
 
@@ -156,7 +163,9 @@ def stated_as_current(sentence: str, entry: StoppedMedication, *, history_sectio
             continue
         if _CONTINUED_AFTER.match(after):
             return True
-        if _NOT_CURRENT_AFTER.search(_part_after(plain, m.end())) or _STOPPED_NEXT_PART.match(after):
+        if _NOT_CURRENT_AFTER.search(_part_after(plain, m.end())) or _STOPPED_NEXT_PART.match(
+            after
+        ):
             continue
         verbs = list(_CURRENT_VERB.finditer(before[before.rfind(";") + 1 :]))
         if verbs:
@@ -194,7 +203,8 @@ def _kept_with_gap(
     if entry.status != "stopped":
         return True
     return any(
-        stated_as_current(line, entry, history_section=True) for line in _cited_lines(sentence, texts)
+        stated_as_current(line, entry, history_section=True)
+        for line in _cited_lines(sentence, texts)
     )
 
 
@@ -225,7 +235,9 @@ def _without_drug(sentence: str, entry: StoppedMedication) -> str | None:
     kept = [items[i] for i, hit in enumerate(named) if not hit]
     if not kept or any(_NOT_A_LIST_ITEM.match(item) for _, item in kept):
         return None
-    if not any(re.search(r"\d", item) for _, item in kept) and any(len(item.split()) > 3 for _, item in kept):
+    if not any(re.search(r"\d", item) for _, item in kept) and any(
+        len(item.split()) > 3 for _, item in kept
+    ):
         return None
     head = ""
     if named[0]:

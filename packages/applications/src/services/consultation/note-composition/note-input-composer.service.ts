@@ -71,7 +71,8 @@ import {
   segmentLabel,
 } from './labelled-transcript.renderer';
 import { groupAllergies, groupMedicationLines, isMeasuredVital, type MedicationLine, type SubstanceGroup } from './medication-currency';
-import { datedRecordsOf, stoppedMedicationRegister, type StoppedMedication } from './medication-status';
+import { allergyLineIsClear, hasEvidence, medicationLineIsClear, type FactLineEvidence } from './fact-line-clarity';
+import { datedRecordsOf, drugVocabulary, stoppedMedicationRegister, type StoppedMedication } from './medication-status';
 import {
   clinicValuesWithout,
   contradictingReadings,
@@ -236,6 +237,8 @@ export interface NoteSourceSnapshot {
    * every line is dated before it is labelled as history. Absent ⇒ never relabelled.
    */
   consultationDay?: string | null;
+  /** TASK-1119 AC-11 — the NER's medication spans, when the caller read them. Absent: no line is marked unclear. */
+  medicationSpans?: readonly string[];
   /** TASK-1092 w6c (R20-8) — the encounter metadata (registration number, clinician); absent ⇒ none supplied. */
   identity?: NoteIdentity | null;
 }
@@ -753,11 +756,11 @@ function buildInputModel(snapshot: NoteSourceSnapshot, carryAiDraft = true): Inp
   // One line per drug (the latest statement current, an undosed remark as "note", earlier ones as
   // "previously") and per allergen.
   const todayLines = [
-    ...groupAllergies(todayFacts.filter((entry) => entry.fact.kind === 'allergy')).map((group) =>
-      renderTodayGroup(group, 'also recorded', labelsFor),
+    ...groupAllergies(todayFacts.filter((entry) => entry.fact.kind === 'allergy')).map(
+      (group) => `${renderTodayGroup(group, 'also recorded', labelsFor)}${unclearMark(group.current, snapshot, true)}`,
     ),
-    ...groupMedicationLines(todayFacts.filter((entry) => entry.fact.kind === 'medication' || entry.fact.kind === 'dose_change')).map((group) =>
-      renderTodayGroup(group, 'previously', labelsFor),
+    ...groupMedicationLines(todayFacts.filter((entry) => entry.fact.kind === 'medication' || entry.fact.kind === 'dose_change')).map(
+      (group) => `${renderTodayGroup(group, 'previously', labelsFor)}${unclearMark(group.current, snapshot, false)}`,
     ),
     // TASK-1077 item 3 — this visit's readings, and an earlier encounter's apart, as that encounter's.
     ...(renderTodayVitals(currentReadings(encounters, statedReadings)) ? [renderTodayVitals(currentReadings(encounters, statedReadings))!] : []),
@@ -910,6 +913,22 @@ function noVitalsStatedLine(snapshot: NoteSourceSnapshot, historyHasVitals: bool
   const reading = /\b(?:BP|HR|RR|Temp|SpO2) [^·]+?(?=\s*·|\s*$)/.exec(clinic.replace(/^[^:]*:\s*/, ''))?.[0];
   const example = date && reading ? ` (for example "Earlier record (${date}): ${reading.trim()}")` : '';
   return `Vitals stated in this consultation: none. Every vital in the history and results blocks is an earlier record: an examination heading writes one only with its date, as that record${example}, never as this visit's reading.`;
+}
+
+/** TASK-1119 AC-11 — what the recorded-facts block calls unclear is marked here too, so the model is not handed it as fact. */
+const UNCLEAR_TODAY_MARK = ' — unclear, check the recording: not a stated fact';
+
+function unclearMark(statements: readonly TodayFact[], snapshot: NoteSourceSnapshot, allergy: boolean): string {
+  if (!snapshot.medicationSpans) return '';
+  const evidence: FactLineEvidence = {
+    knownDrugs: drugVocabulary(datedRecordsOf(snapshot.background, null)),
+    medicationSpans: snapshot.medicationSpans,
+  };
+  if (!hasEvidence(evidence)) return '';
+  const text = new Map(snapshot.encounters.flatMap((encounter) => encounter.segments.map((segment) => [segment.id, segment.text] as const)));
+  const cited = statements.flatMap((entry) => entry.fact.citations.flatMap((id) => text.get(id) ?? []));
+  const clear = allergy ? allergyLineIsClear(cited) : medicationLineIsClear(statements[0]!.fact.statement, cited, evidence);
+  return clear ? '' : UNCLEAR_TODAY_MARK;
 }
 
 /** The register of drugs the dated earlier records stopped, read against today's transcript. */
@@ -1420,6 +1439,7 @@ function digestOf(snapshot: NoteSourceSnapshot, mode: NotePlanMode, sections: re
     `results:${sha256(JSON.stringify(snapshot.results.map((r) => r.text)))}`,
     // Only when supplied, so a plan composed without identity keeps its digest.
     ...(snapshot.identity ? [`identity:${sha256(JSON.stringify(snapshot.identity))}`] : []),
+    ...(snapshot.medicationSpans ? [`medication_spans:${sha256(JSON.stringify(snapshot.medicationSpans))}`] : []),
     // Only when one is stopped, so a plan with none keeps its digest. The transcript's text can clear an entry at the same segment version.
     ...(stoppedMedications.length > 0 ? [`stopped:${sha256(JSON.stringify(stoppedMedications))}`] : []),
     `system:${sha256(system)}`,
@@ -1751,7 +1771,7 @@ export interface NoteComposeRequest {
    */
   documentTemplateSlug?: string | null;
   /** Inputs the caller has already rendered: background history and extra cited items. */
-  extras?: { background?: NoteSourceSnapshot['background']; results?: NoteSnapshotResult[]; identity?: NoteIdentity | null };
+  extras?: { background?: NoteSourceSnapshot['background']; results?: NoteSnapshotResult[]; identity?: NoteIdentity | null; medicationSpans?: readonly string[] };
   /**
    * The system message, or a function composing it beside the (uncounted) verbatim blocks. The
    * function may also return the composer's governance of it (TASK-1047 FC-2).
@@ -2508,6 +2528,7 @@ export class NoteInputComposerService {
       draft,
       consultationDay,
       ...(request.extras?.identity ? { identity: request.extras.identity } : {}),
+      ...(request.extras?.medicationSpans ? { medicationSpans: request.extras.medicationSpans } : {}),
     };
   }
 

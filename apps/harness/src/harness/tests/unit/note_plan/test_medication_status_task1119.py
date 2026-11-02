@@ -25,28 +25,56 @@ from harness.services.note_plan.postpass import (
 from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key, _plan
 
 GLIMEPIRIDE = StoppedMedication(
-    drug="glimepiride", route="oral", stopped_on="2026-07-14", source_date="2026-07-14", status="stopped"
+    drug="glimepiride",
+    route="oral",
+    stopped_on="2026-07-14",
+    source_date="2026-07-14",
+    status="stopped",
 )
 MONTELUKAST = StoppedMedication(
-    drug="montelukast", route="oral", stopped_on="2026-08-13", source_date="2026-08-13", status="stopped"
+    drug="montelukast",
+    route="oral",
+    stopped_on="2026-08-13",
+    source_date="2026-08-13",
+    status="stopped",
 )
 ORAL_IRON = StoppedMedication(
     drug="iron", route="oral", stopped_on="2026-02-05", source_date="2026-02-05", status="stopped"
 )
 FERROUS = StoppedMedication(
-    drug="ferrous ascorbate", route="oral", stopped_on="2026-02-05", source_date="2026-02-05", status="stopped"
+    drug="ferrous ascorbate",
+    route="oral",
+    stopped_on="2026-02-05",
+    source_date="2026-02-05",
+    status="stopped",
 )
 DICLOFENAC = StoppedMedication(
-    drug="diclofenac", route=None, stopped_on="2026-05-18", source_date="2026-05-18", status="stopped"
+    drug="diclofenac",
+    route=None,
+    stopped_on="2026-05-18",
+    source_date="2026-05-18",
+    status="stopped",
 )
 HCQ = StoppedMedication(
-    drug="hydroxychloroquine", route="oral", stopped_on="2026-04-14", source_date="2026-04-14", status="stopped"
+    drug="hydroxychloroquine",
+    route="oral",
+    stopped_on="2026-04-14",
+    source_date="2026-04-14",
+    status="stopped",
 )
 PANTOPRAZOLE_DUE = StoppedMedication(
-    drug="pantoprazole", route="oral", stopped_on="2026-03-03", source_date="2026-02-17", status="stop_planned"
+    drug="pantoprazole",
+    route="oral",
+    stopped_on="2026-03-03",
+    source_date="2026-02-17",
+    status="stop_planned",
 )
 PANTOPRAZOLE_UNDATED = StoppedMedication(
-    drug="pantoprazole", route="oral", stopped_on=None, source_date="2026-02-17", status="stop_planned"
+    drug="pantoprazole",
+    route="oral",
+    stopped_on=None,
+    source_date="2026-02-17",
+    status="stop_planned",
 )
 PLAN = "Plan of Care"
 HISTORY = "Treatment History"
@@ -109,10 +137,14 @@ class TestPostprocessNoteRunsTheGuard:
         assert "limepiride" not in out
         assert "Metformin 1000 mg BD" in out and "Aspirin 75 mg OD" in out
         assert "2026-07-14" not in out
-        assert any("glimepiride" in gap.detail and "2026-07-14" in gap.detail for gap in result.gaps)
+        assert any(
+            "glimepiride" in gap.detail and "2026-07-14" in gap.detail for gap in result.gaps
+        )
 
     def test_ac9_the_history_statement_stays_through_every_rule(self) -> None:
-        result = self._run(HISTORY, "Earlier record (2026-07-14): STOP Tab Glimepiride 2 mg (hypoglycaemia).")
+        result = self._run(
+            HISTORY, "Earlier record (2026-07-14): STOP Tab Glimepiride 2 mg (hypoglycaemia)."
+        )
         assert "Glimepiride" in result.sections[_key(HISTORY)]
         assert not any("glimepiride" in gap.detail for gap in result.gaps)
 
@@ -187,7 +219,12 @@ class TestAc7CoverageReadsTheNote:
     def test_a_statement_still_in_the_note_is_a_gap_whatever_label_it_carries(self) -> None:
         plan = _gen(GLIMEPIRIDE)
         sections = {_key(PLAN): "Earlier record (2026-05-05): Continue Glimepiride 2 mg OD."}
-        result = check_coverage(plan, sections, {_key(PLAN): cited_labels(sections[_key(PLAN)])}, checked_keys=[_key(PLAN)])
+        result = check_coverage(
+            plan,
+            sections,
+            {_key(PLAN): cited_labels(sections[_key(PLAN)])},
+            checked_keys=[_key(PLAN)],
+        )
         details = [gap.detail for gap in result.gaps if "glimepiride" in gap.detail]
         assert details and "2026-07-14" in details[0]
 
@@ -221,8 +258,12 @@ class TestAc8Today:
         text = "Patient is taking glimepiride every morning [S2 E1]."
         result = postprocess_note(plan, {_key(HISTORY): text}, [_key(HISTORY)])
         assert "glimepiride" in result.sections[_key(HISTORY)]
-        coverage = check_coverage(plan, result.sections, {_key(HISTORY): cited_labels(text)}, checked_keys=[_key(HISTORY)])
-        assert any("glimepiride" in gap.detail and "2026-07-14" in gap.detail for gap in coverage.gaps)
+        coverage = check_coverage(
+            plan, result.sections, {_key(HISTORY): cited_labels(text)}, checked_keys=[_key(HISTORY)]
+        )
+        assert any(
+            "glimepiride" in gap.detail and "2026-07-14" in gap.detail for gap in coverage.gaps
+        )
 
     def test_a_restart_off_the_register_stays_and_raises_nothing(self) -> None:
         text = "Restart glimepiride 1 mg with breakfast [S4 E1]."
@@ -233,14 +274,21 @@ class TestAc8Today:
 
 class TestAc8bPlannedStop:
     @pytest.mark.parametrize("entry", [PANTOPRAZOLE_DUE, PANTOPRAZOLE_UNDATED])
-    def test_the_line_stays_and_a_gap_is_raised_without_removing(self, entry: StoppedMedication) -> None:
+    def test_the_line_stays_and_a_gap_is_raised_without_removing(
+        self, entry: StoppedMedication
+    ) -> None:
         plan = _gen(entry)
         text = "Continue Tab Pantoprazole 40 mg OD before breakfast."
         result = postprocess_note(plan, {_key(PLAN): text}, [_key(PLAN)])
         assert result.sections[_key(PLAN)] == text
         assert not result.gaps
-        coverage = check_coverage(plan, result.sections, {_key(PLAN): []}, checked_keys=[_key(PLAN)])
-        assert any("pantoprazole" in gap.detail and "planned to stop" in gap.detail for gap in coverage.gaps)
+        coverage = check_coverage(
+            plan, result.sections, {_key(PLAN): []}, checked_keys=[_key(PLAN)]
+        )
+        assert any(
+            "pantoprazole" in gap.detail and "planned to stop" in gap.detail
+            for gap in coverage.gaps
+        )
 
     def test_a_planned_stop_not_yet_due_is_not_on_the_register_and_nothing_happens(self) -> None:
         text = "Continue Tab Pantoprazole 40 mg OD before breakfast for 2 more weeks then stop."
@@ -263,7 +311,9 @@ class TestAc8dOtherRoute:
         assert result.sections[_key(PLAN)] == text
         assert not result.gaps
 
-    @pytest.mark.parametrize("text", ["Continue oral iron twice daily.", "Continue iron tablets twice daily."])
+    @pytest.mark.parametrize(
+        "text", ["Continue oral iron twice daily.", "Continue iron tablets twice daily."]
+    )
     def test_oral_iron_still_is(self, text: str) -> None:
         result = _run(PLAN, text, ORAL_IRON, FERROUS)
         assert "iron" not in result.sections[_key(PLAN)]
@@ -271,7 +321,11 @@ class TestAc8dOtherRoute:
 
     @pytest.mark.parametrize(
         "text",
-        ["Iron deficiency anaemia on follow-up.", "Repeat iron studies in 2 months.", "Dietary iron-rich foods advised."],
+        [
+            "Iron deficiency anaemia on follow-up.",
+            "Repeat iron studies in 2 months.",
+            "Dietary iron-rich foods advised.",
+        ],
     )
     def test_the_word_iron_in_a_lab_or_a_diagnosis_is_no_drug(self, text: str) -> None:
         result = _run(PLAN, text, ORAL_IRON)
@@ -306,15 +360,25 @@ class TestAc9History:
         assert not result.gaps
 
     def test_a_bare_dose_in_a_history_section_is_no_claim_it_is_current(self) -> None:
-        assert not stated_as_current("Metformin 1000 mg BD, Glimepiride 2 mg OD.", GLIMEPIRIDE, history_section=True)
-        assert stated_as_current("Metformin 1000 mg BD, Glimepiride 2 mg OD.", GLIMEPIRIDE, history_section=False)
+        assert not stated_as_current(
+            "Metformin 1000 mg BD, Glimepiride 2 mg OD.", GLIMEPIRIDE, history_section=True
+        )
+        assert stated_as_current(
+            "Metformin 1000 mg BD, Glimepiride 2 mg OD.", GLIMEPIRIDE, history_section=False
+        )
 
 
 class TestWire:
     def test_the_field_parses_off_the_wire_and_is_optional(self) -> None:
         assert _plan([TRANSCRIPT], TITLES).stopped_medications is None
         parsed = StoppedMedication.model_validate(
-            {"drug": "x", "route": None, "stoppedOn": None, "sourceDate": "2026-01-01", "status": "stop_planned"}
+            {
+                "drug": "x",
+                "route": None,
+                "stoppedOn": None,
+                "sourceDate": "2026-01-01",
+                "status": "stop_planned",
+            }
         )
         assert parsed.source_date == "2026-01-01"
 
@@ -343,4 +407,7 @@ class TestExecutorGuardsWhatIsStored:
         assert "limepiride" not in plan_part
         assert "Metformin 1000 mg BD" in plan_part
         assert "STOP Tab Glimepiride" in stored
-        assert any("glimepiride" in gap.detail and "2026-07-14" in gap.detail for gap in execution.coverage.gaps)
+        assert any(
+            "glimepiride" in gap.detail and "2026-07-14" in gap.detail
+            for gap in execution.coverage.gaps
+        )
