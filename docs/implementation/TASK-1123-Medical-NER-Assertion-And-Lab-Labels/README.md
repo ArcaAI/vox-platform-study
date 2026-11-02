@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | bugfix |
 | Tier | Major. Risk flags: public API (agent-run output changes), config tier (model-row taxonomy), crosses gateway, harness and `apps/nlp` |
 | Priority | P1. A denied symptom reads as present on every agent run. Notes do not read this field today, so this does not directly cause note errors (see Current State) |
@@ -14,7 +14,7 @@
 ## Summary
 The agent-run route never sends the clinical taxonomy to `apps/nlp`, so the assertion pass is skipped and every entity keeps the schema default PRESENT. The workflow `core.agent` NER node has the same gap.
 We will forward the taxonomy from the model row, measure the rule engine on a labelled set, and add config-driven LAB_VALUE validation.
-Status: not started. Next step: owner decides OD-1 to OD-3 and OD-6.
+Status: Review. Forwarding, "not checked" visibility and the validator are built. AC-8 lab precision and recall and AC-12's rate are NOT met with rules (measured below). Next step: orchestrator reseeds and regenerates artifacts; owner reads the numbers against OD-4.
 
 ## Findings covered
 | ID | Severity | Finding text | Evidence |
@@ -162,7 +162,77 @@ TL-1: label at least 300 mentions across 11 departments, including every denied 
 **Re-verify on the cluster:** `E2E/scripts/15-ner-direct.mjs` on `uat-medical-ner`, compared to `results/15-ner-direct.json`, then repeat the §E hand count. Needs no model load. The reference set may need a re-sync so tenant agents see the row: confirm.
 
 ## Implementation Summary
-Not started.
+- **Agent route and workflow NER node** forward `AiModel._metadata.clinicalTaxonomy` from the resolved primary row, and ask for label validation (`apply_label_validators`) only when the row has a taxonomy. The harness model gained `metaData`.
+- **OD-3:** `apps/nlp` returns `assertion_computed`, true only when the pass ran over a configured lexicon. When false the gateway and the workflow node omit `assertion` from each entity. The sync and draft responses add `assertionComputed`. The console shows "Not checked".
+- **Assertion rules (all on the row, absent means off):** `terminators`, `postTriggers` (directly after the mention), `question` (answer speakers, answer phrases by status, `unanswered`). An answer that repeats the mention decides for that mention; otherwise the answer's opening phrase; otherwise `unanswered`.
+- **Label validator:** `labelValidators` on the row. Rejected spans move to `rejected_entities` / `rejectedEntities`, never dropped unseen. Other NER planes do not ask, so they keep raw spans (OD-1).
+
+**Deviation from the plan:** the validator lives in `apps/nlp/src/nlp/services/label_validator.py`, not in TypeScript beside `entity-hygiene.ts`. Reason: the agent route (TS) and the workflow node (Python) both need it, the plan's AC-8 scorer is Python, and `apps/nlp` is already the taxonomy executor. One implementation, no parity fixture. The AC-7 and AC-9 tests moved with it to `apps/nlp/tests/test_label_validators_task1123.py`.
+
+**Labelled set (TL-1):** `apps/nlp/tests/eval/fixtures/ner_gold_task1123.json`: 716 recorded model spans (MEDICATION, LAB_VALUE, SIGN_SYMPTOM, DISEASE_DISORDER) across 11 departments from `15-ner-direct.json`. Two independent model readers labelled blind, before any rules were tuned: assertion agreement 681/716, kappa 0.93; 35 disagreements adjudicated by the lane author and kept in the fixture. **Not checked by a human reader; TL-1's human check is NOT RUN.** Only the spans the model emitted are scored, so this does not measure missed mentions. Rules were tuned on 5 departments (`dev`: GEN, HEME, NEPH, SURG, RHEUM) and frozen before 6 `heldout` departments were scored once. Rules were not retuned after that: the held-out errors below were read only after freezing. Assertion scoring excludes LAB_VALUE spans and mentions labelled OTHER.
+
+| Measure (ticket threshold) | Before | dev | **held-out** | **all** | |
+|---|---|---|---|---|---|
+| ABSENT recall (0.90) | 0.23 dev, seed lexicon alone | 0.935 | **0.910** | **0.922** | met |
+| ABSENT precision (0.85) | 0.97 dev | 0.949 | **0.922** | **0.934** | met |
+| Denied/stopped drugs not PRESENT (0.90) | 0.06 dev | 0.879 | **0.783** | **0.839** | **NOT met** |
+| LAB_VALUE precision, strict (0.85) | 0.263 all | 0.889 | **0.467** | **0.697** | **NOT met** |
+| LAB_VALUE precision, vitals counted | 0.46 all | 1.00 | 0.467 | 0.758 | info |
+| Gold lab spans kept (0.90) | 1.00 | 0.941 | **0.778** | **0.885** | **NOT met** |
+| MEDICATION precision (0.90) | 0.846 all | 0.984 | 0.857 | **0.920** | met on all; not on held-out |
+| Gold drug spans kept (1.00) | 1.00 | 1.00 | 1.00 | **1.00** | met |
+
+ABSENT per label, all (recall / precision): MEDICATION 0.868 / 0.971, SIGN_SYMPTOM 0.912 / 0.912, DISEASE_DISORDER 0.984 / 0.984.
+
+The gap between dev and held-out on LAB_VALUE is real: a bare result word ("normal") passes AC-7's rule with no lab nearby (BREN, DIET), and small numbers near a lab cue pass. Tightening needs a rule AC-7 does not state; a model-side fix is OD-4. The AC-12 misses are past-use statements with no trigger ("minoxidil lotion", "amlodipine", "Diclofenac"). The AC-8 and AC-12 eval tests pin the measured floor so it cannot fall; they state plainly that the ticket threshold is not met, and a passing floor test is not meeting the criterion. The thresholds were not lowered.
+
+Enrichment timing (linker + assertion + vitals, this laptop, per run over 11 transcripts × 5): p95 2.02 ms, median 1.27 ms, first-call build 0.13 ms.
+
+**Acceptance**
+| AC | Result |
+|---|---|
+| 1 | Met (unit) |
+| 2 | Met (unit): no taxonomy sent, `assertion` absent, `assertionComputed: false` |
+| 3 | Met (unit) |
+| 4 | Met on the rule engine with the seeded lexicon; cluster run NOT RUN |
+| 5 | Met on all and held-out (table) |
+| 6 | Met (unit) |
+| 7 | Met (unit, both directions) |
+| 8 | **Partly.** Lab precision 0.697 and lab recall 0.885 NOT met. Medication precision 0.92 and drug recall 1.00 met on all; medication 0.857 on held-out |
+| 9 | Met (unit): no rules returns the same response object |
+| 10 | Met locally for the enrichment passes; before/after on the cluster NOT RUN (needs the cluster and a model) |
+| 11 | Met on the set: codes and vitals mapped, no code on a wrong-label span. Additive change documented here |
+| 12 | Quoted examples met (unit). Rate 0.839 **NOT met** (threshold 0.90; 56 mentions) |
+| 13 | Met (unit), terminators from the row |
+
+**Limits to know**
+- All text is synthetic and has speaker labels and punctuation. The question rule needs a line break plus a configured speaker, so unlabelled live ASR text gets `unanswered`, not the answer.
+- `POST /agents/:slug/runs` then `/result` returns `output` only, so `assertionComputed` and `rejectedEntities` reach the sync route and the draft test, not a run result (`vitals` has the same gap today). On a run, an absent `assertion` is the "not checked" signal.
+- In windowed long text each window classifies alone, so a question at a window edge may not see its answer.
+- `HYPOTHETICAL` now also means "asked, not answered"; the closed vocabulary did not change (OD-5).
+- The scorer replays recorded spans; it does not run the model.
+
+**Files**
+- NLP: `apps/nlp/src/nlp/services/assertion.py`, `services/label_validator.py` (new), `services/token_classifier.py`, `services/ner_windowing.py`, `schemas/clinical_taxonomy.py`, `schemas/classification.py`, `api/v1/rest/classify.py`
+- Harness: `apps/harness/src/harness/temporal/interpreter/nodes/core.py`, `temporal/interpreter/models.py`, `services/nlp_client.py`
+- Gateway: `packages/applications/src/services/agent/agent-invocation.service.ts`, `agent-draft-test.service.ts`, `dto/agent-test-ack.response.ts`, `apps/api/src/modules/agent/agent.controller.ts`
+- Seed: `packages/database/src/prisma/db_main/seed/ai-models/nlp.ts`, `shared.ts`
+- Console: `apps/admin-console/src/features/agents/components/task-panels/ner-panel.tsx`, `api.ts`
+- Tests: `apps/nlp/tests/test_assertion.py`, `test_label_validators_task1123.py`, `clinical_taxonomy_fixture.py`, `test_task1047_ner_windowing.py` (shape expectation gained the two new fields), `eval/*`; `apps/harness/.../temporal/test_core_agent_ner_task1123.py`, `services/test_nlp_client.py`; `agent-invocation.ner.task1123.test.ts`, `agent-invocation.ner.task1114.test.ts` (wire fixtures now say the pass ran, because OD-3 hides `assertion` otherwise), `agent.controller.ner-metrics.task1114.test.ts`, `ai-model-registry-seed.test.ts`, `ner-panel.task1114.test.tsx`
+
+**Gate evidence (stage ②)**
+- RED, assertion: `8 failed, 12 passed` (`test_assertion.py`). RED, gateway: `Tests 5 failed | 1 passed` (`agent-invocation.ner.task1123`). RED, harness: `3 failed` (`test_core_agent_ner_task1123`). RED, validator: `ModuleNotFoundError: No module named 'nlp.services.label_validator'`.
+- GREEN, TS related: `Test Files 1409 passed (1409)`, `Tests 18192 passed | 3 skipped (18195)`. An earlier run had 142 failing files because `@arcaai/async-contract` and `@arcaai/room` were not built in this worktree; building them cleared that. It also caught two outdated expectations in `agent-invocation.ner.task1114.test.ts`, updated (see Files).
+- GREEN, Python: `apps/nlp` related `495 passed`; `apps/harness` related `312 passed`. Ruff clean on the touched files.
+- Typecheck clean: `@arcaai/applications`, `@arcaai/database`, `apps/api`. `apps/admin-console`: NOT clean as a whole because `@arcaai/ui` is unbuilt in this worktree (TS2307, not caused here); no error in the touched files. ESLint: 0 errors.
+- NOT RUN: Playwright e2e and `pnpm nlp:test` / `harness:test` full suites (lane boundary), cluster re-verify, console runtime check (no services started).
+
+**Orchestrator follow-ups**
+- Seed: `medical-ner` row changed (`nlp.ts`). A reseed alone does not update a seeded stack; it needs an admin edit or re-sync. Until the row changes, forwarding runs the OLD lexicon (ABSENT recall 0.23 on dev).
+- Deploy `apps/nlp` with or before the gateway: an old `apps/nlp` sends no `assertion_computed`, so the gateway hides `assertion` (safe, but "not checked").
+- Generated artifacts: `pnpm api:build && pnpm api:route-manifest && pnpm api:openapi && pnpm api:portal && pnpm --filter @arcaai/vox-node gen:admin` (the draft-test DTO changed).
+- Cluster re-verify: `E2E/scripts/15-ner-direct.mjs` plus the §E hand count, and AC-10 before/after. NOT RUN.
+- A human reader should check the labelled set (TL-1).
 
 ## Change History
 | Date | Change |
@@ -170,3 +240,4 @@ Not started.
 | 2026-11-02 | Ticket created from TASK-1118 findings. |
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 no, separate validator. OD-2 yes. OD-3 absent or marked. OD-4 not now. OD-5 not now. OD-6 platform-only for this ticket. |
+| 2026-11-02 | Lane built forwarding, OD-3 visibility, row-driven assertion rules and the validator; measured on the labelled set. AC-8 lab metrics and AC-12 rate not met; thresholds unchanged. Validator placed in `apps/nlp` instead of TypeScript (see Implementation Summary). |

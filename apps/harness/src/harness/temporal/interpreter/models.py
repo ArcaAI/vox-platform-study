@@ -727,6 +727,9 @@ class ResolvedAgentModel(BaseModel):
     #: ONLY source of the ``provider_locality`` stamp sent to ``apps/text``. Absent on a resolve
     #: answer that does not carry it, in which case no stamp is sent and text decides.
     deployment_kind: str | None = Field(default=None, alias="deploymentKind")
+    #: The row's `_metadata`, when the resolve answer carries it; a NER node reads
+    #: `clinicalTaxonomy` from here.
+    meta_data: dict[str, Any] | None = Field(default=None, alias="metaData")
 
 
 class ResolvedPromptFragment(BaseModel):

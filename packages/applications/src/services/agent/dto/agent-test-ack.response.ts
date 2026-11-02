@@ -66,7 +66,7 @@ export class AgentTestCompositionResponse {
  */
 /**
  * TASK-1114 OD-9 — the task-shaped result of a NON-TEXT draft test (frozen W1 shape), one of:
- *  - `{ kind: 'ner', entities, vitals, metrics }`
+ *  - `{ kind: 'ner', entities, vitals, assertionComputed, rejectedEntities?, metrics }`
  *  - `{ kind: 'tts', mediaId, url, expiresAt, format, sampleRate, durationMs, metrics }`
  *  - `{ kind: 'stt', jobId }` — the client polls the job, then reads its admin detail.
  */
@@ -76,6 +76,12 @@ export class AgentTestTaskResultResponse {
   entities?: unknown[];
   @ApiPropertyOptional({ type: [Object], nullable: true, description: 'NER — extracted vitals `{ name, value, unit? }`.' })
   vitals?: Array<{ name: string; value: number; unit?: string }> | null;
+
+  @ApiPropertyOptional({ description: 'NER — whether the assertion pass ran. `false` means no entity carries `assertion`.' })
+  assertionComputed?: boolean;
+
+  @ApiPropertyOptional({ type: [Object], description: "NER — spans the model row's label validators removed from `entities`." })
+  rejectedEntities?: unknown[];
   @ApiPropertyOptional({ type: Object, description: 'NER — run metrics; TTS — the synthesis telemetry.' })
   metrics?: Record<string, unknown>;
   @ApiPropertyOptional({ description: 'TTS — the stored synthesis' }) mediaId?: string;

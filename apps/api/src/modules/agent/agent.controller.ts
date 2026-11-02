@@ -186,6 +186,10 @@ export interface AgentNerInvocationResponse {
   usage: null;
   /** TASK-1114 OD-12 — apps/nlp's deterministically extracted vitals; `null` when none were found. */
   vitals?: Array<{ name: string; value: number; unit?: string }> | null;
+  /** TASK-1123 OD-3 — `false` means the assertion pass did not run and no entity carries `assertion`. */
+  assertionComputed?: boolean;
+  /** TASK-1123 — spans the model row's label validators removed from `output.entities`; omitted when none. */
+  rejectedEntities?: AgentNerEntity[];
   /** TASK-1114 OD-12 — the NER run metrics (wall clock, inference time, device, characters, model version). */
   metrics?: RunMetricsResponse;
 }
@@ -450,7 +454,14 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
           throw error;
         }
         ledger({ status: 'COMPLETED', output: payload.output as unknown as Record<string, unknown> });
-        return { kind: 'ner', entities: payload.output.entities, vitals: payload.vitals ?? null, metrics: { ...(payload.metrics ?? {}) } };
+        return {
+          kind: 'ner',
+          entities: payload.output.entities,
+          vitals: payload.vitals ?? null,
+          assertionComputed: payload.assertionComputed === true,
+          ...(payload.rejectedEntities ? { rejectedEntities: payload.rejectedEntities } : {}),
+          metrics: { ...(payload.metrics ?? {}) },
+        };
       }
       case AgentTask.TEXT_TO_SPEECH: {
         const { delivery: _delivery, ...speechInput } = body as unknown as AgentSpeechBody;
@@ -1029,6 +1040,8 @@ export class AgentController implements OnModuleInit, DraftTaskRunner {
       // TASK-1114 OD-12 / AC-16 — additive. The same shape `nerRunMetrics` builds in applications;
       // spelled out here so this route does not depend on a helper newer than the built package.
       vitals: result.vitals ?? null,
+      assertionComputed: result.assertionComputed === true,
+      ...(result.rejectedEntities?.length ? { rejectedEntities: result.rejectedEntities } : {}),
       metrics: {
         latencyMs: result.totalMs ?? null,
         ttftMs: null,

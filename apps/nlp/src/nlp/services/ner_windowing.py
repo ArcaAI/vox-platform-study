@@ -196,4 +196,5 @@ async def classify_tokens_windowed(
         vitals=merge_vitals([r.vitals for r in responses]),
         inference_ms=sum(r.inference_ms for r in responses),
         device=first.device,
+        assertion_computed=all(r.assertion_computed for r in responses),
     )

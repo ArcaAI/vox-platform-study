@@ -296,7 +296,31 @@ export type ClinicalTaxonomy = {
   /** ConText/NegEx pre-trigger lexicon, keyed by the AssertionStatus it implies. */
   assertion?: {
     triggers?: Record<string, string[]>;
+    /** Words or punctuation that end a trigger's scope inside a sentence ("No fever but a cough"). */
+    terminators?: string[];
+    /** Phrases that apply only directly after the mention ("Itching no."), keyed by AssertionStatus. */
+    postTriggers?: Record<string, string[]>;
+    /** A mention inside a question takes its status from the answer turn. */
+    question?: {
+      marker?: string;
+      answerSpeakers?: string[];
+      answers?: Record<string, string[]>;
+      unanswered?: string;
+    };
   };
+  /** Per-label span rules, applied only when a caller asks (`apply_label_validators`). */
+  labelValidators?: Record<
+    string,
+    {
+      acceptDigits?: boolean;
+      resultWords?: string[];
+      cues?: string[];
+      cueWindowChars?: number;
+      rejectSpans?: string[];
+      rejectTerms?: string[];
+      rejectCues?: string[];
+    }
+  >;
 };
 
 /**

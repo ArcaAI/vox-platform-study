@@ -303,6 +303,16 @@ describe('the platform model catalogue (36 SYSTEM rows)', () => {
     expect(bySlug('sarvam-bulbul')?.metaData?.voices?.length).toBe(2);
   });
 
+  it('TASK-1123 — the medical-ner row carries the assertion scope rules and label validators', () => {
+    const taxonomy = bySlug('medical-ner')?.metaData?.clinicalTaxonomy;
+    expect(taxonomy?.tokenClassifier?.assertionEnabled).toBe(true);
+    expect(taxonomy?.assertion?.terminators).toContain('?');
+    expect(taxonomy?.assertion?.question?.answers?.ABSENT).toContain('no');
+    expect(taxonomy?.assertion?.question?.unanswered).toBe('HYPOTHETICAL');
+    expect(taxonomy?.labelValidators?.LAB_VALUE?.acceptDigits).toBe(true);
+    expect(taxonomy?.labelValidators?.MEDICATION?.rejectSpans).toContain('rice');
+  });
+
   it('gives every whisper.cpp row the decode geometry that used to be a platform key (TASK-880)', () => {
     // `stt.whisperCpp.maxAudioSeconds` and `stt.streaming.partialWindowS` applied ONE
     // number to every engine on the box. They are model facts — so they ride the row and
