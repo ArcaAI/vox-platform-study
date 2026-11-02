@@ -12,7 +12,7 @@ safe thing to write, and they run on the note as it is stored, after every write
 * A treatment course: "pylori eradications … 14 days".
 
 The note may spell a drug otherwise than ASR did (ASR "elmisartan", note "telmisartan"), so a name matches
-by similarity. Questions and conditions are not changes.
+by similarity, as close as ``consultation.note.clinicalGuards`` says. Questions and conditions are not changes.
 
 :func:`reads_as_garbled` is for the ledger's write-back: a medication line whose number has no unit and
 no frequency, a number with a leading zero, or a line that stops on a function word, is not a dose anyone
@@ -81,10 +81,6 @@ _COURSE = re.compile(
     r"[^.?;]{0,40}?\b(?P<count>\d+)\s*(?P<unit>day|week)s?\b"
 )
 _COURSE_NOTE = re.compile(r"\b(?:eradicat\w*|regimen|therapy|course)\b", re.IGNORECASE)
-#: How alike a note's word and a transcript's must be to name one thing. ASR drops a letter ("elmisartan"
-#: for telmisartan, "tool" for stool); a much lower bar would match two different drugs.
-_SAME_NAME = 0.84
-
 _KEY_GAP = re.compile(
     r"\bthe transcript (?:states|says)\b[^\n]*(?:check before signing\.)$",
 )
@@ -94,12 +90,20 @@ def is_key_change_gap(gap: CoverageGap) -> bool:
     return gap.kind == "ungrounded" and bool(_KEY_GAP.search(gap.detail))
 
 
-def _same(word: str, name: str) -> bool:
+def _same(word: str, name: str, ratio: float | None) -> bool:
+    """One thing, by spelling. ASR drops a letter ("elmisartan" for telmisartan, "tool" for stool), so how
+    alike two words may be is configuration; with none, only the same word or stem is a match, so a change
+    the note may hold is still raised."""
     return (
         word == name
         or (min(len(word), len(name)) >= 3 and _stem(word) == _stem(name))
-        or SequenceMatcher(None, word, name).ratio() >= _SAME_NAME
+        or (ratio is not None and SequenceMatcher(None, word, name).ratio() >= ratio)
     )
+
+
+def _name_ratio(plan: NotePlanV1) -> float | None:
+    guards = plan.clinical_guards
+    return guards.key_changes.same_name_ratio if guards is not None else None
 
 
 def _words(text: str) -> list[str]:
@@ -162,6 +166,7 @@ def _dose_change_gaps(
     lines: Sequence[tuple[str, str]],
 ) -> list[CoverageGap]:
     gaps: list[CoverageGap] = []
+    ratio = _name_ratio(plan)
     seen: set[tuple[str, str]] = set()
     current = [s for key in homes for s in _current_sentences(sections.get(key, ""))]
     for label, text in lines:
@@ -174,7 +179,8 @@ def _dose_change_gaps(
                     continue
                 seen.add((drug, new))
                 if any(
-                    _dose_in(s.plain, new) and any(_same(w, drug) for w in s.words) for s in current
+                    _dose_in(s.plain, new) and any(_same(w, drug, ratio) for w in s.words)
+                    for s in current
                 ):
                     continue
                 old_unit = m.group("old_unit") or m.group("unit")
@@ -199,6 +205,7 @@ def _not_increased_gaps(
     lines: Sequence[tuple[str, str]],
 ) -> list[CoverageGap]:
     gaps: list[CoverageGap] = []
+    ratio = _name_ratio(plan)
     seen: set[str] = set()
     for label, text in lines:
         for m in _NOT_INCREASED.finditer(text):
@@ -208,7 +215,9 @@ def _not_increased_gaps(
             seen.add(drug)
             for key in keys:
                 for s in _current_sentences(sections.get(key, "")):
-                    if not any(_same(w, drug) for w in s.words) or _NOTE_NEGATED.search(s.plain):
+                    if not any(_same(w, drug, ratio) for w in s.words) or _NOTE_NEGATED.search(
+                        s.plain
+                    ):
                         continue
                     if _NOTE_CHANGED.search(s.plain):
                         gaps.append(
@@ -267,13 +276,14 @@ def _result_gaps(
     current = [s for key in keys for s in _current_sentences(sections.get(key, ""))]
     seen: list[tuple[list[str], str]] = []
     gaps: list[CoverageGap] = []
+    ratio = _name_ratio(plan)
     for label, text in lines:
         for test, outcome in _results_in(text):
             if any(o == outcome and set(test) <= set(words) for words, o in seen):
                 continue
             seen.append((test, outcome))
             if any(
-                outcome in s.plain and all(any(_same(w, t) for w in s.words) for t in test)
+                outcome in s.plain and all(any(_same(w, t, ratio) for w in s.words) for t in test)
                 for s in current
             ):
                 continue

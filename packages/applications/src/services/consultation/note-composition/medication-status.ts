@@ -1,3 +1,4 @@
+import type { NoteClinicalGuards } from '../../settings-registry/descriptors/consultation-note-composition.descriptors';
 import { previousVisitRecords, sameDayPrequelRecords } from './prompt-hygiene';
 
 /**
@@ -6,8 +7,8 @@ import { previousVisitRecords, sameDayPrequelRecords } from './prompt-hygiene';
  * Earlier notes are free text with no structured drug status, so the register reads their wording. A
  * "drug" is a word the records themselves bind to a dose or to a dosage form ("Tab Glimepiride",
  * "diclofenac 50 mg", "oral iron"); there is no drug lexicon, so "stopped smoking" or "the earlier label
- * is withdrawn" name nothing. The stop vocabulary below is the grammar of the wording, like the note
- * post-pass's, not a setting.
+ * is withdrawn" name nothing. The words that stop a drug and the words that are no drug are configuration
+ * (`consultation.note.clinicalGuards`); with none, the register is empty. What surrounds them is grammar.
  *
  * Reading: records oldest first, sentence by sentence (what a record says of its own past is not a current
  * statement when it dates a start: "In 2024 … flunarizine started").
@@ -18,6 +19,8 @@ import { previousVisitRecords, sameDayPrequelRecords } from './prompt-hygiene';
  *  - A later record that states the drug as current clears it.
  *  - Today's transcript clears it only by a clinician's act: restart, resume, start, continue, prescribe.
  *    A question, a refusal ("I am not restarting") or a patient still taking it is no restart.
+ *  - A stop with a condition ("Stop allopurinol if rash develops") is none, and a stop with an end or around
+ *    a procedure ("Hold metformin for 48 hours", "Stop aspirin 5 days before colonoscopy") is a pause.
  *  - A planned stop ("for 2 more weeks then stop") is no entry until its time has passed, then
  *    `stop_planned`: the record planned it, nothing says it happened. A date that cannot be worked out
  *    is `stop_planned` with `stoppedOn: null`.
@@ -47,11 +50,16 @@ export interface DatedRecord {
   text: string;
 }
 
+/** `consultation.note.clinicalGuards`' `medication` words. */
+export type MedicationStatusVocabulary = NoteClinicalGuards['medication'];
+
 export interface MedicationStatusInput {
   records: readonly DatedRecord[];
   /** Today's transcript lines, oldest first. */
   todayLines: readonly string[];
   consultationDay: string | null;
+  /** The configured words. Absent: nothing can be read as a stop, so the register is empty and the note keeps its text. */
+  vocabulary: MedicationStatusVocabulary | null | undefined;
 }
 
 /**
@@ -112,16 +120,6 @@ function addDays(day: string, days: number): string {
 
 // The words -------------------------------------------------------------------------------------
 
-/** Words a dose or a form follows that are no drug (the harness's `coverage._NOT_A_DRUG`, and the same kind). */
-const NOT_A_DRUG: ReadonlySet<string> = new Set(
-  (
-    'from with dose doses dosage about around total only daily then than once twice take takes taking took given give start started starting ' +
-    'increase increased increasing reduce reduced reducing decrease decreased continue continued continuing stop stopped each every plus also ' +
-    'into upto over under least most more less night morning evening bedtime tablet tablets capsule capsules injection units unit approximately ' +
-    'nearly just same current currently dosed back down high low further additional extra maximum minimum usual regular oral intravenous topical ' +
-    'advised added adding after before when while this that these those weight salt sugar water fluid fluids glucose day days week weeks month months year years'
-  ).split(' '),
-);
 const FORM_WORD = 'tabs?|tablets?|caps?|capsules?|inj|injections?|syp|syrups?|oral|iv|intravenous|infusion|topical';
 const DOSE_UNIT = '(?:mg|mcg|microgram|micrograms|g|iu|units?|ml)';
 const FORM_LED = new RegExp(`\\b(?:${FORM_WORD})\\.?\\s+([a-z][a-z-]{3,})`, 'gi');
@@ -130,10 +128,15 @@ const DOSE_LED = new RegExp(
   'gi',
 );
 
-/** Every drug word the records bind to a dose or a form; a two-word name beside its head word. */
-export function drugVocabulary(records: readonly DatedRecord[]): Set<string> {
+/**
+ * Every drug word the records bind to a dose or a form; a two-word name beside its head word. With no
+ * configured words none is read, so nothing is taken for a drug.
+ */
+export function drugVocabulary(records: readonly DatedRecord[], words: MedicationStatusVocabulary | null | undefined): Set<string> {
   const vocabulary = new Set<string>();
-  const usable = (word: string | undefined): word is string => !!word && !NOT_A_DRUG.has(word) && !/(?:ed|ing)$/.test(word);
+  if (!words) return vocabulary;
+  const notADrug = new Set(words.notADrugWords.map((word) => word.toLowerCase()));
+  const usable = (word: string | undefined): word is string => !!word && !notADrug.has(word) && !/(?:ed|ing)$/.test(word);
   for (const { text } of records) {
     for (const m of text.matchAll(FORM_LED)) if (usable(m[1]?.toLowerCase())) vocabulary.add(m[1]!.toLowerCase());
     for (const m of text.matchAll(DOSE_LED)) {
@@ -202,16 +205,27 @@ function splitSentences(text: string): string[] {
 
 // Stop statements --------------------------------------------------------------------------------
 
-const STOP_WORD =
-  /\b(?:stop|stops|stopped|stopping|discontinue|discontinues|discontinued|discontinuing|withdraw|withdraws|withdrawn|withdrew|withdrawing|cease|ceases|ceased|ceasing|hold|holds|held|holding|off)\b/gi;
+function stopWordPattern(vocabulary: MedicationStatusVocabulary): RegExp {
+  const alternatives = vocabulary.stopWords.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  return new RegExp(`\\b(?:${alternatives})\\b`, 'gi');
+}
 /** What stands right before a stop word and takes the stop back: negated, conditional, or only talked about. */
 const NOT_A_STOP_BEFORE =
   /(?:\b(?:not|never|without|if|unless|whether|about|before|after|upon|when|may|might|could|can|should|would|consider|considering|considered|thinking of|wants? to|wanted to|plan to|plans to|planning to|to be reviewed for)|n't)\s+(?:to\s+)?(?:be\s+)?(?:\w+\s+)?$/i;
-const NOT_A_STOP_AFTER = /^\s*(?:if|when|unless|once|only if)\b/i;
-/** A hold with an end is a pause, not a stop. */
+const NOT_A_STOP_AFTER = /^\s*(?:if|when|unless|once|only if|in case|should)\b/i;
+/** A condition leading the stop's own clause: "If rash develops, stop allopurinol". */
+const CONDITION_LEADS = /\b(?:if|unless|in case|should)\b[^.;]*,\s*$/i;
+/** The same after the drug: "Stop allopurinol 100 mg immediately if rash develops", never "Stop aspirin, start X if …". */
+const CONDITION_AFTER_OBJECT =
+  /^(?:\s+\d[\d,.]*\s*[a-z]*)?(?:\s+(?!and\b|then\b|start\b|add\b)\w+){0,2}?\s*,?\s*(?:if|when|unless|once|only if|in case|should)\b/i;
+/** A hold with an end is a pause, not a stop. So is an imperative stop with one. */
 const HOLD_WORD = /^(?:hold|holds|held|holding)$/i;
+const PAUSABLE_WORD = /^(?:stop|stopping|hold|holds|held|holding)$/i;
 const HOLD_ENDS =
   /^\s*(?:for\s+)?(?:\w+\s+)?(?:\d+|one|two|three|four|five|six|seven|ten)\s*(?:more\s+)?(?:days?|weeks?|doses?)\b|^\s*(?:until|till)\b/i;
+/** Hours, or a time around a procedure, are a pause whatever the word: "Stop aspirin 5 days before colonoscopy". */
+const PAUSE_AFTER =
+  /^\s*(?:for\s+)?(?:\w+\s+)?(?:\d+|one|two|three|four|five|six|seven|ten|twelve)\s*(?:more\s+)?(?:hours?|hrs?)\b|^(?:\s+\d[\d,.]*\s*[a-z]*)?\s*(?:before|prior to|ahead of|during|around|while)\b/i;
 /** Who acted, standing between a drug and a stop word: the stop is not that drug's subject. */
 const OTHER_SUBJECT = /\b(?:he|she|they|patient|pt|wife|husband|son|daughter)\b/i;
 /** A stop word followed by its own non-drug object ("stopped smoking"): it names no earlier drug. */
@@ -330,10 +344,10 @@ function stoppedBy(sentence: string, word: RegExpExecArray, mentions: readonly M
 const NOT_CURRENT =
   /\b(?:not|no|never|without|avoid|avoiding|avoided|off|stopped|stopping|discontinued|withdrawn|held|contraindicated|intoleran\w*|allerg\w*|instead of|rather than|history of|h\/o|previously|formerly|earlier|prior|past|had been|was on|were on|took|taken|used to|failed|tried|if|whether|can|could|should|might|may|consider\w*|reconsider\w*|thought|asked|asks|ask|wants?|would|when|since|after|because)\b|n't\b/i;
 const CURRENT_VERB =
-  /\b(?:re-?start(?:ed|ing|s)?|resum(?:e|ed|ing|es)|re-?introduc(?:e|ed|ing|es)|continu(?:e|ed|es|ing)|start(?:ed|ing|s)?|began|begin|add(?:ed|ing|s)?|prescrib(?:e|ed|ing)|on|taking|takes|take|still on|give|given|giving)\b/gi;
+  /\b(?:re-?start(?:ed|ing|s)?|resum(?:e|ed|ing|es)|re-?introduc(?:e|ed|ing|es)|continu(?:e|ed|es|ing)|go(?:ing)? back (?:to|on)|start(?:ed|ing|s)?|began|begin|add(?:ed|ing|s)?|prescrib(?:e|ed|ing)|on|taking|takes|take|still on|give|given|giving)\b/gi;
 /** Today's clinician acting now: a past "started" in a transcript is someone retelling an earlier visit. */
 const TODAY_VERB =
-  /\b(?:re-?start(?:ed|ing|s)?|resum(?:e|ed|ing|es)|re-?introduc(?:e|ed|ing|es)|continu(?:e|es|ing)|start(?:ing|s)?|add(?:ing|s)?|prescrib(?:e|ing)|giving)\b/gi;
+  /\b(?:re-?start(?:ed|ing|s)?|resum(?:e|ed|ing|es)|re-?introduc(?:e|ed|ing|es)|continu(?:e|es|ing)|go(?:ing)? back (?:to|on)|start(?:ing|s)?|add(?:ing|s)?|prescrib(?:e|ing)|giving)\b/gi;
 /** A start a later note dates, retelling the past ("In 2024 … flunarizine started"): no current statement. */
 const DATED_START = /\b(?:19|20)\d{2}\b/;
 const RESTART_VERB = /^re-?(?:start|introduc)|^resum/i;
@@ -341,6 +355,10 @@ const CURRENT_AFTER =
   /^(?:\s+\d[\d,.]*\s*[a-z]*)?(?:\s+(?:once|twice|thrice)?\s*(?:daily|od|bd|tds|hs))?\s+(?:continued|restarted|resumed|started|added|ongoing)\b/i;
 const CURRENT_LIST_LEAD = /^\W*(?:\d+\.\s*)?(?:current\b|rx\b|medicines?\b|medications?\b|treatment\b)[^:]*:/i;
 const DOSED_AFTER = /^\s+\d[\d,.]*\s*(?:mg|mcg|g|iu|units?|ml)\b/i;
+/** A dosing grid, "Tab Metformin 1-0-1", states a drug as current as a dose does. */
+const GRID_AFTER = /^\s+\d+(?:\/\d+)?(?:\s*-\s*\d+(?:\/\d+)?){2,3}(?![\d-])/;
+const FORM_THEN_FREQUENCY = new RegExp(`\\b(?:${FORM_WORD})\\.?\\s+$`, 'i');
+const FREQUENCY_AFTER = /^\s+(?:od|bd|tds|tid|qid|hs|daily|once daily|twice daily)\b/i;
 
 /** The part of a sentence a mention sits in: commas, semicolons and parentheses bound it. */
 function partOf(sentence: string, mention: Mention): string {
@@ -367,31 +385,38 @@ function statesCurrent(sentence: string, mention: Mention, clinicianOnly: boolea
   }
   if (clinicianOnly) return false;
   if (CURRENT_LIST_LEAD.test(sentence)) return true;
-  return DOSED_AFTER.test(after);
+  return DOSED_AFTER.test(after) || GRID_AFTER.test(after) || (FORM_THEN_FREQUENCY.test(before) && FREQUENCY_AFTER.test(after));
 }
 
-function eventsIn(sentence: string, names: readonly string[], clinicianOnly: boolean): SentenceEvent[] {
+function eventsIn(sentence: string, names: readonly string[], clinicianOnly: boolean, stopWord: RegExp): SentenceEvent[] {
   const mentions = mentionsIn(sentence, names);
   if (mentions.length === 0) return [];
   const events: SentenceEvent[] = [];
   const stopped = new Set<Mention>();
-  for (const word of sentence.matchAll(STOP_WORD)) {
+  for (const word of sentence.matchAll(stopWord)) {
     const before = sentence.slice(0, word.index);
     const after = sentence.slice(word.index + word[0].length);
-    if (NOT_A_STOP_BEFORE.test(before) || NOT_A_STOP_AFTER.test(after)) {
-      // A negated or conditional stop leaves the drug it names alone: "Do not stop metformin 500 mg".
-      for (const mention of stoppedBy(sentence, word as RegExpExecArray, mentions)) stopped.add(mention);
-      continue;
-    }
     const acted = stoppedBy(sentence, word as RegExpExecArray, mentions);
     const wordEnd = word.index + word[0].length;
+    const object = acted.filter((mention) => mention.at >= wordEnd).pop();
+    const tail = object ? sentence.slice(object.end) : after;
+    if (
+      NOT_A_STOP_BEFORE.test(before) ||
+      CONDITION_LEADS.test(before) ||
+      NOT_A_STOP_AFTER.test(after) ||
+      (object && CONDITION_AFTER_OBJECT.test(tail))
+    ) {
+      // A negated or conditional stop leaves the drug it names alone: "Do not stop metformin 500 mg".
+      for (const mention of acted) stopped.add(mention);
+      continue;
+    }
     const restart = RESTART_AFTER.exec(after);
     // "held 5 days then restarted": the restart of THIS drug, never one a later drug's clause states or a refusal.
     const restarted =
       !!restart &&
       !mentions.some((item) => item.at >= wordEnd && item.at < wordEnd + restart.index && !acted.includes(item)) &&
       !NOT_CURRENT.test(after.slice(0, restart.index));
-    if (HOLD_WORD.test(word[0]) && HOLD_ENDS.test(after)) {
+    if ((HOLD_WORD.test(word[0]) && HOLD_ENDS.test(after)) || (PAUSABLE_WORD.test(word[0]) && HOLD_ENDS.test(tail)) || PAUSE_AFTER.test(tail)) {
       for (const mention of acted) {
         stopped.add(mention);
         if (restarted) events.push({ kind: 'restart', mention, route: routeOf(sentence, mention), at: wordEnd + restart.index });
@@ -443,18 +468,20 @@ function clearStates(states: Map<string, DrugState>, drug: string, route: Medica
  * The same drug named with and without a route in one record's stop keeps the route the record states.
  */
 export function stoppedMedicationRegister(input: MedicationStatusInput): StoppedMedication[] {
+  if (!input.vocabulary) return [];
+  const stopWord = stopWordPattern(input.vocabulary);
   const records = input.records
     .map((record, index) => ({ record, index }))
     .sort((a, b) => a.record.date.localeCompare(b.record.date) || a.index - b.index)
     .map(({ record }) => record);
-  const names = [...drugVocabulary(records)].sort((a, b) => b.length - a.length);
+  const names = [...drugVocabulary(records, input.vocabulary)].sort((a, b) => b.length - a.length);
   const states = new Map<string, DrugState>();
 
   for (const record of records) {
     // Within one record a plain mention is no restart: the note lists a drug and then stops it.
     const stoppedHere = new Set<string>();
     for (const sentence of splitSentences(record.text)) {
-      for (const event of eventsIn(sentence, names, false)) {
+      for (const event of eventsIn(sentence, names, false, stopWord)) {
         const { drug } = event.mention;
         if (event.kind === 'stop') {
           const route = event.route;
@@ -492,7 +519,7 @@ export function stoppedMedicationRegister(input: MedicationStatusInput): Stopped
 
   for (const line of input.todayLines) {
     for (const sentence of splitSentences(line)) {
-      for (const event of eventsIn(sentence, names, true)) {
+      for (const event of eventsIn(sentence, names, true, stopWord)) {
         if (event.kind === 'current') clearStates(states, event.mention.drug, event.route);
       }
     }

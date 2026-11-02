@@ -19,11 +19,12 @@ from harness.services.note_plan.executor import render_user_prefix
 from harness.services.note_plan.models import CoverageGap
 from harness.services.note_plan.postpass import postprocess_note
 from harness.services.note_plan.third_party import (
-    DEFAULT_VOCABULARY,
     ThirdPartyVocabulary,
+    _configured,
     third_party_out,
 )
-from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key, _plan
+from harness.tests.unit.note_plan.clinical_guards_fixture import _plan
+from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key
 
 ADVERSARIAL_LINES = [
     "Good morning. Tell me about your fever.",
@@ -67,6 +68,12 @@ ADVICE = "Treatment Advice"
 TITLES = [FAMILY, PAST, SOCIAL, EXPOSURES, ADVICE]
 
 
+def _defaults() -> ThirdPartyVocabulary:
+    configured = _configured(_plan([], TITLES))
+    assert configured is not None
+    return configured
+
+
 def _transcript(lines: list[str]) -> dict[str, str]:
     return {
         "key": "encounter_1",
@@ -84,7 +91,7 @@ def _guard(
     title: str = FAMILY,
     titles: list[str] = TITLES,
     extra: list[dict[str, str]] | None = None,
-    vocabulary: ThirdPartyVocabulary = DEFAULT_VOCABULARY,
+    vocabulary: ThirdPartyVocabulary | None = None,
 ) -> tuple[str, list[CoverageGap]]:
     plan = _plan([_transcript(lines), *(extra or [])], titles)
     sections = {_key(title): text}
@@ -514,13 +521,13 @@ class TestVocabularyIsAnInput:
         written = "Landlord has tuberculosis."
         text, _ = _guard(written)
         assert text == "Not discussed"
-        none = ThirdPartyVocabulary(**{**DEFAULT_VOCABULARY.__dict__, "non_relatives": ("friend",)})
+        none = ThirdPartyVocabulary(**{**_defaults().__dict__, "non_relatives": ("friend",)})
         assert _guard(written, vocabulary=none) == (written, [])
 
     def test_a_word_the_list_gains_fires(self) -> None:
         written = "Tenant has tuberculosis."
         assert _guard(written) == (written, [])
-        more = ThirdPartyVocabulary(**{**DEFAULT_VOCABULARY.__dict__, "non_relatives": ("tenant",)})
+        more = ThirdPartyVocabulary(**{**_defaults().__dict__, "non_relatives": ("tenant",)})
         assert _guard(written, vocabulary=more)[0] == "Not discussed"
 
     def test_a_first_malayalam_word(self) -> None:

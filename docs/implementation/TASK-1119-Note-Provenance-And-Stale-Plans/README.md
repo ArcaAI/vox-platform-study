@@ -236,6 +236,15 @@ Semantics a caller can rely on: `status: 'stopped'` is a record stating a stop a
 - Python `pytest src/harness/tests/unit`: `5149 passed`. `-k replay_compat`: `58 passed`. ruff clean, black clean on the changed files, mypy clean on `medication_status_guard.py` and `template_rules.py`.
 - NOT RUN: AC-13 and the cluster re-verify (need live notes, cluster); Playwright e2e (none written, no route changed); `packages/ui` out of scope.
 
+**Fix lane after the independent review (branch `fix-clinical`, 2026-11-03).** Fixtures: `test_clinical_guard_review.py`, `medication-status.task1119.test.ts`.
+- Item 3, the register: a conditional stop is none, whether the condition follows the drug ("Stop allopurinol if rash develops") or leads the clause. Hours, before, during and an imperative stop for a period are a pause ("Hold metformin for 48 hours after contrast", "Stop aspirin 5 days before colonoscopy"). The guard no longer removes "Continue metformin 500 mg BD" on them.
+- A later "Tab Metformin 1-0-1" clears a stop. A clinician's "go back to metformin" clears it today, and a cited line saying so keeps the sentence.
+- Item 4: no sentence ends after Tab, Cap, Inj or Syp, and the route word is read past its full stop, so "Inj. iron 200 mg given" is another route. Stopped metformin takes all of "Tab. Metformin 500 mg BD."
+- Removing a list's first item keeps its verb only for another drug: "Continue metformin, review in 2 weeks" is "Review in 2 weeks".
+- A sentence stating the stop stays ("A previous medication, amlodipine, was discontinued"), found by the replay. A record label must state the reading.
+- Configuration: `notADrugWords` and `stopWords` are in `consultation.note.clinicalGuards`. `stoppedMedicationRegister` and `drugVocabulary` take them; with none the register is empty and no sentence is removed. New signature: `stoppedMedicationRegister({ records, todayLines, consultationDay, vocabulary })`, `drugVocabulary(records, words)`.
+- Replay: stopped drug as current, live 7 to 4, text 0 to 0; today's vitals labelled earlier, live 8 to 0 (`python -m harness.eval.note_replay`).
+
 ## Change History
 | Date | Change |
 |---|---|
@@ -243,3 +252,4 @@ Semantics a caller can rely on: `status: 'stopped'` is a record stating a stop a
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1, OD-2 and OD-3 as recommended. |
 | 2026-11-02 | Built on branch `task-1119`. OD-1, OD-2, OD-3 applied as recommended. AC-1 to AC-12 met in tests, AC-10 awaits template content, AC-13 NOT RUN. Status Review. |
+| 2026-11-03 | Fix lane `fix-clinical`: review items 3, 4, the also-fix list and the configuration move. An unchecked report with a stopped-drug gap now says `gaps`, so `test_with_no_fact_ledger…` changed. Status Review. |

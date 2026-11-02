@@ -7,10 +7,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { datedRecordsOf, stoppedMedicationRegister, type DatedRecord } from '../medication-status';
+import { NOTE_CLINICAL_GUARDS_DEFAULT } from '../../../settings-registry/descriptors/consultation-note-composition.descriptors';
 
 const TODAY = '2026-11-02';
 const register = (records: DatedRecord[], todayLines: string[] = [], consultationDay: string | null = TODAY) =>
-  stoppedMedicationRegister({ records, todayLines, consultationDay });
+  stoppedMedicationRegister({ records, todayLines, consultationDay, vocabulary: NOTE_CLINICAL_GUARDS_DEFAULT.medication });
 const drugs = (records: DatedRecord[], todayLines: string[] = [], consultationDay: string | null = TODAY) =>
   register(records, todayLines, consultationDay)
     .filter((entry) => entry.status === 'stopped')
@@ -305,5 +306,52 @@ describe('datedRecordsOf', () => {
     ];
     expect(datedRecordsOf(background, TODAY)).toEqual([{ date: TODAY, text: '### Earlier visit today (09:10, status CLOSED)\nSTOP tab aspirin.' }]);
     expect(datedRecordsOf(background, null)).toEqual([]);
+  });
+});
+
+describe('stoppedMedicationRegister — review keep-fixtures: a stop with a condition or an end is no stop', () => {
+  const ON = 'On Tab Metformin 500 mg BD, Tab Allopurinol 100 mg OD, Tab Aspirin 75 mg OD.';
+  const record = (line: string): DatedRecord[] => [{ date: '2026-05-05', text: `${ON} ${line}` }];
+
+  it.each([
+    'Stop allopurinol if rash develops.',
+    'Stop allopurinol 100 mg if rash develops.',
+    'Stop allopurinol immediately if rash develops.',
+    'If rash develops, stop allopurinol.',
+    'Stop allopurinol in case of rash.',
+  ])('a conditional stop: %s', (line) => {
+    expect(drugs(record(line))).toEqual([]);
+  });
+
+  it.each([
+    'Hold metformin for 48 hours after contrast.',
+    'Stop metformin for 48 hours after contrast.',
+    'Hold metformin for 5 days.',
+    'Stop aspirin 5 days before colonoscopy.',
+    'Stop aspirin before colonoscopy.',
+    'Hold aspirin during the procedure.',
+  ])('a pause: %s', (line) => {
+    expect(drugs(record(line))).toEqual([]);
+  });
+
+  it.each(['STOP Tab Aspirin 75 mg (bleeding).', 'Aspirin stopped 5 days ago.', 'Stop aspirin. Review in 2 weeks.', 'Stop aspirin, start clopidogrel if pain recurs.'])(
+    'a stop still registers: %s',
+    (line) => {
+      expect(drugs(record(line))).toEqual(['aspirin']);
+    },
+  );
+
+  it.each(['Tab Metformin 1-0-1', 'Tab Metformin 1-0-1 after food.', 'Metformin 1-1-1.', 'Tab Metformin BD.'])('a later record states it in a dosing grid: %s', (line) => {
+    const records: DatedRecord[] = [
+      { date: '2026-05-05', text: 'Stop Tab Metformin 500 mg.' },
+      { date: '2026-08-05', text: line },
+    ];
+    expect(drugs(records)).toEqual([]);
+  });
+
+  it('a clinician going back to the drug today clears the stop', () => {
+    const records: DatedRecord[] = [{ date: '2026-05-05', text: 'Stop Tab Metformin 500 mg.' }];
+    expect(drugs(records, ['We will go back to metformin 500 mg.'])).toEqual([]);
+    expect(drugs(records, ['Should we go back to metformin?'])).toEqual(['metformin']);
   });
 });

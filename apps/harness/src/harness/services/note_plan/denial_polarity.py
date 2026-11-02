@@ -19,11 +19,16 @@ has no speakers and often no "?" and cuts a sentence across segments. A mention 
 that item. It leaves a negated sentence, advice ("return if …"), a relative's history and an earlier
 record that cites no line of this consultation.
 
-Allergy support: a sentence stating an allergy that cites transcript lines goes, with a gap, when those
-lines hold no allergy wording and none was asked just before them (ORTH's "do not … anac, or any such pain
-killers" is advice). DIET's "food allergies … milk wheat nuts" was asked, so it stays with the list's gap.
+Allergy: dropping a true allergy is worse than keeping a false one, so nothing here removes an allergy. A
+denial read under an allergy heading ("no penicillin, I will give azithromycin"), and a sentence citing
+lines with no allergy wording ("Penicillin made my lips swell", ORTH's "do not … anac, or any such pain
+killers"), stay with a gap. DIET's "food allergies … milk wheat nuts" was asked, so it has only the list's.
+A finding a later line mentions again with no denial ("Any fever? No. Actually fever last night") stays
+with a gap too.
 
-The word lists below are the grammar of the reader, like the post-pass's own; there is no symptom lexicon.
+What negates, what scopes a denial, what states a finding, and how far an answer can sit from its list are
+configuration (``consultation.note.clinicalGuards``, on the plan). With none this guard does not run, so a note
+keeps its text. The other word lists are the function words of the reader's grammar; there is no symptom lexicon.
 """
 
 from __future__ import annotations
@@ -37,9 +42,10 @@ from harness.services.note_plan.medication_status_guard import (
     _BRACKET,
     _RECORD_LEAD,
     _TAIL,
+    NOT_AFTER_FORM,
     _split_outside_parentheses,
 )
-from harness.services.note_plan.models import CoverageGap, NotePlanV1
+from harness.services.note_plan.models import CoverageGap, DenialWords, NotePlanV1
 
 _NOT_DISCUSSED = "Not discussed"
 _ROW = re.compile(r"^\s*\[(?P<label>[SA]\d+)(?P<rest>[^\]]*)\]\s*(?P<text>.*)$")
@@ -53,7 +59,6 @@ _CLINICIAN = re.compile(r"\b(?:doctor|dr|clinician|physician|consultant|nurse)\b
 _TOKEN = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*|\d+(?:[.,]\d+)*|[?.!;,:]")
 _HARD_BOUNDARY = frozenset("?.!;:\n")
 
-_NEGATION = frozenset("no not never without denies denied deny nil nor don't didn't cannot".split())
 #: Words a denial may pass over on its way to the thing denied: "I do not have any fever".
 _NEGATION_PASSES = frozenset(
     "any have had get got feel felt notice noticed experience a an the of or and also really".split()
@@ -68,12 +73,8 @@ _CLAUSE_WORDS = frozenset(
     "thank thanks yes yeah yep no not none nothing never nope nonetheless sometimes".split()
 )
 _PERSON_WORDS = frozenset("i you he she we they".split())
-_ANSWER_FILLER = frozenset("dr doctor sir madam mam maam please nonetheless".split())
-#: What follows a denied thing and says the denial is about that time or place only.
-_SCOPED_AFTER = frozenset(
-    "at on during when while after with in since now today currently anymore nowadays these right "
-    "presently before until".split()
-)
+_ANSWER_FILLER = frozenset("dr doctor sir madam mam maam please".split())
+_ANSWER_WORDS = frozenset("no none nothing nope never not yes yeah yep all".split())
 _QUESTION_LEAD = frozenset({"any", "ever"})
 _QUESTION_BIGRAM = frozenset(
     {
@@ -90,7 +91,6 @@ _QUESTION_BIGRAM = frozenset(
         ("what", "about"),
     }
 )
-_STATED_LEAD = frozenset("yes only just little some mild slight bit occasional still".split())
 _PREDICATE_BEFORE = frozenset(
     "have has had having get gets got getting feel feels felt notice noticed developed started "
     "complains complaining suffer suffering my is are was were am".split()
@@ -98,13 +98,9 @@ _PREDICATE_BEFORE = frozenset(
 _PREDICATE_AFTER = frozenset(
     "is are was were started began begins comes came persists worse better there present".split()
 )
-#: Words an answer names against a listed item: "weight loss", "actually, I gained".
-_LESS = frozenset("loss lost reduced decreased less".split())
-_MORE = frozenset("gain gained increased more".split())
-#: How far after a list its answer can sit, in words. ASR's restarts fill this quickly.
-_ANSWER_SPAN = 14
-#: A run this short is a phrase, and no list to ask about. An explicit answer decides any run.
-_LIST_WORDS = 3
+#: A later mention these lead is a condition, and takes no denial back: "come back if the fever returns".
+_CONDITION_LEAD = frozenset("if unless whether should".split())
+_CONDITION_REACH = 4
 
 _NOTE_NEGATION = re.compile(
     r"\b(?:no|not|never|without|denies|denied|deny|negative|nil|none|absent|absence|free of|resolved|"
@@ -141,7 +137,7 @@ _NOT_A_THING = frozenset(
 )
 _LIST_SPLIT = re.compile(r"\s*,\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+", re.IGNORECASE)
 _CLAUSE_SPLIT = re.compile(r"\s*;\s*")
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.)(\s+)")
+_SENTENCE_SPLIT = re.compile(rf"(?<=[.!?])(?<!\b[A-Z]\.){NOT_AFTER_FORM}(\s+)")
 _CITATIONS_ONLY = re.compile(r"^(?:\s*\[[^\]]*\])+\s*[.!?]*\s*$")
 _CITED_LABEL = re.compile(r"(?<![\w-])[SA]\d+(?![\w-])")
 _WORDS = re.compile(r"[^\W\d_]+(?:['’/-][^\W\d_]+)*|\d")
@@ -162,7 +158,7 @@ _ALLERGY_WORDING = re.compile(
 #: How many lines back an allergy question can sit from the line that answers it.
 _ASKED_LINES_BACK = 2
 
-_DENIED_GAP = re.compile(r"\bRemoved from the note: check before signing\.$")
+_DENIED_GAP = re.compile(r"\b(?:Removed from the note|Kept in the note): check before signing\.$")
 _UNANSWERED_GAP = re.compile(r"\bfrom a spoken list with no answer\b")
 
 
@@ -229,7 +225,7 @@ class _Token:
     punctuation: bool
 
 
-Polarity = Literal["stated", "denied", "unanswered", "unknown"]
+Polarity = Literal["stated", "denied", "contested", "unanswered", "unknown"]
 
 
 @dataclass(frozen=True)
@@ -249,8 +245,15 @@ class TranscriptPolarity:
     """The transcript as a stream of words. Words of another script read as nothing: ASR drops them between
     the words of one English phrase."""
 
-    def __init__(self, lines: Sequence[TranscriptLine]) -> None:
+    def __init__(self, lines: Sequence[TranscriptLine], words: DenialWords) -> None:
         self.lines = list(lines)
+        self.negation = frozenset(words.negation_words)
+        self.scoped_after = frozenset(words.scoped_after_words)
+        self.stated_lead = frozenset(words.stated_lead_words)
+        self.less = frozenset(words.less_words)
+        self.more = frozenset(words.more_words)
+        self.answer_span = words.answer_span_words
+        self.list_min = words.list_min_words
         self.tokens: list[_Token] = []
         for index, line in enumerate(self.lines):
             for m in _TOKEN.finditer(line.text):
@@ -275,9 +278,30 @@ class TranscriptPolarity:
                 return found
             if found.polarity == "denied" and denied is None:
                 denied = found
+            elif (
+                found.polarity in ("unknown", "unanswered")
+                and denied
+                and self._mentioned_again(start)
+            ):
+                # "Any fever? No. Actually fever last night": the denial is no longer the last word.
+                return Reading("contested", denied.evidence, denied.label)
             if found.polarity == "unanswered" and unanswered is None:
                 unanswered = found
         return denied or unanswered or Reading("unknown")
+
+    def _mentioned_again(self, start: int) -> bool:
+        """A mention after a denial, neither negated, asked, nor conditional."""
+        if self._negation_before(start) is not None or self._asked_by_lead(start):
+            return False
+        lead = (t.word for t in self.tokens[max(0, start - _CONDITION_REACH) : start])
+        if any(word in _CONDITION_LEAD for word in lead):
+            return False
+        for token in self.tokens[start + 1 :]:
+            if token.word == "?":
+                return False
+            if token.word in _HARD_BOUNDARY:
+                break
+        return True
 
     def named_denials(self) -> list[tuple[str, ...]]:
         return list(self._named)
@@ -311,7 +335,7 @@ class TranscriptPolarity:
         negation = self._negation_before(start)
         if negation is not None:
             following = self._word_after(end)
-            if following in _SCOPED_AFTER:
+            if following in self.scoped_after:
                 return Reading("unknown")
             if following in _PREDICATE_AFTER:
                 return self._stated(start, end)
@@ -324,7 +348,7 @@ class TranscriptPolarity:
         before = self._word_before(start)
         if not questioned and speaker == "patient":
             return self._stated(start, end)
-        if not questioned and before in _STATED_LEAD:
+        if not questioned and before in self.stated_lead:
             return self._stated(start, end)
         if not questioned and (
             before in _PREDICATE_BEFORE or self._word_after(end) in _PREDICATE_AFTER
@@ -353,7 +377,7 @@ class TranscriptPolarity:
             for t in self.tokens[run_start : run_end + 1]
             if not t.punctuation and t.word not in ("and", "or")
         }
-        if len(words) < _LIST_WORDS:
+        if len(words) < self.list_min:
             return Reading("unknown")
         return Reading(
             "unanswered",
@@ -387,16 +411,19 @@ class TranscriptPolarity:
         weight loss or sweats"). ASR's run-on "no effusion calcium" denies the effusion and says nothing
         of the calcium, so a word with no separator after it ends the reach."""
         adjacent = 0
-        separated = False
+        separated = comma_only = False
         for at in range(start - 1, max(-1, start - 11), -1):
             token = self.tokens[at]
             if token.punctuation:
                 if token.word != ",":
                     return None
+                comma_only = comma_only or not separated
                 adjacent, separated = 0, True
                 continue
-            if token.word in _NEGATION:
-                return at
+            if token.word in self.negation:
+                # A comma carries a denial only in a list that closes: "no fever, cough or sweats",
+                # never "no fever, cough for three days".
+                return at if not comma_only or self._list_closes_after(start) else None
             if token.word in _NEGATION_PASSES:
                 if token.word in ("and", "or"):
                     adjacent, separated = 0, True
@@ -407,6 +434,14 @@ class TranscriptPolarity:
             if adjacent > 3:
                 return None
         return None
+
+    def _list_closes_after(self, start: int) -> bool:
+        for token in self.tokens[start + 1 :]:
+            if token.word in _HARD_BOUNDARY:
+                return False
+            if token.word in ("or", "nor"):
+                return True
+        return False
 
     def _asked_by_lead(self, start: int) -> bool:
         words: list[str] = []
@@ -456,7 +491,9 @@ class TranscriptPolarity:
         """The answer directly after a run, past a vocative and its punctuation: the whole run's."""
         at = run_end + 1
         while at < len(self.tokens) and (
-            self.tokens[at].punctuation or self.tokens[at].word in _ANSWER_FILLER
+            self.tokens[at].punctuation
+            or self.tokens[at].word in _ANSWER_FILLER
+            or self._set_off_by_comma(at)
         ):
             at += 1
         if at >= len(self.tokens):
@@ -480,6 +517,13 @@ class TranscriptPolarity:
             return "yes", at, at
         return None
 
+    def _set_off_by_comma(self, at: int) -> bool:
+        """A function word and its comma before an answer: "however, none of these"."""
+        word = self.tokens[at].word
+        if word not in _CLAUSE_WORDS or word in _ANSWER_WORDS or at + 1 >= len(self.tokens):
+            return False
+        return self.tokens[at + 1].word == ","
+
     def _next_word(self, at: int) -> str | None:
         """The word right after ``at``, or ``None`` at a sentence end or the end of the stream."""
         at += 1
@@ -491,7 +535,7 @@ class TranscriptPolarity:
         """The items an answer names against their own words: "weight loss … I gained a little weight"."""
         named: list[tuple[str, ...]] = []
         for at, token in enumerate(self.tokens):
-            if token.punctuation or token.stem not in _LESS or at == 0:
+            if token.punctuation or token.stem not in self.less or at == 0:
                 continue
             head = self.tokens[at - 1]
             if head.punctuation or head.word in _CLAUSE_WORDS:
@@ -512,11 +556,11 @@ class TranscriptPolarity:
             if token.punctuation:
                 continue
             words += 1
-            if words > _ANSWER_SPAN:
+            if words > self.answer_span:
                 return None
-            if token.stem in _MORE and more is None:
+            if token.stem in self.more and more is None:
                 before = self.tokens[index - 1].word if index else ""
-                if before not in _NEGATION:
+                if before not in self.negation:
                     more = index
             if more is not None and token.stem == head:
                 return more, index
@@ -572,7 +616,7 @@ def _terms_of(item: str, polarity: TranscriptPolarity) -> list[list[str]]:
 
 
 def _review_clause(
-    clause: str, title: str, polarity: TranscriptPolarity
+    clause: str, title: str, polarity: TranscriptPolarity, *, allergy: bool = False
 ) -> tuple[str | None, list[str]]:
     if _NOT_A_FINDING_CLAUSE.search(_BRACKET.sub(" ", clause)):
         return clause, []
@@ -595,7 +639,17 @@ def _review_clause(
             reading = polarity.reading(stems)
             match = _phrase_pattern(stems).search(current)
             shown = match.group(0) if match else " ".join(stems)
-            if reading.polarity == "denied":
+            if reading.polarity == "contested" or (reading.polarity == "denied" and allergy):
+                why = (
+                    "an allergy is not removed on a denial"
+                    if allergy
+                    else "a later line mentions it with no denial"
+                )
+                details.append(
+                    f'{title} states "{shown}" as present, but {reading.label} answers it no '
+                    f'("{reading.evidence}"), and {why}. Kept in the note: check before signing.'
+                )
+            elif reading.polarity == "denied":
                 removed = True
                 details.append(
                     f'{title} stated "{shown}" as present, but {reading.label} answers it no '
@@ -625,7 +679,9 @@ def _review_clause(
     return (_tidy(text) or None), details
 
 
-def _review_finding(sentence: str, title: str, polarity: TranscriptPolarity) -> Reviewed:
+def _review_finding(
+    sentence: str, title: str, polarity: TranscriptPolarity, *, allergy: bool = False
+) -> Reviewed:
     if "?" in _BRACKET.sub(" ", sentence):
         return Reviewed(sentence)
     tail_m = _TAIL.search(sentence)
@@ -641,7 +697,7 @@ def _review_finding(sentence: str, title: str, polarity: TranscriptPolarity) -> 
     details: list[str] = []
     changed = False
     for _, clause in _split_outside_parentheses(body, _CLAUSE_SPLIT):
-        text, found = _review_clause(clause, title, polarity)
+        text, found = _review_clause(clause, title, polarity, allergy=allergy)
         details.extend(found)
         if text != clause:
             changed = True
@@ -654,6 +710,12 @@ def _review_finding(sentence: str, title: str, polarity: TranscriptPolarity) -> 
     return Reviewed(f"{lead}{'; '.join(kept)}{tail}", tuple(details))
 
 
+def _states_allergy(sentence: str, title: str) -> bool:
+    """Under a heading only about allergies, or a sentence saying so itself."""
+    allergy_heading = _ALLERGY_TITLE.search(title) and not _NOT_ONLY_ALLERGY_TITLE.search(title)
+    return bool(allergy_heading or _ALLERGY_STATED.search(_BRACKET.sub(" ", sentence)))
+
+
 def _review_allergy(
     sentence: str,
     title: str,
@@ -661,8 +723,7 @@ def _review_allergy(
 ) -> Reviewed:
     """A sentence stating an allergy, with the lines it cites holding none: see the module docstring."""
     plain = _BRACKET.sub(" ", sentence)
-    allergy_heading = _ALLERGY_TITLE.search(title) and not _NOT_ONLY_ALLERGY_TITLE.search(title)
-    if not (allergy_heading or _ALLERGY_STATED.search(plain)):
+    if not _states_allergy(sentence, title):
         return Reviewed(sentence)
     if _NOTE_NEGATION.search(plain) and _ALLERGY_STATED.search(plain):
         return Reviewed(sentence)
@@ -681,10 +742,10 @@ def _review_allergy(
     words = _tidy(plain).rstrip(".")
     label = lines[at[0]].stored
     return Reviewed(
-        None,
+        sentence,
         (
             f'{title} states an allergy to "{words}", but {label} holds no allergy wording. '
-            "Removed from the note: check before signing.",
+            "Kept in the note: check before signing.",
         ),
     )
 
@@ -694,13 +755,13 @@ def reviewed_sentence(
     title: str,
     polarity: TranscriptPolarity,
 ) -> Reviewed:
-    """The sentence after the allergy-support and denial reads."""
+    """The sentence after the allergy-support and denial reads. Neither removes an allergy."""
     allergy = _review_allergy(sentence, title, polarity.lines)
-    if allergy.text is None:
-        return allergy
     if _SKIPPED_TITLE.search(title):
         return allergy
-    return _review_finding(sentence, title, polarity)
+    stated = _states_allergy(sentence, title)
+    finding = _review_finding(sentence, title, polarity, allergy=stated)
+    return Reviewed(finding.text, (*allergy.details, *finding.details))
 
 
 def _sentences_of(line: str) -> list[tuple[str, str]]:
@@ -726,9 +787,9 @@ def denied_findings_out(
 ) -> None:
     """The guard on each sentence of ``keys``, in place; a part it takes out raises a gap with its words."""
     lines = transcript_lines(plan)
-    if not lines:
+    if not lines or plan.clinical_guards is None:
         return
-    polarity = TranscriptPolarity(lines)
+    polarity = TranscriptPolarity(lines, plan.clinical_guards.denial)
     for key in keys:
         body = sections.get(key, "")
         if not body.strip():

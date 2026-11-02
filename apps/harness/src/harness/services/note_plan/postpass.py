@@ -146,6 +146,7 @@ from harness.services.note_plan.key_changes import (
     reads_as_garbled,
 )
 from harness.services.note_plan.medication_status_guard import (
+    NOT_AFTER_FORM,
     is_stopped_drug_gap,
     reviewed_sentence,
     stopped_drug_gaps,
@@ -158,10 +159,10 @@ from harness.services.note_plan.models import (
 )
 from harness.services.note_plan.no_change_claims import is_no_change_claim, plan_changed_today
 from harness.services.note_plan.normalise import canonical_number, canonical_unit, contains
-from harness.services.note_plan.third_party import third_party_out
+from harness.services.note_plan.third_party import is_third_party_gap, third_party_out
 
 #: A sentence ends after ``.``/``!``/``?`` — never after a lone capital ("T. NEBICARD", TASK-1076).
-_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])(?<!\b[A-Z]\.)(\s+)")
+_SENTENCE_SPLIT = re.compile(rf"(?<=[.!?])(?<!\b[A-Z]\.){NOT_AFTER_FORM}(\s+)")
 _CITATION = re.compile(r"\[(?P<body>[^\]]*)\]")
 _SOURCE_LABEL = re.compile(r"(?<![\w-])[SAR]\d+(?![\w-])")
 _LIST_MARKER = re.compile(r"^\s*(?:[-*•–—]+|\d+[.)])\s+")
@@ -2677,10 +2678,28 @@ _FROM_NOTE = re.compile(
 _DATING_SHARE = 0.5
 
 
+def _stating_its_readings(text: str, entries: Sequence[_Entry]) -> Sequence[_Entry]:
+    """The records that state every vital reading of ``text``, as a reading: "BP 118/78" is not "BP
+    118/76, PR 78" (RHEUM), whatever numbers they share. All of them when it states no reading."""
+    readings = _dated_vital_readings(_normalise(_ANY_BRACKET.sub(" ", text)))
+    if not readings:
+        return entries
+    return [
+        entry
+        for entry in entries
+        if all(
+            _record_states_reading(entry, vital, value)
+            for vital, values in readings.items()
+            for value in values
+        )
+    ]
+
+
 def _entry_date_of(text: str, entries: Sequence[_Entry]) -> str | None:
     tokens = _tokens(_normalise(_ANY_BRACKET.sub(" ", text)))
     if len(tokens) < 2:
         return None
+    entries = _stating_its_readings(text, entries)
     numbers = [token for token in tokens if _NUMBER.match(token)]
     best: tuple[float, str | None] | None = None
     for entry in entries:
@@ -2708,6 +2727,7 @@ def _loose_entry_date(text: str, entries: Sequence[_Entry]) -> str | None:
     states the most of it (a third of its words at least, no tie with another date), else the
     only date the earlier records carry — TASK-1079 M4: only when every earlier record is dated
     and the sentence shares a word with it; otherwise it stays undated, never wrongly dated."""
+    entries = _stating_its_readings(text, entries)
     dates = {entry.date for entry in entries if entry.date}
     undated = any(not entry.date for entry in entries)
     tokens = _tokens(_normalise(_ANY_BRACKET.sub(" ", text)))
@@ -4182,9 +4202,16 @@ def _record_redated(
 ) -> str:
     """TASK-1119 AC-5 — a record label naming the record that carries the sentence best: the one
     with the line it was copied from, else the largest share of its words. A tie gives no date."""
+    plain = _normalise(_ANY_BRACKET.sub(" ", rest))
+    readings = _dated_vital_readings(plain)
+    holders = _stating_its_readings(rest, holders)
+    if readings and not holders:
+        return f"{marker}Earlier record: {rest}"
     line = _restated_history(rest, history)
-    tokens = _tokens(_normalise(_ANY_BRACKET.sub(" ", rest)))
+    tokens = _tokens(plain)
     best = line.date if line is not None else None
+    if readings and best not in {entry.date for entry in holders}:
+        best = None
     if best is None and tokens:
         holder = _largest_share_entry(tokens, holders)
         if holder is None or holder.date is None:
@@ -8063,12 +8090,16 @@ def settle_coverage(
         stopped = [
             gap
             for gap in added
-            if is_stopped_drug_gap(gap) or is_polarity_gap(gap) or is_key_change_gap(gap)
+            if is_stopped_drug_gap(gap)
+            or is_polarity_gap(gap)
+            or is_key_change_gap(gap)
+            or is_third_party_gap(gap)
         ]
         if not stopped and not still:
             return coverage
         kept = [gap for gap in coverage.gaps if not is_stopped_drug_gap(gap)]
-        return coverage.model_copy(update={"gaps": [*kept, *still, *stopped]})
+        # The rest of the note went unchecked, but these gaps stand: the report asks for a review.
+        return coverage.model_copy(update={"status": "gaps", "gaps": [*kept, *still, *stopped]})
 
     def _keys(sections: Mapping[str, str]) -> set[tuple[str, str | None, str | None]]:
         result = check_coverage(

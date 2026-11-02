@@ -7,6 +7,7 @@
  * Fixtures are TASK-1118 PS-3 output lines and test-data records (`testdata/`, `results/pre/`). All names
  * are synthetic.
  */
+import { NOTE_CLINICAL_GUARDS_DEFAULT } from '../../../settings-registry/descriptors/consultation-note-composition.descriptors';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -21,12 +22,14 @@ import {
   stoppedMedicationsFromRecords,
 } from '../pre-summary-stopped-medications';
 
+const WORDS = NOTE_CLINICAL_GUARDS_DEFAULT.medication;
+
 const RHEUM = { date: '2026-04-14', text: 'STOP Tab Hydroxychloroquine - no proven benefit in PsA and no benefit seen after 26 months.' };
 const ORTH = { date: '2026-09-18', text: 'Plan: STOP tab pregabalin.' };
 const SONC = { date: '2026-05-18', text: 'Stop diclofenac 50 mg because of gastritis. Paracetamol 650 mg when required.' };
 const GEN = { date: '2026-07-14', text: 'STOP Tab Glimepiride 2 mg (hypoglycaemia).' };
 
-const register = (...records: Array<{ date: string; text: string }>) => stoppedMedicationsFromRecords(records, '2026-11-02');
+const register = (...records: Array<{ date: string; text: string }>) => stoppedMedicationsFromRecords(records, '2026-11-02', WORDS);
 
 describe('AC-14 — stopped drugs are marked with the stop date', () => {
   it.each([
@@ -93,12 +96,12 @@ describe('AC-14 — stopped drugs are marked with the stop date', () => {
   it('reads a record whose date is in its text, as `formatted_previous_visits` renders it', () => {
     const rendered =
       '2026-07-14 · General Medicine · Dr. R · Review\nSTOP Tab Glimepiride 2 mg (hypoglycaemia).\n\n2026-09-23 · General Medicine · Dr. R · Review\nNo hypoglycaemic spells since glimepiride was stopped.';
-    const found = stoppedMedicationsFromRecords([{ text: rendered }], '2026-11-02');
+    const found = stoppedMedicationsFromRecords([{ text: rendered }], '2026-11-02', WORDS);
     expect(found.map((entry) => [entry.drug, entry.stoppedOn])).toEqual([['glimepiride', '2026-07-14']]);
   });
 
   it('a record with no workable date cannot be placed before or after a stop', () => {
-    expect(stoppedMedicationsFromRecords([{ text: 'STOP Tab Glimepiride 2 mg.' }], '2026-11-02')).toEqual([]);
+    expect(stoppedMedicationsFromRecords([{ text: 'STOP Tab Glimepiride 2 mg.' }], '2026-11-02', WORDS)).toEqual([]);
   });
 });
 
@@ -123,7 +126,7 @@ describe('AC-15 — what no input holds raises a warning line', () => {
 
   it('clean text raises nothing, and the text is never edited for it', () => {
     expect(preSummaryWarningsTail('- Fever, resolved', INPUT)).toBeNull();
-    const out = guardPreSummaryRecords('- Tab X (recorded 2026-04-04)', [{ text: INPUT[0]! }], INPUT, '2026-11-02');
+    const out = guardPreSummaryRecords('- Tab X (recorded 2026-04-04)', [{ text: INPUT[0]! }], INPUT, '2026-11-02', WORDS);
     expect(out.startsWith('- Tab X (recorded 2026-04-04)\n\nWarning')).toBe(true);
   });
 });

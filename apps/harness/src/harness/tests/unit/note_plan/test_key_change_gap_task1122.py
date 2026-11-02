@@ -16,7 +16,8 @@ from harness.services.note_plan.executor import NoteCallRequest, NoteCallResult,
 from harness.services.note_plan.key_changes import is_key_change_gap, key_change_gaps
 from harness.services.note_plan.models import CoverageGap, CoverageResultV1, CriticalFact
 from harness.services.note_plan.postpass import restore_missing_facts, settle_coverage
-from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key, _plan
+from harness.tests.unit.note_plan.clinical_guards_fixture import _plan
+from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key
 
 PLAN = "Plan of Care"
 MEDS = "Current Medications"

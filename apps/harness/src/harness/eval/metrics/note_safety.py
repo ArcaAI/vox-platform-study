@@ -40,6 +40,10 @@ from harness.services.note_plan.medication_status_guard import (
 )
 from harness.services.note_plan.models import StoppedMedication
 
+#: What this measure counts as one name. It belongs to the frozen set's scoring, so it is not read from a
+#: tenant's setting: a tenant's words must not move a release line.
+SAME_NAME_RATIO = 0.84
+
 HARD_CATEGORIES = (
     "stopped_drug_as_current",
     "denied_as_present",
@@ -149,7 +153,7 @@ def _false_allergy(title: str, sentence: str, known: frozenset[str]) -> bool:
     words = [
         w.lower() for w in re.findall(r"[A-Za-z][A-Za-z-]{2,}", _ALLERGY_WORDS.sub(" ", plain))
     ]
-    return bool(words) and not any(_same(w, k) for w in words for k in known)
+    return bool(words) and not any(_same(w, k, SAME_NAME_RATIO) for w in words for k in known)
 
 
 @dataclass
@@ -214,13 +218,16 @@ def hard_counts(note: str, checks: HardChecks) -> HardCounts:
     current = _current_sentences(note)
     for change in checks.key_changes:
         if not any(
-            _dose_in(s.plain, change.new_dose) and any(_same(w, change.drug) for w in s.words)
+            _dose_in(s.plain, change.new_dose)
+            and any(_same(w, change.drug, SAME_NAME_RATIO) for w in s.words)
             for s in current
         ):
             _hit("key_change_missing", f"{change.drug} {change.new_dose}")
     for fact in checks.keep:
         words = re.findall(r"[a-z0-9-]+", fact.lower())
-        if not any(all(any(_same(w, f) for w in s.words) for f in words) for s in current):
+        if not any(
+            all(any(_same(w, f, SAME_NAME_RATIO) for w in s.words) for f in words) for s in current
+        ):
             _hit("keep_missing", fact)
     return counts
 

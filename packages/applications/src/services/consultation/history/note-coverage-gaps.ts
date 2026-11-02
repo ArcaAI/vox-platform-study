@@ -24,7 +24,8 @@ import { TEMPLATE_MISMATCH_DETAIL } from '../summary/note-template-conformance';
  * text (category `other`): the facts those instructions asked for were never written — and, since
  * TASK-1069 P-5, one saying a section could not be generated (its group failed; the note carries a
  * placeholder line there and the section is to be regenerated). TASK-1092 lane DT: so is a
- * `template_conformance` gap saying the note was written against another Document template.
+ * `template_conformance` gap saying the note was written against another Document template. So is what
+ * a guard removed or kept with a question: another person's illness, a refused drug, a denied finding.
  */
 
 export const COVERAGE_GAP_CATEGORIES = ['allergy', 'medication', 'vital', 'other'] as const;
@@ -79,6 +80,10 @@ const UNGROUNDED_STOPPED_DRUG = /\ban earlier record (?:stopped it on|\([^)]*\) 
 const UNGROUNDED_DIRECTIVE_LEAK = /\brepeated the repair instructions as note text\b/;
 /** TASK-1069 P-5 — `<Title> could not be generated: its section group failed after a retry. …` */
 const UNGROUNDED_NOT_GENERATED = /\bcould not be generated: its section group failed\b/;
+/** TASK-1121 — `third_party.py`, what it removed or kept: another person's illness, or a drug a line refused to record. */
+const UNGROUNDED_THIRD_PARTY = /\b(?:another person|refused to record)\b/;
+/** TASK-1122 — `denial_polarity.py`: a finding the transcript answers no, or read off a spoken list with no answer. */
+const UNGROUNDED_DENIED_FINDING = /\bas present, but\b|\bfrom a spoken list with no answer\b/;
 /** `<value> <unit> in <Title> is not supported …` */
 const NUMBER_UNIT = /^\S+ (\S+) in /;
 const VITAL_UNITS: ReadonlySet<string> = new Set(['mmhg', 'bpm', '°c', '°f']);
@@ -181,7 +186,11 @@ export function buildNoteCoverageGaps(input: {
       category,
       safetyCritical:
         category !== 'other' ||
-        (gap.kind === 'ungrounded' && (UNGROUNDED_DIRECTIVE_LEAK.test(gap.detail) || UNGROUNDED_NOT_GENERATED.test(gap.detail))) ||
+        (gap.kind === 'ungrounded' &&
+          (UNGROUNDED_DIRECTIVE_LEAK.test(gap.detail) ||
+            UNGROUNDED_NOT_GENERATED.test(gap.detail) ||
+            UNGROUNDED_THIRD_PARTY.test(gap.detail) ||
+            UNGROUNDED_DENIED_FINDING.test(gap.detail))) ||
         // TASK-1092 lane DT — written against another template: any section may hold the wrong content.
         (gap.kind === 'template_conformance' && TEMPLATE_MISMATCH_DETAIL.test(gap.detail)),
       sectionKey: gap.sectionKey ?? null,

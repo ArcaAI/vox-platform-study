@@ -1,5 +1,5 @@
 """TASK-1122 AC-10, AC-11, AC-16 — a denied symptom is not written as present; a spoken list is read by
-its answer; an allergy sentence needs an allergy in its cited lines.
+its answer; an allergy sentence with no allergy in its cited lines stays, with a gap.
 
 Fixtures are TASK-1118 text as ASR wrote it (``evidence/13-ui-e2e/*/S1-E1-transcript.txt``), cut to the
 span the guard reads, and its clean test data. All names are synthetic. Every guard is tested both ways.
@@ -12,7 +12,8 @@ from typing import Any
 from harness.services.note_plan.denial_polarity import denied_findings_out
 from harness.services.note_plan.models import CoverageGap
 from harness.services.note_plan.postpass import postprocess_note
-from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key, _plan
+from harness.tests.unit.note_plan.clinical_guards_fixture import _plan
+from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key
 
 COMPLAINT = "Presenting Complaints"
 PAST = "Past History"
@@ -272,18 +273,18 @@ class TestAc16AllergySupport:
         "[S153 E1 Speaker 01:05] Do you use? Do you smoke?",
     ]
 
-    def test_orth_advice_is_no_allergy(self) -> None:
+    # AC-16 changed: the sentence used to be removed, but the review replayed "Penicillin made my lips
+    # swell" going the same way. Dropping a true allergy is worse than keeping a false one.
+    def test_orth_advice_is_no_allergy_and_stays_with_a_gap(self) -> None:
         text, gaps = _guard(self.ORTH, ALLERGIES, "Acercliffe allergy. [S57 E1]")
-        assert text == "Not discussed"
+        assert text == "Acercliffe allergy. [S57 E1]"
         assert len(gaps) == 1 and "states an allergy to" in gaps[0].detail
+        assert "Kept in the note" in gaps[0].detail
 
     def test_orth_under_the_heading_with_no_allergy_word_in_the_sentence(self) -> None:
-        text, gaps = _guard(
-            self.ORTH,
-            ALLERGIES,
-            "Acercliffe anac, or any such pain killers with the patient's sugar [S57 E1].",
-        )
-        assert text == "Not discussed" and gaps
+        written = "Acercliffe anac, or any such pain killers with the patient's sugar [S57 E1]."
+        text, gaps = _guard(self.ORTH, ALLERGIES, written)
+        assert text == written and gaps
 
     def test_diet_a_question_before_keeps_it_with_the_unanswered_gap(self) -> None:
         text, gaps = _guard(self.DIET, ALLERGIES, "Wheat nuts [S152 E1].")
@@ -313,7 +314,7 @@ class TestAc16AllergySupport:
 
     def test_an_allergy_stated_in_another_section_is_read_too(self) -> None:
         text, gaps = _guard(self.ORTH, PAST, "Allergic to anac [S57 E1].")
-        assert text == "Not discussed" and gaps
+        assert text == "Allergic to anac [S57 E1]." and gaps
 
 
 class TestPostPassCallsIt:

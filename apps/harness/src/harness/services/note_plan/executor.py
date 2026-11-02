@@ -90,6 +90,7 @@ from harness.services.note_plan.template_rules import (
     enforce_template_rules,
     record_left_in_today_only_gaps,
 )
+from harness.services.note_plan.third_party import third_party_out
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import EMPTY_SECTION_MARKER, compose_messages
 
@@ -891,6 +892,8 @@ async def execute_plan(
     # TASK-1119 AC-7 — a write-back may have put a stopped drug back: the guard runs on what is stored.
     stopped_gaps: list[CoverageGap] = []
     stopped_drugs_out(plan, generated, written, _source_texts(plan)[0], stopped_gaps)
+    # TASK-1121 — and another person's illness or a refused drug (a ledger row can restore either).
+    third_party_out(plan, generated, written, stopped_gaps)
     # TASK-1122 — and a denied symptom; and what the stored note leaves of today's key changes.
     denied_findings_out(plan, generated, written, stopped_gaps)
     stopped_gaps = [gap for gap in stopped_gaps if gap not in post.gaps]

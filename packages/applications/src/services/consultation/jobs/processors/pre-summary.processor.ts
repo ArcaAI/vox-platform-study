@@ -29,6 +29,7 @@ import { guardrailCorrelationHeaders, type GuardrailRegionItems } from '../../..
 import { caseNoteRegionItems } from '../../summary/case-note-region-items';
 import { guardPreSummaryAllergies, recordedAllergies } from '../../summary/pre-summary-allergy-guard';
 import { guardPreSummaryRecords, preSummaryToday } from '../../summary/pre-summary-stopped-medications';
+import { resolveClinicalGuards } from '../../note-composition/resolve-clinical-guards';
 import { guardPreSummaryStartedMedications, resolveStartedMedications } from '../../summary/pre-summary-started-medications';
 import { resolveEarlierEncounters, resolveSameDayPrequelTimeZone } from '../../harness/same-day-prequel';
 import { markGeneratedItemFromNotices, textGenerationNotices } from '../../../guardrail-notice/guardrail-generated-item';
@@ -339,6 +340,7 @@ export class PreSummaryProcessor extends WorkerHost {
           priorRecords,
           [...priorRecords.map((record) => record.text ?? ''), JSON.stringify(client.raw)],
           preSummaryToday(),
+          (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication,
         );
 
         const contextItem = ContextItemFactory.CreatePreSummary(tenantId, consultationId, preSummaryText, dnaStyleId, userId);
