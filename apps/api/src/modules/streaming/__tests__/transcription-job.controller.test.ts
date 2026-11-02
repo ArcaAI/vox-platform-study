@@ -3,7 +3,7 @@ import { validate } from 'class-validator';
 import { Observable, of } from 'rxjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CreateStreamSessionRequest, TranscribeFileRequest } from '../dto';
-import { CreateJobRequest, CreateBatchJobRequest, CreateStreamingJobRequest } from '@arcaai/applications';
+import { CreateJobRequest, CreateBatchJobRequest, CreateStreamingJobRequest, SttStreamingUnavailableException } from '@arcaai/applications';
 import { TranscriptionJobType } from '@arcaai/domains';
 import { TranscriptionJobController } from '../transcription-job.controller';
 import { wavFixture } from './wav-fixture';
@@ -453,6 +453,28 @@ describe('TranscriptionJobController', () => {
       mockSessionService.createSession.mockResolvedValue(null);
 
       await expect(controller.createStreamSession({} as any)).rejects.toThrow();
+    });
+
+    // TASK-1126 — null still means "at capacity" and says so; the same 503 for an STT whose
+    // streaming module is not started must NOT.
+    it('keeps the capacity wording when STT answers at capacity', async () => {
+      mockSessionService.createSession.mockResolvedValue(null);
+
+      await expect(controller.createStreamSession({} as any)).rejects.toThrow('STT streaming service at capacity');
+    });
+
+    it('passes the typed "streaming not started" 503 through instead of reporting capacity', async () => {
+      mockSessionService.createSession.mockRejectedValue(new SttStreamingUnavailableException());
+
+      const error = await controller.createStreamSession({} as any).then(
+        () => undefined,
+        (e) => e,
+      );
+
+      expect(error).toBeInstanceOf(SttStreamingUnavailableException);
+      expect(error.getStatus()).toBe(503);
+      expect(error.getResponse()).toMatchObject({ code: 'STT_STREAMING_UNAVAILABLE' });
+      expect(JSON.stringify(error.getResponse())).not.toMatch(/capacity/i);
     });
 
     // The concurrency gate runs on the caller's

@@ -26,7 +26,14 @@ from stt.residency.agent import residency_router
 from stt.streaming._runtime import (
     get_redis_client as get_streaming_redis_client,
 )
-from stt.streaming._runtime import initialize_streaming, shutdown_streaming
+from stt.streaming._runtime import (
+    get_session_manager as get_streaming_session_manager,
+)
+from stt.streaming._runtime import (
+    initialize_streaming,
+    run_streaming_init_retry,
+    shutdown_streaming,
+)
 from stt.streaming.api.routes import router as streaming_router
 from stt.voice_profile.api.routes import router as voice_profile_router
 
@@ -261,6 +268,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             get_effective_config_client().run_invalidation_listener(_invalidation_redis)
         )
 
+    # A streaming start that failed at boot (Redis unreachable) is retried here until it
+    # works, instead of leaving the pod batch-only for its whole life. Started AFTER the
+    # control-plane pull above so the first delay is the served one. Cancelled on shutdown.
+    app.state.streaming_init_retry_task = None
+    if get_streaming_session_manager() is None:
+        app.state.streaming_init_retry_task = asyncio.create_task(run_streaming_init_retry())
+
     # Auxiliary ML models (Silero VAD, Pyannote embedding, Cadence
     # punctuation) are NOT loaded at boot. Each loads lazily on first use via
     # its own idempotent, concurrency-safe guard, so a freshly booted process
@@ -328,6 +342,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     asr_warmup_task = getattr(app.state, "asr_warmup_task", None)
     if asr_warmup_task is not None and not asr_warmup_task.done():
         asr_warmup_task.cancel()
+    streaming_retry_task = getattr(app.state, "streaming_init_retry_task", None)
+    if streaming_retry_task is not None:
+        streaming_retry_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await streaming_retry_task
     invalidation_task = getattr(app.state, "config_invalidation_task", None)
     if invalidation_task is not None:
         invalidation_task.cancel()

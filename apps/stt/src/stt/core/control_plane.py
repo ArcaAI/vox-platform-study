@@ -186,6 +186,8 @@ CONTROL_PLANE_KEYS: dict[str, str] = {
     "streaming_audio_stream_maxlen": "stt.streaming.audioStreamMaxlen",
     "streaming_result_stream_maxlen": "stt.streaming.resultStreamMaxlen",
     "streaming_audio_trim_interval_s": "stt.streaming.audioTrimIntervalS",
+    "streaming_init_retry_interval_s": "stt.streaming.initRetryIntervalS",
+    "streaming_init_retry_max_interval_s": "stt.streaming.initRetryMaxIntervalS",
     "streaming_extra_filler_patterns": "stt.streaming.extraFillerPatterns",
     "streaming_punctuation_timeout_s": "stt.streaming.punctuationTimeoutS",
     # `streaming_partial_window_s` was mapped here until TASK-880. Its own description

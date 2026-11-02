@@ -447,6 +447,25 @@ const KNOBS: Record<string, SttKnob> = {
       '0 disables consumed-portion trimming; the MAXLEN bound still applies.',
     category: 'STT Streaming',
   },
+  'stt.streaming.initRetryIntervalS': {
+    dataType: 'number',
+    default: 5.0,
+    label: 'Streaming start retry interval (s)',
+    description:
+      'Seconds before the first retry of a streaming-module start that failed at boot (Redis ' +
+      'unreachable). Doubles after each failed retry up to the retry ceiling. Retrying stops once ' +
+      'streaming is up.',
+    category: 'STT Streaming',
+  },
+  'stt.streaming.initRetryMaxIntervalS': {
+    dataType: 'number',
+    default: 60.0,
+    label: 'Streaming start retry ceiling (s)',
+    description:
+      'Ceiling on the delay between streaming-module start retries. It also bounds how often the ' +
+      'stt.streaming.init_retry event is logged while streaming is down.',
+    category: 'STT Streaming',
+  },
   'stt.streaming.extraFillerPatterns': {
     dataType: 'string',
     default: '',

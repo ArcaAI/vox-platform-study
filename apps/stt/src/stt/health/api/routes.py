@@ -218,13 +218,26 @@ async def readiness_check() -> JSONResponse | dict[str, str]:
                 content={"status": "unhealthy", "message": f"{result.name} is unhealthy"},
             )
 
-    from stt.streaming._runtime import get_session_manager
+    from stt.streaming._runtime import get_session_manager, streaming_init_status
 
     mgr = get_session_manager()
     if mgr is not None and mgr.is_draining:
         return JSONResponse(
             status_code=503,
             content={"status": "draining", "message": "Instance draining; not accepting new work"},
+        )
+
+    # Until streaming has started ONCE, a pod is not promoted: a rollout must not retire a
+    # good pod for one whose streaming is off (every live session would be refused). After
+    # the first start streaming state is no readiness input, so a streaming-only fault never
+    # empties the Service of the residency agent and voice-profile routes this pod also serves.
+    if mgr is None and not streaming_init_status().ever_started:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "starting",
+                "message": "Streaming module has not started yet",
+            },
         )
 
     return {"status": "healthy"}
@@ -320,18 +333,26 @@ def _check_streaming() -> dict[str, Any]:
     """Check streaming module status (informational, non-blocking).
 
     Returns a component dict with streaming session counts and capacity.
-    This is intentionally synchronous and never raises — streaming being
-    unavailable does not affect batch transcription readiness.
+    This is intentionally synchronous and never raises. It never changes the
+    overall ``/health`` status; ``/health/ready`` reads the same state, but only
+    until the module has started once.
     """
     try:
-        from stt.streaming._runtime import get_session_manager
+        from stt.streaming._runtime import get_session_manager, streaming_init_status
 
         mgr = get_session_manager()
         if mgr is None:
+            message = "Streaming module not started (batch-only mode)"
+            init = streaming_init_status()
+            if init.attempts:
+                message += (
+                    f": {init.attempts} start attempt(s), last error "
+                    f"{init.last_error_type or 'none'}; retrying"
+                )
             return {
                 "status": "degraded",
                 "duration_ms": 0,
-                "message": "Streaming module not started (batch-only mode)",
+                "message": message,
             }
 
         return {

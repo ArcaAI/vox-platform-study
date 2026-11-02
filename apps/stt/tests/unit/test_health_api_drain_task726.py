@@ -8,6 +8,7 @@ how a draining stt instance stops receiving new
 
 from __future__ import annotations
 
+import json
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -54,8 +55,15 @@ async def test_readiness_stays_healthy_when_session_manager_not_draining():
 
 
 @pytest.mark.asyncio
-async def test_readiness_healthy_when_streaming_not_initialized():
-    """No SessionManager at all (batch-only mode) must not affect readiness."""
+async def test_readiness_not_ready_when_streaming_never_started():
+    """TASK-1126 (option C): no SessionManager and none EVER started is `starting`, not ready.
+
+    This used to assert "healthy" (batch-only mode must not affect readiness). That is the
+    behaviour that let a pod with streaming off be promoted and refuse every live session.
+    """
+    from stt.streaming._runtime import clear_runtime
+
+    clear_runtime()
     with (
         patch("stt.health.api.routes._check_minio") as mock_minio,
         patch("stt.health.api.routes._check_redis") as mock_redis,
@@ -66,4 +74,6 @@ async def test_readiness_healthy_when_streaming_not_initialized():
 
         result = await readiness_check()
 
-        assert result == {"status": "healthy"}
+        assert isinstance(result, JSONResponse)
+        assert result.status_code == 503
+        assert json.loads(result.body)["status"] == "starting"

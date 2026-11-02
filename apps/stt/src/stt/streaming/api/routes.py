@@ -20,7 +20,7 @@ from stt.pipeline.language_modes import (
     LanguageModeUnsupportedError,
     language_mode_catalog_payload,
 )
-from stt.streaming._runtime import get_session_manager
+from stt.streaming._runtime import get_session_manager, streaming_retry_after_seconds
 from stt.streaming.api.schemas import (
     CreateStreamingSessionRequest,
     LanguageResolution,
@@ -39,13 +39,25 @@ logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/internal/streaming")
 
 
+#: Stable machine-readable cause of the 503 answered while the streaming module is not
+#: started. The gateway reads this, never the English ``message``; the other two 503
+#: causes on session create keep their plain-string details ("At capacity", "Draining").
+STREAMING_UNAVAILABLE_TYPE = "streaming-module-unavailable"
+
+
 def _require_session_manager() -> SessionManager:
-    """Return the SessionManager or raise 503 if streaming is not initialized."""
+    """Return the SessionManager or raise a typed 503 if streaming is not started."""
     mgr = get_session_manager()
     if mgr is None:
+        retry_after = streaming_retry_after_seconds()
         raise HTTPException(
             status_code=503,
-            detail="Streaming module not initialized",
+            detail={
+                "type": STREAMING_UNAVAILABLE_TYPE,
+                "message": "Streaming module is not started; it keeps retrying",
+                "retryAfterSeconds": retry_after,
+            },
+            headers={"Retry-After": str(retry_after)},
         )
     return mgr
 
@@ -136,7 +148,7 @@ def _parse_engine_chain(raw: str | None) -> list[AiModelFormat] | None:
     status_code=201,
     responses={
         201: {"description": "Session created successfully"},
-        503: {"description": "Streaming not initialized or at capacity"},
+        503: {"description": "Streaming module not started (typed), or at capacity"},
     },
 )
 async def create_streaming_session(
