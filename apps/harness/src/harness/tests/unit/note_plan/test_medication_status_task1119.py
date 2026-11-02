@@ -251,6 +251,58 @@ class TestAc7CoverageReadsTheNote:
         assert any("glimepiride" in gap.detail for gap in settled.gaps)
 
 
+class TestSavedNotes:
+    """Replaying the guard over the TASK-1118 saved notes found these."""
+
+    def test_keep_gen_s1_a_start_retold_with_its_later_stop(self) -> None:
+        levo = StoppedMedication(
+            drug="levothyroxine", route="oral", stopped_on="2025-11-20", source_date="2025-11-20", status="stopped"
+        )
+        text = "Tab Levothyroxine 25 mcg started in Nov-2024 for TSH 7.2 mIU/L, later stopped on 20-Nov-2025 after normal repeat thyroid profile."
+        result = _run("Drug History", text, levo)
+        assert result.sections[_key("Drug History")] == text
+        assert not result.gaps
+
+    def test_a_clause_goes_alone_and_the_verb_does_not_cross_a_semicolon(self) -> None:
+        text = "Earlier record (2026-10-08): Continue tab montelukast 10 mg at night; Avoid NSAIDs and aspirin."
+        result = _run(PLAN, text, MONTELUKAST)
+        assert result.sections[_key(PLAN)] == "Earlier record (2026-10-08): Avoid NSAIDs and aspirin."
+
+    def test_heme_the_clause_goes_and_the_others_stay(self) -> None:
+        text = (
+            "Earlier record (2025-12-18): For the iron deficiency anaemia, the patient was advised to continue "
+            "oral iron (ferrous ascorbate 100 mg with folic acid) twice daily after food, avoid tea within an hour "
+            "of the dose; Stool occult blood and urine routine tests were ordered."
+        )
+        result = _run(PLAN, text, ORAL_IRON, FERROUS)
+        out = result.sections[_key(PLAN)]
+        assert "oral iron" not in out
+        assert out == "Earlier record (2025-12-18): Stool occult blood and urine routine tests were ordered."
+        assert "oral iron" in result.gaps[0].detail
+
+    @pytest.mark.parametrize(
+        ("text", "entry"),
+        [
+            ("Earlier record (2026-02-16): Plan: diclofenac 50 mg oral twice daily after food for 7 days for pain.", DICLOFENAC),
+            ("Earlier record (2026-08-13): Add tab montelukast 10 mg at night.", MONTELUKAST),
+        ],
+    )
+    def test_an_old_order_in_a_history_section_stays_and_raises_a_gap(
+        self, text: str, entry: StoppedMedication
+    ) -> None:
+        plan = _gen(entry)
+        result = _run(HISTORY, text, entry)
+        assert result.sections[_key(HISTORY)] == text
+        coverage = check_coverage(plan, {_key(HISTORY): text}, {_key(HISTORY): []}, checked_keys=[_key(HISTORY)])
+        assert any(entry.drug in gap.detail and str(entry.stopped_on) in gap.detail for gap in coverage.gaps)
+
+    def test_a_past_statement_with_no_order_raises_nothing(self) -> None:
+        plan = _gen(GLIMEPIRIDE)
+        text = "Earlier record (2026-05-05): Type 2 DM, suboptimally controlled on metformin + glimepiride."
+        coverage = check_coverage(plan, {_key(HISTORY): text}, {_key(HISTORY): []}, checked_keys=[_key(HISTORY)])
+        assert not any("glimepiride" in gap.detail for gap in coverage.gaps)
+
+
 class TestAc8Today:
     def test_a_line_saying_the_patient_takes_it_stays_with_a_gap(self) -> None:
         """The register took off a restart; a patient still taking it is said today, and is a danger to raise."""
@@ -357,7 +409,7 @@ class TestAc9History:
         text = "Earlier record (2026-05-05): Continue Metformin 1000 mg BD, Glimepiride 2 mg OD for now."
         result = _run(HISTORY, text, GLIMEPIRIDE)
         assert result.sections[_key(HISTORY)] == text
-        assert not result.gaps
+        assert not result.gaps, "nothing is removed: the coverage check raises the old order"
 
     def test_a_bare_dose_in_a_history_section_is_no_claim_it_is_current(self) -> None:
         assert not stated_as_current(

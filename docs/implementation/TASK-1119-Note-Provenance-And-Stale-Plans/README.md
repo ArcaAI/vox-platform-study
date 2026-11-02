@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | bugfix |
 | Tier | Major. Crosses `packages/applications` and `apps/harness`, and changes the note-plan contract between them. No schema migration, no public API change |
 | Priority | P0. A stopped drug reaches the plan of a note a clinician may sign. Most of the mechanism is code, so it can be fixed without a model decision |
@@ -15,7 +15,7 @@
 - Code labels today's vitals as "Earlier record" with dates picked by matching single numbers, dates real old records wrongly, and exempts a labelled old plan from the safety check. So "Continue Glimepiride 2 mg" can stand in today's plan, labelled with the very note that stopped it.
 - We will: decide "this visit" by date, match readings as readings, date a record by its best match, add a register of drugs stopped in earlier records, and keep old plans out of today's plan sections.
 - The review's error counts: this ticket targets 8 of 23 critical errors: 5 outright, 1 the review coded as abstractor, and 2 that sit only in the compiled block (those 2 are also ASR-coded, see the table).
-- Status: plan only. Next step: owner answers OD-1 to OD-3.
+- Status: built on branch `task-1119`, in Review. OD-1 to OD-3 applied as recommended. Live numbers (AC-13) NOT RUN; template content for OD-1 is an orchestrator follow-up.
 
 ## Findings covered
 | ID | Sev | Finding text | Evidence |
@@ -155,7 +155,81 @@ Engineering judgement, not published practice: medications held as records with 
 **Re-verify on the cluster.** `E2E/scripts/07-consultation-path.mjs` (GEN, BREN, DIET cpC), `13-alaas-ui-e2e.mjs` in all departments, then the hand-review method of `results/ui-e2e-accuracy-review.md`. No model load needed.
 
 ## Implementation Summary
-Not started.
+
+**Register (reuse this, TASK-1121 and TASK-1122).** Read off the dated earlier records in TS, carried on the plan, read in Python. Nothing else is shared.
+
+```ts
+// packages/applications/src/services/consultation/note-composition/medication-status.ts
+stoppedMedicationRegister({ records: DatedRecord[], todayLines: string[], consultationDay: string | null }): StoppedMedication[]
+datedRecordsOf(background: {key, text}[], consultationDay: string | null): DatedRecord[]   // previous_visits + same_day_prequel; never a pre-summary
+drugVocabulary(records: DatedRecord[]): Set<string>                                         // words the records bind to a dose or a form; no lexicon
+type StoppedMedication = { drug: string; route: 'oral'|'parenteral'|'topical'|'inhaled'|null; stoppedOn: string|null; sourceDate: string; status: 'stopped'|'stop_planned' }
+```
+
+```python
+# apps/harness/src/harness/services/note_plan
+plan.stopped_medications: list[StoppedMedication] | None                                    # models.py; None when empty
+medication_status_guard.stated_as_current(sentence, entry, *, history_section) -> bool      # pure: does this sentence state the drug as current?
+medication_status_guard.stopped_drug_gaps(plan, sections, keys, texts) -> list[CoverageGap] # what the stored text still states
+postpass.stopped_drugs_out(plan, sections, keys, texts, gaps) -> None                       # in place: the removal, one call line in postprocess_note
+```
+
+Semantics a caller can rely on: `status: 'stopped'` is a record stating a stop and nothing since restarting it, today's transcript included. `stop_planned` is a plan whose time has passed or cannot be worked out: never remove on it, only raise. A planned stop still due, and a hold with an end ("held 5 days then restarted", "held for 3 days"), is no entry. A route the entry names excludes a stated other route: oral iron stopped says nothing of IV iron. Wording: the gap detail contains "an earlier record stopped it on" or "an earlier record (<date>) planned to stop it", which `note-coverage-gaps.ts` categorises as `medication`, so safety-critical.
+
+**What each mechanism became.**
+1. Vitals (AC-1, AC-3): `visitVitalsSetIndex` decides by date; an undated set at a first encounter is this visit's (the ticket's recommended default); a dated set with no consultation day is not claimed. `ISO_DATE` now reads a timestamp's date too: `recorded 2026-10-20T09:10:00+05:30` used to read as undated, so a real old set passed as current. The block's `clinicReadings` lost its `current < 2` rule; `loadOpenVitals` takes the same one day of slack. The one-day slack replaces the plan's tenant time zone lookup: it covers the IST and US cases, tested, with no new read.
+2. Post-pass (AC-2, AC-4): `_label_clinic_vitals` and `_label_earlier_exam` honour current result labels; a value matches a record only as the same vital; an unled set labels only when records state every reading. A reading this visit's results state is this visit's, cited or not.
+3. Dating (AC-5): `_restated_history`, `_covering_entry`, `_entry_date_of` and `_earlier_exam_dates` take the largest share, and a tie between dates gives no date. `_checked_record_labels` re-dates a model's label by the line it was copied from.
+4. Transcript first (AC-6): `_checked_record_labels` tests transcript lines before record holders, except a sentence copied word for word from a record that a line only says in other words (round 11 follow-up, `test_e_a_record_with_no_current_statement_keeps_its_label`).
+5. Guard (AC-7 to AC-9): `medication_status_guard.py`, one call line at the end of `postprocess_note`, run again in the executor after the write-backs, which can restore a removed sentence. The drug's list item goes; a clause that is no list goes whole; other clauses and the record label stay. The removed words are in the gap. `check_coverage` exempts neither a label nor a date for a register drug. It stays with a non-removing gap on a `stop_planned` entry, or when a cited transcript line says the patient takes it. A question or refusal cited does not save it. `settle_coverage` keeps these gaps on an `unchecked` report, where post-pass flags were otherwise dropped.
+6. Sections (AC-10, OD-1 a): no code default by title, per the recommendation. `section_rules` now also reads a section's `instruction` (`headings[].instruction`): a shape-built template renders no `**Title**` block, so a `SOURCE:` line published in a UAT shape would otherwise never fire. `record_left_in_today_only_gaps` raises a gap when no heading takes the record.
+7. Block (AC-11, AC-12, OD-2): `fact-line-clarity.ts`, used by `renderRecordedFacts` and the composer's Today block. New subtitle. `harness-internal.service.ts` reads the evidence.
+
+**Decisions where the plan did not say, or that the owner may want to see.**
+- A drug is a word the records bind to a dose or form, so no drug lexicon. The stop vocabulary and the guard's word lists are code, like the post-pass's other grammars (`_RECORD_FRAMING`: "a lexicon of the post-pass, not a setting"). If the owner reads the wave's "a lexicon is config" rule as covering English grammar, this needs a decision; I read it as covering drugs and taxonomies.
+- A stop's time having passed is `stop_planned`, never a removal: AC-8b only rules on a stop not yet due, and a plan is not proof it happened.
+- An old order in a history section, dated on or before the stop, stays and raises a gap ("carries an old order"). AC-10 moves such sentences to history, AC-9 keeps history, and the review still counted SONC's as an error, so it is raised rather than removed. A past statement with no order ("controlled on metformin + glimepiride") raises nothing.
+- OD-2 with no evidence at all (no earlier record and no NER span): the check does not run. Every line of a first-time patient would otherwise read as unclear, and the Today block would tell the model not to state any. If the owner wants the stricter reading, drop `hasEvidence`.
+- A patient saying they still take a stopped drug is no restart: it stays on the register, and the cited sentence stays with a gap.
+- `_label_held_short_facts` keeps its newest-date rule for short facts; the ticket names four functions and it is not one.
+
+**Replay of the saved notes (proxy for AC-13, not AC-13).** The whole post-pass and the register over the 17 reviewed notes in `evidence/13-ui-e2e`, whose text had already passed the old post-pass, with plans built from `testdata`: today's vitals labelled earlier 9 to 0; a register drug stated as current outside a history section 6 to 0, in GEN S1-E1, GEN S2-E1 (2), HEME S1-E1 (2), DERM S1-E1; BREN's neck exam re-dated from 2026-10-30 to 2026-03-03. The register over all 13 test-data files matched a hand reading of their records. SONC's "Plan: diclofenac" sits in History labelled 2026-02-16 and stays, with the old-order gap. NEUR's "this recurrence is benign" has no drug and stays until OD-1 content is published.
+
+**Acceptance.**
+| AC | State | Proof |
+|---|---|---|
+| AC-1 | Met | `note-input-composer.visit-vitals.task1119.test.ts`, `recorded-facts.unclear-lines.task1119.test.ts` |
+| AC-2 | Met | `test_postpass_task1119_provenance.py::TestAc2CurrentResultLabel` |
+| AC-3 | Met | composer test, `TestAc3OldSetKept`, block test |
+| AC-4 | Met | `TestAc4ReadingsMatchedAsReadings` |
+| AC-5 | Met | `TestAc5BestMatchDates` (GEN, BREN, ties) |
+| AC-6 | Met | `TestAc6TranscriptWins` (BREN, DIET) |
+| AC-7 | Met | `test_medication_status_task1119.py` (glimepiride, montelukast, oral iron, diclofenac, hydroxychloroquine), executor test |
+| AC-8 | Met | `medication-status.task1119.test.ts` |
+| AC-8a | Met | same (DERM spray and eight other non-stops) |
+| AC-8b | Met | same, plus `TestAc8bPlannedStop` |
+| AC-8c | Met | same (telmisartan, furosemide) |
+| AC-8d | Met | same, plus `TestAc8dOtherRoute` |
+| AC-9 | Met | `TestAc9History` |
+| AC-10 | Met in code; NOT RUN on UAT | `TestAc10PlanSections`. Fires only once templates carry SOURCE lines: orchestrator list below |
+| AC-11 | Met | `recorded-facts.unclear-lines.task1119.test.ts`, composer test |
+| AC-12 | Met | same |
+| AC-13 | NOT RUN | Needs live notes on the frozen set of TASK-1122. Proxy above |
+
+**Orchestrator follow-ups.**
+- Template content for OD-1 (a), not applied here. In the UAT shapes (`TASK-1118 scripts/data/doc-templates/*.json`), prepend to each section's `instruction`. Plan headings, `- SOURCE: today's transcript only.`: Plan of Care (bren_new, diet_new, diet_revisit, gen_new, heme_new, neph_new, neur_new, surg_new), Plan of Care – Current (bren_revisit, surg_revisit), Follow-Up & Monitoring Strategy (bren_revisit, surg_revisit), Treatment Plan, Investigations Ordered (derm_new, orth_new), Follow-Up Advice (derm_new), Updated Treatment Plan, Follow-Up Investigations, Next Follow-Up Advice (derm_revisit), Treatment Plan, Follow-up Plan, Doctor's Instructions & Orders (gen_revisit), Plan of Care / Further Management, Follow-up and Monitoring Strategy (heme_revisit), Updated Plan of Care (neph_revisit), Treatment Advice (neur_new), Current Plan (orth_revisit), Plan (rheum_new, rheum_revisit, sonc_new, sonc_revisit), Advice (rheum_revisit, sonc_new), MDT Plan (sonc_new), Adjuvant Treatment Plan, Follow-Up Plan (sonc_revisit). History headings, `- SOURCE: prior record permitted here. Date every entry.`: Past Medical & Surgical History, Treatment History (bren_new, surg_new), Treatment History & Response (bren_revisit, surg_revisit), Past History (gen_new, orth_new, rheum_new), Drug History (gen_new), Treatment History (derm_new, heme_new, rheum_new), Past Medical History (derm_new), Patient History (diet_new), Past Medical / Surgical History (heme_revisit), History (neph_new, neur_new, sonc_new), Treatment / Surgery History (sonc_new). `derm_revisit`, `diet_revisit`, `gen_revisit`, `neph_revisit`, `neur_revisit`, `orth_revisit`, `rheum_revisit`, `sonc_revisit` have no history-titled heading: pick their record home (for example gen_revisit's Last Visit Complaints or Previous Diagnosis) or those notes keep the record in place with a gap. `neur_revisit` has no plan-titled heading by this match: name it by hand. Needs clinical sign-off; check the SYSTEM reference set too (the ArcaAI seed already has 22 such lines).
+- Generated artifacts: none. No route, schema, migration or vocabulary change. `workflows.py` untouched.
+- Stage ③: `test_replay_compat` ran here once since a plan model gained a field; see below. E2E re-verify per this ticket's plan (`07-consultation-path.mjs`, `13-alaas-ui-e2e.mjs`) needs the cluster: NOT RUN.
+- `tests/contracts/note-plan.fixture.json` carries a case with the field, so both parity suites parse it.
+- For TASK-1122: "Copies the model writes in note sections" stay out of AC-11. `restore_missing_facts` can still write a garbled critical fact from the ledger.
+
+**Files.** New: `note-composition/medication-status.ts`, `note-composition/fact-line-clarity.ts`, `apps/harness/.../note_plan/medication_status_guard.py`, and 5 test files named in the table. Changed: `note-composition/note-input-composer.service.ts`, `note-plan.types.ts`, `harness/recorded-facts.ts`, `harness/harness-internal.service.ts`, `history/note-coverage-gaps.ts`, `note_plan/postpass.py`, `coverage.py`, `models.py`, `executor.py`, `template_rules.py`, `tests/contracts/note-plan.fixture.json`.
+
+**Tests updated, with the reason.**
+- `note-input-composer.encounter-inputs.task1079.test.ts` "a single encounter is unchanged", `recorded-facts.open-vitals.task1079-r11.test.ts` "a first encounter keeps its own rule": both pinned the first-encounter rule F-17(c) found wrong.
+- 5 `recorded-facts.*` / `persist-draft-recorded-facts*` tests: the subtitle string, AC-12.
+
+@@GATES@@
 
 ## Change History
 | Date | Change |

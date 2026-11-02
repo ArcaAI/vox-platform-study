@@ -2037,7 +2037,7 @@ export class HarnessInternalService extends BaseService {
     params: PromptAssemblyParams;
     transcripts: Awaited<ReturnType<ContextItemRepository['findTranscripts']>>;
     caseNoteTexts: string[];
-    noteExtras: { background: NoteSourceSnapshot['background']; results: NoteSnapshotResult[]; identity: NoteIdentity | null };
+    noteExtras: { background: NoteSourceSnapshot['background']; results: NoteSnapshotResult[]; identity: NoteIdentity | null; medicationSpans: string[] };
   }> {
     const consultation = await this.consultationRepository.findById(consultationId);
     assertEqualTenants(consultation, { tenantId });

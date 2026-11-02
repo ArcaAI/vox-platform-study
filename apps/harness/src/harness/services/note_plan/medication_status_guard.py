@@ -47,9 +47,19 @@ _NOT_CURRENT_AFTER = re.compile(
     r"led|taken|earlier|previously|formerly|intoleran\w*|allerg\w*|reaction|side effects?|in the past)\b",
     re.IGNORECASE,
 )
-#: The list part right after a drug's, stating its stop: "on glimepiride, stopped in July".
+#: The list part right after a drug's, stating its stop: "on glimepiride, later stopped in July".
 _STOPPED_NEXT_PART = re.compile(
-    r"^[^,;]*,\s*(?:(?:now|since|later|then)\s+)?(?:stopped|discontinued|withdrawn|ceased)\b",
+    r"^[^,;]*,\s*(?:(?:now|since|later|then|subsequently)\s+)?"
+    r"(?:stopped|discontinued|withdrawn|ceased)\b",
+    re.IGNORECASE,
+)
+#: A start the note dates is retold, not current: "started in Nov-2024".
+_DATED = re.compile(r"\b(?:19|20)\d{2}\b")
+_RESTART_AFTER = re.compile(r"\b(?:restarted|resumed)\b", re.IGNORECASE)
+#: What makes an old record's line an order: "Plan: …", "Continue …", "Add tab …".
+_ORDER_WORD = re.compile(
+    r"\b(?:plan|continu(?:e|ed|ing)|start(?:ed)?|add(?:ed)?|prescribed?|advised|restart(?:ed)?|"
+    r"resumed?)\b",
     re.IGNORECASE,
 )
 _CONTINUED_AFTER = re.compile(
@@ -99,7 +109,8 @@ _NOT_A_LIST_ITEM = re.compile(
     r"^\s*(?:after|before|with|for|at|in|on|to|as|when|if|until|daily|once|twice|then|but|because|due)\b",
     re.IGNORECASE,
 )
-_LIST_BREAK = re.compile(r"\s*(?:,|;|\+)\s*(?:and\s+)?|\s+and\s+", re.IGNORECASE)
+_LIST_BREAK = re.compile(r"\s*(?:,|\+)\s*(?:and\s+)?|\s+and\s+", re.IGNORECASE)
+_CLAUSE_BREAK = re.compile(r"\s*;\s*")
 
 
 def _route_of_word(word: str) -> str | None:
@@ -161,11 +172,14 @@ def stated_as_current(sentence: str, entry: StoppedMedication, *, history_sectio
         before, after = plain[: m.start()], plain[m.end() :]
         if _NOT_CURRENT_BEFORE.search(_part_before(plain, m.start())):
             continue
+        if _STOPPED_NEXT_PART.match(after):
+            continue
+        part_after = _part_after(plain, m.end())
         if _CONTINUED_AFTER.match(after):
+            if _DATED.search(part_after) and not _RESTART_AFTER.search(part_after):
+                continue
             return True
-        if _NOT_CURRENT_AFTER.search(_part_after(plain, m.end())) or _STOPPED_NEXT_PART.match(
-            after
-        ):
+        if _NOT_CURRENT_AFTER.search(part_after):
             continue
         verbs = list(_CURRENT_VERB.finditer(before[before.rfind(";") + 1 :]))
         if verbs:
@@ -208,36 +222,37 @@ def _kept_with_gap(
     )
 
 
-def _without_drug(sentence: str, entry: StoppedMedication) -> str | None:
-    """``sentence`` without the list item naming the drug, or ``None`` when it is no list: then the
-    whole sentence is the statement. A parenthesis is never split."""
-    tail_m = _TAIL.search(sentence)
-    tail = tail_m.group("tail") if tail_m else ""
-    body = sentence[: len(sentence) - len(tail)] if tail else sentence
-    items: list[tuple[str, str]] = []  # (separator before it, item)
-    depth = at = 0
+def _split_outside_parentheses(text: str, pattern: re.Pattern[str]) -> list[tuple[str, str]]:
+    """``text`` split where ``pattern`` matches outside a parenthesis: (separator before it, part)."""
+    parts: list[tuple[str, str]] = []
+    depth = at = index = 0
     separator = ""
-    index = 0
-    while index < len(body):
-        char = body[index]
+    while index < len(text):
+        char = text[index]
         depth += char == "("
         depth -= char == ")"
-        if depth == 0 and (m := _LIST_BREAK.match(body, index)):
-            items.append((separator, body[at:index]))
+        if depth == 0 and (m := pattern.match(text, index)):
+            parts.append((separator, text[at:index]))
             separator = m.group(0)
             at = index = m.end()
             continue
         index += 1
-    items.append((separator, body[at:]))
+    parts.append((separator, text[at:]))
+    return parts
+
+
+def _clause_without_drug(clause: str, entry: StoppedMedication) -> str | None:
+    """A ``;``-clause without the list item naming the drug, or ``None`` when it is no list: then the
+    whole clause is the statement. The verb a removed first item leaves stays: "Continue X, Y"."""
+    items = _split_outside_parentheses(clause, _LIST_BREAK)
     if len(items) < 2:
         return None
     named = [bool(_mentions(item, entry)) for _, item in items]
     kept = [items[i] for i, hit in enumerate(named) if not hit]
     if not kept or any(_NOT_A_LIST_ITEM.match(item) for _, item in kept):
         return None
-    if not any(re.search(r"\d", item) for _, item in kept) and any(
-        len(item.split()) > 3 for _, item in kept
-    ):
+    words_only = not any(re.search(r"\d", item) for _, item in kept)
+    if words_only and any(len(item.split()) > 3 for _, item in kept):
         return None
     head = ""
     if named[0]:
@@ -245,10 +260,27 @@ def _without_drug(sentence: str, entry: StoppedMedication) -> str | None:
         mention = _mentions(items[0][1], entry)[0]
         if lead and lead.end() <= mention.start():
             head = lead.group("lead")
-        elif _RECORD_LEAD.match(items[0][1]):
-            head = _RECORD_LEAD.match(items[0][1]).group(0)  # type: ignore[union-attr]
-    written = head + kept[0][1] + "".join(f"{sep}{item}" for sep, item in kept[1:])
-    return f"{written}{tail}"
+    return head + kept[0][1] + "".join(f"{sep}{item}" for sep, item in kept[1:])
+
+
+def _without_drug(sentence: str, entry: StoppedMedication, *, history_section: bool) -> str | None:
+    """``sentence`` without the statement of the drug, its record label and citations kept; ``None``
+    when nothing else is left of it. Only a clause that states the drug as current is touched."""
+    tail_m = _TAIL.search(sentence)
+    tail = tail_m.group("tail") if tail_m else ""
+    body = sentence[: len(sentence) - len(tail)] if tail else sentence
+    lead_m = _RECORD_LEAD.match(body)
+    lead = lead_m.group(0) if lead_m else ""
+    body = body[len(lead) :]
+    kept: list[str] = []
+    for _, clause in _split_outside_parentheses(body, _CLAUSE_BREAK):
+        if not stated_as_current(clause, entry, history_section=history_section):
+            kept.append(clause)
+        elif (shorter := _clause_without_drug(clause, entry)) is not None:
+            kept.append(shorter)
+    if not any(re.search(r"\w", clause) for clause in kept):
+        return None
+    return f"{lead}{'; '.join(clause.strip() for clause in kept)}{tail}"
 
 
 @dataclass(frozen=True)
@@ -289,7 +321,7 @@ def reviewed_sentence(
             f'{title} stated {entry.drug} as current ("{_BRACKET.sub("", text).strip()}"); '
             f"{_stop_words(entry)} and nothing since restarts it. Removed from the note: check before signing."
         )
-        text = _without_drug(text, entry)
+        text = _without_drug(text, entry, history_section=history_section)
     return Reviewed(text, tuple(details))
 
 
@@ -312,30 +344,36 @@ def stopped_drug_gaps(
     texts: Mapping[str, Sequence[str]],
 ) -> list[CoverageGap]:
     """A gap per section and drug the stored text still states as current. The check exempts neither a
-    record label nor a date, unlike the stale-dose one: only what :func:`reviewed_sentence` lets stand
-    as history."""
+    record label nor a date, unlike the stale-dose one. What it leaves is a history section's record
+    that is no order: "Earlier record (2026-05-05): … controlled on metformin + glimepiride"."""
     gaps: list[CoverageGap] = []
     for key in keys:
         title = plan.heading_title(key)
         history_section = bool(_HISTORY_TITLE.search(title))
+        sentences = [
+            sentence
+            for line in sections.get(key, "").split("\n")
+            for sentence in _SENTENCE.split(line)
+        ]
         for entry in plan.stopped_medications or ():
-            for line in sections.get(key, "").split("\n"):
-                stated = [
-                    sentence
-                    for sentence in _SENTENCE.split(line)
-                    if stated_as_current(sentence, entry, history_section=history_section)
-                    and not _history_record(sentence, entry, history_section)
-                ]
-                if stated:
-                    gaps.append(
-                        CoverageGap(
-                            kind="ungrounded",
-                            section_key=key,
-                            detail=(
-                                f"{title} states {entry.drug} as current; {_stop_words(entry)}, and "
-                                "nothing since restarts it: check before signing."
-                            ),
-                        )
-                    )
-                    break
+            stated = [
+                sentence
+                for sentence in sentences
+                if stated_as_current(sentence, entry, history_section=history_section)
+            ]
+            current = [s for s in stated if not _history_record(s, entry, history_section)]
+            old_orders = [s for s in stated if _history_record(s, entry, history_section)]
+            if current:
+                detail = (
+                    f"{title} states {entry.drug} as current; {_stop_words(entry)}, and nothing "
+                    "since restarts it: check before signing."
+                )
+            elif any(_ORDER_WORD.search(_BRACKET.sub(" ", s)) for s in old_orders):
+                detail = (
+                    f"{title} carries an old order for {entry.drug} with no word of its stop; "
+                    f"{_stop_words(entry)}, and nothing since restarts it: check before signing."
+                )
+            else:
+                continue
+            gaps.append(CoverageGap(kind="ungrounded", section_key=key, detail=detail))
     return gaps

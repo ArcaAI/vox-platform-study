@@ -9,7 +9,8 @@ import { previousVisitRecords, sameDayPrequelRecords } from './prompt-hygiene';
  * is withdrawn" name nothing. The stop vocabulary below is the grammar of the wording, like the note
  * post-pass's, not a setting.
  *
- * Reading: records oldest first, sentence by sentence.
+ * Reading: records oldest first, sentence by sentence (what a record says of its own past is not a current
+ * statement when it dates a start: "In 2024 … flunarizine started").
  *  - A stop statement puts the drug on the register, under the date it states, else its record's date.
  *    A later mention of the same stop ("since glimepiride was stopped") keeps the first date.
  *  - Inside the record that stops it, a plain mention is no restart: a note lists a drug and then stops
@@ -203,6 +204,10 @@ const OWN_OBJECT = /^\s+(?!in\b|on\b|by\b|for\b|because\b|due\b|after\b|at\b|sin
 const FILLER_BEFORE_OBJECT = /^(?:\s+(?:the|her|his|all|taking|tab|tabs|tablet|tablets|cap|caps|capsule|capsules|inj|injection|syp|syrup|oral|iv|intravenous|topical)\.?)*\s+/i;
 const STATED_DATE = /^[\s(,:-]*(?:on\s+|since\s+)?(\d{4}-\d{2}-\d{2}|\d{1,2}[-\s][a-z]{3,9}[-\s]\d{4}|\d{1,2}\/\d{1,2}\/\d{4})/i;
 
+const OFF_ENDS = /^\s*(?:since|after|for|from|in|because|due|$|[.;,)])/i;
+/** How far before a past-tense stop word its subject may sit: its dose and frequency, "Clopidogrel 75 mg oral once daily STOPPED". */
+const NEAR_SUBJECT_CHARS = 32;
+
 /** A restart straight after a stop, in the same sentence. */
 const RESTART_AFTER = /\b(?:re-?start(?:ed|ing|s)?|resum(?:ed|ing|es?)|re-?introduc(?:ed|ing|es?))\b/i;
 
@@ -274,21 +279,16 @@ function stoppedBy(sentence: string, word: RegExpExecArray, mentions: readonly M
     }
     return found;
   };
-  if (word[0].toLowerCase() === 'off') {
-    const earlier = subjects();
-    return /(?:\d[\d,.]*\s*[a-z]*|\b(?:is|was|remains|stays|kept|been|now)|[a-z]+)\s+$/i.test(sentence.slice(0, word.index)) && earlier.length > 0 && /^\s*(?:since|after|for|from|in|because|due|$|[.;,)])/i.test(after)
-      ? earlier
-      : [];
-  }
+  // "Metformin off since March", "Spironolactone remains off after hyperkalaemia".
+  if (word[0].toLowerCase() === 'off') return OFF_ENDS.test(after) ? subjects() : [];
   if (imperative) {
     const named = objects();
     return named.length > 0 ? named : OWN_OBJECT.test(after) ? [] : subjects();
   }
-  // "Ramipril stopped …": a drug right before the verb is its subject. "Dr. Menon stopped metformin": its object.
+  // "Ramipril stopped …": a drug just before the verb is its subject. "Dr. Menon stopped metformin": its object.
   const earlier = mentions.filter((item) => item.end <= word.index);
   const nearest = earlier[earlier.length - 1];
-  const adjacent = nearest && /^(?:\s+\d[\d,.]*\s*[a-z]*)?(?:\s+[a-z]+\s+(?:once|twice|thrice|daily)\b)?[\s\w,.()-]{0,24}$/i.test(sentence.slice(nearest.end, word.index));
-  if (adjacent && !OTHER_SUBJECT.test(sentence.slice(nearest!.end, word.index))) return subjects();
+  if (nearest && word.index - nearest.end <= NEAR_SUBJECT_CHARS && !OTHER_SUBJECT.test(sentence.slice(nearest.end, word.index))) return subjects();
   const named = objects();
   if (named.length > 0) return named;
   return OWN_OBJECT.test(after) ? [] : subjects();
