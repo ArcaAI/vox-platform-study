@@ -51,12 +51,13 @@ describe('buildInvocationBody', () => {
       values: { [valueKey('variable', 'tone')]: 'warm', [valueKey('context', 'context.language')]: 'en', [valueKey('input', 'patientName')]: '' },
       context: null,
     });
-    expect(body).toEqual({ message: 'Summarise this', variables: { tone: 'warm' }, context: { context: { language: 'en' } } });
+    // TASK-1133: a trigger.context.<name> value is also sent as the `{{context.<name>}}` read and the bare variable.
+    expect(body).toEqual({ message: 'Summarise this', variables: { tone: 'warm', language: 'en' }, context: { context: { language: 'en' }, language: 'en' } });
   });
 
   it('merges the advanced context JSON under the per-path values (path values win)', () => {
     const body = buildInvocationBody(plan, { text: '', values: { [valueKey('context', 'context.language')]: 'ml' }, context: { context: { language: 'en', region: 'kl' }, intake: { age: 3 } } });
-    expect(body).toEqual({ context: { context: { language: 'ml', region: 'kl' }, intake: { age: 3 } } });
+    expect(body).toEqual({ variables: { language: 'ml' }, context: { context: { language: 'ml', region: 'kl' }, intake: { age: 3 }, language: 'ml' } });
   });
 
   it('never sends the deprecated `text` alias for a current TEXT agent', () => {

@@ -26,6 +26,7 @@ describe('planInvocation — trigger.context.* (TASK-1094 M9)', () => {
   it('nests the values under the request context exactly where trigger.context.* reads them', () => {
     const plan = planInvocation({ task: 'TEXT_GENERATION', inputSchema: null, compiledConfig: null, requiredVariables: PATHS });
     const body = buildInvocationBody(plan, { text: '', values: { [valueKey('context', 'context.safe_age')]: '54' }, context: null });
-    expect(body).toEqual({ context: { context: { safe_age: '54' } } });
+    // TASK-1133: the same value is also sent as the `{{context.safe_age}}` read and the bare variable.
+    expect(body).toEqual({ variables: { safe_age: '54' }, context: { context: { safe_age: '54' }, safe_age: '54' } });
   });
 });
