@@ -40,7 +40,8 @@ _HISTORY_TITLE = re.compile(r"\b(?:history|past|previous|prior)\b", re.IGNORECAS
 _NOT_CURRENT_BEFORE = re.compile(
     r"\b(?:not|no|never|without|avoid|avoids|avoiding|avoided|off|stop|stops|stopped|stopping|"
     r"discontinue|discontinued|withdrawn|withdraw|held|hold|contraindicated|intoleran\w*|allerg\w*|"
-    r"instead of|rather than|history of|h/o|previously|formerly|earlier|prior|past|had been|was on|"
+    r"instead of|rather than|history of|h/o|(?<!continue )(?<!continuing )previous|previously|formerly|earlier|prior|past|had been|"
+    r"was on|"
     r"were on|took|taken|used to|failed|tried|if|whether|can|could|should|might|may|would|consider\w*|"
     r"reconsider\w*|thought|asks?|asked|wants?|wanted|when|since|after|because|due to|from|by)\b"
     r"|n't\b",
@@ -54,7 +55,7 @@ _NOT_CURRENT_AFTER = re.compile(
 )
 #: The list part right after a drug's, stating its stop: "on glimepiride, later stopped in July".
 _STOPPED_NEXT_PART = re.compile(
-    r"^[^,;]*,\s*(?:(?:now|since|later|then|subsequently)\s+)?"
+    r"^[^,;]*,\s*(?:(?:now|since|later|then|subsequently|which|was|were|has been|had been)\s+)*"
     r"(?:stopped|discontinued|withdrawn|ceased)\b",
     re.IGNORECASE,
 )

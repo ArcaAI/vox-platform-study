@@ -352,6 +352,24 @@ class TestAlsoListWords:
         reviewed = reviewed_sentence(written, [METFORMIN], PLAN, {})
         assert reviewed.text == left
 
+    @pytest.mark.parametrize(
+        "written",
+        [
+            "A previous medication, metformin, was discontinued due to ankle swelling.",
+            "Metformin, which was stopped in March, caused diarrhoea.",
+            "Previous medicines: metformin 500 mg.",
+        ],
+    )
+    def test_a_sentence_stating_the_stop_stays(self, written: str) -> None:
+        # The replay over the saved notes found the first form removed (SONC new visit).
+        assert reviewed_sentence(written, [METFORMIN], PLAN, {}).text == written
+
+    def test_continuing_a_previous_medicine_still_states_it(self) -> None:
+        reviewed = reviewed_sentence(
+            "Continue previous medication metformin 500 mg.", [METFORMIN], PLAN, {}
+        )
+        assert reviewed.text is None
+
     def test_a_cited_go_back_to_is_kept_with_a_gap(self) -> None:
         reviewed = reviewed_sentence(
             "Metformin 500 mg BD [S1 E1].",

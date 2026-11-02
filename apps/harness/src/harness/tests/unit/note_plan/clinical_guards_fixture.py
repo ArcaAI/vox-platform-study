@@ -4,14 +4,14 @@ holds the value; a TS test (``clinical-guards.config.test.ts``) keeps this copy 
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import Any
 
+from harness.eval.note_replay import CLINICAL_GUARDS_DEFAULT_PATH
 from harness.services.note_plan.models import ClinicalGuards, NotePlanV1
 from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _plan as _bare_plan
 
 CLINICAL_GUARDS = ClinicalGuards.model_validate(
-    json.loads((Path(__file__).parent / "clinical_guards_system_default.json").read_text("utf-8"))
+    json.loads(CLINICAL_GUARDS_DEFAULT_PATH.read_text("utf-8"))
 )
 
 

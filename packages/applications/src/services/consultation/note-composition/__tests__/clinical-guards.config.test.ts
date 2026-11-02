@@ -73,7 +73,7 @@ describe('the descriptor', () => {
 
   it("is the value the harness's tests read", () => {
     const fixture = JSON.parse(
-      readFileSync(resolve(__dirname, '../../../../../../../apps/harness/src/harness/tests/unit/note_plan/clinical_guards_system_default.json'), 'utf8'),
+      readFileSync(resolve(__dirname, '../../../../../../../apps/harness/src/harness/eval/golden/fixtures/clinical_guards_system_default.json'), 'utf8'),
     ) as Record<string, unknown>;
     const { medication: _medication, ...wire } = NOTE_CLINICAL_GUARDS_DEFAULT;
     expect(fixture).toEqual(wire);

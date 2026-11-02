@@ -52,7 +52,6 @@ from harness.services.note_plan.coverage import (
 )
 from harness.services.note_plan.critical_term_flags import with_laterality_flags
 from harness.services.note_plan.denial_polarity import denied_findings_out
-from harness.services.note_plan.third_party import third_party_out
 from harness.services.note_plan.indications import guard_indications
 from harness.services.note_plan.key_changes import key_change_gaps
 from harness.services.note_plan.merge import (
@@ -91,6 +90,7 @@ from harness.services.note_plan.template_rules import (
     enforce_template_rules,
     record_left_in_today_only_gaps,
 )
+from harness.services.note_plan.third_party import third_party_out
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import EMPTY_SECTION_MARKER, compose_messages
 

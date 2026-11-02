@@ -39,10 +39,10 @@ from dataclasses import dataclass
 from typing import Literal
 
 from harness.services.note_plan.medication_status_guard import (
-    NOT_AFTER_FORM,
     _BRACKET,
     _RECORD_LEAD,
     _TAIL,
+    NOT_AFTER_FORM,
     _split_outside_parentheses,
 )
 from harness.services.note_plan.models import CoverageGap, DenialWords, NotePlanV1

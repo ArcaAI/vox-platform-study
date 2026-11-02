@@ -146,8 +146,8 @@ from harness.services.note_plan.key_changes import (
     reads_as_garbled,
 )
 from harness.services.note_plan.medication_status_guard import (
-    is_stopped_drug_gap,
     NOT_AFTER_FORM,
+    is_stopped_drug_gap,
     reviewed_sentence,
     stopped_drug_gaps,
 )

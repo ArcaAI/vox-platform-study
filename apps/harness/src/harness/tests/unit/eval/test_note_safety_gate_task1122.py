@@ -276,8 +276,9 @@ class TestSavedBaseline:
             load_note_safety_set(), saved.outputs, clinician_reads={}, tracks_run=()
         )
         means = {(x.measure, x.track): x.mean for x in report.lines}
-        assert means[("seeded_traps_hit", "text")] == 8
-        assert means[("seeded_traps_hit", "live")] == 15
+        # 8, then 7, 14: a sentence stating the stop ("amlodipine, was discontinued") is no current statement.
+        assert means[("seeded_traps_hit", "text")] == 7
+        assert means[("seeded_traps_hit", "live")] == 14
         assert means[("critical_per_note_text", "text")] == 0.364
         assert means[("recall_new_visit_text", "text")] == 0.758
         assert means[("recall_revisit_text", "text")] == 0.582
