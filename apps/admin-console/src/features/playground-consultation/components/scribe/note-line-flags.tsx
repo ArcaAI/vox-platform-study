@@ -24,18 +24,14 @@ const FLAG_WORDS: Readonly<Record<string, string>> = {
 function FlagText({ flag }: { flag: NoteCriticalTermFlag }) {
   return (
     <span>
-      <span className="font-medium">Check “{flag.text}”</span>: {FLAG_WORDS[flag.kind] ?? 'Value looks wrong'} ({flag.label})
+      <span className="font-medium">Check “{flag.text}”</span>: {FLAG_WORDS[flag.kind] ?? 'Value looks wrong'} (transcript segment {flag.label})
     </span>
   );
 }
 
 function NoteLineFlags({ flags }: { flags: readonly NoteCriticalTermFlag[] }) {
   return (
-    <span
-      data-slot="note-line-flags"
-      role="note"
-      className="text-muted-foreground my-0.5 flex items-start gap-1.5 text-xs whitespace-normal select-none"
-    >
+    <span data-slot="note-line-flags" role="note" className="text-muted-foreground my-0.5 flex items-start gap-1.5 text-xs whitespace-normal">
       <IconAlertTriangle aria-hidden className="text-warning mt-0.5 size-3.5 shrink-0" />
       <span className="flex flex-col gap-0.5">
         {flags.map((flag, index) => (

@@ -55,7 +55,8 @@ describe('LiveTextPanel — a failed run (F-18)', () => {
     await view.finish({ runId: 'r-1', status: 'FAILED', output: null, error: INPUT_INVALID });
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('INPUT_INVALID: The run input does not match its schema.');
+    expect(alert.textContent).toContain('The run input does not match its schema. (INPUT_INVALID)');
+    expect(alert.textContent).not.toContain('INPUT_INVALID: ');
     expect(screen.queryByRole('region', { name: 'Output' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
@@ -101,7 +102,7 @@ describe('LiveTextPanel — a failed run (F-18)', () => {
     view.run();
     await view.finish({ runId: 'r-1', status: 'FAILED', output: null, error: { code: 'GUARDRAIL_BLOCKED', message: 'A safety check stopped the run.' } });
 
-    expect((await screen.findByRole('alert')).textContent).toContain('GUARDRAIL_BLOCKED: A safety check stopped the run.');
+    expect((await screen.findByRole('alert')).textContent).toContain('A safety check stopped the run. (GUARDRAIL_BLOCKED)');
     expect(screen.queryAllByRole('listitem')).toHaveLength(0);
   });
 

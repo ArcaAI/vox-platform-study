@@ -81,9 +81,10 @@ export function useLiveAgentRun(slug: string | null): LiveAgentRun {
   const [settled, setSettled] = useState<SettledRun | null>(null);
 
   const folded = useMemo(() => (runId ? foldRunTrace(stream.events as unknown as TraceEnvelope[], { runId, kind: 'agent' }) : null), [runId, stream.events]);
-  // A run whose trace delivered nothing still has a state: the status read says how it ended.
+  // A trace that never reached its terminal frame (nothing delivered, or lost part-way) still has a
+  // state: the status read says how the run ended.
   const trace = useMemo(() => {
-    if (!folded || folded.events.length > 0 || settled?.runId !== folded.runId) return folded;
+    if (!folded || isTerminalTrace(folded) || settled?.runId !== folded.runId) return folded;
     return { ...folded, status: settled.traceStatus, durationMs: settled.durationMs, error: settled.error };
   }, [folded, settled]);
 

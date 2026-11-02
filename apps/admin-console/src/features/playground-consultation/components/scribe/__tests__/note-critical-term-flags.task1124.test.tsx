@@ -102,6 +102,14 @@ describe('TASK-1124 — flags on the note', () => {
     expect(markers[0].previousSibling?.textContent).toContain('Weight now about 366kg [S12 E1].');
   });
 
+  it('reads the segment in plain words and stays selectable so a clinician can copy it', () => {
+    render(<CaseNoteColumn {...props({ criticalTermFlags: FLAGS })} />);
+    const marker = within(article()).getAllByRole('note')[0];
+    expect(marker.textContent).toContain('transcript segment S12');
+    expect(marker.textContent).not.toContain('(S12)');
+    expect(marker.className).not.toContain('select-none');
+  });
+
   it('leaves the note text byte-identical, with flags on and off', () => {
     const { unmount } = render(<CaseNoteColumn {...props({ criticalTermFlags: FLAGS })} />);
     expect(noteText(article())).toBe(NOTE);
@@ -155,17 +163,17 @@ describe('TASK-1124 — the count beside "Fill from live summary"', () => {
   it('names the count in words and ties it to the button', () => {
     editing(FLAGS);
     const button = screen.getByRole('button', { name: /Fill from live summary/ });
-    const count = screen.getByText('3 flagged values in the transcript');
+    const count = screen.getByText('3 values in the transcript may need checking');
     expect(button.getAttribute('aria-describedby')).toBe(count.id);
     expect(count.closest('[data-slot="autofill-flag-count"]')?.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   });
 
   it('uses the singular, and shows nothing at zero', () => {
     const { unmount } = editing({ ...FLAGS, counts: { ...FLAGS.counts, transcriptFlags: 1 } });
-    expect(screen.queryByText('1 flagged value in the transcript')).not.toBeNull();
+    expect(screen.queryByText('1 value in the transcript may need checking')).not.toBeNull();
     unmount();
     editing({ ...FLAGS, counts: { ...FLAGS.counts, transcriptFlags: 0 } });
-    expect(screen.queryByText(/flagged value/)).toBeNull();
+    expect(screen.queryByText(/may need checking/)).toBeNull();
     expect(screen.getByRole('button', { name: /Fill from live summary/ }).getAttribute('aria-describedby')).toBeNull();
   });
 

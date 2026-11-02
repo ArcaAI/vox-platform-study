@@ -74,7 +74,7 @@ describe('Agent Studio — a finished run shows although the live trace was lost
     endedRun({ status: 'FAILED', error: { code: 'INPUT_INVALID', message: 'The run input does not match its schema.' } });
     const { view, pane } = await runLive();
 
-    expect(await within(pane).findByText(/INPUT_INVALID: The run input does not match its schema\./, undefined, { timeout: 6_000 })).toBeTruthy();
+    expect(await within(pane).findByText(/The run input does not match its schema\. \(INPUT_INVALID\)/, undefined, { timeout: 6_000 })).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Stop/ })).toBeNull());
     expect(screen.getAllByText('Failed').length).toBeGreaterThan(0);
     expect(screen.queryByText('Not started')).toBeNull();
