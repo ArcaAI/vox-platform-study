@@ -4,6 +4,8 @@ export * from './speaker-label';
 export * from './stream-metadata-timeline';
 export * from './IStreamingSessionService';
 export * from './streamingSession.service';
+// TASK-1126 — the typed "STT streaming module not started" 503 (distinct from "at capacity").
+export * from './stt-streaming-unavailable';
 export * from './streamingAudioBridge.service';
 // TASK-985 (M-03 / BP-5) — the gateway's Prometheus contract for realtime STT. Exported so
 // `apps/api`'s WS gateway emits the SAME series definitions the bridge and the session service

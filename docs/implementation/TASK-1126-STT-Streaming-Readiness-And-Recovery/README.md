@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending (draft, numbers provisional) |
+| Status | Review |
 | Type | bugfix |
 | Tier | Major. Risk flags: public API / contract (503 error shape through the gateway to SDK and ALaaS), availability of a platform-wide path (all tenants) |
 | Priority | P1. One restart fixed the live outage, but any Redis blip at pod start can silently kill every live session again |
@@ -83,7 +83,47 @@ Research is thin on retry back-off for start-up; the interval and cap are a desi
 - **Re-verify on the cluster** (owner-approved, not run by this ticket): in dev, stop Redis, restart `hope-stt`, start Redis, and confirm sessions work within the retry window with no restart. Then rerun `TASK-1118…/scripts/10-alaas-e2e.mjs` for one department. Check `/api/v1/health` shows `streaming: healthy`.
 
 ## Implementation Summary
-Not started.
+Built on branch `task-1126` (off `wave/p0-p1`), owner decision OD-1 = option C. OD-2 (alert) stays open: no deployment-repo change.
+
+**apps/stt**
+- `streaming/_runtime.py`: `initialize_streaming()` is now single-flight (an `asyncio.Lock`; a second caller sees the published manager and skips) and records `attempts` / `last_error_type`. The `SessionManager` is published only after `start()` returned, so a failed start leaves nothing that looks started; the Redis client built for a failed start is closed, not leaked. New `run_streaming_init_retry()` retries until started, doubling from the served interval up to the served ceiling, re-reading both each round. New `streaming_init_status()` (`started`, `ever_started`, `attempts`, `last_error_type`) and `streaming_retry_after_seconds()`. `ever_started` survives a later shutdown (option C needs "has it ever started").
+- `main.py` lifespan: if streaming is not up after the boot-time start, runs the retry as `app.state.streaming_init_retry_task` (after the control-plane pull, so the first delay is the served one) and cancels it on shutdown before `shutdown_streaming()`.
+- `streaming/api/routes.py`: `_require_session_manager()` answers 503 with `detail = {type: "streaming-module-unavailable", message, retryAfterSeconds}` and `Retry-After`. All seven routes that call it get it. "At capacity" and "Draining" keep their plain-string details.
+- `health/api/routes.py`: `/health/ready` is 503 `{"status": "starting"}` while no manager exists and none ever started (option C); after the first start streaming is no readiness input. `/health` stays 200; `checks.streaming.message` now names the attempt count and last error type.
+- `core/metrics.py`: gauge `stt_streaming_module_up` (1 started, 0 not started / stopped).
+- Retry timing is configuration: `streaming_init_retry_interval_s` (5) and `streaming_init_retry_max_interval_s` (60) are control-plane keys `stt.streaming.initRetryIntervalS` / `initRetryMaxIntervalS` (Settings field with a dead env alias, `CONTROL_PLANE_KEYS`, descriptor in `stt-runtime.descriptors.ts`, the same transcribed-default pattern as the other ~70 stt keys). A 1 s in-code floor stops a served 0 from spinning. Event `stt.streaming.init_retry` logs once per attempt (bounded by the ceiling, so no separate log-cadence setting).
+
+**Gateway**
+- `packages/applications/.../stt-streaming-unavailable.ts`: `SttStreamingUnavailableException` (503, code `STT_STREAMING_UNAVAILABLE`, message without "capacity"), `isSttStreamingUnavailable(detail)` reading the type, not the text. `streamingSession.service.ts` throws it in the 503 branch after releasing the stream slot; every other 503 still returns `null`, so the controller's capacity message is unchanged. `Retry-After` on the gateway reply comes from the existing global `ExceptionInterceptor` (every 503 `HttpException`, 5 s). The controller needed only a comment.
+
+## Acceptance
+| AC | Status | Evidence |
+|---|---|---|
+| AC-1 recovery | Met (unit) | `test_streaming_runtime_retry.py::TestRetryUntilStarted`. The real "Redis down, restart pod, Redis up" run is NOT RUN (cluster). |
+| AC-2 no double start | Met | `TestSingleStart` |
+| AC-3 typed error | Met | `test_streaming_api.py::TestCreateSession::test_create_session_not_initialized`, `test_not_started_differs_from_capacity_and_draining` |
+| AC-4 gateway text | Met | `streamingSession.not-started.task1126.test.ts`, `transcription-job.controller.test.ts`. `Retry-After` is the interceptor's (its own tests); not re-proved end to end (e2e NOT RUN). |
+| AC-5 readiness (C) | Met | `test_health_routes.py::TestReadinessEndpoint`, `test_health_api_drain_task726.py` |
+| AC-6 visible | Met | `/health` message, gauge, event: `TestVisibility`, `TestCheckStreamingUnit` |
+| AC-7 shutdown | Met | `TestLifespanWiring` |
+
+## Files changed
+apps/stt: `src/stt/streaming/_runtime.py`, `streaming/api/routes.py`, `health/api/routes.py`, `main.py`, `core/metrics.py`, `core/config/settings.py`, `core/control_plane.py`; tests `test_streaming_runtime_retry.py` (new), `test_streaming_api.py`, `test_health_routes.py`, `test_health_api.py`, `test_health_api_drain_task726.py`. Gateway: `packages/applications/src/services/stt/streaming/{stt-streaming-unavailable.ts (new),streamingSession.service.ts,index.ts}`, `__tests__/streamingSession.not-started.task1126.test.ts` (new), `settings-registry/descriptors/stt-runtime.descriptors.ts`, `apps/api/src/modules/streaming/{transcription-job.controller.ts,__tests__/transcription-job.controller.test.ts}`, `tests/helpers/streaming.helper.ts` (comment).
+
+## Test-impact decisions
+Updated outdated expectations (reason: option C makes "never started" not ready, and the not-started detail is now a typed object): `test_streaming_api.py` (`not initialized` string), `test_health_routes.py` (`test_streaming_not_checked_in_readiness` replaced; ready cases take a started module), `test_health_api.py` (two ready cases), `test_health_api_drain_task726.py` (`test_readiness_healthy_when_streaming_not_initialized` became `..._not_ready_when_streaming_never_started`). `streamingSession.job-rows.task999.test.ts:129` stays valid (string detail, still `null`).
+
+## Gate evidence (stage 2)
+- Python related modules (41 files importing `_runtime`, health, `main`, `control_plane`, streaming api, metrics): 895 passed. `tests/contracts/test_health_contract_parity.py` + `test_observability_parity.py`: 137 passed, 1 skipped (pre-existing). `ruff check apps/stt/src apps/stt/tests`: clean. `mypy` on the changed source files: no issues.
+- TS: `vitest run` on `services/stt`, `stt-runtime.descriptors.test.ts` and `apps/api/src/modules/streaming`: 137 files, 1724 tests passed. `tsc --noEmit` clean in `packages/applications` and `apps/api` (after rebuilding `packages/applications/dist` in this worktree). eslint on the changed files: 0 errors (warnings are pre-existing).
+- NOT RUN: API e2e, cluster re-verify (stop Redis, restart `hope-stt`, start Redis), turbo `typecheck`/`lint` (its `db:generate` dependency needs a database URL).
+
+## Follow-ups / not done
+- `env-surface.generated.md` lists the `__MOVED_TO_CONTROL_PLANE` aliases: regenerate (orchestrator).
+- The config-invalidation listener is wired once at boot from the streaming Redis client; a late start does not attach it (the TTL path still works).
+- "Draining" 503 is still reported as "at capacity" by the gateway (out of scope here).
+- Mid-life Redis loss on a running `SessionManager`: unverified, out of scope.
+- OD-2 alert on `stt_streaming_module_up == 0` for N minutes: open.
 
 ## Change History
 | Date | Change |
@@ -91,3 +131,4 @@ Not started.
 | 2026-11-02 | Ticket created from TASK-1118 findings. |
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 option C. OD-2 (alert) stays open: no deployment repo change in this wave. |
+| 2026-11-02 | Implemented on branch `task-1126` (OD-1 option C). Status Review. Not run: cluster re-verify, API e2e. |

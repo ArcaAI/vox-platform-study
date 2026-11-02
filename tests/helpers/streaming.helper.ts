@@ -156,7 +156,8 @@ export async function loginStreamUser(
  * Returns `{ ok:false, status, reason }` (never throws) for the two expected
  * "cannot proceed" outcomes so specs can `test.skip(...)` cleanly:
  *   - 404 → the named ASR agent is not visible to the caller's tenant,
- *   - 503 → STT streaming service at capacity / not initialized.
+ *   - 503 → STT streaming service at capacity, or its streaming module not started yet
+ *     (`code: STT_STREAMING_UNAVAILABLE`, TASK-1126).
  */
 export async function createStreamSession(
   request: APIRequestContext,

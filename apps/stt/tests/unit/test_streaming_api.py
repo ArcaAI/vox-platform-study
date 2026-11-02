@@ -238,7 +238,34 @@ class TestCreateSession:
         )
 
         assert resp.status_code == 503
-        assert "not initialized" in resp.json()["detail"]
+        detail = resp.json()["detail"]
+        # The module is not started: a typed, retryable answer, NOT the capacity string.
+        assert detail["type"] == "streaming-module-unavailable"
+        assert "capacity" not in detail["message"].lower()
+        assert int(resp.headers["Retry-After"]) >= 1
+        assert detail["retryAfterSeconds"] == int(resp.headers["Retry-After"])
+
+    def test_not_started_differs_from_capacity_and_draining(self, client, mock_session_manager):
+        """AC-3: three 503 causes, three distinguishable answers."""
+        body = {"session_id": "sess-x", "tenant_id": "t-001", "resolved_spec": SPEC}
+
+        mock_session_manager.create_session = AsyncMock(return_value=None)
+        capacity = client.post("/internal/streaming/sessions", json=body)
+
+        from stt.core.exceptions import SessionManagerDrainingError
+
+        mock_session_manager.create_session = AsyncMock(
+            side_effect=SessionManagerDrainingError("worker draining")
+        )
+        draining = client.post("/internal/streaming/sessions", json=body)
+
+        clear_runtime()
+        not_started = client.post("/internal/streaming/sessions", json=body)
+
+        assert capacity.json()["detail"] == "At capacity"
+        assert draining.json()["detail"] == "Draining"
+        assert not_started.json()["detail"]["type"] == "streaming-module-unavailable"
+        assert {r.status_code for r in (capacity, draining, not_started)} == {503}
 
     def test_create_session_with_optional_fields(self, client, mock_session_manager, mock_session):
         mock_session_manager.create_session = AsyncMock(return_value=mock_session)
