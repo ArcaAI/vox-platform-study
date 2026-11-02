@@ -198,6 +198,18 @@ class NotePlanPreserve(ItemVersionRef):
     section_keys: list[str] = Field(default_factory=list)
 
 
+class StoppedMedication(_Wire):
+    """TASK-1119 — one entry of the register the gateway reads off the dated earlier records
+    (``medication-status.ts``): ``stopped`` a record states it, ``stop_planned`` a record planned it and
+    its time has passed or cannot be worked out. ``route`` ``None`` means every route."""
+
+    drug: str
+    route: str | None = None
+    stopped_on: str | None = None
+    source_date: str
+    status: Literal["stopped", "stop_planned"]
+
+
 class NotePlanV1(_Wire):
     schema_id: Literal["hope.note_plan.v1"] = Field(alias="schema")
     plan_id: str
@@ -214,6 +226,7 @@ class NotePlanV1(_Wire):
     calls: list[NotePlanCall] = Field(min_length=1, max_length=MAX_NOTE_PLAN_CALLS)
     coverage: NotePlanCoverage
     preserve: NotePlanPreserve | None = None
+    stopped_medications: list[StoppedMedication] | None = None
 
     @model_validator(mode="after")
     def _calls_partition_the_headings(self) -> NotePlanV1:

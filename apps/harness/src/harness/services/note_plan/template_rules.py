@@ -33,7 +33,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from harness.services.note_plan.merge import NOT_DISCUSSED_MARKER
-from harness.services.note_plan.models import NotePlanV1
+from harness.services.note_plan.models import CoverageGap, NotePlanV1
 from harness.services.note_plan.postpass import (
     _encounters,
     _render,
@@ -84,17 +84,17 @@ def _canonical(title: str) -> str:
 
 
 def section_rules(plan: NotePlanV1, template: str | None) -> dict[str, SectionRule]:
-    """Each plan heading's rule, read from the template text; empty when there is none."""
-    if not template or not template.strip():
-        return {}
+    """Each plan heading's rule, read from the template text, else from the Document template's own
+    instruction for the section (TASK-1119 OD-1: a shape-built template renders no ``**Title**``
+    block); empty when there is neither."""
     blocks: dict[str, str] = {}
-    found = list(_HEADING.finditer(template))
+    found = list(_HEADING.finditer(template or ""))
     for at, m in enumerate(found):
-        end = found[at + 1].start() if at + 1 < len(found) else len(template)
-        blocks.setdefault(_canonical(m.group("title")), template[m.end() : end])
+        end = found[at + 1].start() if at + 1 < len(found) else len(template or "")
+        blocks.setdefault(_canonical(m.group("title")), (template or "")[m.end() : end])
     rules: dict[str, SectionRule] = {}
     for heading in plan.headings:
-        block = blocks.get(_canonical(heading.title))
+        block = blocks.get(_canonical(heading.title), heading.instruction)
         if block is None:
             continue
         source_m = _SOURCE.search(block)
@@ -210,6 +210,34 @@ def _with_value_dates(body: str, date: str) -> str:
             sentence.text = f"{sentence.text[: stop.start()]} ({date}){stop.group(0)}"
         changed = True
     return _render(sentences, line_count) if changed else body
+
+
+def record_left_in_today_only_gaps(
+    plan: NotePlanV1,
+    sections: Mapping[str, str],
+    keys: Sequence[str],
+    template: str | None,
+) -> list[CoverageGap]:
+    """TASK-1119 AC-10 — an earlier record a today-only section still holds, because no heading of the
+    template takes one: it stays labelled, word for word, and the reviewer is told."""
+    rules = section_rules(plan, template)
+    gaps: list[CoverageGap] = []
+    for key in keys:
+        if not rules.get(key, SectionRule()).today_only or _unwritten(sections.get(key, "")):
+            continue
+        for sentence in _sentences(sections[key]):
+            if _RECORD_LEAD.match(sentence.text):
+                gaps.append(
+                    CoverageGap(
+                        kind="ungrounded",
+                        section_key=key,
+                        detail=(
+                            f"{plan.heading_title(key)} is for this visit only, but holds an earlier "
+                            f'record no heading takes: "{sentence.text.strip()}"'
+                        ),
+                    )
+                )
+    return gaps
 
 
 def enforce_template_rules(

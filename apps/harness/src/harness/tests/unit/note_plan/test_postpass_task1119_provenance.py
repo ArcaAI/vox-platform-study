@@ -10,13 +10,17 @@ from __future__ import annotations
 
 from harness.services.note_plan.postpass import (
     _covering_entry,
-    _entry_date_of,
     _Entry,
+    _entry_date_of,
     _HistoryLine,
     _label_clinic_vitals,
     _restated_history,
     _tokens,
     postprocess_note,
+)
+from harness.services.note_plan.template_rules import (
+    enforce_template_rules,
+    record_left_in_today_only_gaps,
 )
 from harness.tests.unit.note_plan.test_coverage_stated_vitals_task1066 import _key, _plan
 
@@ -232,6 +236,22 @@ class TestAc6TranscriptWins:
         assert "Earlier record" not in out
         assert "Walk thirty minutes briskly" in out
 
+    def test_a_record_copied_word_for_word_that_a_line_says_otherwise_keeps_its_label(self) -> None:
+        plan = self._plan(
+            "2025-11-14 · Cardiology · Dr. S · Case sheet\nAllergy: penicillin (rash).",
+            "I am allergic to penicillin. It gives me a rash.",
+        )
+        out = _run(plan, "Treatment History", "Earlier record (2025-11-14): Allergy: penicillin (rash).")
+        assert "Earlier record (2025-11-14)" in out
+
+    def test_a_sentence_verbatim_in_both_is_this_consultations(self) -> None:
+        plan = self._plan(
+            "2026-08-06 · Medicine · Dr. C · Thyroid review\nReview in six weeks with TSH and free T4.",
+            "Review in six weeks with TSH and free T4.",
+        )
+        out = _run(plan, PLAN_TITLE, "Earlier record (2026-08-06): Review in six weeks with TSH and free T4.")
+        assert "Earlier record" not in out
+
     def test_a_record_no_transcript_line_states_keeps_its_label(self) -> None:
         plan = self._plan(
             "2026-08-06 · Medicine · Dr. C · Thyroid review\nRepeat TSH after 6 to 8 weeks with free T4 repeat in clinic.",
@@ -239,3 +259,64 @@ class TestAc6TranscriptWins:
         )
         out = _run(plan, PLAN_TITLE, "Earlier record (2026-08-06): Repeat TSH after 6 to 8 weeks.")
         assert "Earlier record (2026-08-06)" in out
+
+
+class TestAc10PlanSections:
+    """OD-1 (a): a plan section's SOURCE line routes an earlier record out of it. UAT templates carry
+    no SOURCE line yet; publishing them is content, not code (see the ticket's orchestrator list). The
+    Document template's section instruction reaches the plan as ``headings[].instruction``."""
+
+    STALE = "Earlier record (2026-05-05): Continue Metformin 1000 mg BD, Atorvastatin 40 mg HS."
+    TEMPLATE = (
+        "**Plan of Care**\n- SOURCE: today's transcript only.\n\n"
+        "**Treatment History**\n- SOURCE: prior record permitted here. Date every entry.\n"
+    )
+
+    def _plan(self, titles: list[str], instructions: dict[str, str] | None = None) -> object:
+        plan = _plan([GEN_HISTORY, TRANSCRIPT], titles)
+        if not instructions:
+            return plan
+        headings = [
+            heading.model_copy(update={"instruction": instructions.get(heading.title)})
+            for heading in plan.headings
+        ]
+        return plan.model_copy(update={"headings": headings})
+
+    def test_a_template_source_line_moves_the_old_plan_word_for_word(self) -> None:
+        plan = self._plan([PLAN_TITLE, "Treatment History"])
+        sections = {_key(PLAN_TITLE): self.STALE, _key("Treatment History"): "Not discussed"}
+        out = enforce_template_rules(plan, sections, list(sections), self.TEMPLATE)
+        assert self.STALE not in out[_key(PLAN_TITLE)]
+        assert out[_key("Treatment History")] == self.STALE
+        assert not record_left_in_today_only_gaps(plan, out, list(sections), self.TEMPLATE)
+
+    def test_a_section_instruction_carries_the_same_rule(self) -> None:
+        plan = self._plan(
+            [PLAN_TITLE, "Treatment History"],
+            {
+                PLAN_TITLE: "- SOURCE: today's transcript only.\n- Current orders.",
+                "Treatment History": "- SOURCE: prior record permitted here. Date every entry.",
+            },
+        )
+        sections = {_key(PLAN_TITLE): self.STALE, _key("Treatment History"): "Not discussed"}
+        out = enforce_template_rules(plan, sections, list(sections), None)
+        assert out[_key("Treatment History")] == self.STALE
+        assert self.STALE not in out[_key(PLAN_TITLE)]
+
+    def test_no_heading_takes_it_it_stays_labelled_and_raises_a_gap(self) -> None:
+        plan = self._plan([PLAN_TITLE])
+        template = "**Plan of Care**\n- SOURCE: today's transcript only.\n"
+        sections = {_key(PLAN_TITLE): self.STALE}
+        out = enforce_template_rules(plan, sections, list(sections), template)
+        assert out[_key(PLAN_TITLE)] == self.STALE
+        gaps = record_left_in_today_only_gaps(plan, out, list(sections), template)
+        assert len(gaps) == 1 and gaps[0].section_key == _key(PLAN_TITLE)
+        assert "Continue Metformin" in gaps[0].detail
+
+    def test_a_template_with_no_source_line_leaves_it_there_and_raises_nothing(self) -> None:
+        """OD-1: no code default by title; only drugs the register catches go."""
+        plan = self._plan([PLAN_TITLE, "Treatment History"], {PLAN_TITLE: "- Current orders."})
+        sections = {_key(PLAN_TITLE): self.STALE, _key("Treatment History"): "Not discussed"}
+        out = enforce_template_rules(plan, sections, list(sections), "**Plan of Care**\n- Current orders.\n")
+        assert out[_key(PLAN_TITLE)] == self.STALE
+        assert not record_left_in_today_only_gaps(plan, out, list(sections), None)

@@ -139,6 +139,11 @@ from harness.services.note_plan.drug_dose_binding import DoseSources, dose_sourc
 from harness.services.note_plan.drug_dose_binding import describe as describe_binding
 from harness.services.note_plan.drug_dose_binding import kept_parts as kept_dose_parts
 from harness.services.note_plan.drug_dose_binding import split_parts as split_dose_parts
+from harness.services.note_plan.medication_status_guard import (
+    is_stopped_drug_gap,
+    reviewed_sentence,
+    stopped_drug_gaps,
+)
 from harness.services.note_plan.models import (
     CoverageGap,
     CoverageResultV1,
@@ -4121,8 +4126,12 @@ def _checked_record_labels(
             flag(f'Removed "{rest.strip()}": no dated earlier record states it.')
             text = None
         # TASK-1119 AC-6 — what a transcript line of this consultation states is this consultation's,
-        # whatever record also covers it (BREN "Repeat TSH and free T4 in six weeks").
-        elif labels := _lines_restating(rest, lines):
+        # whatever record also covers it (BREN "Repeat TSH and free T4 in six weeks"). A sentence
+        # copied word for word from a record that a line only says in other words stays the record's
+        # (round 11 follow-up: the sheet's "Allergy: penicillin (rash)").
+        elif (labels := _lines_restating(rest, lines)) and not _record_copy_only(
+            rest, entries, lines
+        ):
             seq = max((line.seq or 0 for line in lines if line.label in labels), default=None)
             text = f"{marker}{_lead(seq)}{_capitalised(_cite_sentence(rest, labels))}"
         elif holders := _record_holders(rest, entries):
@@ -4148,6 +4157,15 @@ def _checked_record_labels(
     if not changed:
         return body
     return _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
+
+
+def _record_copy_only(text: str, entries: Sequence[_Entry], lines: Sequence[_SpokenLine]) -> bool:
+    """``text`` is a record's word for word, and no transcript line's word for word."""
+    plain = _normalise(_ANY_BRACKET.sub(" ", text)).strip(" .,;").lower()
+    if not plain:
+        return False
+    in_record = any(plain in entry.text.lower() for entry in entries)
+    return in_record and not any(plain in line.text.lower() for line in lines)
 
 
 def _record_redated(
@@ -6850,7 +6868,41 @@ def postprocess_note(
             out[key] = _consultation_statements_not_records(out[key], spoken_lines, times)
             # TASK-1092 w5a N5 — today's lines never sit under an earlier encounter's label.
             out[key] = _todays_lines_out_of_encounter_block(out[key], spoken_lines, times)
+    # TASK-1119 AC-7 — a drug an earlier record stopped is not stated as current.
+    stopped_drugs_out(plan, out, keys, texts, gaps)
     return PostPassResult(out, gaps)
+
+
+def stopped_drugs_out(
+    plan: NotePlanV1,
+    sections: dict[str, str],
+    keys: Sequence[str],
+    texts: Mapping[str, Sequence[str]],
+    gaps: list[CoverageGap],
+) -> None:
+    """``medication_status_guard`` on each sentence of ``keys``, in place: a part or a sentence it takes
+    out raises a gap carrying its words."""
+    if not plan.stopped_medications:
+        return
+    for key in keys:
+        body = sections.get(key, "")
+        if not body.strip():
+            continue
+        line_count = len(body.split("\n"))
+        kept: list[_Sentence] = []
+        changed = False
+        for sentence in _sentences(body):
+            reviewed = reviewed_sentence(
+                sentence.text, plan.stopped_medications, plan.heading_title(key), texts
+            )
+            for detail in reviewed.details:
+                gaps.append(CoverageGap(kind="ungrounded", section_key=key, detail=detail))
+            changed = changed or reviewed.text != sentence.text
+            if reviewed.text is not None:
+                sentence.text = reviewed.text
+                kept.append(sentence)
+        if changed:
+            sections[key] = _render(kept, line_count, emptied=_emptied(body, kept)) or _NOT_DISCUSSED
 
 
 def postprocess_sections(
@@ -7956,8 +8008,16 @@ def settle_coverage(
     whose line it cited, an earlier reading it labelled: a gap the note had ``before`` the
     post-pass and no longer has ``after`` it. Every other gap stays as reported, and the post-pass's
     own flags are added."""
+    # TASK-1119 AC-7 — the stopped-drug gaps are the stored note's, and never lost: a removal's own gap
+    # stands even when no fact ledger lets the rest of the note be checked.
+    texts, _ = _source_texts(plan)
+    still = stopped_drug_gaps(plan, after, keys, texts)
     if coverage.status == "unchecked":
-        return coverage
+        stopped = [gap for gap in added if is_stopped_drug_gap(gap)]
+        if not stopped and not still:
+            return coverage
+        kept = [gap for gap in coverage.gaps if not is_stopped_drug_gap(gap)]
+        return coverage.model_copy(update={"gaps": [*kept, *still, *stopped]})
 
     def _keys(sections: Mapping[str, str]) -> set[tuple[str, str | None, str | None]]:
         result = check_coverage(
@@ -7977,8 +8037,10 @@ def settle_coverage(
         *(
             g
             for g in coverage.gaps
-            if is_directive_leak_gap(g) or (g.kind, g.fact_id, g.section_key) not in closed
+            if (is_directive_leak_gap(g) or (g.kind, g.fact_id, g.section_key) not in closed)
+            and not is_stopped_drug_gap(g)
         ),
+        *still,
         *added,
     ]
     restored = {fact_id for kind, fact_id, _ in closed if kind == "missing_fact"}

@@ -36,6 +36,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 
 from harness.services.note_plan.coverage import (
+    _source_texts,
     check_coverage,
     cite_segment_labels_only,
     cited_labels,
@@ -67,6 +68,7 @@ from harness.services.note_plan.postpass import (
     postprocess_note,
     restore_missing_facts,
     settle_coverage,
+    stopped_drugs_out,
 )
 from harness.services.note_plan.regen_guard import (
     is_regression_gap,
@@ -81,7 +83,10 @@ from harness.services.note_plan.stale_doses import (
     mark_stale_doses,
     settle_unchecked_stale_doses,
 )
-from harness.services.note_plan.template_rules import enforce_template_rules
+from harness.services.note_plan.template_rules import (
+    enforce_template_rules,
+    record_left_in_today_only_gaps,
+)
 from harness.services.text_client import TextGuardrailBlocked, TextServiceError
 from harness.temporal.interpreter.compose_messages import EMPTY_SECTION_MARKER, compose_messages
 
@@ -880,6 +885,9 @@ async def execute_plan(
         generated.update(
             restore_lost_statements(plan, previous, {**preserved, **generated}, guarded)
         )
+    # TASK-1119 AC-7 — a write-back may have put a stopped drug back: the guard runs on what is stored.
+    stopped_gaps: list[CoverageGap] = []
+    stopped_drugs_out(plan, generated, written, _source_texts(plan)[0], stopped_gaps)
     # TASK-1079 r17 (F1, SAFETY) — a sentence the coverage check calls stale ("states metformin
     # 500 mg as current; this visit changed it to 1000 mg") after the repair and the write-backs is
     # marked as replaced in place (``stale_doses.py``), and the gap it raised closes.
@@ -894,7 +902,17 @@ async def execute_plan(
     ruled = enforce_template_rules(plan, {**preserved, **generated}, written, template, dates=False)
     generated.update({key: ruled[key] for key in written})
     coverage = settle_coverage(
-        plan, coverage, before, {**preserved, **generated}, written, [*post.gaps, *restore_gaps]
+        plan,
+        coverage,
+        before,
+        {**preserved, **generated},
+        written,
+        [
+            *post.gaps,
+            *restore_gaps,
+            *stopped_gaps,
+            *record_left_in_today_only_gaps(plan, {**preserved, **generated}, written, template),
+        ],
     )
     coverage = drop_closed_gaps(coverage, closed_stale)
     # TASK-1092 w4a F1 — without a fact ledger the coverage is never re-checked: its stale-dose
