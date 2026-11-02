@@ -241,10 +241,15 @@ def _results_in(text: str) -> list[tuple[list[str], str]]:
             continue
         test: list[str] = []
         for word in reversed(_RESULT_WORD.findall(text[: m.start()])[-4:]):
-            if not word[0].isalnum() or word in _NOT_A_TEST or word[0].isdigit():
+            if (
+                not word[0].isalnum()
+                or word in _NOT_A_TEST
+                or word[0].isdigit()
+                or word.endswith(".")
+            ):
                 break
             test.insert(0, word)
-        if test:
+        if test and any(len(word) >= 3 for word in test):
             found.append((test, m.group(0)))
     return found
 

@@ -233,6 +233,25 @@ class TestAc11ListThenAnswer:
         text, gaps = _guard(rows, COMPLAINT, "Fever, cough and body pain [S1 E1].")
         assert text == "Fever, cough and body pain [S1 E1]." and gaps == []
 
+    def test_asr_run_on_after_a_no_denies_only_the_word_after_it(self) -> None:
+        # TASK-1118 ORTH S2-E2, as ASR wrote it: the effusion is denied, the calcium is a medicine.
+        rows = ["[S1 E1 Speaker 00:00] the knee no effusion calcium tablets daily"]
+        text, gaps = _guard(rows, COMPLAINT, "Calcium [S1 E1]. Effusion [S1 E1].")
+        assert "Calcium" in text and "Effusion" not in text
+        assert not [gap for gap in gaps if "Calcium" in gap.detail and "Removed" in gap.detail]
+
+    def test_a_list_of_nothing_a_note_finds_raises_no_gap_outside_a_findings_section(self) -> None:
+        rows = [
+            "[S1 E1 Speaker 00:00] same keepers keep the same diet and keep genital hygiene food care"
+        ]
+        text, gaps = _guard(rows, PLAN, "Keep genital hygiene [S1 E1].")
+        assert text == "Keep genital hygiene [S1 E1]." and gaps == []
+
+    def test_a_letter_spelled_out_is_no_finding(self) -> None:
+        rows = ["[S1 E1 Speaker 00:00] pylori positivity P, P, P, L, R, E positivity platelets"]
+        text, gaps = _guard(rows, COMPLAINT, "P, L, R, E [S1 E1].")
+        assert text == "P, L, R, E [S1 E1]." and gaps == []
+
     def test_a_question_between_the_list_and_the_no_keeps_the_list(self) -> None:
         rows = [
             "[S1 E1 Speaker 00:00] Left knee right knee fever",

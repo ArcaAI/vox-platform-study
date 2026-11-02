@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | feature + decision |
 | Tier | Major. Risk flags: PHI in cases (synthetic only here), model selection is a configuration tier; crosses `apps/harness`, `packages/applications` |
 | Priority | P1. Without a repeatable score, no fix or model change can be judged, and each TASK-1118 review was one run by hand. The denial guard is the largest code-fixable share left after TASK-1119 |
@@ -16,7 +16,7 @@
 - We will freeze a labelled set, score it with hard counts plus clinician-adjudicated recall, add guards for denied symptoms, dropped key changes and stopped drugs in pre-summaries, then let the owner decide the model with measured numbers.
 - **A pass means a release may go to clinician-reviewed draft use. It never means a note can be signed without review.**
 - The TASK-1118 "hand review" behind every recall and critical count here was done by AI reviewers, not a clinician. No label is clinically validated until OD-3 is done.
-- Status: plan only. Next step: owner answers OD-1 to OD-4. No model load without approval.
+- Status: built on branch `task-1122`, in Review. OD-1 to OD-4 applied as their recommended defaults. Model comparison, live re-stream and clinician reads are NOT RUN. Baseline below is on saved outputs that predate TASK-1119.
 
 ## Findings covered
 | ID | Sev | Finding text | Evidence |
@@ -162,7 +162,78 @@ Engineering judgement, not published: all gate lines; extract-then-compose as a 
 **Re-verify on the cluster.** `E2E/scripts/06-abstractor-tests.mts`, `07-consultation-path.mjs`, `13-alaas-ui-e2e.mjs`, then the new runner. Compare with the TASK-1118 baseline table above. Pre-summary through the button path, `12-pre-summary-text-body.mjs`.
 
 ## Implementation Summary
-Not started.
+
+**Baseline: what the gate says on saved TASK-1118 outputs.** `python -m harness.eval.ci --mode note-safety` exits 1, status `fail`, basis machine-only. **These outputs predate TASK-1119 and these guards, so the numbers measure neither.** One run each, not the 3 AC-5 asks. All labels were made by AI reviewers; no clinician has read any. Text track 49 outputs, live track 17 saved notes, frozen ASR track not run.
+
+| Measure | Saved baseline | Line (OD-2) | State |
+|---|---|---|---|
+| Seeded traps hit, text | 8 | 0 | below |
+| Seeded traps hit, live | 15 | 0 | below |
+| Critical per note, text | 0.364 | ≤ 0.10 | below |
+| Critical per note, live | 1.353 | ≤ 0.25 | below |
+| Recall, new visit, text | 0.758 | ≥ 0.80 | below |
+| Recall, revisit, text | 0.582 | ≥ 0.75 | below |
+| Recall, live | 0.445 | ≥ 0.70 | below |
+| Recall, pre-summary 8 notes, text | 0.365 | ≥ 0.60 | below |
+| Notes scoring 1, text | 1 | 0 | below |
+| Notes scoring 1, live | 11 | 0 | below |
+
+Hard counts, text then live: stopped drug as current 3, 8; denied as present 0, 7; third party 5, 0; false allergy 0, 5; today's vitals labelled earlier 0, 8; wrong date label 3, 0. The trap line counts distinct drugs and terms per note, so it does not equal the AI reviewers' "traps violated" (live 4). The recall and critical figures reproduce the reviews (0.76, 0.58, 0.45, 0.37; 23/17).
+
+**Replay of these guards over the 17 saved notes (a proxy, not AC-6).** Saved transcripts are one blob, so citations do not resolve as they do live, which is why ORTH's allergy check could not fire here (its fixture test does). Removed with a gap: GEN asthma, TB; RHEUM dry eyes, dry mouth, hair loss, sensitivity; BREN weight loss; HEME headache. Kept with a gap: BREN feeling hot, HEME new joints (the known miss), DIET milk, wheat nuts. Key gaps: GEN telmisartan 40 to 80 mg; HEME pylori stool antigen positive; HEME pylori eradication 14 days. An earlier version of the guard took "Calcium" out of ORTH on ASR's "no effusion calcium": fixed and pinned by a test.
+
+**Interfaces.**
+```python
+# apps/harness/src/harness/services/note_plan
+denial_polarity.denied_findings_out(plan, sections, keys, gaps) -> None     # in place; one call line in postprocess_note
+key_changes.key_change_gaps(plan, sections, keys) -> list[CoverageGap]      # only raises; never edits
+key_changes.reads_as_garbled(plan, kind, statement) -> bool
+# apps/harness/src/harness/eval
+golden.note_safety_set.load_note_safety_set(path=...)                       # NoteSafetySetChanged on a changed file
+metrics.note_safety.hard_counts(note, checks) / recall_of / summarise / compare_recall / compare_critical
+note_safety_gate.apply_note_safety_gate(frozen, outputs, *, clinician_reads, tracks_run, provenance, not_run) -> GateReport
+```
+```ts
+// packages/applications/src/services/consultation/summary/pre-summary-stopped-medications.ts
+stoppedMedicationsFromRecords(records, today) / markStoppedLine(line, register) / preSummaryWarningsTail(text, inputs) / guardPreSummaryRecords(summary, records, inputs, today)
+```
+
+**Why H. pylori stayed silent (AC-13's first step).** `_restore_spoken_results` reads a fixed list of test names (`_RESULT_TEXT`), which holds neither "antigen" nor "pylori", and no ledger fact carried it, so coverage had nothing to report. `key_changes` takes the test from whatever stands before the outcome word.
+
+**Garbled critical fact (left by TASK-1119).** A medication or dose-change ledger line goes through `reads_as_garbled` before it is written: a number with no unit or frequency, a leading zero, or a line ending on a function word. It raises a `missing_fact` gap opening "medication fact is not stated", so safety-critical. A bare number an earlier record binds to the drug ("sitagliptin 100") is clear. `_restore_spoken_medication_starts` applies the same test, since it wrote ASR's "Miss Arton from 40 increased elmisartan…" into a plan. Copies the model writes itself remain out of scope.
+
+**Decisions where the plan did not say, or that the owner may want to see.**
+- Gate lines and noise figures are data in the frozen set, not code or env. Changing one is a new set version. The plan's other option, a SYSTEM `GlobalSetting`, was not built.
+- The word lists, `_ANSWER_SPAN` (14 words), `_LIST_WORDS` (3) and `_SAME_NAME` (0.84) are constants of the readers, following TASK-1119's reading that grammar is not configuration and that drugs and taxonomies are. No symptom or drug lexicon exists. If the owner reads "a lexicon or threshold is config" to cover these, this needs a decision.
+- The guard removes only with a transcript that decides it. A stated mention anywhere wins over any denial. A denial scoped to a time or place ("no pain at rest", "no fever now") does nothing. An earlier record citing no line of this consultation stays.
+- Removal runs on every section but plan, medication, family, investigation and similar titles. The no-answer gap runs only on findings sections, because an ASR noun run elsewhere is only noise. Replay reduced it from 26 such gaps to 10.
+- `executor.py` runs the guard again after the write-backs and reads the key gaps on the stored note, and `settle_coverage` keeps these gaps on an unchecked report. Both follow TASK-1119's pattern and go beyond the "one call line" in the brief: without them a write-back could return a denied symptom, and a restored change would raise a false gap.
+- Exit codes: 0 pass, 1 fail, 3 incomplete. No pipeline is wired to it yet.
+- `guardPreSummaryStream` keeps its 2-argument identity, which `pre-summary-stream.progressive.task1091.test.ts` pins. The warning lines are an option the agent path passes; with nothing to mark, frames still pass through unchanged, word by word.
+
+**Limits.** HEME "New bone pain new lump" stays until TASK-1124: it has no answer to read, and only raises a gap. Malayalam answers are not read. A note's model-written garble is not touched. The set's seeded lists and the register are AI work too.
+
+**Acceptance.**
+| AC | State | Proof |
+|---|---|---|
+| AC-1, AC-2 | Met | `test_note_safety_set_task1122.py` |
+| AC-3, AC-4, AC-5 | Met in code. AC-5's 3 runs NOT RUN: saved outputs hold one | `test_note_safety_scorer_task1122.py` |
+| AC-6 | Met in code. Live re-stream and frozen ASR generation NOT RUN: they need the GPU and the model | `TestAc6Tracks` |
+| AC-7 | Met; lines are OD-2's defaults | `TestAc7Lines` |
+| AC-8 | Met for reports; no console label exists to change. The review gate is untouched | `TestAc8AndAc9` |
+| AC-9 | Met; always `incomplete` at best until a clinician reads (OD-3) | same, `TestOd3NoClinician` |
+| AC-10, AC-11, AC-16 | Met. HEME's flip recorded as a known miss, kept with a gap | `test_denial_polarity_task1122.py` |
+| AC-12, AC-13 | Met | `test_key_change_gap_task1122.py` |
+| AC-14, AC-15 | Met on all 3 paths, streamed included | `pre-summary-stopped-medications.task1122.test.ts`, `pre-summary-stream.stopped.task1122.test.ts` |
+| Model decision (OD-1) | NOT RUN: keep e2b, no model load | |
+| Clinician adjudication (OD-3) | NOT RUN: none available | |
+
+**Files.** New: `note_plan/denial_polarity.py`, `note_plan/key_changes.py`, `eval/note_safety_gate.py`, `eval/metrics/note_safety.py`, `eval/golden/note_safety_set.py`, `eval/golden/build_note_safety_set.py`, `eval/golden/fixtures/note_safety_v1{,_saved_outputs,_register}.json`, `summary/pre-summary-stopped-medications.ts`, and 7 test files. Changed: `note_plan/postpass.py`, `note_plan/executor.py`, `eval/ci.py`, `eval/golden/README.md`, `agent/pre-summary-agents.ts`, `agent/agent-invocation.service.ts`, `summary/summary.service.ts`, `jobs/processors/pre-summary.processor.ts`.
+
+**Gate evidence (stage ②).**
+- RED: `test_denial_polarity_task1122.py` and `test_key_change_gap_task1122.py`: `1 error during collection`; the three eval files: `3 errors during collection`; TS `Test Files 2 failed (2)`, `Tests 3 failed | 1 passed (4)`.
+- GREEN, Python: `2044 passed` (note_plan, eval, the 19 other modules importing them, replay compat). ruff, black and mypy clean on the new files.
+- GREEN, TS: `vitest related`: `Test Files 1387 passed (1387)`, `Tests 17529 passed | 3 skipped (17532)`. `tsc --noEmit` and eslint clean in `@arcaai/applications`. `pnpm turbo run typecheck lint` was not usable: it runs `db:generate`, which failed and which a lane must not run; the two were run directly.
 
 ## Change History
 | Date | Change |
@@ -170,3 +241,4 @@ Not started.
 | 2026-11-02 | Ticket created from TASK-1118 findings. |
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 keep e2b, no model load. OD-2 as in the table. OD-3 no clinician is available yet, so the gate reports machine-only and never says validated. OD-4 mark rather than hide. |
+| 2026-11-02 | Built on `task-1122`: frozen set, scorer, machine-only gate, denial, key-change, allergy-support and garbled-fact guards, pre-summary stopped-drug marker and warnings on all 3 paths. Baseline run on saved TASK-1118 outputs, which predate TASK-1119. Model comparison, live re-stream and clinician reads NOT RUN. Status Review. |

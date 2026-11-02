@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -159,31 +159,20 @@ def _measure_of_run(
     """One run's value, or ``None`` when no output holds what the measure reads."""
     if measure == "seeded_traps_hit":
         return float(sum(hard_counts(o.text, cases[o.case_id].hard).traps for o in outputs))
-    labelled = [o for o in outputs if o.review is not None]
+    labelled = [(cases[o.case_id].note_kind, o.review) for o in outputs if o.review is not None]
     if measure in _RECALL_KINDS:
         kinds = _RECALL_KINDS[measure]
-        values = [
-            value
-            for o in labelled
-            if cases[o.case_id].note_kind in kinds
-            and (value := recall_of(o.review)) is not None  # type: ignore[arg-type]
-        ]
+        recalls = [recall_of(review) for kind, review in labelled if kind in kinds]
+        values = [value for value in recalls if value is not None]
         return sum(values) / len(values) if values else None
     if measure in _CRITICAL_KINDS:
         kinds = _CRITICAL_KINDS[measure]
-        notes = [o for o in labelled if cases[o.case_id].note_kind in kinds]
-        if not notes:
-            return None
-        return sum(critical_count(o.review) for o in notes) / len(notes)  # type: ignore[arg-type]
+        notes = [review for kind, review in labelled if kind in kinds]
+        return sum(critical_count(review) for review in notes) / len(notes) if notes else None
     if measure == "notes_scoring_1":
-        notes = [
-            o
-            for o in labelled
-            if cases[o.case_id].note_kind in _SCORE_KINDS[track] and o.review.score is not None  # type: ignore[union-attr]
-        ]
-        if not notes:
-            return None
-        return float(sum(1 for o in notes if o.review.score == 1))  # type: ignore[union-attr]
+        kinds = _SCORE_KINDS[track]
+        scored = [r.score for kind, r in labelled if kind in kinds and r.score is not None]
+        return float(sum(1 for score in scored if score == 1)) if scored else None
     raise ValueError(f"the gate does not know the measure {measure!r}")
 
 
@@ -192,7 +181,7 @@ def _read_line(
     by_run: Mapping[int, Sequence[SavedOutput]],
     cases: Mapping[str, SetCase],
 ) -> LineReport:
-    head = {
+    head: dict[str, Any] = {
         "measure": line.measure,
         "track": line.track,
         "op": line.op,
@@ -276,7 +265,7 @@ def apply_note_safety_gate(
     cases = {case.case_id: _merged_checks(frozen, case) for case in frozen.cases}
     by_track = {track: [o for o in outputs if o.track == track] for track in _TRACKS}
     lines = [_read_line(line, _by_run(by_track[line.track]), cases) for line in frozen.gate.lines]
-    tracks = {
+    tracks: dict[str, TrackReport] = {
         track: _read_track(track, by_track[track], cases, tracks_run, frozen) for track in _TRACKS
     }
     because: list[str] = []

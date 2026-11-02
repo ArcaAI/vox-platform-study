@@ -28,6 +28,7 @@ import { TextRequestEnrichmentService } from '../../../text-request/text-request
 import { guardrailCorrelationHeaders, type GuardrailRegionItems } from '../../../text-request/guardrail-correlation';
 import { caseNoteRegionItems } from '../../summary/case-note-region-items';
 import { guardPreSummaryAllergies, recordedAllergies } from '../../summary/pre-summary-allergy-guard';
+import { guardPreSummaryRecords, preSummaryToday } from '../../summary/pre-summary-stopped-medications';
 import { guardPreSummaryStartedMedications, resolveStartedMedications } from '../../summary/pre-summary-started-medications';
 import { resolveEarlierEncounters, resolveSameDayPrequelTimeZone } from '../../harness/same-day-prequel';
 import { markGeneratedItemFromNotices, textGenerationNotices } from '../../../guardrail-notice/guardrail-generated-item';
@@ -329,14 +330,15 @@ export class PreSummaryProcessor extends WorkerHost {
         // TASK-1079 r15 (lane K2) — SAFETY: the pre-summary never says "no known allergies" over a prior
         // record that states one; a recorded allergy the output never names is added. The same guard the
         // direct path (`SummaryService.generatePreSummary`) applies.
-        const allergyGuarded = guardPreSummaryAllergies(textResponse.summary, [
-          ...client.raw.previousVisits,
-          ...caseNoteTexts.map((text) => ({ text })),
-        ]);
+        const priorRecords = [...client.raw.previousVisits, ...caseNoteTexts.map((text) => ({ text }))];
+        const allergyGuarded = guardPreSummaryAllergies(textResponse.summary, priorRecords);
         // TASK-1092 W4-B (N11) — a medicine an earlier encounter of this consultation started is never left out.
-        const preSummaryText = guardPreSummaryStartedMedications(
-          allergyGuarded,
-          await resolveStartedMedications(this.contextItemRepository, consultation),
+        // TASK-1122 — a drug those records stopped is marked with its stop date; what no input holds raises a warning.
+        const preSummaryText = guardPreSummaryRecords(
+          guardPreSummaryStartedMedications(allergyGuarded, await resolveStartedMedications(this.contextItemRepository, consultation)),
+          priorRecords,
+          [...priorRecords.map((record) => record.text ?? ''), JSON.stringify(client.raw)],
+          preSummaryToday(),
         );
 
         const contextItem = ContextItemFactory.CreatePreSummary(tenantId, consultationId, preSummaryText, dnaStyleId, userId);

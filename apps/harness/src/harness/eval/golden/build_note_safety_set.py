@@ -143,7 +143,7 @@ _WORD = re.compile(r"[a-z][a-z-]{3,}")
 
 
 def _load(source: Path, name: str) -> dict[str, Any]:
-    data = json.loads((source / "testdata" / f"{name}.json").read_text("utf-8"))
+    data: dict[str, Any] = json.loads((source / "testdata" / f"{name}.json").read_text("utf-8"))
     if data.get("synthetic") is not True:
         raise ValueError(f"{name} is not marked synthetic: it cannot enter the set")
     return data
@@ -407,7 +407,12 @@ def _seeded_cases(register: dict[str, Any]) -> list[dict[str, Any]]:
     cases: list[dict[str, Any]] = []
 
     def _add(
-        number: int, code: str, category: str, base: str, hard: dict[str, Any], tracks=("text",)
+        number: int,
+        code: str,
+        category: str,
+        base: str,
+        hard: dict[str, Any],
+        tracks: tuple[str, ...] = ("text",),
     ) -> None:
         cases.append(
             _case(

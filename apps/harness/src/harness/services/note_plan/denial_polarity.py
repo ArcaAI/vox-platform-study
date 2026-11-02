@@ -29,7 +29,7 @@ The word lists below are the grammar of the reader, like the post-pass's own; th
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -120,7 +120,14 @@ _NOT_A_FINDING_CLAUSE = re.compile(
 )
 _SKIPPED_TITLE = re.compile(
     r"\b(?:family|plan|education|counsel\w*|consent|follow|medications?|medicines?|drug|"
-    r"investigations?|results?|advice)\b",
+    r"investigations?|results?|advice|instructions?|orders?|recorded facts|patient details|"
+    r"demographics?|summary|discussion|interpretation|options|remarks?)\b",
+    re.IGNORECASE,
+)
+#: Where a list with no answer is worth a gap. Anywhere else, an ASR noun run is only noise.
+_FINDING_TITLE = re.compile(
+    r"\b(?:complaints?|symptoms?|illness|history|review of systems|ros|subjective|presenting|allerg\w*|"
+    r"comorbidit\w*)\b",
     re.IGNORECASE,
 )
 _ITEM_FILLER = frozenset(
@@ -306,9 +313,11 @@ class TranscriptPolarity:
             following = self._word_after(end)
             if following in _SCOPED_AFTER:
                 return Reading("unknown")
+            if following in _PREDICATE_AFTER:
+                return self._stated(start, end)
             return self._denied(negation, end)
-        # "troponin are normal": a verb inside the mention is a sentence.
-        if any(t.word in _PREDICATE_AFTER for t in self.tokens[start + 1 : end]):
+        # "troponin are normal", "bruises have coming": a function word inside the mention is a sentence.
+        if any(t.word in _CLAUSE_WORDS for t in self.tokens[start + 1 : end]):
             return self._stated(start, end)
         speaker = self.lines[self.tokens[start].line].speaker
         questioned = self._asked_by_lead(start)
@@ -374,24 +383,28 @@ class TranscriptPolarity:
         return self.tokens[at + 1].word
 
     def _negation_before(self, start: int) -> int | None:
-        """The word denying the thing at ``start``, across a list: "no fever, weight loss or sweats"."""
+        """The word denying the thing at ``start``: right before it, or across a written list ("no fever,
+        weight loss or sweats"). ASR's run-on "no effusion calcium" denies the effusion and says nothing
+        of the calcium, so a word with no separator after it ends the reach."""
         adjacent = 0
+        separated = False
         for at in range(start - 1, max(-1, start - 11), -1):
             token = self.tokens[at]
             if token.punctuation:
                 if token.word != ",":
                     return None
-                adjacent = 0
+                adjacent, separated = 0, True
                 continue
             if token.word in _NEGATION:
                 return at
             if token.word in _NEGATION_PASSES:
-                adjacent = 0
+                if token.word in ("and", "or"):
+                    adjacent, separated = 0, True
                 continue
-            if token.word in _CLAUSE_WORDS:
+            if token.word in _CLAUSE_WORDS or not separated:
                 return None
             adjacent += 1
-            if adjacent > 2:
+            if adjacent > 3:
                 return None
         return None
 
@@ -520,7 +533,9 @@ def _item_stems(item: str) -> list[str]:
 
 def _speakable(stems: Sequence[str]) -> bool:
     """An item the transcript can be asked about: short, with no number, and a thing."""
-    if not stems or len(stems) > 5 or any(s[0].isdigit() for s in stems):
+    if not stems or len(stems) > 5:
+        return False
+    if any(s[0].isdigit() or len(s) < 2 or s in _CLAUSE_WORDS for s in stems):
         return False
     return not all(s in _NOT_A_THING for s in stems)
 
@@ -593,7 +608,7 @@ def _review_clause(
                     current = _tidy(f"{before}{current[match.end() :]}")
                 if not _item_stems(current):
                     gone_whole = True
-            elif reading.polarity == "unanswered":
+            elif reading.polarity == "unanswered" and _FINDING_TITLE.search(title):
                 details.append(
                     f'{title} states "{shown}" from a spoken list with no answer '
                     f'("{reading.evidence}") [{reading.label}]; it may be a question, not a '
@@ -740,16 +755,3 @@ def denied_findings_out(
                 rendered.append("".join(kept).rstrip())
         if changed:
             sections[key] = "\n".join(rendered).strip() or _NOT_DISCUSSED
-
-
-def read_polarity(
-    lines: Sequence[str],
-    term: str,
-    speakers: Mapping[int, Literal["patient", "clinician"]] | None = None,
-) -> Reading:
-    """A term's polarity over bare transcript text: the scorer's and the fixtures' way in."""
-    built = [
-        TranscriptLine(f"S{i + 1}", f"S{i + 1}", None, (speakers or {}).get(i), text)
-        for i, text in enumerate(lines)
-    ]
-    return TranscriptPolarity(built).reading(_item_stems(term))
