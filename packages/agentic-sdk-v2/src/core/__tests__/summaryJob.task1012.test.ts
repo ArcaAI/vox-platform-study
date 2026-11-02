@@ -120,7 +120,8 @@ describe('awaitSummaryJob (TASK-1012 L-2)', () => {
  *   summary     — packages/applications/src/services/consultation/summary/dto/generate-summary.request.ts:8,13,18,23,29,34,44
  *   pre-summary — packages/applications/src/services/consultation/summary/dto/generate-presummary.request.ts:8,14,19,25
  */
-const SUMMARY_DTO_FIELDS = ['transcription', 'dnaStyleId', 'template', 'includeNER', 'contextItemIds', 'options', 'idempotencyKey'];
+// `transcription` is not on the list: the gateway answers it with a 400 SUMMARY_TRANSCRIPTION_NOT_ACCEPTED (TASK-1127).
+const SUMMARY_DTO_FIELDS = ['dnaStyleId', 'template', 'includeNER', 'contextItemIds', 'options', 'idempotencyKey'];
 const PRE_SUMMARY_DTO_FIELDS = ['dnaStyleId', 'caseNoteIds', 'options', 'idempotencyKey'];
 
 const kitchenSink = {
@@ -148,7 +149,25 @@ describe('mapSummaryOptionsToBackend — per-kind DTO whitelist (TASK-1012)', ()
     for (const key of Object.keys(body)) expect(SUMMARY_DTO_FIELDS).toContain(key);
     // `departmentId` is dropped, not tucked into `options`: the gateway reads the department
     // from the consultation row and never reads `options.departmentId` on either route.
-    expect(body).toEqual({ transcription: 'tx', template: 'pt', includeNER: true, dnaStyleId: 'dna-1' });
+    // `transcript` is dropped too (TASK-1127): the gateway refuses `transcription`.
+    expect(body).toEqual({ template: 'pt', includeNER: true, dnaStyleId: 'dna-1' });
+  });
+
+  it('summary: neither `transcript` nor `transcription` is sent, and the warning names the route that works (TASK-1127 AC-5)', async () => {
+    vi.resetModules();
+    const fresh = await import('../summaryJob.js');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const viaAlias = fresh.mapSummaryOptionsToBackend('summary', { transcript: 'tx' } as never)!;
+    const viaCanonical = fresh.mapSummaryOptionsToBackend('summary', { transcription: 'tx' } as never)!;
+
+    expect(viaAlias).toEqual({});
+    expect(viaCanonical).toEqual({});
+    const messages = warn.mock.calls.map((call) => String(call[0]));
+    expect(messages.some((m) => m.includes('`transcript`'))).toBe(true);
+    expect(messages.some((m) => m.includes('`transcription`'))).toBe(true);
+    for (const message of messages) expect(message).toMatch(/context/);
+    warn.mockRestore();
   });
 
   it('keeps the caller options bag and pre-summary caseNoteIds verbatim', () => {

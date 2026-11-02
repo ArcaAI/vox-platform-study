@@ -24,6 +24,8 @@ export const SUMMARY_TRIGGER_MANUAL_PENDING_REASON = 'SUMMARY_TRIGGER_MANUAL' as
 export const REFINALIZE_MANUAL_TRIGGER_REASON = 'manual-trigger';
 export const CONSULTATION_NOT_STOPPED = 'CONSULTATION_NOT_STOPPED';
 export const MANUAL_REQUEST_TRIGGER = 'MANUAL_REQUEST';
+/** 409 — a manual-mode note requested on a STOPPED consultation that holds no input for its current encounter. */
+export const CONSULTATION_NO_ENCOUNTER_INPUT = 'CONSULTATION_NO_ENCOUNTER_INPUT';
 
 /** The capture states in which a manual-mode note request is refused (OD-4). */
 export const SUMMARY_REQUEST_LIVE_CAPTURE_STATUSES: ReadonlySet<string> = new Set(['OPEN', 'RECORDING', 'PAUSED']);
@@ -145,8 +147,12 @@ export interface ISummaryTriggerService {
   /** The consultation's stamp; a row with none resolves live (read-only). */
   effectiveFor(consultation: SummaryTriggerSubject): Promise<ResolvedSummaryTrigger>;
   isManual(consultation: SummaryTriggerSubject): Promise<boolean>;
-  /** OD-4 — 409 `CONSULTATION_NOT_STOPPED` in manual mode while capture is live. */
-  assertRequestable(consultation: SummaryTriggerSubject & { status: unknown }): Promise<void>;
+  /**
+   * OD-4 — 409 `CONSULTATION_NOT_STOPPED` in manual mode while capture is live. TASK-1127 — and 409
+   * `CONSULTATION_NO_ENCOUNTER_INPUT` in manual mode on a STOPPED consultation with nothing for its
+   * current encounter; that check needs `id` (and `currentEncounterSeq` to scope it), else it is skipped.
+   */
+  assertRequestable(consultation: SummaryTriggerSubject & { status: unknown; id?: string; currentEncounterSeq?: number | null }): Promise<void>;
   /** Release a held governed run for `stateKey` (and `runId` when known). */
   release(consultationId: string, input: { stateKey: string; runId?: string }): Promise<void>;
   isReleased(consultation: { id: string; metadata?: unknown }, input: { stateKey: string; runId?: string }): Promise<boolean>;

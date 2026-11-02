@@ -58,7 +58,7 @@ function defaultSleep(ms: number): Promise<void> {
  *   (`packages/applications/src/services/consultation/summary/dto/generate-presummary.request.ts:8,14,19,25`)
  */
 const DTO_FIELDS: Record<SummaryJobKind, ReadonlySet<string>> = {
-  summary: new Set(['transcription', 'dnaStyleId', 'template', 'documentTemplateSlug', 'includeNER', 'contextItemIds', 'options', 'idempotencyKey']),
+  summary: new Set(['dnaStyleId', 'template', 'documentTemplateSlug', 'includeNER', 'contextItemIds', 'options', 'idempotencyKey']),
   'pre-summary': new Set(['dnaStyleId', 'caseNoteIds', 'options', 'idempotencyKey']),
 };
 
@@ -72,15 +72,20 @@ function warnDropped(kind: SummaryJobKind, keys: string[]): void {
   console.warn(
     `[@arcaai/vox] ${kind} generation: dropped ${fresh.map((k) => `\`${k}\``).join(', ')} — not accepted by the gateway's ` +
       `${kind === 'summary' ? 'GenerateSummaryRequest' : 'GeneratePreSummaryRequest'} (a 400 if sent). ` +
-      'The department is read from the consultation, never from the request.',
+      'The department is read from the consultation, never from the request.' +
+      (fresh.some((key) => key === 'transcript' || key === 'transcription')
+        ? " The note is built from the consultation's own transcript: add the encounter text with a TRANSCRIPT context item (`kindKey: transcript`, `content`) before requesting it."
+        : ''),
   );
 }
 
 /**
  * Build the request body for one async route from the SDK options, keeping ONLY the fields that
  * route's DTO declares (see {@link DTO_FIELDS}). The deprecated names map onto their canonical
- * field where the target DTO has one (`transcript` → `transcription`, `promptTemplateId` →
- * `template` — summary only); everything else is dropped with a one-time `console.warn`.
+ * field where the target DTO has one (`promptTemplateId` → `template` — summary only);
+ * everything else is dropped with a one-time `console.warn`. `transcript` / `transcription` are
+ * dropped on both routes: the gateway answers `transcription` with a 400
+ * `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED`, so the text goes in as a TRANSCRIPT context item instead.
  * `departmentId` is always dropped: the gateway reads the department from the consultation row
  * and reads `options.departmentId` on neither route.
  */

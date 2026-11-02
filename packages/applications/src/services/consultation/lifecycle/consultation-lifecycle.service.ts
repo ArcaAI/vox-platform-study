@@ -79,6 +79,7 @@ import {
 import {
   LifecycleBadRequestCode,
   LifecycleConflictCode,
+  STOP_BEFORE_START_MESSAGE,
   applyLifecycleTransition,
   captureHeldConflict,
   lifecycleBadRequest,
@@ -631,6 +632,13 @@ export class ConsultationLifecycleService extends IConsultationLifecycleService 
       return this.stopResult(consultation, finalizing ? 'pending' : 'complete', consultation.processing);
     }
 
+    // A consultation that is still OPEN never started capture; the matrix refusal is kept, with the way forward.
+    if (consultation.status === ConsultationStatus.OPEN && !consultation.canTransitionTo(ConsultationStatus.STOPPED)) {
+      throw lifecycleConflict(LifecycleConflictCode.TRANSITION_ILLEGAL, STOP_BEFORE_START_MESSAGE, {
+        from: ConsultationStatus.OPEN,
+        to: ConsultationStatus.STOPPED,
+      });
+    }
     applyLifecycleTransition(consultation, ConsultationStatus.STOPPED, this.actor(), 'stop');
     const previous =
       consultation.processing === ConsultationProcessing.FINALIZING_TRANSCRIPT ? (consultation.processingPrior ?? null) : consultation.processing;

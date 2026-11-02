@@ -4,7 +4,7 @@
  * Asserts that the dedicated `useArcaSummary` hook normalises legacy SDK
  * option names to the canonical backend DTO field names before POSTing:
  *
- *   - `transcript`         → `transcription`     (GenerateSummaryRequest)
+ *   - `transcript`         → dropped             (TASK-1127: the gateway refuses `transcription`)
  *   - `promptTemplateId`   → `template`          (GenerateSummaryRequest)
  *   - `departmentId`       → dropped (read from the consultation server-side)
  *
@@ -86,18 +86,19 @@ describe('useArcaSummary maps legacy SDK options to backend DTO field names', ()
   });
 
   describe('generateSummary', () => {
-    it('maps `transcript` → `transcription` and strips the legacy field', async () => {
+    it('drops `transcript` and `transcription` (TASK-1127: the gateway answers 400 SUMMARY_TRANSCRIPTION_NOT_ACCEPTED)', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
       mockPost.mockResolvedValue(job);
       const { result } = renderHook(() => useArcaSummary());
 
       await act(async () => {
-        await result.current.generateSummary({ transcript: 'hello world' });
+        await result.current.generateSummary({ transcript: 'hello world', transcription: 'canonical' });
       });
 
       const [url, body] = mockPost.mock.calls[0];
       expect(url).toBe(SUMMARY_ENDPOINTS.GENERATE_ASYNC('c-001'));
-      expect(body).toMatchObject({ transcription: 'hello world' });
       expect(body).not.toHaveProperty('transcript');
+      expect(body).not.toHaveProperty('transcription');
     });
 
     it('maps `promptTemplateId` → `template` and strips the legacy field', async () => {
@@ -143,24 +144,20 @@ describe('useArcaSummary maps legacy SDK options to backend DTO field names', ()
       expect(body.options).toEqual({ foo: 'bar' });
     });
 
-    it('prefers canonical `transcription`/`template` when both forms are supplied', async () => {
+    it('prefers canonical `template` when both forms are supplied', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
       mockPost.mockResolvedValue(job);
       const { result } = renderHook(() => useArcaSummary());
 
       await act(async () => {
         await result.current.generateSummary({
-          transcription: 'canonical',
-          transcript: 'legacy',
           template: 'canonical-tpl',
           promptTemplateId: 'legacy-tpl',
         });
       });
 
       const [, body] = mockPost.mock.calls[0];
-      expect(body).toMatchObject({
-        transcription: 'canonical',
-        template: 'canonical-tpl',
-      });
+      expect(body).toMatchObject({ template: 'canonical-tpl' });
     });
 
     it('forwards all canonical fields together', async () => {
@@ -171,7 +168,6 @@ describe('useArcaSummary maps legacy SDK options to backend DTO field names', ()
         await result.current.generateSummary({
           dnaStyleId: 'dna-1',
           includeNER: true,
-          transcription: 't',
           template: 'tpl',
           contextItemIds: ['c1', 'c2'],
           options: { tone: 'concise' },
@@ -183,7 +179,6 @@ describe('useArcaSummary maps legacy SDK options to backend DTO field names', ()
       expect(body).toMatchObject({
         dnaStyleId: 'dna-1',
         includeNER: true,
-        transcription: 't',
         template: 'tpl',
         contextItemIds: ['c1', 'c2'],
         options: { tone: 'concise' },
@@ -248,7 +243,8 @@ describe('useArcaSummary maps legacy SDK options to backend DTO field names', ()
 
       const [url, body] = mockPost.mock.calls[0];
       expect(url).toBe(SUMMARY_ENDPOINTS.GENERATE_ASYNC('c-001'));
-      expect(body).toMatchObject({ transcription: 'tx', template: 'pt' });
+      expect(body).toMatchObject({ template: 'pt' });
+      expect(body).not.toHaveProperty('transcription');
       expect(body).not.toHaveProperty('options');
     });
 

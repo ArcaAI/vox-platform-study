@@ -159,6 +159,7 @@ import {
   StopResultResponse,
 } from './dto';
 import { ConsultationLifecycleVocabularyInterceptor } from './consultation-lifecycle-vocabulary.interceptor';
+import { summaryTranscriptionNotAccepted } from './summary-transcription-refusal';
 
 /**
  * TASK-972 Lane 4 — `ClinicalCaller` as the applications layer declares it
@@ -1335,7 +1336,11 @@ export class ConsultationController {
   @ApiParam({ name: 'id', description: 'Consultation ID' })
   @ApiOkResponse({ type: StopResultResponse })
   @ApiResponse({ status: 404, description: 'Consultation not found (or cross-tenant).' })
-  @ApiResponse({ status: 409, description: '`CONSULTATION_TRANSITION_ILLEGAL` — the consultation is neither recording, paused nor stopped.' })
+  @ApiResponse({
+    status: 409,
+    description:
+      '`CONSULTATION_TRANSITION_ILLEGAL` — the consultation is neither recording, paused nor stopped. A consultation that is still OPEN was never started: `POST :id/start` first (no `sessionId` is needed for a text-only note), then stop.',
+  })
   @RequiredSvcScopes('svc:consultation:session:write')
   async stop(@Param('id') id: string, @Body() request: StopConsultationRequest | undefined): Promise<StopResultResponse> {
     const consultation = await this.verifyConsultationOwnership(id);
@@ -2830,6 +2835,14 @@ export class ConsultationController {
     return new OkResponseDto();
   }
 
+  @ApiOperation({
+    summary: 'Request the consultation note (async).',
+    description:
+      'Starts the governed note run and answers a job id (`GET consultations/jobs/:jobId`). The note is built from what the consultation already holds for the current encounter: ' +
+      'transcript segments, TRANSCRIPT context items, work notes and attachments. The body takes no transcript text (`transcription` is a 400 `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED`). ' +
+      'A text-only consultation (no audio) is, in order: `POST consultations/open` -> `POST :id/start` with no `sessionId` (needs `AI_DOCUMENTATION` consent) -> ' +
+      '`POST :id/context` with `{ type: TRANSCRIPT, kindKey: transcript, content }` -> `POST :id/stop` -> this route. `stop` on a consultation that was never started is a 409 `CONSULTATION_TRANSITION_ILLEGAL`.',
+  })
   @ApiEndpoint({
     returnedModel: AsyncJobResponseDto,
     method: HttpMethod.POST,
@@ -2844,13 +2857,19 @@ export class ConsultationController {
   })
   @RequiredScopes('consultation:report:write')
   @RequiredSvcScopes('svc:consultation:report:write')
-  @ApiResponse({ status: 400, description: 'TASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set.' })
+  @ApiResponse({
+    status: 400,
+    description:
+      'TASK-1102 — `TEMPLATE_NOT_SELECTABLE`: `documentTemplateSlug` is not in the allowed set. ' +
+      'TASK-1127 — `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED`: the body carries `transcription`, which this route never read; add the encounter text with `POST :id/context` (`type: TRANSCRIPT`, `kindKey: transcript`, `content`) and request the note again.',
+  })
   @ApiResponse({ status: 403, description: "TASK-1102 — `TEMPLATE_CHOICE_NOT_ALLOWED`: only the consultation's doctor chooses its template." })
   @ApiResponse({
     status: 409,
     description:
       'TASK-1102 — `CONSULTATION_APPROVED`: the template is locked while the consultation is approved; `TEMPLATE_CHANGE_REQUIRES_FULL_REGENERATE`: `sectionKeys` with a template other than the note`s own. ' +
-      'TASK-1101 — `CONSULTATION_NOT_STOPPED`: the note trigger is `manual` and the consultation is still OPEN, RECORDING or PAUSED; stop it first.',
+      'TASK-1101 — `CONSULTATION_NOT_STOPPED`: the note trigger is `manual` and the consultation is still OPEN, RECORDING or PAUSED; RECORDING / PAUSED: stop it first; OPEN: capture was never started, so `start` then `stop` (see the route description). ' +
+      'TASK-1127 — `CONSULTATION_NO_ENCOUNTER_INPUT`: the trigger is `manual`, the consultation is STOPPED and holds no transcript, work note, case note or attachment for its current encounter; add the encounter text with `POST :id/context`.',
   })
   async generateSummaryAsync(
     @Param('id') consultationId: string,
@@ -2858,13 +2877,18 @@ export class ConsultationController {
     @Headers('Idempotency-Key') idempotencyKey?: string,
   ): Promise<AsyncJobResponseDto> {
     const owned = await this.verifyConsultationOwnership(consultationId);
+    // TASK-1127 — the body's `transcription` was never read: refuse it (after the existence check, so
+    // a foreign id stays 404) before anything is persisted or started.
+    if (request?.transcription !== undefined && request.transcription !== null) throw summaryTranscriptionNotAccepted();
     const tenantId = this.cls.get('tenantId') ?? 'unknown';
     // TASK-1101 OD-4 — in manual mode a live capture is not summarised: 409 before anything is
     // persisted or started (not even the sticky template choice below).
     await this.wired(this.summaryTrigger, 'Summary trigger').assertRequestable({
+      id: owned.id,
       tenantId,
       departmentId: owned.departmentId,
       status: owned.status,
+      currentEncounterSeq: owned.currentEncounterSeq,
       metadata: owned.metadata,
     });
     // A machine-initiated note is still the CLINICIAN's job (as on pre-summary/async): the row

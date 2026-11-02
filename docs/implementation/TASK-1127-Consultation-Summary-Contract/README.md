@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | bugfix |
 | Tier | Major. Risk flag: public API and SDK contract (`summary/async` body, two SDKs) |
 | Priority | P1. A caller's transcript is dropped with a 201, and the result is a note built from earlier records only |
@@ -108,7 +108,47 @@
 **Re-verify**: `E2E/scripts/07-consultation-path.mjs GEN` with a version that posts `{transcription}` (expect 400), then the current flow (expect 201 and encounter content). Compare to `results/consultation-path/GEN-cp-smoke6.json`.
 
 ## Implementation Summary
-Not started.
+Built on branch `task-1127` (owner defaults OD-1 typed 400, OD-2 yes, OD-3 no).
+
+- **AC-1** `generateSummaryAsync` refuses a body carrying `transcription` (any non-null value, including `""`) with 400 `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED` after the ownership check (a foreign id stays 404) and before the trigger gate, the sticky template write and the idempotent start (`summary-transcription-refusal.ts`). The code constant lives next to the refusal in `apps/api`, not in `@arcaai/types` as the plan said: only the gateway throws it, and this avoids a types rebuild for the other lanes. The DTO field stays declared (deprecated) so the strict pipe lets the typed refusal answer instead of a generic validation 400.
+- **AC-3** `SummaryTriggerService.assertRequestable`: OPEN gets a message that says capture was never started and gives the sequence; RECORDING / PAUSED keep "stop first". Code and `status` field unchanged.
+- **AC-4** `ConsultationLifecycleService.stop`: an OPEN consultation that the matrix cannot stop still gets 409 `CONSULTATION_TRANSITION_ILLEGAL` with `from: OPEN`, `to: STOPPED`; only the message changed (`STOP_BEFORE_START_MESSAGE`). Other illegal stops keep the domain message. The matrix is untouched (OD-3).
+- **AC-5** `@arcaai/vox`: `summary` no longer lists `transcription` in `DTO_FIELDS`, so `transcript` and `transcription` are dropped through the existing `warnDropped`, whose text now names the context route. Both option fields are `@deprecated`.
+- **AC-6** `@arcaai/vox-node`: `GenerateSummaryRequest.transcription` removed; docs, README, the handle's `generateSummary` doc and `examples/03-consultation-async.ts` point at the context route.
+- **AC-7** Route description on `summary/async` (OpenAPI), the `stop` 409 text, the DTO description, `docs/architecture/overview.md` and the vox-node README give the sequence.
+- **AC-8** `assertRequestable` also refuses, in manual mode on a STOPPED consultation, with 409 `CONSULTATION_NO_ENCOUNTER_INPUT` when one `count` finds nothing of: TRANSCRIPT_SEGMENT, TRANSCRIPT, WORKNOTE, CASE_NOTE, ATTACHMENT for the current encounter. No body is read or decrypted. Items without an encounter stamp (a TRANSCRIPT item written by `POST context` is not stamped; encounter-1 segments) count for the current encounter, so the check errs toward letting the request through. It needs `id` (the controller now passes `id` and `currentEncounterSeq`); with no id or no wired repository it is skipped. `STRUCTURED` items (the open context) are deliberately not input. `CASE_NOTE` is counted though the AC text lists "work note": a clinician's typed case note is input.
+
+Changeset `.changeset/task-1127-summary-contract.md` carries the CHANGELOG entry for both SDKs (the repo generates CHANGELOG.md from changesets); it is marked `minor`, and the removal of a TypeScript field from vox-node may justify `major` (orchestrator's call).
+
+**Acceptance criteria**
+| AC | Status | Evidence |
+|---|---|---|
+| AC-1 | Met (unit); e2e NOT RUN | `consultation.controller.summary-contract.task1127.test.ts` |
+| AC-2 | Met (unit) | same file, last test; `summary-trigger.task1101` and the 52 consultation controller files pass |
+| AC-3 | Met (unit); e2e NOT RUN | `summary-trigger.not-stopped-message.task1127.test.ts` |
+| AC-4 | Met (unit); e2e NOT RUN | `consultation-lifecycle.service.task1045.test.ts` (new case beside the pinned one) |
+| AC-5 | Met | `summaryJob.task1012.test.ts`, `useArca.summaryOptions.test.ts`, `useArcaSummary.summaryOptions.task299.test.ts` |
+| AC-6 | Met | `vox-node/src/__tests__/summary-request.task1127.test.ts` + `pnpm typecheck` (`@ts-expect-error`) |
+| AC-7 | Met (docs); e2e NOT RUN | `apps/api/tests/e2e/task-1127-summary-contract.spec.ts` written, not run |
+| AC-8 | Met (unit); e2e NOT RUN | same service test file; the Prisma `where` is asserted by shape only, never executed against Postgres |
+
+**Open item (smoke3) not resolved**: the run record lives on the cluster and was not read. `GEN-cp-smoke3.json` confirms the OPEN `stop` 409 body and the OPEN `CONSULTATION_NOT_STOPPED` message, and that a note appeared 229 s after both refusals. If a governed workflow's `n_finalize` wrote it, AC-8 does not stop that write: it only guards an explicit request.
+
+**Files changed**
+- `apps/api`: `consultation.controller.ts`, `summary-transcription-refusal.ts` (new), tests `consultation.controller.summary-contract.task1127.test.ts` (new), `consultation.controller.summary-trigger.task1101.test.ts` (expectation now includes `id` and `currentEncounterSeq`), `tests/e2e/task-1127-summary-contract.spec.ts` (new, NOT RUN).
+- `packages/applications`: `summary-trigger.service.ts`, `summary-trigger.ts`, `lifecycle/consultation-lifecycle.service.ts`, `lifecycle/lifecycle-errors.ts`, `summary/dto/generate-summary.request.ts`, tests `summary-trigger.not-stopped-message.task1127.test.ts` (new), `consultation-lifecycle.service.task1045.test.ts` (new cases).
+- `packages/agentic-sdk-v2`: `core/summaryJob.ts`, `types/summary.ts`, tests `summaryJob.task1012`, `useArca.summaryOptions`, `useArcaSummary.summaryOptions.task299` (seven outdated expectations that pinned `transcription` being forwarded, now pinned absent).
+- `packages/vox-node`: `types/consultation.ts`, `resources/consultation-handle.ts` (doc), `examples/03-consultation-async.ts`, `README.md`, test `summary-request.task1127.test.ts` (new).
+- `docs/architecture/overview.md`, `.changeset/task-1127-summary-contract.md`.
+
+**Generated artifacts for the orchestrator** (no route, decorator-authz or DTO-field set changed; descriptions did): `pnpm api:openapi`, `pnpm api:portal` (`apps/admin-console/src/server/api-docs/openapi.business.json`), then `api:openapi:check`, `api:portal:check`; `api:route-manifest` check should be a no-op; `gen:admin:check` unaffected.
+
+**Outside-the-lane e2e specs that this change will break (found by grep, not edited)**: a STOPPED manual consultation with no input now gets 409 on `summary/async`. `consultation-lifecycle-task1045.spec.ts` case 8c (`startAndStop`, then `summary/async` expects 2xx, and `test.skip`s on any non-2xx, so it would skip silently); `task-1102-personalization.spec.ts` ~921 (`startAndStop`, then template choices expecting 400/403/201); `task-779-core-business.spec.ts` ~289 (expects 201/202/503). Fix: `POST :id/context { type: 'CASE_NOTE', content }` before `startAndStop`, as `task-1101-summary-trigger.spec.ts` already does.
+
+**Gate evidence (stage 2)**
+- RED: `consultation.controller.summary-contract.task1127.test.ts` 3 failed (`expected the request to be refused`); `summary-trigger.not-stopped-message` OPEN message and 2 AC-8 cases failed; lifecycle `AssertionError: expected 'Illegal consultation state transition…' to match /never started/i`; vox-node `error TS2578: Unused '@ts-expect-error' directive`; SDK `expected { transcription: 'tx' } to deeply equal {}`.
+- GREEN: applications `vitest related` (5 changed source files): 941 files / 12,224 tests passed. `apps/api/src/modules/consultation`: 52 files / 538 tests. `@arcaai/vox-node`: 81 files / 995 tests. `@arcaai/vox` related: 147 files / 1,858 tests. `typecheck`: applications, api, vox, vox-node (+ examples) clean. `eslint` on changed files: 0 errors (remaining warnings pre-existing in `consultation.controller.ts`).
+- NOT RUN: Playwright e2e (shared DB); `summary-transcription-refusal` through the real validation pipe; the AC-8 `count` against Postgres.
 
 ## Change History
 | Date | Change |
@@ -116,3 +156,4 @@ Not started.
 | 2026-11-02 | Ticket created from TASK-1118 findings. |
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 (a) typed 400. OD-2 yes. OD-3 no. |
+| 2026-11-02 | Built on branch `task-1127`; status Review. Deviations: refusal code constant in `apps/api` (not `@arcaai/types`); `CASE_NOTE` counts as encounter input; changeset instead of a hand-written CHANGELOG entry. |

@@ -11,7 +11,15 @@ const TENANT = '10000000-0000-0000-0000-000000000001';
 
 function build(opts: { notFound?: boolean; refuse?: boolean } = {}) {
   const order: string[] = [];
-  const owned = { id: 'c-1', doctorId: 'doc-1', patientId: 'p', status: 'RECORDING', departmentId: 'd-1', metadata: { stamp: true } };
+  const owned = {
+    id: 'c-1',
+    doctorId: 'doc-1',
+    patientId: 'p',
+    status: 'RECORDING',
+    departmentId: 'd-1',
+    currentEncounterSeq: 2,
+    metadata: { stamp: true },
+  };
   const summaryTrigger = {
     assertRequestable: vi.fn(async () => {
       order.push('assert');
@@ -46,7 +54,15 @@ describe('POST :id/summary/async — manual-trigger gate (TASK-1101)', () => {
   it('asks assertRequestable with the owned row, after ownership and before the idempotent start', async () => {
     const { controller, summaryTrigger, order, owned } = build();
     await controller.generateSummaryAsync('c-1', {} as never);
-    expect(summaryTrigger.assertRequestable).toHaveBeenCalledWith({ tenantId: TENANT, departmentId: 'd-1', status: 'RECORDING', metadata: owned.metadata });
+    // TASK-1127: `id` and `currentEncounterSeq` ride along so a STOPPED manual request can be checked for input.
+    expect(summaryTrigger.assertRequestable).toHaveBeenCalledWith({
+      id: 'c-1',
+      tenantId: TENANT,
+      departmentId: 'd-1',
+      status: 'RECORDING',
+      currentEncounterSeq: 2,
+      metadata: owned.metadata,
+    });
     expect(order).toEqual(['owner', 'assert', 'run']);
   });
 

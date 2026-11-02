@@ -862,7 +862,10 @@ export class ConsultationHandle {
    *
    * TASK-1101: in `manual` {@link summaryTrigger} mode a stop starts no note; this call is what does
    * ({@link transcriptReady} marks the moment). While capture is live (OPEN, RECORDING, PAUSED) it is
-   * refused with 409 `CONSULTATION_NOT_STOPPED` (test with `isConsultationNotStoppedError`).
+   * refused with 409 `CONSULTATION_NOT_STOPPED` (test with `isConsultationNotStoppedError`); an OPEN
+   * consultation never started capture, so `start` and `stop` come first. A STOPPED consultation with
+   * nothing for its current encounter is a 409 `CONSULTATION_NO_ENCOUNTER_INPUT`: add the text with
+   * `hope.consultations.addContext` (`TRANSCRIPT`) first. The request takes no transcript text.
    */
   async generateSummary(options: GenerateSummaryOptions = {}): Promise<AsyncJobResponse & { summary?: ConsultationSummaryResponse | null }> {
     const request: Record<string, unknown> = {};
