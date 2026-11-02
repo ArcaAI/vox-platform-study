@@ -1,0 +1,5482 @@
+{
+"_note": "TASK-1123 labelled set. Transcripts and spans come from TASK-1118 (testdata + results/15-ner-direct.json). All patients and names are synthetic. Labelled blind by two independent model readers; disagreements adjudicated by the lane author before any rule tuning; not yet checked by a human. dev departments were used to tune rules; heldout departments were not.",
+"departments": {
+"GEN": {
+"split": "dev",
+"text": "Doctor: Good morning, Mr. Mohanan. Please sit, sit. How are you today?\nPatient: Good morning, doctor. Not too good, doctor. My feet are burning and I feel tired all the time.\nDoctor: Okay. Tell me about the feet. Which part exactly?\nPatient: Both feet, mostly the soles. It started like tingling around August, doctor. Last one month it has become burning, especially at night. I cannot keep the blanket on my feet.\nDoctor: Is it equal on both sides?\nPatient: The right one is a little worse.\nDoctor: Any weakness? Tripping while walking, or dropping your slippers?\nPatient: No weakness. Walking is fine. But sometimes I feel like I am walking on cotton.\nDoctor: Any wounds, blisters, colour change on the feet?\nPatient: No, no wounds.\nAttendant: He keeps rubbing his feet at night, doctor. He cannot sleep properly, I also get disturbed.\nDoctor: I see. On a scale of zero to ten, how bad is the burning right now?\nPatient: Now it is about three. At night it goes to six, seven.\nDoctor: Alright. And the tiredness, since when?\nPatient: Two, three months maybe. And I am passing urine too much also. At night I wake up three times. Earlier it was only once.\nDoctor: Excessive thirst?\nPatient: Yes, yes, I drink a lot of water these days.\nDoctor: Any weight loss? Your clothes loose?\nPatient: Wife says I have become thin. I was around 78 kilo, now I think... I lost about six kilo, no no, four kilo only. 78 to 74.\nDoctor: Four kilo over how long?\nPatient: Since June, so five months.\nDoctor: Okay. Blurring of vision?\nPatient: A little. Reading the newspaper is difficult. I thought it is age.\nDoctor: You were supposed to see the eye doctor in July. Did you go?\nPatient: Ah, I forgot, doctor. Sorry.\nDoctor: We will come to that. Chest pain, breathlessness, palpitations?\nPatient: No chest pain now. That was last year only, the tests were normal.\nDoctor: Fever, cough, vomiting, loose motion, pain in the abdomen?\nPatient: Nothing like that.\nDoctor: Burning while passing urine?\nPatient: No, no burning.\nDoctor: Any sweating spells or giddiness in the evenings, like earlier?\nPatient: No, after that tablet was stopped, no more of that. Good, sheri.\nDoctor: Good. Now let me confirm your background. Diabetes since 2015?\nPatient: Yes, 2015.\nDoctor: Pressure since 2017, and cholesterol since 2019. Any heart attack, stroke, kidney problem, liver problem, asthma, TB?\nPatient: None of these, doctor.\nDoctor: Now tell me exactly what tablets you take. Not from the file, from your memory.\nPatient: Metformin one thousand, morning and night. Sitagliptin in the morning. For pressure amlodipine and telmisartan, morning. At night the cholesterol one, atorvastatin. And the small aspirin after lunch.\nDoctor: Telmisartan how much?\nPatient: Forty, I think. Yes, forty.\nDoctor: Atorvastatin?\nPatient: Forty also, at night.\nDoctor: Glimepiride?\nPatient: Stopped in July. Not taking.\nDoctor: Do you miss any doses?\nPatient: Sometimes the night metformin, when I come back late from the shop. Maybe twice in a week.\nDoctor: Okay, please try not to. Any allergy to any medicine?\nPatient: No allergy.\nDoctor: Smoking, alcohol, tobacco chewing?\nPatient: Never smoked, never drank. Nothing.\nDoctor: Diet? What do you eat in a day?\nPatient: Rice morning, afternoon and night. Appam sometimes. Tea three times, with two spoon sugar each. I know, doctor, I know.\nDoctor: Exercise?\nPatient: I walk twenty minutes, four days a week.\nDoctor: Do you check sugar at home?\nPatient: Yes, my son has the machine. Fasting one sixty, one seventy. After food, around two twenty.\nDoctor: Do you check your feet every day?\nPatient: Not every day. Wife looks sometimes.\nDoctor: Do you wear footwear inside the house?\nPatient: Mostly barefoot inside. \nDoctor: That we have to change. Any numbness in hands?\nPatient: Fingers a little, at times, I am not sure.\nDoctor: Okay. Pain killers, like diclofenac or any tablet from medical shop?\nPatient: No, no. I take only what you gave.\nDoctor: Sleep, appetite?\nPatient: Sleep is poor because of the feet. Appetite is okay, actually I eat more than before.\nDoctor: Alright. Mood okay? Any feeling low?\nPatient: A bit worried only, doctor. My father also had sugar and lost his leg.\nDoctor: Let us make sure that does not happen to you. We will examine you now, please come to the couch, and remove the socks.\nPatient: Okay, doctor.",
+"mentions": [
+{
+"id": "GEN-001",
+"label": "LAB_VALUE",
+"start": 101,
+"end": 105,
+"assertion": "OTHER",
+"disagreement": [
+"PRESENT",
+"OTHER"
+],
+"lab": "WRONG"
+},
+{
+"id": "GEN-002",
+"label": "LAB_VALUE",
+"start": 109,
+"end": 114,
+"assertion": "OTHER",
+"disagreement": [
+"PRESENT",
+"OTHER"
+],
+"lab": "WRONG"
+},
+{
+"id": "GEN-003",
+"label": "SIGN_SYMPTOM",
+"start": 135,
+"end": 143,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-004",
+"label": "SIGN_SYMPTOM",
+"start": 154,
+"end": 160,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-005",
+"label": "SIGN_SYMPTOM",
+"start": 286,
+"end": 295,
+"assertion": "HISTORICAL"
+},
+{
+"id": "GEN-006",
+"label": "SIGN_SYMPTOM",
+"start": 347,
+"end": 355,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-007",
+"label": "SIGN_SYMPTOM",
+"start": 504,
+"end": 513,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-008",
+"label": "SIGN_SYMPTOM",
+"start": 514,
+"end": 520,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-009",
+"label": "SIGN_SYMPTOM",
+"start": 577,
+"end": 586,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-010",
+"label": "SIGN_SYMPTOM",
+"start": 666,
+"end": 673,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-011",
+"label": "SIGN_SYMPTOM",
+"start": 674,
+"end": 683,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-012",
+"label": "SIGN_SYMPTOM",
+"start": 684,
+"end": 698,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-013",
+"label": "SIGN_SYMPTOM",
+"start": 727,
+"end": 734,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-014",
+"label": "SIGN_SYMPTOM",
+"start": 895,
+"end": 903,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-015",
+"label": "LAB_VALUE",
+"start": 939,
+"end": 945,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "GEN-016",
+"label": "LAB_VALUE",
+"start": 966,
+"end": 970,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "GEN-017",
+"label": "LAB_VALUE",
+"start": 971,
+"end": 977,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "GEN-018",
+"label": "SIGN_SYMPTOM",
+"start": 1003,
+"end": 1013,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-019",
+"label": "SIGN_SYMPTOM",
+"start": 1069,
+"end": 1083,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-020",
+"label": "SIGN_SYMPTOM",
+"start": 1109,
+"end": 1117,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-021",
+"label": "LAB_VALUE",
+"start": 1117,
+"end": 1129,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "GEN-022",
+"label": "SIGN_SYMPTOM",
+"start": 1174,
+"end": 1181,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-023",
+"label": "SIGN_SYMPTOM",
+"start": 1248,
+"end": 1260,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-024",
+"label": "SIGN_SYMPTOM",
+"start": 1266,
+"end": 1274,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-025",
+"label": "SIGN_SYMPTOM",
+"start": 1274,
+"end": 1280,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-026",
+"label": "SIGN_SYMPTOM",
+"start": 1314,
+"end": 1319,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-027",
+"label": "LAB_VALUE",
+"start": 1333,
+"end": 1341,
+"assertion": "HISTORICAL",
+"lab": "VITAL"
+},
+{
+"id": "GEN-028",
+"label": "SIGN_SYMPTOM",
+"start": 1359,
+"end": 1364,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-029",
+"label": "LAB_VALUE",
+"start": 1374,
+"end": 1379,
+"assertion": "PRESENT",
+"lab": "WRONG",
+"labDisagreement": [
+"WRONG",
+"VITAL"
+]
+},
+{
+"id": "GEN-030",
+"label": "LAB_VALUE",
+"start": 1403,
+"end": 1406,
+"assertion": "HISTORICAL",
+"lab": "VITAL"
+},
+{
+"id": "GEN-031",
+"label": "LAB_VALUE",
+"start": 1409,
+"end": 1412,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "GEN-032",
+"label": "SIGN_SYMPTOM",
+"start": 1497,
+"end": 1516,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-033",
+"label": "SIGN_SYMPTOM",
+"start": 1736,
+"end": 1741,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-034",
+"label": "SIGN_SYMPTOM",
+"start": 1742,
+"end": 1757,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "GEN-035",
+"label": "SIGN_SYMPTOM",
+"start": 1758,
+"end": 1771,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "GEN-036",
+"label": "SIGN_SYMPTOM",
+"start": 1790,
+"end": 1795,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-037",
+"label": "LAB_VALUE",
+"start": 1840,
+"end": 1847,
+"assertion": "HISTORICAL",
+"lab": "LAB"
+},
+{
+"id": "GEN-038",
+"label": "SIGN_SYMPTOM",
+"start": 1856,
+"end": 1862,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-039",
+"label": "SIGN_SYMPTOM",
+"start": 1863,
+"end": 1869,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-040",
+"label": "SIGN_SYMPTOM",
+"start": 1870,
+"end": 1879,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-041",
+"label": "SIGN_SYMPTOM",
+"start": 1880,
+"end": 1893,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-042",
+"label": "SIGN_SYMPTOM",
+"start": 1894,
+"end": 1899,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-043",
+"label": "SIGN_SYMPTOM",
+"start": 1951,
+"end": 1959,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-044",
+"label": "SIGN_SYMPTOM",
+"start": 1996,
+"end": 2004,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-045",
+"label": "SIGN_SYMPTOM",
+"start": 2017,
+"end": 2033,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"HISTORICAL"
+]
+},
+{
+"id": "GEN-046",
+"label": "SIGN_SYMPTOM",
+"start": 2036,
+"end": 2046,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"HISTORICAL"
+]
+},
+{
+"id": "GEN-047",
+"label": "DISEASE_DISORDER",
+"start": 2201,
+"end": 2210,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-048",
+"label": "SIGN_SYMPTOM",
+"start": 2250,
+"end": 2259,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-049",
+"label": "DISEASE_DISORDER",
+"start": 2303,
+"end": 2316,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-050",
+"label": "DISEASE_DISORDER",
+"start": 2317,
+"end": 2324,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-051",
+"label": "DISEASE_DISORDER",
+"start": 2325,
+"end": 2340,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-052",
+"label": "DISEASE_DISORDER",
+"start": 2341,
+"end": 2355,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-053",
+"label": "DISEASE_DISORDER",
+"start": 2356,
+"end": 2363,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-054",
+"label": "DISEASE_DISORDER",
+"start": 2364,
+"end": 2367,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-055",
+"label": "MEDICATION",
+"start": 2497,
+"end": 2507,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "GEN-056",
+"label": "MEDICATION",
+"start": 2540,
+"end": 2552,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "GEN-057",
+"label": "MEDICATION",
+"start": 2581,
+"end": 2592,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "GEN-058",
+"label": "MEDICATION",
+"start": 2596,
+"end": 2608,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "GEN-059",
+"label": "MEDICATION",
+"start": 2631,
+"end": 2643,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "GEN-060",
+"label": "MEDICATION",
+"start": 2648,
+"end": 2661,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "GEN-061",
+"label": "MEDICATION",
+"start": 2676,
+"end": 2684,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "GEN-062",
+"label": "MEDICATION",
+"start": 2705,
+"end": 2717,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "GEN-063",
+"label": "MEDICATION",
+"start": 2772,
+"end": 2785,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "GEN-064",
+"label": "MEDICATION",
+"start": 2825,
+"end": 2837,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "GEN-065",
+"label": "MEDICATION",
+"start": 2936,
+"end": 2946,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "GEN-066",
+"label": "DISEASE_DISORDER",
+"start": 3044,
+"end": 3052,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-067",
+"label": "MEDICATION",
+"start": 3227,
+"end": 3232,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "GEN-068",
+"label": "MEDICATION",
+"start": 3311,
+"end": 3317,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "GEN-069",
+"label": "LAB_VALUE",
+"start": 3497,
+"end": 3507,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "GEN-070",
+"label": "LAB_VALUE",
+"start": 3512,
+"end": 3520,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "GEN-071",
+"label": "LAB_VALUE",
+"start": 3540,
+"end": 3551,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "GEN-072",
+"label": "SIGN_SYMPTOM",
+"start": 3757,
+"end": 3766,
+"assertion": "PRESENT"
+},
+{
+"id": "GEN-073",
+"label": "MEDICATION",
+"start": 3842,
+"end": 3855,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "GEN-074",
+"label": "MEDICATION",
+"start": 3861,
+"end": 3872,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "GEN-075",
+"label": "SIGN_SYMPTOM",
+"start": 4109,
+"end": 4113,
+"assertion": "ABSENT"
+},
+{
+"id": "GEN-076",
+"label": "SIGN_SYMPTOM",
+"start": 4129,
+"end": 4137,
+"assertion": "PRESENT"
+}
+]
+},
+"SURG": {
+"split": "dev",
+"text": "Doctor: Good morning, madam. Please sit. I am Dr. Joseph Kurien. I have your file here. How are you now?\nPatient: Good morning, doctor. I am okay now, no pain for the last two weeks. But I came for the surgery discussion.\nDoctor: Yes, yes. Let me go through it once again so the notes are complete. When did the pain start?\nPatient: Around two years back, doctor. First it was like gastric, burning in the upper stomach. Many times I took gas tablets.\nDoctor: And what is the pain like now?\nPatient: It comes in the right side, under the ribs, sometimes in the middle also. After food, mostly oily food, maybe half an hour. It goes to my back and the right shoulder.\nDoctor: How long does it last?\nPatient: One hour, sometimes two or three hours. Then slowly goes.\nDoctor: How many attacks this year?\nPatient: Five attacks... no, six, doctor. January, March, April, then May, June, and the big one in September.\nDoctor: The one in September is when you came to casualty?\nPatient: Yes, the fourteenth of September. At night. Vomited two times. They gave an injection and sent me home.\nDoctor: Did you have fever with that?\nPatient: No fever.\nDoctor: Yellowness of eyes or urine? Dark urine, pale stool?\nPatient: No, nothing like that, doctor.\nDoctor: Itching all over the body?\nPatient: No.\nDoctor: Any weight loss?\nPatient: No, I have actually gained. Eighty kilos now, nearly.\nDoctor: Blood in vomit or black stools?\nPatient: No. Once I thought black stools when I took the diclofenac tablet, but the test was negative, you told me.\nDoctor: Yes. So diclofenac is stopped. Bowel habits regular?\nPatient: Regular. Sometimes constipated when thyroid was not controlled.\nDoctor: Appetite okay?\nPatient: Appetite is fine. But I am scared to eat anything oily. Even a poori I avoid.\nDoctor: Good. Now, past illnesses. Thyroid, right?\nPatient: Hypothyroid since 2024. Taking thyroxine seventy-five.\nDoctor: Sugar, pressure, asthma, heart problem, any tuberculosis?\nPatient: No, nothing. Only thyroid.\nDoctor: Any previous operations?\nPatient: Two caesarean sections, 2008 and 2012. No other surgery.\nDoctor: Any problem with anaesthesia then? Vomiting or breathing trouble?\nPatient: No problem. Both were spinal.\nDoctor: Any bleeding problem, like bleeding too much after cuts, nose bleeds?\nPatient: No.\nDoctor: Allergies to any medicine?\nPatient: Sulpha tablets give me rash. I had it in 2015. Otherwise nothing.\nDoctor: Good that you told me. Medicines at present?\nPatient: Only thyroxine in the morning, empty stomach. And drotaverine when pain comes. I have not taken it for two weeks.\nDoctor: Any painkiller from the medical shop?\nPatient: No, doctor. After that gastric burning, I do not take any.\nDoctor: Pantoprazole, still taking?\nPatient: Stopped in March, I think. Yes.\nDoctor: Alright. Do you smoke, drink alcohol, chew tobacco?\nPatient: No, never.\nDoctor: Occupation?\nPatient: I am a school teacher. Mathematics.\nDoctor: Diet?\nPatient: Vegetarian mostly, fish two times a week. Rice, a lot of rice, sheri. Fried banana chips, which I like, I have stopped.\nDoctor: Exercise?\nPatient: Walking, but not regular, maybe two days a week.\nDoctor: Do you have any exposure to chemicals, radiation, anything at work?\nPatient: No, only chalk dust!\nDoctor: Ha. Good. Let me also ask, did the family function and the daughter's exam finish?\nPatient: Yes, all over. That is why I am here now. My husband also agrees for surgery.\nDoctor: Good. Have you understood why we are talking about surgery?\nPatient: You told me stones are the reason, and they will come again.\nDoctor: Correct. Medicines can control the pain for some time, but the stones remain in the gallbladder. In your case the attacks are increasing, so we should operate.\nPatient: Is it a big operation?\nDoctor: It is keyhole surgery, laparoscopic. We will examine you first, then I will explain in detail after seeing the scan report and blood reports. Please go behind the curtain, sister will help.",
+"mentions": [
+{
+"id": "SURG-001",
+"label": "SIGN_SYMPTOM",
+"start": 153,
+"end": 158,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-002",
+"label": "SIGN_SYMPTOM",
+"start": 311,
+"end": 316,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SURG-003",
+"label": "SIGN_SYMPTOM",
+"start": 390,
+"end": 398,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SURG-004",
+"label": "MEDICATION",
+"start": 438,
+"end": 450,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "SURG-005",
+"label": "SIGN_SYMPTOM",
+"start": 475,
+"end": 480,
+"assertion": "PRESENT"
+},
+{
+"id": "SURG-006",
+"label": "LAB_VALUE",
+"start": 809,
+"end": 814,
+"assertion": "HISTORICAL",
+"disagreement": [
+"PRESENT",
+"HISTORICAL"
+],
+"lab": "WRONG"
+},
+{
+"id": "SURG-007",
+"label": "LAB_VALUE",
+"start": 829,
+"end": 833,
+"assertion": "HISTORICAL",
+"disagreement": [
+"PRESENT",
+"HISTORICAL"
+],
+"lab": "WRONG"
+},
+{
+"id": "SURG-008",
+"label": "SIGN_SYMPTOM",
+"start": 1023,
+"end": 1031,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SURG-009",
+"label": "LAB_VALUE",
+"start": 1031,
+"end": 1041,
+"assertion": "HISTORICAL",
+"lab": "WRONG"
+},
+{
+"id": "SURG-010",
+"label": "SIGN_SYMPTOM",
+"start": 1104,
+"end": 1110,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-011",
+"label": "SIGN_SYMPTOM",
+"start": 1133,
+"end": 1139,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-012",
+"label": "SIGN_SYMPTOM",
+"start": 1148,
+"end": 1159,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-013",
+"label": "LAB_VALUE",
+"start": 1177,
+"end": 1182,
+"assertion": "ABSENT",
+"lab": "WRONG"
+},
+{
+"id": "SURG-014",
+"label": "LAB_VALUE",
+"start": 1189,
+"end": 1194,
+"assertion": "ABSENT",
+"lab": "WRONG"
+},
+{
+"id": "SURG-015",
+"label": "SIGN_SYMPTOM",
+"start": 1249,
+"end": 1257,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-016",
+"label": "SIGN_SYMPTOM",
+"start": 1301,
+"end": 1313,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-017",
+"label": "SIGN_SYMPTOM",
+"start": 1343,
+"end": 1350,
+"assertion": "PRESENT"
+},
+{
+"id": "SURG-018",
+"label": "LAB_VALUE",
+"start": 1351,
+"end": 1364,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "SURG-019",
+"label": "SIGN_SYMPTOM",
+"start": 1385,
+"end": 1391,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-020",
+"label": "SIGN_SYMPTOM",
+"start": 1394,
+"end": 1400,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-021",
+"label": "SIGN_SYMPTOM",
+"start": 1403,
+"end": 1416,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-022",
+"label": "SIGN_SYMPTOM",
+"start": 1445,
+"end": 1458,
+"assertion": "HISTORICAL",
+"disagreement": [
+"HISTORICAL",
+"ABSENT"
+]
+},
+{
+"id": "SURG-023",
+"label": "MEDICATION",
+"start": 1474,
+"end": 1492,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "SURG-024",
+"label": "LAB_VALUE",
+"start": 1510,
+"end": 1519,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"HISTORICAL"
+],
+"lab": "LAB"
+},
+{
+"id": "SURG-025",
+"label": "MEDICATION",
+"start": 1549,
+"end": 1560,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "SURG-026",
+"label": "LAB_VALUE",
+"start": 1585,
+"end": 1593,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "SURG-027",
+"label": "SIGN_SYMPTOM",
+"start": 1622,
+"end": 1634,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SURG-028",
+"label": "DISEASE_DISORDER",
+"start": 1812,
+"end": 1820,
+"assertion": "PRESENT"
+},
+{
+"id": "SURG-029",
+"label": "DISEASE_DISORDER",
+"start": 1837,
+"end": 1849,
+"assertion": "PRESENT"
+},
+{
+"id": "SURG-030",
+"label": "MEDICATION",
+"start": 1868,
+"end": 1878,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "SURG-031",
+"label": "DISEASE_DISORDER",
+"start": 1900,
+"end": 1906,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-032",
+"label": "DISEASE_DISORDER",
+"start": 1907,
+"end": 1916,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-033",
+"label": "DISEASE_DISORDER",
+"start": 1917,
+"end": 1924,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-034",
+"label": "DISEASE_DISORDER",
+"start": 1925,
+"end": 1939,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-035",
+"label": "DISEASE_DISORDER",
+"start": 1944,
+"end": 1957,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-036",
+"label": "SIGN_SYMPTOM",
+"start": 2136,
+"end": 2145,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-037",
+"label": "SIGN_SYMPTOM",
+"start": 2148,
+"end": 2166,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-038",
+"label": "SIGN_SYMPTOM",
+"start": 2218,
+"end": 2227,
+"assertion": "ABSENT"
+},
+{
+"id": "SURG-039",
+"label": "MEDICATION",
+"start": 2341,
+"end": 2356,
+"assertion": "PRESENT",
+"disagreement": [
+"PRESENT",
+"HISTORICAL"
+],
+"med": true
+},
+{
+"id": "SURG-040",
+"label": "SIGN_SYMPTOM",
+"start": 2364,
+"end": 2369,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SURG-041",
+"label": "MEDICATION",
+"start": 2474,
+"end": 2484,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "SURG-042",
+"label": "MEDICATION",
+"start": 2519,
+"end": 2531,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "SURG-043",
+"label": "SIGN_SYMPTOM",
+"start": 2536,
+"end": 2541,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "SURG-044",
+"label": "MEDICATION",
+"start": 2595,
+"end": 2606,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "SURG-045",
+"label": "SIGN_SYMPTOM",
+"start": 2669,
+"end": 2677,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SURG-046",
+"label": "MEDICATION",
+"start": 2705,
+"end": 2718,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "SURG-047",
+"label": "MEDICATION",
+"start": 2961,
+"end": 2966,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "SURG-048",
+"label": "MEDICATION",
+"start": 2984,
+"end": 2989,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "SURG-049",
+"label": "DISEASE_DISORDER",
+"start": 3232,
+"end": 3238,
+"assertion": "OTHER",
+"disagreement": [
+"PRESENT",
+"OTHER"
+]
+},
+{
+"id": "SURG-050",
+"label": "DISEASE_DISORDER",
+"start": 3511,
+"end": 3518,
+"assertion": "PRESENT"
+},
+{
+"id": "SURG-051",
+"label": "MEDICATION",
+"start": 3577,
+"end": 3587,
+"assertion": "HYPOTHETICAL",
+"med": false
+},
+{
+"id": "SURG-052",
+"label": "SIGN_SYMPTOM",
+"start": 3631,
+"end": 3638,
+"assertion": "PRESENT"
+},
+{
+"id": "SURG-053",
+"label": "SIGN_SYMPTOM",
+"start": 3682,
+"end": 3690,
+"assertion": "PRESENT"
+}
+]
+},
+"RHEUM": {
+"split": "dev",
+"text": "Doctor: Good morning, Remya. Please sit. How have the last four weeks been?\nPatient: Good morning, doctor. Not good, doctor. The joints are paining again, and now the back also.\nDoctor: Tell me about the joints first. Which are the worst ones?\nPatient: Both wrists, mostly the right. The right index finger knuckle is swollen. And the right ankle, sometimes.\nDoctor: And in the morning, how long are you stiff?\nPatient: Around forty-five minutes... no, no, a full hour. By the time I get the children ready I am slowly loosening.\nDoctor: An hour. Okay. Do you have swelling anywhere else, the toes?\nPatient: The right second toe swelled in November like a sausage, by January it was down. But sometimes it feels warm.\nDoctor: Good. Now the back. When did it begin?\nPatient: Around July, August. Maybe three months. It is low back, the lower part, and sometimes the buttocks, alternate sides.\nDoctor: Is it worse when you rest or when you move?\nPatient: When I sit for long, or in the morning, it is worse. Moving makes it better. In the night, second half, I wake up with pain at three, four o'clock.\nDoctor: Any pain in the heels?\nPatient: Yes, the left heel, first steps in the morning I cannot put my foot down. Maybe six, seven weeks.\nDoctor: And the neck or chest wall pain? Pain when you take a deep breath?\nPatient: No, only back and the heel.\nDoctor: How about the eyes? You had the red eye in June.\nPatient: Left eye, yes, it got cured with the drops in four weeks. No problem since then.\nDoctor: Good. Fever, weight loss, night sweats?\nPatient: No fever. Weight is the same, sixty-two.\nDoctor: Tiredness?\nPatient: Very tired, by afternoon I am finished.\nDoctor: Any diarrhoea, blood in stools, mouth ulcers?\nPatient: No, no.\nDoctor: Rash, other than the scalp and the elbow?\nPatient: Scalp and elbows only, better with the ointment. Nails are still ugly.\nDoctor: Dry eyes, dry mouth, hair loss, sun sensitivity?\nPatient: No, nothing.\nDoctor: What medicines are you taking right now?\nPatient: Methotrexate fifteen milligram on Saturdays. Folic acid on Monday. The etoricoxib when needed, I took it for two weeks in October. And the ointment for the elbow.\nDoctor: Hydroxychloroquine?\nPatient: Doctor stopped it in April, I think.\nDoctor: Yes. And sulfasalazine?\nPatient: That gave the rash, February. I will not take it again, sheri.\nDoctor: Correct, it is recorded as an intolerance. Any nausea or mouth sores with methotrexate?\nPatient: Little nausea on Sunday, nothing more.\nDoctor: Do you drink alcohol?\nPatient: Never.\nDoctor: Cigarettes, tobacco?\nPatient: No.\nDoctor: What do you do for work?\nPatient: I work in the bank, desk job, at the counter, so long sitting. That is why the back is worse also.\nDoctor: Exercise?\nPatient: I walk twenty minutes some days. I stopped the hand exercises because of the pain.\nDoctor: Who is at home with you?\nPatient: My husband and two children. My mother-in-law also helps.\nDoctor: Good. Are you using contraception?\nPatient: Yes, my husband had the... we are not planning any more children, doctor.\nDoctor: Alright. Last question on this. Did you do the X-ray pelvis and the HLA test?\nPatient: Yes, I did on the sixteenth October. The reports are in the file.\nDoctor: And past illnesses, other than this? Diabetes, BP, thyroid, TB, anything?\nPatient: No diabetes, no BP, no thyroid. No TB. \nDoctor: Any surgery, admission?\nPatient: Only delivery, normal both.\nDoctor: Fine. Allergy to any medicine?\nPatient: Only the sulfasalazine rash.\nDoctor: Alright. Now I will examine you. Please come to the couch, take off your slippers. Sister, vitals.",
+"mentions": [
+{
+"id": "RHEUM-001",
+"label": "SIGN_SYMPTOM",
+"start": 139,
+"end": 147,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-002",
+"label": "SIGN_SYMPTOM",
+"start": 317,
+"end": 325,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-003",
+"label": "SIGN_SYMPTOM",
+"start": 403,
+"end": 409,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-004",
+"label": "SIGN_SYMPTOM",
+"start": 518,
+"end": 528,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-005",
+"label": "SIGN_SYMPTOM",
+"start": 564,
+"end": 573,
+"assertion": "HISTORICAL",
+"disagreement": [
+"HISTORICAL",
+"PRESENT"
+]
+},
+{
+"id": "RHEUM-006",
+"label": "SIGN_SYMPTOM",
+"start": 628,
+"end": 636,
+"assertion": "HISTORICAL"
+},
+{
+"id": "RHEUM-007",
+"label": "LAB_VALUE",
+"start": 655,
+"end": 663,
+"assertion": "HISTORICAL",
+"lab": "WRONG"
+},
+{
+"id": "RHEUM-008",
+"label": "LAB_VALUE",
+"start": 682,
+"end": 687,
+"assertion": "HISTORICAL",
+"lab": "WRONG"
+},
+{
+"id": "RHEUM-009",
+"label": "SIGN_SYMPTOM",
+"start": 711,
+"end": 716,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-010",
+"label": "SIGN_SYMPTOM",
+"start": 1071,
+"end": 1076,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-011",
+"label": "SIGN_SYMPTOM",
+"start": 1112,
+"end": 1117,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-012",
+"label": "SIGN_SYMPTOM",
+"start": 1273,
+"end": 1278,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-013",
+"label": "SIGN_SYMPTOM",
+"start": 1279,
+"end": 1284,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-014",
+"label": "SIGN_SYMPTOM",
+"start": 1390,
+"end": 1398,
+"assertion": "HISTORICAL"
+},
+{
+"id": "RHEUM-015",
+"label": "MEDICATION",
+"start": 1453,
+"end": 1459,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "RHEUM-016",
+"label": "SIGN_SYMPTOM",
+"start": 1511,
+"end": 1517,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-017",
+"label": "SIGN_SYMPTOM",
+"start": 1518,
+"end": 1530,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-018",
+"label": "SIGN_SYMPTOM",
+"start": 1531,
+"end": 1544,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "RHEUM-019",
+"label": "SIGN_SYMPTOM",
+"start": 1557,
+"end": 1563,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-020",
+"label": "LAB_VALUE",
+"start": 1584,
+"end": 1594,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "RHEUM-021",
+"label": "SIGN_SYMPTOM",
+"start": 1603,
+"end": 1613,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-022",
+"label": "SIGN_SYMPTOM",
+"start": 1628,
+"end": 1634,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-023",
+"label": "SIGN_SYMPTOM",
+"start": 1675,
+"end": 1685,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-024",
+"label": "SIGN_SYMPTOM",
+"start": 1686,
+"end": 1692,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-025",
+"label": "SIGN_SYMPTOM",
+"start": 1709,
+"end": 1716,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-026",
+"label": "SIGN_SYMPTOM",
+"start": 1742,
+"end": 1747,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-027",
+"label": "MEDICATION",
+"start": 1832,
+"end": 1841,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "RHEUM-028",
+"label": "LAB_VALUE",
+"start": 1858,
+"end": 1863,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "RHEUM-029",
+"label": "SIGN_SYMPTOM",
+"start": 1872,
+"end": 1881,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-030",
+"label": "SIGN_SYMPTOM",
+"start": 1882,
+"end": 1892,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-031",
+"label": "SIGN_SYMPTOM",
+"start": 1893,
+"end": 1903,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-032",
+"label": "DISEASE_DISORDER",
+"start": 1904,
+"end": 1920,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-033",
+"label": "SIGN_SYMPTOM",
+"start": 1908,
+"end": 1920,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-034",
+"label": "MEDICATION",
+"start": 2001,
+"end": 2014,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "RHEUM-035",
+"label": "MEDICATION",
+"start": 2046,
+"end": 2057,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "RHEUM-036",
+"label": "MEDICATION",
+"start": 2072,
+"end": 2083,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "RHEUM-037",
+"label": "MEDICATION",
+"start": 2140,
+"end": 2149,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "RHEUM-038",
+"label": "MEDICATION",
+"start": 2172,
+"end": 2191,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "RHEUM-039",
+"label": "MEDICATION",
+"start": 2255,
+"end": 2269,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "RHEUM-040",
+"label": "SIGN_SYMPTOM",
+"start": 2293,
+"end": 2298,
+"assertion": "HISTORICAL"
+},
+{
+"id": "RHEUM-041",
+"label": "SIGN_SYMPTOM",
+"start": 2397,
+"end": 2404,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-042",
+"label": "SIGN_SYMPTOM",
+"start": 2413,
+"end": 2419,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-043",
+"label": "MEDICATION",
+"start": 2424,
+"end": 2437,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "RHEUM-044",
+"label": "SIGN_SYMPTOM",
+"start": 2454,
+"end": 2461,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-045",
+"label": "LAB_VALUE",
+"start": 2882,
+"end": 2886,
+"assertion": "OTHER",
+"lab": "WRONG"
+},
+{
+"id": "RHEUM-046",
+"label": "DISEASE_DISORDER",
+"start": 3257,
+"end": 3266,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-047",
+"label": "DISEASE_DISORDER",
+"start": 3267,
+"end": 3270,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-048",
+"label": "DISEASE_DISORDER",
+"start": 3271,
+"end": 3279,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-049",
+"label": "DISEASE_DISORDER",
+"start": 3280,
+"end": 3283,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-050",
+"label": "DISEASE_DISORDER",
+"start": 3306,
+"end": 3315,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-051",
+"label": "DISEASE_DISORDER",
+"start": 3319,
+"end": 3322,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-052",
+"label": "DISEASE_DISORDER",
+"start": 3326,
+"end": 3334,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-053",
+"label": "DISEASE_DISORDER",
+"start": 3338,
+"end": 3341,
+"assertion": "ABSENT"
+},
+{
+"id": "RHEUM-054",
+"label": "DISEASE_DISORDER",
+"start": 3426,
+"end": 3434,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-055",
+"label": "DISEASE_DISORDER",
+"start": 3469,
+"end": 3483,
+"assertion": "PRESENT"
+},
+{
+"id": "RHEUM-056",
+"label": "SIGN_SYMPTOM",
+"start": 3483,
+"end": 3488,
+"assertion": "HISTORICAL"
+}
+]
+},
+"NEUR": {
+"split": "heldout",
+"text": "Doctor: Good morning, Mr. Chacko. Come, sit. And this is your son?\nAttendant: Yes, doctor, I am Jacob, his son. Good morning.\nDoctor: Good morning. I spoke to you on the phone on Friday. Tell me, Mr. Chacko, what happened?\nPatient: Doctor, two times my left hand became weak. Suddenly. Last Tuesday morning, around seven-thirty, I was taking the tea glass, and the glass fell. The left hand was like dead, no strength, and clumsy.\nDoctor: Tuesday, that is the twenty-eighth?\nPatient: Twenty-eighth... no no, twenty-seventh, Tuesday the twenty-seventh.\nAttendant: Twenty-seventh, doctor, yes. I remember because it was my daughter's birthday.\nDoctor: Okay. How long did it last?\nPatient: About fifteen minutes, then slowly it came back to normal.\nDoctor: Was only the hand affected, or the arm and leg also?\nPatient: Hand and the forearm, only. Leg was fine, I could walk.\nDoctor: Any numbness or tingling?\nPatient: A little heaviness, not numbness.\nDoctor: Any headache at that time?\nPatient: No headache.\nDoctor: Giddiness, spinning? You had that earlier, the BPPV.\nPatient: No, that giddiness did not come. This was different.\nDoctor: Any difficulty speaking at that time? Facial drooping?\nPatient: Not that time.\nDoctor: And the second one?\nPatient: Thursday evening, twenty-ninth, around six o'clock. I was sitting and watching TV. My speech became thick, like drunk. The words were not coming out properly. My wife said the left side of my face was pulled down.\nAttendant: Yes, the mouth was deviated to the left, and he was drooling a little from that side.\nDoctor: How long?\nPatient: Maybe twenty minutes.\nAttendant: Twenty to twenty-five minutes, doctor. We were about to call the ambulance, then it improved.\nDoctor: Did the left hand become weak again at that time?\nPatient: Yes, a little weak, I think. Not like the first time.\nDoctor: Did you understand what others were saying? Any difficulty understanding?\nPatient: I understood everything, only I couldn't speak properly.\nDoctor: Any visual loss in one eye, like a curtain coming down? Double vision?\nPatient: No, nothing in the eyes.\nDoctor: Loss of consciousness, shaking of the limbs, tongue biting, wetting the bed?\nPatient: No, never.\nDoctor: Any chest pain, palpitations, or breathlessness with these episodes?\nPatient: No, nothing in the chest.\nDoctor: Difficulty swallowing? Choking on water?\nPatient: No.\nDoctor: Since then, any more episodes?\nPatient: None, doctor. I took the aspirin on Friday, as you said. Seventy-five milligram.\nDoctor: Good. And now, today, everything is normal?\nPatient: Normal now. Only a little tired.\nDoctor: Let me go through your background. Blood pressure since when?\nPatient: 2014. Sugar since 2018.\nDoctor: Any previous stroke, heart attack, or heart rhythm problem?\nPatient: No, never. The heart doctor saw me in January for palpitations. Everything was normal, he said. Only some extra beats.\nDoctor: Right. Tablets at present?\nPatient: Amlodipine ten, telmisartan forty, metformin five hundred twice a day, atorvastatin twenty at night, and aspirin from Friday.\nDoctor: Missing any doses of BP medicines?\nPatient: Rarely. My son checks.\nAttendant: BP at home was one-fifty over ninety-ish last month, doctor, one-forty some days.\nDoctor: Yes. Smoking?\nPatient: I stopped in 2012. Earlier ten bidis a day, twenty-five years.\nDoctor: Alcohol?\nPatient: No.\nDoctor: Anyone in the family with a stroke, heart disease?\nPatient: My father had a stroke at seventy and passed away. Mother had sugar.\nDoctor: Okay. Allergies to medicines?\nPatient: None.\nDoctor: Do you drive?\nPatient: I drive a little, to the market, the car. But I have not driven since Tuesday.\nDoctor: Good, please do not drive. Sleep, appetite fine?\nPatient: Fine.\nDoctor: Any snoring, daytime sleepiness?\nPatient: Little snoring, wife says.\nDoctor: Alright. Now, let me examine you. Sister, please check BP in both arms. Mr. Chacko, come to the couch.",
+"mentions": [
+{
+"id": "NEUR-001",
+"label": "SIGN_SYMPTOM",
+"start": 269,
+"end": 274,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-002",
+"label": "SIGN_SYMPTOM",
+"start": 399,
+"end": 404,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-003",
+"label": "SIGN_SYMPTOM",
+"start": 408,
+"end": 417,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-004",
+"label": "SIGN_SYMPTOM",
+"start": 422,
+"end": 429,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-005",
+"label": "SIGN_SYMPTOM",
+"start": 865,
+"end": 870,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-006",
+"label": "SIGN_SYMPTOM",
+"start": 883,
+"end": 892,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-007",
+"label": "SIGN_SYMPTOM",
+"start": 895,
+"end": 904,
+"assertion": "HYPOTHETICAL",
+"disagreement": [
+"HYPOTHETICAL",
+"ABSENT"
+]
+},
+{
+"id": "NEUR-008",
+"label": "SIGN_SYMPTOM",
+"start": 923,
+"end": 933,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-009",
+"label": "SIGN_SYMPTOM",
+"start": 938,
+"end": 947,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-010",
+"label": "SIGN_SYMPTOM",
+"start": 960,
+"end": 969,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-011",
+"label": "SIGN_SYMPTOM",
+"start": 995,
+"end": 1004,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-012",
+"label": "SIGN_SYMPTOM",
+"start": 1013,
+"end": 1023,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-013",
+"label": "SIGN_SYMPTOM",
+"start": 1024,
+"end": 1033,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-014",
+"label": "DISEASE_DISORDER",
+"start": 1062,
+"end": 1065,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-015",
+"label": "SIGN_SYMPTOM",
+"start": 1084,
+"end": 1094,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-016",
+"label": "SIGN_SYMPTOM",
+"start": 1140,
+"end": 1160,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-017",
+"label": "SIGN_SYMPTOM",
+"start": 1181,
+"end": 1190,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-018",
+"label": "MEDICATION",
+"start": 1331,
+"end": 1334,
+"assertion": "OTHER",
+"med": false
+},
+{
+"id": "NEUR-019",
+"label": "SIGN_SYMPTOM",
+"start": 1352,
+"end": 1358,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-020",
+"label": "LAB_VALUE",
+"start": 1364,
+"end": 1370,
+"assertion": "HISTORICAL",
+"lab": "WRONG"
+},
+{
+"id": "NEUR-021",
+"label": "SIGN_SYMPTOM",
+"start": 1453,
+"end": 1465,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-022",
+"label": "SIGN_SYMPTOM",
+"start": 1496,
+"end": 1505,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-023",
+"label": "SIGN_SYMPTOM",
+"start": 1529,
+"end": 1538,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-024",
+"label": "SIGN_SYMPTOM",
+"start": 1750,
+"end": 1755,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-025",
+"label": "SIGN_SYMPTOM",
+"start": 1798,
+"end": 1803,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-026",
+"label": "LAB_VALUE",
+"start": 1970,
+"end": 1976,
+"assertion": "HISTORICAL",
+"lab": "WRONG"
+},
+{
+"id": "NEUR-027",
+"label": "SIGN_SYMPTOM",
+"start": 1998,
+"end": 2010,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-028",
+"label": "DISEASE_DISORDER",
+"start": 2050,
+"end": 2064,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-029",
+"label": "SIGN_SYMPTOM",
+"start": 2107,
+"end": 2129,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-030",
+"label": "SIGN_SYMPTOM",
+"start": 2130,
+"end": 2138,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-031",
+"label": "SIGN_SYMPTOM",
+"start": 2152,
+"end": 2166,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-032",
+"label": "SIGN_SYMPTOM",
+"start": 2167,
+"end": 2183,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-033",
+"label": "SIGN_SYMPTOM",
+"start": 2222,
+"end": 2227,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-034",
+"label": "SIGN_SYMPTOM",
+"start": 2228,
+"end": 2241,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-035",
+"label": "SIGN_SYMPTOM",
+"start": 2245,
+"end": 2260,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-036",
+"label": "SIGN_SYMPTOM",
+"start": 2324,
+"end": 2346,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-037",
+"label": "SIGN_SYMPTOM",
+"start": 2347,
+"end": 2355,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-038",
+"label": "MEDICATION",
+"start": 2451,
+"end": 2459,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEUR-039",
+"label": "SIGN_SYMPTOM",
+"start": 2594,
+"end": 2600,
+"assertion": "PRESENT"
+},
+{
+"id": "NEUR-040",
+"label": "SIGN_SYMPTOM",
+"start": 2686,
+"end": 2692,
+"assertion": "PRESENT"
+},
+{
+"id": "NEUR-041",
+"label": "DISEASE_DISORDER",
+"start": 2750,
+"end": 2771,
+"assertion": "ABSENT"
+},
+{
+"id": "NEUR-042",
+"label": "SIGN_SYMPTOM",
+"start": 2831,
+"end": 2844,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-043",
+"label": "SIGN_SYMPTOM",
+"start": 2887,
+"end": 2899,
+"assertion": "HISTORICAL"
+},
+{
+"id": "NEUR-044",
+"label": "MEDICATION",
+"start": 2944,
+"end": 2955,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEUR-045",
+"label": "MEDICATION",
+"start": 2960,
+"end": 2972,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEUR-046",
+"label": "MEDICATION",
+"start": 2979,
+"end": 2989,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEUR-047",
+"label": "MEDICATION",
+"start": 3015,
+"end": 3028,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEUR-048",
+"label": "MEDICATION",
+"start": 3049,
+"end": 3057,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEUR-049",
+"label": "MEDICATION",
+"start": 3102,
+"end": 3112,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "NEUR-050",
+"label": "SIGN_SYMPTOM",
+"start": 3156,
+"end": 3159,
+"assertion": "HISTORICAL",
+"disagreement": [
+"HISTORICAL",
+"PRESENT"
+]
+},
+{
+"id": "NEUR-051",
+"label": "LAB_VALUE",
+"start": 3171,
+"end": 3197,
+"assertion": "HISTORICAL",
+"disagreement": [
+"HISTORICAL",
+"PRESENT"
+],
+"lab": "VITAL"
+},
+{
+"id": "NEUR-052",
+"label": "LAB_VALUE",
+"start": 3217,
+"end": 3227,
+"assertion": "HISTORICAL",
+"disagreement": [
+"HISTORICAL",
+"PRESENT"
+],
+"lab": "VITAL"
+},
+{
+"id": "NEUR-053",
+"label": "MEDICATION",
+"start": 3300,
+"end": 3306,
+"assertion": "HISTORICAL",
+"med": false
+},
+{
+"id": "NEUR-054",
+"label": "LAB_VALUE",
+"start": 3313,
+"end": 3320,
+"assertion": "HISTORICAL",
+"lab": "WRONG"
+},
+{
+"id": "NEUR-055",
+"label": "SIGN_SYMPTOM",
+"start": 3746,
+"end": 3754,
+"assertion": "PRESENT"
+},
+{
+"id": "NEUR-056",
+"label": "SIGN_SYMPTOM",
+"start": 3763,
+"end": 3774,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "NEUR-057",
+"label": "SIGN_SYMPTOM",
+"start": 3791,
+"end": 3799,
+"assertion": "PRESENT"
+}
+]
+},
+"ORTH": {
+"split": "heldout",
+"text": "Doctor: Good morning, Mr. Suresh. Please sit. I am Dr. Anil Menon from the knee and arthroplasty clinic. Dr. Mathew has referred you, right?\nPatient: Yes doctor, good morning. He said I should show my knee to the bone doctor.\nDoctor: Sheri. Which knee, and what is the problem?\nPatient: The right knee, doctor. There is pain on the inner side of the knee. It comes when I walk, and more when I climb stairs.\nDoctor: Since when?\nPatient: About six months... no, no, sorry, four months. It started around the beginning of July, in the heavy rains.\nDoctor: Four months, okay. Did you fall, twist the knee or have any injury at that time?\nPatient: No injury, doctor. No fall, nothing. It just slowly started. First I thought it was from my back problem.\nDoctor: Yes, I see in the records that Dr. Biju is treating you for the lumbar canal stenosis. Is this knee pain the same as the leg pain from your back?\nPatient: No, that pain is in the calf and thigh, both sides, when I walk long. This one is only in the knee, only one side.\nDoctor: Good. How does the knee pain behave? Worse in the morning, or after sitting?\nPatient: After sitting for some time, when I get up the first few steps are very painful. Then it loosens a little. In the morning there is stiffness also, maybe ten minutes.\nDoctor: Ten minutes only? Not more than half an hour?\nPatient: No, not more than ten, fifteen minutes.\nDoctor: Any swelling?\nPatient: Sometimes in the evening it looks a little puffy, after I walk a lot. Not every day.\nDoctor: Redness, warmth, fever?\nPatient: No fever, no redness.\nDoctor: Does the knee lock, get stuck, or give way when you walk?\nPatient: No locking. Sometimes I feel afraid it will give way on the steps, but it has never really given way. I never fell.\nDoctor: Any clicking or grinding sound?\nPatient: Yes, a grinding sound when I bend, mostly when I get up from the floor.\nDoctor: How far can you walk now?\nPatient: Earlier I could walk as long as I wanted. Now after about three hundred metres I have to slow down because of the knee. Sitting on the floor is difficult, and the toilet at home is the Indian type, that is also a problem.\nDoctor: How will you score the pain on a scale of zero to ten?\nPatient: On a bad day six, at rest maybe two.\nDoctor: What have you taken for it so far?\nPatient: Dr. Mathew said no pain tablets except paracetamol. I take Dolo 650 once or twice a day. Only some relief. I also applied a spray, Volini, from the medical shop.\nDoctor: Any other pain tablets, like diclofenac or etoricoxib?\nPatient: No, doctor. Dr. Biju gave pregabalin earlier for the back, but my legs swelled so it was stopped. Now I take duloxetine thirty once a day.\nDoctor: Noted. Any other joints involved? Hands, ankles, hips?\nPatient: No other joints. Only the heel earlier this year, that is fine now.\nDoctor: Any rash, red eyes, or stiffness in the small joints of the hands?\nPatient: No, nothing like that.\nDoctor: Now your other illnesses. Diabetes?\nPatient: Yes, sugar since 2023. Metformin. Dr. Mathew increased it last week to 1000 twice a day. Pressure also, telmisartan 40.\nAttendant: Doctor, his sugar was high this time, 8.1 the report said.\nDoctor: HbA1c 8.1, yes, I have the report here. Cholesterol tablet?\nPatient: Atorvastatin 20 at night.\nDoctor: Any surgery in the past? Heart problem, kidney problem, stomach ulcer or gastritis?\nPatient: No surgery. No heart problem, no kidney problem. No gastritis.\nDoctor: Any allergy to medicines?\nPatient: No allergy.\nDoctor: Good. Any history of gout, high uric acid, tuberculosis, or injection into this knee before?\nPatient: No gout. No injection in the knee, no TB.\nDoctor: Family history of arthritis or joint replacement?\nPatient: My mother had bad knees. She walked with a stick, and I think both her knees were operated.\nDoctor: Okay. Weight changes over the past year?\nPatient: Around seventy-six kilos a year back. Now seventy-four, the nurse measured.\nDoctor: Yes, seventy-four kilograms today, height one sixty-eight. BMI is twenty-six point two. If we reduce some weight it will help the knee a lot.\nPatient: I will try, doctor.\nDoctor: Alright. I have the history now. First let us get the standing X-rays of both knees done, then I will examine you. The technician will call you.\nPatient: Okay doctor. Should I come back to this room after the X-ray?\nDoctor: Yes, wait outside, I will call you after the images are on the system.",
+"mentions": [
+{
+"id": "ORTH-001",
+"label": "SIGN_SYMPTOM",
+"start": 319,
+"end": 324,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-002",
+"label": "DISEASE_DISORDER",
+"start": 735,
+"end": 748,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-003",
+"label": "DISEASE_DISORDER",
+"start": 821,
+"end": 843,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-004",
+"label": "SIGN_SYMPTOM",
+"start": 857,
+"end": 862,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-005",
+"label": "SIGN_SYMPTOM",
+"start": 921,
+"end": 926,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-006",
+"label": "SIGN_SYMPTOM",
+"start": 1059,
+"end": 1064,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-007",
+"label": "SIGN_SYMPTOM",
+"start": 1193,
+"end": 1201,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-008",
+"label": "SIGN_SYMPTOM",
+"start": 1210,
+"end": 1218,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-009",
+"label": "SIGN_SYMPTOM",
+"start": 1252,
+"end": 1262,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-010",
+"label": "SIGN_SYMPTOM",
+"start": 1402,
+"end": 1411,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-011",
+"label": "SIGN_SYMPTOM",
+"start": 1464,
+"end": 1470,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-012",
+"label": "SIGN_SYMPTOM",
+"start": 1514,
+"end": 1522,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-013",
+"label": "SIGN_SYMPTOM",
+"start": 1523,
+"end": 1530,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "ORTH-014",
+"label": "SIGN_SYMPTOM",
+"start": 1531,
+"end": 1537,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-015",
+"label": "SIGN_SYMPTOM",
+"start": 1550,
+"end": 1556,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-016",
+"label": "SIGN_SYMPTOM",
+"start": 1560,
+"end": 1568,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-017",
+"label": "SIGN_SYMPTOM",
+"start": 1591,
+"end": 1596,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-018",
+"label": "SIGN_SYMPTOM",
+"start": 1601,
+"end": 1607,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-019",
+"label": "SIGN_SYMPTOM",
+"start": 1611,
+"end": 1620,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-020",
+"label": "SIGN_SYMPTOM",
+"start": 1647,
+"end": 1655,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-021",
+"label": "SIGN_SYMPTOM",
+"start": 1693,
+"end": 1697,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "ORTH-022",
+"label": "SIGN_SYMPTOM",
+"start": 1741,
+"end": 1745,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-023",
+"label": "SIGN_SYMPTOM",
+"start": 1772,
+"end": 1781,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "ORTH-024",
+"label": "SIGN_SYMPTOM",
+"start": 1784,
+"end": 1793,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-025",
+"label": "SIGN_SYMPTOM",
+"start": 1816,
+"end": 1825,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-026",
+"label": "LAB_VALUE",
+"start": 1948,
+"end": 1953,
+"assertion": "HISTORICAL",
+"disagreement": [
+"HISTORICAL",
+"PRESENT"
+],
+"lab": "WRONG"
+},
+{
+"id": "ORTH-027",
+"label": "SIGN_SYMPTOM",
+"start": 2177,
+"end": 2182,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-028",
+"label": "LAB_VALUE",
+"start": 2231,
+"end": 2235,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "ORTH-029",
+"label": "LAB_VALUE",
+"start": 2250,
+"end": 2254,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "ORTH-030",
+"label": "MEDICATION",
+"start": 2326,
+"end": 2339,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "ORTH-031",
+"label": "MEDICATION",
+"start": 2346,
+"end": 2358,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "ORTH-032",
+"label": "MEDICATION",
+"start": 2366,
+"end": 2375,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "ORTH-033",
+"label": "MEDICATION",
+"start": 2431,
+"end": 2437,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "ORTH-034",
+"label": "MEDICATION",
+"start": 2438,
+"end": 2445,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "ORTH-035",
+"label": "MEDICATION",
+"start": 2487,
+"end": 2492,
+"assertion": "ABSENT",
+"med": false
+},
+{
+"id": "ORTH-036",
+"label": "MEDICATION",
+"start": 2506,
+"end": 2517,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "ORTH-037",
+"label": "MEDICATION",
+"start": 2520,
+"end": 2531,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "ORTH-038",
+"label": "MEDICATION",
+"start": 2567,
+"end": 2578,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "ORTH-039",
+"label": "SIGN_SYMPTOM",
+"start": 2612,
+"end": 2620,
+"assertion": "HISTORICAL"
+},
+{
+"id": "ORTH-040",
+"label": "MEDICATION",
+"start": 2650,
+"end": 2661,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "ORTH-041",
+"label": "SIGN_SYMPTOM",
+"start": 2832,
+"end": 2837,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-042",
+"label": "SIGN_SYMPTOM",
+"start": 2838,
+"end": 2847,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-043",
+"label": "SIGN_SYMPTOM",
+"start": 2851,
+"end": 2861,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-044",
+"label": "DISEASE_DISORDER",
+"start": 2961,
+"end": 2970,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-045",
+"label": "DISEASE_DISORDER",
+"start": 2985,
+"end": 2991,
+"assertion": "PRESENT"
+},
+{
+"id": "ORTH-046",
+"label": "MEDICATION",
+"start": 3003,
+"end": 3013,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "ORTH-047",
+"label": "MEDICATION",
+"start": 3084,
+"end": 3099,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "ORTH-048",
+"label": "LAB_VALUE",
+"start": 3133,
+"end": 3138,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "ORTH-049",
+"label": "LAB_VALUE",
+"start": 3149,
+"end": 3153,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "ORTH-050",
+"label": "LAB_VALUE",
+"start": 3184,
+"end": 3188,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "ORTH-051",
+"label": "MEDICATION",
+"start": 3218,
+"end": 3237,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "ORTH-052",
+"label": "MEDICATION",
+"start": 3247,
+"end": 3263,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "ORTH-053",
+"label": "DISEASE_DISORDER",
+"start": 3306,
+"end": 3312,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-054",
+"label": "DISEASE_DISORDER",
+"start": 3321,
+"end": 3328,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-055",
+"label": "DISEASE_DISORDER",
+"start": 3345,
+"end": 3351,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"HYPOTHETICAL"
+]
+},
+{
+"id": "ORTH-056",
+"label": "DISEASE_DISORDER",
+"start": 3354,
+"end": 3364,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-057",
+"label": "DISEASE_DISORDER",
+"start": 3389,
+"end": 3395,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-058",
+"label": "DISEASE_DISORDER",
+"start": 3407,
+"end": 3414,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-059",
+"label": "DISEASE_DISORDER",
+"start": 3426,
+"end": 3436,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-060",
+"label": "DISEASE_DISORDER",
+"start": 3449,
+"end": 3457,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-061",
+"label": "DISEASE_DISORDER",
+"start": 3483,
+"end": 3491,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-062",
+"label": "DISEASE_DISORDER",
+"start": 3605,
+"end": 3610,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-063",
+"label": "DISEASE_DISORDER",
+"start": 3640,
+"end": 3643,
+"assertion": "ABSENT"
+},
+{
+"id": "ORTH-064",
+"label": "LAB_VALUE",
+"start": 3868,
+"end": 3886,
+"assertion": "HISTORICAL",
+"lab": "VITAL"
+},
+{
+"id": "ORTH-065",
+"label": "LAB_VALUE",
+"start": 3903,
+"end": 3916,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "ORTH-066",
+"label": "LAB_VALUE",
+"start": 3950,
+"end": 3973,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "ORTH-067",
+"label": "LAB_VALUE",
+"start": 3987,
+"end": 4003,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "ORTH-068",
+"label": "LAB_VALUE",
+"start": 4011,
+"end": 4032,
+"assertion": "PRESENT",
+"lab": "VITAL"
+}
+]
+},
+"HEME": {
+"split": "dev",
+"text": "Doctor: Good morning. Mrs. Anitha Sebastian? Please sit. I am Dr. Sanjay Varma from the hemato-oncology clinic. Dr. Rekha has sent you to me. I have the blood report, but I want to hear it from you. What is the problem?\nPatient: Good morning, doctor. For the last three weeks... sorry, two weeks, I noticed blue and black marks on my thighs and arms. I did not hit anywhere.\nDoctor: Let me note that. Is it two weeks or three weeks?\nPatient: First mark was three weeks back, I think. The new ones came in the last two weeks. And the gums started bleeding when I brush, that is also about two weeks.\nDoctor: How much bleeding from the gums? Just a streak on the brush, or does it flow?\nPatient: Only when I brush, some blood in the water when I rinse. It stops by itself in a few minutes.\nDoctor: Any nose bleeds?\nPatient: No nose bleeding.\nDoctor: Black stools, or blood in the stool? Blood in the urine? Vomiting blood?\nPatient: No, nothing like that. The stools are dark only when I was taking the iron tablet earlier.\nDoctor: Alright. And the periods?\nPatient: That is the old problem, doctor. Heavy periods since last year. Last two months it is worse, seven days, lots of clots, I use six pads a day on the first three days. I take the tranexamic tablet Dr. Prema gave.\nAttendant: She had to change the pad in the night also, doctor, two times.\nDoctor: Okay. Tiredness?\nPatient: Yes, always tired. It was better after the iron injection in February, but now again I get tired in the evenings.\nDoctor: Any fever in the past two months?\nPatient: One fever, about six weeks back, three days, body pain, I took Dolo. The fever went. Dengue test at the private lab was negative.\nDoctor: Any rash, joint pains, mouth ulcers, hair fall, or sensitivity to sunlight?\nPatient: No rash, no joint pain, no mouth ulcers.\nDoctor: Weight loss, night sweats, drenching sweats, bone pain, swelling anywhere in the neck or the armpit?\nPatient: No weight loss. No sweating at night. No bone pain. No lumps.\nDoctor: Headache, blurring of vision, giddiness, weakness of any limb?\nPatient: Sometimes giddy when I get up quickly, but no headache and no vision problem.\nDoctor: Now tell me the medicines. Any aspirin, ibuprofen, diclofenac, any blood thinner?\nPatient: No, doctor. Dr. Rekha told me to take only paracetamol. Just the tranexamic tablet during periods. No ayurvedic medicine, no herbal powders.\nDoctor: Any new medicines in the last three months, antibiotics, antiepileptics, anything?\nPatient: Nothing new.\nDoctor: Alcohol? Any liver disease or jaundice earlier?\nPatient: I do not drink. No jaundice.\nDoctor: Good. I see in the records you had low platelets once before. When was that?\nPatient: In 2024, with dengue. The platelets went to forty thousand and then it came back to normal in one week.\nDoctor: Yes. And before this, your platelet counts were normal, even in June, one sixty-eight thousand. Now fifty-two thousand. Any previous diagnosis at some other hospital, for blood problems?\nPatient: At first they said thalassaemia trait, here only, but later the test came normal. They said it is iron deficiency only, from the periods.\nDoctor: Correct. How was the treatment for the anaemia? Tell me what you took.\nPatient: Iron tablets from November, but there was burning in the stomach and constipation, so I stopped after two months. Then in February I got the iron injection in day care. After that I was better for a few months.\nDoctor: Any blood transfusion ever?\nPatient: Never.\nDoctor: Surgeries?\nPatient: Gallbladder removal in 2023 by laparoscope, and two caesareans, 2012 and 2016.\nDoctor: Any complications with those surgeries, any excessive bleeding at that time?\nPatient: No, nothing. No bleeding problem during surgery or delivery, and not after dental extraction also.\nDoctor: Diabetes, pressure, thyroid, any long-term illness?\nPatient: No, doctor, nothing.\nDoctor: Allergies to medicine?\nPatient: None.\nDoctor: And have you noticed bleeding after minor cuts?\nPatient: Not much. If I cut my finger it stops normally.\nDoctor: Good. Now I will examine you. Please lie on the couch.",
+"mentions": [
+{
+"id": "HEME-001",
+"label": "SIGN_SYMPTOM",
+"start": 321,
+"end": 327,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-002",
+"label": "SIGN_SYMPTOM",
+"start": 545,
+"end": 554,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-003",
+"label": "SIGN_SYMPTOM",
+"start": 615,
+"end": 624,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-004",
+"label": "SIGN_SYMPTOM",
+"start": 717,
+"end": 723,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-005",
+"label": "SIGN_SYMPTOM",
+"start": 804,
+"end": 811,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-006",
+"label": "SIGN_SYMPTOM",
+"start": 829,
+"end": 838,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-007",
+"label": "SIGN_SYMPTOM",
+"start": 847,
+"end": 860,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-008",
+"label": "SIGN_SYMPTOM",
+"start": 864,
+"end": 870,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-009",
+"label": "SIGN_SYMPTOM",
+"start": 884,
+"end": 890,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-010",
+"label": "SIGN_SYMPTOM",
+"start": 907,
+"end": 910,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-011",
+"label": "SIGN_SYMPTOM",
+"start": 967,
+"end": 972,
+"assertion": "HISTORICAL"
+},
+{
+"id": "HEME-012",
+"label": "MEDICATION",
+"start": 999,
+"end": 1011,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "HEME-013",
+"label": "SIGN_SYMPTOM",
+"start": 1045,
+"end": 1053,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-014",
+"label": "SIGN_SYMPTOM",
+"start": 1102,
+"end": 1110,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-015",
+"label": "SIGN_SYMPTOM",
+"start": 1176,
+"end": 1182,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-016",
+"label": "MEDICATION",
+"start": 1240,
+"end": 1258,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "HEME-017",
+"label": "SIGN_SYMPTOM",
+"start": 1363,
+"end": 1373,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-018",
+"label": "SIGN_SYMPTOM",
+"start": 1395,
+"end": 1401,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-019",
+"label": "MEDICATION",
+"start": 1426,
+"end": 1441,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "HEME-020",
+"label": "SIGN_SYMPTOM",
+"start": 1474,
+"end": 1480,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-021",
+"label": "SIGN_SYMPTOM",
+"start": 1509,
+"end": 1515,
+"assertion": "HISTORICAL"
+},
+{
+"id": "HEME-022",
+"label": "SIGN_SYMPTOM",
+"start": 1552,
+"end": 1558,
+"assertion": "HISTORICAL"
+},
+{
+"id": "HEME-023",
+"label": "SIGN_SYMPTOM",
+"start": 1598,
+"end": 1603,
+"assertion": "HISTORICAL"
+},
+{
+"id": "HEME-024",
+"label": "MEDICATION",
+"start": 1611,
+"end": 1616,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "HEME-025",
+"label": "SIGN_SYMPTOM",
+"start": 1621,
+"end": 1627,
+"assertion": "HISTORICAL"
+},
+{
+"id": "HEME-026",
+"label": "LAB_VALUE",
+"start": 1668,
+"end": 1677,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"HISTORICAL"
+],
+"lab": "LAB"
+},
+{
+"id": "HEME-027",
+"label": "SIGN_SYMPTOM",
+"start": 1690,
+"end": 1695,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-028",
+"label": "SIGN_SYMPTOM",
+"start": 1702,
+"end": 1708,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-029",
+"label": "SIGN_SYMPTOM",
+"start": 1715,
+"end": 1722,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-030",
+"label": "SIGN_SYMPTOM",
+"start": 1723,
+"end": 1733,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "HEME-031",
+"label": "SIGN_SYMPTOM",
+"start": 1737,
+"end": 1749,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "HEME-032",
+"label": "SIGN_SYMPTOM",
+"start": 1774,
+"end": 1779,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-033",
+"label": "SIGN_SYMPTOM",
+"start": 1789,
+"end": 1794,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-034",
+"label": "SIGN_SYMPTOM",
+"start": 1804,
+"end": 1811,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-035",
+"label": "SIGN_SYMPTOM",
+"start": 1820,
+"end": 1832,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-036",
+"label": "SIGN_SYMPTOM",
+"start": 1833,
+"end": 1846,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-037",
+"label": "SIGN_SYMPTOM",
+"start": 1857,
+"end": 1864,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-038",
+"label": "SIGN_SYMPTOM",
+"start": 1870,
+"end": 1875,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-039",
+"label": "SIGN_SYMPTOM",
+"start": 1876,
+"end": 1885,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-040",
+"label": "SIGN_SYMPTOM",
+"start": 1933,
+"end": 1945,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-041",
+"label": "SIGN_SYMPTOM",
+"start": 1949,
+"end": 1958,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-042",
+"label": "SIGN_SYMPTOM",
+"start": 1976,
+"end": 1981,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-043",
+"label": "SIGN_SYMPTOM",
+"start": 1985,
+"end": 1991,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-044",
+"label": "SIGN_SYMPTOM",
+"start": 2000,
+"end": 2009,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-045",
+"label": "SIGN_SYMPTOM",
+"start": 2010,
+"end": 2029,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-046",
+"label": "SIGN_SYMPTOM",
+"start": 2030,
+"end": 2040,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-047",
+"label": "SIGN_SYMPTOM",
+"start": 2041,
+"end": 2050,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "HEME-048",
+"label": "SIGN_SYMPTOM",
+"start": 2082,
+"end": 2088,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-049",
+"label": "SIGN_SYMPTOM",
+"start": 2118,
+"end": 2127,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-050",
+"label": "SIGN_SYMPTOM",
+"start": 2134,
+"end": 2149,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-051",
+"label": "MEDICATION",
+"start": 2189,
+"end": 2197,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "HEME-052",
+"label": "MEDICATION",
+"start": 2198,
+"end": 2208,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "HEME-053",
+"label": "MEDICATION",
+"start": 2209,
+"end": 2220,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "HEME-054",
+"label": "MEDICATION",
+"start": 2225,
+"end": 2239,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "HEME-055",
+"label": "MEDICATION",
+"start": 2292,
+"end": 2304,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "HEME-056",
+"label": "MEDICATION",
+"start": 2314,
+"end": 2332,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "HEME-057",
+"label": "MEDICATION",
+"start": 2351,
+"end": 2370,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "HEME-058",
+"label": "MEDICATION",
+"start": 2374,
+"end": 2389,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "HEME-059",
+"label": "MEDICATION",
+"start": 2442,
+"end": 2454,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "HEME-060",
+"label": "MEDICATION",
+"start": 2455,
+"end": 2470,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "HEME-061",
+"label": "DISEASE_DISORDER",
+"start": 2524,
+"end": 2538,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"HYPOTHETICAL"
+]
+},
+{
+"id": "HEME-062",
+"label": "DISEASE_DISORDER",
+"start": 2541,
+"end": 2550,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-063",
+"label": "SIGN_SYMPTOM",
+"start": 2587,
+"end": 2596,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-064",
+"label": "LAB_VALUE",
+"start": 2640,
+"end": 2644,
+"assertion": "HISTORICAL",
+"lab": "LAB"
+},
+{
+"id": "HEME-065",
+"label": "DISEASE_DISORDER",
+"start": 2705,
+"end": 2712,
+"assertion": "HISTORICAL"
+},
+{
+"id": "HEME-066",
+"label": "LAB_VALUE",
+"start": 2735,
+"end": 2750,
+"assertion": "HISTORICAL",
+"lab": "LAB"
+},
+{
+"id": "HEME-067",
+"label": "LAB_VALUE",
+"start": 2775,
+"end": 2782,
+"assertion": "HISTORICAL",
+"lab": "LAB"
+},
+{
+"id": "HEME-068",
+"label": "LAB_VALUE",
+"start": 2851,
+"end": 2858,
+"assertion": "HISTORICAL",
+"lab": "LAB"
+},
+{
+"id": "HEME-069",
+"label": "LAB_VALUE",
+"start": 2873,
+"end": 2898,
+"assertion": "HISTORICAL",
+"lab": "LAB"
+},
+{
+"id": "HEME-070",
+"label": "LAB_VALUE",
+"start": 2903,
+"end": 2922,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "HEME-071",
+"label": "DISEASE_DISORDER",
+"start": 2974,
+"end": 2989,
+"assertion": "HISTORICAL"
+},
+{
+"id": "HEME-072",
+"label": "DISEASE_DISORDER",
+"start": 3018,
+"end": 3037,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-073",
+"label": "LAB_VALUE",
+"start": 3073,
+"end": 3080,
+"assertion": "HISTORICAL",
+"lab": "LAB"
+},
+{
+"id": "HEME-074",
+"label": "DISEASE_DISORDER",
+"start": 3097,
+"end": 3113,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-075",
+"label": "DISEASE_DISORDER",
+"start": 3184,
+"end": 3192,
+"assertion": "PRESENT"
+},
+{
+"id": "HEME-076",
+"label": "MEDICATION",
+"start": 3225,
+"end": 3238,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "HEME-077",
+"label": "SIGN_SYMPTOM",
+"start": 3267,
+"end": 3275,
+"assertion": "HISTORICAL"
+},
+{
+"id": "HEME-078",
+"label": "SIGN_SYMPTOM",
+"start": 3294,
+"end": 3307,
+"assertion": "HISTORICAL"
+},
+{
+"id": "HEME-079",
+"label": "MEDICATION",
+"start": 3366,
+"end": 3381,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "HEME-080",
+"label": "SIGN_SYMPTOM",
+"start": 3411,
+"end": 3418,
+"assertion": "HISTORICAL"
+},
+{
+"id": "HEME-081",
+"label": "SIGN_SYMPTOM",
+"start": 3657,
+"end": 3666,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-082",
+"label": "SIGN_SYMPTOM",
+"start": 3705,
+"end": 3714,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-083",
+"label": "DISEASE_DISORDER",
+"start": 3796,
+"end": 3805,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-084",
+"label": "DISEASE_DISORDER",
+"start": 3806,
+"end": 3815,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-085",
+"label": "DISEASE_DISORDER",
+"start": 3816,
+"end": 3824,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-086",
+"label": "DISEASE_DISORDER",
+"start": 3886,
+"end": 3896,
+"assertion": "ABSENT"
+},
+{
+"id": "HEME-087",
+"label": "SIGN_SYMPTOM",
+"start": 3953,
+"end": 3962,
+"assertion": "ABSENT"
+}
+]
+},
+"BREN": {
+"split": "heldout",
+"text": "Doctor: Good morning. Mrs. Remya Chandran? Please come, sit. I am Dr. Meera Krishnan, endocrine surgery, in the same unit as Dr. Jacob. You have been sent by Dr. Cherian for a neck swelling. Tell me about it.\nPatient: Good morning, doctor. Yes, a swelling in the right side of my neck, low down. I noticed it about three months back, in the mirror, while tying my hair, around the end of August. It is increasing slowly.\nDoctor: Is it painful?\nPatient: No pain at all.\nDoctor: Any difficulty in swallowing, a feeling of food getting stuck?\nPatient: No, I can swallow normally.\nDoctor: Breathing difficulty, especially when you lie flat or climb stairs? Any noisy breathing?\nPatient: No. Only the usual tiredness. Breathing is okay.\nDoctor: Your voice. Has it become hoarse or changed in the past months?\nPatient: No, my voice is the same. My husband also says the same.\nDoctor: Good. Palpitations, tremors, sweating, feeling hot, weight loss?\nPatient: No. Actually, I gained a little weight, two kilos, when the thyroid was low, now stable.\nDoctor: Any history of radiation to the neck or head, like X-ray treatment or CT scans in childhood?\nPatient: No, never. Just the ultrasound.\nDoctor: Now family. Any thyroid disease or cancer in the family?\nPatient: My mother has goitre, she takes thyroid tablet. My maternal aunt, my mother's sister, had breast cancer at fifty-five. No thyroid cancer that I know.\nDoctor: Anyone with kidney stones, high calcium, or tumours in the glands, in the family?\nPatient: Nothing like that.\nDoctor: Any symptoms of high calcium for you? Bone pain, fractures, kidney stones, constipation, forgetfulness?\nPatient: No bone pain. Never had stones. No fracture.\nDoctor: Has the swelling become bigger after the ultrasound last month?\nPatient: I feel it is the same since then, maybe a little more visible when I tilt my head back. It was first noticed in August, a few days after I had seen Dr. Hari.\nDoctor: Did anyone examine your neck before that?\nPatient: Dr. Hari examined it in August, he said the gland feels firm, but no lump then. Later I felt the lump with my fingers.\nDoctor: Appetite and sleep are normal? Any recent fever or pain in the throat?\nPatient: Appetite is good. Sleep is fine. No fever, no throat pain. No cough.\nDoctor: Alright. Now your menstrual history, since we are in the breast and endocrine unit. Menarche?\nPatient: Thirteen years. Cycle is regular, twenty-eight to thirty days.\nDoctor: Last period?\nPatient: Fourth October... no, sorry, fourteenth October. Flow is normal, no pain.\nDoctor: Any pills or hormone treatment?\nPatient: No pills, no hormone.\nDoctor: Pregnancies?\nPatient: Two children, both normal deliveries, no abortion. Last delivery when I was thirty. I fed both children for one year each.\nDoctor: Good. Past illness: you have Hashimoto's thyroiditis, correct?\nPatient: Yes, since December last year. Dr. Hari started levothyroxine fifty and in August he increased it to seventy-five.\nDoctor: And you take it how?\nPatient: Early morning, empty stomach, with water, thirty minutes before tea. I never miss it.\nDoctor: Any other medicines? Calcium, biotin, hair supplements?\nPatient: No, nothing else. Only paracetamol sometimes for the breast pain before periods.\nDoctor: Allergies to any medicine or contrast?\nPatient: No allergies.\nDoctor: Diabetes, pressure, heart or kidney problems? Any previous surgery?\nPatient: None. No surgery.\nDoctor: Alright. And I see you are also under follow-up with Dr. Jacob for the left breast lump.\nPatient: Yes, doctor. The biopsy was benign, fibroadenoma. They said just observe. It is the same size.\nDoctor: Any new breast lump, nipple discharge, or change now?\nPatient: No, nothing new. Only the pain before periods.\nDoctor: Good. How is your weight now?\nPatient: Sixty-eight kilos today, I think.\nDoctor: Yes, sixty-eight, and height one fifty-six, so BMI is twenty-seven point nine. Okay, I have the history. Now let me examine your neck, and also check the breast quickly since you are here. Please sit upright on the stool, and drink some water when I tell you to swallow.",
+"mentions": [
+{
+"id": "BREN-001",
+"label": "SIGN_SYMPTOM",
+"start": 180,
+"end": 189,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-002",
+"label": "SIGN_SYMPTOM",
+"start": 246,
+"end": 255,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-003",
+"label": "SIGN_SYMPTOM",
+"start": 434,
+"end": 442,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-004",
+"label": "SIGN_SYMPTOM",
+"start": 455,
+"end": 460,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-005",
+"label": "SIGN_SYMPTOM",
+"start": 480,
+"end": 505,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-006",
+"label": "SIGN_SYMPTOM",
+"start": 519,
+"end": 524,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-007",
+"label": "SIGN_SYMPTOM",
+"start": 532,
+"end": 538,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-008",
+"label": "SIGN_SYMPTOM",
+"start": 584,
+"end": 605,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-009",
+"label": "SIGN_SYMPTOM",
+"start": 656,
+"end": 672,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-010",
+"label": "SIGN_SYMPTOM",
+"start": 701,
+"end": 711,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-011",
+"label": "SIGN_SYMPTOM",
+"start": 765,
+"end": 772,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-012",
+"label": "SIGN_SYMPTOM",
+"start": 883,
+"end": 896,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-013",
+"label": "SIGN_SYMPTOM",
+"start": 897,
+"end": 905,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-014",
+"label": "SIGN_SYMPTOM",
+"start": 906,
+"end": 915,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-015",
+"label": "SIGN_SYMPTOM",
+"start": 924,
+"end": 928,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-016",
+"label": "SIGN_SYMPTOM",
+"start": 929,
+"end": 941,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-017",
+"label": "SIGN_SYMPTOM",
+"start": 967,
+"end": 974,
+"assertion": "HISTORICAL"
+},
+{
+"id": "BREN-018",
+"label": "SIGN_SYMPTOM",
+"start": 983,
+"end": 990,
+"assertion": "HISTORICAL"
+},
+{
+"id": "BREN-019",
+"label": "LAB_VALUE",
+"start": 991,
+"end": 1001,
+"assertion": "HISTORICAL",
+"lab": "WRONG",
+"labDisagreement": [
+"WRONG",
+"VITAL"
+]
+},
+{
+"id": "BREN-020",
+"label": "LAB_VALUE",
+"start": 1023,
+"end": 1027,
+"assertion": "HISTORICAL",
+"lab": "LAB",
+"labDisagreement": [
+"WRONG",
+"LAB"
+]
+},
+{
+"id": "BREN-021",
+"label": "DISEASE_DISORDER",
+"start": 1206,
+"end": 1222,
+"assertion": "FAMILY"
+},
+{
+"id": "BREN-022",
+"label": "DISEASE_DISORDER",
+"start": 1225,
+"end": 1232,
+"assertion": "FAMILY"
+},
+{
+"id": "BREN-023",
+"label": "MEDICATION",
+"start": 1288,
+"end": 1303,
+"assertion": "FAMILY",
+"med": true
+},
+{
+"id": "BREN-024",
+"label": "DISEASE_DISORDER",
+"start": 1378,
+"end": 1393,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"FAMILY"
+]
+},
+{
+"id": "BREN-025",
+"label": "DISEASE_DISORDER",
+"start": 1426,
+"end": 1440,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"FAMILY"
+]
+},
+{
+"id": "BREN-026",
+"label": "DISEASE_DISORDER",
+"start": 1446,
+"end": 1454,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"FAMILY"
+]
+},
+{
+"id": "BREN-027",
+"label": "DISEASE_DISORDER",
+"start": 1458,
+"end": 1466,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"FAMILY"
+]
+},
+{
+"id": "BREN-028",
+"label": "SIGN_SYMPTOM",
+"start": 1548,
+"end": 1553,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-029",
+"label": "DISEASE_DISORDER",
+"start": 1553,
+"end": 1561,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-030",
+"label": "SIGN_SYMPTOM",
+"start": 1575,
+"end": 1580,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-031",
+"label": "SIGN_SYMPTOM",
+"start": 1581,
+"end": 1591,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-032",
+"label": "DISEASE_DISORDER",
+"start": 1592,
+"end": 1606,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-033",
+"label": "SIGN_SYMPTOM",
+"start": 1607,
+"end": 1620,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "BREN-034",
+"label": "SIGN_SYMPTOM",
+"start": 1621,
+"end": 1635,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "BREN-035",
+"label": "SIGN_SYMPTOM",
+"start": 1653,
+"end": 1658,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-036",
+"label": "SIGN_SYMPTOM",
+"start": 1669,
+"end": 1676,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-037",
+"label": "SIGN_SYMPTOM",
+"start": 1680,
+"end": 1689,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-038",
+"label": "SIGN_SYMPTOM",
+"start": 1706,
+"end": 1715,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-039",
+"label": "SIGN_SYMPTOM",
+"start": 2044,
+"end": 2049,
+"assertion": "HISTORICAL"
+},
+{
+"id": "BREN-040",
+"label": "SIGN_SYMPTOM",
+"start": 2057,
+"end": 2062,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-041",
+"label": "SIGN_SYMPTOM",
+"start": 2085,
+"end": 2090,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-042",
+"label": "LAB_VALUE",
+"start": 2138,
+"end": 2145,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "BREN-043",
+"label": "SIGN_SYMPTOM",
+"start": 2157,
+"end": 2163,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-044",
+"label": "SIGN_SYMPTOM",
+"start": 2166,
+"end": 2171,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-045",
+"label": "LAB_VALUE",
+"start": 2207,
+"end": 2212,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "BREN-046",
+"label": "LAB_VALUE",
+"start": 2222,
+"end": 2227,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "BREN-047",
+"label": "SIGN_SYMPTOM",
+"start": 2231,
+"end": 2237,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-048",
+"label": "SIGN_SYMPTOM",
+"start": 2248,
+"end": 2253,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-049",
+"label": "SIGN_SYMPTOM",
+"start": 2257,
+"end": 2263,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-050",
+"label": "LAB_VALUE",
+"start": 2400,
+"end": 2408,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "BREN-051",
+"label": "LAB_VALUE",
+"start": 2525,
+"end": 2532,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "BREN-052",
+"label": "SIGN_SYMPTOM",
+"start": 2536,
+"end": 2541,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-053",
+"label": "MEDICATION",
+"start": 2554,
+"end": 2560,
+"assertion": "ABSENT",
+"med": false,
+"medDisagreement": [
+false,
+true
+]
+},
+{
+"id": "BREN-054",
+"label": "MEDICATION",
+"start": 2563,
+"end": 2571,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "BREN-055",
+"label": "MEDICATION",
+"start": 2604,
+"end": 2612,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "BREN-056",
+"label": "LAB_VALUE",
+"start": 2662,
+"end": 2669,
+"assertion": "HISTORICAL",
+"lab": "WRONG"
+},
+{
+"id": "BREN-057",
+"label": "DISEASE_DISORDER",
+"start": 2803,
+"end": 2813,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-058",
+"label": "DISEASE_DISORDER",
+"start": 2814,
+"end": 2827,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-059",
+"label": "MEDICATION",
+"start": 2894,
+"end": 2908,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "BREN-060",
+"label": "LAB_VALUE",
+"start": 2947,
+"end": 2955,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "BREN-061",
+"label": "MEDICATION",
+"start": 3114,
+"end": 3122,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "BREN-062",
+"label": "MEDICATION",
+"start": 3123,
+"end": 3130,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "BREN-063",
+"label": "MEDICATION",
+"start": 3131,
+"end": 3148,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "BREN-064",
+"label": "MEDICATION",
+"start": 3181,
+"end": 3193,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "BREN-065",
+"label": "SIGN_SYMPTOM",
+"start": 3218,
+"end": 3223,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-066",
+"label": "DISEASE_DISORDER",
+"start": 3317,
+"end": 3326,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-067",
+"label": "SIGN_SYMPTOM",
+"start": 3503,
+"end": 3508,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-068",
+"label": "DISEASE_DISORDER",
+"start": 3554,
+"end": 3567,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-069",
+"label": "SIGN_SYMPTOM",
+"start": 3636,
+"end": 3641,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-070",
+"label": "SIGN_SYMPTOM",
+"start": 3649,
+"end": 3659,
+"assertion": "ABSENT"
+},
+{
+"id": "BREN-071",
+"label": "SIGN_SYMPTOM",
+"start": 3710,
+"end": 3715,
+"assertion": "PRESENT"
+},
+{
+"id": "BREN-072",
+"label": "LAB_VALUE",
+"start": 3778,
+"end": 3796,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "BREN-073",
+"label": "LAB_VALUE",
+"start": 3825,
+"end": 3837,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "BREN-074",
+"label": "LAB_VALUE",
+"start": 3849,
+"end": 3863,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "BREN-075",
+"label": "LAB_VALUE",
+"start": 3874,
+"end": 3898,
+"assertion": "PRESENT",
+"lab": "VITAL"
+}
+]
+},
+"DERM": {
+"split": "heldout",
+"text": "Doctor: Good morning. Fathima Nazar? Please sit. I am Dr. Anjali Menon, I run the hair and nail clinic here. Dr. Cherian has sent you. What is the problem?\nPatient: Good morning, doctor. Hair loss. I have two bald patches on my head.\nDoctor: Show me where. Okay, one at the back, on the right side, and one at the top. When did you first notice?\nPatient: My mother noticed it first, when she was oiling my hair. About six weeks back... no, sorry, around eight weeks. It was the first week of September.\nDoctor: Eight weeks. Which came first, the back or the top?\nPatient: The back one. The one on top came after two or three weeks.\nDoctor: How has it changed since then?\nPatient: The back patch has become bigger, now like a big coin or more. The top one is smaller. No new patch in the last two weeks, I think.\nDoctor: Any itching, burning, pain, or scaling of the scalp?\nPatient: Nothing, doctor. The skin is smooth. No itching.\nDoctor: Did the skin of the scalp get any injury, burn, or bruise before the patch appeared? Or any tingling?\nPatient: No injury. Only a slight tingling feeling one day on top, I think, before I noticed it, but I'm not sure.\nDoctor: Do your siblings have a similar problem?\nPatient: I have one younger brother, he is fine.\nDoctor: Is the rest of the hair falling more than usual when you comb or wash?\nPatient: Not much. Only from those patches.\nDoctor: Any hair loss from the eyebrows, eyelashes or elsewhere on the body?\nPatient: No, only the scalp.\nDoctor: Anything make it worse? Oil, shampoo, sun, stress?\nPatient: Not that I know. Maybe exam stress, but it was not so much.\nDoctor: Did you have any illness, high fever, surgery, or weight loss in the three months before?\nPatient: No fever. No weight loss. Only the thyroid problem was found in September.\nDoctor: Any new medicine, hair dye, straightening, or a new shampoo or hair oil?\nPatient: No, I have not changed anything.\nDoctor: What did you apply on it so far?\nPatient: I bought a minoxidil lotion five percent from the medical shop. I used it for two weeks, but there was no change, so I stopped. Nothing else. No injections.\nDoctor: Have you ever had a similar patch before?\nPatient: Never in my life.\nDoctor: Any skin problem now? You were under Dr. Lekha for hives.\nPatient: Yes, the urticaria. It is mostly under control now. Maybe one or two wheals a week. I take levocetirizine five milligram at night.\nDoctor: Did the hives become worse around the time the hair patches appeared?\nPatient: No, the hives were already getting better by then.\nDoctor: Good. Do you have allergies, like sneezing, asthma, or eczema?\nPatient: Sneezing and running nose in the dust, allergic rhinitis. No asthma, no eczema.\nDoctor: And the thyroid?\nPatient: Hashimoto's, I take levothyroxine twenty-five microgram every morning.\nDoctor: Any other illness, diabetes, anaemia, any other medicines?\nPatient: No diabetes. Vitamin D was low, the report said seventeen. I am not taking any other medicines.\nDoctor: Any autoimmune condition in the family? Skin or thyroid or diabetes?\nPatient: My mother has vitiligo, white patches on the hands. Father has diabetes. No one has hair loss like this.\nDoctor: Anyone with thyroid disease?\nPatient: Not that I know.\nDoctor: Allergy to medicines?\nPatient: None.\nDoctor: Do you have any nail changes, pits or ridges?\nPatient: I never noticed.\nDoctor: Is the hair loss affecting you emotionally?\nPatient: A little, doctor. I feel conscious.\nDoctor: That is understandable, and we will help. Now I will examine the scalp and use the dermatoscope. Please sit in the light and part your hair here.",
+"mentions": [
+{
+"id": "DERM-001",
+"label": "SIGN_SYMPTOM",
+"start": 186,
+"end": 196,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-002",
+"label": "SIGN_SYMPTOM",
+"start": 208,
+"end": 221,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-003",
+"label": "SIGN_SYMPTOM",
+"start": 823,
+"end": 831,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-004",
+"label": "SIGN_SYMPTOM",
+"start": 832,
+"end": 840,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-005",
+"label": "SIGN_SYMPTOM",
+"start": 841,
+"end": 846,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-006",
+"label": "SIGN_SYMPTOM",
+"start": 850,
+"end": 858,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-007",
+"label": "SIGN_SYMPTOM",
+"start": 921,
+"end": 929,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-008",
+"label": "SIGN_SYMPTOM",
+"start": 972,
+"end": 979,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-009",
+"label": "SIGN_SYMPTOM",
+"start": 980,
+"end": 985,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-010",
+"label": "SIGN_SYMPTOM",
+"start": 989,
+"end": 996,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-011",
+"label": "SIGN_SYMPTOM",
+"start": 1030,
+"end": 1039,
+"assertion": "HISTORICAL"
+},
+{
+"id": "DERM-012",
+"label": "SIGN_SYMPTOM",
+"start": 1052,
+"end": 1059,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-013",
+"label": "SIGN_SYMPTOM",
+"start": 1074,
+"end": 1083,
+"assertion": "HISTORICAL"
+},
+{
+"id": "DERM-014",
+"label": "SIGN_SYMPTOM",
+"start": 1285,
+"end": 1293,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-015",
+"label": "SIGN_SYMPTOM",
+"start": 1388,
+"end": 1398,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-016",
+"label": "SIGN_SYMPTOM",
+"start": 1635,
+"end": 1643,
+"assertion": "ABSENT",
+"disagreement": [
+"PRESENT",
+"ABSENT"
+]
+},
+{
+"id": "DERM-017",
+"label": "SIGN_SYMPTOM",
+"start": 1649,
+"end": 1655,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-018",
+"label": "SIGN_SYMPTOM",
+"start": 1668,
+"end": 1680,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-019",
+"label": "SIGN_SYMPTOM",
+"start": 1720,
+"end": 1726,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-020",
+"label": "SIGN_SYMPTOM",
+"start": 1730,
+"end": 1742,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-021",
+"label": "DISEASE_DISORDER",
+"start": 1752,
+"end": 1768,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-022",
+"label": "MEDICATION",
+"start": 1976,
+"end": 1993,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "DERM-023",
+"label": "SIGN_SYMPTOM",
+"start": 2158,
+"end": 2164,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-024",
+"label": "SIGN_SYMPTOM",
+"start": 2211,
+"end": 2216,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-025",
+"label": "SIGN_SYMPTOM",
+"start": 2258,
+"end": 2264,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-026",
+"label": "SIGN_SYMPTOM",
+"start": 2283,
+"end": 2293,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-027",
+"label": "MEDICATION",
+"start": 2365,
+"end": 2380,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "DERM-028",
+"label": "SIGN_SYMPTOM",
+"start": 2421,
+"end": 2427,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-029",
+"label": "SIGN_SYMPTOM",
+"start": 2460,
+"end": 2473,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-030",
+"label": "SIGN_SYMPTOM",
+"start": 2500,
+"end": 2506,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-031",
+"label": "DISEASE_DISORDER",
+"start": 2569,
+"end": 2579,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-032",
+"label": "SIGN_SYMPTOM",
+"start": 2585,
+"end": 2594,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-033",
+"label": "DISEASE_DISORDER",
+"start": 2595,
+"end": 2602,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-034",
+"label": "DISEASE_DISORDER",
+"start": 2606,
+"end": 2613,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-035",
+"label": "SIGN_SYMPTOM",
+"start": 2623,
+"end": 2632,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-036",
+"label": "SIGN_SYMPTOM",
+"start": 2636,
+"end": 2649,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-037",
+"label": "DISEASE_DISORDER",
+"start": 2662,
+"end": 2680,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-038",
+"label": "DISEASE_DISORDER",
+"start": 2684,
+"end": 2691,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-039",
+"label": "DISEASE_DISORDER",
+"start": 2695,
+"end": 2702,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-040",
+"label": "DISEASE_DISORDER",
+"start": 2719,
+"end": 2727,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-041",
+"label": "DISEASE_DISORDER",
+"start": 2737,
+"end": 2747,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-042",
+"label": "DISEASE_DISORDER",
+"start": 2748,
+"end": 2749,
+"assertion": "OTHER"
+},
+{
+"id": "DERM-043",
+"label": "MEDICATION",
+"start": 2757,
+"end": 2771,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "DERM-044",
+"label": "DISEASE_DISORDER",
+"start": 2835,
+"end": 2844,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-045",
+"label": "DISEASE_DISORDER",
+"start": 2845,
+"end": 2853,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "DERM-046",
+"label": "DISEASE_DISORDER",
+"start": 2887,
+"end": 2896,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-047",
+"label": "LAB_VALUE",
+"start": 2911,
+"end": 2915,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "DERM-048",
+"label": "LAB_VALUE",
+"start": 2932,
+"end": 2942,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "DERM-049",
+"label": "DISEASE_DISORDER",
+"start": 2992,
+"end": 3003,
+"assertion": "FAMILY"
+},
+{
+"id": "DERM-050",
+"label": "DISEASE_DISORDER",
+"start": 3036,
+"end": 3044,
+"assertion": "FAMILY",
+"disagreement": [
+"ABSENT",
+"FAMILY"
+]
+},
+{
+"id": "DERM-051",
+"label": "DISEASE_DISORDER",
+"start": 3047,
+"end": 3056,
+"assertion": "FAMILY"
+},
+{
+"id": "DERM-052",
+"label": "DISEASE_DISORDER",
+"start": 3080,
+"end": 3089,
+"assertion": "FAMILY"
+},
+{
+"id": "DERM-053",
+"label": "SIGN_SYMPTOM",
+"start": 3090,
+"end": 3104,
+"assertion": "FAMILY"
+},
+{
+"id": "DERM-054",
+"label": "DISEASE_DISORDER",
+"start": 3129,
+"end": 3138,
+"assertion": "FAMILY"
+},
+{
+"id": "DERM-055",
+"label": "SIGN_SYMPTOM",
+"start": 3150,
+"end": 3155,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"FAMILY"
+]
+},
+{
+"id": "DERM-056",
+"label": "DISEASE_DISORDER",
+"start": 3191,
+"end": 3207,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"FAMILY"
+]
+},
+{
+"id": "DERM-057",
+"label": "DISEASE_DISORDER",
+"start": 3242,
+"end": 3250,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-058",
+"label": "SIGN_SYMPTOM",
+"start": 3308,
+"end": 3316,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-059",
+"label": "SIGN_SYMPTOM",
+"start": 3317,
+"end": 3322,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-060",
+"label": "SIGN_SYMPTOM",
+"start": 3325,
+"end": 3332,
+"assertion": "ABSENT"
+},
+{
+"id": "DERM-061",
+"label": "SIGN_SYMPTOM",
+"start": 3374,
+"end": 3384,
+"assertion": "PRESENT"
+},
+{
+"id": "DERM-062",
+"label": "SIGN_SYMPTOM",
+"start": 3445,
+"end": 3455,
+"assertion": "PRESENT"
+}
+]
+},
+"DIET": {
+"split": "heldout",
+"text": "Doctor: Good morning. Please come in, sit down. I am the clinical dietitian. You are Mrs. Anitha Thomas, forty-six years?\nPatient: Yes, good morning. Dr. Rekha Menon asked me to come and see you.\nAttendant: I am her husband, I came along, I also cook sometimes.\nDoctor: Welcome, both of you. So Dr. Menon has referred you for diet advice. What is troubling you right now?\nPatient: Mostly my sugar is not coming down, doctor. It is eight point nine. And weight, I am not able to reduce enough. I reduced three kilos but it is stuck.\nDoctor: Okay. Any other symptoms? Tiredness, excess thirst, passing urine more?\nPatient: Tired in the evenings, yes. Thirst is normal. Urine normal. Sometimes bloating after dinner, burning also.\nDoctor: The burning is the reflux Dr. Suresh Kumar diagnosed in August?\nPatient: Yes, the gas problem. Not the heart.\nDoctor: Good. Sugar problem since when?\nPatient: Since 2019. Thyroid since 2017. PCOS also from 2012.\nDoctor: Any other medical problems? Fatty liver, cholesterol?\nPatient: Fatty liver, grade one, they said in the scan. Cholesterol borderline, Dr. Menon started a new tablet last week.\nDoctor: Tell me all your tablets, with timings. Did you bring the list?\nAttendant: I have written it. Gliclazide, sixty milligram, before breakfast. Sitagliptin, hundred, after breakfast. Levothyroxine hundred microgram on empty stomach. Pantoprazole forty before breakfast. Vitamin D weekly sixty thousand. Methylcobalamin fifteen hundred daily. Atorvastatin ten at night, new.\nDoctor: And metformin?\nPatient: Stopped in May. I was having loose motion five times a day. I would like to ask, can I start metformin again? Maybe with food?\nDoctor: That is Dr. Menon's decision, I will not change medicines, and she stopped it for a reason. Let us look at diet first. Any supplements, herbal products, protein powder, weight loss tea?\nPatient: No. Earlier I tried methi water in the morning, but stopped.\nDoctor: Alright. Any food allergies, or foods that do not suit you? Milk, wheat, nuts, shellfish?\nPatient: No allergies. Milk is fine.\nDoctor: Do you smoke, take alcohol?\nPatient: Never. Neither of us.\nDoctor: Good. Physical activity, now?\nPatient: I walk, maybe twenty minutes, three days a week, in the evening. I work as a school clerk so I sit most of the day.\nDoctor: Sheri. Sleep?\nPatient: Six hours. Sometimes less.\nDoctor: Now a typical day. What time do you get up?\nPatient: Six-thirty. Tea first, with one teaspoon sugar now. Earlier two.\nDoctor: How many cups of tea in a day?\nPatient: Four. Now three on some days.\nDoctor: Breakfast?\nPatient: Eight-thirty. Puttu with kadala curry, or appam, or idli sambar. Two idli. Sometimes dosa. Skip breakfast sometimes if I am late for school.\nDoctor: Mid-morning?\nPatient: Tea and two biscuits, in the staff room.\nDoctor: Lunch?\nPatient: One-thirty. Rice, one and half cups, fish curry, thoran, maybe pickle. Sambar or moru.\nDoctor: Evening?\nPatient: Tea. Banana chips or pazham pori, three days a week. Others, roasted chana now.\nDoctor: Dinner?\nPatient: Nine o'clock. Rice one cup or two to three chappathi, with curry. Late, because husband comes late.\nAttendant: Yes, my shift. We eat together at nine.\nDoctor: Any snacking after dinner?\nPatient: Sometimes biscuits. Maybe twice a week.\nDoctor: Fried food and outside food?\nPatient: Fried fish three times a week. Sundays we eat biryani or parotta and beef roast, once in two weeks now.\nDoctor: Fruit and vegetables?\nPatient: Fruit, one a day, guava or apple, not regular. Vegetables thoran, avial. Coconut is added in everything.\nDoctor: Fluids, water per day?\nPatient: About one and a half litres. No juice.\nDoctor: Appetite?\nPatient: Good, too good. I eat when I am stressed.\nDoctor: Noted, emotional eating. Any recent unintentional weight loss, vomiting, difficulty swallowing?\nPatient: No, nothing like that.",
+"mentions": [
+{
+"id": "DIET-001",
+"label": "LAB_VALUE",
+"start": 403,
+"end": 415,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "DIET-002",
+"label": "LAB_VALUE",
+"start": 430,
+"end": 447,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "DIET-003",
+"label": "SIGN_SYMPTOM",
+"start": 494,
+"end": 502,
+"assertion": "HISTORICAL",
+"disagreement": [
+"HISTORICAL",
+"PRESENT"
+]
+},
+{
+"id": "DIET-004",
+"label": "LAB_VALUE",
+"start": 502,
+"end": 514,
+"assertion": "HISTORICAL",
+"disagreement": [
+"HISTORICAL",
+"PRESENT"
+],
+"lab": "WRONG",
+"labDisagreement": [
+"WRONG",
+"VITAL"
+]
+},
+{
+"id": "DIET-005",
+"label": "LAB_VALUE",
+"start": 524,
+"end": 530,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "DIET-006",
+"label": "SIGN_SYMPTOM",
+"start": 565,
+"end": 575,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-007",
+"label": "SIGN_SYMPTOM",
+"start": 583,
+"end": 590,
+"assertion": "ABSENT"
+},
+{
+"id": "DIET-008",
+"label": "SIGN_SYMPTOM",
+"start": 591,
+"end": 605,
+"assertion": "ABSENT"
+},
+{
+"id": "DIET-009",
+"label": "SIGN_SYMPTOM",
+"start": 620,
+"end": 626,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-010",
+"label": "SIGN_SYMPTOM",
+"start": 648,
+"end": 655,
+"assertion": "ABSENT"
+},
+{
+"id": "DIET-011",
+"label": "LAB_VALUE",
+"start": 672,
+"end": 679,
+"assertion": "ABSENT",
+"lab": "WRONG"
+},
+{
+"id": "DIET-012",
+"label": "SIGN_SYMPTOM",
+"start": 690,
+"end": 699,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-013",
+"label": "SIGN_SYMPTOM",
+"start": 713,
+"end": 721,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-014",
+"label": "DISEASE_DISORDER",
+"start": 754,
+"end": 761,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-015",
+"label": "DISEASE_DISORDER",
+"start": 817,
+"end": 821,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-016",
+"label": "DISEASE_DISORDER",
+"start": 838,
+"end": 844,
+"assertion": "ABSENT"
+},
+{
+"id": "DIET-017",
+"label": "DISEASE_DISORDER",
+"start": 859,
+"end": 865,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-018",
+"label": "DISEASE_DISORDER",
+"start": 906,
+"end": 914,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-019",
+"label": "DISEASE_DISORDER",
+"start": 926,
+"end": 931,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-020",
+"label": "DISEASE_DISORDER",
+"start": 983,
+"end": 995,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-021",
+"label": "DISEASE_DISORDER",
+"start": 996,
+"end": 1008,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-022",
+"label": "DISEASE_DISORDER",
+"start": 1018,
+"end": 1030,
+"assertion": "PRESENT"
+},
+{
+"id": "DIET-023",
+"label": "LAB_VALUE",
+"start": 1031,
+"end": 1037,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "DIET-024",
+"label": "LAB_VALUE",
+"start": 1037,
+"end": 1041,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "DIET-025",
+"label": "LAB_VALUE",
+"start": 1077,
+"end": 1088,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "DIET-026",
+"label": "MEDICATION",
+"start": 1233,
+"end": 1244,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "DIET-027",
+"label": "MEDICATION",
+"start": 1280,
+"end": 1292,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "DIET-028",
+"label": "MEDICATION",
+"start": 1319,
+"end": 1333,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "DIET-029",
+"label": "MEDICATION",
+"start": 1369,
+"end": 1382,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "DIET-030",
+"label": "MEDICATION",
+"start": 1406,
+"end": 1416,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "DIET-031",
+"label": "MEDICATION",
+"start": 1439,
+"end": 1455,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "DIET-032",
+"label": "MEDICATION",
+"start": 1478,
+"end": 1491,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "DIET-033",
+"label": "MEDICATION",
+"start": 1522,
+"end": 1532,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "DIET-034",
+"label": "SIGN_SYMPTOM",
+"start": 1571,
+"end": 1584,
+"assertion": "HISTORICAL"
+},
+{
+"id": "DIET-035",
+"label": "MEDICATION",
+"start": 1635,
+"end": 1645,
+"assertion": "HYPOTHETICAL",
+"med": true
+},
+{
+"id": "DIET-036",
+"label": "MEDICATION",
+"start": 1800,
+"end": 1812,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "DIET-037",
+"label": "MEDICATION",
+"start": 1813,
+"end": 1820,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "DIET-038",
+"label": "MEDICATION",
+"start": 1830,
+"end": 1845,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "DIET-039",
+"label": "MEDICATION",
+"start": 1846,
+"end": 1862,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "DIET-040",
+"label": "MEDICATION",
+"start": 1892,
+"end": 1904,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "DIET-041",
+"label": "MEDICATION",
+"start": 2054,
+"end": 2059,
+"assertion": "ABSENT",
+"med": false
+},
+{
+"id": "DIET-042",
+"label": "LAB_VALUE",
+"start": 2212,
+"end": 2218,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "DIET-043",
+"label": "DISEASE_DISORDER",
+"start": 2259,
+"end": 2272,
+"assertion": "OTHER"
+},
+{
+"id": "DIET-044",
+"label": "LAB_VALUE",
+"start": 2329,
+"end": 2339,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "DIET-045",
+"label": "LAB_VALUE",
+"start": 2477,
+"end": 2481,
+"assertion": "HISTORICAL",
+"lab": "WRONG"
+},
+{
+"id": "DIET-046",
+"label": "LAB_VALUE",
+"start": 2530,
+"end": 2535,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "DIET-047",
+"label": "MEDICATION",
+"start": 2887,
+"end": 2894,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "DIET-048",
+"label": "MEDICATION",
+"start": 2905,
+"end": 2909,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "DIET-049",
+"label": "MEDICATION",
+"start": 3369,
+"end": 3377,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "DIET-050",
+"label": "MEDICATION",
+"start": 3466,
+"end": 3472,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "DIET-051",
+"label": "MEDICATION",
+"start": 3539,
+"end": 3547,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "DIET-052",
+"label": "MEDICATION",
+"start": 3579,
+"end": 3585,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "DIET-053",
+"label": "MEDICATION",
+"start": 3587,
+"end": 3593,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "DIET-054",
+"label": "SIGN_SYMPTOM",
+"start": 3777,
+"end": 3789,
+"assertion": "ABSENT"
+},
+{
+"id": "DIET-055",
+"label": "SIGN_SYMPTOM",
+"start": 3790,
+"end": 3799,
+"assertion": "ABSENT"
+},
+{
+"id": "DIET-056",
+"label": "SIGN_SYMPTOM",
+"start": 3811,
+"end": 3822,
+"assertion": "ABSENT"
+}
+]
+},
+"NEPH": {
+"split": "dev",
+"text": "Doctor: Good morning. Please sit. You are Mr. Soman Kurup, fifty-eight years?\nPatient: Yes, doctor. Good morning.\nAttendant: Good morning, doctor. I am his wife. Dr. Mathew Joseph sent us. He said you will plan the next steps.\nDoctor: Yes, I have the referral letter here. Tell me in your own words, what is the problem now?\nPatient: Doctor, I am very tired these days. Even walking to the bus stop I get tired. And my legs are swelling, evening time more.\nDoctor: Since when?\nPatient: Swelling is there since maybe three months. But last one month it is more. Earlier only ankle, now it comes up to the knee.\nAttendant: Morning it reduces a little, by evening his chappals will not fit.\nDoctor: Sheri. Any breathlessness? Do you need extra pillows to sleep?\nPatient: No breathlessness at rest. Climbing one floor of stairs I get little breathless. Pillow, only one.\nDoctor: Chest pain? Palpitations?\nPatient: No chest pain, no palpitations.\nDoctor: Urine, how much do you pass? Any burning, blood, or froth?\nPatient: Froth is there, always, like soap bubbles. No blood. Night I get up two, three times. Quantity is less than before, I think.\nDoctor: Appetite? Nausea, vomiting, itching, metallic taste?\nPatient: Appetite poor, I eat half of what I used to. Mild nausea in the morning, no vomiting. Itching no. Food tastes bland.\nDoctor: How long has the appetite been poor?\nPatient: Around six weeks.\nAttendant: He lost two kilos also, but the swelling hides it.\nDoctor: Okay. Now, diabetes since when?\nPatient: Since 2012, so fourteen years. Pressure since 2010.\nDoctor: Sixteen years of pressure then. You brought your medicines?\nAttendant: Yes, I have the file. Amlodipine 10, then the water tablet, furosemide, forty in the morning and forty in the afternoon, linagliptin 5, sodium bicarbonate three times, atorvastatin at night.\nDoctor: Telmisartan, are you taking?\nPatient: No, stopped in June. Potassium was high.\nDoctor: Correct. And metformin?\nPatient: Stopped in March.\nDoctor: Any painkillers? Diclofenac, ibuprofen, any pain tablet from a medical shop?\nPatient: After Dr. Mathew scolded me, no tablets. Only Volini spray on the knee sometimes.\nDoctor: Spray is fine. Ayurvedic medicines, kashayam, any herbal powder?\nPatient: No, nothing.\n(A phone rings in the background.)\nAttendant: Sorry doctor, I will put it on silent.\nDoctor: No problem. Any scan with dye or contrast injection recently?\nPatient: No dye scan. Only the eye injection, left eye, in October.\nDoctor: Yes, I saw that in the letter. Any past kidney stones, urine infection, prostate problems?\nPatient: No stones. No infection. Prostate no.\nDoctor: Family history? Kidney disease, dialysis, diabetes?\nPatient: Father had diabetes, died of heart attack at sixty-eight. Mother is alive, pressure. Brother has diabetes. Nobody on dialysis.\nDoctor: Smoking, alcohol?\nPatient: Smoking I stopped in 2015, before that around ten years, ten cigarettes a day. Alcohol, no, not for two years.\nDoctor: Good. Salt in food?\nAttendant: I cook with less salt now, but he eats pickle.\nPatient: Little pickle only.\nDoctor: And water, how much do you drink in a day?\nPatient: Two litres, maybe two and half. Everybody says water is good for kidney.\nDoctor: We will change that advice today. Home BP readings?\nAttendant: Machine shows around 150 over 90, sometimes 160.\nDoctor: Sugar readings?\nPatient: Morning fasting 120 to 140. After food around 180.\nDoctor: Fever, joint pain, rash, mouth ulcers?\nPatient: No.\nDoctor: Left eye vision?\nPatient: A little blurry, that is why the injection. The second injection is this Friday.\nDoctor: Okay, noted. Let me ask the nurse for the vitals and then we will examine you.",
+"mentions": [
+{
+"id": "NEPH-001",
+"label": "SIGN_SYMPTOM",
+"start": 351,
+"end": 357,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-002",
+"label": "SIGN_SYMPTOM",
+"start": 404,
+"end": 410,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-003",
+"label": "SIGN_SYMPTOM",
+"start": 427,
+"end": 436,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-004",
+"label": "SIGN_SYMPTOM",
+"start": 485,
+"end": 494,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-005",
+"label": "LAB_VALUE",
+"start": 678,
+"end": 686,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "NEPH-006",
+"label": "SIGN_SYMPTOM",
+"start": 706,
+"end": 721,
+"assertion": "PRESENT",
+"disagreement": [
+"PRESENT",
+"ABSENT"
+]
+},
+{
+"id": "NEPH-007",
+"label": "SIGN_SYMPTOM",
+"start": 770,
+"end": 785,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-008",
+"label": "SIGN_SYMPTOM",
+"start": 836,
+"end": 847,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-009",
+"label": "SIGN_SYMPTOM",
+"start": 880,
+"end": 885,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-010",
+"label": "SIGN_SYMPTOM",
+"start": 886,
+"end": 899,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-011",
+"label": "SIGN_SYMPTOM",
+"start": 918,
+"end": 923,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-012",
+"label": "SIGN_SYMPTOM",
+"start": 927,
+"end": 940,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-013",
+"label": "SIGN_SYMPTOM",
+"start": 982,
+"end": 990,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "NEPH-014",
+"label": "SIGN_SYMPTOM",
+"start": 991,
+"end": 997,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-015",
+"label": "SIGN_SYMPTOM",
+"start": 1001,
+"end": 1007,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-016",
+"label": "SIGN_SYMPTOM",
+"start": 1017,
+"end": 1023,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-017",
+"label": "SIGN_SYMPTOM",
+"start": 1063,
+"end": 1069,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-018",
+"label": "LAB_VALUE",
+"start": 1085,
+"end": 1089,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "NEPH-019",
+"label": "LAB_VALUE",
+"start": 1096,
+"end": 1102,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "NEPH-020",
+"label": "LAB_VALUE",
+"start": 1115,
+"end": 1120,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "NEPH-021",
+"label": "SIGN_SYMPTOM",
+"start": 1160,
+"end": 1167,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-022",
+"label": "SIGN_SYMPTOM",
+"start": 1168,
+"end": 1177,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-023",
+"label": "SIGN_SYMPTOM",
+"start": 1178,
+"end": 1186,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-024",
+"label": "SIGN_SYMPTOM",
+"start": 1187,
+"end": 1202,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "NEPH-025",
+"label": "LAB_VALUE",
+"start": 1221,
+"end": 1226,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "NEPH-026",
+"label": "SIGN_SYMPTOM",
+"start": 1262,
+"end": 1269,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-027",
+"label": "SIGN_SYMPTOM",
+"start": 1288,
+"end": 1297,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-028",
+"label": "SIGN_SYMPTOM",
+"start": 1298,
+"end": 1306,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-029",
+"label": "LAB_VALUE",
+"start": 1322,
+"end": 1328,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "NEPH-030",
+"label": "SIGN_SYMPTOM",
+"start": 1415,
+"end": 1420,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-031",
+"label": "LAB_VALUE",
+"start": 1420,
+"end": 1430,
+"assertion": "PRESENT",
+"lab": "WRONG",
+"labDisagreement": [
+"WRONG",
+"VITAL"
+]
+},
+{
+"id": "NEPH-032",
+"label": "SIGN_SYMPTOM",
+"start": 1444,
+"end": 1453,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-033",
+"label": "DISEASE_DISORDER",
+"start": 1482,
+"end": 1491,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-034",
+"label": "SIGN_SYMPTOM",
+"start": 1543,
+"end": 1552,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-035",
+"label": "SIGN_SYMPTOM",
+"start": 1589,
+"end": 1598,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-036",
+"label": "MEDICATION",
+"start": 1621,
+"end": 1631,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "NEPH-037",
+"label": "MEDICATION",
+"start": 1665,
+"end": 1676,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEPH-038",
+"label": "MEDICATION",
+"start": 1703,
+"end": 1714,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEPH-039",
+"label": "MEDICATION",
+"start": 1764,
+"end": 1778,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEPH-040",
+"label": "MEDICATION",
+"start": 1779,
+"end": 1798,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEPH-041",
+"label": "MEDICATION",
+"start": 1811,
+"end": 1824,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEPH-042",
+"label": "MEDICATION",
+"start": 1842,
+"end": 1854,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "NEPH-043",
+"label": "LAB_VALUE",
+"start": 1915,
+"end": 1920,
+"assertion": "HISTORICAL",
+"lab": "LAB"
+},
+{
+"id": "NEPH-044",
+"label": "MEDICATION",
+"start": 1942,
+"end": 1952,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "NEPH-045",
+"label": "MEDICATION",
+"start": 1992,
+"end": 2004,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "NEPH-046",
+"label": "MEDICATION",
+"start": 2005,
+"end": 2016,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "NEPH-047",
+"label": "MEDICATION",
+"start": 2017,
+"end": 2027,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "NEPH-048",
+"label": "MEDICATION",
+"start": 2032,
+"end": 2044,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "NEPH-049",
+"label": "MEDICATION",
+"start": 2120,
+"end": 2133,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "NEPH-050",
+"label": "MEDICATION",
+"start": 2179,
+"end": 2199,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "NEPH-051",
+"label": "MEDICATION",
+"start": 2200,
+"end": 2209,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "NEPH-052",
+"label": "MEDICATION",
+"start": 2214,
+"end": 2228,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "NEPH-053",
+"label": "DISEASE_DISORDER",
+"start": 2522,
+"end": 2536,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-054",
+"label": "DISEASE_DISORDER",
+"start": 2543,
+"end": 2553,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-055",
+"label": "DISEASE_DISORDER",
+"start": 2554,
+"end": 2572,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-056",
+"label": "SIGN_SYMPTOM",
+"start": 2585,
+"end": 2592,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-057",
+"label": "SIGN_SYMPTOM",
+"start": 2596,
+"end": 2606,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-058",
+"label": "DISEASE_DISORDER",
+"start": 2644,
+"end": 2651,
+"assertion": "FAMILY",
+"disagreement": [
+"ABSENT",
+"FAMILY"
+]
+},
+{
+"id": "NEPH-059",
+"label": "LAB_VALUE",
+"start": 2908,
+"end": 2912,
+"assertion": "HISTORICAL",
+"lab": "WRONG"
+},
+{
+"id": "NEPH-060",
+"label": "MEDICATION",
+"start": 3089,
+"end": 3095,
+"assertion": "PRESENT",
+"med": false
+},
+{
+"id": "NEPH-061",
+"label": "LAB_VALUE",
+"start": 3302,
+"end": 3306,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "NEPH-062",
+"label": "LAB_VALUE",
+"start": 3311,
+"end": 3314,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "NEPH-063",
+"label": "LAB_VALUE",
+"start": 3325,
+"end": 3329,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "NEPH-064",
+"label": "LAB_VALUE",
+"start": 3379,
+"end": 3383,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "NEPH-065",
+"label": "LAB_VALUE",
+"start": 3386,
+"end": 3390,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "NEPH-066",
+"label": "LAB_VALUE",
+"start": 3409,
+"end": 3413,
+"assertion": "PRESENT",
+"lab": "LAB"
+},
+{
+"id": "NEPH-067",
+"label": "SIGN_SYMPTOM",
+"start": 3422,
+"end": 3428,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-068",
+"label": "SIGN_SYMPTOM",
+"start": 3435,
+"end": 3440,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-069",
+"label": "SIGN_SYMPTOM",
+"start": 3441,
+"end": 3446,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-070",
+"label": "SIGN_SYMPTOM",
+"start": 3453,
+"end": 3460,
+"assertion": "ABSENT"
+},
+{
+"id": "NEPH-071",
+"label": "SIGN_SYMPTOM",
+"start": 3491,
+"end": 3498,
+"assertion": "PRESENT"
+},
+{
+"id": "NEPH-072",
+"label": "SIGN_SYMPTOM",
+"start": 3517,
+"end": 3524,
+"assertion": "PRESENT"
+}
+]
+},
+"SONC": {
+"split": "heldout",
+"text": "Doctor: Good morning. Please sit. You are Mrs. Beena Mathew, fifty-two years old?\nPatient: Yes, doctor. Good morning.\nAttendant: I am her husband. Dr. Jacob Mathew said that we should see you for the next steps.\nDoctor: Yes, I have his letter and the biopsy report. I am Dr. Rajeev Pillai, surgical oncologist. Let me first hear from you. When did you first notice the lump?\nPatient: January, doctor. Right side, upper outer side. Like a small pea, one centimetre or so.\nDoctor: And since then?\nPatient: It is increasing. Hard also now. Earlier I could move it easily.\nDoctor: Pain?\nPatient: A little pricking, sometimes. Not severe. I take paracetamol when needed, six hundred and fifty.\nDoctor: Any discharge from the nipple, any blood?\nPatient: No discharge.\nDoctor: Any change in the skin, redness, dimpling, orange-peel appearance?\nPatient: No, nothing.\nDoctor: Swelling in the armpit or the neck?\nPatient: I did not feel anything. My husband also checked, because the doctor taught us.\nAttendant: Nothing in the armpit.\nDoctor: Good. Any bone pain, back pain? Cough, breathlessness? Yellowness of eyes, loss of appetite, weight loss? Headache, fits?\nPatient: No bone pain. No cough. Weight same, sixty-six. Appetite good. No headache.\nDoctor: Why was the biopsy delayed from May to October?\nPatient: Doctor, my daughter's wedding was in July. I was afraid also. I thought if I do not check, it will go away. I know it was foolish.\nDoctor: Sheri, that happens. We are here now. Tell me about other illnesses. Pressure? Sugar? Thyroid?\nPatient: Pressure, yes, since last year. Thyroid also. No sugar.\nDoctor: Tablets, which ones, with doses?\nPatient: Telmisartan forty milligram in the morning. Levothyroxine fifty microgram before breakfast. Earlier amlodipine, but my ankles swelled, so Dr. Anil changed it in July.\nDoctor: Good. Any other tablet? Aspirin, blood thinners?\nPatient: No. Diclofenac I took earlier for the breast pain, but it gave me gastritis, so stopped in May.\nDoctor: Any allergy to medicines?\nPatient: No.\nDoctor: Operations, past?\nPatient: Caesarean section in 2002, for the first baby. And the left breast water was taken out last year, from a cyst.\nDoctor: Anaesthesia issues?\nPatient: None. Spinal for the caesarean, fine.\nDoctor: Family history of cancer. You said mother?\nPatient: Mother had breast cancer, at sixty-one. She passed away in 2019. Nobody else. My sister is fine.\nDoctor: Any ovarian cancer, colon cancer, prostate cancer in the family?\nPatient: No.\nDoctor: Smoking, alcohol, tobacco, betel-quid chewing?\nPatient: No, never. Nothing.\nAttendant: Not even tea at night.\n(A phone rings.)\nAttendant: Sorry, doctor, that is the pharmacy. I will cut it.\nDoctor: No problem. Now your obstetric history. How many pregnancies?\nPatient: Three pregnancies. Two children, one miscarriage, between the first and second, early.\nDoctor: Age at first childbirth?\nPatient: Twenty-six. I breastfed both children for fourteen months each.\nDoctor: Periods started at?\nPatient: Thirteen. Menopause in 2024, at fifty.\nDoctor: Hormone tablets, or any contraceptive pills ever?\nPatient: Never, no HRT, no pills.\nDoctor: Good. And your daily activity? How do you do your work?\nPatient: I am a school teacher, I walk daily, I manage everything myself. Totally fine.\nDoctor: So you are independent. You work full day?\nPatient: Yes, I teach full day. No problem with tiredness.\nDoctor: Did you have mammograms before this one?\nPatient: Every year, last one in November 2025 was normal, they said. Then the lump came in January.\nDoctor: Any previous breast biopsy, radiation to the chest, or any breast implants?\nPatient: Nothing like that. Only the cyst needle last year, left side.\nDoctor: Good. How are you coping, emotionally? Sleep, appetite?\nPatient: Sleep is poor since the report came. Appetite is okay. I cry sometimes.\nAttendant: We are all with her, doctor.\nDoctor: Okay. Let me ask the nurse to check the vitals and then I will examine you.",
+"mentions": [
+{
+"id": "SONC-001",
+"label": "SIGN_SYMPTOM",
+"start": 368,
+"end": 373,
+"assertion": "PRESENT"
+},
+{
+"id": "SONC-002",
+"label": "SIGN_SYMPTOM",
+"start": 576,
+"end": 581,
+"assertion": "PRESENT"
+},
+{
+"id": "SONC-003",
+"label": "SIGN_SYMPTOM",
+"start": 600,
+"end": 606,
+"assertion": "PRESENT"
+},
+{
+"id": "SONC-004",
+"label": "MEDICATION",
+"start": 640,
+"end": 652,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "SONC-005",
+"label": "SIGN_SYMPTOM",
+"start": 700,
+"end": 710,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-006",
+"label": "SIGN_SYMPTOM",
+"start": 731,
+"end": 737,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-007",
+"label": "SIGN_SYMPTOM",
+"start": 750,
+"end": 760,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-008",
+"label": "SIGN_SYMPTOM",
+"start": 773,
+"end": 780,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-009",
+"label": "SIGN_SYMPTOM",
+"start": 793,
+"end": 801,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-010",
+"label": "SIGN_SYMPTOM",
+"start": 802,
+"end": 811,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-011",
+"label": "SIGN_SYMPTOM",
+"start": 812,
+"end": 819,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-012",
+"label": "SIGN_SYMPTOM",
+"start": 866,
+"end": 875,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-013",
+"label": "SIGN_SYMPTOM",
+"start": 1048,
+"end": 1053,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-014",
+"label": "SIGN_SYMPTOM",
+"start": 1059,
+"end": 1064,
+"assertion": "HYPOTHETICAL",
+"disagreement": [
+"HYPOTHETICAL",
+"ABSENT"
+]
+},
+{
+"id": "SONC-015",
+"label": "SIGN_SYMPTOM",
+"start": 1065,
+"end": 1071,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-016",
+"label": "SIGN_SYMPTOM",
+"start": 1072,
+"end": 1087,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "SONC-017",
+"label": "SIGN_SYMPTOM",
+"start": 1088,
+"end": 1099,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "SONC-018",
+"label": "SIGN_SYMPTOM",
+"start": 1108,
+"end": 1125,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-019",
+"label": "SIGN_SYMPTOM",
+"start": 1126,
+"end": 1138,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-020",
+"label": "SIGN_SYMPTOM",
+"start": 1139,
+"end": 1148,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-021",
+"label": "SIGN_SYMPTOM",
+"start": 1149,
+"end": 1154,
+"assertion": "HYPOTHETICAL"
+},
+{
+"id": "SONC-022",
+"label": "SIGN_SYMPTOM",
+"start": 1172,
+"end": 1177,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-023",
+"label": "SIGN_SYMPTOM",
+"start": 1181,
+"end": 1187,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-024",
+"label": "LAB_VALUE",
+"start": 1201,
+"end": 1211,
+"assertion": "PRESENT",
+"lab": "VITAL"
+},
+{
+"id": "SONC-025",
+"label": "LAB_VALUE",
+"start": 1221,
+"end": 1226,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "SONC-026",
+"label": "SIGN_SYMPTOM",
+"start": 1230,
+"end": 1239,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-027",
+"label": "SIGN_SYMPTOM",
+"start": 1513,
+"end": 1522,
+"assertion": "PRESENT"
+},
+{
+"id": "SONC-028",
+"label": "DISEASE_DISORDER",
+"start": 1523,
+"end": 1529,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-029",
+"label": "SIGN_SYMPTOM",
+"start": 1548,
+"end": 1557,
+"assertion": "PRESENT"
+},
+{
+"id": "SONC-030",
+"label": "MEDICATION",
+"start": 1654,
+"end": 1666,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "SONC-031",
+"label": "MEDICATION",
+"start": 1698,
+"end": 1712,
+"assertion": "PRESENT",
+"med": true
+},
+{
+"id": "SONC-032",
+"label": "MEDICATION",
+"start": 1754,
+"end": 1765,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "SONC-033",
+"label": "SIGN_SYMPTOM",
+"start": 1780,
+"end": 1788,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SONC-034",
+"label": "MEDICATION",
+"start": 1853,
+"end": 1861,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "SONC-035",
+"label": "MEDICATION",
+"start": 1862,
+"end": 1877,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "SONC-036",
+"label": "MEDICATION",
+"start": 1891,
+"end": 1902,
+"assertion": "HISTORICAL",
+"med": true
+},
+{
+"id": "SONC-037",
+"label": "SIGN_SYMPTOM",
+"start": 1932,
+"end": 1937,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SONC-038",
+"label": "DISEASE_DISORDER",
+"start": 1953,
+"end": 1963,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SONC-039",
+"label": "DISEASE_DISORDER",
+"start": 2170,
+"end": 2175,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SONC-040",
+"label": "DISEASE_DISORDER",
+"start": 2184,
+"end": 2196,
+"assertion": "ABSENT"
+},
+{
+"id": "SONC-041",
+"label": "DISEASE_DISORDER",
+"start": 2420,
+"end": 2428,
+"assertion": "ABSENT",
+"disagreement": [
+"ABSENT",
+"FAMILY"
+]
+},
+{
+"id": "SONC-042",
+"label": "LAB_VALUE",
+"start": 2771,
+"end": 2777,
+"assertion": "OTHER",
+"disagreement": [
+"OTHER",
+"PRESENT"
+],
+"lab": "WRONG"
+},
+{
+"id": "SONC-043",
+"label": "LAB_VALUE",
+"start": 2790,
+"end": 2794,
+"assertion": "OTHER",
+"disagreement": [
+"OTHER",
+"PRESENT"
+],
+"lab": "WRONG"
+},
+{
+"id": "SONC-044",
+"label": "SIGN_SYMPTOM",
+"start": 2808,
+"end": 2820,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SONC-045",
+"label": "SIGN_SYMPTOM",
+"start": 2972,
+"end": 2980,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SONC-046",
+"label": "SIGN_SYMPTOM",
+"start": 3011,
+"end": 3021,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SONC-047",
+"label": "MEDICATION",
+"start": 3048,
+"end": 3064,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "SONC-048",
+"label": "MEDICATION",
+"start": 3072,
+"end": 3092,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "SONC-049",
+"label": "MEDICATION",
+"start": 3117,
+"end": 3121,
+"assertion": "ABSENT",
+"med": true
+},
+{
+"id": "SONC-050",
+"label": "LAB_VALUE",
+"start": 3494,
+"end": 3501,
+"assertion": "HISTORICAL",
+"lab": "LAB"
+},
+{
+"id": "SONC-051",
+"label": "SIGN_SYMPTOM",
+"start": 3522,
+"end": 3527,
+"assertion": "PRESENT"
+},
+{
+"id": "SONC-052",
+"label": "DISEASE_DISORDER",
+"start": 3665,
+"end": 3670,
+"assertion": "HISTORICAL"
+},
+{
+"id": "SONC-053",
+"label": "LAB_VALUE",
+"start": 3781,
+"end": 3786,
+"assertion": "PRESENT",
+"lab": "WRONG"
+},
+{
+"id": "SONC-054",
+"label": "SIGN_SYMPTOM",
+"start": 3829,
+"end": 3833,
+"assertion": "PRESENT"
+}
+]
+}
+}
+}

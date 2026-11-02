@@ -89,6 +89,7 @@ class NlpClient:
         language: str = "en",
         aggregation_strategy: str | None = None,
         clinical_taxonomy: dict[str, Any] | None = None,
+        apply_label_validators: bool = False,
     ) -> dict[str, Any]:
         """The RAW ``TokenClassificationResponse`` (``entities``, ``model_version``, ``vitals``).
 
@@ -129,6 +130,8 @@ class NlpClient:
             body["threshold"] = threshold
         if clinical_taxonomy:
             body["clinical_taxonomy"] = clinical_taxonomy
+        if apply_label_validators:
+            body["apply_label_validators"] = True
         # NLP's ServiceAuthMiddleware requires X-Service-Token whenever NLP_SERVICE_TOKEN
         # is configured — omitted when unset so local dev-bypass keeps working.
         headers: dict[str, str] = {

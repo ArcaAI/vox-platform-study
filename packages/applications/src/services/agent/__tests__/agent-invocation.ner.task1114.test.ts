@@ -88,7 +88,9 @@ beforeEach(() => post.mockReset());
 
 describe('TASK-1114 — invokeNer keeps assertion, codes, normalized text, vitals and model version', () => {
   it('maps assertion, normalizedText and the non-null ontology codes onto each entity', async () => {
-    post.mockResolvedValue({ data: { entities: [RICH_ENTITY], model_version: 'medical-ner@2', inference_ms: 12, device: 'cpu' } });
+    post.mockResolvedValue({
+      data: { entities: [RICH_ENTITY], assertion_computed: true, model_version: 'medical-ner@2', inference_ms: 12, device: 'cpu' },
+    });
 
     const result = await service().invokeNer(nerAgent(), TENANT, { text: 'Prescribed Metformin 500mg.' });
 
@@ -108,7 +110,7 @@ describe('TASK-1114 — invokeNer keeps assertion, codes, normalized text, vital
   });
 
   it('an assertion outside the closed vocabulary is dropped rather than relayed', async () => {
-    post.mockResolvedValue({ data: { entities: [{ ...RICH_ENTITY, assertion: 'MAYBE' }], model_version: 'v' } });
+    post.mockResolvedValue({ data: { entities: [{ ...RICH_ENTITY, assertion: 'MAYBE' }], assertion_computed: true, model_version: 'v' } });
     const [entity] = (await service().invokeNer(nerAgent(), TENANT, { text: 'x' })).entities;
     expect(entity).not.toHaveProperty('assertion');
   });

@@ -239,7 +239,10 @@ class TransformerTokenClassifier(TokenClassifier):
             entities = self._link_entities(entities, taxonomy)
             # Label each span's assertion polarity (negation/family/historical/
             # hypothetical) over the request text. Taxonomy-gated.
-            if entities and taxonomy.token_classifier.assertion_enabled:
+            assertion_computed = taxonomy.token_classifier.assertion_enabled and bool(
+                self._assertion_override or taxonomy.assertion.triggers
+            )
+            if entities and assertion_computed:
                 classifier = self._assertion_override or _assertion_classifier_for(
                     taxonomy.assertion
                 )
@@ -264,6 +267,7 @@ class TransformerTokenClassifier(TokenClassifier):
                 vitals=extract_vitals(request.text, taxonomy.vitals),
                 inference_ms=round(timing.elapsed_ms) if timing is not None else 0,
                 device=self._device,
+                assertion_computed=assertion_computed,
             )
 
         except Exception as exc:

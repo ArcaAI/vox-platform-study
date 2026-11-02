@@ -31,6 +31,7 @@ from nlp.services.external_text_client import (
     ExternalTextUnavailableError,
 )
 from nlp.services.gliner_token_classifier import ExtractorLabelsUnavailable
+from nlp.services.label_validator import apply_label_validators
 from nlp.services.model_cache import ModelUnavailableError
 from nlp.services.ner_windowing import classify_tokens_windowed, needs_windowing, run_ner_pass
 
@@ -256,6 +257,10 @@ async def classify_tokens(
             else:
                 # Bound concurrent inference (a cache hit takes no bound).
                 result = await run_ner_pass(service, request, inference_bound, tenant_id)
+            # After the windows merge: a cue may sit across a window edge. A new response,
+            # so the cached pass keeps the model's raw spans.
+            if request.apply_label_validators:
+                result = apply_label_validators(request.text, result, request.clinical_taxonomy)
             logger.info("nlp.classify.tokens_done", entity_count=len(result.entities))
             return result
     except ExtractorLabelsUnavailable as e:

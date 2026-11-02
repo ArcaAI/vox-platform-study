@@ -324,8 +324,16 @@ def test_a_20k_text_is_windowed_rebased_and_merged(client, monkeypatch):
     ]
     for e in body["entities"]:
         assert e["text"] == text[e["position"]["start"] : e["position"]["end"]]
-    # the response SHAPE is today's
-    assert set(body) == {"entities", "model_version", "vitals", "inference_ms", "device"}
+    # the response SHAPE is the single-pass one (TASK-1123 added the last two fields to both)
+    assert set(body) == {
+        "entities",
+        "model_version",
+        "vitals",
+        "inference_ms",
+        "device",
+        "assertion_computed",
+        "rejected_entities",
+    }
 
 
 def test_a_misconfigured_window_pair_runs_on_the_defaults(client, monkeypatch):

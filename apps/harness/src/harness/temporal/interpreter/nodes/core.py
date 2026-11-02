@@ -3395,10 +3395,11 @@ def _ner_entities(response: Any) -> list[dict[str, Any]]:
     """`apps/nlp`'s wire entities in the AGENT's declared output vocabulary (§2.3).
 
     The wire shape is `apps/nlp`'s ``Entity``: ``entity_type`` / ``confidence`` /
-    ``position.{start,end}``, plus enrichment fields (``umls_cui``, ``icd_code``, ``assertion``)
-    that belong to the clinical NER plane and are deliberately NOT re-exported — the agent's
-    declared schema closes ``additionalProperties``, so anything it does not name would violate
-    the contract the agent published.
+    ``position.{start,end}``, plus enrichment fields (``umls_cui``, ``icd_code``) that belong to
+    the clinical NER plane and are deliberately NOT re-exported — the agent's declared schema
+    closes ``additionalProperties``, so anything it does not name would violate the contract the
+    agent published. ``assertion`` rides along only when the service ran that pass
+    (``assertion_computed``); otherwise it is a schema default, not a finding.
 
     A span with no resolvable OFFSETS is DROPPED rather than emitted with substituted ones: a
     span the caller cannot locate in its own text is not a finding, and a fabricated offset
@@ -3407,6 +3408,7 @@ def _ner_entities(response: Any) -> list[dict[str, Any]]:
     raw = response.get("entities") if isinstance(response, dict) else None
     if not isinstance(raw, list):
         return []
+    assertion_computed = response.get("assertion_computed") is True
     entities: list[dict[str, Any]] = []
     for item in raw:
         if not isinstance(item, dict):
@@ -3427,6 +3429,8 @@ def _ner_entities(response: Any) -> list[dict[str, Any]]:
         confidence = item.get("confidence")
         if isinstance(confidence, (int, float)):
             entity["score"] = confidence
+        if assertion_computed and isinstance(item.get("assertion"), str):
+            entity["assertion"] = item["assertion"]
         entities.append(entity)
     return entities
 
@@ -3465,6 +3469,8 @@ async def _run_ner(
     ]
     raw_threshold = parameters.get("threshold")
     aggregation = parameters.get("aggregation")
+    taxonomy = (resolved.model.meta_data or {}).get("clinicalTaxonomy")
+    clinical_taxonomy = taxonomy if isinstance(taxonomy, dict) else None
 
     try:
         response = await _nlp_client(get_settings()).classify_tokens_raw(
@@ -3475,6 +3481,8 @@ async def _run_ner(
             labels=labels or None,
             threshold=(float(raw_threshold) if isinstance(raw_threshold, (int, float)) else None),
             aggregation_strategy=aggregation if isinstance(aggregation, str) else None,
+            clinical_taxonomy=clinical_taxonomy,
+            apply_label_validators=clinical_taxonomy is not None,
         )
     except NlpServiceError as exc:
         await record_and_flush(

@@ -179,6 +179,17 @@ class TestClassifyTokensRawClinicalTaxonomy:
         assert "aggregation_strategy" not in body
 
     @pytest.mark.asyncio
+    async def test_asks_for_label_validation_only_when_told(self):
+        seen, handler = _capture()
+        client = NlpClient("http://nlp:8864", transport=httpx.MockTransport(handler))
+
+        await client.classify_tokens_raw("note", tenant_id="t-1", apply_label_validators=True)
+        assert json.loads(seen["request"].content)["apply_label_validators"] is True
+
+        await client.classify_tokens_raw("note", tenant_id="t-1")
+        assert "apply_label_validators" not in json.loads(seen["request"].content)
+
+    @pytest.mark.asyncio
     async def test_omits_the_key_when_absent(self):
         seen, handler = _capture()
         client = NlpClient("http://nlp:8864", transport=httpx.MockTransport(handler))
