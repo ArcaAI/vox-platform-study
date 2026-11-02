@@ -14,6 +14,11 @@
  *    and `input.*` is a top-level body field.
  *
  * A NER agent reads `text` (the runtime's `invokeNer`), never `message`.
+ *
+ * `trigger` is the request's `context`, so a `trigger.context.<name>` binding reads
+ * `context.context.<name>`, a `{{context.<name>}}` placeholder reads `context.<name>` and a bare
+ * `{{<name>}}` a `variables` entry. The form asks once, for the path the prompt names; the body
+ * repeats that value under the other two spellings (see {@link buildInvocationBody}).
  */
 import type { AgentTask } from '../api/types';
 
@@ -28,6 +33,10 @@ export interface InvocationPlan {
   contextLabels: Record<string, string>;
   /** Top-level body fields an `input.*` placeholder reads. */
   inputFields: string[];
+  /** Context paths read as `trigger.context.<name>`, keyed by path, valued by the bare `<name>` the same value is also sent under. */
+  aliases: Record<string, string>;
+  /** False when the agent is bound to a context schema: it may refuse a top-level context key it never declared. */
+  mirrorIntoContext: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -53,8 +62,17 @@ export function planInvocation(agent: {
   inputSchema: Record<string, unknown> | null;
   compiledConfig: Record<string, unknown> | null;
   requiredVariables?: readonly string[] | null;
+  contextSchemaId?: string | null;
 }): InvocationPlan {
-  const plan: InvocationPlan = { textField: 'message', variableNames: [], contextPaths: [], contextLabels: {}, inputFields: [] };
+  const plan: InvocationPlan = {
+    textField: 'message',
+    variableNames: [],
+    contextPaths: [],
+    contextLabels: {},
+    inputFields: [],
+    aliases: {},
+    mirrorIntoContext: !agent.contextSchemaId && !isRecord(agent.compiledConfig?.contextSchema),
+  };
   if (agent.task === 'NAMED_ENTITY_RECOGNITION') {
     plan.textField = 'text';
   } else {
@@ -73,6 +91,8 @@ export function planInvocation(agent: {
       const under = rest.join('.');
       pushUnique(plan.contextPaths, under);
       plan.contextLabels[under] ??= path;
+      const [, scope, name, ...deeper] = path.split('.');
+      if (root === 'trigger' && scope === 'context' && name && deeper.length === 0) plan.aliases[under] = name;
     }
     else if (root === 'input') pushUnique(plan.inputFields, rest.join('.'));
     // A dotted path on a root the agent BINDS is still a caller prompt value under that root's name.
@@ -109,7 +129,11 @@ function clone(value: Record<string, unknown>): Record<string, unknown> {
   return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
 }
 
-/** The invocation body. Blank values are omitted so the gateway names what is still missing. */
+/**
+ * The invocation body. Blank values are omitted so the gateway names what is still missing.
+ * A `trigger.context.<name>` value is also sent as the `{{context.<name>}}` read and the bare
+ * `{{<name>}}` variable, without overwriting anything the user supplied for those slots.
+ */
 export function buildInvocationBody(plan: InvocationPlan, input: InvocationValues): Record<string, unknown> {
   const body: Record<string, unknown> = {};
   if (plan.textField && input.text.trim().length > 0) body[plan.textField] = input.text;
@@ -119,7 +143,6 @@ export function buildInvocationBody(plan: InvocationPlan, input: InvocationValue
     const value = input.values[valueKey('variable', name)];
     if (value?.trim()) variables[name] = value;
   }
-  if (Object.keys(variables).length) body.variables = variables;
 
   for (const field of plan.inputFields) {
     const value = input.values[valueKey('input', field)];
@@ -131,6 +154,41 @@ export function buildInvocationBody(plan: InvocationPlan, input: InvocationValue
     const value = input.values[valueKey('context', path)];
     if (value?.trim()) setPath(context, path, value);
   }
+  for (const [path, name] of Object.entries(plan.aliases)) {
+    const value = input.values[valueKey('context', path)];
+    if (!value?.trim()) continue;
+    if (!(name in variables)) variables[name] = value;
+    if (plan.mirrorIntoContext && !(name in context)) context[name] = value;
+  }
+  if (Object.keys(variables).length) body.variables = variables;
   if (Object.keys(context).length) body.context = context;
   return body;
+}
+
+function hasValue(root: Record<string, unknown> | null, path: string): boolean {
+  let cursor: unknown = root;
+  for (const segment of path.split('.')) {
+    if (!isRecord(cursor)) return false;
+    cursor = cursor[segment];
+  }
+  return cursor !== undefined && cursor !== null && String(cursor).trim().length > 0;
+}
+
+/**
+ * The required values the form left empty, named the way the prompt reads them (the gateway's own
+ * `missingVariables` spelling), for a run that failed without saying which. A value the advanced
+ * context JSON already carries is not empty.
+ */
+export function blankPromptValues(plan: InvocationPlan, input: Pick<InvocationValues, 'values' | 'context'>): string[] {
+  const blank: string[] = [];
+  for (const name of plan.variableNames) {
+    if (!input.values[valueKey('variable', name)]?.trim()) blank.push(`variables.${name}`);
+  }
+  for (const path of plan.contextPaths) {
+    if (!input.values[valueKey('context', path)]?.trim() && !hasValue(input.context, path)) blank.push(plan.contextLabels[path] ?? `context.${path}`);
+  }
+  for (const field of plan.inputFields) {
+    if (!input.values[valueKey('input', field)]?.trim()) blank.push(`input.${field}`);
+  }
+  return blank;
 }

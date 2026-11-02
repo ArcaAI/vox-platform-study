@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Pending |
+| Status | Review |
 | Type | bugfix |
 | Tier | Standard (console only, one feature module). No risk flag under the recommended plan. Becomes Major if OD-1 adds fields to the run error (public run protocol) |
 | Priority | P1. The Studio is the only in-product way to test an agent live; today a tester cannot see a finished result or a failure reason (UAT hit this on 5 runs) |
@@ -85,7 +85,38 @@ Step 0 (before code): read the console image tag on dev (`hope-admin-console` de
 **Re-verify.** Re-run the Studio steps of `E2E/scripts` UI notes: NEPH pre-summary (36 s run) and ORTH `uat-orth-summary-new-visit` from the Studio with the same fields as in `evidence/06-summary/01-...jpg`; compare with the API control that produced the ORTH SU-1..SU-4 results (`results/summary/ORTH-SU-1.json`; the generating script is not identified in this run, `E2E/scripts/06-abstractor-tests.mts` and `07-consultation-path.mjs` write under `results/summary` and are the candidates). Pass means: result visible, no spinner, header "Completed". A deliberate blank value shows the named missing value. Also save the request body of any failing Studio run this time (the evidence gap above).
 
 ## Implementation Summary
-Not started.
+Console only (`apps/admin-console/src/features/agents`); no gateway, SDK or contract change (OD-1 stays "console only"), so no generated artifacts.
+
+**F-15 root cause (judgement).** The status-poll fallback existed but ran only when the trace stream's status was exactly `error`. A stream that was still retrying (`connecting`, up to about 15 s of backoff), had been Retried (`connecting` again, which stopped the poll), or was `closed` without a terminal frame never polled, so a run that finished on the server stayed pending. Separately, the Inspector status came only from folded trace events, so a run whose stream delivered nothing read "Not started" even after a successful settle. Hypothesis (a) (stale build) could not be checked and is NOT RUN; hypotheses (b) and (d) are confirmed by tests that were RED on the old code; (c) is not reproducible without the cluster. The `error` path alone already worked in the unit test (it passed on the old code), which is why the live run "sometimes worked".
+
+**Changes.**
+- `use-live-agent-run.ts`: the status read is polled from run start for every run (1.5 s while the stream is not `open`, 3 s while it is), whatever the stream is doing; only `COMPLETED | FAILED | CANCELED | CANCELLED | TIMED_OUT` end a run (any other status keeps it open, which also guards the new from-start poll against an unknown state). `settle` carries the failed run's `{code, message}` from the status read or the trace's `run.failed`. When the trace delivered no events the returned `trace` takes its status, duration and error from the settled state, so the Inspector header says Completed or Failed.
+- `task-panels/types.ts`: `LiveRunOutcome.error?: { code; message }` (console type only).
+- `live-text-panel.tsx`: a FAILED outcome renders through `TestFailurePanel` as `CODE: message` with Retry. For an `INPUT_INVALID` (or unexplained) failure it also lists the required prompt values the form left empty, by the path the prompt reads (`blankPromptValues`). A thrown gateway refusal keeps the gateway's own `missingVariables` list (already in `describeTestFailure`).
+- `lib/invocation-body.ts` (OD-2, recommended answer): a `trigger.context.<name>` value is also sent as the `{{context.<name>}}` read (`context.<name>`, skipped when the agent is bound to a context schema, because that schema may refuse an undeclared key) and the bare `{{<name>}}` variable (`variables.<name>`); nothing the user typed elsewhere is overwritten. Unproven: the exact body of run `01a198c3-...` was never saved, so whether this closes the ORTH case is for the re-verify below to confirm. The two existing exact-body expectations (TASK-1080, TASK-1094 tests) were updated for the extra keys.
+
+**Not done / deferred.** OD-3 (why the dev stream drops) stays open: platform question.
+
+## Acceptance
+| AC | Result | Evidence |
+|---|---|---|
+| AC-1 | Met in unit and component tests | `use-live-agent-run.fallback.task1133` (error, closed, connecting, healthy) and `agent-studio.live-result.task1133` (Output text, Stop gone, Run enabled, header "Completed"). Within 1.5 s of the status read answering while the stream is quiet |
+| AC-2 | Met (hook level) | Retry test: one result, one `POST .../runs` |
+| AC-3 | Met | FAILED with a lost trace renders the failure, not an empty Output |
+| AC-4 | Met | `live-text-panel.failed-run.task1133`, `agent-studio.live-result.task1133` |
+| AC-5 | Met | named empty values after a failed run; gateway `missingVariables` list kept |
+| AC-6 | Met in the body builder; effect on the real ORTH agent NOT RUN | `invocation-body.task1133` |
+| AC-7 | axe clean in light and dark in the component tests; real browser, both themes: NOT RUN | see Re-verify |
+| Step 0 (deployed console build) | NOT RUN: needs the cluster | ask the deployer for the `hope-admin-console` image tag |
+
+## Files changed
+`features/agents/components/studio/use-live-agent-run.ts`, `live-text-panel.tsx`, `components/task-panels/types.ts`, `lib/invocation-body.ts`; tests: `studio/__tests__/use-live-agent-run.fallback.task1133.test.tsx`, `agent-studio.live-result.task1133.test.tsx`, `live-text-panel.failed-run.task1133.test.tsx`, `studio-harness.tsx` (a `setStatus` helper), `lib/__tests__/invocation-body.task1133.test.ts`; expectations updated in `invocation-body.task1080.test.ts`, `invocation-body.task1094.test.ts`.
+
+## Gate evidence (stage 2)
+RED (old code): `Tests 7 failed | 2 passed` for the fallback and live-result files; e.g. `settles when the stream is closed without a terminal frame` timed out, and the Studio test could not find "Completed". GREEN: `src/features/agents` 77 files, 401 tests passed. ESLint (`--max-warnings 0`) clean on the touched folders. `tsc --noEmit`: no error under `features/agents`; the remaining errors are unbuilt workspace packages (`@arcaai/vox`, `@arcaai/stt`, `@arcaai/vox-node`) in this fresh worktree. `vitest related` reports 9 unrelated files that fail to import those unbuilt packages (environment, not this change).
+
+## Re-verify (orchestrator, needs a running console against the dev gateway)
+Screen: Agents, open an agent with a live version, Studio, choose "Live vN". (1) NEPH pre-summary: Run, with the trace blocked or lost. Expect Output filled within about 3 s of the run ending, no Stop or spinner, Inspector header "Completed". (2) `uat-orth-summary-new-visit`: fill the fields as in `evidence/06-summary/01-...jpg`, Run: expect a result; then leave `trigger.context.pre_summary_text` blank, Run: expect an alert `INPUT_INVALID: ...` listing that path. (3) Press Retry on the trace alert after the run ended: no second run. Check light and dark and axe on both states. Save the request body of any failing run.
 
 ## Change History
 | Date | Change |
@@ -93,3 +124,4 @@ Not started.
 | 2026-11-02 | Ticket created from TASK-1118 findings. |
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: As recommended: no new run-error fields unless the ticket's recommended plan requires them (OD-1), and the status read decides completion. OD-3 stays open. |
+| 2026-11-02 | Implemented by lane TASK-1133 (console only). Status Review. Step 0, browser runtime and axe checks NOT RUN. |

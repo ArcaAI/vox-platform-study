@@ -15,7 +15,7 @@ import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
 import { Textarea } from '@arcaai/ui/components/shadcn/textarea';
 import type { RunTrace } from '@/shared/run-inspector';
 import type { Agent } from '../../api';
-import { buildInvocationBody, planInvocation, valueKey } from '../../lib/invocation-body';
+import { blankPromptValues, buildInvocationBody, planInvocation, valueKey } from '../../lib/invocation-body';
 import { isPreSummaryAgent, recordsStateAllergy } from '../../lib/pre-summary';
 import { describeTestFailure, type TestFailure } from '../../lib/test-failure';
 import { JsonField } from '../json-field';
@@ -61,6 +61,8 @@ export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPa
   const [running, setRunning] = useState(false);
   const [outcome, setOutcome] = useState<LiveRunOutcome | null>(null);
   const [failure, setFailure] = useState<TestFailure | null>(null);
+  // The required values the form left empty when the last run was sent — named if that run fails.
+  const [blanks, setBlanks] = useState<string[]>([]);
   const [allergiesChecked, setAllergiesChecked] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const lastBody = useRef<Record<string, unknown> | null>(null);
@@ -87,6 +89,7 @@ export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPa
     controller.current = current;
     const body = replay ?? buildInvocationBody(plan, { text, values, context });
     lastBody.current = body;
+    setBlanks(replay ? blanks : blankPromptValues(plan, { values, context }));
     setOutcome(null);
     setFailure(null);
     setAllergiesChecked(false);
@@ -121,6 +124,10 @@ export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPa
   useEffect(() => {
     onRunningChange(running);
   }, [running, onRunningChange]);
+
+  // A run that failed settles as an outcome, a call the gateway refused as a thrown failure (which
+  // already lists the values the gateway names): one panel for both.
+  const shownFailure = failure ?? (outcome?.status === 'FAILED' ? failedRun(outcome, blanks) : null);
 
   const streamed = streamedTextOf(trace);
   const shown = outcomeText(outcome) ?? streamed;
@@ -172,7 +179,7 @@ export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPa
       </details>
       {disabledReason && !running ? <p className="text-muted-foreground text-xs">{disabledReason}</p> : null}
 
-      {failure ? <TestFailurePanel failure={failure} onRetry={running ? undefined : () => void run(lastBody.current ?? undefined)} /> : null}
+      {shownFailure ? <TestFailurePanel failure={shownFailure} onRetry={running ? undefined : () => void run(lastBody.current ?? undefined)} /> : null}
       {running && !shown && !reserveOutput ? <Skeleton className="h-16 w-full" /> : null}
       {shown || reserveOutput ? (
         <section aria-labelledby={`${ids}-output`} aria-busy={running} className={preSummary ? 'flex min-h-40 flex-col gap-1' : 'flex flex-col gap-1'}>
@@ -200,4 +207,12 @@ export function LiveTextPanel({ agent, studio, startLiveRun, trace }: LiveTextPa
 
 function outcomeText(outcome: LiveRunOutcome | null): string | null {
   return outcome ? outputText(outcome.output) : null;
+}
+
+/** The run settled FAILED: its code and message, and the prompt values the form left empty (the usual cause of INPUT_INVALID). */
+function failedRun(outcome: LiveRunOutcome, blanks: string[]): TestFailure {
+  const detail = outcome.error ? `${outcome.error.code}: ${outcome.error.message}` : 'The run ended without a result, and the gateway did not say why.';
+  // Only an input refusal (or an unexplained failure) can be down to empty values; a safety block cannot.
+  if (blanks.length === 0 || (outcome.error && outcome.error.code !== 'INPUT_INVALID')) return { kind: 'message', title: 'The run failed', detail };
+  return { kind: 'problems', title: 'The run failed', detail: `${detail} These prompt values were left empty:`, items: blanks };
 }
