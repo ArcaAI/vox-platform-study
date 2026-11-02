@@ -7,7 +7,18 @@
  */
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { DEFAULT_TENANT_KEY, SEEDED_USERS, generateUniqueSuffix, loginUser } from '../../../../tests/helpers';
-import { GLOBAL_OPD, ROLE_DOCTOR, TEST_PASSWORD, bearer, listOf, login, serviceAccountToken, svc, type Headers } from './helpers/task-1102.helper';
+import {
+  GLOBAL_OPD,
+  ROLE_DOCTOR,
+  TENANT_GLOBAL,
+  TEST_PASSWORD,
+  bearer,
+  listOf,
+  login,
+  serviceAccountToken,
+  svc,
+  type Headers,
+} from './helpers/task-1102.helper';
 
 const ROLE_SUPER_ADMIN = '00000000-0000-0000-0000-000000000003';
 const ROLE_TENANT_ADMIN = '00000000-0000-0000-0000-000000000002';
@@ -116,17 +127,27 @@ test.describe('TASK-1139 a tenant admin and platform-only policies', () => {
 
   test('AC-3: a parent reaching a platform-only policy is refused, directly and indirectly', async ({ request }) => {
     const roleId = await ownRole(request, 'ac3');
-    const child = await superAdminRole(request, 'ac3_child', { parentRoleId: ROLE_SUPER_ADMIN });
-
-    for (const parentRoleId of [ROLE_SUPER_ADMIN, child]) {
-      const put = await request.put(`${ROLES}/${roleId}`, { headers: bearer(tenantAdmin), data: { parentRoleId } });
-      expect(put.status(), await put.text()).toBe(403);
-      const patch = await request.patch(`${ROLES}/${roleId}`, { headers: bearer(tenantAdmin), data: { parentRoleId } });
-      expect(patch.status(), await patch.text()).toBe(403);
+    // A seed role id is not a UUID the DTO accepts, so the SUPER_ADMIN row itself never reaches the service
+    // over HTTP (400). A super admin's clone has a real id and reaches the same policies.
+    for (const verb of ['put', 'patch'] as const) {
+      const direct = await request[verb](`${ROLES}/${roleId}`, { headers: bearer(tenantAdmin), data: { parentRoleId: ROLE_SUPER_ADMIN } });
+      expect([400, 403], await direct.text()).toContain(direct.status());
     }
+    const clone = await request.post(`${ROLES}/${ROLE_SUPER_ADMIN}/clone`, {
+      headers: bearer(superAdmin),
+      data: { name: `t1139_ac3_child_${UNIQUE}` },
+    });
+    expect(clone.status(), await clone.text()).toBe(201);
+    const child = ((await clone.json()) as { id: string }).id;
+    createdRoleIds.push(child);
+
+    const put = await request.put(`${ROLES}/${roleId}`, { headers: bearer(tenantAdmin), data: { parentRoleId: child } });
+    expect(put.status(), await put.text()).toBe(403);
+    const patch = await request.patch(`${ROLES}/${roleId}`, { headers: bearer(tenantAdmin), data: { parentRoleId: child } });
+    expect(patch.status(), await patch.text()).toBe(403);
 
     const read = await request.get(`${ROLES}/${roleId}`, { headers: bearer(superAdmin) });
-    expect(((await read.json()) as { parentRoleId: string | null }).parentRoleId).toBeNull();
+    expect(((await read.json()) as { parentRoleId?: string | null }).parentRoleId ?? null).toBeNull();
   });
 
   test('AC-4: a role reaching a platform-only policy is refused under any name, on both assignment routes', async ({ request }) => {
@@ -162,7 +183,8 @@ test.describe('TASK-1139 a tenant admin and platform-only policies', () => {
     const attach = await request.post(`${ROLES}/${roleId}/policies/${policy!.id}`, { headers: bearer(tenantAdmin), data: {} });
     expect(attach.status(), await attach.text()).toBeLessThan(300);
 
-    const parent = await request.patch(`${ROLES}/${roleId}`, { headers: bearer(tenantAdmin), data: { parentRoleId: ROLE_DOCTOR } });
+    const allowedParent = await ownRole(request, 'ac5_parent');
+    const parent = await request.patch(`${ROLES}/${roleId}`, { headers: bearer(tenantAdmin), data: { parentRoleId: allowedParent } });
     expect(parent.status(), await parent.text()).toBe(200);
   });
 
@@ -187,7 +209,10 @@ test.describe('TASK-1139 a tenant admin and platform-only policies', () => {
     expect(mismatched.status(), await mismatched.text()).toBe(404);
     expect((await assignmentsOf(request, target)).map((row) => row.id)).toContain(ownAssignment!.id);
 
-    const grant = await request.post(`/api/v1/admin/users/${target}/roles`, { headers: bearer(superAdmin), data: { roleId: ROLE_SUPER_ADMIN } });
+    const grant = await request.post(`/api/v1/admin/users/${target}/roles`, {
+      headers: bearer(superAdmin),
+      data: { roleId: ROLE_SUPER_ADMIN, tenantId: TENANT_GLOBAL },
+    });
     expect(grant.status(), await grant.text()).toBeLessThan(300);
     const grantId = ((await grant.json()) as { id: string }).id;
     createdAssignments.push({ userId: target, assignmentId: grantId });

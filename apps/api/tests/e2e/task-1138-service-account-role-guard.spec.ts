@@ -257,7 +257,7 @@ test.describe('TASK-1138 D1: credentials and identity of a SUPER_ADMIN holder', 
         data: { keyName: `t1138 ${name} ${UNIQUE}`, scopes: ['stt:transcription:read'] },
       });
       expect(res.status(), `create key: ${await res.text()}`).toBe(201);
-      return ((await res.json()) as { id: string }).id;
+      return ((await res.json()) as { apiKey: { id: string } }).apiKey.id;
     };
 
     const keyId = await createKey('a');
