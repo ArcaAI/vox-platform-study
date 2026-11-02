@@ -2,7 +2,12 @@ import { ArrayMaxSize, IsString, IsOptional, IsBoolean, IsObject, IsArray, IsNot
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class GenerateSummaryRequest {
-  @ApiPropertyOptional({ description: 'Transcription text (if not provided, uses existing transcriptions)' })
+  @ApiPropertyOptional({
+    description:
+      "Not accepted: the note is built from the consultation's own transcript, never from this field, so sending it is a 400 `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED`. " +
+      'Add the encounter text with `POST consultations/:id/context` (`type: TRANSCRIPT`, `kindKey: transcript`, `content`) and omit this field.',
+    deprecated: true,
+  })
   @IsOptional()
   @IsString()
   transcription?: string;

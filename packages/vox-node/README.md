@@ -148,6 +148,12 @@ recommended path for anything but a trivially short generation. The stateless, v
 `hope.summarization.*` (`preSummary`/`preSummaryStream`/`summary`/`summaryStream`, no consultation
 required) was removed outright — TASK-1004, zero production traffic in the ten days before removal.
 
+`generateAsync` takes no transcript text: the note is built from what the consultation already holds,
+and a body carrying `transcription` is a 400 `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED` (TASK-1127; the field
+used to be accepted and never read). A text-only consultation is `open` → `start` (no session) →
+`hope.consultations.addContext(id, { type: 'TRANSCRIPT', kindKey: 'transcript', content })` → `stop` →
+`generateSummary()`; `stop` before `start` is a 409 `CONSULTATION_TRANSITION_ILLEGAL`.
+
 ### Running workflows and invoking agents
 
 `hope.workflows.*` runs a tenant's published workflows standalone;

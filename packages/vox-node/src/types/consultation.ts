@@ -19,10 +19,15 @@ import type { GuardrailResultFields } from './guardrail';
  * Body of `POST /api/v1/consultations/:id/summary` and
  * `POST /api/v1/consultations/:id/summary/async`.
  * Mirrors `GenerateSummaryRequest` (`packages/applications/.../generate-summary.request.ts`).
+ *
+ * There is no transcript field. The note is built from what the consultation already holds, and the
+ * gateway answers a body carrying `transcription` with a 400 `SUMMARY_TRANSCRIPTION_NOT_ACCEPTED`
+ * (removed from this type in TASK-1127; it was accepted and never read). Add the encounter text
+ * first with `hope.consultations.addContext(id, { type: 'TRANSCRIPT', kindKey: 'transcript', content })`
+ * (`POST consultations/:id/context`), then request the note. A text-only consultation runs
+ * `open` -> `start` (no session) -> that context call -> `stop` -> `generateSummary`.
  */
 export interface GenerateSummaryRequest {
-  /** Transcription text; if omitted, uses existing transcriptions on the consultation. */
-  transcription?: string;
   /**
    * DNA Style ID for summarization.
    *
