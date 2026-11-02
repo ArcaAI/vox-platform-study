@@ -3327,7 +3327,10 @@ export class HarnessInternalService extends BaseService {
       const client = await clientClinicalContextReaderFor(this.contextItemRepository, this.secretsService).read(consultationId);
       const background = client.previousVisits?.trim() ? [{ key: 'previous_visits', text: client.previousVisits }] : [];
       return {
-        knownDrugs: drugVocabulary(datedRecordsOf(background, null), (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication),
+        knownDrugs: drugVocabulary(
+          datedRecordsOf(background, null),
+          (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication,
+        ),
         medicationSpans: medicationSpansOf(await this.loadNerEntities(consultationId)),
       };
     } catch (error) {

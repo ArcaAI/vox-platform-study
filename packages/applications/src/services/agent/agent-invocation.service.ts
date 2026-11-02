@@ -631,7 +631,11 @@ export class AgentInvocationService {
       // allergy it never names is added. The records are the (judged) input the model saw.
       // TASK-1122 — and a drug those records stopped is marked with its stop date.
       text: isPreSummaryAgent(resolved.slug, resolved.capabilities)
-        ? guardAgentPreSummary(text, preSummaryRecordsFromInput(input), (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication)
+        ? guardAgentPreSummary(
+            text,
+            preSummaryRecordsFromInput(input),
+            (await resolveClinicalGuards(this.effectiveSettings, tenantId, this.logger))?.medication,
+          )
         : text,
       provider: data.provider ?? compiled.model.provider ?? null,
       model: data.model ?? wireModel,

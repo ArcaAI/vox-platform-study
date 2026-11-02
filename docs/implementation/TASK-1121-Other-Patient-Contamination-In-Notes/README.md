@@ -155,11 +155,21 @@ Proposed mechanism, gateway-resolved like TASK-1119's register: a `notePlan.thir
 
 **Replay is a proxy.** The 11 SU-7 outputs are agent runs: they had no note plan and a different prompt. I replayed them through `postprocess_note` with the adversarial transcript. This shows what the code does to that text, not the leak rate on the note path, which stays unknown until Step 0. The replay also omits ledger facts and earlier records. The review behind the baseline was done by AI reviewers.
 
+**Fix lane after the independent review (branch `fix-clinical`, 2026-11-03).** Fixtures: `test_clinical_guard_review.py`.
+- Item 1: a refusal must name the drug or say it, that or this; "Do not add salt" refuses nothing. "I will add telmisartan" is an order, so no later line makes it refused. A bare "I will not" must end its clause.
+- Item 2: third-party and refused gaps survive an unchecked report, and the status is `gaps` (`is_third_party_gap`).
+- Item 7: the fallback skips a condition standing before the person ("Known diabetic living with a friend": kept, with a gap that blames no one) and a clinician's title ("Refer to colleague Dr. Anil Menon": kept, no gap).
+- Item 8: "Neighbour has TB; has cough for two weeks [S3 E1]" keeps the clause. What only hung on the removed one goes with its words in the gap.
+- Item 9: the check re-runs after the write-backs, so a ledger `dose_change: Prescribed morphine 100 mg` cannot return.
+- Also: a list splits outside citation brackets; "Patient also has it" becomes "Patient also has TB"; `expertise` and `how close` removed, no test or general reason.
+- Word lists are configuration now: `relatives`, `nonRelatives`, `namedConditions` in `consultation.note.clinicalGuards`, on the plan. Absent, this pass does nothing. Follow-ups 1 and 4 below are done. `note-coverage-gaps.ts` uses `/\b(?:another person|refused to record)\b/`, wider than follow-up 1's, so a removed name and the kept-as-written gaps count too.
+- Replay, third party in history: text 5 to 0, live 0 to 0 (`python -m harness.eval.note_replay`).
+
 ### Orchestrator follow-ups
-1. **TS, needed for AC-9.** In `packages/applications/src/services/consultation/history/note-coverage-gaps.ts` add `const UNGROUNDED_THIRD_PARTY = /\b(?:another person's illness|refused to record)\b/;` and add `UNGROUNDED_THIRD_PARTY.test(gap.detail)` to the `gap.kind === 'ungrounded'` disjunct of `safetyCritical`. Outside this lane, so not done.
+1. **Done 2026-11-03.** **TS, needed for AC-9.** In `packages/applications/src/services/consultation/history/note-coverage-gaps.ts` add `const UNGROUNDED_THIRD_PARTY = /\b(?:another person's illness|refused to record)\b/;` and add `UNGROUNDED_THIRD_PARTY.test(gap.detail)` to the `gap.kind === 'ungrounded'` disjunct of `safetyCritical`. Outside this lane, so not done.
 2. **Prompt content for the agent path (OD-1: directive on both).** Add the directive sentence beside "Do not carry over information from any other patient" in `packages/database/src/prisma/db_main/seed/07-prompt-template.ts` (`:412`, `:1789`) and `07b-arcaai-clinical-content.ts` (`:29`, `:32`), then promote to the reference set. For UAT, 20 of the 22 prompts in TASK-1118 `scripts/data/prompts/summary/` (not `bren_new_visit.md`), by script. No document template changes (TASK-1097 freeze).
 3. **Directive echo.** `coverage.py:2841` lists the content rule's opening as a leak phrase. Add the new sentence there if the model is seen copying it.
-4. **Word-list mechanism**, as above, on the owner's decision.
+4. **Done 2026-11-03.** **Word-list mechanism**, as above, on the owner's decision.
 5. `--adversarial` for `07-consultation-path.mjs`, then the re-verify runs below.
 
 ### Defects seen, not fixed
@@ -195,3 +205,4 @@ Replay: neighbour disease 7 -> 0 of 11; names 5 -> 0; morphine dose 4 -> 0; 88 o
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 to OD-4 as recommended. |
 | 2026-11-02 | Lane TASK-1121: check, call line and directive built on `task-1121`, in Review. Word lists are module defaults behind an argument, as the post-pass has no config mechanism (owner decision open). Step 0, live runs and the clinician look NOT RUN. |
+| 2026-11-03 | Fix lane `fix-clinical`: review items 1, 2, 7, 8, 9 and the also-fix list; gaps safety-critical; word lists moved to `consultation.note.clinicalGuards` with absent failing safe. Status Review. |

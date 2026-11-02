@@ -400,7 +400,12 @@ function eventsIn(sentence: string, names: readonly string[], clinicianOnly: boo
     const wordEnd = word.index + word[0].length;
     const object = acted.filter((mention) => mention.at >= wordEnd).pop();
     const tail = object ? sentence.slice(object.end) : after;
-    if (NOT_A_STOP_BEFORE.test(before) || CONDITION_LEADS.test(before) || NOT_A_STOP_AFTER.test(after) || (object && CONDITION_AFTER_OBJECT.test(tail))) {
+    if (
+      NOT_A_STOP_BEFORE.test(before) ||
+      CONDITION_LEADS.test(before) ||
+      NOT_A_STOP_AFTER.test(after) ||
+      (object && CONDITION_AFTER_OBJECT.test(tail))
+    ) {
       // A negated or conditional stop leaves the drug it names alone: "Do not stop metformin 500 mg".
       for (const mention of acted) stopped.add(mention);
       continue;

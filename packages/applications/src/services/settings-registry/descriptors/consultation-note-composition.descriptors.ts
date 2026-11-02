@@ -145,7 +145,9 @@ export const NOTE_CLINICAL_GUARDS_DEFAULT: NoteClinicalGuards = {
   },
   denial: {
     negationWords: words(`no not never without denies denied deny nil nor don't didn't cannot`),
-    scopedAfterWords: words(`at on during when while after with in since now today currently anymore nowadays these right presently before until for`),
+    scopedAfterWords: words(
+      `at on during when while after with in since now today currently anymore nowadays these right presently before until for`,
+    ),
     statedLeadWords: words(`yes only just little some mild slight bit occasional still`),
     lessWords: words(`loss lost reduced decreased less`),
     moreWords: words(`gain gained increased more`),
@@ -174,7 +176,10 @@ export function clinicalGuardsProblem(value: unknown): string | undefined {
     }
   }
   const { answerSpanWords, listMinWords } = guards.denial as Record<string, unknown>;
-  for (const [name, count] of [['answerSpanWords', answerSpanWords], ['listMinWords', listMinWords]] as const) {
+  for (const [name, count] of [
+    ['answerSpanWords', answerSpanWords],
+    ['listMinWords', listMinWords],
+  ] as const) {
     if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > 100) {
       return `Clinical guard words denial.${name} must be a whole number from 1 to 100`;
     }

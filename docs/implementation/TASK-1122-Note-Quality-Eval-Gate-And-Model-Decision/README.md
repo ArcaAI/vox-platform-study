@@ -77,7 +77,7 @@ The gate removes no error itself. It proves the others. A model upgrade may redu
 - **AC-13 (key result).** Given a lab or test result named in today's transcript and absent from the note, then a gap names it (HEME S2-E1 H. pylori). Note: BUG-094 and coverage already do part of this; the first step is to see why they stayed silent.
 - **AC-14 (pre-summary, stopped drugs).** Given earlier records stopping a drug, when any pre-summary is produced, on any of its 3 paths, then the drug is not listed as current; it is marked with its stop date. Fixtures: RHEUM HCQ, ORTH pregabalin, SONC diclofenac, GEN glimepiride. Reading-only status (F-47) does not exempt it: a clinician reads it.
 - **AC-15 (pre-summary, other).** Pre-summary output with a raw template variable "(context_formatted_previous_visits)" or a date that no input holds raises a warning line in the panel output. Allergy guard unchanged.
-- **AC-16 (allergy support).** Given a sentence under an allergy heading, or stating an allergy, in a note section, when its cited lines hold no allergy word and no allergy question just before them, then it is removed with a gap. Fixtures: ORTH "Please do not Acercliffe not call her anac, or any such pain killers" is advice, not an allergy. DIET's "food allergies… milk wheat nuts" is a question whose answer ASR garbled, so AC-11's unanswered-list gap applies. Keep: a stated allergy with any wording stays. Same test as TASK-1119 OD-2.
+- **AC-16 (allergy support).** Given a sentence under an allergy heading, or stating an allergy, in a note section, when its cited lines hold no allergy word and no allergy question just before them, then it stays with a gap. It is never removed, and no denial is read under an allergy heading. Changed by the 2026-11-03 review: "Penicillin made my lips swell" and ASR's "no penicillin, I will give azithromycin" both removed a true allergy, and dropping a true allergy is worse than keeping a false one. Fixtures: ORTH "Please do not Acercliffe not call her anac, or any such pain killers" is advice, not an allergy. DIET's "food allergies… milk wheat nuts" is a question whose answer ASR garbled, so AC-11's unanswered-list gap applies. Keep: a stated allergy with any wording stays. Same test as TASK-1119 OD-2.
 
 **Out of scope.** Fixing ASR. The review gate's status (TASK-1128). NER assertion (TASK-1123; AC-10 must not rely on it). Removing `n_presummary` from SYSTEM (TASK-1129). Running any model load.
 
@@ -222,7 +222,7 @@ stoppedMedicationsFromRecords(records, today) / markStoppedLine(line, register) 
 | AC-7 | Met; lines are OD-2's defaults | `TestAc7Lines` |
 | AC-8 | Met for reports; no console label exists to change. The review gate is untouched | `TestAc8AndAc9` |
 | AC-9 | Met; always `incomplete` at best until a clinician reads (OD-3) | same, `TestOd3NoClinician` |
-| AC-10, AC-11, AC-16 | Met. HEME's flip recorded as a known miss, kept with a gap | `test_denial_polarity_task1122.py` |
+| AC-10, AC-11, AC-16 | Met. HEME's flip recorded as a known miss, kept with a gap. AC-16 as changed: ORTH's advice now stays with a gap | `test_denial_polarity_task1122.py`, `test_clinical_guard_review.py` |
 | AC-12, AC-13 | Met | `test_key_change_gap_task1122.py` |
 | AC-14, AC-15 | Met on all 3 paths, streamed included | `pre-summary-stopped-medications.task1122.test.ts`, `pre-summary-stream.stopped.task1122.test.ts` |
 | Model decision (OD-1) | NOT RUN: keep e2b, no model load | |
@@ -235,6 +235,35 @@ stoppedMedicationsFromRecords(records, today) / markStoppedLine(line, register) 
 - GREEN, Python: `2044 passed` (note_plan, eval, the 19 other modules importing them, replay compat). ruff, black and mypy clean on the new files.
 - GREEN, TS: `vitest related`: `Test Files 1387 passed (1387)`, `Tests 17529 passed | 3 skipped (17532)`. `tsc --noEmit` and eslint clean in `@arcaai/applications`. `pnpm turbo run typecheck lint` was not usable: it runs `db:generate`, which failed and which a lane must not run; the two were run directly.
 
+**Fix lane after the independent review (branch `fix-clinical`).** The review replayed the merged guards and found them deleting true facts. A guard that removes a true fact is worse than the error it guards against, so when it is uncertain the text now stays and a gap says why. Fixtures: `test_clinical_guard_review.py`.
+
+| Review item | What changed |
+|---|---|
+| 2 | An unchecked report keeps third-party and refused gaps too, and reports status `gaps`, so the gateway's `reviewRequired` is true. The stopped-drug case moves with it (`test_with_no_fact_ledger…` updated) |
+| 4 | No sentence ends after Tab, Cap, Inj or Syp, in all four sentence splitters. "Inj. iron 200 mg given" reads as another route |
+| 5 | No denial is read under an allergy heading or in a sentence stating an allergy: kept with a gap. AC-16 changed, below |
+| 6 | A later unnegated mention contests a denial: kept with a gap. A comma carries a denial only to a closing "or" or "nor"; "for" scopes a denial |
+| 9 | `third_party_out` re-runs in the executor after the write-backs |
+| Also | A record label must state the reading (RHEUM BP 118/78 no longer dated 2026-04-14). Removing a list's first item keeps its verb only for another drug. Cited "go back to metformin" keeps the sentence. |
+
+**Configuration (owner rule).** `consultation.note.clinicalGuards` (`global-kv`, tenant-scoped, one value): medication `notADrugWords`, `stopWords`; third-party `relatives`, `nonRelatives`, `namedConditions`; denial `negationWords`, `scopedAfterWords`, `statedLeadWords`, `lessWords`, `moreWords`, `answerSpanWords`, `listMinWords`; `keyChanges.sameNameRatio`. Tenant, then SYSTEM, then the descriptor default, which holds the lists that were in code, so no seed or migration is needed. `resolve-clinical-guards.ts` reads it for the composer and the three pre-summary paths; the plan's `clinicalGuards` carries the part the harness reads. Null, a failed read or a plan without the field: nothing is read as a stop and no guard removes anything. Function-word grammar stays in code: `_CLAUSE_WORDS`, `_NEGATION_PASSES`, question and predicate words, `record_verbs`, `carer_verbs`, `not_a_condition`. The scorer keeps its own `SAME_NAME_RATIO`, since a tenant's words must not move a release line.
+
+**Replay over the saved outputs (`python -m harness.eval.note_replay`, pinned by `test_note_replay_saved_outputs.py`).** A proxy. The notes predate these guards, and saved transcripts carry no segment labels, so a check reading a cited line cannot fire.
+
+| Hard count | Live, 17 notes | Text, 38 notes |
+|---|---|---|
+| Today's vitals labelled earlier | 8 to 0 | 0 to 0 |
+| Stopped drug as current | 7 to 4 | 0 to 0 |
+| Third party in history | 0 to 0 | 5 to 0 |
+| Denied as present | 7 to 0 | 0 to 0 |
+| False allergy | 5 to 4 (now kept: AC-16) | 0 to 0 |
+| Wrong date label | 0 to 0 | 1 to 1 |
+| Key change or keep missing | 0 to 0 | 0 to 0 |
+
+The 4 stopped drugs left are history-section records dated on or before the stop, kept by design with a gap. The replay itself found one more true sentence removed, SONC "A previous medication, amlodipine, was discontinued": fixed. That moves the saved baseline's seeded traps from 8 and 15 to 7 and 14, and live stopped drugs from 8 to 7, since these counts reuse the guard's reader.
+
+**Gate evidence, fix lane.** See the Change History row; RED and GREEN lines are in the lane's report. `executor.py:183` mypy errors predate this lane.
+
 ## Change History
 | Date | Change |
 |---|---|
@@ -242,3 +271,4 @@ stoppedMedicationsFromRecords(records, today) / markStoppedLine(line, register) 
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 keep e2b, no model load. OD-2 as in the table. OD-3 no clinician is available yet, so the gate reports machine-only and never says validated. OD-4 mark rather than hide. |
 | 2026-11-02 | Built on `task-1122`: frozen set, scorer, machine-only gate, denial, key-change, allergy-support and garbled-fact guards, pre-summary stopped-drug marker and warnings on all 3 paths. Baseline run on saved TASK-1118 outputs, which predate TASK-1119. Model comparison, live re-stream and clinician reads NOT RUN. Status Review. |
+| 2026-11-03 | Fix lane `fix-clinical` after the independent review: items 2, 4, 5, 6, 9 and the also-fix list above; AC-16 changed; word lists and the name threshold moved to `consultation.note.clinicalGuards`; replay added, baseline traps 8, 15 to 7, 14. `nonetheless` left `_ANSWER_FILLER` for a general rule (a function word and its comma before an answer). `replacement therapy needed` removed: no test and no general reason. Status Review. |

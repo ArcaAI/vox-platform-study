@@ -1,4 +1,9 @@
-import { stoppedMedicationRegister, type DatedRecord, type MedicationStatusVocabulary, type StoppedMedication } from '../note-composition/medication-status';
+import {
+  stoppedMedicationRegister,
+  type DatedRecord,
+  type MedicationStatusVocabulary,
+  type StoppedMedication,
+} from '../note-composition/medication-status';
 import { previousVisitRecords } from '../note-composition/prompt-hygiene';
 import type { PriorRecord } from './pre-summary-allergy-guard';
 

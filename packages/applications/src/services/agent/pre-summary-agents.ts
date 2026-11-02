@@ -54,7 +54,11 @@ export function preSummaryRecordsFromInput(input: Record<string, unknown>): Prio
 }
 
 /** The blocking path: the allergies, then the stopped drugs and the warning lines (TASK-1122). */
-export function guardAgentPreSummary(text: string, records: readonly PriorRecord[], vocabulary: MedicationStatusVocabulary | null | undefined): string {
+export function guardAgentPreSummary(
+  text: string,
+  records: readonly PriorRecord[],
+  vocabulary: MedicationStatusVocabulary | null | undefined,
+): string {
   return guardPreSummaryRecords(
     guardPreSummaryAllergies(text, records),
     records,

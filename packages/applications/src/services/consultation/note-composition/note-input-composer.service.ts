@@ -2259,9 +2259,7 @@ export class NoteInputComposerService {
     }
   }
 
-  private async resolveSettings(
-    tenantId: string,
-  ): Promise<{
+  private async resolveSettings(tenantId: string): Promise<{
     budget: NoteCompositionSettings;
     allowEstimate: boolean;
     ledgerWaitSeconds: number;
