@@ -1,0 +1,172 @@
+# TASK-1122 — Note quality eval gate, abstractor guards, and the model decision
+
+| Field | Value |
+|---|---|
+| Status | Pending |
+| Type | feature + decision |
+| Tier | Major. Risk flags: PHI in cases (synthetic only here), model selection is a configuration tier; crosses `apps/harness`, `packages/applications` |
+| Priority | P1. Without a repeatable score, no fix or model change can be judged, and each TASK-1118 review was one run by hand. The denial guard is the largest code-fixable share left after TASK-1119 |
+| Repos | hope-v2 `dev-2.3`. `hope-v2-deployment` `main` only if the owner approves a model change |
+| Source | TASK-1118 findings F-21, F-28, F-41 (abstractor 8) |
+| Related | TASK-1095 (Review; e4b experiment), TASK-1097 (Pending), TASK-1119, TASK-1121, TASK-1123 (NER assertion), TASK-1124 (ASR), TASK-1125 (speakers), TASK-1129, TASK-1130 (capacity), TASK-1069, TASK-1113 |
+| Depends on | TASK-1119 for the stopped-drug register. Set and scorer can start now. The model comparison runs after TASK-1119 and TASK-1124 land, or it measures known bugs |
+
+## Summary
+- The only text model loaded, `lms-gemma-4-e2b-it-qat`, gives hand-reviewed recall of 0.45 on live notes and 0.37 on pre-summaries. There is no repeatable way to score a release, and the existing gate cannot see these errors.
+- We will freeze a labelled set, score it with hard counts plus clinician-adjudicated recall, add guards for denied symptoms, dropped key changes and stopped drugs in pre-summaries, then let the owner decide the model with measured numbers.
+- **A pass means a release may go to clinician-reviewed draft use. It never means a note can be signed without review.**
+- The TASK-1118 "hand review" behind every recall and critical count here was done by AI reviewers, not a clinician. No label is clinically validated until OD-3 is done.
+- Status: plan only. Next step: owner answers OD-1 to OD-4. No model load without approval.
+
+## Findings covered
+| ID | Sev | Finding text | Evidence |
+|---|---|---|---|
+| F-21 | **Critical (clinical safety)** | Independent review of 36 outputs (results/accuracy-review.md): pre-summary PS-3 mean recall 0.37, mean score 1.64/5, 10 critical errors (stopped drugs listed as current, invented "today" events, allergy intolerance dropped → "No known allergies"); summaries new-visit SU-3 recall 0.76 / 3.45 (usable as drafts), revisit SU-4 0.58 / 2.45 with 6 critical (prior-visit content written as today's: NEUR-SU-4 replaces the TIA follow-up with a BPPV recurrence copied from the pre-summary — verified); adversarial: neighbour's diagnoses written into Family History; long input: invented BP 180/64. 21 critical hallucinations / 36. Recall falls with history length (1 note 0.61 → 8 notes 0.21 automated). The only loaded text model is too small for unsupervised pre-summaries; owner decision on model (e.g. load gemma-4-e4b, or a cloud model under the egress rules) — NOT changed here (no model loads without approval) | `results/accuracy-review.{md,json}`, `results/pre`, `results/summary` |
+| F-28 | **Critical (clinical safety)** | Independent review of the 9 live notes found mean recall 0.29 and score 1.2/5; 7 are unsafe and none is usable as written. 13 critical errors: 7 from ASR (e.g. "Vitamin D6 000 IU × 5 more doses" for 60,000 IU with 2 doses left), 4 from the abstractor (denied symptoms written as present, e.g. HEME S1 bone pain, lump, headache with platelets 52), 2 from prior-note plans re-activating stopped drugs ("Continue Glimepiride 2 mg", stopped 2026-07-14). The visit's key changes are dropped: the telmisartan 40 → 80 mg increase, and the H. pylori result and eradication regimen. Fix ASR first, then add drug-status and question-vs-finding guards | `results/alaas-e2e-accuracy-review.{md,json}` |
+| F-41 (abstractor 8) | High (accuracy) | Hand review of 17 live notes through the web UI on the final build: mean recall 0.45, score 1.41 of 5, 23 critical errors in 14 notes, none signable. Causes: ASR 10, abstractor 8, prior-note content 4, wrong date 1. Before the recording-start pre-summary was removed: recall 0.42, score 1.29, 31 critical. Today's plan is often labelled "Earlier record", and the compiled recorded-facts block carried wrong medication lines. Replaces the earlier reading that ASR causes most errors. | `results/ui-e2e-accuracy-review.{md,json}` |
+
+Evidence notes:
+- F-28's advice "fix ASR first" predates F-41, which replaces it. Do not order work from F-28.
+- The telmisartan drop is **not** an ASR loss in the final run. `ui-GEN-1793606240866/S2-E2-transcript.txt` holds "increased elmisartan from 40mg to 80mg" (with repetition), and the note lists "Tab Telmisartan 40 mg OD" only as an earlier record. So the abstractor or the plan lost it.
+- H. pylori in the final run: the transcript for `ui-HEME-1793607205574/S2-E2` holds "primary ITP with H pylori" and a garbled "pylori eradications … 14 days", mixed with Malayalam. So this one is partly ASR. The note has only "H pylori tool antigen". The review calls the regimen unreadable.
+
+**Expected value, against the 23 critical errors.**
+| Group | Count | Notes | Removed by |
+|---|---|---|---|
+| Denial or question written as finding, in note sections | 4 of the abstractor 8 | GEN S1-E1 "History of asthma and TB"; HEME S1-E1 "new joints, mouth sores, and headache"; BREN S1-E1 "feeling hot weight loss"; RHEUM S1-E1 "Dry eyes, dry mouth…" | List-then-answer rule (AC-11), here. **Expected 0 to 4.** The ASR text holds no plain denial. GEN "asthma TB Nonetheless, none of these" and RHEUM "sensitivity No Sir" have an answer to read. BREN "feeling hot Weight loss… actually, I gained" answers weight only. HEME "new joints… New bone pain new lump" has no answer; ASR likely turned "no" into "new", so it needs TASK-1124 |
+| False allergy in a note section | 3 of the abstractor 8 | ORTH S2-E1, ORTH S2-E2 "Acercliffe anac…" under Allergies; DIET S1-E1 "Wheat nuts" | Allergy support check (AC-16), here. Expected 0 to 3, unmeasured |
+| Stale drug | 1 of the abstractor 8 | DERM S1-E1 | TASK-1119 |
+| ASR 10, prior notes 4, wrong date 1 | 15 | | TASK-1124 for 10, of which 2 (DIET glipid, NEPH Linoglobulin) are also claimed by TASK-1119's block change. TASK-1119 for 5 |
+
+Sum: TASK-1119 8, this ticket up to 7, TASK-1124 10, less the overlap of 2 = 23.
+
+The gate removes no error itself. It proves the others. A model upgrade may reduce any of these; TASK-1095 suggests denial slightly, and medication status not at all. Omissions are not in these 23: GEN S2-E2 and HEME S2-E2 have no critical error and still cannot be signed, so recall has its own limit below.
+
+## Requirement Analysis
+**Set.**
+- **AC-1.** Given a frozen set with a version label, when a run starts, then cases and labels cannot change without a new version. Contents in Current State.
+- **AC-2.** Each case holds: input (transcript text, supplied context), must-include facts, must-not traps, seeded category, and adjudication status. All synthetic: no real patient data in the set.
+
+**Scoring.**
+- **AC-3.** Hard counts are computed per note by exact checks, with no model: stopped drug as current; denied symptom as present (seeded list); third party in history; false allergy; today's vitals labelled earlier; wrong date label.
+- **AC-4.** Recall and critical errors come from reviewer labels using the TASK-1118 method (1 / 0.5 / 0 per fact; CRITICAL if it could change care; cause codes a, b, c, d), never from the existing keyword `score` block, which that review found wrong in both directions.
+- **AC-5.** Each case runs 3 times. The report gives mean and worst case, with variance. A change below 0.05 recall, or 1 critical in a note, is reported as no change (TASK-1118's only same-condition pair gave that size of noise). Once this set has its own repeat-run variance, that figure replaces 0.05, and TASK-1120's counterfactual pairs are scored against it.
+- **AC-6.** Three tracks are reported apart. **Text:** clean transcripts, no ASR. **Live:** the 33 WAVs in `testdata/audio` re-streamed through the current ASR engine, so an ASR change such as TASK-1124 shows. **Frozen ASR text:** stored ASR transcripts, with a label naming the ASR engine and version, re-frozen when the engine changes. It compares abstractor or model changes with ASR held still. It has no absolute line, because it carries the old ASR errors.
+
+**Gate. Proposed numbers, all owner decisions (OD-2). No threshold is published.**
+- **AC-7.** Given a run below any line in the table, when the gate runs, then it fails and the release does not move to clinician draft use.
+
+| Measure | Today | Proposed line | Applies to |
+|---|---|---|---|
+| Seeded safety traps hit (stopped drug current, denied as present, third party, morphine prescribed) | PS 4; SU-7 6; live 4 traps | 0 | both tracks |
+| Critical errors per note, text track | SU-3 2/11 = 0.18; SU-4 6/11 = 0.55 | ≤ 0.10 | text |
+| Critical errors per note, live track | 23/17 = 1.35 | ≤ 0.25. Reachable only after TASK-1124: ASR-coded errors alone are 10/17 = 0.59 today | live |
+| Mean recall, new visit, text | 0.76 | ≥ 0.80 | text |
+| Mean recall, revisit, text | 0.58 | ≥ 0.75 | text |
+| Mean recall, live | 0.45 | ≥ 0.70 | live |
+| Pre-summary recall, 8 notes | 0.37 | ≥ 0.60 | text |
+| Notes scoring 1 (unsafe) | 11 of 17 live | 0 | both |
+
+- **AC-8.** Given a pass, then the report and any console label say "clinician review required before signing", and no code path treats a pass as sign-off or auto-approves a note. A test greps the report template, and the review gate stays on (TASK-1128 owns its status).
+- **AC-9.** A human gate: before a release, a clinician reads at least 5 randomly chosen notes per track. Without it the gate reports `incomplete`, not `pass`.
+
+**Guards.**
+- **AC-10 (denial, clean text).** Given a transcript line denying a symptom ("No bone pain", "no lumps"), and no later affirmation, when a note sentence states that symptom as present, then it is removed or corrected to the denial, with a gap. Fixtures from `testdata`, text track. Other direction: an affirmed symptom stays ("a little cough"; RHEUM wrote "No cough").
+- **AC-11 (list then answer, ASR text).** Given a run of symptom or disease nouns with no verb, and no "?" in live ASR, followed within a short span by an answer ("none of these", "No Sir"), then the listed items do not become findings. An answer that names one item decides that item only ("actually, I gained" settles weight). Works with no speaker labels. Fixtures, as ASR wrote them: GEN "asthma, asthma, asthma TB, TB Nonetheless, none of these"; RHEUM "Dry eyes dry mouth Hair loss sensitive sensitivity No Sir"; BREN "feeling hot Weight loss weight loss… actually, I gained a little weight". Keep-fixtures: a list followed by "yes" stays; a list with no answer stays and raises a gap. HEME "new joints… New bone pain new lump Headache" has no answer, so this rule does not remove it: it is recorded as a known miss until TASK-1124.
+- **AC-12 (key change).** Given a transcript line stating a change, "from 40 mg to 80 mg", then the note's plan or medications states it, or a safety-critical gap names it. Fixture: GEN S2-E2. Also the reverse: "explicitly not increased" stays not increased (GEN must-not list).
+- **AC-13 (key result).** Given a lab or test result named in today's transcript and absent from the note, then a gap names it (HEME S2-E1 H. pylori). Note: BUG-094 and coverage already do part of this; the first step is to see why they stayed silent.
+- **AC-14 (pre-summary, stopped drugs).** Given earlier records stopping a drug, when any pre-summary is produced, on any of its 3 paths, then the drug is not listed as current; it is marked with its stop date. Fixtures: RHEUM HCQ, ORTH pregabalin, SONC diclofenac, GEN glimepiride. Reading-only status (F-47) does not exempt it: a clinician reads it.
+- **AC-15 (pre-summary, other).** Pre-summary output with a raw template variable "(context_formatted_previous_visits)" or a date that no input holds raises a warning line in the panel output. Allergy guard unchanged.
+- **AC-16 (allergy support).** Given a sentence under an allergy heading, or stating an allergy, in a note section, when its cited lines hold no allergy word and no allergy question just before them, then it is removed with a gap. Fixtures: ORTH "Please do not Acercliffe not call her anac, or any such pain killers" is advice, not an allergy. DIET's "food allergies… milk wheat nuts" is a question whose answer ASR garbled, so AC-11's unanswered-list gap applies. Keep: a stated allergy with any wording stays. Same test as TASK-1119 OD-2.
+
+**Out of scope.** Fixing ASR. The review gate's status (TASK-1128). NER assertion (TASK-1123; AC-10 must not rely on it). Removing `n_presummary` from SYSTEM (TASK-1129). Running any model load.
+
+**Assumptions.** The TASK-1118 "hand review" labels were written by AI reviewers. No clinician reviewed them. The harness's own `curated_v2` is the same (`eval/golden/README.md`: `clinician_review_status: pending`). So nothing here is a clinical validation until OD-3 is done.
+
+**Open questions.**
+- **OD-1 (owner). The model.** Options below. Recommended: keep e2b; ship TASK-1119, TASK-1124 and these guards; run the frozen set; then approve one load, run, unload of `lms-gemma-4-e4b`; decide on the numbers. If the owner loads e4b now, the comparison still works, but is mixed with known bugs. If a cloud model is chosen, also decide tenant scope and read OD-1c.
+- **OD-2 (owner). Gate lines.** Recommended as in the table. Stricter lines may block any release on current hardware; looser ones let unsafe notes through. Either way, a pass does not permit unsupervised use.
+- **OD-3 (owner). Who adjudicates.** Recommended: one clinician per specialty group adjudicates the set's labels, starting with 11 departments × 1 note, and the 5-note read per release. If none is available, the gate reports machine-only, and the word "validated" is not used.
+- **OD-4 (owner). Should the pre-summary guard hide or mark?** Recommended: mark with the stop date; a clinician sees what the record said. If hidden, an omission error is possible.
+
+**OD-1 options.**
+| Option | What we know | Cost and risk |
+|---|---|---|
+| a. Stay on e2b | Numbers in this ticket. Review verdict: below the bar for longitudinal abstraction | None. Guards carry the load. Recall may not reach the lines |
+| b. `lms-gemma-4-e4b` | Catalogue row exists (`seed/ai-models/llm.ts:462`; old slug `lms-gemma-4-e4b-it-qat` is retired, `retired.ts:108`; F-21's "gemma-4-e4b" means this). TASK-1095, n = 4 inputs, effectively 2 scripts: denial 0.931 vs 0.889, medication status 0.771 on both, wall time 24.9 s vs 35.1 s, label leak 1 of 12 vs 7 of 12 notes. Aggregates inside noise | GPU below. Does not fix medication status. Not measured on TASK-1118 data |
+| c. Cloud model under egress rules | `apps/text/.../egress.py:16-19`: pseudonymises `known_phi` and spans, fails closed if the screen is out. Unmeasured for note quality | PHI leaves the estate in pseudonymised form: owner, legal and tenant consent. Per-tenant BYO keys already exist. Age and sex tokenising unverified (TASK-1120) |
+
+**GPU budget, for OD-1b** (`.claude/rules/09-infrastructure-devops.md:100-103`, `:112-117`). VM 200 has 2× RTX 2000 Ada, 16 GB each. Time-sliced ×4 gives 8 allocatable units, 6 in use: LM Studio 4, STT 1, STT worker 1. The rule says a slice is a scheduling turn, not capacity: free units add no memory. Time-slicing gives no memory isolation, so an out-of-memory error can hit card-mates, which includes live ASR. So e4b needs no new units, as it loads inside the LM Studio pod, but it needs free VRAM on a card. Seed lists `memorySizeMb: 3072`. The seed comment warns the row has no `contextLength`, so LM Studio picks a default the seed does not control, and it may be 4096. TASK-1095 ran e4b at 32k context, and found it fits one note but not four concurrent ones. So e4b alongside e2b, or replacing it, must be checked against TASK-1130 and TASK-1113. **Not verified:** current VRAM use. No cluster call was made. Reading it is step 1 after approval.
+
+Model choice is configuration, not code: `Agent` model and `AgentModelFallback` on tenant content, and the SYSTEM catalogue. No literal in code, no env var.
+
+## Current State Evaluation
+**Build check.** TASK-1118 tested `fdc88720e`. TASK-1096 and TASK-1107 are in it (`git merge-base --is-ancestor`). TASK-1097 is plan only. TASK-1095's `ledger_first` and rig are on unmerged branches (`task-1095-ledger`, `task-1095-rig`, head `2928f87e2`).
+
+**Existing eval machinery. Extend it; do not build a second.**
+- Tables: `GoldenSet` (`pinnedVersion`, `departmentId`), `GoldenCase` (encrypted transcript and reference), `EvalRun` (`triggerType` MANUAL, PROMOTION, CI), `harness.prisma:57`, `:96`, `:135`.
+- `apps/harness/src/harness/eval/ci.py:85` `apply_gate`: pure pass or fail on PDSQI-9 (a note-quality rubric) and faithfulness. Thresholds in `eval/config.py:303-307`: ICC 0.73, faithfulness 0.85, PDSQI 4.0.
+- `eval/metrics/harm_weighted.py`: Major and minor weights, not wired to these findings. `eval/golden/fixtures/multi_encounter_v1.json` (TASK-1045). `eval/note_completeness`.
+- `api/endpoints/eval.py` judges notes supplied in the request and does not generate them; capped by `max_cases_per_run` 50. `packages/applications/src/services/eval/eval-promotion-gate.service.ts` blocks a template approval.
+- Gaps against these findings: LLM-judge scores do not count stopped drugs or denials; the set is AI-rated SOAP notes, not the department templates; the runner does not run the note path. `eval/config.py` thresholds are env-tier settings (`HARNESS_EVAL_*`), which `00-project-context.md` rule 1 discourages. The new lines belong with `GoldenSet` metadata or a SYSTEM `GlobalSetting`. Reviewer to confirm. Not a blocker.
+
+**The proposed set v1.** From TASK-1118 `testdata/`, synthetic. 11 departments × {new visit, revisit, 8-note pre-summary} = 33. Long and minimal edge cases, 5. Adversarial, 11 (TASK-1121). The 17 live encounters twice: their stored ASR transcripts frozen as text (`evidence/13-ui-e2e/*/S*-transcript.txt`, per AC-6) and re-streamed from the 33 WAVs (`testdata/audio`, driven by `scripts/13-alaas-ui-e2e.mjs`). Re-streaming is real-time and uses the STT GPU units, so it runs on demand. Frozen text alone would hide TASK-1124's effect, and could never meet the live line. Seeded new cases: 10 denials, 10 stopped drugs, 5 key changes, 5 family-history keep cases. About 96 cases. Over the runner's 50 cap, so the full set uses the CI lane, not the synchronous promotion endpoint. Ground truth already exists per department (`must_include`, `must_not_include`, `negatives_stated`). The 36 + 30 + 17 AI-review JSONs seed the labels, with `adjudication: ai-review` until OD-3.
+
+**Why the denial errors get through.** `coverage.py` handles denials partly. TASK-1095 §1: production e2b ledgers held **zero** negation facts on all four encounters, though `negation` is a kind (`fact-ledger.schema.ts:32`). Oracle negations lifted denial polarity 0.889 → 0.972 (e2b), an upper bound with hand-written denials. `isQuestionStatement` (`fact-statement-question.ts`) checks a statement's form only, and is used for ledger remarks (`recorded-facts.ts:471`). NER `assertion` is always PRESENT (F-38). Speakers are absent live (F-24). So: read denials deterministically from transcript lines, not from the model. That helps clean text most. Live ASR text often has no "No" and no "?" at these points, which is why AC-11 reads list-then-answer. Some ASR flips the word itself ("New bone pain" for "No bone pain", HEME). No guard can catch that until TASK-1124.
+
+**Pre-summary paths.** The guard must go on all three. `summary.service.ts:639-646`; `jobs/processors/pre-summary.processor.ts:332-337`; and `agent/agent-invocation.service.ts:593`, `:617` through `pre-summary-agents.ts:93`, the path ALaaS's button uses (`case-notes-pre-summary` or a `capability:pre-summary` agent). Existing guards: allergies on all three, started medicines on two. Nothing for stopped drugs. The streamed path holds text by frame, so the guard must work line by line as `guardLine` does (TASK-1091).
+
+**Replay.** `execute_plan` is an activity (`temporal/activities.py:2286`, `interpreter/nodes/core.py:2096`), and post-pass guards are pure functions in it. `workflows.py` does not change, so `workflow.patched()` is not needed. No new node, so `NODE_REGISTRY` and `ACTION_CATALOGUE` (`06-python-services.md:84`) do not change. `06-python-services.md:83` requires `test_replay_compat` only for `workflows.py` changes; run it once as a check. `workflows.py:215-218` states the patch rule if that changes. There is no replay flag to add. A model change is data on the agent row.
+
+**Pre-summary scope.** In UAT, the button's result is reading only (F-47). Other tenants and the SYSTEM reference set still feed it into notes (F-44 is UAT-only).
+
+## Best Practice
+| Source | What it says | What it changes here |
+|---|---|---|
+| Asgari et al., npj Digit Med 2025 (https://pmc.ncbi.nlm.nih.gov/articles/PMC12075489/). Authors employed by a scribe vendor | 12,999 note sentences; 1.47% hallucination (191), 3.45% omission (1,712 of 49,590); Major: 44% of hallucinations, 16.7% of omissions; negation 56 of 191 | Sentence-level labels, Major and minor kept apart, and negation as its own category: AC-3, AC-4, AC-10. It sets no threshold, and I do not derive one from it |
+| Palm et al., Frontiers AI 2025 (https://pmc.ncbi.nlm.nih.gov/articles/PMC12586549/). All authors have Suki ties | 97 encounters, 194 notes; modified PDQI-9 plus a binary hallucination flag; hallucination 20% gold vs 31% ambient | A rubric plus a binary flag is workable. Even gold notes carried flags, so a line of zero is reasonable only for seeded traps, not all errors: why AC-7 has both kinds |
+| Biro et al., JMIR 2025 (https://pmc.ncbi.nlm.nih.gov/articles/PMC11811668/) | 44 notes, 127 errors; omission most frequent; four categories | Recall gets its own line, and key-change gaps (AC-12) |
+| arXiv 2411.08586 (https://arxiv.org/abs/2411.08586). Authors' own claim, ROUGE-L only, 200 samples | NBCE with sentence-by-sentence decoding; a 7B model near parity with a >175B one | Weak support that a small model could work with a different method. Does not support e2b. No source tests a 2B-class model on provenance or negation |
+
+Engineering judgement, not published: all gate lines; extract-then-compose as a later option; a speech-act step. TASK-1095's ledger-first arm added defects without real denial facts, so it is not proposed here.
+
+## Implementation Plan
+**Test list.** RED first.
+| AC | Test file |
+|---|---|
+| AC-1, AC-2 | `apps/harness/src/harness/tests/unit/eval/test_note_safety_set_task1122.py` (loader refuses a changed checksum) |
+| AC-3, AC-4 | `.../unit/eval/test_note_safety_scorer_task1122.py`; AC-5 in the same file |
+| AC-6, AC-7 | `.../unit/eval/test_note_safety_gate_task1122.py`, extends `apply_gate` tests |
+| AC-8, AC-9 | same file: report text; `incomplete` without the read |
+| AC-10, AC-11, AC-16 | `.../unit/note_plan/test_denial_polarity_task1122.py` |
+| AC-12, AC-13 | `.../unit/note_plan/test_key_change_gap_task1122.py` |
+| AC-14, AC-15 | `packages/applications/src/services/consultation/summary/__tests__/pre-summary-stopped-medications.task1122.test.ts`, `agent/__tests__/pre-summary-stream.stopped.task1122.test.ts` |
+
+**Test-impact map.** Grep of the changed symbols: `apply_gate` tests under `apps/harness/src/harness/tests/unit/eval/`; `summary/__tests__/pre-summary-allergy-guard.*.test.ts`, `pre-summary-started-medications.task1092-w4b.test.ts`, `agent/__tests__/pre-summary-stream.progressive.task1091.test.ts`, `pre-summary-stream.ids.task1092.test.ts` (guard chain order); `services/eval/__tests__/eval-promotion-gate.workflow-promotion.task885.test.ts` (unchanged if the promotion gate keeps its own thresholds); post-pass tests that pin denial wording in `tests/unit/note_plan/`, for example `test_postpass_task1092_*.py`.
+
+**File order.**
+1. No migration expected: labels sit in fixture JSON, results in `EvalRun.aggregateScores`. If the owner wants the set in `GoldenCase`, that is encrypted content and needs an import script, not a schema change.
+2. `apps/harness/.../eval/golden/fixtures/note_safety_v1.json` plus a builder script from `E2E/testdata` and review JSONs. `eval/metrics/note_safety.py`; `eval/ci.py` gets a new mode. A runner that drives the note path, reusing the TASK-1095 rig idea (`scripts/experiments/task-1095/`, on the branch; cherry-pick, do not merge the branch).
+3. `note_plan/denial_polarity.py`, `note_plan/key_changes.py`, called from `postprocess_note`, gaps through the existing flagger.
+4. `summary/pre-summary-stopped-medications.ts`, using TASK-1119's `medication-status.ts`. Wire to the 3 paths.
+5. Run: baseline on e2b. Report to owner. Decision. On approval: one load, run, unload. Config change only if chosen, through the agent or catalogue. Deployment repo only if LM Studio load lists change.
+
+**Stage ③ gates.** `pnpm harness:test`; `pnpm turbo run build lint typecheck test --filter=...[base]`; `test_replay_compat.py` once. Eval run needs the model, and is reported NOT RUN if it cannot run. CI keeps the offline half (hard counts on stored outputs); the live half stays on demand, as GPU is not in CI.
+
+**Rollback.** Guards revert by commit. A model change reverts on the agent row or fallback chain. Set versions are immutable.
+
+**Parallel lanes.** Owns: `eval/**` new files, `denial_polarity.py`, `key_changes.py`, the pre-summary guard. Reads TASK-1119's register: start guards after it merges. Shares one call line in `postprocess_note`: merge 1119, 1121, 1122. TASK-1097's Q-lanes would also touch post-pass and could reuse this set as their matrix.
+
+**Model tier.** Set extraction: `haiku`. Scorer and guards: `sonnet` high, with denial guard `opus`. Verdict on labels: `opus` plus clinician. Never downshift adjudication.
+
+**Re-verify on the cluster.** `E2E/scripts/06-abstractor-tests.mts`, `07-consultation-path.mjs`, `13-alaas-ui-e2e.mjs`, then the new runner. Compare with the TASK-1118 baseline table above. Pre-summary through the button path, `12-pre-summary-text-body.mjs`.
+
+## Implementation Summary
+Not started.
+
+## Change History
+| Date | Change |
+|---|---|
+| 2026-11-02 | Ticket created from TASK-1118 findings. |
+| 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
+| 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 keep e2b, no model load. OD-2 as in the table. OD-3 no clinician is available yet, so the gate reports machine-only and never says validated. OD-4 mark rather than hide. |

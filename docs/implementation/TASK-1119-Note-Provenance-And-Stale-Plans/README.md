@@ -1,0 +1,165 @@
+# TASK-1119 — Note provenance: today's facts labelled as old, old plans written as current
+
+| Field | Value |
+|---|---|
+| Status | Pending |
+| Type | bugfix |
+| Tier | Major. Crosses `packages/applications` and `apps/harness`, and changes the note-plan contract between them. No schema migration, no public API change |
+| Priority | P0. A stopped drug reaches the plan of a note a clinician may sign. Most of the mechanism is code, so it can be fixed without a model decision |
+| Repos | hope-v2 `dev-2.3` |
+| Source | TASK-1118 findings F-17(c), F-25 (vitals part), F-28 (prior-note part), F-41 (prior-note 4, wrong date 1, provenance), F-21 (revisit part) |
+| Related | TASK-1096 (Review), BUG-413 (Review), BUG-094 (Review), TASK-1107 (Review), TASK-1111 (Review), TASK-1097 (Pending, plan only), TASK-1095 (Review). In this batch: TASK-1122, TASK-1124, TASK-1125 |
+| Depends on | None. TASK-1122 reuses the stopped-drug register this ticket builds |
+
+## Summary
+- Code labels today's vitals as "Earlier record" with dates picked by matching single numbers, dates real old records wrongly, and exempts a labelled old plan from the safety check. So "Continue Glimepiride 2 mg" can stand in today's plan, labelled with the very note that stopped it.
+- We will: decide "this visit" by date, match readings as readings, date a record by its best match, add a register of drugs stopped in earlier records, and keep old plans out of today's plan sections.
+- The review's error counts: this ticket targets 8 of 23 critical errors: 5 outright, 1 the review coded as abstractor, and 2 that sit only in the compiled block (those 2 are also ASR-coded, see the table).
+- Status: plan only. Next step: owner answers OD-1 to OD-3.
+
+## Findings covered
+| ID | Sev | Finding text | Evidence |
+|---|---|---|---|
+| F-17(c) | High (integration contract) | The vitals sent at open (recordedAt 2026-11-02) are cited in the note as "Earlier record (2026-05-05, 2026-03-10)" — wrong provenance. (Parts a and b are TASK-1127.) | `results/consultation-path/GEN-cp-smoke4.json` vs `GEN-cp-smoke6.json` |
+| F-25 (vitals part) | Medium (accuracy) | Today's vitals are still labelled "Earlier record (2026-05-05)" (F-17c reproduced on the live path). (Demographics part is TASK-1120.) | GEN S1 case-note; ORTH S2-E2 case-note |
+| F-28 (prior-note part) | **Critical (clinical safety)** | Independent review of the 9 live notes found mean recall 0.29 and score 1.2/5; 7 are unsafe and none is usable as written. 13 critical errors: 7 from ASR (speech-to-text), 4 from the abstractor (the note-writing model), 2 from prior-note plans re-activating stopped drugs ("Continue Glimepiride 2 mg", stopped 2026-07-14). This ticket takes the 2 prior-note errors. | `results/alaas-e2e-accuracy-review.{md,json}` |
+| F-41 (prior-note 4, wrong date 1, provenance) | High (accuracy) | Hand review of 17 live notes through the web UI on the final build: mean recall 0.45, score 1.41 of 5, 23 critical errors in 14 notes, none signable. Causes: ASR 10, abstractor 8, prior-note content 4, wrong date 1. Before the recording-start pre-summary was removed: recall 0.42, score 1.29, 31 critical. Today's plan is often labelled "Earlier record", and the compiled recorded-facts block carried wrong medication lines. Replaces the earlier reading that ASR causes most errors. | `results/ui-e2e-accuracy-review.md`, `.json` |
+| F-21 (revisit part) | **Critical (clinical safety)** | Revisit SU-4 (revisit summary test case) recall 0.58 / score 2.45 with 6 critical (prior-visit content written as today's: NEUR-SU-4 replaces the TIA follow-up with a BPPV recurrence copied from the pre-summary — verified). Summaries, adversarial and pre-summary parts are TASK-1121 and TASK-1122. | `results/accuracy-review.{md,json}`, `results/summary` |
+
+**Expected value, against the 23 critical errors in F-41** (`results/ui-e2e-accuracy-review.json`, per-note `critical` lists):
+
+| Group | Count | Notes | What this ticket does |
+|---|---|---|---|
+| Wrong date (cause c) | 1 | BREN S1-E1 | Removed by the dating fix (AC-5) |
+| Prior-note content (cause d) | 4 | GEN S2-E1, HEME S1-E1, SONC S1-E1, NEUR S1-E1 | GEN, HEME, SONC by the register (AC-7). NEUR is an unlabelled copy of an old assessment, no drug involved: only the plan-section rule (AC-10) can catch it, and it may remain |
+| Coded abstractor (b), same mechanism | 1 | DERM S1-E1 "Earlier record (2026-10-08): Continue tab montelukast 10 mg" | Register. Montelukast was stopped 2026-08-13. The review's own pattern list calls this stale, so coding it b understates the prior-note share |
+| Only in the compiled block | 2 | a: DIET S1-E1 "Set a glipid 10 after.", NEPH S1-E1 "2 Linoglobulin…" | Stops asserting them (AC-11). Both are ASR-coded, so TASK-1124 also claims them: count them once |
+| In the block and in a note section | 4 | a: HEME S1-E1 "the new iron tablets" (Treatment History). b: ORTH S2-E1 and S2-E2 "Acercliffe anac…" (under Allergies), DIET S1-E1 "Wheat nuts [S152 E1]" (Patient History) | No credit here. AC-11 fixes the block copy only. AC-11 also marks these lines in the Today block the model reads, which may reduce the section copy; that is unmeasured. HEME stays with TASK-1124; the 3 coded b go to TASK-1122 AC-16 |
+| Remaining | 11 | ASR 7 only in note sections, abstractor 4 denial or question | TASK-1124 and TASK-1122 |
+
+**Sum across tickets:** TASK-1119 8, TASK-1122 up to 7 (4 denial or question, 3 allergy; realistic range in that ticket), TASK-1124 10 ASR-coded; 2 overlap (DIET glipid, NEPH Linoglobulin), so 25 - 2 = 23. HEME iron tablets counts under TASK-1124 only.
+
+An earlier version of this table said 6 block-only. That used an exact-string search, which missed the 4 section copies whose punctuation or wording differs. All counts rest on the TASK-1118 review, done by AI reviewers, not a clinician.
+
+## Requirement Analysis
+Threshold source: no published threshold exists, so every number below is a proposal (see OD-3). Eval set: the frozen set of TASK-1122, seeded from the 17 notes in `results/ui-e2e-accuracy-review.json` and `testdata/*.json`.
+
+- **AC-1.** Given vitals sent at open with `recordedAt` on the consultation day, when the note is composed for a first encounter, then the plan gives them as this visit's readings and no directive calls them an earlier record.
+- **AC-2.** Given a sentence citing a current result label (`[R1]`), when the post-pass runs, then it never gains an "Earlier record" label, led or not.
+- **AC-3.** Given a set with `recordedAt` more than a day before the consultation, then it stays an earlier record with that date (TASK-1079 r9 behaviour kept).
+- **AC-4.** Given a reading whose bare number appears elsewhere in an old note ("RR 16", "PR 82"), when a date is chosen, then the date comes only from a record stating that same vital at that value. Otherwise the sentence is not labelled from it.
+- **AC-5.** Given a sentence copied from an old record, when several records share its words, then the label names the record with the largest share, and a tie gives no date. Fixtures: BREN March exam never 2026-10-30; GEN "Continue … Glimepiride 2 mg OD for now" never 2026-07-14.
+- **AC-6.** Given a sentence a transcript line of this consultation states and a record also "covers", then it is this consultation's and carries no "Earlier record" label. Fixtures: BREN "Repeat TSH and free T4 in six weeks", DIET "Walk thirty minutes briskly, five days a week".
+- **AC-7.** Given a drug an earlier dated record stopped, and no later record or today's transcript restarting it, when any note section states it as current, continued or planned, with or without a label, then the sentence does not stay as current and a safety-critical coverage gap is raised naming the drug and stop date. Fixtures: glimepiride, montelukast, oral iron, diclofenac, hydroxychloroquine.
+- **AC-8.** Given today's transcript restarts a stopped drug, then the restart stays and raises no gap (the other direction).
+- **AC-8a (keep, not a stop).** Given stop wording that does not stop the drug, then the register records no stop. Fixtures from `testdata`: DERM "Counselled about not stopping the spray abruptly".
+- **AC-8b (keep, planned stop).** Given a planned stop whose time has not passed, then the drug stays current with its stop plan. Fixture: SURG "Continue Tab Pantoprazole 40 mg OD before breakfast for 2 more weeks then stop". If the date cannot be worked out, the line stays and raises a non-removing gap.
+- **AC-8c (keep, restarted in the same clause).** Given a hold followed by a restart, then the drug is current at the restart dose. Fixture: EDGE-long "telmisartan held 5 days then restarted at 20 mg".
+- **AC-8d (keep, same substance, other route).** Given oral iron stopped and IV iron given later (HEME), then IV iron in a note is not flagged, and oral iron still is. The register keys on drug plus route when the record states a route.
+- **AC-9.** Given a past-history section, a historical statement "Glimepiride was stopped in July" stays (it is correct history).
+- **AC-10.** Given a plan or orders section of this visit, then per OD-1 it holds no earlier-record sentence. Moved word for word to a history heading, or a gap when none exists.
+- **AC-11.** Given a medication or allergy line in the compiled block whose text cannot be confirmed (OD-2), then it appears under an "Unclear, check the recording" line, not as a stated fact, and the cited label stays. Nothing is deleted. The composer's Today block marks the same lines, so the model is not handed them as facts. Copies the model writes in note sections are not covered here (TASK-1122 AC-16 for allergies).
+- **AC-12.** The block's subtitle no longer says "compiled by code (not the AI)" without saying the lines come from a model's extraction.
+- **AC-13 (measured).** On the frozen set: stopped-drug-as-current errors 0; today's vitals labelled earlier 0 of notes with same-day vitals; critical cause c 0; critical cause d at most 1 (today 4). Proposed, OD-3.
+
+**Out of scope.** ASR errors (TASK-1124). Denials written as present, dropped key changes, pre-summary stopped drugs (TASK-1122; it reuses the register). Speaker labels (TASK-1125). Third-party content (TASK-1121). M1, M2, M5 of TASK-1097. Comprehensive chain summary (`chain-summary.service.ts`, a BUG-413 follow-up).
+
+**Assumptions.** Note text in `previous_case_notes` is free text in English, without structured drug status. TASK-1118 test data is representative of stop wording only in part: it holds 60 clauses with stop wording (stopped 38, stop 11, stopping 5, withdrawn 3, discontinued 1, held 1, "not to be restarted" 1; my regex count, not all about drugs).
+
+**Open questions.**
+- **OD-1 (owner). Old plans in today's plan sections.** Recommended: none allowed; move to history. The existing rule (`template_rules.py:14-18`) fires only on a `SOURCE: today's transcript only` line. UAT templates have none (0 of 24 files in `scripts/data/doc-templates`), and the ArcaAI seed has 22 such lines. Options: (a) publish UAT and reference templates with SOURCE lines, a content change; (b) a code default for plan and orders titles. Recommended: (a) for section routing, with the register in code regardless. If the owner picks neither, a stale plan stays labelled but in place, and only drugs the register catches are stopped: NEUR-type errors remain.
+- **OD-2 (owner). What "cannot be confirmed" means for a block line.** Recommended: a medication line is clear only if a word of it is a drug named in the earlier records or an NER (named-entity) MEDICATION span on the cited line, and it carries a readable dose. An allergy line is clear only if the cited line is not a question and states an allergy word. NER found 25 of 25 drugs on clean text (F-38), not measured on ASR text. If refused: the block keeps asserting garbled lines, and the 2 block-only errors stay.
+- **OD-3 (owner). AC-13 numbers.** Recommended as written. Otherwise the ACs still run but do not gate.
+- **Vitals with no `recordedAt`.** Recommended: this visit's, since the client sent them at this open, written with the existing line "Vitals sent by the clinic at this visit's start". If stale sets arrive undated from some EMR, they read as today's: raise with the ALaaS owner.
+
+## Current State Evaluation
+
+**Build check.** TASK-1118 deployed image `dev-fdc88720` (README Change History: pipeline 1559, deployment commit `638b753`), that is hope-v2 `fdc88720e`. `git merge-base --is-ancestor` confirms these are in it: TASK-1096 `2d7682ab2`, `e7693c1e3`, `44a989043`; BUG-413 `ddbaaf038`; TASK-1107 `2543cf0dd`. `git log --grep` also shows BUG-094 `2cc604e44` and TASK-1111 `505fa3610` before it. TASK-1097 has only a docs commit (`5aeb64cca`). So this ticket does not blame old code.
+
+**Deterministic mechanism 1: today's vitals become "Earlier record (2026-05-05, 2026-03-10)".** Proven by reading plus an exact match against test data; not executed.
+1. `note-input-composer.service.ts:1110`: `visitVitalsSetIndex` returns -1 when fewer than 2 encounters spoke. A first encounter's set is never this visit's.
+2. `note-input-composer.service.ts:907`: with no spoken vitals, the directive says "Every vital in the history and results blocks is an earlier record" and offers the label as an example. So the code tells the model that today's readings are old.
+3. `recorded-facts.ts:190`: `clinicReadings` uses the same rule (`current < 2`), so the block leaves them out too.
+4. `postpass.py:6599` runs `_label_clinic_vitals` on every section. `postpass.py:3144` honours current result labels only for a sentence led "Clinic vitals:". An unled sentence citing `[R1]` falls through.
+5. `postpass.py:3162`: for each value, the holder is the first record in which the bare number appears anywhere (`_value_in`, `postpass.py:605`). `postpass.py:626` does the same in `_earlier_exam_dates`.
+
+Data check on `testdata/GEN.json`, the 8 notes sent. Vitals: BP 138/86, HR 82, RR 16, Temp 36.9, SpO2 97. Only "RR 16" (2026-05-05) and "PR 82" (2026-03-10) match any note. The label is exactly those two dates, newest first. BP 138/86 appears only in the 2024-02-06 note, which was not sent. So the dates come from two coincidental numbers. The review lists the same pattern in GEN, HEME, DIET, NEUR, RHEUM.
+
+Guards on this path: `_checked_record_labels` (`postpass.py:6531`, Round 10) strips such a label when a current result is cited, but it runs before `_label_clinic_vitals` (`:6599`), which puts it back. It ran and was undone.
+
+Second route, unverified: on a later encounter an unchanged set stays stored on encounter 1, so `result.encounterSeq === current.seq` (`:1108` function) fails and the same happens. GEN S2-E2 shows the same label. The stored `encounterSeq` is not in the evidence.
+
+**Mechanism 2: real old records get the wrong date.** Read, not executed; matches both quoted errors.
+- `postpass.py:385` `_restated_history` takes the first matching line. `postpass.py:1312` `_covering_entry` takes the latest dated entry whose whole word bag covers 75% of the sentence.
+- GEN: "Continue Metformin 1000 mg BD, Glimepiride 2 mg OD for now, …" is verbatim from the 2026-05-05 plan. The 2026-07-14 note's "Current Rx before visit" line holds the same drugs and doses, so the sentence is labelled 2026-07-14, the note whose plan says "STOP Tab Glimepiride 2 mg".
+- BREN: "Neck: thyroid gland not enlarged, no nodule palpable…" is from 2026-03-03, labelled 2026-10-30, the day the nodule was recorded.
+
+**Mechanism 3: today's spoken plan labelled old (hypothesis).** `postpass.py:4038` tests record holders before `:4042` tests transcript lines, so when both state a sentence, the record wins. `_label_history` has a transcript check (`:425`), `_dated_records` (`:2660`) has none. BREN's "Repeat TSH and free T4 in six weeks" is verbatim in encounter 3 of the input. Raw model text was not captured, so I cannot say whether the model wrote the first "Earlier record". BUG-413's live check saw the model add that prefix itself. Test AC-6 at unit level proves the code half.
+
+**Mechanism 4: a labelled stale plan passes every check.**
+- No code reads a stop statement in an earlier record for a note. Grep for stop and discontinue wording in `postpass.py`, `coverage.py`, `regen_guard.py`, `drug_dose_binding.py` finds only dose-change and order verbs (`coverage.py:818`, `:1673`; `postpass.py:4426`).
+- `stale_doses.py:14-17` states the coverage check's exemptions: a history word, a date, a dated record label, a history-only citation. So "Earlier record (…): Continue Glimepiride" raises no gap, and TASK-1111's warning, which shows gaps, stays silent.
+- `medication-currency.ts` covers only this visit's ledger statements.
+
+**Mechanism 5: sections.** `postpass.py:388-441` (`_label_history`) labels an old sentence; it does not move it. GEN S2-E1's whole Treatment Plan and Current Diagnosis are earlier records. See OD-1.
+
+**Mechanism 6: where the block's medication lines come from.** `harness-internal.service.ts:3310` builds it, `recorded-facts.ts:119-123` selects facts by kind. The text is each `LedgerFact.statement`, written by the tenant's `fact-ledger-extraction` model agent from the ASR transcript (`fact-ledger.service.ts:117`), so `recorded-facts.ts:66` "compiled by code (not the AI)" is true of the assembly only. The one drug gate is `fact-ledger.service.ts:250`, `withoutUnnamedMedications`, which by design has "no drug lexicon" (`fact-ledger-medication-name.ts:10`): any uncommon word counts, so "Set a glipid 10 after." passes. Question filtering (`recorded-facts.ts:471`) applies to medications only. Allergy facts have no such filter (`:119-123`), so "Milk.", "Wheat nuts." and "Acercliffe allergy." pass.
+
+**Model-authored (not fixed by code rules alone).** HEME "advised to continue oral iron" and SONC "Plan: diclofenac 50 mg…" are unlabelled copies; the register catches them after the fact. NEUR "this recurrence is benign" has no drug. Prefixing "Earlier record" on today's facts is partly the model's, helped by the example at `:907`.
+
+**What existing tickets did.** TASK-1096 D1 and D4 stop prior notes acting as today's speech for the spoken restorers; D2 keeps "Already taking" off record sentences. Both ran on this path and are about other defects. BUG-413 removes carried citations from prompts; it recorded the "Earlier record:" prefix as a residual. BUG-094 fixed a false BP gap. TASK-1107 aligned prompt and schema. TASK-1111 shows gaps but cannot show what coverage exempts. None read stop statements.
+
+**F-21 revisit part.** NEUR-SU-4 came through the pre-summary, now removed in UAT only. Other tenants and the SYSTEM reference set still have `n_presummary`. TASK-1129 owns that. The register protects both.
+
+## Best Practice
+| Source | What it says | What it changes here |
+|---|---|---|
+| Biro et al., JMIR 2025 (https://pmc.ncbi.nlm.nih.gov/articles/PMC11811668/) | 44 notes, 127 errors; omission most frequent; categories omission, addition, wrong output, irrelevant | Dropping a stale line must raise a gap, not vanish silently (AC-7, AC-10) |
+| TracSum, EMNLP 2025 (https://arxiv.org/abs/2508.13798) | Sentence-level traceability benchmark, medical abstracts only, not notes | Supports judging provenance per sentence. Not evidence for this data |
+| ClinTrace, preprint (https://arxiv.org/abs/2601.16397) | Source attribution text F1 >92% radiology, 88% dialogue; groundedness AUROC 0.77 | Attribution can be checked mechanically, and is imperfect, which is why AC-5 prefers no date to a guessed one |
+
+Engineering judgement, not published practice: medications held as records with a status and date; prior plans never current unless restated today, tested with seeded stopped drugs; prior content kept out of today's sections. The research found no study on small models and discontinued-drug status, and none measuring per-fact provenance against clinicians on real records.
+
+## Implementation Plan
+**Test list.** RED first.
+| AC | Test file |
+|---|---|
+| AC-1, AC-3 | `packages/applications/src/services/consultation/note-composition/__tests__/note-input-composer.visit-vitals.task1119.test.ts` |
+| AC-2, AC-4, AC-5, AC-6, AC-10 | `apps/harness/src/harness/tests/unit/note_plan/test_postpass_task1119_provenance.py`, fixtures from GEN, BREN, DIET evidence |
+| AC-7, AC-8, AC-8a to AC-8d, AC-9 | `.../note_plan/test_medication_status_task1119.py`, and TS `note-composition/__tests__/medication-status.task1119.test.ts` |
+| AC-11, AC-12 | `harness/__tests__/recorded-facts.unclear-lines.task1119.test.ts` |
+| AC-13 | TASK-1122 eval run; live check below |
+
+**Test-impact map** (grep of the changed symbols and strings).
+- Composer tests pinning the first-encounter rule or the directive: `note-input-composer.encounter-inputs-r10.task1079.test.ts`, `.encounter-inputs.task1079.test.ts`, `.interval-earlier-vitals.task1076.test.ts`, `.previous-plan.task1074.test.ts`, `.previous-visit.task1073.test.ts`, `.spoken-vitals-r14.task1079.test.ts`, `.today-currency.task1066.test.ts`.
+- Block: `recorded-facts.open-vitals.task1079-r11.test.ts` (the first-encounter case changes), plus the 10+ `recorded-facts.*.test.ts` and `persist-draft-recorded-facts*.test.ts` that pin the subtitle or lines.
+- Post-pass: 31 files under `apps/harness/src/harness/tests/unit/note_plan/` contain "Earlier record (". Those touching the changed functions: `test_postpass_task1074.py`, `_task1075.py`, `_task1078.py`, `_task1079_r10.py`, `_r11.py`, `_r14.py`, `_r15.py`, `_s.py`, `_task1092_n2.py`, `_task1092_note.py`, `test_regen_guard_task1079_r17.py`, fixtures `r17c_`, `r19b_`, `r20_fixture_task1092.py`. A test that expects a coincidental date is outdated: update it and say why. Do not weaken one that pins a true old record.
+
+**File order.** No database change.
+1. `note-composition/medication-status.ts` (new): reads dated records and returns `{drug, stoppedOn, sourceDate}`. One implementation, in TS, because the composer holds the records and TASK-1122's pre-summary guards are TS.
+2. `note-composition/note-plan.types.ts` and `apps/harness/.../note_plan/models.py` (`NotePlanV1`, `:201`): additive optional field carrying the register. Include it in the plan digest beside `identity` (`note-input-composer.service.ts:1390`).
+3. `note-input-composer.service.ts`: one shared "this visit's set" predicate by date, used at `:1110` and `:907`; export for `recorded-facts.ts:190`. Add a directive line listing stopped drugs. Day comparison: use the tenant time zone (`resolveSameDayPrequelTimeZone`), since smoke6 opened at 2026-11-01T20:09Z for a 2026-11-02 IST visit.
+4. `postpass.py`: `_label_clinic_vitals` and `_earlier_exam_dates` honour current labels and match by vital; `_covering_entry` and `_restated_history` use largest share, tie means undated (the policy already at `:2637`); `_checked_record_labels` tests transcript lines before holders.
+5. `note_plan/medication_status_guard.py` (new), called from `postprocess_note` (`postpass.py:6470`), and `coverage.py` removes the exemption for register drugs.
+6. `recorded-facts.ts`: the Unclear line and subtitle. Per OD-2.
+7. UAT and reference templates, per OD-1 (content, through the console or scripts, not a seed literal for tenants).
+
+**Stage ③ gates.** `pnpm turbo run build lint typecheck test --filter=...[dev-2.3 base]`; `pnpm harness:test`. `execute_plan` runs in an activity (`activities.py:2286`, `interpreter/nodes/core.py:2096`), and `workflows.py` does not change, so no `workflow.patched()` gate is needed. Run `test_replay_compat.py` once, because a plan model gains a field. No API route, no DB, no vocabulary change.
+
+**Rollback.** Code only; revert. The plan field is optional, and cached plans expire by digest. A template change (OD-1) rolls back by re-pinning the earlier version.
+
+**Parallel lanes.** Owns: `medication-status.ts`, `note-plan.types.ts` (field), the four named post-pass functions, `recorded-facts.ts`. Conflicts: TASK-1121 and TASK-1122 also add calls in `postprocess_note`, and TASK-1122 reads the register: merge 1119 first. TASK-1097 (if started) shares `postpass.py`. TASK-1123 and TASK-1125 feed OD-2 and later allergy checks, and are not blockers.
+
+**Model tier.** Discovery and test-impact: `sonnet`. Post-pass and register: `opus`, high effort. Verdict on the live review: `opus`, plus a clinician (TASK-1122 OD).
+
+**Re-verify on the cluster.** `E2E/scripts/07-consultation-path.mjs` (GEN, BREN, DIET cpC), `13-alaas-ui-e2e.mjs` in all departments, then the hand-review method of `results/ui-e2e-accuracy-review.md`. No model load needed.
+
+## Implementation Summary
+Not started.
+
+## Change History
+| Date | Change |
+|---|---|
+| 2026-11-02 | Ticket created from TASK-1118 findings. |
+| 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
+| 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1, OD-2 and OD-3 as recommended. |
