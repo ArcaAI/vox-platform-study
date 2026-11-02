@@ -1,0 +1,18 @@
+{
+  "quantityBands": [
+    { "id": "mass_kg", "units": ["kg", "kgs", "kilo", "kilos"], "min": 0.1, "max": 300 },
+    { "id": "dose_mg", "units": ["mg"], "min": 0.01, "max": 5000 },
+    { "id": "dose_mcg", "units": ["mcg", "microgram", "micrograms"], "min": 0.1, "max": 5000 },
+    { "id": "dose_iu", "units": ["iu"], "min": 1, "max": 1000000 }
+  ],
+  "numberShape": {
+    "splitGroups": ["000"],
+    "adjacentAfterTerms": ["weight", "height", "pulse", "temperature", "saturation"],
+    "minRepeatRun": 3
+  },
+  "doseTerms": {
+    "terms": ["adalimumab", "amlodipine", "aspirin", "atorvastatin", "clopidogrel", "diclofenac", "drotaverine", "empagliflozin", "etoricoxib", "levothyroxine", "metformin", "methotrexate", "methylcobalamin", "pantoprazole", "paracetamol", "pregabalin", "sitagliptin", "telmisartan", "thyroxine"],
+    "units": ["mg", "mcg", "microgram", "micrograms", "g", "gram", "grams", "ml", "iu", "unit", "units", "tablet", "tablets", "tab", "tabs", "capsule", "capsules", "%", "percent"]
+  },
+  "script": { "minRunLetters": 1 }
+}

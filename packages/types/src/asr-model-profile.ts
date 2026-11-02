@@ -117,7 +117,7 @@ export type AiModelAsrProfileDecoding = {
    * and a rule enforced by a comment will.
    */
   hotwordsInPrompt?: boolean;
-}
+};
 
 /**
  * TASK-985 (QW-8) — the subset of {@link AiModelAsrProfileDecoding} a row may narrow
@@ -138,7 +138,7 @@ export type AiModelAsrProfileDecodingPass = {
   suppressNonSpeechTokens?: boolean;
   maxTokens?: number;
   audioCtx?: number;
-}
+};
 
 /**
  * `AiModel._metadata.asr` — the decode profile that travels with a registered model.
@@ -189,7 +189,7 @@ export type AiModelAsrProfile = {
   supportsRealtime?: boolean;
   /** TASK-1124 — rules for marking suspect numbers, doses and script runs. Absent = no flags. */
   criticalTermFlags?: AiModelAsrCriticalTermFlags;
-}
+};
 
 /**
  * TASK-1124 — what a final's text is checked against. Flags describe the text and never change it.
@@ -259,11 +259,10 @@ export const AI_MODEL_ASR_PROFILE_BATCH_RANGES: Readonly<
 });
 
 /** The two window members' ranges. */
-export const AI_MODEL_ASR_PROFILE_WINDOW_RANGES: Readonly<Record<'maxDecodeWindowSec' | 'partialWindowSec', AiModelAsrProfileRange>> =
-  Object.freeze({
-    maxDecodeWindowSec: Object.freeze({ min: 1, max: 30 }),
-    partialWindowSec: Object.freeze({ min: 1, max: 30 }),
-  });
+export const AI_MODEL_ASR_PROFILE_WINDOW_RANGES: Readonly<Record<'maxDecodeWindowSec' | 'partialWindowSec', AiModelAsrProfileRange>> = Object.freeze({
+  maxDecodeWindowSec: Object.freeze({ min: 1, max: 30 }),
+  partialWindowSec: Object.freeze({ min: 1, max: 30 }),
+});
 
 /**
  * The numeric decode knobs' ranges. Mirrored by `SPEECH_TO_TEXT_PARAMETERS.decoding`

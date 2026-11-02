@@ -73,7 +73,9 @@ def _compile_bands(raw: object) -> tuple[_QuantityBand, ...]:
             rf"{_NOT_INSIDE_NUMBER}(?P<value>{_NUMBER}){_NUMBER_END}\s*(?:{units}){_NOT_A_LONGER_WORD}",
             re.IGNORECASE,
         )
-        bands.append(_QuantityBand(str(band["id"]), pattern, float(band["min"]), float(band["max"])))
+        bands.append(
+            _QuantityBand(str(band["id"]), pattern, float(band["min"]), float(band["max"]))
+        )
     return tuple(bands)
 
 

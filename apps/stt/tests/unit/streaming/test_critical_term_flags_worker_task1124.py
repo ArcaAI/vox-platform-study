@@ -95,9 +95,7 @@ class TestScriptNotice:
         publisher = await _final(MALAYALAM, config=CONFIG)
         assert publisher.statuses == [{"reason": "script_mismatch", "utterance_index": 0}]
         assert publisher.results[0].text == MALAYALAM
-        assert {flag["kind"] for flag in publisher.results[0].critical_term_flags} == {
-            "script_run"
-        }
+        assert {flag["kind"] for flag in publisher.results[0].critical_term_flags} == {"script_run"}
 
     async def test_the_notice_does_not_depend_on_flag_config(self) -> None:
         publisher = await _final(MALAYALAM, config=None)

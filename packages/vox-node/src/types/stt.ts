@@ -42,7 +42,15 @@ export {
   isClockFrame,
   isSpeakerRole,
 } from '@arcaai/types';
-export type { AsrCriticalTermFlag, CaptureGroupErrorCode, CaptureGroupStartEcho, CaptureMember, CaptureTranscriptFields, SpeakerRole, SttClockFrame } from '@arcaai/types';
+export type {
+  AsrCriticalTermFlag,
+  CaptureGroupErrorCode,
+  CaptureGroupStartEcho,
+  CaptureMember,
+  CaptureTranscriptFields,
+  SpeakerRole,
+  SttClockFrame,
+} from '@arcaai/types';
 
 /**
  * The single-session way to say who is speaking (Option C): pass it to

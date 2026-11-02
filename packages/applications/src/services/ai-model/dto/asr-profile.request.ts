@@ -114,7 +114,11 @@ export class AsrProfileDecodingPassRequest {
   @Max(DECODING.maxTokens.max)
   maxTokens?: number;
 
-  @ApiPropertyOptional({ description: 'whisper.cpp `audio_ctx`. `0` = the full trained 1500.', minimum: DECODING.audioCtx.min, maximum: DECODING.audioCtx.max })
+  @ApiPropertyOptional({
+    description: 'whisper.cpp `audio_ctx`. `0` = the full trained 1500.',
+    minimum: DECODING.audioCtx.min,
+    maximum: DECODING.audioCtx.max,
+  })
   @IsOptional()
   @IsInt()
   @Min(DECODING.audioCtx.min)
