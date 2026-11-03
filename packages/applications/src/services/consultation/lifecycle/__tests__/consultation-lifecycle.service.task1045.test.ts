@@ -229,7 +229,8 @@ describe('ConsultationLifecycleService — start', () => {
     const [script, numKeys, ...args] = h.cache.eval.mock.calls[0];
     expect(script).toContain('PUBLISH');
     expect(script).toContain('LTRIM');
-    expect(numKeys).toBe(2);
+    // TASK-1143 — the same script also writes the tenant live stream's buffer and counter.
+    expect(numKeys).toBe(4);
     expect(args).toContain(lifecycleChannel(ID));
     expect(args).toContain(-LIFECYCLE_REPLAY_SIZE);
     const frame = JSON.parse(String(args.find((a) => typeof a === 'string' && a.startsWith('{'))));

@@ -22,6 +22,7 @@ import { GuardrailEvaluationRepository } from '../../../repositories/generated/c
 import { GuardrailNoticeRepository } from '../../../repositories/generated/core/GuardrailNoticeRepository';
 import { GuardrailPolicyRevisionRepository } from '../../../repositories/generated/core/GuardrailPolicyRevisionRepository';
 import { ConsultationHistoryReadRepository } from '../../../repositories/consultation-history.read-repository';
+import { ConsultationLiveReadRepository } from '../../../repositories/consultation-live.read-repository';
 import { ModelResidencyPolicyRepository } from '../../../repositories/generated/core/ModelResidencyPolicyRepository';
 import { RateLimitRuleRepository } from '../../../repositories/generated/core/RateLimitRuleRepository';
 import { AiUsageEventRepository } from '../../../repositories/generated/core/AiUsageEventRepository';
@@ -343,6 +344,8 @@ const repositories = [
   GuardrailPolicyRevisionRepository,
   // Consultation history / activity feed reads (no content columns; decrypts on demand).
   ConsultationHistoryReadRepository,
+  // TASK-1143 — the live monitor's active list, batched per-session reads.
+  ConsultationLiveReadRepository,
 ];
 
 @Module({

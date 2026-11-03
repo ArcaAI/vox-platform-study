@@ -19,6 +19,7 @@ import { CONSULTATION_ATTACHMENTS_FEEDBACK_SETTINGS } from './descriptors/consul
 import { CONSULTATION_NOTE_COMPOSITION_SETTINGS } from './descriptors/consultation-note-composition.descriptors';
 import { CONSULTATION_GATE_SETTINGS } from './descriptors/consultation-gates.descriptors';
 import { CONSULTATION_LIFECYCLE_SETTINGS } from './descriptors/consultation-lifecycle.descriptors';
+import { CONSULTATION_LIVE_SETTINGS } from './descriptors/consultation-live.descriptors';
 import { CONSULTATION_NOTE_REQUEST_SETTINGS } from './descriptors/consultation-note-request.descriptors';
 import { CONSULTATION_SUMMARY_TRIGGER_SETTINGS } from './descriptors/consultation-summary-trigger.descriptors';
 import { CONSULTATION_OUTPUT_LANGUAGE_SETTINGS } from './descriptors/consultation-output-language.descriptors';
@@ -274,6 +275,8 @@ export const HOPE_SETTINGS_REGISTRY: SettingsRegistry = new SettingsRegistry().r
   // TASK-1045 — the one auto-close policy (idle | daily), reopen of a completed consultation, and the stop's
   // final-transcript wait. Replaces the open / review / session / completion clocks above.
   ...CONSULTATION_LIFECYCLE_SETTINGS,
+  // TASK-1143 (OD-6) — when the live monitor calls a recording session silent. Tenant → SYSTEM; 3 minutes default.
+  ...CONSULTATION_LIVE_SETTINGS,
   // BUG-412 (OD-1) — how long a Generate sent before the stop's session final waits for it.
   ...CONSULTATION_NOTE_REQUEST_SETTINGS,
   // TASK-1101 (OD-1) — whether a stop writes the note (`auto_on_stop`) or the note waits for a request (`manual`, default).

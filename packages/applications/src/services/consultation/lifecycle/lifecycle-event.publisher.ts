@@ -5,6 +5,8 @@ import type { Observable } from 'rxjs';
 import {
   CAPTURE_LIFECYCLE_EVENT_TYPES,
   type ConsultationClosedReason,
+  type ConsultationLiveFrame,
+  type ConsultationLiveStreamFrame,
   type ConsultationProcessing,
   type ConsultationStatus,
   type LifecycleEvent,
@@ -16,10 +18,19 @@ import { sseFromRedisChannel } from '../../../common/sse/redis-channel-sse';
 import { IActiveUserContext } from '../../../interfaces';
 import { IRedisCacheService } from '../../baseServices/redis';
 import { RedisSubscriberService } from '../../stt/realtime/redisSubscriber.service';
-import { ConsultationPipelineEvent, type LifecycleChangedPayload } from '../events/consultation.events';
+import { ConsultationPipelineEvent, type LifecycleChangedPayload, type SegmentsStoredPayload } from '../events/consultation.events';
 
 /** The replay buffer behind `GET consultations/:id/events?since=` holds this many frames. */
 export const LIFECYCLE_REPLAY_SIZE = 50;
+
+/**
+ * The tenant replay buffer behind `GET admin/consultations/live/events?since=`. A client whose gap is
+ * wider gets a `resync` frame and re-reads the list, so this only sets how often that happens.
+ */
+export const CONSULTATION_LIVE_REPLAY_SIZE = 1000;
+
+/** At most one `activity` frame per consultation per this long. */
+export const CONSULTATION_LIVE_ACTIVITY_THROTTLE_MS = 5000;
 
 /**
  * How long the replay buffer and the seq counter outlive the last event. Refreshed on every
@@ -43,10 +54,44 @@ function seqKey(consultationId: string): string {
   return `${lifecycleChannel(consultationId)}:seq`;
 }
 
+export function liveChannel(tenantId: string): string {
+  return `consultation:live:${tenantId}`;
+}
+
+function liveReplayKey(tenantId: string): string {
+  return `${liveChannel(tenantId)}:replay`;
+}
+
+function liveSeqKey(tenantId: string): string {
+  return `${liveChannel(tenantId)}:seq`;
+}
+
+function liveActivityKey(consultationId: string): string {
+  return `consultation:live:activity:${consultationId}`;
+}
+
+/**
+ * Lua: number a tenant frame, buffer it and publish it. The frame arrives without its `seq`; Redis
+ * allocates it here, so two publishers cannot reach the buffer out of order. Each argument names
+ * the KEYS / ARGV slot holding that value.
+ */
+function appendLiveFrameLua(slots: { replay: string; seq: string; frame: string; size: string; ttl: string; channel: string }): string {
+  return `
+local liveFrame = string.sub(${slots.frame}, 1, -2) .. ',"seq":' .. redis.call('INCR', ${slots.seq}) .. '}'
+redis.call('RPUSH', ${slots.replay}, liveFrame)
+redis.call('LTRIM', ${slots.replay}, tonumber(${slots.size}), -1)
+redis.call('EXPIRE', ${slots.replay}, tonumber(${slots.ttl}))
+redis.call('EXPIRE', ${slots.seq}, tonumber(${slots.ttl}))
+redis.call('PUBLISH', ${slots.channel}, liveFrame)
+`;
+}
+
 /**
  * Append + trim + refresh TTLs + publish, atomically, so a subscriber that replays from the
- * buffer and then listens cannot miss a frame between the two. KEYS: replay list, seq counter.
- * ARGV: frame, -size, ttl, channel.
+ * buffer and then listens cannot miss a frame between the two, and so the consultation stream and
+ * the tenant stream cannot disagree about a change. KEYS: replay list, seq counter, tenant replay
+ * list, tenant seq counter. ARGV: frame, -size, ttl, channel, tenant frame (no seq), -tenant size,
+ * tenant channel.
  */
 const PUBLISH_SCRIPT = `
 redis.call('RPUSH', KEYS[1], ARGV[1])
@@ -54,10 +99,67 @@ redis.call('LTRIM', KEYS[1], tonumber(ARGV[2]), -1)
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
 redis.call('EXPIRE', KEYS[2], tonumber(ARGV[3]))
 redis.call('PUBLISH', ARGV[4], ARGV[1])
+${appendLiveFrameLua({ replay: 'KEYS[3]', seq: 'KEYS[4]', frame: 'ARGV[5]', size: 'ARGV[6]', ttl: 'ARGV[3]', channel: 'ARGV[7]' })}
+return 1
+`;
+
+/**
+ * One tenant frame, unless this consultation had one within the throttle window. KEYS: throttle
+ * marker, tenant replay list, tenant seq counter. ARGV: throttle ms, tenant frame (no seq), -tenant
+ * size, ttl, tenant channel.
+ */
+const ACTIVITY_SCRIPT = `
+if not redis.call('SET', KEYS[1], '1', 'NX', 'PX', tonumber(ARGV[1])) then return 0 end
+${appendLiveFrameLua({ replay: 'KEYS[2]', seq: 'KEYS[3]', frame: 'ARGV[2]', size: 'ARGV[3]', ttl: 'ARGV[4]', channel: 'ARGV[5]' })}
 return 1
 `;
 
 const REPLAY_SCRIPT = `return redis.call('LRANGE', KEYS[1], 0, -1)`;
+
+/** The buffer and the head together, so a frame published between two reads cannot look like a gap. */
+const LIVE_REPLAY_SCRIPT = `return {redis.call('GET', KEYS[2]) or '0', redis.call('LRANGE', KEYS[1], 0, -1)}`;
+
+const LIVE_SEQ_SCRIPT = `return redis.call('GET', KEYS[1])`;
+
+/** A tenant frame before Redis numbers it. */
+type UnnumberedLiveFrame = Omit<ConsultationLiveFrame, 'seq'>;
+
+/** The tenant stream's view of a change. Named field by field: this is what keeps it state only. */
+function toLiveFrame(event: LifecycleEvent): UnnumberedLiveFrame {
+  return {
+    type: event.type,
+    consultationId: event.consultationId,
+    status: event.status,
+    processing: event.processing,
+    processingReason: event.processingReason ?? null,
+    closedReason: event.closedReason ?? null,
+    encounterSeq: event.encounterSeq ?? 1,
+    version: event.version,
+    at: event.at,
+  };
+}
+
+/** What a subscriber is sent before live frames, and the seq up to which a live frame is a repeat. */
+export interface LiveReplayPlan {
+  frames: ConsultationLiveStreamFrame[];
+  deliveredUpTo: number;
+}
+
+/**
+ * Whether the buffer can cover `since`. It can only when every number after `since` up to the head
+ * is present, which also rejects a sequence that restarted below `since`. No `since` means live from
+ * now; a `null` buffer could not be read.
+ */
+export function planLiveReplay(buffer: { head: number; frames: ConsultationLiveFrame[] } | null, since: number | undefined, at: string): LiveReplayPlan {
+  if (!buffer) {
+    return since === undefined ? { frames: [], deliveredUpTo: 0 } : { frames: [{ type: 'resync', seq: 0, at }], deliveredUpTo: 0 };
+  }
+  const { head, frames } = buffer;
+  if (since === undefined || since === head) return { frames: [], deliveredUpTo: head };
+  const missed = frames.filter((frame) => frame.seq > since);
+  if (since > head || missed.length !== head - since) return { frames: [{ type: 'resync', seq: head, at }], deliveredUpTo: head };
+  return { frames: missed, deliveredUpTo: head };
+}
 
 /**
  * TASK-1105 — capture-ownership frames are SSE-only: no lifecycle sys-event (owner PB-2: they never
@@ -78,11 +180,13 @@ export interface LifecycleSubject {
 }
 
 /**
- * Emits one lifecycle change on its three paths:
+ * Emits one lifecycle change on its paths:
  *
  * 1. in-process — `ConsultationPipelineEvent.LifecycleChanged` (EventEmitter2);
  * 2. connected clients — a frame on Redis `consultation:lifecycle:{id}` plus a
- *    {@link LIFECYCLE_REPLAY_SIZE}-entry replay buffer for `?since=`;
+ *    {@link LIFECYCLE_REPLAY_SIZE}-entry replay buffer for `?since=`, and in the same script a
+ *    state-only frame with its own `seq` on the tenant's `consultation:live:{tenantId}` plus a
+ *    {@link CONSULTATION_LIVE_REPLAY_SIZE}-entry buffer (TASK-1143, the live monitor);
  * 3. unconnected consumers — the sys-event `ResourceUpdated` (resourceType `Consultation`,
  *    `data.action = 'lifecycle'`, `data.event`), which feeds the audit log and the webhook fan-out.
  *
@@ -128,7 +232,7 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
     };
 
     if (event.seq > 0) {
-      await this.pushFrame(subject.id, event);
+      await this.pushFrame(subject.id, subject.tenantId, event);
     }
 
     try {
@@ -195,10 +299,51 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
     if (!payload?.event || payload.event.seq > 0 || this.ownPayloads.has(payload)) return;
     const event: LifecycleEvent = { ...payload.event, seq: await this.nextSeq(payload.consultationId) };
     if (event.seq > 0) {
-      await this.pushFrame(payload.consultationId, event);
+      await this.pushFrame(payload.consultationId, payload.tenantId, event);
     }
     if (!CAPTURE_EVENT_TYPES.has(event.type)) {
       this.broadcastLifecycle(event);
+    }
+  }
+
+  /**
+   * TASK-1143 AC-7 — finalized segments were stored: tell the tenant stream, so a monitor learns that
+   * a silent session is speaking again. Throttled per consultation, tenant stream only: no
+   * per-consultation frame, no sys-event, no webhook. Best-effort, like every publish.
+   */
+  @OnEvent(ConsultationPipelineEvent.SegmentsStored)
+  async onSegmentsStored(payload: SegmentsStoredPayload): Promise<void> {
+    if (!this.cache) return;
+    const frame: UnnumberedLiveFrame = {
+      type: 'activity',
+      consultationId: payload.consultationId,
+      status: payload.status,
+      processing: payload.processing,
+      processingReason: payload.processingReason,
+      closedReason: payload.closedReason,
+      encounterSeq: payload.encounterSeq,
+      version: payload.version,
+      at: payload.timestamp,
+    };
+    try {
+      await this.cache.eval(
+        ACTIVITY_SCRIPT,
+        3,
+        liveActivityKey(payload.consultationId),
+        liveReplayKey(payload.tenantId),
+        liveSeqKey(payload.tenantId),
+        CONSULTATION_LIVE_ACTIVITY_THROTTLE_MS,
+        JSON.stringify(frame),
+        -CONSULTATION_LIVE_REPLAY_SIZE,
+        LIFECYCLE_BUFFER_TTL_SECONDS,
+        liveChannel(payload.tenantId),
+      );
+    } catch (error) {
+      this.logger.warn({
+        message: 'Live activity frame not published (best-effort, the segments are stored)',
+        consultationId: payload.consultationId,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
 
@@ -256,6 +401,74 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
     });
   }
 
+  /**
+   * The SSE relay `GET admin/consultations/live/events?since=` serves: what `since` missed, or a
+   * `resync` frame when the buffer cannot cover it, then live frames. The caller asserts access and
+   * passes the WORKING tenant; a frame of any other tenant is on another channel.
+   */
+  subscribeTenant(tenantId: string, since?: number): Observable<MessageEvent> {
+    if (!this.redisSubscriber) {
+      throw new Error('Live event stream unavailable: no Redis subscriber is wired');
+    }
+    let deliveredUpTo = 0;
+    return sseFromRedisChannel(this.redisSubscriber, this.logger, {
+      channel: liveChannel(tenantId),
+      heartbeatMs: LIFECYCLE_SSE_HEARTBEAT_MS,
+      loadSnapshot: async () => {
+        const plan = planLiveReplay(await this.readLiveBuffer(tenantId), since, new Date().toISOString());
+        deliveredUpTo = plan.deliveredUpTo;
+        return plan.frames.map((frame) => JSON.stringify(frame));
+      },
+      isDuplicateOfSnapshot: (raw) => {
+        try {
+          return (JSON.parse(raw) as ConsultationLiveFrame).seq <= deliveredUpTo;
+        } catch {
+          return false;
+        }
+      },
+      // The stream ends after this frame. The client re-reads the list and opens a new one.
+      setupErrorPayload: JSON.stringify({ type: 'resync', seq: 0, at: new Date().toISOString() } satisfies ConsultationLiveStreamFrame),
+      logContext: { tenantId },
+    });
+  }
+
+  /** The tenant stream's head. 0 when nothing was published or Redis is down: `since=0` then answers with a `resync` if it matters. */
+  async currentLiveSeq(tenantId: string): Promise<number> {
+    if (!this.cache) return 0;
+    try {
+      return Number(await this.cache.eval(LIVE_SEQ_SCRIPT, 1, liveSeqKey(tenantId))) || 0;
+    } catch (error) {
+      this.logger.warn({
+        message: 'Live stream head unreadable — reporting 0',
+        tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return 0;
+    }
+  }
+
+  private async readLiveBuffer(tenantId: string): Promise<{ head: number; frames: ConsultationLiveFrame[] } | null> {
+    if (!this.cache) return null;
+    try {
+      const [head, raw] = (await this.cache.eval(LIVE_REPLAY_SCRIPT, 2, liveReplayKey(tenantId), liveSeqKey(tenantId))) as [string, string[]];
+      const frames = raw.flatMap((entry) => {
+        try {
+          return [JSON.parse(entry) as ConsultationLiveFrame];
+        } catch {
+          return [];
+        }
+      });
+      return { head: Number(head) || 0, frames };
+    } catch (error) {
+      this.logger.warn({
+        message: 'Live replay buffer unreadable — asking the client to re-read',
+        tenantId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
+  }
+
   /** The sys-event fan-out: audit log + webhooks (`ResourceUpdated`, `data.action = 'lifecycle'`). */
   private broadcastLifecycle(event: LifecycleEvent): void {
     try {
@@ -268,6 +481,8 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
           event: event.type,
           status: event.status,
           processing: event.processing,
+          // TASK-1143 — a machine code, never free text; the timeline names why processing moved.
+          ...(event.processingReason ? { processingReason: event.processingReason } : {}),
           ...(event.closedReason ? { closedReason: event.closedReason } : {}),
           encounterSeq: event.encounterSeq,
           version: event.version,
@@ -298,17 +513,22 @@ export class ConsultationLifecycleEventPublisher extends BaseService {
     }
   }
 
-  private async pushFrame(consultationId: string, event: LifecycleEvent): Promise<void> {
+  private async pushFrame(consultationId: string, tenantId: string, event: LifecycleEvent): Promise<void> {
     try {
       await this.cache!.eval(
         PUBLISH_SCRIPT,
-        2,
+        4,
         replayKey(consultationId),
         seqKey(consultationId),
+        liveReplayKey(tenantId),
+        liveSeqKey(tenantId),
         JSON.stringify(event),
         -LIFECYCLE_REPLAY_SIZE,
         LIFECYCLE_BUFFER_TTL_SECONDS,
         lifecycleChannel(consultationId),
+        JSON.stringify(toLiveFrame(event)),
+        -CONSULTATION_LIVE_REPLAY_SIZE,
+        liveChannel(tenantId),
       );
     } catch (error) {
       this.logger.warn({

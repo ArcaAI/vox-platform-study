@@ -110,7 +110,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       throw new UnauthorizedException('Ticket authentication not allowed on this route');
     }
 
-    const resourceId = request?.params?.[scopeConfig.param];
+    const resourceId = scopeConfig.workingTenant ? stored.tenantId : request?.params?.[scopeConfig.param];
     if (!resourceId) {
       this.logger.warn({
         message: 'Stream-scope route is missing the required path param',

@@ -1,5 +1,6 @@
 import {
   AuthServiceModule,
+  ConsultationLiveAccessModule,
   EffectiveSettingsModule,
   FederatedAuthServiceModule,
   RegistrationServiceModule,
@@ -63,6 +64,8 @@ import { StreamTicketModule } from './stream-ticket.module';
     // `IWorkflowRunService.getRun` already 404s a foreign-tenant runId; reused here rather than
     // adding a second lookup path.
     WorkflowRunServiceModule,
+    // TASK-1143 — the live monitor's audience check, for the `consultation_live:` mint.
+    ConsultationLiveAccessModule,
     // Finding H-02 — the DNA generation queue, so the stream-ticket mint can
     // assert `dna_job:<jobId>` ownership from the job payload before issuing.
     BullModule.registerQueue({ name: JobQueue.GenerateDnaReport }),
