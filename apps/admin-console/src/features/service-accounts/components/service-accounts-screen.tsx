@@ -21,6 +21,9 @@ import { formatTtl } from './format-ttl';
 import { ServiceAccountDrawer } from './service-account-drawer';
 import { ServiceAccountFormDialog, SYSTEM_TENANT_ID } from './service-account-form-dialog';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const KEY_COLUMN_PINNING = { start: ['displayName'] };
+
 const MAX_SCOPE_BADGES = 2;
 
 function toSecret(result: ServiceAccountSecret, mode: ClientSecretResult['mode']): ClientSecretResult {
@@ -84,7 +87,7 @@ export function ServiceAccountsScreen() {
           {row.original.displayName}
         </Button>
       ),
-      size: 220,
+      size: 210,
     },
     {
       accessorKey: 'clientId',
@@ -178,6 +181,7 @@ export function ServiceAccountsScreen() {
         ) : (
           <VirtualizedDataGrid<ServiceAccount>
             aria-label="Service accounts"
+            defaultPinning={KEY_COLUMN_PINNING}
             columns={columns}
             data={rows}
             isLoading={isLoading}
@@ -190,7 +194,7 @@ export function ServiceAccountsScreen() {
               rowSelection: false,
               columnReorder: false,
               columnResize: false,
-              columnPinning: false,
+              columnPinning: true,
               columnVisibility: false,
             }}
             emptyState={

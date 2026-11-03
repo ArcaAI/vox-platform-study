@@ -515,6 +515,7 @@ function ManagementBody() {
       >
         <AdminDataGrid<WorkflowLineage>
           gridId="workflow-lineages"
+          keyColumnId="name"
           aria-label="Workflows"
           columns={columns}
           rows={rows}

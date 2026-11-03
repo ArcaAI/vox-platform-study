@@ -210,6 +210,7 @@ function ConsentBody() {
       >
         <AdminDataGrid<ConsentGrant>
           gridId="consent-grants"
+          keyColumnId="externalPatientId"
           aria-label="Patient consent grants"
           columns={columns}
           rows={rows}

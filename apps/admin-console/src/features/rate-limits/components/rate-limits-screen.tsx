@@ -30,6 +30,12 @@ import { RateLimitExplainPanel } from './rate-limit-explain-panel';
 import { RateLimitPlansPanel } from './rate-limit-plans-panel';
 import { RateLimitRulesPanel } from './rate-limit-rules-panel';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const TIER_KEY_PINNING = { start: ['tier'] };
+
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const ROUTE_KEY_PINNING = { start: ['routeId'] };
+
 const STATUS_OPTIONS = [
   { value: 'active', label: 'Active' },
   { value: 'paused', label: 'Paused' },
@@ -447,6 +453,7 @@ export function RateLimitsScreen() {
                   </div>
                   <VirtualizedDataGrid<RateLimitTierPolicy>
                     aria-label="Tier defaults"
+                    defaultPinning={TIER_KEY_PINNING}
                     columns={tierColumns}
                     data={policy.tiers}
                     getRowId={(tier) => tier.tier}
@@ -459,7 +466,7 @@ export function RateLimitsScreen() {
                       rowSelection: false,
                       columnReorder: false,
                       columnResize: false,
-                      columnPinning: false,
+                      columnPinning: true,
                       columnVisibility: false,
                     }}
                     emptyState={<EmptyState icon={IconRoute} title="No tiers reported" description="The gateway did not report any guard tiers." />}
@@ -493,6 +500,7 @@ export function RateLimitsScreen() {
                   </FilterBar>
                   <VirtualizedDataGrid<RateLimitRoutePolicy>
                     aria-label="Route overrides"
+                    defaultPinning={ROUTE_KEY_PINNING}
                     columns={routeColumns}
                     data={filteredRoutes}
                     getRowId={(route) => route.routeId}
@@ -505,7 +513,7 @@ export function RateLimitsScreen() {
                       rowSelection: false,
                       columnReorder: false,
                       columnResize: false,
-                      columnPinning: false,
+                      columnPinning: true,
                       columnVisibility: false,
                     }}
                     emptyState={

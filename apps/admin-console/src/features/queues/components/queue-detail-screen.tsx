@@ -376,6 +376,7 @@ export function QueueDetailScreen({ name }: { name: string }) {
       >
         <AdminDataGrid<JobSummary>
           gridId="queue-jobs"
+          keyColumnId="id"
           aria-label="Jobs"
           columns={columns}
           rows={items}
