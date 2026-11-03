@@ -133,22 +133,24 @@ function EffectiveEntitlementsCard({ tenantId }: { tenantId: string }) {
           </p>
         ) : null}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <h3 className="text-muted-foreground text-xs font-medium">Quantities</h3>
-          {data.quantities.length === 0 ? (
-            <p className="text-muted-foreground text-sm">{'\u2014'}</p>
-          ) : (
-            data.quantities.map((row) => <UsageRow key={row.key} row={row} />)
-          )}
-        </div>
-        <div className="flex flex-col gap-1">
-          <h3 className="text-muted-foreground text-xs font-medium">Meters (this period)</h3>
-          {data.meters.length === 0 ? (
-            <p className="text-muted-foreground text-sm">{'\u2014'}</p>
-          ) : (
-            data.meters.map((row) => <UsageRow key={row.key} row={row} />)
-          )}
+      <div className="@container">
+        <div className="grid gap-4 @2xl:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <h3 className="text-muted-foreground text-xs font-medium">Quantities</h3>
+            {data.quantities.length === 0 ? (
+              <p className="text-muted-foreground text-sm">{'\u2014'}</p>
+            ) : (
+              data.quantities.map((row) => <UsageRow key={row.key} row={row} />)
+            )}
+          </div>
+          <div className="flex flex-col gap-1">
+            <h3 className="text-muted-foreground text-xs font-medium">Meters (this period)</h3>
+            {data.meters.length === 0 ? (
+              <p className="text-muted-foreground text-sm">{'\u2014'}</p>
+            ) : (
+              data.meters.map((row) => <UsageRow key={row.key} row={row} />)
+            )}
+          </div>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">

@@ -439,8 +439,8 @@ function PlaygroundLlmBody() {
         }
       >
         <div className="flex flex-col gap-4">
-          {/* Board 50.5 — setup rail · prompt over output · inspector; one column below lg. */}
-          <TabsContent value="text" className="grid items-start gap-4 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,20rem)]">
+          {/* Board 50.5 — setup rail · prompt over output · inspector; one column below md. */}
+          <TabsContent value="text" className="grid items-start gap-4 md:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_minmax(0,20rem)]">
             <section aria-label="Setup" className="flex min-w-0 flex-col gap-4">
               <SetupRailCard
                 form={form}
@@ -470,7 +470,7 @@ function PlaygroundLlmBody() {
                 onReattach={stream.reopen}
               />
             </div>
-            <section aria-label="Inspector" className="flex min-w-0 flex-col gap-4 lg:col-span-2 xl:col-span-1">
+            <section aria-label="Inspector" className="flex min-w-0 flex-col gap-4 md:col-span-2 xl:col-span-1">
               <RequestSummaryStrip
                 providersLoading={providersQuery.isLoading}
                 pinned={pinned}

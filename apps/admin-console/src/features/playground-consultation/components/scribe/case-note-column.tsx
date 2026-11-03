@@ -410,12 +410,7 @@ function PreSummaryPanel({ preSummary, isRevisit = false }: { preSummary: PreSum
   const isBenign = noticeBadge !== undefined;
 
   return (
-    <section
-      aria-label={title}
-      data-testid="pre-summary-panel"
-      data-status={preSummary.status}
-      className="flex flex-col gap-2 rounded-md border p-3"
-    >
+    <section aria-label={title} data-testid="pre-summary-panel" data-status={preSummary.status} className="flex flex-col gap-2 rounded-md border p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-sm font-medium">
           <IconClipboardCheck aria-hidden className="size-4" />
@@ -618,7 +613,6 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
   // W2 — the SOAP block an autofill would insert. Empty when the live stream has no
   // sections, which is what hides the affordance entirely rather than offering a no-op.
   const autofillBlock = useMemo(() => formatSoapSections(live?.sections ?? []), [live]);
-
 
   const provenance = useMemo(() => {
     const meta = draft?.structuredData;
@@ -898,13 +892,15 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
               Vitals
               <span className="bg-ai/10 text-ai rounded px-1 text-xs font-medium">AI</span>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              {vitals.map((cell) => (
-                <div key={cell.label} className="bg-background rounded-lg border px-2.5 py-1.5">
-                  <div className="text-muted-foreground text-xs font-medium">{cell.label}</div>
-                  <div className="font-mono text-sm font-medium tabular-nums">{cell.value}</div>
-                </div>
-              ))}
+            <div className="@container">
+              <div className="grid grid-cols-2 gap-2 @sm:grid-cols-3">
+                {vitals.map((cell) => (
+                  <div key={cell.label} className="bg-background rounded-lg border px-2.5 py-1.5">
+                    <div className="text-muted-foreground text-xs font-medium">{cell.label}</div>
+                    <div className="font-mono text-sm font-medium tabular-nums">{cell.value}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         ) : null}
@@ -945,7 +941,6 @@ export function CaseNoteColumn(props: CaseNoteColumnProps) {
             </div>
           </div>
         ) : null}
-
       </div>
 
       {personalizationSlot}
