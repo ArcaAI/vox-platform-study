@@ -85,7 +85,7 @@ function StatsStrip({ current, isLoading }: { current: CurrentService[]; isLoadi
   const liveCount = current.filter((entry) => entry.liveness === 'live').length;
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
       <StatCard label="Platform version" value={platformVersion ?? '—'} isLoading={isLoading} />
       <StatCard label="Services live" value={isLoading ? null : `${liveCount}/${current.length}`} isLoading={isLoading} />
       <StatCard
@@ -281,7 +281,7 @@ export function ReleasesScreenSkeleton() {
         />
       }
       stats={
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           {Array.from({ length: 4 }, (_, index) => (
             <Skeleton key={index} className="h-20 w-full" />
           ))}

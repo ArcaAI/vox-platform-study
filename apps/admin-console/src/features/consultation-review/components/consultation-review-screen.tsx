@@ -72,19 +72,21 @@ export function ConsultationReviewScreen({ consultationId }: { consultationId: s
   if (reviewQuery.isPending) {
     return (
       <ScreenTemplate header={header} footer={footer}>
-        <div className="grid gap-4 @3xl:grid-cols-2" aria-hidden>
-          {[0, 1].map((i) => (
-            <Card key={i}>
-              <CardHeader className="pb-2">
-                <Skeleton className="h-4 w-32" />
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2">
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-5/6" />
-                <Skeleton className="h-4 w-3/4" />
-              </CardContent>
-            </Card>
-          ))}
+        <div className="@container">
+          <div className="grid gap-4 @3xl:grid-cols-2" aria-hidden>
+            {[0, 1].map((i) => (
+              <Card key={i}>
+                <CardHeader className="pb-2">
+                  <Skeleton className="h-4 w-32" />
+                </CardHeader>
+                <CardContent className="flex flex-col gap-2">
+                  <Skeleton className="h-4 w-full" />
+                  <Skeleton className="h-4 w-5/6" />
+                  <Skeleton className="h-4 w-3/4" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         </div>
       </ScreenTemplate>
     );
@@ -115,86 +117,84 @@ export function ConsultationReviewScreen({ consultationId }: { consultationId: s
 
   return (
     <ScreenTemplate header={header} footer={footer}>
-      <div className="grid gap-4 @3xl:grid-cols-2">
-        {/* Claims */}
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Claims ({review.claims.length})</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-1">
-            {review.claims.map((claim) => {
-              const grounded = hasSegmentProvenance(claim.evidence);
-              const isSelected = claim.id === selectedClaimId;
-              return (
-                <Button
-                  key={claim.id}
-                  variant={isSelected ? 'secondary' : 'ghost'}
-                  aria-pressed={isSelected}
-                  className="h-auto w-full justify-start whitespace-normal py-2 text-left"
-                  onClick={() => setSelectedClaimId(isSelected ? null : claim.id)}
-                >
-                  <span className="flex flex-col gap-1">
-                    <span className="text-sm">{claim.text}</span>
-                    <span className="flex flex-wrap items-center gap-1">
-                      {/* Never colour alone — the label states the state. */}
-                      <Badge variant={grounded ? 'secondary' : 'destructive'} className="text-xs">
-                        {grounded ? 'Evidence linked' : 'No source'}
-                      </Badge>
-                      {typeof claim.confidence === 'number' ? (
-                        <span className="text-muted-foreground font-mono text-xs">confidence {claim.confidence.toFixed(2)}</span>
-                      ) : null}
+      <div className="@container">
+        <div className="grid gap-4 @3xl:grid-cols-2">
+          {/* Claims */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">Claims ({review.claims.length})</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-1">
+              {review.claims.map((claim) => {
+                const grounded = hasSegmentProvenance(claim.evidence);
+                const isSelected = claim.id === selectedClaimId;
+                return (
+                  <Button
+                    key={claim.id}
+                    variant={isSelected ? 'secondary' : 'ghost'}
+                    aria-pressed={isSelected}
+                    className="h-auto w-full justify-start whitespace-normal py-2 text-left"
+                    onClick={() => setSelectedClaimId(isSelected ? null : claim.id)}
+                  >
+                    <span className="flex flex-col gap-1">
+                      <span className="text-sm">{claim.text}</span>
+                      <span className="flex flex-wrap items-center gap-1">
+                        {/* Never colour alone — the label states the state. */}
+                        <Badge variant={grounded ? 'secondary' : 'destructive'} className="text-xs">
+                          {grounded ? 'Evidence linked' : 'No source'}
+                        </Badge>
+                        {typeof claim.confidence === 'number' ? (
+                          <span className="text-muted-foreground font-mono text-xs">confidence {claim.confidence.toFixed(2)}</span>
+                        ) : null}
+                      </span>
                     </span>
-                  </span>
-                </Button>
-              );
-            })}
-          </CardContent>
-        </Card>
+                  </Button>
+                );
+              })}
+            </CardContent>
+          </Card>
 
-        {/* Transcript with evidence highlighting */}
-        <Card data-testid="transcript-pane">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Transcript evidence</CardTitle>
-            <p className="text-muted-foreground text-xs">
-              {selectedClaim
-                ? selectedGrounded
-                  ? 'Highlighted spans are the transcript this claim cites.'
-                  : 'This claim cites no resolved transcript source.'
-                : 'Select a claim to see the transcript it cites.'}
-            </p>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            {selectedClaim && !selectedGrounded ? (
-              // The load-bearing warning: absent provenance must never
-              // read as "no evidence needed".
-              <p role="alert" className="text-destructive flex items-start gap-2 text-xs">
-                <IconAlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                No transcript source resolved for this claim — it could not be traced back to what was said.
+          {/* Transcript with evidence highlighting */}
+          <Card data-testid="transcript-pane">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">Transcript evidence</CardTitle>
+              <p className="text-muted-foreground text-xs">
+                {selectedClaim
+                  ? selectedGrounded
+                    ? 'Highlighted spans are the transcript this claim cites.'
+                    : 'This claim cites no resolved transcript source.'
+                  : 'Select a claim to see the transcript it cites.'}
               </p>
-            ) : null}
-
-            {review.transcripts.map((transcript) => (
-              <div key={transcript.contextItemId} className="flex flex-col gap-1">
-                {transcript.label ? <span className="text-muted-foreground text-xs font-medium">{transcript.label}</span> : null}
-                <p className="text-sm leading-relaxed">
-                  {buildTranscriptHighlights(transcript.text, selectedSpans).map((segment, index) =>
-                    segment.highlighted ? (
-                      <mark
-                        key={index}
-                        data-highlight="true"
-                        className="bg-warning/20 dark:bg-warning/25 text-foreground rounded-sm px-0.5"
-                      >
-                        {segment.text}
-                      </mark>
-                    ) : (
-                      <span key={index}>{segment.text}</span>
-                    ),
-                  )}
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              {selectedClaim && !selectedGrounded ? (
+                // The load-bearing warning: absent provenance must never
+                // read as "no evidence needed".
+                <p role="alert" className="text-destructive flex items-start gap-2 text-xs">
+                  <IconAlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                  No transcript source resolved for this claim — it could not be traced back to what was said.
                 </p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+              ) : null}
+
+              {review.transcripts.map((transcript) => (
+                <div key={transcript.contextItemId} className="flex flex-col gap-1">
+                  {transcript.label ? <span className="text-muted-foreground text-xs font-medium">{transcript.label}</span> : null}
+                  <p className="text-sm leading-relaxed">
+                    {buildTranscriptHighlights(transcript.text, selectedSpans).map((segment, index) =>
+                      segment.highlighted ? (
+                        <mark key={index} data-highlight="true" className="bg-warning/20 dark:bg-warning/25 text-foreground rounded-sm px-0.5">
+                          {segment.text}
+                        </mark>
+                      ) : (
+                        <span key={index}>{segment.text}</span>
+                      ),
+                    )}
+                  </p>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </ScreenTemplate>
   );
