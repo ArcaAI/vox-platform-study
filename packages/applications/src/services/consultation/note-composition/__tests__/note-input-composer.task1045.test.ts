@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ContextItemType } from '@arcaai/domains';
@@ -982,12 +983,46 @@ describe('HarnessInternalService — assemble / composeNotePlan / getNotePlan th
       strategy: 'single_pass',
       callCount: 1,
       promptTokens: plan.calls[0].promptTokens,
+      encounters: plan.sources.encounters.map(({ seq, segmentCount, rendered }) => ({ seq, segmentCount, rendered })),
     });
     expect(composer.compose.mock.calls[0][0]).toMatchObject({ waitForLedgers: true, cache: true, model: 'lms-gemma-4-e2b-it-qat' });
     expect('documentTemplateSlug' in composer.compose.mock.calls[0][0]).toBe(false);
 
     await service.composeNotePlan('c1', { tenantId: 't1' }, { documentTemplateSlug: 'arcaai-bren-soap-new-visit' });
     expect(composer.compose.mock.calls[1][0]).toMatchObject({ documentTemplateSlug: 'arcaai-bren-soap-new-visit' });
+  });
+
+  describe('the plan’s encounter sources (ALaaS#440: QC proves which encounters fed a note)', () => {
+    const SOURCES = [
+      { seq: 1, visitType: 'NEW', segmentCount: 20, ledgerItemId: 'ledger-1', ledgerVersion: 3, rendered: 'ledger_cited' },
+      { seq: 2, visitType: 'FOLLOW_UP', segmentCount: 32, rendered: 'verbatim' },
+      { seq: 3, visitType: 'FOLLOW_UP', segmentCount: 0, rendered: 'verbatim' },
+    ];
+    const LOGGED = [
+      { seq: 1, segmentCount: 20, rendered: 'ledger_cited' },
+      { seq: 2, segmentCount: 32, rendered: 'verbatim' },
+      { seq: 3, segmentCount: 0, rendered: 'verbatim' },
+    ];
+
+    async function withSources(recipe?: unknown) {
+      const built = await harness({ recipe });
+      built.plan.sources.encounters = SOURCES as never;
+      return built;
+    }
+
+    it('composeNotePlan summarises every encounter as seq, segment count and rendering, nothing else', async () => {
+      const { service } = await withSources();
+      const summary = await service.composeNotePlan('c1', { tenantId: 't1' });
+      expect(summary.encounters).toEqual(LOGGED);
+    });
+
+    it('a plan recomposed on a cache miss names its encounters on the warning', async () => {
+      const { service } = await withSources({ consultationId: 'c1', tenantId: 't1', mode: 'final', sectionKeys: [], model: null });
+      const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      await service.getNotePlan('c1', 'plan-x', 't1');
+      expect(warn).toHaveBeenCalledWith(expect.objectContaining({ planId: 'plan-x', encounters: LOGGED }));
+      warn.mockRestore();
+    });
   });
 
   it('getNotePlan answers from the cache, recomposes a miss under the same id from its recipe, and hides another consultation’s plan', async () => {

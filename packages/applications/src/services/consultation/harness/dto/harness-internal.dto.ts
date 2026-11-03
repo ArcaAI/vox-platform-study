@@ -14,7 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import type { NotePlanRef } from '../../note-composition/note-plan.types';
+import type { NoteEncounterLogEntry, NotePlanRef } from '../../note-composition/note-plan.types';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 /**
@@ -240,6 +240,8 @@ export interface HarnessNotePlanSummary {
   strategy: string;
   callCount: number;
   promptTokens: number;
+  /** The plan's encounter sources, so a composition log can name what fed the prompt. */
+  encounters: NoteEncounterLogEntry[];
 }
 
 // ---------------------------------------------------------------------------

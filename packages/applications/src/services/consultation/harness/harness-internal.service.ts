@@ -109,6 +109,8 @@ import {
   NOTE_INPUT_EXCEEDS_CONTEXT,
   coverageResultV1Schema,
   type CoverageResultV1,
+  type NoteEncounterLogEntry,
+  type NoteEncounterSource,
   type NotePlanEnvelope,
   type NotePlanMode,
   type NotePlanV1,
@@ -1850,6 +1852,7 @@ export class HarnessInternalService extends BaseService {
         strategy: plan.budget.strategy,
         callCount: plan.calls.length,
         promptTokens: Math.max(...plan.calls.map((call) => call.promptTokens)),
+        encounters: encounterLogEntries(plan.sources.encounters),
       };
     });
   }
@@ -1901,6 +1904,7 @@ export class HarnessInternalService extends BaseService {
         planId,
         recipeFound: recipe !== null,
         strategy: envelope.plan.budget.strategy,
+        encounters: encounterLogEntries(envelope.plan.sources.encounters),
       });
       return envelope;
     });
@@ -3930,6 +3934,10 @@ export class HarnessInternalService extends BaseService {
 }
 
 /** The prompt params with a composed note plan's blocks as the user message. */
+function encounterLogEntries(encounters: readonly NoteEncounterSource[]): NoteEncounterLogEntry[] {
+  return encounters.map(({ seq, segmentCount, rendered }) => ({ seq, segmentCount, rendered }));
+}
+
 function withNoteInputs(params: PromptAssemblyParams, plan: Pick<NotePlanV1, 'blocks'>): PromptAssemblyParams {
   return { ...params, noteInputBlocks: plan.blocks.map(({ key, label, content }) => ({ key, label, content })) };
 }
