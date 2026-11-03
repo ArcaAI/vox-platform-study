@@ -27,6 +27,9 @@ import { PlanEditDialog } from './plan-edit-dialog';
 import { PLAN_LABELS, planSummary, providerQuotaSummary } from './plan-meta';
 import { TenantOverridePanel } from './tenant-override-panel';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const KEY_COLUMN_PINNING = { start: ['plan'] };
+
 /** Platform-wide enforcement kill-switch — disabling requires a confirm. */
 function EnforcementCard() {
   const { data, isLoading, error, refetch } = useEnforcementEnabled();
@@ -165,6 +168,7 @@ function PlansTab() {
     <>
       <VirtualizedDataGrid<PlanEntitlement>
         aria-label="Plan entitlements"
+        defaultPinning={KEY_COLUMN_PINNING}
         columns={columns}
         data={plans}
         getRowId={(row) => row.id}

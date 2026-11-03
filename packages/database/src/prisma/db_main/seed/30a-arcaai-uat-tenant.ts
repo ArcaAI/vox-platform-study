@@ -16,7 +16,7 @@ import * as bcryptjs from 'bcryptjs';
 import type { CorePrismaClient } from '../../../client';
 import { TenantPlan } from '../../../generated/core-prisma-client/client.js';
 import { getNodeEnv } from '../../../env';
-import { SEED_CUSTOMER_TENANT_IDS, SYSTEM_USER_ID } from './00-constants';
+import { SEED_CUSTOMER_TENANT_IDS, SYSTEM_TENANT_ID, SYSTEM_USER_ID } from './00-constants';
 import { TENANT_FRONTEND_CONFIGS } from './05-tenant';
 import { seedTenantBucket } from './05a-tenant-bucket';
 import { ARCAAI_UAT_DEPARTMENTS, ARCAAI_UAT_TENANT } from './30-arcaai-uat-tenant.generated';
@@ -154,7 +154,8 @@ export const seedArcaaiUatIdentities = async (client: CorePrismaClient): Promise
   console.log('Seeding ArcaAI UAT identities...');
   const tenantId = ARCAAI_UAT_TENANT.id;
 
-  const roles = await client.role.findMany();
+  // Pinned, as in 03-role.ts: the seed client is unscoped and a customer may hold a role of the same name.
+  const roles = await client.role.findMany({ where: { tenantId: SYSTEM_TENANT_ID, resourceStatus: { not: 'DELETED' } } });
   const roleMap = new Map(roles.map((r) => [r.name, r]));
   // Same password fallback as 91-user.ts: every seeded user starts on the documented demo password.
   const defaultPassword = await bcryptjs.hash('password123', 10);

@@ -94,3 +94,10 @@ def test_the_pass_returns_flags_and_has_no_way_to_edit_the_note() -> None:
     assert note == before
     assert isinstance(result, list)
     assert all(isinstance(flag, dict) for flag in result)
+
+
+def test_a_citation_range_is_expanded_only_up_to_the_coverage_cap() -> None:
+    from harness.services.note_plan.critical_term_flags import _labels
+
+    assert _labels("S1-S3") == ["S1", "S2", "S3"]
+    assert _labels("S1-S999999999") == []

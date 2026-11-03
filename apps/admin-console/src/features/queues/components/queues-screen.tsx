@@ -19,6 +19,9 @@ import type { QueueStats } from '../api/types';
 import { CleanQueueDialog } from './clean-queue-dialog';
 import { PauseResumeDialog } from './pause-resume-dialog';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const KEY_COLUMN_PINNING = { start: ['name'] };
+
 const QUEUE_STATUS_OPTIONS: FilterOption[] = [
   { value: 'running', label: 'Running' },
   { value: 'paused', label: 'Paused' },
@@ -83,7 +86,7 @@ export function QueuesScreen() {
         header: 'Queue',
         meta: { label: 'Queue' },
         cell: ({ row }) => <span className="font-mono text-xs">{row.original.name}</span>,
-        size: 220,
+        size: 210,
         minSize: 160,
       },
       {
@@ -191,6 +194,7 @@ export function QueuesScreen() {
       >
         <VirtualizedDataGrid<QueueStats>
           aria-label="Queues"
+          defaultPinning={KEY_COLUMN_PINNING}
           columns={columns}
           data={queues}
           getRowId={(row) => row.name}

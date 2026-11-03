@@ -299,6 +299,19 @@ else
             teardown
             exit 1
         fi
+        # Both gateways clean and compile into the same apps/api/dist. Started together,
+        # one deletes files the other is loading, so the second waits for the first.
+        api_deadline=$(( SECONDS + READY_TIMEOUT ))
+        until [ "$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 2 --max-time 5 \
+            "http://localhost:$(port_for api)$(health_path_for api)" 2>/dev/null)" = "200" ]; do
+            if [ "$SECONDS" -ge "$api_deadline" ]; then
+                echo -e "${RED}  api never became healthy; not starting the isolated gateway.${NC}" >&2
+                tail -n 20 "$LOG_DIR/api.log" >&2 || true
+                teardown
+                exit 1
+            fi
+            sleep 3
+        done
         log="$LOG_DIR/api-isolated.log"
         : > "$log"
         "$SCRIPT_DIR/start-test-app.sh" api --isolated >>"$log" 2>&1 &

@@ -21,6 +21,9 @@ import { useAllowedOriginPosture, useDeleteAllowedOrigin, useAllowedOrigins } fr
 import type { TenantAllowedOrigin } from '../api';
 import { AllowedOriginFormDialog } from './allowed-origin-form-dialog';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const KEY_COLUMN_PINNING = { start: ['origin'] };
+
 const STATUS_OPTIONS: FilterOption[] = [
   { value: 'ENABLED', label: RESOURCE_STATUS_META.ENABLED.label },
   { value: 'DISABLED', label: RESOURCE_STATUS_META.DISABLED.label },
@@ -207,6 +210,7 @@ function AllowedOriginsBody() {
       >
         <VirtualizedDataGrid<TenantAllowedOrigin>
           aria-label="Allowed origins"
+          defaultPinning={KEY_COLUMN_PINNING}
           columns={columns}
           data={rows}
           getRowId={(row) => row.id}

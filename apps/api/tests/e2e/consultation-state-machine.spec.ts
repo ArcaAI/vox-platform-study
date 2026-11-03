@@ -403,15 +403,16 @@ test.describe('gate SLA TIMED_OUT path (RUN_FULL, service-token)', () => {
     expect(escalateRes.status(), 'authenticated terminal escalation must succeed').toBeLessThan(300);
 
     const after = await getConsultation(request, doctorToken, consultationId);
-    // Visibly unsigned: TIMED_OUT, never SIGNED — "the clock never signs".
-    expect(after.status).toBe('TIMED_OUT');
+    // An abandoned gate stays open for the clinician (`recordEscalation`): AWAITING_REVIEW, which
+    // this legacy-vocabulary read projects as PENDING_REVIEW. TIMED_OUT belongs to the TASK-972 sweep.
+    expect(after.status).toBe('PENDING_REVIEW');
     expect(after.status).not.toBe('SIGNED');
   });
 
   // ── Case 6: TIMED_OUT -> SIGNED still commits (a human can still rescue it) ──
   test('case 6: a clinician can still sign a TIMED_OUT consultation', async ({ request }) => {
     const timedOut = await getConsultation(request, doctorToken, consultationId);
-    expect(timedOut.status, 'precondition: must already be TIMED_OUT from case 5').toBe('TIMED_OUT');
+    expect(timedOut.status, 'precondition: still awaiting review after case 5').toBe('PENDING_REVIEW');
 
     const summariesRes = await request.get(`/api/v1/consultations/${consultationId}/summary`, { headers: bearer(doctorToken) });
     expect(summariesRes.status()).toBe(200);

@@ -61,6 +61,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+
+# A settings default may read this machine's cache root; the manifest records the
+# portable default. Set empty, not removed, so an env file cannot supply it either.
+os.environ["HF_HOME"] = ""
 MANIFEST = ROOT / "scripts" / "generated" / "python-env-surface.json"
 
 #: The shape of a CLOSED env path: a `validation_alias` pointed at a name nothing

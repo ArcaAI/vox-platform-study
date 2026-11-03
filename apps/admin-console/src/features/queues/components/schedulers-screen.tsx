@@ -21,6 +21,9 @@ import type { SchedulerInfo } from '../api/types';
 import { EditCronDialog } from './edit-cron-dialog';
 import { toastRequestError } from './toasts';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const KEY_COLUMN_PINNING = { start: ['name'] };
+
 const TYPE_FILTERS = ['cron', 'interval', 'timeout'] as const;
 
 const STATUS_OPTIONS: FilterOption[] = [
@@ -94,7 +97,7 @@ export function SchedulersScreen() {
         header: 'Schedule',
         meta: { label: 'Schedule' },
         cell: ({ row }) => <span className="font-mono text-xs">{row.original.name}</span>,
-        size: 220,
+        size: 210,
         minSize: 160,
       },
       {
@@ -210,6 +213,7 @@ export function SchedulersScreen() {
       >
         <VirtualizedDataGrid<SchedulerInfo>
           aria-label="Schedulers"
+          defaultPinning={KEY_COLUMN_PINNING}
           columns={columns}
           data={schedulers}
           getRowId={(row) => row.name}

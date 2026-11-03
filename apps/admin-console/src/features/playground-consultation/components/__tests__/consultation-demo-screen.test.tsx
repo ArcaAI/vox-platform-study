@@ -13,7 +13,7 @@ import type { ReactNode } from 'react';
 import { axe } from 'vitest-axe';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithProviders } from '@/test/render';
-import { ConsultationDemoScreen } from '../consultation-demo-screen';
+import { ConsultationDemoScreen, ConsultationDemoSkeleton } from '../consultation-demo-screen';
 
 // The frame's identity chip (PersonaControl) refreshes the router on a persona switch.
 vi.mock('next/navigation', () => ({
@@ -762,5 +762,239 @@ describe('ConsultationDemoScreen — department-aware open and template choice (
     await waitFor(() => expect(calls.some((call) => call.url === '/api/hope/consultations/c-1/summary/async')).toBe(true));
     expect(calls.find((call) => call.url === '/api/hope/consultations/c-1/summary/async')?.body).toEqual({ documentTemplateSlug: 'surg_soap' });
     await waitFor(() => expect((screen.getByLabelText('Note template') as HTMLSelectElement).value).toBe('__auto__'));
+  });
+});
+
+/**
+ * TASK-1142 AC-7 (OD-5): below `md` one column shows at a time behind `Tabs`; from `md` the resizable
+ * group is unchanged. The capture session must survive both a tab switch and a rotation across `md`.
+ * The REAL `useViewportTier` runs over a `matchMedia` double so the boundary crossing is the real path.
+ */
+describe('ConsultationDemoScreen, single-column tabs below md (TASK-1142 AC-7)', () => {
+  const COLUMN_NAMES = ['Consultations', 'Live session', 'Case note', 'Needs attention'];
+
+  function stubViewport(initialWidth: number) {
+    let width = initialWidth;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal('matchMedia', (query: string) => {
+      const min = Number(/min-width:\s*(\d+)/.exec(query)?.[1] ?? 0);
+      return {
+        get matches() {
+          return width >= min;
+        },
+        media: query,
+        onchange: null,
+        addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+      };
+    });
+    return {
+      resize(next: number) {
+        width = next;
+        act(() => listeners.forEach((listener) => listener()));
+      },
+    };
+  }
+
+  /** Every SSE stream the workspace opens; none may be closed by a layout change. */
+  class TrackedEventSource {
+    static instances: TrackedEventSource[] = [];
+    closed = false;
+    onopen: (() => void) | null = null;
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    onerror: (() => void) | null = null;
+    constructor(readonly url: string) {
+      TrackedEventSource.instances.push(this);
+    }
+    addEventListener(): void {}
+    removeEventListener(): void {}
+    close(): void {
+      this.closed = true;
+    }
+  }
+
+  function stubRecordingFetch() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const path = new URL(String(input), 'http://test.local').pathname;
+        if (path === '/api/auth/session') return Response.json(session());
+        if (path === '/api/hope/admin/consent-grants')
+          return Response.json({ data: [activeDocumentationGrant('P-448')], count: 1, page: 1, limit: 50 });
+        if (path === '/api/auth/stream-ticket') {
+          return Response.json({ ticket: 't', expiresAt: Date.now() + 30_000, scope: JSON.parse(String(init?.body)).scope });
+        }
+        if (path === '/api/hope/consultations/c-1/documents/sections') return Response.json([]);
+        return personalizationResponse(path) ?? Response.json({}, { status: 404 });
+      }),
+    );
+  }
+
+  /** Radix activates a tab on mouse down. */
+  function selectTab(name: RegExp) {
+    fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
+  }
+
+  /** All four column sections, including those in hidden panels. */
+  function columnNodes(): HTMLElement[] {
+    return COLUMN_NAMES.map((name) => screen.getByRole('region', { name, hidden: true }));
+  }
+
+  /** Puts the workspace mid-recording: consultation selected, streams open, capture running. */
+  async function startRecordingSession() {
+    vi.stubGlobal('EventSource', TrackedEventSource);
+    TrackedEventSource.instances = [];
+    sdk.arca.audio.isCapturing = true;
+    sdk.arca.session.load = vi.fn(async (id: string) => ({ id, patientId: 'P-448', status: 'RECORDING', createdAt: '2026-07-06T14:02:00.000Z' }));
+    stubRecordingFetch();
+    renderWithProviders(<ConsultationDemoScreen />);
+    await openConsultation();
+    await waitFor(() => expect(TrackedEventSource.instances.some((source) => source.url.includes('harness-progress'))).toBe(true));
+    await waitFor(() => expect(sdk.liveSummary.start).toHaveBeenCalled());
+    sdk.liveSummary.stop.mockClear();
+    return TrackedEventSource.instances.length;
+  }
+
+  function expectSessionIntact(openStreams: number) {
+    expect(sdk.arca.audio.stop).not.toHaveBeenCalled();
+    expect(sdk.liveSummary.stop).not.toHaveBeenCalled();
+    expect(TrackedEventSource.instances.filter((source) => source.closed)).toHaveLength(0);
+    expect(TrackedEventSource.instances).toHaveLength(openStreams);
+  }
+
+  it.each([320, 390, 767])('at %ipx shows one column behind line tabs, starting on Consultations', async (width) => {
+    stubViewport(width);
+    stubFetch();
+    renderWithProviders(<ConsultationDemoScreen />);
+
+    expect(await screen.findByRole('region', { name: 'Consultations' })).toBeTruthy();
+    expect(screen.getByRole('tablist').getAttribute('data-variant')).toBe('line');
+    expect(screen.getByRole('tablist').className).toContain('pointer-coarse:h-11');
+    expect(screen.getAllByRole('tab')).toHaveLength(4);
+    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Consultations');
+    expect(document.querySelector('[data-slot="resizable-panel-group"]')).toBeNull();
+    expect(screen.queryByRole('separator')).toBeNull();
+    for (const name of COLUMN_NAMES.slice(1)) expect(screen.queryByRole('region', { name })).toBeNull();
+  });
+
+  it.each([768, 1024, 1440])('at %ipx keeps the resizable columns and renders no tabs', async (width) => {
+    stubViewport(width);
+    stubFetch();
+    renderWithProviders(<ConsultationDemoScreen />);
+
+    await screen.findByRole('region', { name: 'Consultations' });
+    for (const name of COLUMN_NAMES) expect(screen.getByRole('region', { name })).toBeTruthy();
+    expect(document.querySelector('[data-slot="resizable-panel-group"]')).not.toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('tabpanel')).toBeNull();
+    expect(screen.getAllByRole('separator')).toHaveLength(3);
+  });
+
+  it('switching tabs keeps every column mounted and hides the inactive panels', async () => {
+    stubViewport(390);
+    stubFetch();
+    renderWithProviders(<ConsultationDemoScreen />);
+    await screen.findByRole('region', { name: 'Consultations' });
+    const before = columnNodes();
+
+    selectTab(/^live$/i);
+
+    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Live');
+    expect(screen.getByRole('region', { name: 'Live session' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Consultations' })).toBeNull();
+    // Same DOM nodes: nothing unmounted or remounted.
+    columnNodes().forEach((node, index) => expect(node).toBe(before[index]));
+    // A `hidden` panel is display:none, so nothing inside it can take focus.
+    const panels = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="tabs-content"]'));
+    expect(panels).toHaveLength(4);
+    expect(panels.filter((panel) => panel.hidden)).toHaveLength(3);
+    expect(panels.find((panel) => !panel.hidden)?.contains(before[1])).toBe(true);
+  });
+
+  it('keeps a half-typed open form across a tab switch', async () => {
+    stubViewport(390);
+    stubFetch();
+    renderWithProviders(<ConsultationDemoScreen />);
+    await screen.findByRole('region', { name: 'Consultations' });
+    fireEvent.click(screen.getByRole('button', { name: /^new$/i }));
+    fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-500' } });
+
+    selectTab(/^note$/i);
+    selectTab(/^consultations$/i);
+
+    expect((screen.getByLabelText(/patient id/i) as HTMLInputElement).value).toBe('P-500');
+  });
+
+  it('a running session survives every tab switch', async () => {
+    stubViewport(390);
+    const openStreams = await startRecordingSession();
+    const before = columnNodes();
+
+    for (const tab of [/^live$/i, /^note$/i, /^attention$/i, /^consultations$/i]) selectTab(tab);
+
+    expectSessionIntact(openStreams);
+    columnNodes().forEach((node, index) => expect(node).toBe(before[index]));
+  });
+
+  it('a running session and its column state survive crossing md in both directions', async () => {
+    const viewport = stubViewport(390);
+    const openStreams = await startRecordingSession();
+    fireEvent.click(screen.getByRole('button', { name: /^new$/i }));
+    fireEvent.change(screen.getByLabelText(/patient id/i), { target: { value: 'P-501' } });
+    const before = columnNodes();
+
+    viewport.resize(844);
+
+    expect(document.querySelector('[data-slot="resizable-panel-group"]')).not.toBeNull();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    // The very same column DOM moved into the resizable panels.
+    COLUMN_NAMES.forEach((name, index) => expect(screen.getByRole('region', { name })).toBe(before[index]));
+    expect((screen.getByLabelText(/patient id/i) as HTMLInputElement).value).toBe('P-501');
+    expectSessionIntact(openStreams);
+
+    viewport.resize(390);
+
+    expect(document.querySelector('[data-slot="resizable-panel-group"]')).toBeNull();
+    expect(screen.getByRole('tablist')).toBeTruthy();
+    columnNodes().forEach((node, index) => expect(node).toBe(before[index]));
+    expect((screen.getByLabelText(/patient id/i) as HTMLInputElement).value).toBe('P-501');
+    expectSessionIntact(openStreams);
+  });
+
+  it('never rewrites the stored column layout from a phone', async () => {
+    const stored = [10, 40, 30, 20];
+    sdk.userSettings.list = vi.fn(async () => [
+      { namespace: 'ui.consultation-playground', key: 'columns', value: JSON.stringify({ v: 1, sizes: stored }) },
+    ]);
+    const viewport = stubViewport(390);
+    stubFetch();
+    renderWithProviders(<ConsultationDemoScreen />);
+    await screen.findByRole('region', { name: 'Consultations' });
+
+    selectTab(/^live$/i);
+    viewport.resize(1024);
+    await screen.findByRole('region', { name: 'Consultations' });
+    viewport.resize(390);
+
+    expect(sdk.userSettings.updateByKey).not.toHaveBeenCalled();
+  });
+
+  it('has no axe violations in the phone layout', async () => {
+    stubViewport(390);
+    stubFetch();
+    const { container } = renderWithProviders(<ConsultationDemoScreen />);
+    await screen.findByRole('region', { name: 'Consultations' });
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('the route skeleton shows a single column below md and all four from md', () => {
+    const { container } = renderWithProviders(<ConsultationDemoSkeleton />);
+    const columns = Array.from(container.querySelectorAll<HTMLElement>('[data-slot="scribe-skeleton-column"]'));
+
+    expect(columns).toHaveLength(4);
+    expect(columns[0].className).not.toContain('max-md:hidden');
+    for (const column of columns.slice(1)) expect(column.className).toContain('max-md:hidden');
+    expect(columns[0].parentElement?.className).toContain('max-md:grid-cols-1');
   });
 });

@@ -1,4 +1,4 @@
-import { ForbiddenException, Inject, Injectable, Optional } from '@nestjs/common';
+import { ForbiddenException, NotFoundException, Inject, Injectable, Optional } from '@nestjs/common';
 import { ClsService } from 'nestjs-cls';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
@@ -308,12 +308,24 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
    * missing/unknown role is left for the downstream create/FK path to reject.
    */
   private async assertAssignableRoleTier(roleId: string): Promise<void> {
+    await this.assertRoleVisibleToCaller(roleId);
     if (await this.isSuperAdminRole(roleId)) {
       throw new ForbiddenException('Only a SUPER_ADMIN may assign the SUPER_ADMIN role');
     }
     const reaching = await rolesReachingPlatformOnlyPolicy(this.databaseService.baseClient, [roleId]);
     if (reaching.has(roleId)) {
       throw new ForbiddenException('Only a SUPER_ADMIN may assign a role that reaches a platform-only policy');
+    }
+  }
+
+  /** A role is a built-in (SYSTEM) or the caller's own; another tenant's custom role reads as absent. */
+  private async assertRoleVisibleToCaller(roleId: string): Promise<void> {
+    const role = (await this.databaseService.baseClient.role.findUnique({
+      where: { id: roleId },
+      select: { tenantId: true },
+    })) as { tenantId?: string } | null;
+    if (role?.tenantId && role.tenantId !== SYSTEM_TENANT_ID && role.tenantId !== this.tenantId) {
+      throw new NotFoundException('Role not found');
     }
   }
 
@@ -356,7 +368,7 @@ export class UserRoleAssignmentService extends BaseService implements IUserRoleA
     }
     const tenantIds = await this.findActiveTenantIdsForUser(userId);
     if (tenantIds.length > 0 && !tenantIds.includes(callerTenantId)) {
-      throw new ForbiddenException('Cannot assign roles to a user outside your tenant');
+      throw new NotFoundException('User not found');
     }
   }
 

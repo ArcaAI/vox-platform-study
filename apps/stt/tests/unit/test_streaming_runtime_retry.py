@@ -315,3 +315,17 @@ class TestLifespanWiring:
             async with lifespan(app):
                 assert app.state.streaming_init_retry_task is None
             retry.assert_not_called()
+
+
+async def test_a_manager_whose_start_failed_is_stopped_before_the_error_propagates() -> None:
+    """A failed start must leave no heartbeat task or registered worker behind for the next retry."""
+    manager = MagicMock()
+    manager.start = AsyncMock(side_effect=ConnectionError("redis flap"))
+    manager.stop = AsyncMock()
+    with (
+        patch.object(rt, "SessionManager", return_value=manager, create=True),
+        patch("stt.streaming.session_manager.SessionManager", return_value=manager, create=True),
+    ):
+        with pytest.raises(ConnectionError):
+            await rt._build_session_manager()
+    manager.stop.assert_awaited_once()

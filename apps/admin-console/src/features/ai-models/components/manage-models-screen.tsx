@@ -460,6 +460,7 @@ export function ManageModelsScreen() {
       >
         <AdminDataGrid<AiModel>
           gridId="ai-models"
+          keyColumnId="name"
           aria-label="AI models"
           columns={columns}
           rows={rows}

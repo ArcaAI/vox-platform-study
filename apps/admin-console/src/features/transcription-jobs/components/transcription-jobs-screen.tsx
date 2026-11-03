@@ -24,6 +24,9 @@ import { JOB_TYPE_LABELS, JobKindBadge, TranscriptionJobDetailDrawer } from './j
 import { JOB_STATUS_META, TranscriptionJobStatusBadge } from './job-status-badge';
 import { JobStreamCard } from './job-stream-panel';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const KEY_COLUMN_PINNING = { start: ['id'] };
+
 const JOB_STATUSES = ['QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED', 'CANCELLED', 'DEAD'] as const;
 
 const STATUS_OPTIONS: FilterOption[] = JOB_STATUSES.map((status) => ({ value: status, label: JOB_STATUS_META[status].label }));
@@ -244,7 +247,7 @@ function TranscriptionJobsBody() {
         />
       }
       stats={
-        <section aria-label="Job status counts" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <section aria-label="Job status counts" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           <StatCard label="Queued" value={stats ? formatNumber(stats.queued) : null} accent="default" isLoading={statsLoading} />
           <StatCard label="Running" value={stats ? formatNumber(stats.processing) : null} accent="primary" isLoading={statsLoading} />
           <StatCard label="Completed" value={stats ? formatNumber(stats.completed) : null} accent="success" isLoading={statsLoading} />
@@ -269,6 +272,7 @@ function TranscriptionJobsBody() {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <VirtualizedDataGrid<TranscriptionJob>
           aria-label="Transcription jobs"
+          defaultPinning={KEY_COLUMN_PINNING}
           columns={columns}
           data={rows}
           getRowId={(row) => row.id}

@@ -346,7 +346,7 @@ export function QueueDetailScreen({ name }: { name: string }) {
           />
         }
         stats={
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
             {counters.map((counter) => (
               <StatCard
                 key={counter.label}
@@ -376,6 +376,7 @@ export function QueueDetailScreen({ name }: { name: string }) {
       >
         <AdminDataGrid<JobSummary>
           gridId="queue-jobs"
+          keyColumnId="id"
           aria-label="Jobs"
           columns={columns}
           rows={items}

@@ -25,7 +25,7 @@ function msLabel(value: number | null): ReactNode {
 /** Top KPI strip — each card owns its loading/error state (monitoring pattern). */
 function KpiStrip({ generation, gate }: { generation: ReturnType<typeof useGenerationMetrics>; gate: ReturnType<typeof useGateMetrics> }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
       <StatCard
         label="Median TTFT"
         value={msLabel(generation.aggregate.ttftMedianMs)}
