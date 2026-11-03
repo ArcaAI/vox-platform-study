@@ -220,6 +220,32 @@ describe('getRecording', () => {
   });
 });
 
+describe('readSegmentRange', () => {
+  it('serves the numbered range as `getTranscript` serves a segment, ungated and unaudited for the caller to do both', async () => {
+    reads.pageItems.mockResolvedValue([segmentRow(3, 5_000), segmentRow(2, 1_000)]);
+    const items = await makeService().readSegmentRange(TENANT, CID, 2, 3);
+
+    expect(reads.pageItems).toHaveBeenCalledWith({
+      tenantId: TENANT,
+      consultationId: CID,
+      after: null,
+      take: 2,
+      types: [ContextItemType.TRANSCRIPT_SEGMENT],
+      segmentSeqFrom: 2,
+      segmentSeqTo: 3,
+    });
+    expect(items.map((item) => item.idx)).toEqual([2, 3]);
+    expect(items[0]).toEqual({ id: 'seg-2', idx: 2, encounterSeq: 1, offsetMs: 1_000, durationMs: 900, speaker: 'doctor', text: 'PHI text of seg-2' });
+    expect(auditRows()).toHaveLength(0);
+  });
+
+  it('keeps the cross-mic flag', async () => {
+    reads.pageItems.mockResolvedValue([{ ...segmentRow(1, 0), metaData: { sttSessionId: 's1', crossMicDuplicateOf: 'seg-0' } }]);
+    const [item] = await makeService().readSegmentRange(TENANT, CID, 1, 1);
+    expect(item.crossMicDuplicate).toBe(true);
+  });
+});
+
 describe('getTranscript', () => {
   it('serves decrypted segments on the recording timeline, audited with counts only', async () => {
     reads.pageItems.mockResolvedValue([segmentRow(1, 1_000), segmentRow(2, 5_000)]);

@@ -45,10 +45,18 @@ describe('assertCanMonitor', () => {
     await expect(service.assertCanMonitor({ user: { id: 'u-1' }, tenantId: 'tenant-a' })).resolves.toBe('tenant-a');
   });
 
-  it('admits a service account, bound to its working tenant at exchange', async () => {
-    const { service, repository } = make();
-    await expect(service.assertCanMonitor({ user: null, serviceAccount: { id: 'sa-1' }, tenantId: 'tenant-a' })).resolves.toBe('tenant-a');
-    expect(repository.findAll).not.toHaveBeenCalled();
+  it('refuses a service account: OD-4 names people only', async () => {
+    const { service } = make();
+    const error = await refusal(service.assertCanMonitor({ user: null, serviceAccount: { id: 'sa-1' }, tenantId: 'tenant-a' }));
+    expect(error).toBeInstanceOf(ForbiddenException);
+    expect((error as ForbiddenException).getResponse()).toMatchObject({ code: CONSULTATION_LIVE_FORBIDDEN_CODE });
+  });
+
+  it('refuses a service account even with a super admin bound to it', async () => {
+    const { service } = make({ superAdminAnywhere: true });
+    expect(await refusal(service.assertCanMonitor({ user: { id: 'u-1', roles: ['SUPER_ADMIN'] }, serviceAccount: { id: 'sa-1' }, tenantId: 'tenant-a' }))).toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it.each(['DOCTOR', 'DEPARTMENT_ADMIN'])('refuses a %s with 403', async (role) => {

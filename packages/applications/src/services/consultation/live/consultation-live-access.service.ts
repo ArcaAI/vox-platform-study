@@ -1,8 +1,13 @@
-import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, Optional } from '@nestjs/common';
 import { UserRoleAssignmentRepository } from '@arcaai/domains';
 import { CONSULTATION_LIVE_FORBIDDEN_CODE, CONSULTATION_LIVE_TENANT_REQUIRED_CODE } from '@arcaai/types';
 import { isSuperAdmin } from '../../../common/tenant-guards';
 import { assertPromptInspectorAccess, type PromptInspectorCaller } from '../../composed-prompt/prompt-inspector-access';
+
+const REFUSAL = {
+  code: CONSULTATION_LIVE_FORBIDDEN_CODE,
+  message: 'The live monitor is available only to a super administrator or a tenant administrator of this tenant.',
+};
 
 export interface ConsultationLiveCaller {
   user: PromptInspectorCaller['user'];
@@ -13,8 +18,9 @@ export interface ConsultationLiveCaller {
 }
 
 /**
- * Who may watch a tenant's consultations (OD-4): the admin history plane's audience, a super admin or
- * a tenant admin of the working tenant, or a service account bound to that tenant.
+ * Who may watch a tenant's consultations (OD-4): a super admin or a tenant admin of the working
+ * tenant. People only: the routes also carry `@ForbidServiceAccount()`, and a service account never
+ * passes here, so the ticket mint and any later caller cannot admit one either.
  *
  * One addition: a ticket restores a user with NO roles, so a super admin is also recognised from an
  * enabled SUPER_ADMIN assignment (the TASK-1114 OD-14 read, unscoped because that assignment lives in
@@ -32,14 +38,9 @@ export class ConsultationLiveAccessService {
   /** Answers the working tenant the caller may monitor; 403 or 400 otherwise. */
   async assertCanMonitor(caller: ConsultationLiveCaller): Promise<string> {
     const tenantId = caller.tenantId ?? '';
+    if (caller.serviceAccount) throw new ForbiddenException(REFUSAL);
     if (!(await this.isRestoredSuperAdmin(caller))) {
-      await assertPromptInspectorAccess(
-        { user: caller.user, serviceAccount: caller.serviceAccount, tenantId, roleAssignments: this.roleAssignments, logger: this.logger },
-        {
-          code: CONSULTATION_LIVE_FORBIDDEN_CODE,
-          message: 'The live monitor is available only to a super administrator or a tenant administrator of this tenant.',
-        },
-      );
+      await assertPromptInspectorAccess({ user: caller.user, tenantId, roleAssignments: this.roleAssignments, logger: this.logger }, REFUSAL);
     }
     if (!tenantId) {
       throw new BadRequestException({
@@ -52,7 +53,7 @@ export class ConsultationLiveAccessService {
 
   private async isRestoredSuperAdmin(caller: ConsultationLiveCaller): Promise<boolean> {
     const userId = caller.user?.id;
-    if (caller.serviceAccount || !userId || isSuperAdmin(caller.user) || !this.roleAssignments) return false;
+    if (!userId || isSuperAdmin(caller.user) || !this.roleAssignments) return false;
     try {
       return await this.roleAssignments.hasEnabledSuperAdminAssignmentUnscoped(userId);
     } catch (error) {

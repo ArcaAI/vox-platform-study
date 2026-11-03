@@ -101,3 +101,42 @@ describe('POST /auth/stream-ticket — consultation_live:<tenantId>', () => {
     expect(issueTicket).not.toHaveBeenCalled();
   });
 });
+
+describe('POST /auth/stream-ticket — consultation_live_transcript:<consultationId>', () => {
+  const SCOPE = 'consultation_live_transcript:c-1';
+
+  it('mints for a consultation of the working tenant, after the gate', async () => {
+    const findById = vi.fn(async () => ({ tenantId: 'tenant-a' }));
+    const { controller, issueTicket, assertCanMonitor } = build({ findById });
+    await controller.issueStreamTicket({ scope: SCOPE });
+    expect(findById).toHaveBeenCalledWith('c-1');
+    expect(assertCanMonitor).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'tenant-a', user: expect.objectContaining({ id: 'admin-1' }) }));
+    expect(issueTicket).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'tenant-a', scope: SCOPE }));
+  });
+
+  it('answers 404 for another tenant`s consultation, and mints nothing', async () => {
+    const { controller, issueTicket, assertCanMonitor } = build({ findById: vi.fn(async () => ({ tenantId: 'tenant-b' })) });
+    await expect(controller.issueStreamTicket({ scope: SCOPE })).rejects.toBeInstanceOf(NotFoundException);
+    expect(assertCanMonitor).not.toHaveBeenCalled();
+    expect(issueTicket).not.toHaveBeenCalled();
+  });
+
+  it('refuses a role outside the gate, and mints nothing', async () => {
+    const assertCanMonitor = vi.fn(async () => Promise.reject(new ForbiddenException()));
+    const { controller, issueTicket } = build({ access: { assertCanMonitor }, findById: vi.fn(async () => ({ tenantId: 'tenant-a' })) });
+    await expect(controller.issueStreamTicket({ scope: SCOPE })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(issueTicket).not.toHaveBeenCalled();
+  });
+
+  it('refuses a service account, and mints nothing', async () => {
+    const { controller, issueTicket } = build({ serviceAccount: { id: 'sa-1' }, findById: vi.fn(async () => ({ tenantId: 'tenant-a' })) });
+    await expect(controller.issueStreamTicket({ scope: SCOPE })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(issueTicket).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the gate is not wired', async () => {
+    const { controller, issueTicket } = build({ access: null, findById: vi.fn(async () => ({ tenantId: 'tenant-a' })) });
+    await expect(controller.issueStreamTicket({ scope: SCOPE })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(issueTicket).not.toHaveBeenCalled();
+  });
+});

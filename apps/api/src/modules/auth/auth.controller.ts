@@ -2,6 +2,7 @@ import {
   ActionConfirmationService,
   CONSULTATION_LIVE_FORBIDDEN_CODE,
   CONSULTATION_LIVE_TICKET_NAMESPACE,
+  CONSULTATION_LIVE_TRANSCRIPT_TICKET_NAMESPACE,
   ConsultationLiveAccessService,
   IActiveUserContext,
   IAppSettingsService,
@@ -1041,6 +1042,10 @@ export class AuthController {
     // route only compares the scope to the tenant stored on the ticket, so this mint is the boundary.
     await this.assertConsultationLiveScope(body.scope, tenantId);
 
+    // TASK-1143 — `consultation_live_transcript:<id>` opens a session's decrypted transcript. Its
+    // tenant was asserted above, with the `consultation_*` family; this is who may read it.
+    await this.assertConsultationLiveTranscriptScope(body.scope, tenantId);
+
     // Finding H-02 — LAST, after every branch above: an unrecognised scope
     // namespace is rejected rather than silently minted.
     AuthController.assertKnownScopeNamespace(body.scope);
@@ -1399,6 +1404,18 @@ export class AuthController {
     }
     if (activeTenantId && scope.slice(prefix.length) !== activeTenantId) {
       throw new NotFoundException('Resource not found');
+    }
+    await this.consultationLiveAccess.assertCanMonitor({ user: this.clsService.get('user'), tenantId: activeTenantId });
+  }
+
+  /** TASK-1143 — the monitor's gate (OD-4) on a transcript ticket. A ticket restores a user, so machines stay out here too. */
+  private async assertConsultationLiveTranscriptScope(scope: string, activeTenantId: string | null): Promise<void> {
+    if (!scope?.startsWith(`${CONSULTATION_LIVE_TRANSCRIPT_TICKET_NAMESPACE}:`)) return;
+    if (this.clsService.get('serviceAccount') || !this.consultationLiveAccess) {
+      throw new ForbiddenException({
+        code: CONSULTATION_LIVE_FORBIDDEN_CODE,
+        message: 'This stream ticket is issued only to a signed-in administrator.',
+      });
     }
     await this.consultationLiveAccess.assertCanMonitor({ user: this.clsService.get('user'), tenantId: activeTenantId });
   }

@@ -1054,26 +1054,7 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     });
     const page = rows.slice(0, limit);
     const hasMore = rows.length > limit;
-    const [contents, timeline] = await Promise.all([
-      this.decryptCapped(
-        tenantId,
-        page.map((row) => row.id),
-      ),
-      this.readableTimeline(tenantId, consultationId),
-    ]);
-    const items = page.map((row): ConsultationTranscriptSegment => {
-      const meta = (row.metaData ?? {}) as Record<string, unknown>;
-      return {
-        id: row.id,
-        idx: row.segmentSeq ?? 0,
-        encounterSeq: row.encounterSeq ?? null,
-        offsetMs: timeline ? timeline.segmentOffset({ sttSessionId: sttSessionIdOf(meta), t0Ms: row.t0Ms }) : (row.t0Ms ?? 0),
-        durationMs: Math.max(0, (row.t1Ms ?? 0) - (row.t0Ms ?? 0)),
-        speaker: row.speaker ?? null,
-        text: contents.get(row.id) ?? null,
-        ...(meta.crossMicDuplicateOf ? { crossMicDuplicate: true } : {}),
-      };
-    });
+    const items = await this.toTranscriptSegments(tenantId, consultationId, page);
     const last = page[page.length - 1];
     this.audit(consultationId, ADMIN_PLANE, {
       view: 'transcript',
@@ -1086,6 +1067,47 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       nextCursor: hasMore && last ? encodeCursor({ k: last.occurredAt.toISOString(), id: last.id }) : null,
       hasMore,
     };
+  }
+
+  /**
+   * Segments `fromSeq` to `toSeq`, in number order, as `getTranscript` serves them. Neither gated nor
+   * audited: the live transcript stream checks its reader before it opens and audits the open, once.
+   */
+  async readSegmentRange(tenantId: string, consultationId: string, fromSeq: number, toSeq: number): Promise<ConsultationTranscriptSegment[]> {
+    const rows = await this.historyReads.pageItems({
+      tenantId,
+      consultationId,
+      after: null,
+      take: toSeq - fromSeq + 1,
+      types: [ContextItemType.TRANSCRIPT_SEGMENT],
+      segmentSeqFrom: fromSeq,
+      segmentSeqTo: toSeq,
+    });
+    const items = await this.toTranscriptSegments(tenantId, consultationId, rows);
+    return items.sort((a, b) => a.idx - b.idx);
+  }
+
+  private async toTranscriptSegments(tenantId: string, consultationId: string, rows: HistoryItemRow[]): Promise<ConsultationTranscriptSegment[]> {
+    const [contents, timeline] = await Promise.all([
+      this.decryptCapped(
+        tenantId,
+        rows.map((row) => row.id),
+      ),
+      this.readableTimeline(tenantId, consultationId),
+    ]);
+    return rows.map((row): ConsultationTranscriptSegment => {
+      const meta = (row.metaData ?? {}) as Record<string, unknown>;
+      return {
+        id: row.id,
+        idx: row.segmentSeq ?? 0,
+        encounterSeq: row.encounterSeq ?? null,
+        offsetMs: timeline ? timeline.segmentOffset({ sttSessionId: sttSessionIdOf(meta), t0Ms: row.t0Ms }) : (row.t0Ms ?? 0),
+        durationMs: Math.max(0, (row.t1Ms ?? 0) - (row.t0Ms ?? 0)),
+        speaker: row.speaker ?? null,
+        text: contents.get(row.id) ?? null,
+        ...(meta.crossMicDuplicateOf ? { crossMicDuplicate: true } : {}),
+      };
+    });
   }
 
   /** The timeline, or null when it cannot be read: a transcript stays readable at its own `t0Ms`. */
