@@ -151,6 +151,10 @@ No schema change is expected: audit rows and settings use existing tables. If L-
 | OD-7 | 2026-11-04 | Owner (Q4) | Live transcript carries finalized segments only |
 | OD-8 | 2026-11-04 | Owner (Q5) | One audit row per stream opened |
 
+| OD-9 | 2026-11-04 | Orchestrator, for owner review | AC-8 not built. The data holds a patient id, no name, so rows show the masked id and there is nothing to hide |
+| OD-10 | 2026-11-04 | Orchestrator, under OD-4 | Service accounts are refused on the live routes and the six new detail routes |
+| OD-11 | 2026-11-04 | Orchestrator, for owner review | No "Review evidence" link: the screen's API route does not exist on any ref, so it always says Not found. Follow-up |
+
 ### OD-5: waveform investigation
 The owner asked whether to show a waveform or a plain progress control.
 
@@ -167,10 +171,53 @@ Approved 2026-11-04 by the owner, in chat, with lanes or subsessions as needed: 
 
 ## Implementation Summary
 
-Not started.
+Status: built and verified on `task-1143`. Not merged: awaiting the owner's merge target.
+
+### What shipped
+- **Live monitor:** `/consultations?view=live`. Active sessions in three groups, real-time feed, pause, reconnect from `seq`, silent-session and failed-workflow attention, role-gated tab.
+- **Running session:** stage tracker, live transcript shown by default (OD-1), finished parts playable.
+- **Session detail:** Timeline, Recording and Context tabs, a persistent player. Encounters tab removed (OD-3).
+- **API:** `admin/consultations/live`, `live/events`, `:id/transcript/live`, `:id/recording`, `:id/transcript`, `:id/attachments`, `:id/attachments/:attachmentId`, `:id/encounters/:seq/recap`, `:id/notes/:noteId/provenance`. No schema change. Setting `consultation.live.silentAfterSeconds`, 180 through SYSTEM.
+
+### Defect found and fixed: recordings could not be saved
+`POST internal/stt/audio-records` failed with `Unknown argument version` because `AudioRecordingEntityMapper` passed base fields the table lacks (`version`, `updatedAt`, `createdBy`, `updatedBy`). It is the only writer of the recording manifest, and `ContextService.addAudioRecording` shared the failure. By code reading it has failed since 2026-03-21 (`d10c1775b`); old commits were not run. Fixed in the mapper with no migration.
+
+### Assumptions
+Both held. `t0Ms` is session-relative on `TranscriptSegment`; the mapping is `part.startMs + (t0Ms - job.recordingOffsetMs)`, which matters for capture groups. Finalized segments are stored during recording, within about 1.5 s of an utterance closing.
+
+### Gate evidence (2026-11-04, head before this README commit `7fbce2ae6`)
+```
+turbo build lint typecheck test --filter=...[dev-2.3] --filter=!@arcaai/ui   Tasks: 43 successful, 43 total
+pnpm test:integration     Test Files 15 passed | 2 skipped (17); Tests 139 passed | 33 skipped (172)
+playwright (authz matrix, PHI scrub, live and history cross-tenant, lifecycle, session detail)   55 passed, 1 skipped
+api:openapi:check   OK; api:portal:check   no drift; vox-node gen:admin:check   no drift
+real routes: 2 parts saved, admin recording 200, both signed links GET 200
+```
+Console suite, last run before the final merge: 722 files, 6422 tests passed. Accessibility: axe 0 violations in both themes on Live, paused, detail, player and running view, fixture only.
+
+Real gateway browser pass, PASS: live SSE, silent attention at a lowered threshold, pause and reconnect, roles, running session with live transcript and close, Timeline and Play from, real audio with seek, search and keyboard, re-sign, attachment open, audit rows with no text or file names, `?tab=encounters`, both themes, 390 wide.
+
+### NOT RUN
+- A real clinical session with STT, Text and Harness: those services and the dev stack were not running, so segments and media went through the real internal routes with compressed timing.
+- A failed governing run end to end, encounter recaps and cited source times in the browser: they need Harness. Unit tests only.
+- Live-in-browser replay of the last fixes to player resume and `online` recovery on a real gateway: unit tests and a fixture.
+- No-webhook-on-read end to end: 0 subscriptions in the test DB. Unit test only.
+
+### Known behaviour
+Opening Timeline reads `recording`, which writes one audit row without Play being pressed: the row means links were issued, not that someone listened.
+
+### Follow-ups
+1. Consultation review screen has no API route, and nothing links to it. Needs a new audited route, or the client re-pointed at provenance and transcript.
+2. `redisSubscriber.service.ts:85` stops retrying after about 1.2 s with no re-init: a longer Redis outage leaves that process unable to subscribe until restart, which affects these streams.
+3. Patient names on the monitor (`patientDisplay`, TASK-1104), then AC-8.
+4. Pre-existing `consultation_history_read` still fires webhooks; per-consultation stream drops lowered `seq`; a superseding RUNNING run sends no frame.
+5. `TranscriptionJob` has no `updatedBy` column; a tracked update would fail.
+6. Next-step banner; `entryActor` and agent names show humanised slugs; `consultations-screen.tsx:214` shows `doctorId`; the hold banner button clips at 320 wide.
+7. `-Responsive` boards still show the earlier screens.
 
 ## Change History
 
 | Date | Change |
 |---|---|
 | 2026-11-04 | Ticket drafted from the approved direction on the design boards |
+| 2026-11-04 | Plan approved. Five lanes built. Three independent reviews, then two fix lanes. Browser pass on a real gateway found the recording writer defect, the dead review route and a playback resume bug; all handled |
