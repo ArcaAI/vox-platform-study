@@ -172,7 +172,8 @@ describe('TASK-1140 ArcaAI UAT tenant seed', () => {
         expect(user!.id).toMatch(/^70000000-0000-0000-0000-/);
         const profile = tables.userProfile.find((p) => p.userId === user!.id);
         expect(profile!.email).toMatch(/@example\.com$/);
-        expect(profile!.staffId).toEqual(expect.any(String));
+        // The doctor id TASK-1118 sends at open, so find-or-provision reuses this user.
+        expect(profile!.staffId).toBe(`UAT-DR-${code}`);
         expect(tables.userRoleAssignment.find((a) => a.userId === user!.id)).toMatchObject({ roleId: 'role-doc', tenantId: ARCAAI_UAT_TENANT.id });
         const dept = tables.department.find((d) => d.code === code && d.tenantId === ARCAAI_UAT_TENANT.id);
         expect(tables.userDepartment.find((m) => m.userId === user!.id)).toMatchObject({
@@ -181,6 +182,16 @@ describe('TASK-1140 ArcaAI UAT tenant seed', () => {
           isPrimary: true,
         });
       }
+    });
+
+    it('refuses a username another user already holds, instead of granting that user TENANT_ADMIN here', async () => {
+      vi.stubEnv('NODE_ENV', 'test');
+      const { client, tables } = makeClient();
+      await seedArcaaiUatTenant(client);
+      tables.user.push({ id: 'someone-else', username: 'uat.admin' });
+
+      await expect(seedArcaaiUatIdentities(client)).rejects.toThrow(/uat\.admin/);
+      expect(tables.userRoleAssignment).toHaveLength(0);
     });
 
     it('creates the service account with EXACTLY the agreed scope set, bound to the UAT tenant', async () => {

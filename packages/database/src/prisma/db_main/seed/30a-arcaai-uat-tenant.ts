@@ -145,7 +145,7 @@ const UAT_USERS = [
     roleName: 'DOCTOR',
     departmentCode: code as string,
     profile: { firstName: 'Test', lastName: `${code} Doctor`, email: `uat.${code.toLowerCase()}.doctor@example.com` },
-    staffId: `UAT-${code}` as string | undefined,
+    staffId: `UAT-DR-${code}` as string | undefined,
     tags: ['clinical', 'doctor', 'arcaai-uat'],
   })),
 ];
@@ -161,10 +161,12 @@ export const seedArcaaiUatIdentities = async (client: CorePrismaClient): Promise
 
   for (const u of UAT_USERS) {
     const existing = await client.user.findFirst({ where: { OR: [{ id: u.id }, { username: u.username }] } });
-    let userId = u.id;
-    if (existing) {
-      userId = existing.id;
-    } else {
+    const userId = u.id;
+    // `username` is globally unique: reusing another user's row would grant that user this role here.
+    if (existing && existing.id !== u.id) {
+      throw new Error(`Username "${u.username}" is already held by user ${existing.id}; refusing to grant it a role in ${tenantId}.`);
+    }
+    if (!existing) {
       await client.user.create({
         data: { id: u.id, username: u.username, password: defaultPassword, isServiceAccount: false, tags: u.tags, createdBy: SYSTEM_USER_ID },
       });
