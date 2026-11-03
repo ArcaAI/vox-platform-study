@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { formatNumber } from '@/shared/format';
 import { useFeatureGates } from '@/shared/feature-gates/use-feature-gates';
 import { GuardrailItemBadge } from '@/shared/guardrail/guardrail-item-badge';
-import { formatDuration, formatRecordingOffset, formatRunCost, formatTokenPair, humanizeEventType } from './activity-format';
+import { attachmentFailureReason, entryActor, formatDuration, formatRecordingOffset, formatRunCost, formatTokenPair, humanizeEventType } from './activity-format';
+import { PlayFromButton } from './player/play-from-button';
 import { previewText } from './preview-text';
 import { parseRecap, recapPlainText } from './recap-model';
 import { StructuredList, parseStructured } from './structured-list';
@@ -154,8 +155,7 @@ function ItemContent({ entry, guardrail }: { entry: ActivityItemEntry; guardrail
   );
 }
 
-/** Body of one timeline row, by entry type. */
-export function ItemBody({ entry, guardrail }: { entry: ActivityEntry; guardrail?: ItemGuardrailCounts }) {
+function EntryContent({ entry, guardrail }: { entry: ActivityEntry; guardrail?: ItemGuardrailCounts }) {
   switch (entry.entryType) {
     case 'item':
       return <ItemContent entry={entry} guardrail={guardrail} />;
@@ -186,6 +186,23 @@ export function ItemBody({ entry, guardrail }: { entry: ActivityEntry; guardrail
         </div>
       );
     case 'lifecycle':
-      return <p className="text-muted-foreground text-sm">{humanizeEventType(entry.type)}</p>;
+      return entry.processingReason || entry.closedReason ? (
+        <p className="text-muted-foreground text-sm">{humanizeEventType((entry.processingReason ?? entry.closedReason ?? '').toLowerCase())}</p>
+      ) : null;
+    case 'attachment_failure':
+      return <p className="text-sm">{attachmentFailureReason(entry.failureCode, entry.status)}</p>;
   }
+}
+
+/** Body of one timeline row, by entry type: what happened, who did it, and where it plays. */
+export function ItemBody({ entry, guardrail }: { entry: ActivityEntry; guardrail?: ItemGuardrailCounts }) {
+  return (
+    <>
+      <EntryContent entry={entry} guardrail={guardrail} />
+      <div className="text-muted-foreground mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+        <span data-slot="activity-actor">{entryActor(entry)}</span>
+        {entry.recordingOffsetMs !== undefined ? <PlayFromButton offsetMs={entry.recordingOffsetMs} /> : null}
+      </div>
+    </>
+  );
 }

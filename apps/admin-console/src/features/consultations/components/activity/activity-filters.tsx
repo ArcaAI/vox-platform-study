@@ -17,21 +17,25 @@ import type { ItemGuardrailCounts } from './activity-item-row';
  * TASK-1079 OD-1 — "AI runs" is no longer a Timeline group: it is its own tab (a runs table), whose
  * `RunFilterBar` narrows by `agent` / `node` / `outcome` / `stopReason` (`serverRunFilters`).
  */
-export const ACTIVITY_GROUPS = ['transcript', 'notes', 'guardrail', 'other'] as const;
+export const ACTIVITY_GROUPS = ['session', 'transcript', 'notes', 'attachments', 'guardrail', 'other'] as const;
 export type ActivityGroup = (typeof ACTIVITY_GROUPS)[number];
 export type GuardrailOutcome = ActivityGuardrailFilter;
 
 const GROUP_LABEL: Record<ActivityGroup, string> = {
+  session: 'Session',
   transcript: 'Transcript',
   notes: 'Notes',
+  attachments: 'Attachments',
   guardrail: 'Guardrail',
   other: 'Other',
 };
 
 export const GROUP_KINDS: Partial<Record<ActivityGroup, readonly ActivityKind[]>> = {
+  session: ['LIFECYCLE'],
   transcript: ['TRANSCRIPT_SEGMENT', 'FULL_TRANSCRIPT', 'RECORDING'],
   notes: ['NOTE', 'PRE_SUMMARY', 'CASE_NOTE'],
-  other: ['ATTACHMENT', 'FACT_LEDGER', 'ENCOUNTER_RECAP', 'STRUCTURED', 'FEEDBACK', 'LIFECYCLE'],
+  attachments: ['ATTACHMENT'],
+  other: ['FACT_LEDGER', 'ENCOUNTER_RECAP', 'STRUCTURED', 'FEEDBACK'],
 };
 
 const KIND_SUB_LABEL: Partial<Record<ActivityGroup, { group: string; all: string }>> = {
