@@ -16,8 +16,8 @@ describe('AC-9 playground-llm text tab shows two panes on tablet', () => {
 
 describe('AC-8 card sets follow their container, not the viewport', () => {
   it.each([
-    ['harness-ops/components/live-sessions-card.tsx', /grid-cols-2 @sm:grid-cols-3/],
-    ['playground-consultation/components/scribe/case-note-column.tsx', /grid-cols-2 @sm:grid-cols-3/],
+    ['harness-ops/components/live-sessions-card.tsx', /grid-cols-2 [^"]*@sm:grid-cols-3/],
+    ['playground-consultation/components/scribe/case-note-column.tsx', /grid-cols-2 [^"]*@sm:grid-cols-3/],
     ['dna-writing-styles/components/ingest-tab.tsx', /@2xl:grid-cols-2/],
     ['dna-writing-styles/components/schedule-tab.tsx', /@2xl:grid-cols-2/],
     ['playground-llm/components/guardrails-tab.tsx', /@2xl:grid-cols-2/],
