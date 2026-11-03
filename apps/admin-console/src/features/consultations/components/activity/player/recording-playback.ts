@@ -136,10 +136,9 @@ export function createRecordingPlayback(readFreshLinks: () => Promise<Consultati
       stopAt(state.totalMs, notice);
       return;
     }
-    const keepPlaying = state.playing || !skippedMissing;
     position = part.startMs;
     update({ notice });
-    loadPart(next, 0, keepPlaying);
+    loadPart(next, 0, state.playing);
   }
 
   /** With new links in hand: from wherever the position is by now, which a seek may have moved. */
@@ -289,6 +288,9 @@ export function createRecordingPlayback(readFreshLinks: () => Promise<Consultati
         if (!state.playing) update({ playing: true });
       },
       onPause() {
+        // The element also pauses itself: before `ended`, and after `error` (measured in Chromium). Neither is
+        // someone pausing, and `play()` below is what carries on. A pause from outside the page still counts.
+        if (audio?.ended || audio?.error) return;
         if (state.playing) update({ playing: false, buffering: false });
       },
       onPlaying() {
