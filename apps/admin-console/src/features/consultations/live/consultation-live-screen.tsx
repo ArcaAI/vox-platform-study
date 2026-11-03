@@ -85,7 +85,7 @@ function Banner({ children, action }: { children: ReactNode; action?: ReactNode 
 }
 
 function ConnectionBanner({ live, now }: { live: UseLiveMonitorResult; now: number }) {
-  const { connection, paused, pausedAt, waiting, resume, tryAgain } = live;
+  const { connection, tryAgain } = live;
   if (connection.status === 'lost') {
     return (
       <Banner
@@ -110,22 +110,24 @@ function ConnectionBanner({ live, now }: { live: UseLiveMonitorResult; now: numb
       </Banner>
     );
   }
-  if (paused) {
-    return (
-      <Banner
-        action={
-          <Button type="button" size="sm" onClick={resume}>
-            Resume updates
-          </Button>
-        }
-      >
-        <p className="font-medium">
-          Paused at {formatClock(pausedAt ?? now)}. {waiting} {plural(waiting, 'update', 'updates')} waiting.
-        </p>
-      </Banner>
-    );
-  }
   return null;
+}
+
+function PausedBanner({ live, now }: { live: UseLiveMonitorResult; now: number }) {
+  const { pausedAt, waiting, resume } = live;
+  return (
+    <Banner
+      action={
+        <Button type="button" size="sm" onClick={resume}>
+          Resume updates
+        </Button>
+      }
+    >
+      <p className="font-medium">
+        Paused at {formatClock(pausedAt ?? now)}. {waiting} {plural(waiting, 'update', 'updates')} waiting.
+      </p>
+    </Banner>
+  );
 }
 
 function LiveState({ live, now }: { live: UseLiveMonitorResult; now: number }) {
@@ -137,7 +139,9 @@ function LiveState({ live, now }: { live: UseLiveMonitorResult; now: number }) {
       ? 'Disconnected'
       : connection.status === 'open'
         ? 'Live'
-        : 'Connecting';
+        : connection.status === 'reconnecting'
+          ? 'Reconnecting'
+          : 'Connecting';
   return <StatusDot size="sm" colorRole={current ? 'success' : 'neutral'} pulse={current} label={label} />;
 }
 
@@ -212,6 +216,7 @@ export function ConsultationLiveScreen({ tenantId, tabs }: { tenantId: string | 
   const banners = (
     <>
       <ConnectionBanner live={live} now={now} />
+      {live.paused ? <PausedBanner live={live} now={now} /> : null}
       {live.readError ? <ErrorBanner error={live.readError} /> : null}
       {live.truncated ? (
         <Banner>

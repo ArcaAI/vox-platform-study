@@ -201,6 +201,22 @@ describe('Live view', () => {
     expect(screen.getByRole('link', { name: /pt_44s1/ })).toBeTruthy();
   });
 
+  it('names the reconnect in the header too', async () => {
+    await connected();
+    expect(screen.getByText('Live')).toBeTruthy();
+    act(() => FakeEventSource.last().fail());
+    expect(screen.getByText('Reconnecting')).toBeTruthy();
+  });
+
+  it('keeps Resume within reach when the connection drops during a pause', async () => {
+    await connected();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
+    act(() => FakeEventSource.last().fail());
+    expect(screen.getByText('Reconnecting to live updates.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));
+    expect(screen.getByRole('button', { name: 'Pause updates' })).toBeTruthy();
+  });
+
   it('stops pulsing the dot once the data is not current', async () => {
     await connected();
     expect(document.querySelector('[data-slot="status-dot-pulse"]')).toBeTruthy();
@@ -241,7 +257,7 @@ describe('Live view', () => {
     expect(within(groupOf(/In session/)).getByRole('link')).toBeTruthy();
     expect(screen.getByText(/Paused at \d\d:\d\d:\d\d\. 2 updates waiting\./)).toBeTruthy();
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Resume updates' })[0] as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));
     expect(within(groupOf(/After the session/)).getByRole('link')).toBeTruthy();
     expect(screen.queryByText(/updates waiting/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Pause updates' })).toBeTruthy();

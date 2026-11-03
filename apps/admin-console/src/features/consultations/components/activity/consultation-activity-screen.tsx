@@ -308,6 +308,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
 
   const twoColumns = hasPanel && !isMobile && DETAIL_TABS.has(tab);
   const runningSide = session.running && tab === 'timeline' && !hasPanel;
+  const stackedSide = runningSide && isMobile;
   const split = twoColumns || (runningSide && !isMobile);
   const masterDetail = (list: ReactNode) => (
     <div
@@ -319,7 +320,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
           : 'flex min-h-0 flex-1 flex-col gap-3'
       }
     >
-      <div className={runningSide && isMobile ? 'flex min-h-80 min-w-0 flex-col gap-3' : 'flex min-h-0 min-w-0 flex-1 flex-col gap-3'}>{list}</div>
+      <div className={stackedSide ? 'flex h-80 min-w-0 shrink-0 flex-col gap-3' : 'flex min-h-0 min-w-0 flex-1 flex-col gap-3'}>{list}</div>
       {twoColumns ? detail(false) : null}
       {runningSide ? <RunningSessionSide consultationId={consultationId} session={session} encounters={encounters} /> : null}
     </div>
@@ -431,7 +432,8 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
         contentMode="fill"
         // The pinned group is tall with the player in it. Where it leaves too little room (a phone, a short
         // laptop), the panels keep a usable height and the whole screen scrolls instead of squeezing them.
-        className="overflow-y-auto [&>*:nth-child(2)]:min-h-96"
+        // On a phone the running session's column stacks under its events, and the screen is the one scroll.
+        className={stackedSide ? 'overflow-y-auto [&>*:nth-child(2)]:flex-none' : 'overflow-y-auto [&>*:nth-child(2)]:min-h-96'}
         header={header}
         stats={
           first?.aggregates && !session.running ? (

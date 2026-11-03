@@ -335,7 +335,7 @@ function AttachmentsCard({ consultationId }: { consultationId: string }) {
 /** The column beside the running session's events. */
 export function RunningSessionSide({ consultationId, session, encounters }: { consultationId: string; session: RunningSession; encounters: readonly EncounterBlock[] }) {
   return (
-    <div data-slot="running-session-side" className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto">
+    <div data-slot="running-session-side" className="flex min-w-0 shrink-0 flex-col gap-3 md:min-h-0 md:shrink md:overflow-y-auto">
       <LiveTranscriptCard transcript={session.transcript} />
       <RecordingPartsCard inProgressSeq={session.row?.currentEncounterSeq ?? encounters.at(-1)?.seq ?? null} />
       <AttachmentsCard consultationId={consultationId} />
