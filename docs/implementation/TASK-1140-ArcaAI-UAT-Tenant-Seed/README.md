@@ -5,13 +5,13 @@
 | Status | Review |
 | Type | feature (seed data) |
 | Tier | Major (tenancy, secrets, workflow vocabulary) |
-| Branch | `wave/uat-seed`, based on `dev-2.3` |
+| Branch | `dev-2.3`, merged from `wave/uat-seed` in `ac8efe8b0` |
 | Opened | 2026-11-03 |
 
 ## Summary
 - Goal: the ArcaAI UAT tenant built by hand in TASK-1118 becomes repo seed data, so a reset brings it back.
-- Status: built on `wave/uat-seed` and proved on the local test database. Not merged, pushed or applied to any cluster.
-- Next: owner decides the merge into `dev-2.3`.
+- Status: merged to `dev-2.3` on 2026-11-03 and proved on the local test database. Not pushed or applied to any cluster.
+- Next: owner decides the push, then whether and when to reset the dev cluster.
 - Number is provisional: `docs/archive` could not be read.
 - Nothing is applied to the cluster. The seed lands through the next `hope-reset`, which wipes every tenant.
 
@@ -105,3 +105,4 @@ Open for the owner:
 |---|---|
 | 2026-11-03 | Ticket opened; foundation committed |
 | 2026-11-03 | Lanes A, B, C merged into `wave/uat-seed`; guard enrolment, username refusal and staff ids fixed; evidence recorded |
+| 2026-11-03 | Merged to `dev-2.3` (`ac8efe8b0`, owner approved). After the merge: `@arcaai/database` `Test Files 144 passed`, `Tests 2721 passed`; typecheck clean; lint 0 errors, 3 existing warnings; regen leaves git clean |

@@ -253,3 +253,4 @@ Semantics a caller can rely on: `status: 'stopped'` is a record stating a stop a
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1, OD-2 and OD-3 as recommended. |
 | 2026-11-02 | Built on branch `task-1119`. OD-1, OD-2, OD-3 applied as recommended. AC-1 to AC-12 met in tests, AC-10 awaits template content, AC-13 NOT RUN. Status Review. |
 | 2026-11-03 | Fix lane `fix-clinical`: review items 3, 4, the also-fix list and the configuration move. An unchecked report with a stopped-drug gap now says `gaps`, so `test_with_no_fact_ledger…` changed. Status Review. |
+| 2026-11-03 | Merged to `dev-2.3` at `610cc361a` on the owner's go-ahead. Not pushed or deployed. Post-merge gates are in the TASK-1118 fix-tickets index. |

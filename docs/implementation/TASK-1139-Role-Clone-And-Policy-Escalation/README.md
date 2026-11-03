@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (fix on branch `task-1139`; e2e NOT RUN, orchestrator runs it; owner audit of existing roles open) |
+| Status | Review (merged to `dev-2.3`, not deployed; e2e passed locally; owner audit of existing roles open) |
 | Type | bugfix (security) |
 | Tier | Major. Risk flags: tenancy / authz, public API behaviour (new 403s on role routes) |
 | Priority | P0, confirmed by test: AC-1 to AC-3 went RED on current code, and `manage:all` crosses tenants on several routes (see Measured reach) |
@@ -154,3 +154,4 @@ The 12 failures are all in `packages/stt`: `Failed to resolve import "@arcaai/ro
 |---|---|
 | 2026-11-02 | Ticket created from the TASK-1138 security review. Owner go-ahead for P0 work given in chat ("you can go with P0, P1"); F-49 was found after that, and is treated as P0. OD-1 default: keep allowed. |
 | 2026-11-02 | Lane: AC-1 to AC-3 proved RED on current code, P0 confirmed, fix on `task-1139`. Platform-only read from policy data, not scope alone, because TENANT_ADMIN and DOCTOR hold a GLOBAL policy. OD-1 default kept: a service account may still grant TENANT_ADMIN, and that no longer leads to `manage:all`. Status Review. |
+| 2026-11-03 | Merged to `dev-2.3` at `610cc361a` on the owner's go-ahead. Not pushed or deployed. Post-merge gates are in the TASK-1118 fix-tickets index. |

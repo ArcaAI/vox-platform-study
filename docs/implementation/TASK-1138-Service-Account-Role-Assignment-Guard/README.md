@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Review (fix on branch `task-1138`; e2e NOT RUN, orchestrator runs it; OD-2 and AC-8 open) |
+| Status | Review (merged to `dev-2.3`, not deployed; e2e passed locally; OD-2 and AC-8 open) |
 | Type | bugfix (security) |
 | Tier | Major. Risk flags: tenancy / authz, public API behaviour (a machine caller gets a new 403) |
 | Priority | P0, confirmed 2026-11-02. A service account can create a login that reads across tenants |
@@ -274,3 +274,4 @@ The first RED's "an added scope" case passed for the wrong reason, because its s
 | 2026-11-02 | Sweep done, fix implemented on `task-1138`: machine principal named in both create guards, SYSTEM-tier refusal added, AC-7 removal guard, AC-3, AC-4, AC-6, AC-7 tests, AC-2, AC-4, AC-7 e2e cases. Unit gates green. E2E NOT RUN. Status set to Review. |
 | 2026-11-02 | Security review must-fix: D1 guard on holder credentials and identity (password, update, delete, profile), machine onboarding pre-check before tenant creation, dead code removed, AC-4 evidence corrected, D1 e2e cases added (NOT RUN). `rotateKey` listed, not fixed. |
 | 2026-11-02 | Coordinator request: `rotateKey` and widening `update` on a SUPER_ADMIN holder's key now 403 unless the caller is a human SUPER_ADMIN or the owner. Revoke and delete left on purpose. E2E case added (NOT RUN). |
+| 2026-11-03 | Merged to `dev-2.3` at `610cc361a` on the owner's go-ahead. Not pushed or deployed. Post-merge gates are in the TASK-1118 fix-tickets index. |

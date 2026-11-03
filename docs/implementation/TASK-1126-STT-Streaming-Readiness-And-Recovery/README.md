@@ -132,3 +132,4 @@ Updated outdated expectations (reason: option C makes "never started" not ready,
 | 2026-11-02 | Independent code review; its corrections applied. Plan only: nothing built or run. |
 | 2026-11-02 | Owner go-ahead for the P0 and P1 wave, in chat 2026-11-02: "lets align sub-agents or sub-sessions for maximizing parallel tasks, you can go with P0, P1". The owner did not answer the ODs one by one, so the ticket's recommended answers apply as reversible defaults: OD-1 option C. OD-2 (alert) stays open: no deployment repo change in this wave. |
 | 2026-11-02 | Implemented on branch `task-1126` (OD-1 option C). Status Review. Not run: cluster re-verify, API e2e. |
+| 2026-11-03 | Merged to `dev-2.3` at `610cc361a` on the owner's go-ahead. Not pushed or deployed. Post-merge gates are in the TASK-1118 fix-tickets index. |
