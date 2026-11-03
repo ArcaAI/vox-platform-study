@@ -155,7 +155,8 @@ export class ConsultationActivityPageResponse implements ConsultationActivityPag
       'Oldest first. Each entry is discriminated by `entryType`: `item` (a context item with its latest version), `segment_run` (consecutive transcript segments of one encounter), `feedback`, or `lifecycle`. ' +
       'An `item` carries `guardrailStatus` (`CLEAN` | `WARNED` | `BLOCKED` | `WITHHELD`, TASK-1050), and on the admin plane `guardrailNotices` (`ActivityItemGuardrailNoticeResponse[]`, the notices marking it with their acknowledgement, TASK-1078) and `run` (`RunSummaryResponse`). ' +
       'A `NOTE` item with content also carries `keyFindings` (`{ text, type, start?, end?, sectionKey? }[]`, offsets into its content) and `keyFindingsEncounterSeq` — its own encounter`s Key Findings (TASK-1074); absent when unavailable. ' +
-      'An `item` whose metadata names a sub-type carries `metadata: { subType }` (TASK-1092) — `LIVE_SOAP_SNAPSHOT` marks the live-note snapshot, filed as a `PRE_SUMMARY` item but not a pre-summary; absent otherwise.',
+      'An `item` whose metadata names a sub-type carries `metadata: { subType }` (TASK-1092) — `LIVE_SOAP_SNAPSHOT` marks the live-note snapshot, filed as a `PRE_SUMMARY` item but not a pre-summary; absent otherwise. ' +
+      'The admin plane also lists `processing_changed` lifecycle entries (with `status`, `processing`, `encounterSeq`) and `attachment_failure` entries (a FAILED or EXPIRED upload, under the `ATTACHMENT` kind), names actors in `actorName`, and sets `recordingOffsetMs` on any entry inside a recorded part (TASK-1143).',
   })
   items!: ActivityEntry[];
   @ApiProperty({ type: String, nullable: true }) nextCursor!: string | null;

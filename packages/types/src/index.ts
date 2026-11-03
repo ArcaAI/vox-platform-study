@@ -57,6 +57,9 @@ export * from './llm-egress.js';
 // Consultation lifecycle vocabulary: seven-value status + processing marker, lifecycle events,
 // capture/stop results, feedback, attachments and the activity (history) read model.
 export * from './consultation-lifecycle.js';
+
+// TASK-1143 — the admin read plane behind the consultation session detail.
+export * from './consultation-admin-read.js';
 export * from './citation-labels.js';
 
 // TASK-1057 — action confirmations: catalogue of reason / evidence / typed-confirmation prompts and their platform policy.

@@ -625,6 +625,8 @@ export interface ActivityItemEntry {
    * but is the note, not a pre-summary.
    */
   metadata?: ActivityItemMetadata;
+  /** TASK-1143 — admin plane: where this moment plays on the recording timeline; absent outside a recorded part. */
+  recordingOffsetMs?: number;
 }
 
 /** TASK-1092 N7 — the metadata markers a history item entry serves (a fixed subset, never the whole `_metadata`). */
@@ -645,6 +647,8 @@ export interface ActivitySegmentRunEntry {
   occurredAt: string;
   preview: string;
   edited: boolean;
+  /** TASK-1143 — admin plane: where the run's first segment plays; absent outside a recorded part. */
+  recordingOffsetMs?: number;
 }
 
 export interface ActivityFeedbackEntry {
@@ -659,6 +663,8 @@ export interface ActivityFeedbackEntry {
   clientApp?: string;
   surface?: string;
   provenance?: Record<string, unknown>;
+  /** TASK-1143 — admin plane: where this moment plays on the recording timeline; absent outside a recorded part. */
+  recordingOffsetMs?: number;
 }
 
 export interface ActivityLifecycleEntry {
@@ -666,14 +672,42 @@ export interface ActivityLifecycleEntry {
   at: string;
   type: LifecycleEventType | string;
   actor?: { userId: string; credentialClass?: string };
+  /** TASK-1143 — admin plane: the actor's display name; null when unresolvable. */
+  actorName?: string | null;
   closedReason?: string;
+  /** TASK-1143 — admin plane: on a `processing_changed` entry, the state it moved to. */
+  status?: ConsultationStatus;
+  processing?: ConsultationProcessing;
+  processingReason?: string;
+  encounterSeq?: number;
+  /** TASK-1143 — admin plane: where this moment plays on the recording timeline; absent outside a recorded part. */
+  recordingOffsetMs?: number;
+}
+
+/**
+ * TASK-1143 — admin plane: a file that never became a context item (a FAILED upload or an EXPIRED
+ * intent), which the feed's `ATTACHMENT` items therefore cannot show. Listed under the `ATTACHMENT`
+ * kind. No file name: read `GET admin/consultations/:id/attachments` for it.
+ */
+export interface ActivityAttachmentFailureEntry {
+  entryType: 'attachment_failure';
+  attachmentId: string;
+  occurredAt: string;
+  kind: AttachmentKind;
+  status: 'FAILED' | 'EXPIRED';
+  failureCode: string | null;
+  encounterSeq: number | null;
+  actor?: { userId: string };
+  actorName?: string | null;
+  recordingOffsetMs?: number;
 }
 
 export type ActivityEntry =
   | ActivityItemEntry
   | ActivitySegmentRunEntry
   | ActivityFeedbackEntry
-  | ActivityLifecycleEntry;
+  | ActivityLifecycleEntry
+  | ActivityAttachmentFailureEntry;
 
 export interface Aggregates {
   aiRunCount: number;
