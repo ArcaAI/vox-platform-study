@@ -47,9 +47,24 @@ export interface ConsultationLiveFrame {
 }
 
 /**
- * The stream cannot cover what `since` asked for: the buffer no longer reaches back that far, or the
- * tenant's sequence restarted. Re-read the list. `seq` is the head the stream continues from; no
- * replayed frame follows.
+ * The consultation's governing workflow run reached a terminal status: set the row's
+ * `governingRunStatus` and take nothing else from it. State only; it is not a lifecycle event, so it
+ * reaches no webhook and writes no audit row. `seq` is the tenant stream's, like every numbered frame.
+ */
+export interface ConsultationLiveGoverningRunFrame {
+  type: 'governing_run';
+  consultationId: string;
+  /** The run's terminal status: `COMPLETED`, `FAILED`, `CANCELED` or `TIMED_OUT`. */
+  governingRunStatus: string;
+  at: string;
+  seq: number;
+}
+
+/**
+ * The stream cannot vouch for what the client holds: the buffer no longer reaches back to `since`, or
+ * the tenant's sequence restarted (a Redis restart lowers `seq`). Re-read the list, and move to `seq`
+ * even when it is lower than the last one seen: it is the head the stream continues from, so the next
+ * frame is greater. No replayed frame follows.
  */
 export interface ConsultationLiveResyncFrame {
   type: 'resync';
@@ -57,7 +72,23 @@ export interface ConsultationLiveResyncFrame {
   at: string;
 }
 
-export type ConsultationLiveStreamFrame = ConsultationLiveFrame | ConsultationLiveResyncFrame;
+/**
+ * Keep-alive, every 15 seconds. `seq` is the stream's head when it was sent (the last one this stream
+ * delivered, while Redis cannot be read). Above the last `seq` applied, frames were lost or are still
+ * on their way, so a difference that lasts to the next heartbeat means reopening with `?since=`. A
+ * lowered head never reaches a client this way: the server sends a `resync` first.
+ */
+export interface ConsultationLiveHeartbeatFrame {
+  type: 'heartbeat';
+  seq: number;
+  at: string;
+}
+
+export type ConsultationLiveStreamFrame =
+  | ConsultationLiveFrame
+  | ConsultationLiveGoverningRunFrame
+  | ConsultationLiveResyncFrame
+  | ConsultationLiveHeartbeatFrame;
 
 /** One active session as the monitor lists it. */
 export interface ConsultationLiveSession {
@@ -78,6 +109,8 @@ export interface ConsultationLiveSession {
   stateSince: string;
   /** When the newest finalized transcript segment was stored (ISO-8601); null before the first one. */
   lastSegmentAt: string | null;
+  /** Its governing workflow run's status (`RUNNING`, or a terminal one); null when no tenant workflow governs it. */
+  governingRunStatus: string | null;
 }
 
 /**
