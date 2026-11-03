@@ -1023,6 +1023,42 @@ describe('HarnessInternalService — assemble / composeNotePlan / getNotePlan th
       expect(warn).toHaveBeenCalledWith(expect.objectContaining({ planId: 'plan-x', encounters: LOGGED }));
       warn.mockRestore();
     });
+
+    describe('every composition logs them, whichever path asked for it', () => {
+      function composedLines(log: { mock: { calls: unknown[][] } }) {
+        return log.mock.calls.map(([line]) => line as Record<string, unknown>).filter((line) => line?.message === 'Note plan composed');
+      }
+
+      it.each([
+        ['composeNotePlan, the path of every run starter', (service: HarnessInternalService) => service.composeNotePlan('c1', { tenantId: 't1' })],
+        ['assemble, when a run started without a plan', (service: HarnessInternalService) => service.assemble('c1', { tenantId: 't1' })],
+      ])('%s', async (_path, composeThrough) => {
+        const { service, plan } = await withSources();
+        const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+        await composeThrough(service);
+        expect(composedLines(log)).toEqual([
+          {
+            message: 'Note plan composed',
+            consultationId: 'c1',
+            planId: plan.planId,
+            mode: 'final',
+            strategy: 'single_pass',
+            callCount: 1,
+            encounters: LOGGED,
+          },
+        ]);
+        log.mockRestore();
+      });
+
+      it('a plan read back from the cache was not composed, so it logs nothing', async () => {
+        const { service, envelope, composer } = await withSources();
+        composer.loadEnvelope.mockResolvedValueOnce(envelope as never);
+        const log = vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+        await service.assemble('c1', { tenantId: 't1', notePlanId: envelope.plan.planId });
+        expect(composedLines(log)).toEqual([]);
+        log.mockRestore();
+      });
+    });
   });
 
   it('getNotePlan answers from the cache, recomposes a miss under the same id from its recipe, and hides another consultation’s plan', async () => {

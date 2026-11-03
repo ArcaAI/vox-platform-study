@@ -1941,7 +1941,18 @@ export class HarnessInternalService extends BaseService {
       ...(options.documentTemplateSlug ? { documentTemplateSlug: options.documentTemplateSlug } : {}),
     };
     try {
-      return await composer.compose(request);
+      const envelope = await composer.compose(request);
+      // Every composition, whichever path asked for it: QC proves from this which encounters fed a note's prompt.
+      this.logger.log({
+        message: 'Note plan composed',
+        consultationId,
+        planId: envelope.plan.planId,
+        mode: envelope.plan.mode,
+        strategy: envelope.plan.budget.strategy,
+        callCount: envelope.plan.calls.length,
+        encounters: encounterLogEntries(envelope.plan.sources.encounters),
+      });
+      return envelope;
     } catch (error) {
       if (error instanceof NoteInputExceedsContextError) {
         if (built.consultation) {
