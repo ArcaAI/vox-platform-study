@@ -81,7 +81,7 @@ function StatStrip({
   const activeSessions = sessions.data ? Object.values(sessions.data.services).reduce((sum, service) => sum + service.active, 0) : null;
 
   return (
-    <div className={`grid gap-4 sm:grid-cols-2 ${redis ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
+    <div className={`grid grid-cols-2 gap-4 ${redis ? 'xl:grid-cols-4' : 'xl:grid-cols-3'}`}>
       <StatCard
         label="Services healthy"
         value={health.data ? `${healthyCount}/${probes.length}` : null}
@@ -377,7 +377,7 @@ export function MonitoringScreenSkeleton() {
         <Skeleton className="h-8 w-40" />
         <Skeleton className="h-4 w-40" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, index) => (
           <Card key={index} className="gap-2 px-5 py-4">
             <Skeleton className="h-4 w-24" />

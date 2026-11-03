@@ -38,7 +38,7 @@ const COLUMNS: ColumnDef<TenantCheckpoint>[] = [
     enableSorting: false,
     meta: { label: 'Label' },
     cell: ({ row }) => <span className="truncate font-medium">{row.original.label}</span>,
-    size: 260,
+    size: 210,
     minSize: 160,
   },
   {
@@ -185,6 +185,7 @@ function CheckpointsBody({ tenantId }: { tenantId: string }) {
           <TabsContent value="checkpoints" className="flex min-h-0 flex-1 flex-col">
             <AdminDataGrid<TenantCheckpoint>
               gridId="tenant-checkpoints"
+              keyColumnId="label"
               aria-label="Checkpoints"
               columns={COLUMNS}
               rows={rows}

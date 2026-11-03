@@ -255,7 +255,15 @@ async def _build_session_manager() -> SessionManager:
         profile=_execution_profile,
         worker_id=worker_id,
     )
-    await mgr.start()
+    try:
+        await mgr.start()
+    except Exception:
+        # start() registers the worker and its heartbeat first; a retry must not leave those behind.
+        try:
+            await mgr.stop()
+        except Exception as stop_exc:
+            logger.warning("stt.streaming.failed_start_cleanup_error", error=str(stop_exc))
+        raise
     return mgr
 
 

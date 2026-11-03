@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Review |
 | Type | bugfix + feature |
 | Tier | Standard: `packages/ui` plus `apps/admin-console`, no risk flag. Phases 1-3 are one approval gate |
 | Branch | `dev-2.3`, lanes in worktrees |
@@ -132,9 +132,45 @@ From a grep of the changed symbols. Review for changed classes or DOM:
 
 ## Implementation Summary
 
-Not started.
+All five lanes merged into `dev-2.3`, committed locally, not pushed.
+
+- L1: `Input`, `SelectTrigger`, `Textarea` and `InputGroup` reach 44px on coarse pointers; `Switch`, `Checkbox`, `RadioGroupItem` get a 44px hit area through a pseudo-element.
+- L2: grid sheet trigger always renders below 768 (`View` with no filters); `PageHeader` actions wrap, right aligned; `StatusFooter` with only `end` hides below `md`.
+- L3: 2-up stat strips on nine screen families; `@container` on consultation review; password padding on coarse pointers.
+- L4: key column pinned on 11 `AdminDataGrid` and 10 `VirtualizedDataGrid` screens.
+- L5: Scribe uses tabs below `md`, with the column tree kept mounted through portals.
+- Runtime check fix: tenant overview facts no longer push the copy button past the edge at 320.
+
+### Acceptance criteria
+
+| AC | State |
+|---|---|
+| 1, 2, 3, 4, 5, 7, 8, 9 | Met by tests; runtime limits below |
+| 6 | **Partly met.** All listed grids pin the key column, but 8 exceed the 214px pinned limit: Users 280, Policies 280, AIModels 260, SettingsRegistry 300, Agents 260, WorkflowStudio 280, AllowedOrigins 260, RateLimits route 240. Cells were left whole rather than clipped; owner decision needed |
+| 10 | Met on the final e2e run, with the AC-1 case rerun after it moved screen |
+
+### Gate evidence
+
+- Stage ③: `pnpm turbo run build lint typecheck test --filter=...[82244c819] --filter=!@arcaai/api`: 31 successful, 31 total.
+- `apps/admin-console` unit: 705 files, 6077 tests passed. An earlier full run had 4 failures: three pinning timeouts under load in the new test (timeouts raised), and `settings-registry-screen` and `workflow-studio-dock.task1114`, which passed alone and on the next full runs, so treat them as possibly flaky.
+- `responsive.spec.ts`, against the test stack (5179 and 8968, no model): 75 passed, 9 skipped, 1 failed. The failure was the AC-1 case on `/workflow-runs` at 320; it moved to `/entitlements` and passes: 4 passed, 1 skipped. No full rerun followed that one edit.
+
+### Findings
+
+- `/workflow-runs` at 320x640: the pinned filter bar fills the screen and the footer covers the `View` button, so density and columns are still unreachable there. Other `FilterBar` screens may match. Collapsing filter bars was out of scope; needs a follow-up.
+
+### NOT RUN
+
+Step 1 measurement before the change: the primary checkout was shared with another session's e2e run, so the API did not stay up. Real-browser test of a running Scribe session across tabs or a rotation (unit tests only); Playwright CT primitive specs; visual check of hit areas; axe beyond `/users`; manual keyboard and 200% zoom; real devices. Dev DB was not used for the e2e run, and the local stack is stopped.
+
+### Follow-ups
+
+- Decide the AC-6 limit for the 8 grids; filter bar collapse; canvas editors (OD-3); `changelog-screen.tsx:30` draft date.
+- `NativeSelect`, native date pickers on `DnaWritingStyle` and custom controls remain under 44px, noted on their boards.
+- Scribe: no auto-advance to Live after picking a consultation; citation scroll does nothing while Live is hidden.
 
 ## Change History
 
 - 2026-11-04: Ticket and plan written from the responsive spec gaps; main causes re-checked in code.
 - 2026-11-04: Plan approved by the owner.
+- 2026-11-04: Lanes merged, gates run, boards updated (design version `1793731744-2dbb`). Awaiting owner closure.

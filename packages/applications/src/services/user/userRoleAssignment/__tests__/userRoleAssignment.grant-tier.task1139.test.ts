@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { DataNotFoundException } from '@arcaai/exceptions';
 import { UserRoleAssignmentService } from '../userRoleAssignment.service';
 import { roleGraphClient, seededRole, type GraphRole } from '../../../../authorization/__tests__/seed-role-graph.task1139';
@@ -34,12 +34,17 @@ const GRANDCHILD: GraphRole = { ...OWN, id: 'grandchild', name: 'GRANDCHILD', pa
 const graph = roleGraphClient([PLAIN_CUSTOM, CLONE_OF_SUPER, STUDIO_ONLY, CHILD_OF_SUPER, GRANDCHILD]);
 const names = new Map([PLAIN_CUSTOM, CLONE_OF_SUPER, STUDIO_ONLY, CHILD_OF_SUPER, GRANDCHILD, seededRole('SUPER_ADMIN'), seededRole('TENANT_ADMIN'), seededRole('DOCTOR')].map((r) => [r.id, r.name]));
 
+const FOREIGN_ROLE_ID = 'foreign-custom';
+
 const mockClsService = { get: vi.fn(), set: vi.fn() };
 const mockRepository = { findById: vi.fn(), findFirst: vi.fn(), create: vi.fn(), softDelete: vi.fn() };
 const mockDatabaseService = {
   baseClient: {
     role: {
-      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({ name: names.get(where.id) })),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({
+        name: names.get(where.id),
+        tenantId: where.id === FOREIGN_ROLE_ID ? 'tenant-2' : TENANT,
+      })),
       findMany: graph.role.findMany,
     },
     userRoleAssignment: { findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn() },
@@ -84,6 +89,13 @@ describe('TASK-1139 UserRoleAssignmentService', () => {
     ])('still assigns %s', async (_name, roleId) => {
       await service.create({ userId: 'target', roleId } as never);
       expect(mockRepository.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads another tenant\'s custom role as not found, for a tenant admin and a service account', async () => {
+      await expect(service.create({ userId: 'target', roleId: FOREIGN_ROLE_ID } as never)).rejects.toBeInstanceOf(NotFoundException);
+      withContext({ serviceAccount: SERVICE_ACCOUNT, tenantId: TENANT });
+      await expect(service.create({ userId: 'target', roleId: FOREIGN_ROLE_ID } as never)).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockRepository.create).not.toHaveBeenCalled();
     });
 
     it('a human SUPER_ADMIN still assigns a role that reaches a platform-only policy', async () => {

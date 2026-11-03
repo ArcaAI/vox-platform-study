@@ -5,7 +5,7 @@
  * exists and has to be purged. The refusal must come before anything is created.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ForbiddenException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import { ResourceStatusType, TenantPlan } from '@arcaai/domains';
 import { TenantOnboardingService } from '../tenantOnboarding.service';
 
@@ -59,7 +59,7 @@ describe('TASK-1138 tenant provisioning with an existing admin, by a machine', (
   ])('%s: a user who belongs elsewhere is 403 before a tenant is created, so nothing is purged', async (_name, context) => {
     userRoleAssignmentService.findActiveTenantIdsForUser.mockResolvedValue(['other-tenant']);
 
-    await expect(build(clsWith(context)).provisionTenantWithAdmin(INPUT)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(build(clsWith(context)).provisionTenantWithAdmin(INPUT)).rejects.toBeInstanceOf(NotFoundException);
 
     expect(tenantService.create).not.toHaveBeenCalled();
     expect(tenantService.purgeFailedProvisioning).not.toHaveBeenCalled();

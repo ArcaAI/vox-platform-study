@@ -92,6 +92,14 @@ describe('TASK-1045 — NotePlan v1 parity with the pinned fixture', () => {
     expect(notePlanV1Schema.safeParse(withInstruction('')).success).toBe(false);
   });
 
+  it('BUG-098 — a heading may carry the BULLETS form; any other value is refused', () => {
+    const plan = notePlanV1Schema.parse(fixture.notePlans.find((entry: { name: string }) => entry.name === 'template_section_forms').plan);
+    expect(plan.headings.filter((heading) => heading.form).map((heading) => heading.key)).toEqual(['subjective', 'plan']);
+    const withForm = (form: string) => ({ ...fixture.notePlans[0].plan, headings: [{ key: 'plan', title: 'Plan', form }] });
+    expect(notePlanV1Schema.safeParse(withForm('BULLETS')).success).toBe(true);
+    expect(notePlanV1Schema.safeParse(withForm('PROSE')).success).toBe(false);
+  });
+
   it('states the same conventions as the fixture', () => {
     const c = fixture.conventions;
     expect([...NOTE_BLOCK_ROLES]).toEqual(c.blockOrder);

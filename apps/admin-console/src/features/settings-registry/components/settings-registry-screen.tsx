@@ -438,6 +438,7 @@ export function SettingsRegistryScreen() {
       >
         <AdminDataGrid<RegistryRow>
           gridId="settings-registry"
+          keyColumnId="key"
           aria-label="Settings registry"
           columns={columns}
           rows={rows}

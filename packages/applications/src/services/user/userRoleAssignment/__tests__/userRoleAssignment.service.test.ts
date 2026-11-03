@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { UserRoleAssignmentService } from '../userRoleAssignment.service';
 import { SysEventType, ResourceStatusType, UserRoleAssignmentFactory } from '@arcaai/domains';
 import { DataNotFoundException } from '@arcaai/exceptions';
@@ -924,12 +924,12 @@ describe('UserRoleAssignmentService', () => {
       expect(mockUserRoleAssignmentRepository.create).toHaveBeenCalled();
     });
 
-    it('rejects a non-super-admin assigning a role to a user in ANOTHER tenant (ForbiddenException, no write)', async () => {
+    it('rejects a non-super-admin assigning a role to a user in ANOTHER tenant (NotFoundException, no write)', async () => {
       const svc = buildAs({ id: 'tadmin', roles: ['TENANT_ADMIN'] }, 'tenant-1');
       mockDatabaseService.baseClient.role.findUnique.mockResolvedValue({ name: 'DOCTOR' });
       mockDatabaseService.baseClient.userRoleAssignment.findMany.mockResolvedValue([{ tenantId: 'tenant-2' }]);
 
-      await expect(svc.create({ userId: 'foreign-user', roleId: 'role-doc' })).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(svc.create({ userId: 'foreign-user', roleId: 'role-doc' })).rejects.toBeInstanceOf(NotFoundException);
 
       expect(UserRoleAssignmentFactory.CreateUserRoleAssignment).not.toHaveBeenCalled();
       expect(mockUserRoleAssignmentRepository.create).not.toHaveBeenCalled();

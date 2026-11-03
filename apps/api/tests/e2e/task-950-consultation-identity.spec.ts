@@ -181,7 +181,8 @@ test.describe('TASK-950 — a service account opens a consultation for a clinici
 
     const publish = await request.post(`${SCHEMAS}/${schemaId}/publish`, {
       headers: adminHeaders(adminJwt),
-      data: { definition, changeReason: 'TASK-950 e2e' },
+      // A sibling spec may leave a newer version than the pinned one this definition came from.
+      data: { definition, changeReason: 'TASK-950 e2e', allowBreakingChange: true },
     });
     expect(publish.status(), await publish.text()).toBe(201);
 

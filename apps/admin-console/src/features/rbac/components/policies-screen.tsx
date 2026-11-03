@@ -224,6 +224,7 @@ export function PoliciesScreen() {
       >
         <AdminDataGrid<Policy>
           gridId="rbac-policies"
+          keyColumnId="name"
           aria-label="Policies"
           columns={columns}
           rows={rows}

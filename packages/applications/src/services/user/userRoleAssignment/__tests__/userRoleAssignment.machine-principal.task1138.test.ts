@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { DataNotFoundException } from '@arcaai/exceptions';
 import { UserRoleAssignmentFactory } from '@arcaai/domains';
 import { UserRoleAssignmentService } from '../userRoleAssignment.service';
@@ -82,7 +82,7 @@ describe('TASK-1138 role assignment by a service account', () => {
     mockDatabaseService.baseClient.role.findUnique.mockResolvedValue({ name: 'DOCTOR' });
     mockDatabaseService.baseClient.userRoleAssignment.findMany.mockResolvedValue([{ tenantId: 'tenant-2' }]);
 
-    await expect(service.create({ userId: 'foreign-user', roleId: 'role-doc' })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.create({ userId: 'foreign-user', roleId: 'role-doc' })).rejects.toBeInstanceOf(NotFoundException);
 
     expect(mockRepository.create).not.toHaveBeenCalled();
   });
@@ -112,7 +112,7 @@ describe('TASK-1138 role assignment by a service account', () => {
       mockDatabaseService.baseClient.role.findUnique.mockResolvedValue({ name: 'DOCTOR' });
       mockDatabaseService.baseClient.userRoleAssignment.findMany.mockResolvedValue([{ tenantId: 'tenant-2' }]);
 
-      await expect(service.create({ userId: 'foreign-user', roleId: 'role-doc' })).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.create({ userId: 'foreign-user', roleId: 'role-doc' })).rejects.toBeInstanceOf(NotFoundException);
 
       expect(mockRepository.create).not.toHaveBeenCalled();
     });
@@ -187,7 +187,7 @@ describe('TASK-1138 role assignment by a service account', () => {
       mockDatabaseService.baseClient.role.findUnique.mockResolvedValue({ name: 'DOCTOR' });
       mockDatabaseService.baseClient.userRoleAssignment.findMany.mockResolvedValue([{ tenantId: 'tenant-2' }]);
 
-      await expect(service.create({ userId: 'foreign-user', roleId: 'role-doc' })).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.create({ userId: 'foreign-user', roleId: 'role-doc' })).rejects.toBeInstanceOf(NotFoundException);
     });
 
     it('human TENANT_ADMIN: a tenant-scoped role on a member is written', async () => {

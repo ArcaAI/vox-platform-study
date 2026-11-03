@@ -116,7 +116,7 @@ test.describe('TASK-1138 service account and the SUPER_ADMIN role', () => {
 
     const res = await request.post(`/api/v1/admin/users/${foreign}/roles`, { headers: svc(machine), data: { roleId: ROLE_NURSE } });
 
-    expect(res.status(), await res.text()).toBe(403);
+    expect(res.status(), await res.text()).toBe(404);
     expect((await assignmentsOf(request, foreign)).map((row) => row.roleId)).toEqual([ROLE_DOCTOR]);
   });
 

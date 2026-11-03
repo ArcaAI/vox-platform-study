@@ -28,6 +28,9 @@ import type { KnowledgeDocument } from '../api/types';
 import { KnowledgeDocumentDetailDrawer } from './knowledge-document-detail-drawer';
 import { KnowledgeDocumentStatusBadge } from './knowledge-document-status-badge';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const KEY_COLUMN_PINNING = { start: ['title'] };
+
 const PAGE_SIZE = 25;
 
 export function KnowledgeDocumentsList() {
@@ -132,6 +135,7 @@ export function KnowledgeDocumentsList() {
     >
       <VirtualizedDataGrid<KnowledgeDocument>
         aria-label="Knowledge documents"
+        defaultPinning={KEY_COLUMN_PINNING}
         columns={columns}
         data={rows}
         getRowId={(row) => row.id}

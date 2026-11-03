@@ -21,6 +21,9 @@ import { useDeleteIdentityProvider, useIdentityProviders } from '../api/hooks';
 import type { IdpStatus, TenantIdpConfig } from '../api/types';
 import { IdentityProviderDetailDrawer } from './identity-provider-detail';
 
+/** Pins the row identity so it stays in view while the other columns scroll sideways (TASK-1142 AC-6). */
+const KEY_COLUMN_PINNING = { start: ['displayName'] };
+
 const STATUS_BADGE: Record<IdpStatus, { label: string; variant: 'outline' | 'secondary' | 'destructive' }> = {
   DRAFT: { label: 'Draft', variant: 'outline' },
   ENABLED: { label: 'Enabled', variant: 'secondary' },
@@ -45,7 +48,7 @@ function IdentityProvidersScreenBody() {
         header: 'Provider',
         enableSorting: false,
         enableHiding: false,
-        size: 220,
+        size: 210,
         minSize: 140,
         meta: { label: 'Provider' },
         cell: ({ row }) => <span className="font-medium">{row.original.displayName}</span>,
@@ -156,6 +159,7 @@ function IdentityProvidersScreenBody() {
       >
         <VirtualizedDataGrid<TenantIdpConfig>
           aria-label="Identity providers"
+          defaultPinning={KEY_COLUMN_PINNING}
           columns={columns}
           data={rows}
           getRowId={(row) => row.id}
@@ -164,7 +168,7 @@ function IdentityProvidersScreenBody() {
           features={{
             columnReorder: false,
             columnResize: true,
-            columnPinning: false,
+            columnPinning: true,
             columnVisibility: false,
             rowSelection: false,
             globalSearch: false,

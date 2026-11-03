@@ -163,7 +163,7 @@ export function SettingsScreen() {
       accessorKey: 'key',
       header: 'Key',
       meta: { label: 'Key' },
-      size: 240,
+      size: 210,
       minSize: 160,
       cell: ({ row }) => (
         <span className="flex items-center gap-1.5 font-mono text-xs">
@@ -321,6 +321,7 @@ export function SettingsScreen() {
       >
         <AdminDataGrid<GlobalSetting>
           gridId="settings"
+          keyColumnId="key"
           aria-label="Settings"
           columns={columns}
           rows={rows}
