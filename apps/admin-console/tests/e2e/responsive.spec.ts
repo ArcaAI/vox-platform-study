@@ -5,7 +5,7 @@
 
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
-import { loginAsAdmin } from './helpers/auth';
+import { loginAsAdmin, selectWorkingTenant } from './helpers/auth';
 import { API_DOWN_MESSAGE, APP_DOWN_MESSAGE, apiAvailable, appAvailable } from './helpers/stack';
 
 const CORE_SCREENS = ['/dashboard', '/users', '/agents', '/consultations', '/account'];
@@ -97,6 +97,47 @@ test.describe('inner regions and touch (AC-1, AC-2, AC-10)', () => {
     const last = page.getByRole('tab').last();
     await last.click();
     await expect(last).toBeInViewport();
+  });
+
+  test('form inputs are 44px on touch (TASK-1142 AC-2)', async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'touch projects only');
+    await page.goto('/users');
+    const search = page.getByRole('searchbox').or(page.getByPlaceholder(/search/i)).first();
+    await expect(search).toBeVisible();
+    const box = await search.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test('grid without filters keeps density and columns reachable (TASK-1142 AC-1)', async ({ page, viewport }) => {
+    test.skip((viewport?.width ?? 0) >= 1024, 'sheet only applies to narrow containers');
+    await page.goto('/entitlements');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: 'View', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Filters & view' }).getByText('Density')).toBeVisible();
+  });
+
+  test('tenant detail header stays inside the viewport (TASK-1142 AC-3)', async ({ page }) => {
+    await page.goto('/tenants/50000000-0000-0000-0000-000000000000');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const overflow = await page.evaluate(() => {
+      const main = document.querySelector('main');
+      return [...(main?.querySelectorAll('button') ?? [])].filter((b) => b.getBoundingClientRect().right > window.innerWidth + 1 && !b.closest('[role=grid],[role=tablist]')).length;
+    });
+    expect(overflow).toBe(0);
+  });
+
+  test('Scribe uses tabs only below md (TASK-1142 AC-7)', async ({ page, viewport }) => {
+    await selectWorkingTenant(page);
+    await page.goto('/playground/consultation');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    const tabs = page.getByRole('tab', { name: 'Consultations' });
+    if ((viewport?.width ?? 0) < 768) {
+      await expect(tabs).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    } else {
+      await expect(tabs).toHaveCount(0);
+    }
   });
 
   for (const theme of ['light', 'dark']) {

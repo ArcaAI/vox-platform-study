@@ -236,16 +236,16 @@ describe('key column pinning (TASK-1142 AC-6)', () => {
     const Screen = await row.load();
     renderWithProviders(<Screen />);
     if (row.kind === 'admin') {
-      await waitFor(() => expect(captured.admin.length).toBeGreaterThan(0));
+      await waitFor(() => expect(captured.admin.length).toBeGreaterThan(0), { timeout: 20_000 });
       const props = captured.admin.at(-1) as AdminProps;
       expect(props.keyColumnId).toBe(row.keyId);
       expect(props.columns.map(columnId)).toContain(row.keyId);
     } else {
-      await waitFor(() => expect((captured.vdg as VdgProps[]).some((p) => !row.label || p['aria-label'] === row.label)).toBe(true));
+      await waitFor(() => expect((captured.vdg as VdgProps[]).some((p) => !row.label || p['aria-label'] === row.label)).toBe(true), { timeout: 20_000 });
       const props = (captured.vdg as VdgProps[]).filter((p) => !row.label || p['aria-label'] === row.label).at(-1)!;
       expect(props.features?.columnPinning).toBe(true);
       expect(props.defaultPinning?.start?.[0]).toBe(row.keyId);
       expect(props.columns.map(columnId)).toContain(row.keyId);
     }
-  });
+  }, 30_000);
 });

@@ -54,9 +54,9 @@ export function TenantDetailSkeleton() {
 
 function OverviewFact({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
   return (
-    <div className={wide ? 'flex flex-col gap-1 sm:col-span-2' : 'flex flex-col gap-1'}>
+    <div className={wide ? 'flex min-w-0 flex-col gap-1 sm:col-span-2' : 'flex min-w-0 flex-col gap-1'}>
       <dt className="text-muted-foreground text-xs font-medium">{label}</dt>
-      <dd className="flex items-center gap-1 text-sm">{children}</dd>
+      <dd className="flex min-w-0 items-center gap-1 text-sm [&>:first-child]:min-w-0 [&>:first-child]:break-all">{children}</dd>
     </div>
   );
 }
