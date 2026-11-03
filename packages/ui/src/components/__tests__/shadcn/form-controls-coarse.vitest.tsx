@@ -107,3 +107,20 @@ describe('Switch / Checkbox / RadioGroupItem coarse hit area', () => {
     expectHitArea(c, ['pointer-coarse:after:-inset-3.5']);
   });
 });
+
+describe('InputGroup stays aligned with a 44px Input on coarse', () => {
+  it('wrapper reaches h-11 and auto-height cases stay auto', () => {
+    const { container } = render(
+      <InputGroup>
+        <InputGroupInput />
+      </InputGroup>,
+    );
+    const c = classesOf(container.querySelector('[data-slot="input-group"]'));
+    expect(c).toContain('h-9');
+    expect(c).toContain('pointer-coarse:h-11');
+    expect(c).toContain('pointer-coarse:has-[>textarea]:h-auto');
+    expect(c).toContain('pointer-coarse:has-[>[data-align=block-start]]:h-auto');
+    expect(c).toContain('pointer-coarse:has-[>[data-align=block-end]]:h-auto');
+    expect(classesOf(container.querySelector('[data-slot="input-group-control"]'))).toContain('pointer-coarse:h-11');
+  });
+});
