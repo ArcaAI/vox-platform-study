@@ -323,9 +323,11 @@ describe('Final summary (AC-17, AC-18)', () => {
     stub();
     renderTab();
     await screen.findByRole('heading', { name: 'Final summary' });
-    expect(screen.getByText('AI · note-writer')).toBeTruthy();
+    expect(screen.getByText('AI · Note writer')).toBeTruthy();
     expect(screen.getByText('Dr. Asha Rao')).toBeTruthy();
-    expect(screen.getByText('outpatient-note')).toBeTruthy();
+    expect(screen.getByText('Outpatient note')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('note-writer');
+    expect(document.body.textContent).not.toContain('outpatient-note');
   });
 
   it('uses the provenance evidence for a line with no label', async () => {
@@ -495,6 +497,29 @@ describe('Attachments (AC-19)', () => {
     expect(open.getAttribute('href')).toBe('https://blob.test/bp.jpg');
     expect(open.getAttribute('rel')).toContain('noopener');
     expect(screen.getByText(/Opening a file is logged/)).toBeTruthy();
+  });
+
+  it('reads again each time a file is opened, because every open is audited', async () => {
+    const urls = stub();
+    renderTab({ section: 'attachments' });
+    fireEvent.click(await screen.findByText('Home BP log.jpg'));
+    await screen.findByRole('img', { name: 'Home BP log.jpg' });
+    expect(readsOf(urls, '/attachments/a-ready')).toHaveLength(1);
+    fireEvent.click(screen.getByText('Image file'));
+    await screen.findByText(/This file type is not supported/);
+    fireEvent.click(screen.getByText('Home BP log.jpg'));
+    await screen.findByRole('img', { name: 'Home BP log.jpg' });
+    await waitFor(() => expect(readsOf(urls, '/attachments/a-ready')).toHaveLength(2));
+  });
+
+  it('describes a file in words: no mime type and no raw user id', async () => {
+    stub();
+    renderTab({ section: 'attachments' });
+    fireEvent.click(await screen.findByText('Home BP log.jpg'));
+    const detail = await screen.findByRole('complementary', { name: 'Attachment detail' });
+    expect(within(detail).getByText('JPEG image')).toBeTruthy();
+    expect(detail.textContent).not.toContain('image/jpeg');
+    expect(detail.textContent).not.toContain('u-1');
   });
 
   it('links a file to its Timeline item, its recording moment and its extracted text', async () => {

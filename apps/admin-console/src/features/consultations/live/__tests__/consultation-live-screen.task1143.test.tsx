@@ -333,6 +333,98 @@ describe('Live view', () => {
     expect(source.closed).toBe(true);
   });
 
+  it('names a failed workflow in the row, in the words the list uses, and moves it on a frame', async () => {
+    serve(liveList([liveSession({ id: 'run-failed', patientId: 'pt_runfail000', status: 'PAUSED', governingRunStatus: 'FAILED' }), liveSession({ id: 'running', patientId: 'pt_running000' })]));
+    await connected();
+    const attention = groupOf(/Needs attention/);
+    expect(within(attention).getByText('Workflow failed')).toBeTruthy();
+
+    send({ type: 'governing_run', consultationId: 'running', governingRunStatus: 'TIMED_OUT', at: new Date().toISOString(), seq: 11 });
+    expect(within(groupOf(/Needs attention/)).getByText('Workflow timed out')).toBeTruthy();
+    expect(screen.getByTestId('live-announcer').textContent).toContain('Workflow');
+  });
+
+  it('never shows a raw id when a doctor has no name', async () => {
+    serve(liveList([liveSession({ doctor: null, doctorId: '7f3c9a10-aaaa-bbbb-cccc-000000000001' })]));
+    await connected();
+    expect(screen.getByText('Unknown doctor')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('7f3c9a10');
+  });
+
+  it('says so when the connection comes back after Try again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await connected();
+    for (let drop = 0; drop < 6; drop += 1) {
+      act(() => FakeEventSource.last().fail());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(6_000);
+      });
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    act(() => FakeEventSource.last().open());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(11_000);
+    });
+    expect(screen.getByTestId('live-announcer').textContent).toContain('Live updates are back');
+  });
+
+  it('does not say the connection is back the first time it opens', async () => {
+    await connected();
+    expect(screen.getByTestId('live-announcer').textContent).not.toContain('back');
+  });
+
+  it('pause and resume are one control, so focus stays on it', async () => {
+    await connected();
+    const toggle = screen.getByRole('button', { name: 'Pause updates' });
+    toggle.focus();
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe('Resume updates');
+    expect(document.activeElement).toBe(toggle);
+    expect(screen.getAllByRole('button', { name: 'Resume updates' })).toHaveLength(1);
+    fireEvent.click(toggle);
+    expect(toggle.textContent).toBe('Pause updates');
+    expect(document.activeElement).toBe(toggle);
+  });
+
+  it('keeps focus on a session whose row moved to another group', async () => {
+    await connected();
+    const link = screen.getByRole('link', { name: /pt_44s1/ });
+    link.focus();
+    expect(document.activeElement).toBe(link);
+    send(liveFrame({ type: 'stopped', status: 'STOPPED' }));
+    const moved = within(groupOf(/After the session/)).getByRole('link');
+    expect(document.activeElement).toBe(moved);
+  });
+
+  it('moves focus to the table when the focused session left and others remain', async () => {
+    serve(liveList([liveSession({ id: 'a', patientId: 'pt_aaaaaaaaaa' }), liveSession({ id: 'b', patientId: 'pt_bbbbbbbbbb' })]));
+    await connected();
+    screen.getByRole('link', { name: /pt_aaaa/ }).focus();
+    send(liveFrame({ consultationId: 'a', type: 'approved', status: 'APPROVED' }));
+    expect(screen.queryByRole('link', { name: /pt_aaaa/ })).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-slot="live-sessions-table"]'));
+  });
+
+  it('keeps focus in the view when the last session left and nothing is listed', async () => {
+    await connected();
+    screen.getByRole('link', { name: /pt_44s1/ }).focus();
+    send(liveFrame({ type: 'approved', status: 'APPROVED' }));
+    expect(screen.getByText('No active sessions right now')).toBeTruthy();
+    expect(document.activeElement).toBe(document.querySelector('[data-slot="live-sessions"]'));
+  });
+
+  it('leaves focus alone when another session changes', async () => {
+    serve(liveList([liveSession({ id: 'a', patientId: 'pt_aaaaaaaaaa' }), liveSession({ id: 'b', patientId: 'pt_bbbbbbbbbb' })]));
+    await connected();
+    const toggle = screen.getByRole('button', { name: 'Pause updates' });
+    toggle.focus();
+    send(liveFrame({ consultationId: 'a', type: 'stopped', status: 'STOPPED' }));
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it('has no axe violations with rows, and when paused', async () => {
     serve(MIXED());
     const view = await connected();

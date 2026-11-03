@@ -18,7 +18,7 @@ import { RestrictedCard } from '../components/activity/activity-states';
 import { maskPatientId } from '../lib/mask-patient-id';
 import { formatClock } from './live-format';
 import { LIVE_GROUPS, groupSessions, type LiveFeedEntry, type LiveGroupKey } from './live-model';
-import { LIVE_GROUP_TITLE, LiveSessionsTable } from './live-sessions-table';
+import { LIVE_GROUP_TITLE, LiveSessionsTable, useLiveRowFocus } from './live-sessions-table';
 import { useConsultationsView } from './use-consultations-view';
 import { useLiveAnnouncements } from './use-live-announcements';
 import { useLiveMonitor, type UseLiveMonitorResult } from './use-live-monitor';
@@ -39,7 +39,7 @@ function Tile({ count, label, pressed, onClick }: { count: number; label: string
       onClick={onClick}
       className="bg-card hover:bg-accent focus-visible:ring-ring aria-pressed:border-foreground aria-pressed:bg-accent/50 flex min-h-16 flex-col items-start gap-0.5 rounded-md border px-3.5 py-2.5 text-left focus-visible:ring-2 focus-visible:outline-none"
     >
-      <span className="text-lg font-semibold tabular-nums">{formatNumber(count)}</span>
+      <span className="text-lg font-medium tabular-nums">{formatNumber(count)}</span>
       <span className="text-muted-foreground text-xs">{label}</span>
     </button>
   );
@@ -114,15 +114,9 @@ function ConnectionBanner({ live, now }: { live: UseLiveMonitorResult; now: numb
 }
 
 function PausedBanner({ live, now }: { live: UseLiveMonitorResult; now: number }) {
-  const { pausedAt, waiting, resume } = live;
+  const { pausedAt, waiting } = live;
   return (
-    <Banner
-      action={
-        <Button type="button" size="sm" onClick={resume}>
-          Resume updates
-        </Button>
-      }
-    >
+    <Banner>
       <p className="font-medium">
         Paused at {formatClock(pausedAt ?? now)}. {waiting} {plural(waiting, 'update', 'updates')} waiting.
       </p>
@@ -175,6 +169,7 @@ export function ConsultationLiveScreen({ tenantId, tabs }: { tenantId: string | 
   const [filter, setFilter] = useQueryState('group', groupParser);
   const [, setView] = useConsultationsView();
   const now = useNow(live.pausedAt);
+  const { rootRef, onRowLeaving } = useLiveRowFocus();
 
   const groups = groupSessions(live.rows, now, live.silentAfterMs);
   const message = useLiveAnnouncements(live, groups.attention.length, (more) => `${more} ${plural(more, 'session needs', 'sessions need')} attention`);
@@ -234,11 +229,10 @@ export function ConsultationLiveScreen({ tenantId, tabs }: { tenantId: string | 
         </span>,
         <>
           <LiveState live={live} now={now} />
-          {live.paused ? null : (
-            <Button type="button" variant="outline" size="sm" onClick={live.pause}>
-              Pause updates
-            </Button>
-          )}
+          {/* One control, not two that swap: focus stays on it. */}
+          <Button type="button" variant={live.paused ? 'default' : 'outline'} size="sm" onClick={live.paused ? live.resume : live.pause}>
+            {live.paused ? 'Resume updates' : 'Pause updates'}
+          </Button>
         </>,
       )}
       statusBanner={banners}
@@ -249,45 +243,47 @@ export function ConsultationLiveScreen({ tenantId, tabs }: { tenantId: string | 
         <p data-testid="live-announcer" role="status" aria-live="polite" className="sr-only">
           {message}
         </p>
-        {count === 0 ? (
-          <EmptyState
-            icon={IconStethoscope}
-            title="No active sessions right now"
-            description="A session appears here as soon as a doctor opens it. This page keeps listening."
-            action={
-              <Button type="button" variant="outline" onClick={() => void setView(null)}>
-                See all consultations
-              </Button>
-            }
-          />
-        ) : (
-          <>
-            <div role="group" aria-label="Filter sessions" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-              <Tile count={count} label="Active now" pressed={filter === null} onClick={() => void setFilter(null)} />
-              {LIVE_GROUPS.map((group) => (
-                <Tile
-                  key={group}
-                  count={groups[group].length}
-                  label={TILE_LABEL[group]}
-                  pressed={filter === group}
-                  onClick={() => void setFilter(filter === group ? null : group)}
-                />
-              ))}
-            </div>
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
-              {filter !== null && groups[filter].length === 0 ? (
-                <EmptyState
-                  icon={IconFilterOff}
-                  title="No sessions in this group"
-                  description="Sessions move between groups as they change. Choose Active now to see them all."
-                />
-              ) : (
-                <LiveSessionsTable groups={groups} filter={filter} now={now} current={current} />
-              )}
-              <LatestChanges feed={live.feed} now={now} waiting={live.waiting} />
-            </div>
-          </>
-        )}
+        <div ref={rootRef} data-slot="live-sessions" tabIndex={-1} className="focus-visible:ring-ring flex flex-col gap-4 rounded-md focus-visible:ring-2 focus-visible:outline-none">
+          {count === 0 ? (
+            <EmptyState
+              icon={IconStethoscope}
+              title="No active sessions right now"
+              description="A session appears here as soon as a doctor opens it. This page keeps listening."
+              action={
+                <Button type="button" variant="outline" onClick={() => void setView(null)}>
+                  See all consultations
+                </Button>
+              }
+            />
+          ) : (
+            <>
+              <div role="group" aria-label="Filter sessions" className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Tile count={count} label="Active now" pressed={filter === null} onClick={() => void setFilter(null)} />
+                {LIVE_GROUPS.map((group) => (
+                  <Tile
+                    key={group}
+                    count={groups[group].length}
+                    label={TILE_LABEL[group]}
+                    pressed={filter === group}
+                    onClick={() => void setFilter(filter === group ? null : group)}
+                  />
+                ))}
+              </div>
+              <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
+                {filter !== null && groups[filter].length === 0 ? (
+                  <EmptyState
+                    icon={IconFilterOff}
+                    title="No sessions in this group"
+                    description="Sessions move between groups as they change. Choose Active now to see them all."
+                  />
+                ) : (
+                  <LiveSessionsTable groups={groups} filter={filter} now={now} current={current} onRowLeaving={onRowLeaving} />
+                )}
+                <LatestChanges feed={live.feed} now={now} waiting={live.waiting} />
+              </div>
+            </>
+          )}
+        </div>
       </TabsContent>
     </ScreenTemplate>
   );

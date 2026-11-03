@@ -5,6 +5,7 @@ import { StatusBadge, type StatusColorRole } from '@arcaai/ui/components/shared/
 
 import { CONSULTATION_PROCESSING, NOTE_READY_REASON, type ConsultationProcessing, type ConsultationStatus } from '@arcaai/types';
 import { normalizeConsultationStatus, type GoverningRun } from '../api/types';
+import { governingRunChip } from '../lib/governing-run-chip';
 
 /**
  * Seven-value lifecycle -> semantic roles (status is never color-only: the label always rides
@@ -64,16 +65,6 @@ export function consultationStatusMeta(status: string | undefined, processing?: 
   return { status: STATUS_META[normalized.status], processing: chip, reason: processingReasonMeta(reason, encounterSeq) };
 }
 
-/**
- * BUG-041 — a governing run that failed while the consultation is not STOPPED leaves `processing`
- * untouched (a failed run is not a failed consultation), so without this chip a consultation that
- * keeps recording after its workflow died reads as perfectly healthy.
- */
-const GOVERNING_RUN_CHIP: Partial<Record<GoverningRun['status'], { label: string; role: StatusColorRole }>> = {
-  FAILED: { label: 'Workflow failed', role: 'destructive' },
-  TIMED_OUT: { label: 'Workflow timed out', role: 'warning' },
-};
-
 export function ConsultationStatusBadge({
   status,
   processing,
@@ -92,7 +83,7 @@ export function ConsultationStatusBadge({
   compact?: boolean;
 }) {
   const meta = consultationStatusMeta(status, processing, processingReason, encounterSeq);
-  const runChip = processing === 'FAILED' || !governingRun ? undefined : GOVERNING_RUN_CHIP[governingRun.status];
+  const runChip = processing === 'FAILED' ? null : governingRunChip(governingRun?.status);
   if (compact) {
     const secondary = [meta.processing?.label, meta.reason?.label, runChip?.label].filter(Boolean).join(' \u00b7 ');
     return (

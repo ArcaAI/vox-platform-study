@@ -44,11 +44,11 @@ function parseJson(data: string): { type?: unknown; seq?: unknown; consultationI
   }
 }
 
-/** A frame to apply, or null for a heartbeat or anything unreadable. */
+/** A frame to act on, or null for anything unreadable. A heartbeat with no `seq` says nothing. */
 export function parseLiveFrame(data: string): ConsultationLiveStreamFrame | null {
   const frame = parseJson(data);
   if (typeof frame?.seq !== 'number') return null;
-  if (frame.type === 'resync' || typeof frame.consultationId === 'string') return frame as ConsultationLiveStreamFrame;
+  if (frame.type === 'resync' || frame.type === 'heartbeat' || typeof frame.consultationId === 'string') return frame as ConsultationLiveStreamFrame;
   return null;
 }
 

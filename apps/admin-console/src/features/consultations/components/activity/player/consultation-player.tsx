@@ -11,11 +11,14 @@ import { Slider } from '@arcaai/ui/components/shadcn/slider';
 import { cn } from '@arcaai/ui';
 import { ErrorBanner } from '@/shared/state/error-state';
 import { formatClockTime, formatRecordingOffset } from '../activity-format';
-import { encounterStarts, partIndexAt, spokenAt } from './recording-timeline';
+import { encounterStarts, partIndexAt, spokenAt, trackMarkers } from './recording-timeline';
 import type { PlayerNotice } from './recording-playback';
 import { useConsultationPlayer, usePlayerPosition, type ConsultationPlayerValue } from './player-context';
 
 const SKIP_MS = 10_000;
+
+/** While playing, a focused slider says its value this often: every second would talk over the recording. */
+const SPOKEN_STEP_MS = 15_000;
 
 function noticeText(notice: PlayerNotice | null): string {
   switch (notice?.kind) {
@@ -45,13 +48,30 @@ function encounterWindow(player: ConsultationPlayerValue, seq: number): string {
 /**
  * Radix names the thumb, the element with `role="slider"`, from the thumb's own props, and `Slider`
  * from `@arcaai/ui` does not pass any to it. So the name and the spoken value are set on the element.
+ * While `moving` on its own, the spoken value holds until it has moved a step; the thumb still moves.
  */
-function useSliderThumbName(rootRef: React.RefObject<HTMLDivElement | null>, name: string, valueText: string) {
+function useSliderThumbName(rootRef: React.RefObject<HTMLDivElement | null>, name: string, shownMs: number, moving: boolean, textAt: (ms: number) => string) {
+  const spokenMs = useRef(shownMs);
   useLayoutEffect(() => {
+    if (!moving || Math.abs(shownMs - spokenMs.current) >= SPOKEN_STEP_MS) spokenMs.current = shownMs;
     const thumb = rootRef.current?.querySelector('[role="slider"]');
     thumb?.setAttribute('aria-label', name);
-    thumb?.setAttribute('aria-valuetext', valueText);
+    thumb?.setAttribute('aria-valuenow', String(Math.floor(spokenMs.current / 1000)));
+    thumb?.setAttribute('aria-valuetext', textAt(spokenMs.current));
   });
+}
+
+/** The element's width, once it has been measured. */
+function useWidth(ref: React.RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return undefined;
+    const observer = new ResizeObserver((entries) => setWidth(entries[0]?.contentRect.width ?? 0));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
 }
 
 /** OD-5 — the Radix slider is the seek control. Behind it, bars computed from segment timing: never decoded audio. */
@@ -59,33 +79,41 @@ function SeekTrack({ player, positionMs }: { player: ConsultationPlayerValue; po
   const { resolvedTheme } = useTheme();
   const [scrubSeconds, setScrubSeconds] = useState<number | null>(null);
   const shownMs = scrubSeconds !== null ? scrubSeconds * 1000 : positionMs;
-  const part = player.parts[partIndexAt(player.parts, Math.min(shownMs, player.totalMs - 1))];
-  const valueText = `${formatRecordingOffset(shownMs)} of ${formatRecordingOffset(player.totalMs)}${part ? `, encounter ${part.encounterSeq}` : ''}`;
+  const valueTextAt = (ms: number) => {
+    const part = player.parts[partIndexAt(player.parts, Math.min(ms, player.totalMs - 1))];
+    return `${formatRecordingOffset(ms)} of ${formatRecordingOffset(player.totalMs)}${part ? `, encounter ${part.encounterSeq}` : ''}`;
+  };
   const rootRef = useRef<HTMLDivElement>(null);
-  useSliderThumbName(rootRef, 'Seek in recording', valueText);
+  useSliderThumbName(rootRef, 'Seek in recording', shownMs, player.playing && scrubSeconds === null, valueTextAt);
+  const markersRef = useRef<HTMLDivElement>(null);
+  const markersWidth = useWidth(markersRef);
+  const markers = trackMarkers(
+    player.moments.filter((moment) => moment.marker && player.canPlayAt(moment.offsetMs)),
+    player.totalMs,
+    markersWidth,
+  );
   const percent = (ms: number) => (player.totalMs > 0 ? (ms / player.totalMs) * 100 : 0);
   // A canvas keeps the colours it was drawn with, so a theme change has to redraw it.
   const barProps = { data: player.bars, barWidth: 2, barGap: 1, barHeight: 2, barRadius: 1, fadeEdges: false, height: '100%' };
 
   return (
     <div className="flex flex-col gap-1">
-      <div data-slot="player-markers" className="pointer-coarse:h-8 relative h-6">
-        {player.moments
-          .filter((moment) => moment.marker && player.canPlayAt(moment.offsetMs))
-          .map((moment) => (
-            <button
-              key={moment.id}
-              type="button"
-              data-tone={moment.warn ? 'warn' : undefined}
-              aria-label={`${moment.label}, ${formatRecordingOffset(moment.offsetMs)}`}
-              title={`${moment.label}, ${formatRecordingOffset(moment.offsetMs)}`}
-              style={{ left: `${percent(moment.offsetMs)}%` }}
-              className="pointer-coarse:size-8 focus-visible:ring-ring absolute top-0 flex size-6 -translate-x-1/2 items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:outline-none"
-              onClick={() => player.seek(moment.offsetMs)}
-            >
-              <span aria-hidden className={cn('size-2 rotate-45', moment.warn ? 'bg-warning' : 'bg-foreground')} />
-            </button>
-          ))}
+      <div ref={markersRef} data-slot="player-markers" className="pointer-coarse:h-8 relative h-6 [--marker-half:0.75rem] pointer-coarse:[--marker-half:1rem]">
+        {markers.map((marker) => (
+          <button
+            key={marker.id}
+            type="button"
+            data-tone={marker.warn ? 'warn' : undefined}
+            aria-label={`${marker.label}, ${formatRecordingOffset(marker.offsetMs)}`}
+            title={`${marker.label}, ${formatRecordingOffset(marker.offsetMs)}`}
+            // Centred on its moment, but held inside the track at either end.
+            style={{ left: `clamp(var(--marker-half), ${percent(marker.offsetMs)}%, calc(100% - var(--marker-half)))` }}
+            className="pointer-coarse:size-8 focus-visible:ring-ring absolute top-0 flex size-6 -translate-x-1/2 items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+            onClick={() => player.seek(marker.offsetMs)}
+          >
+            <span aria-hidden className={cn('size-2 rotate-45', marker.warn ? 'bg-warning' : 'bg-foreground')} />
+          </button>
+        ))}
       </div>
       <div className="relative h-10">
         <div data-slot="speech-track" aria-hidden="true" className="absolute inset-0 overflow-hidden rounded-sm">
@@ -152,13 +180,13 @@ function PlayerControls({ player, positionMs }: { player: ConsultationPlayerValu
         {player.playing ? <IconPlayerPause aria-hidden /> : <IconPlayerPlay aria-hidden />}
         {player.playing ? 'Pause' : 'Play'}
       </Button>
-      <Button type="button" variant="outline" size="sm" aria-label="Back 10 seconds" onClick={() => player.skip(-SKIP_MS)}>
+      <Button type="button" variant="outline" size="sm" aria-label="−10 s, back 10 seconds" onClick={() => player.skip(-SKIP_MS)}>
         {'−10 s'}
       </Button>
-      <Button type="button" variant="outline" size="sm" aria-label="Forward 10 seconds" onClick={() => player.skip(SKIP_MS)}>
+      <Button type="button" variant="outline" size="sm" aria-label="+10 s, forward 10 seconds" onClick={() => player.skip(SKIP_MS)}>
         +10 s
       </Button>
-      <Button type="button" variant="outline" size="sm" aria-label={`Playback speed, ${player.rate} times`} onClick={player.cycleRate}>
+      <Button type="button" variant="outline" size="sm" aria-label={`Playback speed ${player.rate}×`} onClick={player.cycleRate}>
         {player.rate}×
       </Button>
       <span className="font-mono text-sm tabular-nums">

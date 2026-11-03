@@ -175,7 +175,14 @@ describe('the running session view', () => {
     expect(screen.getByText(/Encounter 3 paused for 0:0\d/)).toBeTruthy();
   });
 
-  it('shows a "new events" pill that does not touch the list until it is used', async () => {
+  it('offers Refresh with no count at the start: frames carry only state changes, so no count does not mean nothing new', async () => {
+    await opened();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeTruthy();
+    expect(screen.queryByText(/state change/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /new event/ })).toBeNull();
+  });
+
+  it('counts state changes beside Refresh, and reads nothing until it is used', async () => {
     await opened();
     const reads = () => calls.filter((path) => path === `${BASE}/activity`).length;
     await waitFor(() => expect(reads()).toBeGreaterThan(0));
@@ -184,19 +191,92 @@ describe('the running session view', () => {
     sendState({ type: 'paused', status: 'PAUSED' });
     sendState({ seq: 12, type: 'started', status: 'RECORDING', version: 7 });
     expect(reads()).toBe(before);
-    const pill = screen.getByRole('button', { name: '2 new events' });
+    expect(screen.getByText('2 state changes since the last refresh')).toBeTruthy();
 
-    fireEvent.click(pill);
+    const refresh = screen.getByRole('button', { name: 'Refresh' });
+    refresh.focus();
+    fireEvent.click(refresh);
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
-    expect(screen.queryByRole('button', { name: /new event/ })).toBeNull();
+    expect(screen.queryByText(/state changes? since/)).toBeNull();
+    expect(document.activeElement).toBe(refresh);
   });
 
-  it('counts one event in the singular, and activity not at all', async () => {
+  it('Refresh also re-reads the guardrail notices, so the count on their tab does not go stale', async () => {
+    await opened();
+    const reads = () => calls.filter((path) => path === `${BASE}/guardrail-notices`).length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    const before = reads();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
+  it('counts one state change in the singular, and activity not at all', async () => {
     await opened();
     sendState({ type: 'activity', status: 'RECORDING' });
-    expect(screen.queryByRole('button', { name: /new event/ })).toBeNull();
+    expect(screen.queryByText(/state changes? since/)).toBeNull();
     sendState({ seq: 12, type: 'paused', status: 'PAUSED' });
-    expect(screen.getByRole('button', { name: '1 new event' })).toBeTruthy();
+    expect(screen.getByText('1 state change since the last refresh')).toBeTruthy();
+  });
+
+  it('jumps to the newest row, because the list is oldest first and a refresh adds at the bottom', async () => {
+    await opened();
+    const list = await screen.findByRole('feed');
+    Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => 4_000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Go to latest' }));
+    expect(list.scrollTop).toBe(4_000);
+  });
+
+  it('clears the count when the session ends and the feed refreshes by itself', async () => {
+    status = 'STOPPED';
+    list = liveList([liveSession({ status: 'STOPPED' })]);
+    renderWithProviders(<ConsultationActivityScreen consultationId="c-1" />);
+    await waitFor(() => expect(tenantStream()).toBeTruthy());
+    act(() => tenantStream()?.open());
+    sendState({ type: 'processing_changed', status: 'STOPPED', processing: 'SUMMARIZING' });
+    expect(screen.getByText('1 state change since the last refresh')).toBeTruthy();
+    sendState({ seq: 12, type: 'approved', status: 'APPROVED', version: 7 });
+    await waitFor(() => expect(screen.queryByText(/state changes? since/)).toBeNull());
+  });
+
+  it('going to the latest transcript line keeps focus in the transcript when the control goes away', async () => {
+    await opened();
+    const pane = screen.getByTestId('live-transcript-lines');
+    Object.defineProperty(pane, 'scrollHeight', { configurable: true, get: () => 4_000 });
+    fireEvent.scroll(pane);
+    const go = screen.getByRole('button', { name: 'Go to the latest line' });
+    go.focus();
+    fireEvent.click(go);
+    expect(screen.queryByRole('button', { name: 'Go to the latest line' })).toBeNull();
+    expect(document.activeElement).toBe(pane);
+  });
+
+  it('attachments that failed to load can be tried again', async () => {
+    let failing = true;
+    const original = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://test.local');
+      if (url.pathname === `${BASE}/attachments` && failing) return Response.json({ message: 'boom' }, { status: 400 });
+      return (original as typeof fetch)(input, init);
+    });
+    await opened();
+    const card = await screen.findByRole('region', { name: 'Attachments' });
+    const again = await within(card).findByRole('button', { name: 'Try again' });
+    failing = false;
+    fireEvent.click(again);
+    expect(await within(card).findByText('Biopsy report.pdf')).toBeTruthy();
+  });
+
+  it('with no attachments, says when that was true', async () => {
+    const original = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'http://test.local');
+      if (url.pathname === `${BASE}/attachments`) return Response.json([]);
+      return (original as typeof fetch)(input, init);
+    });
+    await opened();
+    const card = await screen.findByRole('region', { name: 'Attachments' });
+    expect(await within(card).findByText('None when last checked')).toBeTruthy();
+    expect(within(card).queryByText('None yet.')).toBeNull();
   });
 
   it('lists finished parts as playable through the player, and the running encounter as not yet', async () => {

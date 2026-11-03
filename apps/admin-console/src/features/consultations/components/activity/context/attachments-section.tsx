@@ -11,7 +11,7 @@ import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useConsultationAttachment, useConsultationAttachments } from '../../../api';
 import { DetailList } from '../activity-detail';
-import { attachmentFailureReason, attachmentKindLabel } from '../activity-format';
+import { attachmentFailureReason, attachmentKindLabel, fileTypeLabel } from '../activity-format';
 import { PlayFromButton } from '../player/play-from-button';
 
 const STATUS: Record<AttachmentStatus, { label: string; role: StatusColorRole }> = {
@@ -106,10 +106,10 @@ function FileDetail({
       )}
       <DetailList
         rows={[
-          ['Added by', file.createdByName ?? file.createdBy],
+          ['Added by', file.createdByName ?? (file.createdBy ? 'Unknown user' : 'System')],
           ['Added', formatDateTime(file.createdAt)],
           ['Encounter', encounterOf(file)],
-          ['Type', file.mime],
+          ['Type', fileTypeLabel(file.mime, file.kind)],
         ]}
       />
       {extracted ? (

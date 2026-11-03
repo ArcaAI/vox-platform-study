@@ -117,13 +117,19 @@ export function useConsultationAttachments(id: string, options: { enabled?: bool
   });
 }
 
-/** Opening a file is audited and hands out a link, so this reads only for the file a person selected. */
+/**
+ * Opening a file is audited and hands out a link, so this reads only for the file a person selected,
+ * and reads again every time it is opened: an open served from a cache would leave no audit row.
+ */
 export function useConsultationAttachment(id: string, attachmentId: string | null) {
   return useQuery({
     queryKey: consultationKeys.attachment(id, attachmentId ?? ''),
     queryFn: () => getAttachment(id, attachmentId ?? ''),
     enabled: !!id && attachmentId !== null,
-    staleTime: 5 * 60_000,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 }
 

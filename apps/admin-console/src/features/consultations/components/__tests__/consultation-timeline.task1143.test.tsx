@@ -8,6 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { axe } from 'vitest-axe';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import { GUARDRAIL_NOTICE_DEFAULT_MESSAGES } from '@arcaai/types';
 import { createTestQueryClient } from '@/test/render';
 import { ConsultationActivityScreen } from '../activity/consultation-activity-screen';
 
@@ -141,6 +142,36 @@ function stub() {
   return urls;
 }
 
+type FetchImpl = ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
+
+const NOTICE = {
+  schemaVersion: 1,
+  noticeId: 'n-1',
+  type: 'guardrail.blocked',
+  direction: 'inbound',
+  action: 'block',
+  checks: [],
+  itemIds: ['pre-1'],
+  messageKey: 'guardrail.blocked.inbound',
+  defaultMessage: GUARDRAIL_NOTICE_DEFAULT_MESSAGES['guardrail.blocked.inbound'],
+  requiresAcknowledgement: false,
+};
+function fetchWithNotices(original: FetchImpl) {
+  return async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input), 'http://test.local');
+    if (url.pathname.endsWith('/guardrail-notices')) return Response.json([NOTICE, { ...NOTICE, noticeId: 'n-2', itemIds: ['att-1'] }]);
+    return (original as NonNullable<FetchImpl>)(input, init);
+  };
+}
+
+function fetchWithItems(original: FetchImpl, ...extra: unknown[]) {
+  return async (input: string | URL | Request, init?: RequestInit) => {
+    const url = new URL(String(input), 'http://test.local');
+    if (url.pathname === `${BASE}/activity`) return Response.json({ ...PAGE, items: [...PAGE.items, ...extra] });
+    return (original as NonNullable<FetchImpl>)(input, init);
+  };
+}
+
 function renderScreen(searchParams = '') {
   const queryClient = createTestQueryClient();
   return render(
@@ -188,6 +219,65 @@ describe('Tabs (AC-20)', () => {
     renderScreen('tab=encounters');
     await screen.findByText('Consultation opened');
     expect(screen.getByRole('tab', { name: 'Timeline' }).getAttribute('aria-selected')).toBe('true');
+  });
+});
+
+describe('The header and the tab list, from the boards', () => {
+  it('links to the evidence review of this consultation', async () => {
+    stub();
+    renderScreen();
+    const link = await screen.findByRole('link', { name: 'Review evidence' });
+    expect(link.getAttribute('href')).toBe('/consultation-review?consultationId=c-1');
+  });
+
+  it('counts the guardrail notices on the tab, and shows no count without any', async () => {
+    stub();
+    renderScreen();
+    await screen.findByText('Consultation opened');
+    expect(screen.getByRole('tab', { name: 'Guardrail' })).toBeTruthy();
+    cleanup();
+
+    vi.mocked(fetch).mockImplementation(fetchWithNotices(vi.mocked(fetch).getMockImplementation()));
+    renderScreen();
+    expect(await screen.findByRole('tab', { name: 'Guardrail 2' })).toBeTruthy();
+  });
+});
+
+describe('Focus on a jump between tabs', () => {
+  it('moves to the tab that opened when a control in the old tab sends the person there', async () => {
+    stub();
+    renderScreen();
+    await screen.findByRole('button', { name: 'Play from 16:00' });
+    fireEvent.click(within(articleOf('Attachment failed: Image')).getByRole('button', { name: /^Attachment failed/ }));
+    const panel = await screen.findByRole('region', { name: 'Event detail' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Open in Context' }));
+    const tab = screen.getByRole('tab', { name: 'Context' });
+    await waitFor(() => expect(tab.getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(document.activeElement).toBe(tab));
+  });
+
+  it('does not take focus when the tab was chosen with the tab list or the page first opened', async () => {
+    stub();
+    renderScreen('tab=context');
+    await screen.findByRole('tab', { name: 'Context' });
+    expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe('Event detail in words', () => {
+  it('names feedback reasons instead of showing their codes', async () => {
+    stub();
+    const FEEDBACK = { entryType: 'feedback', id: 'fb-1', occurredAt: '2026-11-03T09:40:00.000Z', actor: { userId: 'u-1' }, rating: 'down', reasonCodes: ['wrong_medication_or_dose', 'too_long'], comment: null, target: null };
+    vi.mocked(fetch).mockImplementation(fetchWithItems(vi.mocked(fetch).getMockImplementation(), FEEDBACK));
+    renderScreen();
+    await screen.findByRole('button', { name: 'Play from 16:00' });
+    const row = articleOf('Feedback');
+    expect(row.textContent).not.toContain('wrong_medication_or_dose');
+    expect(row.textContent).toContain('Wrong medication or dose, Too long');
+    fireEvent.click(within(row).getByRole('button', { name: /^Feedback/ }));
+    const panel = await screen.findByRole('region', { name: 'Event detail' });
+    expect(panel.textContent).not.toContain('too_long');
+    expect(within(panel).getByText('Wrong medication or dose, Too long')).toBeTruthy();
   });
 });
 
@@ -311,7 +401,7 @@ describe('Detail panel for an event that is not an item', () => {
 });
 
 describe('Player across tabs (AC-13, the brief)', () => {
-  it('shows on Timeline, Recording and Context, not elsewhere, and keeps one audio element and its playback', async () => {
+  it('shows on Timeline, Recording and Context, and on other tabs only while something is playing, keeping one audio element', async () => {
     stub();
     renderScreen();
     fireEvent.click(await screen.findByRole('button', { name: 'Play' }));
@@ -323,11 +413,42 @@ describe('Player across tabs (AC-13, the brief)', () => {
     openTab('Context');
     expect(await screen.findByRole('region', { name: 'Consultation recording' })).toBeTruthy();
     openTab('Notes & versions');
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Consultation recording' })).toBeNull());
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Notes & versions' }).getAttribute('aria-selected')).toBe('true'));
+    expect(screen.getByRole('region', { name: 'Consultation recording' })).toBeTruthy();
 
     expect(document.querySelector('audio')).toBe(element);
     expect(element?.getAttribute('src')).toBe('https://blob.test/a');
     expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+  });
+
+  it('gives a Pause on a tab with no player of its own, and the player stays until that tab is left, so focus has somewhere to be', async () => {
+    stub();
+    renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'Play' }));
+    await waitFor(() => expect(play).toHaveBeenCalled());
+    for (const tab of ['AI runs', 'Guardrail', 'Notes & versions']) {
+      openTab(tab);
+      await waitFor(() => expect(screen.getByRole('tab', { name: tab }).getAttribute('aria-selected')).toBe('true'));
+      expect(screen.getByRole('button', { name: 'Pause' })).toBeTruthy();
+    }
+    const pause = screen.getByRole('button', { name: 'Pause' });
+    pause.focus();
+    fireEvent.click(pause);
+    expect(await screen.findByRole('button', { name: 'Play' })).toBe(pause);
+    expect(document.activeElement).toBe(pause);
+
+    openTab('AI runs');
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Consultation recording' })).toBeNull());
+    openTab('Notes & versions');
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Notes & versions' }).getAttribute('aria-selected')).toBe('true'));
+    expect(screen.queryByRole('region', { name: 'Consultation recording' })).toBeNull();
+  });
+
+  it('shows no player on those tabs when nothing has played', async () => {
+    stub();
+    renderScreen('tab=notes');
+    await screen.findByRole('tab', { name: 'Timeline' });
+    expect(screen.queryByRole('region', { name: 'Consultation recording' })).toBeNull();
   });
 
   it('does not read the recording on a tab without a player, until one is opened', async () => {

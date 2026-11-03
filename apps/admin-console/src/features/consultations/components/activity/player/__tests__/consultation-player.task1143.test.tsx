@@ -178,6 +178,8 @@ describe('ConsultationPlayer: playing the parts', () => {
     audio().currentTime = 5;
     fireEvent.timeUpdate(audio());
     expect(await screen.findByText('1:05')).toBeTruthy();
+    // The visible clock is exact while playing; the slider's spoken value catches up once playback stops.
+    fireEvent.pause(audio());
     expect(screen.getByRole('slider', { name: 'Seek in recording' }).getAttribute('aria-valuetext')).toBe('1:05 of 2:00, encounter 2');
   });
 
@@ -198,9 +200,9 @@ describe('ConsultationPlayer: playing the parts', () => {
     stub();
     renderPlayer();
     await playButton();
-    fireEvent.click(screen.getByRole('button', { name: 'Forward 10 seconds' }));
+    fireEvent.click(screen.getByRole('button', { name: '+10 s, forward 10 seconds' }));
     expect(await screen.findByText('0:10')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back 10 seconds' }));
+    fireEvent.click(screen.getByRole('button', { name: '−10 s, back 10 seconds' }));
     expect(await screen.findByText('0:00')).toBeTruthy();
 
     const jump = screen.getByRole('group', { name: 'Jump to encounter' });
@@ -209,7 +211,7 @@ describe('ConsultationPlayer: playing the parts', () => {
     expect(within(jump).getByRole('button', { name: 'Encounter 2' }).getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByRole('button', { name: /^Playback speed/ }));
-    expect(screen.getByRole('button', { name: 'Playback speed, 1.25 times' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Playback speed 1.25×' })).toBeTruthy();
   });
 
   it('keeps the chosen speed when the next part loads', async () => {
@@ -251,6 +253,62 @@ describe('ConsultationPlayer: seek control (OD-5)', () => {
     await waitFor(() => expect(screen.getByRole('slider', { name: 'Seek in recording' }).getAttribute('aria-valuenow')).toBe('120'));
   });
 
+  it('names each control with the words it shows (WCAG 2.5.3)', async () => {
+    stub();
+    renderPlayer();
+    await playButton();
+    for (const name of ['−10 s, back 10 seconds', '+10 s, forward 10 seconds', 'Playback speed 1×']) {
+      const button = screen.getByRole('button', { name });
+      expect(name).toContain(button.textContent as string);
+    }
+  });
+
+  it('does not chatter while playing: the spoken value moves in steps, and exactly when asked', async () => {
+    stub();
+    renderPlayer();
+    await startPlaying();
+    const slider = () => screen.getByRole('slider', { name: 'Seek in recording' });
+    audio().currentTime = 1;
+    fireEvent.timeUpdate(audio());
+    expect(await screen.findByText('0:01')).toBeTruthy();
+    expect(slider().getAttribute('aria-valuetext')).toBe('0:00 of 2:00, encounter 1');
+    expect(slider().getAttribute('aria-valuenow')).toBe('0');
+
+    audio().currentTime = 16;
+    fireEvent.timeUpdate(audio());
+    expect(await screen.findByText('0:16')).toBeTruthy();
+    expect(slider().getAttribute('aria-valuetext')).toBe('0:16 of 2:00, encounter 1');
+
+    audio().currentTime = 17;
+    fireEvent.timeUpdate(audio());
+    fireEvent.keyDown(slider(), { key: 'ArrowRight' });
+    await waitFor(() => expect(slider().getAttribute('aria-valuetext')).toBe('0:18 of 2:00, encounter 1'));
+  });
+
+  it('merges markers too close to tell apart on this width', async () => {
+    class Measured {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe(target: Element) {
+        this.callback([{ target, contentRect: { width: 320 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', Measured);
+    const close = { ...ACTIVITY.items[0], id: 'att-2', recordingOffsetMs: 31_000 };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        const url = new URL(String(input), 'http://test.local');
+        if (url.pathname === `${BASE}/activity`) return Response.json({ ...ACTIVITY, items: [...ACTIVITY.items, close] });
+        return Response.json(RECORDING);
+      }),
+    );
+    renderPlayer();
+    expect(await screen.findByRole('button', { name: '2 moments: Attachment, 0:30' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Attachment, 0:31' })).toBeNull();
+  });
+
   it('hides the speech-activity bars from assistive technology', async () => {
     stub();
     renderPlayer();
@@ -285,12 +343,33 @@ describe('ConsultationPlayer: a part with no link (AC-13)', () => {
   it('a seek into it lands on the next part and says so politely', async () => {
     stub(answerRecording(MISSING));
     renderPlayer();
-    const slider = await screen.findByRole('slider', { name: 'Seek in recording' });
-    fireEvent.keyDown(slider, { key: 'End' });
-    await waitFor(() => expect(slider.getAttribute('aria-valuenow')).toBe('120'));
-    fireEvent.click(screen.getByRole('group', { name: 'Jump to encounter' }).querySelectorAll('button')[1] as HTMLButtonElement);
+    await playButton();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Jump to encounter' })).getByRole('button', { name: 'Encounter 2' }));
+    expect(await screen.findByText('1:30')).toBeTruthy();
     await waitFor(() => expect(within(screen.getByTestId('player-status')).getByText(/skipped a part/i)).toBeTruthy());
     expect(screen.getByTestId('player-status').getAttribute('role')).toBe('status');
+  });
+
+  it('−10 s into it lands at the end of the part before, not forward past it', async () => {
+    stub(answerRecording(MISSING));
+    renderPlayer();
+    await playButton();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Jump to encounter' })).getByRole('button', { name: 'Encounter 3' }));
+    expect(await screen.findByText('1:30')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '−10 s, back 10 seconds' }));
+    expect(await screen.findByText('0:59')).toBeTruthy();
+    expect(within(screen.getByTestId('player-status')).getByText(/skipped a part/i)).toBeTruthy();
+  });
+
+  it('the Left key into it does the same', async () => {
+    stub(answerRecording(MISSING));
+    renderPlayer();
+    await playButton();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Jump to encounter' })).getByRole('button', { name: 'Encounter 3' }));
+    const slider = await screen.findByRole('slider', { name: 'Seek in recording' });
+    await waitFor(() => expect(slider.getAttribute('aria-valuenow')).toBe('90'));
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    expect(await screen.findByText('0:59')).toBeTruthy();
   });
 
   it('asks again for a link on Try again', async () => {
@@ -327,6 +406,45 @@ describe('ConsultationPlayer: an expired link (AC-13)', () => {
     expect(audio().currentTime).toBe(12);
     expect(play).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(/Getting a new link/)).toBeNull();
+  });
+
+  describe('a seek while the new link is on its way', () => {
+    const FRESH = { ...RECORDING, parts: [part('a', 1, 0, 60_000, 'https://blob.test/a?fresh'), part('b', 2, 60_000, 60_000, 'https://blob.test/b?fresh')] };
+
+    async function waitingForLink() {
+      let release: (value: Response) => void = () => undefined;
+      const pending = new Promise<Response>((resolve) => (release = resolve));
+      stub(answerRecording(), (() => pending) as unknown as RecordingAnswer);
+      renderPlayer();
+      await startPlaying();
+      audio().currentTime = 12;
+      fireEvent.timeUpdate(audio());
+      play.mockClear();
+      failAudio(4);
+      await screen.findByText('Getting a new link. Playback continues from 0:12.');
+      return () => release(Response.json(FRESH));
+    }
+
+    it('continues from where the seek went, not from where the link failed', async () => {
+      const release = await waitingForLink();
+      fireEvent.click(screen.getByRole('button', { name: '+10 s, forward 10 seconds' }));
+      expect(await screen.findByText('Getting a new link. Playback continues from 0:22.')).toBeTruthy();
+      release();
+      await waitFor(() => expect(audio().getAttribute('src')).toBe('https://blob.test/a?fresh'));
+      fireEvent.loadedMetadata(audio());
+      expect(audio().currentTime).toBe(22);
+      expect(play).toHaveBeenCalledTimes(1);
+    });
+
+    it('a seek into another part plays that part, with its new link', async () => {
+      const release = await waitingForLink();
+      fireEvent.click(within(screen.getByRole('group', { name: 'Jump to encounter' })).getByRole('button', { name: 'Encounter 2' }));
+      expect(audio().getAttribute('src')).toBe('https://blob.test/a');
+      release();
+      await waitFor(() => expect(audio().getAttribute('src')).toBe('https://blob.test/b?fresh'));
+      fireEvent.loadedMetadata(audio());
+      expect(audio().currentTime).toBe(0);
+    });
   });
 
   it('asks for a new link before playing one that has already expired', async () => {
