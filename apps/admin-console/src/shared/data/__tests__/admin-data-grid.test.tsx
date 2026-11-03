@@ -227,4 +227,16 @@ describe('AdminDataGrid keyColumnId', () => {
     await waitFor(async () => expect(await stickyOf('ACTIVE')).toBe(true));
     expect(await stickyOf('Alpha')).toBe(false);
   });
+  it('keeps the key column unpinned after the user explicitly cleared pinning', async () => {
+    vi.mocked(sharedGridLayoutPersistence.load).mockResolvedValueOnce({
+      order: [],
+      sizing: {},
+      visibility: {},
+      pinning: {},
+      pinningCleared: true,
+      density: 'comfortable',
+    });
+    renderGrid({ keyColumnId: 'name', persistenceEnabled: true });
+    await waitFor(async () => expect(await stickyOf('Alpha')).toBe(false));
+  });
 });

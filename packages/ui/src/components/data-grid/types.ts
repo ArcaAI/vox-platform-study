@@ -19,6 +19,8 @@ export interface GridLayoutState {
   visibility: ColumnVisibilityState;
   pinning: Partial<ColumnPinningState> & { left?: string[]; right?: string[] };
   density: Density;
+  /** The user cleared a default pin; an empty `pinning` alone also means "never set". */
+  pinningCleared?: boolean;
 }
 
 /**

@@ -41,6 +41,8 @@ export function useGridLayout(opts: { persistence?: GridPersistenceConfig; defau
   adapterRef.current = persistence?.adapter;
   const keyRef = useRef(persistence?.key);
   keyRef.current = persistence?.key;
+  const defaultLayoutRef = useRef(defaultLayout);
+  defaultLayoutRef.current = defaultLayout;
 
   useEffect(() => {
     if (!enabled || loadedRef.current) return;
@@ -57,7 +59,7 @@ export function useGridLayout(opts: { persistence?: GridPersistenceConfig; defau
       .then((loaded) => {
         if (cancelled) return;
         if (loaded) {
-          setLayoutState((prev) => ({ ...prev, ...loaded, pinning: hasPinning(loaded.pinning) ? loaded.pinning : prev.pinning }));
+          setLayoutState((prev) => ({ ...prev, ...loaded, pinning: hasPinning(loaded.pinning) || loaded.pinningCleared ? loaded.pinning : prev.pinning }));
         }
       })
       .catch(() => {
@@ -82,7 +84,8 @@ export function useGridLayout(opts: { persistence?: GridPersistenceConfig; defau
   }, []);
 
   const setLayout = useCallback(
-    (next: GridLayoutState) => {
+    (input: GridLayoutState) => {
+      const next = { ...input, pinningCleared: !hasPinning(input.pinning) && hasPinning(defaultLayoutRef.current.pinning) };
       setLayoutState(next);
       if (!enabled) return;
       const adapter = adapterRef.current;
