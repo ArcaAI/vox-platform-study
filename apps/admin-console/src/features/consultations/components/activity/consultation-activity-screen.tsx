@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { IconArrowLeft, IconFileSearch, IconInbox, IconX } from '@tabler/icons-react';
+import { IconArrowLeft, IconInbox, IconX } from '@tabler/icons-react';
 import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
 import type { ActivityEntry, ActivityFeedbackEntry, ActivityAttachmentFailureEntry, ActivityItemEntry, ActivityLifecycleEntry, ActivitySegmentRunEntry, Aggregates, EncounterBlock } from '@arcaai/types';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -444,20 +444,12 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
         </>
       }
       actions={
-        <>
-          <Button asChild variant="outline" size="sm">
-            <Link href={`/consultation-review?consultationId=${encodeURIComponent(consultationId)}`}>
-              <IconFileSearch aria-hidden />
-              Review evidence
-            </Link>
-          </Button>
-          <Button asChild variant="outline" size="sm">
-            <Link href="/consultations">
-              <IconArrowLeft aria-hidden />
-              Back to consultations
-            </Link>
-          </Button>
-        </>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/consultations">
+            <IconArrowLeft aria-hidden />
+            Back to consultations
+          </Link>
+        </Button>
       }
     />
   );
