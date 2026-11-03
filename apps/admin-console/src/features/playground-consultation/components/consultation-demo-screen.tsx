@@ -16,6 +16,10 @@
  * group takes the remaining height and each column scrolls internally, and
  * `ScribeFooter` rides the pinned `footer` slot it was already shaped for.
  *
+ * Below `md` (TASK-1142 AC-7) one column shows at a time behind `Tabs`; from `md` the resizable group
+ * applies. Session state lives in this workspace and each column in its own stable host
+ * ({@link useColumnHosts}), so neither a tab switch nor a rotation across `md` remounts anything.
+ *
 
  * Transport split (unchanged): SDK/REST calls go through the BFF proxy
  * (`/api/hope`, auth injected server-side — no token in the browser); the STT
@@ -25,6 +29,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AgenticProvider,
@@ -40,8 +45,10 @@ import { PURPOSE_META, grantLifecycle, isConsentDenied, usePatientConsentGrants 
 import { RecordConsentDialog } from '@/features/consent/components/record-consent-dialog';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@arcaai/ui/components/shadcn/resizable';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@arcaai/ui/components/shadcn/tabs';
 import { publicEnv } from '@/config/public-env';
 import { useSession } from '@/shared/auth';
+import { useViewportTier } from '@/shared/layout/use-viewport-tier';
 import { PlaygroundFrame } from '@/features/playground-shared/components/playground-frame';
 import { WorkingTenantGate } from '@/shared/tenant-scope/working-tenant-gate';
 import {
@@ -83,6 +90,7 @@ import { ConsultationGuardrailBadge, ConsultationGuardrailSlot } from './scribe/
 import { useLiveMetrics } from '../hooks/use-live-metrics';
 import { useNoteEditor, type EditableDraft } from '../hooks/use-note-editor';
 import { CaseNoteColumn } from './scribe/case-note-column';
+import { ColumnSlot, SCRIBE_COLUMNS, useColumnHosts, type ScribeColumnId } from './scribe/column-host';
 import { ConsultationsColumn, type ConsultationListRow } from './scribe/consultations-column';
 import { NotePersonalizationPanel } from './scribe/note-personalization-panel';
 import type { OpenConsultationOptions } from './scribe/consultations-column';
@@ -140,15 +148,19 @@ async function resolveStreamingSessionId(storeApi: { getState: () => unknown }, 
 
 // ─── screen shell ───
 
-/** Route skeleton — mirrored by the route's loading.tsx; the full-height workspace. */
+/**
+ * Route skeleton, mirrored by the route's loading.tsx; the full-height workspace. It renders on the
+ * server, where the viewport is unknown, so the phone layout is CSS only.
+ */
 export function ConsultationDemoSkeleton() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
-      <div className="bg-card grid min-h-0 flex-1 grid-cols-[1fr_2px_1.5fr_2px_1.5fr_2px_1fr] overflow-hidden rounded-xl border">
+      <div className="bg-card grid min-h-0 flex-1 grid-cols-[1fr_2px_1.5fr_2px_1.5fr_2px_1fr] overflow-hidden rounded-xl border max-md:grid-cols-1">
         {[0, 1, 2, 3].map((column) => (
           <div
             key={column}
-            className={column === 0 ? 'flex flex-col gap-3 p-4' : 'flex flex-col gap-3 border-l p-4'}
+            data-slot="scribe-skeleton-column"
+            className={column === 0 ? 'flex flex-col gap-3 p-4' : 'flex flex-col gap-3 border-l p-4 max-md:hidden'}
             style={{ gridColumn: column * 2 + 1 }}
           >
             <Skeleton className="h-8 w-40" />
@@ -251,6 +263,12 @@ function ScribeWorkspace() {
 
   const layout = useColumnLayout();
   const metrics = useLiveMetrics();
+  // TASK-1142 AC-7: this component only mounts after hydration (`SdkBoundary`), so the tier is the
+  // real one on its first render and the tabs or the columns can never mismatch the server HTML.
+  const singleColumn = useViewportTier() === 'mobile';
+  const columnHosts = useColumnHosts();
+  // A session starts by opening or picking a consultation, so that is where a phone user lands.
+  const [activeColumn, setActiveColumn] = useState<ScribeColumnId>('consultations');
 
   const queryClient = useQueryClient();
   const [consultation, setConsultation] = useState<ConsultationListRow | null>(null);
@@ -860,211 +878,264 @@ function ScribeWorkspace() {
     // `ScribeFooter` — already an IDE-style bottom bar — rides the pinned
     // `footer` slot. Board 50.1: the header action is the one sign control;
     // capture and generate stay in their columns.
-    <PlaygroundFrame
-      contentMode="fill"
-      title="Consultation Scribe"
-      description="Capture a consultation, review the transcript and sign off the note"
-      badges={
-        <>
-          {/* Board 50.1 — where the visit is, from its lifecycle status. */}
-          <ScribeStepper status={consultation?.status} hasNote={!!draft.data} />
-          {/* Which engine is actually writing this note. */}
-          <GoverningWorkflowMeta workflow={governingWorkflow.workflow} isLoading={governingWorkflow.isLoading} hasConsultation={!!consultationId} />
-        </>
-      }
-      actions={
-        <SignAction
-          hasNote={!!draft.data}
-          isEditing={noteEditor.isEditing}
-          safetyFlag={assurance.snapshot?.safetyFlag === true}
-          onApprove={handleApprove}
-          approvePending={approve.isPending}
-          approved={approved}
-          approveWarnings={guardrail.outstandingWarnings}
-          approveHold={approveHold}
-          approveDisabledReason={approveHold ? null : holdSignReason}
-        />
-      }
-      footer={
-        <ScribeFooter
-          languageModes={languageModes.modes}
-          selectedLanguageMode={languageMode}
-          onLanguageModeChange={setLanguageMode}
-          languageModesLoading={languageModes.isLoading}
-          metrics={{ tokensPerSecond: metrics.tokensPerSecond, latencyP95Ms: metrics.latencyP95Ms, uplinkBitsPerSecond: audio.uplinkBitrate || null }}
-        />
-      }
-    >
-      {layout.isReady ? (
-        <ResizablePanelGroup
-          orientation="horizontal"
-          defaultLayout={{ consultations: layout.sizes[0], live: layout.sizes[1], note: layout.sizes[2], attention: layout.sizes[3] }}
-          onLayoutChanged={(next, meta) => {
-            if (!meta.isUserInteraction) return;
-            const sizes = [next.consultations, next.live, next.note, next.attention];
-            if (sizes.every((size) => typeof size === 'number' && Number.isFinite(size))) layout.persist(sizes);
-          }}
-          className="bg-card min-h-0 flex-1 overflow-hidden rounded-xl border"
-        >
-          <ResizablePanel id="consultations" defaultSize={layout.sizes[0]} minSize={16} className="min-w-0">
-            <ConsultationsColumn
-              rows={rows}
-              // While the SDK is still initializing the query is disabled, so
-              // TanStack reports isLoading=false — the column must still read as
-              // LOADING, never as an (untrue) empty list.
-              isLoading={!sdkReady || listQuery.isLoading}
-              error={listError}
-              selectedId={consultationId}
-              onSelect={handleSelect}
-              onOpenPatient={handleOpenPatient}
-              activeIsRecording={isRecording}
-              departments={departments.data ?? []}
-              // P-4: the catalog's loading/failed states reach the column so
-              // it can EXPLAIN them, instead of collapsing all three into the
-              // same silent blank.
-              departmentsLoading={departments.isLoading}
-              departmentsError={departments.isError}
-              selectedDepartmentId={effectiveDepartmentId}
-              // A workflow belongs to a department's set: changing the department drops the pick.
-              onDepartmentChange={(next) => {
-                setDepartmentId(next);
-                setWorkflowChoice('');
+    //
+    // Rule 11 tabs contract: `Tabs` wraps the template, the list rides the `tabs` region and the panels
+    // are its children. `contents` leaves no box, so from `md` the frame lays out exactly as before.
+    <Tabs value={activeColumn} onValueChange={(next) => setActiveColumn(next as ScribeColumnId)} className="contents">
+      <PlaygroundFrame
+        contentMode="fill"
+        title="Consultation Scribe"
+        description="Capture a consultation, review the transcript and sign off the note"
+        badges={
+          <>
+            {/* Board 50.1 — where the visit is, from its lifecycle status. */}
+            <ScribeStepper status={consultation?.status} hasNote={!!draft.data} />
+            {/* Which engine is actually writing this note. */}
+            <GoverningWorkflowMeta workflow={governingWorkflow.workflow} isLoading={governingWorkflow.isLoading} hasConsultation={!!consultationId} />
+          </>
+        }
+        actions={
+          <SignAction
+            hasNote={!!draft.data}
+            isEditing={noteEditor.isEditing}
+            safetyFlag={assurance.snapshot?.safetyFlag === true}
+            onApprove={handleApprove}
+            approvePending={approve.isPending}
+            approved={approved}
+            approveWarnings={guardrail.outstandingWarnings}
+            approveHold={approveHold}
+            approveDisabledReason={approveHold ? null : holdSignReason}
+          />
+        }
+        footer={
+          <ScribeFooter
+            languageModes={languageModes.modes}
+            selectedLanguageMode={languageMode}
+            onLanguageModeChange={setLanguageMode}
+            languageModesLoading={languageModes.isLoading}
+            metrics={{
+              tokensPerSecond: metrics.tokensPerSecond,
+              latencyP95Ms: metrics.latencyP95Ms,
+              uplinkBitsPerSecond: audio.uplinkBitrate || null,
+            }}
+          />
+        }
+        tabs={
+          layout.isReady && singleColumn ? (
+            <TabsList variant="line" aria-label="Workspace column" className="w-full gap-0 pointer-coarse:h-11!">
+              {SCRIBE_COLUMNS.map(({ id, label }) => (
+                <TabsTrigger key={id} value={id} className="px-1.5">
+                  {label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          ) : undefined
+        }
+      >
+        {layout.isReady ? (
+          singleColumn ? (
+            <div className="bg-card min-h-0 flex-1 overflow-hidden rounded-xl border">
+              {SCRIBE_COLUMNS.map(({ id }) => (
+                // `forceMount` keeps the panel and `hidden` takes it out of the tab order and the a11y tree.
+                <TabsContent key={id} value={id} forceMount hidden={activeColumn !== id} className="h-full min-h-0">
+                  <ColumnSlot host={columnHosts[id]} />
+                </TabsContent>
+              ))}
+            </div>
+          ) : (
+            <ResizablePanelGroup
+              orientation="horizontal"
+              defaultLayout={{ consultations: layout.sizes[0], live: layout.sizes[1], note: layout.sizes[2], attention: layout.sizes[3] }}
+              onLayoutChanged={(next, meta) => {
+                if (!meta.isUserInteraction) return;
+                const sizes = [next.consultations, next.live, next.note, next.attention];
+                if (sizes.every((size) => typeof size === 'number' && Number.isFinite(size))) layout.persist(sizes);
               }}
-              // The workflow the clinician picks at open. Tri-state by design: `null` reaches
-              // the column as "could not read", as "none published" (rule 11 §5).
-              workflows={selectableWorkflows.workflows}
-              workflowsLoading={selectableWorkflows.isLoading}
-              selectedWorkflowSlug={workflowChoice}
-              onWorkflowChange={setWorkflowChoice}
-              // TASK-932 §3.7 — the note's language, derived from the same catalogue the STT
-              // picker reads. Empty stays the default: undeclared is not English.
-              summaryLanguages={summaryLanguages}
-              selectedSummaryLanguage={summaryLanguage}
-              onSummaryLanguageChange={setSummaryLanguage}
-            />
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel id="live" defaultSize={layout.sizes[1]} minSize={22} className="min-w-0">
-            <LiveSessionColumn
-              hasConsultation={!!consultation}
-              isRecording={isRecording}
-              isCapturing={audio.isCapturing}
-              captureBusy={captureBusy}
-              canRecord={!!consultation && !isClosed}
-              level={audio.level}
-              segments={audio.transcriptSegments as SdkTranscriptSegment[]}
-              interim={audio.currentTranscript}
-              onStart={handleStart}
-              onStop={handleStop}
-              reviewTranscriptText={transcriptText}
-              reviewHighlight={reviewHighlight}
-              sttConnectionState={audio.sttConnectionState}
-              onFallback={audio.activePipeline?.isFallback ?? false}
-              onSwitchToFallback={handleSwitchToFallback}
-              consentBlockedReason={consentBlockedReason}
-              onRecordConsent={() => setConsentDialogOpen(true)}
-              onAddDetail={handleAddDetail}
-            />
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel id="note" defaultSize={layout.sizes[2]} minSize={22} className="min-w-0">
-            <CaseNoteColumn
-              hasConsultation={!!consultation}
-              isRecording={isRecording}
-              live={live.snapshot}
-              liveStatus={live.status}
-              liveError={live.error?.message ?? null}
-              draft={draft.data ?? null}
-              draftLoading={draft.isLoading}
-              progress={progress.snapshot}
-              assurance={assurance.snapshot}
-              onGenerate={harnessActive ? null : handleGenerate}
-              generatePending={summaryAsync.isPending || (!!summaryJobId && !summaryJob.isTerminal)}
-              generateStatus={summaryJob.job?.currentStep ?? null}
-              onCancelGenerate={summaryJobId ? handleCancelGenerate : null}
-              approved={approved}
-              guardrailBadge={
-                <ConsultationGuardrailBadge held={!!guardrail.blocking || !!guardrail.errorBlock} warnings={guardrail.liveWarnings.length} />
-              }
-              editor={noteEditor}
-              loopActivity={loop.feed}
-              namedEntities={namedEntities.data ?? null}
-              coverage={coverage.data ?? null}
-              criticalTermFlags={criticalTermFlags.data ?? null}
-              documentSections={documentSections.documents}
-              onConfirmSection={handleConfirmSection}
-              confirmSectionPending={confirmSection.isPending}
-              preSummary={preSummaryStream.preSummary}
-              isRevisit={Boolean(consultation?.parentConsultationId)}
-              personalizationSlot={
-                <NotePersonalizationPanel
-                  consultationId={consultationId}
-                  status={consultation?.status}
-                  approved={approved || normalizeScribeStatus(consultation?.status)?.status === 'APPROVED'}
-                  departments={departmentList}
-                  templateChoice={templateChoice}
-                  onTemplateChoiceChange={setTemplateChoice}
-                  choiceNotAllowed={choiceNotAllowed}
-                />
-              }
-            />
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel id="attention" defaultSize={layout.sizes[3]} minSize={16} className="min-w-0">
-            <NeedsAttentionColumn
-              hasConsultation={!!consultation}
-              hasNote={!!draft.data}
-              noteText={draft.data?.content ?? ''}
-              approved={approved}
-              guardrailSlot={
-                <ConsultationGuardrailSlot
-                  blocking={guardrail.blocking}
-                  errorBlock={guardrail.errorBlock}
-                  liveWarnings={guardrail.liveWarnings}
-                  onResume={guardrail.resume}
-                  resumePending={guardrail.resumePending}
-                  pendingResolution={guardrail.pendingResolution}
-                />
-              }
-              editor={noteEditor}
-              correctionProposals={liveAssist.corrections}
-              onProposalAccepted={handleProposalAccepted}
-              onCorrectionsStale={liveAssist.reopen}
-              suggestions={liveAssist.suggestions}
-              suggestionsNodeType={liveAssist.suggestionsNodeType ?? undefined}
-              citedSegments={citedSegments}
-              transcriptText={transcriptText}
-              selectedCitationId={selectedCitationId}
-              onSelectCitation={(segment) => setSelectedCitationId(segment.id)}
-            />
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      ) : (
-        <div className="min-h-0 flex-1">
-          <ConsultationDemoSkeleton />
-        </div>
-      )}
+              className="bg-card min-h-0 flex-1 overflow-hidden rounded-xl border"
+            >
+              <ResizablePanel id="consultations" defaultSize={layout.sizes[0]} minSize={16} className="min-w-0">
+                <ColumnSlot host={columnHosts.consultations} />
+              </ResizablePanel>
+              <ResizableHandle withHandle />
+              <ResizablePanel id="live" defaultSize={layout.sizes[1]} minSize={22} className="min-w-0">
+                <ColumnSlot host={columnHosts.live} />
+              </ResizablePanel>
+              <ResizableHandle withHandle />
+              <ResizablePanel id="note" defaultSize={layout.sizes[2]} minSize={22} className="min-w-0">
+                <ColumnSlot host={columnHosts.note} />
+              </ResizablePanel>
+              <ResizableHandle withHandle />
+              <ResizablePanel id="attention" defaultSize={layout.sizes[3]} minSize={16} className="min-w-0">
+                <ColumnSlot host={columnHosts.attention} />
+              </ResizablePanel>
+            </ResizablePanelGroup>
+          )
+        ) : (
+          <div className="min-h-0 flex-1">
+            <ConsultationDemoSkeleton />
+          </div>
+        )}
 
-      {/*
+        {/* TASK-1142 AC-7: the columns themselves, one fixed spot in the tree whichever layout holds them. */}
+        {layout.isReady ? (
+          <>
+            {createPortal(
+              <ConsultationsColumn
+                rows={rows}
+                // While the SDK is still initializing the query is disabled, so
+                // TanStack reports isLoading=false — the column must still read as
+                // LOADING, never as an (untrue) empty list.
+                isLoading={!sdkReady || listQuery.isLoading}
+                error={listError}
+                selectedId={consultationId}
+                onSelect={handleSelect}
+                onOpenPatient={handleOpenPatient}
+                activeIsRecording={isRecording}
+                departments={departments.data ?? []}
+                // P-4: the catalog's loading/failed states reach the column so
+                // it can EXPLAIN them, instead of collapsing all three into the
+                // same silent blank.
+                departmentsLoading={departments.isLoading}
+                departmentsError={departments.isError}
+                selectedDepartmentId={effectiveDepartmentId}
+                // A workflow belongs to a department's set: changing the department drops the pick.
+                onDepartmentChange={(next) => {
+                  setDepartmentId(next);
+                  setWorkflowChoice('');
+                }}
+                // The workflow the clinician picks at open. Tri-state by design: `null` reaches
+                // the column as "could not read", as "none published" (rule 11 §5).
+                workflows={selectableWorkflows.workflows}
+                workflowsLoading={selectableWorkflows.isLoading}
+                selectedWorkflowSlug={workflowChoice}
+                onWorkflowChange={setWorkflowChoice}
+                // TASK-932 §3.7 — the note's language, derived from the same catalogue the STT
+                // picker reads. Empty stays the default: undeclared is not English.
+                summaryLanguages={summaryLanguages}
+                selectedSummaryLanguage={summaryLanguage}
+                onSummaryLanguageChange={setSummaryLanguage}
+              />,
+              columnHosts.consultations,
+            )}
+            {createPortal(
+              <LiveSessionColumn
+                hasConsultation={!!consultation}
+                isRecording={isRecording}
+                isCapturing={audio.isCapturing}
+                captureBusy={captureBusy}
+                canRecord={!!consultation && !isClosed}
+                level={audio.level}
+                segments={audio.transcriptSegments as SdkTranscriptSegment[]}
+                interim={audio.currentTranscript}
+                onStart={handleStart}
+                onStop={handleStop}
+                reviewTranscriptText={transcriptText}
+                reviewHighlight={reviewHighlight}
+                sttConnectionState={audio.sttConnectionState}
+                onFallback={audio.activePipeline?.isFallback ?? false}
+                onSwitchToFallback={handleSwitchToFallback}
+                consentBlockedReason={consentBlockedReason}
+                onRecordConsent={() => setConsentDialogOpen(true)}
+                onAddDetail={handleAddDetail}
+              />,
+              columnHosts.live,
+            )}
+            {createPortal(
+              <CaseNoteColumn
+                hasConsultation={!!consultation}
+                isRecording={isRecording}
+                live={live.snapshot}
+                liveStatus={live.status}
+                liveError={live.error?.message ?? null}
+                draft={draft.data ?? null}
+                draftLoading={draft.isLoading}
+                progress={progress.snapshot}
+                assurance={assurance.snapshot}
+                onGenerate={harnessActive ? null : handleGenerate}
+                generatePending={summaryAsync.isPending || (!!summaryJobId && !summaryJob.isTerminal)}
+                generateStatus={summaryJob.job?.currentStep ?? null}
+                onCancelGenerate={summaryJobId ? handleCancelGenerate : null}
+                approved={approved}
+                guardrailBadge={
+                  <ConsultationGuardrailBadge held={!!guardrail.blocking || !!guardrail.errorBlock} warnings={guardrail.liveWarnings.length} />
+                }
+                editor={noteEditor}
+                loopActivity={loop.feed}
+                namedEntities={namedEntities.data ?? null}
+                coverage={coverage.data ?? null}
+                criticalTermFlags={criticalTermFlags.data ?? null}
+                documentSections={documentSections.documents}
+                onConfirmSection={handleConfirmSection}
+                confirmSectionPending={confirmSection.isPending}
+                preSummary={preSummaryStream.preSummary}
+                isRevisit={Boolean(consultation?.parentConsultationId)}
+                personalizationSlot={
+                  <NotePersonalizationPanel
+                    consultationId={consultationId}
+                    status={consultation?.status}
+                    approved={approved || normalizeScribeStatus(consultation?.status)?.status === 'APPROVED'}
+                    departments={departmentList}
+                    templateChoice={templateChoice}
+                    onTemplateChoiceChange={setTemplateChoice}
+                    choiceNotAllowed={choiceNotAllowed}
+                  />
+                }
+              />,
+              columnHosts.note,
+            )}
+            {createPortal(
+              <NeedsAttentionColumn
+                hasConsultation={!!consultation}
+                hasNote={!!draft.data}
+                noteText={draft.data?.content ?? ''}
+                approved={approved}
+                guardrailSlot={
+                  <ConsultationGuardrailSlot
+                    blocking={guardrail.blocking}
+                    errorBlock={guardrail.errorBlock}
+                    liveWarnings={guardrail.liveWarnings}
+                    onResume={guardrail.resume}
+                    resumePending={guardrail.resumePending}
+                    pendingResolution={guardrail.pendingResolution}
+                  />
+                }
+                editor={noteEditor}
+                correctionProposals={liveAssist.corrections}
+                onProposalAccepted={handleProposalAccepted}
+                onCorrectionsStale={liveAssist.reopen}
+                suggestions={liveAssist.suggestions}
+                suggestionsNodeType={liveAssist.suggestionsNodeType ?? undefined}
+                citedSegments={citedSegments}
+                transcriptText={transcriptText}
+                selectedCitationId={selectedCitationId}
+                onSelectCitation={(segment) => setSelectedCitationId(segment.id)}
+              />,
+              columnHosts.attention,
+            )}
+          </>
+        ) : null}
+
+        {/*
  Point-of-care consent capture. The patient is fixed to the
-          open consultation and the purpose to the one recording needs, so the
-          clinician confirms an attestation rather than filling a form. 
-*/}
-      {/* TASK-1050 OD-15 — the ONE guardrail modal: a warning on the final note. */}
-      <GuardrailWarningDialog
-        open={guardrail.dialog.open}
-        onOpenChange={guardrail.dialog.onOpenChange}
-        notices={guardrail.dialog.notices}
-        onAcknowledge={guardrail.dialog.onAcknowledge}
-        pending={guardrail.dialog.pending}
-      />
-      <RecordConsentDialog
-        open={consentDialogOpen}
-        onOpenChange={setConsentDialogOpen}
-        patientId={consultation?.patientId}
-        defaultPurpose="AI_DOCUMENTATION"
-        onRecorded={() => void consentQuery.refetch()}
-      />
-    </PlaygroundFrame>
+            open consultation and the purpose to the one recording needs, so the
+            clinician confirms an attestation rather than filling a form. 
+  */}
+        {/* TASK-1050 OD-15 — the ONE guardrail modal: a warning on the final note. */}
+        <GuardrailWarningDialog
+          open={guardrail.dialog.open}
+          onOpenChange={guardrail.dialog.onOpenChange}
+          notices={guardrail.dialog.notices}
+          onAcknowledge={guardrail.dialog.onAcknowledge}
+          pending={guardrail.dialog.pending}
+        />
+        <RecordConsentDialog
+          open={consentDialogOpen}
+          onOpenChange={setConsentDialogOpen}
+          patientId={consultation?.patientId}
+          defaultPurpose="AI_DOCUMENTATION"
+          onRecorded={() => void consentQuery.refetch()}
+        />
+      </PlaygroundFrame>
+    </Tabs>
   );
 }
