@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { Input } from '@/components/shadcn/input';
 import { Textarea } from '@/components/shadcn/textarea';
 import { Select, SelectTrigger, SelectValue } from '@/components/shadcn/select';
+import { InputGroup, InputGroupInput } from '@/components/shadcn/input-group';
 import { Switch } from '@/components/shadcn/switch';
 import { Checkbox } from '@/components/shadcn/checkbox';
 import { RadioGroup, RadioGroupItem } from '@/components/shadcn/radio-group';
