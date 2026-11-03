@@ -27,7 +27,7 @@ interface NavItem {
 
 function NavGroup({ title, items, section, onSelect }: { title: string; items: NavItem[]; section: string; onSelect: (id: string) => void }) {
   return (
-    <div className="flex min-w-40 flex-col gap-1">
+    <div className="flex shrink-0 flex-col gap-1 whitespace-nowrap">
       <p className="text-muted-foreground px-2 text-xs font-medium">{title}</p>
       {items.map((item) => (
         <button

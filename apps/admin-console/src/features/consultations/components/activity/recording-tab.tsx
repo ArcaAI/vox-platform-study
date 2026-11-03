@@ -244,7 +244,7 @@ export function RecordingTab({ consultationId, encounters }: { consultationId: s
       : plural(segments.length, 'segment');
 
   return (
-    <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]">
+    <div className="grid min-h-0 flex-1 grid-rows-[minmax(20rem,1fr)_auto] gap-3 overflow-y-auto lg:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-visible">
       <section aria-label="Transcript" className="bg-card flex min-h-0 min-w-0 flex-col rounded-md border">
         <div className="flex flex-wrap items-center gap-2 border-b p-2">
           <label htmlFor={searchId} className="text-muted-foreground text-xs">
@@ -285,7 +285,7 @@ export function RecordingTab({ consultationId, encounters }: { consultationId: s
           ) : null}
         </div>
       </section>
-      <aside aria-label="Recording details" className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+      <aside aria-label="Recording details" className="flex min-h-0 flex-col gap-3 lg:overflow-y-auto">
         <NowPlaying segments={segments} positionMs={positionMs} />
         {player && ready ? <RecordingMoments player={player} /> : null}
         {player && ready ? <RecordingFacts player={player} /> : null}

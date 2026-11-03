@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ConsultationStatus, EncounterBlock } from '@arcaai/types';
 import { GatewayError } from '@/shared/api';
@@ -36,8 +36,8 @@ export function usePlayerPosition(): number {
   return useContext(PositionContext);
 }
 
-function readStatusOf(query: { isSuccess: boolean; isError: boolean; error: unknown; fetchStatus: string }): RecordingReadStatus {
-  if (query.isSuccess) return 'ready';
+function readStatusOf(query: { isSuccess: boolean; isError: boolean; error: unknown; fetchStatus: string }, playbackHasIt: boolean): RecordingReadStatus {
+  if (query.isSuccess) return playbackHasIt ? 'ready' : 'loading';
   if (query.isError) {
     if (isRecordingNotReady(query.error)) return 'none';
     return query.error instanceof GatewayError && query.error.status === 403 ? 'forbidden' : 'error';
@@ -72,7 +72,9 @@ export function ConsultationPlayerProvider({ consultationId, active, children }:
 
   const audioRef = useRef<HTMLAudioElement>(null);
   useEffect(() => (audioRef.current ? playback.attach(audioRef.current) : undefined), [playback]);
-  useEffect(() => {
+  // Before paint, so the skeleton goes straight to the player. Until then the status stays "loading"
+  // (`readStatusOf`), or Play would mount disabled and fade in.
+  useLayoutEffect(() => {
     if (recording.data) playback.setRecording(recording.data);
   }, [playback, recording.data]);
 
@@ -94,7 +96,7 @@ export function ConsultationPlayerProvider({ consultationId, active, children }:
       skip: playback.skip,
       cycleRate: playback.cycleRate,
       retry: playback.retry,
-      readStatus: readStatusOf(recording),
+      readStatus: readStatusOf(recording, state.parts.length === (recording.data?.parts.length ?? -1)),
       readError: recording.error,
       retryRead: () => void refetchRecording(),
       encounters: firstPage?.encounters ?? [],

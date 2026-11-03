@@ -422,6 +422,9 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
     >
       <ScreenTemplate
         contentMode="fill"
+        // The pinned group is tall with the player in it. Where it leaves too little room (a phone, a short
+        // laptop), the panels keep a usable height and the whole screen scrolls instead of squeezing them.
+        className="overflow-y-auto [&>*:nth-child(2)]:min-h-96"
         header={header}
         stats={
           first?.aggregates ? (
