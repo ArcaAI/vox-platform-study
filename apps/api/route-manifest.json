@@ -2978,7 +2978,7 @@
       "svcScopes": [
         "svc:admin:consultation-admin:manage"
       ],
-      "forbidServiceAccount": false,
+      "forbidServiceAccount": true,
       "apiKeyForbidden": true,
       "apiKeyScopes": [],
       "requiredPermissions": [
@@ -3001,7 +3001,7 @@
       "svcScopes": [
         "svc:admin:consultation-admin:manage"
       ],
-      "forbidServiceAccount": false,
+      "forbidServiceAccount": true,
       "apiKeyForbidden": true,
       "apiKeyScopes": [],
       "requiredPermissions": [
@@ -3024,7 +3024,7 @@
       "svcScopes": [
         "svc:admin:consultation-admin:manage"
       ],
-      "forbidServiceAccount": false,
+      "forbidServiceAccount": true,
       "apiKeyForbidden": true,
       "apiKeyScopes": [],
       "requiredPermissions": [
@@ -3231,7 +3231,7 @@
       "svcScopes": [
         "svc:admin:consultation-admin:manage"
       ],
-      "forbidServiceAccount": false,
+      "forbidServiceAccount": true,
       "apiKeyForbidden": true,
       "apiKeyScopes": [],
       "requiredPermissions": [
@@ -3254,7 +3254,7 @@
       "svcScopes": [
         "svc:admin:consultation-admin:manage"
       ],
-      "forbidServiceAccount": false,
+      "forbidServiceAccount": true,
       "apiKeyForbidden": true,
       "apiKeyScopes": [],
       "requiredPermissions": [
@@ -3300,7 +3300,7 @@
       "svcScopes": [
         "svc:admin:consultation-admin:manage"
       ],
-      "forbidServiceAccount": false,
+      "forbidServiceAccount": true,
       "apiKeyForbidden": true,
       "apiKeyScopes": [],
       "requiredPermissions": [

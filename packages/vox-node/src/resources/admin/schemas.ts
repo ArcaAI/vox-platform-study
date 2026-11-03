@@ -12,7 +12,7 @@
  * Request and response types for the `/api/v1/admin/**` surface, derived from
  * the gateway's own DTOs via `openapi.json`.
  *
- * Only the 704 component schemas the generated surface transitively
+ * Only the 692 component schemas the generated surface transitively
  * reaches are emitted — the document declares more, and importing shapes no
  * method can produce would be noise.
  *
@@ -144,79 +144,6 @@ export interface AddAdjustmentRequest {
   amountMicros: string;
   /** Bounded reason CODE, not prose (aggregatable, PHI-free). e.g. "goodwill_credit", "metering_correction", "sla_credit". */
   reason: string;
-}
-
-export interface AdminCitedSegmentResponse {
-  charEnd: number | null;
-  charStart: number | null;
-  /** The cited segment id, as `citationsMap` names it. */
-  id: string;
-  /** 0-based ordinal within its transcript. */
-  idx: number;
-  /** Where the segment plays on the recording timeline; null when its session has no stored audio. */
-  recordingOffsetMs: number | null;
-  speaker: string | null;
-  /** Session-relative start (ms). Seek with `recordingOffsetMs`. */
-  t0Ms: number | null;
-  t1Ms: number | null;
-}
-
-export interface AdminConsultationAttachmentDetailResponse {
-  attachmentId: string;
-  completedAt: string | null;
-  /** The context item the file became; the Timeline lists that item. */
-  contextItemId: string | null;
-  createdAt: string;
-  createdBy: string | null;
-  createdByName: string | null;
-  encounterSeq: number | null;
-  /** When `url` stops working (ISO-8601). */
-  expiresAt: string | null;
-  /** Why a FAILED attachment failed. */
-  failureCode: string | null;
-  /** The client`s file name, decrypted; null when none was given or it could not be read. */
-  fileName: string | null;
-  kind: 'document' | 'image' | 'audio' | 'case_note';
-  mime: string;
-  purpose: 'attachment' | 'feedback';
-  sizeBytes: number;
-  status: 'INTENT' | 'UPLOADED' | 'PROCESSING' | 'READY' | 'FAILED' | 'EXPIRED';
-  /** Presigned download link. Only a READY file has one. */
-  url: string | null;
-}
-
-export interface AdminConsultationAttachmentResponse {
-  attachmentId: string;
-  completedAt: string | null;
-  /** The context item the file became; the Timeline lists that item. */
-  contextItemId: string | null;
-  createdAt: string;
-  createdBy: string | null;
-  createdByName: string | null;
-  encounterSeq: number | null;
-  /** Why a FAILED attachment failed. */
-  failureCode: string | null;
-  /** The client`s file name, decrypted; null when none was given or it could not be read. */
-  fileName: string | null;
-  kind: 'document' | 'image' | 'audio' | 'case_note';
-  mime: string;
-  purpose: 'attachment' | 'feedback';
-  sizeBytes: number;
-  status: 'INTENT' | 'UPLOADED' | 'PROCESSING' | 'READY' | 'FAILED' | 'EXPIRED';
-}
-
-export interface AdminNoteProvenanceResponse {
-  /** Per-claim citations (`claims[]`, `segmentCitedIds`). Null when the note has no recorded provenance, which means it has no source. */
-  citationsMap: Record<string, unknown> | null;
-  citedSegments: AdminCitedSegmentResponse[];
-  contextItemId: string;
-  coverageScore: number | null;
-  entityFaithfulnessScore: number | null;
-  generatedAt: string | null;
-  modelName: string | null;
-  ragTriadScore: number | null;
-  redactionApplied: boolean | null;
-  sensorScores: Record<string, unknown> | null;
 }
 
 export interface AdoptTenantBucketRequest {
@@ -1679,28 +1606,6 @@ export interface ConsultationNoteSyncResponse {
   versionNumber: number;
 }
 
-export interface ConsultationRecordingPartResponse {
-  audioRecordingId: string;
-  durationMs: number;
-  encounterSeq: number;
-  /** When `url` stops working (ISO-8601). */
-  expiresAt: string | null;
-  /** Where this part starts on the consultation recording timeline (ms). */
-  startMs: number;
-  /** Presigned download URL, or null when the stored object could not be signed. */
-  url: string | null;
-}
-
-export interface ConsultationRecordingResponse {
-  codec: string | null;
-  /** The AUDIO_RECORDING item. */
-  contextItemId: string;
-  parts: ConsultationRecordingPartResponse[];
-  totalMs: number;
-  /** Its current version (each stop appends one). */
-  versionNumber: number;
-}
-
 export interface ConsultationResponse {
   /** On `approve` (TASK-1050): every outstanding guardrail warning the approve acknowledged, in the same transaction. Approve is never refused because of warnings. */
   acknowledgedNotices?: GuardrailNoticeAcknowledgementResponse[];
@@ -1803,29 +1708,6 @@ export interface ConsultationTelemetryResponse {
   session: TelemetryBlock;
   /** Transcription duration/length/model. Source `transcription-job` or `audio-recording`. */
   transcription: TelemetryBlock;
-}
-
-export interface ConsultationTranscriptPageResponse {
-  consultationId: string;
-  hasMore: boolean;
-  items: ConsultationTranscriptSegmentResponse[];
-  nextCursor: string | null;
-}
-
-export interface ConsultationTranscriptSegmentResponse {
-  /** True for the suppressed copy of a line another microphone also heard (capture groups). */
-  crossMicDuplicate?: boolean;
-  durationMs: number;
-  encounterSeq: number | null;
-  /** The TRANSCRIPT_SEGMENT context item. */
-  id: string;
-  /** Consultation-wide segment number: the `7` of a note`s `[S7 E1]` label. */
-  idx: number;
-  /** Where the segment plays on the recording timeline (ms); seek to the part containing it. */
-  offsetMs: number;
-  speaker: string | null;
-  /** Decrypted text; null when it could not be read. */
-  text: string | null;
 }
 
 export interface ConsumptionConsultations {
@@ -3322,39 +3204,6 @@ export interface EncounterGapResponse {
   durationMs: number;
   fromAt: string;
   toAt: string;
-}
-
-export interface EncounterRecapCitationResponse {
-  itemId: string;
-  kind: 'segment' | 'attachment';
-  label: string;
-  t0Ms?: number;
-  versionNumber: number;
-}
-
-export interface EncounterRecapLineResponse {
-  citations: EncounterRecapCitationResponse[];
-  text: string;
-}
-
-export interface EncounterRecapResponse {
-  contextItemId: string;
-  encounterSeq: number;
-  generatedAt: string;
-  ledgerContextItemId: string;
-  sections?: EncounterRecapSectionResponse[];
-  /** Display-only plain rendering (`## Label` blocks for a structured recap); never an input to generation. */
-  text: string;
-  versionNumber: number;
-}
-
-export interface EncounterRecapSectionResponse {
-  /** reason, findings, medicines, sent_for, since_then, still_open */
-  key: string;
-  label?: string;
-  lines: EncounterRecapLineResponse[];
-  /** The section's lines joined by newlines. */
-  text: string;
 }
 
 export interface EncounterResponse {

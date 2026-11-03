@@ -13,18 +13,12 @@ import { AdminResource } from './admin-resource';
 import type { AdminListOptions, AdminListQuery, AdminRequestOptions, PaginatedPage } from './admin-resource';
 import type {
   ActivityRunRecordResponse,
-  AdminConsultationAttachmentDetailResponse,
-  AdminConsultationAttachmentResponse,
-  AdminNoteProvenanceResponse,
   ComposedPromptDetailResponse,
   ComposedPromptSummaryResponse,
   ConsultationActivityPageResponse,
   ConsultationAggregateResponse,
-  ConsultationRecordingResponse,
   ConsultationResponse,
   ConsultationTelemetryResponse,
-  ConsultationTranscriptPageResponse,
-  EncounterRecapResponse,
   FeedbackRollupResponse,
   GuardrailEvaluationPageResponse,
   GuardrailNoticeListResponse,
@@ -46,7 +40,7 @@ import type {
  * names the scope in that error's message.
  *
  * Backed by controllers AdminConsultationController, AdminConsultationHistoryController, AdminFeedbackRollupController, AdminGuardrailEvaluationController, ComposedPromptAdminController, ConsultationTelemetryController, PromptPreviewController
- * (23 routes). Several controllers sharing one scope share one
+ * (17 routes). Several controllers sharing one scope share one
  * resource on purpose: the scope is the permission surface, so the SDK groups
  * by it rather than by URL.
  */
@@ -210,54 +204,6 @@ export class AdminConsultationAdminResource extends AdminResource {
   }
 
   /**
-   * List a consultation`s attachments
-   *
-   * Every file handed to the consultation, whatever its status: kind, encounter, status, failure reason, size and decrypted file name. No links; read one attachment for its link. Audited with counts only.
-   *
-   * `GET /api/v1/admin/consultations/{id}/attachments` — `AdminConsultationHistoryController.listAttachments`.
-   */
-  listAttachments(id: string, options: AdminRequestOptions = {}): Promise<AdminConsultationAttachmentResponse[]> {
-    return this.request<AdminConsultationAttachmentResponse[]>({
-      method: 'GET',
-      path: `admin/consultations/${encodePathSegment(String(id))}/attachments`,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-    });
-  }
-
-  /**
-   * Open one attachment
-   *
-   * The attachment with a presigned link when it is READY; anything else carries `url: null`. Opening it is audited, with its id and never its name.
-   *
-   * `GET /api/v1/admin/consultations/{id}/attachments/{attachmentId}` — `AdminConsultationHistoryController.getAttachment`.
-   */
-  getAttachment(id: string, attachmentId: string, options: AdminRequestOptions = {}): Promise<AdminConsultationAttachmentDetailResponse> {
-    return this.request<AdminConsultationAttachmentDetailResponse>({
-      method: 'GET',
-      path: `admin/consultations/${encodePathSegment(String(id))}/attachments/${encodePathSegment(String(attachmentId))}`,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-    });
-  }
-
-  /**
-   * Read the live recap of one encounter
-   *
-   * Display-only: the recap the note composer was handed for that encounter, with each line`s citations. Audited.
-   *
-   * `GET /api/v1/admin/consultations/{id}/encounters/{seq}/recap` — `AdminConsultationHistoryController.getRecap`.
-   */
-  getRecap(id: string, seq: number, options: AdminRequestOptions = {}): Promise<EncounterRecapResponse> {
-    return this.request<EncounterRecapResponse>({
-      method: 'GET',
-      path: `admin/consultations/${encodePathSegment(String(id))}/encounters/${encodePathSegment(String(seq))}/recap`,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-    });
-  }
-
-  /**
    * List a consultation`s guardrail evaluations
    *
    * One row per guardrail evaluation (request × direction), newest first, keyset-paged: decision, per-check verdicts, models, latencies, the regions and items screened, and the notices raised. No content and no judge reasoning. Filters: `action` (the decision), `direction`, `check`, `runId`, `runKey`.
@@ -415,39 +361,6 @@ export class AdminConsultationAdminResource extends AdminResource {
   }
 
   /**
-   * Read a note`s provenance
-   *
-   * The note`s citations and sensor scores, with each cited segment`s `recordingOffsetMs`. A note with no recorded provenance, a signed copy for one, answers `citationsMap: null` and no cited segments: it has no source. A note`s inline `[S7 E1]` labels resolve through `GET .../transcript?seqs=7`. Audited with counts only.
-   *
-   * `GET /api/v1/admin/consultations/{id}/notes/{noteId}/provenance` — `AdminConsultationHistoryController.getNoteProvenance`.
-   */
-  getNoteProvenance(id: string, noteId: string, options: AdminRequestOptions = {}): Promise<AdminNoteProvenanceResponse> {
-    return this.request<AdminNoteProvenanceResponse>({
-      method: 'GET',
-      path: `admin/consultations/${encodePathSegment(String(id))}/notes/${encodePathSegment(String(noteId))}/provenance`,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-    });
-  }
-
-  /**
-   * Read a consultation`s recording, part by part
-   *
-   * The same answer as `GET consultations/:id/recording`: each part sits on the consultation-wide timeline at `startMs`, with a presigned URL valid until `expiresAt`, and a part that cannot be signed carries `url: null`. Read it again for fresh links when one expires, with `resign=true`. Audited with the parts, never the links.
-   *
-   * `GET /api/v1/admin/consultations/{id}/recording` — `AdminConsultationHistoryController.getRecording`.
-   */
-  getRecording(id: string, options: AdminRequestOptions & { query?: { resign?: boolean } } = {}): Promise<ConsultationRecordingResponse> {
-    return this.request<ConsultationRecordingResponse>({
-      method: 'GET',
-      path: `admin/consultations/${encodePathSegment(String(id))}/recording`,
-      query: options.query,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-    });
-  }
-
-  /**
    * Per-consultation AI telemetry
    *
    * Session span, case-note counts, transcription, pre/partial/final summary, NER and guardrail activity for one consultation. Every block is independently resolved and says WHY it is empty — `NOT_RECORDED` (the platform does not capture it), `NO_ACTIVITY` (captured, none here) or `PRUNED` (retention removed it) — so the pane never renders a fabricated zero. Read-only; nothing is cached.
@@ -458,26 +371,6 @@ export class AdminConsultationAdminResource extends AdminResource {
     return this.request<ConsultationTelemetryResponse>({
       method: 'GET',
       path: `admin/consultations/${encodePathSegment(String(id))}/telemetry`,
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-    });
-  }
-
-  /**
-   * Read a consultation`s transcript for playback
-   *
-   * Finalized segments, decrypted, in capture order, a page at a time. `offsetMs` places each one on the recording timeline, and `seqs` resolves a note`s `[S7 E1]` labels to their time. The text is encrypted at rest, so search runs in the client over the pages it has read. Audited with counts only.
-   *
-   * `GET /api/v1/admin/consultations/{id}/transcript` — `AdminConsultationHistoryController.getTranscript`.
-   */
-  getTranscript(
-    id: string,
-    options: AdminRequestOptions & { query?: { cursor?: string; encounterSeq?: number; limit?: number; seqs?: string } } = {},
-  ): Promise<ConsultationTranscriptPageResponse> {
-    return this.request<ConsultationTranscriptPageResponse>({
-      method: 'GET',
-      path: `admin/consultations/${encodePathSegment(String(id))}/transcript`,
-      query: options.query,
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });

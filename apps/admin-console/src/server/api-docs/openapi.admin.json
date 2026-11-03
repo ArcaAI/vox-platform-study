@@ -7235,6 +7235,11 @@
             "description": "How many encounters the consultation has",
             "type": "number"
           },
+          "governingRunStatus": {
+            "description": "Its governing workflow run`s status: `RUNNING`, `COMPLETED`, `FAILED`, `CANCELED` or `TIMED_OUT`; null when no tenant workflow governs it",
+            "nullable": true,
+            "type": "string"
+          },
           "id": {
             "description": "Consultation ID",
             "type": "string"
@@ -51325,7 +51330,7 @@
     },
     "/api/v1/admin/consultations/live": {
       "get": {
-        "description": "Every session in OPEN, RECORDING, PAUSED or STOPPED, newest activity first, with doctor and department names, encounter count, `stateSince` and `lastSegmentAt`. Not paginated: the view groups the whole set. At most 500 sessions; `truncated` says when the cap cut the list. `seq` is the stream head at read time: open `GET admin/consultations/live/events?since=<seq>` to follow on without a gap. `silentAfterMs` is the tenant`s silence threshold. Audited once, with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Every session in OPEN, RECORDING, PAUSED or STOPPED, newest activity first, with doctor and department names, encounter count, `stateSince`, `lastSegmentAt` and `governingRunStatus`. Not paginated: the view groups the whole set. At most 500 sessions; `truncated` says when the cap cut the list. `seq` is the stream head at read time: open `GET admin/consultations/live/events?since=<seq>` to follow on without a gap. `silentAfterMs` is the tenant`s silence threshold. Audited once, with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AdminConsultationLiveController_listActive",
         "parameters": [],
         "responses": {
@@ -51370,7 +51375,7 @@
     },
     "/api/v1/admin/consultations/live/events": {
       "get": {
-        "description": "Server-Sent Events, one JSON frame per change: `{type, consultationId, status, processing, processingReason, closedReason, encounterSeq, version, at, seq}`. State and ids only, never a name or clinical text. `seq` is this stream`s own, rising by 1 per frame. `type` is a lifecycle event, or `activity`: finalized transcript segments were stored (at most once per consultation per 5 seconds); take only `at` from it. Pass `since` to replay what you missed from the last 1000 frames. When those cannot cover the gap you get one `{type: \"resync\", seq, at}` frame instead: re-read `GET admin/consultations/live`. Without `since` the stream starts live. Accepts `Authorization: Bearer <jwt>` or a single-use `?ticket=<ticket>` from `POST /auth/stream-ticket` with scope `consultation_live:<working tenant id>`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Server-Sent Events, one JSON frame per change: `{type, consultationId, status, processing, processingReason, closedReason, encounterSeq, version, at, seq}`. State and ids only, never a name or clinical text. `seq` is this stream`s own, rising by 1 per frame. `type` is a lifecycle event, or `activity`: finalized transcript segments were stored (at most once per consultation per 5 seconds); take only `at` from it. `{type: \"governing_run\", consultationId, governingRunStatus, at, seq}` says the consultation`s governing workflow run reached a terminal status. Pass `since` to replay what you missed from the last 1000 frames. When those cannot cover the gap you get one `{type: \"resync\", seq, at}` frame instead: re-read `GET admin/consultations/live`. The same frame says the sequence restarted, and `seq` may then be lower: move to it. It also ends a stream that lost its channel, so open a new one. `{type: \"heartbeat\", seq, at}` arrives every 15 seconds with the stream`s head: a head above your last `seq` at two heartbeats running means frames were lost, so reopen with `since`. Without `since` the stream starts live. Accepts `Authorization: Bearer <jwt>` or a single-use `?ticket=<ticket>` from `POST /auth/stream-ticket` with scope `consultation_live:<working tenant id>`.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AdminConsultationLiveController_streamEvents",
         "parameters": [
           {
@@ -51809,7 +51814,7 @@
     },
     "/api/v1/admin/consultations/{id}/attachments": {
       "get": {
-        "description": "Every file handed to the consultation, whatever its status: kind, encounter, status, failure reason, size and decrypted file name. No links; read one attachment for its link. Audited with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:consultation-admin:manage`).\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Every file handed to the consultation, whatever its status: kind, encounter, status, failure reason, size and decrypted file name. No links; read one attachment for its link. Audited with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AdminConsultationHistoryController_listAttachments",
         "parameters": [
           {
@@ -51846,9 +51851,6 @@
         "security": [
           {
             "bearer": []
-          },
-          {
-            "service-account": []
           }
         ],
         "summary": "List a consultation`s attachments",
@@ -51860,8 +51862,7 @@
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
-          "user-jwt",
-          "service-account"
+          "user-jwt"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "admin",
@@ -51873,7 +51874,7 @@
     },
     "/api/v1/admin/consultations/{id}/attachments/{attachmentId}": {
       "get": {
-        "description": "The attachment with a presigned link when it is READY; anything else carries `url: null`. Opening it is audited, with its id and never its name.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:consultation-admin:manage`).\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "The attachment with a presigned link when it is READY; anything else carries `url: null`. Opening it is audited, with its id and never its name.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AdminConsultationHistoryController_getAttachment",
         "parameters": [
           {
@@ -51916,9 +51917,6 @@
         "security": [
           {
             "bearer": []
-          },
-          {
-            "service-account": []
           }
         ],
         "summary": "Open one attachment",
@@ -51930,8 +51928,7 @@
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
-          "user-jwt",
-          "service-account"
+          "user-jwt"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "admin",
@@ -51943,7 +51940,7 @@
     },
     "/api/v1/admin/consultations/{id}/encounters/{seq}/recap": {
       "get": {
-        "description": "Display-only: the recap the note composer was handed for that encounter, with each line`s citations. Audited.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:consultation-admin:manage`).\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Display-only: the recap the note composer was handed for that encounter, with each line`s citations. Audited.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AdminConsultationHistoryController_getRecap",
         "parameters": [
           {
@@ -51989,9 +51986,6 @@
         "security": [
           {
             "bearer": []
-          },
-          {
-            "service-account": []
           }
         ],
         "summary": "Read the live recap of one encounter",
@@ -52003,8 +51997,7 @@
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
-          "user-jwt",
-          "service-account"
+          "user-jwt"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "admin",
@@ -52697,7 +52690,7 @@
     },
     "/api/v1/admin/consultations/{id}/notes/{noteId}/provenance": {
       "get": {
-        "description": "The note`s citations and sensor scores, with each cited segment`s `recordingOffsetMs`. A note with no recorded provenance, a signed copy for one, answers `citationsMap: null` and no cited segments: it has no source. A note`s inline `[S7 E1]` labels resolve through `GET .../transcript?seqs=7`. Audited with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:consultation-admin:manage`).\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "The note`s citations and sensor scores, with each cited segment`s `recordingOffsetMs`. A note with no recorded provenance, a signed copy for one, answers `citationsMap: null` and no cited segments: it has no source. A note`s inline `[S7 E1]` labels resolve through `GET .../transcript?seqs=7`. Audited with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AdminConsultationHistoryController_getNoteProvenance",
         "parameters": [
           {
@@ -52740,9 +52733,6 @@
         "security": [
           {
             "bearer": []
-          },
-          {
-            "service-account": []
           }
         ],
         "summary": "Read a note`s provenance",
@@ -52754,8 +52744,7 @@
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
-          "user-jwt",
-          "service-account"
+          "user-jwt"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "admin",
@@ -52767,7 +52756,7 @@
     },
     "/api/v1/admin/consultations/{id}/recording": {
       "get": {
-        "description": "The same answer as `GET consultations/:id/recording`: each part sits on the consultation-wide timeline at `startMs`, with a presigned URL valid until `expiresAt`, and a part that cannot be signed carries `url: null`. Read it again for fresh links when one expires, with `resign=true`. Audited with the parts, never the links.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:consultation-admin:manage`).\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "The same answer as `GET consultations/:id/recording`: each part sits on the consultation-wide timeline at `startMs`, with a presigned URL valid until `expiresAt`, and a part that cannot be signed carries `url: null`. Read it again for fresh links when one expires, with `resign=true`. Audited with the parts, never the links.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AdminConsultationHistoryController_getRecording",
         "parameters": [
           {
@@ -52810,9 +52799,6 @@
         "security": [
           {
             "bearer": []
-          },
-          {
-            "service-account": []
           }
         ],
         "summary": "Read a consultation`s recording, part by part",
@@ -52824,8 +52810,7 @@
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
-          "user-jwt",
-          "service-account"
+          "user-jwt"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "admin",
@@ -52898,7 +52883,7 @@
     },
     "/api/v1/admin/consultations/{id}/transcript": {
       "get": {
-        "description": "Finalized segments, decrypted, in capture order, a page at a time. `offsetMs` places each one on the recording timeline, and `seqs` resolves a note`s `[S7 E1]` labels to their time. The text is encrypted at rest, so search runs in the client over the pages it has read. Audited with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token accepted (scopes: `svc:admin:consultation-admin:manage`).\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
+        "description": "Finalized segments, decrypted, in capture order, a page at a time. `offsetMs` places each one on the recording timeline, and `seqs` resolves a note`s `[S7 E1]` labels to their time. The text is encrypted at rest, so search runs in the client over the pages it has read. Audited with counts only.\n\n**Credentials** — user JWT accepted; API key **rejected (403)**; service-account token rejected.\n\n**Abilities** — `read:Consultation`.\n\nScopes bind the credential, abilities bind the user it acts for; they compose as AND.",
         "operationId": "AdminConsultationHistoryController_getTranscript",
         "parameters": [
           {
@@ -52975,9 +52960,6 @@
         "security": [
           {
             "bearer": []
-          },
-          {
-            "service-account": []
           }
         ],
         "summary": "Read a consultation`s transcript for playback",
@@ -52989,8 +52971,7 @@
         ],
         "x-hope-api-key-scopes": [],
         "x-hope-credentials": [
-          "user-jwt",
-          "service-account"
+          "user-jwt"
         ],
         "x-hope-permission-mode": "AND",
         "x-hope-plane": "admin",
