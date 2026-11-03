@@ -145,10 +145,12 @@ Local infra, API and console on the dev DB. No model loaded and no AI services r
 - `responsive.spec.ts` at 320, 390, 820, 1440: final run 63 passed, 6 skipped, 0 failed. It found and led to fixes for pagination overflow and the `StatusFooter` end slot, which is now hidden below `md`.
 - Full `chromium` e2e, once: 108 failed, 311 passed, 54 skipped. Triage by reading failures and the diff: 0 caused by this ticket, 39 environment (dev DB drift, feature gates, no worker), 67 stale specs or older code, 2 unknown (`tenants.spec.ts:51`, `:90`). No pre-ticket baseline was run, so this is an inference.
 - Triage also found `/dna-writing-styles` returns 500 locally, cause untraced.
+- Baseline comparison, `chromium` project, same specs, API and dev DB, run back to back: pre-ticket console (`af039a3bb`) 315 passed, 105 failed, 58 skipped; current console (`0d6e418c2`) 314 passed, 105 failed, 59 skipped. The failed sets are identical, so this ticket adds no failures and fixes none, including `tenants.spec.ts:51` and `:90`. The one other difference is `ai-models.spec.ts:116`, passed on baseline and skipped on current; both runs share a DB the tests change. A test that fails in both runs cannot show a regression on its own path, so those 105 tests give no evidence either way.
+- A first baseline attempt (408 failed) was discarded: `@arcaai/types` was not built in the baseline worktree, so screens showed a build error.
 
 ### NOT RUN
 
-Baseline e2e on the pre-ticket commit; axe on screens other than `/users`; a manual keyboard and 200% zoom pass; real devices for safe areas.
+Axe on screens other than `/users`; a manual keyboard and 200% zoom pass; real devices for safe areas.
 
 ### Follow-ups
 
@@ -161,3 +163,4 @@ Baseline e2e on the pre-ticket commit; axe on screens other than `/users`; a man
 - 2026-11-03: Ticket and plan written; approved by the owner.
 - 2026-11-03: Lanes merged, gates run, boards aligned. Runtime pass run; two overflow defects and select-column order fixed. Awaiting owner closure.
 - 2026-11-03: Final gates: turbo 16 of 16 successful (API excluded, untouched). Local run may have left a Workflow Studio draft in the dev DB.
+- 2026-11-03: Baseline e2e run: same 105 failures before and after the ticket. Repeated e2e runs add to the possible leftover data in the dev DB.
