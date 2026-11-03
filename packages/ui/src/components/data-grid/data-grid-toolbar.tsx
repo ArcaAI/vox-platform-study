@@ -74,7 +74,7 @@ export function DataGridToolbar<TData extends RowData>({ grid, searchPlaceholder
           {hasActiveFilters && <ClearFiltersButton onClick={clearAll} />}
         </>
       ) : (
-        filterableColumns.length > 0 && (
+        (useSheet || filterableColumns.length > 0) && (
           <CollapsedFilters
             grid={grid}
             useSheet={useSheet}
@@ -153,7 +153,7 @@ function CollapsedFilters<TData extends RowData>({
   const trigger = (
     <Button variant="outline" size="sm" className="h-8">
       <SlidersHorizontal className="size-4" />
-      Filters
+      {columns.length > 0 ? 'Filters' : 'View'}
       {activeCount > 0 && (
         <Badge variant="secondary" className="ml-0.5 rounded-sm px-1 font-normal">
           {activeCount}
@@ -190,8 +190,12 @@ function CollapsedFilters<TData extends RowData>({
             <SheetTitle>Filters &amp; view</SheetTitle>
           </SheetHeader>
           <div className="flex flex-col gap-4 p-4 pt-0">
-            {filters}
-            <Separator />
+            {columns.length > 0 && (
+              <>
+                {filters}
+                <Separator />
+              </>
+            )}
             <div className="flex flex-col gap-2">
               <span className="px-1 font-medium text-muted-foreground text-xs">Density</span>
               <ToggleGroup

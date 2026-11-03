@@ -14,10 +14,15 @@ import { cn } from '@arcaai/ui';
  * an `aria-label` (axe `aria-prohibited-attr`). The status text is exposed
  * through the inner `aria-live` region and the visible `start`/`end` content
  * instead, so no element-level name is needed.
+ *
+ * With only `end` (no `start`) the footer is `hidden md:flex`: `end` is itself
+ * hidden below `md`, so rendering the bar there would leave an empty strip. A
+ * hidden footer drops out of the accessibility tree, which is correct because it
+ * has no visible content to expose.
  */
 export function StatusFooter({ start, end, className }: { start?: ReactNode; end?: ReactNode; className?: string }) {
   return (
-    <footer className={cn('bg-card text-muted-foreground flex h-[calc(2rem+env(safe-area-inset-bottom))] items-center pb-[env(safe-area-inset-bottom)] gap-3 rounded-md border px-3 text-xs', className)}>
+    <footer className={cn(start ? 'flex' : 'hidden md:flex', 'bg-card text-muted-foreground h-[calc(2rem+env(safe-area-inset-bottom))] items-center pb-[env(safe-area-inset-bottom)] gap-3 rounded-md border px-3 text-xs', className)}>
       <div aria-live="polite" className="flex min-w-0 flex-1 items-center gap-3 truncate">
         {start}
       </div>
