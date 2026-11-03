@@ -61,7 +61,7 @@ import { AdminWorkflowTestFixtureResource } from './workflow-test-fixture';
 
 /**
  * `hope.admin` — every machine-reachable `/api/v1/admin/**` area, one property
- * per `svc:*` scope (49 areas, 511 routes).
+ * per `svc:*` scope (49 areas, 517 routes).
  *
  * Reaching any of it requires a SERVICE ACCOUNT: the admin plane refuses a
  * tenant API key by policy, not by omission. Construct the client with
@@ -71,6 +71,7 @@ import { AdminWorkflowTestFixtureResource } from './workflow-test-fixture';
  * machine-closed by owner decision, and a generated method that always 403s is
  * worse than no method:
  *
+ * - `AdminConsultationLiveController` (3 routes)
  * - `AdminHealthServicesController` (2 routes)
  * - `AdminImpersonationController` (1 route)
  * - `AiRoutingPolicyAdminController` (11 routes)
@@ -114,7 +115,7 @@ export class AdminNamespace {
   readonly billing: AdminBillingResource;
   /** `svc:admin:changelog:manage` — 4 routes. */
   readonly changelog: AdminChangelogResource;
-  /** `svc:admin:consultation-admin:manage` — 17 routes. */
+  /** `svc:admin:consultation-admin:manage` — 23 routes. */
   readonly consultationAdmin: AdminConsultationAdminResource;
   /** `svc:admin:consultation-context-schema:manage` — 9 routes. */
   readonly consultationContextSchema: AdminConsultationContextSchemaResource;

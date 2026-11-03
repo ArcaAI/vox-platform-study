@@ -2970,6 +2970,75 @@
       "apiExcluded": false
     },
     {
+      "controller": "AdminConsultationHistoryController",
+      "handler": "listAttachments",
+      "method": "GET",
+      "path": "/api/v1/admin/consultations/{id}/attachments",
+      "routePath": "/admin/consultations/:id/attachments",
+      "svcScopes": [
+        "svc:admin:consultation-admin:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "Consultation"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminConsultationHistoryController",
+      "handler": "getAttachment",
+      "method": "GET",
+      "path": "/api/v1/admin/consultations/{id}/attachments/{attachmentId}",
+      "routePath": "/admin/consultations/:id/attachments/:attachmentId",
+      "svcScopes": [
+        "svc:admin:consultation-admin:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "Consultation"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminConsultationHistoryController",
+      "handler": "getRecap",
+      "method": "GET",
+      "path": "/api/v1/admin/consultations/{id}/encounters/{seq}/recap",
+      "routePath": "/admin/consultations/:id/encounters/:seq/recap",
+      "svcScopes": [
+        "svc:admin:consultation-admin:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "Consultation"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "AdminGuardrailEvaluationController",
       "handler": "list",
       "method": "GET",
@@ -3154,6 +3223,52 @@
       "apiExcluded": false
     },
     {
+      "controller": "AdminConsultationHistoryController",
+      "handler": "getNoteProvenance",
+      "method": "GET",
+      "path": "/api/v1/admin/consultations/{id}/notes/{noteId}/provenance",
+      "routePath": "/admin/consultations/:id/notes/:noteId/provenance",
+      "svcScopes": [
+        "svc:admin:consultation-admin:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "Consultation"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminConsultationHistoryController",
+      "handler": "getRecording",
+      "method": "GET",
+      "path": "/api/v1/admin/consultations/{id}/recording",
+      "routePath": "/admin/consultations/:id/recording",
+      "svcScopes": [
+        "svc:admin:consultation-admin:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "Consultation"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "ConsultationTelemetryController",
       "handler": "getTelemetry",
       "method": "GET",
@@ -3177,6 +3292,50 @@
       "apiExcluded": false
     },
     {
+      "controller": "AdminConsultationHistoryController",
+      "handler": "getTranscript",
+      "method": "GET",
+      "path": "/api/v1/admin/consultations/{id}/transcript",
+      "routePath": "/admin/consultations/:id/transcript",
+      "svcScopes": [
+        "svc:admin:consultation-admin:manage"
+      ],
+      "forbidServiceAccount": false,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "Consultation"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminConsultationLiveController",
+      "handler": "streamTranscript",
+      "method": "GET",
+      "path": "/api/v1/admin/consultations/{id}/transcript/live",
+      "routePath": "/admin/consultations/:id/transcript/live",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "Consultation"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
       "controller": "AdminConsultationController",
       "handler": "aggregate",
       "method": "GET",
@@ -3191,6 +3350,48 @@
       "requiredPermissions": [
         [
           "manage",
+          "Consultation"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminConsultationLiveController",
+      "handler": "listActive",
+      "method": "GET",
+      "path": "/api/v1/admin/consultations/live",
+      "routePath": "/admin/consultations/live",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
+          "Consultation"
+        ]
+      ],
+      "isPublic": false,
+      "permissionMode": "AND",
+      "requiresIfMatch": false,
+      "apiExcluded": false
+    },
+    {
+      "controller": "AdminConsultationLiveController",
+      "handler": "streamEvents",
+      "method": "GET",
+      "path": "/api/v1/admin/consultations/live/events",
+      "routePath": "/admin/consultations/live/events",
+      "svcScopes": [],
+      "forbidServiceAccount": true,
+      "apiKeyForbidden": true,
+      "apiKeyScopes": [],
+      "requiredPermissions": [
+        [
+          "read",
           "Consultation"
         ]
       ],
