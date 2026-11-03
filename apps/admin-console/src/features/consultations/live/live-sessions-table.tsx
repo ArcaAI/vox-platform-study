@@ -1,6 +1,6 @@
 'use client';
 
-import { useId } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import { StatusDot } from '@arcaai/ui/components/metrics/status-dot';
 import type { StatusColorRole } from '@arcaai/ui/components/shared/status-badge';
@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { cn } from '@arcaai/ui';
 import { consultationStatusMeta } from '../components/consultation-status-badge';
 import { doctorDisplayName } from '../lib/doctor-name';
+import { governingRunChip } from '../lib/governing-run-chip';
 import { maskPatientId } from '../lib/mask-patient-id';
 import { formatAge, formatStateDuration } from './live-format';
 import { LIVE_GROUPS, type LiveGroupKey, type LiveRowView } from './live-model';
@@ -24,7 +25,8 @@ const CHANGED_FOR_MS = 4_000;
 /** The second line of a row: why it needs attention, or where it has got to. */
 export function sessionStage({ row, attention }: LiveRowView): string {
   const meta = consultationStatusMeta(row.status, row.processing, row.processingReason, row.currentEncounterSeq);
-  const words = [meta.processing?.label, meta.reason?.label].filter(Boolean);
+  const run = row.processing === 'FAILED' ? null : governingRunChip(row.governingRunStatus);
+  const words = [meta.processing?.label, meta.reason?.label, run?.label].filter(Boolean);
   if (attention?.kind === 'silent') words.unshift(`No transcript for ${formatAge(attention.silentForMs)}`);
   if (words.length > 0) return words.join(' · ');
   if (row.status === 'RECORDING') return 'Listening';
@@ -33,6 +35,7 @@ export function sessionStage({ row, attention }: LiveRowView): string {
 
 function dotRole({ row, attention }: LiveRowView): StatusColorRole {
   if (attention?.kind === 'failed') return 'destructive';
+  if (attention?.kind === 'workflow') return governingRunChip(row.governingRunStatus)?.role ?? 'warning';
   if (attention) return 'warning';
   if (row.status === 'RECORDING') return 'success';
   return row.status === 'PAUSED' ? 'warning' : 'neutral';
@@ -45,8 +48,47 @@ function lastSignal({ row }: LiveRowView, now: number): string {
   return `Update ${formatAge(now - Date.parse(row.lastChangeAt))} ago`;
 }
 
-function SessionRow({ view, now, current }: { view: LiveRowView; now: number; current: boolean }) {
+interface RowFocus {
+  /** Called as a row that holds focus is about to go. */
+  onRowLeaving: (rowId: string) => void;
+}
+
+/**
+ * A row is remounted when it changes group and removed when it leaves, and focus on it would fall to
+ * the page. So focus follows the session to its new row, or goes to the table, or, with no table left,
+ * to the view around it. Reading focus while the row is leaving is the one moment that says it was
+ * the row that lost it, and not the person who moved it elsewhere.
+ */
+export function useLiveRowFocus(): RowFocus & { rootRef: React.RefObject<HTMLDivElement | null> } {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const leavingId = useRef<string | null>(null);
+  const onRowLeaving = useCallback((rowId: string) => {
+    leavingId.current = rowId;
+  }, []);
+  useLayoutEffect(() => {
+    const rowId = leavingId.current;
+    if (rowId === null) return;
+    leavingId.current = null;
+    const root = rootRef.current;
+    const target =
+      root?.querySelector<HTMLElement>(`[data-session-link="${CSS.escape(rowId)}"]`) ??
+      root?.querySelector<HTMLElement>('[data-slot="live-sessions-table"]') ??
+      root;
+    target?.focus();
+  });
+  return { rootRef, onRowLeaving };
+}
+
+function SessionRow({ view, now, current, onRowLeaving }: { view: LiveRowView; now: number; current: boolean } & RowFocus) {
   const { row, attention } = view;
+  const linkRef = useRef<HTMLAnchorElement>(null);
+  const rowId = row.id;
+  useLayoutEffect(() => {
+    const link = linkRef.current;
+    return () => {
+      if (link && document.activeElement === link) onRowLeaving(rowId);
+    };
+  }, [rowId, onRowLeaving]);
   const meta = consultationStatusMeta(row.status);
   const stage = sessionStage(view);
   const doctor = doctorDisplayName(row.doctor);
@@ -56,6 +98,8 @@ function SessionRow({ view, now, current }: { view: LiveRowView; now: number; cu
     <TableRow data-changed={recently || undefined} className="data-[changed]:bg-accent/50 relative">
       <TableCell className="py-2">
         <Link
+          ref={linkRef}
+          data-session-link={row.id}
           href={`/consultations/${encodeURIComponent(row.id)}`}
           className="focus-visible:after:ring-ring font-mono text-xs underline-offset-2 after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset"
         >
@@ -72,7 +116,7 @@ function SessionRow({ view, now, current }: { view: LiveRowView; now: number; cu
           <span
             className={cn(
               'mt-0.5 block text-xs',
-              attention?.kind === 'failed' ? 'text-destructive' : attention ? 'text-warning-strong' : 'text-muted-foreground',
+              role === 'destructive' ? 'text-destructive' : attention ? 'text-warning-strong' : 'text-muted-foreground',
             )}
           >
             {stage}
@@ -81,7 +125,7 @@ function SessionRow({ view, now, current }: { view: LiveRowView; now: number; cu
       </TableCell>
       <TableCell className="hidden py-2 whitespace-normal md:table-cell">
         <span className="block text-sm" title={doctor?.secondary}>
-          {doctor?.label ?? <span className="font-mono text-xs">{row.doctorId}</span>}
+          {doctor?.label ?? 'Unknown doctor'}
         </span>
         {row.department ? <span className="text-muted-foreground block text-xs">{row.department.name ?? row.department.code}</span> : null}
       </TableCell>
@@ -94,7 +138,7 @@ function SessionRow({ view, now, current }: { view: LiveRowView; now: number; cu
   );
 }
 
-function SessionGroup({ group, views, now, current }: { group: LiveGroupKey; views: readonly LiveRowView[]; now: number; current: boolean }) {
+function SessionGroup({ group, views, now, current, onRowLeaving }: { group: LiveGroupKey; views: readonly LiveRowView[]; now: number; current: boolean } & RowFocus) {
   const titleId = useId();
   return (
     <TableBody aria-labelledby={titleId}>
@@ -104,7 +148,7 @@ function SessionGroup({ group, views, now, current }: { group: LiveGroupKey; vie
         </th>
       </TableRow>
       {views.map((view) => (
-        <SessionRow key={view.row.id} view={view} now={now} current={current} />
+        <SessionRow key={view.row.id} view={view} now={now} current={current} onRowLeaving={onRowLeaving} />
       ))}
     </TableBody>
   );
@@ -116,15 +160,16 @@ export function LiveSessionsTable({
   filter,
   now,
   current,
+  onRowLeaving,
 }: {
   groups: Record<LiveGroupKey, LiveRowView[]>;
   filter: LiveGroupKey | null;
   now: number;
   /** False while paused or disconnected: the data on screen is not this moment's. */
   current: boolean;
-}) {
+} & RowFocus) {
   return (
-    <div className="bg-card min-w-0 rounded-md border">
+    <div data-slot="live-sessions-table" tabIndex={-1} className="bg-card focus-visible:ring-ring min-w-0 rounded-md border focus-visible:ring-2 focus-visible:outline-none">
       <Table>
         <caption className="sr-only">Active consultation sessions</caption>
         <TableHeader>
@@ -138,7 +183,7 @@ export function LiveSessionsTable({
           </TableRow>
         </TableHeader>
         {LIVE_GROUPS.filter((group) => (filter === null || filter === group) && groups[group].length > 0).map((group) => (
-          <SessionGroup key={group} group={group} views={groups[group]} now={now} current={current} />
+          <SessionGroup key={group} group={group} views={groups[group]} now={now} current={current} onRowLeaving={onRowLeaving} />
         ))}
       </Table>
     </div>

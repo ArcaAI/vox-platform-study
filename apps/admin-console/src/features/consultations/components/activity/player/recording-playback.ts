@@ -1,5 +1,5 @@
 import type { ConsultationRecording, ConsultationRecordingPart } from '@arcaai/types';
-import { isLinkExpired, nextPlayableIndex, resolveSeek, sortParts, unavailableParts } from './recording-timeline';
+import { isLinkExpired, nextPlayableIndex, partIndexAt, resolveSeek, sortParts, unavailableParts } from './recording-timeline';
 
 /**
  * TASK-1143 AC-13 — one `<audio>` element playing a consultation's parts in sequence, on one clock.
@@ -107,7 +107,7 @@ export function createRecordingPlayback(readFreshLinks: () => Promise<Consultati
     if (!audio || !part?.url) return;
     if (!freshLink && isLinkExpired(part, Date.now())) {
       if (autoplay) update({ playing: true });
-      resign(part.audioRecordingId, localMs);
+      resign(part.audioRecordingId);
       return;
     }
     loadedIndex = index;
@@ -142,7 +142,21 @@ export function createRecordingPlayback(readFreshLinks: () => Promise<Consultati
     loadPart(next, 0, keepPlaying);
   }
 
-  function resign(partId: string | null, localMs: number) {
+  /** With new links in hand: from wherever the position is by now, which a seek may have moved. */
+  function continueFromPosition() {
+    const target = resolveSeek(state.parts, position, state.unavailable);
+    const part = target ? state.parts[target.index] : undefined;
+    if (!target || !part) {
+      const inMissingPart = partIndexAt(state.parts, position) !== -1;
+      stopAt(inMissingPart ? state.totalMs : position, inMissingPart ? { kind: 'skipped' } : null);
+      return;
+    }
+    position = part.startMs + target.localMs;
+    if (target.skippedMissing) update({ notice: { kind: 'skipped' } });
+    loadPart(target.index, target.localMs, state.playing, true);
+  }
+
+  function resign(partId: string | null) {
     if (resigning) return;
     resigning = true;
     update({ notice: { kind: 'resigning', atMs: position } });
@@ -152,11 +166,7 @@ export function createRecordingPlayback(readFreshLinks: () => Promise<Consultati
         if (!attached) return;
         applyRecording(fresh);
         update({ notice: null });
-        const index = state.parts.findIndex((part) => part.audioRecordingId === partId);
-        const part = state.parts[index];
-        if (!part) return;
-        if (part.url === null) moveOnFrom(index, true);
-        else loadPart(index, localMs, state.playing, true);
+        if (partId !== null) continueFromPosition();
       })
       .catch(() => {
         resigning = false;
@@ -166,13 +176,18 @@ export function createRecordingPlayback(readFreshLinks: () => Promise<Consultati
 
   function seek(offsetMs: number, options: { play?: boolean } = {}) {
     const clamped = Math.min(Math.max(0, offsetMs), state.totalMs);
-    const target = resolveSeek(state.parts, clamped, state.unavailable);
+    const target = resolveSeek(state.parts, clamped, state.unavailable, clamped < position ? 'back' : 'forward');
     const part = target ? state.parts[target.index] : undefined;
     if (!target || !part) {
       stopAt(clamped);
       return;
     }
     position = part.startMs + target.localMs;
+    if (resigning) {
+      // The audio has no usable link yet. The position is what counts: playback continues from it.
+      update({ playing: options.play ?? state.playing, notice: { kind: 'resigning', atMs: position } });
+      return;
+    }
     update({ notice: target.skippedMissing ? { kind: 'skipped' } : null });
     const isLoaded = target.index === loadedIndex;
     if (!(options.play ?? state.playing)) {
@@ -241,8 +256,7 @@ export function createRecordingPlayback(readFreshLinks: () => Promise<Consultati
     retry() {
       failed = NO_PARTS;
       resignedPartId = null;
-      const part = state.parts[loadedIndex];
-      resign(part?.audioRecordingId ?? null, part ? position - part.startMs : 0);
+      resign(state.parts[loadedIndex]?.audioRecordingId ?? null);
     },
     media: {
       onLoadedMetadata() {
@@ -264,7 +278,7 @@ export function createRecordingPlayback(readFreshLinks: () => Promise<Consultati
         if (resignedPartId !== part.audioRecordingId) {
           // An expired link and a dead one look the same from here: give it one new link.
           resignedPartId = part.audioRecordingId;
-          resign(part.audioRecordingId, position - part.startMs);
+          resign(part.audioRecordingId);
           return;
         }
         failed = new Set([...failed, part.audioRecordingId]);

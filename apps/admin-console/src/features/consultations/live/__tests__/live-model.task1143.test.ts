@@ -3,7 +3,7 @@
  * the list has to be read again, what a pause holds back, and how a session lands in a group.
  */
 import { describe, expect, it } from 'vitest';
-import type { ConsultationLiveFrame, ConsultationLiveList, ConsultationLiveResyncFrame, ConsultationLiveSession } from '@arcaai/types';
+import type { ConsultationLiveFrame, ConsultationLiveGoverningRunFrame, ConsultationLiveHeartbeatFrame, ConsultationLiveList, ConsultationLiveResyncFrame, ConsultationLiveSession } from '@arcaai/types';
 import { attentionOf, groupSessions, initialLiveState, liveReducer, type LiveState } from '../live-model';
 
 const T0 = '2026-11-04T10:00:00.000Z';
@@ -25,6 +25,7 @@ function session(overrides: Partial<ConsultationLiveSession> = {}): Consultation
     version: 5,
     stateSince: T0,
     lastSegmentAt: T0,
+    governingRunStatus: null,
     ...overrides,
   };
 }
@@ -50,6 +51,15 @@ function frame(overrides: Partial<ConsultationLiveFrame> = {}): ConsultationLive
 }
 
 const resync = (seq: number): ConsultationLiveResyncFrame => ({ type: 'resync', seq, at: at(70) });
+const heartbeat = (seq: number): ConsultationLiveHeartbeatFrame => ({ type: 'heartbeat', seq, at: at(70) });
+const governingRun = (overrides: Partial<ConsultationLiveGoverningRunFrame> = {}): ConsultationLiveGoverningRunFrame => ({
+  type: 'governing_run',
+  consultationId: 'c-1',
+  governingRunStatus: 'FAILED',
+  at: at(60),
+  seq: 11,
+  ...overrides,
+});
 
 function joined(sessions: ConsultationLiveSession[] = [session()], overrides: Partial<ConsultationLiveList> = {}): LiveState {
   return liveReducer(initialLiveState(), { type: 'list', list: list(sessions, overrides) });
@@ -179,7 +189,7 @@ describe('when the list has to be read again', () => {
     state = liveReducer(state, { type: 'list', list: list([session({ status: 'RECORDING', version: 7 })], { seq: 12 }) });
     expect(row(state)).toMatchObject({ status: 'STOPPED', version: 8 });
     expect(state.seq).toBe(13);
-    expect(state.queue).toHaveLength(0);
+    expect(state.queued).toBe(0);
     expect(state.feed.map((entry) => entry.text)).toEqual(['Recording stopped']);
   });
 
@@ -206,7 +216,7 @@ describe('pause', () => {
     state = liveReducer(state, { type: 'resume' });
     expect(row(state)).toMatchObject({ status: 'RECORDING', version: 7, lastSegmentAt: at(65) });
     expect(state.feed.map((entry) => entry.text)).toEqual(['Recording resumed', 'Recording paused']);
-    expect(state).toMatchObject({ paused: false, pausedAt: null, waiting: 0, queue: [] });
+    expect(state).toMatchObject({ paused: false, pausedAt: null, waiting: 0, queued: 0 });
   });
 
   it('keeps tracking seq, so a reconnect during a pause does not ask for the same frames again', () => {
@@ -230,11 +240,158 @@ describe('pause', () => {
     let state = liveReducer(joined(), { type: 'pause', at: 1 });
     state = liveReducer(state, { type: 'frame', frame: frame() });
     state = liveReducer(state, { type: 'frame', frame: resync(50) });
-    expect(state).toMatchObject({ readWanted: true, seq: 50, queue: [] });
+    expect(state).toMatchObject({ readWanted: true, seq: 50, queued: 0 });
     expect(state.waiting).toBe(1);
     state = liveReducer(state, { type: 'resume' });
     expect(row(state)?.status).toBe('RECORDING');
     expect(state.readWanted).toBe(true);
+  });
+});
+
+describe('a read that lands behind what the stream has said', () => {
+  it('keeps the read a gap asked for when the list is older than the frame', () => {
+    let state = liveReducer(joined(), { type: 'read-started' });
+    state = liveReducer(state, { type: 'frame', frame: frame({ seq: 15 }) });
+    expect(state.readWanted).toBe(true);
+    state = liveReducer(state, { type: 'list', list: list([session()], { seq: 12 }) });
+    expect(state.readWanted).toBe(true);
+    expect(state.seq).toBe(15);
+  });
+
+  it('lets it go when the list covers the frame', () => {
+    let state = liveReducer(joined(), { type: 'read-started' });
+    state = liveReducer(state, { type: 'frame', frame: frame({ seq: 15 }) });
+    state = liveReducer(state, { type: 'list', list: list([session()], { seq: 15 }) });
+    expect(state.readWanted).toBe(false);
+  });
+});
+
+describe('a heartbeat', () => {
+  it('at the head says nothing was missed', () => {
+    const state = joined();
+    expect(liveReducer(state, { type: 'frame', frame: heartbeat(10) })).toBe(state);
+  });
+
+  it('above the head means frames were missed: read the list, and leave the rows alone', () => {
+    const next = liveReducer(joined(), { type: 'frame', frame: heartbeat(14) });
+    expect(next.readWanted).toBe(true);
+    expect(row(next)?.status).toBe('RECORDING');
+    expect(next.feed).toHaveLength(0);
+  });
+
+  it('below the head means the sequence restarted: read the list and follow the new numbers', () => {
+    let state = liveReducer(joined([session()], { seq: 900 }), { type: 'read-started' });
+    state = liveReducer(state, { type: 'list', list: list([session()], { seq: 900 }) });
+    state = liveReducer(state, { type: 'frame', frame: heartbeat(3) });
+    expect(state).toMatchObject({ readWanted: true, seq: 3 });
+
+    state = liveReducer(state, { type: 'frame', frame: frame({ seq: 4 }) });
+    expect(state.seq).toBe(4);
+    expect(row(state)?.status).toBe('PAUSED');
+  });
+
+  it('below the head drops what a pause held, because those numbers mean nothing now', () => {
+    let state = liveReducer(joined([session()], { seq: 900 }), { type: 'pause', at: 1 });
+    state = liveReducer(state, { type: 'frame', frame: frame({ seq: 901 }) });
+    state = liveReducer(state, { type: 'frame', frame: heartbeat(3) });
+    expect(state).toMatchObject({ queued: 0, seq: 3, readWanted: true });
+    state = liveReducer(state, { type: 'resume' });
+    expect(row(state)?.status).toBe('RECORDING');
+  });
+});
+
+describe('a long pause', () => {
+  const LIMIT = 1000;
+
+  function pausedWith(count: number): LiveState {
+    let state = liveReducer(joined(), { type: 'pause', at: 1 });
+    for (let index = 1; index <= count; index += 1) {
+      state = liveReducer(state, { type: 'frame', frame: frame({ type: 'activity', seq: 10 + index }) });
+    }
+    return state;
+  }
+
+  it('holds up to the replay size', () => {
+    const state = pausedWith(LIMIT);
+    expect(state.queued).toBe(LIMIT);
+    expect(state.readWanted).toBe(false);
+  });
+
+  it('past it, lets go of what it held and asks for a read, and resume applies nothing stale', () => {
+    let state = pausedWith(LIMIT);
+    state = liveReducer(state, { type: 'frame', frame: frame({ type: 'stopped', status: 'STOPPED', version: 9, seq: 10 + LIMIT + 1 }) });
+    expect(state).toMatchObject({ queued: 0, readWanted: true, waiting: 1 });
+
+    state = liveReducer(state, { type: 'frame', frame: frame({ type: 'paused', version: 10, seq: 10 + LIMIT + 2 }) });
+    expect(state).toMatchObject({ queued: 0, waiting: 2 });
+
+    state = liveReducer(state, { type: 'resume' });
+    expect(row(state)).toMatchObject({ status: 'RECORDING', version: 5 });
+    expect(state).toMatchObject({ paused: false, readWanted: true, waiting: 0 });
+  });
+
+  it('holding one more frame copies nothing that is already held', () => {
+    const before = pausedWith(50);
+    const after = liveReducer(before, { type: 'frame', frame: frame({ type: 'activity', seq: 61 }) });
+    expect(after.queue?.earlier).toBe(before.queue);
+  });
+});
+
+describe('the governing workflow run', () => {
+  const now = Date.parse(T0) + 1000;
+
+  it('needs a person once it failed or timed out, whatever the session is doing', () => {
+    expect(attentionOf(session({ governingRunStatus: 'FAILED' }), now, 180_000)).toEqual({ kind: 'workflow' });
+    expect(attentionOf(session({ status: 'OPEN', governingRunStatus: 'TIMED_OUT' }), now, 180_000)).toEqual({ kind: 'workflow' });
+    expect(attentionOf(session({ governingRunStatus: 'RUNNING' }), now, 180_000)).toBeNull();
+    expect(attentionOf(session({ governingRunStatus: 'COMPLETED' }), now, 180_000)).toBeNull();
+    expect(attentionOf(session({ governingRunStatus: null }), now, 180_000)).toBeNull();
+  });
+
+  it('a failed consultation and a hold are named first, and silence is not hidden by it', () => {
+    expect(attentionOf(session({ processing: 'FAILED', governingRunStatus: 'FAILED' }), now, 180_000)?.kind).toBe('failed');
+    expect(attentionOf(session({ processingReason: 'GUARDRAIL_HOLD', governingRunStatus: 'FAILED' }), now, 180_000)?.kind).toBe('hold');
+    expect(attentionOf(session({ lastSegmentAt: null, stateSince: T0, governingRunStatus: 'FAILED' }), now + 600_000, 180_000)?.kind).toBe('silent');
+  });
+
+  it('moves the session to needs attention', () => {
+    const state = joined([session({ id: 'run-failed', status: 'PAUSED', governingRunStatus: 'FAILED' })]);
+    expect(groupSessions(state.rows, now, 180_000).attention.map((item) => item.row.id)).toEqual(['run-failed']);
+  });
+
+  it('a frame updates the row and says so in the feed, without counting as a Timeline event', () => {
+    const next = liveReducer(joined(), { type: 'frame', frame: governingRun() });
+    expect(row(next)).toMatchObject({ governingRunStatus: 'FAILED', status: 'RECORDING', version: 5, lastChangeAt: at(60) });
+    expect(next.feed[0]).toMatchObject({ consultationId: 'c-1', text: 'Workflow failed', at: at(60) });
+    expect(next.changes).toBe(0);
+    expect(next.seq).toBe(11);
+
+    const timedOut = liveReducer(joined(), { type: 'frame', frame: governingRun({ governingRunStatus: 'TIMED_OUT' }) });
+    expect(timedOut.feed[0]?.text).toBe('Workflow timed out');
+  });
+
+  it('a run that recovers clears the attention and adds no line to the feed', () => {
+    const next = liveReducer(joined([session({ governingRunStatus: 'FAILED' })]), { type: 'frame', frame: governingRun({ governingRunStatus: 'RUNNING' }) });
+    expect(row(next)?.governingRunStatus).toBe('RUNNING');
+    expect(next.feed).toHaveLength(0);
+  });
+
+  it('a frame for a consultation with no row asks for no read: it may have ended long ago', () => {
+    const next = liveReducer(joined(), { type: 'frame', frame: governingRun({ consultationId: 'c-old' }) });
+    expect(next.readWanted).toBe(false);
+    expect(next.feed).toHaveLength(0);
+    expect(next.seq).toBe(11);
+  });
+
+  it('waits out a pause and counts as an update only when it is news', () => {
+    let state = liveReducer(joined(), { type: 'pause', at: 1 });
+    state = liveReducer(state, { type: 'frame', frame: governingRun({ governingRunStatus: 'RUNNING' }) });
+    expect(state.waiting).toBe(0);
+    state = liveReducer(state, { type: 'frame', frame: governingRun({ seq: 12 }) });
+    expect(state.waiting).toBe(1);
+    expect(row(state)?.governingRunStatus).toBeNull();
+    state = liveReducer(state, { type: 'resume' });
+    expect(row(state)?.governingRunStatus).toBe('FAILED');
   });
 });
 

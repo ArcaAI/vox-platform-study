@@ -57,7 +57,29 @@ export interface ConsultationLiveResyncFrame {
   at: string;
 }
 
-export type ConsultationLiveStreamFrame = ConsultationLiveFrame | ConsultationLiveResyncFrame;
+/**
+ * The status of the consultation's governing workflow run changed. A failed run leaves `processing`
+ * alone while the session goes on, so this is the only way the monitor hears of it. State only.
+ */
+export interface ConsultationLiveGoverningRunFrame {
+  type: 'governing_run';
+  consultationId: string;
+  governingRunStatus: string | null;
+  at: string;
+  seq: number;
+}
+
+/**
+ * Sent while the tenant stream is quiet, with its head `seq`. Above the client's: frames were missed,
+ * re-read the list. Below it: the tenant's sequence restarted, re-read the list and follow the new one.
+ */
+export interface ConsultationLiveHeartbeatFrame {
+  type: 'heartbeat';
+  seq: number;
+  at: string;
+}
+
+export type ConsultationLiveStreamFrame = ConsultationLiveFrame | ConsultationLiveGoverningRunFrame | ConsultationLiveResyncFrame | ConsultationLiveHeartbeatFrame;
 
 /** One active session as the monitor lists it. */
 export interface ConsultationLiveSession {
@@ -78,6 +100,8 @@ export interface ConsultationLiveSession {
   stateSince: string;
   /** When the newest finalized transcript segment was stored (ISO-8601); null before the first one. */
   lastSegmentAt: string | null;
+  /** The status of the consultation's governing workflow run; null when no workflow governs it. */
+  governingRunStatus: string | null;
 }
 
 /**

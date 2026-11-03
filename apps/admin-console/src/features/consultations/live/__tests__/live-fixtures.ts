@@ -16,6 +16,7 @@ export function liveSession(overrides: Partial<ConsultationLiveSession> = {}): C
     version: 5,
     stateSince: new Date(Date.now() - 60_000).toISOString(),
     lastSegmentAt: new Date(Date.now() - 2_000).toISOString(),
+    governingRunStatus: null,
     ...overrides,
   };
 }

@@ -50,6 +50,30 @@ export function humanizeEventType(type: string): string {
   return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : type;
 }
 
+/** `note-writer` -> `Note writer`. For a slug when the gateway sends nothing better: it has no display name to give. */
+export function humanizeSlug(slug: string): string {
+  return humanizeEventType(slug.replace(/-/g, ' '));
+}
+
+/** `missing_information` -> `Missing information`. Reason codes are tenant-configurable, so there is no fixed list. */
+export function feedbackReasonsText(reasonCodes: readonly string[]): string {
+  return reasonCodes.map(humanizeEventType).join(', ');
+}
+
+const CODEC_NAME: Record<string, string> = { opus: 'Opus' };
+
+/** A recording's format in words: `opus` -> `Opus audio`. */
+export function recordingFormatLabel(codec: string | null): string | null {
+  return codec ? `${CODEC_NAME[codec.toLowerCase()] ?? codec.toUpperCase()} audio` : null;
+}
+
+/** A file's type in words: `application/pdf` -> `PDF`, `image/jpeg` -> `JPEG image`; anything else by what kind of file it is. */
+export function fileTypeLabel(mime: string, kind: string): string {
+  if (mime === 'application/pdf') return 'PDF';
+  const match = /^(image|audio|video)\/([a-z0-9]+)$/i.exec(mime);
+  return match ? `${(match[2] ?? '').toUpperCase()} ${(match[1] ?? '').toLowerCase()}` : attachmentKindLabel(kind);
+}
+
 const LIFECYCLE_TITLE: Record<string, string> = {
   opened: 'Consultation opened',
   encounter_appended: 'Encounter added',

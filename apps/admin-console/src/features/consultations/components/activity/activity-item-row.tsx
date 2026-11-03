@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { formatNumber } from '@/shared/format';
 import { useFeatureGates } from '@/shared/feature-gates/use-feature-gates';
 import { GuardrailItemBadge } from '@/shared/guardrail/guardrail-item-badge';
-import { attachmentFailureReason, entryActor, formatDuration, formatRecordingOffset, formatRunCost, formatTokenPair, humanizeEventType } from './activity-format';
+import { attachmentFailureReason, entryActor, feedbackReasonsText, formatDuration, formatRecordingOffset, formatRunCost, formatTokenPair, humanizeEventType } from './activity-format';
 import { PlayFromButton } from './player/play-from-button';
 import { previewText } from './preview-text';
 import { parseRecap, recapPlainText } from './recap-model';
@@ -181,7 +181,7 @@ function EntryContent({ entry, guardrail }: { entry: ActivityEntry; guardrail?: 
             Rating: {entry.rating ?? 'none'}
             {entry.target ? ` · on ${entry.target.kind.toLowerCase()}` : ''}
           </p>
-          {entry.reasonCodes.length > 0 ? <p className="text-muted-foreground text-xs">{entry.reasonCodes.join(', ')}</p> : null}
+          {entry.reasonCodes.length > 0 ? <p className="text-muted-foreground text-xs">{feedbackReasonsText(entry.reasonCodes)}</p> : null}
           {entry.comment ? <p className="line-clamp-2 wrap-anywhere whitespace-pre-line">{entry.comment}</p> : null}
         </div>
       );

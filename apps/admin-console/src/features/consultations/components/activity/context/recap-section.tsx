@@ -11,7 +11,7 @@ import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useEncounterRecap, useTranscriptSegmentsBySeq } from '../../../api';
 import { DetailList } from '../activity-detail';
-import { formatClockTime, formatGap } from '../activity-format';
+import { formatClockTime, formatGap, humanizeSlug } from '../activity-format';
 import { useConsultationPlayer } from '../player/player-context';
 import { encounterStarts } from '../player/recording-timeline';
 import { RECAP_DEFAULT_LABELS } from '../recap-model';
@@ -120,7 +120,7 @@ export function RecapSection({
         rows={[
           ['Time', encounter ? `${formatClockTime(encounter.startedAt)}${encounter.endedAt ? `–${formatClockTime(encounter.endedAt)}` : ''}` : null],
           ['Length', encounter?.endedAt ? formatGap(Date.parse(encounter.endedAt) - Date.parse(encounter.startedAt)) : null],
-          ['Written by', entry?.run ? `AI · ${entry.run.agentSlug || entry.run.model}` : null],
+          ['Written by', entry?.run ? `AI · ${entry.run.agentSlug ? humanizeSlug(entry.run.agentSlug) : entry.run.model}` : null],
           ['Written at', formatDateTime(recap.data.generatedAt)],
         ]}
       />

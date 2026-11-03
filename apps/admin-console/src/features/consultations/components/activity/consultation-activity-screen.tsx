@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { IconArrowLeft, IconInbox, IconX } from '@tabler/icons-react';
+import { IconArrowLeft, IconFileSearch, IconInbox, IconX } from '@tabler/icons-react';
 import { parseAsString, parseAsStringLiteral, useQueryState } from 'nuqs';
 import type { ActivityEntry, ActivityFeedbackEntry, ActivityAttachmentFailureEntry, ActivityItemEntry, ActivityLifecycleEntry, ActivitySegmentRunEntry, Aggregates, EncounterBlock } from '@arcaai/types';
 import { Button } from '@arcaai/ui/components/shadcn/button';
@@ -17,7 +17,7 @@ import { StatusFooter } from '@/shared/page/status-footer';
 import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useActivityParams, useConsultationActivity, type ItemDetailTab } from '../../api';
-import { NewEventsPill, RUNNING_FOOTER, RunningSessionSide, RunningSessionStatus, useRunningSession } from '../../live/running-session';
+import { FeedRefresh, RUNNING_FOOTER, RunningSessionSide, RunningSessionStatus, useRunningSession } from '../../live/running-session';
 import { guardrailCountsByItem, useConsultationGuardrailNotices, useGuardrailEvaluations } from '../../api/guardrail';
 import { ConsultationGuardrailTab } from '../guardrail/consultation-guardrail-tab';
 import { ConsultationHoldBanner } from '../guardrail/consultation-hold-banner';
@@ -36,7 +36,7 @@ import { ItemDetailPanel } from './item-detail-panel';
 import { NoteCoverageGapsSection } from './note-coverage-gaps-section';
 import { NotesVersionsTab } from './notes-versions-tab';
 import { ConsultationPlayer } from './player/consultation-player';
-import { ConsultationPlayerProvider } from './player/player-context';
+import { ConsultationPlayerProvider, useConsultationPlayer } from './player/player-context';
 import { RecordingTab } from './recording-tab';
 import { SegmentRunPanel } from './segment-run-panel';
 
@@ -96,7 +96,7 @@ const SCREEN_TAB_LABEL: Record<ScreenTab, string> = {
   guardrail: 'Guardrail',
 };
 const DETAIL_TABS: ReadonlySet<ScreenTab> = new Set(['timeline', 'notes', 'runs']);
-/** The tabs that show the player. The audio itself lives above the tabs, and plays on through the others. */
+/** The tabs that always show the player. The audio itself lives above the tabs, and plays on through the others. */
 const PLAYER_TABS: ReadonlySet<ScreenTab> = new Set(['timeline', 'recording', 'context']);
 const screenTabParser = parseAsStringLiteral(SCREEN_TABS).withDefault('timeline');
 
@@ -110,6 +110,24 @@ function focusRow(id: string) {
     document.getElementById(`timeline-item-${id}-title`)?.closest<HTMLElement>('article') ??
     null;
   target?.focus();
+}
+
+/**
+ * Whether the player shows on this tab. Sound with no way to stop it is worse than a taller page, so it
+ * shows on any tab while something plays, and stays until that tab is left: Pause would otherwise take
+ * itself away, and focus with it.
+ */
+function usePlayerShown(tab: ScreenTab): boolean {
+  const playing = useConsultationPlayer()?.playing ?? false;
+  const [shownTab, setShownTab] = useState(tab);
+  const [held, setHeld] = useState(false);
+  if (tab !== shownTab) {
+    setShownTab(tab);
+    setHeld(playing);
+  } else if (playing && !held) {
+    setHeld(true);
+  }
+  return PLAYER_TABS.has(tab) || playing || held;
 }
 
 /**
@@ -130,6 +148,19 @@ export function ConsultationActivityScreen({ consultationId }: { consultationId:
 function ConsultationActivityBody({ consultationId }: { consultationId: string }) {
   const [params, setParams] = useActivityParams();
   const [tab, setTab] = useQueryState('tab', screenTabParser);
+  const playerShown = usePlayerShown(tab);
+  // A control that sends the person to another tab goes away with the tab it was on.
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const focusTabNext = useRef(false);
+  useLayoutEffect(() => {
+    if (!focusTabNext.current) return;
+    focusTabNext.current = false;
+    tabListRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }, [tab]);
+  function jumpToTab(next: ScreenTab | null) {
+    focusTabNext.current = true;
+    void setTab(next);
+  }
   // Below md the detail is a full-screen sheet; from md up it is the second column (master-detail).
   const isMobile = useIsMobile();
   // TASK-1050 — per-item guardrail badges: the consultation's notices plus its newest evaluations.
@@ -144,6 +175,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
     () => new Set((guardrailNotices.data ?? []).filter((notice) => notice.requiresAcknowledgement).flatMap((notice) => notice.itemIds)),
     [guardrailNotices.data],
   );
+  const guardrailCount = guardrailNotices.data?.length ?? 0;
   const [segmentRun, setSegmentRun] = useState<ActivitySegmentRunEntry | null>(null);
   // A row that is not an item (a lifecycle or processing move, feedback, a failed file) has no URL of its own.
   const [selectedEvent, setSelectedEvent] = useState<{ id: string; entry: EventEntry } | null>(null);
@@ -252,7 +284,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
   function openContextSection(section: string) {
     setSelectedEvent(null);
     void setContextSection(section);
-    void setTab('context');
+    jumpToTab('context');
   }
 
   const forbidden = feed.error instanceof GatewayError && feed.error.status === 403;
@@ -326,6 +358,20 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
     </div>
   );
 
+  const timelineRef = useRef<HTMLDivElement>(null);
+  function goToLatest() {
+    const list = timelineRef.current?.querySelector('[role="feed"]');
+    if (!list) return;
+    // The list is virtual: the rows this brings in are measured next, and the height moves with them.
+    let frames = 5;
+    const settle = () => {
+      list.scrollTop = list.scrollHeight;
+      frames -= 1;
+      if (frames > 0) requestAnimationFrame(settle);
+    };
+    settle();
+  }
+
   let timeline: ReactNode;
   if (feed.isPending) {
     timeline = <TimelineSkeleton />;
@@ -353,7 +399,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
       );
   } else {
     timeline = (
-      <>
+      <div ref={timelineRef} className="contents">
         <HistoryTimelineList
           items={built.rows}
           inputOrder="asc"
@@ -376,7 +422,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
             Load more
           </Button>
         ) : null}
-      </>
+      </div>
     );
   }
 
@@ -398,12 +444,20 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
         </>
       }
       actions={
-        <Button asChild variant="outline" size="sm">
-          <Link href="/consultations">
-            <IconArrowLeft aria-hidden />
-            Back to consultations
-          </Link>
-        </Button>
+        <>
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/consultation-review?consultationId=${encodeURIComponent(consultationId)}`}>
+              <IconFileSearch aria-hidden />
+              Review evidence
+            </Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/consultations">
+              <IconArrowLeft aria-hidden />
+              Back to consultations
+            </Link>
+          </Button>
+        </>
       }
     />
   );
@@ -452,12 +506,13 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
             </>
           ) : undefined
         }
-        toolbar={PLAYER_TABS.has(tab) && first ? <ConsultationPlayer /> : undefined}
+        toolbar={playerShown && first ? <ConsultationPlayer /> : undefined}
         tabs={
-          <TabsList variant="line" className="max-w-full overflow-x-auto">
+          <TabsList ref={tabListRef} variant="line" className="max-w-full overflow-x-auto">
             {SCREEN_TABS.map((value) => (
               <TabsTrigger key={value} value={value}>
                 {SCREEN_TAB_LABEL[value]}
+                {value === 'guardrail' && guardrailCount > 0 ? <span className="tabular-nums">{guardrailCount}</span> : null}
               </TabsTrigger>
             ))}
           </TabsList>
@@ -485,7 +540,7 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
               extra={
                 <>
                   {encounterFilter}
-                  <NewEventsPill session={session} />
+                  <FeedRefresh session={session} refreshing={feed.isFetching && !feed.isFetchingNextPage} onGoToLatest={goToLatest} />
                 </>
               }
             />
@@ -505,10 +560,10 @@ function ConsultationActivityBody({ consultationId }: { consultationId: string }
             onSectionChange={(section) => void setContextSection(section === DEFAULT_CONTEXT_SECTION ? null : section)}
             onOpenItem={(itemId, options) => {
               openItem(itemId, options);
-              void setTab(options?.tab ?? null);
+              jumpToTab(options?.tab ?? null);
             }}
-            onOpenRuns={() => void setTab('runs')}
-            onOpenTimeline={() => void setTab(null)}
+            onOpenRuns={() => jumpToTab('runs')}
+            onOpenTimeline={() => jumpToTab(null)}
           />
         </TabsContent>
         <TabsContent value="notes" className="flex min-h-0 min-w-0 flex-1 flex-col">

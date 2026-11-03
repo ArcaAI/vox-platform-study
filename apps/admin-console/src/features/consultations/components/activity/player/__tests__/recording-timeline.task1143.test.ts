@@ -14,6 +14,7 @@ import {
   resolveSeek,
   speechBars,
   speechSpansFromFeed,
+  trackMarkers,
   unavailableParts,
 } from '../recording-timeline';
 
@@ -69,6 +70,29 @@ describe('resolveSeek', () => {
   it('a seek into a gap between parts lands on the next part without claiming a part was missing', () => {
     const parts = [part('a', 1, 0, 10_000), part('b', 2, 20_000, 10_000)];
     expect(resolveSeek(parts, 15_000, NONE)).toEqual({ index: 1, localMs: 0, skippedMissing: false });
+  });
+});
+
+describe('resolveSeek, moving back', () => {
+  const parts = [part('a', 1, 0, 60_000), part('b', 2, 60_000, 30_000, null), part('c', 2, 90_000, 30_000)];
+  const missing = unavailableParts(parts, NONE);
+
+  it('lands just before the end of the previous playable part, so it plays on instead of finishing at once', () => {
+    expect(resolveSeek(parts, 75_000, missing, 'back')).toEqual({ index: 0, localMs: 59_000, skippedMissing: true });
+  });
+
+  it('still lands inside a playable part as usual', () => {
+    expect(resolveSeek(parts, 30_000, missing, 'back')).toEqual({ index: 0, localMs: 30_000, skippedMissing: false });
+  });
+
+  it('goes forward when nothing before it can play', () => {
+    const first = [part('a', 1, 0, 60_000, null), part('b', 2, 60_000, 60_000)];
+    expect(resolveSeek(first, 30_000, unavailableParts(first, NONE), 'back')).toEqual({ index: 1, localMs: 0, skippedMissing: true });
+  });
+
+  it('never lands before the start of a very short part', () => {
+    const short = [part('a', 1, 0, 500), part('b', 2, 500, 30_000, null)];
+    expect(resolveSeek(short, 10_000, unavailableParts(short, NONE), 'back')).toEqual({ index: 0, localMs: 0, skippedMissing: true });
   });
 });
 
@@ -152,6 +176,36 @@ describe('speechSpansFromFeed', () => {
       { offsetMs: 1_000, durationMs: 800 },
       { offsetMs: 2_000, durationMs: 500 },
     ]);
+  });
+});
+
+describe('trackMarkers', () => {
+  const moment = (id: string, offsetMs: number, label: string, warn = false) => ({ id, offsetMs, label, warn, marker: true });
+
+  it('keeps moments that have room as they are', () => {
+    const markers = trackMarkers([moment('a', 0, 'Attachment'), moment('b', 60_000, 'Guardrail flagged', true)], 120_000, 800);
+    expect(markers).toEqual([
+      { id: 'a', offsetMs: 0, label: 'Attachment', warn: false },
+      { id: 'b', offsetMs: 60_000, label: 'Guardrail flagged', warn: true },
+    ]);
+  });
+
+  it('merges moments too close to tell apart on this width, seeking to the first and warning if any warns', () => {
+    const moments = [moment('a', 30_000, 'Attachment'), moment('b', 31_000, 'Guardrail flagged', true), moment('c', 90_000, 'Attachment')];
+    expect(trackMarkers(moments, 120_000, 800)).toEqual([
+      { id: 'a', offsetMs: 30_000, label: '2 moments: Attachment, Guardrail flagged', warn: true },
+      { id: 'c', offsetMs: 90_000, label: 'Attachment', warn: false },
+    ]);
+  });
+
+  it('merges more on a narrow track than on a wide one', () => {
+    const moments = [moment('a', 30_000, 'Attachment'), moment('b', 40_000, 'Attachment')];
+    expect(trackMarkers(moments, 120_000, 1_200)).toHaveLength(2);
+    expect(trackMarkers(moments, 120_000, 300)).toEqual([{ id: 'a', offsetMs: 30_000, label: '2 moments: Attachment', warn: false }]);
+  });
+
+  it('merges nothing before the track has been measured', () => {
+    expect(trackMarkers([moment('a', 1_000, 'Attachment'), moment('b', 1_001, 'Attachment')], 120_000, 0)).toHaveLength(2);
   });
 });
 

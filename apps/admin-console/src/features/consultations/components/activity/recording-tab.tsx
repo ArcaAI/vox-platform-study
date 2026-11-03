@@ -13,7 +13,7 @@ import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useConsultationTranscript } from '../../api';
 import { DetailList } from './activity-detail';
-import { formatClockTime, formatGap, formatRecordingOffset } from './activity-format';
+import { formatClockTime, formatGap, formatRecordingOffset, recordingFormatLabel } from './activity-format';
 import { PlayFromButton } from './player/play-from-button';
 import { useConsultationPlayer, usePlayerPosition, type ConsultationPlayerValue } from './player/player-context';
 import { encounterStarts } from './player/recording-timeline';
@@ -25,10 +25,15 @@ function plural(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-/** The newest line that has started by this position; none before the first one. */
+/**
+ * The line that started latest by this position; none before the first one. Not the last such line in
+ * the list: segments come in capture groups, one microphone's after another's, so offsets interleave.
+ */
 function currentSegmentAt(segments: readonly ConsultationTranscriptSegment[], positionMs: number): ConsultationTranscriptSegment | null {
   let current: ConsultationTranscriptSegment | null = null;
-  for (const segment of segments) if (segment.offsetMs <= positionMs) current = segment;
+  for (const segment of segments) {
+    if (segment.offsetMs <= positionMs && (!current || segment.offsetMs >= current.offsetMs)) current = segment;
+  }
   return current;
 }
 
@@ -160,7 +165,7 @@ function RecordingFacts({ player }: { player: ConsultationPlayerValue }) {
         rows={[
           ['Length', formatRecordingOffset(player.totalMs)],
           ['Parts', `${player.parts.length}${oneEach && player.parts.length > 1 ? ', one per encounter' : ''}`],
-          ['Format', player.codec],
+          ['Format', recordingFormatLabel(player.codec)],
         ]}
       />
     </SideCard>

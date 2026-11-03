@@ -369,8 +369,28 @@ describe('Beside the transcript', () => {
     const facts = screen.getByRole('region', { name: 'Recording' });
     expect(within(facts).getByText('2:00')).toBeTruthy();
     expect(within(facts).getByText('2, one per encounter')).toBeTruthy();
-    expect(within(facts).getByText('opus')).toBeTruthy();
+    expect(within(facts).getByText('Opus audio')).toBeTruthy();
+    expect(within(facts).queryByText('opus')).toBeNull();
     expect(within(facts).queryByText(/consent/i)).toBeNull();
+  });
+});
+
+describe('The current line in a transcript from more than one microphone', () => {
+  it('is the one with the latest start at or before the position, not the last in the list', async () => {
+    const interleaved = {
+      consultationId: 'c-1',
+      items: [segment(1, 1, 0, 'First microphone, start.'), segment(2, 1, 20_000, 'First microphone, later.'), segment(3, 1, 5_000, 'Second microphone, start.', 'Patient'), segment(4, 1, 10_000, 'Second microphone, later.', 'Patient')],
+      nextCursor: null,
+      hasMore: false,
+    };
+    stub({ transcript: () => Response.json(interleaved) });
+    renderTab();
+    await screen.findByRole('button', { name: 'Play' });
+    await screen.findByText('First microphone, later.');
+    fireEvent.click(lineFor('First microphone, later.'));
+    await waitFor(() => expect(lineFor('First microphone, later.').getAttribute('aria-current')).toBe('true'));
+    expect(lineFor('Second microphone, later.').getAttribute('aria-current')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Now playing' })).getByText(/First microphone, later\./)).toBeTruthy();
   });
 });
 

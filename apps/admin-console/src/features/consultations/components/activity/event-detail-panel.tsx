@@ -6,7 +6,7 @@ import { Button } from '@arcaai/ui/components/shadcn/button';
 import { formatDateTime } from '@/shared/format';
 import { STATUS_META } from '../consultation-status-badge';
 import { DetailList } from './activity-detail';
-import { attachmentFailureReason, attachmentKindLabel, entryActor, humanizeEventType, processingLabel } from './activity-format';
+import { attachmentFailureReason, attachmentKindLabel, entryActor, feedbackReasonsText, humanizeEventType, processingLabel } from './activity-format';
 import { entryTitle } from './activity-model';
 import { PlayFromButton } from './player/play-from-button';
 
@@ -47,7 +47,7 @@ export function EventDetailPanel({
       className={embedded ? 'flex min-w-0 flex-col gap-3' : 'bg-card flex min-h-0 min-w-0 flex-col overflow-y-auto rounded-md border'}
     >
       <div className={embedded ? 'sr-only' : 'flex items-center gap-2 border-b px-4 py-3'}>
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="text-sm font-medium">{title}</h2>
         {embedded ? null : (
           <Button type="button" variant="ghost" size="icon-sm" className="ml-auto" aria-label="Close event detail" onClick={onClose}>
             <IconX aria-hidden />
@@ -66,7 +66,7 @@ export function EventDetailPanel({
             ['Closed', entry.entryType === 'lifecycle' && entry.closedReason ? humanizeEventType(entry.closedReason.toLowerCase()) : null],
             ['File', entry.entryType === 'attachment_failure' ? attachmentKindLabel(entry.kind) : null],
             ['Rating', entry.entryType === 'feedback' ? (entry.rating ?? 'None') : null],
-            ['Reasons', entry.entryType === 'feedback' && entry.reasonCodes.length > 0 ? entry.reasonCodes.join(', ') : null],
+            ['Reasons', entry.entryType === 'feedback' && entry.reasonCodes.length > 0 ? feedbackReasonsText(entry.reasonCodes) : null],
           ]}
         />
         {entry.entryType === 'attachment_failure' ? <p className="text-sm">{attachmentFailureReason(entry.failureCode, entry.status)}</p> : null}

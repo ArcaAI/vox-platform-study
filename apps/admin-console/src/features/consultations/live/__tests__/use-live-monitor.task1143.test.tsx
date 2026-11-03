@@ -29,6 +29,7 @@ function session(overrides: Partial<ConsultationLiveSession> = {}): Consultation
     version: 5,
     stateSince: T0,
     lastSegmentAt: T0,
+    governingRunStatus: null,
     ...overrides,
   };
 }
@@ -129,6 +130,44 @@ describe('useLiveMonitor', () => {
     send({ type: 'heartbeat', ts: T0 });
     act(() => FakeEventSource.last().onmessage?.({ data: 'not json' } as MessageEvent));
     expect(result.current.seq).toBe(10);
+  });
+
+  it('a heartbeat ahead of the client re-reads the list', async () => {
+    reads = [listOf([session()]), listOf([session({ status: 'STOPPED', version: 9 })], 14)];
+    const { result } = await connected();
+    send({ type: 'heartbeat', seq: 14, at: T0 });
+    await waitFor(() => expect(result.current.rows[0]?.status).toBe('STOPPED'));
+    expect(readCalls).toBe(2);
+    expect(result.current.seq).toBe(14);
+  });
+
+  it('a heartbeat at the head reads nothing', async () => {
+    const { result } = await connected();
+    send({ type: 'heartbeat', seq: 10, at: T0 });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(readCalls).toBe(1);
+    expect(result.current.readWanted).toBe(false);
+  });
+
+  it('a heartbeat behind the client is a restart: it re-reads the list and takes the new numbers', async () => {
+    reads = [listOf([session()], 900), listOf([session({ status: 'STOPPED', version: 9 })], 3)];
+    const { result } = await connected();
+    send({ type: 'heartbeat', seq: 3, at: T0 });
+    await waitFor(() => expect(result.current.rows[0]?.status).toBe('STOPPED'));
+    expect(result.current.seq).toBe(3);
+    send(frame({ seq: 4, version: 10, type: 'started', status: 'RECORDING' }));
+    expect(result.current.rows[0]?.status).toBe('RECORDING');
+    expect(result.current.seq).toBe(4);
+  });
+
+  it('takes a governing run frame from the stream', async () => {
+    const { result } = await connected();
+    send({ type: 'governing_run', consultationId: 'c-1', governingRunStatus: 'FAILED', at: T0, seq: 11 });
+    expect(result.current.rows[0]?.governingRunStatus).toBe('FAILED');
+    expect(result.current.feed[0]?.text).toBe('Workflow failed');
+    expect(readCalls).toBe(1);
   });
 
   it('takes only `at` from an activity frame, whatever state it carries', async () => {

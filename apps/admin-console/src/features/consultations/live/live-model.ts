@@ -4,25 +4,38 @@
  * Joining: the list reads `seq` before its rows, so a frame numbered at or below the list's `seq` is
  * already in the rows. A frame that arrives while a read is in flight, or during a pause, waits in
  * `queue` and is applied in order once it may be; `seq` always tracks what was RECEIVED, so a reconnect
- * never asks for those frames again.
+ * never asks for those frames again. Past the stream's own replay size a queue is not worth holding:
+ * it is dropped, and the list is read instead.
  */
 import {
   CONSULTATION_LIVE_STATUSES,
   isGuardrailHoldReason,
   type ConsultationLiveFrame,
+  type ConsultationLiveGoverningRunFrame,
   type ConsultationLiveList,
   type ConsultationLiveSession,
   type ConsultationLiveStatus,
   type ConsultationLiveStreamFrame,
-  type LifecycleEventType,
 } from '@arcaai/types';
+import { governingRunChip } from '../lib/governing-run-chip';
 import { changeText } from './live-format';
 
 /** How many changes the feed keeps. */
 const FEED_LIMIT = 20;
 
 /** Moves the Timeline does not list, so they are not "new events" there. */
-const NOT_ON_TIMELINE: ReadonlySet<LifecycleEventType> = new Set(['transcript_final', 'capture_taken_over', 'capture_released']);
+const NOT_ON_TIMELINE: ReadonlySet<string> = new Set(['transcript_final', 'capture_taken_over', 'capture_released', 'governing_run']);
+
+/** The gateway's tenant replay buffer (`CONSULTATION_LIVE_REPLAY_SIZE`): frames past it could not be replayed either. */
+const HELD_FRAMES_LIMIT = 1000;
+
+type HeldFrame = ConsultationLiveFrame | ConsultationLiveGoverningRunFrame;
+
+/** Frames waiting, newest first, each sharing the ones before it: holding one more copies nothing. */
+export interface HeldFrames {
+  frame: HeldFrame;
+  earlier: HeldFrames | null;
+}
 
 export interface LiveRow extends ConsultationLiveSession {
   /** The newest thing known to have happened to this session, for its last signal. */
@@ -50,7 +63,10 @@ export interface LiveState {
   /** Change frames applied since joining. */
   changes: number;
   /** Received, not applied yet. */
-  queue: ConsultationLiveFrame[];
+  queue: HeldFrames | null;
+  queued: number;
+  /** More arrived than are worth holding: nothing is held until the list has been read. */
+  overflowed: boolean;
   /** Frames about a consultation with no row: their feed lines wait for the read that names it. */
   unresolved: ConsultationLiveFrame[];
   paused: boolean;
@@ -83,7 +99,9 @@ export function initialLiveState(focusId: string | null = null): LiveState {
     seq: 0,
     feed: [],
     changes: 0,
-    queue: [],
+    queue: null,
+    queued: 0,
+    overflowed: false,
     unresolved: [],
     paused: false,
     pausedAt: null,
@@ -98,16 +116,31 @@ const isLiveStatus = (status: string): status is ConsultationLiveStatus => (CONS
 
 const later = (a: string, b: string) => (Date.parse(b) > Date.parse(a) ? b : a);
 
-function withFeed(state: LiveState, frame: ConsultationLiveFrame, patientId: string | null, text: string): LiveState {
+function withFeed(state: LiveState, frame: HeldFrame, patientId: string | null, text: string): LiveState {
   const entry: LiveFeedEntry = { seq: frame.seq, at: frame.at, consultationId: frame.consultationId, patientId, text };
   return {
     ...state,
     feed: [entry, ...state.feed].slice(0, FEED_LIMIT),
-    changes: NOT_ON_TIMELINE.has(frame.type as LifecycleEventType) ? state.changes : state.changes + 1,
+    changes: NOT_ON_TIMELINE.has(frame.type) ? state.changes : state.changes + 1,
   };
 }
 
-function applyFrame(state: LiveState, frame: ConsultationLiveFrame): LiveState {
+/** A run with no row needs no read: runs finish long after their session left the active set. */
+function applyGoverningRun(state: LiveState, frame: ConsultationLiveGoverningRunFrame): LiveState {
+  const row = state.rows.find((candidate) => candidate.id === frame.consultationId);
+  if (!row) return state;
+  const chip = governingRunChip(frame.governingRunStatus);
+  const updated: LiveRow = {
+    ...row,
+    governingRunStatus: frame.governingRunStatus,
+    lastChangeAt: chip ? later(row.lastChangeAt, frame.at) : row.lastChangeAt,
+  };
+  const next = { ...state, rows: state.rows.map((candidate) => (candidate === row ? updated : candidate)) };
+  return chip ? withFeed(next, frame, row.patientId, chip.label) : next;
+}
+
+function applyFrame(state: LiveState, frame: HeldFrame): LiveState {
+  if (frame.type === 'governing_run') return applyGoverningRun(state, frame);
   const row = state.rows.find((candidate) => candidate.id === frame.consultationId);
   if (!row) {
     if (!isLiveStatus(frame.status) || state.truncated) return state;
@@ -140,9 +173,15 @@ function applyFrame(state: LiveState, frame: ConsultationLiveFrame): LiveState {
   return withFeed({ ...state, rows: state.rows.map((candidate) => (candidate === row ? updated : candidate)) }, frame, row.patientId, text);
 }
 
+function heldInOrder(queue: HeldFrames | null): HeldFrame[] {
+  const frames: HeldFrame[] = [];
+  for (let node = queue; node; node = node.earlier) frames.push(node.frame);
+  return frames.reverse();
+}
+
 function flushQueue(state: LiveState, afterSeq = -1): LiveState {
-  const queued = state.queue.filter((frame) => frame.seq > afterSeq);
-  return queued.reduce(applyFrame, { ...state, queue: [] });
+  const held = heldInOrder(state.queue).filter((frame) => frame.seq > afterSeq);
+  return held.reduce(applyFrame, { ...state, queue: null, queued: 0, overflowed: false });
 }
 
 function applyList(state: LiveState, list: ConsultationLiveList): LiveState {
@@ -160,7 +199,8 @@ function applyList(state: LiveState, list: ConsultationLiveList): LiveState {
     silentAfterMs: list.silentAfterMs,
     seq: Math.max(state.seq, list.seq),
     reading: false,
-    readWanted: false,
+    // Only a frame newer than this list can still need a read: it may have reported a gap the list misses.
+    readWanted: state.readWanted && state.seq > list.seq,
     heldList: null,
     unresolved: [],
   };
@@ -171,9 +211,30 @@ function applyList(state: LiveState, list: ConsultationLiveList): LiveState {
   return flushQueue(named, list.seq);
 }
 
+/** The stream's numbers no longer mean what they did: nothing held can be placed, so the list is read. */
+function restartFrom(state: LiveState, seq: number): LiveState {
+  return { ...state, seq, queue: null, queued: 0, overflowed: false, unresolved: [], heldList: null, readWanted: true };
+}
+
+/** What a pause counts: nothing a person would call an update stays out of the number. */
+function isNews(frame: HeldFrame): boolean {
+  if (frame.type === 'governing_run') return governingRunChip(frame.governingRunStatus) !== null;
+  return frame.type !== 'activity';
+}
+
+function hold(state: LiveState, frame: HeldFrame): LiveState {
+  const waiting = state.paused && isNews(frame) ? state.waiting + 1 : state.waiting;
+  if (state.overflowed || state.queued >= HELD_FRAMES_LIMIT) {
+    return { ...state, queue: null, queued: 0, overflowed: true, readWanted: true, waiting };
+  }
+  return { ...state, queue: { frame, earlier: state.queue }, queued: state.queued + 1, waiting };
+}
+
 function receiveFrame(state: LiveState, frame: ConsultationLiveStreamFrame): LiveState {
-  if (frame.type === 'resync') {
-    return { ...state, seq: frame.seq, queue: [], unresolved: [], heldList: null, readWanted: true };
+  if (frame.type === 'resync') return restartFrom(state, frame.seq);
+  if (frame.type === 'heartbeat') {
+    if (frame.seq < state.seq) return restartFrom(state, frame.seq);
+    return frame.seq > state.seq ? { ...state, readWanted: true } : state;
   }
   if (frame.seq <= state.seq) return state;
   const received: LiveState = {
@@ -182,14 +243,7 @@ function receiveFrame(state: LiveState, frame: ConsultationLiveStreamFrame): Liv
     readWanted: state.readWanted || frame.seq > state.seq + 1,
   };
   if (state.focusId && frame.consultationId !== state.focusId) return received;
-  if (state.paused || state.reading) {
-    return {
-      ...received,
-      queue: [...state.queue, frame],
-      waiting: state.paused && frame.type !== 'activity' ? state.waiting + 1 : state.waiting,
-    };
-  }
-  return applyFrame(received, frame);
+  return state.paused || state.reading ? hold(received, frame) : applyFrame(received, frame);
 }
 
 export function liveReducer(state: LiveState, action: LiveAction): LiveState {
@@ -218,19 +272,23 @@ export function liveReducer(state: LiveState, action: LiveAction): LiveState {
   }
 }
 
-export type LiveAttention = { kind: 'failed' } | { kind: 'hold' } | { kind: 'silent'; silentForMs: number };
+export type LiveAttention = { kind: 'failed' } | { kind: 'hold' } | { kind: 'silent'; silentForMs: number } | { kind: 'workflow' };
 
 /**
  * Why a session needs a person. A resumed recording counts from when it resumed, not from its last
  * segment, or every resume after a long pause would read as silent until the next segment landed.
+ * A failed workflow comes after silence: the row names it either way (`sessionStage`), and a silent
+ * session has to stay recognisable as one.
  */
 export function attentionOf(session: ConsultationLiveSession, now: number, silentAfterMs: number): LiveAttention | null {
   if (session.processing === 'FAILED') return { kind: 'failed' };
   if (isGuardrailHoldReason(session.processingReason)) return { kind: 'hold' };
-  if (session.status !== 'RECORDING') return null;
-  const lastSignal = Math.max(session.lastSegmentAt ? Date.parse(session.lastSegmentAt) : 0, Date.parse(session.stateSince));
-  const silentForMs = now - lastSignal;
-  return silentForMs > silentAfterMs ? { kind: 'silent', silentForMs } : null;
+  if (session.status === 'RECORDING') {
+    const lastSignal = Math.max(session.lastSegmentAt ? Date.parse(session.lastSegmentAt) : 0, Date.parse(session.stateSince));
+    const silentForMs = now - lastSignal;
+    if (silentForMs > silentAfterMs) return { kind: 'silent', silentForMs };
+  }
+  return governingRunChip(session.governingRunStatus) ? { kind: 'workflow' } : null;
 }
 
 export const LIVE_GROUPS = ['attention', 'session', 'after'] as const;

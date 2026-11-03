@@ -12,7 +12,7 @@ import { EmptyState } from '@/shared/state/empty-state';
 import { ErrorState } from '@/shared/state/error-state';
 import { useNoteProvenance, useTranscriptSegmentsBySeq, type ItemDetailTab } from '../../../api';
 import { DetailList } from '../activity-detail';
-import { authorLabel } from '../activity-format';
+import { authorLabel, humanizeSlug } from '../activity-format';
 import { NoteCoverageGapsSection } from '../note-coverage-gaps-section';
 import { SectionCard, SectionSkeleton, SourceTime, useItemText } from './context-shared';
 import { claimOffsets, parseNoteClaims, provenanceClaimOffsets, type EvidenceClaim, type NoteClaim } from './note-claims';
@@ -174,9 +174,9 @@ export function FinalSummarySection({
       </p>
       <DetailList
         rows={[
-          ['Written by', note.run ? `AI · ${note.run.agentSlug || note.run.model}` : authorLabel(note.latestVersion).name],
+          ['Written by', note.run ? `AI · ${note.run.agentSlug ? humanizeSlug(note.run.agentSlug) : note.run.model}` : authorLabel(note.latestVersion).name],
           ['Edited by', editedByPerson ? authorLabel(note.latestVersion).name : null],
-          ['Workflow', note.run?.workflowSlug || null],
+          ['Workflow', note.run?.workflowSlug ? humanizeSlug(note.run.workflowSlug) : null],
           ['Covers', note.encounterSeq !== null ? `Encounter ${note.encounterSeq}` : null],
         ]}
       />

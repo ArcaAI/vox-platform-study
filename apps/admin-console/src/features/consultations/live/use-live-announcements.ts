@@ -35,12 +35,15 @@ export function useLiveAnnouncements(live: UseLiveMonitorResult, attentionCount:
 
   const status = live.connection.status;
   const heardStatus = useRef(status);
+  // Try again goes lost -> connecting -> open, so "back" hangs on having been away, not on the last status.
+  const wasAway = useRef(false);
   useEffect(() => {
     if (status === heardStatus.current) return;
+    heardStatus.current = status;
     if (status === 'lost') announce('Live updates stopped');
     else if (status === 'reconnecting') announce('Reconnecting to live updates');
-    else if (status === 'open' && heardStatus.current !== 'connecting') announce('Live updates are back');
-    heardStatus.current = status;
+    else if (status === 'open' && wasAway.current) announce('Live updates are back');
+    wasAway.current = status === 'open' ? false : wasAway.current || status !== 'connecting';
   }, [status, announce]);
 
   return message;

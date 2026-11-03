@@ -1,16 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { IconRefresh } from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { StatusDot } from '@arcaai/ui/components/metrics/status-dot';
 import { StatusBadge } from '@arcaai/ui/components/shared/status-badge';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import { Card } from '@arcaai/ui/components/shadcn/card';
 import { Skeleton } from '@arcaai/ui/components/shadcn/skeleton';
+import { Spinner } from '@arcaai/ui/components/shadcn/spinner';
 import { cn } from '@arcaai/ui';
 import { CONSULTATION_LIVE_STATUSES, type ConsultationLiveTranscriptCloseReason, type ConsultationStatus, type EncounterBlock } from '@arcaai/types';
 import { isElevated, isTenantAdmin, useSession } from '@/shared/auth';
 import { consultationKeys, useConsultationAttachments } from '../api';
+import { guardrailKeys } from '../api/guardrail';
 import { formatRecordingOffset } from '../components/activity/activity-format';
 import { ATTACHMENT_STATUS, attachmentName } from '../components/activity/context/attachments-section';
 import { useConsultationPlayer } from '../components/activity/player/player-context';
@@ -40,8 +43,9 @@ export interface RunningSession {
   /** The live state of this consultation, newer than the feed's. Null until read, or once it has left the active set. */
   row: LiveRow | null;
   running: boolean;
-  newEvents: number;
-  showNewEvents: () => void;
+  /** Lifecycle and processing moves heard since the feed was last read. Nothing else reaches the stream. */
+  stateChanges: number;
+  refresh: () => void;
   transcript: UseLiveTranscriptResult;
 }
 
@@ -85,33 +89,46 @@ export function useRunningSession(consultationId: string, feedStatus: Consultati
   const refreshFeed = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: [...consultationKeys.root, 'activity', consultationId] });
     void queryClient.invalidateQueries({ queryKey: consultationKeys.attachments(consultationId) });
+    void queryClient.invalidateQueries({ queryKey: guardrailKeys.notices(consultationId) });
   }, [queryClient, consultationId]);
+
+  const [seenChanges, setSeenChanges] = useState(0);
+  const { changes } = live;
+  const refresh = useCallback(() => {
+    setSeenChanges(changes);
+    refreshFeed();
+  }, [changes, refreshFeed]);
 
   // Ended while open: the feed read the status from before that, and the stream has nothing more to say.
   const hadRow = useRef(false);
   const hasRow = row !== null;
   useEffect(() => {
-    if (hadRow.current && !hasRow) refreshFeed();
+    if (hadRow.current && !hasRow) refresh();
     hadRow.current = hasRow;
-  }, [hasRow, refreshFeed]);
+  }, [hasRow, refresh]);
 
-  const [seenChanges, setSeenChanges] = useState(0);
-  const { changes } = live;
-  const showNewEvents = useCallback(() => {
-    setSeenChanges(changes);
-    refreshFeed();
-  }, [changes, refreshFeed]);
-
-  return { live, row, running, newEvents: changes - seenChanges, showNewEvents, transcript };
+  return { live, row, running, stateChanges: changes - seenChanges, refresh, transcript };
 }
 
-/** Reading the feed again is audited and appends rows, so it waits for the person. Nothing moves until then. */
-export function NewEventsPill({ session }: { session: RunningSession }) {
-  if (session.newEvents === 0) return null;
+/**
+ * Reading the feed again is audited and appends rows, so it waits for the person. Nothing moves until
+ * then. Always offered: the stream carries state changes only, so notes and segments stored since the
+ * last read reach no count, and no count does not mean nothing new. New rows land at the bottom of an
+ * oldest-first list, hence the way there.
+ */
+export function FeedRefresh({ session, refreshing, onGoToLatest }: { session: RunningSession; refreshing: boolean; onGoToLatest: () => void }) {
+  const { stateChanges } = session;
   return (
-    <Button type="button" variant="secondary" size="sm" className="rounded-full" onClick={session.showNewEvents}>
-      {session.newEvents} new {session.newEvents === 1 ? 'event' : 'events'}
-    </Button>
+    <span className="flex flex-wrap items-center gap-2">
+      <Button type="button" variant="outline" size="sm" aria-busy={refreshing || undefined} onClick={session.refresh}>
+        {refreshing ? <Spinner /> : <IconRefresh aria-hidden />}
+        Refresh
+      </Button>
+      <Button type="button" variant="ghost" size="sm" onClick={onGoToLatest}>
+        Go to latest
+      </Button>
+      {stateChanges > 0 ? <span className="text-muted-foreground text-xs tabular-nums">{`${stateChanges} state ${stateChanges === 1 ? 'change' : 'changes'} since the last refresh`}</span> : null}
+    </span>
   );
 }
 
@@ -268,7 +285,17 @@ function LiveTranscriptCard({ transcript }: { transcript: UseLiveTranscriptResul
         {body}
       </div>
       {following ? null : (
-        <Button type="button" variant="outline" size="xs" className="self-start" onClick={() => setFollowing(true)}>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="self-start"
+          onClick={() => {
+            setFollowing(true);
+            // This control goes away now, so focus moves to what it brought into view.
+            paneRef.current?.focus();
+          }}
+        >
           Go to the latest line
         </Button>
       )}
@@ -316,8 +343,15 @@ function AttachmentsCard({ consultationId }: { consultationId: string }) {
   return (
     <SideCard title="Attachments">
       {attachments.isPending ? <Skeleton className="h-8 w-full" /> : null}
-      {attachments.isError ? <p className="text-muted-foreground text-sm">{'Couldn’t load the attachments.'}</p> : null}
-      {attachments.isSuccess && files.length === 0 ? <p className="text-muted-foreground text-sm">None yet.</p> : null}
+      {attachments.isError ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <p className="text-muted-foreground">{'Couldn’t load the attachments.'}</p>
+          <Button type="button" variant="outline" size="xs" onClick={() => void attachments.refetch()}>
+            Try again
+          </Button>
+        </div>
+      ) : null}
+      {attachments.isSuccess && files.length === 0 ? <p className="text-muted-foreground text-sm">None when last checked</p> : null}
       {files.length > 0 ? (
         <ul className="flex flex-col">
           {files.map((file) => (
