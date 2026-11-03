@@ -3,7 +3,7 @@
 `packages/ui`, npm package `@arcaai/ui` (private, `workspace:*`). Shadcn-style primitives (Radix +
 cva), curated third-party registry components, and HOPE domain components (transcripts, metrics,
 timelines, data grids, a workflow canvas) behind one workspace package, together with the
-canonical Tailwind v4 design tokens for the "Calm Clinical Teal" theme. React 19 is a peer
+canonical Tailwind v4 design tokens for the Sarvam "Tatva" identity. React 19 is a peer
 dependency (with `react-dom`); `react-hook-form` is an optional peer (only needed for `Form`).
 Styling is Tailwind CSS v4, CSS-first, no JS config. Variants use `class-variance-authority` (cva)
 + `cn()` (clsx + tailwind-merge). Consumed by `apps/admin-console`.
@@ -99,14 +99,14 @@ namespaced exports (`export * as ...`) for `AIElements`, `KiboUI`, `Manifest`, `
 
 Tailwind v4 is configured CSS-first; there is no `tailwind.config.js` in this package. The single
 token source is `src/styles/globals.css`: `@import "tailwindcss"` and `@import "tw-animate-css"`;
-`:root`/`.dark` blocks define the "Calm Clinical Teal" CSS variables (brand ramps, shadcn
+`:root`/`.dark` blocks define the Sarvam "Tatva" CSS variables (neutral and state/data ramps, shadcn
 semantics, HOPE roles `--ai`/`--hope`/`--success`/`--warning`/`--info`); `@theme inline` maps them
 to Tailwind utilities; dark mode uses the class strategy (`@custom-variant dark (&:is(.dark *))`).
 
-Accent themes: teal is the default with no attribute — zero visual change without opt-in. Setting
-`data-accent` on `<html>` (`"indigo"`, `"green"`, `"amber"`) remaps only the accent-derived
-semantic tokens (`--primary`, `--accent`, `--ring`, `--sidebar-*`, `--chart-1`); no component is
-restyled, and both light/dark blocks are defined for every accent. The code editor surface
+The identity is achromatic: the accent is the neutral. `--primary` is near-black in light and
+near-white in dark, and hue is reserved for state (destructive, success, warning, info) and data
+(charts). There are no accent themes; the `data-accent` axis and the teal ramp were deleted, and
+`token-contrast.vitest.ts` asserts the axis stays gone. The code editor surface
 (`CodeEditor`) is a fixed dark surface in both themes via `--code-editor-*` tokens defined only in
 `:root`.
 
