@@ -1,6 +1,7 @@
 'use client';
 
-import { IconLogout, IconUserCircle } from '@tabler/icons-react';
+import { IconLogout, IconMoon, IconSun, IconUserCircle } from '@tabler/icons-react';
+import { useTheme } from 'next-themes';
 import Link from 'next/link';
 import { Button } from '@arcaai/ui/components/shadcn/button';
 import {
@@ -13,6 +14,7 @@ import {
 } from '@arcaai/ui/components/shadcn/dropdown-menu';
 import type { SafeSession } from '@/shared/auth/hooks';
 import { usePermissions } from '@/shared/auth/hooks';
+import { TenantMenuSub } from '@/shared/layout/tenant-switcher';
 import { visibleUserMenuEntries } from '@/shared/navigation/nav-config';
 
 export function UserMenu({ session }: { session: SafeSession }) {
@@ -20,6 +22,7 @@ export function UserMenu({ session }: { session: SafeSession }) {
   // Same ability gate they carried in the sidebar — see USER_MENU_ENTRIES.
   const { data: rules } = usePermissions();
   const entries = visibleUserMenuEntries(rules);
+  const { resolvedTheme, setTheme } = useTheme();
 
   async function handleLogout() {
     await fetch('/api/auth/logout', { method: 'POST' });
@@ -42,6 +45,14 @@ export function UserMenu({ session }: { session: SafeSession }) {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {/* Below `sm` the top bar sheds these two (TASK-1141 OD-4); `sm:hidden` keeps desktop unchanged. */}
+        {session.isElevated ? <TenantMenuSub session={session} /> : null}
+        <DropdownMenuItem className="sm:hidden" onSelect={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}>
+          <IconSun className="dark:hidden" />
+          <IconMoon className="hidden dark:block" />
+          Toggle theme
+        </DropdownMenuItem>
+        <DropdownMenuSeparator className="sm:hidden" />
         {entries.map((entry) => {
           const Icon = entry.icon;
           return (

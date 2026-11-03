@@ -78,3 +78,24 @@ describe('StatusFooter', () => {
     expect(screen.getByText('24 items')).toBeDefined();
   });
 });
+
+describe('ScreenTemplate readingWidth (TASK-1141 AC-7)', () => {
+  it('does not cap width by default', () => {
+    const { container } = render(
+      <ScreenTemplate header={<div>Header</div>}>
+        <div>Content</div>
+      </ScreenTemplate>,
+    );
+    expect(container.innerHTML).not.toContain('max-w-5xl');
+  });
+
+  it('caps and centres the header group and the content when readingWidth is set', () => {
+    render(
+      <ScreenTemplate readingWidth header={<div data-testid="header">Header</div>}>
+        <div data-testid="content">Content</div>
+      </ScreenTemplate>,
+    );
+    expect(screen.getByTestId('header').parentElement?.className).toContain('max-w-5xl');
+    expect(screen.getByTestId('content').parentElement?.className).toContain('max-w-5xl');
+  });
+});
