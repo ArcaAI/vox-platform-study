@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | In Progress |
+| Status | Review (merged locally into `dev-2.3`, not pushed; awaiting owner closure) |
 | Approval | 2026-11-04, Tap Huynh: "Go, as recommended". OD-1 to OD-4 accepted as recommended |
 | Type | bugfix |
 | Tier | Major: crosses the gateway (`packages/applications`) and the harness (`apps/harness`) |
@@ -127,8 +127,52 @@ Phase 4 re-greps `resolveHeadings`, `noteHeadingSchema` and `NotePlanHeading` to
 
 ## Implementation Summary
 
-Not started.
+The heading now carries `BULLETS` from the template to the harness. The section's schema description asks for one item per line, and `section_form.format_bullet_sections` runs last on what the call wrote. It only moves text onto lines and never rewords. Decisions OD-1 to OD-4 are implemented as recommended.
+
+### Files changed
+
+| File | Change |
+|---|---|
+| `packages/applications/.../note-composition/note-plan.types.ts` | Optional `form: 'BULLETS'` on a heading |
+| `.../note-composition/note-input-composer.service.ts` | `resolveHeadings` carries it; `digestOf` adds `forms:` only when one is carried |
+| `apps/harness/.../note_plan/models.py` | Optional `form` |
+| `apps/harness/.../note_plan/executor.py` | Description sentence; calls the pass after the dated step, before the failed-section markers |
+| `apps/harness/.../note_plan/section_form.py` | New pure formatter |
+| `tests/contracts/note-plan.fixture.json`, `note-plan-parity.contract.test.ts` | New `template_section_forms` case |
+| `test_section_form_bug098.py`, `note-input-composer.section-form.bug098.test.ts` | New tests |
+
+No migration, no API route change, no template change. The compiled checklist already exposed `form`, so `document-template-compiler.ts` was not touched.
+
+### Evidence
+
+RED: the new parity case failed (`parses note plan template_section_forms`), and the Python module failed at collection because `section_form` did not exist.
+
+| Gate | Result |
+|---|---|
+| `test_section_form_bug098.py` | 29 passed |
+| `apps/harness/.../tests/unit/note_plan` | 1616 passed |
+| `harness-py` (gate) | ok, 130 s |
+| `vitest run packages/applications/src/services/consultation tests/contracts` | 687 files, 7371 tests passed |
+| `api-typecheck` (gate), `@arcaai/applications` typecheck | ok |
+| `@arcaai/applications` lint | 0 errors (412 warnings across the package) |
+| `ruff`, `black`, mypy on `section_form.py` | ok |
+| API artifacts | regenerated, no drift in `git status` |
+
+### NOT RUN or not complete
+
+- `ts-unit` in `scripts/gate.sh --changed`: killed by its 900 s step timeout at load average 71 to 121, so the targeted run above replaced it. Its only failures were 6 tests in `packages/stt/.../browserSupport.test.ts`, which could not resolve `@arcaai/room` because that package was not built in the worktree. CI remains the backstop for packages outside the targeted run.
+- `vitest related` over the two changed files: the summary line was cut off by a `head`, so it is not counted.
+- A note from a real model, and rendering in ALaaS and the admin console: both need a model load, which needs owner approval. By code reading, both show `- ` lines (`CaseNoteDocument.jsx:263`; `case-note-column.tsx` uses `whitespace-pre-wrap`).
+
+### Known limits
+
+- `A; B [R2]` stays one bullet (OD-2), so some items stay long. In the HEME evidence line, the clauses before a citation form one item.
+- `Vitals: BP 120/80; HR 80` stays whole, because the lead may govern each clause.
+- The numbered Hematology instruction depends on the model writing numbers (OD-3). `-` bullets are the fallback.
+- The added sentence is about 15 tokens per `BULLETS` section on each call, because the schema travels with the call.
+- Existing notes are unchanged until regenerated.
 
 ## Change History
 
 - 2026-11-04: Ticket opened from project-hope#98, root cause traced, plan written. No code changed.
+- 2026-11-04: Owner approved OD-1 to OD-4. Implemented with tests, merged locally into `dev-2.3`, not pushed.
