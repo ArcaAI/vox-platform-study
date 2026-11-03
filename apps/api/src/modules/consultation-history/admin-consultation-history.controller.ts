@@ -213,7 +213,8 @@ export class AdminConsultationHistoryController {
   @Get(':id/attachments/:attachmentId')
   @ApiOperation({
     summary: 'Open one attachment',
-    description: 'The attachment with a presigned link when it is READY; anything else carries `url: null`. Opening it is audited, with its id and never its name.',
+    description:
+      'The attachment with a presigned link when it is READY; anything else carries `url: null`. Opening it is audited, with its id and never its name.',
   })
   @ApiParam({ name: 'id', description: 'Consultation ID' })
   @ApiParam({ name: 'attachmentId', description: 'Attachment ID' })

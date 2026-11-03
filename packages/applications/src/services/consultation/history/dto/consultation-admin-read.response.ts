@@ -63,7 +63,11 @@ export class AdminCitedSegmentResponse implements AdminCitedSegment {
   @ApiProperty({ type: String, nullable: true }) speaker!: string | null;
   @ApiProperty({ type: Number, nullable: true }) charStart!: number | null;
   @ApiProperty({ type: Number, nullable: true }) charEnd!: number | null;
-  @ApiProperty({ type: Number, nullable: true, description: 'Where the segment plays on the recording timeline; null when its session has no stored audio.' })
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Where the segment plays on the recording timeline; null when its session has no stored audio.',
+  })
   recordingOffsetMs!: number | null;
 }
 

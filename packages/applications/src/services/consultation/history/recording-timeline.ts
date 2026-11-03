@@ -95,7 +95,9 @@ export function buildRecordingTimeline(input: RecordingTimelineInput): Recording
     },
     wallOffset(at) {
       const wall = at.getTime();
-      const window = windows.find((candidate) => wall >= candidate.wallStart - PART_EDGE_TOLERANCE_MS && wall <= candidate.wallEnd + PART_EDGE_TOLERANCE_MS);
+      const window = windows.find(
+        (candidate) => wall >= candidate.wallStart - PART_EDGE_TOLERANCE_MS && wall <= candidate.wallEnd + PART_EDGE_TOLERANCE_MS,
+      );
       return window ? placeInWindow(window, wall) : undefined;
     },
   };

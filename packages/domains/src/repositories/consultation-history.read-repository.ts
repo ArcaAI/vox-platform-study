@@ -303,7 +303,9 @@ export class ConsultationHistoryReadRepository {
    * `take`. `_metadata` is read for the session id only and never leaves this method.
    */
   async listSegmentAnchors(tenantId: string, consultationId: string, take: number): Promise<HistorySegmentAnchor[]> {
-    const rows: Array<{ t1Ms: number | null; capturedAt: Date | null; occurredAt: Date; metaData: unknown }> = await this.delegate('contextItem').findMany({
+    const rows: Array<{ t1Ms: number | null; capturedAt: Date | null; occurredAt: Date; metaData: unknown }> = await this.delegate(
+      'contextItem',
+    ).findMany({
       where: { tenantId, consultationId, type: ContextItemType.TRANSCRIPT_SEGMENT, resourceStatus: ResourceStatusType.ENABLED },
       select: { t1Ms: true, capturedAt: true, occurredAt: true, metaData: true },
       orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
@@ -319,9 +321,10 @@ export class ConsultationHistoryReadRepository {
   async listCitedTranscriptSegments(tenantId: string, consultationId: string, ids: string[]): Promise<HistoryCitedSegmentRow[]> {
     if (ids.length === 0) return [];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the database service is indexed by model name
-    const rows: Array<Omit<HistoryCitedSegmentRow, 'sttSessionId'> & { ContextItem?: { metaData?: unknown } | null }> = await (
-      this.unitOfWorkService.getDatabaseService() as Record<string, any>
-    )['transcriptSegment'].findMany({
+    const db = this.unitOfWorkService.getDatabaseService() as Record<string, any>;
+    const rows: Array<Omit<HistoryCitedSegmentRow, 'sttSessionId'> & { ContextItem?: { metaData?: unknown } | null }> = await db[
+      'transcriptSegment'
+    ].findMany({
       where: { tenantId, id: { in: ids }, ContextItem: { consultationId } },
       select: {
         id: true,

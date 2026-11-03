@@ -510,7 +510,10 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
         )
       : [];
     if (items.length === 0 && actors.length === 0) return;
-    const names = await this.resolveAuthorNames([...items.map((item) => item.latestVersion.changedBy), ...actors.map((entry) => entry.actor?.userId)]);
+    const names = await this.resolveAuthorNames([
+      ...items.map((item) => item.latestVersion.changedBy),
+      ...actors.map((entry) => entry.actor?.userId),
+    ]);
     for (const item of items) item.latestVersion.changedByName = this.authorName(item.latestVersion.changedBy, names);
     for (const entry of actors) entry.actorName = this.authorName(entry.actor?.userId, names);
   }
@@ -546,7 +549,9 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
   /** The consultation's recording timeline, or null with no stored audio. Three small reads, whatever the page holds. */
   private async loadTimeline(tenantId: string, consultationId: string, withAnchors: boolean): Promise<RecordingTimeline | null> {
     const containers = await this.contextItemRepository.findAudioRecordings(consultationId);
-    const parts = containers.map((item) => recordingManifestOf(item.metaData as Record<string, unknown> | undefined)).find((manifest) => !!manifest)?.parts;
+    const parts = containers
+      .map((item) => recordingManifestOf(item.metaData as Record<string, unknown> | undefined))
+      .find((manifest) => !!manifest)?.parts;
     if (!parts?.length) return null;
     const [bindings, anchors] = await Promise.all([
       this.historyReads.listSessionBindings(
@@ -1070,7 +1075,11 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       };
     });
     const last = page[page.length - 1];
-    this.audit(consultationId, ADMIN_PLANE, { view: 'transcript', segmentCount: items.length, ...(query.seqs ? { seqCount: query.seqs.length } : {}) });
+    this.audit(consultationId, ADMIN_PLANE, {
+      view: 'transcript',
+      segmentCount: items.length,
+      ...(query.seqs ? { seqCount: query.seqs.length } : {}),
+    });
     return {
       consultationId,
       items,
@@ -1109,9 +1118,14 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
     const tenantId = this.requireTenant();
     await this.loadConsultation(consultationId, tenantId);
     const row = await this.attachmentRepository?.findByIdOrNull(attachmentId);
-    if (!row || row.tenantId !== tenantId || row.consultationId !== consultationId) throw new NotFoundException(`Attachment ${attachmentId} not found`);
+    if (!row || row.tenantId !== tenantId || row.consultationId !== consultationId)
+      throw new NotFoundException(`Attachment ${attachmentId} not found`);
 
-    const [fileName, names, link] = await Promise.all([this.readFileName(row), this.resolveAuthorNames([row.createdBy]), this.presignAttachment(row)]);
+    const [fileName, names, link] = await Promise.all([
+      this.readFileName(row),
+      this.resolveAuthorNames([row.createdBy]),
+      this.presignAttachment(row),
+    ]);
     const detail = { ...Mapper.toAdminAttachment(row, fileName, this.authorName(row.createdBy, names)), ...link };
     this.audit(consultationId, ADMIN_PLANE, {
       view: 'attachment_open',
@@ -1176,10 +1190,16 @@ export class ConsultationHistoryService extends BaseService implements IConsulta
       collectCitedSegmentIds(meta.citationsMap as Record<string, unknown> | null | undefined),
     );
     const timeline = cited.length > 0 ? await this.readableTimeline(tenantId, consultationId) : null;
-    const citedSegments = cited.map(
-      ({ sttSessionId, ...segment }): AdminCitedSegment => ({ ...segment, recordingOffsetMs: timeline ? timeline.sessionOffset(sttSessionId, segment.t0Ms) : null }),
-    );
-    this.audit(consultationId, ADMIN_PLANE, { view: 'note_provenance', contextItemId: noteId, hasProvenance: true, citedSegmentCount: citedSegments.length });
+    const citedSegments = cited.map(({ sttSessionId, ...segment }): AdminCitedSegment => ({
+      ...segment,
+      recordingOffsetMs: timeline ? timeline.sessionOffset(sttSessionId, segment.t0Ms) : null,
+    }));
+    this.audit(consultationId, ADMIN_PLANE, {
+      view: 'note_provenance',
+      contextItemId: noteId,
+      hasProvenance: true,
+      citedSegmentCount: citedSegments.length,
+    });
     return { ...(SummaryDtoMapper.toProvenanceResponse(meta) as Omit<AdminNoteProvenance, 'citedSegments'>), citedSegments };
   }
 
