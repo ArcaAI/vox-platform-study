@@ -175,6 +175,11 @@ export const noteHeadingSchema = z
      * note's own headings, and on every plan composed before it.
      */
     instruction: z.string().min(1).optional(),
+    /**
+     * BUG-098 — set when the Document template declares this section BULLETS; the harness asks for
+     * and stores one item per line. Absent for every other form, and on every plan composed before it.
+     */
+    form: z.literal('BULLETS').optional(),
   })
   .strict();
 
