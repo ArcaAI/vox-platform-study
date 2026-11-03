@@ -1449,6 +1449,8 @@ function digestOf(snapshot: NoteSourceSnapshot, mode: NotePlanMode, sections: re
     // TASK-1107 F2 — the section instructions the schema states; only when one is carried, so a
     // plan without them keeps its digest.
     ...(sections.some((s) => s.instruction) ? [`instructions:${sha256(JSON.stringify(sections.map((s) => [s.key, s.instruction ?? null])))}`] : []),
+    // BUG-098 — only when one is carried, so a plan without one keeps its digest.
+    ...(sections.some((s) => s.form) ? [`forms:${sha256(JSON.stringify(sections.map((s) => [s.key, s.form ?? null])))}`] : []),
     `model:${snapshot.model.slug}:${snapshot.model.contextWindow}`,
     `background:${sha256(JSON.stringify(snapshot.background))}`,
     `results:${sha256(JSON.stringify(snapshot.results.map((r) => r.text)))}`,
@@ -2425,7 +2427,13 @@ export class NoteInputComposerService {
         .filter((entry) => entry.key && entry.title)
         .map((entry) => {
           const instruction = typeof entry.instruction === 'string' ? entry.instruction.trim() : '';
-          return { key: entry.key, title: entry.title, ...(instruction ? { instruction } : {}) };
+          // BUG-098 — so does BULLETS; no other form changes how the harness writes a section.
+          return {
+            key: entry.key,
+            title: entry.title,
+            ...(instruction ? { instruction } : {}),
+            ...(entry.form === 'BULLETS' ? { form: entry.form } : {}),
+          };
         });
     } catch (error) {
       this.logger.warn({

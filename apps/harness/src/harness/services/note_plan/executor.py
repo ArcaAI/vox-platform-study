@@ -81,6 +81,7 @@ from harness.services.note_plan.regen_guard import (
     settle_regressions,
     without_fact_ids,
 )
+from harness.services.note_plan.section_form import FORM_BULLETS, format_bullet_sections
 from harness.services.note_plan.stale_doses import (
     drop_closed_gaps,
     mark_stale_doses,
@@ -153,6 +154,9 @@ _GROUPED_PLAN_SENTENCE = (
     "a prescription made today belongs here."
 )
 
+#: BUG-098 — what a BULLETS section's property adds; ``section_form`` guarantees the shape.
+_BULLET_SENTENCE = 'Write each item on its own line starting with "- ".'
+
 #: A group header line in a template instruction: ``* Treatment Orders*`` / ``**Follow-up**``.
 _GROUP_HEADER = re.compile(r"^\*{1,2}[^*\n]{2,80}\*{1,2}$")
 _PLAN_HEADING = re.compile(r"\bplan\b", re.IGNORECASE)
@@ -178,9 +182,12 @@ def _section_description(heading: NotePlanHeading | None) -> str:
     if heading is None:
         return _SECTION_DESCRIPTION
     instruction = (heading.instruction or "").strip()
+    bullets = heading.form == FORM_BULLETS
     if not instruction:
-        return _SECTION_DESCRIPTION
+        return f"{_BULLET_SENTENCE}\n{_SECTION_DESCRIPTION}" if bullets else _SECTION_DESCRIPTION
     parts = [_capped_instruction(instruction)]
+    if bullets:
+        parts.append(_BULLET_SENTENCE)
     groups = sum(1 for line in instruction.splitlines() if _GROUP_HEADER.match(line.strip()))
     plan_like = _PLAN_HEADING.search(f"{heading.key.replace('_', ' ')} {heading.title}")
     if groups >= 2 and plan_like:
@@ -940,6 +947,8 @@ async def execute_plan(
         plan, {**preserved, **generated}, written, template, content=False
     )
     generated.update({key: dated[key] for key in written})
+    # BUG-098 — the template's BULLETS form, last, so every check above read the sentences as written.
+    generated.update(format_bullet_sections(plan, generated, written))
 
     # TASK-1069 P-5 — what still has no text after the repair is stored as the placeholder line.
     unwritten = tuple(key for key in failed_keys if not _written(generated.get(key)))
